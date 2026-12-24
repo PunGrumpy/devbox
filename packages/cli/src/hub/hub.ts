@@ -675,16 +675,18 @@ export const hub = Command.make(
             yield* Effect.forkScoped(send(hook.value, notices));
           }
 
+          const machines = [...snapshot.machines, ...missing];
+
           return {
             ...snapshot,
-            machines: [...snapshot.machines, ...missing],
+            machines,
             history: saved.history,
             latest: { t3: newest },
             key: secrets.key,
             looping: loopingOf(saved.units),
             backupTroubles: backupTroublesOf(saved.backups),
-            outages: outagesOf(saved.outages, saved.watch, snapshot.machines),
-            watched: watchedOf(saved.watched, snapshot.machines),
+            outages: outagesOf(saved.outages, saved.watch, machines),
+            watched: watchedOf(saved.watched, machines),
           } satisfies Sample;
         });
 
