@@ -9,6 +9,7 @@ import { moment, newNonce } from "@devbox/machine/signed.ts";
 import { Down, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, FileSystem, Option, Queue, Random, Schema } from "effect";
+import type { Scope } from "effect";
 
 import type { Pushed } from "./agent-socket.ts";
 
@@ -277,7 +278,8 @@ export interface Dialing<RReport, RAnswer> {
 const session = <RReport, RAnswer>(
   options: Dialing<RReport, RAnswer>,
   token: string,
-  say: (line: string) => Effect.Effect<void>
+  say: (line: string) => Effect.Effect<void>,
+  answers: Scope.Scope
 ) =>
   Effect.gen(function* () {
     const http = yield* Http;
@@ -378,10 +380,9 @@ const session = <RReport, RAnswer>(
         const down = Schema.decodeUnknownOption(Down)(event.text);
 
         if (Option.isSome(down)) {
-          yield* Effect.forkScoped(
-            options
-              .answer(down.value)
-              .pipe(Effect.flatMap((up) => send(JSON.stringify(up))))
+          yield* options.answer(down.value).pipe(
+            Effect.flatMap((up) => send(JSON.stringify(up))),
+            Effect.forkIn(answers)
           );
         }
       }
@@ -448,11 +449,13 @@ const afterDial = (
  * answer the last one it answered on that socket, timed from when it was sent. A report sent less
  * than a minute after one the hub has yet to answer is not timed. After the first report, what
  * `pushed` gives goes out as it comes, until the socket drops. A dropped socket is dialed again,
- * sooner at first and later each time it fails. A line is said only when it differs from the last.
+ * sooner at first and later each time it fails, while the requests that came over it go on to their
+ * end. A line is said only when it differs from the last.
  */
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {
     const out = yield* Output;
+    const answers = yield* Effect.scope;
     let said: string | undefined;
     let attempt = 0;
 
@@ -477,7 +480,7 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
 
         const outcome: Outcome = Option.isNone(token)
           ? { kind: "no token" }
-          : yield* session(options, token.value, say);
+          : yield* session(options, token.value, say, answers);
 
         yield* options.connected?.(false) ?? Effect.void;
 
@@ -487,4 +490,4 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
         yield* Effect.sleep(yield* then.wait);
       })
     );
-  });
+  }).pipe(Effect.scoped);
