@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -13,11 +14,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { aloneWithSettings, dropTrust } from "@devbox/daemon/settings.ts";
 import { DaemonConfig } from "@devbox/machine/daemon-config.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { AGENT_PROTOCOL } from "@devbox/machine/workspace.ts";
-import { Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import type { Json } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
@@ -25,12 +27,13 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
-import { devboxd, devboxdOnTestClock } from "./support/run.ts";
+import { devboxd, devboxdOnTestClock, runWith } from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
 const CODE = "made-up-join-code-4f2a9c";
 const TOKEN = "made-up-join-token-0123456789";
 const KEY = publicKeyOf(dashedHubKey());
+const OTHER = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
 const UNIT = "system:devboxd.service";
 
 interface Places {
@@ -355,6 +358,52 @@ describe("devboxd enroll", () => {
       readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).trust
     ).toEqual([]);
     expect(systemctlCalls(m)).toContain("restart devboxd.service");
+  });
+
+  test("while it waits for the hub, a leave changes nothing and says so, and both keys stay", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`]);
+    const { answer } = m;
+    const left: Promise<Option.Option<readonly string[]>>[] = [];
+
+    m.answer = (url, request) => {
+      left.push(runWith(m, dropTrust(places, KEY)).then(({ value }) => value));
+
+      return answer(url, request);
+    };
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, `--trust=${KEY}`, `--trust=${OTHER}`),
+      { DEVBOX_JOIN: `${CODE}-2` }
+    );
+
+    expect(again.code).toBe(0);
+    expect(await Promise.all(left)).toEqual([Option.none()]);
+    expect(
+      readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).trust
+    ).toEqual([KEY, OTHER]);
+  });
+
+  test("while a leave changes the settings, refuses, and spends no code", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`]);
+    const before = written(places);
+
+    const { value } = await runWith(
+      m,
+      aloneWithSettings(
+        Effect.promise(
+          async () =>
+            await devboxd(m, enrollArgs(places, `--trust=${OTHER}`), {
+              DEVBOX_JOIN: `${CODE}-2`,
+            })
+        )
+      )
+    );
+
+    expect(value.code).toBe(1);
+    expect(value.err).toContain("run this again in a minute");
+    expect(m.requests).toHaveLength(1);
+    expect(written(places)).toEqual(before);
   });
 
   test("with no token saved and no code, refuses in one line, and writes and starts nothing", async () => {

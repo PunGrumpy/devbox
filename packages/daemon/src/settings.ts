@@ -1,3 +1,5 @@
+import { Database, SQLiteError } from "bun:sqlite";
+import { closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -7,6 +9,7 @@ import {
   daemonUnloadedFile,
 } from "@devbox/machine/daemon-config.ts";
 import type { Workspace } from "@devbox/machine/daemon-config.ts";
+import { Host } from "@devbox/machine/host.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { writeSecret } from "./dial.ts";
@@ -17,6 +20,53 @@ import { settleFile, ServiceError } from "./unit.ts";
  * default `/etc/devbox`, it is the file `devbox up` reads, `carriedUserFile("/etc")`.
  */
 export const workspaceFileIn = (etc: string) => path.join(etc, "workspace");
+
+/** The file whose lock an `enroll` or a leave holds while it changes what devboxd reads. */
+export const settingsLockFile = (rootDir: string) =>
+  path.join(rootDir, "run", "devboxd.lock");
+
+const lockedBy = (file: string) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  closeSync(openSync(file, "a", 0o600));
+  const lock = new Database(file);
+
+  try {
+    lock.run("BEGIN EXCLUSIVE");
+
+    return lock;
+  } catch (error) {
+    lock.close();
+    throw error;
+  }
+};
+
+/**
+ * Runs `change` while no other devboxd process changes the settings or the join token, and fails at
+ * once when one does. The lock is SQLite's on an empty file, which the kernel lets go of when the
+ * process that holds it dies, so a killed `enroll` holds up nothing.
+ */
+export const aloneWithSettings = <A, E, R>(change: Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    Effect.flatMap(Host, ({ rootDir }) =>
+      Effect.try({
+        try: () => lockedBy(settingsLockFile(rootDir)),
+        catch: (error) =>
+          error instanceof SQLiteError && error.code === "SQLITE_BUSY"
+            ? new ServiceError({
+                message: `cannot lock ${settingsLockFile(rootDir)}: an enroll or a leave is changing devboxd's settings`,
+                hint: "run this again in a minute",
+              })
+            : new ServiceError({
+                message: `cannot lock ${settingsLockFile(rootDir)}: ${error instanceof Error ? error.message : String(error)}`,
+              }),
+      })
+    ),
+    () => change,
+    (lock) =>
+      Effect.sync(() => {
+        lock.close();
+      })
+  );
 
 const SettingsJson = Schema.fromJsonString(DaemonConfig);
 
@@ -113,8 +163,8 @@ export const settleWorkspaceFile = (etc: string, workspace: Workspace | null) =>
 /**
  * Drops `key` from the keys `daemon.json` trusts as the file holds them now, so a key an `enroll`
  * wrote since devboxd started stays, and when none is left, deletes the join token, so devboxd
- * dials no hub again. Gives the keys left, or none when it could not. Every other setting stays as
- * the file had it.
+ * dials no hub again. Gives the keys left, or none when it could not, as while an `enroll` runs.
+ * Every other setting stays as the file had it.
  */
 export const dropTrust = (
   { etc, state }: { readonly etc: string; readonly state: string },
@@ -134,4 +184,4 @@ export const dropTrust = (
     }
 
     return left;
-  }).pipe(Effect.option);
+  }).pipe(aloneWithSettings, Effect.option);
