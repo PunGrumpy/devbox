@@ -216,6 +216,26 @@ describe("the sheet", () => {
     ).toBeNull();
   });
 
+  test("a late answer for an older name leaves the code still being made to arrive", () => {
+    const asked = after(
+      { type: "minting" },
+      { type: "name", value: "edge-8" },
+      { type: "minting" }
+    );
+
+    for (const late of [
+      { minted: MINTED, type: "minted" },
+      { message: "late", name: "edge-7", type: "failed" },
+    ] as const) {
+      const answered = play(asked, [
+        late,
+        { minted: { ...MINTED, name: "edge-8" }, type: "minted" },
+      ]);
+
+      expect(mintedOf(answered)?.name).toBe("edge-8");
+    }
+  });
+
   test("a name typed with spaces around it keeps the code made for it", () => {
     expect(
       commandOf(after({ type: "name", value: " edge-7 " }, ...MINT), true)
