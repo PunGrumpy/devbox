@@ -266,6 +266,14 @@ describe("publishing", () => {
     expect(stateOf(cf)).toEqual(PUBLISHED);
   });
 
+  test("a public machine that does not take the token again still shows as public", async () => {
+    const { m, spoke } = await setUp();
+    await publishing(m, spoke);
+    spoke.took = false;
+    expect(await statusOf(publishing(m, spoke))).toBe(502);
+    expect(await made(m)).toMatchObject({ "edge-7": { published: true } });
+  });
+
   test("an answer that is not Cloudflare's JSON, or too large to read: 502 that says so", async () => {
     const { m, cf, spoke } = await setUp();
     cf.override = (c) =>
