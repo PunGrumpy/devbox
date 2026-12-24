@@ -103,6 +103,52 @@ describe("the phone menu", () => {
     expect(document.querySelector("main")?.inert).toBe(false);
   });
 
+  test("opens on the search key with its field focused, and Esc goes back to where the person was", async () => {
+    await show("#/machines");
+
+    const row = document.querySelector<HTMLElement>("table a[data-row]");
+
+    await step(() => {
+      row?.focus();
+    });
+    await press("/");
+
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(document.querySelector("#menu input"));
+
+    await press("Escape");
+
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(row).not.toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  test("keeps the focus in its search field when the search is cleared", async () => {
+    await show("#/machines");
+    await press("/");
+
+    const field = document.querySelector<HTMLInputElement>("#menu input");
+
+    if (field === null) {
+      throw new Error("the menu has no search field");
+    }
+
+    await step(() => {
+      type(field, "edge");
+    });
+    await step(() => {
+      const clear = document.querySelector<HTMLElement>(
+        'button[aria-label="Clear search"]'
+      );
+
+      clear?.focus();
+      clear?.click();
+    });
+
+    expect(field.value).toBe("");
+    expect(document.activeElement).toBe(field);
+  });
+
   test("closes when the address changes under it, as Back does", async () => {
     await show("#/machines");
     await step(() => {

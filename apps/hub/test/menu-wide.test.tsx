@@ -20,4 +20,18 @@ describe("the phone menu, in a window wide enough for the sidebar", () => {
         ?.getAttribute("aria-expanded")
     ).toBe("false");
   });
+
+  test("leaves the search key to the sidebar's search", async () => {
+    await show("#/machines");
+    await step(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "/" })
+      );
+    });
+
+    expect(document.querySelector("main")?.inert).toBe(false);
+    expect(
+      document.querySelector("#menu")?.contains(document.activeElement)
+    ).toBe(false);
+  });
 });

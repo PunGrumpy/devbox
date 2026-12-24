@@ -14,6 +14,22 @@ const LEAD = "g";
 
 const WAIT_MS = 1500;
 
+const NOT_LATIN = /^[^\p{ASCII}\p{Script=Latin}]$/u;
+
+const MARKS = new Map([
+  ["BracketLeft", "["],
+  ["Slash", "/"],
+]);
+
+/**
+ * The key a shortcut goes by, in lower case: the character the layout writes, or on a layout with
+ * no Latin letters, such as Thai, the one a US keyboard has in that place.
+ */
+export const keyOf = ({ code, key }: Pick<KeyboardEvent, "code" | "key">) =>
+  NOT_LATIN.test(key)
+    ? (MARKS.get(code) ?? code.replace("Key", "").toLowerCase())
+    : key.toLowerCase();
+
 const isPageKey = (key: string): key is keyof typeof PAGES =>
   Object.hasOwn(PAGES, key);
 

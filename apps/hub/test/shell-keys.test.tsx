@@ -2,12 +2,21 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { livePage, machine, step } from "./support/live-page";
 
-const { show } = livePage(1280);
+const { leave, show } = livePage(1280);
 
-const press = async (key: string, on: Element = document.body) => {
+const press = async (
+  key: string,
+  on: Element = document.body,
+  init: KeyboardEventInit = {}
+) => {
   await step(() => {
     on.dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key })
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key,
+        ...init,
+      })
     );
   });
 };
@@ -51,6 +60,42 @@ describe("G then a key", () => {
   });
 });
 
+const searchPanel = () =>
+  document.querySelector<HTMLDialogElement>(
+    'dialog[aria-label="Search machines and pages"]'
+  );
+
+const side = () => document.querySelector<HTMLElement>("[data-side]");
+
+describe("on a Thai layout, the key in the same place", () => {
+  test("opens a page after G", async () => {
+    await show("#/");
+    await press("เ", document.body, { code: "KeyG" });
+    await press("ท", document.body, { code: "KeyM" });
+
+    expect(location.hash).toBe("#/machines");
+  });
+
+  test.each([
+    { code: "Slash", key: "ฝ" },
+    { code: "KeyK", ctrlKey: true, key: "า" },
+  ])("opens search: %o", async ({ key: typed, ...init }) => {
+    await show("#/");
+    await press(typed, document.body, init);
+
+    expect(searchPanel()?.open).toBe(true);
+  });
+
+  test("folds the sidebar away and brings it back", async () => {
+    await show("#/");
+    await press("บ", document.body, { code: "BracketLeft" });
+    expect(side()?.dataset.side).toBe("folded");
+
+    await press("บ", document.body, { code: "BracketLeft" });
+    expect(side()?.dataset.side).toBe("shown");
+  });
+});
+
 const key = async (pressed: string) => {
   const on = document.activeElement;
 
@@ -63,19 +108,31 @@ const key = async (pressed: string) => {
 
 const peek = () => document.querySelector('aside[aria-label^="Peek at"]');
 
+const fleet = [machine("build-2"), machine("edge-7"), machine("lab-3")];
+
+const row = (name: string) => {
+  const link = [
+    ...document.querySelectorAll<HTMLElement>("table a[data-row]"),
+  ].find(({ textContent }) => textContent === name);
+
+  if (link === undefined) {
+    throw new Error(`no row for ${name}`);
+  }
+
+  return link;
+};
+
+const focusRow = async (name: string) => {
+  await show("#/machines", fleet);
+
+  await step(() => {
+    row(name).focus();
+  });
+};
+
 describe("the machine table", () => {
-  const fleet = [machine("build-2"), machine("edge-7"), machine("lab-3")];
-
-  const focusFirst = async () => {
-    await show("#/machines", fleet);
-
-    await step(() => {
-      document.querySelector<HTMLElement>("table a[data-row]")?.focus();
-    });
-  };
-
   test("moves between machines with J and K", async () => {
-    await focusFirst();
+    await focusRow("build-2");
     await key("j");
     expect(document.activeElement?.textContent).toBe("edge-7");
 
@@ -84,7 +141,7 @@ describe("the machine table", () => {
   });
 
   test("peeks at the machine on Space, follows the row, and closes on Space or Escape", async () => {
-    await focusFirst();
+    await focusRow("build-2");
     expect(peek()).toBeNull();
 
     await key(" ");
@@ -103,7 +160,7 @@ describe("the machine table", () => {
   });
 
   test("closes the peek when focus leaves the table", async () => {
-    await focusFirst();
+    await focusRow("build-2");
     await key(" ");
 
     await step(() => {
@@ -112,4 +169,236 @@ describe("the machine table", () => {
 
     expect(peek()).toBeNull();
   });
+});
+
+describe("a page that opens", () => {
+  test("takes the focus its last page lost, and Back returns it to the row it left", async () => {
+    await show("#/machines", fleet);
+    expect(document.activeElement).toBe(document.body);
+
+    await focusRow("edge-7");
+    await show("#/machines/edge-7", fleet);
+    expect(document.activeElement?.id).toBe("content");
+
+    await show("#/machines", fleet);
+    expect(document.activeElement).toBe(row("edge-7"));
+  });
+
+  test("leaves the focus on the sidebar's link that opened it", async () => {
+    await show("#/machines/edge-7", fleet);
+
+    const link = document.querySelector<HTMLElement>('aside a[href="#/"]');
+
+    await step(() => {
+      link?.focus();
+    });
+    await show("#/", fleet);
+
+    expect(link).not.toBeNull();
+    expect(document.activeElement).toBe(link);
+  });
+
+  test.each([
+    ["#/", "Home · devbox hub"],
+    ["#/machines/edge-7/logs", "edge-7 · devbox hub"],
+    ["#/integrations/mcp", "MCP · devbox hub"],
+  ])("at %s names itself in the window's title, %s", async (address, title) => {
+    await show(address, fleet);
+
+    expect(document.title).toBe(title);
+  });
+
+  test("takes its name out of the title when the person signs out", async () => {
+    await show("#/machines/edge-7", fleet);
+    await leave();
+
+    expect(document.title).toBe("devbox hub");
+  });
+});
+
+describe("search from a key", () => {
+  test("gives the focus back to the row it was opened from", async () => {
+    await focusRow("edge-7");
+    await key("/");
+    expect(searchPanel()?.open).toBe(true);
+
+    await step(() => {
+      searchPanel()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+
+    expect(searchPanel()?.open).toBe(false);
+    expect(document.activeElement).toBe(row("edge-7"));
+  });
+
+  test("gives it back to its own button when that opened it", async () => {
+    await show("#/machines", fleet);
+
+    const button = document.querySelector<HTMLElement>(
+      'aside button[aria-label="Search"]'
+    );
+
+    await step(() => {
+      button?.click();
+    });
+    expect(searchPanel()?.open).toBe(true);
+
+    await step(() => {
+      searchPanel()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+
+    expect(button).not.toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  test("gives it back to its own button when a key opened it from there", async () => {
+    await show("#/machines", fleet);
+
+    const button = document.querySelector<HTMLElement>(
+      'aside button[aria-label="Search"]'
+    );
+
+    await step(() => {
+      button?.focus();
+    });
+    await key("/");
+    expect(searchPanel()?.open).toBe(true);
+
+    const panel = searchPanel();
+    const shut = panel?.close.bind(panel);
+
+    Object.assign(panel ?? {}, {
+      close: () => {
+        const hidden = button?.style.visibility === "hidden";
+        shut?.();
+
+        if (hidden) {
+          document.querySelector<HTMLElement>("#content")?.focus();
+        }
+      },
+    });
+
+    await step(() => {
+      searchPanel()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+
+    expect(button).not.toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+const field = () =>
+  searchPanel()?.querySelector<HTMLInputElement>("[role=combobox]") ?? null;
+
+const spoken = () => {
+  const id = field()?.getAttribute("aria-activedescendant");
+  const option = id === null ? null : document.querySelector(`[id="${id}"]`);
+
+  return {
+    name: option?.querySelector(".search-title")?.textContent,
+    selected: option?.getAttribute("aria-selected"),
+  };
+};
+
+describe("what a screen reader hears of search", () => {
+  test("the result the arrow keys are on, one of the list the field controls", async () => {
+    await show("#/", fleet);
+    await press("/");
+    expect(spoken()).toEqual({ name: "build-2", selected: "true" });
+
+    await press("ArrowDown", field() ?? undefined);
+    expect(spoken()).toEqual({ name: "edge-7", selected: "true" });
+
+    const list = searchPanel()?.querySelector("[role=listbox]");
+
+    expect(field()?.getAttribute("aria-expanded")).toBe("true");
+    expect(field()?.getAttribute("aria-controls")).toBe(list?.id ?? "");
+    expect(
+      list?.querySelectorAll('[role=option][aria-selected="true"]')
+    ).toHaveLength(1);
+  });
+
+  test("that nothing matched, in a region that was there before", async () => {
+    await show("#/", fleet);
+    await press("/");
+
+    const region = searchPanel()?.querySelector("output");
+    expect(region?.textContent).toBe("");
+
+    await step(() => {
+      const input = field();
+
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(input, "zzz");
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(region?.textContent).toBe("No results for “zzz”");
+    expect(field()?.getAttribute("aria-expanded")).toBe("false");
+    expect(field()?.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+});
+
+const focusedName = () => document.activeElement?.getAttribute("aria-label");
+
+describe("folding the sidebar", () => {
+  test.each([
+    ["its button", 'button[aria-label="Hide sidebar"]'],
+    ["a page in it", 'nav a[href="#/agents"]'],
+  ])(
+    "from %s leaves the focus on the button that brings it back",
+    async (_, from) => {
+      await show("#/");
+
+      await step(() => {
+        document.querySelector<HTMLElement>(`aside ${from}`)?.focus();
+      });
+      await key("[");
+
+      expect(side()?.dataset.side).toBe("folded");
+      expect(document.activeElement?.closest("main")).not.toBeNull();
+      expect(focusedName()).toBe("Show sidebar");
+
+      await key("[");
+
+      expect(side()?.dataset.side).toBe("shown");
+      expect(document.activeElement?.closest("aside")).not.toBeNull();
+      expect(focusedName()).toBe("Hide sidebar");
+    }
+  );
+
+  test("leaves the focus alone when it is on the page", async () => {
+    await focusRow("edge-7");
+    await key("[");
+    expect(document.activeElement).toBe(row("edge-7"));
+
+    await key("[");
+    expect(document.activeElement).toBe(row("edge-7"));
+  });
+});
+
+describe("the account menu", () => {
+  test.each(["aside", "#menu"])(
+    "in %s calls asking the hub again Refresh, as the top bar does",
+    async (place) => {
+      await show("#/");
+      await step(() => {
+        document
+          .querySelector<HTMLElement>(`${place} button[aria-haspopup="menu"]`)
+          ?.click();
+      });
+
+      const named = document
+        .querySelector("main button[aria-describedby][aria-busy]")
+        ?.getAttribute("aria-label");
+
+      const items = [...document.querySelectorAll("[role=menuitem]")].map(
+        ({ textContent }) => textContent
+      );
+
+      expect(named).toBe("Refresh");
+      expect(items).toEqual(["Refresh", "Sign out"]);
+    }
+  );
 });

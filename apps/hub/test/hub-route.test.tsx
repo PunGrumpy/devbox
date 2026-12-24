@@ -8,6 +8,7 @@ import { HubPage } from "@/components/hub";
 import { TopRefresh } from "@/components/pages";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
+import type { HubStatus } from "@/lib/store";
 
 const machine = (name: string) =>
   ({
@@ -47,13 +48,9 @@ const SNAPSHOT = {
   tailscale: true,
 } satisfies Snapshot;
 
-const at = (address: string) =>
+const at = (address: string, status: HubStatus = "signed-in") =>
   renderToStaticMarkup(
-    <HubPage
-      route={parseRoute(address)}
-      snapshot={SNAPSHOT}
-      status="signed-in"
-    />
+    <HubPage route={parseRoute(address)} snapshot={SNAPSHOT} status={status} />
   );
 
 const textsOf = (html: string, selector: string) => {
@@ -206,18 +203,43 @@ describe("every page", () => {
   });
 });
 
-describe("the Topology page", () => {
-  test("with no machines offers to add one, as Home does", () => {
+describe("a hub that stops answering", () => {
+  test.each([
+    "#/",
+    "#/machines",
+    "#/machines/edge-7",
+    "#/machines/edge-7/logs",
+  ])(
+    "at %s says so under the page, with a way to try again, and moves nothing above it",
+    (address) => {
+      const html = at(address, "not-answering");
+
+      expect(textsOf(html, "main").join("")).toMatch(
+        /The hub stopped answering\. What you see is from .+ ago\.Try again$/u
+      );
+      expect(textsOf(html, "output button")).toEqual(["Try again"]);
+      expect(at(address)).not.toContain("The hub stopped answering");
+    }
+  );
+});
+
+describe("a hub with no machines", () => {
+  test.each([
+    ["#/topology", "Topology"],
+    ["#/agents", "Agents"],
+    ["#/activity", "Activity"],
+  ])("at %s offers to add one, as Home does", (address, title) => {
     const html = renderToStaticMarkup(
       <HubPage
-        route={parseRoute("#/topology")}
+        route={parseRoute(address)}
         snapshot={{ ...SNAPSHOT, machines: [] }}
         status="signed-in"
       />
     );
 
-    expect(headings(html)).toEqual(["Topology"]);
+    expect(headings(html)).toEqual([title]);
     expect(html).toContain("No machines yet.");
+    expect(textsOf(html, "main section button")).toContain("Add a machine");
   });
 });
 

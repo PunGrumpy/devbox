@@ -39,7 +39,7 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
-import { chordStep } from "@/lib/chords";
+import { chordStep, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { loadIcons } from "@/lib/icon-store";
 import { INTEGRATIONS } from "@/lib/integrations";
@@ -68,7 +68,7 @@ import {
 } from "@/lib/store";
 import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
-import type { Sort } from "@/lib/table";
+import type { Row, Sort } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
 import { sidePreference, toggleSide } from "@/lib/view";
 
@@ -85,37 +85,20 @@ const statusText = (snapshot: Snapshot, status: HubStatus, now: number) => {
     : `Checked ${checked}`;
 };
 
-const fleetOf = (snapshot: Snapshot) => {
+const dayOf = (snapshot: Snapshot, { name }: Machine, rows: readonly Row[]) => {
   const { history } = snapshot;
-  const at = Date.parse(snapshot.generatedAt);
-  const rows = tableRows(snapshot, at);
-  const samplesOf = (name: string) => history.latency[name] ?? [];
-
-  const days = new Map(
-    rows.map(({ machine, month }) => {
-      const samples = samplesOf(machine.name);
-
-      return [
-        machine.name,
-        {
-          month,
-          latency: {
-            bands: latencyBands([samples], history.sampleSeconds),
-            note: latencyNote(history, [machine.name]),
-            percentiles: latencyPercentiles(samples),
-            readouts: latencyReadouts(snapshot, [machine.name]),
-          },
-          sampled: isSampled(history.states[machine.name] ?? ""),
-        } satisfies Day,
-      ];
-    })
-  );
+  const samples = history.latency[name] ?? [];
 
   return {
-    days,
-    rows,
-    samplesOf,
-  };
+    month: rows.find(({ machine }) => machine.name === name)?.month,
+    latency: {
+      bands: latencyBands([samples], history.sampleSeconds),
+      note: latencyNote(history, [name]),
+      percentiles: latencyPercentiles(samples),
+      readouts: latencyReadouts(snapshot, [name]),
+    },
+    sampled: isSampled(history.states[name] ?? ""),
+  } satisfies Day;
 };
 
 const onRefresh = async () => {
@@ -206,6 +189,8 @@ const stepsOf = (route: Route, viewing: Machine | null) => {
 };
 
 const CONTENT = "content";
+
+const HUB_TITLE = "devbox hub";
 
 const SkipLink = () => (
   <a
@@ -325,12 +310,14 @@ const useChords = () => {
         return;
       }
 
-      if (event.key === FOLD_KEY && matchMedia(SIDEBAR_SHOWS).matches) {
+      const key = keyOf(event);
+
+      if (key === FOLD_KEY && matchMedia(SIDEBAR_SHOWS).matches) {
         event.preventDefault();
         toggleSide();
       }
 
-      const step = chordStep(chord, event.key, event.timeStamp);
+      const step = chordStep(chord, key, event.timeStamp);
       ({ chord } = step);
 
       if (step.to !== null) {
@@ -347,7 +334,7 @@ const useChords = () => {
   }, []);
 };
 
-const useScrollOnRoute = (route: Route) => {
+const usePlaceOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
 
   useLayoutEffect(() => {
@@ -372,11 +359,19 @@ const useScrollOnRoute = (route: Route) => {
     } else {
       row.scrollIntoView({ block: "center" });
     }
+
+    if (left !== null && document.activeElement === document.body) {
+      const place =
+        row?.querySelector("a") ??
+        document.querySelector<HTMLElement>(`#${CONTENT}`);
+
+      place?.focus({ preventScroll: true });
+    }
   }, [route]);
 };
 
 const Stale = ({ checked }: { checked: string }) => (
-  <output className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
+  <output className="stale edge rounded-panel sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
     <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
       <SeverityMark severity="warning" />
       <p>
@@ -395,12 +390,33 @@ interface HubContentProps {
   status: HubStatus;
 }
 
+const useFocusOnFold = (side: "folded" | "shown") => {
+  useLayoutEffect(() => {
+    const [inSidebar, inBar] = document.querySelectorAll<HTMLElement>(
+      `[aria-keyshortcuts="${FOLD_KEY}"]`
+    );
+
+    const focused = document.activeElement;
+
+    if (side === "shown" && focused === inBar) {
+      inSidebar?.focus();
+    } else if (
+      side === "folded" &&
+      inSidebar?.closest(".side")?.contains(focused) === true
+    ) {
+      inBar?.focus();
+    }
+  }, [side]);
+};
+
 const Shell = ({ children }: PropsWithChildren) => {
   const side = useSyncExternalStore(
     sidePreference.subscribe,
     sidePreference.get,
     sidePreference.getServer
   );
+
+  useFocusOnFold(side);
 
   return (
     <div className="group/shell shell min-h-dvh" data-side={side}>
@@ -425,8 +441,13 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const asked = useSignInWay();
-  const fleet = useMemo(() => fleetOf(snapshot), [snapshot]);
-  const { machines } = snapshot;
+  const { generatedAt, machines } = snapshot;
+
+  const rows = useMemo(
+    () => tableRows(snapshot, Date.parse(generatedAt)),
+    [generatedAt, snapshot]
+  );
+
   const items = attention(snapshot, now);
 
   const viewing =
@@ -437,8 +458,23 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       ? machineNamed(machines, route.machine)
       : viewing;
 
-  useScrollOnRoute(route);
+  const day = useMemo(
+    () => (viewing === null ? null : dayOf(snapshot, viewing, rows)),
+    [rows, snapshot, viewing]
+  );
+
+  usePlaceOnRoute(route);
   useChords();
+
+  const title = `${stepsOf(route, viewing).at(-1)?.label} · ${HUB_TITLE}`;
+
+  useEffect(() => {
+    document.title = title;
+
+    return () => {
+      document.title = HUB_TITLE;
+    };
+  }, [title]);
 
   useLayoutEffect(() => {
     router.tidy(route);
@@ -464,8 +500,15 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   };
 
   const page = () => {
+    if (
+      machines.length === 0 &&
+      ["activity", "agents", "topology"].includes(route.kind)
+    ) {
+      return <NoMachines />;
+    }
+
     if (route.kind === "machines") {
-      return <MachineList {...panel} rows={fleet.rows} state={route.state} />;
+      return <MachineList {...panel} rows={rows} state={route.state} />;
     }
 
     if (route.kind === "activity") {
@@ -495,18 +538,14 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     }
 
     if (route.kind === "topology") {
-      return machines.length === 0 ? (
-        <NoMachines />
-      ) : (
-        <Topology machines={machines} />
-      );
+      return <Topology machines={machines} />;
     }
 
     return (
       <Overview
         items={items}
         now={now}
-        rows={fleet.rows}
+        rows={rows}
         tailscale={snapshot.tailscale}
       />
     );
@@ -528,18 +567,16 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         </div>
       </div>
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
+        {content}
         {status === "not-answering" ? (
           <Stale checked={ago(snapshot.generatedAt, now)} />
         ) : null}
-        {content}
       </div>
     </main>
   );
 
   const machinePage = ({ name, tab, unit }: MachineRoute) => {
-    const day = viewing === null ? undefined : fleet.days.get(viewing.name);
-
-    if (viewing === null || day === undefined) {
+    if (viewing === null || day === null) {
       return layout(null, <NoSuchMachine name={name} />);
     }
 

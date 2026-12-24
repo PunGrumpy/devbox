@@ -111,3 +111,30 @@ describe("a reading said in the colour of its level", () => {
     }
   );
 });
+
+const sidebar = readFileSync(
+  new URL("../components/sidebar.tsx", import.meta.url),
+  "utf-8"
+);
+
+describe("the count of agents that wait, in the sidebar", () => {
+  test("reads 4.5:1 on its red wash, over the page and over the current row, in both themes", () => {
+    const drawn =
+      /bg-destructive\/(?<wash>\d+) text-(?<ink>[a-z]+) text-tiny/u.exec(
+        sidebar
+      )?.groups;
+
+    const alpha = Math.round((Number(drawn?.wash) / 100) * 255).toString(16);
+
+    for (const theme of THEMES) {
+      const page = GROUNDS.page(theme);
+
+      for (const row of [page, over(washOf(theme), page)]) {
+        const behind = over(`${themes("destructive")[theme]}${alpha}`, row);
+        const ink = rgbOf(themes(drawn?.ink ?? "")[theme]);
+
+        expect(contrast(ink, behind)).toBeGreaterThanOrEqual(TEXT);
+      }
+    }
+  });
+});
