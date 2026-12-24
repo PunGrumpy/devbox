@@ -4,6 +4,7 @@ import { Locations } from "@devbox/machine/locations.ts";
 import { formatBytes } from "@devbox/machine/output.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import type { AbsolutePath } from "@devbox/machine/paths.ts";
+import { shellQuote } from "@devbox/machine/settings.ts";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Data, Effect, Equal, FileSystem, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
@@ -316,8 +317,12 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
   return { path: absolutePath(file), bytes };
 });
 
-export const restoreHint = (backupPath: string, dbPath: string) =>
-  `restore with: cp '${backupPath}' '${dbPath}' && rm -f '${dbPath}-wal' '${dbPath}-shm'`;
+export const restoreHint = (backupPath: string, dbPath: string) => {
+  const files = [backupPath, dbPath, `${dbPath}-wal`, `${dbPath}-shm`];
+  const [from, to, ...stale] = files.map(shellQuote);
+
+  return `restore with: cp ${from} ${to} && rm -f ${stale.join(" ")}`;
+};
 
 export const Project = Schema.Struct({
   projectId: Schema.String,
