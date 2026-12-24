@@ -21,6 +21,7 @@ import {
   forget,
   nextSampleAt,
   served,
+  servedMonth,
   tick,
 } from "../src/hub/sample.ts";
 import type { Served } from "../src/hub/sample.ts";
@@ -1195,6 +1196,37 @@ describe("a machine's outages", () => {
     const past = minuteAt(4) + 30 * DAY + MINUTE;
     tick(kv, [reported("edge-7", past)], past);
     expect(served(kv, [], past).outages).toEqual([]);
+  });
+
+  test("end when the machine joins again under its name in another case, with its day and month", () => {
+    const kv = memoryKv();
+
+    const said = [
+      ...[0, 1, 2].flatMap((minute) =>
+        tick(
+          kv,
+          minute === 0 ? [reported("edge-7", minuteAt(0))] : [],
+          minuteAt(minute)
+        )
+      ),
+      ...[3, 4].flatMap((minute) =>
+        tick(kv, [reported("Edge-7", minuteAt(minute))], minuteAt(minute))
+      ),
+    ];
+
+    const shown = served(kv, [], minuteAt(4));
+
+    expect(said.map(sentence)).toEqual([
+      "edge-7 went offline",
+      "Edge-7 is back online",
+    ]);
+    expect(shown.outages.map(({ until }) => until)).toEqual([
+      new Date(minuteAt(4)).toISOString(),
+    ]);
+    expect(shown.history.states).toEqual({ "Edge-7": "10011" });
+    expect(Object.keys(servedMonth(kv, minuteAt(4)).vitals)).toEqual([
+      "Edge-7",
+    ]);
   });
 });
 
