@@ -1199,6 +1199,15 @@ const oweChanges = (
     };
   }).pipe(Effect.mapError(fsFailed));
 
+const setUp = (config: MachineConfig, home: string) =>
+  Effect.gen(function* () {
+    const placed = yield* whileSettingUp(config.data, postStart(config, home));
+
+    if (placed) {
+      yield* settle(home, OWED_SETUP);
+    }
+  });
+
 const keptBaseDir = (baseDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -1593,8 +1602,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     });
 
     if (setUpNow && config.setup) {
-      yield* whileSettingUp(config.data, postStart(config, home));
-      yield* settle(home, OWED_SETUP);
+      yield* setUp(config, home);
     }
 
     const setUpThisRun = started || setUpNow;
