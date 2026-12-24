@@ -256,7 +256,7 @@ export const quickCheck = Effect.gen(function* () {
 const two = (n: number) => String(n).padStart(2, "0");
 
 const stamp = (now: Date) =>
-  `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+  `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}-${String(now.getMilliseconds()).padStart(3, "0")}`;
 
 /**
  * Copies the database with `VACUUM INTO`, which writes a consistent snapshot. Copying a WAL database
