@@ -68,6 +68,17 @@ export type Asked =
   | { readonly kind: "gone" }
   | { readonly kind: "timeout" };
 
+/** Calls `run` after `ms` milliseconds, unless what it gives is called first. */
+export type Later = (run: () => void, ms: number) => () => void;
+
+const later: Later = (run, ms) => {
+  const timer = setTimeout(run, ms);
+
+  return () => {
+    clearTimeout(timer);
+  };
+};
+
 interface Waiting {
   readonly line: Line;
   readonly settle: (asked: Asked) => void;
@@ -79,20 +90,25 @@ interface Waiting {
  */
 export class Calls {
   readonly #waiting = new Map<string, Waiting>();
+  readonly #later: Later;
+
+  constructor(after: Later = later) {
+    this.#later = after;
+  }
 
   /** Sends the frame `make` builds with a fresh id, and resolves with its answer. */
   async ask(line: Line, make: (id: string) => Down, timeoutMs: number) {
     const id = randomUUID();
     const { promise, resolve } = Promise.withResolvers<Asked>();
 
-    const timer = setTimeout(() => {
+    const cancel = this.#later(() => {
       this.#settle(id, { kind: "timeout" });
     }, timeoutMs);
 
     this.#waiting.set(id, {
       line,
       settle: (asked) => {
-        clearTimeout(timer);
+        cancel();
         resolve(asked);
       },
     });
