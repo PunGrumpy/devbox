@@ -239,6 +239,18 @@ describe("Add a machine from one of yours", () => {
     expect(step).not.toContain("Open edge-7");
   });
 
+  test("a machine that never reports after its install does not hold the dialog", () => {
+    const at = installed({
+      job: JOB,
+      kind: "waiting",
+      log: LOG,
+      report: "none",
+    });
+
+    expect(arrived(at)).toContain("Add another machine");
+    expect(sheetReducer(at, { type: "back" }).phase.kind).toBe("editing");
+  });
+
   test("a machine of that name that reported all through the install still leads to it, saying the page cannot tell", () => {
     const step = arrived(
       installed({ job: JOB, kind: "waiting", log: LOG, report: "old" })
