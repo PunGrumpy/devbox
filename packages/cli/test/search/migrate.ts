@@ -33,6 +33,7 @@ import { constVoid } from "effect/Function";
 
 import { runCli } from "../../src/cli.ts";
 import { SCHEMA_0_1_6_NIGHTLY_20261031, slug } from "../support/fixture.ts";
+import { makeMachine } from "../support/host.ts";
 import { layerFor } from "../support/run.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -382,6 +383,7 @@ const world = () => {
     mkdtempSync(path.join(tmpdir(), "devbox-search-migrate-"))
   );
 
+  const machine = makeMachine();
   const home = path.join(base, HOME);
   const userdata = path.join(home, ".t3/userdata");
   const live = path.join(userdata, "statev2.sqlite");
@@ -682,7 +684,7 @@ const world = () => {
             T3_BACKUP_DIR: backups,
           },
           output,
-          {}
+          { machine }
         )
       )
     );
@@ -705,6 +707,7 @@ const world = () => {
 
   return {
     base,
+    machine,
     at,
     homes,
     live,
@@ -1338,6 +1341,7 @@ export const migrate: Search<Step> = {
       return await firstBroken(steps, play);
     } finally {
       rmSync(w.base, { recursive: true, force: true });
+      rmSync(w.machine.base, { recursive: true, force: true });
     }
   },
 };
