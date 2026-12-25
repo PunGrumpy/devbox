@@ -1,6 +1,8 @@
 import { z } from "zod";
 
+import { backupSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { hostAndPath, isSshRepo } from "@/lib/repo";
 
 /** The steps of a deploy, in the order devboxd takes them. */
 export const DEPLOY_STEPS = [
@@ -37,12 +39,14 @@ export type Release = z.infer<typeof releaseSchema>;
 
 const sourceSchema = z.object({
   branch: z.string().optional(),
+  follow: z.boolean().optional(),
   image: z.string().optional(),
   kind: z.string(),
   url: z.string().optional(),
 });
 
 const seenSpecSchema = z.object({
+  data: z.array(z.string()),
   domains: z.array(z.string()),
   health: z.string(),
   https: z.boolean(),
@@ -51,7 +55,22 @@ const seenSpecSchema = z.object({
   source: sourceSchema,
 });
 
+const watchSchema = z.object({
+  days: z.array(
+    z.object({ checks: z.number(), day: z.string(), failed: z.number() })
+  ),
+  since: z.string(),
+  up: z.boolean(),
+  why: z.string().nullable(),
+});
+
+/** Whether a project answers its machine, which asks about once a minute from beside the container. */
+export type Watch = z.infer<typeof watchSchema>;
+
 const projectSchema = z.object({
+  backup: z.object({ last: backupSchema, running: z.boolean() }).nullable(),
+  data: z.array(z.object({ path: z.string(), volume: z.string() })),
+  deployKey: z.string().nullable(),
   deployment: z.object({
     kept: z.string().nullable(),
     live: z.string().nullable(),
@@ -65,9 +84,11 @@ const projectSchema = z.object({
   port: z.number(),
   releases: z.array(releaseSchema),
   running: z.boolean(),
+  sealTo: z.string(),
   secrets: z.array(z.string()),
   source: sourceSchema,
   spec: seenSpecSchema,
+  watch: watchSchema.nullable(),
 });
 
 /**
@@ -112,9 +133,6 @@ export const shortOf = ({ of }: Pick<Release, "of">) => {
   return digest === null ? of : digest[0].slice(0, DIGEST_SHOWN);
 };
 
-const hostAndPath = (url: string) =>
-  url.replace(/^https?:\/\//u, "").replace(/\.git$/u, "");
-
 /** Where a project comes from, in the few words a row has room for. */
 export const sourceText = ({
   source: { branch, image, kind, url },
@@ -152,11 +170,31 @@ export type Standing =
   | { readonly kind: "down"; readonly id: string }
   | { readonly kind: "failed"; readonly release: Release }
   | { readonly kind: "live"; readonly id: string }
-  | { readonly kind: "none" };
+  | { readonly kind: "locked"; readonly release: Release }
+  | { readonly kind: "none" }
+  | { readonly kind: "silent"; readonly id: string };
 
-type Deployed = Pick<Project, "deployment" | "releases" | "running">;
+type Deployed = Pick<
+  Project,
+  "deployKey" | "deployment" | "releases" | "running" | "spec" | "watch"
+>;
 
-/** How `project` stands. One whose container stopped comes before one whose last deploy failed. */
+// WARNING: `headOf` in packages/daemon/src/deploy/docker.ts words this; test/projects.test.ts reads it there.
+const WANTS_KEY = /\bAdd the project's deploy key to the repo\b/u;
+
+const isLocked = (
+  { deployKey, spec }: Pick<Project, "deployKey" | "spec">,
+  { outcome, step, why }: Release
+) =>
+  deployKey !== null &&
+  isSshRepo(spec.source.url ?? "") &&
+  WANTS_KEY.test(outcome === "failed" && step === "build" ? (why ?? "") : "");
+
+/**
+ * How `project` stands. One whose container stopped or no longer answers comes before one whose last
+ * deploy failed. `locked` is a private repo its machine cannot read until a person adds its deploy
+ * key there, which every new one goes through.
+ */
 export const standingOf = (project: Deployed) => {
   const { live, next } = project.deployment;
 
@@ -168,7 +206,15 @@ export const standingOf = (project: Deployed) => {
     return { id: live, kind: "down" } satisfies Standing;
   }
 
+  if (live !== null && project.watch?.up === false) {
+    return { id: live, kind: "silent" } satisfies Standing;
+  }
+
   const last = project.releases.at(0);
+
+  if (last !== undefined && isLocked(project, last)) {
+    return { kind: "locked", release: last } satisfies Standing;
+  }
 
   if (last?.outcome === "failed") {
     return { kind: "failed", release: last } satisfies Standing;
@@ -178,6 +224,20 @@ export const standingOf = (project: Deployed) => {
     live === null ? { kind: "none" } : { id: live, kind: "live" }
   ) satisfies Standing;
 };
+
+const isAwaitingKey = (project: Project) =>
+  project.online &&
+  project.spec.source.follow === true &&
+  standingOf(project).kind === "locked";
+
+/**
+ * Whether `project` changes by itself soon: a deploy or a backup is on its way, or its machine tries
+ * its repo again until it has the deploy key.
+ */
+export const isMoving = (project: Project) =>
+  project.deployment.next !== null ||
+  project.backup?.running === true ||
+  isAwaitingKey(project);
 
 const whileDeploying = (
   step: string | null,
@@ -222,7 +282,12 @@ export const visitorsGet = (project: Deployed) => {
       return `Visitors get an error. The container of release ${standing.id} is not running.`;
     }
 
-    case "failed": {
+    case "silent": {
+      return `Visitors may get an error. Release ${standing.id} no longer answers its machine.`;
+    }
+
+    case "failed":
+    case "locked": {
       return live === null
         ? "Visitors get nothing, as before. No release is live yet."
         : `Visitors still get release ${live}, as before.`;
@@ -249,17 +314,27 @@ export const whyText = (why: string) => {
   return /[.!?]$/u.test(said) ? said : `${said}.`;
 };
 
+/** What {@link roleOf} calls a release that found its private repo without the deploy key. */
+export const NEEDED_KEY = "Needed the deploy key";
+
 /** What a release is to its project now, for the list of its releases. */
 export const roleOf = (
-  { id, outcome, step }: Release,
-  { deployment }: Pick<Project, "deployment">
+  release: Release,
+  project: Pick<Project, "deployKey" | "deployment" | "spec">
 ) => {
+  const { id, outcome, step } = release;
+  const { deployment } = project;
+
   if (id === deployment.next) {
     return "On its way";
   }
 
   if (id === deployment.live) {
     return "Live";
+  }
+
+  if (isLocked(project, release)) {
+    return NEEDED_KEY;
   }
 
   if (outcome === "failed") {
@@ -345,6 +420,26 @@ export const projectsFound = (rows: readonly ProjectRow[], query: string) => {
   );
 };
 
-/** The file on its machine that holds a project's secrets, which only a person there writes. */
+/** The file on its machine that holds a project's secrets, one `NAME=value` to a line. */
 export const secretsFile = ({ name }: Pick<Project, "name">) =>
   `/etc/devbox/projects/${name}.env`;
+
+/**
+ * The folders `project` keeps, each with the volume it is in and whether a deploy still uses it. One
+ * the next release makes has no volume yet, and one a change took off keeps its volume.
+ */
+export const foldersOf = ({ data, spec }: Pick<Project, "data" | "spec">) => {
+  const made = new Map(data.map(({ path, volume }) => [path, volume]));
+  const wanted = new Set(spec.data);
+
+  return [
+    ...spec.data.map((path) => ({
+      path,
+      used: true,
+      volume: made.get(path) ?? null,
+    })),
+    ...data.flatMap(({ path, volume }) =>
+      wanted.has(path) ? [] : [{ path, volume, used: false }]
+    ),
+  ];
+};

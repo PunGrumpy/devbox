@@ -102,7 +102,13 @@ const PROJECT_STATE = {
   down: { look: "failed", said: "not running", word: "Not running" },
   failed: { look: "failed", said: "its last deploy failed", word: "Failed" },
   live: { look: "live", said: "live" },
+  locked: {
+    look: "look",
+    said: "its repo needs the deploy key",
+    word: "Needs its key",
+  },
   none: { look: "idle", said: "not deployed", word: "Not deployed" },
+  silent: { look: "failed", said: "not answering", word: "Not answering" },
 } satisfies Record<ReturnType<typeof standingOf>["kind"], State>;
 
 const OFFLINE = {

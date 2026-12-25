@@ -142,6 +142,7 @@ describe("reading a project's log", () => {
 });
 
 const SPEC = {
+  data: [],
   domains: ["shop.example.com"],
   health: "/healthz",
   https: true,

@@ -34,6 +34,7 @@ import type { Machine } from "@/lib/machines";
 import {
   addressOf,
   certificateText,
+  NEEDED_KEY,
   releaseNamed,
   roleOf,
   secretsFile,
@@ -43,6 +44,7 @@ import {
   whyText,
 } from "@/lib/projects";
 import type { Domain, Project, ProjectName, Release } from "@/lib/projects";
+import { repoPage } from "@/lib/repo";
 import { hrefOf } from "@/lib/route";
 
 const When = ({ at, now }: { at: string; now: number }) => (
@@ -61,13 +63,14 @@ const Fact = ({ children, label }: { children: ReactNode; label: string }) => (
 const Source = ({ project }: { project: Project }) => {
   const text = <Clipped>{sourceText(project)}</Clipped>;
   const { url } = project.source;
+  const page = url === undefined ? null : repoPage(url);
 
-  return url === undefined ? (
+  return page === null ? (
     text
   ) : (
     <a
       className={`${UNDERLINED_LINK} flex min-w-0 items-center gap-1`}
-      href={url}
+      href={page}
       rel="noreferrer"
       target="_blank"
     >
@@ -185,9 +188,19 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
         </p>
       )}
       {standingOf(project).kind === "down" ? (
-        <p className="mt-3 flex items-center gap-2 text-sm">
+        <p className="mt-3 flex items-start gap-2 text-sm">
           <RunMark status="failed" />
-          Its container is not running, so visitors get an error.
+          <span className="min-w-0">
+            Its container is not running, so visitors get an error.
+          </span>
+        </p>
+      ) : null}
+      {standingOf(project).kind === "silent" ? (
+        <p className="mt-3 flex items-start gap-2 text-sm">
+          <RunMark status="failed" />
+          <span className="min-w-0">
+            It no longer answers its machine, so visitors may get an error.
+          </span>
         </p>
       ) : null}
     </>
@@ -231,7 +244,9 @@ const OUTCOME_MARK = new Map([
 const Role = ({ project, release }: { project: Project; release: Release }) => {
   const { deployment } = project;
   const role = roleOf(release, project);
-  const mark = OUTCOME_MARK.get(release.outcome);
+
+  const mark =
+    role === NEEDED_KEY ? undefined : OUTCOME_MARK.get(release.outcome);
 
   if (
     role === "Live" ||
@@ -265,7 +280,8 @@ const Releases = ({ now, project }: { now: number; project: Project }) => (
               <When at={release.askedAt} now={now} />
             </span>
           </span>
-          {release.why === null ? null : (
+          {release.why === null ||
+          roleOf(release, project) === NEEDED_KEY ? null : (
             <span className="text-muted wrap-anywhere">
               {whyText(release.why)}
             </span>
@@ -328,6 +344,8 @@ const ASKED = [
   "remove-project",
   "deploy",
   "project-log",
+  "project-secret",
+  "backup-project",
 ] as const satisfies readonly RootOp[];
 
 const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();

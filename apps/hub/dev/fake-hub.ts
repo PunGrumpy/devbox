@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Machine } from "@/lib/machines";
 
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
-import { PROJECT_OPS, projectOp, projectsIn } from "./projects";
+import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 
 const enrollSchema = z.object({ name: z.string().min(1) });
 
@@ -1827,7 +1827,10 @@ const route = async (request: Request) => {
 
   if (head === "machines") {
     return rest.length === 0
-      ? Response.json(snapshotIn(dataset, snapshot()))
+      ? Response.json({
+          ...snapshotIn(dataset, snapshot()),
+          projectTroubles: troublesIn(dataset),
+        })
       : await machineRoute(request, url, rest);
   }
 

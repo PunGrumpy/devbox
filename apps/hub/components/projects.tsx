@@ -11,7 +11,7 @@ import {
   Toolbar,
   ToolSearch,
 } from "@/components/list";
-import { RunMark } from "@/components/mark";
+import { RunMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { ProjectPage, Unlisted } from "@/components/project";
@@ -46,7 +46,9 @@ const STANDING = {
   down: { mark: "failed", text: "Not running" },
   failed: { mark: "failed", text: "Deploy failed" },
   live: { mark: "ok", text: "Live" },
+  locked: { mark: "look", text: "Needs its key" },
   none: { mark: "ok", text: "Not deployed" },
+  silent: { mark: "failed", text: "Not answering" },
 } satisfies Record<Standing["kind"], { mark: string; text: string }>;
 
 const State = ({ project, standing }: Omit<ProjectRow, "machine">) => {
@@ -59,9 +61,13 @@ const State = ({ project, standing }: Omit<ProjectRow, "machine">) => {
 
   return (
     <span
-      className={`flex items-center gap-2 ${mark === "failed" ? "text-fg" : "text-muted"}`}
+      className={`flex items-center gap-2 ${mark === "failed" || mark === "look" ? "text-fg" : "text-muted"}`}
     >
-      <RunMark status={mark} />
+      {mark === "look" ? (
+        <SeverityMark severity="warning" />
+      ) : (
+        <RunMark status={mark} />
+      )}
       {step === null || step === undefined ? text : `${text}, ${step}`}
     </span>
   );
@@ -192,8 +198,8 @@ const ProjectList = ({ machines, now, projects }: ListProps) => {
   if (rows.length === 0) {
     return (
       <EmptyCard>
-        No projects yet. A project is an image, or a public repo with a
-        Dockerfile, that runs on one of your machines.{" "}
+        No projects yet. A project is an image, or a repo with a Dockerfile,
+        that runs on one of your machines.{" "}
         <PageLink className={TEXT_LINK} href={NEW_PROJECT}>
           Set one up
         </PageLink>

@@ -17,6 +17,12 @@ const REPO = z
     /^https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}){1,8}$/u
   );
 
+const SSH_REPO = z
+  .string()
+  .regex(
+    /^git@[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}(?:\/[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}){0,7}$/u
+  );
+
 const BRANCH = z
   .string()
   .regex(
@@ -25,13 +31,25 @@ const BRANCH = z
 
 const IMAGE = z.string().regex(/^[a-z0-9][A-Za-z0-9._:/@-]{0,299}$/u);
 const HEALTH = z.string().regex(/^\/[A-Za-z0-9._~/-]{0,199}$/u);
+
+const DATA = z
+  .string()
+  .regex(/^(?=.{2,100}$)(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._-]+)+$/u);
+
 const MAX_PORT = 65_535;
 
 /** The most domains one project answers on. */
 export const MAX_DOMAINS = 5;
 
+/** The most folders one project keeps. */
+export const MAX_DATA = 5;
+
 /** What a machine takes as a project, by the rules it refuses one by. */
 export const specSchema = z.strictObject({
+  data: z
+    .array(DATA)
+    .max(MAX_DATA)
+    .refine((folders) => new Set(folders).size === folders.length),
   domains: z.array(DOMAIN).min(1).max(MAX_DOMAINS),
   health: HEALTH,
   https: z.boolean(),
@@ -39,7 +57,12 @@ export const specSchema = z.strictObject({
   port: z.int().min(1).max(MAX_PORT),
   source: z.discriminatedUnion("kind", [
     z.strictObject({ image: IMAGE, kind: z.literal("image") }),
-    z.strictObject({ branch: BRANCH, kind: z.literal("repo"), url: REPO }),
+    z.strictObject({
+      branch: BRANCH,
+      follow: z.boolean(),
+      kind: z.literal("repo"),
+      url: z.union([REPO, SSH_REPO]),
+    }),
   ]),
 });
 
@@ -57,11 +80,20 @@ export const HTTPS = [
   { key: "off", label: "HTTP only" },
 ] as const;
 
+/** When a repo's new commits go live, as the form offers it. */
+export const FOLLOWS = [
+  { key: "asked", label: "When asked" },
+  { key: "push", label: "On each push" },
+] as const;
+
 /** A project as the person types it. */
 export interface SpecDraft {
   readonly branch: string;
+  /** One folder on each line. */
+  readonly data: string;
   /** One domain on each line. */
   readonly domains: string;
+  readonly follow: (typeof FOLLOWS)[number]["key"];
   readonly health: string;
   readonly https: (typeof HTTPS)[number]["key"];
   readonly image: string;
@@ -73,7 +105,9 @@ export interface SpecDraft {
 
 export const EMPTY_SPEC: SpecDraft = {
   branch: "main",
+  data: "",
   domains: "",
+  follow: "asked",
   health: "/healthz",
   https: "on",
   image: "",
@@ -86,18 +120,21 @@ export const EMPTY_SPEC: SpecDraft = {
 /** What a project was last asked to be, as the form starts from it. */
 export const draftOf = ({
   spec: {
+    data,
     domains,
     health,
     https,
     name,
     port,
-    source: { branch, image, url },
+    source: { branch, follow, image, url },
   },
 }: Pick<Project, "spec">) =>
   ({
     health,
     name,
+    data: data.join("\n"),
     domains: domains.join("\n"),
+    follow: follow === true ? "push" : "asked",
     https: https ? "on" : "off",
     image: image ?? "",
     branch: branch ?? EMPTY_SPEC.branch,
@@ -106,16 +143,17 @@ export const draftOf = ({
     url: url ?? "",
   }) satisfies SpecDraft;
 
-const domainsIn = (text: string) =>
-  text
-    .split(/[\s,]+/u)
-    .filter((domain) => domain !== "")
-    .map((domain) => domain.toLowerCase());
+const listIn = (text: string) =>
+  text.split(/[\s,]+/u).filter((each) => each !== "");
+
+const folderOf = (typed: string) =>
+  typed.length > 1 ? typed.replace(/\/$/u, "") : typed;
 
 /** What a machine is sent for `draft`, whether it takes it or not. */
 export const specOf = (draft: SpecDraft) =>
   ({
-    domains: domainsIn(draft.domains),
+    data: listIn(draft.data).map(folderOf),
+    domains: listIn(draft.domains).map((domain) => domain.toLowerCase()),
     health: draft.health.trim(),
     https: draft.https === "on",
     name: draft.name.trim(),
@@ -125,6 +163,7 @@ export const specOf = (draft: SpecDraft) =>
         ? { image: draft.image.trim(), kind: "image" }
         : {
             branch: draft.branch.trim(),
+            follow: draft.follow === "push",
             kind: "repo",
             url: draft.url.trim(),
           },
@@ -141,13 +180,17 @@ const SAYS = new Map([
   ["health", "Use a path such as /healthz."],
   [
     "url",
-    "Use the https address of a public repo, such as https://github.com/example/web.",
+    "Use an address such as https://github.com/example/web, or git@github.com:example/web.git for a private repo.",
   ],
   ["branch", "Use a branch such as main."],
   ["image", "Use a public image such as ghcr.io/example/web:1."],
   [
     "domains",
     `Use 1 to ${MAX_DOMAINS} domains such as app.example.com, one on each line.`,
+  ],
+  [
+    "data",
+    `Use up to ${MAX_DATA} folders such as /app/data, each once, one on each line.`,
   ],
 ]);
 
@@ -182,6 +225,7 @@ export const SPEC_PLACES = [
   "port",
   "health",
   "domains",
+  "data",
 ] as const;
 
 /** The steps of the form, in order. */
@@ -190,4 +234,5 @@ export const SPEC_STEPS = [
   "What it runs",
   "How to tell that it is up",
   "Where visitors reach it",
+  "What it keeps",
 ] as const;

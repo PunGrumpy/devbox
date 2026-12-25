@@ -228,6 +228,7 @@ describe("setting a project up", () => {
 
     expect(sent).toContain(
       `POST /api/machines/edge-7/project ${JSON.stringify({
+        data: [],
         domains: ["blog.example.com"],
         health: "/healthz",
         https: true,
@@ -235,6 +236,7 @@ describe("setting a project up", () => {
         port: 3000,
         source: {
           branch: "main",
+          follow: false,
           kind: "repo",
           url: "https://github.com/example/blog",
         },
@@ -387,7 +389,7 @@ describe("removing a project", () => {
 
     expect(button("Remove")).toBeUndefined();
     expect(said()).toContain(
-      "does not allow remove-project, deploy or project-log"
+      "does not allow remove-project, deploy, project-log, project-secret or backup-project"
     );
     expect(said()).not.toContain("Remove this project");
   });

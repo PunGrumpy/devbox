@@ -104,7 +104,7 @@ export const deployTitle = ({
 /** What Deploy takes: the newest version of where the project was last set to come from. */
 export const deployTakes = ({
   spec: {
-    source: { branch, image },
+    source: { branch, follow, image },
   },
 }: {
   spec: Pick<Project["spec"], "source">;
@@ -113,14 +113,18 @@ export const deployTakes = ({
     return "Deploy takes the image as its registry has it now.";
   }
 
-  return branch === undefined
-    ? "Deploy takes the newest version of its source."
+  if (branch === undefined) {
+    return "Deploy takes the newest version of its source.";
+  }
+
+  return follow === true
+    ? `Each push to ${branch} deploys by itself, within about a minute.`
     : `Deploy takes the newest commit of ${branch}.`;
 };
 
 /** What a person is asked before visitors go back to the release its machine kept. */
 export const rollbackQuestion = (
-  project: Pick<Project, "deployment" | "name" | "releases">,
+  project: Pick<Project, "deployment" | "name" | "releases" | "spec">,
   agoOf: (at: string) => string
 ) => {
   const { kept, live } = project.deployment;
@@ -128,5 +132,8 @@ export const rollbackQuestion = (
   const asked = release === null ? "" : `, from ${agoOf(release.askedAt)}`;
   const after = live === null ? "" : ` Release ${live} is kept in its place.`;
 
-  return `Send the visitors of ${project.name} back to release ${kept ?? ""}${asked}?${after}`;
+  const until =
+    project.spec.source.follow === true ? " The next push deploys again." : "";
+
+  return `Send the visitors of ${project.name} back to release ${kept ?? ""}${asked}?${after}${until}`;
 };

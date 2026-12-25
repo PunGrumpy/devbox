@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   draftOf,
   EMPTY_SPEC,
+  MAX_DATA,
   MAX_DOMAINS,
   specOf,
   specProblems,
@@ -24,10 +25,11 @@ const DRAFT = {
 
 const WHOLE = specOf(DRAFT);
 
-const repo = (over: Record<string, string>) => ({
+const repo = (over: Record<string, boolean | string>) => ({
   ...WHOLE,
   source: {
     branch: "main",
+    follow: false,
     kind: "repo",
     url: "https://github.com/example/shop",
     ...over,
@@ -42,16 +44,25 @@ const image = (name: string) => ({
 const domains = (count: number) =>
   Array.from({ length: count }, (_, index) => `a${index}.example.com`);
 
+const folders = (count: number) =>
+  Array.from({ length: count }, (_, index) => `/app/data-${index}`);
+
 const TAKEN = {
   "a branch with a folder": repo({ branch: "feat/check-out" }),
   "a digest": image(`ghcr.io/example/shop@sha256:${"a".repeat(64)}`),
   "a health path in a folder": { ...WHOLE, health: "/api/health.json" },
+  "a private repo": repo({ url: "git@github.com:example/shop.git" }),
+  "a private repo in folders": repo({
+    url: "git@git.example.com:team/web/shop",
+  }),
+  "a repo it follows": repo({ follow: true }),
   "a repo on another port": repo({
     url: "https://git.example.com:8443/team/shop.git",
   }),
   "a whole project": WHOLE,
   "an image": image("ghcr.io/example/shop:1.4"),
   "as many domains as it can have": { ...WHOLE, domains: domains(MAX_DOMAINS) },
+  "as many folders as it can keep": { ...WHOLE, data: folders(MAX_DATA) },
   "no https": { ...WHOLE, https: false },
   "the longest name": { ...WHOLE, name: "a".repeat(32) },
 };
@@ -67,15 +78,28 @@ const REFUSED = {
   }),
   "a name with a capital": { ...WHOLE, name: "Shop" },
   "a name with a dash at its end": { ...WHOLE, name: "shop-" },
-  "a repo over ssh": repo({ url: "git@github.com:example/shop" }),
+  "a folder that goes up": { ...WHOLE, data: ["/app/../etc"] },
+  "a folder that is not from the root": { ...WHOLE, data: ["app/data"] },
+  "a folder twice": { ...WHOLE, data: ["/data", "/data"] },
+  "a private repo as another login": repo({
+    url: "root@github.com:example/shop",
+  }),
+  "a private repo with an option in it": repo({
+    url: "git@github.com:-oProxyCommand=x",
+  }),
+  "a repo with an ssh scheme": repo({
+    url: "ssh://git@github.com/example/shop",
+  }),
   "a source of another kind": repo({ kind: "compose" }),
   "a word for a domain": { ...WHOLE, domains: ["localhost"] },
   "an image that is an option": image("--help"),
   "an image with a space": image("shop --privileged"),
+  "more folders than it can keep": { ...WHOLE, data: folders(MAX_DATA + 1) },
   "more domains than it can have": {
     ...WHOLE,
     domains: domains(MAX_DOMAINS + 1),
   },
+  "no data": { ...WHOLE, data: null },
   "no domain": { ...WHOLE, domains: [] },
   "no port": { ...WHOLE, port: 0 },
   "part of a port": { ...WHOLE, port: 80.5 },
@@ -117,6 +141,7 @@ describe("the page's copy of a project's rules", () => {
 describe("a project as the person types it", () => {
   test("is sent with its domains in lower case, and without the empty lines", () => {
     expect(WHOLE).toEqual({
+      data: [],
       domains: ["shop.example.com", "www.shop.example.com"],
       health: "/healthz",
       https: true,
@@ -124,6 +149,7 @@ describe("a project as the person types it", () => {
       port: 3000,
       source: {
         branch: "main",
+        follow: false,
         kind: "repo",
         url: "https://github.com/example/shop",
       },
@@ -162,6 +188,27 @@ describe("a project as the person types it", () => {
     ]).toEqual(["image"]);
   });
 
+  test("takes a private repo, that it deploys each push, and its folders", () => {
+    const draft = {
+      ...DRAFT,
+      data: "/app/data/\n\n /srv/uploads ",
+      follow: "push",
+      url: " git@github.com:example/shop.git ",
+    } satisfies SpecDraft;
+
+    expect(specProblems(draft).size).toBe(0);
+    expect(specOf(draft)).toMatchObject({
+      data: ["/app/data", "/srv/uploads"],
+      source: { follow: true, url: "git@github.com:example/shop.git" },
+    });
+  });
+
+  test("says what a folder is when one is not", () => {
+    expect(specProblems({ ...DRAFT, data: "data" }).get("data")).toContain(
+      "such as /app/data"
+    );
+  });
+
   test("starts from what the project was last set to", () => {
     const set = {
       ...WHOLE,
@@ -173,5 +220,13 @@ describe("a project as the person types it", () => {
       set
     );
     expect(specOf(draftOf(project("shop", { spec: WHOLE })))).toEqual(WHOLE);
+
+    const kept = {
+      ...WHOLE,
+      data: ["/app/data", "/srv/uploads"],
+      source: { ...repo({}).source, follow: true, kind: "repo" },
+    } satisfies ProjectSpec;
+
+    expect(specOf(draftOf(project("shop", { spec: kept })))).toEqual(kept);
   });
 });

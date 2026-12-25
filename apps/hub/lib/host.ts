@@ -12,6 +12,8 @@ export const ROOT_OPS = [
   "remove-project",
   "deploy",
   "project-log",
+  "project-secret",
+  "backup-project",
 ] as const;
 
 export type RootOp = (typeof ROOT_OPS)[number];

@@ -225,7 +225,7 @@ describe("Deploy", () => {
 
     expect(said()).toContain("Deploying release 4");
     expect(sent.some((each) => each.includes("project-log"))).toBe(false);
-    expect(said()).toContain("or project-log");
+    expect(said()).toContain("project-secret or backup-project");
   });
 });
 
@@ -271,10 +271,10 @@ describe("a machine that takes no deploys from the hub", () => {
     expect(button("Deploy")).toBeUndefined();
     expect(button("Roll back")).toBeUndefined();
     expect(said()).toContain(
-      "does not allow project, remove-project, deploy or project-log"
+      "does not allow project, remove-project, deploy, project-log, project-secret or backup-project"
     );
     expect(said()).toContain(
-      "--ops journal,project,remove-project,deploy,project-log"
+      "--ops journal,project,remove-project,deploy,project-log,project-secret,backup-project"
     );
   });
 });

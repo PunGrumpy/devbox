@@ -244,9 +244,19 @@ export const OPS = [
     why: "What a deploy and its container said.",
   },
   {
+    label: "Set a project's secrets",
+    op: "project-secret",
+    why: "Writes or removes one, and never reads one.",
+  },
+  {
+    label: "Back up a project's data",
+    op: "backup-project",
+    why: "Once root there has set backups up.",
+  },
+  {
     label: "Remove projects",
     op: "remove-project",
-    why: "Leaves the project's secrets there.",
+    why: "Leaves the project's secrets and data there.",
   },
 ] as const satisfies readonly {
   label: string;

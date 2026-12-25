@@ -1,5 +1,5 @@
 import type { FetchLike } from "@/lib/auth";
-import { fleetSchema } from "@/lib/projects";
+import { fleetSchema, isMoving } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { markSignedOut } from "@/lib/store";
 
@@ -23,7 +23,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const TIMEOUT_MS = 10_000;
 const REST_MS = 15_000;
-const DEPLOYING_MS = 2000;
+const MOVING_MS = 2000;
 const UNTIL_MS = 1000;
 const UNTIL_TRIES = 10;
 
@@ -65,7 +65,7 @@ interface Options {
 
 /**
  * The hub's projects as a store React can follow. It asks every 15 seconds, and every 2 while a
- * deploy is on its way. A machine reports a change within about a second of it, so after asking one
+ * deploy or a backup is on its way, or one starts by itself once a repo has its key. A machine reports a change within about a second of it, so after asking one
  * for something, `until` asks once a second, up to ten times, and says whether the list came to
  * show it. A hub without projects is asked once and then only on `refresh`.
  */
@@ -97,9 +97,7 @@ export const createProjectsStore = (
       return;
     }
 
-    const deploying =
-      state.projects?.some(({ deployment }) => deployment.next !== null) ===
-      true;
+    const moving = state.projects?.some(isMoving) === true;
 
     timer = setTimeout(
       () => {
@@ -109,7 +107,7 @@ export const createProjectsStore = (
           ask();
         }
       },
-      deploying ? Math.min(DEPLOYING_MS, restMs) : restMs
+      moving ? Math.min(MOVING_MS, restMs) : restMs
     );
   };
 

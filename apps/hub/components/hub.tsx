@@ -482,7 +482,14 @@ export const HubPage = ({
   };
 
   const deploys = projects.phase !== "absent";
-  const looks = looksOf(items, machines, projects.projects ?? []);
+
+  const looks = looksOf({
+    items,
+    machines,
+    now,
+    projects: projects.projects ?? [],
+    troubles: snapshot.projectTroubles,
+  });
 
   const offers = useMemo(() => {
     const has = new Set<Offer>();

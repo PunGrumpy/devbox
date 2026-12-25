@@ -159,7 +159,7 @@ const unitSchema = z.object({
   unit: z.string(),
 });
 
-const backupSchema = z.discriminatedUnion("last", [
+export const backupSchema = z.discriminatedUnion("last", [
   z.object({ last: z.literal("never") }),
   z.object({ at: z.string(), last: z.literal("ok") }),
   z.object({
@@ -323,6 +323,27 @@ const outageSchema = z.object({
 });
 
 // WARNING: A plain object answers for a machine named "constructor" with what every object inherits.
+const projectTroubleSchema = z.discriminatedUnion("trouble", [
+  z.object({
+    project: z.string(),
+    since: z.string(),
+    trouble: z.literal("down"),
+    why: z.string().nullable(),
+  }),
+  z.object({
+    live: z.string().nullable(),
+    project: z.string(),
+    release: z.string(),
+    trouble: z.literal("failed"),
+  }),
+  z.object({
+    at: z.string(),
+    project: z.string(),
+    trouble: z.literal("backup"),
+    workedAt: z.string().nullable(),
+  }),
+]);
+
 const byName = <S extends z.ZodType>(each: S) =>
   z.record(z.string(), each).transform((record) => {
     Object.setPrototypeOf(record, null);
@@ -357,6 +378,13 @@ export const snapshotSchema = z.object({
    * keep them, which is not the same as none.
    */
   outages: z.array(outageSchema).optional().catch(undefined),
+  /**
+   * What the hub finds wrong with each machine's projects, for the machines where something is.
+   * Undefined from a hub too old to judge them.
+   */
+  projectTroubles: byName(z.array(projectTroubleSchema))
+    .optional()
+    .catch(undefined),
   tailscale: z.boolean(),
   /**
    * Every hostname the hub made at Cloudflare and has not taken down, with the machine it was made

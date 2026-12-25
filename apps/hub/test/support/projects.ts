@@ -21,6 +21,9 @@ export const release = (id: string, over: Partial<Release> = {}) =>
  */
 export const project = (name: string, over: Partial<Project> = {}) => {
   const shown = {
+    backup: null,
+    data: [],
+    deployKey: null,
     deployment: { kept: null, live: "1", next: null },
     domains: [{ certificate: "valid", name: `${name}.example.com` }],
     health: "/healthz",
@@ -29,7 +32,9 @@ export const project = (name: string, over: Partial<Project> = {}) => {
     port: 3000,
     releases: [release("1")],
     running: true,
+    sealTo: "",
     secrets: [],
+    watch: null,
     source: {
       branch: "main",
       kind: "repo",
@@ -42,6 +47,7 @@ export const project = (name: string, over: Partial<Project> = {}) => {
   return {
     ...shown,
     spec: over.spec ?? {
+      data: shown.data.map(({ path }) => path),
       domains: shown.domains.map((domain) => domain.name),
       health: shown.health,
       https: true,

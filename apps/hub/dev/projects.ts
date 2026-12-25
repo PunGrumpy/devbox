@@ -1,7 +1,10 @@
+import { createECDH } from "node:crypto";
+
 import { z } from "zod";
 
 import { DEPLOY_STEPS, isDeployStep } from "@/lib/projects";
-import type { DeployStep, Project, Release } from "@/lib/projects";
+import type { DeployStep, Project, Release, Watch } from "@/lib/projects";
+import { isSshRepo } from "@/lib/repo";
 
 import type { Dataset } from "./datasets";
 import { worstNameOf } from "./datasets";
@@ -11,7 +14,12 @@ const HOUR = 60 * 60 * SECOND;
 const STEP_MS = 5 * SECOND;
 const STUCK_MS = 24 * HOUR;
 const LINE_MS = 700;
+const BACKUP_MS = 6 * SECOND;
+const KEY_ADDED_MS = 20 * SECOND;
+const DAYS = 30;
+const DAY_CHECKS = 1440;
 
+const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_ACCEPTED = 202;
 const HTTP_NOT_FOUND = 404;
@@ -23,6 +31,8 @@ export const PROJECT_OPS = [
   "remove-project",
   "deploy",
   "project-log",
+  "project-secret",
+  "backup-project",
 ];
 
 const started = Math.floor(performance.timeOrigin);
@@ -60,7 +70,45 @@ const repo = (name: string) => ({
   url: `https://github.com/example/${name}`,
 });
 
+const watched = (
+  days: number,
+  bad: Readonly<Record<number, number>> = {},
+  over: Partial<Watch> = {}
+) =>
+  ({
+    days: Array.from({ length: days }, (_, index) => {
+      const before = days - 1 - index;
+
+      return {
+        checks: DAY_CHECKS,
+        day: ago(before * 24).slice(0, 10),
+        failed: bad[before] ?? 0,
+      };
+    }),
+    since: ago(days * 24),
+    up: true,
+    why: null,
+    ...over,
+  }) satisfies Watch;
+
+const volumeOf = (name: string, path: string) =>
+  `devbox-${name}-data-${new Bun.CryptoHasher("sha256").update(path).digest("hex").slice(0, 12)}`;
+
+const foldersIn = (name: string, ...paths: readonly string[]) =>
+  paths.map((path) => ({ path, volume: volumeOf(name, path) }));
+
+const madeUpKey = (name: string) =>
+  `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMadeUpForTheFakeHubMadeUpForTheFakeHub00 devbox-${name}`;
+
+const keyWhy = (url: string) =>
+  `git could not read ${url}: git@github.com: Permission denied (publickey). Add the project's deploy key to the repo, if it is not there yet`;
+
 const AT_REST = {
+  backup: null,
+  data: [],
+  deployKey: null,
+  sealTo: createECDH("prime256v1").generateKeys("base64url"),
+  watch: watched(DAYS),
   health: "/healthz",
   machine: "edge-7",
   online: true,
@@ -69,7 +117,10 @@ const AT_REST = {
   secrets: [],
 } satisfies Partial<Project>;
 
+const UNUSED = "/app/old-uploads";
+
 const setTo = ({
+  data,
   domains,
   health,
   name,
@@ -77,6 +128,7 @@ const setTo = ({
   source,
 }: Omit<Project, "spec">) =>
   ({
+    data: data.flatMap(({ path }) => (path === UNUSED ? [] : [path])),
     domains: domains.map((domain) => domain.name),
     https: domains.every(({ certificate }) => certificate !== "off"),
     health,
@@ -90,6 +142,8 @@ const projects = new Map<string, Project>(
     [
       {
         ...AT_REST,
+        backup: { last: { at: ago(9), last: "ok" }, running: false },
+        data: foldersIn("shop", "/app/uploads", "/app/search-index", UNUSED),
         deployment: { kept: "3", live: "5", next: null },
         domains: [
           { certificate: "valid", name: "shop.example.com" },
@@ -108,7 +162,8 @@ const projects = new Map<string, Project>(
           release("shop", 1, 400),
         ],
         secrets: ["DATABASE_URL", "PAYMENTS_KEY", "SESSION_SECRET"],
-        source: repo("shop"),
+        source: { ...repo("shop"), follow: true },
+        watch: watched(DAYS, { 4: 38, 19: 6 }),
       },
       {
         ...AT_REST,
@@ -126,9 +181,12 @@ const projects = new Map<string, Project>(
           release("docs", 1, 200),
         ],
         source: repo("docs"),
+        watch: watched(8),
       },
       {
         ...AT_REST,
+        backup: { last: { last: "never" }, running: false },
+        data: foldersIn("api", "/data"),
         deployment: { kept: "1", live: "2", next: "3" },
         domains: [{ certificate: "valid", name: "api.example.com" }],
         name: "api",
@@ -160,6 +218,7 @@ const projects = new Map<string, Project>(
         ],
         running: false,
         source: repo("sandbox"),
+        watch: null,
       },
       {
         ...AT_REST,
@@ -189,6 +248,49 @@ const projects = new Map<string, Project>(
         releases: [release("blog", 4, 80), release("blog", 3, 300)],
         running: false,
         source: repo("blog"),
+        watch: watched(DAYS, { 0: 210 }, { since: ago(3.5), up: false }),
+      },
+      {
+        ...AT_REST,
+        deployKey: madeUpKey("intranet"),
+        deployment: { kept: null, live: null, next: null },
+        domains: [{ certificate: "waiting", name: "intranet.example.org" }],
+        name: "intranet",
+        releases: [
+          release("intranet", 1, 0.3, {
+            of: null,
+            outcome: "failed",
+            step: "build",
+            why: keyWhy("git@github.com:example/intranet.git"),
+          }),
+        ],
+        running: false,
+        source: {
+          branch: "main",
+          kind: "repo",
+          url: "git@github.com:example/intranet.git",
+        },
+        watch: null,
+      },
+      {
+        ...AT_REST,
+        backup: {
+          last: { at: ago(20), last: "failed", workedAt: ago(44) },
+          running: false,
+        },
+        data: foldersIn("forum", "/srv/forum"),
+        deployment: { kept: "1", live: "2", next: null },
+        domains: [{ certificate: "valid", name: "forum.example.org" }],
+        machine: "node-8",
+        name: "forum",
+        releases: [release("forum", 2, 60), release("forum", 1, 400)],
+        secrets: ["SESSION_SECRET"],
+        source: repo("forum"),
+        watch: watched(
+          17,
+          { 0: 42 },
+          { since: ago(0.7), up: false, why: "/healthz answered 502" }
+        ),
       },
     ] satisfies Omit<Project, "spec">[]
   ).map((project) => [project.name, { ...project, spec: setTo(project) }])
@@ -212,6 +314,9 @@ const deploys = new Map<string, Deploy>([
     },
   ],
 ]);
+
+const backups = new Map<string, number>();
+const keyed = new Map<string, number>();
 
 const WHY = {
   build: 'the build stopped at "RUN bun run build" with code 1',
@@ -238,6 +343,9 @@ const visitorsHave = (
     certificate: https ? certificate : "off",
   })),
 });
+
+const wantsKey = ({ deployKey, releases }: Project) =>
+  deployKey !== null && releases.length === 1;
 
 const moved = (project: Project) => {
   const deploy = deploys.get(project.name);
@@ -270,6 +378,12 @@ const moved = (project: Project) => {
     ? {
         ...project,
         ...visitorsHave(project.spec),
+        data: [
+          ...project.data,
+          ...foldersIn(project.name, ...project.spec.data).filter(
+            ({ path }) => !project.data.some((each) => each.path === path)
+          ),
+        ],
         deployment: { kept: live, live: next, next: null },
         releases: change(project, next, {
           endedAt,
@@ -277,22 +391,55 @@ const moved = (project: Project) => {
           step: null,
         }),
         running: true,
+        watch: project.watch ?? watched(1),
       }
     : {
         ...project,
         deployment: { ...project.deployment, next: null },
         releases: change(project, next, {
           endedAt,
+          of: wantsKey(project) ? null : (project.releases[0]?.of ?? null),
           outcome: "failed",
           step: failedAt,
-          why: WHY[failedAt],
+          why: wantsKey(project)
+            ? keyWhy(project.spec.source.url ?? "")
+            : WHY[failedAt],
         }),
       };
 };
 
+const backedUp = (project: Project) => {
+  const at = backups.get(project.name);
+
+  if (at === undefined || Date.now() - at < BACKUP_MS) {
+    return project;
+  }
+
+  backups.delete(project.name);
+
+  return {
+    ...project,
+    backup: {
+      last: { at: new Date().toISOString(), last: "ok" as const },
+      running: false,
+    },
+  };
+};
+
 const demo = () => {
   for (const project of projects.values()) {
-    projects.set(project.name, moved(project));
+    projects.set(project.name, backedUp(moved(project)));
+  }
+
+  for (const [name, at] of keyed) {
+    const project = projects.get(name);
+
+    if (Date.now() < at || project?.deployment.next !== null) {
+      continue;
+    }
+
+    keyed.delete(name);
+    begin(project, { ...fresh(project), askedBy: "a push" });
   }
 
   return [...projects.values()];
@@ -304,6 +451,11 @@ const LONG_BRANCH =
   "feature/PLAT-1284-move-invoice-rendering-out-of-the-request-path";
 
 const MAX_DOMAINS = 5;
+
+const LONG_FOLDERS = Array.from(
+  { length: MAX_DOMAINS },
+  (_, index) => `/var/lib/${"customer-invoice-attachments/".repeat(3)}${index}`
+);
 
 const LONG_WHY = `the build stopped at "RUN --mount=type=cache,target=/root/.cache/${"nested/".repeat(9)} bun run build --filter=@example/${LONG_PROJECT}" with code 1`;
 
@@ -325,6 +477,8 @@ const worst = () =>
             of: each.id === "5" ? LONG_BRANCH : each.of,
             why: each.why === null ? null : LONG_WHY,
           })),
+          backup: { last: { last: "never" as const }, running: true },
+          data: foldersIn(LONG_PROJECT, ...LONG_FOLDERS, UNUSED),
           secrets: Array.from(
             { length: 24 },
             (_, index) => `THIRD_PARTY_INTEGRATION_SECRET_${index + 1}`
@@ -424,26 +578,82 @@ export const projectsIn = (dataset: Dataset) => {
   };
 };
 
+const troublesOf = ({ backup, deployment, name, releases, watch }: Project) => {
+  const ended = releases.find(({ endedAt }) => endedAt !== null);
+
+  return [
+    ...(watch?.up === false
+      ? [{ project: name, since: watch.since, trouble: "down", why: watch.why }]
+      : []),
+    ...(ended?.outcome === "failed"
+      ? [
+          {
+            live: deployment.live,
+            project: name,
+            release: ended.id,
+            trouble: "failed",
+          },
+        ]
+      : []),
+    ...(backup?.last.last === "failed"
+      ? [
+          {
+            at: backup.last.at,
+            project: name,
+            trouble: "backup",
+            workedAt: backup.last.workedAt,
+          },
+        ]
+      : []),
+  ];
+};
+
+/** What the fake hub finds wrong with the projects of `dataset`, by machine, as a hub on Cloudflare does. */
+export const troublesIn = (dataset: Dataset) =>
+  Object.fromEntries(
+    [
+      ...Map.groupBy(projectsIn(dataset).projects, ({ machine }) => machine),
+    ].flatMap(([machine, each]) => {
+      const troubles = each.flatMap(troublesOf);
+
+      return troubles.length === 0 ? [] : [[machine, troubles]];
+    })
+  );
+
 const refuse = (status: number, error: string) =>
   Response.json({ error }, { status });
 
 const accept = (project: string, id: string) =>
   Response.json({ project, release: id }, { status: HTTP_ACCEPTED });
 
-const begin = (project: Project, coming: Release) => {
+const stopsAt = (project: Project, back: boolean) => {
+  if (wantsKey(project)) {
+    return "build";
+  }
+
+  return project.name === "docs" && !back ? "check" : null;
+};
+
+const begin = (before: Project, coming: Release) => {
   const back = coming.back !== null;
 
-  projects.set(project.name, {
-    ...project,
-    deployment: { ...project.deployment, next: coming.id },
-    releases: [coming, ...project.releases].slice(0, 10),
-  });
+  const project = {
+    ...before,
+    deployment: { ...before.deployment, next: coming.id },
+    releases: [coming, ...before.releases].slice(0, 10),
+  } satisfies Project;
+
+  projects.set(project.name, project);
+
+  if (wantsKey(project) && project.spec.source.follow === true) {
+    keyed.set(project.name, Date.now() + KEY_ADDED_MS);
+  }
 
   deploys.set(project.name, {
     back,
     at: Date.now(),
     stepMs: STEP_MS,
-    until: project.name === "docs" && !back ? "check" : null,
+    until: stopsAt(project, back),
   });
 
   return accept(project.name, coming.id);
@@ -471,7 +681,7 @@ const deploy = (body: z.infer<typeof deploySchema>) => {
   const project = projects.get(body.project);
 
   if (project === undefined) {
-    return refuse(HTTP_NOT_FOUND, "this machine has no project of that name");
+    return refuse(HTTP_NOT_FOUND, NO_PROJECT);
   }
 
   const { kept, next } = project.deployment;
@@ -495,6 +705,7 @@ const deploy = (body: z.infer<typeof deploySchema>) => {
 };
 
 const specSchema = z.object({
+  data: z.array(z.string()).max(MAX_DOMAINS),
   domains: z.array(z.string()).min(1).max(MAX_DOMAINS),
   health: z.string(),
   https: z.boolean(),
@@ -502,11 +713,17 @@ const specSchema = z.object({
   port: z.number(),
   source: z.object({
     branch: z.string().optional(),
+    follow: z.boolean().optional(),
     image: z.string().optional(),
     kind: z.string(),
     url: z.string().optional(),
   }),
 });
+
+const NEVER_BACKED_UP = {
+  last: { last: "never" },
+  running: false,
+} satisfies Project["backup"];
 
 const setUp = (machine: string, spec: z.infer<typeof specSchema>) => {
   const wanted = new Set(spec.domains);
@@ -534,13 +751,20 @@ const setUp = (machine: string, spec: z.infer<typeof specSchema>) => {
   const project = {
     ...(before?.deployment.live === null || before === undefined
       ? {
+          backup: spec.data.length === 0 ? null : NEVER_BACKED_UP,
+          data: [],
+          deployKey: isSshRepo(spec.source.url ?? "")
+            ? madeUpKey(spec.name)
+            : null,
           deployment: { kept: null, live: null, next: null },
           machine,
           name: spec.name,
           online: true,
           releases: before?.releases ?? [],
           running: false,
+          sealTo: AT_REST.sealTo,
           secrets: before?.secrets ?? [],
+          watch: null,
           ...visitorsHave(spec, "waiting"),
         }
       : before),
@@ -631,6 +855,62 @@ const bodyOf = async (request: Request) => {
 
 const demoName = (name: string) => (name === LONG_PROJECT ? "shop" : name);
 
+const NO_PROJECT = "this machine has no project of that name";
+
+const secretSchema = z.object({
+  name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/u),
+  project: z.string(),
+  sealed: z.string().min(1).nullable(),
+});
+
+const setSecret = ({
+  name,
+  project: named,
+  sealed,
+}: z.infer<typeof secretSchema>) => {
+  const project = projects.get(demoName(named));
+
+  if (project === undefined) {
+    return refuse(HTTP_NOT_FOUND, NO_PROJECT);
+  }
+
+  const others = project.secrets.filter((each) => each !== name);
+
+  projects.set(project.name, {
+    ...project,
+    secrets: sealed === null ? others : [...others, name].toSorted(),
+  });
+
+  return Response.json({ name, project: named }, { status: HTTP_OK });
+};
+
+const backUp = (named: string) => {
+  const project = projects.get(demoName(named));
+
+  if (project === undefined) {
+    return refuse(HTTP_NOT_FOUND, NO_PROJECT);
+  }
+
+  if (project.backup === null) {
+    return refuse(
+      HTTP_CONFLICT,
+      "no backups of projects are set up on this machine"
+    );
+  }
+
+  if (project.backup.running) {
+    return refuse(HTTP_CONFLICT, "a backup of that project already runs");
+  }
+
+  backups.set(project.name, Date.now());
+  projects.set(project.name, {
+    ...project,
+    backup: { ...project.backup, running: true },
+  });
+
+  return Response.json({ backingUp: named }, { status: HTTP_ACCEPTED });
+};
+
 /** What a machine's devboxd answers to `op` on its projects, as the hub passes it on. */
 export const projectOp = async (
   request: Request,
@@ -642,7 +922,7 @@ export const projectOp = async (
     const project = listIn(dataset).find(({ name }) => name === wanted);
 
     return project === undefined
-      ? refuse(HTTP_NOT_FOUND, "this machine has no project of that name")
+      ? refuse(HTTP_NOT_FOUND, NO_PROJECT)
       : readLog(url, project);
   }
 
@@ -654,12 +934,31 @@ export const projectOp = async (
       : refuse(HTTP_BAD_REQUEST, "a deploy names a project");
   }
 
+  if (op === "project-secret") {
+    const asked = secretSchema.safeParse(await bodyOf(request));
+
+    return asked.success
+      ? setSecret(asked.data)
+      : refuse(
+          HTTP_BAD_REQUEST,
+          "a secret's name is letters, digits and '_', 64 at most, and its value comes sealed"
+        );
+  }
+
+  if (op === "backup-project") {
+    const asked = deploySchema.safeParse(await bodyOf(request));
+
+    return asked.success
+      ? backUp(asked.data.project)
+      : refuse(HTTP_BAD_REQUEST, "a backup names a project");
+  }
+
   if (request.method === "DELETE") {
     const name = url.searchParams.get("project") ?? "";
     const next = projects.get(demoName(name))?.deployment.next;
 
     if (next === undefined) {
-      return refuse(HTTP_NOT_FOUND, "this machine has no project of that name");
+      return refuse(HTTP_NOT_FOUND, NO_PROJECT);
     }
 
     if (next !== null) {
@@ -677,6 +976,6 @@ export const projectOp = async (
     ? setUp(machine, { ...spec.data, name: demoName(spec.data.name) })
     : refuse(
         HTTP_BAD_REQUEST,
-        "that is not a project: name, source, port, health, domains and https"
+        "that is not a project: name, source, port, health, domains, https and data"
       );
 };

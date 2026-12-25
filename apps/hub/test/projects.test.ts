@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   addressOf,
   certificateText,
+  foldersOf,
   hasRelease,
+  isMoving,
   openDomain,
   projectRows,
   projectsFound,
@@ -67,6 +69,88 @@ describe("what a release was built from", () => {
   ] satisfies [Project["source"], string][])("%o reads %s", (source, text) => {
     expect(sourceText(project("shop", { source }))).toBe(text);
   });
+});
+
+const PRIVATE = "git@github.com:example/shop.git";
+
+const locked = (why: string, over: Partial<Project> = {}) => {
+  const source = { branch: "main", follow: true, kind: "repo", url: PRIVATE };
+
+  return project("shop", {
+    deployKey: "ssh-ed25519 made-up",
+    deployment: { kept: null, live: null, next: null },
+    releases: [release("1", { outcome: "failed", step: "build", why })],
+    source,
+    ...over,
+  });
+};
+
+const KEY_WHY = `git could not read ${PRIVATE}: denied. Add the project's deploy key to the repo, if it is not there yet`;
+
+describe("a private repo its machine cannot read yet", () => {
+  test("waits for its key, in the words the daemon has for it", async () => {
+    const docker = await Bun.file(
+      new URL("../../../packages/daemon/src/deploy/docker.ts", import.meta.url)
+    ).text();
+
+    expect(docker).toContain("Add the project's deploy key to the repo");
+    expect(standingOf(locked(KEY_WHY)).kind).toBe("locked");
+    expect(visitorsGet(locked(KEY_WHY))).toBe(
+      "Visitors get nothing, as before. No release is live yet."
+    );
+    expect(
+      roleOf(locked(KEY_WHY).releases[0] ?? release("1"), locked(KEY_WHY))
+    ).toBe("Needed the deploy key");
+  });
+
+  test("fails like any other for another reason, or without a key", () => {
+    expect(standingOf(locked("there is no Dockerfile")).kind).toBe("failed");
+    expect(standingOf(locked(KEY_WHY, { deployKey: null })).kind).toBe(
+      "failed"
+    );
+  });
+
+  test("is asked about often only where its machine tries again by itself", () => {
+    const asked = locked(KEY_WHY, {
+      source: { branch: "main", follow: false, kind: "repo", url: PRIVATE },
+    });
+
+    expect(isMoving(locked(KEY_WHY))).toBe(true);
+    expect(isMoving(locked(KEY_WHY, { online: false }))).toBe(false);
+    expect(isMoving(asked)).toBe(false);
+  });
+});
+
+test("a project that no longer answers comes before a deploy that failed", () => {
+  const silent = failed({
+    watch: {
+      days: [],
+      since: "2026-12-02T09:00:00Z",
+      up: false,
+      why: "/healthz answered 502",
+    },
+  });
+
+  expect(standingOf(silent)).toEqual({ id: "1", kind: "silent" });
+  expect(visitorsGet(silent)).toContain("may get an error");
+});
+
+test("a project's folders are those it keeps, then those a change took off", () => {
+  const { spec } = project("shop");
+
+  expect(
+    foldersOf({
+      data: [
+        { path: "/old", volume: "devbox-shop-data-1" },
+        { path: "/data", volume: "devbox-shop-data-2" },
+      ],
+      spec: { ...spec, data: ["/data", "/new"] },
+    })
+  ).toEqual([
+    { path: "/data", used: true, volume: "devbox-shop-data-2" },
+    { path: "/new", used: true, volume: null },
+    { path: "/old", used: false, volume: "devbox-shop-data-1" },
+  ]);
 });
 
 describe("how a project stands", () => {

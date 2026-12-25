@@ -1,10 +1,12 @@
 import { keyOf } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
-import { isTailscaleOnly } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
-import { standingOf, visitorsGet, whyText } from "@/lib/projects";
-import type { Project } from "@/lib/projects";
+import { ago, isTailscaleOnly } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
+import { isProject, standingOf, visitorsGet, whyText } from "@/lib/projects";
+import type { Project, ProjectName, Release } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
+
+type Troubles = NonNullable<Snapshot["projectTroubles"]>;
 
 /** Something that needs a look: an item a machine raises, or a project that stands badly. */
 export type Look =
@@ -19,67 +21,219 @@ export type Look =
       readonly at: string | null;
       readonly detail: string;
       readonly kind: "project";
-      readonly project: Project;
+      readonly project: ProjectName;
       readonly sentence: string;
       readonly severity: Severity;
+      readonly trouble: Troubles[string][number]["trouble"] | "locked";
     };
 
-const projectLook = (project: Project) => {
+type ProjectLook = Extract<Look, { readonly kind: "project" }>;
+
+const sentences = (...said: readonly (string | null)[]) =>
+  said.flatMap((each) => (each === null ? [] : [whyText(each)])).join(" ");
+
+const downLook = (project: Project, isRunning: boolean) => {
+  const since = project.watch?.up === false ? project.watch.since : null;
+
+  return {
+    project,
+    at: since,
+    detail: sentences(
+      isRunning ? (project.watch?.why ?? null) : null,
+      visitorsGet(project)
+    ),
+    kind: "project",
+    sentence: isRunning ? "Not answering." : "Not running.",
+    severity: "urgent",
+    trouble: "down",
+  } satisfies ProjectLook;
+};
+
+const failedLook = (
+  project: Project,
+  { askedAt, endedAt, id, step, why }: Release,
+  gets: string | null
+) =>
+  ({
+    project,
+    at: endedAt ?? askedAt,
+    detail: sentences(why, gets),
+    kind: "project",
+    sentence:
+      step === null
+        ? `Release ${id} failed.`
+        : `Release ${id} failed at ${step}.`,
+    severity: "urgent",
+    trouble: "failed",
+  }) satisfies ProjectLook;
+
+const lockedLook = (project: Project, { askedAt, endedAt }: Release) =>
+  ({
+    project,
+    at: endedAt ?? askedAt,
+    detail: "Add its deploy key to the repo, read only.",
+    kind: "project",
+    sentence: `${project.machine} cannot read its repo yet.`,
+    severity: "warning",
+    trouble: "locked",
+  }) satisfies ProjectLook;
+
+interface FailedBackup {
+  readonly at: string;
+  readonly workedAt: string | null;
+}
+
+const backupLook = (
+  { machine, name }: ProjectName,
+  { at, workedAt }: FailedBackup,
+  now: number
+) =>
+  ({
+    at,
+    project: { machine, name },
+    detail: `${
+      workedAt === null
+        ? "None has worked yet."
+        : `The last one that worked was ${ago(workedAt, now)}.`
+    } Run sudo journalctl -u devboxd on ${machine} to see why.`,
+    kind: "project",
+    sentence: "Its last backup failed.",
+    severity: "warning",
+    trouble: "backup",
+  }) satisfies ProjectLook;
+
+const standingLooks = (project: Project) => {
   const standing = standingOf(project);
 
-  if (!project.online) {
-    return [];
+  switch (standing.kind) {
+    case "down":
+    case "silent": {
+      const last = project.releases.at(0);
+
+      return [
+        downLook(project, standing.kind === "silent"),
+        ...(last?.outcome === "failed"
+          ? [failedLook(project, last, null)]
+          : []),
+      ];
+    }
+
+    case "failed": {
+      return [failedLook(project, standing.release, visitorsGet(project))];
+    }
+
+    case "locked": {
+      return [lockedLook(project, standing.release)];
+    }
+
+    case "deploying":
+    case "live":
+    case "none": {
+      return [];
+    }
+
+    default: {
+      return standing satisfies never;
+    }
   }
-
-  if (standing.kind === "down") {
-    return [
-      {
-        at: null,
-        detail: visitorsGet(project),
-        kind: "project",
-        sentence: "Not running.",
-        severity: "urgent",
-        project,
-      } satisfies Look,
-    ];
-  }
-
-  if (standing.kind !== "failed") {
-    return [];
-  }
-
-  const { askedAt, endedAt, id, step, why } = standing.release;
-
-  return [
-    {
-      at: endedAt ?? askedAt,
-      detail: [why === null ? "" : whyText(why), visitorsGet(project)]
-        .filter(Boolean)
-        .join(" "),
-      kind: "project",
-      sentence:
-        step === null
-          ? `Release ${id} failed.`
-          : `Release ${id} failed at ${step}.`,
-      severity: "urgent",
-      project,
-    } satisfies Look,
-  ];
 };
+
+const projectLooks = (project: Project, now: number) => {
+  const last = project.backup?.last;
+
+  return project.online
+    ? [
+        ...standingLooks(project),
+        ...(last?.last === "failed" ? [backupLook(project, last, now)] : []),
+      ]
+    : [];
+};
+
+interface Heard {
+  readonly items: readonly Item[];
+  readonly machines: readonly Machine[];
+  readonly now: number;
+  readonly projects: readonly Project[];
+  readonly troubles?: Snapshot["projectTroubles"];
+}
+
+const troubleLook = (
+  machine: string,
+  trouble: Troubles[string][number],
+  now: number
+) => {
+  const project = { machine, name: trouble.project };
+
+  switch (trouble.trouble) {
+    case "backup": {
+      return backupLook(project, trouble, now);
+    }
+
+    case "down": {
+      return {
+        project,
+        at: trouble.since,
+        detail: sentences(trouble.why, "Visitors may get an error"),
+        kind: "project",
+        sentence: "Not answering.",
+        severity: "urgent",
+        trouble: "down",
+      } satisfies ProjectLook;
+    }
+
+    case "failed": {
+      return {
+        project,
+        at: null,
+        detail:
+          trouble.live === null
+            ? "Visitors get nothing. No release is live."
+            : `Visitors still get release ${trouble.live}, as before.`,
+        kind: "project",
+        sentence: `Release ${trouble.release} failed.`,
+        severity: "urgent",
+        trouble: "failed",
+      } satisfies ProjectLook;
+    }
+
+    default: {
+      return trouble satisfies never;
+    }
+  }
+};
+
+const unreadLooks = (
+  { now, projects, troubles }: Pick<Heard, "now" | "projects" | "troubles">,
+  reporting: ReadonlyMap<string, Machine>
+) =>
+  Object.entries(troubles ?? {}).flatMap(([machine, each]) =>
+    (reporting.get(machine)?.state ?? "offline") === "offline"
+      ? []
+      : each.flatMap((trouble) =>
+          projects.some((project) =>
+            isProject(project, { machine, name: trouble.project })
+          )
+            ? []
+            : [troubleLook(machine, trouble, now)]
+        )
+  );
 
 const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
 
 /**
  * Everything that needs a look, newest first: what each machine raises, and every project that is
- * down or whose last deploy failed. A device that is only on the tailnet raises nothing here, as on
- * Home, and a project on an offline machine is left to its machine, since what the hub knows of it
- * is old.
+ * down, waits for its deploy key, or whose last deploy or backup failed. The hub finds project `troubles` itself,
+ * and those stand for each project the page has not read, or could not. A device that is only on the
+ * tailnet raises nothing here, as on Home, and a project on an offline machine is left to its
+ * machine, since what the hub knows of it is old.
  */
-export const looksOf = (
-  items: readonly Item[],
-  machines: readonly Machine[],
-  projects: readonly Project[]
-) => {
+export const looksOf = ({
+  items,
+  machines,
+  now,
+  projects,
+  troubles,
+}: Heard) => {
   const reporting = new Map(
     machines.flatMap((machine) =>
       isTailscaleOnly(machine) ? [] : [[machine.name, machine] as const]
@@ -87,7 +241,8 @@ export const looksOf = (
   );
 
   return [
-    ...projects.flatMap<Look>(projectLook),
+    ...projects.flatMap<Look>((project) => projectLooks(project, now)),
+    ...unreadLooks({ now, projects, troubles }, reporting),
     ...items.flatMap<Look>((item) => {
       const machine = reporting.get(item.machine);
 
@@ -121,8 +276,8 @@ export const urgentCount = (looks: readonly Look[]) =>
 export const idOf = (look: Look) =>
   look.kind === "machine"
     ? keyOf(look.item)
-    : hrefOf({
+    : `${look.trouble} ${hrefOf({
         kind: "project",
         machine: look.project.machine,
         name: look.project.name,
-      });
+      })}`;

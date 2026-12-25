@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Item } from "@/lib/attention";
-import { looksOf, urgentCount } from "@/lib/look";
+import { idOf, looksOf, urgentCount } from "@/lib/look";
 import type { Look } from "@/lib/look";
-import type { Machine } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
@@ -40,26 +40,34 @@ const TAILNET_ONLY = {
   },
 } satisfies Partial<Machine>;
 
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
 const nameOf = (look: Look) =>
   look.kind === "machine" ? look.machine.name : look.project.name;
 
 describe("what needs a look", () => {
   test("is every item of every machine and every project that stands badly, newest first", () => {
-    const looks = looksOf(
-      [
+    const looks = looksOf({
+      items: [
         untrusted("edge-7", "2026-12-02T09:00:00Z"),
         untrusted("edge-9", "2026-12-02T09:45:00Z"),
       ],
-      [machine("edge-7"), machine("edge-9")],
-      [project("api"), FAILED, project("web", { running: false })]
-    );
+      machines: [machine("edge-7"), machine("edge-9")],
+      now: NOW,
+      projects: [project("api"), FAILED, project("web", { running: false })],
+    });
 
     expect(looks.map(nameOf)).toEqual(["edge-9", "shop", "edge-7", "web"]);
     expect(urgentCount(looks)).toBe(2);
   });
 
   test("says where a deploy failed, why, and what visitors get all the same", () => {
-    const [look] = looksOf([], [machine("edge-7")], [FAILED]);
+    const [look] = looksOf({
+      items: [],
+      machines: [machine("edge-7")],
+      now: NOW,
+      projects: [FAILED],
+    });
 
     expect(look).toMatchObject({
       sentence: "Release 2 failed at check.",
@@ -71,11 +79,156 @@ describe("what needs a look", () => {
 
   test("leaves a project on an offline machine to its machine, and a device only on the tailnet out", () => {
     expect(
-      looksOf(
-        [untrusted("tablet", null)],
-        [machine("tablet", TAILNET_ONLY)],
-        [{ ...FAILED, online: false }]
-      )
+      looksOf({
+        items: [untrusted("tablet", null)],
+        machines: [machine("tablet", TAILNET_ONLY)],
+        now: NOW,
+        projects: [{ ...FAILED, online: false }],
+      })
     ).toEqual([]);
+  });
+
+  test("says both that a project is down and that its last deploy failed", () => {
+    const down = {
+      ...FAILED,
+      watch: {
+        days: [],
+        since: "2026-12-02T09:50:00Z",
+        up: false,
+        why: "/healthz answered 502",
+      },
+    };
+
+    const looks = looksOf({
+      items: [],
+      machines: [machine("edge-7")],
+      now: NOW,
+      projects: [down],
+    });
+
+    expect(looks).toMatchObject([
+      { at: "2026-12-02T09:50:00Z", sentence: "Not answering." },
+      { sentence: "Release 2 failed at check." },
+    ]);
+    expect(new Set(looks.map(idOf)).size).toBe(2);
+  });
+
+  test("takes a private repo without its key for a warning, not a failure", () => {
+    const looks = looksOf({
+      items: [],
+      machines: [machine("edge-7")],
+      now: NOW,
+      projects: [
+        project("shop", {
+          deployKey: "ssh-ed25519 made-up",
+          deployment: { kept: null, live: null, next: null },
+          releases: [
+            release("1", {
+              outcome: "failed",
+              step: "build",
+              why: "git could not read it. Add the project's deploy key to the repo",
+            }),
+          ],
+          source: {
+            branch: "main",
+            kind: "repo",
+            url: "git@github.com:example/shop",
+          },
+        }),
+      ],
+    });
+
+    expect(looks).toMatchObject([{ severity: "warning", trouble: "locked" }]);
+    expect(urgentCount(looks)).toBe(0);
+  });
+
+  test("takes the hub's word for a project the page has not read", () => {
+    const troubles = {
+      "edge-7": [
+        { live: "1", project: "shop", release: "2", trouble: "failed" },
+        {
+          project: "web",
+          since: "2026-12-02T09:00:00Z",
+          trouble: "down",
+          why: "nothing answers on port 3000",
+        },
+      ],
+      "edge-9": [
+        { live: null, project: "api", release: "4", trouble: "failed" },
+      ],
+    } satisfies Snapshot["projectTroubles"];
+
+    const on = [machine("edge-7"), machine("edge-9", { state: "offline" })];
+
+    const unread = looksOf({
+      items: [],
+      machines: on,
+      now: NOW,
+      projects: [],
+      troubles,
+    });
+
+    expect(unread).toMatchObject([
+      {
+        detail: "Nothing answers on port 3000. Visitors may get an error.",
+        project: { machine: "edge-7", name: "web" },
+      },
+      {
+        detail: "Visitors still get release 1, as before.",
+        sentence: "Release 2 failed.",
+      },
+    ]);
+    expect(urgentCount(unread)).toBe(2);
+
+    expect(
+      looksOf({
+        items: [],
+        machines: on,
+        now: NOW,
+        projects: [project("shop"), project("web")],
+        troubles,
+      })
+    ).toEqual([]);
+  });
+
+  test("warns of a backup that failed, on the project's word or the hub's, beside what else is wrong", () => {
+    const failed = {
+      at: "2026-12-02T03:40:00Z",
+      workedAt: "2026-11-30T10:00:00Z",
+    };
+
+    const read = looksOf({
+      items: [],
+      machines: [machine("edge-7")],
+      now: NOW,
+      projects: [
+        {
+          ...FAILED,
+          backup: { last: { last: "failed", ...failed }, running: false },
+        },
+      ],
+    });
+
+    const unread = looksOf({
+      items: [],
+      machines: [machine("edge-7")],
+      now: NOW,
+      projects: [],
+      troubles: {
+        "edge-7": [{ project: "shop", trouble: "backup", ...failed }],
+      },
+    });
+
+    expect(read.map(({ severity }) => severity)).toEqual(["urgent", "warning"]);
+    expect(unread).toMatchObject([
+      {
+        detail:
+          "The last one that worked was 2d ago. Run sudo journalctl -u devboxd on edge-7 to see why.",
+        sentence: "Its last backup failed.",
+        severity: "warning",
+        trouble: "backup",
+      },
+    ]);
+    expect(read.slice(1)).toEqual(unread);
   });
 });
