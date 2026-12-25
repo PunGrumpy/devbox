@@ -231,7 +231,7 @@ const Row = ({ item, machine, now }: RowProps) => {
       <span aria-hidden="true" className="flex h-5.25 items-center">
         <span className={`size-1.5 rounded-full ${DOT[item.severity]}`} />
       </span>
-      <div className="min-w-0 text-sm leading-normal wrap-anywhere @lg:min-h-10.5">
+      <div className="min-w-0 text-sm leading-normal wrap-anywhere">
         <p>
           <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
           {sentence}
@@ -262,11 +262,11 @@ interface MachineAttentionProps {
 }
 
 /**
- * What needs the person on one machine, at the top of its Overview: a section of two-line rows,
- * most urgent first, each with what can be done about it just past the longest line of text, or
- * under its own text on a narrow page. That it is offline is left to the page's header, so an
- * offline machine with nothing else to say has no section, and an online one says nothing needs a
- * look.
+ * What needs the person on one machine, at the top of its Overview: a section of rows as tall as
+ * what they say, most urgent first, each with what can be done about it just past the longest line
+ * of text, or under its own text on a narrow page. That it is offline is left to the page's header,
+ * so an offline machine with nothing else to say has no section, and an online one says nothing
+ * needs a look.
  */
 export const MachineAttention = ({
   items,
