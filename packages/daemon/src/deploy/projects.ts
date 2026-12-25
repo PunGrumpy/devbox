@@ -388,7 +388,7 @@ export const projectsHere = (places: ProjectPlaces) =>
           ),
           running: kept.isLiveUp,
           secrets: yield* secretsOf(places, name),
-          watch: null,
+          watch: kept.checks.last?.watch ?? null,
         });
       });
 

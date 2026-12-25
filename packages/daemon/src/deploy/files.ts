@@ -7,6 +7,8 @@ import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 import { DockerError } from "./docker.ts";
 import { ProjectRecordJson } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
+import { CheckedJson } from "./watch.ts";
+import type { Checked } from "./watch.ts";
 
 /** The ports of the machine's that visitors come in at. */
 export interface VisitorPorts {
@@ -30,6 +32,9 @@ const recordFile = (places: ProjectPlaces, project: string) =>
 
 const logsDir = (places: ProjectPlaces, project: string) =>
   path.join(projectsDir(places), project);
+
+const watchFile = ({ state }: ProjectPlaces, project: string) =>
+  path.join(state, "watch", `${project}.json`);
 
 /** What the deploy of `release` said, in order. */
 export const logFile = (
@@ -206,6 +211,32 @@ export const readRecords = (places: ProjectPlaces) =>
     };
   });
 
+/** What the checks of `project` found before, or null where its file is missing or holds nothing devboxd can read. */
+export const readChecked = (places: ProjectPlaces, project: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(watchFile(places, project))
+      .pipe(Effect.option);
+
+    return Option.getOrNull(
+      Option.flatMap(text, Schema.decodeUnknownOption(CheckedJson))
+    );
+  });
+
+/** Writes down what the checks of `project` found, apart from its record. */
+export const writeChecked = (
+  places: ProjectPlaces,
+  project: string,
+  checked: Checked
+) =>
+  writeWhole(
+    watchFile(places, project),
+    `${Schema.encodeSync(CheckedJson)(checked)}\n`,
+    Option.some(0o600)
+  );
+
 /** Adds `text` to what the deploy of `release` said. */
 export const say = (
   places: ProjectPlaces,
@@ -245,7 +276,7 @@ export const dropOldLogs = (places: ProjectPlaces, record: ProjectRecord) =>
     }
   }).pipe(Effect.ignore);
 
-/** Forgets a project, its logs first, so one that was cut off is still found and removed again. */
+/** Forgets a project, its logs and checks first, so one that was cut off is still found and removed again. */
 export const forgetProject = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -253,6 +284,7 @@ export const forgetProject = (places: ProjectPlaces, project: string) =>
       recursive: true,
       force: true,
     });
+    yield* fs.remove(watchFile(places, project), { force: true });
     yield* fs.remove(recordFile(places, project), { force: true });
   }).pipe(
     Effect.mapError(
