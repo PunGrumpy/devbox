@@ -7,6 +7,8 @@ import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 import { DockerError } from "./docker.ts";
 import { ProjectRecordJson } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
+import { CheckedJson } from "./watch.ts";
+import type { Checked } from "./watch.ts";
 
 /** The ports of the machine's that visitors come in at. */
 export interface VisitorPorts {
@@ -30,6 +32,9 @@ const recordFile = (places: ProjectPlaces, project: string) =>
 
 const logsDir = (places: ProjectPlaces, project: string) =>
   path.join(projectsDir(places), project);
+
+const watchFile = ({ state }: ProjectPlaces, project: string) =>
+  path.join(state, "watch", `${project}.json`);
 
 /** What the deploy of `release` said, in order. */
 export const logFile = (
@@ -68,6 +73,16 @@ const namesIn = (text: string) => {
   };
 };
 
+const readText = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const bytes = yield* fs.readFile(file);
+
+    return yield* Effect.try(() =>
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    );
+  });
+
 /**
  * The env file of `project`, or null while it has none. It fails on a line docker would not take,
  * by its number alone, since docker would say the line, which holds a secret.
@@ -85,12 +100,7 @@ export const envOf = (places: ProjectPlaces, project: string) =>
       return null;
     }
 
-    const text = yield* fs.readFile(file).pipe(
-      Effect.flatMap((bytes) =>
-        Effect.try(() =>
-          new TextDecoder("utf-8", { fatal: true }).decode(bytes)
-        )
-      ),
+    const text = yield* readText(file).pipe(
       Effect.mapError(
         () =>
           new DockerError({ message: `devboxd cannot read ${file} as text` })
@@ -124,7 +134,8 @@ export const secretsOf = (places: ProjectPlaces, project: string) =>
 
 /**
  * Sets `name` in the env file of `project` to `value`, or takes it out where that is null. Every
- * other line stays as it is, and so does the file's mode, `0600` for a new one.
+ * other line stays as it is, and so does the file's mode, `0600` for a new one. It fails on a file
+ * that is not text, whose other values it would change.
  */
 export const writeSecret = (
   places: ProjectPlaces,
@@ -136,7 +147,7 @@ export const writeSecret = (
     const fs = yield* FileSystem.FileSystem;
     const file = envFile(places, project);
 
-    const text = (yield* fs.exists(file)) ? yield* fs.readFileString(file) : "";
+    const text = (yield* fs.exists(file)) ? yield* readText(file) : "";
     const lines = text === "" ? [] : text.replace(/\n$/u, "").split("\n");
     const others = lines.filter((line) => nameIn(line) !== name);
     const at = lines.findIndex((line) => nameIn(line) === name);
@@ -200,6 +211,32 @@ export const readRecords = (places: ProjectPlaces) =>
     };
   });
 
+/** What the checks of `project` found before, or null where its file is missing or holds nothing devboxd can read. */
+export const readChecked = (places: ProjectPlaces, project: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(watchFile(places, project))
+      .pipe(Effect.option);
+
+    return Option.getOrNull(
+      Option.flatMap(text, Schema.decodeUnknownOption(CheckedJson))
+    );
+  });
+
+/** Writes down what the checks of `project` found, apart from its record. */
+export const writeChecked = (
+  places: ProjectPlaces,
+  project: string,
+  checked: Checked
+) =>
+  writeWhole(
+    watchFile(places, project),
+    `${Schema.encodeSync(CheckedJson)(checked)}\n`,
+    Option.some(0o600)
+  );
+
 /** Adds `text` to what the deploy of `release` said. */
 export const say = (
   places: ProjectPlaces,
@@ -239,7 +276,7 @@ export const dropOldLogs = (places: ProjectPlaces, record: ProjectRecord) =>
     }
   }).pipe(Effect.ignore);
 
-/** Forgets a project, its logs first, so one that was cut off is still found and removed again. */
+/** Forgets a project, its logs and checks first, so one that was cut off is still found and removed again. */
 export const forgetProject = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -247,6 +284,7 @@ export const forgetProject = (places: ProjectPlaces, project: string) =>
       recursive: true,
       force: true,
     });
+    yield* fs.remove(watchFile(places, project), { force: true });
     yield* fs.remove(recordFile(places, project), { force: true });
   }).pipe(
     Effect.mapError(

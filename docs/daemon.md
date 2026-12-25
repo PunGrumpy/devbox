@@ -29,7 +29,7 @@ It touches these paths and no others:
 | `/var/lib/devbox/hub-join-traded` | The hub that gave the token, and the SHA-256 of the code and of the token, `0600`, so the same command twice spends no code |
 | `/var/lib/devbox/unloaded` | There only while `enroll` has changed something devboxd has yet to start on, `0600` |
 | `/run/devboxd.lock` | An empty file, `0600`, that an `enroll` or a leave locks while it changes the files above, until the next boot |
-| `/var/lib/devbox/projects`, `keys`, `build`, `proxy` and `seal.json` beside it | What runs your projects, and [what each holds](projects.md#where-it-keeps-things) |
+| `/var/lib/devbox/projects`, `keys`, `build`, `watch`, `proxy` and `seal.json` beside it | What runs your projects, and [what each holds](projects.md#where-it-keeps-things) |
 | `/var/log/devbox/actions.log` | One line for each op a trusted hub asked for, `0600`, in a directory only root opens |
 | `/etc/systemd/system/devboxd.service` | The unit |
 

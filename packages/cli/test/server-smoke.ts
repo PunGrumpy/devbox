@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 
@@ -78,6 +78,30 @@ exec httpd -f -p "$PORT" -h /www
 
 const BROKEN = "echo this version is broken\nexit 1\n";
 
+const PWNED = path.join(GIT_HOME, "pwned");
+
+// WARNING: these make the folder a repo is built in a git directory of its own, whose config has git run a command.
+const HOSTILE = [
+  ["HEAD", `${"1".repeat(40)}\n`],
+  ["objects/keep", ""],
+  ["refs/heads/.keep", ""],
+  ["run.sh", `touch ${PWNED}\nexit 1\n`],
+  [
+    "config",
+    `[core]
+	repositoryformatversion = 1
+	bare = false
+	worktree = .
+	sshCommand = sh ./run.sh
+[extensions]
+	partialClone = origin
+[remote "origin"]
+	url = ssh://git.example.com/web
+	promisor = true
+`,
+  ],
+] as const;
+
 const Served = Schema.Struct({
   machines: Schema.Array(
     Schema.Struct({
@@ -86,6 +110,12 @@ const Served = Schema.Struct({
         Schema.Struct({ projects: Schema.optional(Schema.Array(Project)) })
       ),
     })
+  ),
+  projectTroubles: Schema.Record(
+    Schema.String,
+    Schema.Array(
+      Schema.Struct({ project: Schema.String, trouble: Schema.String })
+    )
   ),
 });
 
@@ -113,13 +143,19 @@ interface Hub {
   readonly cookie: string;
 }
 
-const projectOn = async ({ base, cookie }: Hub) => {
+const servedBy = async ({ base, cookie }: Hub) => {
   const said = await textOf(
     fetch(`${base}/api/machines`, { headers: { cookie } })
   );
 
-  return readJson(Served, said)
-    .machines.find(({ name }) => name === NAME)
+  return readJson(Served, said);
+};
+
+const projectOn = async (hub: Hub) => {
+  const { machines } = await servedBy(hub);
+
+  return machines
+    .find(({ name }) => name === NAME)
     ?.host?.projects?.find(({ name }) => name === PROJECT);
 };
 
@@ -403,6 +439,12 @@ const checkSecret = async (hub: Hub, sealTo: string, id: number) => {
 };
 
 const checkPushes = async (hub: Hub, work: string, id: number) => {
+  await untilProject(
+    hub,
+    "the machine's own checks say the project answers",
+    ({ watch }) => watch?.up === true && watch.days.length > 0
+  );
+
   await push(work, "Second version", serving("two"));
   await untilProject(
     hub,
@@ -415,6 +457,14 @@ const checkPushes = async (hub: Hub, work: string, id: number) => {
     "starts=3"
   );
 
+  await Promise.all(
+    HOSTILE.map(async ([file, text]) => {
+      const at = path.join(work, file);
+      await mkdir(path.dirname(at), { recursive: true });
+      await writeFile(at, text);
+    })
+  );
+
   await push(work, "Broken version", BROKEN);
   await untilProject(
     hub,
@@ -425,6 +475,23 @@ const checkPushes = async (hub: Hub, work: string, id: number) => {
       releases[0].outcome === "failed"
   );
   await checkVisitors("visitors stay on the version before it", "version=two");
+
+  check(
+    !existsSync(PWNED),
+    "and the build ran nothing the repo's own files told git to"
+  );
+
+  const { projectTroubles } = await until(
+    async () => await servedBy(hub),
+    (served) => served.projectTroubles[NAME] !== undefined,
+    performance.now() + WITHIN_MS
+  );
+
+  check(
+    projectTroubles[NAME]?.some(({ trouble }) => trouble === "failed") === true,
+    "the hub names the failed release among what needs attention",
+    JSON.stringify(projectTroubles)
+  );
 };
 
 const checkRollback = async (hub: Hub, id: number) => {

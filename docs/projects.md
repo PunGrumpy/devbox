@@ -45,14 +45,14 @@ Send these to the hub as JSON. [Ask for a project's changes](hub.md#ask-for-a-pr
 
 Name the repo by ssh, as `git@github.com:example/web.git`. The machine makes an ssh key for this project alone, and the first deploy fails, since the repo does not know the key yet. The project then shows its deploy key. Add it to the repo as a read-only deploy key, and deploy again. With `follow` on, the machine does that by itself within a minute.
 
-The private half of the key stays on the machine, and no request reads it. devboxd takes the git host's own key the first time it connects and refuses another one after that. An image from a private registry does not work yet.
+The private half of the key stays on the machine, and no request reads it. devboxd takes the git host's own key the first time it connects and refuses another one after that. An image from a private registry does not work yet, and neither do submodules, whose folders stay empty.
 
 ### Deploy each push
 
 With `"follow": true`, the machine asks the repo once a minute where the branch is, and deploys a commit it has not deployed. The release says `a push` asked for it. The repo needs no webhook, and the machine opens no port for one.
 
 - A commit that failed is not tried again by itself. Push a fix, or ask for a deploy.
-- A rollback stays until the next commit.
+- A rollback stays until the next commit. It brings back the branch it was built from, and leaves `follow` as you last set it.
 - Commits pushed while a deploy runs become one release, of the newest.
 
 > [!WARNING]
@@ -76,7 +76,7 @@ sudo docker volume rm <volume>
 Write a value on the hub's page. The browser seals it to a key only that machine holds, for that project and that name, and the machine writes it in the project's env file. The hub passes on what it cannot open, and its storage and its logs hold nothing that can. [Ask for a project's changes](hub.md#ask-for-a-projects-changes) has the request.
 
 > [!IMPORTANT]
-> Sealing keeps a value from whoever reads the hub's storage, its logs or its traffic. It does not protect you from a hub someone has taken over, since the hub serves the page you type in. For a value that must not depend on the hub, write the file on the machine.
+> Sealing keeps a value from whoever reads the hub's storage, its logs or its traffic. It does not protect you from a hub someone has taken over. That hub serves the page you type in, can send an old value again, and with `project` can run an image that reads every secret the project has, those you wrote on the machine too.
 
 The file is `/etc/devbox/projects/<project>.env`, one `NAME=value` to a line:
 
@@ -85,7 +85,7 @@ sudo install -d -m 700 /etc/devbox/projects
 sudo install -m 600 /dev/stdin /etc/devbox/projects/web.env
 ```
 
-Each other line must be empty or a `#` comment. A wrong one fails the deploy, which gives its number and never shows it. The container gets the values when it next starts, so deploy again after a change. The hub and its agents see the names, never the values. A value from the page is one line, 2500 bytes at most. Removing the project leaves the file there.
+Each other line must be empty or a `#` comment. A wrong one fails the deploy, which gives its number and never shows it. The container gets the values when it next starts, so deploy again after a change. The hub and its agents see the names. devboxd gives them no value, but a log shows what the project itself prints, and devboxd hides only what it can tell is a secret. A value from the page is one line, 2500 bytes at most. Removing the project leaves the file there, for the next project of that name, so delete it if none should have it.
 
 ## What a deploy does
 
@@ -100,6 +100,15 @@ A step that fails ends the deploy. The release is marked failed with the reason,
 A rollback is a release too, with a number of its own, made from the image, port and domains of the one it goes back to. It takes steps 2 to 5, and the history of the other releases stays as it was. The next deploy starts from what the rollback brought back.
 
 If `devboxd` or the machine stops halfway, devboxd goes on from where it was, with a deploy or a removal. Your projects keep serving while devboxd is down. [`bun run verify`](develop.md#check-the-models) checks the rules behind this in every order failures can fall in.
+
+## Know when it is down
+
+About once a minute, devboxd asks the live release for its health path, from beside the container. After two failed checks in a row the project is down, and one good check brings it back. A stopped container and a Docker that does not answer are failed checks too. No check runs while a deploy is on its way or the machine is off, so neither counts against the project. The machine keeps how each of the last 30 days went.
+
+The hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends) when a project stops answering, when it answers again, and when a release fails. A hub on a machine is sent no projects, so it has nothing to say about them.
+
+> [!NOTE]
+> The check never leaves the machine, so it says nothing of your domain, its DNS or its certificate.
 
 ## Let an agent deploy
 
@@ -128,6 +137,7 @@ Docker gives a machine about 30 networks by default, and each project uses one.
 | `/var/lib/devbox/keys` | Each private repo's deploy key, and the git hosts' own keys, in a directory only root opens |
 | `/var/lib/devbox/seal.json` | The key that opens secrets sealed for this machine, `0600` |
 | `/var/lib/devbox/build` | A private repo while it builds, and nothing after |
+| `/var/lib/devbox/watch/<project>.json` | What the checks of the project found in the last 30 days, `0600` |
 | `/var/lib/devbox/proxy` | Caddy's configuration, a file for each project |
 
 The containers are `devbox-<project>-<release>`, and Caddy's is `devbox-proxy`. Its certificates are in the volume `devbox-proxy-data`, and a project's folders in `devbox-<project>-data-<hash>`. `devboxd uninstall` leaves all of these, and your projects go on serving.

@@ -525,6 +525,7 @@ describe("the machines the page reads", () => {
       latest: { t3: null },
       looping: {},
       backupTroubles: {},
+      projectTroubles: {},
       outages: [],
       watched: {},
       key: null,
