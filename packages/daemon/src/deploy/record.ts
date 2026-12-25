@@ -241,6 +241,7 @@ export const reported = (
   { certificates, running, secrets }: Shown
 ) => {
   const { domains, health, https, port, source } = specShown(record);
+    spec: record.releases[0].spec,
 
   return {
     health,
