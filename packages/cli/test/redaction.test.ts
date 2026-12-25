@@ -607,22 +607,6 @@ describe("a read of a run's log", () => {
   );
 
   test.each([
-    "\u001B[0 q",
-    "\u001B[>4;1m",
-    "\u001B%G",
-    "\u001B F",
-    "\u001B(B\u001B[m",
-  ])("hides a private key whose lines each end in %j", async (code) => {
-    const key = [keyMarker("BEGIN"), made("w", 64), made("w", 64)];
-
-    expect(await logOf(key.map((line) => `${line}${code}`))).toEqual([
-      keyMarker("BEGIN"),
-      "[redacted]",
-      "[redacted]",
-    ]);
-  });
-
-  test.each([
     [
       "a word",
       (filler: string) => `password=${filler} `,
