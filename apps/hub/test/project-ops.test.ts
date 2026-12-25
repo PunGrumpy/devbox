@@ -3,6 +3,7 @@ import { createECDH } from "node:crypto";
 
 import type { FetchLike } from "@/lib/auth";
 import {
+  requestBackup,
   requestDeploy,
   requestProject,
   requestProjectLog,
@@ -263,4 +264,17 @@ describe("a project's secrets", () => {
     });
     expect(heard).toEqual([]);
   });
+});
+
+test("a backup is asked for by the project's name", async () => {
+  const heard: [string, RequestInit?][] = [];
+
+  expect(
+    await requestBackup(
+      HOLDER,
+      answering(Response.json({ backingUp: "shop" }, { status: 202 }), heard)
+    )
+  ).toEqual({ ok: true, value: "shop" });
+  expect(heard[0]?.[0]).toBe("/api/machines/edge-7/backup-project");
+  expect(heard[0]?.[1]?.body).toBe(JSON.stringify({ project: "shop" }));
 });

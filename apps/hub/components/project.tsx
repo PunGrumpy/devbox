@@ -20,6 +20,7 @@ import {
 } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { LinkOutIcon } from "@/components/icons";
+import { KeptData } from "@/components/kept-data";
 import { TEXT_LINK } from "@/components/list";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -403,6 +404,11 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
       )}
       <Domains domains={project.domains} />
       <Releases now={now} project={project} />
+      <KeptData
+        allowed={allowed.has("backup-project")}
+        now={now}
+        project={project}
+      />
       <Secrets
         allowed={allowed.has("project-secret")}
         onDeploy={

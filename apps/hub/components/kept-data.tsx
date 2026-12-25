@@ -1,0 +1,229 @@
+"use client";
+
+import { useRef, useState } from "react";
+import type { PropsWithChildren } from "react";
+
+import { useFocusBack } from "@/components/actions";
+import {
+  ACTION,
+  BusyLabel,
+  CardFoot,
+  Panel,
+  UNDERLINED_LINK,
+} from "@/components/frame";
+import { RunMark, SeverityMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
+import { exactTime } from "@/lib/activity";
+import { ago, workedAt } from "@/lib/machines";
+import type { Backup } from "@/lib/machines";
+import { requestBackup } from "@/lib/project-ops";
+import { foldersOf, isProject } from "@/lib/projects";
+import type { Project } from "@/lib/projects";
+import { projectsStore } from "@/lib/projects-store";
+import { markSignedOut } from "@/lib/store";
+
+const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md";
+
+const DocsLink = ({ children, to }: PropsWithChildren<{ to: string }>) => (
+  <a
+    className={UNDERLINED_LINK}
+    href={`${DOCS}#${to}`}
+    rel="noreferrer"
+    target="_blank"
+  >
+    {children}
+  </a>
+);
+
+const When = ({ at, now }: { at: string; now: number }) => (
+  <time className="tabular-nums" dateTime={at} title={exactTime(at)}>
+    {ago(at, now)}
+  </time>
+);
+
+const BringBack = () => (
+  <DocsLink to="bring-it-back">How to bring it back</DocsLink>
+);
+
+const Last = ({ last, now }: { last: Backup; now: number }) => {
+  const worked = workedAt(last);
+
+  if (last.last === "never") {
+    return "Not backed up yet.";
+  }
+
+  if (last.last === "ok") {
+    return (
+      <>
+        Backed up <When at={last.at} now={now} />. <BringBack />
+      </>
+    );
+  }
+
+  return (
+    <span className="text-fg flex items-start gap-2">
+      <SeverityMark severity="warning" />
+      <span className="min-w-0">
+        The last backup failed <When at={last.at} now={now} />.{" "}
+        {worked === null ? (
+          "None has worked yet."
+        ) : (
+          <>
+            The last one that worked was <When at={worked} now={now} />.{" "}
+            <BringBack />
+          </>
+        )}
+      </span>
+    </span>
+  );
+};
+
+const NoBackup = ({ machine }: { machine: string }) => (
+  <CardFoot
+    note={
+      <span className="wrap-anywhere">
+        {`${machine} backs none of this up. Root sets backups up once, on the machine. `}
+        <DocsLink to="back-up-its-data">Back up its data</DocsLink>
+      </span>
+    }
+  />
+);
+
+interface BackupFootProps {
+  allowed: boolean;
+  backup: NonNullable<Project["backup"]>;
+  now: number;
+  project: Project;
+}
+
+const BackupFoot = ({ allowed, backup, now, project }: BackupFootProps) => {
+  const button = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const busy = asking || backup.running;
+
+  useFocusBack(button, busy);
+
+  const start = async () => {
+    setRefused(null);
+    setAsking(true);
+
+    const outcome = await requestBackup(project);
+
+    if (outcome.ok) {
+      await projectsStore.until((projects) =>
+        projects.some(
+          (each) =>
+            isProject(each, project) &&
+            (each.backup?.running === true ||
+              JSON.stringify(each.backup?.last) !== JSON.stringify(backup.last))
+        )
+      );
+    } else if (outcome.signedOut) {
+      markSignedOut();
+    } else {
+      setRefused(outcome.message);
+      void projectsStore.refresh();
+    }
+
+    setAsking(false);
+  };
+
+  const said = backup.running ? (
+    <span className="flex items-center gap-2">
+      <RunMark status="running" />
+      Backing up now.
+    </span>
+  ) : (
+    <Last last={backup.last} now={now} />
+  );
+
+  return (
+    <CardFoot
+      note={
+        refused === null ? (
+          said
+        ) : (
+          <span className="text-fg flex items-start gap-2" role="alert">
+            <SeverityMark severity="urgent" />
+            <span className="min-w-0 wrap-anywhere">{refused}</span>
+          </span>
+        )
+      }
+    >
+      {allowed && project.data.length > 0 ? (
+        <button
+          aria-busy={busy}
+          className={ACTION}
+          disabled={busy}
+          onClick={() => {
+            void start();
+          }}
+          ref={button}
+          type="button"
+        >
+          <BusyLabel busy={busy} idle="Back up now" working="Backing up…" />
+        </button>
+      ) : undefined}
+    </CardFoot>
+  );
+};
+
+interface KeptDataProps {
+  /** Whether its machine lets the hub ask for a backup. */
+  allowed: boolean;
+  now: number;
+  project: Project;
+}
+
+/**
+ * The folders a project keeps from one release to the next, the volume each is in, and how their
+ * backups stand. A folder that a change took off stays listed, since its volume is still there.
+ */
+export const KeptData = ({ allowed, now, project }: KeptDataProps) => {
+  const { backup, machine } = project;
+  const folders = foldersOf(project);
+
+  return folders.length === 0 ? null : (
+    <Panel
+      flush
+      foot={
+        backup === null ? (
+          <NoBackup machine={machine} />
+        ) : (
+          <BackupFoot
+            allowed={allowed}
+            backup={backup}
+            now={now}
+            project={project}
+          />
+        )
+      }
+      meta={String(folders.length)}
+      title="Data"
+    >
+      <ul className="divide-line flex flex-col divide-y">
+        {folders.map(({ path, used, volume }) => (
+          <li
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
+            key={path}
+          >
+            <span className="flex max-w-full min-w-0 flex-1 basis-40 font-mono text-xs">
+              <Clipped>{path}</Clipped>
+            </span>
+            {used ? null : (
+              <span className="text-muted">Not in the next release</span>
+            )}
+            <span className="text-muted flex max-w-full min-w-0">
+              {volume === null ? (
+                "The next release makes it"
+              ) : (
+                <Clipped className="font-mono text-xs">{volume}</Clipped>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+};

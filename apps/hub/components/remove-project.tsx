@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Command } from "@/components/command";
 import { ACTION, BusyLabel, CardFoot, Panel } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { requestRemoval } from "@/lib/project-ops";
@@ -18,9 +19,30 @@ type Removing =
   | { readonly message: string; readonly phase: "refused" }
   | { readonly phase: "sending" };
 
+const Kept = ({ data }: Pick<Project, "data">) => (
+  <div className="mt-4 flex max-w-(--measure) flex-col gap-2">
+    <p className="text-muted text-sm leading-normal">
+      Its data stays too. To delete a folder for good, run its command on the
+      machine once the project is gone. This page shows them only until then.
+    </p>
+    <ul className="flex flex-col gap-3">
+      {data.map(({ path, volume }) => (
+        <li className="flex min-w-0 flex-col gap-1" key={volume}>
+          <span className="font-mono text-xs wrap-anywhere">{path}</span>
+          <Command
+            label={`Copy the command that deletes ${path}`}
+            text={`sudo docker volume rm ${volume}`}
+          />
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 /**
  * Taking a project off its machine, in a panel at the foot of its page. It asks first, since its
- * visitors get nothing from then on, and it waits while a deploy is on its way.
+ * visitors get nothing from then on, and it waits while a deploy is on its way. The folders the
+ * project kept stay, so the panel has the command that deletes each.
  */
 export const RemoveProject = ({ project }: { project: Project }) => {
   const note = useId();
@@ -107,7 +129,7 @@ export const RemoveProject = ({ project }: { project: Project }) => {
           <Ask
             anchor={anchor.element}
             confirmLabel="Remove"
-            message={`Remove ${name} from ${machine}? Its visitors get nothing from then on.`}
+            message={`Remove ${name} from ${machine}? Its visitors get nothing from then on. ${project.data.length === 0 ? "Its secrets stay there." : "Its secrets and its data stay there."}`}
             onCancel={cancel}
             onConfirm={() => {
               void remove();
@@ -126,6 +148,7 @@ export const RemoveProject = ({ project }: { project: Project }) => {
         </code>
         {" stay until a person deletes them."}
       </p>
+      {project.data.length === 0 ? null : <Kept data={project.data} />}
     </Panel>
   );
 };

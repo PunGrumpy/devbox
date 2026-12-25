@@ -1,0 +1,373 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { createECDH } from "node:crypto";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act, useSyncExternalStore } from "react";
+import type { Root } from "react-dom/client";
+import { z } from "zod";
+
+import type { Machine } from "@/lib/machines";
+import type { Project } from "@/lib/projects";
+
+import { machine } from "./support/live-page";
+import { project, release } from "./support/projects";
+import { step } from "./support/step";
+
+const SHOP = project("shop", {
+  backup: { last: { last: "never" }, running: false },
+  data: [{ path: "/app/data", volume: "devbox-shop-data-1" }],
+  sealTo: createECDH("prime256v1").generateKeys("base64url"),
+  secrets: ["OLD_KEY"],
+  watch: {
+    days: [{ checks: 10, day: "2026-12-02", failed: 5 }],
+    since: "2026-12-02T11:30:00Z",
+    up: false,
+    why: "/healthz answered 502",
+  },
+});
+
+const PRIVATE = {
+  branch: "main",
+  follow: true,
+  kind: "repo",
+  url: "git@github.com:example/shop.git",
+} satisfies Project["source"];
+
+const LOCKED = project("shop", {
+  deployKey: "ssh-ed25519 made-up devbox-shop",
+  deployment: { kept: null, live: null, next: null },
+  releases: [
+    release("1", {
+      outcome: "failed",
+      step: "build",
+      why: "git could not read it. Add the project's deploy key to the repo",
+    }),
+  ],
+  source: PRIVATE,
+});
+
+const secretSchema = z.object({
+  name: z.string(),
+  sealed: z.string().nullable(),
+});
+
+let refused: string | null = null;
+let listed: readonly Project[] = [SHOP];
+const sent: string[] = [];
+
+const change = (over: (project: Project) => Partial<Project>) => {
+  listed = listed.map((each) => ({ ...each, ...over(each) }));
+};
+
+const secret = (body: string) => {
+  const { name, sealed } = secretSchema.parse(JSON.parse(body));
+
+  if (name === refused) {
+    return {
+      body: { error: "devboxd could not write that project's env file" },
+      status: 500,
+    };
+  }
+
+  change(({ secrets }) => ({
+    secrets: [
+      ...secrets.filter((each) => each !== name),
+      ...(sealed === null ? [] : [name]),
+    ],
+  }));
+
+  return { body: { name, project: "shop" }, status: 200 };
+};
+
+const answerTo = (path: string, body: string) => {
+  if (path.endsWith("/project-secret")) {
+    return secret(body);
+  }
+
+  if (path.endsWith("/backup-project")) {
+    change(() => ({ backup: { last: { last: "never" }, running: true } }));
+
+    return { body: { backingUp: "shop" }, status: 202 };
+  }
+
+  return path === "/api/projects"
+    ? { body: { projects: listed }, status: 200 }
+    : { body: { error: "not here" }, status: 404 };
+};
+
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ request, window }) => {
+          const { pathname } = new URL(request.url);
+          const said = request.method === "POST" ? await request.text() : "";
+
+          sent.push(`${request.method} ${pathname} ${said}`.trim());
+
+          const { body, status } = answerTo(pathname, said);
+
+          return new window.Response(JSON.stringify(body), {
+            headers: { "content-type": "application/json" },
+            status,
+          });
+        },
+      },
+    },
+  },
+  url: "https://hub.example.com/",
+});
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+const { Projects } = await import("@/components/projects");
+const { router } = await import("@/lib/route");
+const { projectsStore } = await import("@/lib/projects-store");
+
+const NOW = Date.parse("2026-12-02T12:00:00Z");
+
+const allowing = (name: string, ...ops: readonly string[]) =>
+  machine(name, {
+    host: {
+      disks: [],
+      ops: [...ops],
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T12:00:00Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates: null,
+    },
+  });
+
+const Page = ({ on }: { on: readonly Machine[] }) => {
+  const route = useSyncExternalStore(router.subscribe, router.getRoute);
+
+  const state = useSyncExternalStore(
+    projectsStore.subscribe,
+    projectsStore.getState
+  );
+
+  return route.kind === "project" ||
+    route.kind === "project-form" ||
+    route.kind === "projects" ? (
+    <Projects
+      hub={null}
+      machines={on}
+      now={NOW}
+      onRetry={() => {}}
+      route={route}
+      state={state}
+    />
+  ) : null;
+};
+
+let root: Root | null = null;
+
+const ANSWERED_MS = 20;
+
+const settle = async () => {
+  await act(async () => {
+    await Bun.sleep(ANSWERED_MS);
+  });
+};
+
+const mount = async (hash: string, ...on: readonly Machine[]) => {
+  window.location.hash = hash;
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+
+  await step(() => {
+    root?.render(<Page on={on} />);
+  });
+  await settle();
+};
+
+const said = () => document.body.textContent;
+
+const button = (name: string) =>
+  [...document.querySelectorAll("button")].findLast(
+    ({ firstElementChild, textContent }) =>
+      (firstElementChild?.textContent ?? textContent) === name
+  );
+
+const press = async (name: string) => {
+  await step(() => {
+    button(name)?.click();
+  });
+  await settle();
+};
+
+const fields = (label: string) =>
+  [...document.querySelectorAll("input")].filter(
+    ({ id }) =>
+      document.querySelector(`label[for="${id}"]`)?.textContent === label
+  );
+
+const paste = async (text: string, into: string) => {
+  await step(() => {
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+
+    Object.assign(event, { clipboardData: { getData: () => text } });
+    fields(into).at(-1)?.dispatchEvent(event);
+  });
+};
+
+const posted = (op: string) =>
+  sent.filter((each) => each.startsWith(`POST /api/machines/edge-7/${op}`));
+
+afterEach(async () => {
+  await step(() => {
+    root?.unmount();
+  });
+  document.body.replaceChildren();
+  listed = [SHOP];
+  refused = null;
+  sent.length = 0;
+});
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+const EDGE = allowing("edge-7", "deploy", "project-secret", "backup-project");
+const AT = "#/projects/edge-7/shop";
+
+describe("a private repo without its key", () => {
+  test("is a next step with the key, where it goes, and no failure", async () => {
+    listed = [LOCKED];
+    await mount(AT, EDGE);
+
+    expect(said()).toContain("ssh-ed25519 made-up devbox-shop");
+    expect(said()).toContain("looks again each minute");
+    expect(said()).not.toContain("Release 1 failed");
+    expect(
+      [...document.querySelectorAll("a")].map(({ href }) => href)
+    ).toContain("https://github.com/example/shop/settings/keys/new");
+    expect(
+      [...document.querySelectorAll("button")].filter(
+        ({ textContent }) => textContent === "Deploy"
+      )
+    ).toHaveLength(1);
+  });
+
+  test("still has the key to copy once its machine reads the repo", async () => {
+    listed = [{ ...LOCKED, releases: [release("2")] }];
+    await mount(AT, EDGE);
+
+    expect(said()).not.toContain("Add its deploy key");
+    expect(
+      document.querySelector('[aria-label="Copy the deploy key"]')
+    ).not.toBeNull();
+  });
+});
+
+describe("a project's checks", () => {
+  test("say how it answers, and what they do not look at", async () => {
+    await mount(AT, EDGE);
+
+    expect(said()).toContain("Not answering for 30m");
+    expect(said()).toContain("/healthz answered 502.");
+    expect(said()).toContain("50.00% of checks answered");
+    expect(said()).toContain("says nothing of the domains");
+  });
+});
+
+describe("a project's data", () => {
+  test("is backed up when asked, and says so while it runs", async () => {
+    await mount(AT, EDGE);
+
+    expect(said()).toContain("Not backed up yet.");
+    await press("Back up now");
+
+    expect(posted("backup-project")).toHaveLength(1);
+    expect(said()).toContain("Backing up now.");
+  });
+
+  test("says that a machine without backups makes none", async () => {
+    listed = [{ ...SHOP, backup: null }];
+    await mount(AT, EDGE);
+
+    expect(button("Back up now")).toBeUndefined();
+    expect(said()).toContain(
+      "edge-7 backs none of this up. Root sets backups up once, on the machine."
+    );
+    expect(said()).not.toMatch(/restore/iu);
+  });
+
+  test("stays when the project goes, with what deletes it", async () => {
+    await mount(AT, allowing("edge-7", "remove-project"));
+
+    expect(said()).toContain("sudo docker volume rm devbox-shop-data-1");
+    await press("Remove");
+    expect(said()).toContain("Its secrets and its data stay there.");
+  });
+});
+
+const ENV = 'FIRST_KEY="made up one"\nSECOND_KEY=made-up-two\n';
+
+describe("a project's secrets", () => {
+  test("take a whole .env, seal each, and leave no value behind", async () => {
+    await mount(AT, EDGE);
+    await press("Add secrets");
+    await paste(ENV, "Name");
+
+    expect(fields("Name").map(({ value }) => value)).toEqual([
+      "FIRST_KEY",
+      "SECOND_KEY",
+    ]);
+    expect(fields("Value").map(({ value }) => value)).toEqual([
+      "made up one",
+      "made-up-two",
+    ]);
+    expect(document.documentElement.outerHTML).not.toContain("made up one");
+
+    await press("Save");
+    await settle();
+
+    expect(posted("project-secret")).toHaveLength(2);
+    expect(sent.join("\n")).not.toMatch(/made up one|made-up-two/u);
+    expect(fields("Value")).toEqual([]);
+    expect(said()).toContain("Saved. The next release uses it");
+    expect(said()).toContain("SECOND_KEY");
+  });
+
+  test("stop at the first one the machine does not take, and keep it", async () => {
+    refused = "FIRST_KEY";
+    await mount(AT, EDGE);
+    await press("Add secrets");
+    await paste(ENV, "Name");
+    await press("Save");
+
+    expect(posted("project-secret")).toHaveLength(1);
+    expect(said()).toContain("FIRST_KEY: devboxd could not write");
+    expect(fields("Value").map(({ value }) => value)).toEqual([
+      "made up one",
+      "made-up-two",
+    ]);
+  });
+
+  test("send nothing while one is on many lines", async () => {
+    await mount(AT, EDGE);
+    await press("Add secrets");
+    await paste("line one\nline two", "Value");
+
+    expect(said()).toContain("A value is one line.");
+    await paste('CERT="line one\nline two"', "Name");
+    await press("Save");
+
+    expect(posted("project-secret")).toEqual([]);
+    expect(fields("Value").at(-1)?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  test("are listed alone where the machine does not let the hub write them", async () => {
+    await mount(AT, allowing("edge-7", "deploy"));
+
+    expect(said()).toContain("OLD_KEY");
+    expect(button("Add secrets")).toBeUndefined();
+    expect(said()).toContain("/etc/devbox/projects/shop.env");
+  });
+});

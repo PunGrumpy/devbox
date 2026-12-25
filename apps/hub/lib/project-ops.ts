@@ -175,3 +175,21 @@ export const requestSecret = async (
     `${machine} may have taken ${secret}. Sending it again does no harm.`
   );
 };
+
+/** Asks for a backup of the folders a project keeps, now. */
+export const requestBackup = async (
+  { machine, name }: ProjectName,
+  request: FetchLike = fetch
+) =>
+  await settle(
+    request(opPath(machine, "backup-project"), {
+      body: JSON.stringify({ project: name }),
+      cache: "no-store",
+      headers: SEND_JSON,
+      method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS["backup-project"]),
+    }),
+    (status) => (status === HTTP_ACCEPTED ? name : null),
+    `${machine} did not start the backup.`,
+    `${machine} may have started the backup. This page shows whether one runs.`
+  );
