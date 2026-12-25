@@ -114,3 +114,18 @@ jobs:
       # Installs devboxd as a root service with real sudo and systemd, checks it, and uninstalls it.
       # --require fails the job where it cannot, so a skip never passes here.
       - run: bun run smoke:daemon --require
+
+  deploy:
+    name: Deploy / ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # Deploys, breaks, rolls back and removes a project with a real docker and Caddy.
+      - run: bun run smoke:deploy
