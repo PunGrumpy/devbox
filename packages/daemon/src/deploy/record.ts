@@ -148,6 +148,37 @@ export const askNew = (
     asked
   );
 
+type Repo = Extract<Spec["source"], { readonly kind: "repo" }>;
+
+/** The repo whose branch a project follows, or null for one that follows none or is leaving. */
+export const followedOf = ({ leaving, releases }: ProjectRecord) => {
+  const { source } = releases[0].spec;
+
+  return !leaving && source.kind === "repo" && source.follow ? source : null;
+};
+
+/**
+ * `record` with a new release of the commit `head` on its way, once the branch of `source` moved
+ * there by itself. Null while another is on its way, once the project follows that branch no more,
+ * and where the last release that was no rollback is of `head` already, so a commit that failed is
+ * not tried again and a rollback is not undone.
+ */
+export const askPushed = (
+  record: ProjectRecord,
+  { head, source }: { readonly head: string; readonly source: Repo },
+  asked: Asked
+) => {
+  const [{ spec }] = record.releases;
+  const last = record.releases.find(({ back }) => back === null);
+  const now = followedOf(record);
+
+  const isThere = now?.url === source.url && now.branch === source.branch;
+
+  return isThere && last?.of !== head
+    ? askFrom(record, { spec, back: null, of: head }, asked)
+    : null;
+};
+
 /**
  * `record` on its way back to the release it kept, as a new release made from the same, or null when
  * it kept none or another is on its way.
@@ -211,8 +242,13 @@ export const domainsHeld = (record: ProjectRecord) => {
 
 /** What the machine shows of a project, beside what its record holds. */
 export interface Shown {
-  readonly running: boolean;
-  readonly secrets: readonly string[];
+  readonly backup: Project["backup"];
+  readonly data: Project["data"];
+  readonly deployKey: Project["deployKey"];
+  readonly running: Project["running"];
+  readonly sealTo: Project["sealTo"];
+  readonly secrets: Project["secrets"];
+  readonly watch: Project["watch"];
   readonly certificates: ReadonlySet<string>;
 }
 
@@ -230,16 +266,15 @@ const shownRelease = ({ spec: _spec, ...release }: ReleaseRecord) =>
 /** `record` as a report carries it. */
 export const reported = (
   record: ProjectRecord,
-  { certificates, running, secrets }: Shown
+  { certificates, ...shown }: Shown
 ) => {
   const { domains, health, https, port, source } = specShown(record);
 
   return {
     health,
     port,
-    running,
-    secrets,
     source,
+    ...shown,
     name: record.name,
     spec: record.releases[0].spec,
     domains: domains.map(

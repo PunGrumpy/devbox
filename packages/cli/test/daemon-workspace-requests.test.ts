@@ -572,12 +572,15 @@ describe("every request a hub may make, with the workspace agent connected", () 
           health: "/",
           domains: ["app.example.com"],
           https: true,
+          data: [],
         }),
         by: "octocat",
       },
       "remove-project": { project: "web" },
       deploy: { project: "web", by: "octocat" },
       "project-log": { project: "web", log: "deploy", lines: "50" },
+      "project-secret": { project: "web", name: "TOKEN" },
+      "backup-project": { project: "web" },
     };
 
     await onMachine(

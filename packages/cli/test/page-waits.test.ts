@@ -190,9 +190,11 @@ const PRESSED = [
 ] as const satisfies readonly (readonly [SpokeAction, keyof typeof WAIT_MS])[];
 
 const NOT_PRESSED_YET = [
+  "backup-project",
   "deploy",
   "project",
   "project-log",
+  "project-secret",
   "remove-project",
 ] as const satisfies readonly SpokeAction[];
 

@@ -29,6 +29,7 @@ const FROM_IMAGE = {
   health: "/health",
   domains: [DOMAIN],
   https: false,
+  data: [],
 } satisfies ProjectSpec;
 
 const FROM_REPO = {
@@ -37,6 +38,7 @@ const FROM_REPO = {
     kind: "repo",
     url: "https://github.com/traefik/whoami",
     branch: "master",
+    follow: false,
   },
 } satisfies ProjectSpec;
 

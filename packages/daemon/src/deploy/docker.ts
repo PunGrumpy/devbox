@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
+
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import type { Ran } from "@devbox/machine/host.ts";
-import type { ProjectSource } from "@devbox/machine/project.ts";
-import { Effect, Option, Schema } from "effect";
+import { isSshRepo } from "@devbox/machine/project.ts";
+import type { ProjectData, ProjectSource } from "@devbox/machine/project.ts";
+import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { redactLines } from "../redact.ts";
 import { containerOf, PROXY } from "./proxy.ts";
@@ -27,8 +30,20 @@ const PROJECT_LABEL = "devbox.project";
 
 const RELEASE_LABEL = "devbox.release";
 
+const DATA_LABEL = "devbox.data";
+
+/** What git is given in its environment. */
+export interface GitEnv {
+  readonly GIT_TERMINAL_PROMPT: "0";
+  readonly GIT_SSH_COMMAND?: string;
+}
+
 /** The network a project's containers are on, with `PROXY` and no other project. */
 export const networkOf = (project: string) => `devbox-${project}`;
+
+/** The volume that holds the folder `at` of a project's containers. */
+export const volumeOf = (project: string, at: string) =>
+  `devbox-${project}-data-${createHash("sha256").update(at).digest("hex").slice(0, 8)}`;
 
 /** The image of a release, whatever it came from. */
 export const imageOf = (project: string, release: string) =>
@@ -56,8 +71,11 @@ export const reasonOf = ({ code, stderr }: Ran) => {
   return shown.slice(0, REASON_CHARS);
 };
 
-const asked = (argv: readonly string[], timeoutMs = ASK_MS) =>
-  Effect.flatMap(Host, (host) => host.run(argv, { timeoutMs }));
+/** Has git fail where it would ask for a login. */
+export const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" } satisfies GitEnv;
+
+const asked = (argv: readonly string[], timeoutMs = ASK_MS, env: GitEnv = NO_PROMPT) =>
+  Effect.flatMap(Host, (host) => host.run(argv, { env, timeoutMs }));
 
 /** What `docker` prints for `args`, or why it failed. */
 export const docker = (args: readonly string[], timeoutMs = ASK_MS) =>
@@ -76,11 +94,16 @@ export const dockerAnswers = Effect.map(
 // WARNING: the limit is on what the command writes to any one file, so a build that never stops talking fails before it fills the disk.
 const APPENDING = 'log="$1"; shift; ulimit -f 131072; exec "$@" >>"$log" 2>&1';
 
-const logged = (log: string, argv: readonly string[], timeoutMs: number) =>
+const logged = (
+  log: string,
+  argv: readonly string[],
+  timeoutMs: number,
+  env: GitEnv = NO_PROMPT
+) =>
   Effect.flatMap(Host, (host) =>
     host.run(["/bin/sh", "-c", APPENDING, "devbox-deploy", log, ...argv], {
       timeoutMs,
-      env: { GIT_TERMINAL_PROMPT: "0", BUILDKIT_PROGRESS: "plain" },
+      env: { ...env, BUILDKIT_PROGRESS: "plain" },
     })
   );
 
@@ -110,6 +133,47 @@ const COMMIT = /^(?<commit>[0-9a-f]{40,64})\t/u;
 
 const DIGEST = /@sha256:[0-9a-f]{64}$/u;
 
+type Repo = Extract<ProjectSource, { readonly kind: "repo" }>;
+
+/** The commit the branch of `source` is at, read with `env`. */
+export const headOf = (source: Repo, env: GitEnv) =>
+  Effect.gen(function* () {
+    const ran = yield* asked(
+      [
+        "git",
+        "-c",
+        "credential.helper=",
+        "ls-remote",
+        "--exit-code",
+        "--",
+        gitUrl(source.url),
+        `refs/heads/${source.branch}`,
+      ],
+      ASK_MS,
+      env
+    );
+
+    const commit = COMMIT.exec(ran.stdout)?.groups?.commit;
+
+    if (commit !== undefined) {
+      return commit;
+    }
+
+    if (ran.code === 2) {
+      return yield* new DockerError({
+        message: `there is no branch ${source.branch} at ${source.url}`,
+      });
+    }
+
+    const add = isSshRepo(source.url)
+      ? ". Add the project's deploy key to the repo, if it is not there yet"
+      : "";
+
+    return yield* new DockerError({
+      message: `git could not read ${source.url}: ${reasonOf(ran)}${add}`,
+    });
+  });
+
 /** What a new release is built from. */
 export interface Newest {
   readonly of: string;
@@ -123,32 +187,13 @@ export interface Newest {
  * again, however much the branch has moved. Docker may list a digest for each name an image has
  * here, a release's own among them, and only the source's can be pulled.
  */
-export const newestOf = (source: ProjectSource, log: string) =>
+export const newestOf = (source: ProjectSource, env: GitEnv, log: string) =>
   Effect.gen(function* () {
     if (source.kind === "repo") {
-      const ran = yield* asked([
-        "git",
-        "-c",
-        "credential.helper=",
-        "ls-remote",
-        "--exit-code",
-        "--",
-        gitUrl(source.url),
-        `refs/heads/${source.branch}`,
-      ]);
-
-      const commit = COMMIT.exec(ran.stdout)?.groups?.commit;
-
-      if (commit !== undefined) {
-        return { brought: null, of: commit } satisfies Newest;
-      }
-
-      return yield* new DockerError({
-        message:
-          ran.code === 2
-            ? `there is no branch ${source.branch} at ${source.url}`
-            : `git could not read ${source.url}: ${reasonOf(ran)}`,
-      });
+      return {
+        brought: null,
+        of: yield* headOf(source, env),
+      } satisfies Newest;
     }
 
     if (DIGEST.test(source.image)) {
@@ -186,9 +231,62 @@ export const newestOf = (source: ProjectSource, log: string) =>
 export const dropTag = (tag: string) =>
   docker(["image", "rm", tag], STOP_MS).pipe(Effect.ignore);
 
+const FETCH_MS = 5 * 60_000;
+
+// WARNING: docker's builder has no key for a private repo, so git reads it here, and `dir` must be gone afterwards since it holds the code.
+const buildFetched = (
+  image: string,
+  {
+    dir,
+    env,
+    log,
+    of,
+    url,
+  }: {
+    readonly dir: string;
+    readonly env: GitEnv;
+    readonly log: string;
+    readonly of: string;
+    readonly url: string;
+  }
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const clear = fs.remove(dir, { recursive: true, force: true });
+
+    const cannot = Effect.mapError(
+      () => new DockerError({ message: `devboxd cannot use ${dir}` })
+    );
+
+    const git = (...args: readonly string[]) =>
+      Effect.flatMap(
+        logged(log, ["git", "-C", dir, ...args], FETCH_MS, env),
+        (ran) => orWhy(ran, `git did not fetch ${of.slice(0, 7)}`)
+      );
+
+    yield* Effect.gen(function* () {
+      yield* clear.pipe(cannot);
+      yield* fs
+        .makeDirectory(dir, { recursive: true, mode: 0o700 })
+        .pipe(cannot);
+      yield* git("init", "--quiet");
+      yield* git("fetch", "--quiet", "--depth", "1", "--", gitUrl(url), of);
+      yield* git("checkout", "--quiet", "--detach", "FETCH_HEAD");
+      yield* fs
+        .remove(`${dir}/.git`, { recursive: true, force: true })
+        .pipe(cannot);
+      yield* Effect.flatMap(
+        logged(log, ["docker", "build", "--tag", image, dir], BUILD_MS),
+        (ran) => orWhy(ran, `docker did not build ${of.slice(0, 7)}`)
+      );
+    }).pipe(Effect.ensuring(Effect.ignore(clear)));
+  });
+
 /** Leaves the image of `release` on the machine, made from `of`, and what that said in `log`. */
 export const build = (
   {
+    dir,
+    env,
     of,
     project,
     release,
@@ -198,11 +296,19 @@ export const build = (
     readonly release: string;
     readonly source: ProjectSource;
     readonly of: string;
+    /** What git reads the repo with. */
+    readonly env: GitEnv;
+    /** A folder of this build's own, for a repo git has to fetch. */
+    readonly dir: string;
   },
   log: string
 ) =>
   Effect.gen(function* () {
     const image = imageOf(project, release);
+
+    if (source.kind === "repo" && isSshRepo(source.url)) {
+      return yield* buildFetched(image, { dir, env, log, of, url: source.url });
+    }
 
     if (source.kind === "repo") {
       return yield* Effect.flatMap(
@@ -335,9 +441,42 @@ export const settleNetwork = (network: string, args: readonly string[] = []) =>
 export const settleProjectNetwork = (project: string) =>
   settleNetwork(networkOf(project), ["--label", `${PROJECT_LABEL}=${project}`]);
 
+/** The volumes on the machine that hold folders of `project`'s, by folder. */
+export const volumesOf = (project: string) =>
+  Effect.map(
+    docker([
+      "volume",
+      "ls",
+      "--filter",
+      `label=${PROJECT_LABEL}=${project}`,
+      "--format",
+      `{{.Name}}\t{{.Label "${DATA_LABEL}"}}`,
+    ]),
+    (printed) =>
+      printed
+        .split("\n")
+        .flatMap((line) => {
+          const [volume = "", at = ""] = line.split("\t");
+
+          return at === "" ? [] : [{ path: at, volume } satisfies ProjectData];
+        })
+        .toSorted((a, b) => a.path.localeCompare(b.path))
+  );
+
+const settleVolume = (project: string, at: string) =>
+  docker([
+    "volume",
+    "create",
+    "--label",
+    `${PROJECT_LABEL}=${project}`,
+    "--label",
+    `${DATA_LABEL}=${at}`,
+    volumeOf(project, at),
+  ]);
+
 /**
- * Starts a release in a new container, in place of any it had. It gets no volume, no port of the
- * machine's and no privilege, and only `PROXY` and its own project's containers reach it. `keeps`
+ * Starts a release in a new container, in place of any it had. It gets a volume for each folder in
+ * `data`, no port or folder of the machine's and no privilege, and only `PROXY` and its own project's containers reach it. `keeps`
  * has docker start it again whenever it exits, which only the live release does. An image that is
  * gone is never pulled, since a stranger may hold its name at docker's registry.
  */
@@ -348,12 +487,14 @@ export const start = (
     readonly port: number;
     /** The project's env file, or null when it has none. */
     readonly env: string | null;
+    readonly data: readonly string[];
   },
   keeps: boolean
 ) =>
   Effect.gen(function* () {
-    const { env, port, project, release: id } = release;
+    const { data, env, port, project, release: id } = release;
     yield* settleProjectNetwork(project);
+    yield* Effect.forEach(data, (at) => settleVolume(project, at));
     yield* remove(project, id);
     yield* docker(
       [
@@ -384,6 +525,10 @@ export const start = (
         "--env",
         `PORT=${port}`,
         ...(env === null ? [] : ["--env-file", env]),
+        ...data.flatMap((at) => [
+          "--mount",
+          `type=volume,src=${volumeOf(project, at)},dst=${at}`,
+        ]),
         imageOf(project, id),
       ],
       60_000
@@ -400,7 +545,10 @@ export const keepRunning = (project: string, release: string) =>
     containerOf(project, release),
   ]);
 
-/** Takes a release's container off the machine, stopped first, and does nothing where it has none. */
+/**
+ * Takes a release's container off the machine, stopped first, and does nothing where it has none.
+ * The volumes its image made for it alone go too, and those with a name of the project's stay.
+ */
 export const remove = (project: string, release: string) =>
   Effect.gen(function* () {
     const name = containerOf(project, release);
@@ -410,7 +558,7 @@ export const remove = (project: string, release: string) =>
         ["container", "stop", "--time", String(STOP_SECONDS), name],
         STOP_MS
       );
-      yield* docker(["container", "rm", "--force", name], STOP_MS);
+      yield* docker(["container", "rm", "--force", "--volumes", name], STOP_MS);
     }
   });
 
