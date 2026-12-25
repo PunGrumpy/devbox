@@ -17,10 +17,14 @@ import type { Answer } from "@devbox/machine/http.ts";
 import {
   ALREADY_LIVE,
   AskedBy,
+  BACKUP_RUNNING,
+  BackingUp,
   DEPLOY_RUNNING,
   deployAskOf,
   Deploying,
   DOMAIN_TAKEN,
+  NO_BACKUP,
+  NO_DATA,
   NO_DOCKER,
   NO_PROJECT,
   NOT_KEPT,
@@ -35,6 +39,12 @@ import {
   RELEASE_REFUSED,
   REMOVE_UNFINISHED,
   RemovedProject,
+  SECRET_MANY_LINES,
+  SECRET_REFUSED,
+  SECRET_UNOPENED,
+  SECRET_UNWRITTEN,
+  secretAskOf,
+  SecretWritten,
 } from "@devbox/machine/project.ts";
 import type { DeployAsk, ProjectLogRead } from "@devbox/machine/project.ts";
 import {
@@ -98,10 +108,12 @@ const PATHS: MethodsByPath = {
   project: { POST: "project", DELETE: "remove-project" },
   deploy: { POST: "deploy" },
   "project-log": { GET: "project-log" },
+  "project-secret": { POST: "project-secret" },
+  "backup-project": { POST: "backup-project" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log|project-secret|backup-project)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -244,6 +256,8 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "restart-unit",
   "project",
   "deploy",
+  "project-secret",
+  "backup-project",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -498,6 +512,41 @@ const projectLogFieldsIn = (url: string) => {
   );
 };
 
+const SecretAsked = Schema.fromJsonString(
+  Schema.Struct({
+    project: Schema.String,
+    name: Schema.String,
+    sealed: Schema.NullOr(Schema.String),
+  })
+);
+
+const secretFieldsIn = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(SecretAsked)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"project": "<name>", "name": "<name>", "sealed": "<sealed value>"}, or null as "sealed" to remove the secret.'
+        )
+      ),
+    onSome: ({ name, project, sealed }) => {
+      const fields =
+        sealed === null ? { name, project } : { name, project, sealed };
+
+      return orRefused(secretAskOf(fields), () => fields);
+    },
+  });
+
+const BackupAsked = Schema.fromJsonString(
+  Schema.Struct({ project: Schema.String })
+);
+
+const backupFieldsIn = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(BackupAsked)(body, STRICT), {
+    onNone: () => Result.fail(refuse(400, 'Send {"project": "<name>"}.')),
+    onSome: (asked) => orRefused(projectNamed(asked), (named) => named),
+  });
+
 const FROM_THE_ADDRESS: Partial<
   Record<Action, (url: string) => Result.Result<Fields, Reply>>
 > = {
@@ -547,6 +596,14 @@ export const fieldsFor = (
 
   if (action === "deploy") {
     return deployFieldsIn(request.body, askedBy(request.caller));
+  }
+
+  if (action === "project-secret") {
+    return secretFieldsIn(request.body);
+  }
+
+  if (action === "backup-project") {
+    return backupFieldsIn(request.body);
   }
 
   return action === "install"
@@ -624,6 +681,10 @@ const deployingReply = (body: string) =>
   );
 
 const ProjectGone = Schema.fromJsonString(RemovedProject);
+
+const SecretTaken = Schema.fromJsonString(SecretWritten);
+
+const BackupStarted = Schema.fromJsonString(BackingUp);
 
 /** The lines of a project's log and the project, as a machine answers and the hub passes them on. */
 export const ProjectLogLines = Schema.fromJsonString(ProjectLog);
@@ -750,6 +811,22 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} gave no log for that project.`,
   },
+  "project-secret": {
+    timeoutMs: 20_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(SecretTaken)(body), (written) =>
+        json(200, written)
+      ),
+    failed: (name) => `${name} did not take the secret.`,
+  },
+  "backup-project": {
+    timeoutMs: 20_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(BackupStarted)(body), (started) =>
+        json(202, started)
+      ),
+    failed: (name) => `${name} did not start the backup.`,
+  },
 };
 
 const MAY_HAVE_RUN =
@@ -773,6 +850,10 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
   deploy: MAY_HAVE_DEPLOYED,
   "remove-project":
     "it may have removed the project. The project leaves the page once it is gone.",
+  "project-secret":
+    "it may have written the secret. Writing it again does no harm.",
+  "backup-project":
+    "it may have started the backup. The project's page shows whether one runs.",
 };
 
 /**
@@ -938,6 +1019,8 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     PROJECT_NAME_REFUSED,
     RELEASE_REFUSED,
     PROJECT_LOG_REFUSED,
+    SECRET_REFUSED,
+    SECRET_MANY_LINES,
   ].map(
     (why) =>
       ({
@@ -1077,6 +1160,39 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: BAD_GATEWAY,
     say: (name) =>
       `${name} removed only part of that project. Remove it again to finish.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(SECRET_UNOPENED),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} could not open that secret, so it changed nothing. Its key may have changed, so reload the page and try again.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(SECRET_UNWRITTEN),
+    reply: SERVER_ERROR,
+    say: (name) =>
+      `${name} could not write that project's env file, so it changed nothing. Check that its disk is not full, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_BACKUP),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} has no backups of projects set up. Root on ${name} sets them up once.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(BACKUP_RUNNING),
+    reply: CONFLICT,
+    say: (name) => `${name} is already backing that project up.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_DATA),
+    reply: CONFLICT,
+    say: () => "That project keeps no folder, so there is no data to back up.",
   },
   {
     status: SERVER_ERROR,

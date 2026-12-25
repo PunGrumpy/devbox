@@ -1,6 +1,6 @@
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
-import type { ProjectSpec } from "@devbox/machine/project.ts";
+import type { ProjectData, ProjectSpec } from "@devbox/machine/project.ts";
 import { Clock, Effect, Option, Queue, Semaphore } from "effect";
 
 import {
@@ -17,9 +17,11 @@ import {
   sameImage,
   saidBy,
   start,
+  volumesOf,
 } from "./docker.ts";
 import type { Container } from "./docker.ts";
 import {
+  buildDir,
   dropOldLogs,
   envOf,
   forgetProject,
@@ -29,6 +31,7 @@ import {
   writeRecord,
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
+import { forgetKey, gitEnvOf } from "./keys.ts";
 import { atStep, builtFrom, nowFailed, nowLive, releaseOf } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
@@ -77,6 +80,8 @@ export interface Kept {
   starts: number;
   /** Whether the live release's container ran at the last look. */
   isLiveUp: boolean;
+  /** The volumes its folders are in, at the last look. */
+  data: readonly ProjectData[];
   /** Whether it is all off the machine. */
   isGone: boolean;
   /** Wakes the project before its next look is due. */
@@ -102,6 +107,7 @@ export const keptOf = (
       passed: null,
       starts: 0,
       isLiveUp: false,
+      data: [],
       isGone: false,
       busy: Semaphore.makeUnsafe(1),
     };
@@ -142,9 +148,15 @@ const look = (kept: Kept) =>
           release === passed.release && startedAt === passed.startedAt
       );
 
+    const wasLiveUp = kept.isLiveUp;
     kept.isLiveUp = up.some(
       ({ release, running }) => running && release === live
     );
+    kept.data = yield* volumesOf(kept.name);
+
+    if (kept.isLiveUp !== wasLiveUp) {
+      yield* Queue.offer(kept.shared.changes, true);
+    }
 
     return {
       containers,
@@ -172,10 +184,11 @@ const buildIt = (kept: Kept, release: string) =>
     }
 
     yield* say(places, name, release, "");
+    const env = yield* gitEnvOf(places, name, source);
 
     const { brought, of } =
       known === null
-        ? yield* newestOf(source, log)
+        ? yield* newestOf(source, env, log)
         : { brought: null, of: known };
 
     if (known === null) {
@@ -183,7 +196,17 @@ const buildIt = (kept: Kept, release: string) =>
     }
 
     yield* say(places, name, release, `Building ${of}\n`);
-    yield* build({ of, release, source, project: name }, log);
+    yield* build(
+      {
+        env,
+        of,
+        release,
+        source,
+        dir: buildDir(places, name),
+        project: name,
+      },
+      log
+    );
 
     if (brought !== null) {
       yield* dropTag(brought);
@@ -198,7 +221,7 @@ const exitedOf = (container: Container | undefined) =>
 const startIt = (kept: Kept, release: string) =>
   Effect.gen(function* () {
     const { name, places, record } = kept;
-    const { port } = yield* specOf(kept, release);
+    const { data, port } = yield* specOf(kept, release);
     const isLive = release === record.deployment.live;
     kept.starts += isLive ? 0 : 1;
 
@@ -213,7 +236,7 @@ const startIt = (kept: Kept, release: string) =>
     }
 
     const env = yield* envOf(places, name);
-    yield* start({ env, port, release, project: name }, isLive);
+    yield* start({ data, env, port, release, project: name }, isLive);
   });
 
 const statusOf = ({ address }: Container, { health, port }: ProjectSpec) =>
@@ -391,6 +414,7 @@ const takenOff = (kept: Kept) =>
     }
 
     yield* removeNetwork(name);
+    yield* forgetKey(places, name);
     yield* forgetProject(places, name);
     kept.isGone = true;
   });
@@ -398,7 +422,7 @@ const takenOff = (kept: Kept) =>
 /**
  * Takes a project off the machine: its visitors, containers, images, network, logs and record, in
  * that order, so one that was cut off is still written down and is taken off by `keep`. Its env file
- * stays, since a person wrote it.
+ * and the volumes of its folders stay, since nothing can make them again.
  */
 export const takeOff = (kept: Kept) => kept.busy.withPermit(takenOff(kept));
 

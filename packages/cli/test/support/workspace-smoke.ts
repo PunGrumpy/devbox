@@ -15,6 +15,7 @@ import { Schema } from "effect";
 
 import { readJson } from "./json.ts";
 import { check, DEVBOXD, joinCode, postJson, ROOT } from "./local-worker.ts";
+import { ran, stdoutOf, sudo, sudoSays } from "./root.ts";
 
 interface Person {
   readonly user: string;
@@ -62,44 +63,11 @@ const UP_FLAGS = [
   "--no-setup",
 ] as const;
 
-const ran = async (
-  argv: readonly string[],
-  env: Readonly<Record<string, string | undefined>> = process.env
-) => {
-  const child = Bun.spawn([...argv], {
-    env,
-    cwd: "/",
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-
-  return { code, stdout, stderr };
-};
-
-const sudo = async (...args: readonly string[]) =>
-  await ran(["sudo", "-n", ...args]);
-
-const stdoutOf = async (argv: readonly string[]) => {
-  const { stdout } = await ran(argv);
-
-  return stdout.trim();
-};
-
 const linesOf = async (argv: readonly string[]) => {
   const said = await stdoutOf(argv);
 
   return said.split("\n").filter((line) => line !== "");
 };
-
-const sudoSays = async (...args: readonly string[]) =>
-  await stdoutOf(["sudo", "-n", ...args]);
 
 const until: <T>(
   look: () => Promise<T>,
@@ -326,7 +294,7 @@ const enroll = async (
       DEVBOXD,
       ...enrollFlags(base, key, ops, user),
     ],
-    { ...process.env, DEVBOX_JOIN: code }
+    { env: { ...process.env, DEVBOX_JOIN: code } }
   );
 
 const theirDevbox = (...args: readonly string[]) => [
@@ -531,7 +499,9 @@ const checkNoSecrets = async (
       ...unitAs(uid),
       "/usr/bin/env",
     ],
-    { ...process.env, DEVBOX_JOIN: "made-up-code-the-smoke-sets" }
+    {
+      env: { ...process.env, DEVBOX_JOIN: "made-up-code-the-smoke-sets" },
+    }
   );
 
   check(
@@ -689,7 +659,7 @@ const spokeUp = async (
         base
       ),
     ],
-    { ...process.env, DEVBOX_JOIN: code }
+    { env: { ...process.env, DEVBOX_JOIN: code } }
   );
 
   check(

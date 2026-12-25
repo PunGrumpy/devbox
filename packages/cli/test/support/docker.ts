@@ -1,4 +1,11 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import type { Ran } from "@devbox/machine/host.ts";
@@ -35,6 +42,10 @@ export interface FakeDocker {
   /** The commit each branch is at, by `<url>.git refs/heads/<branch>`. */
   readonly branches: Map<string, string>;
   readonly behaviours: Map<string, Behaviour>;
+  /** Each volume, and its labels. */
+  readonly volumes: Map<string, ReadonlyMap<string, string>>;
+  /** The deploy keys a git host lets read its private repos, each as its public half. */
+  readonly letIn: Set<string>;
   /** The domains Caddy holds a certificate for. */
   readonly certificates: Set<string>;
   /** What every container has written. */
@@ -42,6 +53,8 @@ export interface FakeDocker {
   /** Where each domain goes, as the Caddyfile Caddy last loaded says. */
   sites: ReadonlyMap<string, string>;
 }
+
+type GitEnv = Readonly<Record<string, string>>;
 
 const PROXY = "devbox-proxy";
 
@@ -52,6 +65,15 @@ const failed = (stderr: string, code = 1) =>
 
 const valuesOf = (args: readonly string[], flag: string) =>
   args.flatMap((arg, i) => (arg === flag ? [args[i + 1] ?? ""] : []));
+
+const labelsIn = (args: readonly string[]) =>
+  new Map(
+    valuesOf(args, "--label").map((label) => {
+      const [key = "", value = ""] = label.split("=", 2);
+
+      return [key, value] as const;
+    })
+  );
 
 const statusOf = (container: FakeContainer | undefined) => {
   if (container?.restarting === true) {
@@ -95,6 +117,8 @@ export const withDocker = (m: FakeMachine, state: string) => {
     registry: new Map(),
     branches: new Map(),
     behaviours: new Map(),
+    volumes: new Map(),
+    letIn: new Set(),
     certificates: new Set(),
     said: "",
     sites: new Map(),
@@ -135,13 +159,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
       image,
       args,
       address: `172.18.0.${made}`,
-      labels: new Map(
-        valuesOf(args, "--label").map((label) => {
-          const [key = "", value = ""] = label.split("=", 2);
-
-          return [key, value] as const;
-        })
-      ),
+      labels: labelsIn(args),
       running: true,
       restarting: false,
       startedAt: `start-${made}`,
@@ -324,7 +342,12 @@ export const withDocker = (m: FakeMachine, state: string) => {
   };
 
   const buildFrom = (args: readonly string[]) => {
-    const commit = args.at(-1)?.split("#")[1] ?? "";
+    const from = args.at(-1) ?? "";
+
+    const commit = from.startsWith("/")
+      ? readFileSync(path.join(from, "Dockerfile"), "utf-8")
+      : (from.split("#")[1] ?? "");
+
     const [tag = ""] = valuesOf(args, "--tag");
 
     if (docker.behaviours.get(commit) === "unbuildable") {
@@ -385,6 +408,28 @@ export const withDocker = (m: FakeMachine, state: string) => {
     return ok();
   };
 
+  const volumeTo = (verb: string, args: readonly string[]) => {
+    if (verb === "create") {
+      const name = args.at(-1) ?? "";
+      docker.volumes.set(name, docker.volumes.get(name) ?? labelsIn(args));
+
+      return ok(`${name}\n`);
+    }
+
+    const [filter = ""] = valuesOf(args, "--filter");
+    const [, label = "", value] = filter.split("=");
+
+    return ok(
+      [...docker.volumes]
+        .flatMap(([name, labels]) =>
+          labels.get(label) === value
+            ? [`${name}\t${labels.get("devbox.data") ?? ""}\n`]
+            : []
+        )
+        .join("")
+    );
+  };
+
   const byName = new Map<string, (args: readonly string[]) => Ran>([
     ["ps", ps],
     ["run", run],
@@ -396,10 +441,57 @@ export const withDocker = (m: FakeMachine, state: string) => {
     ["container", ([verb = "", ...rest]) => containerTo(verb, rest)],
     ["image", ([verb = "", ...rest]) => imageTo(verb, rest)],
     ["network", ([verb = "", ...rest]) => networkTo(verb, rest)],
+    ["volume", ([verb = "", ...rest]) => volumeTo(verb, rest)],
   ]);
 
-  const lsRemote = (args: readonly string[]) => {
+  const DENIED = failed(
+    "git@git.example.com: Permission denied (publickey).",
+    128
+  );
+
+  const isLetIn = (url: string, env: GitEnv) => {
+    const file = /-i '(?<file>[^']+)'/u.exec(env.GIT_SSH_COMMAND ?? "")?.groups
+      ?.file;
+
+    return (
+      !url.startsWith("git@") ||
+      (file !== undefined &&
+        docker.letIn.has(readFileSync(`${file}.pub`, "utf-8").trim()))
+    );
+  };
+
+  const fetched = (args: readonly string[], env: GitEnv) => {
+    const [, dir = "", verb = ""] = args;
+
+    if (verb === "init") {
+      mkdirSync(path.join(dir, ".git"));
+    }
+
+    if (verb === "fetch" && !isLetIn(args.at(-2) ?? "", env)) {
+      return DENIED;
+    }
+
+    if (verb === "fetch") {
+      writeFileSync(path.join(dir, ".git/FETCH_HEAD"), args.at(-1) ?? "");
+    }
+
+    if (verb === "checkout") {
+      writeFileSync(
+        path.join(dir, "Dockerfile"),
+        readFileSync(path.join(dir, ".git/FETCH_HEAD"))
+      );
+    }
+
+    return ok();
+  };
+
+  const lsRemote = (args: readonly string[], env: GitEnv) => {
     const at = args.slice(-2).join(" ");
+
+    if (!isLetIn(at, env)) {
+      return DENIED;
+    }
+
     const commit = docker.branches.get(at);
 
     return commit === undefined
@@ -407,9 +499,23 @@ export const withDocker = (m: FakeMachine, state: string) => {
       : ok(`${commit}\t${args.at(-1)}\n`);
   };
 
-  const command = ([program, ...args]: readonly string[]) => {
-    if (program === "git" && args.includes("ls-remote")) {
-      return lsRemote(args);
+  const command = ([program, ...args]: readonly string[], env: GitEnv = {}) => {
+    if (program === "git") {
+      return args.includes("ls-remote")
+        ? lsRemote(args, env)
+        : fetched(args, env);
+    }
+
+    if (program === "ssh-keygen") {
+      const [file = ""] = valuesOf(args, "-f");
+      made += 1;
+      writeFileSync(file, "the private half", { mode: 0o600 });
+      writeFileSync(
+        `${file}.pub`,
+        `ssh-ed25519 key-${made} ${valuesOf(args, "-C")[0]}\n`
+      );
+
+      return ok();
     }
 
     if (program !== "docker") {
@@ -421,11 +527,11 @@ export const withDocker = (m: FakeMachine, state: string) => {
       : failed("Cannot connect to the Docker daemon");
   };
 
-  const inShell = (argv: readonly string[]) => {
+  const inShell = (argv: readonly string[], env: GitEnv) => {
     const [what, first = "", ...rest] = argv.slice(3);
 
     if (what === "devbox-deploy") {
-      const ran = command(rest) ?? failed("no such command");
+      const ran = command(rest, env) ?? failed("no such command");
       appendFileSync(first, ran.stdout + ran.stderr);
 
       return { ...ran, stdout: "", stderr: "" };
@@ -440,9 +546,9 @@ export const withDocker = (m: FakeMachine, state: string) => {
       : failed("Error: No such container");
   };
 
-  m.respond = (argv) => {
+  m.respond = (argv, env = {}) => {
     if (argv[0] === "/bin/sh") {
-      return inShell(argv);
+      return inShell(argv, env);
     }
 
     if (argv[0] === "tail") {
@@ -453,7 +559,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
         : failed("tail: cannot open");
     }
 
-    return command(argv);
+    return command(argv, env);
   };
 
   m.answer = (url) => {

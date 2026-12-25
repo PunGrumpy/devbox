@@ -38,7 +38,11 @@ export const logFile = (
   release: string
 ) => path.join(logsDir(places, project), `${release}.log`);
 
-/** The env file of `project`, which a person writes on the machine and no hub reads or changes. */
+/** Where a private repo of `project` is fetched to be built. */
+export const buildDir = ({ state }: ProjectPlaces, project: string) =>
+  path.join(state, "build", project);
+
+/** The env file of `project`, which a person writes here or, a value at a time, from the hub's page. */
 export const envFile = ({ etc }: ProjectPlaces, project: string) =>
   path.join(etc, "projects", `${project}.env`);
 
@@ -46,13 +50,15 @@ const COMMENT = /^\s*(?:#.*)?$/u;
 
 const NAMED = /^\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)=/u;
 
+const nameIn = (line: string) => NAMED.exec(line)?.groups?.name;
+
 const namesIn = (text: string) => {
   const lines = text
     .split("\n")
     .map((line, i) => ({
       at: i + 1,
       isBlank: COMMENT.test(line),
-      name: NAMED.exec(line)?.groups?.name,
+      name: nameIn(line),
     }))
     .filter(({ isBlank }) => !isBlank);
 
@@ -114,6 +120,38 @@ export const secretsOf = (places: ProjectPlaces, project: string) =>
     const { names, wrong } = namesIn(text);
 
     return wrong === null ? names : [];
+  });
+
+/**
+ * Sets `name` in the env file of `project` to `value`, or takes it out where that is null. Every
+ * other line stays as it is, and so does the file's mode, `0600` for a new one.
+ */
+export const writeSecret = (
+  places: ProjectPlaces,
+  project: string,
+  name: string,
+  value: string | null
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = envFile(places, project);
+
+    const text = (yield* fs.exists(file)) ? yield* fs.readFileString(file) : "";
+    const lines = text === "" ? [] : text.replace(/\n$/u, "").split("\n");
+    const others = lines.filter((line) => nameIn(line) !== name);
+    const at = lines.findIndex((line) => nameIn(line) === name);
+
+    const next = others.toSpliced(
+      at === -1 ? others.length : at,
+      0,
+      ...(value === null ? [] : [`${name}=${value}`])
+    );
+
+    yield* writeWhole(
+      file,
+      next.map((line) => `${line}\n`).join(""),
+      Option.some(0o600)
+    );
   });
 
 /** Now, as an ISO time. */

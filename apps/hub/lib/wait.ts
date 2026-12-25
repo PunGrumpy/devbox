@@ -9,6 +9,7 @@ const TUNNEL_MS = 10 * 60_000;
  */
 export const WAIT_MS = {
   apply: SHORT_MS,
+  "backup-project": LONG_MS,
   board: SHORT_MS,
   connect: LONG_MS,
   deploy: LONG_MS,
@@ -21,6 +22,7 @@ export const WAIT_MS = {
   pair: LONG_MS,
   project: LONG_MS,
   "project-log": LONG_MS,
+  "project-secret": LONG_MS,
   publish: TUNNEL_MS,
   reboot: SHORT_MS,
   remove: SHORT_MS,

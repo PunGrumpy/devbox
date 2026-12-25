@@ -29,7 +29,7 @@ It touches these paths and no others:
 | `/var/lib/devbox/hub-join-traded` | The hub that gave the token, and the SHA-256 of the code and of the token, `0600`, so the same command twice spends no code |
 | `/var/lib/devbox/unloaded` | There only while `enroll` has changed something devboxd has yet to start on, `0600` |
 | `/run/devboxd.lock` | An empty file, `0600`, that an `enroll` or a leave locks while it changes the files above, until the next boot |
-| `/var/lib/devbox/projects`, `/var/lib/devbox/proxy` | Once a hub sets up a project, [its files](projects.md#where-it-keeps-things) |
+| `/var/lib/devbox/projects`, `keys`, `build`, `proxy` and `seal.json` beside it | What runs your projects, and [what each holds](projects.md#where-it-keeps-things) |
 | `/var/log/devbox/actions.log` | One line for each op a trusted hub asked for, `0600`, in a directory only root opens |
 | `/etc/systemd/system/devboxd.service` | The unit |
 
@@ -37,7 +37,7 @@ Neither the code nor the token reaches the unit, the settings, the output or the
 
 ## Root ops a hub can ask for
 
-A hub whose key a machine trusts can ask root there for eight ops, and for nothing else. Four run [projects](projects.md): `project`, `remove-project`, `deploy` and `project-log`. The others look after the machine: `restart-unit` restarts one system service that runs a process there, or that failed, `reboot` reboots a moment after it answers, `updates` installs security updates (with `unattended-upgrade` on apt, which it says when it is missing, or `dnf upgrade --security`) in a unit of their own, `devbox-updates.service`, one run at a time, and `journal` reads up to 500 of a unit's last journal lines, cut to what a socket carries.
+A hub whose key a machine trusts can ask root there for nine ops, and for nothing else. Five run [projects](projects.md): `project`, `remove-project`, `deploy`, `project-log` and `project-secret`. The others look after the machine: `restart-unit` restarts one system service that runs a process there, or that failed, `reboot` reboots a moment after it answers, `updates` installs security updates (with `unattended-upgrade` on apt, which it says when it is missing, or `dnf upgrade --security`) in a unit of their own, `devbox-updates.service`, one run at a time, and `journal` reads up to 500 of a unit's last journal lines, cut to what a socket carries.
 
 The machine decides which: `--ops restart-unit,journal` names them, with a comma between, and without `--ops` it allows none. A `daemon.json` that names an op this devboxd does not do still loads: devboxd allows the rest and says once which it ignored.
 
@@ -53,7 +53,7 @@ So a machine that allows `restart-unit` lets a hub restart any service with a ru
 
 A restart systemd does not finish in 25 seconds gets 504, since systemd may still be at it.
 
-Each request needs a signature from a trusted key over a nonce devboxd handed out in the last minute. devboxd writes a line to `/var/log/devbox/actions.log`, with the time, the op, what it names and the fingerprint of the key that signed it, before it runs anything, and a second line with how it went, even when the socket drops while the op runs. It never writes a token or a journal's text there. It writes nothing for a `project-log`, which changes nothing and which a page asks for every few seconds while it follows a deploy.
+Each request needs a signature from a trusted key over a nonce devboxd handed out in the last minute. devboxd writes a line to `/var/log/devbox/actions.log`, with the time, the op, what it names and the fingerprint of the key that signed it, before it runs anything, and a second line with how it went, even when the socket drops while the op runs. It never writes a token, a secret or a journal's text there. It writes nothing for a `project-log`, which changes nothing and which a page asks for every few seconds while it follows a deploy.
 
 Before each write it checks that the directory, which `enroll` makes, is a directory root owns and not a link, and the log a file root owns and not a link, and sets them back to `0700` and `0600`. When either is not, it writes nothing and runs nothing. On Linux it opens the log only inside the directory it has open, never by its path. Anyone who can write in `/var/log`, which on Ubuntu is the `syslog` group, can put something of their own at `/var/log/devbox` and so make every op refuse. That fails closed: nothing runs until root removes it.
 
