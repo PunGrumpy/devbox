@@ -8,7 +8,7 @@ interface Decided {
   release: string | null;
 }
 
-const MOST_STEPS = 16;
+const MOST_STEPS = 18;
 
 let live: string | null = null;
 let kept: string | null = null;
@@ -110,8 +110,17 @@ const change = (step: string, release: string) => {
   }
 };
 
-const isPossible = ({ do: step, release }: Decided) =>
-  step !== "check" || (release !== null && running.includes(release));
+const isPossible = ({ do: step, release }: Decided) => {
+  if (release === null) {
+    return true;
+  }
+
+  if (step === "start") {
+    return built.includes(release);
+  }
+
+  return step !== "check" || running.includes(release);
+};
 
 /** devboxd does what it decided, and it works. */
 export const actWell = () => {
@@ -133,7 +142,7 @@ export const actWell = () => {
 /**
  * What devboxd decided fails and changes nothing, whatever the reason. The release on its way is
  * then given up, and anything else is tried again. A check of a container that has exited always
- * fails, and the exit was the thing that went wrong.
+ * fails, as does a start of an image that is gone, and the exit or the loss was what went wrong.
  */
 export const actBadly = () => {
   if (decided === null) {
@@ -151,7 +160,7 @@ export const actBadly = () => {
   }
 
   decided = null;
-  quiet = 0;
+  quiet = isOwed ? quiet + 1 : 0;
   troubles -= isOwed ? 0 : 1;
 };
 
@@ -174,6 +183,16 @@ export const exits = (release: Release) => {
 
   running = without(running, release);
   passed = passed === release ? null : passed;
+  goesWrong();
+};
+
+/** Someone clears the images no running container uses, as `docker image prune --all` does. */
+export const losesImage = (release: Release) => {
+  if (troubles === 0 || !built.includes(release) || running.includes(release)) {
+    return;
+  }
+
+  built = without(built, release);
   goesWrong();
 };
 
