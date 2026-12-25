@@ -13,6 +13,7 @@ import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
+import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
 import type { Host } from "@devbox/machine/host.ts";
 import {
   ALREADY_LIVE,
@@ -590,7 +591,7 @@ describe("a project a hub removes", () => {
     ]);
     expect(runningOn(server.docker)).toEqual(["devbox-proxy"]);
     expect([...server.docker.images.keys()]).toEqual([]);
-    expect([...server.docker.networks.keys()]).toEqual([]);
+    expect([...server.docker.networks.keys()]).toEqual([PROXY_NETWORK]);
     expect([...server.docker.sites]).toEqual([]);
     expect(existsSync(path.join(server.state, "projects/web.json"))).toBe(
       false

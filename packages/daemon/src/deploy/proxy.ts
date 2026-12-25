@@ -3,6 +3,13 @@ import type { ProjectSpec } from "@devbox/machine/project.ts";
 /** The container that answers on ports 80 and 443 and sends each domain to its project. */
 export const PROXY = "devbox-proxy";
 
+/**
+ * The network `PROXY` starts on. Docker has no names for containers on its default one, and Caddy
+ * remembers for some seconds where it looked names up, so one that started there answers a new
+ * project's first visitors with 502. No project's network has a `_` in its name.
+ */
+export const PROXY_NETWORK = "devbox_proxy";
+
 /** What `PROXY` runs. */
 export const PROXY_IMAGE = "caddy:2-alpine";
 

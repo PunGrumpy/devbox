@@ -10,8 +10,16 @@ import {
   exists,
   networkOf,
   settleNetwork,
+  settleProjectNetwork,
 } from "./docker.ts";
-import { CADDYFILE, PROXY, PROXY_IMAGE, proxiedIn, siteOf } from "./proxy.ts";
+import {
+  CADDYFILE,
+  PROXY,
+  PROXY_IMAGE,
+  PROXY_NETWORK,
+  proxiedIn,
+  siteOf,
+} from "./proxy.ts";
 
 const PULL_MS = 5 * 60_000;
 
@@ -72,12 +80,15 @@ const settleProxy = (state: string) =>
     }
 
     if (proxy === null) {
+      yield* settleNetwork(PROXY_NETWORK);
       yield* docker(
         [
           "run",
           "--detach",
           "--name",
           PROXY,
+          "--network",
+          PROXY_NETWORK,
           "--restart",
           "unless-stopped",
           "--security-opt",
@@ -109,7 +120,7 @@ const settleProxy = (state: string) =>
 
 const joinNetwork = (project: string) =>
   Effect.gen(function* () {
-    yield* settleNetwork(project);
+    yield* settleProjectNetwork(project);
     const network = networkOf(project);
 
     const proxy = yield* proxyHere;

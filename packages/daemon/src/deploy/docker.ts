@@ -286,21 +286,17 @@ export const exists = (args: readonly string[]) =>
     return yield* new DockerError({ message: reasonOf(ran) });
   });
 
-/** Leaves the network of `project` on the machine. */
-export const settleNetwork = (project: string) =>
+/** Leaves `network` on the machine, made with `args` where there is none. */
+export const settleNetwork = (network: string, args: readonly string[] = []) =>
   Effect.gen(function* () {
-    const network = networkOf(project);
-
     if (!(yield* exists(["network", "inspect", network]))) {
-      yield* docker([
-        "network",
-        "create",
-        "--label",
-        `${PROJECT_LABEL}=${project}`,
-        network,
-      ]);
+      yield* docker(["network", "create", ...args, network]);
     }
   });
+
+/** Leaves the network of `project` on the machine. */
+export const settleProjectNetwork = (project: string) =>
+  settleNetwork(networkOf(project), ["--label", `${PROJECT_LABEL}=${project}`]);
 
 /**
  * Starts a release in a new container, in place of any it had. It gets no volume, no port of the
@@ -319,7 +315,7 @@ export const start = (
 ) =>
   Effect.gen(function* () {
     const { env, port, project, release: id } = release;
-    yield* settleNetwork(project);
+    yield* settleProjectNetwork(project);
     yield* remove(project, id);
     yield* docker(
       [
