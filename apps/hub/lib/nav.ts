@@ -98,7 +98,7 @@ const holds = (to: Route, route: Route) => {
   }
 
   return to.kind === "projects"
-    ? route.kind === "project"
+    ? route.kind === "project" || route.kind === "project-form"
     : to.kind === "machines" && UNDER_MACHINES.has(route.kind);
 };
 

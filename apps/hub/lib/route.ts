@@ -61,6 +61,11 @@ export type Route =
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
   | { kind: "project"; machine: string; name: string }
+  | {
+      kind: "project-form";
+      /** The project to change, or null to set a new one up. */
+      of: { machine: string; name: string } | null;
+    }
   | { kind: "projects" }
   | { kind: "provision" }
   | { kind: "topology" };
@@ -77,6 +82,7 @@ const INTEGRATION = `${INTEGRATIONS}/`;
 const PROVISION = "new";
 const PROJECTS = "projects";
 const PROJECT = `${PROJECTS}/`;
+const CHANGE = "change";
 
 const decoded = (text: string) => {
   try {
@@ -174,11 +180,19 @@ const integrationOf = (text: string) => {
 };
 
 const projectOf = (text: string) => {
-  const [machine = "", name = ""] = text.split("/").map(decoded);
+  if (text === PROVISION) {
+    return { kind: "project-form", of: null } satisfies Route;
+  }
+
+  const [machine = "", name = "", after = ""] = text.split("/").map(decoded);
+
+  if (machine === "" || name === "") {
+    return { kind: "projects" } satisfies Route;
+  }
 
   return (
-    machine === "" || name === ""
-      ? { kind: "projects" }
+    after === CHANGE
+      ? { kind: "project-form", of: { machine, name } }
       : { kind: "project", machine, name }
   ) satisfies Route;
 };
@@ -251,6 +265,9 @@ const agentsPath = ({
   return query === "" ? AGENTS : `${AGENTS}?${query}`;
 };
 
+const projectPath = ({ machine, name }: { machine: string; name: string }) =>
+  `${PROJECT}${encodeURIComponent(machine)}/${encodeURIComponent(name)}`;
+
 const pathOf = (route: Route) => {
   switch (route.kind) {
     case "activity": {
@@ -289,7 +306,13 @@ const pathOf = (route: Route) => {
     }
 
     case "project": {
-      return `${PROJECT}${encodeURIComponent(route.machine)}/${encodeURIComponent(route.name)}`;
+      return projectPath(route);
+    }
+
+    case "project-form": {
+      return route.of === null
+        ? `${PROJECT}${PROVISION}`
+        : `${projectPath(route.of)}/${CHANGE}`;
     }
 
     case "projects": {

@@ -132,17 +132,30 @@ export const createProjectsStore = (
     );
   };
 
-  const withHeard = (next: ProjectsState) =>
-    ({
-      ...next,
-      projects:
-        next.projects?.flatMap((project) =>
+  const withHeard = ({ phase, projects }: ProjectsState) => {
+    if (projects === null) {
+      return { phase, projects } satisfies ProjectsState;
+    }
+
+    const unlisted = said.flatMap(({ named, report }) =>
+      report === null || projects.some((project) => isProject(project, named))
+        ? []
+        : [{ ...report, machine: named.machine, online: true }]
+    );
+
+    return {
+      phase,
+      projects: [
+        ...projects.flatMap((project) =>
           asHeard(
             project,
             said.find(({ named }) => isProject(project, named))
           )
-        ) ?? null,
-    }) satisfies ProjectsState;
+        ),
+        ...unlisted,
+      ],
+    } satisfies ProjectsState;
+  };
 
   const refresh = async () => {
     turn += 1;

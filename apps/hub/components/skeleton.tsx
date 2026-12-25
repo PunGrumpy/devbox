@@ -17,6 +17,7 @@ import { TWO_COLUMNS } from "@/components/provision";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   Glyph,
+  LineOf,
   PillWord,
   SearchBox,
   Skeleton,
@@ -27,6 +28,7 @@ import {
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
 import {
+  ProjectFormSkeleton,
   ProjectSkeleton,
   ProjectsSkeleton,
 } from "@/components/skeleton-projects";
@@ -102,12 +104,16 @@ const NavGroup = ({ id, items, route, title }: NavGroupProps) => {
   );
 };
 
+const PROJECT_PAGES: ReadonlySet<Route["kind"]> = new Set([
+  "project",
+  "project-form",
+  "projects",
+]);
+
 const PROJECTS_THERE: Offers = new Set(["projects"]);
 
 const offersOn = (route: Route | null) =>
-  route?.kind === "project" || route?.kind === "projects"
-    ? PROJECTS_THERE
-    : NO_OFFERS;
+  route !== null && PROJECT_PAGES.has(route.kind) ? PROJECTS_THERE : NO_OFFERS;
 
 const Side = ({ route }: Pick<NavRowProps, "route">) => (
   <aside className="side max-side:hidden transition-none" inert>
@@ -505,18 +511,6 @@ const Integrations = () => (
 
 const KEYS_LINE = "Public SSH keys, one on each line";
 
-const LineOf = ({ children }: { children: string }) => (
-  <span className="flex flex-col gap-2 text-sm">
-    <span>
-      <Word>{children}</Word>
-    </span>
-    <span
-      className={`edge rounded-panel [--fill:var(--surface)] ${children === KEYS_LINE ? "h-19.5" : "h-9.5"}`}
-    />
-    <span className="h-4" />
-  </span>
-);
-
 const PROVISION_LINES = [
   ["Name"],
   ["User", KEYS_LINE],
@@ -563,7 +557,9 @@ const NewMachine = () => (
                 </div>
               ) : null}
               {PROVISION_LINES[index]?.map((label) => (
-                <LineOf key={label}>{label}</LineOf>
+                <LineOf key={label} tall={label === KEYS_LINE}>
+                  {label}
+                </LineOf>
               ))}
               {index === 0 ? (
                 <div className="grid grid-cols-1 gap-x-3 gap-y-1 @lg:grid-cols-3">
@@ -680,6 +676,10 @@ const Content = ({ route }: { route: Route }) => {
 
     case "project": {
       return <ProjectSkeleton />;
+    }
+
+    case "project-form": {
+      return <ProjectFormSkeleton />;
     }
 
     case "projects": {

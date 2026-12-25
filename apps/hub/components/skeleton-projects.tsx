@@ -1,12 +1,14 @@
-import { CARD, CardFoot, PANEL } from "@/components/frame";
+import { CARD, CardFoot, PANEL, PILL } from "@/components/frame";
 import { FlushTable, Toolbar } from "@/components/list";
 import {
+  LineOf,
   SearchBox,
   Skeleton,
   TableWords,
   Word,
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
+import { SPEC_STEPS } from "@/lib/project-spec";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { FEW } from "@/lib/skeleton";
 
@@ -50,7 +52,13 @@ const PROJECT_COLUMNS = PROJECT_HEADS.map((head) => ({
 /** The list of projects before the hub has answered. */
 export const ProjectsSkeleton = () => (
   <>
-    <Toolbar>
+    <Toolbar
+      end={
+        <span className={PILL}>
+          <Word>New project</Word>
+        </span>
+      }
+    >
       <SearchBox>Search projects</SearchBox>
     </Toolbar>
     <FlushTable label="Projects">
@@ -129,5 +137,40 @@ export const ProjectSkeleton = () => (
         <Word letters={24} />
       </div>
     </div>
+  </div>
+);
+
+const DOMAINS_LINE = "Domains, one on each line";
+
+const FORM_LINES = [
+  ["Name"],
+  ["Repo", "Branch"],
+  ["Port its container listens on", "Path that answers once it is up"],
+  [DOMAINS_LINE],
+] as const;
+
+/** The form that sets a project up before the hub has answered. */
+export const ProjectFormSkeleton = () => (
+  <div className="flex max-w-(--measure) flex-col gap-8">
+    {SPEC_STEPS.map((title, index) => (
+      <div
+        className="grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3"
+        key={title}
+      >
+        <Skeleton className="size-5.5 rounded-full" />
+        <div className="@container flex min-w-0 flex-col gap-3">
+          <p className="flex min-h-5.5 items-center text-sm">
+            <Word>{title}</Word>
+          </p>
+          <div className="grid grid-cols-1 gap-x-3 gap-y-1 @lg:auto-cols-fr @lg:grid-flow-col">
+            {FORM_LINES[index]?.map((label) => (
+              <LineOf key={label} tall={label === DOMAINS_LINE}>
+                {label}
+              </LineOf>
+            ))}
+          </div>
+        </div>
+      </div>
+    ))}
   </div>
 );

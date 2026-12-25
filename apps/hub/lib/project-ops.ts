@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { FetchLike } from "@/lib/auth";
 import { jsonIn, opPath, settle } from "@/lib/ops";
+import type { ProjectSpec } from "@/lib/project-spec";
 import { reportSchema } from "@/lib/projects";
 import type { ProjectName } from "@/lib/projects";
 import { WAIT_MS } from "@/lib/wait";
@@ -88,3 +89,70 @@ export const requestProjectLog = async (
     `${machine} gave no log for ${name}.`
   );
 };
+
+/**
+ * Sets a project up on a machine, or changes it, and deploys it. The answer has the project as its
+ * machine now has it, where the page may read that, since the hub's list is up to a minute behind.
+ */
+export const requestProject = async (
+  named: ProjectName,
+  spec: ProjectSpec,
+  readable: boolean,
+  request: FetchLike = fetch
+) => {
+  const { machine, name } = named;
+
+  const outcome = await settle(
+    request(opPath(machine, "project"), {
+      body: JSON.stringify(spec),
+      cache: "no-store",
+      headers: SEND_JSON,
+      method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS.project),
+    }),
+    (status, _, body) =>
+      status === HTTP_ACCEPTED
+        ? (takenSchema.safeParse(jsonIn(body)).data?.release ?? null)
+        : null,
+    `${machine} did not take the project.`,
+    `${machine} may have started the deploy. Projects shows whether it did.`
+  );
+
+  if (!outcome.ok) {
+    return outcome;
+  }
+
+  const release = outcome.value;
+
+  const read = readable
+    ? await requestProjectLog(
+        { machine, name },
+        { log: "deploy", release },
+        request
+      )
+    : null;
+
+  return {
+    ok: true,
+    value: { release, report: read?.ok === true ? read.value.project : null },
+  } as const;
+};
+
+/** Takes a project off its machine. Its secrets stay there, as no request can touch them. */
+export const requestRemoval = async (
+  { machine, name }: ProjectName,
+  request: FetchLike = fetch
+) =>
+  await settle(
+    request(
+      `${opPath(machine, "project")}?${new URLSearchParams({ project: name }).toString()}`,
+      {
+        cache: "no-store",
+        method: "DELETE",
+        signal: AbortSignal.timeout(WAIT_MS["remove-project"]),
+      }
+    ),
+    (status) => (status === HTTP_OK ? name : null),
+    `${machine} did not remove ${name}.`,
+    `${machine} may have removed the project. It leaves this page once it is gone.`
+  );

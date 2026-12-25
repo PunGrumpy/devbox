@@ -404,7 +404,9 @@ const Shell = ({ children }: PropsWithChildren) => {
 };
 
 const isProjects = (route: Route): route is ProjectsRoute =>
-  route.kind === "project" || route.kind === "projects";
+  route.kind === "project" ||
+  route.kind === "project-form" ||
+  route.kind === "projects";
 
 interface HubPageProps extends HubContentProps {
   /** What the hub deploys, or that it deploys nothing when left out. */

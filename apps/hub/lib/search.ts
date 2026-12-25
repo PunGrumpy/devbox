@@ -155,6 +155,13 @@ const PAGES: readonly Page[] = [
     to: { kind: "projects" },
   },
   {
+    excerpt: "Run a repo or an image on one of your machines.",
+    keywords: ["deploy", "set up", "domain", "docker", "dockerfile", "https"],
+    offer: "projects",
+    title: "New project",
+    to: { kind: "project-form", of: null },
+  },
+  {
     excerpt: "Which coding agents run where, and which one waits for you.",
     keywords: ["waiting", "blocked", "sessions", "rex", "working"],
     title: "Agents",

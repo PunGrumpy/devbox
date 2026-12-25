@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
 import { SystemMark } from "@/components/brand";
-import { EmptyCard } from "@/components/frame";
+import { EmptyCard, PILL } from "@/components/frame";
 import {
   FlushHead,
   FlushTable,
@@ -14,8 +14,10 @@ import {
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { ProjectPage } from "@/components/project";
+import { ProjectPage, Unlisted } from "@/components/project";
+import { ProjectForm } from "@/components/project-form";
 import {
+  ProjectFormSkeleton,
   ProjectSkeleton,
   ProjectsSkeleton,
 } from "@/components/skeleton-projects";
@@ -174,6 +176,8 @@ const Row = ({ now, row: { machine, project, standing } }: RowProps) => (
   </tr>
 );
 
+const NEW_PROJECT = hrefOf({ kind: "project-form", of: null });
+
 interface ListProps {
   machines: readonly Machine[];
   now: number;
@@ -189,14 +193,23 @@ const ProjectList = ({ machines, now, projects }: ListProps) => {
     return (
       <EmptyCard>
         No projects yet. A project is an image, or a public repo with a
-        Dockerfile, that runs on one of your machines.
+        Dockerfile, that runs on one of your machines.{" "}
+        <PageLink className={TEXT_LINK} href={NEW_PROJECT}>
+          Set one up
+        </PageLink>
       </EmptyCard>
     );
   }
 
   return (
     <>
-      <Toolbar>
+      <Toolbar
+        end={
+          <PageLink className={PILL} href={NEW_PROJECT}>
+            New project
+          </PageLink>
+        }
+      >
         <ToolSearch label="Search projects" onChange={setQuery} value={query} />
       </Toolbar>
       {shown.length === 0 ? (
@@ -243,7 +256,60 @@ const Retry = ({
   </EmptyCard>
 );
 
-export type ProjectsRoute = Extract<Route, { kind: "project" | "projects" }>;
+export type ProjectsRoute = Extract<
+  Route,
+  { kind: "project" | "project-form" | "projects" }
+>;
+
+type Asked = Omit<ProjectsProps, "onRetry" | "state"> & {
+  projects: readonly Project[];
+};
+
+const Answered = ({ hub, machines, now, projects, route }: Asked) => {
+  switch (route.kind) {
+    case "project": {
+      return (
+        <ProjectPage
+          hub={hub}
+          key={hrefOf(route)}
+          machine={machines.find(({ name }) => name === route.machine) ?? null}
+          now={now}
+          project={projects.find((each) => isProject(each, route)) ?? null}
+          route={route}
+        />
+      );
+    }
+
+    case "project-form": {
+      const { of } = route;
+
+      const project =
+        of === null
+          ? null
+          : (projects.find((each) => isProject(each, of)) ?? null);
+
+      return of !== null && project === null ? (
+        <Unlisted route={of} />
+      ) : (
+        <ProjectForm
+          hub={hub}
+          key={hrefOf(route)}
+          machines={machines}
+          project={project}
+          projects={projects}
+        />
+      );
+    }
+
+    case "projects": {
+      return <ProjectList machines={machines} now={now} projects={projects} />;
+    }
+
+    default: {
+      return route satisfies never;
+    }
+  }
+};
 
 interface ProjectsProps {
   /** The hub as a command on a machine names it, or null where the page cannot write one. */
@@ -255,11 +321,31 @@ interface ProjectsProps {
   state: ProjectsState;
 }
 
+const Waiting = ({ kind }: Pick<ProjectsRoute, "kind">) => {
+  switch (kind) {
+    case "project": {
+      return <ProjectSkeleton />;
+    }
+
+    case "project-form": {
+      return <ProjectFormSkeleton />;
+    }
+
+    case "projects": {
+      return <ProjectsSkeleton />;
+    }
+
+    default: {
+      return kind satisfies never;
+    }
+  }
+};
+
 const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
   <div aria-busy="true" className="flex flex-col gap-4">
     <output className="sr-only">Asking the hub for its projects.</output>
     <div className="flex flex-col gap-4" inert>
-      {route.kind === "project" ? <ProjectSkeleton /> : <ProjectsSkeleton />}
+      <Waiting kind={route.kind} />
     </div>
   </div>
 );
@@ -295,18 +381,13 @@ export const Projects = ({
           The hub stopped saying what it deploys. This is what it last said.
         </Retry>
       ) : null}
-      {route.kind === "projects" ? (
-        <ProjectList machines={machines} now={now} projects={projects} />
-      ) : (
-        <ProjectPage
-          hub={hub}
-          key={hrefOf(route)}
-          machine={machines.find(({ name }) => name === route.machine) ?? null}
-          now={now}
-          project={projects.find((each) => isProject(each, route)) ?? null}
-          route={route}
-        />
-      )}
+      <Answered
+        hub={hub}
+        machines={machines}
+        now={now}
+        projects={projects}
+        route={route}
+      />
     </>
   );
 };

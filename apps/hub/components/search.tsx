@@ -189,6 +189,7 @@ const PAGE_ICON = {
   machines: "machines",
   overview: "home",
   project: "projects",
+  "project-form": "projects",
   projects: "projects",
   provision: "machines",
   topology: "network",

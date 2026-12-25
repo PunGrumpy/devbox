@@ -222,7 +222,7 @@ describe("Deploy", () => {
 
     expect(said()).toContain("edge-7 took it as release 4.");
     expect(sent.some((each) => each.includes("project-log"))).toBe(false);
-    expect(said()).toContain("does not allow project-log");
+    expect(said()).toContain("or project-log");
   });
 });
 
@@ -261,8 +261,12 @@ describe("a machine that takes no deploys from the hub", () => {
 
     expect(button("Deploy")).toBeUndefined();
     expect(button("Roll back")).toBeUndefined();
-    expect(said()).toContain("does not allow deploy or project-log");
-    expect(said()).toContain("--ops journal,deploy,project-log");
+    expect(said()).toContain(
+      "does not allow project, remove-project, deploy or project-log"
+    );
+    expect(said()).toContain(
+      "--ops journal,project,remove-project,deploy,project-log"
+    );
   });
 });
 

@@ -14,6 +14,7 @@ import {
   CardFoot,
   EmptyCard,
   Panel,
+  QUIET_LINK,
   Section,
   UNDERLINED_LINK,
 } from "@/components/frame";
@@ -23,6 +24,7 @@ import { TEXT_LINK } from "@/components/list";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { RemoveProject } from "@/components/remove-project";
 import { Notice } from "@/components/tab-parts";
 import { exactTime } from "@/lib/activity";
 import { allowedOps } from "@/lib/host";
@@ -102,26 +104,39 @@ const RunsOn = ({
     </>
   );
 
-const Facts = ({
-  machine,
-  project,
-}: {
+interface FactsProps {
+  changeable: boolean;
   machine: Machine | null;
   project: Project;
-}) => (
-  <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-    <Fact label="Runs on">
-      <RunsOn machine={machine} project={project} />
-    </Fact>
-    <Fact label={project.source.image === undefined ? "Repo" : "Image"}>
-      <Source project={project} />
-    </Fact>
-    <Fact label="Checked at">
-      <Clipped className="font-mono text-xs">
-        {`:${project.port}${project.health}`}
-      </Clipped>
-    </Fact>
-  </dl>
+}
+
+const Facts = ({ changeable, machine, project }: FactsProps) => (
+  <div className="flex items-start justify-between gap-4">
+    <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2 text-sm">
+      <Fact label="Runs on">
+        <RunsOn machine={machine} project={project} />
+      </Fact>
+      <Fact label={project.source.image === undefined ? "Repo" : "Image"}>
+        <Source project={project} />
+      </Fact>
+      <Fact label="Checked at">
+        <Clipped className="font-mono text-xs">
+          {`:${project.port}${project.health}`}
+        </Clipped>
+      </Fact>
+    </dl>
+    {changeable ? (
+      <PageLink
+        className={QUIET_LINK}
+        href={hrefOf({
+          kind: "project-form",
+          of: { machine: project.machine, name: project.name },
+        })}
+      >
+        Change
+      </PageLink>
+    ) : null}
+  </div>
 );
 
 const Of = ({ release }: { release: Release }) => {
@@ -285,7 +300,8 @@ const Secrets = ({ project }: { project: Project }) => (
   </Panel>
 );
 
-const Unlisted = ({ route }: { route: ProjectName }) => (
+/** What stands where a project would, when the hub lists none by that name on that machine. */
+export const Unlisted = ({ route }: { route: ProjectName }) => (
   <EmptyCard>
     <span className="wrap-anywhere">
       {`The hub knows no project named ${route.name} on ${route.machine}.`}
@@ -296,7 +312,12 @@ const Unlisted = ({ route }: { route: ProjectName }) => (
   </EmptyCard>
 );
 
-const ASKED = ["deploy", "project-log"] as const satisfies readonly RootOp[];
+const ASKED = [
+  "project",
+  "remove-project",
+  "deploy",
+  "project-log",
+] as const satisfies readonly RootOp[];
 
 const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
 
@@ -337,7 +358,11 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
 
   return (
     <div className="@container flex flex-col gap-6">
-      <Facts machine={machine} project={project} />
+      <Facts
+        changeable={allowed.has("project")}
+        machine={machine}
+        project={project}
+      />
       <Withheld
         hub={hub}
         machine={machine}
@@ -367,6 +392,9 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
       <Secrets project={project} />
       {readable && project.deployment.live !== null ? (
         <AppLog project={project} />
+      ) : null}
+      {allowed.has("remove-project") ? (
+        <RemoveProject project={project} />
       ) : null}
     </div>
   );
