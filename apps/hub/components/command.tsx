@@ -16,6 +16,8 @@ const TOKEN_CLASS = {
 
 interface CommandProps {
   copyRef?: Ref<HTMLButtonElement>;
+  /** What the copy button is called, for a text that is not a command. */
+  label?: string;
   text: string;
 }
 
@@ -23,7 +25,11 @@ interface CommandProps {
  * A command to copy: mono in one bordered block, the whole command scrolling sideways, with its
  * operators and flags muted and a copy button at its right end.
  */
-export const Command = ({ copyRef, text }: CommandProps) => {
+export const Command = ({
+  copyRef,
+  label = "Copy command",
+  text,
+}: CommandProps) => {
   const { copied, copy } = useCopied(text);
 
   return (
@@ -38,7 +44,7 @@ export const Command = ({ copyRef, text }: CommandProps) => {
         </code>
       </pre>
       <button
-        aria-label={copied ? "Copied" : "Copy command"}
+        aria-label={copied ? "Copied" : label}
         className="text-muted hover:text-fg hover:bg-fg/8 relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
         onClick={() => {
           void copy();

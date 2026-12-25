@@ -8,6 +8,7 @@ import {
   useDeploy,
   useShownDeploy,
 } from "@/components/deploy";
+import { CopyDeployKey, DeployKeyPanel } from "@/components/deploy-key";
 import {
   Badge,
   CARD,
@@ -109,11 +110,12 @@ const RunsOn = ({
 
 interface FactsProps {
   changeable: boolean;
+  locked: boolean;
   machine: Machine | null;
   project: Project;
 }
 
-const Facts = ({ changeable, machine, project }: FactsProps) => (
+const Facts = ({ changeable, locked, machine, project }: FactsProps) => (
   <div className="flex items-start justify-between gap-4">
     <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2 text-sm">
       <Fact label="Runs on">
@@ -127,6 +129,11 @@ const Facts = ({ changeable, machine, project }: FactsProps) => (
           {`:${project.port}${project.health}`}
         </Clipped>
       </Fact>
+      {project.deployKey === null || locked ? null : (
+        <Fact label="Deploy key">
+          <CopyDeployKey deployKey={project.deployKey} />
+        </Fact>
+      )}
     </dl>
     {changeable ? (
       <PageLink
@@ -384,11 +391,22 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
   const readable = allowed.has("project-log");
   const control = useDeploy(project);
   const shown = releaseNamed(project, useShownDeploy(project));
+  const standing = standingOf(project);
+
+  const locked =
+    standing.kind === "locked" && project.deployKey !== null
+      ? { deployKey: project.deployKey, release: standing.release }
+      : null;
+
+  const foot = allowed.has("deploy") ? (
+    <DeployFoot control={control} now={now} project={project} />
+  ) : undefined;
 
   return (
     <div className="@container flex flex-col gap-6">
       <Facts
         changeable={allowed.has("project")}
+        locked={locked !== null}
         machine={machine}
         project={project}
       />
@@ -398,17 +416,16 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
         ops={ASKED.filter((op) => !allowed.has(op))}
         project={project}
       />
+      {locked === null ? null : (
+        <DeployKeyPanel {...locked} foot={foot} now={now} project={project} />
+      )}
       <Panel
-        foot={
-          allowed.has("deploy") ? (
-            <DeployFoot control={control} now={now} project={project} />
-          ) : undefined
-        }
+        foot={locked === null ? foot : undefined}
         title="What visitors get"
       >
         <Live now={now} project={project} />
       </Panel>
-      {shown === null ? null : (
+      {shown === null || shown.id === locked?.release.id ? null : (
         <DeployPanel
           now={now}
           project={project}
