@@ -90,7 +90,13 @@ describe("whatever happens in between", () => {
 
   test("no machine is public without its WAF rule, the hub lists all it made at Cloudflare until that is gone, and a publish that stopped half way is finished or undone by the next ask", async () => {
     expect(
-      await foundBy(cloudflare, [27, 40, 46, 49, 59, 74, 81, 88, 137, 376])
+      await foundBy(
+        cloudflare,
+        [
+          24, 27, 28, 40, 46, 49, 55, 59, 74, 81, 88, 110, 137, 153, 266, 376,
+          588, 732, 1214, 3054,
+        ]
+      )
     ).toEqual([]);
   });
 
