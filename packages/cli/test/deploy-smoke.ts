@@ -55,6 +55,12 @@ const docker = async (...args: readonly string[]) => {
   return { code, said: said.trim() };
 };
 
+interface Visit {
+  /** The container that answered, by its hostname, or "" when none did. */
+  readonly host: string;
+  readonly said: string;
+}
+
 const visit = async () => {
   try {
     const answered = await fetch("http://127.0.0.1/", {
@@ -63,15 +69,15 @@ const visit = async () => {
     });
 
     const text = await answered.text();
-    const host = /^Hostname: (?<id>\S+)$/mu.exec(text)?.groups?.id;
+    const host = /^Hostname: (?<id>\S+)$/mu.exec(text)?.groups?.id ?? "";
 
-    return answered.status === 200 ? (host ?? "") : "";
-  } catch {
-    return "";
+    return { host, said: `${answered.status} ${text}` } satisfies Visit;
+  } catch (error) {
+    return { host: "", said: String(error) } satisfies Visit;
   }
 };
 
-const servedBy = async (release: string) => {
+const checkServedBy = async (release: string) => {
   const { said } = await docker(
     "container",
     "inspect",
@@ -80,7 +86,13 @@ const servedBy = async (release: string) => {
     `devbox-${NAME}-${release}`
   );
 
-  return said !== "" && said === (await visit());
+  const visited = await visit();
+
+  check(
+    said !== "" && said === visited.host,
+    `Caddy sends the domain to release ${release}'s container`,
+    `${said}: ${visited.said}`
+  );
 };
 
 const logOf = (projects: Projects, log: "app" | "deploy" = "deploy") =>
@@ -118,13 +130,14 @@ const outcomeOf = ({
   JSON.stringify({ lines, project }, null, 2);
 
 const visiting = Effect.gen(function* () {
-  const seen = { answered: 0, lost: 0 };
+  const seen = { answered: 0, lost: 0, why: "" };
 
   yield* Effect.forkScoped(
     Effect.promise(async () => {
-      const host = await visit();
+      const { host, said } = await visit();
       seen.answered += host === "" ? 0 : 1;
       seen.lost += host === "" ? 1 : 0;
+      seen.why = host === "" ? said : seen.why;
     }).pipe(Effect.andThen(Effect.sleep(20)), Effect.forever)
   );
 
@@ -142,10 +155,9 @@ const firstDeploy = (projects: Projects) =>
       "a project from an image goes live, held to the image's digest",
       outcomeOf(first)
     );
-    check(
-      yield* Effect.promise(async () => await servedBy("1")),
-      "Caddy sends its domain to release 1's container"
-    );
+    yield* Effect.promise(async () => {
+      await checkServedBy("1");
+    });
   });
 
 const cutOffDeploy = (projects: Projects) =>
@@ -174,10 +186,9 @@ const goesOn = (projects: Projects) =>
       "started again, devboxd builds the same commit and puts it live",
       outcomeOf(second)
     );
-    check(
-      yield* Effect.promise(async () => await servedBy("2")),
-      "Caddy sends the domain to release 2's container"
-    );
+    yield* Effect.promise(async () => {
+      await checkServedBy("2");
+    });
 
     yield* taken(projects.settle({ spec: THAT_EXITS, by: BY }));
     const third = yield* ended(projects);
@@ -194,15 +205,17 @@ const goesOn = (projects: Projects) =>
     const back = yield* ended(projects);
 
     check(
-      back.project.deployment.live === "1" &&
-        (yield* Effect.promise(async () => await servedBy("1"))),
+      back.project.deployment.live === "1",
       "a rollback puts release 1 live again",
       outcomeOf(back)
     );
+    yield* Effect.promise(async () => {
+      await checkServedBy("1");
+    });
     check(
       seen.lost === 0 && seen.answered > 50,
       `no visitor was lost over a deploy, a failed one and a rollback, of ${seen.answered}`,
-      `${seen.lost} lost`
+      `${seen.lost} lost, the last one to ${seen.why}`
     );
 
     const app = yield* logOf(projects, "app");
@@ -240,10 +253,8 @@ const removal = (projects: Projects) =>
       "nothing of it is left: no container, network or image",
       JSON.stringify(left)
     );
-    check(
-      (yield* Effect.promise(visit)) === "",
-      "Caddy answers its domain no more"
-    );
+    const after = yield* Effect.promise(visit);
+    check(after.host === "", "Caddy answers its domain no more", after.said);
   });
 
 const here = Layer.mergeAll(Output.layer, Host.layer, Http.layer).pipe(
