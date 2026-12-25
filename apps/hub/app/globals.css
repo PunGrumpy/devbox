@@ -685,6 +685,11 @@
     display: none;
   }
 
+  /* The HTML holds Home's blocks. On another address they wait for the page to read which it is. */
+  .shell[data-elsewhere] > [data-guess] > * > * {
+    visibility: hidden;
+  }
+
   @media (width >= 60rem) and (pointer: fine) {
     .shell:not([data-side]) {
       visibility: hidden;

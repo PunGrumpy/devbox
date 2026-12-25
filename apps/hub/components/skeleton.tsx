@@ -630,6 +630,7 @@ export const HubSkeleton = () => {
       </span>
       <main
         className={`${SHEET} transition-none`}
+        data-guess={route === null ? "" : undefined}
         inert
       >
         <Bar route={shown} />

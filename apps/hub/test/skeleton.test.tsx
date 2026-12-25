@@ -85,6 +85,14 @@ describe("the page before the hub has answered", () => {
     expect(renderToStaticMarkup(<HubSkeleton />)).not.toContain("data-side");
   });
 
+  test("marks the HTML as a guess at the address until the browser has read it", async () => {
+    expect(renderToStaticMarkup(<HubSkeleton />)).toContain("data-guess");
+
+    const page = await opened("#/machines");
+
+    expect(page.querySelector("[data-guess]")).toBeNull();
+  });
+
   test.each([
     [
       "#/machines",
