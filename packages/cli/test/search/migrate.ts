@@ -61,11 +61,20 @@ const HOWS = ["live", "live", "live", "live", "alias", "copy", "dry"] as const;
 
 const FOLDERS = ["moves", "leaves a link", "stays"] as const;
 
-const BLOCKS = ["folder", "file", "same", "link"] as const;
+const BLOCKS = ["folder", "file", "same", "unended", "torn", "link"] as const;
+
+const MEMORIES = ["adds", "cuts", "edits"] as const;
+
+const TABLES = `
+CREATE TABLE orchestration_v2_projection_checkpoint_scopes (scope_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL);
+CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, payload_json TEXT NOT NULL);
+`;
 
 const LONGEST_NAME = 200;
 
 const HALF_COPY = ".devbox-migrate.tmp";
+
+const HALF_BACKUP = ".partial";
 
 const HALFWAY = new Set(["kill", "fail"]);
 
@@ -117,13 +126,19 @@ type Step =
   | {
       readonly do: "says";
       readonly session: number;
-      readonly memory: boolean;
+      readonly memory: (typeof MEMORIES)[number] | null;
     }
   | {
       readonly do: "block";
       readonly session: number;
       readonly to: number;
       readonly kind: (typeof BLOCKS)[number];
+    }
+  | {
+      readonly do: "aside";
+      readonly session: number;
+      readonly at: number;
+      readonly is: "said" | "moved out";
     }
   | { readonly do: "t3"; readonly open: boolean }
   | Rename
@@ -136,6 +151,7 @@ const KINDS = [
   "says",
   "says",
   "block",
+  "aside",
   "t3",
   "rename",
   "rename",
@@ -163,10 +179,7 @@ const runOf = (random: Random) =>
     trouble: troubleOf(random),
   }) satisfies Run;
 
-const placeOf = (random: Random) =>
-  random.int(random.pick([PROJECTS.length, PLACES.length]));
-
-const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
+const STEPS = {
   session: (random) => ({
     do: "session",
     project: random.int(PROJECTS.length),
@@ -177,19 +190,25 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
   says: (random) => ({
     do: "says",
     session: random.int(6),
-    memory: random.chance(0.3),
+    memory: random.chance(0.5) ? random.pick(MEMORIES) : null,
   }),
   block: (random) => ({
     do: "block",
     session: random.int(6),
-    to: placeOf(random),
+    to: random.int(PLACES.length),
     kind: random.pick(BLOCKS),
+  }),
+  aside: (random) => ({
+    do: "aside",
+    session: random.int(6),
+    at: random.int(PLACES.length),
+    is: random.pick(["said", "moved out"]),
   }),
   t3: (random) => ({ do: "t3", open: random.chance(0.4) }),
   rename: (random) => ({
     do: "rename",
     project: random.int(PROJECTS.length),
-    to: placeOf(random),
+    to: random.int(PLACES.length),
     folder: random.pick(FOLDERS),
     ...runOf(random),
   }),
@@ -202,6 +221,38 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
     thread: random.chance(0.3) ? random.int(6) : null,
     ...runOf(random),
   }),
+} satisfies {
+  readonly [Do in Step["do"]]: (
+    random: Random
+  ) => Extract<Step, { readonly do: Do }>;
+};
+
+const trip = (random: Random) => {
+  const project = random.int(2);
+  const away = random.pick([4, 6, 7]);
+
+  const trips = Array.from({ length: 2 + random.int(3) }, (_, i) => {
+    const [from, to] = i % 2 === 0 ? [project, away] : [away, project];
+
+    return [
+      { ...STEPS.rename(random), project, to } satisfies Step,
+      ...Array.from({ length: random.int(4) }, () => ({
+        ...STEPS.says(random),
+        session: project,
+      })),
+      ...(random.chance(0.3)
+        ? [{ ...STEPS.aside(random), session: project, at: from }]
+        : []),
+    ];
+  });
+
+  return [
+    { do: "says", session: project, memory: "adds" } satisfies Step,
+    ...(random.chance(0.4)
+      ? [{ ...STEPS.block(random), session: project, to: away }]
+      : []),
+    ...trips.flat(),
+  ];
 };
 
 interface ProjectRow {
@@ -221,10 +272,16 @@ interface SessionRow {
   readonly payload: string;
 }
 
+interface ScopeRow {
+  readonly id: string;
+  readonly payload: string;
+}
+
 interface State {
   readonly projects: readonly ProjectRow[];
   readonly threads: readonly ThreadRow[];
   readonly sessions: readonly SessionRow[];
+  readonly scopes: readonly ScopeRow[];
   readonly tasks: readonly { readonly id: string; readonly project: string }[];
 }
 
@@ -235,6 +292,9 @@ const threadPayload = (id: string, project: string, worktree: string | null) =>
 
 const sessionPayload = (id: string, cwd: string) =>
   `{"id":"${id}","cwd":${JSON.stringify(cwd)},${AROUND}}`;
+
+const scopePayload = (id: string, cwd: string, repository: string | null) =>
+  `{"id":"${id}","cwd":${JSON.stringify(cwd)},"repositoryPath":${JSON.stringify(repository)},${AROUND}}`;
 
 const Payload = Schema.fromJsonString(Schema.Struct({ cwd: Schema.String }));
 
@@ -248,10 +308,19 @@ const ThreadPayload = Schema.fromJsonString(
 const worktreeOf = (thread: ThreadRow) =>
   Schema.decodeUnknownSync(ThreadPayload)(thread.payload).worktreePath;
 
+const ScopePayload = Schema.fromJsonString(
+  Schema.Struct({
+    cwd: Schema.String,
+    repositoryPath: Schema.NullOr(Schema.String),
+  })
+);
+
 const withDatabase = <A>(file: string, ask: (db: Database) => A) => {
   const db = new Database(file, { strict: true });
 
   try {
+    db.run("PRAGMA synchronous = OFF");
+
     return ask(db);
   } finally {
     db.close();
@@ -276,6 +345,11 @@ const stateOf = (file: string) =>
         sessions: db
           .query<SessionRow, []>(
             "SELECT provider_session_id AS id, driver, payload_json AS payload FROM orchestration_v2_projection_provider_sessions ORDER BY id"
+          )
+          .all(),
+        scopes: db
+          .query<ScopeRow, []>(
+            "SELECT scope_id AS id, payload_json AS payload FROM orchestration_v2_projection_checkpoint_scopes ORDER BY id"
           )
           .all(),
         tasks: db
@@ -306,6 +380,16 @@ const leadsTo: (file: string) => string = (file) => {
   }
 
   return at;
+};
+
+const placesBeforeLinks = (file: string) => {
+  const parts = file.split("/").slice(1);
+
+  return parts.flatMap((part, i) => {
+    const at = path.join(leadsTo(`/${parts.slice(0, i).join("/")}`), part);
+
+    return isLink(at) ? [path.join(at, ...parts.slice(i + 1))] : [];
+  });
 };
 
 const claudeName = (cwd: string) => {
@@ -371,6 +455,8 @@ const noLink = (file: string) =>
     cause: Object.assign(new Error("EPERM"), { code: "EPERM" }),
   });
 
+const titleOf = (id: string) => `talk ${id} is about`;
+
 interface Session {
   readonly id: string;
   readonly home: number;
@@ -417,6 +503,7 @@ const world = () => {
   withDatabase(live, (db) => {
     db.run("PRAGMA journal_mode = WAL");
     db.run(SCHEMA_0_1_6_NIGHTLY_20261031);
+    db.run(TABLES);
 
     for (const [i, id] of PROJECTS.entries()) {
       mkdirSync(at(i), { recursive: true });
@@ -439,32 +526,70 @@ const world = () => {
         )
         .get(PROJECTS[project] ?? PROJECTS[0]);
 
-      const cwd = `${row?.root ?? ""}${inside}`;
+      const root = row?.root ?? "";
+      const cwd = `${root}${inside}`;
+      const isWorktree = inside.length > 1;
 
       db.query(
         "INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, payload_json) VALUES (?, ?, ?, ?)"
       ).run(
         `t${id}`,
         PROJECTS[project] ?? PROJECTS[0],
-        "a thread",
+        titleOf(id),
         threadPayload(
           `t${id}`,
           PROJECTS[project] ?? PROJECTS[0],
-          inside.length > 1 ? cwd : null
+          isWorktree ? cwd : null
         )
       );
       db.query(
         "INSERT INTO orchestration_v2_projection_provider_sessions (provider_session_id, thread_id, driver, payload_json) VALUES (?, ?, ?, ?)"
       ).run(id, `t${id}`, driver, sessionPayload(id, cwd));
+      db.query(
+        "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, payload_json) VALUES (?, ?, ?)"
+      ).run(`p${id}`, `t${id}`, `{"nativeThreadRef":{"nativeId":"${id}"}}`);
+      db.query(
+        "INSERT INTO orchestration_v2_projection_checkpoint_scopes (scope_id, payload_json) VALUES (?, ?)"
+      ).run(`c${id}`, scopePayload(`c${id}`, cwd, isWorktree ? root : null));
     });
 
     return id;
   };
 
-  const claudeFolder = (homeIndex: number, cwd: string) =>
-    path.join(homes[homeIndex] ?? "", "projects", claudeName(leadsTo(cwd)));
+  const folderNamed = (homeIndex: number, cwd: string) =>
+    path.join(homes[homeIndex] ?? "", "projects", claudeName(cwd));
 
-  const says = (session: Session | undefined, memory: boolean) => {
+  const claudeFolder = (homeIndex: number, cwd: string) =>
+    folderNamed(homeIndex, leadsTo(cwd));
+
+  const addTurn = (transcript: string) => {
+    turns += 1;
+    writeFileSync(transcript, `turn ${turns}\n`, { flag: "a", mode: 0o600 });
+    utimesSync(transcript, turns, turns);
+  };
+
+  const remembers = (fact: string, how: (typeof MEMORIES)[number]) => {
+    const [first, ...rest] = existsSync(fact)
+      ? readFileSync(fact, "utf-8").split(/(?<=\n)/u)
+      : [];
+
+    turns += 1;
+    const next = `fact ${turns}\n`;
+
+    const kept = {
+      adds: [first, ...rest, next],
+      cuts: [first ?? next],
+      edits: [next, ...rest],
+    }[how];
+
+    writeFileSync(fact, kept.join(""));
+    utimesSync(fact, turns, turns);
+  };
+
+  const says = (
+    session: Session | undefined,
+    memory: (typeof MEMORIES)[number] | null
+  ) => {
     const row = stateOf(live).sessions.find(({ id }) => id === session?.id);
 
     if (session === undefined || row === undefined || session.codex) {
@@ -481,20 +606,16 @@ const world = () => {
       return;
     }
 
-    turns += 1;
     mkdirSync(path.join(folder, "memory"), { recursive: true });
     const transcript = path.join(folder, `${session.id}.jsonl`);
 
     if (!isFolder(transcript) && !isLink(transcript)) {
-      writeFileSync(transcript, `turn ${turns}\n`, { flag: "a", mode: 0o600 });
-      utimesSync(transcript, turns, turns);
+      addTurn(transcript);
       session.wrote = folder;
     }
 
-    if (memory) {
-      const fact = path.join(folder, "memory/MEMORY.md");
-      writeFileSync(fact, `fact ${turns}\n`);
-      utimesSync(fact, turns, turns);
+    if (memory !== null) {
+      remembers(path.join(folder, "memory/MEMORY.md"), memory);
     }
   };
 
@@ -517,7 +638,7 @@ const world = () => {
     const row = stateOf(live).sessions.find(({ id }) => id === session.id);
     const cwd = leadsTo(row === undefined ? base : cwdOf(row));
     mkdirSync(cwd, { recursive: true });
-    says(session, false);
+    says(session, null);
   };
 
   const files = () =>
@@ -599,6 +720,7 @@ const world = () => {
         if (
           trouble?.how === "is beaten" &&
           beatenAt === null &&
+          !existsSync(file) &&
           !file.endsWith(".sqlite")
         ) {
           writeFileSync(file, ANOTHER);
@@ -627,6 +749,7 @@ const world = () => {
             fs.copyFile(from, to),
             fs.writeFileString(to, "tu")
           ),
+        chmod: (file, mode) => change("chmod", file, fs.chmod(file, mode)),
         utimes: (file, atime, mtime) =>
           change("utimes", file, fs.utimes(file, atime, mtime)),
         link: (from, to) =>
@@ -717,7 +840,9 @@ const world = () => {
     sessions,
     seen,
     t3,
+    folderNamed,
     claudeFolder,
+    addTurn,
     says,
     starts,
     files,
@@ -726,6 +851,8 @@ const world = () => {
 };
 
 type World = ReturnType<typeof world>;
+
+const isOnLive = (how: Run["how"]) => how === "live" || how === "alias";
 
 const targetOf = (w: World, how: Run["how"]) =>
   ({ live: w.live, dry: w.live, alias: w.alias, copy: w.copy })[how];
@@ -743,16 +870,18 @@ const wrongBackup = (
   held: readonly State[],
   halfToo: boolean
 ) => {
-  if (!file.endsWith(".sqlite")) {
+  const { mode, size } = statSync(file);
+
+  if (mode % 0o100 !== 0) {
+    return "another user can read a backup";
+  }
+
+  if (file.endsWith(HALF_BACKUP)) {
     return halfToo ? null : "half a backup was left";
   }
 
-  if (statSync(file).size === 0) {
+  if (size === 0) {
     return "a backup that was never written has the name of a good one";
-  }
-
-  if (statSync(file).mode % 0o100 !== 0) {
-    return "another user can read a backup";
   }
 
   return held.some((state) => same(stateOf(file), state))
@@ -784,20 +913,62 @@ const brokenBackup = (w: World, held: readonly State[], halfToo: boolean) => {
   );
 };
 
+const textOf = (held: string | undefined) =>
+  /^\d+ [\d.]+ (?<text>[^]*)$/u.exec(held ?? "")?.groups?.text;
+
+const hasEveryLineOf = (
+  longer: string | undefined,
+  shorter: string | undefined
+) =>
+  longer !== undefined &&
+  shorter !== undefined &&
+  `${longer}\n`.startsWith(shorter.replace(/\n?$/u, "\n"));
+
+const isCarried = (
+  before: Tree,
+  projects: string,
+  file: string,
+  holds: string | undefined
+) => {
+  const [, ...inside] = path.relative(projects, file).split("/");
+
+  return [...before].some(
+    ([from, held]) =>
+      held === holds &&
+      isUnder(from, projects) &&
+      from.endsWith(`/${inside.join("/")}`)
+  );
+};
+
 const brokenFiles = (
   w: World,
   before: Tree,
   after: Tree,
   { mayCopy, halfToo }: { readonly mayCopy: boolean; readonly halfToo: boolean }
 ) => {
+  const projectsOf = (file: string) =>
+    w.homes
+      .map((home) => path.join(home, "projects"))
+      .find((each) => isUnder(file, each));
+
+  const hasGrown = (file: string, held: string) => {
+    const projects = projectsOf(file);
+    const holds = after.get(file);
+
+    return (
+      mayCopy &&
+      projects !== undefined &&
+      hasEveryLineOf(textOf(holds), textOf(held)) &&
+      isCarried(before, projects, file, holds)
+    );
+  };
+
   const wrongNew = ([file, holds]: readonly [string, string]) => {
     if (before.has(file) || holds === "folder") {
       return null;
     }
 
-    const projects = w.homes
-      .map((home) => path.join(home, "projects"))
-      .find((each) => isUnder(file, each));
+    const projects = projectsOf(file);
 
     if (!mayCopy || projects === undefined) {
       return "a file appeared where none belongs";
@@ -811,21 +982,16 @@ const brokenFiles = (
       return halfToo ? null : "half a copy was left";
     }
 
-    const [, ...inside] = path.relative(projects, file).split("/");
-
-    return [...before].some(
-      ([from, held]) =>
-        held === holds &&
-        isUnder(from, projects) &&
-        from.endsWith(`/${inside.join("/")}`)
-    )
+    return isCarried(before, projects, file, holds)
       ? null
       : "a copy differs from the file it came from";
   };
 
   return (
     firstWrong(before, ([file, held]) =>
-      after.get(file) === held ? null : "a file that was there changed"
+      after.get(file) === held || hasGrown(file, held)
+        ? null
+        : "a file that was there lost a line"
     ) ?? firstWrong(after, wrongNew)
   );
 };
@@ -834,6 +1000,30 @@ interface Carry {
   readonly from: string;
   readonly to: string;
 }
+
+const isTalk = (file: string) => file.endsWith(".jsonl");
+
+const partedIn = (carries: readonly Carry[], files: Tree) =>
+  carries.flatMap(({ from, to }) =>
+    [...files.keys()]
+      .filter((file) => file.startsWith(`${from}/`) && isTalk(file))
+      .flatMap((src) => {
+        const dest = path.join(to, path.relative(from, src));
+        const texts = [src, dest].map((file) => textOf(files.get(file)));
+        const [here, there] = texts;
+
+        return texts.includes(undefined) ||
+          hasEveryLineOf(here, there) ||
+          hasEveryLineOf(there, here)
+          ? []
+          : [{ src, dest, title: titleOf(path.basename(src, ".jsonl")) }];
+      })
+  );
+
+const isThere = (file: string, held: string, arrived: string | undefined) =>
+  arrived === held ||
+  ((isTalk(file) || textOf(arrived) === textOf(held)) &&
+    hasEveryLineOf(textOf(arrived), textOf(held)));
 
 const leftBehind = (
   carries: readonly Carry[],
@@ -858,7 +1048,7 @@ const leftBehind = (
     return firstWrong(carried, ([file, held]) => {
       const there = path.join(to, path.relative(from, file));
 
-      return after.get(there) === held || said.includes(there)
+      return isThere(file, held, after.get(there)) || said.includes(there)
         ? null
         : "a transcript was left behind without a word";
     });
@@ -910,9 +1100,17 @@ interface Asked {
   readonly carries: readonly Carry[];
 }
 
-const mustNotWrite = ({ how, trouble }: Run, isOpen: boolean) => {
+const mustNotWrite = (
+  { how, trouble }: Run,
+  isOpen: boolean,
+  isParted: boolean
+) => {
   if (how === "dry") {
     return "a dry run wrote something";
+  }
+
+  if (isParted) {
+    return "a project was renamed though its talk went on in both folders";
   }
 
   if (isOpen && how !== "copy") {
@@ -976,12 +1174,36 @@ const brokenLive = (w: World, how: Run["how"], held: State) =>
     ? "a rehearsal on a copy wrote to the live database"
     : null;
 
+const brokenStop = (
+  parted: ReturnType<typeof partedIn>,
+  run: {
+    readonly code: number | null;
+    readonly said: string;
+    readonly wrote: boolean;
+  }
+) => {
+  if (run.code !== 1 || run.wrote) {
+    return "talk that went on in both folders did not stop the rename in time";
+  }
+
+  return firstWrong(parted, ({ title, src, dest }) =>
+    [title, src, dest].every((each) => run.said.includes(each))
+      ? null
+      : "talk that went on in both folders was not named"
+  );
+};
+
+interface Stopped {
+  readonly file: string;
+  readonly args: readonly string[];
+  readonly first: Awaited<ReturnType<World["run"]>>;
+  readonly expected: State;
+  readonly parted: () => ReturnType<typeof partedIn>;
+}
+
 const finish = async (
   w: World,
-  args: readonly string[],
-  file: string,
-  first: Awaited<ReturnType<World["run"]>>,
-  expected: State
+  { file, args, first, expected, parted }: Stopped
 ) => {
   if (first.code === 0) {
     return same(stateOf(file), expected)
@@ -989,8 +1211,19 @@ const finish = async (
       : "a command that worked did not do what it says";
   }
 
+  const found = stateOf(file);
+  const saved = backupsOf(w).length;
   const again = await w.run(args, null);
   first.said.push(...again.said);
+  const apart = parted();
+
+  if (apart.length > 0) {
+    return brokenStop(apart, {
+      code: again.code,
+      said: again.said.join(""),
+      wrote: !same(stateOf(file), found) || backupsOf(w).length > saved,
+    });
+  }
 
   return same(stateOf(file), expected)
     ? null
@@ -999,7 +1232,7 @@ const finish = async (
 
 const command = async (w: World, step: Run, asked: Asked) => {
   const { how, trouble } = step;
-  const isLive = how === "live" || how === "alias";
+  const isLive = isOnLive(how);
   const wasOpen = w.t3.open;
   const args = [...asked.args, ...flagsOf(w, how)];
   const file = readied(w, how);
@@ -1026,6 +1259,10 @@ const command = async (w: World, step: Run, asked: Asked) => {
     backup: backupsOf(w).some((name) => !saved.has(name)),
   } satisfies Wrote;
 
+  const carries = isLive ? asked.carries : [];
+  const parted = () => partedIn(carries, w.files());
+
+  const isParted = parted().length > 0;
   const isRefused = asked.usage || (isLive && wasOpen);
 
   const left =
@@ -1036,8 +1273,8 @@ const command = async (w: World, step: Run, asked: Asked) => {
   const why =
     left ??
     brokenLive(w, how, live) ??
-    brokenWrite(wrote, mustNotWrite(step, w.t3.open)) ??
-    brokenAnswer(first.code, isRefused, trouble);
+    brokenWrite(wrote, mustNotWrite(step, w.t3.open, isParted)) ??
+    brokenAnswer(first.code, isRefused || isParted, trouble);
 
   if (why !== null) {
     return why;
@@ -1051,16 +1288,17 @@ const command = async (w: World, step: Run, asked: Asked) => {
   }
 
   return (
-    (await finish(w, args, file, first, expected)) ??
+    (await finish(w, { file, args, first, expected, parted })) ??
     looks([start, base, expected]) ??
-    (isLive
-      ? leftBehind(asked.carries, files, w.files(), first.said.join(""))
-      : null)
+    leftBehind(carries, files, w.files(), first.said.join(""))
   );
 };
 
 const renamed = (state: State, project: string, to: string) => {
   const from = state.projects.find(({ id }) => id === project)?.root ?? "";
+
+  const rebased = (file: string) =>
+    isUnder(file, from) ? `${to}${file.slice(from.length)}` : file;
 
   return {
     ...state,
@@ -1070,28 +1308,33 @@ const renamed = (state: State, project: string, to: string) => {
     threads: state.threads.map((row) => {
       const worktree = worktreeOf(row);
 
-      return worktree !== null && isUnder(worktree, from)
-        ? {
-            ...row,
-            payload: threadPayload(
-              row.id,
-              row.project,
-              `${to}${worktree.slice(from.length)}`
-            ),
-          }
-        : row;
+      return {
+        ...row,
+        payload: threadPayload(
+          row.id,
+          row.project,
+          worktree === null ? null : rebased(worktree)
+        ),
+      };
     }),
-    sessions: state.sessions.map((row) =>
-      isUnder(cwdOf(row), from)
-        ? {
-            ...row,
-            payload: sessionPayload(
-              row.id,
-              `${to}${cwdOf(row).slice(from.length)}`
-            ),
-          }
-        : row
-    ),
+    sessions: state.sessions.map((row) => ({
+      ...row,
+      payload: sessionPayload(row.id, rebased(cwdOf(row))),
+    })),
+    scopes: state.scopes.map((row) => {
+      const { cwd, repositoryPath } = Schema.decodeUnknownSync(ScopePayload)(
+        row.payload
+      );
+
+      return {
+        ...row,
+        payload: scopePayload(
+          row.id,
+          rebased(cwd),
+          repositoryPath === null ? null : rebased(repositoryPath)
+        ),
+      };
+    }),
   } satisfies State;
 };
 
@@ -1129,8 +1372,13 @@ const rename = async (w: World, step: Rename) => {
     return !session.codex && isUnder(cwd, from) ? [{ session, cwd }] : [];
   });
 
-  const places = [from, ...moving.map(({ cwd }) => cwd)].flatMap((cwd) =>
-    w.homes.map((_, home) => ({ cwd, home, folder: w.claudeFolder(home, cwd) }))
+  const cwds = [from, ...moving.map(({ cwd }) => cwd)];
+
+  const inEachHome = (cwd: string, folderOf: (home: number) => string) =>
+    w.homes.map((_, home) => ({ cwd, home, folder: folderOf(home) }));
+
+  const places = cwds.flatMap((cwd) =>
+    inEachHome(cwd, (home) => w.claudeFolder(home, cwd))
   );
 
   if (!usage) {
@@ -1140,22 +1388,22 @@ const rename = async (w: World, step: Rename) => {
   const isRelinked = leadsTo(from) === leadsTo(to);
   const movedTo = (cwd: string) => `${to}${cwd.slice(from.length)}`;
 
-  const carries = [
-    ...places.map(({ cwd, home, folder }) => ({
+  const hidden = cwds.flatMap((cwd) =>
+    placesBeforeLinks(cwd).flatMap((place) =>
+      inEachHome(cwd, (home) => w.folderNamed(home, place))
+    )
+  );
+
+  const wrote = moving.flatMap(({ session: { home, wrote: folder }, cwd }) =>
+    folder === null ? [] : [{ cwd, home, folder }]
+  );
+
+  const carries = [...places, ...(isRelinked ? [...hidden, ...wrote] : [])].map(
+    ({ cwd, home, folder }) => ({
       from: folder,
       to: w.claudeFolder(home, movedTo(cwd)),
-    })),
-    ...moving.flatMap(({ session, cwd }) =>
-      isRelinked && session.wrote !== null
-        ? [
-            {
-              from: session.wrote,
-              to: w.claudeFolder(session.home, movedTo(cwd)),
-            },
-          ]
-        : []
-    ),
-  ];
+    })
+  );
 
   const why = await command(w, step, {
     carries,
@@ -1218,13 +1466,13 @@ const move = async (w: World, step: Move) => {
   });
 };
 
-const block = (w: World, step: Extract<Step, { readonly do: "block" }>) => {
-  const session = w.sessions[step.session];
+const besideOf = (w: World, index: number, place: number) => {
+  const session = w.sessions[index];
   const state = stateOf(w.live);
   const row = state.sessions.find(({ id }) => id === session?.id);
 
   if (session === undefined || session.wrote === null || row === undefined) {
-    return;
+    return null;
   }
 
   const root = state.projects
@@ -1232,13 +1480,43 @@ const block = (w: World, step: Extract<Step, { readonly do: "block" }>) => {
     .find((each) => isUnder(cwdOf(row), each));
 
   if (root === undefined) {
+    return null;
+  }
+
+  const cwd = `${w.at(place)}${cwdOf(row).slice(root.length)}`;
+  const folder = w.claudeFolder(session.home, cwd);
+  const name = `${session.id}.jsonl`;
+
+  return {
+    folder,
+    file: path.join(folder, name),
+    mine: path.join(session.wrote, name),
+  };
+};
+
+const aside = (w: World, step: Extract<Step, { readonly do: "aside" }>) => {
+  const file = besideOf(w, step.session, step.at)?.file ?? "";
+
+  if (textOf(treeOf([file]).get(file)) === undefined) {
     return;
   }
 
-  const cwd = `${w.at(step.to)}${cwdOf(row).slice(root.length)}`;
-  const folder = w.claudeFolder(session.home, cwd);
+  if (step.is === "said") {
+    w.addTurn(file);
+  } else {
+    rmSync(file);
+  }
+};
+
+const block = (w: World, step: Extract<Step, { readonly do: "block" }>) => {
+  const beside = besideOf(w, step.session, step.to);
+
+  if (beside === null) {
+    return;
+  }
+
+  const { folder, file, mine } = beside;
   const outside = path.join(w.base, "outside");
-  const file = path.join(folder, `${session.id}.jsonl`);
 
   if (step.kind === "link") {
     if (!existsSync(folder)) {
@@ -1259,12 +1537,11 @@ const block = (w: World, step: Extract<Step, { readonly do: "block" }>) => {
   if (step.kind === "file") {
     writeFileSync(file, ANOTHER);
     utimesSync(file, 1, 1);
-  }
-
-  const mine = path.join(session.wrote, `${session.id}.jsonl`);
-
-  if (step.kind === "same" && existsSync(mine)) {
+  } else if (step.kind !== "folder" && existsSync(mine)) {
+    const text = readFileSync(mine, "utf-8");
+    const less = { same: 0, unended: 1, torn: 2 }[step.kind];
     copyFileSync(mine, file);
+    writeFileSync(file, text.slice(0, text.length - less));
     utimesSync(file, statSync(mine).atime, statSync(mine).mtime);
   }
 };
@@ -1272,7 +1549,8 @@ const block = (w: World, step: Extract<Step, { readonly do: "block" }>) => {
 /**
  * However `devbox migrate` stops, the database holds what it held or all of what was asked, and the
  * same command run again finishes. What it did not do, it says: each Claude file of a project that
- * moved is where Claude Code looks next, or named. No file that was there changes. A write has a
+ * moved is where Claude Code looks next, or named. No line of a file that was there is lost, and
+ * talk that went on in both folders stops the rename before it writes, and is named. A write has a
  * backup from just before it that only its owner reads, and the command it prints restores that. A
  * dry run, a no, a wrong command line and an open T3 Code write nothing, and a run on a copy
  * leaves the live database and the Claude files alone.
@@ -1289,9 +1567,11 @@ export const migrate: Search<Step> = {
           codex: false,
         }) satisfies Step
     ),
-    ...Array.from({ length: 3 + random.int(8) }, () =>
-      STEPS[random.pick(KINDS)](random)
-    ),
+    ...(random.chance(0.5)
+      ? trip(random)
+      : Array.from({ length: 3 + random.int(8) }, () =>
+          STEPS[random.pick(KINDS)](random)
+        )),
   ],
 
   broken: async (steps) => {
@@ -1313,6 +1593,12 @@ export const migrate: Search<Step> = {
 
         case "block": {
           block(w, step);
+
+          return null;
+        }
+
+        case "aside": {
+          aside(w, step);
 
           return null;
         }
