@@ -129,3 +129,5 @@ jobs:
       - run: bun install --frozen-lockfile
       # Deploys, breaks, rolls back and removes a project with a real docker and Caddy.
       - run: bun run smoke:deploy
+      - if: failure()
+        run: sudo ss -ltnp
