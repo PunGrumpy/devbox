@@ -10,6 +10,7 @@ import { NAV, REPO } from "@/lib/content";
 const WIDTH_IN_EITHER_FONT: Record<(typeof NAV)[number]["href"], string> = {
   "#how": "w-28",
   "#machine": "w-36",
+  "#projects": "w-20",
   "#security": "w-20",
   "#start": "w-12",
 };
@@ -67,7 +68,7 @@ export const Header = () => {
           <div className="flex items-center gap-2">
             <a
               aria-label="GitHub"
-              className="text-muted hover:text-fg hidden size-9 place-items-center rounded-full transition-colors duration-200 md:grid"
+              className="text-muted hover:text-fg wide:grid hidden size-9 place-items-center rounded-full transition-colors duration-200"
               href={REPO}
               rel="noreferrer"
               target="_blank"

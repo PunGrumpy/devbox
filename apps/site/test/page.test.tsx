@@ -13,6 +13,7 @@ import {
   APPS,
   BACKUP_COMMANDS,
   DEFINITION,
+  DEPLOY_STEPS,
   INSTALL,
   REPO,
   TOOLS,
@@ -115,8 +116,38 @@ describe("what the page says", () => {
     }
   });
 
-  test("claims no deploys, which the hub's page is only starting to do", () => {
-    expect(text).not.toMatch(/\bdeploy(?:s|ed|ing)?\b|\brollback\b/iu);
+  test("shows a deploy in the steps the docs give, in their order", () => {
+    const steps = [
+      ...read("docs/projects.md").matchAll(/^\d\. \*\*(?<name>\w+)\.\*\*/gmu),
+    ].map((match) => match.groups?.name);
+
+    expect(steps).toEqual(DEPLOY_STEPS.map(({ name }) => name));
+
+    for (const { does, name } of DEPLOY_STEPS) {
+      expect(text).toContain(`${name}${does}`);
+    }
+  });
+
+  test("names only tools the hub gives an agent that deploys", () => {
+    const tools = [...page.querySelectorAll("#projects p")].flatMap(
+      ({ textContent }) => /^[a-z]+(?:_[a-z]+)+$/u.exec(textContent ?? "") ?? []
+    );
+
+    expect(tools).toContain("deploy_project");
+
+    for (const tool of tools) {
+      expect(read("docs/hub.md")).toContain(`\`${tool}\``);
+    }
+  });
+
+  test("promises none of what the docs say a project cannot do yet", () => {
+    const projects = page.querySelector("#projects")?.textContent ?? "";
+
+    expect(read("docs/projects.md")).toContain("**Private repos and images");
+    expect(projects).toContain("public repo with a Dockerfile");
+    expect(projects).not.toMatch(
+      /\bprivate\b|\bcompose\b|\bvolumes?\b|\bbackups?\b|\buptime\b|\bon (?:every|each) push\b/iu
+    );
   });
 
   test("lists the agents, apps and tools in the docs' tables", () => {
