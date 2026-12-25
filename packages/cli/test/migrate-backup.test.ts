@@ -92,7 +92,6 @@ const leaveLog = (db: string) => {
 
   conn.close();
 
-  // SQLite on macOS keeps the log after the last connection closes.
   for (const file of ["", "-wal", "-shm"]) {
     rmSync(`${emptied}${file}`, { force: true });
   }
