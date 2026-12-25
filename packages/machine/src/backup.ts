@@ -78,13 +78,11 @@ const Last = Schema.fromJsonString(Backup);
 
 const NEVER: Backup = { last: "never" };
 
-const lastBackup = (home: string) =>
+/** How the last run that wrote to `file` ended, and `never` where none has or it cannot be read. */
+export const lastRun = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-
-    const text = yield* fs
-      .readFileString(backupPaths(home).last)
-      .pipe(Effect.option);
+    const text = yield* fs.readFileString(file).pipe(Effect.option);
 
     return Option.getOrElse(
       Option.flatMap(text, Schema.decodeUnknownOption(Last)),
@@ -110,23 +108,22 @@ export const backupHere = (home: string) =>
       onSuccess: (text) => namesRepository(parseEnv(text)),
     });
 
-    return setUp ? yield* lastBackup(home) : undefined;
+    return setUp ? yield* lastRun(backupPaths(home).last) : undefined;
   });
 
 /**
- * Records that a backup run ended at `at`. A run that failed keeps when the last one that worked
- * ended. The file is replaced whole, so a reader never sees half of it.
+ * Records in `file` that a backup run ended at `at`. A run that failed keeps when the last one that
+ * worked ended. The file is replaced whole, so a reader never sees half of it.
  */
-export const recordBackup = (home: string, worked: boolean, at: string) =>
+export const recordRun = (file: string, worked: boolean, at: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const { last: file, state } = backupPaths(home);
 
     const next: Backup = worked
       ? { last: "ok", at }
-      : { at, last: "failed", workedAt: workedAt(yield* lastBackup(home)) };
+      : { at, last: "failed", workedAt: workedAt(yield* lastRun(file)) };
 
-    yield* fs.makeDirectory(state, { recursive: true });
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFileString(
       `${file}.tmp`,
       `${Schema.encodeSync(Last)(next)}\n`

@@ -27,6 +27,7 @@ import { actionLogFile } from "./action-log.ts";
 import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
+import { backup } from "./backup-command.ts";
 import { VISITOR_PORTS } from "./deploy/files.ts";
 import { projectsHere } from "./deploy/projects.ts";
 import { dial } from "./dial.ts";
@@ -302,7 +303,7 @@ export const devboxd = Command.make("devboxd").pipe(
   Command.withDescription(
     "Report this machine to a devbox hub, over one socket it dials"
   ),
-  Command.withSubcommands([run, enroll, disconnect, uninstall])
+  Command.withSubcommands([run, enroll, backup, disconnect, uninstall])
 );
 
 /** Runs `devboxd` with `args`, and gives the code it exits with. */

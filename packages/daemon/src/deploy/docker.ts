@@ -489,6 +489,10 @@ export const volumesOf = (project: string) =>
         .toSorted((a, b) => a.path.localeCompare(b.path))
   );
 
+/** The folder on the machine that docker keeps `volume` in. */
+export const mountpointOf = (volume: string) =>
+  docker(["volume", "inspect", "--format", "{{.Mountpoint}}", volume]);
+
 const settleVolume = (project: string, at: string) =>
   docker([
     "volume",

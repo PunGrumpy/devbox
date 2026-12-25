@@ -37,7 +37,7 @@ Neither the code nor the token reaches the unit, the settings, the output or the
 
 ## Root ops a hub can ask for
 
-A hub whose key a machine trusts can ask root there for nine ops, and for nothing else. Five run [projects](projects.md): `project`, `remove-project`, `deploy`, `project-log` and `project-secret`. The others look after the machine: `restart-unit` restarts one system service that runs a process there, or that failed, `reboot` reboots a moment after it answers, `updates` installs security updates (with `unattended-upgrade` on apt, which it says when it is missing, or `dnf upgrade --security`) in a unit of their own, `devbox-updates.service`, one run at a time, and `journal` reads up to 500 of a unit's last journal lines, cut to what a socket carries.
+A hub whose key a machine trusts can ask root there for ten ops, and for nothing else. Six run [projects](projects.md): `project`, `remove-project`, `deploy`, `project-log`, `project-secret` and `backup-project`. The others look after the machine: `restart-unit` restarts one system service that runs a process there, or that failed, `reboot` reboots a moment after it answers, `updates` installs security updates (with `unattended-upgrade` on apt, which it says when it is missing, or `dnf upgrade --security`) in a unit of their own, `devbox-updates.service`, one run at a time, and `journal` reads up to 500 of a unit's last journal lines, cut to what a socket carries.
 
 The machine decides which: `--ops restart-unit,journal` names them, with a comma between, and without `--ops` it allows none. A `daemon.json` that names an op this devboxd does not do still loads: devboxd allows the rest and says once which it ignored.
 

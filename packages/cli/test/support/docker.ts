@@ -106,6 +106,10 @@ const loadedFrom = (dir: string) => {
   return sites;
 };
 
+/** Where this docker keeps `volume`, on a machine whose files are under `base`. */
+export const mountpointIn = (base: string, volume: string) =>
+  path.join(base, "docker/volumes", volume, "_data");
+
 /** Puts docker, git and Caddy on `m`, whose devboxd keeps its state in `state`. */
 export const withDocker = (m: FakeMachine, state: string) => {
   const docker: FakeDocker = {
@@ -412,8 +416,17 @@ export const withDocker = (m: FakeMachine, state: string) => {
     if (verb === "create") {
       const name = args.at(-1) ?? "";
       docker.volumes.set(name, docker.volumes.get(name) ?? labelsIn(args));
+      mkdirSync(mountpointIn(m.base, name), { recursive: true });
 
       return ok(`${name}\n`);
+    }
+
+    if (verb === "inspect") {
+      const name = args.at(-1) ?? "";
+
+      return docker.volumes.has(name)
+        ? ok(`${mountpointIn(m.base, name)}\n`)
+        : failed(`Error response from daemon: get ${name}: no such volume`);
     }
 
     const [filter = ""] = valuesOf(args, "--filter");
