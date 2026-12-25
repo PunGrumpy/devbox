@@ -81,7 +81,7 @@ export const stepOf: (deployment: Deployment, seen: Seen) => Step | null = (
   }
 
   if (live !== null && !seen.running.includes(live)) {
-    return { do: "start", release: live };
+    return { do: seen.built.includes(live) ? "start" : "build", release: live };
   }
 
   const stray = seen.running.find((release) => release !== live);

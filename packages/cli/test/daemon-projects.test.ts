@@ -263,6 +263,58 @@ describe("a project a hub sets up", () => {
     expect(value.deployment.live).toBe("1");
   });
 
+  test("deploys the same image again by the digest its registry knows", async () => {
+    const server = serverWith();
+    const digest = `ghcr.io/example/web@sha256:${"d".repeat(64)}`;
+    server.docker.registry.set("ghcr.io/example/web:1", digest);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle({
+          ...WEB,
+          source: { kind: "image", image: "ghcr.io/example/web:1" },
+        });
+        yield* hub.settled();
+        yield* hub.deploy();
+
+        return yield* hub.settled();
+      })
+    );
+
+    expect(value.deployment.live).toBe("2");
+    expect(value.releases.map(({ of }) => of)).toEqual([digest, digest]);
+  });
+
+  test("leaves the image's tag on the machine only where it was there before", async () => {
+    const FROM_IMAGE = {
+      ...WEB,
+      source: { kind: "image", image: "ghcr.io/example/web:1" },
+    } satisfies ProjectSpec;
+
+    const tagsWith = async (before: readonly string[]) => {
+      const server = serverWith();
+      const digest = `ghcr.io/example/web@sha256:${"d".repeat(64)}`;
+      server.docker.registry.set("ghcr.io/example/web:1", digest);
+
+      for (const image of before) {
+        server.docker.images.set(image, digest);
+      }
+
+      const { value } = await deployed(server, FROM_IMAGE);
+      expect(value.deployment.live).toBe("1");
+
+      return [...server.docker.images.keys()].filter((name) =>
+        name.endsWith("web:1")
+      );
+    };
+
+    expect(await tagsWith([])).toEqual(["devbox/web:1"]);
+    expect(await tagsWith(["ghcr.io/example/web:1"])).toEqual([
+      "ghcr.io/example/web:1",
+      "devbox/web:1",
+    ]);
+  });
+
   test("is refused, and nothing is written, while docker does not answer", async () => {
     const server = serverWith();
     server.docker.answers = false;
@@ -541,6 +593,22 @@ describe("a devboxd that stops", () => {
 
     expect(err).toContain("cannot read the project in broken.json");
     expect(value.deployment.live).toBe("1");
+  });
+});
+
+describe("a live release whose image is gone", () => {
+  test("is built again from the same commit, and never pulled by its name here", async () => {
+    const server = serverWith();
+    await deployed(server);
+    push(server.docker, "b");
+    server.docker.containers.delete("devbox-web-1");
+    server.docker.networks.get("devbox-web")?.delete("devbox-web-1");
+    server.docker.images.clear();
+    const { err, value } = await daemon(server, (hub) => hub.settled());
+
+    expect(err).not.toContain("stranger");
+    expect(value.running).toBe(true);
+    expect(server.docker.images.get("devbox/web:1")).toBe(commitOf("a"));
   });
 });
 

@@ -8,6 +8,7 @@ import {
   builtOf,
   containersOf,
   DockerError,
+  dropTag,
   keepRunning,
   newestOf,
   remove,
@@ -151,7 +152,11 @@ const buildIt = (kept: Kept, release: string) =>
     yield* say(places, name, release, "");
 
     const known = releaseOf(kept.record, release)?.of ?? null;
-    const of = known ?? (yield* newestOf(source, log));
+
+    const { brought, of } =
+      known === null
+        ? yield* newestOf(source, log)
+        : { brought: null, of: known };
 
     if (known === null) {
       yield* change(kept, (record) => builtFrom(record, release, of));
@@ -159,6 +164,10 @@ const buildIt = (kept: Kept, release: string) =>
 
     yield* say(places, name, release, `Building ${of}\n`);
     yield* build({ of, release, source, project: name }, log);
+
+    if (brought !== null) {
+      yield* dropTag(brought);
+    }
   });
 
 const exitedOf = (container: Container | undefined) =>

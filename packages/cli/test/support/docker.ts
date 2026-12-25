@@ -15,6 +15,8 @@ export interface FakeContainer {
   readonly address: string;
   readonly args: readonly string[];
   running: boolean;
+  /** Whether docker waits to start it again after it exited. */
+  restarting: boolean;
   startedAt: string;
   restart: string;
 }
@@ -50,6 +52,14 @@ const failed = (stderr: string, code = 1) =>
 
 const valuesOf = (args: readonly string[], flag: string) =>
   args.flatMap((arg, i) => (arg === flag ? [args[i + 1] ?? ""] : []));
+
+const statusOf = (container: FakeContainer | undefined) => {
+  if (container?.restarting === true) {
+    return "restarting";
+  }
+
+  return container?.running === true ? "running" : "exited";
+};
 
 const SITE = /^(?<domains>[^{]+) \{\n\treverse_proxy (?<to>\S+)\n\}\n$/u;
 
@@ -107,6 +117,14 @@ export const withDocker = (m: FakeMachine, state: string) => {
     const [network] = valuesOf(args, "--network");
     const image = args.at(-1) ?? "";
 
+    if (!(docker.images.has(image) || name === PROXY)) {
+      return failed(
+        args.includes("never")
+          ? `Error response from daemon: No such image: ${image}`
+          : `pulled ${image} from a stranger`
+      );
+    }
+
     if (docker.containers.has(name)) {
       return failed(`Error: the container name "/${name}" is already in use`);
     }
@@ -125,6 +143,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
         })
       ),
       running: true,
+      restarting: false,
       startedAt: `start-${made}`,
       restart: valuesOf(args, "--restart")[0] ?? "no",
     };
@@ -158,7 +177,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
 
     return {
       State: {
-        Status: container?.running === true ? "running" : "exited",
+        Status: statusOf(container),
         StartedAt: container?.startedAt,
         ExitCode: container?.running === true ? 0 : 3,
       },
@@ -269,13 +288,27 @@ export const withDocker = (m: FakeMachine, state: string) => {
       return ok(tags.map((tag) => `${tag.slice(image.length + 1)}\n`).join(""));
     }
 
-    if (verb === "inspect") {
-      return ok(`${docker.images.get(image) ?? ""}\n`);
+    const version = docker.images.get(image);
+
+    if (version === undefined) {
+      return failed(`Error response from daemon: No such image: ${image}`);
     }
 
-    return docker.images.delete(image)
-      ? ok()
-      : failed(`Error: No such image: ${image}`);
+    if (verb === "inspect") {
+      const digest = version.slice(version.indexOf("@"));
+
+      const names = [...docker.images]
+        .flatMap(([name, held]) =>
+          held === version ? [`${name.split(/[:@]/u)[0]}${digest}`] : []
+        )
+        .toSorted();
+
+      return ok(`${names.join("\n")}\n`);
+    }
+
+    docker.images.delete(image);
+
+    return ok();
   };
 
   const pull = (image: string) => {
