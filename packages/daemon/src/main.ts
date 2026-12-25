@@ -180,6 +180,8 @@ const settleWorkspace = (
     return carried;
   });
 
+const CHANGES_GAP_MS = 1000;
+
 const markConnected = (runtime: string) => (now: boolean) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -278,7 +280,13 @@ const run = Command.make(
         answer: answerer(
           carried === null ? allowing : { ...allowing, workspace: carried }
         ),
-        pushed: carried === null ? Effect.never : carried.link.pushed,
+        pushed: [
+          Effect.as(
+            Effect.andThen(projects.changed, Effect.sleep(CHANGES_GAP_MS)),
+            { kind: "report" }
+          ),
+          ...(carried === null ? [] : [carried.link.pushed]),
+        ],
         connected:
           carried === null ? () => Effect.void : markConnected(runtime),
       });
