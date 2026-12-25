@@ -593,7 +593,7 @@ describe("a read of a run's log", () => {
     );
   });
 
-  test.each(["\u001B", "\u001B[", "\u001B[0", "\\", "\\r\\"])(
+  test.each(["\u001B", "\u001B[", "\u001B[0", "\u001B(", "\\", "\\r\\"])(
     "hides a line of a private key still being written up to %j",
     async (end) => {
       const text = `${keyMarker("BEGIN")}\n${made("w", 63)}${end}`;

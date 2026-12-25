@@ -322,7 +322,7 @@ export const redactLines = (lines: readonly StandingLine[], cut = false) => {
 
 const ESCAPE = "\u001B";
 
-const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*)?$/u;
+const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*|[ -/]+)?$/u;
 
 const withoutCutCode = (text: string) => {
   const at = text.lastIndexOf(ESCAPE);
