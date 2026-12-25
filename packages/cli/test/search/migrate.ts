@@ -1198,15 +1198,16 @@ interface Stopped {
   readonly args: readonly string[];
   readonly first: Awaited<ReturnType<World["run"]>>;
   readonly expected: State;
+  readonly hadNothingToDo: boolean;
   readonly parted: (files: Tree) => ReturnType<typeof partedIn>;
 }
 
 const finish = async (
   w: World,
-  { file, args, first, expected, parted }: Stopped
+  { file, args, first, expected, hadNothingToDo, parted }: Stopped
 ) => {
   if (first.code === 0) {
-    return same(stateOf(file), expected)
+    return hadNothingToDo || same(stateOf(file), expected)
       ? null
       : "a command that worked did not do what it says";
   }
@@ -1229,6 +1230,13 @@ const finish = async (
     ? null
     : "the same command did not finish what a run that stopped began";
 };
+
+const foundNothing = (
+  { midway, liveBefore }: Stopped["first"],
+  { expected }: Asked,
+  wrote: Wrote
+) =>
+  !wrote.database && midway !== null && same(expected(liveBefore), liveBefore);
 
 const command = async (w: World, step: Run, asked: Asked) => {
   const { how, trouble } = step;
@@ -1287,7 +1295,15 @@ const command = async (w: World, step: Run, asked: Asked) => {
     return null;
   }
 
-  const unfinished = await finish(w, { file, args, first, expected, parted });
+  const unfinished = await finish(w, {
+    file,
+    args,
+    first,
+    expected,
+    parted,
+    hadNothingToDo: foundNothing(first, asked, wrote),
+  });
+
   const after = w.files();
 
   return (
