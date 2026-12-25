@@ -26,6 +26,7 @@ import {
   Project,
   PROJECT_REFUSED,
   ProjectLog,
+  REMOVE_UNFINISHED,
 } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import {
@@ -456,6 +457,7 @@ describe("a deploy of a project", () => {
 
   test("is refused while another is on its way, and so is a removal", async () => {
     const server = serverWith();
+    push(server.docker, "a", "answers-500");
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
@@ -612,7 +614,59 @@ describe("a live release whose image is gone", () => {
   });
 });
 
+describe("a live release that exits", () => {
+  test("is docker's to start again, so devboxd leaves its container and its log", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const container = server.docker.containers.get("devbox-web-1");
+
+    if (container === undefined) {
+      throw new Error("the project has no container");
+    }
+
+    container.running = false;
+    container.restarting = true;
+    const before = server.m.calls.length;
+    const { value } = await daemon(server, (hub) => hub.settled());
+
+    expect(value.running).toBe(false);
+    expect(server.docker.containers.get("devbox-web-1")).toBe(container);
+    expect(
+      server.m.calls.slice(before).filter((argv) => argv.includes("run"))
+    ).toEqual([]);
+  });
+});
+
 describe("two projects on one machine", () => {
+  test("set up at once share one proxy, and each gets its own visitors", async () => {
+    const server = serverWith();
+
+    const other = {
+      ...WEB,
+      name: "other",
+      domains: ["other.example.com"],
+    } satisfies ProjectSpec;
+
+    await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(WEB);
+        yield* hub.settle(other);
+        yield* hub.settled();
+        yield* hub.settled("other");
+      })
+    );
+
+    expect(Object.fromEntries(server.docker.sites)).toEqual({
+      "app.example.com": "devbox-web-1:3000",
+      "other.example.com": "devbox-other-1:3000",
+    });
+    expect(
+      server.m.calls.filter(
+        (argv) => argv[1] === "run" && argv.includes("devbox-proxy")
+      )
+    ).toHaveLength(1);
+  });
+
   test("have their networks sort after the proxy's, where docker publishes its ports", async () => {
     const server = serverWith();
     await deployed(server, { ...WEB, name: "0" });
@@ -685,6 +739,47 @@ describe("a project a hub removes", () => {
   });
 });
 
+describe("a removal that was cut off", () => {
+  test("goes on when devboxd starts again, and the project never comes back", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const { respond } = server.m;
+
+    server.m.respond = (argv) =>
+      argv[1] === "network" && argv[2] === "rm"
+        ? { code: 1, stdout: "", stderr: "Error: it has active endpoints" }
+        : respond(argv);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        const removed = yield* hub.ask("remove-project", { project: "web" });
+        const deploy = yield* hub.deploy();
+
+        return [removed, deploy].map(({ text }) => errorIn(text));
+      })
+    );
+
+    server.m.respond = respond;
+
+    const after = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        for (let round = 0; round < 40; round += 1) {
+          yield* aSecond;
+        }
+
+        return yield* hub.log();
+      })
+    );
+
+    expect(value).toEqual([REMOVE_UNFINISHED, REMOVE_UNFINISHED]);
+    expect(errorIn(after.value.text)).toBe(NO_PROJECT);
+    expect(runningOn(server.docker)).toEqual(["devbox-proxy"]);
+    expect(existsSync(path.join(server.state, "projects/web.json"))).toBe(
+      false
+    );
+  });
+});
+
 describe("what a hub reads of a project", () => {
   const WRONG = [
     ["a key pasted over many lines", "KEY=begin\nQUJDhushhush\n"],
@@ -706,6 +801,25 @@ describe("what a hub reads of a project", () => {
       expect(err + JSON.stringify(value)).not.toContain("hushhush");
     }
   );
+
+  test("is the log of a rollback once it ended, and not the newest release's", async () => {
+    const server = serverWith();
+    await deployed(server);
+    push(server.docker, "b");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.deploy();
+        yield* hub.settled();
+        yield* hub.rollBack("1");
+        yield* hub.settled();
+
+        return yield* hub.log();
+      })
+    );
+
+    expect(readJson(ProjectLog, value.text).release).toBe("1");
+  });
 
   test("names its secrets and never holds a value, and its files open for root alone", async () => {
     const server = serverWith();
