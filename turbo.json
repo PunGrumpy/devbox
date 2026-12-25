@@ -12,6 +12,7 @@
     "test": {
       "dependsOn": ["^test"]
     },
+    "verify": {},
     "devbox#test": {
       "dependsOn": ["^test"],
       "cache": false

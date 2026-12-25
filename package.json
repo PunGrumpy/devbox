@@ -17,6 +17,7 @@
     "check": "ultracite check",
     "fix": "ultracite fix",
     "test": "turbo run test",
+    "verify": "turbo run verify",
     "changeset": "changeset",
     "version": "changeset version"
   },
