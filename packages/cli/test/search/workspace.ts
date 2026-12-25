@@ -222,15 +222,31 @@ interface Held {
   report: typeof Report.Type | null;
 }
 
+interface Owed {
+  readonly at: number;
+  readonly status: number;
+  readonly body?: string;
+}
+
 interface Asked {
   readonly id: string;
   readonly on: Held;
   readonly at: number;
   readonly waitMs: number;
   readonly to: Connection | null;
-  owed: { readonly status: number; readonly body?: string } | null;
+  owed: Owed | null;
   readonly answers: { readonly on: Held; readonly given: Given }[];
 }
+
+const isOwed = (ask: Asked, owed: Owed, { status, body }: Given) => {
+  const waitEndedToo = owed.at - ask.at === ask.waitMs;
+
+  if (waitEndedToo && status === 504) {
+    return true;
+  }
+
+  return status === owed.status && (owed.body ?? body) === body;
+};
 
 interface Due {
   readonly at: number;
@@ -318,18 +334,18 @@ const play = async (steps: readonly Step[]) => {
     why ??= what;
   };
 
-  const answered = (id: string, owed: NonNullable<Asked["owed"]>) => {
+  const answered = (id: string, owed: Omit<Owed, "at">) => {
     const ask = asks.find((each) => each.id === id);
 
     if (ask !== undefined) {
-      ask.owed ??= owed;
+      ask.owed ??= { ...owed, at: clocks.steady() };
     }
   };
 
   const wentBy = (connection: Connection) => {
     for (const ask of asks) {
       if (ask.to === connection) {
-        ask.owed ??= { status: 502 };
+        ask.owed ??= { status: 502, at: clocks.steady() };
       }
     }
   };
@@ -636,7 +652,7 @@ const play = async (steps: readonly Step[]) => {
 
   const checkAsk = (ask: Asked, at: number) => {
     if (ask.owed === null && at - ask.at >= ask.waitMs) {
-      ask.owed = { status: 504 };
+      ask.owed = { at, status: 504 };
     }
 
     const [first, ...more] = ask.answers;
@@ -657,10 +673,7 @@ const play = async (steps: readonly Step[]) => {
       breaks("an answer crossed to another socket");
     } else if (ask.owed === null) {
       breaks("a request was answered before anything answered it");
-    } else if (
-      first.given.status !== ask.owed.status ||
-      (ask.owed.body !== undefined && first.given.body !== ask.owed.body)
-    ) {
+    } else if (!isOwed(ask, ask.owed, first.given)) {
       breaks(
         `a request that ends in ${ask.owed.status} was answered with something else`
       );
@@ -947,7 +960,7 @@ const play = async (steps: readonly Step[]) => {
         to,
         at: clocks.steady(),
         waitMs: agentWaitMs(op),
-        owed: to === null ? { status: 409 } : null,
+        owed: to === null ? { status: 409, at: clocks.steady() } : null,
         answers: [],
       };
 
