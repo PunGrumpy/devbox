@@ -1,7 +1,16 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
-import { backupFiles } from "@devbox/daemon/deploy/backup-files.ts";
+import {
+  backupEnvFile,
+  backupFiles,
+} from "@devbox/daemon/deploy/backup-files.ts";
 import { volumeOf } from "@devbox/daemon/deploy/docker.ts";
 import { JAIL_UNIT } from "@devbox/daemon/deploy/jail.ts";
 import { parseEnv } from "@devbox/machine/backup.ts";
@@ -54,6 +63,31 @@ export interface BackedServer extends Server {
 export const setUpBackups = ({ etc }: Server, env = BUCKET) => {
   mkdirSync(path.join(etc, "backup"), { recursive: true });
   writeFileSync(path.join(etc, "backup/env"), env, { mode: 0o600 });
+};
+
+const move = (from: string, to: string) =>
+  Effect.sync(() => {
+    if (existsSync(from)) {
+      renameSync(from, to);
+    }
+  });
+
+/**
+ * Runs `during` as if nobody had set backups up yet. How many seconds go by in there depends on this
+ * computer, and devboxd backs up a project it never did as soon as it looks.
+ */
+export const beforeSetUp = <A, E, R>(
+  server: Server,
+  during: Effect.Effect<A, E, R>
+) => {
+  const file = backupEnvFile(server);
+  const held = `${file}.held`;
+
+  return Effect.acquireUseRelease(
+    move(file, held),
+    () => during,
+    () => move(held, file)
+  );
 };
 
 /** Leaves `projects` backed up when the clock began, so none is due before the first night. */
