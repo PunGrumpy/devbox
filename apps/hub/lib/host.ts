@@ -3,23 +3,16 @@ import { countText } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 
-/** The ops a blueprint may name for a new machine, as `devbox provision` reads them. */
-export const BLUEPRINT_OPS = [
+export const ROOT_OPS = [
   "restart-unit",
   "journal",
   "updates",
   "reboot",
-] as const;
-
-export const ROOT_OPS = [
-  ...BLUEPRINT_OPS,
   "project",
   "remove-project",
   "deploy",
   "project-log",
 ] as const;
-
-export type BlueprintOp = (typeof BLUEPRINT_OPS)[number];
 
 export type RootOp = (typeof ROOT_OPS)[number];
 
