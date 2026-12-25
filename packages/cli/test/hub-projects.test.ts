@@ -98,8 +98,9 @@ const LONGEST = {
   data: Array.from({ length: MAX_DATA }, (_, i) => `/${i}${"d".repeat(98)}`),
 };
 
-const LONGEST_SEALED = "s".repeat(
-  Math.ceil(((MAX_SECRET_BYTES + 65 + 12 + 16) * 4) / 3)
+const LONGEST_SEALED = "B".padEnd(
+  Math.ceil(((MAX_SECRET_BYTES + 65 + 12 + 16) * 4) / 3),
+  "s"
 );
 
 const BAD_SPECS = [
@@ -325,6 +326,7 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
         { project: "web", name: "TOKEN", value: "in the clear" },
         { project: "web", name: "TOKEN" },
         { project: "web", name: "TOKEN", sealed: "in the clear" },
+        { project: "web", name: "TOKEN", sealed: "hunter2" },
         { project: "web", name: "A=B", sealed: null },
         { project: "../web", name: "TOKEN", sealed: null },
       ].map(
@@ -336,7 +338,7 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
     );
 
     expect(replies.map(({ status }) => status)).toEqual(replies.map(() => 400));
-    expect(JSON.stringify(replies)).not.toContain("in the clear");
+    expect(JSON.stringify(replies)).not.toMatch(/in the clear|hunter2/u);
     expect(asked).toEqual([]);
   });
 
