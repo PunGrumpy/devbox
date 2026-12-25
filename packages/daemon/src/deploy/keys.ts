@@ -25,8 +25,8 @@ const SealKeyJson = Schema.fromJsonString(
 );
 
 /**
- * What this machine opens secrets with, made the first time and kept in a file root alone reads.
- * Where that file cannot be written, the key lasts as long as this devboxd does.
+ * What this machine opens secrets with, made the first time it is asked for and kept in a file root
+ * alone reads. Where that file cannot be written, the key lasts as long as this devboxd does.
  */
 export const sealKeyHere = ({ state }: ProjectPlaces) =>
   Effect.gen(function* () {
