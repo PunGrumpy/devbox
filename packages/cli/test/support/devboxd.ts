@@ -12,6 +12,7 @@ import { answer } from "../../src/hub/ask.ts";
 import { enroll, take } from "../../src/hub/enroll.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Caller, Reply } from "../../src/hub/login.ts";
+import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
 import { Calls } from "../../src/hub/relay.ts";
 import type { Line } from "../../src/hub/relay.ts";
@@ -27,6 +28,7 @@ import {
 } from "./hubs.ts";
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
+import { NO_TOKENS } from "./tokens.ts";
 
 /** A project as a person sets it up. */
 export const SPEC = {
@@ -110,6 +112,7 @@ interface Asking {
 
 interface Playing {
   readonly says?: Says;
+  readonly tokens?: McpTokens;
   readonly projects?: Readonly<Record<string, readonly Project[]>>;
 }
 
@@ -151,6 +154,7 @@ const requestOf = (
 export const workerOver = ({
   projects = {},
   says = saying(500, {}),
+  tokens = NO_TOKENS,
 }: Playing = {}) => {
   const asked: Asked[] = [];
   const hear = hearing(says, asked);
@@ -203,7 +207,7 @@ export const workerOver = ({
       answerRequest(requestOf(method, url, asking), {
         kv,
         calls,
-        readToken: Option.none(),
+        tokens,
         signer: SIGNER,
         sealer: Option.none(),
         attachments: () => [reporting(Date.now())],

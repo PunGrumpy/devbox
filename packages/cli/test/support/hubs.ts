@@ -1,4 +1,5 @@
 import { Http } from "@devbox/machine/http.ts";
+import type { Project } from "@devbox/machine/project.ts";
 import {
   fingerprint,
   handOut,
@@ -14,8 +15,9 @@ import type { Kv } from "../../src/hub/enroll.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Asset, HubMachine, HubSnapshot } from "../../src/hub/hub.ts";
 import type { HubRequest, Received, Reply } from "../../src/hub/login.ts";
+import { reachesOf } from "../../src/hub/mcp-tools.ts";
 import { answerMcp, isMcp } from "../../src/hub/mcp.ts";
-import type { ReadToken } from "../../src/hub/mcp.ts";
+import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
 import { Calls, signerOf } from "../../src/hub/relay.ts";
 import type { Line } from "../../src/hub/relay.ts";
@@ -121,6 +123,29 @@ const noHttp = Layer.succeed(Http, {
 
 const Does = Schema.Struct({ do: Schema.String });
 
+const PROJECT = {
+  name: "web",
+  source: { kind: "image", image: "ghcr.io/example/web:1.4" },
+  port: 3000,
+  health: "/healthz",
+  domains: [{ name: "app.example.com", certificate: "valid" }],
+  deployment: { live: "2", kept: "1", next: null },
+  running: true,
+  secrets: [],
+  releases: [],
+} satisfies Project;
+
+const said = (action: string) =>
+  action === "project-log"
+    ? JSON.stringify({
+        project: PROJECT,
+        release: "2",
+        log: "deploy",
+        lines: [],
+        cut: false,
+      })
+    : "{}";
+
 /** What a hub made of a request once the gate let it on. */
 export interface Answered {
   readonly reply: Reply;
@@ -132,11 +157,7 @@ export interface Answered {
 export type Hub = (request: HubRequest) => Promise<Answered>;
 
 /** The hub on Cloudflare over `kv`. Each action it signs for the machine goes in `asked`. */
-export const workerHub = (
-  kv: Kv,
-  readToken: Option.Option<ReadToken>,
-  asked: string[]
-) => {
+export const workerHub = (kv: Kv, tokens: McpTokens, asked: string[]) => {
   const calls = new Calls();
   const challenges = newChallenges();
 
@@ -148,9 +169,10 @@ export const workerHub = (
       } satisfies Up;
     }
 
-    asked.push(readJson(Does, down.body).do);
+    const action = readJson(Does, down.body).do;
+    asked.push(action);
 
-    return { id: down.id, status: 200, body: "{}" } satisfies Up;
+    return { id: down.id, status: 200, body: said(action) } satisfies Up;
   };
 
   const line: Line = {
@@ -164,7 +186,7 @@ export const workerHub = (
       answerRequest(request, {
         kv,
         calls,
-        readToken,
+        tokens,
         signer: SIGNER,
         sealer: Option.none(),
         attachments: () => [reporting(Date.now())],
@@ -188,14 +210,14 @@ export const workerHub = (
 
 /** `devbox hub` with the page's files from `asset`. Each action it would sign goes in `asked`. */
 export const machineHub = (
-  readToken: Option.Option<ReadToken>,
+  tokens: McpTokens,
   asked: string[],
   asset: (pathname: string) => Asset | undefined
 ) => {
   const ask = (action: string) => {
     asked.push(action);
 
-    return { status: 202, headers: {}, body: "" } satisfies Reply;
+    return { status: 202, headers: {}, body: said(action) } satisfies Reply;
   };
 
   return (async (request) => {
@@ -204,10 +226,13 @@ export const machineHub = (
 
     if (isMcp(request)) {
       const reply = await Effect.runPromise(
-        answerMcp(request, readToken, {
-          snapshot: Effect.succeed(snapshot),
-          journal: () => Effect.sync(() => ask("journal")),
-        })
+        answerMcp(
+          request,
+          tokens,
+          reachesOf(Effect.succeed(snapshot), (_, action) =>
+            Effect.sync(() => ask(action))
+          )
+        )
       );
 
       return { reply, accepted: null };

@@ -41,9 +41,9 @@ import {
   signedOut,
 } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import type { Reading } from "./mcp-tools.ts";
+import { reachesOf } from "./mcp-tools.ts";
 import { answerMcp, isMcp } from "./mcp.ts";
-import type { ReadToken } from "./mcp.ts";
+import type { McpTokens } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
@@ -403,8 +403,8 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
 export interface Edge {
   readonly signer: Signer | null;
   readonly sealer: Option.Option<Sealer>;
-  /** The `HUB_READ_TOKEN` secret, which opens `/mcp`, none when it is not set or too short. */
-  readonly readToken: Option.Option<ReadToken>;
+  /** The `HUB_READ_TOKEN` and `HUB_DEPLOY_TOKEN` secrets, which open `/mcp`. */
+  readonly tokens: McpTokens;
   readonly kv: Kv;
   readonly attachments: () => readonly Attachment[];
   readonly calls: Calls;
@@ -467,42 +467,37 @@ const forgetHere = (edge: Edge, name: string) => {
   edge.close(name);
 };
 
-const readingOf = (edge: Edge) => {
+const mcpReaches = (edge: Edge) => {
   const snapshot = Effect.map(savedNow, (saved) =>
     served(edge.kv, edge.attachments(), edge.now(), edge.signer, saved)
   );
 
-  return {
-    snapshot,
-    journal: (machine, { lines, unit }) =>
-      Effect.gen(function* () {
-        const { signer } = edge;
+  return reachesOf(snapshot, (name, action, fields) =>
+    Effect.gen(function* () {
+      const { signer } = edge;
 
-        if (signer === null) {
-          return NO_KEY;
-        }
+      if (signer === null) {
+        return NO_KEY;
+      }
 
-        const admitted = admitMachine(
-          { name: machine, action: "journal" },
-          yield* snapshot
-        );
+      const admitted = admitMachine({ name, action }, yield* snapshot);
 
-        if ("status" in admitted) {
-          return admitted;
-        }
+      if ("status" in admitted) {
+        return admitted;
+      }
 
-        const relayed: Relayed = {
-          action: admitted.ask,
-          fields: { unit, lines: String(lines) },
-          name: admitted.machine.name,
-          signer,
-        };
+      const relayed: Relayed = {
+        action: admitted.ask,
+        name: admitted.machine.name,
+        fields,
+        signer,
+      };
 
-        return yield* Effect.promise(
-          async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
-        );
-      }),
-  } satisfies Reading<HubStore>;
+      return yield* Effect.promise(
+        async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
+      );
+    })
+  );
 };
 
 /**
@@ -512,7 +507,7 @@ const readingOf = (edge: Edge) => {
 export const answerRequest = (request: HubRequest, edge: Edge) =>
   Effect.gen(function* () {
     if (isMcp(request)) {
-      return yield* answerMcp(request, edge.readToken, readingOf(edge));
+      return yield* answerMcp(request, edge.tokens, mcpReaches(edge));
     }
 
     const routed = route(request, {
