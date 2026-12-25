@@ -27,6 +27,7 @@ import { actionLogFile } from "./action-log.ts";
 import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
+import { projectsHere } from "./deploy/projects.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
@@ -208,6 +209,7 @@ const run = Command.make(
       }
 
       const carried = yield* settleWorkspace({ etc, runtime }, settings);
+      const projects = yield* projectsHere({ etc, state });
       const kind = yield* kindHere;
       const inventory = inventoryReader();
       let { trust } = settings;
@@ -228,6 +230,7 @@ const run = Command.make(
       });
 
       const allowing: Allowing = {
+        projects,
         trust,
         ops: settings.ops,
         log: actionLogFile(host.rootDir),
@@ -251,17 +254,20 @@ const run = Command.make(
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
         report: (hubMs) =>
           Effect.flatMap(reporting, (now) => daemonReport(now, hubMs)),
-        afterReport: Effect.map(inventory, (inv) =>
-          Schema.encodeSync(HostFrame)({
+        afterReport: Effect.gen(function* () {
+          const inv = yield* inventory;
+
+          return Schema.encodeSync(HostFrame)({
             kind: "host",
             host: {
               ...inv,
+              projects: yield* projects.list,
               ops: settings.workspaceAllowed
                 ? [...settings.ops, WORKSPACE_ENTRY]
                 : settings.ops,
             },
-          })
-        ),
+          });
+        }),
         answer: answerer(
           carried === null ? allowing : { ...allowing, workspace: carried }
         ),

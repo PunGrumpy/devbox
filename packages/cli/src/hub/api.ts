@@ -45,6 +45,7 @@ import type { Reading } from "./mcp-tools.ts";
 import { answerMcp, isMcp } from "./mcp.ts";
 import type { ReadToken } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
+import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { dropSent, forget, served, servedMonth } from "./sample.ts";
@@ -320,6 +321,13 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
     return method === "GET"
       ? monthReply(servedMonth(hub.kv, hub.now))
       : onlyGet;
+  }
+
+  if (pathname === PROJECTS_PATH) {
+    return projectsReply(
+      method,
+      served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved)
+    );
   }
 
   if (pathname === "/api/enroll") {

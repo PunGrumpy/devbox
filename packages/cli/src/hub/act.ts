@@ -15,6 +15,29 @@ import {
 import { okBody } from "@devbox/machine/http.ts";
 import type { Answer } from "@devbox/machine/http.ts";
 import {
+  ALREADY_LIVE,
+  AskedBy,
+  DEPLOY_RUNNING,
+  deployAskOf,
+  Deploying,
+  DOMAIN_TAKEN,
+  NO_DOCKER,
+  NO_PROJECT,
+  NOT_KEPT,
+  PROJECT_LOG_REFUSED,
+  PROJECT_NAME_REFUSED,
+  PROJECT_REFUSED,
+  PROJECT_UNWRITTEN,
+  projectAskOf,
+  ProjectLog,
+  projectLogReadOf,
+  projectNamed,
+  RELEASE_REFUSED,
+  REMOVE_UNFINISHED,
+  RemovedProject,
+} from "@devbox/machine/project.ts";
+import type { DeployAsk, ProjectLogRead } from "@devbox/machine/project.ts";
+import {
   AGENT_ANSWER_TOO_LONG,
   AGENT_BAD_STATUS,
   AGENT_DROPPED,
@@ -47,7 +70,7 @@ import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Option, Result, Schema } from "effect";
 
 import { json, refuse, signedIn, signedOut } from "./login.ts";
-import type { HubRequest, Reply } from "./login.ts";
+import type { Caller, HubRequest, Reply } from "./login.ts";
 
 export type Action = Do;
 
@@ -72,10 +95,13 @@ const PATHS: MethodsByPath = {
   reboot: { POST: "reboot" },
   updates: { POST: "updates" },
   journal: { GET: "journal" },
+  project: { POST: "project", DELETE: "remove-project" },
+  deploy: { POST: "deploy" },
+  "project-log": { GET: "project-log" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -216,6 +242,8 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "apply",
   "install",
   "restart-unit",
+  "project",
+  "deploy",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -378,6 +406,108 @@ const logFields = (url: string) => {
 };
 
 /**
+ * Who asked, for a release asked for from the page by an account whose login `AskedBy` does not
+ * take. No GitHub login holds a space, so no account can be named this.
+ */
+export const HUB_PAGE = "hub page";
+
+const askedBy = (caller: Caller) =>
+  caller.kind === "signed-in"
+    ? Option.getOrElse(
+        Schema.decodeUnknownOption(AskedBy)(caller.user.login),
+        () => HUB_PAGE
+      )
+    : HUB_PAGE;
+
+const orRefused = <T>(
+  read: Result.Result<T, string>,
+  fieldsOf: (value: T) => Fields
+) =>
+  Result.match(read, {
+    onFailure: (why) => Result.fail(refuse(400, sentence(why))),
+    onSuccess: (value) => Result.succeed(fieldsOf(value)),
+  });
+
+const forRelease = (release: string | null) =>
+  release === null ? {} : { release };
+
+/** The signed fields of a deploy or a rollback, as `deployAskOf` reads them on the machine. */
+export const deployFields = ({ by, project, release }: DeployAsk) =>
+  ({ project, by, ...forRelease(release) }) satisfies Fields;
+
+/** The signed fields of a read of a project's log, as `projectLogReadOf` reads them there. */
+export const projectLogFields = ({
+  lines,
+  log,
+  project,
+  release,
+}: ProjectLogRead) =>
+  ({
+    project,
+    log,
+    lines: String(lines),
+    ...forRelease(release),
+  }) satisfies Fields;
+
+const projectFields = (body: string, by: string) =>
+  orRefused(projectAskOf({ spec: body, by }), ({ spec }) => ({
+    spec: JSON.stringify(spec),
+    by,
+  }));
+
+const removeFields = (url: string) => {
+  const query = new URL(url, "http://hub").searchParams;
+
+  return orRefused(
+    projectNamed({ project: query.get("project") ?? "" }),
+    ({ project }) => ({ project })
+  );
+};
+
+const DeployAsked = Schema.fromJsonString(
+  Schema.Struct({
+    project: Schema.String,
+    release: Schema.optionalKey(Schema.String),
+  })
+);
+
+const deployFieldsIn = (body: string, by: string) =>
+  Option.match(Schema.decodeUnknownOption(DeployAsked)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"project": "<name>"}, or {"project": "<name>", "release": "<id>"} to go back to the release the machine kept.'
+        )
+      ),
+    onSome: (asked) => orRefused(deployAskOf({ ...asked, by }), deployFields),
+  });
+
+const projectLogFieldsIn = (url: string) => {
+  const query = new URL(url, "http://hub").searchParams;
+  const release = query.get("release") ?? "";
+
+  return orRefused(
+    projectLogReadOf({
+      project: query.get("project") ?? "",
+      log: query.get("log") ?? "",
+      lines: query.get("lines") ?? "",
+      ...forRelease(release === "" ? null : release),
+    }),
+    projectLogFields
+  );
+};
+
+const FROM_THE_ADDRESS: Partial<
+  Record<Action, (url: string) => Result.Result<Fields, Reply>>
+> = {
+  log: logFields,
+  journal: journalFields,
+  "remove-project": removeFields,
+  "project-log": projectLogFieldsIn,
+};
+
+/**
  * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
  * apply's body names agents, apps and tools devbox lists, and maybe skills on GitHub. An install's
  * names those and where to reach the new machine, each value as narrow as the page allows. Each
@@ -385,18 +515,18 @@ const logFields = (url: string) => {
  * sent in one comma list of at most `MAX_SKILLS_CHARS` characters, which the spoke parses again. A
  * log read names a run and a byte in its query. A restart's body names a unit by `restartOf` in
  * fields.ts, and a journal read's query a unit and its lines by `journalReadOf`, the same checks
- * devboxd makes again. Anything else is refused before anything is signed.
+ * devboxd makes again. A project's requests are read by project.ts the same way, and who asks for a
+ * release is the caller's GitHub login, which a body that names it is refused for. Anything else is
+ * refused before anything is signed.
  */
 export const fieldsFor = (
   action: Action,
-  request: { readonly body: string | null; readonly url: string }
+  request: Pick<HubRequest, "body" | "caller" | "url">
 ) => {
-  if (action === "log") {
-    return logFields(request.url);
-  }
+  const fromTheAddress = FROM_THE_ADDRESS[action];
 
-  if (action === "journal") {
-    return journalFields(request.url);
+  if (fromTheAddress !== undefined) {
+    return fromTheAddress(request.url);
   }
 
   if (!WITH_BODY.has(action)) {
@@ -409,6 +539,14 @@ export const fieldsFor = (
 
   if (action === "restart-unit") {
     return restartFields(request.body);
+  }
+
+  if (action === "project") {
+    return projectFields(request.body, askedBy(request.caller));
+  }
+
+  if (action === "deploy") {
+    return deployFieldsIn(request.body, askedBy(request.caller));
   }
 
   return action === "install"
@@ -476,6 +614,19 @@ export const JournalLines = Schema.fromJsonString(
     cut: Schema.Boolean,
   })
 );
+
+const DeployTaken = Schema.fromJsonString(Deploying);
+
+const deployingReply = (body: string) =>
+  Option.map(
+    Schema.decodeUnknownOption(DeployTaken)(body),
+    ({ project, release }) => json(202, { project, release })
+  );
+
+const ProjectGone = Schema.fromJsonString(RemovedProject);
+
+/** The lines of a project's log and the project, as a machine answers and the hub passes them on. */
+export const ProjectLogLines = Schema.fromJsonString(ProjectLog);
 
 const Left = Schema.fromJsonString(
   Schema.Union([
@@ -573,10 +724,39 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} gave no journal for that unit.`,
   },
+  project: {
+    timeoutMs: 20_000,
+    took: deployingReply,
+    failed: (name) => `${name} did not take the project.`,
+  },
+  "remove-project": {
+    timeoutMs: 70_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(ProjectGone)(body), ({ removed }) =>
+        json(200, { removed })
+      ),
+    failed: (name) => `${name} did not remove the project.`,
+  },
+  deploy: {
+    timeoutMs: 20_000,
+    took: deployingReply,
+    failed: (name) => `${name} did not start the deploy.`,
+  },
+  "project-log": {
+    timeoutMs: 20_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(ProjectLogLines)(body), (read) =>
+        json(200, read)
+      ),
+    failed: (name) => `${name} gave no log for that project.`,
+  },
 };
 
 const MAY_HAVE_RUN =
   "it may have acted on the request. Activity on its page shows whether a run started.";
+
+const MAY_HAVE_DEPLOYED =
+  "it may have started the deploy. The project's releases show whether it did.";
 
 const MAY_HAVE: Partial<Record<Action, string>> = {
   update: MAY_HAVE_RUN,
@@ -589,6 +769,10 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
     "it may have restarted the unit. Read its journal before you try again.",
   reboot: "it may be rebooting. It shows as offline until it is back.",
   updates: `it may have started its security updates. The journal of ${UPDATES_UNIT} on it shows whether it did.`,
+  project: MAY_HAVE_DEPLOYED,
+  deploy: MAY_HAVE_DEPLOYED,
+  "remove-project":
+    "it may have removed the project. The project leaves the page once it is gone.",
 };
 
 /**
@@ -646,7 +830,27 @@ interface KnownRefusal {
 
 const saying = (text: string) => (error: string) => error === text;
 
+const isFromAnOlderDevboxd =
+  (...whys: readonly string[]) =>
+  (error: string, action: SpokeAction) =>
+    isRootOp(action) && whys.includes(error);
+
+const olderDevboxd = (name: string, action: SpokeAction) =>
+  `${name} runs a devboxd older than ${action}. Root on ${name} updates it with daemon.sh, then try again.`;
+
 const KNOWN_REFUSALS: readonly KnownRefusal[] = [
+  {
+    status: CONFLICT,
+    is: isFromAnOlderDevboxd(NO_WORKSPACE, AGENT_NOT_CONNECTED),
+    reply: CONFLICT,
+    say: olderDevboxd,
+  },
+  {
+    status: FORBIDDEN,
+    is: isFromAnOlderDevboxd(WORKSPACE_NOT_ALLOWED),
+    reply: CONFLICT,
+    say: olderDevboxd,
+  },
   {
     status: BAD_REQUEST,
     is: saying(UNKNOWN_TO_AN_OLDER_SPOKE),
@@ -725,7 +929,16 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     say: (name) =>
       `${name} did not finish restarting the unit in time, and systemd there may still be working on it. Read its journal before you try again.`,
   },
-  ...[UNIT_REFUSED, SELF_RESTART, UPDATES_RESTART, LINES_REFUSED].map(
+  ...[
+    UNIT_REFUSED,
+    SELF_RESTART,
+    UPDATES_RESTART,
+    LINES_REFUSED,
+    PROJECT_REFUSED,
+    PROJECT_NAME_REFUSED,
+    RELEASE_REFUSED,
+    PROJECT_LOG_REFUSED,
+  ].map(
     (why) =>
       ({
         status: BAD_REQUEST,
@@ -816,6 +1029,61 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: (name) =>
       `${name} has neither apt nor dnf, so devboxd installs no security updates there.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_DOCKER),
+    reply: CONFLICT,
+    say: (name) =>
+      `Docker does not answer on ${name}, so it runs no projects. Install Docker there, or start it, then try again.`,
+  },
+  {
+    status: NOT_FOUND,
+    is: saying(NO_PROJECT),
+    reply: NOT_FOUND,
+    say: (name) => `${name} has no project of that name.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(DEPLOY_RUNNING),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} is already deploying that project. Its deploy log shows how that goes. Try again once it ends.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(DOMAIN_TAKEN),
+    reply: CONFLICT,
+    say: (name) =>
+      `Another project on ${name} already answers on one of those domains. Take the domain off that project first, or use another.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NOT_KEPT),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} does not have that release any more. It keeps only the one before the live one to go back to.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(ALREADY_LIVE),
+    reply: CONFLICT,
+    say: (name) =>
+      `Visitors of that project on ${name} already get that release.`,
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(REMOVE_UNFINISHED),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name} removed only part of that project. Remove it again to finish.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(PROJECT_UNWRITTEN),
+    reply: SERVER_ERROR,
+    say: (name) =>
+      `${name} could not write that project down, so it changed nothing. Check that its disk is not full, then try again.`,
   },
 ];
 

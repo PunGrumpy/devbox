@@ -1,5 +1,6 @@
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 
+import { NO_PROJECTS } from "@devbox/daemon/deploy/projects.ts";
 import { readLog } from "@devbox/daemon/log.ts";
 import type { LogChunk } from "@devbox/daemon/log.ts";
 import { opOf } from "@devbox/daemon/ops.ts";
@@ -575,7 +576,11 @@ export const redaction: Search<Step> = {
 
       const done = await doing(
         Result.getOrThrow(
-          opOf("journal", { unit: "app.service", lines: String(asked) })
+          opOf(
+            "journal",
+            { unit: "app.service", lines: String(asked) },
+            NO_PROJECTS
+          )
         ).run
       );
 

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 
+import { Project } from "./project.ts";
 import { NonNegative, Used } from "./vitals.ts";
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -114,7 +115,7 @@ export type Hardware = typeof Hardware.Type;
  * where the agent could not tell. `ops` names the ops its daemon.json lets a hub ask root to do, as
  * any string, so a hub older than an op still keeps the rest; an agent before them sends none. `os`
  * is absent where the agent could not read it, and `hardware` where the firmware says nothing, as
- * from an agent before them.
+ * from an agent before them. `projects` are the ones devboxd runs, absent from one before them.
  */
 export const Inventory = Schema.Struct({
   root: Schema.Boolean,
@@ -127,6 +128,7 @@ export const Inventory = Schema.Struct({
   ops: Schema.optionalKey(Schema.Array(Schema.String)),
   os: Schema.optionalKey(Os),
   hardware: Schema.optionalKey(Hardware),
+  projects: Schema.optionalKey(Schema.Array(Project)),
 });
 
 export type Inventory = typeof Inventory.Type;

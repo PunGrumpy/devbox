@@ -3,6 +3,17 @@ import type { JournalRead, Restart } from "@devbox/machine/fields.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import {
+  deployAskOf,
+  projectAskOf,
+  projectLogReadOf,
+  projectNamed,
+} from "@devbox/machine/project.ts";
+import type {
+  DeployAsk,
+  ProjectAsk,
+  ProjectLogRead,
+} from "@devbox/machine/project.ts";
+import {
   NO_PACKAGE_MANAGER,
   NO_UNATTENDED,
   notRunning,
@@ -14,6 +25,7 @@ import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, Result, Semaphore } from "effect";
 
+import type { LogTail, Projects, Refused, Taken } from "./deploy/projects.ts";
 import { fitted } from "./fit.ts";
 import { propertiesOf } from "./host/services.ts";
 import { askUpdatesAgain } from "./host/updates.ts";
@@ -61,6 +73,9 @@ export type Body =
   | { readonly restarted: string }
   | { readonly rebooting: true }
   | { readonly started: string }
+  | { readonly removed: string }
+  | Taken
+  | LogTail
   | Journal;
 
 /**
@@ -362,6 +377,36 @@ const journal = ({ unit, lines }: JournalRead) =>
     } satisfies Done;
   });
 
+const answered = <A extends Body>(
+  asked: Effect.Effect<Result.Result<A, Refused>>,
+  said: (body: A) => string
+) =>
+  Effect.map(
+    asked,
+    Result.match({
+      onFailure: ({ error, status }) => failed(status, error),
+      onSuccess: (body) =>
+        ({ body, status: 200, said: said(body) }) satisfies Done,
+    })
+  );
+
+const deploying = ({ project, release }: Taken) =>
+  `release ${release} of ${project} is on its way`;
+
+const settleProject = (ask: ProjectAsk, projects: Projects) =>
+  answered(projects.settle(ask), deploying);
+
+const deployProject = (ask: DeployAsk, projects: Projects) =>
+  answered(projects.deploy(ask), deploying);
+
+const removeProject = (
+  { project }: { readonly project: string },
+  projects: Projects
+) => answered(projects.remove(project), () => `removed ${project}`);
+
+const projectLog = (read: ProjectLogRead, projects: Projects) =>
+  answered(projects.log(read), ({ lines }) => `read ${lines.length} lines`);
+
 const NO_PARAMS: Readonly<Record<string, never>> = {};
 
 const noParams = () => Result.succeed(NO_PARAMS);
@@ -371,6 +416,10 @@ interface ParamsOf {
   readonly reboot: typeof NO_PARAMS;
   readonly updates: typeof NO_PARAMS;
   readonly journal: JournalRead;
+  readonly project: ProjectAsk;
+  readonly "remove-project": { readonly project: string };
+  readonly deploy: DeployAsk;
+  readonly "project-log": ProjectLogRead;
 }
 
 /**
@@ -379,7 +428,10 @@ interface ParamsOf {
  */
 export interface Op<P> {
   readonly params: (fields: Fields) => Result.Result<P, string>;
-  readonly run: (params: P) => Effect.Effect<Done, never, Host>;
+  readonly run: (
+    params: P,
+    projects: Projects
+  ) => Effect.Effect<Done, never, Host>;
 }
 
 /** Every op, by name, with its parameters and what it runs. */
@@ -395,14 +447,25 @@ export const OPS: OpTable = {
   reboot: { params: noParams, run: reboot },
   updates: { params: noParams, run: updates },
   journal: { params: journalReadOf, run: journal },
+  project: { params: projectAskOf, run: settleProject },
+  "remove-project": { params: projectNamed, run: removeProject },
+  deploy: { params: deployAskOf, run: deployProject },
+  "project-log": { params: projectLogReadOf, run: projectLog },
 };
 
-/** The op `name` with its parameters from `fields`, ready to run, or why they are refused. */
-export const opOf = <K extends RootOp>(name: K, fields: Fields) => {
+/**
+ * The op `name` with its parameters from `fields`, ready to run on this machine and its `projects`,
+ * or why they are refused.
+ */
+export const opOf = <K extends RootOp>(
+  name: K,
+  fields: Fields,
+  projects: Projects
+) => {
   const op: Op<ParamsOf[K]> = OPS[name];
 
   return Result.map(op.params(fields), (params) => ({
     params,
-    run: op.run(params),
+    run: op.run(params, projects),
   }));
 };

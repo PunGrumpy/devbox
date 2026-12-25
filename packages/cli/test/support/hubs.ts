@@ -26,7 +26,8 @@ import { readJson } from "./json.ts";
 /** The one machine these hubs know, which trusts them. */
 export const KNOWN_MACHINE = "edge-7";
 
-const SIGNER = Option.getOrThrow(
+/** The key of these hubs. */
+export const SIGNER = Option.getOrThrow(
   signerOf(keyFrom(7).export({ format: "pem", type: "pkcs8" }))
 );
 
@@ -46,20 +47,21 @@ const TAILNET = {
   lastSeen: null,
 };
 
-const reporting = (receivedAt: number) =>
+/** A machine named `name` that reported at `receivedAt` and trusts these hubs. */
+export const reporting = (receivedAt: number, name = KNOWN_MACHINE) =>
   ({
-    name: KNOWN_MACHINE,
+    name,
     latest: {
       receivedAt,
       report: {
-        name: KNOWN_MACHINE,
+        name,
         trusts: [fingerprint(publicKeyOf(keyFrom(7)))],
         kind: "vm",
         vitals: VITALS,
         t3: null,
         platform: "linux",
         links: [],
-        tailnet: { self: TAILNET, peers: [] },
+        tailnet: name === KNOWN_MACHINE ? { self: TAILNET, peers: [] } : null,
       },
     },
   }) satisfies Attachment;
@@ -87,7 +89,8 @@ const MACHINE = {
   tunnel: null,
 } satisfies HubMachine;
 
-const snapshotAt = (now: number) =>
+/** What `devbox hub` knows at `now`: the one machine. */
+export const snapshotAt = (now: number) =>
   ({
     generatedAt: new Date(now).toISOString(),
     tailscale: true,

@@ -28,6 +28,8 @@ import type { FileSystem } from "effect";
 
 import { appendToActionLog } from "./action-log.ts";
 import type { Forwarded, Link } from "./agent-socket.ts";
+import { NO_PROJECTS } from "./deploy/projects.ts";
+import type { Projects } from "./deploy/projects.ts";
 import { opOf } from "./ops.ts";
 import { MAX_BODY_BYTES } from "./spoke.ts";
 
@@ -88,6 +90,8 @@ export interface Allowing {
   readonly log: string;
   /** The workspace devboxd carries. Absent on a machine that names none. */
   readonly workspace?: Carried;
+  /** The projects devboxd runs. Absent, it refuses every request for one. */
+  readonly projects?: Projects;
   /**
    * Drops `key` from the keys devboxd's settings trust, as the settings hold them now, and gives
    * the keys left, or none when it could not. Absent, a leave changes nothing and answers that
@@ -221,7 +225,8 @@ interface Verified {
  * this machine does not allow gets 403, and its parameters are parsed next. A workspace request
  * gets 409 on a machine that names no workspace, and 403 when it is not a read and `ops` lacks the
  * workspace's entry. A request that gets this far is in the action log, as is its refusal, but for
- * the workspace's reads, which change nothing and are logged not at all. An op runs, and a request
+ * the workspace's reads and `project-log`, which a page asks for again and again while it follows a
+ * deploy: they change nothing and are logged not at all. An op runs, and a request
  * is forwarded, only once the line that asks for it is written, and its outcome is written after,
  * even when the socket that asked drops meanwhile. Each line of the log, readable by root alone in
  * a directory only root opens, both checked before every write as `appendToActionLog` says, says
@@ -232,6 +237,7 @@ export const answerer = ({
   ops,
   log,
   workspace,
+  projects = NO_PROJECTS,
   untrust,
   ...allowing
 }: Allowing) => {
@@ -243,8 +249,11 @@ export const answerer = ({
     Effect.gen(function* () {
       const who = { op: asked.op, key: fingerprint(asked.key) };
 
+      const note = (entry: Entry) =>
+        op === "project-log" ? Effect.void : record(log, who, entry);
+
       const refused = (status: number, why: string) =>
-        record(log, who, { event: "refused", status, why }).pipe(
+        note({ event: "refused", status, why }).pipe(
           Effect.ignore,
           Effect.as(said(status, why))
         );
@@ -253,7 +262,7 @@ export const answerer = ({
         return yield* refused(403, notAllowed(op));
       }
 
-      const parsed = opOf(op, asked.fields);
+      const parsed = opOf(op, asked.fields, projects);
 
       if (Result.isFailure(parsed)) {
         return yield* refused(400, parsed.failure);
@@ -261,7 +270,7 @@ export const answerer = ({
 
       return yield* Effect.uninterruptible(
         Effect.gen(function* () {
-          const written = yield* record(log, who, {
+          const written = yield* note({
             event: "asked",
             params: parsed.success.params,
           }).pipe(Effect.option);
@@ -272,7 +281,7 @@ export const answerer = ({
 
           const done = yield* parsed.success.run;
 
-          yield* record(log, who, {
+          yield* note({
             event: "answered",
             status: done.status,
             said: done.said,
@@ -281,9 +290,7 @@ export const answerer = ({
           if (done.after !== undefined) {
             yield* Effect.forkDetach(
               Effect.flatMap(done.after, (after) =>
-                record(log, who, { event: "after", said: after }).pipe(
-                  Effect.ignore
-                )
+                note({ event: "after", said: after }).pipe(Effect.ignore)
               )
             );
           }
