@@ -5,6 +5,8 @@ import type { BackupNotice } from "./backups.ts";
 import { own } from "./own.ts";
 import { programSentence } from "./programs.ts";
 import type { ProgramNotice } from "./programs.ts";
+import { projectSentence } from "./project-troubles.ts";
+import type { ProjectNotice } from "./project-troubles.ts";
 import { unitSentence } from "./units.ts";
 import type { UnitNotice } from "./units.ts";
 import { usageSentence } from "./usage.ts";
@@ -28,7 +30,8 @@ export interface Watch {
 /**
  * A change of state that has held, a reminder that a machine is still offline, a check the hub
  * could not save, a program that needs its user, a disk, memory or load that has run high, a unit
- * that keeps restarting, or backups that fail or stop.
+ * that keeps restarting, backups that fail or stop, or a project that stops answering or whose
+ * release fails.
  */
 export type Notice =
   | { readonly kind: "unsaved"; readonly at: string }
@@ -48,7 +51,8 @@ export type Notice =
   | ProgramNotice
   | UsageNotice
   | UnitNotice
-  | BackupNotice;
+  | BackupNotice
+  | ProjectNotice;
 
 const HOLD_SAMPLES = 2;
 
@@ -189,6 +193,10 @@ export const sentence = (notice: Notice) => {
 
   if (notice.kind === "backup") {
     return backupSentence(notice);
+  }
+
+  if (notice.kind === "project") {
+    return projectSentence(notice);
   }
 
   return notice.kind === "reminder"

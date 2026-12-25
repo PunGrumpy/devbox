@@ -82,6 +82,8 @@ import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Outage, Watched } from "./outages.ts";
+import { projectTroublesOf } from "./project-troubles.ts";
+import type { ProjectTrouble } from "./project-troubles.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
@@ -108,6 +110,8 @@ export type Sample = Snapshot & {
   readonly looping: Readonly<Record<string, readonly string[]>>;
   /** What is wrong with each machine's backups, for the machines where something is. */
   readonly backupTroubles: Readonly<Record<string, BackupTrouble>>;
+  /** What is wrong with each machine's projects, for the machines where something is. */
+  readonly projectTroubles: Readonly<Record<string, readonly ProjectTrouble[]>>;
   /** The outages of the last 30 days: the open ones, then the ended ones, each newest first. */
   readonly outages: readonly Outage[];
   /** Since when the hub has watched each machine it lists for outages, by the machine's name. */
@@ -690,6 +694,7 @@ export const hub = Command.make(
             key: secrets.key,
             looping: loopingOf(saved.units),
             backupTroubles: backupTroublesOf(saved.backups),
+            projectTroubles: projectTroublesOf(saved.projects),
             outages: outagesOf(saved.outages, saved.watch, machines),
             watched: watchedOf(saved.watched, machines),
           } satisfies Sample;

@@ -328,6 +328,28 @@ describe("what a receiver is sent", () => {
     ]);
   });
 
+  test("a project notice says its kind in a header, and is sent with programs left out", async () => {
+    const m = makeMachine();
+
+    await sentAll(m, { ...hook(SECRET), programs: false }, [
+      {
+        kind: "project",
+        machine: "edge-7",
+        project: "web",
+        to: "down",
+        why: "nothing answers on port 3000",
+        at: "2026-11-27T00:03:00.000Z",
+      },
+    ]);
+
+    expect(m.posts.map((p) => [p.body, p.headers?.["devbox-kind"]])).toEqual([
+      [
+        "web on edge-7 stopped answering: nothing answers on port 3000",
+        "project",
+      ],
+    ]);
+  });
+
   test("two programs that block in one poll get two ids", async () => {
     const m = makeMachine();
     await sentAll(m, hook(SECRET), [BLOCKED, { ...BLOCKED, block: "block:5" }]);

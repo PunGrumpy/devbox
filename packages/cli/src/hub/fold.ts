@@ -1,19 +1,20 @@
 import type { Roster } from "@devbox/machine/fleet.ts";
-import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 
 import { nextBackups } from "./backups.ts";
 import { nextHistory } from "./history.ts";
 import { nextMonth } from "./month.ts";
 import { nextOutages, nextWatched } from "./outages.ts";
 import { nextPrograms } from "./programs.ts";
+import { nextProjects } from "./project-troubles.ts";
+import type { HoldingMachine, HoldingSnapshot } from "./project-troubles.ts";
 import { respelled } from "./saved.ts";
 import type { Kept, Resumed } from "./saved.ts";
 import { nextUnits } from "./units.ts";
 import { nextUsage } from "./usage.ts";
 import { nextWatch } from "./watch.ts";
 
-const firstOfEach = ({ machines }: Snapshot) => {
-  const first = new Map<string, Machine>();
+const firstOfEach = ({ machines }: HoldingSnapshot) => {
+  const first = new Map<string, HoldingMachine>();
 
   for (const machine of machines) {
     const key = machine.name.toLowerCase();
@@ -32,7 +33,11 @@ const firstOfEach = ({ machines }: Snapshot) => {
  * as a machine and a link to the T3 Code it had before. What the hub keeps goes by name, so it takes
  * the first of them, which the snapshot puts there as the most alive.
  */
-export const nextKept = (last: Kept, listed: Snapshot, roster: Roster) => {
+export const nextKept = (
+  last: Kept,
+  listed: HoldingSnapshot,
+  roster: Roster
+) => {
   const machines = firstOfEach(listed);
   const snapshot = { ...listed, machines };
 
@@ -47,6 +52,7 @@ export const nextKept = (last: Kept, listed: Snapshot, roster: Roster) => {
   const strained = nextUsage(before.usage, snapshot);
   const restarted = nextUnits(before.units, snapshot);
   const backedUp = nextBackups(before.backups, snapshot);
+  const deployed = nextProjects(before.projects, snapshot);
   const history = nextHistory(before.history, snapshot);
   const ended = nextOutages(before.outages, before.watch, watch, at);
 
@@ -59,6 +65,7 @@ export const nextKept = (last: Kept, listed: Snapshot, roster: Roster) => {
       usage: strained.usage,
       units: restarted.units,
       backups: backedUp.backups,
+      projects: deployed.projects,
       month: nextMonth(before.month, history, Date.parse(at)),
       outages: ended.kept,
       watched: nextWatched(before.watched, machines, at, ended.cut),
@@ -69,6 +76,7 @@ export const nextKept = (last: Kept, listed: Snapshot, roster: Roster) => {
       ...strained.notices,
       ...restarted.notices,
       ...backedUp.notices,
+      ...deployed.notices,
     ],
   };
 };
