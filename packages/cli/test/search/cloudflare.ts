@@ -223,10 +223,14 @@ const Shown = Schema.fromJsonString(
     tunnels: Schema.Array(
       Schema.Struct({ name: Schema.String, url: Schema.String })
     ),
+    cloudflare: Schema.NullOr(Schema.Struct({ zone: Schema.String })),
   })
 );
 
 const machineNamed = (name: string) => name.toLowerCase();
+
+const isSame = (name: string, other: string) =>
+  machineNamed(name) === machineNamed(other);
 
 const serviceOf = (name: string) =>
   `http://m-${Buffer.from(machineNamed(name)).toString("hex")}.tail1234.ts.net:3773`;
@@ -343,16 +347,27 @@ const world = () => {
   const isGuarded = (zone: number, hostname: string) =>
     (clouds[zone]?.ruleset?.rules ?? []).some(
       (rule) =>
-        rule.enabled !== false && rule.expression.includes(`"${hostname}"`)
+        rule.enabled !== false &&
+        rule.action === "block" &&
+        [hostname, "/mcp", "/oauth/mcp"].every((part) =>
+          rule.expression.includes(`"${part}"`)
+        )
     );
 
   const look = () => {
-    const open = answering().find(
-      ({ zone, hostname }) =>
-        !isGuarded(zone, hostname) && !unguarded.has(hostname)
+    const open = new Set(
+      answering().flatMap(({ zone, hostname }) =>
+        isGuarded(zone, hostname) ? [] : [hostname]
+      )
     );
 
-    if (open !== undefined) {
+    for (const hostname of unguarded) {
+      if (!open.has(hostname)) {
+        unguarded.delete(hostname);
+      }
+    }
+
+    if (open.size > unguarded.size) {
       broken ??= "a hostname answers without its WAF rule";
     }
   };
@@ -700,7 +715,7 @@ const world = () => {
     return (
       ZONES.some((zone) =>
         thingsFor(name, zone.name).some((thing) => made.has(thing))
-      ) || tunnels.some((t) => machineNamed(t.name) === machineNamed(name))
+      ) || tunnels.some((t) => isSame(t.name, name))
     );
   };
 
@@ -717,8 +732,34 @@ const world = () => {
       clouds.map((cf) => [cf.records, rulesOf(cf)]),
       live(),
       [...first.ingress],
+      [...running],
       tunnels,
     ]);
+  };
+
+  const isRefused = async (name: string) => {
+    const { cloudflare: login, tunnels } = await shown();
+
+    if (login === null || !HOSTABLE.some((h) => isSame(h, name))) {
+      return true;
+    }
+
+    const hostname = hostnameOf(name, login.zone);
+    const cf = login.zone === ZONES[1].name ? second : first;
+
+    return (
+      tunnels.some(
+        (t) => isSame(t.name, name) !== (t.url === `https://${hostname}`)
+      ) ||
+      [...joined.keys()].some(
+        (other) =>
+          !isSame(other, name) && hostnameOf(other, login.zone) === hostname
+      ) ||
+      cf.records.some(
+        (r) => r.name === hostname && r.comment === "the owner's"
+      ) ||
+      rulesOf(cf).some((r) => r.ref === ruleRef(name) && r.enabled === false)
+    );
   };
 
   const owner = {
@@ -844,24 +885,65 @@ const world = () => {
       ZONES.some((zone) => hostname === hostnameOf(name, zone.name))
     );
 
-  const saidWrongly = async ({ name, what, reply }: Asked, before: string) => {
-    if (reply?.status === 202 && !isUp(name)) {
-      return "a publish that answered 202 left the hostname dead";
-    }
-
-    if (what === "publish" && reply?.status === 204) {
+  const publishedWrongly = (
+    { name, reply }: Asked,
+    was: { readonly refused: boolean }
+  ) => {
+    if (reply?.status === 204) {
       return "a publish answered as an unpublish";
     }
 
-    if (reply?.status === 204 && (isUp(name) || (await isLeft(name)))) {
+    if (reply?.status === 409 && !was.refused) {
+      return "a publish that nothing stood in the way of was refused";
+    }
+
+    if (reply?.status !== 202) {
+      return null;
+    }
+
+    if (was.refused) {
+      return "a publish the hub should refuse went through";
+    }
+
+    return isUp(name)
+      ? null
+      : "a publish that answered 202 left the hostname dead";
+  };
+
+  const takenDownWrongly = async ({ name, what, reply }: Asked) => {
+    if (reply?.status !== 204) {
+      return null;
+    }
+
+    if (isUp(name) || (await isLeft(name))) {
       return "an unpublish that answered 204 left something behind";
     }
 
-    if (reply?.status === 409 && (await everything()) !== before) {
+    return what === "unpublish" && running.has(machineNamed(name))
+      ? "an unpublish that answered 204 left the machine running its tunnel"
+      : null;
+  };
+
+  const saidWrongly = async (
+    replied: Asked,
+    was: { readonly all: string; readonly refused: boolean }
+  ) => {
+    const { name, what, reply } = replied;
+
+    const wrongly =
+      what === "publish"
+        ? publishedWrongly(replied, was)
+        : await takenDownWrongly(replied);
+
+    if (wrongly !== null) {
+      return wrongly;
+    }
+
+    if (reply?.status === 409 && (await everything()) !== was.all) {
       return "an ask the hub refused changed something";
     }
 
-    if (reply?.status === 202 || reply?.status === 204) {
+    if (reply?.status === 202) {
       for (const zone of ZONES) {
         unguarded.delete(hostnameOf(name, zone.name));
       }
@@ -877,6 +959,7 @@ const world = () => {
     const names = asks.map(({ name }) => machineNamed(name));
     const before = others(names);
     const all = await everything();
+    const refused = await isRefused(asks[0]?.name ?? "");
     const theirs = owned();
     trouble = wrong;
     steps = 0;
@@ -899,7 +982,7 @@ const world = () => {
     const [only, other] = replies;
 
     if (only !== undefined && other === undefined) {
-      const wrongly = await saidWrongly(only, all);
+      const wrongly = await saidWrongly(only, { all, refused });
 
       if (wrongly !== null) {
         return wrongly;
@@ -1044,8 +1127,8 @@ const world = () => {
 /**
  * Whatever Cloudflare, the machine or the hub does half way, a hostname never answers without its
  * WAF rule or for another machine, the hub shows every machine that is public and lists all it made
- * until that is deleted, an ask it refuses and what the owner made stay as they were, no secret is
- * said, and a later ask finishes the job, whether or not the machine is still there.
+ * until that is deleted, it refuses only what it must and that changes nothing, what the owner made
+ * stays as it was, no secret is said, and a later ask finishes the job, whether or not the machine is still there.
  */
 export const cloudflare: Search<Step> = {
   steps: (random) => [
