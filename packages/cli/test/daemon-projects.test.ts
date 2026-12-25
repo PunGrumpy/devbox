@@ -607,6 +607,27 @@ describe("a project a hub removes", () => {
 });
 
 describe("what a hub reads of a project", () => {
+  const WRONG = [
+    ["a key pasted over many lines", "KEY=begin\nQUJDhushhush\n"],
+    ["a value with no name", "=hushhush\n"],
+    ["a name with a space in it", "MY hushhush=1\n"],
+  ] as const;
+
+  test.each(WRONG)(
+    "names the line and not the text of an env file with %s",
+    async (_, text) => {
+      const server = serverWith();
+      const env = path.join(server.etc, "projects/web.env");
+      mkdirSync(path.dirname(env), { recursive: true });
+      writeFileSync(env, text);
+      const { err, value } = await deployed(server);
+
+      expect(value.releases[0]?.why).toContain("web.env is not NAME=value");
+      expect(value.secrets).toEqual([]);
+      expect(err + JSON.stringify(value)).not.toContain("hushhush");
+    }
+  );
+
   test("names its secrets and never holds a value, and its files open for root alone", async () => {
     const server = serverWith();
     const env = path.join(server.etc, "projects/web.env");
