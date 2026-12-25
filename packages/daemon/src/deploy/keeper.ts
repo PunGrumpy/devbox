@@ -7,6 +7,7 @@ import {
   build,
   builtOf,
   containersOf,
+  dockerAnswers,
   DockerError,
   dropTag,
   keepRunning,
@@ -27,7 +28,9 @@ import {
   forgetProject,
   logFile,
   nowIso,
+  readChecked,
   say,
+  writeChecked,
   writeRecord,
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
@@ -37,6 +40,8 @@ import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
 import type { Step } from "./steps.ts";
 import { proxiedNow, sendTo } from "./visitors.ts";
+import { checkedAt, isDue, settledAt } from "./watch.ts";
+import type { Checks } from "./watch.ts";
 
 /** How often devboxd looks at a project nobody asked anything of, or tries again after it could not. */
 export const LOOK_MS = 30_000;
@@ -82,6 +87,8 @@ export interface Kept {
   isLiveUp: boolean;
   /** The volumes its folders are in, at the last look. */
   data: readonly ProjectData[];
+  /** What the checks of its live release found. */
+  checks: Checks;
   /** Whether it is all off the machine. */
   isGone: boolean;
   /** Wakes the project before its next look is due. */
@@ -97,17 +104,18 @@ export const keptOf = (
   record: ProjectRecord,
   shared: Shared
 ) =>
-  Effect.map(Queue.sliding<true>(1), (nudge) => {
+  Effect.gen(function* () {
     const kept: Kept = {
-      nudge,
       places,
       record,
       shared,
+      nudge: yield* Queue.sliding<true>(1),
       name: record.name,
       passed: null,
       starts: 0,
       isLiveUp: false,
       data: [],
+      checks: { last: yield* readChecked(places, record.name), misses: 0 },
       isGone: false,
       busy: Semaphore.makeUnsafe(1),
     };
@@ -124,6 +132,23 @@ const change = (kept: Kept, to: (record: ProjectRecord) => ProjectRecord) =>
       yield* Queue.offer(kept.shared.changes, true);
     })
   );
+
+const nowChecked = (kept: Kept, checks: Checks) =>
+  Effect.gen(function* () {
+    const { last: before } = kept.checks;
+    const { last } = checks;
+    kept.checks = checks;
+
+    if (last === null || last === before) {
+      return;
+    }
+
+    yield* writeChecked(kept.places, kept.name, last).pipe(Effect.ignore);
+
+    if (before !== null && before.watch.up !== last.watch.up) {
+      yield* Queue.offer(kept.shared.changes, true);
+    }
+  });
 
 const specOf = (kept: Kept, release: string) =>
   Option.match(Option.fromUndefinedOr(releaseOf(kept.record, release)), {
@@ -254,10 +279,15 @@ const statusOf = ({ address }: Container, { health, port }: ProjectSpec) =>
 
 const isWell = (status: number) => status >= 200 && status < 400;
 
+const silent = ({ port }: ProjectSpec) => `nothing answered on port ${port}`;
+
+const answered = ({ health }: ProjectSpec, status: number) =>
+  `${health} answered ${status}`;
+
 const checkIt = (kept: Kept, release: string) =>
   Effect.gen(function* () {
     const spec = yield* specOf(kept, release);
-    let last = `nothing answered on port ${spec.port}`;
+    let last = silent(spec);
 
     const until = (yield* Clock.currentTimeMillis) + CHECK_MS;
 
@@ -281,7 +311,7 @@ const checkIt = (kept: Kept, release: string) =>
       }
 
       if (Option.isSome(status)) {
-        last = `${spec.health} answered ${status.value}`;
+        last = answered(spec, status.value);
       }
 
       yield* Effect.sleep(CHECK_EVERY_MS);
@@ -290,6 +320,51 @@ const checkIt = (kept: Kept, release: string) =>
     return yield* new DockerError({
       message: `${last} for ${CHECK_MS / 1000} seconds`,
     });
+  });
+
+const NO_ANSWER = "docker does not answer";
+
+const metBy = (kept: Kept, live: string) =>
+  Effect.gen(function* () {
+    const spec = yield* specOf(kept, live);
+
+    const container = (yield* containersOf(kept.name)).find(
+      ({ release }) => release === live
+    );
+
+    if (container?.running !== true) {
+      return exitedOf(container);
+    }
+
+    return Option.match(yield* statusOf(container, spec), {
+      onNone: () => silent(spec),
+      onSome: (status) => (isWell(status) ? null : answered(spec, status)),
+    });
+  });
+
+const isAtRest = ({ record: { deployment, leaving } }: Kept) =>
+  deployment.next === null && !leaving;
+
+const watchIt = (kept: Kept) =>
+  Effect.gen(function* () {
+    const { live } = kept.record.deployment;
+
+    if (live === null || !isAtRest(kept)) {
+      return;
+    }
+
+    if (!isDue(kept.checks, yield* nowIso)) {
+      return;
+    }
+
+    const met = yield* metBy(kept, live).pipe(Effect.option);
+
+    const why = Option.isSome(met) ? met.value : NO_ANSWER;
+    const isUnknown = Option.isNone(met) && (yield* dockerAnswers);
+
+    if (!isUnknown && isAtRest(kept)) {
+      yield* nowChecked(kept, checkedAt(kept.checks, why, yield* nowIso));
+    }
   });
 
 const sendVisitors = (
@@ -310,6 +385,7 @@ const settleOn = (kept: Kept, release: string) =>
     yield* keepRunning(kept.name, release);
     const at = yield* nowIso;
     yield* change(kept, (record) => nowLive(record, at));
+    yield* nowChecked(kept, settledAt(kept.checks, at));
   });
 
 const act = (kept: Kept, step: Step) =>
@@ -476,6 +552,7 @@ const round = (kept: Kept) =>
       );
 
     if (went === "rest") {
+      yield* kept.busy.withPermit(watchIt(kept));
       yield* Queue.take(kept.nudge).pipe(Effect.timeoutOption(LOOK_MS));
     }
 
@@ -486,7 +563,9 @@ const round = (kept: Kept) =>
  * Keeps a project as its record says until it is removed: looks at the machine, does the one step
  * `stepOf` gives, and looks again, so a devboxd that stopped anywhere goes on from there. A step for
  * the release on its way that fails gives that release up. Any other that fails is said, and tried
- * again in `LOOK_MS`. A live release that exits is docker's to start again.
+ * again in `LOOK_MS`. A live release that exits is docker's to start again. About once a minute, once
+ * nothing is left to do and no release is on its way, it asks the live one its health path, as
+ * `ProjectWatch` says.
  */
 export const keep = (kept: Kept) =>
   Effect.repeat(round(kept), { until: (went) => went === "gone" });

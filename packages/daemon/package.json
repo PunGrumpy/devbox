@@ -18,6 +18,7 @@
     "./deploy/proxy.ts": "./src/deploy/proxy.ts",
     "./deploy/record.ts": "./src/deploy/record.ts",
     "./deploy/steps.ts": "./src/deploy/steps.ts",
+    "./deploy/watch.ts": "./src/deploy/watch.ts",
     "./dial.ts": "./src/dial.ts",
     "./host/disks.ts": "./src/host/disks.ts",
     "./host/inventory.ts": "./src/host/inventory.ts",
