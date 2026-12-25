@@ -299,6 +299,20 @@ describe("a secret from the page", () => {
     expect(readFileSync(envOf(server), "utf-8")).toBe("OTHER=two\n");
   });
 
+  test("needs no file on a machine that runs no project", async () => {
+    const server = serverWith();
+
+    const { value } = await daemon(server, (hub) =>
+      hub.ask("project-secret", { project: "web", name: "TOKEN", sealed: "a" })
+    );
+
+    expect(value.status).toBe(404);
+    expect(existsSync(path.join(server.state, "seal.json"))).toBe(false);
+
+    await deployed(server);
+    expect(existsSync(path.join(server.state, "seal.json"))).toBe(true);
+  });
+
   test("is refused, and nothing is written, when it was sealed for another name or another machine", async () => {
     const server = serverWith();
     await deployed(server);

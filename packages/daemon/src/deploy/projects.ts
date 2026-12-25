@@ -200,7 +200,9 @@ export const projectsHere = (places: ProjectPlaces) =>
       changes: yield* Queue.sliding<true>(1),
     };
 
-    const sealKey = yield* sealKeyHere(places);
+    const sealKey = yield* Effect.cached(
+      Effect.uninterruptible(sealKeyHere(places))
+    );
 
     const kepts = new Map<string, Kept>();
 
@@ -372,8 +374,10 @@ export const projectsHere = (places: ProjectPlaces) =>
     const shown = (kept: Kept, held: ReadonlySet<string>) =>
       Effect.gen(function* () {
         const { name, record } = kept;
+        const { sealTo } = yield* sealKey;
 
         return reported(record, {
+          sealTo,
           backup: null,
           certificates: held,
           data: kept.data,
@@ -383,7 +387,6 @@ export const projectsHere = (places: ProjectPlaces) =>
             record.releases[0].spec.source
           ),
           running: kept.isLiveUp,
-          sealTo: sealKey.sealTo,
           secrets: yield* secretsOf(places, name),
           watch: null,
         });
@@ -392,9 +395,11 @@ export const projectsHere = (places: ProjectPlaces) =>
     const opened = ({ name, project, sealed }: SecretAsk) =>
       sealed === null
         ? Effect.succeed(Result.succeed(null))
-        : Effect.tryPromise(
-            async () =>
-              await unseal(sealKey, { name, project }, Redacted.value(sealed))
+        : Effect.flatMap(sealKey, (key) =>
+            Effect.tryPromise(
+              async () =>
+                await unseal(key, { name, project }, Redacted.value(sealed))
+            )
           ).pipe(
             Effect.match({
               onFailure: () => refused(409, SECRET_UNOPENED),
@@ -408,6 +413,12 @@ export const projectsHere = (places: ProjectPlaces) =>
     const secret = (ask: SecretAsk) =>
       Effect.gen(function* () {
         const { name, project } = ask;
+        const found = here(project);
+
+        if (Result.isFailure(found)) {
+          return Result.fail(found.failure);
+        }
+
         const value = yield* opened(ask);
 
         if (Result.isFailure(value)) {
