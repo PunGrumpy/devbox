@@ -17,8 +17,8 @@ import { gateOf, githubSignInOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
 import { askLatestT3 } from "./latest.ts";
 import type { Received } from "./login.ts";
-import { isMcp, MAX_MCP_BYTES, opensMcp, readTokenOf } from "./mcp.ts";
-import type { ReadToken } from "./mcp.ts";
+import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
+import type { McpTokens } from "./mcp.ts";
 import { hookOf, notify } from "./notify.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
@@ -77,6 +77,7 @@ export interface HubEnv {
   readonly HUB_KEY?: string;
   readonly HUB_STORE_KEY?: string;
   readonly HUB_READ_TOKEN?: string;
+  readonly HUB_DEPLOY_TOKEN?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
   readonly DEVBOX_HUB_NOTIFY_SECRET?: string;
   readonly DEVBOX_HUB_NOTIFY_REX?: string;
@@ -100,14 +101,14 @@ const gateFor = (env: HubEnv) => {
   return gateOf(Result.getSuccess(signIn));
 };
 
-const readTokenFor = (env: HubEnv) => {
-  const token = readTokenOf(env.HUB_READ_TOKEN);
+const tokensFor = (env: HubEnv) => {
+  const { tokens, warnings } = mcpTokensOf(env);
 
-  if (Result.isFailure(token)) {
-    console.warn(token.failure);
+  for (const why of warnings) {
+    console.warn(why);
   }
 
-  return Option.flatten(Result.getSuccess(token));
+  return tokens;
 };
 
 declare global {
@@ -157,15 +158,12 @@ const bodyOf = async (request: HubAsked) => {
   return new TextDecoder().decode(Buffer.concat(chunks));
 };
 
-const read = async (request: HubAsked, readToken: Option.Option<ReadToken>) => {
+const read = async (request: HubAsked, tokens: McpTokens) => {
   const header = (name: string) => request.headers.get(name) ?? undefined;
 
   const unread =
     isMcp(request) &&
-    !opensMcp(
-      { headers: { authorization: header("authorization") } },
-      readToken
-    );
+    !opensMcp({ headers: { authorization: header("authorization") } }, tokens);
 
   return {
     method: request.method,
@@ -286,7 +284,7 @@ export class Hub {
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       sealer: sealerOf(env.HUB_STORE_KEY),
-      readToken: readTokenFor(env),
+      tokens: tokensFor(env),
       kv: this.#kv,
       attachments: () => this.#attachments(),
       calls: this.#calls,
@@ -357,7 +355,7 @@ export class Hub {
   }
 
   async fetch(request: HubAsked) {
-    const gated = await this.#gate(await read(request, this.#edge.readToken));
+    const gated = await this.#gate(await read(request, this.#edge.tokens));
 
     if (gated instanceof Response) {
       return gated;
