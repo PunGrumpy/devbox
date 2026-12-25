@@ -63,7 +63,7 @@ const FOLDERS = ["moves", "leaves a link", "stays"] as const;
 
 const BLOCKS = ["folder", "file", "same", "unended", "torn", "link"] as const;
 
-const MEMORIES = ["adds", "adds", "cuts", "edits"] as const;
+const MEMORIES = ["adds", "cuts", "edits"] as const;
 
 const TABLES = `
 CREATE TABLE orchestration_v2_projection_checkpoint_scopes (scope_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL);
@@ -179,9 +179,6 @@ const runOf = (random: Random) =>
     trouble: troubleOf(random),
   }) satisfies Run;
 
-const placeOf = (random: Random) =>
-  random.int(random.pick([PROJECTS.length, PLACES.length]));
-
 const STEPS = {
   session: (random) => ({
     do: "session",
@@ -193,25 +190,25 @@ const STEPS = {
   says: (random) => ({
     do: "says",
     session: random.int(6),
-    memory: random.chance(0.4) ? random.pick(MEMORIES) : null,
+    memory: random.chance(0.5) ? random.pick(MEMORIES) : null,
   }),
   block: (random) => ({
     do: "block",
     session: random.int(6),
-    to: placeOf(random),
+    to: random.int(PLACES.length),
     kind: random.pick(BLOCKS),
   }),
   aside: (random) => ({
     do: "aside",
     session: random.int(6),
-    at: placeOf(random),
+    at: random.int(PLACES.length),
     is: random.pick(["said", "moved out"]),
   }),
   t3: (random) => ({ do: "t3", open: random.chance(0.4) }),
   rename: (random) => ({
     do: "rename",
     project: random.int(PROJECTS.length),
-    to: placeOf(random),
+    to: random.int(PLACES.length),
     folder: random.pick(FOLDERS),
     ...runOf(random),
   }),
@@ -234,7 +231,7 @@ const trip = (random: Random) => {
   const project = random.int(2);
   const away = random.pick([4, 6, 7]);
 
-  return Array.from({ length: 2 + random.int(3) }, (_, i) => {
+  const trips = Array.from({ length: 2 + random.int(3) }, (_, i) => {
     const [from, to] = i % 2 === 0 ? [project, away] : [away, project];
 
     return [
@@ -247,7 +244,15 @@ const trip = (random: Random) => {
         ? [{ ...STEPS.aside(random), session: project, at: from }]
         : []),
     ];
-  }).flat();
+  });
+
+  return [
+    { do: "says", session: project, memory: "adds" } satisfies Step,
+    ...(random.chance(0.4)
+      ? [{ ...STEPS.block(random), session: project, to: away }]
+      : []),
+    ...trips.flat(),
+  ];
 };
 
 interface ProjectRow {
