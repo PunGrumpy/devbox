@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import type { IconName } from "@/lib/brand-icons";
-import { ROOT_OPS } from "@/lib/host";
-import type { RootOp } from "@/lib/host";
+import { BLUEPRINT_OPS } from "@/lib/host";
+import type { BlueprintOp } from "@/lib/host";
 
 // WARNING: `devbox provision` refuses a blueprint by its own copy of these rules; test/blueprint.test.ts holds the two to the same samples.
 const SLUG = z
@@ -116,7 +116,7 @@ export const blueprintSchema = z.strictObject({
   hub: z.strictObject({
     url: HUB_URL,
     trust: PUBLIC_KEY,
-    ops: z.array(z.enum(ROOT_OPS)).optional(),
+    ops: z.array(z.enum(BLUEPRINT_OPS)).optional(),
   }),
 });
 
@@ -256,7 +256,7 @@ export interface Draft {
   /** What each provider's fields hold, so a look at another provider loses nothing. */
   readonly at: Readonly<Record<ProviderKind, Readonly<Record<string, string>>>>;
   readonly name: string;
-  readonly ops: readonly RootOp[];
+  readonly ops: readonly BlueprintOp[];
   readonly packages: string;
   readonly provider: ProviderKind;
   readonly repo: string;

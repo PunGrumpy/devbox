@@ -1,6 +1,6 @@
 import { EMPTY_DRAFT } from "@/lib/blueprint";
 import type { DotfilesKind, Draft, ProviderKind } from "@/lib/blueprint";
-import type { RootOp } from "@/lib/host";
+import type { BlueprintOp } from "@/lib/host";
 import { reports } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 
@@ -40,7 +40,7 @@ export type ProvisionEvent =
   | { readonly type: "at"; readonly key: string; readonly value: string }
   | { readonly type: "provider"; readonly value: ProviderKind }
   | { readonly type: "dotfiles"; readonly value: DotfilesKind }
-  | { readonly type: "op"; readonly op: RootOp }
+  | { readonly type: "op"; readonly op: BlueprintOp }
   | { readonly type: "minting"; readonly ask: number }
   | { readonly type: "minted"; readonly ask: number; readonly minted: Minted }
   | { readonly type: "failed"; readonly ask: number; readonly message: string }
@@ -78,7 +78,7 @@ const withDraft = (state: Provision, draft: Partial<Draft>) => ({
   draft: { ...state.draft, ...draft },
 });
 
-const toggledOp = ({ ops }: Draft, op: RootOp) =>
+const toggledOp = ({ ops }: Draft, op: BlueprintOp) =>
   ops.includes(op) ? ops.filter((each) => each !== op) : [...ops, op];
 
 const watchedName = (phase: Phase) => {
@@ -230,6 +230,6 @@ export const OPS = [
   },
 ] as const satisfies readonly {
   label: string;
-  op: RootOp;
+  op: BlueprintOp;
   why: string;
 }[];

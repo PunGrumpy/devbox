@@ -188,6 +188,8 @@ const PAGE_ICON = {
   machine: "machines",
   machines: "machines",
   overview: "home",
+  project: "projects",
+  projects: "projects",
   provision: "machines",
   topology: "network",
 } satisfies Record<Route["kind"], OutlineName>;

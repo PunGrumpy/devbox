@@ -5,6 +5,8 @@ import type { IntegrationId } from "@/lib/integrations";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { NO_OFFERS } from "@/lib/search";
+import type { Offers } from "@/lib/search";
 
 const isCurrent = (route: Route, target: Route) => {
   if (target.kind === "activity") {
@@ -31,7 +33,16 @@ export interface Item {
   waiting?: number;
 }
 
-export const firstOf = (machines: readonly Machine[]) =>
+const PROJECTS_ITEM = {
+  icon: "projects",
+  label: "Projects",
+  to: { kind: "projects" },
+} satisfies Item;
+
+export const firstOf = (
+  machines: readonly Machine[],
+  offers: Offers = NO_OFFERS
+) =>
   [
     { icon: "home", label: "Home", to: { kind: "overview" } },
     {
@@ -45,6 +56,7 @@ export const firstOf = (machines: readonly Machine[]) =>
       label: "Activity",
       to: { kind: "activity", status: "all" },
     },
+    ...(offers.has("projects") ? [PROJECTS_ITEM] : []),
   ] satisfies readonly Item[];
 
 export const machinesOf = (machines: readonly Machine[]) =>
@@ -80,10 +92,15 @@ const UNDER_MACHINES: ReadonlySet<Route["kind"]> = new Set([
   "provision",
 ]);
 
-const holds = (to: Route, route: Route) =>
-  to.kind === "integrations"
-    ? to.integration === undefined && route.kind === "integrations"
+const holds = (to: Route, route: Route) => {
+  if (to.kind === "integrations") {
+    return to.integration === undefined && route.kind === "integrations";
+  }
+
+  return to.kind === "projects"
+    ? route.kind === "project"
     : to.kind === "machines" && UNDER_MACHINES.has(route.kind);
+};
 
 export const currentOf = (route: Route, to: Route) => {
   if (isCurrent(route, to)) {

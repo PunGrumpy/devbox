@@ -60,6 +60,8 @@ export type Route =
     }
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
+  | { kind: "project"; machine: string; name: string }
+  | { kind: "projects" }
   | { kind: "provision" }
   | { kind: "topology" };
 
@@ -73,8 +75,8 @@ const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
 
 const PROVISION = "new";
-
-const FORMER_INTEGRATIONS = new Set(["api", "settings"]);
+const PROJECTS = "projects";
+const PROJECT = `${PROJECTS}/`;
 
 const decoded = (text: string) => {
   try {
@@ -171,33 +173,48 @@ const integrationOf = (text: string) => {
   ) satisfies Route;
 };
 
+const projectOf = (text: string) => {
+  const [machine = "", name = ""] = text.split("/").map(decoded);
+
+  return (
+    machine === "" || name === ""
+      ? { kind: "projects" }
+      : { kind: "project", machine, name }
+  ) satisfies Route;
+};
+
+const PLAIN = new Map<string, Route>([
+  ["api", { kind: "integrations" }],
+  [MACHINES, { kind: "machines", state: null }],
+  ["settings", { kind: "integrations" }],
+  [PROVISION, { kind: "provision" }],
+  ["topology", { kind: "topology" }],
+]);
+
+const isUnder = (path: string, page: string, below: string) =>
+  path === page || path.startsWith(below);
+
 const parsePath = (path: string) => {
-  if (path === ACTIVITY || path.startsWith(`${ACTIVITY}?`)) {
+  if (isUnder(path, ACTIVITY, `${ACTIVITY}?`)) {
     return activityOf(path.slice(ACTIVITY.length));
   }
 
-  if (path === AGENTS || path.startsWith(`${AGENTS}?`)) {
+  if (isUnder(path, AGENTS, `${AGENTS}?`)) {
     return agentsOf(path.slice(AGENTS.length));
   }
 
-  if (FORMER_INTEGRATIONS.has(path)) {
-    return { kind: "integrations" } satisfies Route;
-  }
-
-  if (path === INTEGRATIONS || path.startsWith(INTEGRATION)) {
+  if (isUnder(path, INTEGRATIONS, INTEGRATION)) {
     return integrationOf(path.slice(INTEGRATION.length));
   }
 
-  if (path === "topology") {
-    return { kind: path } satisfies Route;
+  if (isUnder(path, PROJECTS, PROJECT)) {
+    return projectOf(path.slice(PROJECT.length));
   }
 
-  if (path === PROVISION) {
-    return { kind: "provision" } satisfies Route;
-  }
+  const page = PLAIN.get(path);
 
-  if (path === MACHINES) {
-    return { kind: "machines", state: null } satisfies Route;
+  if (page !== undefined) {
+    return page;
   }
 
   if (path.startsWith(STATE)) {
@@ -215,6 +232,25 @@ const parsePath = (path: string) => {
 export const parseRoute = (hash: string) =>
   parsePath(hash.replace(/^#\/?/u, ""));
 
+const agentsPath = ({
+  machine,
+  status,
+}: Extract<Route, { kind: "agents" }>) => {
+  const params = new URLSearchParams();
+
+  if (machine !== null) {
+    params.set("machine", machine);
+  }
+
+  if (status !== undefined) {
+    params.set("status", status);
+  }
+
+  const query = params.toString();
+
+  return query === "" ? AGENTS : `${AGENTS}?${query}`;
+};
+
 const pathOf = (route: Route) => {
   switch (route.kind) {
     case "activity": {
@@ -224,19 +260,7 @@ const pathOf = (route: Route) => {
     }
 
     case "agents": {
-      const params = new URLSearchParams();
-
-      if (route.machine !== null) {
-        params.set("machine", route.machine);
-      }
-
-      if (route.status !== undefined) {
-        params.set("status", route.status);
-      }
-
-      const query = params.toString();
-
-      return query === "" ? AGENTS : `${AGENTS}?${query}`;
+      return agentsPath(route);
     }
 
     case "machine": {
@@ -262,6 +286,14 @@ const pathOf = (route: Route) => {
       return route.integration === undefined
         ? INTEGRATIONS
         : `${INTEGRATION}${route.integration}`;
+    }
+
+    case "project": {
+      return `${PROJECT}${encodeURIComponent(route.machine)}/${encodeURIComponent(route.name)}`;
+    }
+
+    case "projects": {
+      return PROJECTS;
     }
 
     case "provision": {

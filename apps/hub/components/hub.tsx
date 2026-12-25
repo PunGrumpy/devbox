@@ -32,6 +32,8 @@ import {
   TopRefresh,
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
+import { Projects } from "@/components/projects";
+import type { ProjectsRoute } from "@/components/projects";
 import { NewMachine } from "@/components/provision";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
@@ -52,6 +54,12 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Made, Snapshot } from "@/lib/machines";
+import {
+  getServerProjects,
+  NO_PROJECTS,
+  projectsStore,
+} from "@/lib/projects-store";
+import type { ProjectsState } from "@/lib/projects-store";
 import { latencyReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -105,7 +113,11 @@ const dayOf = (snapshot: Snapshot, { name }: Machine, rows: readonly Row[]) => {
 };
 
 const onRefresh = async () => {
-  await refresh();
+  await Promise.all([refresh(), projectsStore.refresh()]);
+};
+
+const onAskProjects = () => {
+  void projectsStore.refresh();
 };
 
 const jump = (to: Route) => {
@@ -390,12 +402,22 @@ const Shell = ({ children }: PropsWithChildren) => {
   );
 };
 
+const isProjects = (route: Route): route is ProjectsRoute =>
+  route.kind === "project" || route.kind === "projects";
+
 interface HubPageProps extends HubContentProps {
+  /** What the hub deploys, or that it deploys nothing when left out. */
+  projects?: ProjectsState;
   route: Route;
 }
 
 /** The signed-in hub at one address: the sidebar, the top bar, and the page the route names. */
-export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
+export const HubPage = ({
+  projects = NO_PROJECTS,
+  route,
+  snapshot,
+  status,
+}: HubPageProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
   const shortcut = useSyncExternalStore(
@@ -461,10 +483,23 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     setRefusals((before) => (left ? 0 : before + 1));
   };
 
-  const offers = useMemo(
-    () => new Set<Offer>(snapshot.enroll ? ["provision"] : []),
-    [snapshot.enroll]
-  );
+  const deploys =
+    projects.projects !== null ||
+    (projects.phase === "asking" && isProjects(route));
+
+  const offers = useMemo(() => {
+    const has = new Set<Offer>();
+
+    if (snapshot.enroll) {
+      has.add("provision");
+    }
+
+    if (deploys) {
+      has.add("projects");
+    }
+
+    return has;
+  }, [deploys, snapshot.enroll]);
 
   const nav = {
     cloudflare: snapshot.cloudflare,
@@ -521,6 +556,18 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
           id={route.integration}
           key={route.integration}
           tunnels={snapshot.tunnels}
+        />
+      );
+    }
+
+    if (isProjects(route)) {
+      return (
+        <Projects
+          machines={machines}
+          now={now}
+          onRetry={onAskProjects}
+          route={route}
+          state={projects}
         />
       );
     }
@@ -653,7 +700,20 @@ const HubContent = ({ snapshot, status }: HubContentProps) => {
     router.getServerRoute
   );
 
-  return <HubPage route={route} snapshot={snapshot} status={status} />;
+  const projects = useSyncExternalStore(
+    projectsStore.subscribe,
+    projectsStore.getState,
+    getServerProjects
+  );
+
+  return (
+    <HubPage
+      projects={projects}
+      route={route}
+      snapshot={snapshot}
+      status={status}
+    />
+  );
 };
 
 const NotAnswering = () => (

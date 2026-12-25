@@ -85,6 +85,21 @@ describe("the sidebar", () => {
     ]);
   });
 
+  test("lists Projects on a hub that has them, and marks it on a project's own page", () => {
+    const html = renderToStaticMarkup(
+      <Nav
+        cloudflare={null}
+        machines={[]}
+        offers={new Set(["projects"])}
+        route={{ kind: "project", machine: "edge-7", name: "shop" }}
+      />
+    );
+
+    expect(links(html)).toContain("#/projects");
+    expect(current(html)).toEqual([]);
+    expect(links(nav({ kind: "overview" }))).not.toContain("#/projects");
+  });
+
   test("lists an integration under Integrations once the hub is connected to it", () => {
     const html = renderToStaticMarkup(
       <Nav

@@ -64,6 +64,19 @@ const fakeWindow = (hash = "") => {
 };
 
 describe("route", () => {
+  test("a project's link names its machine too, and survives the round trip", () => {
+    const route = { kind: "project", machine: "lab/7", name: "shop" } as const;
+
+    expect(hrefOf(route)).toBe("#/projects/lab%2F7/shop");
+    expect(parseRoute(hrefOf(route))).toEqual(route);
+  });
+
+  test("an address with only a machine or a project opens the list of projects", () => {
+    for (const hash of ["#/projects", "#/projects/", "#/projects/shop"]) {
+      expect(parseRoute(hash)).toEqual({ kind: "projects" });
+    }
+  });
+
   test("a machine's link opens that machine on its Overview", () => {
     expect(hrefOf({ kind: "machine", name: "edge-7", tab: "overview" })).toBe(
       "#/machines/edge-7"

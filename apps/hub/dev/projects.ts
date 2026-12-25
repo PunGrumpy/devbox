@@ -1,0 +1,648 @@
+import { z } from "zod";
+
+import { DEPLOY_STEPS, isDeployStep } from "@/lib/projects";
+import type { DeployStep, Project, Release } from "@/lib/projects";
+
+import type { Dataset } from "./datasets";
+import { worstNameOf } from "./datasets";
+
+const SECOND = 1000;
+const HOUR = 60 * 60 * SECOND;
+const STEP_MS = 5 * SECOND;
+const STUCK_MS = 24 * HOUR;
+const LINE_MS = 700;
+
+const HTTP_BAD_REQUEST = 400;
+const HTTP_ACCEPTED = 202;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+
+/** What a hub may ask of a machine's projects. */
+export const PROJECT_OPS = [
+  "project",
+  "remove-project",
+  "deploy",
+  "project-log",
+];
+
+const started = Math.floor(performance.timeOrigin);
+
+const commit = (seed: string) =>
+  new Bun.CryptoHasher("sha1").update(seed).digest("hex");
+
+const digest = (seed: string) =>
+  `sha256:${new Bun.CryptoHasher("sha256").update(seed).digest("hex")}`;
+
+const ago = (hours: number) => new Date(started - hours * HOUR).toISOString();
+
+const release = (
+  project: string,
+  number: number,
+  hours: number,
+  over: Partial<Release> = {}
+) =>
+  ({
+    askedAt: ago(hours),
+    askedBy: "made-up-user",
+    endedAt: ago(hours - 0.02),
+    id: String(number),
+    of: commit(`${project}-${number}`),
+    outcome: "deployed",
+    step: null,
+    why: null,
+    ...over,
+  }) satisfies Release;
+
+const repo = (name: string) => ({
+  branch: "main",
+  kind: "repo",
+  url: `https://github.com/example/${name}`,
+});
+
+const AT_REST = {
+  health: "/healthz",
+  machine: "edge-7",
+  online: true,
+  port: 3000,
+  running: true,
+  secrets: [],
+} satisfies Partial<Project>;
+
+const projects = new Map<string, Project>(
+  (
+    [
+      {
+        ...AT_REST,
+        deployment: { kept: "3", live: "5", next: null },
+        domains: [
+          { certificate: "valid", name: "shop.example.com" },
+          { certificate: "waiting", name: "www.shop.example.com" },
+        ],
+        name: "shop",
+        releases: [
+          release("shop", 5, 3),
+          release("shop", 4, 27, {
+            outcome: "failed",
+            step: "build",
+            why: 'the build stopped at "RUN bun run build" with code 1',
+          }),
+          release("shop", 3, 50, { askedBy: "sam" }),
+          release("shop", 2, 120, { askedBy: "agent over MCP" }),
+          release("shop", 1, 400),
+        ],
+        secrets: ["DATABASE_URL", "PAYMENTS_KEY", "SESSION_SECRET"],
+        source: repo("shop"),
+      },
+      {
+        ...AT_REST,
+        deployment: { kept: "1", live: "2", next: null },
+        domains: [{ certificate: "valid", name: "docs.example.com" }],
+        name: "docs",
+        releases: [
+          release("docs", 3, 1, {
+            askedBy: "agent over MCP",
+            outcome: "failed",
+            step: "check",
+            why: "/healthz answered 503 for 60 seconds",
+          }),
+          release("docs", 2, 72),
+          release("docs", 1, 200),
+        ],
+        source: repo("docs"),
+      },
+      {
+        ...AT_REST,
+        deployment: { kept: "1", live: "2", next: "3" },
+        domains: [{ certificate: "valid", name: "api.example.com" }],
+        name: "api",
+        port: 8080,
+        releases: [
+          release("api", 3, 0.02, {
+            endedAt: null,
+            outcome: "deploying",
+            step: "check",
+          }),
+          release("api", 2, 30),
+          release("api", 1, 90),
+        ],
+        secrets: ["DATABASE_URL"],
+        source: repo("api"),
+      },
+      {
+        ...AT_REST,
+        deployment: { kept: null, live: null, next: null },
+        domains: [{ certificate: "off", name: "sandbox.example.com" }],
+        name: "sandbox",
+        releases: [
+          release("sandbox", 1, 5, {
+            of: null,
+            outcome: "failed",
+            step: "build",
+            why: "the repo has no Dockerfile at its root",
+          }),
+        ],
+        running: false,
+        source: repo("sandbox"),
+      },
+      {
+        ...AT_REST,
+        deployment: { kept: null, live: "1", next: null },
+        domains: [{ certificate: "valid", name: "status.example.org" }],
+        machine: "node-8",
+        name: "status",
+        releases: [release("status", 1, 700, { of: digest("status-1") })],
+        source: { image: "registry.example.com/status:2", kind: "image" },
+      },
+      {
+        ...AT_REST,
+        deployment: { kept: "1", live: "2", next: null },
+        domains: [{ certificate: "valid", name: "inbox.example.org" }],
+        machine: "lab-3",
+        name: "inbox",
+        online: false,
+        releases: [release("inbox", 2, 48), release("inbox", 1, 300)],
+        source: repo("inbox"),
+      },
+      {
+        ...AT_REST,
+        deployment: { kept: "3", live: "4", next: null },
+        domains: [{ certificate: "valid", name: "blog.example.org" }],
+        machine: "core-4",
+        name: "blog",
+        releases: [release("blog", 4, 80), release("blog", 3, 300)],
+        running: false,
+        source: repo("blog"),
+      },
+    ] satisfies Project[]
+  ).map((project) => [project.name, project])
+);
+
+interface Deploy {
+  readonly at: number;
+  readonly back: boolean;
+  readonly stepMs: number;
+  readonly until: DeployStep | null;
+}
+
+const deploys = new Map<string, Deploy>([
+  [
+    "api",
+    {
+      at: started - 2 * STUCK_MS,
+      back: false,
+      stepMs: STUCK_MS,
+      until: null,
+    },
+  ],
+]);
+
+const WHY = {
+  build: 'the build stopped at "RUN bun run build" with code 1',
+  check: "/healthz answered 503 for 60 seconds",
+  settle: "/healthz answered 503 once visitors reached it",
+  start: "the container exited with code 1 each of the 3 times it was started",
+  switch: "the proxy did not take the new address",
+} satisfies Record<DeployStep, string>;
+
+const change = (project: Project, id: string, over: Partial<Release>) =>
+  project.releases.map((each) =>
+    each.id === id ? { ...each, ...over } : each
+  );
+
+const moved = (project: Project) => {
+  const deploy = deploys.get(project.name);
+  const { live, next } = project.deployment;
+
+  if (deploy === undefined || next === null) {
+    return project;
+  }
+
+  const index =
+    Math.floor((Date.now() - deploy.at) / deploy.stepMs) +
+    (deploy.back ? 1 : 0);
+
+  const step = DEPLOY_STEPS[index] ?? null;
+
+  const failedAt =
+    deploy.until !== null && index > DEPLOY_STEPS.indexOf(deploy.until)
+      ? deploy.until
+      : null;
+
+  if (failedAt === null && step !== null) {
+    return { ...project, releases: change(project, next, { step }) };
+  }
+
+  deploys.delete(project.name);
+
+  const endedAt = new Date().toISOString();
+
+  return failedAt === null
+    ? {
+        ...project,
+        deployment: { kept: live, live: next, next: null },
+        domains: project.domains.map((domain) =>
+          domain.certificate === "waiting"
+            ? { ...domain, certificate: "valid" }
+            : domain
+        ),
+        releases: change(project, next, {
+          endedAt,
+          outcome: "deployed",
+          step: null,
+        }),
+        running: true,
+      }
+    : {
+        ...project,
+        deployment: { ...project.deployment, next: null },
+        releases: change(project, next, {
+          endedAt,
+          outcome: "failed",
+          step: failedAt,
+          why: WHY[failedAt],
+        }),
+      };
+};
+
+const demo = () => {
+  for (const project of projects.values()) {
+    projects.set(project.name, moved(project));
+  }
+
+  return [...projects.values()];
+};
+
+const LONG_PROJECT = "customer-onboarding-eu-west-1-st";
+
+const LONG_BRANCH =
+  "feature/PLAT-1284-move-invoice-rendering-out-of-the-request-path";
+
+const MAX_DOMAINS = 5;
+
+const LONG_WHY = `the build stopped at "RUN --mount=type=cache,target=/root/.cache/${"nested/".repeat(9)} bun run build --filter=@example/${LONG_PROJECT}" with code 1`;
+
+const worst = () =>
+  demo().map((project) => {
+    const elsewhere = { ...project, machine: worstNameOf(project.machine) };
+
+    return project.name === "shop"
+      ? {
+          ...elsewhere,
+          domains: Array.from({ length: MAX_DOMAINS }, (_, index) => ({
+            certificate: index % 2 === 0 ? "waiting" : "revoked-by-the-issuer",
+            name: `${"invoices-and-receipts-".repeat(2)}${index + 1}.eu-west-1.staging.example.com`,
+          })),
+          name: LONG_PROJECT,
+          releases: project.releases.map((each) => ({
+            ...each,
+            askedBy: "aleksandra-wisniewska-kowalczyk-dev-ops",
+            of: each.id === "5" ? LONG_BRANCH : each.of,
+            why: each.why === null ? null : LONG_WHY,
+          })),
+          secrets: Array.from(
+            { length: 24 },
+            (_, index) => `THIRD_PARTY_INTEGRATION_SECRET_${index + 1}`
+          ),
+          source: {
+            branch: LONG_BRANCH,
+            kind: "repo",
+            url: `https://git.example.com/platform/${LONG_PROJECT}.git`,
+          },
+        }
+      : elsewhere;
+  });
+
+const FLEET = 240;
+
+const many = () => {
+  const each = demo();
+
+  return Array.from({ length: FLEET }, (_, index) => index).flatMap((index) => {
+    const from = each[index % each.length];
+    const number = String(index + 1).padStart(3, "0");
+
+    return from === undefined
+      ? []
+      : [
+          {
+            ...from,
+            machine: `node-${number}`,
+            name: `project-${number}`,
+          },
+        ];
+  });
+};
+
+const listIn = (dataset: Dataset) => {
+  switch (dataset) {
+    case "worst": {
+      return worst();
+    }
+
+    case "empty": {
+      return [];
+    }
+
+    case "one": {
+      return demo().flatMap((project) =>
+        project.name === "shop"
+          ? [
+              {
+                ...project,
+                domains: project.domains.slice(0, 1),
+                releases: project.releases.slice(0, 1),
+              },
+            ]
+          : []
+      );
+    }
+
+    case "many": {
+      return many();
+    }
+
+    case "demo": {
+      return demo();
+    }
+
+    default: {
+      return dataset satisfies never;
+    }
+  }
+};
+
+/** What the fake hub deploys in `dataset`. */
+export const projectsIn = (dataset: Dataset) => ({
+  generatedAt: new Date().toISOString(),
+  projects: listIn(dataset),
+});
+
+const refuse = (status: number, error: string) =>
+  Response.json({ error }, { status });
+
+const accept = (project: string, id: string) =>
+  Response.json({ project, release: id }, { status: HTTP_ACCEPTED });
+
+const begin = (project: Project, coming: Release, back: boolean) => {
+  projects.set(project.name, {
+    ...project,
+    deployment: { ...project.deployment, next: coming.id },
+    releases: back
+      ? change(project, coming.id, coming)
+      : [coming, ...project.releases].slice(0, 10),
+  });
+
+  deploys.set(project.name, {
+    back,
+    at: Date.now(),
+    stepMs: STEP_MS,
+    until: project.name === "docs" && !back ? "check" : null,
+  });
+
+  return accept(project.name, coming.id);
+};
+
+const fresh = (project: Pick<Project, "name" | "releases">) => {
+  const number = Number(project.releases[0]?.id ?? "0") + 1;
+
+  return {
+    ...release(project.name, number, 0),
+    askedAt: new Date().toISOString(),
+    endedAt: null,
+    outcome: "deploying",
+  } satisfies Release;
+};
+
+const RUNNING = "a deploy of that project is already on its way";
+
+const deploySchema = z.object({
+  project: z.string(),
+  release: z.string().optional(),
+});
+
+const deploy = (body: z.infer<typeof deploySchema>) => {
+  const project = projects.get(body.project);
+
+  if (project === undefined) {
+    return refuse(HTTP_NOT_FOUND, "this machine has no project of that name");
+  }
+
+  const { kept, next } = project.deployment;
+
+  if (next !== null) {
+    return refuse(HTTP_CONFLICT, RUNNING);
+  }
+
+  if (body.release === undefined) {
+    return begin(project, fresh(project), false);
+  }
+
+  const back = project.releases.find(({ id }) => id === body.release);
+
+  return back === undefined || back.id !== kept
+    ? refuse(
+        HTTP_CONFLICT,
+        "that release is not on this machine any more, and only the one before the live one is kept"
+      )
+    : begin(
+        project,
+        {
+          ...back,
+          askedAt: new Date().toISOString(),
+          endedAt: null,
+          outcome: "deploying",
+          why: null,
+        },
+        true
+      );
+};
+
+const specSchema = z.object({
+  domains: z.array(z.string()).min(1).max(MAX_DOMAINS),
+  health: z.string(),
+  https: z.boolean(),
+  name: z.string(),
+  port: z.number(),
+  source: z.object({
+    branch: z.string().optional(),
+    image: z.string().optional(),
+    kind: z.string(),
+    url: z.string().optional(),
+  }),
+});
+
+const setUp = (
+  machine: string,
+  { domains, https, ...spec }: z.infer<typeof specSchema>
+) => {
+  const wanted = new Set(domains);
+
+  const taken = [...projects.values()].some(
+    (other) =>
+      other.machine === machine &&
+      other.name !== spec.name &&
+      other.domains.some(({ name }) => wanted.has(name))
+  );
+
+  if (taken) {
+    return refuse(
+      HTTP_CONFLICT,
+      "another project on this machine already answers on one of those domains"
+    );
+  }
+
+  const before = projects.get(spec.name);
+
+  if (before !== undefined && before.deployment.next !== null) {
+    return refuse(HTTP_CONFLICT, RUNNING);
+  }
+
+  const project = {
+    ...(before ?? {
+      machine,
+      deployment: { kept: null, live: null, next: null },
+      online: true,
+      releases: [],
+      running: false,
+      secrets: [],
+    }),
+    ...spec,
+    domains: domains.map((name) => ({
+      certificate: https ? "waiting" : "off",
+      name,
+    })),
+  } satisfies Project;
+
+  return begin(project, fresh(project), false);
+};
+
+const LINES = {
+  build: [
+    "Building 9f3c1e7 of main",
+    "#1 load build definition from Dockerfile",
+    "#2 FROM docker.io/oven/bun:1.4",
+    "#3 COPY package.json bun.lock ./",
+    "#4 RUN bun install --frozen-lockfile",
+    "#5 COPY . .",
+    "#6 RUN bun run build",
+    "#7 exporting to image",
+  ],
+  check: ["Checking /healthz on port 3000"],
+  settle: ["The release before it is stopped, and kept"],
+  start: ["Starting the container beside the live one"],
+  switch: ["Visitors go to this release"],
+} satisfies Record<DeployStep, readonly string[]>;
+
+const deployLines = (one: Release) => {
+  const last = isDeployStep(one.step) ? DEPLOY_STEPS.indexOf(one.step) : -1;
+
+  const lines = DEPLOY_STEPS.slice(
+    0,
+    last === -1 ? DEPLOY_STEPS.length : last + 1
+  ).flatMap((step) => LINES[step]);
+
+  if (one.outcome === "failed") {
+    return [
+      ...lines,
+      "",
+      "The container's last lines:",
+      "error: cannot reach the search index",
+      "",
+      `Failed: ${one.why ?? ""}`,
+    ];
+  }
+
+  return one.outcome === "deploying"
+    ? lines.slice(
+        0,
+        Math.floor((Date.now() - Date.parse(one.askedAt)) / LINE_MS)
+      )
+    : lines;
+};
+
+const APP_LINES = [
+  "listening on :3000",
+  "GET /healthz 200 1ms",
+  "GET / 200 14ms",
+  "GET /products/42 200 31ms",
+  "GET /healthz 200 1ms",
+];
+
+const readLog = (url: URL, project: Project) => {
+  const log = url.searchParams.get("log") ?? "deploy";
+  const { live, next } = project.deployment;
+  const newest = next ?? project.releases[0]?.id ?? "";
+
+  const id =
+    url.searchParams.get("release") ??
+    (log === "app" ? (live ?? newest) : newest);
+
+  const one = project.releases.find((each) => each.id === id);
+  const all = log === "app" ? APP_LINES : deployLines(one ?? fresh(project));
+
+  return Response.json({
+    log,
+    project,
+    cut: false,
+    lines: one === undefined ? [] : all,
+    release: id,
+  });
+};
+
+const bodyOf = async (request: Request) => {
+  const body: unknown = await request.json().catch(() => null);
+
+  return body;
+};
+
+const demoName = (name: string) => (name === LONG_PROJECT ? "shop" : name);
+
+/** What a machine's devboxd answers to `op` on its projects, as the hub passes it on. */
+export const projectOp = async (
+  request: Request,
+  url: URL,
+  { dataset, machine, op }: { dataset: Dataset; machine: string; op: string }
+) => {
+  if (op === "project-log") {
+    const wanted = url.searchParams.get("project");
+    const project = listIn(dataset).find(({ name }) => name === wanted);
+
+    return project === undefined
+      ? refuse(HTTP_NOT_FOUND, "this machine has no project of that name")
+      : readLog(url, project);
+  }
+
+  if (op === "deploy") {
+    const asked = deploySchema.safeParse(await bodyOf(request));
+
+    return asked.success
+      ? deploy({ ...asked.data, project: demoName(asked.data.project) })
+      : refuse(HTTP_BAD_REQUEST, "a deploy names a project");
+  }
+
+  if (request.method === "DELETE") {
+    const name = url.searchParams.get("project") ?? "";
+    const next = projects.get(demoName(name))?.deployment.next;
+
+    if (next === undefined) {
+      return refuse(HTTP_NOT_FOUND, "this machine has no project of that name");
+    }
+
+    if (next !== null) {
+      return refuse(HTTP_CONFLICT, RUNNING);
+    }
+
+    projects.delete(demoName(name));
+
+    return Response.json({ removed: name });
+  }
+
+  const spec = specSchema.safeParse(await bodyOf(request));
+
+  return spec.success
+    ? setUp(machine, { ...spec.data, name: demoName(spec.data.name) })
+    : refuse(
+        HTTP_BAD_REQUEST,
+        "that is not a project: name, source, port, health, domains and https"
+      );
+};

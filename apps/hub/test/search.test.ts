@@ -306,5 +306,7 @@ describe("a page only some hubs have", () => {
       keysWith(new Set(["provision"])).filter((key) => key === "#/new")
     ).toHaveLength(2);
     expect(keysWith(NO_OFFERS)).not.toContain("#/new");
+    expect(keysWith(new Set(["projects"]))).toContain("#/projects");
+    expect(keysWith(NO_OFFERS)).not.toContain("#/projects");
   });
 });

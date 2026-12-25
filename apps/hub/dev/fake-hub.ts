@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Machine } from "@/lib/machines";
 
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
+import { PROJECT_OPS, projectOp, projectsIn } from "./projects";
 
 const enrollSchema = z.object({ name: z.string().min(1) });
 
@@ -560,7 +561,13 @@ const host = ({
   return usage ? { ...sent, hardware, os } : sent;
 };
 
-const ALL_OPS = ["restart-unit", "journal", "updates", "reboot"];
+const ALL_OPS = [
+  "restart-unit",
+  "journal",
+  "updates",
+  "reboot",
+  ...PROJECT_OPS,
+];
 
 const REPORTED_MS = 20 * SECOND;
 
@@ -1515,7 +1522,10 @@ const reboot = (machine: FakeMachine) => {
   return Response.json({ rebooting: true }, { status: HTTP_ACCEPTED });
 };
 
-const ROOT_OPS = new Set(["restart-unit", "journal", "updates", "reboot"]);
+const ROOT_OPS = new Set(ALL_OPS);
+
+const opOf = (request: Request, what: string) =>
+  what === "project" && request.method === "DELETE" ? "remove-project" : what;
 
 const rootOp = async (
   request: Request,
@@ -1545,6 +1555,12 @@ const rootOp = async (
       HTTP_FORBIDDEN,
       `${name} does not allow ${op}. Root on ${name} allows it with devboxd enroll --ops.`
     );
+  }
+
+  if (PROJECT_OPS.includes(op)) {
+    const dataset = datasetOf(request);
+
+    return await projectOp(request, url, { dataset, op, machine: name });
   }
 
   if (op === "journal") {
@@ -1583,7 +1599,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   const machine = machines.get(name);
 
   if (ROOT_OPS.has(what) && machine !== undefined) {
-    return await rootOp(request, url, machine, what);
+    return await rootOp(request, url, machine, opOf(request, what));
   }
 
   if (what === "apply" || what === "update") {
@@ -1746,6 +1762,21 @@ const authRoute = async (request: Request, path: readonly string[]) => {
   return refuse(HTTP_NOT_FOUND, "Not here");
 };
 
+const loginRoute = (request: Request) => {
+  if (request.method !== "GET") {
+    return refuse(HTTP_METHOD_NOT_ALLOWED, "Sign in with GitHub.");
+  }
+
+  return Response.json(
+    SET_UP
+      ? {
+          signIn: "ready",
+          user: signedIn ? userOf(datasetOf(request), USER) : null,
+        }
+      : { signIn: "not-set-up", user: null }
+  );
+};
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -1757,18 +1788,7 @@ const route = async (request: Request) => {
   );
 
   if (head === "login") {
-    if (request.method !== "GET") {
-      return refuse(HTTP_METHOD_NOT_ALLOWED, "Sign in with GitHub.");
-    }
-
-    return Response.json(
-      SET_UP
-        ? {
-            signIn: "ready",
-            user: signedIn ? userOf(dataset, USER) : null,
-          }
-        : { signIn: "not-set-up", user: null }
-    );
+    return loginRoute(request);
   }
 
   if (head === "auth") {
@@ -1799,6 +1819,10 @@ const route = async (request: Request) => {
 
   if (head === "month") {
     return Response.json(month());
+  }
+
+  if (head === "projects" && process.env.FAKE_HUB_NO_PROJECTS !== "1") {
+    return Response.json(projectsIn(dataset));
   }
 
   if (head === "machines") {

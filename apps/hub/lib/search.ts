@@ -86,7 +86,7 @@ export const mark = (text: string, query: string) => {
 export const anchorOf = (name: string) => `machine-${name}`;
 
 /** A page only some hubs have. */
-export type Offer = "provision";
+export type Offer = "projects" | "provision";
 
 /** The pages this hub has beyond those every hub does. */
 export type Offers = ReadonlySet<Offer>;
@@ -146,6 +146,13 @@ const PAGES: readonly Page[] = [
     offer: "provision",
     title: "New machine",
     to: { kind: "provision" },
+  },
+  {
+    excerpt: "What you deploy, where it runs and what visitors get.",
+    keywords: ["deploy", "release", "domain", "certificate", "rollback"],
+    offer: "projects",
+    title: "Projects",
+    to: { kind: "projects" },
   },
   {
     excerpt: "Which coding agents run where, and which one waits for you.",

@@ -26,6 +26,10 @@ import {
   Word,
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
+import {
+  ProjectSkeleton,
+  ProjectsSkeleton,
+} from "@/components/skeleton-projects";
 import { HUB_TILE } from "@/components/topology";
 import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
@@ -44,6 +48,8 @@ import type { Item } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
 import { router } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { NO_OFFERS } from "@/lib/search";
+import type { Offers } from "@/lib/search";
 import { FEW } from "@/lib/skeleton";
 import type { Step } from "@/lib/steps";
 import { stepsOf } from "@/lib/steps";
@@ -96,6 +102,13 @@ const NavGroup = ({ id, items, route, title }: NavGroupProps) => {
   );
 };
 
+const PROJECTS_THERE: Offers = new Set(["projects"]);
+
+const offersOn = (route: Route | null) =>
+  route?.kind === "project" || route?.kind === "projects"
+    ? PROJECTS_THERE
+    : NO_OFFERS;
+
 const Side = ({ route }: Pick<NavRowProps, "route">) => (
   <aside className="side max-side:hidden transition-none" inert>
     <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
@@ -108,7 +121,7 @@ const Side = ({ route }: Pick<NavRowProps, "route">) => (
     </div>
     <div className="min-h-0 flex-1 overflow-hidden px-3 pt-2">
       <div className="flex flex-col gap-px">
-        {firstOf([]).map((item) => (
+        {firstOf([], offersOn(route)).map((item) => (
           <NavRow item={item} key={item.label} route={route} />
         ))}
       </div>
@@ -663,6 +676,14 @@ const Content = ({ route }: { route: Route }) => {
 
     case "overview": {
       return <Home />;
+    }
+
+    case "project": {
+      return <ProjectSkeleton />;
+    }
+
+    case "projects": {
+      return <ProjectsSkeleton />;
     }
 
     case "provision": {

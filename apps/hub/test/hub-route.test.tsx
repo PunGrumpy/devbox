@@ -91,6 +91,8 @@ describe("every page", () => {
     ["#/machines/edge-7", "edge-7"],
     ["#/machines/ghost", "No such machine"],
     ["#/new", "New machine"],
+    ["#/projects", "Projects"],
+    ["#/projects/edge-7/shop", "shop"],
   ])("at %s has one title, %s", (address, title) => {
     expect(headings(at(address))).toEqual([title]);
   });

@@ -179,10 +179,10 @@ const Group = ({ id, items, title, ...row }: GroupProps) => {
  * The hub's pages, which the desktop's sidebar and the phone's menu both list, as Linear lists
  * its own: what a person looks at first with no title, then groups that fold.
  */
-export const Nav = ({ cloudflare, machines, ...row }: NavProps) => (
+export const Nav = ({ cloudflare, machines, offers, ...row }: NavProps) => (
   <nav aria-label="Pages">
     <div className={CLASSES.group}>
-      {firstOf(machines).map((item) => (
+      {firstOf(machines, offers).map((item) => (
         <Row item={item} key={item.label} {...row} />
       ))}
     </div>
