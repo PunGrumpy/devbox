@@ -130,7 +130,7 @@ devboxd needs no restart. It takes repositories on `s3:`, `b2:`, `azure:`, `swif
 - `POST /api/machines/<name>/backup-project` starts one [at once](hub.md#ask-for-a-projects-changes).
 - It snapshots each SQLite file first, live or not, and checks the copy. It copies the other files as they are.
 - It keeps 7 daily, 4 weekly and 6 monthly backups of each project, told apart by the tag `project-<name>` and the machine's name. Set `RESTIC_HOST` in `env` to choose that name.
-- One that fails is tried again the next night. `sudo journalctl -u devboxd` says why, without the repository or a key.
+- One that fails is tried again the next night, and the hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends). `sudo journalctl -u devboxd` says why, without the repository or a key.
 - One cut short by a restart, an update or a reboot is made again once devboxd is back.
 
 A container chooses what is in its folders, so devboxd never opens them as root on the machine itself. It does so in a sandbox that holds the folders and the system's programs and nothing else. A link out of the folder is saved as a link, and what it leads to is not.

@@ -36,6 +36,7 @@ const releaseOf = (id: string, outcome: string) =>
 const LIVE_4 = releaseOf("4", "deployed");
 
 interface Told {
+  readonly backup?: Project["backup"];
   readonly name?: string;
   readonly down?: string | null;
   readonly live?: string | null;
@@ -43,6 +44,7 @@ interface Told {
 }
 
 const projectOf = ({
+  backup = null,
   down,
   live = "4",
   name = "web",
@@ -51,6 +53,7 @@ const projectOf = ({
   ({
     ...PROJECT,
     name,
+    backup,
     releases,
     deployment: { live, kept: null, next: null },
     watch: {
@@ -65,6 +68,17 @@ const UP = projectOf();
 const SILENT = "nothing answered on port 3000";
 const DOWN = projectOf({ down: SILENT });
 const FAILED_5 = projectOf({ releases: [releaseOf("5", "failed"), LIVE_4] });
+
+const SAVED = projectOf({
+  backup: { running: false, last: { last: "ok", at: isoAt(2) } },
+});
+
+const UNSAVED = projectOf({
+  backup: {
+    running: false,
+    last: { last: "failed", at: isoAt(1), workedAt: null },
+  },
+});
 
 const HOST = {
   root: true,
@@ -116,6 +130,19 @@ const RELEASE_5 =
   "Release 5 of web on edge-7 failed, and visitors stay on release 4";
 
 const CASES: [string, Heard[], (readonly [number, string])[]][] = [
+  [
+    "a backup that fails is said once, and once more when one works",
+    [[SAVED], [UNSAVED], [UNSAVED], [SAVED], [SAVED]],
+    [
+      [1, "The last backup of web on edge-7 failed"],
+      [3, "Backups of web on edge-7 work again"],
+    ],
+  ],
+  [
+    "a project whose backups are taken away says nothing of them working",
+    [[UNSAVED], [UP], [SAVED]],
+    [[0, "The last backup of web on edge-7 failed"]],
+  ],
   [
     "a project that stops answering is said once, and once more when it answers again",
     [[UP], [DOWN], [DOWN], [UP], [UP]],
@@ -293,6 +320,17 @@ describe("the project troubles the page reads", () => {
           why: "nothing answers on port 3000",
         },
         { project: "web", trouble: "failed", release: "5", live: "4" },
+      ],
+    });
+  });
+
+  test("name a project whose last backup failed", () => {
+    const kv = workerWith("edge-7");
+    heardAt(kv, 0, [UNSAVED]);
+
+    expect(troublesIn(kv, 0)).toEqual({
+      "edge-7": [
+        { project: "web", trouble: "backup", at: isoAt(1), workedAt: null },
       ],
     });
   });
