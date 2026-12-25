@@ -42,6 +42,7 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { chordStep, isField, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
+import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
@@ -563,6 +564,7 @@ export const HubPage = ({
     if (isProjects(route)) {
       return (
         <Projects
+          hub={daemonHubOf(snapshot.enroll, snapshot.key)}
           machines={machines}
           now={now}
           onRetry={onAskProjects}

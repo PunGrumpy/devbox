@@ -1,4 +1,4 @@
-import { CARD, PANEL } from "@/components/frame";
+import { CARD, CardFoot, PANEL } from "@/components/frame";
 import { FlushTable, Toolbar } from "@/components/list";
 import {
   SearchBox,
@@ -86,10 +86,10 @@ export const ProjectSkeleton = () => (
         <Word letters={12} />
       </span>
     </div>
-    <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
-      <div>
-        <Head>What visitors get</Head>
-        <div className={`${PANEL} p-4`}>
+    <div>
+      <Head>What visitors get</Head>
+      <div className={CARD}>
+        <div className="p-4">
           <p className="text-lg">
             <Word letters={9} />
           </p>
@@ -97,12 +97,16 @@ export const ProjectSkeleton = () => (
             <Word letters={28} />
           </p>
         </div>
+        <CardFoot note={<Word letters={36} />}>
+          <Skeleton className="h-9 w-24 rounded-full" />
+          <Skeleton className="h-9 w-20 rounded-full" />
+        </CardFoot>
       </div>
-      <div>
-        <Head>Domains</Head>
-        <div className={`${CARD} px-4 py-3 text-sm`}>
-          <Word letters={18} />
-        </div>
+    </div>
+    <div>
+      <Head>Domains</Head>
+      <div className={`${CARD} px-4 py-3 text-sm`}>
+        <Word letters={18} />
       </div>
     </div>
     <div>

@@ -1,0 +1,280 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act, useSyncExternalStore } from "react";
+import type { Root } from "react-dom/client";
+
+import type { Machine } from "@/lib/machines";
+import type { Project } from "@/lib/projects";
+
+import { machine } from "./support/live-page";
+import { project, release } from "./support/projects";
+import { step } from "./support/step";
+
+const SHOP = project("shop", {
+  deployment: { kept: "2", live: "3", next: null },
+  releases: [release("3"), release("2")],
+});
+
+const DEPLOYING = {
+  ...SHOP,
+  deployment: { kept: "2", live: "3", next: "4" },
+  releases: [
+    release("4", {
+      askedAt: "2026-12-02T11:00:00Z",
+      endedAt: null,
+      outcome: "deploying",
+      step: "check",
+    }),
+    ...SHOP.releases,
+  ],
+} satisfies Project;
+
+interface Refusal {
+  readonly error: string;
+}
+
+interface Taken {
+  readonly project: string;
+  readonly release: string;
+}
+
+interface Answers {
+  readonly deploy: { readonly body: Refusal | Taken; readonly status: number };
+  readonly now: Project;
+}
+
+const TAKEN = {
+  deploy: { body: { project: "shop", release: "4" }, status: 202 },
+  now: DEPLOYING,
+} satisfies Answers;
+
+let answers: Answers = TAKEN;
+const sent: string[] = [];
+
+const answerTo = (path: string) => {
+  if (path === "/api/projects") {
+    return { body: { projects: [SHOP] }, status: 200 };
+  }
+
+  return path.endsWith("/deploy")
+    ? answers.deploy
+    : {
+        body: {
+          cut: false,
+          lines: ["Checking /healthz on port 3000"],
+          log: "deploy",
+          project: answers.now,
+          release: "4",
+        },
+        status: 200,
+      };
+};
+
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ request, window }) => {
+          const { pathname } = new URL(request.url);
+          const said = request.method === "POST" ? await request.text() : "";
+
+          sent.push(`${request.method} ${pathname} ${said}`.trim());
+
+          const { body, status } = answerTo(pathname);
+
+          return new window.Response(JSON.stringify(body), {
+            headers: { "content-type": "application/json" },
+            status,
+          });
+        },
+      },
+    },
+  },
+  url: "https://hub.example.com/",
+});
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+const { Projects } = await import("@/components/projects");
+const { projectsStore } = await import("@/lib/projects-store");
+
+const NOW = Date.parse("2026-12-02T12:00:00Z");
+
+const allowing = (...ops: readonly string[]) =>
+  machine("edge-7", {
+    host: {
+      disks: [],
+      ops: [...ops],
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T12:00:00Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates: null,
+    },
+  });
+
+const Page = ({ on }: { on: Machine }) => (
+  <Projects
+    hub={null}
+    machines={[on]}
+    now={NOW}
+    onRetry={() => {}}
+    route={{ kind: "project", machine: "edge-7", name: "shop" }}
+    state={useSyncExternalStore(
+      projectsStore.subscribe,
+      projectsStore.getState
+    )}
+  />
+);
+
+let root: Root | null = null;
+
+const ANSWERED_MS = 20;
+
+const settle = async () => {
+  await act(async () => {
+    await Bun.sleep(ANSWERED_MS);
+  });
+};
+
+const mount = async (on: Machine) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+
+  await step(() => {
+    root?.render(<Page on={on} />);
+  });
+  await settle();
+};
+
+const said = () => document.body.textContent;
+
+const button = (name: string) =>
+  [...document.querySelectorAll("button")].findLast(
+    ({ firstElementChild, textContent }) =>
+      (firstElementChild?.textContent ?? textContent) === name
+  );
+
+const press = async (name: string) => {
+  await step(() => {
+    button(name)?.click();
+  });
+  await settle();
+};
+
+afterEach(async () => {
+  await step(() => {
+    root?.unmount();
+  });
+  document.body.replaceChildren();
+  answers = TAKEN;
+  sent.length = 0;
+});
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+describe("Deploy", () => {
+  test("asks for the newest version, then shows the deploy its machine is at", async () => {
+    await mount(allowing("deploy", "project-log"));
+    await press("Deploy");
+
+    expect(sent).toContain(
+      'POST /api/machines/edge-7/deploy {"project":"shop"}'
+    );
+    expect(said()).toContain("Deploying release 4");
+    expect(said()).toContain("Visitors still get release 3, until the switch.");
+    expect(said()).toContain("Checking /healthz on port 3000");
+    expect(
+      document.querySelector('[aria-current="step"]')?.textContent
+    ).toContain("Check");
+  });
+
+  test("waits, with Roll back, while a deploy is on its way, and says why", async () => {
+    await mount(allowing("deploy", "project-log"));
+    await press("Deploy");
+
+    expect(button("Deploy")?.disabled).toBe(true);
+    expect(button("Roll back")?.disabled).toBe(true);
+    expect(said()).toContain("One deploy at a time.");
+  });
+
+  test("says the hub's own words when it is refused, and can be pressed again", async () => {
+    const error = "Docker does not answer on edge-7, so it runs no projects.";
+
+    answers = { ...TAKEN, deploy: { body: { error }, status: 409 } };
+    await mount(allowing("deploy", "project-log"));
+    await press("Deploy");
+
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(error);
+    expect(button("Deploy")?.disabled).toBe(false);
+  });
+
+  test("says it was taken when the page may not read how it goes", async () => {
+    await mount(allowing("deploy"));
+    await press("Deploy");
+
+    expect(said()).toContain("edge-7 took it as release 4.");
+    expect(sent.some((each) => each.includes("project-log"))).toBe(false);
+    expect(said()).toContain("does not allow project-log");
+  });
+});
+
+describe("Roll back", () => {
+  test("asks first, and then names the release its machine kept", async () => {
+    answers = {
+      deploy: { body: { project: "shop", release: "2" }, status: 202 },
+      now: {
+        ...SHOP,
+        deployment: { kept: "2", live: "3", next: "2" },
+        releases: [
+          release("3"),
+          release("2", { endedAt: null, outcome: "deploying", step: "start" }),
+        ],
+      },
+    };
+    await mount(allowing("deploy", "project-log"));
+    await press("Roll back");
+
+    expect(said()).toContain("Send the visitors of shop back to release 2");
+    expect(sent.some((each) => each.startsWith("POST"))).toBe(false);
+
+    await press("Roll back");
+
+    expect(sent).toContain(
+      'POST /api/machines/edge-7/deploy {"project":"shop","release":"2"}'
+    );
+    expect(said()).toContain("Rolling back to release 2");
+    expect(said()).toContain("Nothing to build");
+  });
+});
+
+describe("a machine that takes no deploys from the hub", () => {
+  test("has neither button, and says how root allows them", async () => {
+    await mount(allowing("journal"));
+
+    expect(button("Deploy")).toBeUndefined();
+    expect(button("Roll back")).toBeUndefined();
+    expect(said()).toContain("does not allow deploy or project-log");
+    expect(said()).toContain("--ops journal,deploy,project-log");
+  });
+});
+
+describe("the app log", () => {
+  test("is read when someone asks for it", async () => {
+    await mount(allowing("project-log"));
+
+    expect(sent.some((each) => each.includes("project-log"))).toBe(false);
+
+    await press("Read it");
+
+    expect(sent.some((each) => each.includes("project-log"))).toBe(true);
+    expect(said()).toContain("Checking /healthz on port 3000");
+  });
+});

@@ -20,6 +20,7 @@ import {
   ProjectsSkeleton,
 } from "@/components/skeleton-projects";
 import { exactTime } from "@/lib/activity";
+import type { DaemonHub } from "@/lib/host";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import {
@@ -245,6 +246,8 @@ const Retry = ({
 export type ProjectsRoute = Extract<Route, { kind: "project" | "projects" }>;
 
 interface ProjectsProps {
+  /** The hub as a command on a machine names it, or null where the page cannot write one. */
+  hub: DaemonHub | null;
   machines: readonly Machine[];
   now: number;
   onRetry: () => void;
@@ -266,6 +269,7 @@ const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
  * names. A hub that has no projects at all says so here and offers no way in elsewhere.
  */
 export const Projects = ({
+  hub,
   machines,
   now,
   onRetry,
@@ -295,6 +299,7 @@ export const Projects = ({
         <ProjectList machines={machines} now={now} projects={projects} />
       ) : (
         <ProjectPage
+          hub={hub}
           key={hrefOf(route)}
           machine={machines.find(({ name }) => name === route.machine) ?? null}
           now={now}

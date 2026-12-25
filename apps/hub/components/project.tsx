@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 
+import { AppLog } from "@/components/app-log";
 import { SystemMark } from "@/components/brand";
+import {
+  DeployFoot,
+  DeployPanel,
+  useDeploy,
+  useShownDeploy,
+} from "@/components/deploy";
 import {
   Badge,
   CARD,
@@ -10,12 +17,16 @@ import {
   Section,
   UNDERLINED_LINK,
 } from "@/components/frame";
+import { OpsNote } from "@/components/host";
 import { LinkOutIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { Notice } from "@/components/tab-parts";
 import { exactTime } from "@/lib/activity";
+import { allowedOps } from "@/lib/host";
+import type { DaemonHub, RootOp } from "@/lib/host";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import {
@@ -285,7 +296,84 @@ const Unlisted = ({ route }: { route: ProjectName }) => (
   </EmptyCard>
 );
 
+const ASKED = ["deploy", "project-log"] as const satisfies readonly RootOp[];
+
+const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
+
+interface HeldProps {
+  hub: DaemonHub | null;
+  machine: Machine | null;
+  ops: readonly RootOp[];
+  project: Project;
+}
+
+const Withheld = ({ hub, machine, ops, project }: HeldProps) => {
+  if (machine === null) {
+    return (
+      <Notice>
+        <p className="text-sm">
+          {`This hub does not list ${project.machine}, so it can ask it for nothing.`}
+        </p>
+      </Notice>
+    );
+  }
+
+  return ops.length === 0 ? null : (
+    <Notice>
+      <OpsNote hub={hub} machine={machine} ops={ops} />
+    </Notice>
+  );
+};
+
+type KnownProps = Omit<ProjectPageProps, "project" | "route"> & {
+  project: Project;
+};
+
+const Known = ({ hub, machine, now, project }: KnownProps) => {
+  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
+  const readable = allowed.has("project-log");
+  const control = useDeploy(project, readable);
+  const shown = releaseNamed(project, useShownDeploy(project));
+
+  return (
+    <div className="@container flex flex-col gap-6">
+      <Facts machine={machine} project={project} />
+      <Withheld
+        hub={hub}
+        machine={machine}
+        ops={ASKED.filter((op) => !allowed.has(op))}
+        project={project}
+      />
+      <Panel
+        foot={
+          allowed.has("deploy") ? (
+            <DeployFoot control={control} now={now} project={project} />
+          ) : undefined
+        }
+        title="What visitors get"
+      >
+        <Live now={now} project={project} />
+      </Panel>
+      {shown === null ? null : (
+        <DeployPanel
+          now={now}
+          project={project}
+          readable={readable}
+          release={shown}
+        />
+      )}
+      <Domains domains={project.domains} />
+      <Releases now={now} project={project} />
+      <Secrets project={project} />
+      {readable && project.deployment.live !== null ? (
+        <AppLog project={project} />
+      ) : null}
+    </div>
+  );
+};
+
 interface ProjectPageProps {
+  hub: DaemonHub | null;
   machine: Machine | null;
   now: number;
   project: Project | null;
@@ -293,25 +381,13 @@ interface ProjectPageProps {
   route: ProjectName;
 }
 
-/** One project's own page: where it runs, what visitors get and at which domains, and its releases. */
-export const ProjectPage = ({
-  machine,
-  now,
-  project,
-  route,
-}: ProjectPageProps) =>
+/**
+ * One project's own page: where it runs, what visitors get, the deploy on its way or the one that
+ * failed, its domains, its releases, and what its machine lets this hub ask of it.
+ */
+export const ProjectPage = ({ project, route, ...rest }: ProjectPageProps) =>
   project === null ? (
     <Unlisted route={route} />
   ) : (
-    <div className="@container flex flex-col gap-6">
-      <Facts machine={machine} project={project} />
-      <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
-        <Panel title="What visitors get">
-          <Live now={now} project={project} />
-        </Panel>
-        <Domains domains={project.domains} />
-      </div>
-      <Releases now={now} project={project} />
-      <Secrets project={project} />
-    </div>
+    <Known {...rest} project={project} />
   );

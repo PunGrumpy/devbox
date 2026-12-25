@@ -371,11 +371,32 @@ const listIn = (dataset: Dataset) => {
   }
 };
 
-/** What the fake hub deploys in `dataset`. */
-export const projectsIn = (dataset: Dataset) => ({
-  generatedAt: new Date().toISOString(),
-  projects: listIn(dataset),
-});
+const REPORT_MS = 60 * SECOND;
+
+const reports = new Map<
+  Dataset,
+  { readonly at: number; readonly projects: readonly Project[] }
+>();
+
+/**
+ * What the fake hub deploys in `dataset`, as its machines last reported it. They do once a minute,
+ * so it is behind what `project-log` says, as on a real hub.
+ */
+export const projectsIn = (dataset: Dataset) => {
+  const last = reports.get(dataset);
+
+  const now =
+    last !== undefined && Date.now() - last.at < REPORT_MS
+      ? last
+      : { at: Date.now(), projects: listIn(dataset) };
+
+  reports.set(dataset, now);
+
+  return {
+    generatedAt: new Date(now.at).toISOString(),
+    projects: now.projects,
+  };
+};
 
 const refuse = (status: number, error: string) =>
   Response.json({ error }, { status });
