@@ -406,7 +406,7 @@ const backUp = Effect.gen(function* () {
       yield* ensureRepository(repository);
       yield* restic(
         repository,
-        backupArgs(plan, RESTIC_TAG, [paths.generatedExcludes, paths.excludes])
+        backupArgs(plan, repository, [paths.generatedExcludes, paths.excludes])
       );
       yield* forgetOld(repository);
       yield* out.success(

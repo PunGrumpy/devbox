@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { beforeAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -19,6 +20,7 @@ import {
   whyOf,
 } from "@devbox/daemon/deploy/backup-files.ts";
 import { DUE_MS, isDue, SPREAD_MS } from "@devbox/daemon/deploy/backups.ts";
+import { LOCK_LOOK_MS, LOCK_WAIT_MS } from "@devbox/machine/backup-run.ts";
 import {
   BACKUP_RUNNING,
   NO_BACKUP,
@@ -265,7 +267,9 @@ describe("what restic is told", () => {
     expect(said).not.toContain("made-up");
     expect(said).not.toContain("storage.example.com");
     expect(
-      readdirSync(backupFiles(server, "web").dir, { recursive: true })
+      readdirSync(backupFiles(server, "web").dir).filter(
+        (name) => name !== "begun"
+      )
     ).toEqual(["last.json"]);
   });
 
@@ -375,6 +379,33 @@ describe("a backup that fails", () => {
     expect(err).toContain("apt-get install restic");
   });
 
+  test.each([
+    [
+      "s3:storage.example.com/box-backups/web",
+      "dial tcp: lookup storage.example.com on 127.0.0.53:53: no such host",
+      "dial tcp: lookup [hidden] on [hidden]:53: no such host",
+    ],
+    [
+      "s3:https://box-backups.storage.example.com:9000/box-backups",
+      "dial tcp 203.0.113.7:9000: connection refused",
+      "dial tcp [hidden]:9000: connection refused",
+    ],
+    [
+      "b2:box-backups:web",
+      "bucket box-backups not found",
+      "bucket [hidden] not found",
+    ],
+    [
+      "rest:https://me:word@backups.example.com:8000/",
+      "read tcp [2001:db8::1]:44->[2001:db8::7]:8000: backups.example.com reset",
+      "read tcp [hidden]:44->[hidden]:8000: [hidden] reset",
+    ],
+  ])("says nothing of where %s is", (repository, said, shown) => {
+    expect(whyOf({ message: said }, { RESTIC_REPOSITORY: repository })).toBe(
+      shown
+    );
+  });
+
   test("hides a repository that is a folder too", () => {
     expect(
       whyOf(
@@ -382,6 +413,92 @@ describe("a backup that fails", () => {
         { RESTIC_REPOSITORY: "/srv/backups" }
       )
     ).toBe("restic: Is there a repository at [hidden]?");
+  });
+});
+
+const LOCKED_OUT = {
+  code: 1,
+  stderr: "unable to create lock: repository is already locked by PID 7",
+  stdout: "",
+};
+
+const locksHeld = Effect.forEach(
+  Array.from({ length: LOCK_WAIT_MS / LOCK_LOOK_MS + 2 }),
+  () => Effect.andThen(TestClock.adjust(LOCK_LOOK_MS), aSecond),
+  { discard: true }
+);
+
+describe("a repository another machine is using", () => {
+  test("is waited for, and the backup is then made", async () => {
+    const server = backedServer();
+    setUpBackups(server);
+    let tries = 0;
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* settledWith(hub, KEEPING);
+        server.inJail = (argv) => {
+          tries += argv[0] === "restic" ? 1 : 0;
+
+          return argv[0] === "restic" && tries < 3
+            ? Effect.succeed(LOCKED_OUT)
+            : undefined;
+        };
+
+        return yield* backedUp(hub);
+      })
+    );
+
+    expect(value?.last.last).toBe("ok");
+    expect(tries).toBe(3);
+  });
+
+  test("fails the backup only after half an hour, and not one that merely could not prune", async () => {
+    const server = backedServer();
+    setUpBackups(server);
+    const { respond } = server.m;
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* settledWith(hub, KEEPING);
+        server.inJail = (argv) =>
+          argv[0] === "restic" ? Effect.succeed(LOCKED_OUT) : undefined;
+        yield* askBackup(hub);
+        yield* locksHeld;
+        const held = yield* rested(hub);
+        server.inJail = () => {};
+
+        server.m.respond = (argv, env) =>
+          argv[1] === "forget" ? LOCKED_OUT : respond(argv, env);
+
+        yield* askBackup(hub);
+        yield* locksHeld;
+
+        return { held, unpruned: yield* rested(hub) };
+      })
+    );
+
+    expect(value.held?.last.last).toBe("failed");
+    expect(value.unpruned?.last.last).toBe("ok");
+    expect(err).toContain("old backups go after the next one");
+  });
+});
+
+describe("what a run that was killed leaves", () => {
+  test("goes at the next one, whichever project that is of", async () => {
+    const server = backedServer();
+    setUpBackups(server);
+    const { dir } = backupFiles(server, "gone");
+    write(path.join(dir, "restic.env"), "RESTIC_PASSWORD=made-up");
+    write(path.join(dir, "verify-a1b2/app.db"), "a copy");
+    write(path.join(dir, "work/sqlite/app.db"), "a copy");
+    write(path.join(dir, "last.json"), "{}");
+
+    await daemon(server, (hub) =>
+      Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+    );
+
+    expect(readdirSync(dir)).toEqual(["last.json"]);
   });
 });
 
@@ -523,6 +640,13 @@ describe("a volume, whose content a container chose", () => {
       expect(jail.properties.join(" ")).not.toContain(server.etc);
     }
 
+    const system = upload?.properties
+      .find((each) => each.startsWith("BindReadOnlyPaths="))
+      ?.split(/[ =]/u);
+
+    expect(system).toContain("-/etc/ssl/certs");
+    expect(system).not.toContain("-/etc/ssl");
+    expect(system).not.toContain("-/etc/pki");
     expect(snapshots?.properties).toContain("PrivateNetwork=yes");
     expect(snapshots?.env).toEqual({});
     expect(
@@ -717,13 +841,120 @@ const throughRealTools = async () => {
   };
 };
 
+const REPOSITORY = "repository";
+
+const realServer = (repository?: string) => {
+  const server = backedServer(true);
+  const at = repository ?? path.join(server.m.base, REPOSITORY);
+  setUpBackups(
+    server,
+    `RESTIC_REPOSITORY=${at}\nRESTIC_PASSWORD=${PASSWORD}\n`
+  );
+
+  return { server, at };
+};
+
+const isRoot = process.getuid?.() === 0;
+
 const isMissing = Bun.which("restic") === null || Bun.which("sqlite3") === null;
+
+const restoredFrom = async (server: BackedServer) => {
+  const target = path.join(server.m.base, "restored");
+  const { code } = await cli(server, "restore", "web", target);
+
+  return { code, target };
+};
+
+const onNewMachine = async () => {
+  const { at, server: old } = realServer();
+
+  await daemon(old, (hub) =>
+    Effect.gen(function* () {
+      yield* settledWith(hub, KEEPING);
+      write(path.join(folderOf(old), "kept.txt"), "kept");
+      yield* backedUp(hub);
+    })
+  );
+
+  const { server } = realServer(at);
+
+  const { err, value } = await daemon(server, (hub) =>
+    Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+  );
+
+  const { target } = await restoredFrom(server);
+  const byHand = await cli(server, "run", "web");
+
+  const { value: after } = await daemon(server, (hub) =>
+    Effect.andThen(hub.settled(), backedUp(hub))
+  );
+
+  return { after, byHand, err, target, value };
+};
+
+const withUnreadable = async () => {
+  const { server } = realServer();
+
+  const { err, value } = await daemon(server, (hub) =>
+    Effect.gen(function* () {
+      yield* settledWith(hub, KEEPING);
+      const file = path.join(folderOf(server), "kept.txt");
+      write(file, "kept");
+      yield* backedUp(hub);
+      chmodSync(file, 0);
+
+      return yield* backedUp(hub);
+    })
+  );
+
+  const { target } = await restoredFrom(server);
+
+  return { err, target, value };
+};
+
+const NAMED_ODDLY = ["app.db", "deep/b.sqlite-shm", "lone.db-wal"];
+
+const withOddNames = async () => {
+  const { server } = realServer();
+  const folder = folderOf(server);
+
+  const { value } = await daemon(server, (hub) =>
+    Effect.gen(function* () {
+      yield* settledWith(hub, KEEPING);
+      const made = path.join(server.m.base, "made.db");
+      makeSqlite(made, 1);
+
+      for (const name of [...NAMED_ODDLY, "app.db-wal"]) {
+        write(path.join(folder, name), "");
+        copyFileSync(made, path.join(folder, name));
+      }
+
+      return yield* backedUp(hub);
+    })
+  );
+
+  const verified = await cli(server, "verify", "web");
+  const { code, target } = await restoredFrom(server);
+
+  return { code, folder, target, value, verified };
+};
+
+const allOfThem = async () => {
+  const [moved, odd, unread] = await Promise.all([
+    onNewMachine(),
+    withOddNames(),
+    withUnreadable(),
+  ]);
+
+  return { moved, odd, unread };
+};
 
 describe.skipIf(isMissing)("with this computer's restic and sqlite3", () => {
   let went: Awaited<ReturnType<typeof throughRealTools>>;
+  let latest: Awaited<ReturnType<typeof allOfThem>>;
 
   beforeAll(async () => {
-    went = await throughRealTools();
+    [went, latest] = await Promise.all([throughRealTools(), allOfThem()]);
   }, 60_000);
 
   test("each project's backup works, beside a live database, links out of the volume and a pipe", () => {
@@ -766,5 +997,47 @@ describe.skipIf(isMissing)("with this computer's restic and sqlite3", () => {
     expect(went.value.broken?.last.last).toBe("failed");
     expect(went.err).toContain("broken.db");
     expect(went.err).not.toContain("repository/");
+  });
+
+  test("a backup is not made by itself of a new machine's empty folders, where the repository has the old one's", () => {
+    const { after, byHand, err, target, value } = latest.moved;
+
+    expect(value?.last.last).toBe("failed");
+    expect(err).toContain("that this machine did not make");
+    expect(contentsUnder(target)).toContain("kept");
+    expect(byHand.code).toBe(0);
+    expect(after?.last.last).toBe("ok");
+  });
+
+  test.skipIf(isRoot)(
+    "a backup is set apart when restic could not read every file",
+    () => {
+      const { err, target, value } = latest.unread;
+
+      expect(value?.last.last).toBe("failed");
+      expect(err).toContain("under the tag project-web-partial");
+      expect(contentsUnder(target)).toContain("kept");
+    }
+  );
+
+  test("a backup holds a database with a sidecar's name, and verify counts it", () => {
+    const { code, folder, target, value, verified } = latest.odd;
+
+    expect(value?.last.last).toBe("ok");
+    expect(verified.err).toContain("verify ok: 3 sqlite files");
+    expect(code).toBe(0);
+    expect(
+      NAMED_ODDLY.filter((name) => existsSync(path.join(target, folder, name)))
+    ).toEqual(NAMED_ODDLY);
+  });
+});
+
+describe.skipIf(isRoot)("a restore into a folder of another user's", () => {
+  test("is refused", async () => {
+    const { server } = realServer();
+    const { code, err } = await cli(server, "restore", "web", "/usr");
+
+    expect(code).not.toBe(0);
+    expect(err).toContain("/usr belongs to another user");
   });
 });

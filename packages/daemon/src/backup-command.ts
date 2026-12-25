@@ -39,7 +39,7 @@ const run = Command.make(
         return yield* new BackupFailed({ message: `${name}: ${NO_DATA}` });
       }
 
-      yield* backUpProject({ etc, state }, name);
+      yield* backUpProject({ etc, state }, name, { byHand: true });
       yield* (yield* Output).success(`backed up ${name}`);
     })
 ).pipe(

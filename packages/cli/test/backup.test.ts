@@ -364,10 +364,11 @@ describe("devbox backup run", () => {
     expect(lines.filter((l) => l !== "").toSorted()).toEqual(
       [
         ...live.flatMap((p) => [p, `${p}-wal`, `${p}-shm`, `${p}-journal`]),
-        "*.sqlite-wal",
-        "*.sqlite-shm",
-        "*.db-wal",
-        "*.db-shm",
+        ...[".codex", ".gemini", ".claude.json"].flatMap((source) =>
+          ["sqlite-wal", "sqlite-shm", "db-wal", "db-shm"].map(
+            (sidecar) => `${m.home}/${source}/**/*.${sidecar}`
+          )
+        ),
       ].toSorted()
     );
     expect(lines).not.toContain(`${m.home}/.codex/notes.sqlite`);
@@ -385,6 +386,8 @@ describe("devbox backup run", () => {
       [
         "restic",
         "backup",
+        "--host",
+        "box-1.example.internal",
         "--tag",
         "agent-backup",
         "--exclude-caches",
@@ -1048,10 +1051,10 @@ describe("one repository shared by several machines", () => {
     await backup(m, "restore", path.join(m.base, "out"));
 
     const hosts = resticCalls(m)
-      .filter((c) => c[1] === "forget" || c[1] === "restore")
+      .filter((c) => ["backup", "forget", "restore"].includes(c[1] ?? ""))
       .map((c) => c[c.indexOf("--host") + 1]);
 
-    expect(hosts).toEqual(["vps-2", "vps-2", "vps-2"]);
+    expect(hosts).toEqual(["vps-2", "vps-2", "vps-2", "vps-2"]);
 
     for (const run of m.runs.filter((r) => r.argv[0] === "restic")) {
       expect(run.env?.RESTIC_HOST).toBe("vps-2");
@@ -1455,7 +1458,7 @@ describe("exclude patterns", () => {
 
 const plan = (live: string) => ({
   stage: absolutePath("/stage"),
-  sources: [],
+  sources: [{ name: "s", path: absolutePath("/h/a[1]") }],
   snapshots: [snapshotOf({ name: "s", path: absolutePath("/h") }, live)],
 });
 
@@ -1466,18 +1469,24 @@ describe("what goes into the exclude file and the sqlite shell", () => {
       "/h/a\\[1]/b\\*$$c.db-wal",
       "/h/a\\[1]/b\\*$$c.db-shm",
       "/h/a\\[1]/b\\*$$c.db-journal",
-      "*.sqlite-wal",
-      "*.sqlite-shm",
-      "*.db-wal",
-      "*.db-shm",
+      "/h/a\\[1]/**/*.sqlite-wal",
+      "/h/a\\[1]/**/*.sqlite-shm",
+      "/h/a\\[1]/**/*.db-wal",
+      "/h/a\\[1]/**/*.db-shm",
       "",
     ]);
   });
 
-  test("sidecar patterns for any SQLite file are always excluded, even with no snapshot", () => {
+  test("sidecar patterns are of each source, and never of the stage", () => {
     expect(
-      excludeFile({ stage: absolutePath("/stage"), sources: [], snapshots: [] })
-    ).toBe("*.sqlite-wal\n*.sqlite-shm\n*.db-wal\n*.db-shm\n");
+      excludeFile({
+        stage: absolutePath("/stage"),
+        sources: [{ name: "s", path: absolutePath("/h") }],
+        snapshots: [],
+      })
+    ).toBe(
+      "/h/**/*.sqlite-wal\n/h/**/*.sqlite-shm\n/h/**/*.db-wal\n/h/**/*.db-shm\n"
+    );
   });
 
   test("the .backup target is quoted for the sqlite shell", () => {

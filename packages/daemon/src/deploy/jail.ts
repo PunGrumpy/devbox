@@ -7,10 +7,18 @@ export const JAIL_UNIT = "devboxd-backup.service";
 
 const SYSTEM = ["/usr", "-/bin", "-/sbin", "-/lib", "-/lib64"];
 
-const NETWORK = [
-  "-/etc/ssl",
-  "-/etc/pki",
+// WARNING: never the whole of /etc/ssl or /etc/pki: a container that swaps a folder for a link while restic reads it gets what is in here into its backup, and those hold private keys.
+const CERTIFICATES = [
+  "-/etc/ssl/certs",
+  "-/etc/ssl/cert.pem",
+  "-/etc/ssl/ca-bundle.pem",
+  "-/etc/pki/tls/certs",
+  "-/etc/pki/ca-trust",
   "-/etc/ca-certificates",
+];
+
+const NETWORK = [
+  ...CERTIFICATES,
   "-/etc/resolv.conf",
   "-/etc/hosts",
   "-/etc/nsswitch.conf",
