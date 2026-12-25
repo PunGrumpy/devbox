@@ -859,7 +859,7 @@ const world = async () => {
 
   const overHttp = async (
     press: Press,
-    request: Pick<HubRequest, "body" | "url">
+    request: Pick<HubRequest, "body" | "caller" | "url">
   ) => {
     const { listed } = press.box;
     const fields = fieldsFor(press.what, request);
@@ -961,6 +961,7 @@ const world = async () => {
       method: what === "log" ? "GET" : "POST",
       url: pathFor(press, idIn(box.m.detached.at(-1)?.exit ?? NO_RUN)),
       body: bodyFor(what),
+      caller: SIGNED_IN,
       headers: {},
     };
 

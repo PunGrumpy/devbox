@@ -70,13 +70,19 @@ export const PAIR_MS = 25_000;
 
 /**
  * What a hub may ask root to do on a machine that runs devboxd: restart a service, reboot, install
- * security updates, and read a unit's journal. A machine does only those its own daemon.json allows.
+ * security updates, read a unit's journal, set up or change a project, remove one, deploy one the
+ * machine holds or roll it back, and read a project's log. A machine does only those its own
+ * daemon.json allows.
  */
 export const ROOT_OPS = [
   "restart-unit",
   "reboot",
   "updates",
   "journal",
+  "project",
+  "remove-project",
+  "deploy",
+  "project-log",
 ] as const;
 
 export type RootOp = (typeof ROOT_OPS)[number];

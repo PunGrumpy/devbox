@@ -83,6 +83,7 @@ import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Outage, Watched } from "./outages.ts";
+import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
@@ -317,6 +318,10 @@ const replyOrAsk = (
 
   if (pathname === MONTH_PATH) {
     return method === "GET" ? monthReply(hub.month) : onlyGet;
+  }
+
+  if (pathname === PROJECTS_PATH) {
+    return projectsReply(method, hub.snapshot);
   }
 
   if (pathname === SKILLS_PATH) {

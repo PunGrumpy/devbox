@@ -235,7 +235,7 @@ describe("devboxd enroll", () => {
 
     expect(code).toBe(1);
     expect(err).toBe(
-      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, workspace, with a comma between\n'
+      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, project, remove-project, deploy, project-log, workspace, with a comma between\n'
     );
     expect(m.requests).toEqual([]);
     expect(existsSync(places.state)).toBe(false);

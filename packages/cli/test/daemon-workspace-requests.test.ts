@@ -564,6 +564,20 @@ describe("every request a hub may make, with the workspace agent connected", () 
       reboot: {},
       updates: {},
       journal: { unit: "nginx.service", lines: "50" },
+      project: {
+        spec: JSON.stringify({
+          name: "web",
+          source: { kind: "image", image: "example/web:1" },
+          port: 80,
+          health: "/",
+          domains: ["app.example.com"],
+          https: true,
+        }),
+        by: "octocat",
+      },
+      "remove-project": { project: "web" },
+      deploy: { project: "web", by: "octocat" },
+      "project-log": { project: "web", log: "deploy", lines: "50" },
     };
 
     await onMachine(

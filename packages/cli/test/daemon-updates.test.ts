@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { NO_PROJECTS } from "@devbox/daemon/deploy/projects.ts";
 import {
   updatesReader,
   UPDATES_EVERY_MS,
@@ -189,7 +190,7 @@ describe("devboxd's pending updates", () => {
         yield* TestClock.setTime(NOW);
         const before = yield* read;
 
-        const started = Result.getOrThrow(opOf("updates", {}));
+        const started = Result.getOrThrow(opOf("updates", {}, NO_PROJECTS));
         const done = yield* started.run;
         const ending = yield* Effect.forkChild(done.after ?? Effect.void);
 
