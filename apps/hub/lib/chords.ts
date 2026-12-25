@@ -5,6 +5,7 @@ const PAGES = {
   a: { kind: "agents", machine: null },
   h: { kind: "overview" },
   i: { kind: "integrations" },
+  l: { kind: "look" },
   m: { kind: "machines", state: null },
   n: { kind: "provision" },
   p: { kind: "projects" },

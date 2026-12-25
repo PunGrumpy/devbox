@@ -78,6 +78,12 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
           ] satisfies Step[]);
     }
 
+    case "look": {
+      return [
+        { href: null, label: "Needs a look", title: true },
+      ] satisfies Step[];
+    }
+
     case "machine": {
       return machineSteps(route.name, viewing);
     }

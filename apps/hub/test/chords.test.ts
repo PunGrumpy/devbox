@@ -44,6 +44,13 @@ describe("G then a key", () => {
         ["p", 400],
       ])
     ).toEqual({ kind: "projects" });
+
+    expect(
+      press([
+        ["g", 0],
+        ["l", 400],
+      ])
+    ).toEqual({ kind: "look" });
   });
 
   test("opens nothing when the second key comes too late", () => {

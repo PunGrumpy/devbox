@@ -51,6 +51,7 @@ export type Route =
       /** The one the page is about, or all of them when it is left out. */
       integration?: IntegrationId;
     }
+  | { kind: "look" }
   | {
       kind: "machine";
       name: string;
@@ -199,6 +200,7 @@ const projectOf = (text: string) => {
 
 const PLAIN = new Map<string, Route>([
   ["api", { kind: "integrations" }],
+  ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
   ["settings", { kind: "integrations" }],
   [PROVISION, { kind: "provision" }],
@@ -268,7 +270,24 @@ const agentsPath = ({
 const projectPath = ({ machine, name }: { machine: string; name: string }) =>
   `${PROJECT}${encodeURIComponent(machine)}/${encodeURIComponent(name)}`;
 
+const PLAIN_PATH = {
+  look: "look",
+  overview: "",
+  projects: PROJECTS,
+  provision: PROVISION,
+  topology: "topology",
+} satisfies Partial<Record<Route["kind"], string>>;
+
+const isPlain = (
+  route: Route
+): route is Extract<Route, { kind: keyof typeof PLAIN_PATH }> =>
+  Object.hasOwn(PLAIN_PATH, route.kind);
+
 const pathOf = (route: Route) => {
+  if (isPlain(route)) {
+    return PLAIN_PATH[route.kind];
+  }
+
   switch (route.kind) {
     case "activity": {
       return route.status === "all"
@@ -295,10 +314,6 @@ const pathOf = (route: Route) => {
       return route.state === null ? MACHINES : `${STATE}${route.state}`;
     }
 
-    case "overview": {
-      return "";
-    }
-
     case "integrations": {
       return route.integration === undefined
         ? INTEGRATIONS
@@ -313,18 +328,6 @@ const pathOf = (route: Route) => {
       return route.of === null
         ? `${PROJECT}${PROVISION}`
         : `${projectPath(route.of)}/${CHANGE}`;
-    }
-
-    case "projects": {
-      return PROJECTS;
-    }
-
-    case "provision": {
-      return PROVISION;
-    }
-
-    case "topology": {
-      return route.kind;
     }
 
     default: {

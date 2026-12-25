@@ -70,20 +70,20 @@ const at = (
 const textsOf = (html: string, selector: string) =>
   elementsOf(html, selector).map(({ text }) => text);
 
+const mainLinksTo = (html: string, href: string) =>
+  elementsOf(html, `main a[href="${href}"]`).length;
+
 const mainOf = (html: string) => textsOf(html, "main").join("");
 
 const linksTo = (html: string, href: string) =>
   elementsOf(html, `a[href="${href}"]`).length;
 
 describe("a hub that has no projects", () => {
-  test.each(["absent", "asking"] as const)(
-    "that is %s offers no way to them",
-    (phase) => {
-      expect(linksTo(at("#/", { phase, projects: null }), "#/projects")).toBe(
-        0
-      );
-    }
-  );
+  test("offers no way to them", () => {
+    expect(
+      linksTo(at("#/", { phase: "absent", projects: null }), "#/projects")
+    ).toBe(0);
+  });
 
   test("says so at their address, and draws no table", () => {
     const html = at("#/projects", { phase: "absent", projects: null });
@@ -94,9 +94,16 @@ describe("a hub that has no projects", () => {
 });
 
 describe("the list of projects", () => {
-  test("is in the sidebar of a hub that has them", () => {
-    expect(linksTo(at("#/", READY), "#/projects")).toBeGreaterThan(0);
-  });
+  test.each([
+    ["has said what it deploys", READY],
+    ["is still being asked", { phase: "asking", projects: null }],
+    ["did not say", { phase: "failed", projects: null }],
+  ] as const satisfies readonly (readonly [string, ProjectsState])[])(
+    "is in the sidebar of a hub that %s",
+    (_, state) => {
+      expect(linksTo(at("#/", state), "#/projects")).toBeGreaterThan(0);
+    }
+  );
 
   test("names what visitors get beside a deploy that failed", () => {
     const html = at("#/projects", READY);
@@ -109,7 +116,7 @@ describe("the list of projects", () => {
     expect(row).toContain("Release 3");
     expect(row).toContain("aaaaaaa");
     expect(row).toContain("Waiting for a certificate");
-    expect(linksTo(html, "#/projects/edge-7/shop")).toBe(1);
+    expect(mainLinksTo(html, "#/projects/edge-7/shop")).toBe(1);
   });
 
   test("says what a project is when there is none", () => {

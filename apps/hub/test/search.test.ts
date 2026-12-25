@@ -217,7 +217,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search(fleet, "e", NOW);
 
-    expect(count).toBe(9);
+    expect(count).toBe(10);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -232,11 +232,12 @@ describe("search", () => {
       "1:#/machines/edge-9",
       "2:#/machines/studio",
       "3:#/",
-      "4:#/machines",
-      "5:#/machines?state=online",
-      "6:#/machines?state=offline",
-      "7:#/agents",
-      "8:#/integrations",
+      "4:#/look",
+      "5:#/machines",
+      "6:#/machines?state=online",
+      "7:#/machines?state=offline",
+      "8:#/agents",
+      "9:#/integrations",
     ]);
   });
 
@@ -278,13 +279,14 @@ describe("what search offers before anything is typed", () => {
     ]);
     expect(groups[1]?.hits.map(({ key }) => key)).toEqual([
       "#/",
+      "#/look",
       "#/machines",
       "#/agents",
       "#/activity",
       "#/topology",
       "#/integrations",
     ]);
-    expect(count).toBe(9);
+    expect(count).toBe(10);
   });
 
   test("with no machine is the pages alone", () => {

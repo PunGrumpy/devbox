@@ -18,6 +18,7 @@ import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationPage, Integrations } from "@/components/integrations";
 import { LoginGate, useSignInWay } from "@/components/login";
+import { NeedsALook } from "@/components/look";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
@@ -46,6 +47,7 @@ import type { Chord } from "@/lib/chords";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
+import { looksOf } from "@/lib/look";
 import {
   ago,
   hostnameIn,
@@ -479,9 +481,8 @@ export const HubPage = ({
     setRefusals((before) => (left ? 0 : before + 1));
   };
 
-  const deploys =
-    projects.projects !== null ||
-    (projects.phase === "asking" && isProjects(route));
+  const deploys = projects.phase !== "absent";
+  const looks = looksOf(items, machines, projects.projects ?? []);
 
   const offers = useMemo(() => {
     const has = new Set<Offer>();
@@ -520,13 +521,17 @@ export const HubPage = ({
   const page = () => {
     if (
       machines.length === 0 &&
-      ["activity", "agents", "topology"].includes(route.kind)
+      ["activity", "agents", "look", "topology"].includes(route.kind)
     ) {
       return <NoMachines />;
     }
 
     if (route.kind === "machines") {
       return <MachineList {...panel} rows={rows} state={route.state} />;
+    }
+
+    if (route.kind === "look") {
+      return <NeedsALook looks={looks} now={now} />;
     }
 
     if (route.kind === "activity") {
@@ -585,6 +590,7 @@ export const HubPage = ({
 
     return (
       <Overview
+        looks={looks}
         items={items}
         now={now}
         rows={rows}

@@ -185,6 +185,7 @@ const PAGE_ICON = {
   activity: "activity",
   agents: "agents",
   integrations: "plugs",
+  look: "look",
   machine: "machines",
   machines: "machines",
   overview: "home",

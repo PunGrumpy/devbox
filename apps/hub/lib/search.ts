@@ -117,6 +117,12 @@ const PAGES: readonly Page[] = [
     to: { kind: "overview" },
   },
   {
+    excerpt: "What failed, what waits for you, and what is about to.",
+    keywords: ["attention", "alerts", "problems", "failed", "warnings"],
+    title: "Needs a look",
+    to: { kind: "look" },
+  },
+  {
     excerpt: "Every machine the hub knows.",
     keywords: ["fleet", "list", "servers"],
     title: "Machines",

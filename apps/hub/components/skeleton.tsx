@@ -44,6 +44,7 @@ import {
   TOKEN_NOTE,
 } from "@/lib/integrations";
 import type { IntegrationId } from "@/lib/integrations";
+import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
 import { currentOf, firstOf, integrationsOf, machinesOf } from "@/lib/nav";
 import type { Item } from "@/lib/nav";
@@ -188,6 +189,46 @@ const Bar = ({ route }: { route: Route }) => (
 );
 
 const FIGURES = ["Machines", "Agents", "Fullest memory", "Fullest disk"];
+
+const LOOK_ROW =
+  "grid min-w-0 items-start gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]";
+
+const Looks = () => (
+  <div className="@container flex flex-col gap-1">
+    <span className="bg-fg/4 rounded-panel flex h-8 items-center gap-2 px-3 text-xs">
+      <Word>{LOOK_BANDS[0].title}</Word>
+    </span>
+    <div className="flex flex-col">
+      {FEW.map((name) => (
+        <span className={LOOK_ROW} key={name}>
+          <span className="flex min-w-0 items-center gap-3">
+            <Skeleton className="size-5" />
+            <span className="flex min-w-0 flex-col">
+              <span className="leading-5.25">
+                <Word letters={name} />
+              </span>
+              <span className="text-xs leading-normal">
+                <Word letters={20} />
+              </span>
+            </span>
+          </span>
+          <span className="flex gap-4">
+            <Skeleton className="mt-2 size-1.5 rounded-full" />
+            <span className="flex min-w-0 flex-col">
+              <Word letters={24} />
+              <span className="text-xs">
+                <Word letters={36} />
+              </span>
+            </span>
+          </span>
+          <span className="text-xs leading-5.25">
+            <Word letters={6} />
+          </span>
+        </span>
+      ))}
+    </div>
+  </div>
+);
 
 const Home = () => (
   <div className="@container flex flex-col gap-6">
@@ -659,6 +700,10 @@ const Content = ({ route }: { route: Route }) => {
       ) : (
         <Integration id={route.integration} />
       );
+    }
+
+    case "look": {
+      return <Looks />;
     }
 
     case "machine": {
