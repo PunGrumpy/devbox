@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 
-import { Project, PUSH } from "@devbox/machine/project.ts";
+import { Project, ProjectLog, PUSH } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import { seal } from "@devbox/machine/seal.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
@@ -443,10 +443,25 @@ const checkRestart = async (hub: Hub, id: number) => {
     "visitors are served while devboxd starts again",
     "version=one"
   );
-  await untilProject(
-    hub,
+
+  // WARNING: the hub still lists what the machine said before the restart, so this asks the machine.
+  const answered = await until(
+    async () =>
+      await fetch(
+        `${hub.base}${onMachine("project-log")}?project=${PROJECT}&log=app&lines=5`,
+        { headers: { cookie: hub.cookie } }
+      ),
+    ({ status }) => status === 200,
+    performance.now() + WITHIN_MS
+  );
+
+  const said = await answered.text();
+
+  check(
+    answered.status === 200 &&
+      readJson(ProjectLog, said).project.deployment.live === String(id + 4),
     "devboxd still holds the project after a restart",
-    ({ deployment, running }) => running && deployment.live === String(id + 4)
+    `${answered.status} ${said}`
   );
 };
 
