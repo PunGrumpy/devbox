@@ -606,6 +606,36 @@ describe("a read of a run's log", () => {
     }
   );
 
+  test("keeps the letter after a code that saves or restores the cursor, and the secret it names hidden", async () => {
+    const printed = [
+      "\u001B7\u001B[0;24r\u001B8Setting up curl",
+      "\u001B\u001B8Setting up curl",
+      `\u001B8token=${SECRET}`,
+      `\u001B7${TOKENS[1]}`,
+    ];
+
+    const shown = [
+      "Setting up curl",
+      "Setting up curl",
+      "token=[redacted]",
+      "[redacted]",
+    ];
+
+    expect(await logOf(printed)).toEqual(shown);
+    expect(await tailOf(printed)).toEqual(shown);
+  });
+
+  test.each(["\u001B", "\u001B[", "\u001B[0", "\u001B(", "\u001B "])(
+    "hides a private key whose first line follows %j",
+    async (cut) => {
+      const key = [`${cut}${keyMarker("BEGIN")}`, made("w", 64)];
+
+      const shown = await logOf(key);
+
+      expect(shown?.at(-1)).toBe("[redacted]");
+    }
+  );
+
   test.each([
     [
       "a word",

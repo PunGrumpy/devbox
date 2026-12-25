@@ -322,7 +322,11 @@ export const redactLines = (lines: readonly StandingLine[], cut = false) => {
 
 const ESCAPE = "\u001B";
 
-const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*|[ -/]+)?$/u;
+const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*|[ -/])?$/u;
+
+const CURSOR_SAVES = new RegExp(`${ESCAPE}[78]`, "gu");
+
+const APART = "\u0000";
 
 const withoutCutCode = (text: string) => {
   const at = text.lastIndexOf(ESCAPE);
@@ -332,12 +336,14 @@ const withoutCutCode = (text: string) => {
     : text;
 };
 
-/** `text` without terminal codes, also one it ends in part way, and control characters. */
+/**
+ * `text` without terminal codes, also one it ends in part way, and control characters. The codes that
+ * save and restore the cursor go first, since Node takes the letter after one for part of it.
+ */
 export const plain = (text: string) =>
-  stripVTControlCharacters(withoutCutCode(text)).replaceAll(
-    /[^\P{Cc}\t]/gu,
-    ""
-  );
+  stripVTControlCharacters(
+    withoutCutCode(text).replaceAll(CURSOR_SAVES, APART)
+  ).replaceAll(/[^\P{Cc}\t]/gu, "");
 
 /** A line as its last redraw that says something left it. */
 export interface StandingLine {
