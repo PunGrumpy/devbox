@@ -91,7 +91,10 @@ const leaveLog = (db: string) => {
   }
 
   conn.close();
-  rmSync(emptied);
+
+  for (const file of ["", "-wal", "-shm"]) {
+    rmSync(`${emptied}${file}`, { force: true });
+  }
 };
 
 describe("the command a failed write prints", () => {
