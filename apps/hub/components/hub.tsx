@@ -47,7 +47,7 @@ import type { Chord } from "@/lib/chords";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
-import { looksOf } from "@/lib/look";
+import { looksOf, urgentCount } from "@/lib/look";
 import {
   ago,
   hostnameIn,
@@ -358,7 +358,7 @@ const Strays = ({ tunnels }: { tunnels: readonly Made[] }) => (
 
 type MachineRoute = Extract<Route, { kind: "machine" }>;
 
-interface HubContentProps {
+interface PageProps {
   snapshot: Snapshot;
   status: HubStatus;
 }
@@ -403,7 +403,7 @@ const isProjects = (route: Route): route is ProjectsRoute =>
   route.kind === "project-form" ||
   route.kind === "projects";
 
-interface HubPageProps extends HubContentProps {
+interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
   projects?: ProjectsState;
   route: Route;
@@ -500,12 +500,15 @@ export const HubPage = ({
 
   const nav = {
     cloudflare: snapshot.cloudflare,
+    projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
+    urgent: urgentCount(looks),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
     onSignOut: () => {
       void leave();
     },
     machines,
+    marks,
     offers,
     onRefresh,
     route,
@@ -688,27 +691,18 @@ export const HubPage = ({
   );
 };
 
-const HubContent = ({ snapshot, status }: HubContentProps) => {
+interface HubContentProps extends PageProps {
+  projects: ProjectsState;
+}
+
+const HubContent = (page: HubContentProps) => {
   const route = useSyncExternalStore(
     router.subscribe,
     router.getRoute,
     router.getServerRoute
   );
 
-  const projects = useSyncExternalStore(
-    projectsStore.subscribe,
-    projectsStore.getState,
-    getServerProjects
-  );
-
-  return (
-    <HubPage
-      projects={projects}
-      route={route}
-      snapshot={snapshot}
-      status={status}
-    />
-  );
+  return <HubPage {...page} route={route} />;
 };
 
 const NotAnswering = () => (
@@ -721,11 +715,19 @@ const NotAnswering = () => (
   </main>
 );
 
+const subscribeNothing = () => () => null;
+
 export const Hub = () => {
   const { snapshot, status } = useSyncExternalStore(
     subscribe,
     getHubState,
     getServerHubState
+  );
+
+  const projects = useSyncExternalStore(
+    status === "signed-out" ? subscribeNothing : projectsStore.subscribe,
+    projectsStore.getState,
+    getServerProjects
   );
 
   useEffect(() => {
@@ -749,5 +751,5 @@ export const Hub = () => {
     return status === "not-answering" ? <NotAnswering /> : <HubSkeleton />;
   }
 
-  return <HubContent snapshot={snapshot} status={status} />;
+  return <HubContent projects={projects} snapshot={snapshot} status={status} />;
 };

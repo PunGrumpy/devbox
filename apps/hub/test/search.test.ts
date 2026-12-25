@@ -4,6 +4,8 @@ import type { Machine } from "@/lib/machines";
 import { anchorOf, mark, NO_OFFERS, search, suggest } from "@/lib/search";
 import type { Offers } from "@/lib/search";
 
+import { project } from "./support/projects";
+
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 
 const machine = (name: string, os: string, over: Partial<Machine> = {}) =>
@@ -40,12 +42,12 @@ const fleet = [
 ];
 
 const names = (query: string) =>
-  search(fleet, query, NOW).groups.flatMap(({ hits }) =>
+  search({ machines: fleet }, query, NOW).groups.flatMap(({ hits }) =>
     hits.map(({ title }) => title.map(({ text }) => text).join(""))
   );
 
 const pageKeys = (query: string) =>
-  search(fleet, query, NOW)
+  search({ machines: fleet }, query, NOW)
     .groups.filter(({ label }) => label === "Pages")
     .flatMap(({ hits }) => hits.map(({ key }) => key));
 
@@ -94,7 +96,10 @@ describe("mark", () => {
 
 describe("search", () => {
   test("finds nothing for an empty query", () => {
-    expect(search(fleet, " ", NOW)).toEqual({ count: 0, groups: [] });
+    expect(search({ machines: fleet }, " ", NOW)).toEqual({
+      count: 0,
+      groups: [],
+    });
   });
 
   test("finds a machine by name, address, system or state", () => {
@@ -123,8 +128,9 @@ describe("search", () => {
     });
 
     const found = (query: string) =>
-      search([...fleet, linked], query, NOW).groups.flatMap(({ hits }) =>
-        hits.flatMap(({ to }) => (to.kind === "machine" ? [to.name] : []))
+      search({ machines: [...fleet, linked] }, query, NOW).groups.flatMap(
+        ({ hits }) =>
+          hits.flatMap(({ to }) => (to.kind === "machine" ? [to.name] : []))
       );
 
     expect(found("online")).toEqual(["studio", "edge-7", "edge-3"]);
@@ -140,7 +146,7 @@ describe("search", () => {
   });
 
   test("finds a page by its name, after the machines, and goes to it", () => {
-    const { groups } = search(fleet, "activ", NOW);
+    const { groups } = search({ machines: fleet }, "activ", NOW);
 
     expect(groups.map(({ label }) => label)).toEqual(["Pages"]);
     expect(groups[0]?.hits.map(({ key, to }) => [key, to])).toEqual([
@@ -169,7 +175,8 @@ describe("search", () => {
   });
 
   test("a machine's hit goes to the machine", () => {
-    const [hit] = search(fleet, "studio", NOW).groups[0]?.hits ?? [];
+    const [hit] =
+      search({ machines: fleet }, "studio", NOW).groups[0]?.hits ?? [];
 
     expect(hit?.key).toBe("#/machines/studio");
     expect(hit?.to).toEqual({
@@ -188,7 +195,7 @@ describe("search", () => {
     ];
 
     const first = (query: string) =>
-      search(many, query, NOW).groups.flatMap(({ hits }) =>
+      search({ machines: many }, query, NOW).groups.flatMap(({ hits }) =>
         hits.flatMap(({ to }) => (to.kind === "machine" ? [to.name] : []))
       );
 
@@ -215,7 +222,7 @@ describe("search", () => {
   });
 
   test("groups hits by system and numbers them in the order shown", () => {
-    const { count, groups } = search(fleet, "e", NOW);
+    const { count, groups } = search({ machines: fleet }, "e", NOW);
 
     expect(count).toBe(10);
     expect(groups.map(({ label }) => label)).toEqual([
@@ -242,7 +249,7 @@ describe("search", () => {
   });
 
   test("says a machine's state and what it is first, not how one of its apps answers", () => {
-    const [group] = search(fleet, "edge-7", NOW).groups;
+    const [group] = search({ machines: fleet }, "edge-7", NOW).groups;
 
     const said = (group?.hits[0]?.excerpt ?? [])
       .map(({ text }) => text)
@@ -253,7 +260,7 @@ describe("search", () => {
   });
 
   test("marks the match in the title and in the excerpt", () => {
-    const [group] = search(fleet, "edge-7", NOW).groups;
+    const [group] = search({ machines: fleet }, "edge-7", NOW).groups;
     const [hit] = group?.hits ?? [];
 
     expect(hit?.title).toEqual([{ at: 0, hit: true, text: "edge-7" }]);
@@ -269,7 +276,7 @@ test("a card id is derived from the machine name", () => {
 
 describe("what search offers before anything is typed", () => {
   test("is the first machines, then each page once, with no filter of the machine list", () => {
-    const { count, groups } = suggest(fleet, NOW);
+    const { count, groups } = suggest({ machines: fleet }, NOW);
 
     expect(groups.map(({ label }) => label)).toEqual(["Machines", "Pages"]);
     expect(groups[0]?.hits.map(({ key }) => key)).toEqual([
@@ -290,17 +297,54 @@ describe("what search offers before anything is typed", () => {
   });
 
   test("with no machine is the pages alone", () => {
-    expect(suggest([], NOW).groups.map(({ label }) => label)).toEqual([
-      "Pages",
-    ]);
+    expect(
+      suggest({ machines: [] }, NOW).groups.map(({ label }) => label)
+    ).toEqual(["Pages"]);
   });
 });
 
 const keysWith = (offers: Offers) =>
   [
-    ...search(fleet, "hetzner", NOW, offers).groups,
-    ...suggest(fleet, NOW, offers).groups,
+    ...search({ machines: fleet }, "hetzner", NOW, offers).groups,
+    ...suggest({ machines: fleet }, NOW, offers).groups,
   ].flatMap(({ hits }) => hits.map(({ key }) => key));
+
+describe("projects in search", () => {
+  const searched = {
+    machines: fleet,
+    projects: [
+      project("shop"),
+      project("shop-admin"),
+      project("api", { machine: "edge-9" }),
+    ],
+  };
+
+  test("are found by name, the one named first, ahead of machines", () => {
+    const { groups } = search(searched, "shop", NOW);
+
+    expect(groups[0]?.label).toBe("Projects");
+    expect(groups[0]?.hits.map(({ key }) => key)).toEqual([
+      "#/projects/edge-7/shop",
+      "#/projects/edge-7/shop-admin",
+    ]);
+  });
+
+  test("are found by the machine they are on", () => {
+    const [group] = search(searched, "edge-9", NOW).groups;
+
+    expect(group?.hits.map(({ key }) => key)).toEqual([
+      "#/projects/edge-9/api",
+    ]);
+  });
+
+  test("are offered before anything is typed", () => {
+    expect(suggest(searched, NOW).groups.map(({ label }) => label)).toEqual([
+      "Projects",
+      "Machines",
+      "Pages",
+    ]);
+  });
+});
 
 describe("a page only some hubs have", () => {
   test("is found and offered on a hub that has it, and on no other", () => {

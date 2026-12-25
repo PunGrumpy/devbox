@@ -1,5 +1,12 @@
 import { groupByOs, lastSeen, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
+import {
+  projectsFound,
+  projectRows,
+  sourceText,
+  visitorsGet,
+} from "@/lib/projects";
+import type { Project } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
@@ -93,6 +100,12 @@ export type Offers = ReadonlySet<Offer>;
 
 /** What a hub has that can do nothing more than show its machines. */
 export const NO_OFFERS: Offers = new Set();
+
+/** What search looks through. */
+export interface Searched {
+  readonly machines: readonly Machine[];
+  readonly projects?: readonly Project[];
+}
 
 const PAGES_KEY = "devbox-pages";
 
@@ -271,6 +284,33 @@ const machineHit = (machine: Machine, query: string, now: number) => ({
   machine,
 });
 
+const PROJECTS_KEY = "devbox-projects";
+
+const projectHit = (project: Project, query: string) => ({
+  excerpt: mark(
+    `${visitorsGet(project)} ${sourceText(project)}, on ${project.machine}.`,
+    query
+  ),
+  machine: null,
+  title: mark(project.name, query),
+  to: {
+    kind: "project",
+    machine: project.machine,
+    name: project.name,
+  } satisfies Route,
+});
+
+const projectsGroup = (projects: readonly Project[], query: string) =>
+  projects.length === 0
+    ? []
+    : [
+        {
+          hits: projects.map((project) => projectHit(project, query)),
+          key: PROJECTS_KEY,
+          label: "Projects",
+        },
+      ];
+
 const pagesGroup = (pages: readonly Page[], query: string) =>
   pages.length === 0
     ? []
@@ -309,17 +349,18 @@ const SUGGESTED = 3;
 const MACHINES_KEY = "devbox-machines";
 
 /**
- * What search offers before anything is typed: the first few machines, then every page that is
- * not a filter of another.
+ * What search offers before anything is typed: the first few projects and machines, then every page
+ * that is not a filter of another.
  */
 export const suggest = (
-  machines: readonly Machine[],
+  { machines, projects = [] }: Searched,
   now: number,
   offers: Offers = NO_OFFERS
 ) => {
   const first = machines.slice(0, SUGGESTED);
 
   return indexed([
+    ...projectsGroup(projects.slice(0, SUGGESTED), ""),
     ...(first.length === 0
       ? []
       : [
@@ -338,12 +379,27 @@ export const suggest = (
   ]);
 };
 
+const projectsNamed = (
+  projects: readonly Project[],
+  words: readonly string[]
+) => {
+  let rows = projectRows(projects, []);
+
+  for (const word of words) {
+    rows = projectsFound(rows, word);
+  }
+
+  return rows
+    .map(({ project }) => project)
+    .toSorted((a, b) => nameRank(a.name, words) - nameRank(b.name, words));
+};
+
 /**
- * What a query finds: machines by system, then pages. The machine it names comes first, then those
- * whose names start with it, and the system that holds the nearest name leads.
+ * What a query finds: projects, then machines by system, then pages. The one it names comes first,
+ * then those whose names start with it, and the system that holds the nearest name leads.
  */
 export const search = (
-  machines: readonly Machine[],
+  { machines, projects = [] }: Searched,
   query: string,
   now: number,
   offers: Offers = NO_OFFERS
@@ -376,6 +432,7 @@ export const search = (
   );
 
   return indexed([
+    ...projectsGroup(projectsNamed(projects, words), query),
     ...systems.map(({ key, label, machines: members }) => ({
       hits: members.map((member) => machineHit(member, query, now)),
       key,

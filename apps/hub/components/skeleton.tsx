@@ -14,6 +14,7 @@ import {
 import { MenuIcon } from "@/components/icons";
 import { FlushTable, Toolbar } from "@/components/list";
 import { TWO_COLUMNS } from "@/components/provision";
+import { SIDE_ROW, WaitingRows } from "@/components/sidebar";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   Glyph,
@@ -46,13 +47,17 @@ import {
 import type { IntegrationId } from "@/lib/integrations";
 import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
-import { currentOf, firstOf, integrationsOf, machinesOf } from "@/lib/nav";
+import {
+  currentOf,
+  firstOf,
+  integrationsOf,
+  MACHINE_PAGES,
+  PROJECT_PAGES,
+} from "@/lib/nav";
 import type { Item } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
 import { router } from "@/lib/route";
 import type { Route } from "@/lib/route";
-import { NO_OFFERS } from "@/lib/search";
-import type { Offers } from "@/lib/search";
 import { FEW } from "@/lib/skeleton";
 import type { Step } from "@/lib/steps";
 import { stepsOf } from "@/lib/steps";
@@ -72,7 +77,7 @@ interface NavRowProps {
 
 const NavRow = ({ item: { label, to }, route }: NavRowProps) => (
   <span
-    className={`text-nav rounded-row flex h-7 items-center gap-2 px-2 font-medium pointer-coarse:h-11 ${route !== null && currentOf(route, to) === "page" ? "bg-fg/8" : ""}`}
+    className={`${SIDE_ROW} ${route !== null && currentOf(route, to) === "page" ? "bg-fg/8" : ""}`}
   >
     <Skeleton className="rounded-chip size-3.5" />
     <Word>{label}</Word>
@@ -80,12 +85,13 @@ const NavRow = ({ item: { label, to }, route }: NavRowProps) => (
 );
 
 interface NavGroupProps extends Pick<NavRowProps, "route"> {
+  few?: boolean;
   id: keyof typeof groupPreferences;
   items: readonly Item[];
   title: string;
 }
 
-const NavGroup = ({ id, items, route, title }: NavGroupProps) => {
+const NavGroup = ({ few = false, id, items, route, title }: NavGroupProps) => {
   const { get, getServer, subscribe } = groupPreferences[id];
   const open = useSyncExternalStore(subscribe, get, getServer) === "open";
 
@@ -99,22 +105,12 @@ const NavGroup = ({ id, items, route, title }: NavGroupProps) => {
           {items.map((item) => (
             <NavRow item={item} key={item.label} route={route} />
           ))}
+          {few ? <WaitingRows /> : null}
         </div>
       ) : null}
     </div>
   );
 };
-
-const PROJECT_PAGES: ReadonlySet<Route["kind"]> = new Set([
-  "project",
-  "project-form",
-  "projects",
-]);
-
-const PROJECTS_THERE: Offers = new Set(["projects"]);
-
-const offersOn = (route: Route | null) =>
-  route !== null && PROJECT_PAGES.has(route.kind) ? PROJECTS_THERE : NO_OFFERS;
 
 const Side = ({ route }: Pick<NavRowProps, "route">) => (
   <aside className="side max-side:hidden transition-none" inert>
@@ -128,13 +124,21 @@ const Side = ({ route }: Pick<NavRowProps, "route">) => (
     </div>
     <div className="min-h-0 flex-1 overflow-hidden px-3 pt-2">
       <div className="flex flex-col gap-px">
-        {firstOf([], offersOn(route)).map((item) => (
+        {firstOf([]).map((item) => (
           <NavRow item={item} key={item.label} route={route} />
         ))}
       </div>
       <NavGroup
+        few
+        id="projects"
+        items={PROJECT_PAGES}
+        route={route}
+        title="Projects"
+      />
+      <NavGroup
+        few
         id="machines"
-        items={machinesOf([])}
+        items={MACHINE_PAGES}
         route={route}
         title="Machines"
       />

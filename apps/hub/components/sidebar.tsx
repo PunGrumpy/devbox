@@ -3,27 +3,39 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import type { PropsWithChildren } from "react";
 
 import { IntegrationMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import {
   ChevronIcon,
   HubLogo,
+  MoreIcon,
   Outline,
   SidebarIcon,
   UpDownIcon,
 } from "@/components/icons";
-import { SeverityMark } from "@/components/mark";
+import { SeverityMark, StandMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
+import { Skeleton, Word } from "@/components/skeleton-parts";
 import { Tip } from "@/components/tip";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
-import type { Cloudflare, Machine } from "@/lib/machines";
-import { currentOf, firstOf, integrationsOf, machinesOf } from "@/lib/nav";
-import type { Item } from "@/lib/nav";
+import type { Cloudflare } from "@/lib/machines";
+import {
+  currentOf,
+  firstOf,
+  integrationsOf,
+  MACHINE_PAGES,
+  machinesIn,
+  PROJECT_PAGES,
+  projectsIn,
+} from "@/lib/nav";
+import type { Fleet, Item } from "@/lib/nav";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { NO_OFFERS } from "@/lib/search";
 import type { Offers } from "@/lib/search";
 import {
   groupPreferences,
@@ -71,27 +83,53 @@ export const Wordmark = () => (
   </div>
 );
 
+/** One row of the sidebar's lists, as tall as a finger needs on a touch screen. */
+export const SIDE_ROW =
+  "text-nav font-medium flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11";
+
 const CLASSES = {
-  count: "text-muted text-tiny ml-auto tabular-nums",
   group: "flex flex-col gap-px",
-  link: "text-nav font-medium text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11",
+  link: `${SIDE_ROW} text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4`,
   waiting:
     "bg-destructive/12 text-fg text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
 };
 
-const ItemMark = ({ icon, integration }: Pick<Item, "icon" | "integration">) =>
-  integration === undefined ? (
+const ItemMark = ({
+  icon,
+  integration,
+  state,
+}: Pick<Item, "icon" | "integration" | "state">) => {
+  if (state !== undefined) {
+    return <StandMark look={state.look} />;
+  }
+
+  return integration === undefined ? (
     <Outline className="size-3.5 shrink-0" name={icon} />
   ) : (
     <IntegrationMark className="size-3.5" id={integration} />
   );
+};
+
+const Stands = ({ state }: Required<Pick<Item, "state">>) => (
+  <>
+    <span className="sr-only">{`, ${state.said}`}</span>
+    {state.word === undefined ? null : (
+      <span
+        aria-hidden="true"
+        className="text-muted text-tiny ml-auto shrink-0"
+      >
+        {state.word}
+      </span>
+    )}
+  </>
+);
 
 interface RowProps extends Pick<NavProps, "onNavigate" | "route"> {
   item: Item;
 }
 
 const Row = ({
-  item: { count, icon, integration, label, to, waiting = 0 },
+  item: { icon, integration, label, state, to, waiting = 0 },
   onNavigate,
   route,
 }: RowProps) => {
@@ -105,11 +143,9 @@ const Row = ({
       href={hrefOf(to)}
       onClick={onNavigate}
     >
-      <ItemMark icon={icon} integration={integration} />
-      {label}
-      {count === undefined ? null : (
-        <span className={CLASSES.count}>{count}</span>
-      )}
+      <ItemMark icon={icon} integration={integration} state={state} />
+      <span className="min-w-0 truncate">{label}</span>
+      {state === undefined ? null : <Stands state={state} />}
       {waiting === 0 ? null : (
         <span className={CLASSES.waiting}>
           {waiting}
@@ -118,6 +154,14 @@ const Row = ({
       )}
     </PageLink>
   );
+
+  if (state !== undefined) {
+    return (
+      <Tip label={`${label}, ${state.said}`} side="right">
+        {link}
+      </Tip>
+    );
+  }
 
   return keys === null ? (
     link
@@ -128,32 +172,59 @@ const Row = ({
   );
 };
 
-export interface NavProps {
+export interface NavProps extends Fleet {
   cloudflare: Cloudflare | null;
-  machines: readonly Machine[];
   /** The pages this hub has beyond those every hub does: none when left out. */
   offers?: Offers;
   onNavigate?: () => void;
   route: Route;
+  /** How many things across the hub need the person now. */
+  urgent?: number;
 }
 
-interface GroupProps extends Pick<NavProps, "onNavigate" | "route"> {
+interface RestProps {
+  handleNavigate: (() => void) | undefined;
+  of: string;
+  rest: number;
+  to: Route;
+}
+
+const Rest = ({ handleNavigate, of, rest, to }: RestProps) =>
+  rest === 0 ? null : (
+    <PageLink
+      className={CLASSES.link}
+      href={hrefOf(to)}
+      onClick={handleNavigate}
+    >
+      <MoreIcon className="size-3.5 shrink-0" />
+      <span>
+        <span className="tabular-nums">{rest}</span> more
+        <span className="sr-only">{` ${of}`}</span>
+      </span>
+    </PageLink>
+  );
+
+interface GroupProps
+  extends PropsWithChildren, Pick<NavProps, "onNavigate" | "route"> {
   id: keyof typeof groupPreferences;
   items: readonly Item[];
   title: string;
 }
 
-const Group = ({ id, items, title, ...row }: GroupProps) => {
+const Group = ({ children, id, items, title, ...row }: GroupProps) => {
   const list = useId();
   const { choose, get, getServer, subscribe } = groupPreferences[id];
   const open = useSyncExternalStore(subscribe, get, getServer) === "open";
+
+  const holds =
+    !open && items.some(({ to }) => currentOf(row.route, to) !== undefined);
 
   return (
     <div className="mt-4">
       <button
         aria-controls={open ? list : undefined}
         aria-expanded={open}
-        className="text-muted hover:text-fg rounded-row flex h-7 cursor-pointer items-center gap-1 px-2 text-xs pointer-coarse:h-11"
+        className={`hover:text-fg rounded-row flex h-7 cursor-pointer items-center gap-1 px-2 text-xs pointer-coarse:h-11 ${holds ? "text-fg" : "text-muted"}`}
         onClick={() => {
           choose(open ? "shut" : "open");
         }}
@@ -167,39 +238,156 @@ const Group = ({ id, items, title, ...row }: GroupProps) => {
       {open ? (
         <div className={CLASSES.group} id={list}>
           {items.map((item) => (
-            <Row item={item} key={item.label} {...row} />
+            <Row item={item} key={hrefOf(item.to)} {...row} />
           ))}
+          {children}
         </div>
       ) : null}
     </div>
   );
 };
 
+/** The rows of a group before the hub has said what is in it. */
+export const WaitingRows = () =>
+  [9, 7, 11].map((letters) => (
+    <span aria-hidden="true" className={SIDE_ROW} key={letters}>
+      <Skeleton className="size-3.5 rounded-full" />
+      <Word letters={letters} />
+    </span>
+  ));
+
+type ProjectRowsProps = Pick<NavProps, "onNavigate" | "projects" | "route">;
+
+const ProjectGroup = ({ projects = null, ...row }: ProjectRowsProps) => {
+  const { items, rest } = projectsIn(projects ?? [], row.route);
+
+  return (
+    <Group
+      id="projects"
+      items={[...PROJECT_PAGES, ...items]}
+      title="Projects"
+      {...row}
+    >
+      {projects === null ? <WaitingRows /> : null}
+      <Rest
+        handleNavigate={row.onNavigate}
+        of="projects"
+        rest={rest}
+        to={{ kind: "projects" }}
+      />
+    </Group>
+  );
+};
+
+const MOVES = {
+  ArrowDown: (at: number, count: number) => Math.min(at + 1, count - 1),
+  ArrowUp: (at: number) => Math.max(at - 1, 0),
+  End: (_: number, count: number) => count - 1,
+  Home: () => 0,
+} satisfies Record<string, (at: number, count: number) => number>;
+
+const isMove = (key: string): key is keyof typeof MOVES =>
+  Object.hasOwn(MOVES, key);
+
+const FOLDS = new Map([
+  ["ArrowLeft", "true"],
+  ["ArrowRight", "false"],
+]);
+
+const useRowKeys = () => {
+  const nav = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const list = nav.current;
+
+    const onKey = (event: KeyboardEvent) => {
+      const { key, target } = event;
+
+      if (
+        !(target instanceof HTMLElement) ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      ) {
+        return;
+      }
+
+      if (isMove(key)) {
+        const rows = [
+          ...(list?.querySelectorAll<HTMLElement>("a, button") ?? []),
+        ];
+
+        event.preventDefault();
+        rows[MOVES[key](rows.indexOf(target), rows.length)]?.focus();
+      } else if (
+        FOLDS.has(key) &&
+        target.getAttribute("aria-expanded") === FOLDS.get(key)
+      ) {
+        event.preventDefault();
+        target.click();
+      }
+    };
+
+    list?.addEventListener("keydown", onKey);
+
+    return () => {
+      list?.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  return nav;
+};
+
 /**
- * The hub's pages, which the desktop's sidebar and the phone's menu both list, as Linear lists
- * its own: what a person looks at first with no title, then groups that fold.
+ * The hub's pages, which the desktop's sidebar and the phone's menu both list: what a person looks
+ * at first with no title, then groups that fold, each with its own pages and the few things in it
+ * that matter most now. The arrow keys, Home and End move between rows, and Left and Right shut and
+ * open a group.
  */
-export const Nav = ({ cloudflare, machines, offers, ...row }: NavProps) => (
-  <nav aria-label="Pages">
-    <div className={CLASSES.group}>
-      {firstOf(machines, offers).map((item) => (
-        <Row item={item} key={item.label} {...row} />
-      ))}
-    </div>
-    <Group
-      id="machines"
-      items={machinesOf(machines)}
-      title="Machines"
-      {...row}
-    />
-    <Group
-      id="integrations"
-      items={integrationsOf(cloudflare)}
-      title="Integrations"
-      {...row}
-    />
-  </nav>
-);
+export const Nav = ({
+  cloudflare,
+  machines,
+  marks,
+  offers = NO_OFFERS,
+  projects,
+  urgent,
+  ...row
+}: NavProps) => {
+  const list = useRowKeys();
+  const { items, rest } = machinesIn({ machines, marks }, row.route);
+
+  return (
+    <nav aria-label="Pages" ref={list}>
+      <div className={CLASSES.group}>
+        {firstOf(machines, urgent).map((item) => (
+          <Row item={item} key={item.label} {...row} />
+        ))}
+      </div>
+      {offers.has("projects") ? (
+        <ProjectGroup projects={projects} {...row} />
+      ) : null}
+      <Group
+        id="machines"
+        items={[...MACHINE_PAGES, ...items]}
+        title="Machines"
+        {...row}
+      >
+        <Rest
+          handleNavigate={row.onNavigate}
+          of="machines"
+          rest={rest}
+          to={{ kind: "machines", state: null }}
+        />
+      </Group>
+      <Group
+        id="integrations"
+        items={integrationsOf(cloudflare)}
+        title="Integrations"
+        {...row}
+      />
+    </nav>
+  );
+};
 
 export interface FootProps {
   failing: boolean;
@@ -417,11 +605,12 @@ export const Sidebar = ({
           now={now}
           offers={nav.offers}
           onJump={onJump}
+          projects={nav.projects ?? undefined}
           shortcut={shortcut}
         />
         <SideToggle />
       </div>
-      <div className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-2 pb-12">
+      <div className="min-h-0 flex-1 scroll-pt-3 scroll-pb-12 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-2 pb-12">
         <Nav {...nav} />
       </div>
     </aside>

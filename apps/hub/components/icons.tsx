@@ -161,6 +161,13 @@ export const LiveIcon = (props: IconProps) => (
   </Glyph>
 );
 
+/** An empty circle, for what has not started. */
+export const IdleIcon = (props: IconProps) => (
+  <Glyph strokeWidth="1.5" {...props}>
+    <circle cx="8" cy="8" r="5.75" />
+  </Glyph>
+);
+
 /** An arrow up and out, for a link that leaves the page. */
 export const LinkOutIcon = (props: IconProps) => (
   <Glyph strokeWidth="1.5" {...props}>

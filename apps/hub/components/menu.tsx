@@ -155,6 +155,7 @@ export const Menu = ({
               flushSync(close);
               onJump(to);
             }}
+            projects={nav.projects ?? undefined}
           >
             <Nav {...nav} onNavigate={close} />
           </MenuSearch>
