@@ -92,7 +92,8 @@ const SeenSource = Schema.Struct({
 
 /**
  * One release, as a machine reports it. `of` is the image's digest or the commit it was built from,
- * null until the machine has read it. `outcome` is `deploying`, `deployed` or `failed`. `step` is
+ * null until the machine has read it. `back` is the release a rollback went back to, and null for any
+ * other. Once a release has ended, nothing about it changes. `outcome` is `deploying`, `deployed` or `failed`. `step` is
  * the one it is at or failed at, `build`, `start`, `check`, `switch` or `settle`, null once deployed,
  * and `why` says why it failed. Each is any string on the wire, so a hub older than a step still
  * keeps the rest of the report.
@@ -102,6 +103,7 @@ export const Release = Schema.Struct({
   of: Schema.NullOr(Schema.String),
   askedAt: Schema.String,
   askedBy: Schema.String,
+  back: Schema.NullOr(Schema.String),
   endedAt: Schema.NullOr(Schema.String),
   outcome: Schema.String,
   step: Schema.NullOr(Schema.String),
@@ -121,8 +123,6 @@ export const ProjectDomain = Schema.Struct({
 
 export type ProjectDomain = typeof ProjectDomain.Type;
 
-/**
- * A project, as the machine it runs on reports it. Its source, port, health and domains are the live
 /** What a project was last set to, as a machine reports it. */
 export const SeenSpec = Schema.Struct({
   name: Schema.String,
@@ -133,6 +133,8 @@ export const SeenSpec = Schema.Struct({
   https: Schema.Boolean,
 });
 
+/**
+ * A project, as the machine it runs on reports it. Its source, port, health and domains are the live
  * release's, or the newest one's before the first is live. `spec` is the newest release's, live or
  * not, which is what the next deploy uses and what a change starts from. `deployment` names the release visitors
  * get, the one before it, which stays on the machine for a rollback, and the one on its way.
@@ -146,9 +148,9 @@ export const Project = Schema.Struct({
   port: Schema.Int,
   health: Schema.String,
   domains: Schema.Array(ProjectDomain),
+  spec: SeenSpec,
   deployment: Schema.Struct({
     live: Schema.NullOr(Schema.String),
-  spec: SeenSpec,
     kept: Schema.NullOr(Schema.String),
     next: Schema.NullOr(Schema.String),
   }),

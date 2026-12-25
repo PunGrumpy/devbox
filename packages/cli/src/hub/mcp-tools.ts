@@ -653,7 +653,7 @@ const DEPLOY_TOOLS: readonly DeployTool[] = [
     {
       name: "roll_back_project",
       title: "Roll a project back",
-      description: `Goes back to the release the machine kept, the one before the live one, which needs no build. For when the live release turns out bad after it was deployed: a deploy that failed left visitors where they were and needs no rollback. It answers with the id of the release on its way. Poll read_project_log with log deploy until its outcome is deployed or failed. A machine whose daemon does not allow project-log refuses, since the kept release is read there. ${ONLY_A_PERSON}`,
+      description: `Goes back to the release the machine kept, the one before the live one, which needs no build. For when the live release turns out bad after it was deployed: a deploy that failed left visitors where they were and needs no rollback. The rollback is a release of its own, and it answers with that id. Poll read_project_log with log deploy until its outcome is deployed or failed. A machine whose daemon does not allow project-log refuses, since the kept release is read there. ${ONLY_A_PERSON}`,
     },
     ({ machine, project }, { deploy, projectLog }) =>
       Effect.gen(function* () {

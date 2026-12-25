@@ -223,6 +223,10 @@ export const build = (
     yield* docker(["tag", of, image]);
   });
 
+/** Gives the release `to` the image of the release `from`, which is on the machine. */
+export const sameImage = (project: string, from: string, to: string) =>
+  docker(["tag", imageOf(project, from), imageOf(project, to)]);
+
 const Containers = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({

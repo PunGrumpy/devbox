@@ -14,6 +14,7 @@ import {
   remove,
   removeImage,
   removeNetwork,
+  sameImage,
   saidBy,
   start,
 } from "./docker.ts";
@@ -61,9 +62,9 @@ export interface Shared {
   readonly writing: Semaphore.Semaphore;
   /** Held while a project's visitors move, since Caddy loads every project's site together. */
   readonly moving: Semaphore.Semaphore;
-}
   /** Holds one entry while a project changed and nobody was told. */
   readonly changes: Queue.Queue<true>;
+}
 
 /** One project devboxd keeps: what is written down of it, and what only devboxd's memory holds. */
 export interface Kept {
@@ -114,8 +115,8 @@ const change = (kept: Kept, to: (record: ProjectRecord) => ProjectRecord) =>
       const record = to(kept.record);
       yield* writeRecord(kept.places, record);
       kept.record = record;
-    })
       yield* Queue.offer(kept.shared.changes, true);
+    })
   );
 
 const specOf = (kept: Kept, release: string) =>
@@ -161,9 +162,16 @@ const buildIt = (kept: Kept, release: string) =>
     const { name, places } = kept;
     const { source } = yield* specOf(kept, release);
     const log = logFile(places, name, release);
-    yield* say(places, name, release, "");
-
+    const back = releaseOf(kept.record, release)?.back ?? null;
     const known = releaseOf(kept.record, release)?.of ?? null;
+
+    if (back !== null && (yield* builtOf(name)).includes(back)) {
+      yield* say(places, name, release, `Going back to release ${back}\n`);
+
+      return yield* sameImage(name, back, release);
+    }
+
+    yield* say(places, name, release, "");
 
     const { brought, of } =
       known === null

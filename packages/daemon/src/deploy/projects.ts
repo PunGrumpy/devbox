@@ -38,7 +38,6 @@ import {
   askNew,
   domainsHeld,
   firstOf,
-  lastAsked,
   releaseOf,
   reported,
 } from "./record.ts";
@@ -82,9 +81,9 @@ export interface Projects {
   readonly deploy: (ask: DeployAsk) => Asking<Taken>;
   readonly remove: (project: string) => Asking<{ readonly removed: string }>;
   readonly log: (read: ProjectLogRead) => Asking<LogTail>;
+  readonly list: Effect.Effect<readonly Project[]>;
   /** Ends once `list` may say something it did not say when this last ended. */
   readonly changed: Effect.Effect<void>;
-  readonly list: Effect.Effect<readonly Project[]>;
 }
 
 const noProjects = Effect.succeed(refused(409, NO_DOCKER));
@@ -95,8 +94,8 @@ export const NO_PROJECTS: Projects = {
   deploy: () => noProjects,
   remove: () => noProjects,
   log: () => noProjects,
-  changed: Effect.never,
   list: Effect.succeed([]),
+  changed: Effect.never,
 };
 
 type Machine = FileSystem.FileSystem | Host;
@@ -172,16 +171,16 @@ export const projectsHere = (places: ProjectPlaces) =>
 
     const shared: Shared = {
       writing: Semaphore.makeUnsafe(1),
-      changes: yield* Queue.sliding<true>(1),
       moving: Semaphore.makeUnsafe(1),
+      changes: yield* Queue.sliding<true>(1),
     };
 
     const kepts = new Map<string, Kept>();
 
     const drop = (kept: Kept) => {
       if (kepts.get(kept.name) === kept) {
-        Queue.offerUnsafe(shared.changes, true);
         kepts.delete(kept.name);
+        Queue.offerUnsafe(shared.changes, true);
       }
     };
 
@@ -221,8 +220,8 @@ export const projectsHere = (places: ProjectPlaces) =>
           kept.starts = 0;
           yield* Queue.offer(kept.nudge, true);
         }
-        yield* Queue.offer(shared.changes, true);
 
+        yield* Queue.offer(shared.changes, true);
 
         return Result.succeed<Taken>({
           project: record.name,
@@ -385,7 +384,7 @@ export const projectsHere = (places: ProjectPlaces) =>
         }
 
         const { deployment } = kept.success.record;
-        const newest = lastAsked(kept.success.record).id;
+        const newest = kept.success.record.releases[0].id;
 
         const usual = read.log === "app" ? (deployment.live ?? newest) : newest;
 
@@ -431,7 +430,7 @@ export const projectsHere = (places: ProjectPlaces) =>
       deploy: (ask) => given(deploy(ask)),
       remove: (project) => given(remove(project)),
       log: (read) => given(log(read)),
-      changed: Effect.asVoid(Queue.take(shared.changes)),
       list: given(list),
+      changed: Effect.asVoid(Queue.take(shared.changes)),
     } satisfies Projects;
   });
