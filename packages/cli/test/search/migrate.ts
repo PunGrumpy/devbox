@@ -1198,7 +1198,7 @@ interface Stopped {
   readonly args: readonly string[];
   readonly first: Awaited<ReturnType<World["run"]>>;
   readonly expected: State;
-  readonly parted: () => ReturnType<typeof partedIn>;
+  readonly parted: (files: Tree) => ReturnType<typeof partedIn>;
 }
 
 const finish = async (
@@ -1215,7 +1215,7 @@ const finish = async (
   const saved = backupsOf(w).length;
   const again = await w.run(args, null);
   first.said.push(...again.said);
-  const apart = parted();
+  const apart = parted(w.files());
 
   if (apart.length > 0) {
     return brokenStop(apart, {
@@ -1248,8 +1248,8 @@ const command = async (w: World, step: Run, asked: Asked) => {
   const expected = asked.expected(base);
   const now = stateOf(file);
 
-  const looks = (held: readonly State[]) =>
-    brokenFiles(w, files, w.files(), { halfToo, mayCopy: isLive }) ??
+  const looks = (after: Tree, held: readonly State[]) =>
+    brokenFiles(w, files, after, { halfToo, mayCopy: isLive }) ??
     brokenBackup(w, held, halfToo);
 
   const wrote = {
@@ -1260,13 +1260,13 @@ const command = async (w: World, step: Run, asked: Asked) => {
   } satisfies Wrote;
 
   const carries = isLive ? asked.carries : [];
-  const parted = () => partedIn(carries, w.files());
-
-  const isParted = parted().length > 0;
+  const parted = (tree: Tree) => partedIn(carries, tree);
+  const midway = w.files();
+  const isParted = parted(midway).length > 0;
   const isRefused = asked.usage || (isLive && wasOpen);
 
   const left =
-    looks([start, base]) ??
+    looks(midway, [start, base]) ??
     brokenRestore(file, start, first.said.join("")) ??
     overwritten(first.beatenAt);
 
@@ -1287,10 +1287,13 @@ const command = async (w: World, step: Run, asked: Asked) => {
     return null;
   }
 
+  const unfinished = await finish(w, { file, args, first, expected, parted });
+  const after = w.files();
+
   return (
-    (await finish(w, { file, args, first, expected, parted })) ??
-    looks([start, base, expected]) ??
-    leftBehind(carries, files, w.files(), first.said.join(""))
+    unfinished ??
+    looks(after, [start, base, expected]) ??
+    leftBehind(carries, files, after, first.said.join(""))
   );
 };
 
