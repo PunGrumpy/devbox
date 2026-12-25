@@ -38,6 +38,9 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # Without them the tests that back up with the real tools are skipped.
+      - if: matrix.name == 'Test'
+        run: sudo apt-get install --yes --no-install-recommends restic sqlite3
       - run: ${{ matrix.command }}
 
   changeset:
