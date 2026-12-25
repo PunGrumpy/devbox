@@ -16,12 +16,22 @@ import { Hub } from "../../src/hub/worker.ts";
 import type { HubEnv, HubSocket, HubState } from "../../src/hub/worker.ts";
 import { githubSettings, walkSignIn } from "./github.ts";
 import type { Send } from "./github.ts";
+import { MAX_STORED_BYTES, storedSize } from "./kv.ts";
 
 /** Where the page of the hub in the fake Worker is opened. */
 export const ORIGIN = "https://hub.example.com";
 
 const NO_REGISTRY = "http://127.0.0.1:1/t3";
 
+/** Makes the next writes fail, as a Durable Object does when its storage will not take them. */
+export interface Breaking {
+  /** Makes `count` puts throw, the first of them after `after` more have gone through. */
+  readonly puts: (count: number, after?: number) => void;
+  /** Makes the next `count` calls to `setAlarm` throw. */
+  readonly alarms: (count: number) => void;
+}
+
+/** Why the hub closed a socket. */
 interface Closing {
   readonly code: number;
   readonly reason: string;
@@ -90,6 +100,9 @@ interface Held {
  * a socket the hub closed stays listed until the machine answers the close, and until then `send` on
  * it throws while what the machine sends still arrives. `wake` starts the hub again on what it
  * stored with its sockets open, and `restart` does with none. `uncaught` is what a frame made it throw.
+ * A key and its value hold `MAX_STORED_BYTES` together, as they do in a SQLite-backed Durable
+ * Object, counting two bytes for each character of a value that holds one past Latin-1. `rows`
+ * counts the rows written: one for each put, delete and alarm set. `breaking` makes writes fail.
  */
 export const durableObject = (
   secrets: HubEnv = {},
@@ -106,24 +119,76 @@ export const durableObject = (
   const background: Promise<unknown>[] = [];
   let alarmAt: number | null = null;
   let held: readonly Held[] = [];
+  let rows = 0;
+  let skipPuts = 0;
+  let brokenPuts = 0;
+  let brokenAlarms = 0;
+
+  const putting = () => {
+    if (brokenPuts === 0) {
+      return;
+    }
+
+    if (skipPuts > 0) {
+      skipPuts -= 1;
+
+      return;
+    }
+
+    brokenPuts -= 1;
+
+    throw new Error("The storage of this Durable Object took no write.");
+  };
 
   const state: HubState = {
     storage: {
       kv: {
         get: (key) => stored.get(key),
         put: (key, value) => {
+          putting();
+
+          if (storedSize(key, value) > MAX_STORED_BYTES) {
+            throw new Error("A key and its value cannot be larger than that.");
+          }
+
+          rows += 1;
           stored.set(key, value);
         },
         delete: (key) => {
+          putting();
+          rows += 1;
           stored.delete(key);
         },
         list: ({ prefix }) =>
           [...stored].filter(([key]) => key.startsWith(prefix)),
       },
+      transactionSync: (write) => {
+        const before = new Map(stored);
+
+        try {
+          return write();
+        } catch (error) {
+          stored.clear();
+
+          for (const [key, value] of before) {
+            stored.set(key, value);
+          }
+
+          throw error;
+        }
+      },
       getAlarm: async () => await Promise.resolve(alarmAt),
       setAlarm: async (at) => {
-        alarmAt = at;
         await Promise.resolve();
+
+        if (brokenAlarms > 0) {
+          brokenAlarms -= 1;
+
+          throw new Error("The storage of this Durable Object took no write.");
+        }
+
+        rows += 1;
+        alarmAt = at;
       },
     },
     acceptWebSocket: (end, [tag]) => {
@@ -207,6 +272,9 @@ export const durableObject = (
       await hub.alarm();
       await Promise.all(background.splice(0));
     },
+    settle: async () => {
+      await Promise.all(background.splice(0));
+    },
     wake: () => {
       hub = new Hub(state, env, now);
     },
@@ -219,7 +287,33 @@ export const durableObject = (
       hub = new Hub(state, env, now);
     },
     stored: () => JSON.stringify([...stored]),
+    value: (key: string) => stored.get(key),
+    keys: () => [...stored.keys()].toSorted(),
+    rows: () => rows,
+    breaking: {
+      puts: (count, after = 0) => {
+        brokenPuts = count;
+        skipPuts = after;
+      },
+      alarms: (count) => {
+        brokenAlarms = count;
+      },
+    } satisfies Breaking,
   };
+};
+
+/** Runs `each` for every minute from `from` to `last`, each after the one before it. */
+export const eachMinute = async (
+  last: number,
+  each: (minute: number) => Promise<void>,
+  from = 0
+) => {
+  if (from > last) {
+    return;
+  }
+
+  await each(from);
+  await eachMinute(last, each, from + 1);
 };
 
 /** The run a spoke in these tests says it started. */
