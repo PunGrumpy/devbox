@@ -544,6 +544,17 @@ describe("a devboxd that stops", () => {
   });
 });
 
+describe("two projects on one machine", () => {
+  test("have their networks sort after the proxy's, where docker publishes its ports", async () => {
+    const server = serverWith();
+    await deployed(server, { ...WEB, name: "0" });
+
+    expect([...server.docker.networks.keys()].toSorted()[0]).toBe(
+      PROXY_NETWORK
+    );
+  });
+});
+
 describe("a release that keeps exiting", () => {
   test("is given up once it was started as often as one deploy may", async () => {
     const server = serverWith();
