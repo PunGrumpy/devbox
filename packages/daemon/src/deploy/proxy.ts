@@ -6,9 +6,11 @@ export const PROXY = "devbox-proxy";
 /**
  * The network `PROXY` starts on. Docker has no names for containers on its default one, and Caddy
  * remembers for some seconds where it looked names up, so one that started there answers a new
- * project's first visitors with 502. No project's network has a `_` in its name.
+ * project's first visitors with 502. It sorts before every project's network, since docker publishes
+ * a container's ports on the first of its networks by name: with another first, a project that
+ * comes or goes would cut off the visitors of them all.
  */
-export const PROXY_NETWORK = "devbox_proxy";
+export const PROXY_NETWORK = "devbox--proxy";
 
 /** What `PROXY` runs. */
 export const PROXY_IMAGE = "caddy:2-alpine";
