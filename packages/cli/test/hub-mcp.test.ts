@@ -974,6 +974,7 @@ describe("reading projects over MCP", () => {
           machine: "edge-7",
           online: true,
           running: true,
+          answers: { up: true, since: "2026-12-19T09:01:00.000Z", why: null },
           live: "4",
           kept: "3",
           next: null,
