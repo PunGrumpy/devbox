@@ -11,10 +11,10 @@ import {
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { FleetActivity } from "@/components/activity";
-import { AddMachine, AddMachineButton } from "@/components/add-machine";
+import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
-import { PILL, QUIET_LINK, SHEET } from "@/components/frame";
+import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationPage, Integrations } from "@/components/integrations";
 import { LoginGate, useSignInWay } from "@/components/login";
@@ -22,6 +22,7 @@ import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
 import { Menu } from "@/components/menu";
+import { NewMenu } from "@/components/new-menu";
 import { PageLink } from "@/components/page-link";
 import {
   MachineList,
@@ -40,7 +41,7 @@ import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
-import { chordStep, isField, keyOf } from "@/lib/chords";
+import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
@@ -218,14 +219,6 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
     </ol>
   </nav>
 );
-
-const isModified = (event: KeyboardEvent) =>
-  event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey;
-
-const isTakenElsewhere = (event: KeyboardEvent) =>
-  isModified(event) ||
-  isField(event.target) ||
-  document.querySelector("dialog[open]") !== null;
 
 const FOLD_KEY = "[";
 
@@ -600,16 +593,6 @@ export const HubPage = ({
     );
   };
 
-  const pageActions = () =>
-    route.kind === "machines" && snapshot.enroll ? (
-      <PageLink
-        className={`${PILL} max-side:hidden`}
-        href={hrefOf({ kind: "provision" })}
-      >
-        New machine
-      </PageLink>
-    ) : null;
-
   const layout = (actions: ReactNode, content: ReactNode) => (
     <main
       className={`group/page ${SHEET} outline-none`}
@@ -622,7 +605,11 @@ export const HubPage = ({
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
           {actions}
-          {route.kind === "machine" ? null : <AddMachineButton />}
+          <NewMenu
+            className={route.kind === "machine" ? "max-side:hidden" : ""}
+            offers={offers}
+            onJump={jump}
+          />
         </div>
       </div>
       {refusals > 0 ? (
@@ -685,9 +672,7 @@ export const HubPage = ({
         now={now}
         onJump={jump}
       />
-      {route.kind === "machine"
-        ? machinePage(route)
-        : layout(pageActions(), page())}
+      {route.kind === "machine" ? machinePage(route) : layout(null, page())}
       <AddMachine
         enroll={snapshot.enroll}
         hubKey={snapshot.key}

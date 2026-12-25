@@ -179,11 +179,10 @@ const Bar = ({ route }: { route: Route }) => (
             Open<span className="max-side:hidden"> T3 Code</span>
           </PillWord>
         </>
-      ) : (
-        <PillWord icon>
-          Add<span className="max-side:hidden"> a machine</span>
-        </PillWord>
-      )}
+      ) : null}
+      <span className={route.kind === "machine" ? "max-side:hidden" : ""}>
+        <PillWord icon>New</PillWord>
+      </span>
     </span>
   </div>
 );

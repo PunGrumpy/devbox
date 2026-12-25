@@ -63,8 +63,20 @@ export const chordTo = (to: Route) => {
   return key === undefined ? null : ([LEAD.toUpperCase(), key] as const);
 };
 
+/** The key that opens the New menu, on its own. */
+export const NEW_KEY = "c";
+
 /** Whether a person types in `target`, so that a key pressed there is text and no shortcut. */
 export const isField = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
     ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
+
+const isModified = (event: KeyboardEvent) =>
+  event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey;
+
+/** Whether a key pressed is no shortcut of the page: it is part of another, typed, or a dialog's. */
+export const isTakenElsewhere = (event: KeyboardEvent) =>
+  isModified(event) ||
+  isField(event.target) ||
+  document.querySelector("dialog[open]") !== null;

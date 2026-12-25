@@ -24,14 +24,14 @@ import {
   Step,
 } from "@/components/form";
 import { ACTION, PILL, PRIMARY, QUIET_LINK } from "@/components/frame";
-import { PlusIcon, Solid } from "@/components/icons";
+import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
-import { ADD_MACHINE, openDialog } from "@/lib/dialog";
+import { ADD_MACHINE } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
@@ -810,19 +810,3 @@ export const AddMachine = (props: AddMachineProps) => {
     </dialog>
   );
 };
-
-/** The top bar's button that opens Add a machine. */
-export const AddMachineButton = () => (
-  <button
-    className={`${PILL} ml-auto cursor-pointer`}
-    onClick={() => {
-      openDialog(ADD_MACHINE);
-    }}
-    type="button"
-  >
-    <PlusIcon />
-    <span>
-      Add<span className="max-side:sr-only"> a machine</span>
-    </span>
-  </button>
-);

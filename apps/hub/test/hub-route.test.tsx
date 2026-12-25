@@ -162,17 +162,22 @@ describe("every page", () => {
   });
 
   test.each([
-    ["#/", true],
-    ["#/machines", true],
-    ["#/machines?state=offline", true],
-    ["#/agents", true],
-    ["#/activity", true],
-    ["#/integrations", true],
-    ["#/topology", true],
-    ["#/machines/edge-7", false],
-    ["#/machines/edge-7/services", false],
-  ])("at %s offers Add a machine in the top bar: %p", (address, offered) => {
-    expect(at(address).includes("Add<span")).toBe(offered);
+    "#/",
+    "#/look",
+    "#/machines",
+    "#/machines?state=offline",
+    "#/agents",
+    "#/activity",
+    "#/integrations",
+    "#/topology",
+    "#/machines/edge-7",
+    "#/machines/edge-7/services",
+  ])("at %s has one button that makes something, in the top bar", (address) => {
+    expect(
+      elementsOf(at(address), 'main button[aria-keyshortcuts="C"]').map(
+        ({ text }) => text
+      )
+    ).toEqual(["New"]);
   });
 });
 
