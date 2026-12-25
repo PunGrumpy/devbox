@@ -48,6 +48,19 @@ describe("which Claude homes get instructions", () => {
     ]);
   });
 
+  test("an instance whose homePath is empty lives in $CLAUDE_CONFIG_DIR", () => {
+    const settings = JSON.stringify({
+      providerInstances: {
+        claudeAgent: { driver: "claudeAgent", config: { homePath: "" } },
+        claudeAgent_blank: { driver: "claudeAgent", config: { homePath: " " } },
+      },
+    });
+
+    expect(claudeHomes(Option.some(settings), "/home/me", "/data")).toEqual([
+      "/data/.claude",
+    ]);
+  });
+
   test("only $CLAUDE_CONFIG_DIR when T3 has no settings yet or they do not parse", () => {
     expect(claudeHomes(Option.none(), "/home/me", "/data")).toEqual([
       "/data/.claude",

@@ -46,7 +46,8 @@ export const defaultClaudeHome = (data: string) => path.join(data, ".claude");
 
 /**
  * Every Claude provider instance in T3's settings has its own config home, and each home reads its
- * own CLAUDE.md. An instance without a homePath uses $CLAUDE_CONFIG_DIR, which comes first.
+ * own CLAUDE.md. An instance without a homePath uses $CLAUDE_CONFIG_DIR, which comes first. T3 saves
+ * a homePath nobody set as "", so an empty one counts as none.
  */
 export const claudeHomes = (
   settings: Option.Option<string>,
@@ -66,11 +67,11 @@ export const claudeHomes = (
   const homes = instances.flatMap((instance) =>
     Option.match(Schema.decodeUnknownOption(ClaudeInstance)(instance), {
       onNone: () => [],
-      onSome: ({ config }) => [
-        config?.homePath === undefined
-          ? fallback
-          : expandHome(config.homePath, home),
-      ],
+      onSome: ({ config }) => {
+        const configured = config?.homePath?.trim() ?? "";
+
+        return [configured === "" ? fallback : expandHome(configured, home)];
+      },
     })
   );
 
