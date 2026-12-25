@@ -101,6 +101,15 @@ A rollback is a release too, with a number of its own, made from the image, port
 
 If `devboxd` or the machine stops halfway, devboxd goes on from where it was, with a deploy or a removal. Your projects keep serving while devboxd is down. [`bun run verify`](develop.md#check-the-models) checks the rules behind this in every order failures can fall in.
 
+## Know when it is down
+
+About once a minute, devboxd asks the live release for its health path, from beside the container. After two failed checks in a row the project is down, and one good check brings it back. A stopped container and a Docker that does not answer are failed checks too. No check runs while a deploy is on its way or the machine is off, so neither counts against the project. The machine keeps how each of the last 30 days went.
+
+The hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends) when a project stops answering, when it answers again, and when a release fails. A hub on a machine is sent no projects, so it has nothing to say about them.
+
+> [!NOTE]
+> The check never leaves the machine, so it says nothing of your domain, its DNS or its certificate.
+
 ## Let an agent deploy
 
 An agent can ship a fix by itself: deploy, read the log, fix the code, push, deploy again. A deploy that fails reaches no visitor.
@@ -128,6 +137,7 @@ Docker gives a machine about 30 networks by default, and each project uses one.
 | `/var/lib/devbox/keys` | Each private repo's deploy key, and the git hosts' own keys, in a directory only root opens |
 | `/var/lib/devbox/seal.json` | The key that opens secrets sealed for this machine, `0600` |
 | `/var/lib/devbox/build` | A private repo while it builds, and nothing after |
+| `/var/lib/devbox/watch/<project>.json` | What the checks of the project found in the last 30 days, `0600` |
 | `/var/lib/devbox/proxy` | Caddy's configuration, a file for each project |
 
 The containers are `devbox-<project>-<release>`, and Caddy's is `devbox-proxy`. Its certificates are in the volume `devbox-proxy-data`, and a project's folders in `devbox-<project>-data-<hash>`. `devboxd uninstall` leaves all of these, and your projects go on serving.
