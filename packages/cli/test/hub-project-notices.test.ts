@@ -38,27 +38,32 @@ const LIVE_4 = releaseOf("4", "deployed");
 interface Told {
   readonly backup?: Project["backup"];
   readonly name?: string;
+  readonly data?: Project["data"];
   readonly down?: string | null;
   readonly live?: string | null;
   readonly releases?: readonly Release[];
+  readonly since?: string;
 }
 
 const projectOf = ({
   backup = null,
+  data = PROJECT.data,
   down,
   live = "4",
   name = "web",
   releases = [LIVE_4],
+  since = isoAt(-5),
 }: Told = {}) =>
   ({
     ...PROJECT,
     name,
     backup,
+    data,
     releases,
     deployment: { live, kept: null, next: null },
     watch: {
+      since,
       up: down === undefined,
-      since: isoAt(-5),
       why: down ?? null,
       days: [],
     },
@@ -149,6 +154,25 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
     [
       [1, STOPPED],
       [3, AGAIN],
+    ],
+  ],
+  [
+    "one that comes and goes is said once, and once more when it has answered for 5 minutes",
+    [
+      [DOWN],
+      [projectOf({ since: isoAt(1) })],
+      [projectOf({ down: SILENT, since: isoAt(2) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+    ],
+    [
+      [0, STOPPED],
+      [8, AGAIN],
     ],
   ],
   [
@@ -289,6 +313,71 @@ describe("what the hub says about a machine's projects", () => {
     ).toEqual([AGAIN]);
   });
 
+  test("a hub whose last version saved nothing of backups keeps all it saved", () => {
+    const { kept } = nextKept(
+      {},
+      {
+        ...snapshotAt(T0),
+        machines: snapshotAt(T0).machines.map((machine) => ({
+          ...machine,
+          host: { projects: [DOWN] },
+        })),
+      },
+      {}
+    );
+
+    const text = serialize(kept, isoAt(0));
+    const older = text.replaceAll(',"backup":null', "");
+
+    expect(older).not.toBe(text);
+    expect(readIn(older, T0, HISTORY_LIMIT)).toEqual(
+      readIn(text, T0, HISTORY_LIMIT)
+    );
+    expect(Option.isSome(readIn(older, T0, HISTORY_LIMIT))).toBe(true);
+  });
+
+  test("backups that stop are said once, two days after the last that worked, and once they work", () => {
+    const kv = workerWith("edge-7");
+    const from = 2 * 24 * 60;
+
+    const heard = Array.from({ length: 90 }, (_, minute) =>
+      heardAt(kv, from + minute, [SAVED]).map((text) => [minute, text] as const)
+    ).flat();
+
+    expect(heard).toEqual([
+      [62, "No backup of web on edge-7 has worked for 2 days"],
+    ]);
+    expect(troublesIn(kv, from + 89)).toEqual({
+      "edge-7": [{ project: "web", trouble: "stale", workedAt: isoAt(2) }],
+    });
+
+    const worked = projectOf({
+      backup: {
+        running: false,
+        last: { last: "ok", at: isoAt(from + 90) },
+      },
+    });
+
+    expect(heardAt(kv, from + 90, [worked])).toEqual([
+      "Backups of web on edge-7 work again",
+    ]);
+  });
+
+  test("a project that keeps no folder has no backups to miss", () => {
+    const kv = workerWith("edge-7");
+
+    const bare = projectOf({
+      backup: { running: false, last: { last: "never" } },
+      data: [],
+    });
+
+    const heard = Array.from({ length: 65 }, (_, minute) =>
+      heardAt(kv, minute === 0 ? 0 : 3 * 24 * 60 + minute, [bare])
+    ).flat();
+
+    expect(heard).toEqual([]);
+  });
+
   test("a hub on a machine, which is sent no inventory, has nothing to say", () => {
     const { kept, notices } = nextKept({}, snapshotAt(T0), {});
 
@@ -346,6 +435,28 @@ describe("the project troubles the page reads", () => {
     ]);
 
     expect(troublesIn(kv, 1)).toEqual({});
+  });
+
+  test("leave out a project as soon as it answers, before that is said", () => {
+    const kv = workerWith("edge-7");
+    heardAt(kv, 0, [DOWN]);
+
+    expect(heardAt(kv, 1, [projectOf({ since: isoAt(1) })])).toEqual([]);
+    expect(troublesIn(kv, 1)).toEqual({});
+  });
+
+  test("hold a time and never the machine's words in place of one", () => {
+    const kv = workerWith("edge-7");
+    heardAt(kv, 0, [
+      projectOf({
+        down: SILENT,
+        since: "Sat, 19 Dec 2026 23:55:00 GMT (<b>hi</b>)",
+      }),
+    ]);
+
+    expect(troublesIn(kv, 0)["edge-7"]?.[0]).toMatchObject({
+      since: isoAt(-5),
+    });
   });
 
   test("leave with a machine the hub forgets, and with an inventory it no longer sends", () => {

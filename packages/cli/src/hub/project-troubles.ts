@@ -2,8 +2,11 @@ import type { Inventory } from "@devbox/machine/inventory.ts";
 import { ProjectName, ReleaseId } from "@devbox/machine/project.ts";
 import type { Project } from "@devbox/machine/project.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
+import { workedAt } from "@devbox/machine/vitals.ts";
 import { Schema } from "effect";
 
+import { daysBetween, nextKeptBackups } from "./backups.ts";
+import type { Kept as KeptStanding } from "./backups.ts";
 import { own } from "./own.ts";
 
 /** A machine with the projects its latest inventory holds, where the hub was sent one. */
@@ -22,22 +25,27 @@ export interface DownProject {
   readonly why: string | null;
 }
 
+/** What was said of a project that went down, and whether it answers again but not yet for `STEADY_MS`. */
+export interface KeptDown extends DownProject {
+  readonly isBack: boolean;
+}
+
 /** The last release of a project to end, which failed, and the one visitors stay on, null where none is live. */
 export interface FailedRelease {
   readonly release: string;
   readonly live: string | null;
 }
 
-/** The last backup of a project's folders, which failed: when, and when the last that worked was, null for never. */
-export interface FailedBackup {
-  readonly at: string;
+/** What was last said of the backups of a project's folders, and when the last one ended and the last that worked, null for never. */
+export interface KeptBackup extends KeptStanding {
+  readonly at: string | null;
   readonly workedAt: string | null;
 }
 
 /** What the hub keeps about one project between samples: what it last said, or took note of. */
 export interface KeptProject {
-  readonly backup: FailedBackup | null;
-  readonly down: DownProject | null;
+  readonly backup: KeptBackup | null;
+  readonly down: KeptDown | null;
   readonly failed: FailedRelease | null;
 }
 
@@ -49,21 +57,39 @@ export interface KeptProjects {
 export type ProjectTrouble =
   | ({ readonly project: string; readonly trouble: "down" } & DownProject)
   | ({ readonly project: string; readonly trouble: "failed" } & FailedRelease)
-  | ({ readonly project: string; readonly trouble: "backup" } & FailedBackup);
+  | {
+      readonly project: string;
+      /** The last backup of its folders failed. */
+      readonly trouble: "backup";
+      readonly at: string | null;
+      readonly workedAt: string | null;
+    }
+  | {
+      readonly project: string;
+      /** No backup of its folders has worked for too long. */
+      readonly trouble: "stale";
+      readonly workedAt: string | null;
+    };
 
-export type ProjectNotice = {
+/** What there is to say of a project. */
+export type ProjectNews =
+  | { readonly to: "down"; readonly why: string | null }
+  | { readonly to: "up" | "unsaved" | "saved" }
+  | { readonly to: "stale"; readonly workedAt: string | null }
+  | ({ readonly to: "failed" } & FailedRelease);
+
+export type ProjectNotice = ProjectNews & {
   readonly kind: "project";
   readonly machine: string;
   readonly project: string;
   readonly at: string;
-} & (
-  | { readonly to: "down"; readonly why: string | null }
-  | { readonly to: "up" | "unsaved" | "saved" }
-  | ({ readonly to: "failed" } & FailedRelease)
-);
+};
 
 /** A machine runs a few dozen projects at most. An inventory that names more is read this far. */
 export const PROJECTS_READ = 100;
+
+/** How long a project that was down has answered before that is said, so one that comes and goes is said once. */
+export const STEADY_MS = 5 * 60_000;
 
 const isName = Schema.is(ProjectName);
 
@@ -100,6 +126,12 @@ const wordsFor = (why: string | null, port: number) => {
     : `its container exited with code ${code}`;
 };
 
+const timeOf = (text: string) => {
+  const ms = Date.parse(text);
+
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
+
 const downOf = (
   { port, watch }: Project,
   before: KeptProject | undefined,
@@ -109,12 +141,21 @@ const downOf = (
     return before?.down ?? null;
   }
 
-  return watch.up
+  const since = timeOf(watch.since) ?? at;
+
+  if (!watch.up) {
+    return {
+      since,
+      why: wordsFor(watch.why, port),
+      isBack: false,
+    } satisfies KeptDown;
+  }
+
+  const down = before?.down ?? null;
+
+  return down === null || Date.parse(at) - Date.parse(since) >= STEADY_MS
     ? null
-    : ({
-        since: Number.isNaN(Date.parse(watch.since)) ? at : watch.since,
-        why: wordsFor(watch.why, port),
-      } satisfies DownProject);
+    : ({ ...down, isBack: true } satisfies KeptDown);
 };
 
 const failedOf = ({ deployment: { live }, releases }: Project) => {
@@ -128,21 +169,45 @@ const failedOf = ({ deployment: { live }, releases }: Project) => {
     : null;
 };
 
-const unsavedOf = ({ backup }: Project) =>
-  backup?.last.last === "failed"
-    ? ({
-        at: backup.last.at,
-        workedAt: backup.last.workedAt,
-      } satisfies FailedBackup)
-    : null;
+const backupOf = (
+  { backup, data }: Project,
+  before: KeptProject | undefined,
+  at: string
+) => {
+  if (backup === null || data.length === 0) {
+    return null;
+  }
+
+  const { last } = backup;
+
+  return {
+    ...nextKeptBackups(before?.backup ?? { said: "ok", since: at }, last, at),
+    at: last.last === "never" ? null : last.at,
+    workedAt: workedAt(last),
+  } satisfies KeptBackup;
+};
+
+const backupNews = (before: KeptBackup | null, now: KeptBackup | null) => {
+  const was = before?.said ?? "ok";
+
+  if (now === null || (was === "ok") === (now.said === "ok")) {
+    return [];
+  }
+
+  if (now.said === "ok") {
+    return [{ to: "saved" } as const];
+  }
+
+  return now.said === "failed"
+    ? [{ to: "unsaved" } as const]
+    : [{ to: "stale", workedAt: now.workedAt } as const];
+};
 
 const newsOf = (
   before: KeptProject | undefined,
-  { backup, down, failed }: KeptProject,
-  isSaved: boolean
+  { backup, down, failed }: KeptProject
 ) => {
   const wasDown = before !== undefined && before.down !== null;
-  const wasUnsaved = before !== undefined && before.backup !== null;
 
   return [
     ...(down !== null && !wasDown
@@ -154,16 +219,16 @@ const newsOf = (
     failed.release !== before.failed?.release
       ? [{ to: "failed", ...failed } as const]
       : []),
-    ...(backup !== null && !wasUnsaved ? [{ to: "unsaved" } as const] : []),
-    ...(isSaved && wasUnsaved ? [{ to: "saved" } as const] : []),
+    ...backupNews(before?.backup ?? null, backup),
   ];
 };
 
 /**
  * A project that its machine says is down is said once, the first time the hub hears of it too, and
- * once when it answers again. A release that fails is said once, when it is the last one to end, but
- * the first time the hub sees a project it only takes note of one that failed before. A backup that
- * fails is said once, however many nights it lasts, and once when one works again. A machine
+ * once when it has answered again for `STEADY_MS`. A release that fails is said once, when it is the
+ * last one to end, but the first time the hub sees a project it only takes note of one that failed
+ * before. Its backups are in trouble when a machine's are, which is said once, and once when one
+ * works again. A machine
  * that is offline keeps what was said of its projects. One that is online forgets each project it
  * no longer names, and so does one that sends no inventory. A project whose name is not one a
  * machine could hold is not read.
@@ -196,14 +261,12 @@ export const nextProjects = (
       const kept: KeptProject = {
         down: downOf(project, had, at),
         failed: failedOf(project),
-        backup: unsavedOf(project),
+        backup: backupOf(project, had, at),
       };
-
-      const isSaved = project.backup?.last.last === "ok";
 
       now.set(name, kept);
       notices.push(
-        ...newsOf(had, kept, isSaved).map(
+        ...newsOf(had, kept).map(
           (news) =>
             ({ kind: "project", machine, project: name, at, ...news }) as const
         )
@@ -223,6 +286,18 @@ export const nextProjects = (
   };
 };
 
+const backupTroubles = (project: string, backup: KeptBackup | null) => {
+  if (backup === null || backup.said === "ok") {
+    return [];
+  }
+
+  const { at, said, workedAt: worked } = backup;
+
+  return said === "failed"
+    ? [{ at, project, trouble: "backup", workedAt: worked } as const]
+    : [{ project, trouble: "stale", workedAt: worked } as const];
+};
+
 /** What is wrong with each machine's projects, for the machines where something is. */
 export const projectTroublesOf = (projects: KeptProjects | undefined) =>
   Object.fromEntries(
@@ -230,15 +305,20 @@ export const projectTroublesOf = (projects: KeptProjects | undefined) =>
       const troubles = Object.entries(each).flatMap(
         ([project, { backup, down, failed }]) => {
           const wrong: ProjectTrouble[] = [
-            ...(down === null
+            ...(down === null || down.isBack
               ? []
-              : [{ project, trouble: "down", ...down } as const]),
+              : [
+                  {
+                    project,
+                    trouble: "down",
+                    since: down.since,
+                    why: down.why,
+                  } as const,
+                ]),
             ...(failed === null
               ? []
               : [{ project, trouble: "failed", ...failed } as const]),
-            ...(backup === null
-              ? []
-              : [{ project, trouble: "backup", ...backup } as const]),
+            ...backupTroubles(project, backup),
           ];
 
           return wrong;
@@ -268,6 +348,12 @@ export const projectSentence = (notice: ProjectNotice) => {
     return notice.why === null
       ? `${of} stopped answering`
       : `${of} stopped answering: ${notice.why}`;
+  }
+
+  if (notice.to === "stale") {
+    return notice.workedAt === null
+      ? `No backup of ${of} has worked yet`
+      : `No backup of ${of} has worked for ${daysBetween(notice.workedAt, notice.at)} days`;
   }
 
   return SENTENCES[notice.to](of);
