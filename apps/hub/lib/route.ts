@@ -24,6 +24,18 @@ export const MACHINE_TABS = [
 
 export type MachineTab = (typeof MACHINE_TABS)[number];
 
+/** What each tab of a machine's page is called. */
+export const TAB_LABEL = {
+  activity: "Activity",
+  logs: "Logs",
+  network: "Network",
+  overview: "Overview",
+  processes: "Processes",
+  services: "Services",
+  updates: "Updates",
+  workspace: "Workspace",
+} satisfies Record<MachineTab, string>;
+
 const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
 
 export type Route =

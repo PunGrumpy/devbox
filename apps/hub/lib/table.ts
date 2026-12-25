@@ -357,3 +357,40 @@ export const rowAfter = (key: string, index: number, count: number) => {
 
   return Math.min(last, Math.max(0, ROW_KEYS[key](index, last)));
 };
+
+/** The tabs of the machine list, in order. */
+export const MACHINE_LIST_TABS = [
+  { key: "all", label: "All" },
+  { key: "online", label: "Online" },
+  { key: "offline", label: "Offline" },
+  { key: "look", label: "Needs a look" },
+] as const satisfies readonly {
+  key: MachineFilter | "all";
+  label: string;
+}[];
+
+type ColumnKey = (typeof COLUMNS)[number]["key"];
+
+/** What each column's head says. */
+export const COLUMN_HEAD = {
+  apps: "Apps",
+  cpu: "CPU",
+  days: "Last 30 days",
+  disk: "Disk",
+  memory: "Memory",
+  name: "Machine",
+  state: "State",
+  system: "Platform",
+} satisfies Record<ColumnKey, string>;
+
+/** The classes that hide a column where the table has no room for it. */
+export const COLUMN_HIDES = {
+  apps: "@max-[82rem]:hidden",
+  cpu: "",
+  days: "@max-[69rem]:hidden",
+  disk: "",
+  memory: "",
+  name: "",
+  state: "",
+  system: "@max-[75rem]:hidden",
+} satisfies Record<ColumnKey, string>;

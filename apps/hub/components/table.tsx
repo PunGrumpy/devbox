@@ -26,6 +26,8 @@ import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { whatItIs } from "@/lib/summary";
 import {
+  COLUMN_HEAD,
+  COLUMN_HIDES,
   COLUMNS,
   machineLabel,
   rowAfter,
@@ -138,28 +140,6 @@ const CELLS = {
   (cell: { age: string | null; row: Row }) => ReactNode
 >;
 
-const HEAD = {
-  apps: "Apps",
-  cpu: "CPU",
-  days: "Last 30 days",
-  disk: "Disk",
-  memory: "Memory",
-  name: "Machine",
-  state: "State",
-  system: "Platform",
-} satisfies Record<ColumnKey, string>;
-
-const NARROW = {
-  apps: "@max-[82rem]:hidden",
-  cpu: "",
-  days: "@max-[69rem]:hidden",
-  disk: "",
-  memory: "",
-  name: "",
-  state: "",
-  system: "@max-[75rem]:hidden",
-} satisfies Record<ColumnKey, string>;
-
 const NARROW_BAR = "@max-[54rem]:hidden";
 const NARROW_NAME = "@max-[46rem]:max-w-28";
 
@@ -257,7 +237,7 @@ const MachineRowView = ({ age, row, ...name }: MachineRowProps) => (
       key === "name" ? (
         <NameCell key={key} machine={row.machine} {...name} />
       ) : (
-        <td className={`tabular-nums ${NARROW[key]}`} key={key}>
+        <td className={`tabular-nums ${COLUMN_HIDES[key]}`} key={key}>
           {CELLS[key]({ age, row })}
         </td>
       )
@@ -438,7 +418,7 @@ export const MachineTable = ({
               return (
                 <th
                   aria-sort={active ? sort.direction : undefined}
-                  className={key === "name" ? PINNED : NARROW[key]}
+                  className={key === "name" ? PINNED : COLUMN_HIDES[key]}
                   key={key}
                   scope="col"
                 >
@@ -449,7 +429,7 @@ export const MachineTable = ({
                     }}
                     type="button"
                   >
-                    {HEAD[key]}
+                    {COLUMN_HEAD[key]}
                     <span
                       className={
                         active

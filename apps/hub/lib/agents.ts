@@ -285,3 +285,17 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
     unknown: chosen === undefined ? machine : null,
   };
 };
+
+/** What each tab of the Agents page is called. */
+export const AGENT_TABS = {
+  all: "All",
+  blocked: "Waiting",
+  done: "Done",
+  failed: "Failed",
+  idle: "Idle",
+  unknown: "Status unknown",
+  working: "Working",
+} satisfies Record<AgentStatus | "all", string>;
+
+/** The columns of its table. */
+export const AGENT_HEADS = ["Agent", "Status", "Project", "Machine"] as const;

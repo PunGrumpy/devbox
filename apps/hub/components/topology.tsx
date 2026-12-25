@@ -16,31 +16,9 @@ import {
 } from "@/lib/machines";
 import type { Machine, MachineKind } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
+import { ANSWERING, DISCOVERED, LEGEND, SILENT } from "@/lib/topology";
 
 const names = new Intl.Collator("en", { numeric: true });
-
-const ANSWERING = {
-  label: "Answering",
-  color: "text-fg",
-  dash: "none",
-  branch: "after:border-solid",
-};
-
-const DISCOVERED = {
-  label: "Tailscale only",
-  color: "text-muted",
-  dash: "1 5",
-  branch: "after:border-dotted",
-};
-
-const SILENT = {
-  label: "Not reporting",
-  color: "text-muted",
-  dash: "5 5",
-  branch: "after:border-dashed",
-};
-
-const LEGEND = [ANSWERING, DISCOVERED, SILENT];
 
 const peerOf = (machine: Machine) => {
   if (isTailscaleOnly(machine)) {
@@ -72,7 +50,7 @@ const machineLink = ({ host, name }: Machine) =>
   });
 
 const LOGO = <HubLogo className="size-9" />;
-const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text-sm font-heading`;
+export const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text-sm font-heading`;
 
 const HubNode = ({ local }: { local: Machine | undefined }) =>
   local === undefined ? (

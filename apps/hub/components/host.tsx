@@ -32,12 +32,13 @@ import {
   nextProcessSort,
   opsWith,
   PROCESS_COLUMNS,
+  PROCESS_HIDES,
   sortPorts,
   sortProcesses,
   staleNote,
+  UPDATES_UNIT,
   updatesOf,
   updatesQuestion,
-  UPDATES_UNIT,
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
@@ -162,16 +163,6 @@ export const OpsNote = ({
   );
 };
 
-const WIDE = "@max-2xl:hidden";
-
-const NARROW = {
-  cpu: "",
-  memory: "",
-  name: "",
-  pid: WIDE,
-  user: WIDE,
-} satisfies Record<ProcessSort["key"], string>;
-
 const ProcessTile = ({ name }: { name: string }) => (
   <BrandTile brand={serviceBrand(name)} />
 );
@@ -191,7 +182,7 @@ const ProcessHead = ({
         <th
           aria-label={label}
           aria-sort={active ? sort.direction : undefined}
-          className={`${end ? "text-right" : "text-left"} ${NARROW[key]}`}
+          className={`${end ? "text-right" : "text-left"} ${PROCESS_HIDES[key]}`}
           key={key}
           scope="col"
         >
@@ -268,10 +259,14 @@ export const Processes = ({
                     </Clipped>
                   </span>
                 </th>
-                <td className={`text-muted text-right tabular-nums ${WIDE}`}>
+                <td
+                  className={`text-muted text-right tabular-nums ${PROCESS_HIDES.pid}`}
+                >
                   {process.pid}
                 </td>
-                <td className={`text-muted ${WIDE}`}>{process.user}</td>
+                <td className={`text-muted ${PROCESS_HIDES.user}`}>
+                  {process.user}
+                </td>
                 <td className="[&>*]:ml-auto">
                   <GaugeCell gauge={cpuGauge(process.cpu, cores)} />
                 </td>

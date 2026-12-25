@@ -16,6 +16,8 @@ import { AgentMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import {
+  AGENT_HEADS,
+  AGENT_TABS,
   agentsFound,
   agentTabs,
   fleetAgentsView,
@@ -35,16 +37,6 @@ const STATUS_LABEL = {
   working: "Working",
 } satisfies Record<AgentStatus, string>;
 
-const TABS = {
-  all: "All",
-  blocked: "Waiting",
-  done: "Done",
-  failed: "Failed",
-  idle: "Idle",
-  unknown: "Status unknown",
-  working: "Working",
-} satisfies Record<AgentStatus | "all", string>;
-
 const NONE = {
   blocked: "No agent is waiting for you.",
   done: "No agent is done.",
@@ -53,8 +45,6 @@ const NONE = {
   unknown: "Every agent’s status is known.",
   working: "No agent is working.",
 } satisfies Record<AgentStatus, string>;
-
-const HEADS = ["Agent", "Status", "Project", "Machine"] as const;
 
 const statusHref = (machine: string | null, key: AgentStatus | "all") =>
   key === "all"
@@ -156,7 +146,7 @@ export const FleetAgents = ({
             count,
             key,
             href: statusHref(view.machine, key),
-            label: TABS[key],
+            label: AGENT_TABS[key],
           }))}
         />
       ) : null}
@@ -190,7 +180,7 @@ export const FleetAgents = ({
             </NoneShown>
           ) : (
             <FlushTable label="Agents">
-              <FlushHead heads={HEADS} />
+              <FlushHead heads={AGENT_HEADS} />
               <tbody>
                 {shown.map((agent) => (
                   <AgentRow

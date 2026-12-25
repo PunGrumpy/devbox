@@ -97,6 +97,14 @@ export const HOSTED_BOXES = {
   },
 } as const;
 
+/** What the token that connects Cloudflare must be allowed to do. */
+export const TOKEN_NOTE =
+  "Make an API token with Cloudflare Tunnel Edit, Zone Read, DNS Edit and Zone WAF Edit, for one zone.";
+
+/** What to do before {@link mcpCommand} works. */
+export const MCP_STEPS =
+  "Set HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404. Put the same token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
+
 /** The command that gives Claude Code this hub's MCP, which leaves the token's variable for Claude Code to read. */
 export const mcpCommand = (origin: string) =>
   `claude mcp add --scope user --transport http devbox ${origin}/mcp --header 'Authorization: Bearer \${DEVBOX_HUB_READ_TOKEN}'`;

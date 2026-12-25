@@ -41,7 +41,9 @@ import {
   HOSTED_BOXES,
   INTEGRATION_GROUPS,
   INTEGRATIONS,
+  MCP_STEPS,
   mcpCommand,
+  TOKEN_NOTE,
 } from "@/lib/integrations";
 import type { IntegrationId } from "@/lib/integrations";
 import { hostnameIn } from "@/lib/machines";
@@ -216,10 +218,7 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
           sending ? (
             <p aria-live="polite">{HUB_ACTIONS.connect.sending()}</p>
           ) : (
-            <p>
-              Make an API token with Cloudflare Tunnel Edit, Zone Read, DNS Edit
-              and Zone WAF Edit, for one zone.
-            </p>
+            <p>{TOKEN_NOTE}</p>
           )
         }
       >
@@ -366,11 +365,7 @@ const McpCard = () => {
 
   return (
     <Card className="gap-3">
-      <p className="text-muted text-sm">
-        Set HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404. Put
-        the same token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code
-        starts with, then add the hub to it.
-      </p>
+      <p className="text-muted text-sm">{MCP_STEPS}</p>
       <Command text={mcpCommand(origin)} />
     </Card>
   );

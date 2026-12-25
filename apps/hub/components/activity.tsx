@@ -30,6 +30,8 @@ import {
   noRunsFrom,
   openTails,
   RUN_FILTERS,
+  RUN_HEADS,
+  RUN_TABS,
   runClock,
   runCount,
   runDays,
@@ -221,13 +223,6 @@ export const NoRuns = ({ machine }: { machine: Machine }) => (
   </Frame>
 );
 
-const FILTER_TABS = {
-  all: "All",
-  failed: "Failed",
-  ok: "Done",
-  running: "Running",
-} satisfies Record<RunFilter, string>;
-
 const NONE = {
   all: "No runs",
   failed: "No run failed",
@@ -236,8 +231,6 @@ const NONE = {
 } satisfies Record<RunFilter, string>;
 
 const EVERY_RUN = hrefOf({ kind: "activity", status: "all" });
-
-const HEADS = ["When", "State", "What", "Machine", "Took"] as const;
 
 const When = ({ now, run }: { now: number; run: Run }) => {
   const clock = runClock(run, now);
@@ -358,7 +351,7 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
       </tr>
       {open ? (
         <tr>
-          <td className="py-3" colSpan={HEADS.length} id={log}>
+          <td className="py-3" colSpan={RUN_HEADS.length} id={log}>
             <div className="sticky left-(--page-x) w-[calc(100cqw-2*var(--page-x))]">
               <RunLog machine={name} run={run.id} tail={run.tail} />
             </div>
@@ -384,7 +377,7 @@ const DayRows = ({
     <tr>
       <th
         className="bg-fg/4 text-fg [tbody+tbody_&]:border-line h-8 text-sm [tbody+tbody_&]:border-t"
-        colSpan={HEADS.length}
+        colSpan={RUN_HEADS.length}
         scope="rowgroup"
       >
         {day.label}
@@ -443,7 +436,7 @@ export const FleetActivity = ({
             count: view.counts[each],
             href: hrefOf({ kind: "activity", status: each }),
             key: each,
-            label: FILTER_TABS[each],
+            label: RUN_TABS[each],
           }))}
         />
       )}
@@ -473,7 +466,7 @@ export const FleetActivity = ({
         </NoneShown>
       ) : (
         <FlushTable label="Runs">
-          <FlushHead heads={HEADS} />
+          <FlushHead heads={RUN_HEADS} />
           {days.map((day) => (
             <DayRows
               day={day}

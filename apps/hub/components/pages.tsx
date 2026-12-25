@@ -20,7 +20,13 @@ import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
-import { filterCounts, nextSort, rowsIn, SORTS } from "@/lib/table";
+import {
+  filterCounts,
+  MACHINE_LIST_TABS,
+  nextSort,
+  rowsIn,
+  SORTS,
+} from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 
 const useRefresh = (onRefresh: () => Promise<void>) => {
@@ -167,16 +173,6 @@ export const Overview = ({ items, now, rows, tailscale }: OverviewProps) => (
 
 const ALL_MACHINES = hrefOf({ kind: "machines", state: null });
 
-const FILTER_TABS = [
-  { key: "all", label: "All" },
-  { key: "online", label: "Online" },
-  { key: "offline", label: "Offline" },
-  { key: "look", label: "Needs a look" },
-] as const satisfies readonly {
-  key: MachineFilter | "all";
-  label: string;
-}[];
-
 const FILTER_TITLE = {
   look: "Machines that need a look",
   offline: "Offline machines",
@@ -235,7 +231,7 @@ export const MachineList = ({
       <TabRow
         current={state ?? "all"}
         label="State"
-        tabs={FILTER_TABS.map(({ key, label }) => ({
+        tabs={MACHINE_LIST_TABS.map(({ key, label }) => ({
           count: counts[key],
           href: hrefOf({
             kind: "machines",

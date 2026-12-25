@@ -50,6 +50,7 @@ import {
   listedSockets,
   reportsUsage,
   SERVICE_FILTERS,
+  SERVICE_HIDES,
   SERVICE_SORTS,
   serviceRows,
   servicesNote,
@@ -287,13 +288,6 @@ const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
   );
 };
 
-const COLUMN_HIDES = {
-  cpu: "@max-xl:hidden",
-  memory: "@max-2xl:hidden",
-  ports: "@max-4xl:hidden",
-  uptime: "@max-2xl:hidden",
-};
-
 interface RowProps extends DetailProps {
   onClose: () => void;
   onToggle: () => void;
@@ -355,14 +349,14 @@ const Row = ({
         </td>
         {usage ? (
           <>
-            <td className={COLUMN_HIDES.cpu}>
+            <td className={SERVICE_HIDES.cpu}>
               {row.cpu === null ? (
                 <Blank said="No reading" />
               ) : (
                 <GaugeCell gauge={row.cpu} />
               )}
             </td>
-            <td className={`${COLUMN_HIDES.memory} tabular-nums`}>
+            <td className={`${SERVICE_HIDES.memory} tabular-nums`}>
               {row.memory === null ? (
                 <Blank said="No reading" />
               ) : (
@@ -371,11 +365,11 @@ const Row = ({
             </td>
           </>
         ) : null}
-        <td className={`${COLUMN_HIDES.uptime} tabular-nums`}>
+        <td className={`${SERVICE_HIDES.uptime} tabular-nums`}>
           <Uptime row={row} />
         </td>
         {ports ? (
-          <td className={COLUMN_HIDES.ports}>
+          <td className={SERVICE_HIDES.ports}>
             <PortList ports={row.ports} />
           </td>
         ) : null}
@@ -448,19 +442,19 @@ const ServiceTable = ({
           </th>
           {usage ? (
             <>
-              <th className={`${HEAD} ${COLUMN_HIDES.cpu}`} scope="col">
+              <th className={`${HEAD} ${SERVICE_HIDES.cpu}`} scope="col">
                 CPU
               </th>
-              <th className={`${HEAD} ${COLUMN_HIDES.memory}`} scope="col">
+              <th className={`${HEAD} ${SERVICE_HIDES.memory}`} scope="col">
                 Memory
               </th>
             </>
           ) : null}
-          <th className={`${HEAD} ${COLUMN_HIDES.uptime}`} scope="col">
+          <th className={`${HEAD} ${SERVICE_HIDES.uptime}`} scope="col">
             Uptime
           </th>
           {ports ? (
-            <th className={`${HEAD} ${COLUMN_HIDES.ports}`} scope="col">
+            <th className={`${HEAD} ${SERVICE_HIDES.ports}`} scope="col">
               Ports
             </th>
           ) : null}
