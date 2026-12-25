@@ -18,6 +18,7 @@ import type { HubMachine, HubSnapshot } from "./hub.ts";
 import { keptLatestT3 } from "./latest.ts";
 import { emptyMonth } from "./month.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
+import { projectTroublesOf } from "./project-troubles.ts";
 import type { Signer } from "./relay.ts";
 import { dayAt, forgetRows, monthAt, moveOut } from "./rows.ts";
 import { forgetIn, keptIn, readIn, serialize } from "./saved.ts";
@@ -164,9 +165,14 @@ export const tick = (
   const at = DateTime.makeUnsafe(now);
   const roster = nextRoster(before.roster, received, at);
 
+  const snapshot = fleetSnapshot(received, at, undefined, roster);
+
   const { kept, notices } = nextKept(
     before,
-    fleetSnapshot(received, at, undefined, roster),
+    {
+      ...snapshot,
+      machines: snapshot.machines.map((m) => ({ ...m, ...hostIn(kv, m.name) })),
+    },
     roster
   );
 
@@ -206,6 +212,12 @@ const hostOf = (kv: Kv, name: string) =>
         receivedAt: new Date(receivedAt).toISOString(),
       }) satisfies ServedHost
   );
+
+const hostIn = (kv: Kv, name: string) =>
+  Option.match(hostOf(kv, name), {
+    onNone: () => ({}),
+    onSome: (host) => ({ host }),
+  });
 
 const halfKey = (name: string) => `${HALF}${name.toLowerCase()}`;
 
@@ -451,7 +463,7 @@ const noHistory = (startedAt: string) =>
  * The machines whose sockets are open, as their reports say, and every other machine the hub
  * remembers, as offline, each with the latest inventory the hub kept of it, the history of the
  * samples, the units the last sample found restarting over and over, what it found wrong with their
- * backups, the outages of the last 30 days, since when each machine has been watched, and the newest
+ * backups and with their projects, the outages of the last 30 days, since when each machine has been watched, and the newest
  * T3 Code the registry last named. With the hub's key, it says which machines trust it.
  */
 export const served = (
@@ -488,15 +500,13 @@ export const served = (
     machines: snapshot.machines.map((m) => ({
       ...m,
       tunnel: tunnelOf(saved.tunnels, m.name),
-      ...Option.match(hostOf(kv, m.name), {
-        onNone: () => ({}),
-        onSome: (host) => ({ host }),
-      }),
+      ...hostIn(kv, m.name),
       ...servedHalfOf(kv, m),
     })),
     history,
     looping: loopingOf(resumed?.units),
     backupTroubles: backupTroublesOf(resumed?.backups),
+    projectTroubles: projectTroublesOf(resumed?.projects),
     outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
     watched: watchedOf(kept?.watched, snapshot.machines),
     latest: { t3: keptLatestT3(kv) },
