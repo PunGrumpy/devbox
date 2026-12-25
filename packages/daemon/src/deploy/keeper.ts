@@ -62,6 +62,8 @@ export interface Shared {
   /** Held while a project's visitors move, since Caddy loads every project's site together. */
   readonly moving: Semaphore.Semaphore;
 }
+  /** Holds one entry while a project changed and nobody was told. */
+  readonly changes: Queue.Queue<true>;
 
 /** One project devboxd keeps: what is written down of it, and what only devboxd's memory holds. */
 export interface Kept {
@@ -113,6 +115,7 @@ const change = (kept: Kept, to: (record: ProjectRecord) => ProjectRecord) =>
       yield* writeRecord(kept.places, record);
       kept.record = record;
     })
+      yield* Queue.offer(kept.shared.changes, true);
   );
 
 const specOf = (kept: Kept, release: string) =>

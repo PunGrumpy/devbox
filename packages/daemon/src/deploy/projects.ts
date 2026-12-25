@@ -82,6 +82,8 @@ export interface Projects {
   readonly deploy: (ask: DeployAsk) => Asking<Taken>;
   readonly remove: (project: string) => Asking<{ readonly removed: string }>;
   readonly log: (read: ProjectLogRead) => Asking<LogTail>;
+  /** Ends once `list` may say something it did not say when this last ended. */
+  readonly changed: Effect.Effect<void>;
   readonly list: Effect.Effect<readonly Project[]>;
 }
 
@@ -93,6 +95,7 @@ export const NO_PROJECTS: Projects = {
   deploy: () => noProjects,
   remove: () => noProjects,
   log: () => noProjects,
+  changed: Effect.never,
   list: Effect.succeed([]),
 };
 
@@ -169,6 +172,7 @@ export const projectsHere = (places: ProjectPlaces) =>
 
     const shared: Shared = {
       writing: Semaphore.makeUnsafe(1),
+      changes: yield* Queue.sliding<true>(1),
       moving: Semaphore.makeUnsafe(1),
     };
 
@@ -176,6 +180,7 @@ export const projectsHere = (places: ProjectPlaces) =>
 
     const drop = (kept: Kept) => {
       if (kepts.get(kept.name) === kept) {
+        Queue.offerUnsafe(shared.changes, true);
         kepts.delete(kept.name);
       }
     };
@@ -216,6 +221,8 @@ export const projectsHere = (places: ProjectPlaces) =>
           kept.starts = 0;
           yield* Queue.offer(kept.nudge, true);
         }
+        yield* Queue.offer(shared.changes, true);
+
 
         return Result.succeed<Taken>({
           project: record.name,
@@ -424,6 +431,7 @@ export const projectsHere = (places: ProjectPlaces) =>
       deploy: (ask) => given(deploy(ask)),
       remove: (project) => given(remove(project)),
       log: (read) => given(log(read)),
+      changed: Effect.asVoid(Queue.take(shared.changes)),
       list: given(list),
     } satisfies Projects;
   });
