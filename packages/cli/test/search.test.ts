@@ -124,7 +124,9 @@ describe("whatever happens in between", () => {
     expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
   });
 
-  test("a migrate that stops anywhere loses no thread and no transcript, and the next one finishes it", async () => {
-    expect(await foundBy(migrate, [1, 2, 7, 21, 26, 28, 96])).toEqual([]);
+  test("a migrate that stops anywhere loses no thread and no line of a transcript, and the next one finishes it or names the talk that parted", async () => {
+    expect(
+      await foundBy(migrate, [22, 33, 44, 56, 75, 88, 94, 108, 309])
+    ).toEqual([]);
   });
 });
