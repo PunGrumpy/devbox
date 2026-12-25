@@ -13,6 +13,7 @@ import {
 } from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
 import { FlushTable, Toolbar } from "@/components/list";
+import { TWO_COLUMNS } from "@/components/provision";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   Glyph,
@@ -28,6 +29,7 @@ import type { Column } from "@/components/skeleton-parts";
 import { HUB_TILE } from "@/components/topology";
 import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
+import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
 import {
   HOSTED_BOXES,
   INTEGRATION_GROUPS,
@@ -39,6 +41,7 @@ import type { IntegrationId } from "@/lib/integrations";
 import { waiting } from "@/lib/machines";
 import { currentOf, firstOf, integrationsOf, machinesOf } from "@/lib/nav";
 import type { Item } from "@/lib/nav";
+import { STEP_TITLES, SUMMARY } from "@/lib/provision";
 import { router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { FEW } from "@/lib/skeleton";
@@ -487,6 +490,94 @@ const Integrations = () => (
   </div>
 );
 
+const KEYS_LINE = "Public SSH keys, one on each line";
+
+const LineOf = ({ children }: { children: string }) => (
+  <span className="flex flex-col gap-2 text-sm">
+    <span>
+      <Word>{children}</Word>
+    </span>
+    <span
+      className={`edge rounded-panel [--fill:var(--surface)] ${children === KEYS_LINE ? "h-19.5" : "h-9.5"}`}
+    />
+    <span className="h-4" />
+  </span>
+);
+
+const PROVISION_LINES = [
+  ["Name"],
+  ["User", KEYS_LINE],
+  ["Packages, if any", "Dotfiles"],
+  [],
+];
+
+const FILE_LINES = [2, 18, 14, 22, 19, 20, 24, 3, 14, 12, 34, 4, 8, 32, 3, 1];
+
+const NewMachine = () => (
+  <div className="@container flex flex-col gap-6">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <p className="max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
+        <Word>{SUMMARY}</Word>
+      </p>
+      <span className={PILL}>
+        <Word>Docs</Word>
+        <Skeleton className="size-3.5" />
+      </span>
+    </div>
+    <div className={TWO_COLUMNS}>
+      <div className="flex min-w-0 flex-col gap-8">
+        {STEP_TITLES.map((title, index) => (
+          <div
+            className="grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3"
+            key={title}
+          >
+            <Skeleton className="size-5.5 rounded-full" />
+            <div className="@container flex min-w-0 flex-col gap-3">
+              <p className="flex min-h-5.5 items-center text-sm">
+                <Word>{title}</Word>
+              </p>
+              {index === 0 ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {PROVIDER_KINDS.map((kind) => (
+                    <span
+                      className="edge rounded-panel flex flex-col items-start gap-2 px-2 py-3 text-sm @sm:px-3"
+                      key={kind}
+                    >
+                      <Skeleton className="size-5" />
+                      <Word>{PROVIDERS[kind].name}</Word>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              {PROVISION_LINES[index]?.map((label) => (
+                <LineOf key={label}>{label}</LineOf>
+              ))}
+              {index === 0 ? (
+                <div className="grid grid-cols-1 gap-x-3 gap-y-1 @lg:grid-cols-3">
+                  {providerFields("hetzner").map(({ label }) => (
+                    <LineOf key={label}>{label}</LineOf>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className={`${CARD} flex flex-col`}>
+        <span className="border-line flex min-h-12 items-center gap-2 border-b px-4 text-sm">
+          <Skeleton className="size-4" />
+          <Word>machine.json</Word>
+        </span>
+        <span className="flex flex-col p-4 font-mono text-xs leading-normal">
+          {FILE_LINES.map((letters, line) => (
+            <Word key={`${line + 1}:${letters}`} letters={letters} />
+          ))}
+        </span>
+      </div>
+    </div>
+  </div>
+);
+
 const BANKS = ["above", "below"];
 
 const PEERS = FEW.slice(0, 4);
@@ -572,6 +663,10 @@ const Content = ({ route }: { route: Route }) => {
 
     case "overview": {
       return <Home />;
+    }
+
+    case "provision": {
+      return <NewMachine />;
     }
 
     case "topology": {

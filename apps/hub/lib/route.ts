@@ -60,6 +60,7 @@ export type Route =
     }
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
+  | { kind: "provision" }
   | { kind: "topology" };
 
 const OVERVIEW: Route = { kind: "overview" };
@@ -70,6 +71,8 @@ const ACTIVITY = "activity";
 const AGENTS = "agents";
 const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
+
+const PROVISION = "new";
 
 const FORMER_INTEGRATIONS = new Set(["api", "settings"]);
 
@@ -189,6 +192,10 @@ const parsePath = (path: string) => {
     return { kind: path } satisfies Route;
   }
 
+  if (path === PROVISION) {
+    return { kind: "provision" } satisfies Route;
+  }
+
   if (path === MACHINES) {
     return { kind: "machines", state: null } satisfies Route;
   }
@@ -255,6 +262,10 @@ const pathOf = (route: Route) => {
       return route.integration === undefined
         ? INTEGRATIONS
         : `${INTEGRATION}${route.integration}`;
+    }
+
+    case "provision": {
+      return PROVISION;
     }
 
     case "topology": {

@@ -150,6 +150,7 @@ export const Menu = ({
             input={field}
             machines={nav.machines}
             now={now}
+            offers={nav.offers}
             onJump={(to) => {
               flushSync(close);
               onJump(to);

@@ -75,10 +75,15 @@ export const integrationsOf = (cloudflare: Cloudflare | null) => [
   ),
 ];
 
+const UNDER_MACHINES: ReadonlySet<Route["kind"]> = new Set([
+  "machine",
+  "provision",
+]);
+
 const holds = (to: Route, route: Route) =>
   to.kind === "integrations"
     ? to.integration === undefined && route.kind === "integrations"
-    : to.kind === "machines" && route.kind === "machine";
+    : to.kind === "machines" && UNDER_MACHINES.has(route.kind);
 
 export const currentOf = (route: Route, to: Route) => {
   if (isCurrent(route, to)) {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Machine } from "@/lib/machines";
-import { anchorOf, mark, search, suggest } from "@/lib/search";
+import { anchorOf, mark, NO_OFFERS, search, suggest } from "@/lib/search";
+import type { Offers } from "@/lib/search";
 
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 
@@ -290,5 +291,20 @@ describe("what search offers before anything is typed", () => {
     expect(suggest([], NOW).groups.map(({ label }) => label)).toEqual([
       "Pages",
     ]);
+  });
+});
+
+const keysWith = (offers: Offers) =>
+  [
+    ...search(fleet, "hetzner", NOW, offers).groups,
+    ...suggest(fleet, NOW, offers).groups,
+  ].flatMap(({ hits }) => hits.map(({ key }) => key));
+
+describe("a page only some hubs have", () => {
+  test("is found and offered on a hub that has it, and on no other", () => {
+    expect(
+      keysWith(new Set(["provision"])).filter((key) => key === "#/new")
+    ).toHaveLength(2);
+    expect(keysWith(NO_OFFERS)).not.toContain("#/new");
   });
 });

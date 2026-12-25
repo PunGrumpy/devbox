@@ -85,6 +85,15 @@ export const mark = (text: string, query: string) => {
 
 export const anchorOf = (name: string) => `machine-${name}`;
 
+/** A page only some hubs have. */
+export type Offer = "provision";
+
+/** The pages this hub has beyond those every hub does. */
+export type Offers = ReadonlySet<Offer>;
+
+/** What a hub has that can do nothing more than show its machines. */
+export const NO_OFFERS: Offers = new Set();
+
 const PAGES_KEY = "devbox-pages";
 
 const STATE_EXCERPT = {
@@ -92,7 +101,15 @@ const STATE_EXCERPT = {
   online: "Machines the hub reaches.",
 } satisfies Record<MachineState, string>;
 
-const PAGES = [
+interface Page {
+  readonly excerpt: string;
+  readonly keywords: readonly string[];
+  readonly offer?: Offer;
+  readonly title: string;
+  readonly to: Route;
+}
+
+const PAGES: readonly Page[] = [
   {
     excerpt: "The machines that need a look, and every other machine.",
     keywords: ["overview", "attention", "dashboard"],
@@ -111,6 +128,25 @@ const PAGES = [
     title: STATE_LABEL[state],
     to: { kind: "machines", state } satisfies Route,
   })),
+  {
+    excerpt: "Make one at Hetzner, DigitalOcean or OpenStack from one file.",
+    keywords: [
+      "make",
+      "provision",
+      "blueprint",
+      "cloud",
+      "hetzner",
+      "digitalocean",
+      "openstack",
+      "terraform",
+      "opentofu",
+      "dotfiles",
+      "chezmoi",
+    ],
+    offer: "provision",
+    title: "New machine",
+    to: { kind: "provision" },
+  },
   {
     excerpt: "Which coding agents run where, and which one waits for you.",
     keywords: ["waiting", "blocked", "sessions", "rex", "working"],
@@ -149,12 +185,10 @@ const PAGES = [
     title: "Integrations",
     to: { kind: "integrations" },
   },
-] satisfies readonly {
-  excerpt: string;
-  keywords: readonly string[];
-  title: string;
-  to: Route;
-}[];
+];
+
+const pagesOf = (offers: Offers) =>
+  PAGES.filter(({ offer }) => offer === undefined || offers.has(offer));
 
 const describe = (machine: Machine, now: number) => {
   const seen = lastSeen(machine, now);
@@ -217,7 +251,7 @@ const machineHit = (machine: Machine, query: string, now: number) => ({
   machine,
 });
 
-const pagesGroup = (pages: readonly (typeof PAGES)[number][], query: string) =>
+const pagesGroup = (pages: readonly Page[], query: string) =>
   pages.length === 0
     ? []
     : [
@@ -258,7 +292,11 @@ const MACHINES_KEY = "devbox-machines";
  * What search offers before anything is typed: the first few machines, then every page that is
  * not a filter of another.
  */
-export const suggest = (machines: readonly Machine[], now: number) => {
+export const suggest = (
+  machines: readonly Machine[],
+  now: number,
+  offers: Offers = NO_OFFERS
+) => {
   const first = machines.slice(0, SUGGESTED);
 
   return indexed([
@@ -272,7 +310,9 @@ export const suggest = (machines: readonly Machine[], now: number) => {
           },
         ]),
     ...pagesGroup(
-      PAGES.filter(({ to }) => to.kind !== "machines" || to.state === null),
+      pagesOf(offers).filter(
+        ({ to }) => to.kind !== "machines" || to.state === null
+      ),
       ""
     ),
   ]);
@@ -285,7 +325,8 @@ export const suggest = (machines: readonly Machine[], now: number) => {
 export const search = (
   machines: readonly Machine[],
   query: string,
-  now: number
+  now: number,
+  offers: Offers = NO_OFFERS
 ) => {
   const words = wordsOf(query);
 
@@ -306,7 +347,7 @@ export const search = (
     (a, b) => nearest(a.machines) - nearest(b.machines)
   );
 
-  const pages = PAGES.filter(({ keywords, title }) =>
+  const pages = pagesOf(offers).filter(({ keywords, title }) =>
     words.every(
       (word) =>
         title.toLowerCase().includes(word) ||

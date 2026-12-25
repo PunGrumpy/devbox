@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
 import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
+import { SUMMARY as PROVISION_SUMMARY } from "@/lib/provision";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -141,6 +142,7 @@ describe("the page before the hub has answered", () => {
     ["#/integrations/cloudflare", TOKEN_NOTE],
     ["#/topology", "Hub connections"],
     ["#/machines/edge-7", "Usage"],
+    ["#/new", PROVISION_SUMMARY],
   ])("sizes the bars at %s by the page's own words", async (address, words) => {
     const page = await opened(address);
 

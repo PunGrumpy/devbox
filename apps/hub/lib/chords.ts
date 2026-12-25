@@ -6,6 +6,7 @@ const PAGES = {
   h: { kind: "overview" },
   i: { kind: "integrations" },
   m: { kind: "machines", state: null },
+  n: { kind: "provision" },
   t: { kind: "topology" },
   v: { kind: "activity", status: "all" },
 } satisfies Record<string, Route>;

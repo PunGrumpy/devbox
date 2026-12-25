@@ -24,6 +24,7 @@ import { currentOf, firstOf, integrationsOf, machinesOf } from "@/lib/nav";
 import type { Item } from "@/lib/nav";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import type { Offers } from "@/lib/search";
 import {
   groupPreferences,
   sidePeek,
@@ -130,6 +131,8 @@ const Row = ({
 export interface NavProps {
   cloudflare: Cloudflare | null;
   machines: readonly Machine[];
+  /** The pages this hub has beyond those every hub does: none when left out. */
+  offers?: Offers;
   onNavigate?: () => void;
   route: Route;
 }
@@ -412,6 +415,7 @@ export const Sidebar = ({
         <Search
           machines={nav.machines}
           now={now}
+          offers={nav.offers}
           onJump={onJump}
           shortcut={shortcut}
         />

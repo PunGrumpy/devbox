@@ -19,8 +19,8 @@ import { chordTo, isField, keyOf } from "@/lib/chords";
 import type { Machine } from "@/lib/machines";
 import { fold, unfold } from "@/lib/morph";
 import type { Route } from "@/lib/route";
-import { search, suggest } from "@/lib/search";
-import type { Part } from "@/lib/search";
+import { NO_OFFERS, search, suggest } from "@/lib/search";
+import type { Offers, Part } from "@/lib/search";
 
 const Marked = ({ parts }: { parts: readonly Part[] }) =>
   parts.map(({ at, hit, text }) =>
@@ -94,7 +94,7 @@ const usePalette = (
   machines: readonly Machine[],
   now: number,
   onPick: (to: Route) => void,
-  suggests: boolean
+  { offers, suggests }: { offers: Offers; suggests: boolean }
 ) => {
   const list = useId();
   const [query, setQuery] = useState("");
@@ -102,8 +102,8 @@ const usePalette = (
 
   const found =
     suggests && query.trim() === ""
-      ? suggest(machines, now)
-      : search(machines, query, now);
+      ? suggest(machines, now, offers)
+      : search(machines, query, now, offers);
 
   const active = Math.min(selected, Math.max(found.count - 1, 0));
 
@@ -188,6 +188,7 @@ const PAGE_ICON = {
   machine: "machines",
   machines: "machines",
   overview: "home",
+  provision: "machines",
   topology: "network",
 } satisfies Record<Route["kind"], OutlineName>;
 
@@ -281,12 +282,15 @@ const Results = ({
 interface SearchProps {
   machines: readonly Machine[];
   now: number;
+  /** The pages this hub has beyond those every hub does: none when left out. */
+  offers?: Offers;
   onJump: (to: Route) => void;
 }
 
 export const Search = ({
   machines,
   now,
+  offers = NO_OFFERS,
   onJump,
   shortcut,
 }: SearchProps & { shortcut: string }) => {
@@ -355,7 +359,7 @@ export const Search = ({
       close(false);
       onJump(to);
     },
-    shown !== null
+    { offers, suggests: shown !== null }
   );
 
   useSearchKey((event) => {
@@ -460,9 +464,13 @@ export const MenuSearch = ({
   input,
   machines,
   now,
+  offers = NO_OFFERS,
   onJump,
 }: MenuSearchProps) => {
-  const palette = usePalette(machines, now, onJump, false);
+  const palette = usePalette(machines, now, onJump, {
+    offers,
+    suggests: false,
+  });
 
   const searching = palette.query.trim() !== "";
 

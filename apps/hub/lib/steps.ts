@@ -72,6 +72,13 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
       return [{ href: null, label: "Home", title: true }] satisfies Step[];
     }
 
+    case "provision": {
+      return [
+        MACHINES_STEP,
+        { href: null, label: "New machine", title: true },
+      ] satisfies Step[];
+    }
+
     case "topology": {
       return [{ href: null, label: "Topology", title: true }] satisfies Step[];
     }

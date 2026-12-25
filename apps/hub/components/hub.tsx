@@ -14,7 +14,7 @@ import { FleetActivity } from "@/components/activity";
 import { AddMachine, AddMachineButton } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
-import { QUIET_LINK, SHEET } from "@/components/frame";
+import { PILL, QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationPage, Integrations } from "@/components/integrations";
 import { LoginGate, useSignInWay } from "@/components/login";
@@ -32,6 +32,7 @@ import {
   TopRefresh,
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
+import { NewMachine } from "@/components/provision";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
@@ -55,6 +56,7 @@ import { latencyReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
+import type { Offer } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
 import { stepsOf } from "@/lib/steps";
 import type { Step } from "@/lib/steps";
@@ -459,6 +461,11 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     setRefusals((before) => (left ? 0 : before + 1));
   };
 
+  const offers = useMemo(
+    () => new Set<Offer>(snapshot.enroll ? ["provision"] : []),
+    [snapshot.enroll]
+  );
+
   const nav = {
     cloudflare: snapshot.cloudflare,
     status: statusText(snapshot, status, now),
@@ -467,6 +474,7 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       void leave();
     },
     machines,
+    offers,
     onRefresh,
     route,
   };
@@ -517,6 +525,16 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       );
     }
 
+    if (route.kind === "provision") {
+      return (
+        <NewMachine
+          enroll={snapshot.enroll}
+          hubKey={snapshot.key}
+          machines={machines}
+        />
+      );
+    }
+
     if (route.kind === "topology") {
       return <Topology machines={machines} />;
     }
@@ -530,6 +548,16 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       />
     );
   };
+
+  const pageActions = () =>
+    route.kind === "machines" && snapshot.enroll ? (
+      <PageLink
+        className={`${PILL} max-side:hidden`}
+        href={hrefOf({ kind: "provision" })}
+      >
+        New machine
+      </PageLink>
+    ) : null;
 
   const layout = (actions: ReactNode, content: ReactNode) => (
     <main
@@ -606,7 +634,9 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         now={now}
         onJump={jump}
       />
-      {route.kind === "machine" ? machinePage(route) : layout(null, page())}
+      {route.kind === "machine"
+        ? machinePage(route)
+        : layout(pageActions(), page())}
       <AddMachine
         enroll={snapshot.enroll}
         hubKey={snapshot.key}
