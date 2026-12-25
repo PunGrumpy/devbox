@@ -322,7 +322,12 @@ export const redactLines = (lines: readonly StandingLine[], cut: boolean) => {
 
 const ESCAPE = "\u001B";
 
-const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*)?$/u;
+const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*|[ -/]+)?$/u;
+
+const WHOLE_CODES = new RegExp(
+  String.raw`${ESCAPE}(?:\[[0-?]*[ -/]*[@-~]|[ -/]+[0-~])`,
+  "gu"
+);
 
 const withoutCutCode = (text: string) => {
   const at = text.lastIndexOf(ESCAPE);
@@ -334,10 +339,9 @@ const withoutCutCode = (text: string) => {
 
 /** `text` without terminal codes, also one it ends in part way, and control characters. */
 export const plain = (text: string) =>
-  stripVTControlCharacters(withoutCutCode(text)).replaceAll(
-    /[^\P{Cc}\t]/gu,
-    ""
-  );
+  stripVTControlCharacters(
+    withoutCutCode(text).replaceAll(WHOLE_CODES, "")
+  ).replaceAll(/[^\P{Cc}\t]/gu, "");
 
 interface StandingLine {
   readonly text: string;
