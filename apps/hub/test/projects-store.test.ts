@@ -29,12 +29,20 @@ const LISTED = {
 const inTurn = (...answers: readonly Response[]) => {
   let asked = 0;
 
+  const again = Promise.withResolvers<null>();
+
   return {
     asked: () => asked,
+    askedAgain: again.promise,
     request: async () => {
       const answer = answers[Math.min(asked, answers.length - 1)];
 
       asked += 1;
+
+      if (asked > 1) {
+        again.resolve(null);
+      }
+
       await Promise.resolve();
 
       return answer?.clone() ?? Response.error();
@@ -54,11 +62,10 @@ describe("the hub's projects", () => {
     const store = createProjectsStore(hub.request, { restMs: REST_MS });
     const stop = store.subscribe(heard);
 
-    await rested();
+    await hub.askedAgain;
     stop();
 
     expect(store.getState().phase).toBe("asking");
-    expect(hub.asked()).toBeGreaterThan(1);
   });
 
   test("are absent on a hub without them, which is not asked again", async () => {
