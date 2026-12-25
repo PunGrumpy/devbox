@@ -41,6 +41,7 @@
     "./rex-client.ts": "./src/rex-client.ts",
     "./rex.ts": "./src/rex.ts",
     "./setting-up.ts": "./src/setting-up.ts",
+    "./seal.ts": "./src/seal.ts",
     "./settings.ts": "./src/settings.ts",
     "./signed.ts": "./src/signed.ts",
     "./skill-refs.ts": "./src/skill-refs.ts",
