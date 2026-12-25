@@ -37,12 +37,9 @@ import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
-import { providerBrand, systemBrand } from "@/lib/brands";
-import type { Brand } from "@/lib/brands";
 import { chordStep, isField, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { loadIcons } from "@/lib/icon-store";
-import { INTEGRATIONS } from "@/lib/integrations";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import {
   ago,
@@ -59,6 +56,8 @@ import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
+import { stepsOf } from "@/lib/steps";
+import type { Step } from "@/lib/steps";
 import {
   getHubState,
   getNow,
@@ -109,81 +108,6 @@ const onRefresh = async () => {
 
 const jump = (to: Route) => {
   router.navigate(to);
-};
-
-interface Step {
-  brand?: Brand | null;
-  href: string | null;
-  label: string;
-  title?: boolean;
-}
-
-const MACHINES_STEP = {
-  href: hrefOf({ kind: "machines", state: null }),
-  label: "Machines",
-} satisfies Step;
-
-const stepsOf = (route: Route, viewing: Machine | null) => {
-  switch (route.kind) {
-    case "activity": {
-      return [{ href: null, label: "Activity", title: true }] satisfies Step[];
-    }
-
-    case "agents": {
-      return route.machine === null
-        ? ([{ href: null, label: "Agents", title: true }] satisfies Step[])
-        : ([
-            {
-              href: hrefOf({ kind: "agents", machine: null }),
-              label: "Agents",
-              title: true,
-            },
-            { href: null, label: viewing?.name ?? route.machine },
-          ] satisfies Step[]);
-    }
-
-    case "integrations": {
-      return route.integration === undefined
-        ? ([{ href: null, label: "Integrations" }] satisfies Step[])
-        : ([
-            {
-              href: hrefOf({ kind: "integrations" }),
-              label: "Integrations",
-            },
-            { href: null, label: INTEGRATIONS[route.integration].name },
-          ] satisfies Step[]);
-    }
-
-    case "machine": {
-      return [
-        MACHINES_STEP,
-        {
-          brand:
-            viewing === null
-              ? null
-              : (providerBrand(viewing.host?.hardware) ?? systemBrand(viewing)),
-          href: null,
-          label: viewing?.name ?? route.name,
-        },
-      ] satisfies Step[];
-    }
-
-    case "machines": {
-      return [{ href: null, label: "Machines", title: true }] satisfies Step[];
-    }
-
-    case "overview": {
-      return [{ href: null, label: "Home", title: true }] satisfies Step[];
-    }
-
-    case "topology": {
-      return [{ href: null, label: "Topology", title: true }] satisfies Step[];
-    }
-
-    default: {
-      return route satisfies never;
-    }
-  }
 };
 
 const CONTENT = "content";

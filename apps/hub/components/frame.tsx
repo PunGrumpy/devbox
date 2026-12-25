@@ -341,7 +341,7 @@ interface SectionProps extends PropsWithChildren {
   action?: ReactNode;
   /** How many things it holds, beside the title in quiet figures. */
   count?: number;
-  title: string;
+  title: ReactNode;
 }
 
 /** A title over what it names, with no box around either, and a size container as a `Frame` is. */

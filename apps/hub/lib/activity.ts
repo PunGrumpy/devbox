@@ -444,3 +444,14 @@ export const createOpenTails = () => {
 };
 
 export const openTails = createOpenTails();
+
+/** What each tab of the Activity page is called. */
+export const RUN_TABS = {
+  all: "All",
+  failed: "Failed",
+  ok: "Done",
+  running: "Running",
+} satisfies Record<RunFilter, string>;
+
+/** The columns of its table. */
+export const RUN_HEADS = ["When", "State", "What", "Machine", "Took"] as const;

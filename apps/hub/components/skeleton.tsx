@@ -2,200 +2,220 @@
 
 import { useSyncExternalStore } from "react";
 
-import { COLUMN, Opener, PANEL, SHEET } from "@/components/frame";
+import {
+  ACTION,
+  CARD,
+  CardFoot,
+  COLUMN,
+  PANEL,
+  PILL,
+  SHEET,
+} from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
-import { INTEGRATION_GROUPS } from "@/lib/integrations";
+import { FlushTable, Toolbar } from "@/components/list";
+import { MachineSkeleton } from "@/components/skeleton-machine";
+import {
+  Glyph,
+  PillWord,
+  SearchBox,
+  Skeleton,
+  TableWords,
+  TabWords,
+  TileMark,
+  Word,
+} from "@/components/skeleton-parts";
+import type { Column } from "@/components/skeleton-parts";
+import { HUB_TILE } from "@/components/topology";
+import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
+import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
+import {
+  HOSTED_BOXES,
+  INTEGRATION_GROUPS,
+  INTEGRATIONS,
+  MCP_STEPS,
+  TOKEN_NOTE,
+} from "@/lib/integrations";
+import type { IntegrationId } from "@/lib/integrations";
 import { waiting } from "@/lib/machines";
-import { MACHINE_TABS, router } from "@/lib/route";
-import type { MachineTab, Route } from "@/lib/route";
-import { sidePreference } from "@/lib/view";
+import { currentOf, firstOf, integrationsOf, machinesOf } from "@/lib/nav";
+import type { Item } from "@/lib/nav";
+import { router } from "@/lib/route";
+import type { Route } from "@/lib/route";
+import { FEW } from "@/lib/skeleton";
+import type { Step } from "@/lib/steps";
+import { stepsOf } from "@/lib/steps";
+import {
+  COLUMN_HEAD,
+  COLUMN_HIDES,
+  COLUMNS,
+  MACHINE_LIST_TABS,
+} from "@/lib/table";
+import { LEGEND } from "@/lib/topology";
+import { groupPreferences, sidePreference } from "@/lib/view";
 
-const Skeleton = ({ className = "" }: { className?: string }) => (
-  <span aria-hidden="true" className={`skeleton ${className}`} />
-);
+interface NavRowProps {
+  item: Item;
+  route: Route | null;
+}
 
-const PAGES = [
-  ["home", "w-12"],
-  ["agents", "w-14"],
-  ["activity", "w-14"],
-] as const;
-
-const GROUPS = [
-  ["machines", ["w-20", "w-16"]],
-  ["integrations", ["w-24"]],
-] as const;
-
-const NavRow = ({ width }: { width: string }) => (
-  <span className="flex h-7 items-center gap-2 px-2">
+const NavRow = ({ item: { label, to }, route }: NavRowProps) => (
+  <span
+    className={`text-nav rounded-row flex h-7 items-center gap-2 px-2 font-medium pointer-coarse:h-11 ${route !== null && currentOf(route, to) === "page" ? "bg-fg/8" : ""}`}
+  >
     <Skeleton className="rounded-chip size-3.5" />
-    <Skeleton className={`h-3 ${width}`} />
+    <Word>{label}</Word>
   </span>
 );
 
-const Side = () => (
-  <aside className="side max-side:hidden transition-none">
-    <div className="mt-2 flex h-11 shrink-0 items-center gap-2 px-4">
-      <Skeleton className="size-5 shrink-0 rounded-full" />
-      <Skeleton className="h-3 w-20" />
-    </div>
-    <div className="flex min-h-0 flex-1 flex-col gap-4 px-3 pt-2 pb-4">
-      <div className="flex flex-col gap-px">
-        {PAGES.map(([page, width]) => (
-          <NavRow key={page} width={width} />
-        ))}
-      </div>
-      {GROUPS.map(([group, widths]) => (
-        <div className="flex flex-col gap-px" key={group}>
-          <span className="flex h-7 items-center px-2">
-            <Skeleton className="h-3 w-16" />
-          </span>
-          {widths.map((width) => (
-            <NavRow key={width} width={width} />
+interface NavGroupProps extends Pick<NavRowProps, "route"> {
+  id: keyof typeof groupPreferences;
+  items: readonly Item[];
+  title: string;
+}
+
+const NavGroup = ({ id, items, route, title }: NavGroupProps) => {
+  const { get, getServer, subscribe } = groupPreferences[id];
+  const open = useSyncExternalStore(subscribe, get, getServer) === "open";
+
+  return (
+    <div className="mt-4">
+      <span className="flex h-7 items-center px-2 text-xs pointer-coarse:h-11">
+        <Word>{title}</Word>
+      </span>
+      {open ? (
+        <div className="flex flex-col gap-px">
+          {items.map((item) => (
+            <NavRow item={item} key={item.label} route={route} />
           ))}
         </div>
-      ))}
+      ) : null}
+    </div>
+  );
+};
+
+const Side = ({ route }: Pick<NavRowProps, "route">) => (
+  <aside className="side max-side:hidden transition-none" inert>
+    <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
+      <span className="text-nav flex h-7 flex-1 items-center gap-2 pl-1 font-semibold">
+        <Skeleton className="size-5 rounded-full" />
+        <Word letters={9} />
+      </span>
+      <Glyph className="size-7" />
+      <Glyph className="hidden size-7 pointer-fine:grid" />
+    </div>
+    <div className="min-h-0 flex-1 overflow-hidden px-3 pt-2">
+      <div className="flex flex-col gap-px">
+        {firstOf([]).map((item) => (
+          <NavRow item={item} key={item.label} route={route} />
+        ))}
+      </div>
+      <NavGroup
+        id="machines"
+        items={machinesOf([])}
+        route={route}
+        title="Machines"
+      />
+      <NavGroup
+        id="integrations"
+        items={integrationsOf(null)}
+        route={route}
+        title="Integrations"
+      />
     </div>
   </aside>
 );
 
-const FACTS = ["address", "name", "devbox", "hub"] as const;
-
-const READINGS = ["cpu", "memory", "disk", "load", "network", "latency"];
-
-const FIGURES = ["machines", "agents", "memory", "disk"] as const;
-
-const CARDS = [
-  ["first", "w-16"],
-  ["second", "w-20"],
-  ["third", "w-14"],
-  ["fourth", "w-24"],
-  ["fifth", "w-18"],
-  ["sixth", "w-16"],
-] as const;
-
-const Line = ({ className }: { className: string }) => (
-  <span className="flex h-5.25 items-center">
-    <Skeleton className={`h-3.5 max-w-full ${className}`} />
+const Crumb = ({ route }: { route: Route }) => (
+  <span className="side:text-nav side:font-medium flex min-w-0 items-center gap-2 overflow-hidden text-sm whitespace-nowrap">
+    <Skeleton className="size-4" />
+    <span className="max-side:hidden">
+      <Word>devbox</Word>
+    </span>
+    {stepsOf(route, null).map(({ brand, href, label }: Step) => (
+      <span
+        className={`flex min-w-0 items-center gap-2 ${href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
+        key={label}
+      >
+        <span className="size-3 shrink-0" />
+        {brand === undefined ? null : <Skeleton className="size-4" />}
+        <Word>{label}</Word>
+      </span>
+    ))}
   </span>
 );
+
+const Bar = ({ route }: { route: Route }) => (
+  <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 flex h-14 items-center gap-2 border-b pr-4 pl-12">
+    <Glyph className="pointer-fine:side:group-data-[side=folded]/shell:grid hidden size-7" />
+    <Crumb route={route} />
+    <span className="ml-auto flex shrink-0 items-center gap-2">
+      <Glyph className="max-side:hidden size-7.5" />
+      {route.kind === "machine" ? (
+        <>
+          <Glyph className="edge size-[1.8rem] rounded-full [--fill:var(--page)]" />
+          <PillWord>
+            Open<span className="max-side:hidden"> T3 Code</span>
+          </PillWord>
+        </>
+      ) : (
+        <PillWord icon>
+          Add<span className="max-side:hidden"> a machine</span>
+        </PillWord>
+      )}
+    </span>
+  </div>
+);
+
+const FIGURES = ["Machines", "Agents", "Fullest memory", "Fullest disk"];
 
 const Home = () => (
   <div className="@container flex flex-col gap-6">
     <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4">
       {FIGURES.map((figure) => (
-        <span
-          className={`${PANEL} flex h-28.5 flex-col gap-3 p-4`}
-          key={figure}
-        >
-          <Skeleton className="h-3 w-16" />
-          <Skeleton className="h-5 w-24 max-w-full" />
-          <Skeleton className="h-1 rounded-full" />
-          <Skeleton className="h-3 w-20" />
+        <span className={`${PANEL} flex flex-col p-4 text-xs`} key={figure}>
+          <Word>{figure}</Word>
+          <span className="text-lg">
+            <Word letters={7} />
+          </span>
+          <Skeleton className="my-2 h-1 rounded-full" />
+          <Word letters={8} />
         </span>
       ))}
     </div>
-    <div className="flex flex-col">
-      <Skeleton className="rounded-panel mb-1 h-8" />
-      {CARDS.map(([card, width]) => (
-        <span
-          className="grid items-center gap-x-6 gap-y-2 px-3 py-3 @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
-          key={card}
-        >
-          <span className="flex items-center gap-3">
-            <Skeleton className="size-5 shrink-0 rounded-(--radius-icon)" />
-            <span className="flex min-w-0 flex-col">
-              <span className="flex h-5.25 items-center">
-                <Skeleton className={`h-4 ${width}`} />
-              </span>
-              <span className="flex h-4.5 items-center">
-                <Skeleton className="h-3 w-40" />
+    <div className="flex flex-col gap-1">
+      <span className="bg-fg/4 rounded-panel flex h-8 items-center gap-2 px-3 text-xs">
+        <Word>Needs a look</Word>
+      </span>
+      <div className="flex flex-col">
+        {FEW.map((name) => (
+          <span
+            className="grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
+            key={name}
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <Skeleton className="size-5" />
+              <span className="flex min-w-0 flex-col">
+                <span className="leading-5.25">
+                  <Word letters={name} />
+                </span>
+                <span className="text-xs leading-normal">
+                  <Word letters={20} />
+                </span>
               </span>
             </span>
-          </span>
-          <Line className="w-48" />
-          <Skeleton className="h-3.5 w-56 max-w-full" />
-        </span>
-      ))}
-    </div>
-  </div>
-);
-
-const ROWS = ["w-28", "w-20", "w-32", "w-16", "w-24"];
-
-const COLUMNS = [
-  ["state", "w-16"],
-  ["platform", "w-12"],
-  ["history", "w-36"],
-  ["cpu", "w-12"],
-  ["memory", "w-16"],
-] as const;
-
-const LIST_TABS = ["all", "online", "offline", "look"];
-
-const Tabs = ({ tabs }: { tabs: readonly string[] }) => (
-  <div className="border-line side:px-3 -mx-(--page-x) flex h-12.25 items-center gap-1 overflow-hidden border-b px-1 first:-mt-(--page-y)">
-    {tabs.map((tab) => (
-      <span className="flex h-8 shrink-0 items-center px-3" key={tab}>
-        <Skeleton className="h-3.5 w-14" />
-      </span>
-    ))}
-  </div>
-);
-
-const List = ({ sorts }: { sorts: boolean }) => (
-  <>
-    <Tabs tabs={LIST_TABS} />
-    <div className="-my-1 flex min-h-8 items-center gap-2">
-      <Skeleton className="h-8 w-65 max-w-full rounded-full" />
-      {sorts ? <Skeleton className="h-8 w-23.5 rounded-full" /> : null}
-    </div>
-    <div className="-mx-(--page-x)">
-      <div className="border-line h-10.5 border-y" />
-      {ROWS.map((name) => (
-        <span className="flex h-13 items-center gap-6 px-(--page-x)" key={name}>
-          <Skeleton className={`h-3.5 ${name}`} />
-          {COLUMNS.map(([column, width]) => (
-            <Skeleton
-              className={`max-side:hidden h-3.5 ${width}`}
-              key={column}
-            />
-          ))}
-        </span>
-      ))}
-    </div>
-  </>
-);
-
-const Overview = () => (
-  <div className="@container">
-    <div className="grid gap-12 pt-2 @5xl:grid-cols-[minmax(0,1fr)_16rem]">
-      <div className="flex min-w-0 flex-col gap-12">
-        <Line className="w-36" />
-        <div className="flex flex-col gap-2">
-          <span className="flex h-8 items-center justify-between">
-            <Skeleton className="h-3.5 w-12" />
-            <Skeleton className="h-6 w-32 rounded-full" />
-          </span>
-          <div className="border-line rounded-panel border">
-            <div className="border-line grid grid-cols-3 border-b @3xl:grid-cols-6">
-              {READINGS.map((reading) => (
-                <span className="flex flex-col gap-2 px-4 py-4" key={reading}>
-                  <Skeleton className="h-3.5 w-14" />
-                  <Skeleton className="h-5 w-12" />
+            <span className="flex items-center gap-2">
+              <Skeleton className="size-1.5 rounded-full" />
+              <Word letters={22} />
+            </span>
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs @4xl:justify-end">
+              {["CPU", "Memory", "Disk"].map((reading) => (
+                <span className="flex items-center gap-2" key={reading}>
+                  <Word>{reading}</Word>
+                  <Word letters={3} />
                 </span>
               ))}
-            </div>
-            <div className="h-78 p-4">
-              <Skeleton className="h-3.5 w-44 max-w-full" />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="flex flex-col gap-4 pt-12">
-        {FACTS.map((fact) => (
-          <span className="flex flex-col gap-2" key={fact}>
-            <Skeleton className="h-3.5 w-16" />
-            <Skeleton className="h-3.5 w-32" />
+              <Word letters={8} />
+            </span>
           </span>
         ))}
       </div>
@@ -203,84 +223,263 @@ const Overview = () => (
   </div>
 );
 
-const TABLES = new Set<MachineTab>(["network", "processes", "services"]);
-
-const Tab = ({ tab }: { tab: MachineTab }) => (
-  <div className="flex flex-col gap-3 pt-2">
-    <Opener />
-    <span className="flex h-8 items-center">
-      <Skeleton className="h-3.5 w-36" />
-    </span>
-    {tab === "services" ? (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Skeleton className="h-8.5 w-94 max-w-full rounded-full" />
-        <Skeleton className="max-side:w-full h-8 w-96 rounded-full" />
-      </div>
-    ) : null}
-    <div className={`${PANEL} divide-line flex flex-col divide-y`}>
-      {TABLES.has(tab) ? <span className="h-9.5" /> : null}
-      {(TABLES.has(tab) ? ROWS : ["w-28"]).map((name) => (
-        <span className="flex h-14 items-center gap-3 px-4" key={name}>
-          <Skeleton className="size-7 shrink-0" />
-          <Skeleton className={`h-3.5 ${name}`} />
-        </span>
-      ))}
-    </div>
-  </div>
-);
-
-const Machine = ({ tab }: { tab: MachineTab }) => (
-  <>
-    <div className="side:gap-3 flex flex-col gap-4">
-      <div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-          <span className="side:h-9 flex h-7 items-center">
-            <Skeleton className="side:h-7 h-6 w-40" />
-          </span>
-          <Skeleton className="h-6 w-28 rounded-full" />
-        </div>
-        <span className="mt-2 block">
-          <Line className="w-64" />
-        </span>
-      </div>
-      <Tabs tabs={MACHINE_TABS} />
-    </div>
-    {tab === "overview" ? <Overview /> : <Tab tab={tab} />}
-  </>
-);
-
-const Named = ({ className }: { className: string }) => (
-  <span className={`flex items-center gap-3 ${className}`}>
-    <Skeleton className="size-9 shrink-0" />
-    <span className="flex min-w-0 flex-1 flex-col">
-      <Line className="w-24" />
-      <Line className="w-64" />
-    </span>
-    <Skeleton className="h-8 w-20 shrink-0 rounded-full" />
+const Metered = ({ letters }: { letters: number }) => (
+  <span className="flex w-fit items-center gap-2">
+    <Skeleton className="h-1 w-9 @max-[54rem]:hidden" />
+    <Word letters={letters} />
   </span>
 );
 
-const Integration = () => (
-  <div className={`${COLUMN} gap-6 pt-8`}>
-    <Named className="h-12 max-sm:h-17" />
-    <span className={`${PANEL} h-34`} />
+const Marked = ({ letters }: { letters: number }) => (
+  <span className="flex items-center gap-2">
+    <Skeleton className="size-4" />
+    <Word letters={letters} />
+  </span>
+);
+
+const MACHINE_CELLS = {
+  apps: () => <Skeleton className="h-5 w-16 rounded-full" />,
+  cpu: () => <Metered letters={4} />,
+  days: () => (
+    <span className="flex w-fit items-center gap-2">
+      <Skeleton className="h-4 w-37" />
+      <Word letters={6} />
+    </span>
+  ),
+  disk: () => <Metered letters={11} />,
+  memory: () => <Metered letters={10} />,
+  name: (name) => (
+    <span className="flex w-fit gap-3">
+      <span className="w-2" />
+      <span className="flex min-w-0 flex-col overflow-hidden @max-[46rem]:max-w-28">
+        <Word letters={name} />
+        <span className="font-mono text-xs leading-normal">
+          <Word letters={22} />
+        </span>
+      </span>
+    </span>
+  ),
+  state: () => <Marked letters={8} />,
+  system: () => <Marked letters={6} />,
+} satisfies Record<(typeof COLUMNS)[number]["key"], Column["cell"]>;
+
+const MACHINE_COLUMNS = COLUMNS.map(({ key }) => ({
+  cell: MACHINE_CELLS[key],
+  className: COLUMN_HIDES[key],
+  head: COLUMN_HEAD[key],
+})) satisfies readonly Column[];
+
+const AGENT_CELLS = {
+  Agent: (name) => <Marked letters={name} />,
+  Machine: () => <Marked letters={7} />,
+  Project: () => <Word letters={7} />,
+  Status: () => <Marked letters={10} />,
+} satisfies Record<(typeof AGENT_HEADS)[number], Column["cell"]>;
+
+const RUN_CELLS = {
+  Machine: () => <Marked letters={7} />,
+  State: () => <Word letters={6} />,
+  Took: () => <Word letters={3} />,
+  What: (name) => <Word letters={name + 14} />,
+  When: () => <Word letters={12} />,
+} satisfies Record<(typeof RUN_HEADS)[number], Column["cell"]>;
+
+const RUN_WIDTHS = {
+  Machine: "",
+  State: "",
+  Took: "w-full",
+  What: "@4xl:min-w-96",
+  When: "",
+} satisfies Record<(typeof RUN_HEADS)[number], string>;
+
+const AGENT_COLUMNS = AGENT_HEADS.map((head) => ({
+  cell: AGENT_CELLS[head],
+  className: head === "Machine" ? "w-full" : "",
+  head,
+})) satisfies readonly Column[];
+
+const RUN_COLUMNS = RUN_HEADS.map((head) => ({
+  cell: RUN_CELLS[head],
+  className: RUN_WIDTHS[head],
+  head,
+})) satisfies readonly Column[];
+
+const Machines = ({ state }: { state: string | null }) => (
+  <>
+    <TabWords counted current={state ?? "all"} tabs={MACHINE_LIST_TABS} />
+    <Toolbar>
+      <SearchBox>Search machines</SearchBox>
+      <PillWord icon>Name</PillWord>
+    </Toolbar>
+    <FlushTable label="Machines">
+      <TableWords columns={MACHINE_COLUMNS} names={FEW} />
+    </FlushTable>
+  </>
+);
+
+type AgentsRoute = Extract<Route, { kind: "agents" }>;
+
+const Agents = ({ status }: Pick<AgentsRoute, "status">) => (
+  <>
+    <TabWords
+      counted
+      current={status ?? "all"}
+      tabs={agentTabs([], status ?? null).map(({ key }) => ({
+        key,
+        label: AGENT_TABS[key],
+      }))}
+    />
+    <Toolbar>
+      <SearchBox>Search agents</SearchBox>
+    </Toolbar>
+    <FlushTable label="Agents">
+      <TableWords columns={AGENT_COLUMNS} names={FEW.slice(0, 3)} />
+    </FlushTable>
+    <p className="max-w-(--measure) text-sm">
+      <Word>An agent started outside Rex does not show.</Word>
+    </p>
+  </>
+);
+
+const Activity = ({ status }: { status: string }) => (
+  <>
+    <TabWords
+      counted
+      current={status}
+      tabs={RUN_FILTERS.map((key) => ({ key, label: RUN_TABS[key] }))}
+    />
+    <Toolbar>
+      <SearchBox>Search runs</SearchBox>
+    </Toolbar>
+    <FlushTable label="Runs">
+      <TableWords
+        columns={RUN_COLUMNS}
+        lead={
+          <tr>
+            <th className="bg-fg/4 h-8 text-sm" colSpan={RUN_HEADS.length}>
+              <Word letters={12} />
+            </th>
+          </tr>
+        }
+        names={FEW}
+        rowClassName="[&>td]:h-11.25"
+      />
+    </FlushTable>
+  </>
+);
+
+const CommandBox = () => (
+  <span className="edge rounded-panel flex h-8.5 items-center overflow-hidden px-4 text-xs">
+    <Word letters={36} />
+  </span>
+);
+
+const Steps = ({ children }: { children?: string }) => (
+  <div className={`${PANEL} flex flex-col gap-3 p-4 text-sm`}>
+    {children === undefined ? null : (
+      <p>
+        <Word>{children}</Word>
+      </p>
+    )}
+    <CommandBox />
   </div>
 );
 
+const SetUp = ({ id }: { id: IntegrationId }) => {
+  switch (id) {
+    case "cloudflare": {
+      return (
+        <div className={CARD}>
+          <div className="p-4">
+            <span className="edge rounded-panel block px-3 py-2 font-mono text-sm">
+              <Word>Paste API token</Word>
+            </span>
+          </div>
+          <CardFoot
+            note={
+              <p>
+                <Word>{TOKEN_NOTE}</Word>
+              </p>
+            }
+          >
+            <span className={ACTION}>
+              <Word>{INTEGRATIONS[id].action}</Word>
+            </span>
+          </CardFoot>
+        </div>
+      );
+    }
+
+    case "instabox":
+    case "upstash": {
+      return <Steps>{HOSTED_BOXES[id].steps}</Steps>;
+    }
+
+    case "machine-list": {
+      return <Steps />;
+    }
+
+    case "mcp": {
+      return <Steps>{MCP_STEPS}</Steps>;
+    }
+
+    default: {
+      return id satisfies never;
+    }
+  }
+};
+
+const Integration = ({ id }: { id: IntegrationId }) => {
+  const { about, name } = INTEGRATIONS[id];
+
+  return (
+    <div className={`${COLUMN} gap-6 pt-8`}>
+      <div className="flex items-center gap-3">
+        <TileMark />
+        <div className="min-w-0 flex-1">
+          <p className="font-heading text-lg">
+            <Word>{name}</Word>
+          </p>
+          <p className="text-sm">
+            <Word>{about}</Word>
+          </p>
+        </div>
+        <span className={PILL}>
+          <Word>Docs</Word>
+          <Skeleton className="size-3.5" />
+        </span>
+      </div>
+      <SetUp id={id} />
+    </div>
+  );
+};
+
 const Integrations = () => (
   <div className={`${COLUMN} gap-8 pt-8`}>
-    <span className="flex h-12 flex-col gap-2 max-sm:h-17">
-      <Skeleton className="h-6 w-28" />
-      <Skeleton className="h-3.5 w-80 max-w-full" />
-    </span>
+    <p className="font-heading text-lg">
+      <Word>Integrations</Word>
+    </p>
     {INTEGRATION_GROUPS.map(({ ids, title }) => (
-      <div className="flex flex-col gap-2" key={title}>
-        <span className="flex h-5 items-center">
-          <Skeleton className="h-3.5 w-20" />
-        </span>
-        <div className={`${PANEL} divide-line flex flex-col divide-y`}>
+      <div key={title}>
+        <p className="mb-2 text-sm">
+          <Word>{title}</Word>
+        </p>
+        <div className={`${CARD} divide-line flex flex-col divide-y`}>
           {ids.map((id) => (
-            <Named className="h-18.25 px-4 max-sm:h-28.25" key={id} />
+            <div className="flex items-center gap-3 p-4 text-sm" key={id}>
+              <TileMark />
+              <div className="min-w-0 flex-1">
+                <p className="font-heading">
+                  <Word>{INTEGRATIONS[id].name}</Word>
+                </p>
+                <p>
+                  <Word>{INTEGRATIONS[id].about}</Word>
+                </p>
+              </div>
+              <span className={ACTION}>
+                <Word>{INTEGRATIONS[id].action}</Word>
+              </span>
+            </div>
           ))}
         </div>
       </div>
@@ -290,21 +489,53 @@ const Integrations = () => (
 
 const BANKS = ["above", "below"];
 
-const PEERS = ["first", "second", "third", "fourth"];
+const PEERS = FEW.slice(0, 4);
 
 const Topology = () => (
   <div className="@container">
-    <span className="mb-6 flex items-center justify-between gap-3 @max-xl:mb-12">
-      <Skeleton className="h-6 w-36" />
-      <Skeleton className="h-8 w-65 max-w-1/2 rounded-full" />
-    </span>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <p className="font-heading text-lg">
+        <Word>Hub connections</Word>
+      </p>
+      <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs @max-xl:order-last @max-xl:w-full @max-xl:gap-x-2">
+        {LEGEND.map(({ label }) => (
+          <span className="flex items-center gap-2" key={label}>
+            <Skeleton className="h-0.5 w-5.5 @max-xl:w-3" />
+            <Word>{`0 ${label}`}</Word>
+          </span>
+        ))}
+      </div>
+      <SearchBox>Search machines</SearchBox>
+    </div>
     <div className="topology-switch">
-      <span className={`${PANEL} topology-hub h-19 @max-xl:h-27`} />
+      <span className="topology-hub">
+        <span className={HUB_TILE}>
+          <Skeleton className="size-9" />
+          <span>
+            <Word letters={6} />
+            <span className="mt-1 block text-xs">
+              <Word letters={4} />
+            </span>
+          </span>
+        </span>
+      </span>
       {BANKS.map((bank) => (
         <span className="topology-bank" key={bank}>
           {PEERS.map((peer) => (
             <span className="topology-tile" key={peer}>
-              <span className={`${PANEL} block h-44.5 @max-xl:h-34`} />
+              <span className={`${PANEL} block h-full p-2`}>
+                <span className="topology-device" />
+                <span className="topology-caption">
+                  <Skeleton className="size-4 @max-xl:hidden" />
+                  <span className="min-w-0 text-sm">
+                    <Word letters={7} />
+                    <span className="text-muted mt-1 flex flex-wrap gap-x-2 text-xs">
+                      <Word letters={6} />
+                      <Word letters={4} />
+                    </span>
+                  </span>
+                </span>
+              </span>
             </span>
           ))}
         </span>
@@ -314,44 +545,64 @@ const Topology = () => (
 );
 
 const Content = ({ route }: { route: Route }) => {
-  if (route.kind === "overview") {
-    return <Home />;
-  }
+  switch (route.kind) {
+    case "activity": {
+      return <Activity status={route.status} />;
+    }
 
-  if (route.kind === "machine") {
-    return <Machine tab={route.tab} />;
-  }
+    case "agents": {
+      return <Agents status={route.status} />;
+    }
 
-  if (
-    route.kind === "machines" ||
-    route.kind === "agents" ||
-    route.kind === "activity"
-  ) {
-    return <List sorts={route.kind === "machines"} />;
-  }
+    case "integrations": {
+      return route.integration === undefined ? (
+        <Integrations />
+      ) : (
+        <Integration id={route.integration} />
+      );
+    }
 
-  if (route.kind === "topology") {
-    return <Topology />;
-  }
+    case "machine": {
+      return <MachineSkeleton {...route} />;
+    }
 
-  return route.integration === undefined ? <Integrations /> : <Integration />;
+    case "machines": {
+      return <Machines state={route.state} />;
+    }
+
+    case "overview": {
+      return <Home />;
+    }
+
+    case "topology": {
+      return <Topology />;
+    }
+
+    default: {
+      return route satisfies never;
+    }
+  }
 };
 
 const getServerSide = () => null;
+const getServerRoute = () => null;
 
 /**
- * The page while the hub has not answered once, laid out as the page that comes: the sidebar with
- * its brand, search, pages and the foot, the bar over the page, and grey blocks the size of what
- * the address shows: Home's figures and machines, a list under its tabs, a machine's tab under its
- * name, the integrations in their column, or the map's tiles.
- * A screen reader hears one sentence instead. The HTML from the server names no side, and stays
- * unpainted on a wide window until the line of script in the layout has read the saved one.
+ * The page while the hub has not answered once, laid out as the page that comes. It stands in the
+ * page's own frames, tables and rows, and what the page says whatever the hub answers, such as its
+ * tabs, a table's heads or an integration's sentence, sizes the bars that wait in its place. How
+ * many rows a list has only the hub knows, so a list has a few.
+ *
+ * A screen reader hears one sentence instead. The HTML from the server is made before the browser
+ * says which address is open, so it holds Home. A line of script in the layout hides that on any
+ * other address until the page has read it, and leaves a wide window unpainted until it has read
+ * the saved sidebar.
  */
 export const HubSkeleton = () => {
   const route = useSyncExternalStore(
     router.subscribe,
     router.getRoute,
-    router.getServerRoute
+    getServerRoute
   );
 
   const side = useSyncExternalStore(
@@ -360,29 +611,31 @@ export const HubSkeleton = () => {
     getServerSide
   );
 
+  const shown = route ?? router.getServerRoute();
+
   return (
     <div
       aria-busy="true"
-      className="shell min-h-dvh transition-none"
+      className="group/shell shell min-h-dvh transition-none"
       data-side={side ?? undefined}
       suppressHydrationWarning
     >
       <output className="sr-only">{waiting(false)}</output>
-      <Side />
+      <Side route={route} />
       <span
         aria-hidden="true"
         className="side:hidden text-muted fixed top-3 left-2 z-50 flex size-8 items-center justify-center"
       >
         <MenuIcon />
       </span>
-      <main className={`${SHEET} transition-none`}>
-        <div className="border-line side:h-11 side:pr-2 side:pl-4 flex h-14 items-center gap-2 border-b pr-4 pl-12">
-          <Skeleton className="h-3.5 w-36" />
-          <Skeleton className="max-side:hidden ml-auto size-7.5 rounded-full" />
-          <Skeleton className="max-side:ml-auto side:w-36 h-8 w-20 rounded-full" />
-        </div>
+      <main
+        className={`${SHEET} transition-none`}
+        data-guess={route === null ? "" : undefined}
+        inert
+      >
+        <Bar route={shown} />
         <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
-          <Content route={route} />
+          <Content route={shown} />
         </div>
       </main>
     </div>

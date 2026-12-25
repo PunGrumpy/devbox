@@ -49,7 +49,7 @@ describe("the sign-in gate", () => {
       });
 
       expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
-      expect(document.body.textContent).not.toContain("devbox");
+      expect(document.body.textContent).not.toContain("Sign in");
 
       await settledStep(() => {
         answer.resolve(status);

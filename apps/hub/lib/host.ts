@@ -506,3 +506,14 @@ export const countWords = counted;
 
 /** The journal lines a person can ask for at once, as devboxd allows. */
 export const JOURNAL_LINES = [50, 200, 500] as const;
+
+const HIDES_NARROW = "@max-2xl:hidden";
+
+/** The classes that hide a column of the processes where the table has no room for it. */
+export const PROCESS_HIDES = {
+  cpu: "",
+  memory: "",
+  name: "",
+  pid: HIDES_NARROW,
+  user: HIDES_NARROW,
+} satisfies Record<ProcessSort["key"], string>;

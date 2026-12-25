@@ -167,7 +167,6 @@
 
 /* A block that stands in for what has not come yet: flat, and it breathes while it waits. */
 @utility skeleton {
-  display: block;
   border-radius: 0.25rem;
   background-color: color-mix(in srgb, var(--fg) 6%, transparent);
 
@@ -684,6 +683,11 @@
 
   .side-edge {
     display: none;
+  }
+
+  /* The HTML holds Home's blocks. On another address they wait for the page to read which it is. */
+  .shell[data-elsewhere] > [data-guess] > * > * {
+    visibility: hidden;
   }
 
   @media (width >= 60rem) and (pointer: fine) {

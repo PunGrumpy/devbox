@@ -36,13 +36,13 @@ export const metadata: Metadata = {
   title: "devbox hub",
 };
 
-const SET_SIDE = `let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}document.querySelector(".shell")?.setAttribute("data-side",side)`;
+const SET_SHELL = `let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}const shell=document.querySelector(".shell");shell?.setAttribute("data-side",side);if(!/^(#\\/?)?$/.test(location.hash))shell?.setAttribute("data-elsewhere","")`;
 
 const RootLayout = ({ children }: PropsWithChildren) => (
   <html className={`${sans.variable} ${mono.variable}`} lang="en">
     <body>
       {children}
-      <script type="module">{SET_SIDE}</script>
+      <script type="module">{SET_SHELL}</script>
       {process.env.NODE_ENV === "development" ? <DataToggle /> : null}
     </body>
   </html>

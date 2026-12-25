@@ -318,3 +318,11 @@ export const serviceRows = (
         ORDER[sort](left, right) || collator.compare(left.unit, right.unit)
     )
     .map((service) => rowOf(service, size, now));
+
+/** The classes that hide a column of the services where the table has no room for it. */
+export const SERVICE_HIDES = {
+  cpu: "@max-xl:hidden",
+  memory: "@max-2xl:hidden",
+  ports: "@max-4xl:hidden",
+  uptime: "@max-2xl:hidden",
+};

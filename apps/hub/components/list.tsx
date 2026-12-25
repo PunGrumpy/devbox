@@ -107,7 +107,20 @@ const semanticsOf = (panels: boolean, chosen: boolean, tab: Tab) =>
       }
     : { "aria-current": chosen ? ("true" as const) : undefined };
 
-const useVisibleTab = (current: string) => {
+/** The box a `TabRow` draws its rule under, flush to the page's edges. */
+export const TAB_RULE =
+  "border-line -mx-(--page-x) border-b first:-mt-(--page-y)";
+
+/** The line of tabs in it, which scrolls sideways where they do not fit. */
+export const TAB_LINE =
+  "side:px-3 relative flex h-12 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)] px-1";
+
+/** One tab's pill. */
+export const TAB_PILL =
+  "relative inline-flex h-8 items-center gap-2 rounded-full px-3";
+
+/** Keeps the tab called `current` in view in a `TAB_LINE`, by its `data-tab`. */
+export const useVisibleTab = (current: string) => {
   const list = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -162,7 +175,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
   const row = (
     <div
       aria-label={panels ? label : undefined}
-      className="side:px-3 relative flex h-12 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)] px-1"
+      className={TAB_LINE}
       ref={list}
       role={panels ? "tablist" : undefined}
     >
@@ -180,7 +193,9 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
             onKeyDown={onKeyDown}
             {...semanticsOf(panels, chosen, tab)}
           >
-            <span className="group-hover:bg-fg/4 group-data-chosen:bg-fg/8 relative inline-flex h-8 items-center gap-2 rounded-full px-3">
+            <span
+              className={`group-hover:bg-fg/4 group-data-chosen:bg-fg/8 ${TAB_PILL}`}
+            >
               {tab.label}
               {tab.count === undefined ? null : (
                 <>
@@ -201,7 +216,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
   );
 
   return (
-    <div className="border-line -mx-(--page-x) border-b first:-mt-(--page-y)">
+    <div className={TAB_RULE}>
       {panels ? row : <nav aria-label={label}>{row}</nav>}
     </div>
   );

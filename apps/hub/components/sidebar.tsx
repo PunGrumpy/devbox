@@ -13,17 +13,15 @@ import {
   SidebarIcon,
   UpDownIcon,
 } from "@/components/icons";
-import type { OutlineName } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
 import { Tip } from "@/components/tip";
-import { waitingCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
-import { connectedTo, INTEGRATIONS } from "@/lib/integrations";
-import type { IntegrationId } from "@/lib/integrations";
 import type { Cloudflare, Machine } from "@/lib/machines";
+import { currentOf, firstOf, integrationsOf, machinesOf } from "@/lib/nav";
+import type { Item } from "@/lib/nav";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import {
@@ -72,94 +70,12 @@ export const Wordmark = () => (
   </div>
 );
 
-const isCurrent = (route: Route, target: Route) => {
-  if (target.kind === "activity") {
-    return route.kind === "activity";
-  }
-
-  if (target.kind === "agents") {
-    return route.kind === "agents";
-  }
-
-  if (target.kind === "machines") {
-    return route.kind === "machines";
-  }
-
-  return hrefOf(route) === hrefOf(target);
-};
-
-interface Item {
-  count?: number;
-  icon: OutlineName;
-  integration?: IntegrationId;
-  label: string;
-  to: Route;
-  waiting?: number;
-}
-
-const firstOf = (machines: readonly Machine[]) =>
-  [
-    { icon: "home", label: "Home", to: { kind: "overview" } },
-    {
-      icon: "agents",
-      label: "Agents",
-      to: { kind: "agents", machine: null },
-      waiting: waitingCount({ machines }),
-    },
-    {
-      icon: "activity",
-      label: "Activity",
-      to: { kind: "activity", status: "all" },
-    },
-  ] satisfies readonly Item[];
-
-const machinesOf = (machines: readonly Machine[]) =>
-  [
-    {
-      count: machines.length,
-      icon: "machines",
-      label: "All machines",
-      to: { kind: "machines", state: null },
-    },
-    { icon: "network", label: "Topology", to: { kind: "topology" } },
-  ] satisfies readonly Item[];
-
-const integrationsOf = (cloudflare: Cloudflare | null) => [
-  {
-    icon: "plugs",
-    label: "All integrations",
-    to: { kind: "integrations" },
-  } satisfies Item,
-  ...connectedTo(cloudflare).map(
-    (integration) =>
-      ({
-        integration,
-        icon: "plugs",
-        label: INTEGRATIONS[integration].name,
-        to: { integration, kind: "integrations" },
-      }) satisfies Item
-  ),
-];
-
 const CLASSES = {
   count: "text-muted text-tiny ml-auto tabular-nums",
   group: "flex flex-col gap-px",
   link: "text-nav font-medium text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4 flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11",
   waiting:
     "bg-destructive/12 text-fg text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
-};
-
-const holds = (to: Route, route: Route) =>
-  to.kind === "integrations"
-    ? to.integration === undefined && route.kind === "integrations"
-    : to.kind === "machines" && route.kind === "machine";
-
-const currentOf = (route: Route, to: Route) => {
-  if (isCurrent(route, to)) {
-    return "page";
-  }
-
-  return holds(to, route) ? "true" : undefined;
 };
 
 const ItemMark = ({ icon, integration }: Pick<Item, "icon" | "integration">) =>

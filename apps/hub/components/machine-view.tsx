@@ -38,7 +38,7 @@ import { missingCount } from "@/lib/drift";
 import { countWords, daemonHubOf, glanceOf } from "@/lib/host";
 import { upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
-import { hrefOf, MACHINE_TABS, router, tabAfter } from "@/lib/route";
+import { hrefOf, MACHINE_TABS, router, TAB_LABEL, tabAfter } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
@@ -47,17 +47,6 @@ import { whatItIs } from "@/lib/summary";
 import type { MachineUsage } from "@/lib/usage";
 
 const COMPACT_PX = 56;
-
-const TAB_LABEL = {
-  activity: "Activity",
-  logs: "Logs",
-  network: "Network",
-  overview: "Overview",
-  processes: "Processes",
-  services: "Services",
-  updates: "Updates",
-  workspace: "Workspace",
-} satisfies Record<MachineTab, string>;
 
 type Controls = ReturnType<typeof useMachineControls>;
 
@@ -83,7 +72,7 @@ const OpenT3 = ({ away = false, short = false, url }: OpenT3Props) =>
     </a>
   );
 
-const STATE_PILL =
+export const STATE_PILL =
   "text-muted inline-flex h-6 shrink-0 items-center gap-2 rounded-full text-sm whitespace-nowrap";
 
 const StateBadge = ({ machine, now }: { machine: Machine; now: number }) => {
