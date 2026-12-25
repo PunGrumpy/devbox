@@ -35,7 +35,7 @@ sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops projec
 | `port` | The port the container listens on. It gets the same number in `PORT` |
 | `health` | The path that answers 200 to 399 once the project is up, such as `/healthz` |
 | `domains` | 1 to 5 domains. Point each at the machine first |
-| `https` | `true` for a certificate for each domain, which Caddy gets from Let's Encrypt or ZeroSSL and renews. `false` serves plain HTTP, for a machine behind another proxy |
+| `https` | `true` for a certificate for each domain, which Caddy gets from Let's Encrypt and renews. `false` serves plain HTTP, for a machine behind another proxy |
 
 Send these to the hub as JSON. [Ask for a project's changes](hub.md#ask-for-a-projects-changes) has the requests and an example. The first one deploys the project, and the same request with other values changes it. A change is a release too, so going back brings back the port and the domains it had.
 
@@ -48,7 +48,7 @@ sudo install -d -m 700 /etc/devbox/projects
 sudo install -m 600 /dev/stdin /etc/devbox/projects/web.env
 ```
 
-The container gets them when it next starts, so deploy again after a change. The hub and its agents see the names, never the values. No request can write the file, and removing the project leaves it there.
+Each other line must be empty or a `#` comment. A wrong one fails the deploy, which gives its number and never shows it. The container gets the values when it next starts, so deploy again after a change. The hub and its agents see the names, never the values. No request can write the file, and removing the project leaves it there.
 
 ## What a deploy does
 
@@ -58,9 +58,9 @@ The container gets them when it next starts, so deploy again after a change. The
 4. **Switch.** Caddy sends the domains to the new container.
 5. **Settle.** The new release is live. The old container stops, and its image stays for a rollback.
 
-A step that fails ends the deploy. The release is marked failed with the reason, its container's last lines go in the deploy's log, and visitors stay where they were. A container that keeps exiting is started three times and then given up.
+A step that fails ends the deploy. The release is marked failed with the reason, its container's last lines go in the deploy's log, and visitors stay where they were. A container that exits before it passes its check fails the deploy.
 
-If `devboxd` or the machine stops halfway, devboxd goes on from where it was. Your projects keep serving while devboxd is down. [`bun run verify`](develop.md#check-the-models) checks the rules behind this in every order failures can fall in.
+If `devboxd` or the machine stops halfway, devboxd goes on from where it was, with a deploy or a removal. Your projects keep serving while devboxd is down. [`bun run verify`](develop.md#check-the-models) checks the rules behind this in every order failures can fall in.
 
 ## Let an agent deploy
 
