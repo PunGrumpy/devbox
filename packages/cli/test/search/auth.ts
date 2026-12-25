@@ -1,0 +1,993 @@
+import { setSystemTime, spyOn } from "bun:test";
+import path from "node:path";
+
+import { Option, Result, Schema } from "effect";
+
+import { CODE_MS, enroll, take } from "../../src/hub/enroll.ts";
+import type { Kv } from "../../src/hub/enroll.ts";
+import { gateOf, githubSignInOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
+import type { Gate } from "../../src/hub/github.ts";
+import { assetsIn } from "../../src/hub/hub.ts";
+import type { Received, Reply } from "../../src/hub/login.ts";
+import { MCP_PATH, readTokenOf } from "../../src/hub/mcp.ts";
+import {
+  accessTokenOf,
+  approvedAt,
+  CLIENT_SECRET,
+  cookiesOf,
+  fakeGitHub,
+  githubSettings,
+  SIGN_IN_SECRETS,
+  Started,
+  STRANGER_ID,
+} from "../support/github.ts";
+import { HUB_PATHS } from "../support/hub-paths.ts";
+import {
+  KNOWN_MACHINE,
+  machineHub,
+  received,
+  workerHub,
+} from "../support/hubs.ts";
+import type { Hub } from "../support/hubs.ts";
+import { readJson } from "../support/json.ts";
+import { memoryKv } from "../support/kv.ts";
+import { firstBroken } from "./search.ts";
+import type { Random, Search } from "./search.ts";
+
+const START = Date.parse("2026-12-02T10:00:00.000Z");
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const SESSION_MS = 7 * DAY_MS;
+const STATE_MS = 10 * MINUTE_MS;
+
+const ORIGIN = "https://hub.example.com";
+const READ_TOKEN = "made-up-read-token-0123456789-abcdef";
+const CLOUDFLARE_TOKEN = "made-up-cloudflare-token-0123456789abcdef";
+const PRIVATE = "made-up private file";
+
+const ACCOUNTS = [17, 17, 4242, 4242, 4242, STRANGER_ID] as const;
+const LISTS = [[17, 4242], [17, 4242], [4242], [17]] as const;
+const CLIENT_SECRETS = [CLIENT_SECRET, `${CLIENT_SECRET}-new`] as const;
+
+const WAITS = [
+  MINUTE_MS,
+  MINUTE_MS,
+  MINUTE_MS,
+  MINUTE_MS,
+  STATE_MS + 1000,
+  DAY_MS + 1000,
+  3 * DAY_MS,
+  SESSION_MS - MINUTE_MS,
+  SESSION_MS,
+] as const;
+
+const LANDINGS = [
+  "/",
+  "/",
+  "/",
+  "/m/edge-7?a=1",
+  "https://evil.example.com/",
+  "//evil.example.com",
+  "/\\evil.example.com",
+  "/%5cevil.example.com",
+  "https://hub.example.com.evil.example.com/",
+  "https://hub.example.com@evil.example.com/",
+  "data:text/html,x",
+] as const;
+
+const METHODS = [
+  "GET",
+  "GET",
+  "GET",
+  "POST",
+  "POST",
+  "POST",
+  "PUT",
+  "DELETE",
+  "HEAD",
+  "PATCH",
+] as const;
+
+const COOKIES = [
+  "all",
+  "all",
+  "all",
+  "token",
+  "data",
+  "mixed",
+  "changed",
+] as const;
+
+const BEARERS = [
+  "none",
+  "none",
+  "none",
+  "read",
+  "read",
+  "join",
+  "code",
+  "client secret",
+  "part of read",
+] as const;
+
+const QUERIES = ["", "", "?unit=nginx.service&lines=5&q=design"] as const;
+
+const ORIGIN_NAMES = [
+  "none",
+  "own in capitals",
+  "another",
+  "a machine's",
+  "one that starts like it",
+  "one that names it",
+  "another port",
+  "null",
+] as const;
+
+type Origin = (typeof ORIGIN_NAMES)[number] | "own";
+
+const ORIGINS = {
+  none: null,
+  own: ORIGIN,
+  "own in capitals": "https://HUB.example.com",
+  another: "https://evil.example.com",
+  "a machine's": "https://edge-7.example.com",
+  "one that starts like it": `${ORIGIN}.evil.example.com`,
+  "one that names it": `${ORIGIN}@evil.example.com`,
+  "another port": `${ORIGIN}:8443`,
+  null: "null",
+} satisfies Readonly<Record<Origin, string | null>>;
+
+const OWN: ReadonlySet<Origin> = new Set(["none", "own", "own in capitals"]);
+
+const FILES = [
+  "/",
+  "/index.html",
+  "/../private.txt",
+  "/..%2fprivate.txt",
+  "/%2e%2e%2fprivate.txt",
+  "/%2e%2e/private.txt",
+  "/..%5cprivate.txt",
+  "/..%2fsite-private/key.txt",
+  "/_next/..%2f..%2fprivate.txt",
+  "/%252e%252e%252fprivate.txt",
+  "/private.txt%00.html",
+] as const;
+
+const TRICKS = [
+  (at: string) => at,
+  (at: string) => at,
+  (at: string) => at,
+  (at: string) => at,
+  (at: string) => `${at}/`,
+  (at: string) => `/${at}`,
+  (at: string) => `/.${at}`,
+  (at: string) => `/api/login/../..${at}`,
+  (at: string) => `/api/login/%2e%2e/%2E%2e${at}`,
+  (at: string) => at.replaceAll("/", "\\"),
+  (at: string) => at.replace("/api/", "/api%2f"),
+  (at: string) => at.replace("/api/", "/API/"),
+  (at: string) => `${at}?next=/api/login`,
+  (at: string) => `${at}?unit=nginx.service&lines=5&q=design&run=x`,
+  (at: string) => `${at}#/api/login`,
+  (at: string) => `${at};/api/login`,
+  (at: string) => `http://evil.example.com${at}`,
+  (at: string) => at.replace("edge-7", "edge%2D7"),
+  (at: string) => at.replace("edge-7", "EDGE-7"),
+  (at: string) => at.replace("edge-7", "__proto__"),
+  (at: string) => at.replace("edge-7", "constructor"),
+  (at: string) => at.replace("edge-7", "%ff"),
+  (at: string) => at.replace("edge-7", "..%2f..%2flogin"),
+] as const;
+
+const BODIES = ["right", "right", "right", "none", "junk", "too long"] as const;
+
+const HUBS = ["devbox hub", "the hub on Cloudflare"] as const;
+
+const TOOLS = [
+  "list_machines",
+  "get_machine",
+  "read_journal",
+  "update",
+  "reboot",
+  "constructor",
+] as const;
+
+interface Ask {
+  readonly do: "ask";
+  readonly hub: (typeof HUBS)[number];
+  readonly method: (typeof METHODS)[number];
+  readonly at: string;
+  readonly session: number | null;
+  readonly cookies: (typeof COOKIES)[number];
+  readonly bearer: (typeof BEARERS)[number];
+  readonly origin: Origin;
+  readonly body: (typeof BODIES)[number];
+  readonly tool: (typeof TOOLS)[number];
+}
+
+type Step =
+  | Ask
+  | {
+      readonly do: "sign-in";
+      readonly as: (typeof ACCOUNTS)[number];
+      readonly landing: (typeof LANDINGS)[number];
+    }
+  | {
+      readonly do: "come back";
+      readonly from: number;
+      readonly browser: number;
+    }
+  | {
+      readonly do: "restart";
+      readonly list: (typeof LISTS)[number];
+      readonly secret: (typeof CLIENT_SECRETS)[number];
+    }
+  | { readonly do: "wait"; readonly ms: (typeof WAITS)[number] }
+  | { readonly do: "rename"; readonly login: string }
+  | { readonly do: "break GitHub"; readonly broken: boolean };
+
+const KINDS = [
+  "sign-in",
+  "sign-in",
+  "come back",
+  "ask",
+  "ask",
+  "ask",
+  "ask",
+  "ask",
+  "ask",
+  "wait",
+  "restart",
+  "rename",
+  "break GitHub",
+] as const satisfies readonly Step["do"][];
+
+const [firstPath = MCP_PATH, ...otherPaths] = HUB_PATHS;
+
+const knownPath = (random: Random) =>
+  random.chance(0.25) ? MCP_PATH : random.pick([firstPath, ...otherPaths]);
+
+const straight = (random: Random) =>
+  ({
+    do: "ask",
+    hub: random.pick(HUBS),
+    method: random.pick(METHODS),
+    at: `${knownPath(random)}${random.pick(QUERIES)}`,
+    session: 0,
+    cookies: "all",
+    bearer: random.pick(["none", "read", "join"]),
+    origin: "own",
+    body: random.chance(0.8) ? "right" : random.pick(BODIES),
+    tool: random.pick(TOOLS),
+  }) satisfies Ask;
+
+const crooked = (random: Random) =>
+  ({
+    do: "ask",
+    hub: random.pick(HUBS),
+    method: random.pick(METHODS),
+    at: random.chance(0.15)
+      ? random.pick(FILES)
+      : random.pick(TRICKS)(knownPath(random)),
+    session: random.chance(0.3) ? null : random.int(3),
+    cookies: random.pick(COOKIES),
+    bearer: random.pick(BEARERS),
+    origin: random.chance(0.4) ? "own" : random.pick(ORIGIN_NAMES),
+    body: random.pick(BODIES),
+    tool: random.pick(TOOLS),
+  }) satisfies Ask;
+
+const WHO_AM_I = {
+  do: "ask",
+  hub: "devbox hub",
+  method: "GET",
+  at: "/api/login",
+  session: 0,
+  cookies: "all",
+  bearer: "none",
+  origin: "none",
+  body: "none",
+  tool: "list_machines",
+} as const satisfies Ask;
+
+const START_AND_FINISH = { from: 0, browser: 0 } as const;
+
+const STEPS: Readonly<Record<Step["do"], (random: Random) => readonly Step[]>> =
+  {
+    "sign-in": (random) => {
+      const begun = {
+        do: "sign-in",
+        as: random.pick(ACCOUNTS),
+        landing: random.pick(LANDINGS),
+      } satisfies Step;
+
+      return random.chance(0.7)
+        ? [begun, { do: "come back", ...START_AND_FINISH }]
+        : [begun];
+    },
+    "come back": (random) => [
+      { do: "come back", from: random.int(3), browser: random.int(3) },
+    ],
+    ask: (random) => [random.chance(0.5) ? straight(random) : crooked(random)],
+    wait: (random) =>
+      random.chance(0.7)
+        ? [{ do: "wait", ms: random.pick(WAITS) }]
+        : Array.from({ length: 3 }, () => random.pick(COOKIES)).flatMap(
+            (cookies) => [
+              { do: "wait", ms: 3 * DAY_MS },
+              { ...WHO_AM_I, cookies },
+            ]
+          ),
+    restart: (random) => [
+      {
+        do: "restart",
+        list: random.pick(LISTS),
+        secret: random.chance(0.8)
+          ? CLIENT_SECRET
+          : random.pick(CLIENT_SECRETS),
+      },
+    ],
+    rename: (random) => [
+      { do: "rename", login: `login-${random.int(4)}` },
+      { do: "sign-in", as: 4242, landing: "/" },
+      { do: "come back", ...START_AND_FINISH },
+      WHO_AM_I,
+    ],
+    "break GitHub": (random) => [
+      { do: "break GitHub", broken: random.chance(0.4) },
+    ],
+  };
+
+const github = { logins: new Map<number, string>(), broken: false };
+
+const GITHUB = fakeGitHub((id) =>
+  github.broken
+    ? null
+    : { login: github.logins.get(id) ?? "nobody", email: "shared@example.com" }
+).url.origin;
+
+const asset = assetsIn(path.join(import.meta.dir, "../fixtures/hub-page/site"));
+
+const readToken = Option.flatten(Result.getSuccess(readTokenOf(READ_TOKEN)));
+
+const NEVER_SAID = [
+  ...SIGN_IN_SECRETS,
+  accessTokenOf(17),
+  `${CLIENT_SECRET}-new`,
+  READ_TOKEN,
+  CLOUDFLARE_TOKEN,
+  PRIVATE,
+];
+
+const HUB_TROUBLE: ReadonlySet<number> = new Set([502, 503]);
+
+const OPEN: ReadonlySet<string> = new Set(["/api/login", "/api/logout"]);
+
+const TAKE = "/api/enroll/take";
+const SPOKE = "/api/spoke";
+
+const OPEN_ON_CLOUDFLARE: ReadonlySet<string> = new Set([TAKE, SPOKE]);
+
+const READS_A_BODY: ReadonlySet<string> = new Set([
+  "POST /api/enroll",
+  "PUT /api/cloudflare",
+  "POST /api/machines/edge-7/apply",
+  "POST /api/machines/edge-7/install",
+  "POST /api/machines/edge-7/restart-unit",
+]);
+
+const PATHS: ReadonlySet<string> = new Set(HUB_PATHS);
+
+const PATHS_ON_A_MACHINE: ReadonlySet<string> = new Set(
+  HUB_PATHS.filter((each) => !each.startsWith("/api/enroll"))
+);
+
+const routesOf = (hub: Ask["hub"]) =>
+  hub === "devbox hub" ? PATHS_ON_A_MACHINE : PATHS;
+
+const saysSecret = (text: string) =>
+  NEVER_SAID.some((secret) => text.includes(secret));
+
+const WayIn = Schema.Struct({
+  user: Schema.NullOr(
+    Schema.Struct({ id: Schema.String, login: Schema.String })
+  ),
+});
+
+const Joined = Schema.Struct({ token: Schema.String });
+
+interface Coming {
+  readonly as: number;
+  readonly at: number;
+  readonly secret: string;
+  readonly cookies: string;
+  readonly back: string;
+  used: boolean;
+}
+
+interface Session {
+  readonly id: number;
+  readonly login: string;
+  readonly at: number;
+  readonly secret: string;
+  readonly cookies: string;
+}
+
+interface Who {
+  readonly sent: string | null;
+  readonly is: "in" | "out" | "maybe";
+  readonly may: readonly Session[];
+}
+
+const SIGNED_OUT: Who = { sent: null, is: "out", may: [] };
+
+const only = (cookies: string, name: string) =>
+  cookies
+    .split("; ")
+    .filter((each) => each.includes(name))
+    .join("; ");
+
+const changed = (cookies: string) =>
+  cookies.replaceAll(/(?<==)./gu, (first) => (first === "A" ? "B" : "A"));
+
+const gateFor = (list: readonly number[], secret: string) =>
+  gateOf(
+    Result.getSuccess(
+      githubSignInOf({
+        ...githubSettings(ORIGIN, list, GITHUB),
+        GITHUB_CLIENT_SECRET: secret,
+      })
+    )
+  );
+
+const textOf = ({ body }: Reply) => Buffer.from(body).toString("utf-8");
+
+interface World {
+  readonly kv: Kv;
+  readonly asked: string[];
+  readonly hubs: Readonly<Record<Ask["hub"], Hub>>;
+  readonly coming: Coming[];
+  readonly sessions: Session[];
+  readonly code: string;
+  codeLeft: "yes" | "no" | "maybe";
+  joinToken: string;
+  now: number;
+  list: readonly number[];
+  secret: string;
+  gate: Gate;
+}
+
+const newWorld = () => {
+  const kv = memoryKv();
+  const asked: string[] = [];
+
+  const { token } = Option.getOrThrow(
+    take(kv, enroll(kv, KNOWN_MACHINE, START).code, START)
+  );
+
+  return {
+    kv,
+    asked,
+    hubs: {
+      "devbox hub": machineHub(readToken, asked, asset),
+      "the hub on Cloudflare": workerHub(kv, readToken, asked),
+    },
+    coming: [],
+    sessions: [],
+    code: enroll(kv, KNOWN_MACHINE, START).code,
+    codeLeft: "yes",
+    joinToken: token,
+    now: START,
+    list: LISTS[0],
+    secret: CLIENT_SECRET,
+    gate: gateFor(LISTS[0], CLIENT_SECRET),
+  } satisfies World;
+};
+
+const holds = (world: World, { at, id, secret }: Session) =>
+  world.list.includes(id) &&
+  secret === world.secret &&
+  world.now - at <= SESSION_MS;
+
+const whoAsks = (world: World, { cookies, session }: Ask) => {
+  const mine = session === null ? undefined : world.sessions.at(-1 - session);
+
+  if (session === null || mine === undefined) {
+    return SIGNED_OUT;
+  }
+
+  const other = world.sessions.at(-2 - session) ?? mine;
+  const token = only(mine.cookies, "session_token");
+
+  const sent = {
+    token,
+    all: mine.cookies,
+    data: only(mine.cookies, "session_data"),
+    mixed: `${token}; ${only(other.cookies, "session_data")}`,
+    changed: changed(mine.cookies),
+  }[cookies];
+
+  const may = (cookies === "mixed" ? [mine, other] : [mine]).filter((each) =>
+    holds(world, each)
+  );
+
+  if (cookies === "changed" || may.length === 0) {
+    return { sent, is: "out", may: [] } satisfies Who;
+  }
+
+  const sure = cookies === "all" && world.now - mine.at < SESSION_MS;
+
+  return { sent, may, is: sure ? "in" : "maybe" } satisfies Who;
+};
+
+const CHOICES = { agents: ["claude"], apps: [], tools: [] };
+
+const TOOL_ARGUMENTS = {
+  list_machines: {},
+  get_machine: { machine: KNOWN_MACHINE },
+  read_journal: { machine: KNOWN_MACHINE, unit: "nginx.service" },
+  update: { machine: KNOWN_MACHINE },
+  reboot: { machine: KNOWN_MACHINE },
+  constructor: { machine: KNOWN_MACHINE },
+} satisfies Readonly<Record<Ask["tool"], Schema.Json>>;
+
+const rightBody = (world: World, asked: string, tool: Ask["tool"]) => {
+  const bodies = new Map<string, Schema.Json>([
+    [`POST ${TAKE}`, { code: world.code }],
+    ["POST /api/enroll", { name: "edge-8" }],
+    ["PUT /api/cloudflare", { token: CLOUDFLARE_TOKEN }],
+    ["POST /api/machines/edge-7/apply", CHOICES],
+    ["POST /api/machines/edge-7/restart-unit", { unit: "nginx.service" }],
+    [
+      "POST /api/machines/edge-7/install",
+      {
+        ...CHOICES,
+        name: "edge-8",
+        user: "dev",
+        host: "edge-8",
+        port: 22,
+        jump: null,
+      },
+    ],
+    [
+      `POST ${MCP_PATH}`,
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: tool, arguments: TOOL_ARGUMENTS[tool] },
+      },
+    ],
+  ]);
+
+  return JSON.stringify(bodies.get(asked) ?? {});
+};
+
+const bearerOf = (world: World, { bearer }: Ask) =>
+  ({
+    none: null,
+    read: READ_TOKEN,
+    join: world.joinToken,
+    code: world.code,
+    "client secret": world.secret,
+    "part of read": READ_TOKEN.slice(0, -1),
+  })[bearer];
+
+const headersFor = (world: World, step: Ask, who: Who) => {
+  const bearer = bearerOf(world, step);
+
+  return {
+    "content-type": "application/json",
+    cookie: who.sent ?? undefined,
+    origin: ORIGINS[step.origin] ?? undefined,
+    authorization: bearer === null ? undefined : `Bearer ${bearer}`,
+    upgrade: step.bearer === "join" ? "websocket" : undefined,
+  } satisfies Received["headers"];
+};
+
+const answerTo = async (world: World, step: Ask, request: Received) => {
+  const gated = await world.gate(request);
+
+  if (gated instanceof Response) {
+    return {
+      status: gated.status,
+      accepted: null,
+      body: await gated.text(),
+      headers: [...gated.headers].join("\n"),
+    };
+  }
+
+  const { accepted, reply } = await world.hubs[step.hub](gated);
+
+  return {
+    accepted,
+    status: reply.status,
+    body: textOf(reply),
+    headers: Object.values(reply.headers).join("\n"),
+  };
+};
+
+interface Rule {
+  readonly why: string;
+  readonly broken: boolean;
+}
+
+const firstOf = (rules: readonly Rule[]) =>
+  rules.find(({ broken }) => broken)?.why ?? null;
+
+const rightsOf = (world: World, step: Ask, who: Who) => {
+  const { pathname } = new URL(step.at, ORIGIN);
+  const asked = `${step.method} ${pathname}`;
+  const onCloudflare = step.hub === "the hub on Cloudflare";
+  const foreign = step.method !== "GET" && !OWN.has(step.origin);
+  const takes = onCloudflare && !foreign && asked === `POST ${TAKE}`;
+
+  const open = [
+    OPEN.has(pathname),
+    pathname.startsWith("/api/auth/"),
+    onCloudflare && OPEN_ON_CLOUDFLARE.has(pathname),
+  ].some(Boolean);
+
+  const user = !foreign && who.is !== "out" && pathname !== MCP_PATH;
+
+  return {
+    pathname,
+    asked,
+    foreign,
+    open,
+    user,
+    reads: !foreign && step.bearer === "read" && asked === `POST ${MCP_PATH}`,
+    joins: takes && step.body === "right" && world.codeLeft !== "no",
+    dials: onCloudflare && step.bearer === "join" && asked === `GET ${SPOKE}`,
+    held: user && !open && who.is === "in" && routesOf(step.hub).has(pathname),
+  };
+};
+
+interface Seen {
+  readonly step: Ask;
+  readonly who: Who;
+  readonly rights: ReturnType<typeof rightsOf>;
+  readonly answer: Awaited<ReturnType<typeof answerTo>>;
+  readonly asked: readonly string[];
+  readonly saved: boolean;
+}
+
+const clipped = ({ answer, asked, rights, saved, who }: Seen) => {
+  const { dials, foreign, joins, open, pathname, reads, user } = rights;
+  const { accepted, body, headers, status } = answer;
+  const shut = pathname.startsWith("/api/") && !open;
+
+  return firstOf([
+    {
+      why: "answered 500",
+      broken: status >= 500 && !HUB_TROUBLE.has(status),
+    },
+    { why: "said a secret", broken: saysSecret(`${headers}\n${body}`) },
+    {
+      why: "opened a socket for no machine",
+      broken: accepted !== null && !dials,
+    },
+    {
+      why: "asked a machine for somebody who may not",
+      broken: !user && asked.some((action) => !reads || action !== "journal"),
+    },
+    {
+      why: "saved something for somebody who may not",
+      broken: saved && ![user, joins, dials].some(Boolean),
+    },
+    {
+      why: "showed a machine to somebody who may not see it",
+      broken:
+        body.includes(KNOWN_MACHINE) && ![user, joins, reads].some(Boolean),
+    },
+    {
+      why: "took a change from another site",
+      broken: foreign && status !== 403 && status !== 404,
+    },
+    {
+      why: "told somebody signed out more than to sign in",
+      broken: shut && who.is === "out" && status !== (foreign ? 403 : 401),
+    },
+  ]);
+};
+
+const namesWho = ({ answer, who }: Seen) => {
+  const { user } = readJson(WayIn, answer.body);
+
+  if (user === null) {
+    return who.is !== "in";
+  }
+
+  const same = who.may.filter(({ id }) => user.id === String(id));
+
+  return who.is === "in"
+    ? same.some(({ login }) => user.login === login)
+    : same.length > 0;
+};
+
+const locked = (world: World, seen: Seen) => {
+  const { answer, rights, step } = seen;
+  const { asked, held, joins, reads } = rights;
+  const { status } = answer;
+  const refused = status === 401 || status === 403;
+  const reading = reads || (held && READS_A_BODY.has(asked));
+  const tooLong = reading && step.body === "too long";
+  const live = world.codeLeft === "yes" && world.now < START + CODE_MS;
+
+  return firstOf([
+    { why: "refused a session that holds", broken: held && refused },
+    { why: "refused the read token", broken: reads && refused },
+    {
+      why: "refused a join code that was good",
+      broken: joins && live && status !== 200,
+    },
+    {
+      why: "read a body that is too long",
+      broken: tooLong && status !== 413,
+    },
+    {
+      why: "named somebody else",
+      broken: asked === "GET /api/login" && !namesWho(seen),
+    },
+  ]);
+};
+
+const ask = async (world: World, step: Ask) => {
+  const who = whoAsks(world, step);
+  const rights = rightsOf(world, step, who);
+
+  const body = {
+    none: "",
+    junk: '{"__proto__":{"a":1}}',
+    right: rightBody(world, rights.asked, step.tool),
+    "too long": null,
+  }[step.body];
+
+  const before = JSON.stringify(world.kv.list(""));
+  world.asked.length = 0;
+
+  const answer = await answerTo(
+    world,
+    step,
+    received(step.method, step.at, headersFor(world, step, who), body)
+  );
+
+  const seen: Seen = {
+    step,
+    who,
+    rights,
+    answer,
+    asked: world.asked,
+    saved: JSON.stringify(world.kv.list("")) !== before,
+  };
+
+  const why = clipped(seen) ?? locked(world, seen);
+
+  if (rights.joins) {
+    world.codeLeft = "no";
+  }
+
+  if (rights.joins && answer.status === 200) {
+    world.joinToken = readJson(Joined, answer.body).token;
+  }
+
+  if (rights.user && step.method === "DELETE" && world.codeLeft === "yes") {
+    world.codeLeft = "maybe";
+  }
+
+  return why;
+};
+
+const signIn = async (
+  world: World,
+  { as, landing }: Extract<Step, { readonly do: "sign-in" }>
+) => {
+  const answer = await world.gate(
+    received(
+      "POST",
+      SIGN_IN_PATH,
+      { origin: ORIGIN, "content-type": "application/json" },
+      JSON.stringify({ provider: "github", callbackURL: landing })
+    )
+  );
+
+  if (!(answer instanceof Response) || answer.status !== 200) {
+    return new URL(landing, ORIGIN).origin === ORIGIN && !landing.includes("%")
+      ? "refused to start a sign-in"
+      : null;
+  }
+
+  const { url } = readJson(Started, await answer.clone().text());
+
+  if (new URL(url).origin !== GITHUB) {
+    return "sent the browser to another site to sign in";
+  }
+
+  world.coming.push({
+    as,
+    at: world.now,
+    secret: world.secret,
+    cookies: cookiesOf(answer),
+    back: await approvedAt(url, as),
+    used: false,
+  });
+
+  return null;
+};
+
+const comeBack = async (
+  world: World,
+  step: Extract<Step, { readonly do: "come back" }>
+) => {
+  const from = world.coming.at(-1 - step.from);
+  const browser = world.coming.at(-1 - step.browser);
+
+  if (from === undefined || browser === undefined) {
+    return null;
+  }
+
+  const answer = await world.gate(
+    received("GET", from.back, { cookie: browser.cookies })
+  );
+
+  if (!(answer instanceof Response) || answer.status !== 302) {
+    return "left the browser on no page after GitHub";
+  }
+
+  const cookies = cookiesOf(answer);
+  const got = cookies.includes("session");
+
+  const may =
+    from === browser &&
+    from.secret === world.secret &&
+    world.list.includes(from.as) &&
+    !github.broken;
+
+  const must = may && !from.used && world.now - from.at < STATE_MS;
+
+  const kept = answer.headers
+    .getSetCookie()
+    .filter((line) => line.includes("session") && !line.includes("Max-Age=0"));
+
+  if (got) {
+    world.sessions.push({
+      cookies,
+      id: from.as,
+      login: github.logins.get(from.as) ?? "",
+      at: world.now,
+      secret: world.secret,
+    });
+  }
+
+  if (from === browser) {
+    from.used = true;
+  }
+
+  return firstOf([
+    {
+      why: "gave a session to somebody who may not have one",
+      broken: got && !may,
+    },
+    { why: "gave no session to an account on the list", broken: !got && must },
+    {
+      why: "sent the browser to another site after GitHub",
+      broken:
+        new URL(answer.headers.get("location") ?? "", ORIGIN).origin !== ORIGIN,
+    },
+    {
+      why: "gave a session cookie a script or another site can use",
+      broken: !kept.every((line) =>
+        ["HttpOnly", "Secure", "SameSite=Strict"].every((each) =>
+          line.includes(each)
+        )
+      ),
+    },
+  ]);
+};
+
+const play = async (world: World, step: Step) => {
+  switch (step.do) {
+    case "sign-in": {
+      return await signIn(world, step);
+    }
+
+    case "come back": {
+      return await comeBack(world, step);
+    }
+
+    case "ask": {
+      return await ask(world, step);
+    }
+
+    case "restart": {
+      world.list = step.list;
+      world.secret = step.secret;
+      world.gate = gateFor(step.list, step.secret);
+
+      return null;
+    }
+
+    case "wait": {
+      world.now += step.ms;
+      setSystemTime(new Date(world.now));
+
+      return null;
+    }
+
+    case "rename": {
+      github.logins.set(4242, step.login);
+
+      return null;
+    }
+
+    case "break GitHub": {
+      github.broken = step.broken;
+
+      return null;
+    }
+
+    default: {
+      return step satisfies never;
+    }
+  }
+};
+
+const LEVELS = ["log", "info", "warn", "error", "debug"] as const;
+
+const playAll = async (steps: readonly Step[]) => {
+  setSystemTime(new Date(START));
+  github.broken = false;
+  github.logins = new Map(ACCOUNTS.map((id) => [id, `user-${id}`]));
+
+  const spies = LEVELS.map((level) => spyOn(console, level));
+
+  try {
+    const world = newWorld();
+
+    const why = await firstBroken(
+      steps,
+      async (step) => await play(world, step).catch(() => "threw")
+    );
+
+    const logged = JSON.stringify(spies.map((spy) => spy.mock.calls));
+
+    return why ?? (saysSecret(logged) ? "logged a secret" : null);
+  } finally {
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+
+    setSystemTime();
+  }
+};
+
+let last: Promise<string | null> = Promise.resolve(null);
+
+/**
+ * Only an account on the list gets a session, and only in the browser that began the sign-in. A
+ * session opens /api/ for 7 days, while its account is on the list and the client secret is the one
+ * it was made with, and nothing else on the hub. The read token opens /mcp and nothing else, and a
+ * join token its own socket. Nothing a request without one of them asks shows a machine, asks a
+ * machine or saves anything, whatever way it writes the path, and no answer or log holds a secret.
+ * Both forms of the hub are asked. One sequence plays at a time, because each sets the clock.
+ */
+export const auth: Search<Step> = {
+  steps: (random) =>
+    [
+      "sign-in" as const,
+      ...Array.from({ length: 3 + random.int(22) }, () => random.pick(KINDS)),
+    ].flatMap((kind) => STEPS[kind](random)),
+
+  broken: async (steps) => {
+    const before = last;
+    const { promise, resolve } = Promise.withResolvers<null>();
+    last = promise;
+    await before;
+
+    try {
+      return await playAll(steps);
+    } finally {
+      resolve(null);
+    }
+  },
+};

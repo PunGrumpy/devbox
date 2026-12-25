@@ -1,14 +1,25 @@
 import { describe, expect, test } from "bun:test";
 
+import { actions } from "./search/actions.ts";
+import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
+import { cloudflareLogin } from "./search/cloudflare-login.ts";
+import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
 import { fields } from "./search/fields.ts";
+import { history } from "./search/history.ts";
+import { hub } from "./search/hub.ts";
+import { migrate } from "./search/migrate.ts";
+import { proxy } from "./search/proxy.ts";
 import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
 import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
+import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
 import { up } from "./search/up.ts";
+import { worker } from "./search/worker.ts";
+import { workspace } from "./search/workspace.ts";
 
 const countsTo: Search<number> = {
   steps: (random) => Array.from({ length: 30 }, () => random.int(10)),
@@ -61,5 +72,53 @@ describe("whatever happens in between", () => {
 
   test("one backup runs at a time, none is stuck behind a dead one, and a restore stays in its folder", async () => {
     expect(await foundBy(backup, seedsFrom(10))).toEqual([]);
+  });
+
+  test("no machine is public without its WAF rule, the hub lists all it made at Cloudflare until that is gone, and a publish that stopped half way is finished or undone by the next ask", async () => {
+    expect(
+      await foundBy(cloudflare, [27, 40, 46, 49, 59, 74, 81, 88, 137, 376])
+    ).toEqual([]);
+  });
+
+  test("the hub keeps the Cloudflare login its owner saved last or none, and renews it once", async () => {
+    expect(await foundBy(cloudflareLogin, seedsFrom(70))).toEqual([]);
+  });
+
+  test("a session, the read token and a join token each open their own part of the hub, and nothing else opens any", async () => {
+    expect(await foundBy(auth, [2, 5, 6, 16])).toEqual([]);
+  });
+
+  test("the hub on Cloudflare keeps each check once, and says each change that held once", async () => {
+    expect(await foundBy(history, [8, 14, 22, 31, 56, 63])).toEqual([]);
+  });
+
+  test("the hub on a computer keeps each check at its minute, however long it slept or was stopped", async () => {
+    expect(await foundBy(hub, [19, 24, 42])).toEqual([]);
+  });
+
+  test("a code joins one machine once, and what the hub says and asks of a name is of its machine alone", async () => {
+    expect(await foundBy(worker, seedsFrom(4))).toEqual([]);
+  });
+
+  test("a page's answer is its own press's, each press gets one, and none says that what ran did not", async () => {
+    expect(await foundBy(actions, [1, 4, 138])).toEqual([]);
+  });
+
+  test("the workspace's agent, devboxd and the hub hear from each other in time, each request gets its one answer, and a broken rule closes the socket", async () => {
+    expect(
+      await foundBy(workspace, [10, 25, 36, 37, 58, 101, 311, 344, 714])
+    ).toEqual([]);
+  });
+
+  test("a client reads what T3 Code wrote as it writes it, and whichever side goes, the other is told", async () => {
+    expect(await foundBy(proxy, [1, 3, 4, 128])).toEqual([]);
+  });
+
+  test("one process installs at a time, the machine says so, and what was last chosen is what stays", async () => {
+    expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
+  });
+
+  test("a migrate that stops anywhere loses no thread and no transcript, and the next one finishes it", async () => {
+    expect(await foundBy(migrate, [1, 2, 7, 21, 26, 28, 96])).toEqual([]);
   });
 });

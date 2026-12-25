@@ -54,7 +54,8 @@ export const HALF_GAP_MS = 30_000;
  */
 export const MAX_UNANSWERED = 100;
 
-const LOOK_EVERY_MS = 10_000;
+/** How often the link looks whether the last half grew old, so how late it may say so. */
+export const LOOK_EVERY_MS = 10_000;
 
 /** The least time between two reports the link asks for, however often the agent comes and goes. */
 export const REPORT_GAP_MS = 10_000;

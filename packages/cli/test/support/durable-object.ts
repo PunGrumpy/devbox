@@ -103,6 +103,7 @@ interface Held {
  * A key and its value hold `MAX_STORED_BYTES` together, as they do in a SQLite-backed Durable
  * Object, counting two bytes for each character of a value that holds one past Latin-1. `rows`
  * counts the rows written: one for each put, delete and alarm set. `breaking` makes writes fail.
+ * `writes` counts the writes a crash can come between: those with no await between them are one.
  */
 export const durableObject = (
   secrets: HubEnv = {},
@@ -117,6 +118,8 @@ export const durableObject = (
   const stored = new Map<string, string>();
   const uncaught: string[] = [];
   const background: Promise<unknown>[] = [];
+  let groups = 0;
+  let writing = false;
   let alarmAt: number | null = null;
   let held: readonly Held[] = [];
   let rows = 0;
@@ -140,6 +143,18 @@ export const durableObject = (
     throw new Error("The storage of this Durable Object took no write.");
   };
 
+  const write = (change: () => void) => {
+    if (!writing) {
+      writing = true;
+      groups += 1;
+      queueMicrotask(() => {
+        writing = false;
+      });
+    }
+
+    change();
+  };
+
   const state: HubState = {
     storage: {
       kv: {
@@ -152,21 +167,25 @@ export const durableObject = (
           }
 
           rows += 1;
-          stored.set(key, value);
+          write(() => {
+            stored.set(key, value);
+          });
         },
         delete: (key) => {
           putting();
           rows += 1;
-          stored.delete(key);
+          write(() => {
+            stored.delete(key);
+          });
         },
         list: ({ prefix }) =>
           [...stored].filter(([key]) => key.startsWith(prefix)),
       },
-      transactionSync: (write) => {
+      transactionSync: (run) => {
         const before = new Map(stored);
 
         try {
-          return write();
+          return run();
         } catch (error) {
           stored.clear();
 
@@ -267,6 +286,7 @@ export const durableObject = (
       return { status, end: taken === undefined ? null : endOf(taken.end) };
     },
     alarmAt: () => alarmAt,
+    writes: () => groups,
     ring: async () => {
       alarmAt = null;
       await hub.alarm();
@@ -321,7 +341,7 @@ export const RUN = "20261130T120030000Z-a1b2c3";
 
 /**
  * The spoke at a machine's end of a socket, which trusts the hub keys `trusts` gives. `answer`
- * answers what the hub sent since the last time, and gives the signed requests it took.
+ * answers what the hub sent since the last time, and gives its answer to each signed request.
  */
 export const spokeAt = (
   end: MachineEnd,
@@ -331,11 +351,7 @@ export const spokeAt = (
   const challenges = newChallenges();
   let read = 0;
 
-  const answerTo = (down: Down) => {
-    if (down.ask === "challenge") {
-      return { id: down.id, nonce: handOut(challenges, now()) } satisfies Up;
-    }
-
+  const takes = (down: Extract<Down, { readonly ask: "do" }>) => {
     const verdict = verifyRequest(
       down,
       trusts(),
@@ -343,39 +359,40 @@ export const spokeAt = (
       challenges
     );
 
-    return (
-      verdict.ok
-        ? {
-            id: down.id,
-            status: 202,
-            body: JSON.stringify({ asked: true, run: RUN }),
-          }
-        : {
-            id: down.id,
-            status: 403,
-            body: JSON.stringify({ error: verdict.why }),
-          }
-    ) satisfies Up;
+    return verdict.ok
+      ? { status: 202, body: JSON.stringify({ asked: true, run: RUN }) }
+      : { status: 403, body: JSON.stringify({ error: verdict.why }) };
   };
 
+  const says = (up: Up) => {
+    end.say(JSON.stringify(up));
+  };
+
+  const asked = () =>
+    end.heard
+      .slice(read)
+      .flatMap((frame) =>
+        Option.toArray(Schema.decodeUnknownOption(Down)(frame))
+      );
+
   return {
-    unread: () => end.heard.length > read,
+    unread: () => asked().length > 0,
     answer: () => {
-      const frames = end.heard.slice(read);
+      const downs = asked();
       read = end.heard.length;
 
-      return frames
-        .flatMap((frame) =>
-          Option.toArray(Schema.decodeUnknownOption(Down)(frame))
-        )
-        .flatMap((down) => {
-          const up = answerTo(down);
-          end.say(JSON.stringify(up));
+      return downs.flatMap((down) => {
+        if (down.ask === "challenge") {
+          says({ id: down.id, nonce: handOut(challenges, now()) });
 
-          return down.ask === "do" && "status" in up && up.status === 202
-            ? [down.body]
-            : [];
-        });
+          return [];
+        }
+
+        const reply = takes(down);
+        says({ id: down.id, ...reply });
+
+        return [reply];
+      });
     },
   };
 };

@@ -201,7 +201,25 @@ export const cookiesOf = (response: Response) =>
     .map((line) => line.split(";")[0] ?? "")
     .join("; ");
 
-const Started = Schema.Struct({ url: Schema.String, redirect: Schema.Boolean });
+/** GitHub's address, which the hub gave the page to sign in at. */
+export const Started = Schema.Struct({
+  url: Schema.String,
+  redirect: Schema.Boolean,
+});
+
+/** Signs in the user `id` at GitHub's `address`, and gives the path GitHub sends the browser back to. */
+export const approvedAt = async (address: string, id: number) => {
+  const asked = new URL(address);
+  asked.searchParams.set("as", String(id));
+  const approved = await fetch(asked, { redirect: "manual" });
+  const back = new URL(approved.headers.get("location") ?? "", address);
+
+  if (back.pathname !== CALLBACK_PATH) {
+    throw new Error(`GitHub sent the browser to ${back.pathname}`);
+  }
+
+  return `${back.pathname}${back.search}`;
+};
 
 /**
  * Walks GitHub sign-in as a browser does, against a hub opened at `origin`: the page asks for
@@ -216,18 +234,11 @@ export const walkSignIn = async (send: Send, origin: string, id = OWNER_ID) => {
     JSON.stringify({ callbackURL: "/", provider: "github" })
   );
 
-  const asked = new URL(readJson(Started, await started.clone().text()).url);
-  asked.searchParams.set("as", String(id));
-  const approved = await fetch(asked, { redirect: "manual" });
-  const back = new URL(approved.headers.get("location") ?? "", origin);
-
-  if (back.pathname !== CALLBACK_PATH) {
-    throw new Error(`GitHub sent the browser to ${back.pathname}`);
-  }
+  const { url } = readJson(Started, await started.clone().text());
 
   const returned = await send(
     "GET",
-    `${back.pathname}${back.search}`,
+    await approvedAt(url, id),
     { cookie: cookiesOf(started) },
     ""
   );
