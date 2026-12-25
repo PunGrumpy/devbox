@@ -12,9 +12,9 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
-import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Result, Semaphore } from "effect";
 
+import { fitted } from "./fit.ts";
 import { propertiesOf } from "./host/services.ts";
 import { askUpdatesAgain } from "./host/updates.ts";
 import { redactLines } from "./redact.ts";
@@ -39,15 +39,6 @@ export const UPDATES_LOOK_MS = 15_000;
 
 /** How many entries before the ones asked for a journal read looks through for where a private key begins. */
 export const JOURNAL_BEFORE = 500;
-
-/** The most characters of one journal line an answer carries. */
-export const MAX_LINE_CHARS = 1000;
-
-/**
- * The most bytes a journal read's answer takes inside the frame that carries it, which leaves room
- * in `MAX_FRAME_BYTES` for the frame's id, of up to 200 bytes, and its status.
- */
-export const MAX_JOURNAL_BYTES = MAX_FRAME_BYTES - 256;
 
 const RESTART_FAILED = "systemctl could not restart that unit";
 
@@ -316,19 +307,13 @@ const updates = () =>
     })
   );
 
-const inFrame = (json: string) =>
-  new TextEncoder().encode(JSON.stringify(json)).length - 2;
-
-const shortened = (line: string) => line.slice(0, MAX_LINE_CHARS);
-
 const ENTRY = /^(?!-- )\S/u;
 
 /**
- * The newest `entries` of `printed`'s entries, as many of their lines as fit in `MAX_JOURNAL_BYTES`,
+ * The newest `entries` of `printed`'s entries, as many of their lines as fit in `MAX_LOG_BYTES`,
  * each without its secrets and at most `MAX_LINE_CHARS` long, and whether any was left out or
  * shortened. The entries before those only tell whether a private key begins in them. One may
- * begin before them all, in entries journald dropped. A line costs its bytes as the frame carries
- * them and one for the comma after it, which counts one comma more than there is.
+ * begin before them all, in entries journald dropped.
  */
 export const journalOf = (unit: string, printed: string, entries: number) => {
   const all = printed.split("\n");
@@ -340,24 +325,9 @@ export const journalOf = (unit: string, printed: string, entries: number) => {
     true
   ).slice(starts.at(-entries) ?? 0);
 
-  const kept = lines.map(shortened);
-  const costs = kept.map((line) => inFrame(JSON.stringify(line)) + 1);
-  let bytes = inFrame(JSON.stringify({ unit, lines: [], cut: true }));
-  let from = 0;
-
-  for (const cost of costs) {
-    bytes += cost;
-  }
-
-  while (from < kept.length && bytes > MAX_JOURNAL_BYTES) {
-    bytes -= costs[from] ?? 0;
-    from += 1;
-  }
-
   return {
     unit,
-    lines: kept.slice(from),
-    cut: from > 0 || kept.some((line, i) => line !== lines[i]),
+    ...fitted(lines, JSON.stringify({ unit, lines: [], cut: true })),
   } satisfies Journal;
 };
 
