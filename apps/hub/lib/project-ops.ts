@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import { jsonIn, opPath, settle } from "@/lib/ops";
 import type { ProjectSpec } from "@/lib/project-spec";
-import type { ProjectName } from "@/lib/projects";
+import type { Project, ProjectName } from "@/lib/projects";
+import { seal } from "@/lib/seal";
 import { WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
@@ -109,7 +110,7 @@ export const requestProject = async (
     `${machine} may have started the deploy. Projects shows whether it did.`
   );
 
-/** Takes a project off its machine. Its secrets stay there, as no request can touch them. */
+/** Takes a project off its machine. Its secrets and the folders it kept stay there. */
 export const requestRemoval = async (
   { machine, name }: ProjectName,
   request: FetchLike = fetch
@@ -127,3 +128,50 @@ export const requestRemoval = async (
     `${machine} did not remove ${name}.`,
     `${machine} may have removed the project. It leaves this page once it is gone.`
   );
+
+const sealedFor = async (
+  { machine, name, sealTo }: ProjectName & Pick<Project, "sealTo">,
+  secret: string,
+  value: string | null
+) => {
+  if (value === null) {
+    return null;
+  }
+
+  try {
+    return await seal(sealTo, { name: secret, project: name }, value);
+  } catch {
+    return new Error(`This page could not seal it to ${machine}'s key.`);
+  }
+};
+
+/**
+ * Writes one of a project's secrets on its machine, or removes it where `value` is null. The value is
+ * sealed here, so what leaves this page opens only on that machine.
+ */
+export const requestSecret = async (
+  project: ProjectName & Pick<Project, "sealTo">,
+  secret: string,
+  value: string | null,
+  request: FetchLike = fetch
+) => {
+  const { machine, name } = project;
+  const sealed = await sealedFor(project, secret, value);
+
+  if (sealed instanceof Error) {
+    return { message: sealed.message, ok: false, signedOut: false } as const;
+  }
+
+  return await settle(
+    request(opPath(machine, "project-secret"), {
+      body: JSON.stringify({ name: secret, project: name, sealed }),
+      cache: "no-store",
+      headers: SEND_JSON,
+      method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS["project-secret"]),
+    }),
+    (status) => (status === HTTP_OK ? secret : null),
+    `${machine} did not take ${secret}.`,
+    `${machine} may have taken ${secret}. Sending it again does no harm.`
+  );
+};

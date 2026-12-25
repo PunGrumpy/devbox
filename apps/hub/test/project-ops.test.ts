@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createECDH } from "node:crypto";
 
 import type { FetchLike } from "@/lib/auth";
 import {
@@ -6,6 +7,7 @@ import {
   requestProject,
   requestProjectLog,
   requestRemoval,
+  requestSecret,
 } from "@/lib/project-ops";
 import type { ProjectSpec } from "@/lib/project-spec";
 
@@ -204,5 +206,61 @@ describe("removing a project", () => {
       ok: false,
       signedOut: false,
     });
+  });
+});
+
+const SEAL_TO = createECDH("prime256v1").generateKeys("base64url");
+const HOLDER = { machine: "edge-7", name: "shop", sealTo: SEAL_TO };
+
+describe("a project's secrets", () => {
+  test("leave the page sealed, and never as they were typed", async () => {
+    const heard: [string, RequestInit?][] = [];
+
+    const outcome = await requestSecret(
+      HOLDER,
+      "API_KEY",
+      "made-up-value",
+      answering(Response.json({ name: "API_KEY", project: "shop" }), heard)
+    );
+
+    expect(outcome).toEqual({ ok: true, value: "API_KEY" });
+    expect(heard[0]?.[0]).toBe("/api/machines/edge-7/project-secret");
+    expect(heard[0]?.[1]?.body).toMatch(
+      /^\{"name":"API_KEY","project":"shop","sealed":"B[A-Za-z0-9_-]{123,}"\}$/u
+    );
+    expect(JSON.stringify(heard)).not.toContain("made-up-value");
+  });
+
+  test("are removed with no value at all", async () => {
+    const heard: [string, RequestInit?][] = [];
+
+    await requestSecret(
+      HOLDER,
+      "API_KEY",
+      null,
+      answering(Response.json({ name: "API_KEY", project: "shop" }), heard)
+    );
+
+    expect(heard[0]?.[1]?.body).toBe(
+      JSON.stringify({ name: "API_KEY", project: "shop", sealed: null })
+    );
+  });
+
+  test("are not sent when the machine's key is none", async () => {
+    const heard: [string, RequestInit?][] = [];
+
+    expect(
+      await requestSecret(
+        { ...HOLDER, sealTo: "none" },
+        "API_KEY",
+        "made-up-value",
+        answering(Response.json({}), heard)
+      )
+    ).toEqual({
+      message: "This page could not seal it to edge-7's key.",
+      ok: false,
+      signedOut: false,
+    });
+    expect(heard).toEqual([]);
   });
 });

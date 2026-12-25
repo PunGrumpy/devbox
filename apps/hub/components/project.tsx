@@ -12,7 +12,6 @@ import { CopyDeployKey, DeployKeyPanel } from "@/components/deploy-key";
 import {
   Badge,
   CARD,
-  CardFoot,
   EmptyCard,
   Panel,
   QUIET_LINK,
@@ -26,6 +25,7 @@ import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RemoveProject } from "@/components/remove-project";
+import { Secrets } from "@/components/secrets";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
 import { exactTime } from "@/lib/activity";
@@ -39,7 +39,6 @@ import {
   NEEDED_KEY,
   releaseNamed,
   roleOf,
-  secretsFile,
   shortOf,
   sourceText,
   standingOf,
@@ -300,41 +299,6 @@ const Releases = ({ now, project }: { now: number; project: Project }) => (
   </Section>
 );
 
-const Secrets = ({ project }: { project: Project }) => (
-  <Panel
-    foot={
-      <CardFoot
-        note={
-          <span className="wrap-anywhere">
-            {`A person on ${project.machine} writes them in `}
-            <code className="text-fg font-mono text-xs">
-              {secretsFile(project)}
-            </code>
-            . The hub knows their names, never a value.
-          </span>
-        }
-      />
-    }
-    meta={String(project.secrets.length)}
-    title="Secrets"
-  >
-    {project.secrets.length === 0 ? (
-      <p className="text-muted text-sm">None set.</p>
-    ) : (
-      <ul className="flex flex-wrap gap-2">
-        {project.secrets.map((name) => (
-          <li
-            className="bg-fg/4 text-fg flex max-w-full min-w-0 rounded-full px-2 font-mono text-xs"
-            key={name}
-          >
-            <Clipped>{name}</Clipped>
-          </li>
-        ))}
-      </ul>
-    )}
-  </Panel>
-);
-
 /** What stands where a project would, when the hub lists none by that name on that machine. */
 export const Unlisted = ({ route }: { route: ProjectName }) => (
   <EmptyCard>
@@ -439,7 +403,17 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
       )}
       <Domains domains={project.domains} />
       <Releases now={now} project={project} />
-      <Secrets project={project} />
+      <Secrets
+        allowed={allowed.has("project-secret")}
+        onDeploy={
+          allowed.has("deploy") && project.deployment.next === null
+            ? () => {
+                control.send(null);
+              }
+            : null
+        }
+        project={project}
+      />
       {readable && project.deployment.live !== null ? (
         <AppLog project={project} />
       ) : null}
