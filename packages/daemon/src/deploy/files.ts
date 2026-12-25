@@ -42,22 +42,67 @@ export const logFile = (
 export const envFile = ({ etc }: ProjectPlaces, project: string) =>
   path.join(etc, "projects", `${project}.env`);
 
-/** The env file of `project`, or null while it has none. */
+const COMMENT = /^\s*(?:#.*)?$/u;
+
+const NAMED = /^\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)=/u;
+
+const namesIn = (text: string) => {
+  const lines = text
+    .split("\n")
+    .map((line, i) => ({
+      at: i + 1,
+      isBlank: COMMENT.test(line),
+      name: NAMED.exec(line)?.groups?.name,
+    }))
+    .filter(({ isBlank }) => !isBlank);
+
+  return {
+    names: lines.flatMap(({ name }) => name ?? []),
+    wrong: lines.find(({ name }) => name === undefined)?.at ?? null,
+  };
+};
+
+/**
+ * The env file of `project`, or null while it has none. It fails on a line docker would not take,
+ * by its number alone, since docker would say the line, which holds a secret.
+ */
 export const envOf = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = envFile(places, project);
 
-    const there = yield* fs
+    const isThere = yield* fs
       .exists(file)
       .pipe(Effect.orElseSucceed(() => false));
 
-    return there ? file : null;
+    if (!isThere) {
+      return null;
+    }
+
+    const text = yield* fs.readFile(file).pipe(
+      Effect.flatMap((bytes) =>
+        Effect.try(() =>
+          new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+        )
+      ),
+      Effect.mapError(
+        () =>
+          new DockerError({ message: `devboxd cannot read ${file} as text` })
+      )
+    );
+
+    const { wrong } = namesIn(text);
+
+    if (wrong !== null) {
+      return yield* new DockerError({
+        message: `line ${wrong} of ${file} is not NAME=value`,
+      });
+    }
+
+    return file;
   });
 
-const NAMED = /^\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*(?:=|$)/u;
-
-/** The names the env file of `project` sets, and never a value. */
+/** The names the env file of `project` sets, and none where a line of it is not `NAME=value`. */
 export const secretsOf = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -66,11 +111,9 @@ export const secretsOf = (places: ProjectPlaces, project: string) =>
       .readFileString(envFile(places, project))
       .pipe(Effect.orElseSucceed(() => ""));
 
-    return text.split("\n").flatMap((line) => {
-      const name = NAMED.exec(line)?.groups?.name;
+    const { names, wrong } = namesIn(text);
 
-      return name === undefined ? [] : [name];
-    });
+    return wrong === null ? names : [];
   });
 
 /** Now, as an ISO time. */
