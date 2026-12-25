@@ -40,6 +40,7 @@ interface Told {
   readonly down?: string | null;
   readonly live?: string | null;
   readonly releases?: readonly Release[];
+  readonly since?: string;
 }
 
 const projectOf = ({
@@ -47,6 +48,7 @@ const projectOf = ({
   live = "4",
   name = "web",
   releases = [LIVE_4],
+  since = isoAt(-5),
 }: Told = {}) =>
   ({
     ...PROJECT,
@@ -55,7 +57,7 @@ const projectOf = ({
     deployment: { live, kept: null, next: null },
     watch: {
       up: down === undefined,
-      since: isoAt(-5),
+      since,
       why: down ?? null,
       days: [],
     },
@@ -122,6 +124,25 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
     [
       [1, STOPPED],
       [3, AGAIN],
+    ],
+  ],
+  [
+    "one that comes and goes is said once, and once more when it has answered for 5 minutes",
+    [
+      [DOWN],
+      [projectOf({ since: isoAt(1) })],
+      [projectOf({ down: SILENT, since: isoAt(2) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+      [projectOf({ since: isoAt(3) })],
+    ],
+    [
+      [0, STOPPED],
+      [8, AGAIN],
     ],
   ],
   [
@@ -308,6 +329,25 @@ describe("the project troubles the page reads", () => {
     ]);
 
     expect(troublesIn(kv, 1)).toEqual({});
+  });
+
+  test("leave out a project as soon as it answers, before that is said", () => {
+    const kv = workerWith("edge-7");
+    heardAt(kv, 0, [DOWN]);
+
+    expect(heardAt(kv, 1, [projectOf({ since: isoAt(1) })])).toEqual([]);
+    expect(troublesIn(kv, 1)).toEqual({});
+  });
+
+  test("hold a time and never the machine's words in place of one", () => {
+    const kv = workerWith("edge-7");
+    heardAt(kv, 0, [
+      projectOf({ down: SILENT, since: "Sat, 19 Dec 2026 23:55:00 GMT (<b>hi</b>)" }),
+    ]);
+
+    expect(troublesIn(kv, 0)["edge-7"]?.[0]).toMatchObject({
+      since: isoAt(-5),
+    });
   });
 
   test("leave with a machine the hub forgets, and with an inventory it no longer sends", () => {

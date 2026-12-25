@@ -22,6 +22,11 @@ export interface DownProject {
   readonly why: string | null;
 }
 
+/** What was said of a project that went down, and whether it answers again but not yet for `STEADY_MS`. */
+export interface KeptDown extends DownProject {
+  readonly isBack: boolean;
+}
+
 /** The last release of a project to end, which failed, and the one visitors stay on, null where none is live. */
 export interface FailedRelease {
   readonly release: string;
@@ -30,7 +35,7 @@ export interface FailedRelease {
 
 /** What the hub keeps about one project between samples: what it last said, or took note of. */
 export interface KeptProject {
-  readonly down: DownProject | null;
+  readonly down: KeptDown | null;
   readonly failed: FailedRelease | null;
 }
 
@@ -56,6 +61,9 @@ export type ProjectNotice = {
 
 /** A machine runs a few dozen projects at most. An inventory that names more is read this far. */
 export const PROJECTS_READ = 100;
+
+/** How long a project that was down has answered before that is said, so one that comes and goes is said once. */
+export const STEADY_MS = 5 * 60_000;
 
 const isName = Schema.is(ProjectName);
 
@@ -92,6 +100,12 @@ const wordsFor = (why: string | null, port: number) => {
     : `its container exited with code ${code}`;
 };
 
+const timeOf = (text: string) => {
+  const ms = Date.parse(text);
+
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
+
 const downOf = (
   { port, watch }: Project,
   before: KeptProject | undefined,
@@ -101,12 +115,21 @@ const downOf = (
     return before?.down ?? null;
   }
 
-  return watch.up
+  const since = timeOf(watch.since) ?? at;
+
+  if (!watch.up) {
+    return {
+      since,
+      why: wordsFor(watch.why, port),
+      isBack: false,
+    } satisfies KeptDown;
+  }
+
+  const down = before?.down ?? null;
+
+  return down === null || Date.parse(at) - Date.parse(since) >= STEADY_MS
     ? null
-    : ({
-        since: Number.isNaN(Date.parse(watch.since)) ? at : watch.since,
-        why: wordsFor(watch.why, port),
-      } satisfies DownProject);
+    : ({ ...down, isBack: true } satisfies KeptDown);
 };
 
 const failedOf = ({ deployment: { live }, releases }: Project) => {
@@ -139,7 +162,7 @@ const newsOf = (
 
 /**
  * A project that its machine says is down is said once, the first time the hub hears of it too, and
- * once when it answers again. A release that fails is said once, when it is the last one to end, but
+ * once when it has answered again for `STEADY_MS`. A release that fails is said once, when it is the last one to end, but
  * the first time the hub sees a project it only takes note of one that failed before. A machine
  * that is offline keeps what was said of its projects. One that is online forgets each project it
  * no longer names, and so does one that sends no inventory. A project whose name is not one a
@@ -204,9 +227,16 @@ export const projectTroublesOf = (projects: KeptProjects | undefined) =>
       const troubles = Object.entries(each).flatMap(
         ([project, { down, failed }]) => {
           const wrong: ProjectTrouble[] = [
-            ...(down === null
+            ...(down === null || down.isBack
               ? []
-              : [{ project, trouble: "down", ...down } as const]),
+              : [
+                  {
+                    project,
+                    trouble: "down",
+                    since: down.since,
+                    why: down.why,
+                  } as const,
+                ]),
             ...(failed === null
               ? []
               : [{ project, trouble: "failed", ...failed } as const]),
