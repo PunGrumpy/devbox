@@ -21,6 +21,7 @@ import { requestProject } from "@/lib/project-ops";
 import {
   draftOf,
   EMPTY_SPEC,
+  FOLLOWS,
   HTTPS,
   SOURCES,
   SPEC_PLACES,
@@ -32,6 +33,7 @@ import type { SpecDraft } from "@/lib/project-spec";
 import { hasRelease, isProject, secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
+import { isSshRepo } from "@/lib/repo";
 import { router } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
 
@@ -54,6 +56,16 @@ interface FieldsProps {
   problems: ReadonlyMap<string, string>;
   tried: boolean;
 }
+
+const repoNote = ({ branch, follow, url }: SpecDraft) => {
+  if (isSshRepo(url.trim())) {
+    return "A private repo needs a deploy key before its first deploy. The project's page then shows the key, and where to add it. Its submodules stay empty.";
+  }
+
+  return follow === "push"
+    ? `Each push to ${branch.trim() || "the branch"} goes live once it passes its check, so whoever can push puts code on your domains.`
+    : "It needs a Dockerfile at its root. For a private one, use its ssh address, such as git@github.com:example/web.git.";
+};
 
 const Source = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
   <>
@@ -106,10 +118,26 @@ const Source = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
         />
       </div>
     )}
-    <p className="text-muted -mt-2 text-xs leading-normal">
+    {draft.source === "image" ? null : (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="text-muted text-sm">Deploys</span>
+        <Choice
+          className="text-sm"
+          label="Deploys"
+          onChoose={(follow) => {
+            change({ follow });
+          }}
+          options={FOLLOWS}
+          value={draft.follow}
+        />
+      </div>
+    )}
+    <p
+      className={`text-muted text-xs leading-normal wrap-anywhere ${draft.source === "image" ? "-mt-2" : ""}`}
+    >
       {draft.source === "image"
         ? "It has to be public. Deploy takes it as its registry has it then."
-        : "It has to be public, with a Dockerfile at its root. Deploy takes the branch's newest commit."}
+        : repoNote(draft)}
     </p>
   </>
 );
@@ -176,6 +204,28 @@ const Reach = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
       {draft.https === "on"
         ? "Point each at the machine first, with ports 80 and 443 open. It gets a certificate for each, and renews it."
         : "For a machine behind another proxy, which has the certificates."}
+    </p>
+  </>
+);
+
+const Kept = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
+  <>
+    <Input
+      id={idOf("data")}
+      label="Folders in the container, one on each line, if any"
+      lines={2}
+      onChange={(data) => {
+        change({ data });
+      }}
+      placeholder="/app/data"
+      problem={problems.get("data")}
+      shown={tried || draft.data.trim() !== ""}
+      value={draft.data}
+    />
+    <p className="text-muted -mt-2 text-xs leading-normal">
+      Each release starts with new files, except in these. Two releases share
+      them for a moment during a deploy, so a database server is better run
+      elsewhere.
     </p>
   </>
 );
@@ -283,7 +333,7 @@ const Note = ({ held, machine, name, project, sending }: NoteProps) => {
   return (
     <span className="wrap-anywhere">
       {project === null
-        ? `Its secrets go in ${secretsFile({ name: name === "" ? "<name>" : name })} on the machine, never here.`
+        ? `Add its secrets on its page after this. One it needs to start goes in ${secretsFile({ name: name === "" ? "<name>" : name })} on the machine first.`
         : changeNote(project)}
     </span>
   );
@@ -393,6 +443,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
     <Source {...fields} key="source" />,
     <Up {...fields} key="up" />,
     <Reach {...fields} key="reach" />,
+    <Kept {...fields} key="kept" />,
   ];
 
   const busy = sending.phase === "sending";

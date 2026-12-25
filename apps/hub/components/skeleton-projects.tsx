@@ -141,12 +141,14 @@ export const ProjectSkeleton = () => (
 );
 
 const DOMAINS_LINE = "Domains, one on each line";
+const DATA_LINE = "Folders in the container, one on each line, if any";
 
 const FORM_LINES = [
   ["Name"],
   ["Repo", "Branch"],
   ["Port its container listens on", "Path that answers once it is up"],
   [DOMAINS_LINE],
+  [DATA_LINE],
 ] as const;
 
 /** The form that sets a project up before the hub has answered. */
@@ -164,7 +166,10 @@ export const ProjectFormSkeleton = () => (
           </p>
           <div className="grid grid-cols-1 gap-x-3 gap-y-1 @lg:auto-cols-fr @lg:grid-flow-col">
             {FORM_LINES[index]?.map((label) => (
-              <LineOf key={label} tall={label === DOMAINS_LINE}>
+              <LineOf
+                key={label}
+                tall={label === DOMAINS_LINE || label === DATA_LINE}
+              >
                 {label}
               </LineOf>
             ))}
