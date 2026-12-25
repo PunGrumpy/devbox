@@ -21,6 +21,8 @@ A machine can be a VPS, a hosted box, a computer under your desk or a VM in your
 
 - **One page for every machine.** The hub shows each machine's load, disks, agents, apps and last runs. It can send a webhook when a machine goes offline.
 - **Machines from a file.** [`devbox provision`](./docs/provision.md) makes one at Hetzner, DigitalOcean or an OpenStack cloud with OpenTofu or Terraform, and sets up your user, packages and dotfiles on its first boot.
+- **Projects on your own domains.** Give a machine a repo or an image. devbox [builds it, checks it and moves visitors over](./docs/projects.md), with HTTPS, and a release that fails its check gets none.
+- **Agents that ship.** An agent with a [deploy token](./docs/projects.md#let-an-agent-deploy) deploys, reads why it failed, fixes the code and deploys again. It can do nothing else to the machine.
 - **The agents you choose.** `devbox up` installs [Claude Code, Codex, Devin, OpenCode, Antigravity CLI and Grok Build](./docs/agents.md#agent-clis). You sign in to each with your own account.
 - **The apps they work through.** Pick from [T3 Code, Rex Server, herdr, Orca, agent-browser, Board and Capy](./docs/apps.md). A machine gets none until you name one.
 - **Languages and skills.** mise installs [Node.js, Python, Go, Rust and seven more tools](./docs/agents.md#tools). [Skills](./docs/agents.md#skills) come from any GitHub repo you name.

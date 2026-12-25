@@ -1,0 +1,444 @@
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import type { Ran } from "@devbox/machine/host.ts";
+
+import { ok } from "./host.ts";
+import type { FakeMachine } from "./host.ts";
+
+/** How a version of a project behaves, `well` unless a test says. */
+export type Behaviour = "well" | "unbuildable" | "exits" | "answers-500";
+
+export interface FakeContainer {
+  readonly image: string;
+  readonly labels: ReadonlyMap<string, string>;
+  readonly address: string;
+  readonly args: readonly string[];
+  running: boolean;
+  startedAt: string;
+  restart: string;
+}
+
+/** Docker, git and Caddy, as devboxd meets them on a machine that runs projects. */
+export interface FakeDocker {
+  answers: boolean;
+  /** Whether something else holds port 80, so the proxy is made and does not start. */
+  portHeld: boolean;
+  readonly networks: Map<string, Set<string>>;
+  readonly containers: Map<string, FakeContainer>;
+  /** Each image by its tag or digest, and the version it holds. */
+  readonly images: Map<string, string>;
+  /** The digest each image has at its registry. */
+  readonly registry: Map<string, string>;
+  /** The commit each branch is at, by `<url>.git refs/heads/<branch>`. */
+  readonly branches: Map<string, string>;
+  readonly behaviours: Map<string, Behaviour>;
+  /** The domains Caddy holds a certificate for. */
+  readonly certificates: Set<string>;
+  /** What every container has written. */
+  said: string;
+  /** Where each domain goes, as the Caddyfile Caddy last loaded says. */
+  sites: ReadonlyMap<string, string>;
+}
+
+const PROXY = "devbox-proxy";
+
+const PORT_HELD = "Error: failed to bind host port 0.0.0.0:80";
+
+const failed = (stderr: string, code = 1) =>
+  ({ code, stderr, stdout: "" }) satisfies Ran;
+
+const valuesOf = (args: readonly string[], flag: string) =>
+  args.flatMap((arg, i) => (arg === flag ? [args[i + 1] ?? ""] : []));
+
+const SITE = /^(?<domains>[^{]+) \{\n\treverse_proxy (?<to>\S+)\n\}\n$/u;
+
+const loadedFrom = (dir: string) => {
+  const sites = new Map<string, string>();
+  const files = existsSync(dir) ? readdirSync(dir) : [];
+
+  for (const file of files.filter((name) => name.endsWith(".caddy"))) {
+    const groups = SITE.exec(
+      readFileSync(path.join(dir, file), "utf-8")
+    )?.groups;
+
+    if (groups === undefined) {
+      return null;
+    }
+
+    for (const domain of (groups.domains ?? "").split(", ")) {
+      sites.set(domain, groups.to ?? "");
+    }
+  }
+
+  return sites;
+};
+
+/** Puts docker, git and Caddy on `m`, whose devboxd keeps its state in `state`. */
+export const withDocker = (m: FakeMachine, state: string) => {
+  const docker: FakeDocker = {
+    answers: true,
+    portHeld: false,
+    networks: new Map(),
+    containers: new Map(),
+    images: new Map(),
+    registry: new Map(),
+    branches: new Map(),
+    behaviours: new Map(),
+    certificates: new Set(),
+    said: "",
+    sites: new Map(),
+  };
+
+  let made = 0;
+
+  const versionIn = (container: FakeContainer) =>
+    docker.images.get(container.image) ?? "";
+
+  const doesExit = (container: FakeContainer) =>
+    docker.behaviours.get(versionIn(container)) === "exits";
+
+  const load = () => {
+    docker.sites = loadedFrom(path.join(state, "proxy", "sites")) ?? new Map();
+  };
+
+  const run = (args: readonly string[]) => {
+    const [name = ""] = valuesOf(args, "--name");
+    const [network] = valuesOf(args, "--network");
+    const image = args.at(-1) ?? "";
+
+    if (docker.containers.has(name)) {
+      return failed(`Error: the container name "/${name}" is already in use`);
+    }
+
+    made += 1;
+
+    const container: FakeContainer = {
+      image,
+      args,
+      address: `172.18.0.${made}`,
+      labels: new Map(
+        valuesOf(args, "--label").map((label) => {
+          const [key = "", value = ""] = label.split("=", 2);
+
+          return [key, value] as const;
+        })
+      ),
+      running: true,
+      startedAt: `start-${made}`,
+      restart: valuesOf(args, "--restart")[0] ?? "no",
+    };
+
+    const isHeldUp = name === PROXY && docker.portHeld;
+    container.running = !(isHeldUp || doesExit(container));
+    docker.containers.set(name, container);
+
+    if (isHeldUp) {
+      return failed(PORT_HELD);
+    }
+
+    if (network !== undefined) {
+      docker.networks.get(network)?.add(name);
+    }
+
+    if (name === PROXY) {
+      load();
+    }
+
+    return ok(`${name}\n`);
+  };
+
+  const networksOf = (name: string) =>
+    [...docker.networks].flatMap(([network, members]) =>
+      members.has(name) ? [network] : []
+    );
+
+  const described = (name: string) => {
+    const container = docker.containers.get(name);
+
+    return {
+      State: {
+        Status: container?.running === true ? "running" : "exited",
+        StartedAt: container?.startedAt,
+        ExitCode: container?.running === true ? 0 : 3,
+      },
+      Config: { Labels: Object.fromEntries(container?.labels ?? []) },
+      NetworkSettings: {
+        Networks: Object.fromEntries(
+          networksOf(name).map((network) => [
+            network,
+            { IPAddress: container?.address },
+          ])
+        ),
+      },
+    };
+  };
+
+  const containerTo = (verb: string, args: readonly string[]) => {
+    const name = args.at(-1) ?? "";
+    const container = docker.containers.get(name);
+
+    if (container === undefined) {
+      return failed(`Error: No such container: ${name}`);
+    }
+
+    if (verb === "inspect" && args.includes("--format")) {
+      const status = container.running ? "running" : "exited";
+
+      return ok(`${[status, ...networksOf(name)].join(" ")}\n`);
+    }
+
+    if (verb === "inspect") {
+      return ok(JSON.stringify(args.map(described)));
+    }
+
+    if (verb === "start" && docker.portHeld) {
+      return failed(PORT_HELD);
+    }
+
+    if (verb === "start") {
+      made += 1;
+      container.running = true;
+      container.startedAt = `start-${made}`;
+      load();
+    }
+
+    if (verb === "stop") {
+      container.running = false;
+    }
+
+    if (verb === "update") {
+      container.restart = valuesOf(args, "--restart")[0] ?? container.restart;
+    }
+
+    if (verb === "rm") {
+      docker.containers.delete(name);
+
+      for (const members of docker.networks.values()) {
+        members.delete(name);
+      }
+    }
+
+    return ok();
+  };
+
+  const networkTo = (verb: string, args: readonly string[]) => {
+    if (verb === "create") {
+      docker.networks.set(args.at(-1) ?? "", new Set());
+
+      return ok();
+    }
+
+    const [network = "", member = ""] = args.filter(
+      (arg) => !arg.startsWith("--")
+    );
+
+    const members = docker.networks.get(network);
+
+    if (members === undefined) {
+      return failed(`Error response from daemon: network ${network} not found`);
+    }
+
+    if (verb === "connect") {
+      members.add(member);
+    }
+
+    if (verb === "disconnect") {
+      members.delete(member);
+    }
+
+    if (verb === "rm" && members.size > 0) {
+      return failed(`Error: network ${network} has active endpoints`);
+    }
+
+    if (verb === "rm") {
+      docker.networks.delete(network);
+    }
+
+    return ok();
+  };
+
+  const imageTo = (verb: string, args: readonly string[]) => {
+    const image = args.at(-1) ?? "";
+
+    if (verb === "ls") {
+      const tags = [...docker.images.keys()].filter((tag) =>
+        tag.startsWith(`${image}:`)
+      );
+
+      return ok(tags.map((tag) => `${tag.slice(image.length + 1)}\n`).join(""));
+    }
+
+    if (verb === "inspect") {
+      return ok(`${docker.images.get(image) ?? ""}\n`);
+    }
+
+    return docker.images.delete(image)
+      ? ok()
+      : failed(`Error: No such image: ${image}`);
+  };
+
+  const pull = (image: string) => {
+    const digest = image.includes("@") ? image : docker.registry.get(image);
+
+    if (digest === undefined) {
+      return failed(`Error: manifest for ${image} not found`);
+    }
+
+    docker.images.set(image, digest);
+
+    return ok(`Pulled ${image}\n`);
+  };
+
+  const buildFrom = (args: readonly string[]) => {
+    const commit = args.at(-1)?.split("#")[1] ?? "";
+    const [tag = ""] = valuesOf(args, "--tag");
+
+    if (docker.behaviours.get(commit) === "unbuildable") {
+      return failed("ERROR: failed to solve: exit code 1");
+    }
+
+    docker.images.set(tag, commit);
+
+    return ok(`Built ${commit}\n`);
+  };
+
+  const inProxy = (args: readonly string[]) => {
+    if (docker.containers.get(PROXY)?.running !== true) {
+      return failed(`Error: No such container: ${PROXY}`);
+    }
+
+    if (args[1] === "wget") {
+      return ok(
+        JSON.stringify([...docker.sites.values()].map((dial) => ({ dial })))
+      );
+    }
+
+    if (args[1] === "find") {
+      return ok(
+        [...docker.certificates]
+          .map((name) => `/data/caddy/certificates/ca/${name}/${name}.crt\n`)
+          .join("")
+      );
+    }
+
+    const loaded = loadedFrom(path.join(state, "proxy", "sites"));
+
+    if (loaded === null) {
+      return failed("Error: adapting config using caddyfile");
+    }
+
+    docker.sites = loaded;
+
+    return ok();
+  };
+
+  const ps = (args: readonly string[]) => {
+    const [filter = ""] = valuesOf(args, "--filter");
+    const [, label = "", value] = filter.split("=");
+
+    return ok(
+      [...docker.containers]
+        .flatMap(([name, { labels }]) =>
+          labels.get(label) === value ? [`${name}\n`] : []
+        )
+        .join("")
+    );
+  };
+
+  const tag = ([from = "", to = ""]: readonly string[]) => {
+    docker.images.set(to, docker.images.get(from) ?? "");
+
+    return ok();
+  };
+
+  const byName = new Map<string, (args: readonly string[]) => Ran>([
+    ["ps", ps],
+    ["run", run],
+    ["tag", tag],
+    ["build", buildFrom],
+    ["exec", inProxy],
+    ["version", () => ok("29.1.0\n")],
+    ["pull", ([image = ""]) => pull(image)],
+    ["container", ([verb = "", ...rest]) => containerTo(verb, rest)],
+    ["image", ([verb = "", ...rest]) => imageTo(verb, rest)],
+    ["network", ([verb = "", ...rest]) => networkTo(verb, rest)],
+  ]);
+
+  const lsRemote = (args: readonly string[]) => {
+    const at = args.slice(-2).join(" ");
+    const commit = docker.branches.get(at);
+
+    return commit === undefined
+      ? failed("", 2)
+      : ok(`${commit}\t${args.at(-1)}\n`);
+  };
+
+  const command = ([program, ...args]: readonly string[]) => {
+    if (program === "git" && args.includes("ls-remote")) {
+      return lsRemote(args);
+    }
+
+    if (program !== "docker") {
+      return;
+    }
+
+    return docker.answers
+      ? byName.get(args[0] ?? "")?.(args.slice(1))
+      : failed("Cannot connect to the Docker daemon");
+  };
+
+  const inShell = (argv: readonly string[]) => {
+    const [what, first = "", ...rest] = argv.slice(3);
+
+    if (what === "devbox-deploy") {
+      const ran = command(rest) ?? failed("no such command");
+      appendFileSync(first, ran.stdout + ran.stderr);
+
+      return { ...ran, stdout: "", stderr: "" };
+    }
+
+    if (what !== "devbox-logs") {
+      return;
+    }
+
+    return docker.containers.has(rest[0] ?? "")
+      ? ok(docker.said)
+      : failed("Error: No such container");
+  };
+
+  m.respond = (argv) => {
+    if (argv[0] === "/bin/sh") {
+      return inShell(argv);
+    }
+
+    if (argv[0] === "tail") {
+      const file = argv.at(-1) ?? "";
+
+      return existsSync(file)
+        ? ok(readFileSync(file, "utf-8"))
+        : failed("tail: cannot open");
+    }
+
+    return command(argv);
+  };
+
+  m.answer = (url) => {
+    const at = new URL(url);
+
+    const container = [...docker.containers.values()].find(
+      ({ address }) => address === at.hostname
+    );
+
+    if (container?.running !== true) {
+      return;
+    }
+
+    const isWell =
+      docker.behaviours.get(versionIn(container)) !== "answers-500";
+
+    return { status: isWell ? 200 : 500, body: "" };
+  };
+
+  return docker;
+};

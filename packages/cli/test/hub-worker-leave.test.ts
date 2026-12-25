@@ -23,6 +23,7 @@ import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { statusOf } from "./support/run.ts";
+import { NO_TOKENS } from "./support/tokens.ts";
 
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const RUN = "20261130T120030000Z-a1b2c3";
@@ -155,7 +156,7 @@ const hubWithEdge7 = async () => {
     calls,
     signer: SIGNER,
     sealer: Option.none(),
-    readToken: Option.none(),
+    tokens: NO_TOKENS,
     attachments: () => open,
     linesOf: (name) => (open.some((a) => a.name === name) ? [line] : []),
     close: (name) => {

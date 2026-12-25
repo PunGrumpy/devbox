@@ -20,6 +20,7 @@ These pages hold every flag, path and request devbox uses. To install devbox, st
 
 ## Work with what is on a machine
 
+- [Deploy projects](projects.md): run a repo or an image behind its own domains, and let an agent ship it
 - [Reach T3 Code from another device](remote-access.md): Tailscale, Cloudflare Tunnel, T3 Connect and links
 - [Back up agent memory](backup.md): nightly restic backups, and how to restore one
 - [Maintain T3 Code's state](t3-state.md): `devbox migrate`
@@ -31,7 +32,7 @@ These pages hold every flag, path and request devbox uses. To install devbox, st
 
 ## Words
 
-devbox uses ten words, and the hub, the command line and these docs mean the same thing by each.
+devbox uses twelve words, and the hub, the command line and these docs mean the same thing by each.
 
 | Word | What it is |
 | --- | --- |
@@ -44,4 +45,6 @@ devbox uses ten words, and the hub, the command line and these docs mean the sam
 | app | A server or program that you and your agents work through, such as T3 Code, herdr or Board. See [Apps](apps.md). |
 | tool | A language or command-line tool that mise installs. See [Tools](agents.md#tools). |
 | skill | Instructions on GitHub that an agent follows. See [Skills](agents.md#skills). |
+| project | A repo or an image that runs on one machine behind its own domains. Not an app, which is what you and your agents work through. See [Deploy projects](projects.md). |
+| release | One version of a project, built once. A rollback goes to the one before, which stays on the machine. |
 | run | One job the hub had a machine do, such as an update or an install. [Activity](manage-machines.md#activity) lists them, and a machine does one at a time. |
