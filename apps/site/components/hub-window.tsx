@@ -136,7 +136,7 @@ const TONE = {
 const DEPTH = { 0: "", 1: "pl-4", 2: "pl-8" } as const;
 
 const Blueprint = () => (
-  <div className="p-4">
+  <div className="p-4 max-[22rem]:px-3">
     {LINES.map(({ depth, pieces }) => (
       <p
         className={`whitespace-pre ${DEPTH[depth]}`}
@@ -160,7 +160,7 @@ const Terminal = ({ phase }: { phase: Phase }) => {
   const made = reached(phase, "made");
 
   return (
-    <div className="border-line border-t p-4">
+    <div className="border-line border-t p-4 max-[22rem]:px-3">
       <p className="flex items-center">
         <span className="text-muted">$&nbsp;</span>
         <span
@@ -182,7 +182,7 @@ const Terminal = ({ phase }: { phase: Phase }) => {
 
 const Making = ({ phase }: { phase: Phase }) => (
   <div className="bg-page rounded-panel border-line wide:absolute wide:top-12 wide:left-0 wide:w-[408px] wide:shadow-2xl relative z-10 overflow-hidden border">
-    <p className="border-line text-fg flex h-10 items-center border-b px-4 text-sm font-medium">
+    <p className="border-line text-fg flex h-10 items-center border-b px-4 text-sm font-medium max-[22rem]:px-3">
       edge-7.json
     </p>
     <div className="font-mono text-xs leading-5">
@@ -279,7 +279,12 @@ export const HubWindow = () => {
   const phase = usePhase();
 
   return (
-    <div aria-hidden="true" className="relative" data-mock data-phase={phase}>
+    <div
+      aria-hidden="true"
+      className="relative max-[22rem]:-mx-3"
+      data-mock
+      data-phase={phase}
+    >
       <Making phase={phase} />
       <Hub phase={phase} />
     </div>
