@@ -5,7 +5,6 @@ import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
   DOMAIN_TAKEN,
-  NO_BACKUP,
   NO_DOCKER,
   NO_PROJECT,
   NOT_KEPT,
@@ -29,6 +28,7 @@ import type { FileSystem } from "effect";
 
 import { fitted } from "../fit.ts";
 import { redactLines } from "../redact.ts";
+import { backupsHere } from "./backups.ts";
 import { dockerAnswers, headOf, saidBy } from "./docker.ts";
 import {
   logFile,
@@ -202,6 +202,11 @@ export const projectsHere = (places: ProjectPlaces) =>
 
     const sealKey = yield* Effect.cached(
       Effect.uninterruptible(sealKeyHere(places))
+    );
+
+    const backups = yield* backupsHere(
+      places,
+      Queue.offer(shared.changes, true)
     );
 
     const kepts = new Map<string, Kept>();
@@ -378,7 +383,7 @@ export const projectsHere = (places: ProjectPlaces) =>
 
         return reported(record, {
           sealTo,
-          backup: null,
+          backup: yield* backups.shown(name),
           certificates: held,
           data: kept.data,
           deployKey: yield* deployKeyOf(
@@ -452,9 +457,19 @@ export const projectsHere = (places: ProjectPlaces) =>
       });
 
     const backUp = (project: string) =>
-      Effect.succeed(
-        Result.flatMap(here(project), () => refused(409, NO_BACKUP))
-      );
+      Effect.gen(function* () {
+        const kept = here(project);
+
+        return Result.isFailure(kept)
+          ? Result.fail(kept.failure)
+          : yield* backups.start(project);
+      });
+
+    const keepingData = Effect.sync(() =>
+      [...kepts.values()].flatMap(({ data, name, record }) =>
+        data.length === 0 || record.leaving ? [] : [name]
+      )
+    );
 
     const pull = (kept: Kept) =>
       Effect.gen(function* () {
@@ -572,6 +587,7 @@ export const projectsHere = (places: ProjectPlaces) =>
     }
 
     yield* Effect.forkIn(following, scope);
+    yield* Effect.forkIn(backups.nightly(keepingData), scope);
 
     const given = Effect.provideContext(context);
 
