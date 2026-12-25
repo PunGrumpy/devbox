@@ -243,7 +243,7 @@ const switchTo = (kept: Kept, release: string | null) =>
     const to =
       release === null ? null : { release, spec: yield* specOf(kept, release) };
 
-    yield* sendTo(kept.places.state, kept.name, to);
+    yield* sendTo(kept.places, kept.name, to);
   });
 
 const settleOn = (kept: Kept, release: string) =>
@@ -399,7 +399,7 @@ export const takeOff = (kept: Kept) =>
   kept.busy.withPermit(
     Effect.gen(function* () {
       const { name, places } = kept;
-      yield* sendTo(places.state, name, null);
+      yield* sendTo(places, name, null);
 
       for (const { release } of yield* containersOf(name)) {
         yield* remove(name, release);

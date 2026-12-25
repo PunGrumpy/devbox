@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
+import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
 import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
@@ -172,7 +173,11 @@ const daemon = async <A, E>(
   const { value, err } = await runWith(
     m,
     Effect.gen(function* () {
-      const projects = yield* projectsHere({ etc, state });
+      const projects = yield* projectsHere({
+        etc,
+        state,
+        ports: VISITOR_PORTS,
+      });
 
       const answer = answerer({
         ops,

@@ -12,6 +12,7 @@ import {
   settleNetwork,
   settleProjectNetwork,
 } from "./docker.ts";
+import type { ProjectPlaces } from "./files.ts";
 import {
   CADDYFILE,
   PROXY,
@@ -64,7 +65,7 @@ const onceItAnswers = Effect.retry(loaded, {
   schedule: Schedule.spaced("1 second"),
 });
 
-const settleProxy = (state: string) =>
+const settleProxy = ({ ports, state }: ProjectPlaces) =>
   Effect.gen(function* () {
     const dir = proxyDir(state);
     const caddyfile = path.join(dir, "Caddyfile");
@@ -100,11 +101,11 @@ const settleProxy = (state: string) =>
           "--log-opt",
           "max-file=3",
           "--publish",
-          "80:80",
+          `${ports.http}:80`,
           "--publish",
-          "443:443",
+          `${ports.https}:443`,
           "--publish",
-          "443:443/udp",
+          `${ports.https}:443/udp`,
           "--volume",
           `${dir}:/etc/caddy:ro`,
           "--volume",
@@ -178,13 +179,13 @@ const settleSite = (file: string, site: Option.Option<string>) =>
  * and one it cannot read would hold up them all.
  */
 export const sendTo = (
-  state: string,
+  places: ProjectPlaces,
   project: string,
   to: { readonly spec: ProjectSpec; readonly release: string } | null
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const file = siteFile(state, project);
+    const file = siteFile(places.state, project);
     const before = yield* fs.readFileString(file).pipe(Effect.option);
 
     yield* Effect.gen(function* () {
@@ -199,7 +200,7 @@ export const sendTo = (
         return;
       }
 
-      yield* settleProxy(state);
+      yield* settleProxy(places);
 
       if (to !== null) {
         yield* joinNetwork(project);

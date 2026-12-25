@@ -16,6 +16,9 @@ import { check } from "./support/local-worker.ts";
 
 const DOMAIN = "whoami.example.com";
 const NAME = "smoke";
+
+// WARNING: a GitHub runner may have a proxy of its own on port 443, so this takes other ports.
+const PORTS = { http: 8080, https: 8443 };
 const BY = "deploy smoke";
 const WITHIN_MS = 300_000;
 
@@ -62,7 +65,7 @@ interface Visit {
 
 const visit = async () => {
   try {
-    const answered = await fetch("http://127.0.0.1/", {
+    const answered = await fetch(`http://127.0.0.1:${PORTS.http}/`, {
       headers: { host: DOMAIN },
       signal: AbortSignal.timeout(5000),
     });
@@ -271,6 +274,7 @@ const daemon = async <E>(
     projectsHere({
       etc: path.join(base, "etc"),
       state: path.join(base, "state"),
+      ports: PORTS,
     }).pipe(Effect.flatMap(use), Effect.scoped, Effect.provide(here))
   );
 };
