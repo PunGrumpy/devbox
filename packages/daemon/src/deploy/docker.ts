@@ -33,10 +33,7 @@ const RELEASE_LABEL = "devbox.release";
 const DATA_LABEL = "devbox.data";
 
 /** What git is given in its environment. */
-export interface GitEnv {
-  readonly GIT_TERMINAL_PROMPT: "0";
-  readonly GIT_SSH_COMMAND?: string;
-}
+export type GitEnv = Readonly<Record<string, string>>;
 
 /** The network a project's containers are on, with `PROXY` and no other project. */
 export const networkOf = (project: string) => `devbox-${project}`;
@@ -74,8 +71,11 @@ export const reasonOf = ({ code, stderr }: Ran) => {
 /** Has git fail where it would ask for a login. */
 export const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" } satisfies GitEnv;
 
-const asked = (argv: readonly string[], timeoutMs = ASK_MS, env: GitEnv = NO_PROMPT) =>
-  Effect.flatMap(Host, (host) => host.run(argv, { env, timeoutMs }));
+const asked = (
+  argv: readonly string[],
+  timeoutMs = ASK_MS,
+  env: GitEnv = NO_PROMPT
+) => Effect.flatMap(Host, (host) => host.run(argv, { env, timeoutMs }));
 
 /** What `docker` prints for `args`, or why it failed. */
 export const docker = (args: readonly string[], timeoutMs = ASK_MS) =>
