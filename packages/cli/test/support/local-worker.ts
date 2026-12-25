@@ -121,7 +121,7 @@ export const startWorker = async (
 export const postJson = async (
   base: string,
   pathname: string,
-  body: Readonly<Record<string, string | readonly string[]>>,
+  body: Schema.Json,
   cookie = ""
 ) =>
   await fetch(`${base}${pathname}`, {
