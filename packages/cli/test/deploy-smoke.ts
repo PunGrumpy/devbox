@@ -1,0 +1,292 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
+import type { Projects, Taken } from "@devbox/daemon/deploy/projects.ts";
+import { PROXY } from "@devbox/daemon/deploy/proxy.ts";
+import { Host } from "@devbox/machine/host.ts";
+import { Http } from "@devbox/machine/http.ts";
+import { Output } from "@devbox/machine/output.ts";
+import type { ProjectSpec } from "@devbox/machine/project.ts";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Result } from "effect";
+
+import { check } from "./support/local-worker.ts";
+
+const DOMAIN = "whoami.example.com";
+const NAME = "smoke";
+const BY = "deploy smoke";
+const WITHIN_MS = 300_000;
+
+const FROM_IMAGE = {
+  name: NAME,
+  source: { kind: "image", image: "traefik/whoami:v1.11.0" },
+  port: 80,
+  health: "/health",
+  domains: [DOMAIN],
+  https: false,
+} satisfies ProjectSpec;
+
+const FROM_REPO = {
+  ...FROM_IMAGE,
+  source: {
+    kind: "repo",
+    url: "https://github.com/traefik/whoami",
+    branch: "master",
+  },
+} satisfies ProjectSpec;
+
+const THAT_EXITS = {
+  ...FROM_IMAGE,
+  source: { kind: "image", image: "hello-world:latest" },
+} satisfies ProjectSpec;
+
+const docker = async (...args: readonly string[]) => {
+  const child = Bun.spawn(["docker", ...args], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+
+  const said = await new Response(child.stdout).text();
+  const code = await child.exited;
+
+  return { code, said: said.trim() };
+};
+
+const visit = async () => {
+  try {
+    const answered = await fetch("http://127.0.0.1/", {
+      headers: { host: DOMAIN },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    const text = await answered.text();
+    const host = /^Hostname: (?<id>\S+)$/mu.exec(text)?.groups?.id;
+
+    return answered.status === 200 ? (host ?? "") : "";
+  } catch {
+    return "";
+  }
+};
+
+const servedBy = async (release: string) => {
+  const { said } = await docker(
+    "container",
+    "inspect",
+    "--format",
+    "{{.Config.Hostname}}",
+    `devbox-${NAME}-${release}`
+  );
+
+  return said !== "" && said === (await visit());
+};
+
+const logOf = (projects: Projects, log: "app" | "deploy" = "deploy") =>
+  Effect.map(
+    projects.log({ log, project: NAME, release: null, lines: 40 }),
+    Result.getOrThrow
+  );
+
+const taken = (asked: Effect.Effect<Result.Result<Taken, unknown>>) =>
+  Effect.map(asked, (result) => {
+    check(Result.isSuccess(result), "devboxd takes the deploy", String(result));
+  });
+
+const ended = (projects: Projects) =>
+  Effect.gen(function* () {
+    const until = performance.now() + WITHIN_MS;
+
+    while (performance.now() < until) {
+      const read = yield* logOf(projects);
+
+      if (read.project.deployment.next === null) {
+        return read;
+      }
+
+      yield* Effect.sleep(500);
+    }
+
+    throw new Error("the deploy did not end in time");
+  });
+
+const outcomeOf = ({
+  lines,
+  project,
+}: Effect.Success<ReturnType<typeof logOf>>) =>
+  JSON.stringify({ lines, project }, null, 2);
+
+const visiting = Effect.gen(function* () {
+  const seen = { answered: 0, lost: 0 };
+
+  yield* Effect.forkScoped(
+    Effect.promise(async () => {
+      const host = await visit();
+      seen.answered += host === "" ? 0 : 1;
+      seen.lost += host === "" ? 1 : 0;
+    }).pipe(Effect.andThen(Effect.sleep(20)), Effect.forever)
+  );
+
+  return seen;
+});
+
+const firstDeploy = (projects: Projects) =>
+  Effect.gen(function* () {
+    yield* taken(projects.settle({ spec: FROM_IMAGE, by: BY }));
+    const first = yield* ended(projects);
+
+    check(
+      first.project.deployment.live === "1" &&
+        (first.project.releases[0]?.of ?? "").includes("@sha256:"),
+      "a project from an image goes live, held to the image's digest",
+      outcomeOf(first)
+    );
+    check(
+      yield* Effect.promise(async () => await servedBy("1")),
+      "Caddy sends its domain to release 1's container"
+    );
+  });
+
+const cutOffDeploy = (projects: Projects) =>
+  Effect.gen(function* () {
+    yield* taken(projects.settle({ spec: FROM_REPO, by: BY }));
+    yield* Effect.sleep(3000);
+    const { project } = yield* logOf(projects);
+
+    check(
+      project.deployment.next === "2" &&
+        project.releases[0]?.outcome === "deploying",
+      "devboxd stops 3 s into a build from a repo's Dockerfile",
+      JSON.stringify(project)
+    );
+  });
+
+const goesOn = (projects: Projects) =>
+  Effect.gen(function* () {
+    const seen = yield* visiting;
+    const second = yield* ended(projects);
+    yield* Effect.sleep(1000);
+
+    check(
+      second.project.deployment.live === "2" &&
+        /^[0-9a-f]{40}$/u.test(second.project.releases[0]?.of ?? ""),
+      "started again, devboxd builds the same commit and puts it live",
+      outcomeOf(second)
+    );
+    check(
+      yield* Effect.promise(async () => await servedBy("2")),
+      "Caddy sends the domain to release 2's container"
+    );
+
+    yield* taken(projects.settle({ spec: THAT_EXITS, by: BY }));
+    const third = yield* ended(projects);
+
+    check(
+      third.project.deployment.live === "2" &&
+        (third.project.releases[0]?.why ?? "").includes("exited with code 0") &&
+        third.lines.some((line) => line.includes("Hello from Docker!")),
+      "an image that exits fails, with its last words in the log, and release 2 stays live",
+      outcomeOf(third)
+    );
+
+    yield* taken(projects.deploy({ project: NAME, release: "1", by: BY }));
+    const back = yield* ended(projects);
+
+    check(
+      back.project.deployment.live === "1" &&
+        (yield* Effect.promise(async () => await servedBy("1"))),
+      "a rollback puts release 1 live again",
+      outcomeOf(back)
+    );
+    check(
+      seen.lost === 0 && seen.answered > 50,
+      `no visitor was lost over a deploy, a failed one and a rollback, of ${seen.answered}`,
+      `${seen.lost} lost`
+    );
+
+    const app = yield* logOf(projects, "app");
+
+    check(
+      app.lines.some((line) => line.includes("Starting up on port 80")),
+      "the app's log is what its container wrote",
+      app.lines.join("\n")
+    );
+  });
+
+const LEFT = [
+  ["container", "ls", "--all", "--quiet", "--filter"],
+  ["network", "ls", "--quiet", "--filter"],
+] as const;
+
+const removal = (projects: Projects) =>
+  Effect.gen(function* () {
+    const removed = yield* projects.remove(NAME);
+    check(Result.isSuccess(removed), "devboxd removes the project");
+
+    const left = yield* Effect.promise(
+      async () =>
+        await Promise.all([
+          ...LEFT.map(
+            async (args) =>
+              await docker(...args, `label=devbox.project=${NAME}`)
+          ),
+          docker("image", "ls", "--quiet", `devbox/${NAME}`),
+        ])
+    );
+
+    check(
+      left.every(({ said }) => said === ""),
+      "nothing of it is left: no container, network or image",
+      JSON.stringify(left)
+    );
+    check(
+      (yield* Effect.promise(visit)) === "",
+      "Caddy answers its domain no more"
+    );
+  });
+
+const here = Layer.mergeAll(Output.layer, Host.layer, Http.layer).pipe(
+  Layer.provideMerge(BunServices.layer)
+);
+
+const base = await mkdtemp(path.join(tmpdir(), "devbox-deploy-smoke-"));
+
+const daemon = async <E>(
+  use: (
+    projects: Projects
+  ) => Effect.Effect<void, E, Effect.Services<typeof visiting>>
+) => {
+  await Effect.runPromise(
+    projectsHere({
+      etc: path.join(base, "etc"),
+      state: path.join(base, "state"),
+    }).pipe(Effect.flatMap(use), Effect.scoped, Effect.provide(here))
+  );
+};
+
+const mine = await docker("container", "inspect", PROXY);
+const answers = await docker("version");
+
+if (mine.code === 0 || answers.code !== 0) {
+  console.error(
+    mine.code === 0
+      ? `${PROXY} is here already, and the deploy smoke would remove it. Run it on a machine without it, such as CI's Deploy job`
+      : "the deploy smoke needs a docker that answers"
+  );
+  process.exit(1);
+}
+
+try {
+  await daemon((projects) =>
+    Effect.andThen(firstDeploy(projects), cutOffDeploy(projects))
+  );
+  await daemon((projects) =>
+    Effect.andThen(goesOn(projects), removal(projects))
+  );
+  console.log("deploy smoke passed");
+} finally {
+  await docker("container", "rm", "--force", PROXY);
+  await docker("volume", "rm", `${PROXY}-data`);
+  await rm(base, { recursive: true, force: true });
+}

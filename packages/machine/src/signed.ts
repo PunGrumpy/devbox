@@ -204,6 +204,11 @@ const SignedFields = Schema.Struct({
   from: Schema.optionalKey(Schema.String),
   unit: Schema.optionalKey(Schema.String),
   lines: Schema.optionalKey(Schema.String),
+  project: Schema.optionalKey(Schema.String),
+  spec: Schema.optionalKey(Schema.String),
+  release: Schema.optionalKey(Schema.String),
+  log: Schema.optionalKey(Schema.String),
+  by: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -213,6 +218,8 @@ const SignedFields = Schema.Struct({
  * the machine to reach over ssh and the name it takes, and from a hub on Cloudflare the one-time
  * code it joins with. A log read names a run and the byte it reads from.
  * A Board read needs nothing. A restart names a unit, and a journal read a unit and how many lines.
+ * A project's requests carry what `project.ts` reads: a `ProjectSpec` as JSON or a project's name, a
+ * release, which log, and who asks.
  */
 export type Fields = typeof SignedFields.Type;
 

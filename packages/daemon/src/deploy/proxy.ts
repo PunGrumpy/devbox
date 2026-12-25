@@ -1,0 +1,45 @@
+import type { ProjectSpec } from "@devbox/machine/project.ts";
+
+/** The container that answers on ports 80 and 443 and sends each domain to its project. */
+export const PROXY = "devbox-proxy";
+
+/** What `PROXY` runs. */
+export const PROXY_IMAGE = "caddy:2-alpine";
+
+/** The whole of `PROXY`'s Caddyfile, since each project has a file of its own beside it. */
+export const CADDYFILE = "import sites/*.caddy\n";
+
+/** The name of a release's container, and of the host `PROXY` reaches it at. */
+export const containerOf = (project: string, release: string) =>
+  `devbox-${project}-${release}`;
+
+/** The Caddyfile that sends a project's domains to its release `release`. */
+export const siteOf = (
+  { domains, https, name, port }: ProjectSpec,
+  release: string
+) => {
+  const sites = domains.map((domain) => (https ? domain : `http://${domain}`));
+
+  return `${sites.join(", ")} {\n\treverse_proxy ${containerOf(name, release)}:${port}\n}\n`;
+};
+
+const DIAL = /"dial":\s*"(?<host>[a-z0-9-]+):\d+"/gu;
+
+/**
+ * The release of `project` that Caddy sends visitors to, read from the configuration it runs with
+ * now, `loaded`, and not from the file, since a daemon that stopped between the two left them apart.
+ */
+export const proxiedIn = (loaded: string, project: string) => {
+  const prefix = containerOf(project, "");
+
+  for (const { groups } of loaded.matchAll(DIAL)) {
+    const host = groups?.host ?? "";
+    const release = host.startsWith(prefix) ? host.slice(prefix.length) : "";
+
+    if (/^\d+$/u.test(release)) {
+      return release;
+    }
+  }
+
+  return null;
+};
