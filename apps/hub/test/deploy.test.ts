@@ -4,7 +4,6 @@ import {
   deployTakes,
   deployTitle,
   failedText,
-  hasEnded,
   rollbackQuestion,
   stepStates,
 } from "@/lib/deploy";
@@ -12,8 +11,11 @@ import { DEPLOY_STEPS } from "@/lib/projects";
 
 import { project, release } from "./support/projects";
 
-const statesOf = (outcome: string, step: string | null, back = false) =>
-  stepStates({ outcome, step }, back).map(({ state }) => state);
+const statesOf = (
+  outcome: string,
+  step: string | null,
+  back: string | null = null
+) => stepStates({ back, outcome, step }).map(({ state }) => state);
 
 describe("how far a deploy is", () => {
   test("is the steps before it done, the one it is at, and the rest waiting", () => {
@@ -49,14 +51,14 @@ describe("how far a deploy is", () => {
   });
 
   test("has nothing to build on the way back", () => {
-    expect(statesOf("deploying", "start", true)[0]).toBe("skipped");
-    expect(statesOf("deploying", null, true)[0]).toBe("skipped");
-    expect(statesOf("deploying", "build", true)[0]).toBe("now");
+    expect(statesOf("deploying", "start", "1")[0]).toBe("skipped");
+    expect(statesOf("deploying", null, "1")[0]).toBe("skipped");
+    expect(statesOf("deploying", "build", "1")[0]).toBe("now");
   });
 
   test("names every step once, in order", () => {
     expect(
-      stepStates({ outcome: "deploying", step: null }, false).map(
+      stepStates({ back: null, outcome: "deploying", step: null }).map(
         ({ step }) => step
       )
     ).toEqual([...DEPLOY_STEPS]);
@@ -88,57 +90,49 @@ const SHOP = project("shop", {
   releases: [release("3"), release("2")],
 });
 
-const going = (next: string) => ({
-  ...SHOP,
-  deployment: { ...SHOP.deployment, next },
-});
-
 describe("what a deploy is called", () => {
   test.each([
-    ["Release 3 is live", SHOP, release("3")],
-    ["Deploying release 3", going("3"), release("3", { outcome: "deploying" })],
+    ["Release 3 is live", release("3")],
+    ["Deploying release 3", release("3", { outcome: "deploying" })],
     [
       "Rolling back to release 2",
-      going("2"),
-      release("2", { outcome: "deploying" }),
+      release("4", { back: "2", outcome: "deploying" }),
     ],
-    ["Release 3 failed", SHOP, release("3", { outcome: "failed" })],
-    ["Rollback to release 2 failed", SHOP, release("2", { outcome: "failed" })],
-  ])("is %s", (title, of, shown) => {
-    expect(deployTitle(of, shown)).toBe(title);
-  });
-});
-
-describe("a deploy someone just asked for", () => {
-  test("has ended once it is live, or was the last one asked for and failed", () => {
-    expect(hasEnded(SHOP, "3")).toBe(true);
-    expect(hasEnded(SHOP, "4")).toBe(false);
-    expect(hasEnded(SHOP, "2")).toBe(false);
-
-    const failed = release("4", {
-      askedAt: "2026-12-02T11:00:00Z",
-      outcome: "failed",
-    });
-
-    expect(
-      hasEnded({ ...SHOP, releases: [failed, ...SHOP.releases] }, "4")
-    ).toBe(true);
+    ["Release 4 is live", release("4", { back: "2" })],
+    ["Release 3 failed", release("3", { outcome: "failed" })],
+    [
+      "Rollback to release 2 failed",
+      release("4", { back: "2", outcome: "failed" }),
+    ],
+  ])("is %s", (title, shown) => {
+    expect(deployTitle(shown)).toBe(title);
   });
 });
 
 describe("what a press does", () => {
   test("is said of an image, a branch, and a source the page does not know", () => {
-    const { source } = SHOP;
-
-    expect(deployTakes({ source })).toBe(
-      "Deploy takes the newest commit of main."
-    );
+    expect(deployTakes(SHOP)).toBe("Deploy takes the newest commit of main.");
     expect(
-      deployTakes({ source: { image: "example/shop:2", kind: "image" } })
+      deployTakes({
+        spec: { source: { image: "example/shop:2", kind: "image" } },
+      })
     ).toBe("Deploy takes the image as its registry has it now.");
-    expect(deployTakes({ source: { kind: "bundle" } })).toBe(
+    expect(deployTakes({ spec: { source: { kind: "bundle" } } })).toBe(
       "Deploy takes the newest version of its source."
     );
+  });
+
+  test("is said of what the project was last set to, not of what visitors get", () => {
+    expect(
+      deployTakes(
+        project("shop", {
+          spec: {
+            ...SHOP.spec,
+            source: { image: "example/shop:2", kind: "image" },
+          },
+        })
+      )
+    ).toBe("Deploy takes the image as its registry has it now.");
   });
 
   test("is asked about before visitors go back", () => {

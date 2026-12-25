@@ -1,6 +1,6 @@
 import type { FetchLike } from "@/lib/auth";
-import { fleetSchema, isProject, lastAsked } from "@/lib/projects";
-import type { Project, ProjectName, Report } from "@/lib/projects";
+import { fleetSchema } from "@/lib/projects";
+import type { Project } from "@/lib/projects";
 import { markSignedOut } from "@/lib/store";
 
 type Phase = "absent" | "asking" | "failed" | "ready";
@@ -23,32 +23,9 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const TIMEOUT_MS = 10_000;
 const REST_MS = 15_000;
-const DEPLOYING_MS = 5000;
-
-const HEARD_MS = 90_000;
-
-interface Heard {
-  readonly at: number;
-  readonly named: ProjectName;
-  readonly report: Report | null;
-}
-
-const askedLast = (report: Pick<Report, "releases">) =>
-  Date.parse(lastAsked(report)?.askedAt ?? "") || 0;
-
-const asHeard = (project: Project, said: Heard | undefined) => {
-  if (said === undefined) {
-    return [project];
-  }
-
-  if (said.report === null) {
-    return [];
-  }
-
-  return askedLast(project) > askedLast(said.report)
-    ? [project]
-    : [{ ...project, ...said.report }];
-};
+const DEPLOYING_MS = 2000;
+const UNTIL_MS = 1000;
+const UNTIL_TRIES = 10;
 
 const read = async (request: FetchLike, last: ProjectsState["projects"]) => {
   const failed: ProjectsState = { phase: "failed", projects: last };
@@ -83,22 +60,26 @@ const read = async (request: FetchLike, last: ProjectsState["projects"]) => {
 interface Options {
   onSignedOut?: () => void;
   restMs?: number;
+  untilMs?: number;
 }
 
 /**
- * The hub's projects as a store React can follow. It asks every 15 seconds, and every 5 while a
- * deploy is on its way. A machine tells the hub of its projects once a minute, so `heard` takes what
- * it said of one itself, or null once that one is gone, and that holds until the list has caught up.
- * A hub without projects is asked once and then only on `refresh`.
+ * The hub's projects as a store React can follow. It asks every 15 seconds, and every 2 while a
+ * deploy is on its way. A machine reports a change within about a second of it, so after asking one
+ * for something, `until` asks once a second, up to ten times, and says whether the list came to
+ * show it. A hub without projects is asked once and then only on `refresh`.
  */
 export const createProjectsStore = (
   request: FetchLike,
-  { onSignedOut = markSignedOut, restMs = REST_MS }: Options = {}
+  {
+    onSignedOut = markSignedOut,
+    restMs = REST_MS,
+    untilMs = UNTIL_MS,
+  }: Options = {}
 ) => {
   const listeners = new Set<() => void>();
   let state = ASKING;
   let turn = 0;
-  let said: readonly Heard[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (next: ProjectsState) => {
@@ -132,37 +113,10 @@ export const createProjectsStore = (
     );
   };
 
-  const withHeard = ({ phase, projects }: ProjectsState) => {
-    if (projects === null) {
-      return { phase, projects } satisfies ProjectsState;
-    }
-
-    const unlisted = said.flatMap(({ named, report }) =>
-      report === null || projects.some((project) => isProject(project, named))
-        ? []
-        : [{ ...report, machine: named.machine, online: true }]
-    );
-
-    return {
-      phase,
-      projects: [
-        ...projects.flatMap((project) =>
-          asHeard(
-            project,
-            said.find(({ named }) => isProject(project, named))
-          )
-        ),
-        ...unlisted,
-      ],
-    } satisfies ProjectsState;
-  };
-
   const refresh = async () => {
     turn += 1;
     const mine = turn;
     const next = await read(request, state.projects);
-
-    said = said.filter(({ at }) => Date.now() - at < HEARD_MS);
 
     if (mine !== turn) {
       return;
@@ -170,27 +124,37 @@ export const createProjectsStore = (
 
     if (next === "signed-out") {
       state = ASKING;
-      said = [];
       onSignedOut();
 
       return;
     }
 
-    set(withHeard(next));
+    set(next);
     plan(() => {
       void refresh();
     });
   };
 
-  const heard = (named: ProjectName, report: Report | null) => {
-    said = [
-      { at: Date.now(), named, report },
-      ...said.filter((each) => !isProject(each.named, named)),
-    ];
+  const until = async (
+    shows: (projects: readonly Project[]) => boolean,
+    tries = UNTIL_TRIES
+  ) => {
+    await refresh();
 
-    if (state.projects !== null) {
-      set(withHeard(state));
+    if (state.projects !== null && shows(state.projects)) {
+      return true;
     }
+
+    if (tries === 1 || state.phase === "absent" || state === ASKING) {
+      return false;
+    }
+
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    setTimeout(resolve, untilMs, null);
+    await promise;
+
+    return await until(shows, tries - 1);
   };
 
   const subscribe = (listener: () => void) => {
@@ -207,12 +171,11 @@ export const createProjectsStore = (
         clearTimeout(timer);
         turn += 1;
         state = ASKING;
-        said = [];
       }
     };
   };
 
-  return { heard, refresh, subscribe, getState: () => state };
+  return { refresh, subscribe, until, getState: () => state };
 };
 
 const ask: FetchLike = async (url, init) => await fetch(url, init);

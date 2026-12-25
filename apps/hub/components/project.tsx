@@ -149,6 +149,11 @@ const Of = ({ release }: { release: Release }) => {
   );
 };
 
+const Back = ({ release: { back } }: { release: Release }) =>
+  back === null ? null : (
+    <span className="text-muted">{`Back to release ${back}`}</span>
+  );
+
 const Live = ({ now, project }: { now: number; project: Project }) => {
   const { live } = project.deployment;
   const release = releaseNamed(project, live);
@@ -166,7 +171,12 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
     <>
       <p className="flex flex-wrap items-baseline gap-x-3">
         <span className="text-lg tabular-nums">{`Release ${live}`}</span>
-        {release === null ? null : <Of release={release} />}
+        {release === null ? null : (
+          <>
+            <Back release={release} />
+            <Of release={release} />
+          </>
+        )}
       </p>
       {release === null ? null : (
         <p className="text-muted mt-1 text-sm wrap-anywhere">
@@ -247,6 +257,7 @@ const Releases = ({ now, project }: { now: number; project: Project }) => (
         <li className="flex flex-col gap-1 px-4 py-3 text-sm" key={release.id}>
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="tabular-nums">{`Release ${release.id}`}</span>
+            <Back release={release} />
             <Of release={release} />
             <Role project={project} release={release} />
             <span className="text-muted w-full wrap-anywhere @lg:ml-auto @lg:w-auto">
@@ -353,7 +364,7 @@ type KnownProps = Omit<ProjectPageProps, "project" | "route"> & {
 const Known = ({ hub, machine, now, project }: KnownProps) => {
   const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
   const readable = allowed.has("project-log");
-  const control = useDeploy(project, readable);
+  const control = useDeploy(project);
   const shown = releaseNamed(project, useShownDeploy(project));
 
   return (

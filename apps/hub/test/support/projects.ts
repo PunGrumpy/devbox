@@ -5,6 +5,7 @@ export const release = (id: string, over: Partial<Release> = {}) =>
   ({
     askedAt: "2026-12-02T09:00:00Z",
     askedBy: "sam",
+    back: null,
     endedAt: "2026-12-02T09:01:00Z",
     of: "0".repeat(40),
     outcome: "deployed",
@@ -14,9 +15,12 @@ export const release = (id: string, over: Partial<Release> = {}) =>
     ...over,
   }) satisfies Release;
 
-/** A project with one release, live on edge-7, changed by `over`. */
-export const project = (name: string, over: Partial<Project> = {}) =>
-  ({
+/**
+ * A project with one release, live on edge-7, changed by `over`, and last set to what visitors get
+ * unless `over` has a spec of its own.
+ */
+export const project = (name: string, over: Partial<Project> = {}) => {
+  const shown = {
     deployment: { kept: null, live: "1", next: null },
     domains: [{ certificate: "valid", name: `${name}.example.com` }],
     health: "/healthz",
@@ -33,4 +37,17 @@ export const project = (name: string, over: Partial<Project> = {}) =>
     },
     name,
     ...over,
-  }) satisfies Project;
+  } satisfies Omit<Project, "spec">;
+
+  return {
+    ...shown,
+    spec: over.spec ?? {
+      domains: shown.domains.map((domain) => domain.name),
+      health: shown.health,
+      https: true,
+      name: shown.name,
+      port: shown.port,
+      source: shown.source,
+    },
+  } satisfies Project;
+};

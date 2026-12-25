@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import { jsonIn, opPath, settle } from "@/lib/ops";
 import type { ProjectSpec } from "@/lib/project-spec";
-import { reportSchema } from "@/lib/projects";
 import type { ProjectName } from "@/lib/projects";
 import { WAIT_MS } from "@/lib/wait";
 
@@ -19,12 +18,16 @@ const logSchema = z.object({
   cut: z.boolean(),
   lines: z.array(z.string()),
   log: z.string(),
-  project: reportSchema,
   release: z.string(),
 });
 
-/** The last lines of one of a project's logs, with the project as its machine has it now. */
+/** The last lines of one of a project's logs. */
 export type ProjectLog = z.infer<typeof logSchema>;
+
+const takenIn = (status: number, body: string) =>
+  status === HTTP_ACCEPTED
+    ? (takenSchema.safeParse(jsonIn(body)).data?.release ?? null)
+    : null;
 
 const SEND_JSON = { "content-type": "application/json" };
 
@@ -47,10 +50,7 @@ export const requestDeploy = async (
       method: "POST",
       signal: AbortSignal.timeout(WAIT_MS.deploy),
     }),
-    (status, _, body) =>
-      status === HTTP_ACCEPTED
-        ? (takenSchema.safeParse(jsonIn(body)).data?.release ?? null)
-        : null,
+    (status, _, body) => takenIn(status, body),
     `${machine} did not start the deploy.`,
     `${machine} may have started the deploy. The project's releases show whether it did.`
   );
@@ -90,19 +90,13 @@ export const requestProjectLog = async (
   );
 };
 
-/**
- * Sets a project up on a machine, or changes it, and deploys it. The answer has the project as its
- * machine now has it, where the page may read that, since the hub's list is up to a minute behind.
- */
+/** Sets a project up on a machine, or changes it, and deploys it. The answer is the release's id. */
 export const requestProject = async (
-  named: ProjectName,
+  machine: string,
   spec: ProjectSpec,
-  readable: boolean,
   request: FetchLike = fetch
-) => {
-  const { machine, name } = named;
-
-  const outcome = await settle(
+) =>
+  await settle(
     request(opPath(machine, "project"), {
       body: JSON.stringify(spec),
       cache: "no-store",
@@ -110,33 +104,10 @@ export const requestProject = async (
       method: "POST",
       signal: AbortSignal.timeout(WAIT_MS.project),
     }),
-    (status, _, body) =>
-      status === HTTP_ACCEPTED
-        ? (takenSchema.safeParse(jsonIn(body)).data?.release ?? null)
-        : null,
+    (status, _, body) => takenIn(status, body),
     `${machine} did not take the project.`,
     `${machine} may have started the deploy. Projects shows whether it did.`
   );
-
-  if (!outcome.ok) {
-    return outcome;
-  }
-
-  const release = outcome.value;
-
-  const read = readable
-    ? await requestProjectLog(
-        { machine, name },
-        { log: "deploy", release },
-        request
-      )
-    : null;
-
-  return {
-    ok: true,
-    value: { release, report: read?.ok === true ? read.value.project : null },
-  } as const;
-};
 
 /** Takes a project off its machine. Its secrets stay there, as no request can touch them. */
 export const requestRemoval = async (

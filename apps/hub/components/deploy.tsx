@@ -18,7 +18,6 @@ import {
   deployTakes,
   deployTitle,
   failedText,
-  hasEnded,
   rollbackQuestion,
   STEP_WORDS,
   stepStates,
@@ -28,8 +27,8 @@ import { followDeploy } from "@/lib/follow-deploy";
 import type { DeployRead } from "@/lib/follow-deploy";
 import { EMPTY_LOG } from "@/lib/install";
 import { ago } from "@/lib/machines";
-import { requestDeploy, requestProjectLog } from "@/lib/project-ops";
-import { isRollback, lastAsked, visitorsGet } from "@/lib/projects";
+import { requestDeploy } from "@/lib/project-ops";
+import { hasRelease, releaseNamed, visitorsGet } from "@/lib/projects";
 import type { DeployStep, Project, ProjectName, Release } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { markSignedOut } from "@/lib/store";
@@ -41,11 +40,11 @@ type Asking =
   | { readonly id: string; readonly phase: "taken" };
 
 /**
- * Deploys `project` or takes it back to the release its machine kept, one request at a time. When
- * the page may read what a deploy says, it does so before it calls the request taken, so what it
- * then shows is the deploy on its way.
+ * Deploys `project` or takes it back to the release its machine kept, one request at a time. A
+ * request counts as taken once the hub lists its release, so what the page then shows is the deploy
+ * on its way.
  */
-export const useDeploy = (project: Project, readable: boolean) => {
+export const useDeploy = (project: Project) => {
   const [asking, setAsking] = useState<Asking | null>(null);
   const live = useRef(true);
   const sending = useRef(false);
@@ -68,15 +67,8 @@ export const useDeploy = (project: Project, readable: boolean) => {
 
     const outcome = await requestDeploy(project, release);
 
-    if (outcome.ok && readable) {
-      const read = await requestProjectLog(project, {
-        log: "deploy",
-        release: outcome.value,
-      });
-
-      if (read.ok) {
-        projectsStore.heard(project, read.value.project);
-      }
+    if (outcome.ok) {
+      await projectsStore.until(hasRelease(project, outcome.value));
     }
 
     sending.current = false;
@@ -117,8 +109,8 @@ const footNote = (project: Project, asking: Asking | null) => {
     return "One deploy at a time. The next can start once this one ends.";
   }
 
-  return asking?.phase === "taken" && !hasEnded(project, asking.id)
-    ? `${project.machine} took it as release ${asking.id}. This page shows it within a minute.`
+  return asking?.phase === "taken" && releaseNamed(project, asking.id) === null
+    ? `${project.machine} took it as release ${asking.id}. This page shows it once ${project.machine} reports it.`
     : deployTakes(project);
 };
 
@@ -277,25 +269,21 @@ const useDeployLog = (
 ) => {
   const [read, setRead] = useState<DeployRead | null>(null);
 
-  useEffect(() => {
-    const named = { machine, name };
-
-    return followDeploy(named, id, {
-      following,
-      onRead: (next, report) => {
-        setRead((before) =>
-          next.trouble === null || before?.id !== id
-            ? next
-            : { ...before, trouble: next.trouble }
-        );
-
-        if (report !== null) {
-          projectsStore.heard(named, report);
-        }
-      },
-      onSignedOut: markSignedOut,
-    });
-  }, [following, id, machine, name]);
+  useEffect(
+    () =>
+      followDeploy({ machine, name }, id, {
+        following,
+        onRead: (next) => {
+          setRead((before) =>
+            next.trouble === null || before?.id !== id
+              ? next
+              : { ...before, trouble: next.trouble }
+          );
+        },
+        onSignedOut: markSignedOut,
+      }),
+    [following, id, machine, name]
+  );
 
   return read?.id === id ? read : null;
 };
@@ -360,7 +348,7 @@ export const useShownDeploy = (project: Project) => {
     setSeen(coming);
   }
 
-  const last = lastAsked(project);
+  const last = project.releases.at(0);
   const failed = last?.outcome === "failed" ? last.id : null;
 
   return coming ?? failed;
@@ -401,15 +389,13 @@ export const DeployPanel = ({
           </time>
         </span>
       }
-      title={deployTitle(project, release)}
+      title={deployTitle(release)}
     >
       <Card>
         <ol className="grid grid-cols-1 gap-3 @xl:grid-cols-5">
-          {stepStates(release, isRollback(project, id)).map(
-            ({ state, step }) => (
-              <StepItem key={step} state={state} step={step} />
-            )
-          )}
+          {stepStates(release).map(({ state, step }) => (
+            <StepItem key={step} state={state} step={step} />
+          ))}
         </ol>
         <div
           aria-live="polite"

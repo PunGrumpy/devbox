@@ -3,8 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   addressOf,
   certificateText,
-  isRollback,
-  lastAsked,
+  hasRelease,
   openDomain,
   projectRows,
   projectsFound,
@@ -94,22 +93,18 @@ describe("how a project stands", () => {
     );
   });
 
-  test("a rollback that failed is the last asked for, though its release is an old one", () => {
-    const back = release("1", {
-      askedAt: "2026-12-02T10:00:00Z",
-      outcome: "failed",
-      step: "start",
-    });
+  test("a rollback that failed is a failed release like any other", () => {
+    const back = release("3", { back: "1", outcome: "failed", step: "start" });
 
     const rolled = project("shop", {
       deployment: { kept: "1", live: "2", next: null },
-      releases: [release("2"), back],
+      releases: [back, release("2"), release("1")],
     });
 
-    expect(lastAsked(rolled)).toEqual(back);
     expect(standingOf(rolled)).toEqual({ kind: "failed", release: back });
-    expect(isRollback(rolled, "1")).toBe(true);
-    expect(isRollback(rolled, "2")).toBe(false);
+    expect(visitorsGet(rolled)).toBe(
+      "Visitors still get release 2, as before."
+    );
   });
 
   test("an older failure is past once a newer release is live", () => {
@@ -153,6 +148,20 @@ describe("what visitors get while a deploy runs", () => {
 });
 
 describe("a project's releases", () => {
+  test("are found in a list only on the project that has them", () => {
+    const listed = [project("shop"), project("shop", { machine: "core-4" })];
+
+    expect(hasRelease({ machine: "edge-7", name: "shop" }, "1")(listed)).toBe(
+      true
+    );
+    expect(hasRelease({ machine: "edge-7", name: "shop" }, "2")(listed)).toBe(
+      false
+    );
+    expect(hasRelease({ machine: "edge-9", name: "shop" }, "1")(listed)).toBe(
+      false
+    );
+  });
+
   test("say why they failed in a sentence", () => {
     expect(whyText("the build stopped with code 1")).toBe(
       "The build stopped with code 1."

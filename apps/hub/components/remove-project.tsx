@@ -6,7 +6,7 @@ import { Ask, useAnchor, useFocusBack } from "@/components/actions";
 import { ACTION, BusyLabel, CardFoot, Panel } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { requestRemoval } from "@/lib/project-ops";
-import { secretsFile } from "@/lib/projects";
+import { isProject, secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { router } from "@/lib/route";
@@ -44,11 +44,13 @@ export const RemoveProject = ({ project }: { project: Project }) => {
     const outcome = await requestRemoval(project);
 
     if (outcome.ok) {
+      await projectsStore.until(
+        (projects) => !projects.some((each) => isProject(each, project))
+      );
+
       if (window.location.hash === here) {
         router.navigate({ kind: "projects" });
       }
-
-      projectsStore.heard(project, null);
 
       return;
     }

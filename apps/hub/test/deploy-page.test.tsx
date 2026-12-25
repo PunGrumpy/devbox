@@ -50,11 +50,12 @@ const TAKEN = {
 } satisfies Answers;
 
 let answers: Answers = TAKEN;
+let taken = false;
 const sent: string[] = [];
 
 const answerTo = (path: string) => {
   if (path === "/api/projects") {
-    return { body: { projects: [SHOP] }, status: 200 };
+    return { body: { projects: [taken ? answers.now : SHOP] }, status: 200 };
   }
 
   return path.endsWith("/deploy")
@@ -64,7 +65,6 @@ const answerTo = (path: string) => {
           cut: false,
           lines: ["Checking /healthz on port 3000"],
           log: "deploy",
-          project: answers.now,
           release: "4",
         },
         status: 200,
@@ -82,6 +82,8 @@ GlobalRegistrator.register({
           sent.push(`${request.method} ${pathname} ${said}`.trim());
 
           const { body, status } = answerTo(pathname);
+
+          taken ||= status === 202;
 
           return new window.Response(JSON.stringify(body), {
             headers: { "content-type": "application/json" },
@@ -173,6 +175,7 @@ afterEach(async () => {
   });
   document.body.replaceChildren();
   answers = TAKEN;
+  taken = false;
   sent.length = 0;
 });
 
@@ -216,11 +219,11 @@ describe("Deploy", () => {
     expect(button("Deploy")?.disabled).toBe(false);
   });
 
-  test("says it was taken when the page may not read how it goes", async () => {
+  test("shows how far it is even where the page may not read what it says", async () => {
     await mount(allowing("deploy"));
     await press("Deploy");
 
-    expect(said()).toContain("edge-7 took it as release 4.");
+    expect(said()).toContain("Deploying release 4");
     expect(sent.some((each) => each.includes("project-log"))).toBe(false);
     expect(said()).toContain("or project-log");
   });
@@ -229,13 +232,18 @@ describe("Deploy", () => {
 describe("Roll back", () => {
   test("asks first, and then names the release its machine kept", async () => {
     answers = {
-      deploy: { body: { project: "shop", release: "2" }, status: 202 },
+      ...TAKEN,
       now: {
         ...SHOP,
-        deployment: { kept: "2", live: "3", next: "2" },
+        deployment: { kept: "2", live: "3", next: "4" },
         releases: [
-          release("3"),
-          release("2", { endedAt: null, outcome: "deploying", step: "start" }),
+          release("4", {
+            back: "2",
+            endedAt: null,
+            outcome: "deploying",
+            step: "start",
+          }),
+          ...SHOP.releases,
         ],
       },
     };
@@ -252,6 +260,7 @@ describe("Roll back", () => {
     );
     expect(said()).toContain("Rolling back to release 2");
     expect(said()).toContain("Nothing to build");
+    expect(said()).toContain("Release 4Back to release 2");
   });
 });
 

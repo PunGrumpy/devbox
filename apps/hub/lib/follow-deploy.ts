@@ -1,6 +1,6 @@
 import type { FetchLike } from "@/lib/auth";
 import { requestProjectLog } from "@/lib/project-ops";
-import type { ProjectName, Report } from "@/lib/projects";
+import type { ProjectName } from "@/lib/projects";
 
 const FOLLOW_MS = 2000;
 const TROUBLE_MS = 5000;
@@ -16,7 +16,7 @@ export interface DeployRead {
 interface FollowOptions {
   /** Whether the deploy is on its way, so that there is more to read after this. */
   readonly following: boolean;
-  readonly onRead: (read: DeployRead, report: Report | null) => void;
+  readonly onRead: (read: DeployRead) => void;
   readonly onSignedOut: () => void;
   readonly request?: FetchLike;
   readonly restMs?: number;
@@ -62,7 +62,7 @@ export const followDeploy = (
         }
       : { ...last, trouble: outcome.message };
 
-    onRead(last, outcome.ok ? outcome.value.project : null);
+    onRead(last);
 
     if (following) {
       rest(outcome.ok ? restMs : Math.max(restMs, TROUBLE_MS));

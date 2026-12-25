@@ -1,8 +1,6 @@
 import {
   DEPLOY_STEPS,
   isDeployStep,
-  isRollback,
-  lastAsked,
   releaseNamed,
   whyText,
 } from "@/lib/projects";
@@ -34,18 +32,17 @@ const reachedOf = ({ outcome, step }: Pick<Release, "outcome" | "step">) => {
 };
 
 /**
- * How far a release is through its steps. One that goes `back` to a release still on the machine
- * has nothing to build. A step this page does not know leaves every one it does know waiting.
+ * How far a release is through its steps. A rollback starts from an image still on the machine, so
+ * it has nothing to build. A step this page does not know leaves every one it does know waiting.
  */
 export const stepStates = (
-  release: Pick<Release, "outcome" | "step">,
-  back: boolean
+  release: Pick<Release, "back" | "outcome" | "step">
 ) => {
   const at = reachedOf(release);
   const failed = release.outcome === "failed";
 
   const stateAt: (index: number) => StepState = (index) => {
-    if (back && index === 0 && at !== 0) {
+    if (release.back !== null && index === 0 && at !== 0) {
       return "skipped";
     }
 
@@ -83,40 +80,35 @@ export const failedText = ({
   return why === null ? at : `${at} ${whyText(why)}`;
 };
 
-type Deployed = Pick<Project, "deployment" | "releases">;
-
-/**
- * Whether what the page knows of `project` is from after the deploy of `id` ended. The hub's list is
- * up to a minute behind the machine, so a release someone just asked for may not be in it yet.
- */
-export const hasEnded = (project: Deployed, id: string) => {
-  const last = lastAsked(project);
-
-  return (
-    project.deployment.live === id ||
-    (last?.id === id && last.outcome === "failed")
-  );
-};
-
 /** What a deploy is called while it runs and once it has ended. */
-export const deployTitle = (project: Deployed, { id, outcome }: Release) => {
-  const back = isRollback(project, id);
-
+export const deployTitle = ({
+  back,
+  id,
+  outcome,
+}: Pick<Release, "back" | "id" | "outcome">) => {
   if (outcome === "failed") {
-    return back ? `Rollback to release ${id} failed` : `Release ${id} failed`;
+    return back === null
+      ? `Release ${id} failed`
+      : `Rollback to release ${back} failed`;
   }
 
-  if (project.deployment.next === id) {
-    return back ? `Rolling back to release ${id}` : `Deploying release ${id}`;
+  if (outcome === "deployed") {
+    return `Release ${id} is live`;
   }
 
-  return `Release ${id} is live`;
+  return back === null
+    ? `Deploying release ${id}`
+    : `Rolling back to release ${back}`;
 };
 
-/** What Deploy takes: the newest version of where the project comes from. */
+/** What Deploy takes: the newest version of where the project was last set to come from. */
 export const deployTakes = ({
-  source: { branch, image },
-}: Pick<Project, "source">) => {
+  spec: {
+    source: { branch, image },
+  },
+}: {
+  spec: Pick<Project["spec"], "source">;
+}) => {
   if (image !== undefined) {
     return "Deploy takes the image as its registry has it now.";
   }

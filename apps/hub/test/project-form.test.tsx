@@ -44,21 +44,26 @@ const taking = (method: string, path: string) => {
   }
 
   if (method === "DELETE") {
+    listed = [];
+
     return { body: { removed: "shop" }, status: 200 };
   }
 
-  return method === "POST"
-    ? { body: { project: "blog", release: "1" }, status: 202 }
-    : {
-        body: {
-          cut: false,
-          lines: ["Building the Dockerfile"],
-          log: "deploy",
-          project: BLOG,
-          release: "1",
-        },
-        status: 200,
-      };
+  if (method === "POST") {
+    listed = [BLOG, SHOP];
+
+    return { body: { project: "blog", release: "1" }, status: 202 };
+  }
+
+  return {
+    body: {
+      cut: false,
+      lines: ["Building the Dockerfile"],
+      log: "deploy",
+      release: "1",
+    },
+    status: 200,
+  };
 };
 
 GlobalRegistrator.register({
@@ -294,6 +299,31 @@ describe("setting a project up", () => {
 });
 
 describe("changing a project", () => {
+  test("starts from what it was last set to, though that failed and visitors have another", async () => {
+    listed = [
+      project("shop", {
+        releases: [
+          release("2", { outcome: "failed", step: "check" }),
+          release("1"),
+        ],
+        spec: {
+          ...SHOP.spec,
+          domains: ["new.shop.example.com"],
+          https: false,
+          port: 8080,
+        },
+      }),
+    ];
+    await mount("#/projects/edge-7/shop/change", EDGE);
+
+    expect(field(DOMAINS)?.value).toBe("new.shop.example.com");
+    expect(field("Port its container listens on")?.value).toBe("8080");
+    expect(said()).toContain("For a machine behind another proxy");
+    expect(said()).toContain(
+      "It was last set to this in release 2, which failed. Visitors keep release 1"
+    );
+  });
+
   test("starts from what the hub lists, and keeps its name and machine", async () => {
     await mount("#/projects/edge-7/shop/change", EDGE);
 

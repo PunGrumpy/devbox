@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
+import { hasRelease } from "@/lib/projects";
 import { createProjectsStore } from "@/lib/projects-store";
 
 import { project, release } from "./support/projects";
@@ -95,78 +96,31 @@ describe("the hub's projects", () => {
     });
   });
 
-  test("take what one machine said of its own project, and no other's", async () => {
-    const store = createProjectsStore(inTurn(Response.json(LISTED)).request);
-    const { machine, online, ...report } = SHOP;
-
-    const deploying = {
-      ...report,
+  test("are asked for until they show what a machine was asked for", async () => {
+    const deploying = project("shop", {
       deployment: { kept: null, live: "1", next: "2" },
       releases: [release("2", { outcome: "deploying" }), release("1")],
-    };
-
-    store.heard(SHOP, deploying);
-    expect(store.getState().projects).toBeNull();
-
-    await store.refresh();
-    store.heard(SHOP, deploying);
-
-    expect(store.getState().projects).toEqual([
-      { ...deploying, machine, online },
-      project("shop", { machine: "core-4" }),
-    ]);
-  });
-
-  test("keep what a machine said itself over a list that is behind it", async () => {
-    const store = createProjectsStore(inTurn(Response.json(LISTED)).request);
-    const { machine: _machine, online: _online, ...report } = SHOP;
-
-    const later = {
-      ...report,
-      releases: [
-        release("2", { askedAt: "2026-12-02T11:00:00Z" }),
-        release("1"),
-      ],
-    };
-
-    await store.refresh();
-    store.heard(SHOP, later);
-    await store.refresh();
-
-    expect(store.getState().projects?.[0]?.releases).toHaveLength(2);
-  });
-
-  test("take the list once it has a deploy the machine had not said", async () => {
-    const newer = project("shop", {
-      releases: [release("2", { askedAt: "2026-12-02T11:00:00Z" })],
     });
 
-    const store = createProjectsStore(
-      inTurn(
-        Response.json(LISTED),
-        Response.json({ ...LISTED, projects: [newer] })
-      ).request
+    const hub = inTurn(
+      Response.json(LISTED),
+      Response.json(LISTED),
+      Response.json({ ...LISTED, projects: [deploying] })
     );
 
-    const { machine: _machine, online: _online, ...report } = SHOP;
+    const store = createProjectsStore(hub.request, { untilMs: 1 });
 
-    await store.refresh();
-    store.heard(SHOP, report);
-    await store.refresh();
-
-    expect(store.getState().projects).toEqual([newer]);
+    expect(await store.until(hasRelease(SHOP, "2"))).toBe(true);
+    expect(hub.asked()).toBe(3);
+    expect(store.getState().projects).toEqual([deploying]);
   });
 
-  test("leave out one that is gone, though the list still has it", async () => {
-    const store = createProjectsStore(inTurn(Response.json(LISTED)).request);
+  test("are not asked for without end when they never do", async () => {
+    const hub = inTurn(Response.json(LISTED));
+    const store = createProjectsStore(hub.request, { untilMs: 1 });
 
-    await store.refresh();
-    store.heard(SHOP, null);
-    await store.refresh();
-
-    expect(store.getState().projects).toEqual([
-      project("shop", { machine: "core-4" }),
-    ]);
+    expect(await store.until(hasRelease(SHOP, "2"))).toBe(false);
+    expect(hub.asked()).toBe(10);
   });
 
   test("are forgotten when the hub says the session is over", async () => {

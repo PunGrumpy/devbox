@@ -12,7 +12,6 @@ import type { ProjectSpec } from "@/lib/project-spec";
 import { project } from "./support/projects";
 
 const SHOP = project("shop");
-const { machine: _machine, online: _online, ...REPORT } = SHOP;
 
 const answering = (
   response: Response,
@@ -34,7 +33,6 @@ const LOG = {
   cut: false,
   lines: ["Building"],
   log: "deploy",
-  project: REPORT,
   release: "2",
 };
 
@@ -105,7 +103,7 @@ describe("asking a machine to deploy", () => {
 });
 
 describe("reading a project's log", () => {
-  test("asks for the lines of one release, and answers with the project too", async () => {
+  test("asks for the lines of one release", async () => {
     const heard: [string, RequestInit?][] = [];
 
     const outcome = await requestProjectLog(
@@ -153,43 +151,22 @@ const SPEC = {
 } satisfies ProjectSpec;
 
 describe("setting a project up", () => {
-  test("sends the whole project, then reads how its machine has it", async () => {
+  test("sends the whole project, and answers with the release", async () => {
     const heard: [string, RequestInit?][] = [];
 
     const outcome = await requestProject(
-      SHOP,
+      "edge-7",
       SPEC,
-      true,
-      async (url, init) => {
-        heard.push([url, init]);
-        await Promise.resolve();
-
-        return init?.method === "POST"
-          ? Response.json({ project: "shop", release: "1" }, { status: 202 })
-          : Response.json(LOG);
-      }
+      answering(
+        Response.json({ project: "shop", release: "1" }, { status: 202 }),
+        heard
+      )
     );
 
-    expect(outcome).toEqual({
-      ok: true,
-      value: { release: "1", report: LOG.project },
-    });
+    expect(outcome).toEqual({ ok: true, value: "1" });
+    expect(heard).toHaveLength(1);
     expect(heard[0]?.[0]).toBe("/api/machines/edge-7/project");
     expect(heard[0]?.[1]?.body).toBe(JSON.stringify(SPEC));
-    expect(heard[1]?.[0]).toContain("release=1");
-  });
-
-  test("still counts as taken where the page may not read it", async () => {
-    expect(
-      await requestProject(
-        SHOP,
-        SPEC,
-        false,
-        answering(
-          Response.json({ project: "shop", release: "1" }, { status: 202 })
-        )
-      )
-    ).toEqual({ ok: true, value: { release: "1", report: null } });
   });
 
   test("says what the machine refused it for", async () => {
@@ -197,9 +174,8 @@ describe("setting a project up", () => {
 
     expect(
       await requestProject(
-        SHOP,
+        "edge-7",
         SPEC,
-        true,
         answering(Response.json({ error }, { status: 409 }))
       )
     ).toEqual({ message: error, ok: false, signedOut: false });

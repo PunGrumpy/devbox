@@ -11,7 +11,7 @@ import {
   specProblems,
   specSchema,
 } from "@/lib/project-spec";
-import type { SpecDraft } from "@/lib/project-spec";
+import type { ProjectSpec, SpecDraft } from "@/lib/project-spec";
 
 import { project } from "./support/projects";
 
@@ -162,19 +162,16 @@ describe("a project as the person types it", () => {
     ]).toEqual(["image"]);
   });
 
-  test("starts from what the hub lists, and changes nothing by itself", () => {
-    const listed = project("shop", {
-      domains: [{ certificate: "off", name: "shop.example.com" }],
-      source: { image: "ghcr.io/example/shop:1", kind: "image" },
-    });
-
-    expect(specOf(draftOf(listed))).toEqual({
-      domains: ["shop.example.com"],
-      health: "/healthz",
+  test("starts from what the project was last set to", () => {
+    const set = {
+      ...WHOLE,
       https: false,
-      name: "shop",
-      port: 3000,
       source: { image: "ghcr.io/example/shop:1", kind: "image" },
-    });
+    } satisfies ProjectSpec;
+
+    expect(specOf(draftOf(project("shop", { port: 8080, spec: set })))).toEqual(
+      set
+    );
+    expect(specOf(draftOf(project("shop", { spec: WHOLE })))).toEqual(WHOLE);
   });
 });

@@ -83,21 +83,22 @@ export const EMPTY_SPEC: SpecDraft = {
   url: "",
 };
 
-/** A project the hub lists, as the form starts from it. */
+/** What a project was last asked to be, as the form starts from it. */
 export const draftOf = ({
-  domains,
-  health,
-  name,
-  port,
-  source: { branch, image, url },
-}: Project) =>
+  spec: {
+    domains,
+    health,
+    https,
+    name,
+    port,
+    source: { branch, image, url },
+  },
+}: Pick<Project, "spec">) =>
   ({
     health,
     name,
-    domains: domains.map((domain) => domain.name).join("\n"),
-    https: domains.every(({ certificate }) => certificate === "off")
-      ? "off"
-      : "on",
+    domains: domains.join("\n"),
+    https: https ? "on" : "off",
     image: image ?? "",
     branch: branch ?? EMPTY_SPEC.branch,
     port: String(port),

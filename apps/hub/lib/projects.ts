@@ -20,6 +20,7 @@ export const isDeployStep = (step: string | null): step is DeployStep =>
 const releaseSchema = z.object({
   askedAt: z.string(),
   askedBy: z.string(),
+  back: z.string().nullable(),
   endedAt: z.string().nullable(),
   id: z.string(),
   of: z.string().nullable(),
@@ -28,11 +29,29 @@ const releaseSchema = z.object({
   why: z.string().nullable(),
 });
 
-/** One version of a project, as `Release` in packages/machine/src/project.ts shapes it. */
+/**
+ * One version of a project, as `Release` in packages/machine/src/project.ts shapes it. A rollback is
+ * one too, with the release it went `back` to.
+ */
 export type Release = z.infer<typeof releaseSchema>;
 
-/** A project as its machine reports it, as `Project` in packages/machine/src/project.ts shapes it. */
-export const reportSchema = z.object({
+const sourceSchema = z.object({
+  branch: z.string().optional(),
+  image: z.string().optional(),
+  kind: z.string(),
+  url: z.string().optional(),
+});
+
+const seenSpecSchema = z.object({
+  domains: z.array(z.string()),
+  health: z.string(),
+  https: z.boolean(),
+  name: z.string(),
+  port: z.number(),
+  source: sourceSchema,
+});
+
+const projectSchema = z.object({
   deployment: z.object({
     kept: z.string().nullable(),
     live: z.string().nullable(),
@@ -40,27 +59,23 @@ export const reportSchema = z.object({
   }),
   domains: z.array(z.object({ certificate: z.string(), name: z.string() })),
   health: z.string(),
+  machine: z.string(),
   name: z.string(),
+  online: z.boolean(),
   port: z.number(),
   releases: z.array(releaseSchema),
   running: z.boolean(),
   secrets: z.array(z.string()),
-  source: z.object({
-    branch: z.string().optional(),
-    image: z.string().optional(),
-    kind: z.string(),
-    url: z.string().optional(),
-  }),
+  source: sourceSchema,
+  spec: seenSpecSchema,
 });
 
-export type Report = z.infer<typeof reportSchema>;
-
-const projectSchema = reportSchema.extend({
-  machine: z.string(),
-  online: z.boolean(),
-});
-
-/** A project as the hub lists it: what its machine reports, with the machine and whether it is online. */
+/**
+ * A project as the hub lists it: what its machine reports, as `Project` in
+ * packages/machine/src/project.ts shapes it, with the machine and whether it is online. `spec` is
+ * what it was last asked to be, which a deploy takes and a change starts from. The rest is what
+ * visitors get.
+ */
 export type Project = z.infer<typeof projectSchema>;
 
 export type Domain = Project["domains"][number];
@@ -123,27 +138,13 @@ export const releaseNamed = (
   id: string | null
 ) => releases.find((release) => release.id === id) ?? null;
 
-/** The release someone asked for last: a new one, or one that was kept and is wanted back. */
-export const lastAsked = ({ releases }: Pick<Project, "releases">) => {
-  let last: Release | null = null;
-
-  for (const release of releases) {
-    if (
-      last === null ||
-      Date.parse(release.askedAt) > Date.parse(last.askedAt)
-    ) {
-      last = release;
-    }
-  }
-
-  return last;
-};
-
-/** Whether `id` goes back to a release that came before the newest one. */
-export const isRollback = (
-  { releases }: Pick<Project, "releases">,
-  id: string
-) => releases.length > 0 && releases[0]?.id !== id;
+/** Whether a list of projects has the release `id` of the one `named`. */
+export const hasRelease =
+  (named: ProjectName, id: string) => (projects: readonly Project[]) =>
+    projects.some(
+      (project) =>
+        isProject(project, named) && releaseNamed(project, id) !== null
+    );
 
 /** How a project stands: what is on its way, what is wrong, or what visitors get. */
 export type Standing =
@@ -167,7 +168,7 @@ export const standingOf = (project: Deployed) => {
     return { id: live, kind: "down" } satisfies Standing;
   }
 
-  const last = lastAsked(project);
+  const last = project.releases.at(0);
 
   if (last?.outcome === "failed") {
     return { kind: "failed", release: last } satisfies Standing;

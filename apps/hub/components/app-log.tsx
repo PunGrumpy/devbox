@@ -9,7 +9,6 @@ import { EMPTY_LOG } from "@/lib/install";
 import { requestProjectLog } from "@/lib/project-ops";
 import type { ProjectLog } from "@/lib/project-ops";
 import type { Project } from "@/lib/projects";
-import { projectsStore } from "@/lib/projects-store";
 import { markSignedOut } from "@/lib/store";
 
 interface AppRead {
@@ -46,7 +45,6 @@ const useAppLog = (project: Project) => {
 
     if (outcome.ok) {
       setState({ log: outcome.value, reading: false, trouble: null });
-      projectsStore.heard(project, outcome.value.project);
     } else if (outcome.signedOut) {
       markSignedOut();
     } else {

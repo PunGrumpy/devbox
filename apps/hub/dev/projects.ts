@@ -44,6 +44,7 @@ const release = (
   ({
     askedAt: ago(hours),
     askedBy: "made-up-user",
+    back: null,
     endedAt: ago(hours - 0.02),
     id: String(number),
     of: commit(`${project}-${number}`),
@@ -68,6 +69,22 @@ const AT_REST = {
   secrets: [],
 } satisfies Partial<Project>;
 
+const setTo = ({
+  domains,
+  health,
+  name,
+  port,
+  source,
+}: Omit<Project, "spec">) =>
+  ({
+    domains: domains.map((domain) => domain.name),
+    https: domains.every(({ certificate }) => certificate !== "off"),
+    health,
+    name,
+    port,
+    source,
+  }) satisfies Project["spec"];
+
 const projects = new Map<string, Project>(
   (
     [
@@ -80,7 +97,7 @@ const projects = new Map<string, Project>(
         ],
         name: "shop",
         releases: [
-          release("shop", 5, 3),
+          release("shop", 5, 3, { back: "2", of: commit("shop-2") }),
           release("shop", 4, 27, {
             outcome: "failed",
             step: "build",
@@ -173,8 +190,8 @@ const projects = new Map<string, Project>(
         running: false,
         source: repo("blog"),
       },
-    ] satisfies Project[]
-  ).map((project) => [project.name, project])
+    ] satisfies Omit<Project, "spec">[]
+  ).map((project) => [project.name, { ...project, spec: setTo(project) }])
 );
 
 interface Deploy {
@@ -209,6 +226,19 @@ const change = (project: Project, id: string, over: Partial<Release>) =>
     each.id === id ? { ...each, ...over } : each
   );
 
+const visitorsHave = (
+  { domains, health, https, port, source }: Project["spec"],
+  certificate = "valid"
+) => ({
+  health,
+  port,
+  source,
+  domains: domains.map((name) => ({
+    name,
+    certificate: https ? certificate : "off",
+  })),
+});
+
 const moved = (project: Project) => {
   const deploy = deploys.get(project.name);
   const { live, next } = project.deployment;
@@ -239,12 +269,8 @@ const moved = (project: Project) => {
   return failedAt === null
     ? {
         ...project,
+        ...visitorsHave(project.spec),
         deployment: { kept: live, live: next, next: null },
-        domains: project.domains.map((domain) =>
-          domain.certificate === "waiting"
-            ? { ...domain, certificate: "valid" }
-            : domain
-        ),
         releases: change(project, next, {
           endedAt,
           outcome: "deployed",
@@ -371,7 +397,7 @@ const listIn = (dataset: Dataset) => {
   }
 };
 
-const REPORT_MS = 60 * SECOND;
+const REPORT_MS = SECOND;
 
 const reports = new Map<
   Dataset,
@@ -379,8 +405,8 @@ const reports = new Map<
 >();
 
 /**
- * What the fake hub deploys in `dataset`, as its machines last reported it. They do once a minute,
- * so it is behind what `project-log` says, as on a real hub.
+ * What the fake hub deploys in `dataset`, as its machines last reported it, which is up to a second
+ * behind what they do, as on a real hub.
  */
 export const projectsIn = (dataset: Dataset) => {
   const last = reports.get(dataset);
@@ -404,13 +430,13 @@ const refuse = (status: number, error: string) =>
 const accept = (project: string, id: string) =>
   Response.json({ project, release: id }, { status: HTTP_ACCEPTED });
 
-const begin = (project: Project, coming: Release, back: boolean) => {
+const begin = (project: Project, coming: Release) => {
+  const back = coming.back !== null;
+
   projects.set(project.name, {
     ...project,
     deployment: { ...project.deployment, next: coming.id },
-    releases: back
-      ? change(project, coming.id, coming)
-      : [coming, ...project.releases].slice(0, 10),
+    releases: [coming, ...project.releases].slice(0, 10),
   });
 
   deploys.set(project.name, {
@@ -455,7 +481,7 @@ const deploy = (body: z.infer<typeof deploySchema>) => {
   }
 
   if (body.release === undefined) {
-    return begin(project, fresh(project), false);
+    return begin(project, fresh(project));
   }
 
   const back = project.releases.find(({ id }) => id === body.release);
@@ -465,17 +491,7 @@ const deploy = (body: z.infer<typeof deploySchema>) => {
         HTTP_CONFLICT,
         "that release is not on this machine any more, and only the one before the live one is kept"
       )
-    : begin(
-        project,
-        {
-          ...back,
-          askedAt: new Date().toISOString(),
-          endedAt: null,
-          outcome: "deploying",
-          why: null,
-        },
-        true
-      );
+    : begin(project, { ...fresh(project), back: back.id, of: back.of });
 };
 
 const specSchema = z.object({
@@ -492,11 +508,8 @@ const specSchema = z.object({
   }),
 });
 
-const setUp = (
-  machine: string,
-  { domains, https, ...spec }: z.infer<typeof specSchema>
-) => {
-  const wanted = new Set(domains);
+const setUp = (machine: string, spec: z.infer<typeof specSchema>) => {
+  const wanted = new Set(spec.domains);
 
   const taken = [...projects.values()].some(
     (other) =>
@@ -519,22 +532,22 @@ const setUp = (
   }
 
   const project = {
-    ...(before ?? {
-      machine,
-      deployment: { kept: null, live: null, next: null },
-      online: true,
-      releases: [],
-      running: false,
-      secrets: [],
-    }),
-    ...spec,
-    domains: domains.map((name) => ({
-      certificate: https ? "waiting" : "off",
-      name,
-    })),
+    ...(before?.deployment.live === null || before === undefined
+      ? {
+          deployment: { kept: null, live: null, next: null },
+          machine,
+          name: spec.name,
+          online: true,
+          releases: before?.releases ?? [],
+          running: false,
+          secrets: before?.secrets ?? [],
+          ...visitorsHave(spec, "waiting"),
+        }
+      : before),
+    spec,
   } satisfies Project;
 
-  return begin(project, fresh(project), false);
+  return begin(project, fresh(project));
 };
 
 const LINES = {
@@ -558,7 +571,7 @@ const deployLines = (one: Release) => {
   const last = isDeployStep(one.step) ? DEPLOY_STEPS.indexOf(one.step) : -1;
 
   const lines = DEPLOY_STEPS.slice(
-    0,
+    one.back === null ? 0 : 1,
     last === -1 ? DEPLOY_STEPS.length : last + 1
   ).flatMap((step) => LINES[step]);
 

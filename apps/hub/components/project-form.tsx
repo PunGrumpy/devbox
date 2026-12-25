@@ -29,7 +29,7 @@ import {
   specProblems,
 } from "@/lib/project-spec";
 import type { SpecDraft } from "@/lib/project-spec";
-import { isProject, secretsFile } from "@/lib/projects";
+import { hasRelease, isProject, secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { router } from "@/lib/route";
@@ -246,11 +246,19 @@ interface NoteProps {
   machine: string;
   name: string;
   held: boolean;
+  project: Project | null;
   sending: Sending;
-  there: boolean;
 }
 
-const Note = ({ held, machine, name, sending, there }: NoteProps) => {
+const changeNote = ({ deployment: { live }, releases }: Project) => {
+  const last = releases.at(0);
+
+  return live !== null && last?.outcome === "failed"
+    ? `It was last set to this in release ${last.id}, which failed. Visitors keep release ${live} until a change passes its check.`
+    : "A change is a release of its own. Visitors keep what they have until it passes its check.";
+};
+
+const Note = ({ held, machine, name, project, sending }: NoteProps) => {
   if (sending.phase === "failed") {
     return (
       <span className="text-fg flex items-start gap-2" role="alert">
@@ -263,7 +271,7 @@ const Note = ({ held, machine, name, sending, there }: NoteProps) => {
   if (sending.phase === "taken") {
     return (
       <output className="wrap-anywhere">
-        {`${machine} took it as release ${sending.release}. Projects shows it within a minute.`}
+        {`${machine} took it as release ${sending.release}. Projects shows it once ${machine} reports it.`}
       </output>
     );
   }
@@ -274,9 +282,9 @@ const Note = ({ held, machine, name, sending, there }: NoteProps) => {
 
   return (
     <span className="wrap-anywhere">
-      {there
-        ? "A change is a release of its own. Visitors keep what they have until it passes its check."
-        : `Its secrets go in ${secretsFile({ name: name === "" ? "<name>" : name })} on the machine, never here.`}
+      {project === null
+        ? `Its secrets go in ${secretsFile({ name: name === "" ? "<name>" : name })} on the machine, never here.`
+        : changeNote(project)}
     </span>
   );
 };
@@ -332,11 +340,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
 
     const named = { machine: chosen, name: spec.name };
 
-    const outcome = await requestProject(
-      named,
-      spec,
-      machine !== null && withheldOf(machine, ["project-log"]) === null
-    );
+    const outcome = await requestProject(chosen, spec);
 
     if (!outcome.ok) {
       if (outcome.signedOut) {
@@ -348,16 +352,13 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
       return;
     }
 
-    const { release, report } = outcome.value;
+    const release = outcome.value;
 
-    if (report === null) {
+    if (await projectsStore.until(hasRelease(named, release))) {
+      router.navigate({ kind: "project", ...named });
+    } else {
       setSending({ phase: "taken", release });
-
-      return;
     }
-
-    projectsStore.heard(named, report);
-    router.navigate({ kind: "project", ...named });
   };
 
   const submit = () => {
@@ -423,8 +424,8 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
             held={held}
             machine={chosen}
             name={spec.name}
+            project={project}
             sending={sending}
-            there={project !== null}
           />
         }
       >
