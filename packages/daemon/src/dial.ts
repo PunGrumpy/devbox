@@ -271,10 +271,10 @@ export interface Dialing<RReport, RAnswer> {
   readonly afterReport?: Effect.Effect<string, never, RReport>;
   readonly answer: (down: Down) => Effect.Effect<Up, never, RAnswer>;
   /**
-   * What else to send while a socket is open, taken one at a time after its first report: a frame
-   * as it is, or a reason to send the report again now.
+   * What else to send while a socket is open, taken one at a time from each after its first report:
+   * a frame as it is, or a reason to send the report again now.
    */
-  readonly pushed?: Effect.Effect<Pushed>;
+  readonly pushed?: readonly Effect.Effect<Pushed>[];
   /** Told true when the hub takes a socket, and false before the first dial and once one is gone. */
   readonly connected?: (now: boolean) => Effect.Effect<void, never, RReport>;
 }
@@ -363,9 +363,11 @@ const session = <RReport, RAnswer>(
       Effect.sleep(REPORT_MS).pipe(Effect.andThen(ping), Effect.andThen(report))
     );
 
-    const pushing = Effect.forever(
-      Effect.flatMap(options.pushed ?? Effect.never, (pushed) =>
-        pushed.kind === "frame" ? send(pushed.text) : report
+    const pushing = (options.pushed ?? []).map((next) =>
+      Effect.forever(
+        Effect.flatMap(next, (pushed) =>
+          pushed.kind === "frame" ? send(pushed.text) : report
+        )
       )
     );
 
@@ -390,8 +392,8 @@ const session = <RReport, RAnswer>(
           ping.pipe(
             Effect.andThen(report),
             Effect.andThen(
-              Effect.all([reporting, pushing], {
-                concurrency: 2,
+              Effect.all([reporting, ...pushing], {
+                concurrency: "unbounded",
                 discard: true,
               })
             )
