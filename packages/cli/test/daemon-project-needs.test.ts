@@ -28,6 +28,7 @@ import {
   errorIn,
   push,
   serverWith,
+  URL,
   WEB,
 } from "./support/projects.ts";
 import type { Server } from "./support/projects.ts";
@@ -39,10 +40,13 @@ const PRIVATE: ProjectSpec = {
   source: { kind: "repo", url: PRIVATE_URL, branch: "main", follow: true },
 };
 
-const FOLLOWING: ProjectSpec = {
-  ...WEB,
-  source: { ...WEB.source, follow: true },
-};
+const following = (branch: string) =>
+  ({
+    ...WEB,
+    source: { ...WEB.source, branch, follow: true },
+  }) satisfies ProjectSpec;
+
+const FOLLOWING = following("main");
 
 const envOf = (server: Server) => path.join(server.etc, "projects/web.env");
 
@@ -113,6 +117,27 @@ describe("a private repo", () => {
   });
 });
 
+const followedAfter = async (first: ProjectSpec, second: ProjectSpec) => {
+  const server = serverWith();
+
+  const { value } = await daemon(server, (hub) =>
+    Effect.gen(function* () {
+      yield* hub.settle(first);
+      yield* hub.settled();
+      yield* hub.settle(second);
+      yield* hub.settled();
+      yield* hub.rollBack("1");
+      yield* hub.settled();
+      push(server.docker, "b");
+      yield* minutes(4);
+
+      return yield* hub.project();
+    })
+  );
+
+  return value.releases[0]?.askedBy;
+};
+
 describe("a project that follows its branch", () => {
   test("deploys a new commit once, and tries one that failed no more", async () => {
     const server = serverWith();
@@ -168,6 +193,59 @@ describe("a project that follows its branch", () => {
       of: commitOf("c"),
       outcome: "deployed",
     });
+  });
+
+  test("is not fooled by a branch whose name ends in its own", async () => {
+    const server = serverWith();
+    server.docker.branches.set(
+      `${URL}.git refs/heads/a/refs/heads/main`,
+      commitOf("e")
+    );
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(FOLLOWING);
+        yield* minutes(3);
+
+        return yield* hub.settled();
+      })
+    );
+
+    expect(value.releases.map(({ of }) => of)).toEqual([commitOf("a")]);
+  });
+
+  test("keeps a rollback to another branch until that branch moves", async () => {
+    const server = serverWith();
+    server.docker.branches.set(`${URL}.git refs/heads/next`, commitOf("b"));
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(FOLLOWING);
+        yield* hub.settled();
+        push(server.docker, "c");
+        yield* hub.settle(following("next"));
+        yield* hub.settled();
+        yield* hub.rollBack("1");
+        yield* minutes(4);
+        const back = yield* hub.project();
+        push(server.docker, "d");
+        yield* minutes(3);
+
+        return { back, next: yield* hub.project() };
+      })
+    );
+
+    expect(value.back.releases[0]).toMatchObject({ id: "3", back: "1" });
+    expect(value.next.releases[0]).toMatchObject({
+      id: "4",
+      of: commitOf("d"),
+      outcome: "deployed",
+    });
+  });
+
+  test("follows or not as it was last set, whatever a rollback goes back to", async () => {
+    expect(await followedAfter(FOLLOWING, WEB)).toBe("octocat");
+    expect(await followedAfter(WEB, FOLLOWING)).toBe("a push");
   });
 
   test("deploys nothing by itself when it does not follow", async () => {
@@ -301,9 +379,11 @@ describe("a secret from the page", () => {
 
   test("needs no file on a machine that runs no project", async () => {
     const server = serverWith();
+    const { sealTo } = await newSealKey();
+    const sealed = await seal(sealTo, { project: "web", name: "TOKEN" }, "one");
 
     const { value } = await daemon(server, (hub) =>
-      hub.ask("project-secret", { project: "web", name: "TOKEN", sealed: "a" })
+      hub.ask("project-secret", { project: "web", name: "TOKEN", sealed })
     );
 
     expect(value.status).toBe(404);
@@ -329,6 +409,19 @@ describe("a secret from the page", () => {
     }
 
     expect(existsSync(envOf(server))).toBe(false);
+  });
+
+  test("is refused where the file is not text, whose other values it would change", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const before = Buffer.from("PASS=caf\u00E9\n", "latin1");
+    mkdirSync(path.dirname(envOf(server)), { recursive: true });
+    writeFileSync(envOf(server), before);
+
+    const { value } = await writing(server, "one");
+
+    expect(value.said.status).toBe(500);
+    expect(readFileSync(envOf(server))).toEqual(before);
   });
 
   test("is refused with a line break in it, which would set another", async () => {

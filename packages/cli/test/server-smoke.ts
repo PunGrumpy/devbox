@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 
@@ -77,6 +77,30 @@ exec httpd -f -p "$PORT" -h /www
 `;
 
 const BROKEN = "echo this version is broken\nexit 1\n";
+
+const PWNED = path.join(GIT_HOME, "pwned");
+
+// WARNING: these make the folder a repo is built in a git directory of its own, whose config has git run a command.
+const HOSTILE = [
+  ["HEAD", `${"1".repeat(40)}\n`],
+  ["objects/keep", ""],
+  ["refs/heads/.keep", ""],
+  ["run.sh", `touch ${PWNED}\nexit 1\n`],
+  [
+    "config",
+    `[core]
+	repositoryformatversion = 1
+	bare = false
+	worktree = .
+	sshCommand = sh ./run.sh
+[extensions]
+	partialClone = origin
+[remote "origin"]
+	url = ssh://git.example.com/web
+	promisor = true
+`,
+  ],
+] as const;
 
 const Served = Schema.Struct({
   machines: Schema.Array(
@@ -415,6 +439,14 @@ const checkPushes = async (hub: Hub, work: string, id: number) => {
     "starts=3"
   );
 
+  await Promise.all(
+    HOSTILE.map(async ([file, text]) => {
+      const at = path.join(work, file);
+      await mkdir(path.dirname(at), { recursive: true });
+      await writeFile(at, text);
+    })
+  );
+
   await push(work, "Broken version", BROKEN);
   await untilProject(
     hub,
@@ -425,6 +457,11 @@ const checkPushes = async (hub: Hub, work: string, id: number) => {
       releases[0].outcome === "failed"
   );
   await checkVisitors("visitors stay on the version before it", "version=two");
+
+  check(
+    !existsSync(PWNED),
+    "and the build ran nothing the repo's own files told git to"
+  );
 };
 
 const checkRollback = async (hub: Hub, id: number) => {

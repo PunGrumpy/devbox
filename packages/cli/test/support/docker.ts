@@ -486,17 +486,23 @@ export const withDocker = (m: FakeMachine, state: string) => {
   };
 
   const lsRemote = (args: readonly string[], env: GitEnv) => {
-    const at = args.slice(-2).join(" ");
+    const [url = "", ref = ""] = args.slice(-2);
 
-    if (!isLetIn(at, env)) {
+    if (!isLetIn(url, env)) {
       return DENIED;
     }
 
-    const commit = docker.branches.get(at);
+    const listed = [...docker.branches]
+      .flatMap(([at, commit]) => {
+        const name = at.replace(`${url} `, "");
 
-    return commit === undefined
-      ? failed("", 2)
-      : ok(`${commit}\t${args.at(-1)}\n`);
+        return name === ref || name.endsWith(`/${ref}`)
+          ? [`${commit}\t${name}\n`]
+          : [];
+      })
+      .toReversed();
+
+    return listed.length === 0 ? failed("", 2) : ok(listed.join(""));
   };
 
   const command = ([program, ...args]: readonly string[], env: GitEnv = {}) => {
@@ -520,6 +526,14 @@ export const withDocker = (m: FakeMachine, state: string) => {
 
     if (program !== "docker") {
       return;
+    }
+
+    if (
+      args[0] === "build" &&
+      args.at(-1)?.startsWith("/") === true &&
+      env.GIT_DIR !== "/dev/null"
+    ) {
+      return failed("git ran what the repo's own config says");
     }
 
     return docker.answers

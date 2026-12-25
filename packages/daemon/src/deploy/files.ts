@@ -73,6 +73,16 @@ const namesIn = (text: string) => {
   };
 };
 
+const readText = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const bytes = yield* fs.readFile(file);
+
+    return yield* Effect.try(() =>
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    );
+  });
+
 /**
  * The env file of `project`, or null while it has none. It fails on a line docker would not take,
  * by its number alone, since docker would say the line, which holds a secret.
@@ -90,12 +100,7 @@ export const envOf = (places: ProjectPlaces, project: string) =>
       return null;
     }
 
-    const text = yield* fs.readFile(file).pipe(
-      Effect.flatMap((bytes) =>
-        Effect.try(() =>
-          new TextDecoder("utf-8", { fatal: true }).decode(bytes)
-        )
-      ),
+    const text = yield* readText(file).pipe(
       Effect.mapError(
         () =>
           new DockerError({ message: `devboxd cannot read ${file} as text` })
@@ -129,7 +134,8 @@ export const secretsOf = (places: ProjectPlaces, project: string) =>
 
 /**
  * Sets `name` in the env file of `project` to `value`, or takes it out where that is null. Every
- * other line stays as it is, and so does the file's mode, `0600` for a new one.
+ * other line stays as it is, and so does the file's mode, `0600` for a new one. It fails on a file
+ * that is not text, whose other values it would change.
  */
 export const writeSecret = (
   places: ProjectPlaces,
@@ -141,7 +147,7 @@ export const writeSecret = (
     const fs = yield* FileSystem.FileSystem;
     const file = envFile(places, project);
 
-    const text = (yield* fs.exists(file)) ? yield* fs.readFileString(file) : "";
+    const text = (yield* fs.exists(file)) ? yield* readText(file) : "";
     const lines = text === "" ? [] : text.replace(/\n$/u, "").split("\n");
     const others = lines.filter((line) => nameIn(line) !== name);
     const at = lines.findIndex((line) => nameIn(line) === name);
