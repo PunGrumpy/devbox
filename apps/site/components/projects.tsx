@@ -82,14 +82,59 @@ const AgentMock = () => (
   </Panel>
 );
 
+const PUSHES: readonly {
+  readonly change: string;
+  readonly said: string;
+  readonly state: State | null;
+}[] = [
+  { change: "fix the checkout", said: "Live", state: "ok" },
+  { change: "add search", said: "Kept", state: null },
+  { change: "first commit", said: "Replaced", state: null },
+];
+
+const PushesMock = () => (
+  <Panel className={CROPPED}>
+    <ul className="divide-line divide-y">
+      {PUSHES.map(({ change, said, state }) => (
+        <li className="flex h-12 items-center gap-3 px-4" key={change}>
+          <span className="grid w-2 shrink-0">
+            {state === null ? null : <Dot state={state} />}
+          </span>
+          <span className="text-fg truncate text-sm font-medium">{change}</span>
+          <span className="text-muted ml-auto shrink-0 text-sm">{said}</span>
+        </li>
+      ))}
+    </ul>
+  </Panel>
+);
+
+const KEPT = [
+  { name: "/app/uploads", said: "Folder" },
+  { name: "DATABASE_URL", said: "Secret" },
+  { name: "SESSION_KEY", said: "Secret" },
+] as const;
+
+const KeptMock = () => (
+  <Panel className={CROPPED}>
+    <ul className="divide-line divide-y">
+      {KEPT.map(({ name, said }) => (
+        <li className="flex h-12 items-center gap-3 px-4" key={name}>
+          <span className="text-fg truncate font-mono text-xs">{name}</span>
+          <span className="text-muted ml-auto shrink-0 text-sm">{said}</span>
+        </li>
+      ))}
+    </ul>
+  </Panel>
+);
+
 export const Projects = () => (
   <Section
     id="projects"
     intro={
       <>
         <span className="text-fg">
-          Give a machine a public repo with a Dockerfile, or a public image, and
-          the domains to serve it at.
+          Give a machine a repo with a Dockerfile, public or private, or a
+          public image, and the domains to serve it at.
         </span>{" "}
         devbox runs it in a container on that machine. Caddy gets each domain a
         certificate from Let&apos;s Encrypt and renews it. The machine needs
@@ -126,6 +171,16 @@ export const Projects = () => (
       <Feature mock={<AgentMock />} title="An agent can ship the fix">
         With a deploy token, an agent deploys, reads the log, fixes the code and
         deploys again. It cannot set up or remove a project, or read a secret.
+      </Feature>
+      <Feature mock={<PushesMock />} title="A push can go live by itself">
+        Turn it on for a project, and its machine looks at the branch once a
+        minute and deploys what is new. The repo needs no webhook. A private one
+        takes a read-only key that the machine makes.
+      </Feature>
+      <Feature mock={<KeptMock />} title="Its data and secrets stay put">
+        The folders you name outlive each release, and the machine can back them
+        up every night. Your browser seals a secret for the machine before it
+        sends it, so the hub&apos;s storage and logs never hold it in the clear.
       </Feature>
     </ul>
   </Section>

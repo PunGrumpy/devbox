@@ -143,11 +143,11 @@ describe("what the page says", () => {
   test("promises none of what the docs say a project cannot do yet", () => {
     const projects = page.querySelector("#projects")?.textContent ?? "";
 
-    expect(read("docs/projects.md")).toContain("**Private repos and images");
-    expect(projects).toContain("public repo with a Dockerfile");
-    expect(projects).not.toMatch(
-      /\bprivate\b|\bcompose\b|\bvolumes?\b|\bbackups?\b|\buptime\b|\bon (?:every|each) push\b/iu
+    expect(read("docs/projects.md")).toContain(
+      "**Private images, and Compose files.**"
     );
+    expect(projects).toContain("or a public image");
+    expect(projects).not.toMatch(/\bprivate images?\b|\bcompose\b/iu);
   });
 
   test("lists the agents, apps and tools in the docs' tables", () => {
