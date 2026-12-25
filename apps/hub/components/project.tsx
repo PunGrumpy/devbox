@@ -27,6 +27,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RemoveProject } from "@/components/remove-project";
 import { Notice } from "@/components/tab-parts";
+import { ProjectUptime } from "@/components/watch";
 import { exactTime } from "@/lib/activity";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
@@ -433,6 +434,9 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
           release={shown}
         />
       )}
+      {project.watch === null || project.deployment.live === null ? null : (
+        <ProjectUptime now={now} project={project} watch={project.watch} />
+      )}
       <Domains domains={project.domains} />
       <Releases now={now} project={project} />
       <Secrets project={project} />
@@ -457,7 +461,7 @@ interface ProjectPageProps {
 
 /**
  * One project's own page: where it runs, what visitors get, the deploy on its way or the one that
- * failed, its domains, its releases, and what its machine lets this hub ask of it.
+ * failed, how it has answered, its domains, its releases, its data and secrets, and what its machine lets this hub ask of it.
  */
 export const ProjectPage = ({ project, route, ...rest }: ProjectPageProps) =>
   project === null ? (

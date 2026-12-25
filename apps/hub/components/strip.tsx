@@ -13,7 +13,7 @@ const DAY_CLASS = {
 } satisfies Record<DayState, string>;
 
 interface DaysProps {
-  days: readonly UptimeDay[];
+  days: readonly Pick<UptimeDay, "state">[];
   /** The day a popover reads out, marked with a ring, or null. */
   shown?: number | null;
 }
@@ -34,7 +34,7 @@ const MARKS = [
 }[];
 
 const barsOf = (
-  days: readonly UptimeDay[],
+  days: DaysProps["days"],
   { from, state }: (typeof MARKS)[number]
 ) =>
   days
