@@ -14,6 +14,7 @@ import { answerer } from "@devbox/daemon/answer.ts";
 import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
+import type { Projects } from "@devbox/daemon/deploy/projects.ts";
 import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
 import type { Host } from "@devbox/machine/host.ts";
 import {
@@ -164,7 +165,7 @@ const hubOf = (answer: ReturnType<typeof answerer>) => {
   return { ask, deploy, log, project, rollBack, settle, settled };
 };
 
-type Hub = ReturnType<typeof hubOf>;
+type Hub = ReturnType<typeof hubOf> & Pick<Projects, "changed">;
 
 const daemon = async <A, E>(
   { m, etc, state }: Server,
@@ -187,7 +188,7 @@ const daemon = async <A, E>(
         log: actionLogFile(m.base),
       });
 
-      return yield* use(hubOf(answer));
+      return yield* use({ ...hubOf(answer), changed: projects.changed });
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer()))
   );
 
@@ -356,7 +357,7 @@ describe("a project a hub sets up", () => {
 
     expect(value).toEqual({
       after: [["new.example.com", "devbox-web-2:8080"]],
-      back: [["app.example.com", "devbox-web-1:3000"]],
+      back: [["app.example.com", "devbox-web-3:3000"]],
     });
   });
 
@@ -505,11 +506,102 @@ describe("a deploy of a project", () => {
     expect(value.refused).toEqual([ALREADY_LIVE, NOT_KEPT]);
     expect(value.built).toBe(0);
     expect(value.project.deployment).toEqual({
-      live: "1",
+      live: "3",
       kept: "2",
       next: null,
     });
-    expect([...server.docker.sites.values()]).toEqual(["devbox-web-1:3000"]);
+    expect([...server.docker.sites.values()]).toEqual(["devbox-web-3:3000"]);
+  });
+
+  test("is a release of its own, and leaves what the history says of the others as it was", async () => {
+    const server = serverWith();
+    await deployed(server);
+    push(server.docker, "b");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.deploy();
+        const before = yield* hub.settled();
+        yield* hub.rollBack("1");
+        const after = yield* hub.settled();
+
+        return { after, before };
+      })
+    );
+
+    const [rollback, ...others] = value.after.releases;
+
+    expect(rollback).toMatchObject({
+      id: "3",
+      of: commitOf("a"),
+      back: "1",
+      outcome: "deployed",
+    });
+    expect(others).toEqual([...value.before.releases]);
+  });
+});
+
+describe("what a machine reports of its projects", () => {
+  test("is what the project was last set to, beside what is live, when the change to it failed", async () => {
+    const server = serverWith();
+    await deployed(server);
+    push(server.docker, "b", "exits");
+
+    const changed: ProjectSpec = {
+      ...WEB,
+      port: 8080,
+      domains: ["new.example.com"],
+    };
+
+    const { value } = await deployed(server, changed);
+
+    expect(value.deployment.live).toBe("1");
+    expect(value.port).toBe(WEB.port);
+    expect(value.domains.map(({ name }) => name)).toEqual([...WEB.domains]);
+    expect(value.spec).toEqual(changed);
+  });
+
+  test("changes when a project is asked for, deployed and removed, and not while it only runs", async () => {
+    const server = serverWith();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        let changes = 0;
+
+        yield* Effect.forkChild(
+          Effect.forever(
+            Effect.tap(hub.changed, () =>
+              Effect.sync(() => {
+                changes += 1;
+              })
+            )
+          )
+        );
+
+        const since = <A, E, R>(during: Effect.Effect<A, E, R>) =>
+          Effect.gen(function* () {
+            const before = changes;
+            yield* during;
+
+            return changes - before;
+          });
+
+        const asked = yield* since(Effect.andThen(hub.settle(WEB), aSecond));
+        const ended = yield* since(hub.settled());
+        const running = yield* since(hub.settled());
+
+        const removed = yield* since(
+          Effect.andThen(
+            hub.ask("remove-project", { project: "web", by: "octocat" }),
+            Effect.repeat(aSecond, { times: 60 })
+          )
+        );
+
+        return { running, all: [asked, ended, removed].map((n) => n > 0) };
+      })
+    );
+
+    expect(value).toEqual({ all: [true, true, true], running: 0 });
   });
 });
 
@@ -802,7 +894,7 @@ describe("what a hub reads of a project", () => {
     }
   );
 
-  test("is the log of a rollback once it ended, and not the newest release's", async () => {
+  test("is the log of a rollback once it ended", async () => {
     const server = serverWith();
     await deployed(server);
     push(server.docker, "b");
@@ -818,7 +910,7 @@ describe("what a hub reads of a project", () => {
       })
     );
 
-    expect(readJson(ProjectLog, value.text).release).toBe("1");
+    expect(readJson(ProjectLog, value.text).release).toBe("3");
   });
 
   test("names its secrets and never holds a value, and its files open for root alone", async () => {

@@ -233,24 +233,25 @@ const goesOn = (projects: Projects) =>
     const back = yield* ended(projects);
 
     check(
-      back.project.deployment.live === "1",
-      "a rollback puts release 1 live again",
+      back.project.deployment.live === "4" &&
+        back.project.releases[0]?.back === "1",
+      "a rollback puts release 1 live again, as release 4",
       outcomeOf(back)
     );
     yield* Effect.promise(async () => {
-      await checkServedBy("1");
+      await checkServedBy("4");
     });
 
     yield* taken(projects.settle({ spec: FROM_IMAGE, by: BY }));
     const again = yield* ended(projects);
 
     check(
-      again.project.deployment.live === "4",
+      again.project.deployment.live === "5",
       "the same image deploys again as a release of its own",
       outcomeOf(again)
     );
     yield* Effect.promise(async () => {
-      await checkServedBy("4");
+      await checkServedBy("5");
     });
 
     yield* besideANeighbour(projects);

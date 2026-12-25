@@ -18,6 +18,7 @@ const ReleaseRecord = Schema.Struct({
   of: Schema.NullOr(Schema.String),
   askedAt: Schema.String,
   askedBy: AskedBy,
+  back: Schema.NullOr(ReleaseId),
   endedAt: Schema.NullOr(Schema.String),
   outcome: Schema.Literals(["deploying", "deployed", "failed"]),
   step: Schema.NullOr(Schema.Literals(STEPS)),
@@ -29,7 +30,8 @@ export type ReleaseRecord = typeof ReleaseRecord.Type;
 /**
  * What devboxd writes down of one project, in one file: its releases, newest first, each with the
  * spec it was asked for with, and which of them is live, kept and next. A release's spec never
- * changes, so going back to one brings back its port and domains too. `leaving` is whether someone
+ * changes, so going back to one brings back its port and domains too, in a release of its own whose
+ * `back` names it. `leaving` is whether someone
  * asked to remove it, so a removal that was cut off goes on and never brings the project back.
  */
 export const ProjectRecord = Schema.Struct({
@@ -60,11 +62,12 @@ export interface Asked {
   readonly at: string;
 }
 
-const newOne = (id: string, spec: Spec, { at, by }: Asked) =>
+type From = Pick<ReleaseRecord, "back" | "of" | "spec">;
+
+const newOne = (id: string, from: From, { at, by }: Asked) =>
   ({
+    ...from,
     id,
-    spec,
-    of: null,
     askedAt: at,
     askedBy: by,
     endedAt: null,
@@ -77,7 +80,7 @@ const newOne = (id: string, spec: Spec, { at, by }: Asked) =>
 export const firstOf = (spec: Spec, asked: Asked) =>
   ({
     name: spec.name,
-    releases: [newOne("1", spec, asked)],
+    releases: [newOne("1", { spec, back: null, of: null }, asked)],
     deployment: { live: null, kept: null, next: "1" },
     leaving: false,
   }) satisfies ProjectRecord;
@@ -85,17 +88,6 @@ export const firstOf = (spec: Spec, asked: Asked) =>
 /** The release `id` of `record`, or undefined when it holds none. */
 export const releaseOf = ({ releases }: ProjectRecord, id: string | null) =>
   releases.find((release) => release.id === id);
-
-/** The release someone asked for last, which after a rollback is not the newest. */
-export const lastAsked = ({ releases }: ProjectRecord) => {
-  let [last] = releases;
-
-  for (const release of releases) {
-    last = release.askedAt > last.askedAt ? release : last;
-  }
-
-  return last;
-};
 
 const changing = (
   record: ProjectRecord,
@@ -128,6 +120,19 @@ const trimmed = (record: ProjectRecord) => {
   } satisfies ProjectRecord;
 };
 
+const askFrom = (record: ProjectRecord, from: From, asked: Asked) => {
+  const id = String(Number(record.releases[0].id) + 1);
+  const deployment = askedFor(record.deployment, id);
+
+  return deployment === null
+    ? null
+    : trimmed({
+        ...record,
+        deployment,
+        releases: [newOne(id, from, asked), ...record.releases],
+      });
+};
+
 /**
  * `record` with a new release of `spec` on its way, or null while another is. Without a `spec` it
  * takes the newest release's, which is what the project was last set to, live or not.
@@ -136,36 +141,23 @@ export const askNew = (
   record: ProjectRecord,
   spec: Spec | null,
   asked: Asked
-) => {
-  const [newest] = record.releases;
-  const id = String(Number(newest.id) + 1);
-  const deployment = askedFor(record.deployment, id);
+) =>
+  askFrom(
+    record,
+    { back: null, of: null, spec: spec ?? record.releases[0].spec },
+    asked
+  );
 
-  return deployment === null
-    ? null
-    : trimmed({
-        ...record,
-        deployment,
-        releases: [newOne(id, spec ?? newest.spec, asked), ...record.releases],
-      });
-};
-
-/** `record` on its way back to the release it kept, or null while another is on its way. */
+/**
+ * `record` on its way back to the release it kept, as a new release made from the same, or null when
+ * it kept none or another is on its way.
+ */
 export const askKept = (record: ProjectRecord, asked: Asked) => {
-  const { kept } = record.deployment;
+  const kept = releaseOf(record, record.deployment.kept);
 
-  const deployment = kept === null ? null : askedFor(record.deployment, kept);
-
-  return deployment === null || kept === null
+  return kept === undefined
     ? null
-    : changing({ ...record, deployment }, kept, {
-        askedAt: asked.at,
-        askedBy: asked.by,
-        endedAt: null,
-        outcome: "deploying",
-        step: null,
-        why: null,
-      });
+    : askFrom(record, { back: kept.id, of: kept.of, spec: kept.spec }, asked);
 };
 
 /** `record` with its next release at `step`. */
@@ -241,7 +233,6 @@ export const reported = (
   { certificates, running, secrets }: Shown
 ) => {
   const { domains, health, https, port, source } = specShown(record);
-    spec: record.releases[0].spec,
 
   return {
     health,
@@ -250,6 +241,7 @@ export const reported = (
     secrets,
     source,
     name: record.name,
+    spec: record.releases[0].spec,
     domains: domains.map(
       (name) =>
         ({

@@ -60,6 +60,8 @@ Each other line must be empty or a `#` comment. A wrong one fails the deploy, wh
 
 A step that fails ends the deploy. The release is marked failed with the reason, its container's last lines go in the deploy's log, and visitors stay where they were. A container that exits before it passes its check fails the deploy.
 
+A rollback is a release too, with a number of its own, made from the image, port and domains of the one it goes back to. It takes steps 2 to 5, and the history of the other releases stays as it was. The next deploy starts from what the rollback brought back.
+
 If `devboxd` or the machine stops halfway, devboxd goes on from where it was, with a deploy or a removal. Your projects keep serving while devboxd is down. [`bun run verify`](develop.md#check-the-models) checks the rules behind this in every order failures can fall in.
 
 ## Let an agent deploy
