@@ -56,7 +56,6 @@ const docker = async (...args: readonly string[]) => {
 };
 
 interface Visit {
-  /** The container that answered, by its hostname, or "" when none did. */
   readonly host: string;
   readonly said: string;
 }
