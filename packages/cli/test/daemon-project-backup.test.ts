@@ -38,6 +38,7 @@ import {
   backedServer,
   backedUp,
   backedUpBefore,
+  beforeSetUp,
   BUCKET,
   folderOf,
   KEEPING,
@@ -60,11 +61,18 @@ const DAY_MS = 24 * 60 * 60_000;
 
 const NIGHT_MS = 20.5 * 60 * 60_000;
 
-const settledWith = (hub: Hub, ...specs: readonly ProjectSpec[]) =>
-  Effect.forEach(
-    specs,
-    (spec) => Effect.andThen(hub.settle(spec), hub.settled(spec.name)),
-    { discard: true }
+const settledWith = (
+  server: BackedServer,
+  hub: Hub,
+  ...specs: readonly ProjectSpec[]
+) =>
+  beforeSetUp(
+    server,
+    Effect.forEach(
+      specs,
+      (spec) => Effect.andThen(hub.settle(spec), hub.settled(spec.name)),
+      { discard: true }
+    )
   );
 
 const uploads = ({ jails }: BackedServer) =>
@@ -92,7 +100,7 @@ describe("a backup a hub asks for", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         const asked = yield* askBackup(hub);
 
         return { asked, project: yield* hub.project() };
@@ -111,7 +119,7 @@ describe("a backup a hub asks for", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         const before = yield* hub.project();
         const asked = yield* askBackup(hub);
         const during = yield* hub.project();
@@ -137,7 +145,7 @@ describe("a backup a hub asks for", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         yield* hub.changed;
         yield* askBackup(hub);
         yield* hub.changed;
@@ -158,7 +166,7 @@ describe("a backup a hub asks for", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING, API);
+        yield* settledWith(server, hub, KEEPING, API);
         server.inJail = () =>
           release === undefined
             ? Effect.promise(async () => {
@@ -201,7 +209,7 @@ describe("a backup a hub asks for", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, WEB);
+        yield* settledWith(server, hub, WEB);
 
         return {
           bare: yield* askBackup(hub),
@@ -223,7 +231,7 @@ describe("what restic is told", () => {
 
     await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING, API);
+        yield* settledWith(server, hub, KEEPING, API);
         yield* backedUp(hub);
         yield* backedUp(hub, "api");
       })
@@ -253,7 +261,7 @@ describe("what restic is told", () => {
     setUpBackups(server);
 
     const { err } = await daemon(server, (hub) =>
-      Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+      Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
     );
 
     const upload = server.jails.find(({ argv }) => argv[0] === "restic");
@@ -283,7 +291,7 @@ describe("what restic is told", () => {
     writeFileSync(file, `${PASSWORD}\n`, { mode: 0o600 });
 
     await daemon(server, (hub) =>
-      Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+      Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
     );
 
     const upload = server.jails.find(({ argv }) => argv[0] === "restic");
@@ -303,7 +311,7 @@ describe("what restic is told", () => {
 const failed = async (server: BackedServer, before = 0) =>
   await daemon(server, (hub) =>
     Effect.gen(function* () {
-      yield* settledWith(hub, KEEPING);
+      yield* settledWith(server, hub, KEEPING);
 
       for (let i = 0; i < before; i += 1) {
         yield* backedUp(hub);
@@ -358,7 +366,7 @@ describe("a backup that fails", () => {
       chmodSync(backupEnvFile(server), mode);
 
       const { err, value } = await daemon(server, (hub) =>
-        Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+        Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
       );
 
       expect(value?.last.last).toBe("failed");
@@ -373,7 +381,7 @@ describe("a backup that fails", () => {
     server.m.binaries.delete("restic");
 
     const { err } = await daemon(server, (hub) =>
-      Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+      Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
     );
 
     expect(err).toContain("apt-get install restic");
@@ -436,7 +444,7 @@ describe("a repository another machine is using", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         server.inJail = (argv) => {
           tries += argv[0] === "restic" ? 1 : 0;
 
@@ -460,7 +468,7 @@ describe("a repository another machine is using", () => {
 
     const { err, value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         server.inJail = (argv) =>
           argv[0] === "restic" ? Effect.succeed(LOCKED_OUT) : undefined;
         yield* askBackup(hub);
@@ -495,7 +503,7 @@ describe("what a run that was killed leaves", () => {
     write(path.join(dir, "last.json"), "{}");
 
     await daemon(server, (hub) =>
-      Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+      Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
     );
 
     expect(readdirSync(dir)).toEqual(["last.json"]);
@@ -520,7 +528,7 @@ describe("the backup of each night", () => {
 
     const nights = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING, API, {
+        yield* settledWith(server, hub, KEEPING, API, {
           ...WEB,
           name: "bare",
           domains: ["bare.example.com"],
@@ -562,7 +570,7 @@ describe("the backup of each night", () => {
 
     await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         server.inJail = failing("");
         yield* askBackup(hub);
         yield* aSecond;
@@ -619,7 +627,7 @@ describe("a volume, whose content a container chose", () => {
 
     await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         makeSqlite(path.join(folderOf(server), "app.db"), 2);
         yield* backedUp(hub);
       })
@@ -663,7 +671,7 @@ describe("a volume, whose content a container chose", () => {
     setUpBackups(server);
 
     const { err, value } = await daemon(server, (hub) =>
-      Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+      Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
     );
 
     expect(value?.last.last).toBe("failed");
@@ -681,7 +689,7 @@ describe("a volume, whose content a container chose", () => {
         : respond(argv, env);
 
     const { err, value } = await daemon(server, (hub) =>
-      Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+      Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
     );
 
     expect(value?.last.last).toBe("failed");
@@ -732,7 +740,7 @@ describe("devboxd backup", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
-        yield* settledWith(hub, KEEPING);
+        yield* settledWith(server, hub, KEEPING);
         server.inJail = () => Effect.never;
         yield* askBackup(hub);
         yield* aSecond;
@@ -808,7 +816,7 @@ const throughRealTools = async () => {
 
   const nights = await daemon(server, (hub) =>
     Effect.gen(function* () {
-      yield* settledWith(hub, KEEPING, API);
+      yield* settledWith(server, hub, KEEPING, API);
       fillWithTraps(server);
       write(path.join(folderOf(server, "api"), "other.txt"), OTHERS);
       const live = openLive(server);
@@ -870,7 +878,7 @@ const onNewMachine = async () => {
 
   await daemon(old, (hub) =>
     Effect.gen(function* () {
-      yield* settledWith(hub, KEEPING);
+      yield* settledWith(old, hub, KEEPING);
       write(path.join(folderOf(old), "kept.txt"), "kept");
       yield* backedUp(hub);
     })
@@ -879,7 +887,7 @@ const onNewMachine = async () => {
   const { server } = realServer(at);
 
   const { err, value } = await daemon(server, (hub) =>
-    Effect.andThen(settledWith(hub, KEEPING), backedUp(hub))
+    Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
   );
 
   const { target } = await restoredFrom(server);
@@ -897,7 +905,7 @@ const withUnreadable = async () => {
 
   const { err, value } = await daemon(server, (hub) =>
     Effect.gen(function* () {
-      yield* settledWith(hub, KEEPING);
+      yield* settledWith(server, hub, KEEPING);
       const file = path.join(folderOf(server), "kept.txt");
       write(file, "kept");
       yield* backedUp(hub);
@@ -920,7 +928,7 @@ const withOddNames = async () => {
 
   const { value } = await daemon(server, (hub) =>
     Effect.gen(function* () {
-      yield* settledWith(hub, KEEPING);
+      yield* settledWith(server, hub, KEEPING);
       const made = path.join(server.m.base, "made.db");
       makeSqlite(made, 1);
 
