@@ -17,7 +17,7 @@ import type {
   ProjectAsk,
   ProjectLogRead,
 } from "@devbox/machine/project.ts";
-import { Effect, Fiber, Option, Queue, Result, Semaphore } from "effect";
+import { Effect, Option, Queue, Result, Semaphore } from "effect";
 import type { FileSystem } from "effect";
 
 import { fitted } from "../fit.ts";
@@ -32,12 +32,13 @@ import {
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
 import { keep, keptOf, takeOff } from "./keeper.ts";
-import type { Kept } from "./keeper.ts";
+import type { Kept, Shared } from "./keeper.ts";
 import {
   askKept,
   askNew,
   domainsHeld,
   firstOf,
+  lastAsked,
   releaseOf,
   reported,
 } from "./record.ts";
@@ -127,6 +128,10 @@ const askedOf = (
 ) => {
   const { kept, live, next } = record.deployment;
 
+  if (record.leaving) {
+    return refused(502, REMOVE_UNFINISHED);
+  }
+
   if (next !== null) {
     return refused(409, DEPLOY_RUNNING);
   }
@@ -161,15 +166,33 @@ export const projectsHere = (places: ProjectPlaces) =>
     const context = yield* Effect.context<Needs>();
     const out = yield* Output;
     const scope = yield* Effect.scope;
-    const writing = Semaphore.makeUnsafe(1);
+
+    const shared: Shared = {
+      writing: Semaphore.makeUnsafe(1),
+      moving: Semaphore.makeUnsafe(1),
+    };
+
     const kepts = new Map<string, Kept>();
-    const fibers = new Map<string, Fiber.Fiber<never>>();
+
+    const drop = (kept: Kept) => {
+      if (kepts.get(kept.name) === kept) {
+        kepts.delete(kept.name);
+      }
+    };
 
     const carry = (record: ProjectRecord) =>
       Effect.gen(function* () {
-        const kept = yield* keptOf(places, record, writing);
+        const kept = yield* keptOf(places, record, shared);
         kepts.set(record.name, kept);
-        fibers.set(record.name, yield* Effect.forkIn(keep(kept), scope));
+        yield* Effect.forkIn(
+          Effect.andThen(
+            keep(kept),
+            Effect.sync(() => {
+              drop(kept);
+            })
+          ),
+          scope
+        );
       });
 
     const take = (record: ProjectRecord) =>
@@ -203,19 +226,19 @@ export const projectsHere = (places: ProjectPlaces) =>
     const here = (project: string) => {
       const kept = kepts.get(project);
 
-      return kept === undefined || kept.isLeaving
+      return kept === undefined
         ? refused(404, NO_PROJECT)
         : Result.succeed(kept);
     };
 
     const settle = ({ by, spec }: ProjectAsk) =>
       whenDocker(
-        writing.withPermit(
+        shared.writing.withPermit(
           Effect.gen(function* () {
             const asked = { by, at: yield* nowIso };
             const kept = kepts.get(spec.name);
 
-            if (kept?.isLeaving === true) {
+            if (kept?.record.leaving === true) {
               return refused(502, REMOVE_UNFINISHED);
             }
 
@@ -233,7 +256,7 @@ export const projectsHere = (places: ProjectPlaces) =>
 
     const deploy = (ask: DeployAsk) =>
       whenDocker(
-        writing.withPermit(
+        shared.writing.withPermit(
           Effect.gen(function* () {
             const asked = { by: ask.by, at: yield* nowIso };
 
@@ -249,18 +272,34 @@ export const projectsHere = (places: ProjectPlaces) =>
       );
 
     const leaving = (project: string) =>
-      writing.withPermit(
-        Effect.sync(() =>
-          Result.flatMap(here(project), (kept) => {
-            if (kept.record.deployment.next !== null) {
-              return refused(409, DEPLOY_RUNNING);
-            }
+      shared.writing.withPermit(
+        Effect.gen(function* () {
+          const found = here(project);
 
-            kept.isLeaving = true;
+          if (Result.isFailure(found)) {
+            return Result.fail(found.failure);
+          }
 
-            return Result.succeed(kept);
-          })
-        )
+          const kept = found.success;
+
+          if (kept.record.deployment.next !== null) {
+            return refused(409, DEPLOY_RUNNING);
+          }
+
+          const record = { ...kept.record, leaving: true };
+
+          const written = yield* writeRecord(places, record).pipe(
+            Effect.option
+          );
+
+          if (Option.isNone(written)) {
+            return refused(500, PROJECT_UNWRITTEN);
+          }
+
+          kept.record = record;
+
+          return Result.succeed(kept);
+        })
       );
 
     const remove = (project: string) =>
@@ -275,7 +314,6 @@ export const projectsHere = (places: ProjectPlaces) =>
           const gone = yield* takeOff(kept.success).pipe(Effect.result);
 
           if (Result.isFailure(gone)) {
-            kept.success.isLeaving = false;
             yield* out.log(
               `devboxd: project ${project} is not all removed: ${gone.failure.message}`
             );
@@ -283,13 +321,8 @@ export const projectsHere = (places: ProjectPlaces) =>
             return refused(502, REMOVE_UNFINISHED);
           }
 
-          const fiber = fibers.get(project);
-          kepts.delete(project);
-          fibers.delete(project);
-
-          if (fiber !== undefined) {
-            yield* Fiber.interrupt(fiber);
-          }
+          drop(kept.success);
+          yield* Queue.offer(kept.success.nudge, true);
 
           return Result.succeed({ removed: project });
         })
@@ -344,8 +377,8 @@ export const projectsHere = (places: ProjectPlaces) =>
           return Result.fail(kept.failure);
         }
 
-        const { deployment, releases } = kept.success.record;
-        const newest = deployment.next ?? releases[0].id;
+        const { deployment } = kept.success.record;
+        const newest = lastAsked(kept.success.record).id;
 
         const usual = read.log === "app" ? (deployment.live ?? newest) : newest;
 

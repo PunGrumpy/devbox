@@ -29,7 +29,8 @@ export type ReleaseRecord = typeof ReleaseRecord.Type;
 /**
  * What devboxd writes down of one project, in one file: its releases, newest first, each with the
  * spec it was asked for with, and which of them is live, kept and next. A release's spec never
- * changes, so going back to one brings back its port and domains too.
+ * changes, so going back to one brings back its port and domains too. `leaving` is whether someone
+ * asked to remove it, so a removal that was cut off goes on and never brings the project back.
  */
 export const ProjectRecord = Schema.Struct({
   name: Schema.String,
@@ -39,6 +40,7 @@ export const ProjectRecord = Schema.Struct({
     kept: Schema.NullOr(ReleaseId),
     next: Schema.NullOr(ReleaseId),
   }),
+  leaving: Schema.Boolean,
 });
 
 export type ProjectRecord = typeof ProjectRecord.Type;
@@ -77,11 +79,23 @@ export const firstOf = (spec: Spec, asked: Asked) =>
     name: spec.name,
     releases: [newOne("1", spec, asked)],
     deployment: { live: null, kept: null, next: "1" },
+    leaving: false,
   }) satisfies ProjectRecord;
 
 /** The release `id` of `record`, or undefined when it holds none. */
 export const releaseOf = ({ releases }: ProjectRecord, id: string | null) =>
   releases.find((release) => release.id === id);
+
+/** The release someone asked for last, which after a rollback is not the newest. */
+export const lastAsked = ({ releases }: ProjectRecord) => {
+  let [last] = releases;
+
+  for (const release of releases) {
+    last = release.askedAt > last.askedAt ? release : last;
+  }
+
+  return last;
+};
 
 const changing = (
   record: ProjectRecord,
