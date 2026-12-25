@@ -23,7 +23,9 @@ const HEALTH = /^\/[A-Za-z0-9._~/-]{0,199}$/u;
 const RELEASE = /^[1-9]\d{0,8}$/u;
 const DATA = /^(?=.{2,100}$)(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._-]+)+$/u;
 const SECRET = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/u;
-const SEALED = /^[A-Za-z0-9_-]{1,3500}$/u;
+
+// WARNING: these are the shortest value `seal` gives and how each begins, so the hub signs no value sent in the clear.
+const SEALED = /^B[A-Za-z0-9_-]{123,3499}$/u;
 const ASKED_BY = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/u;
 
 const text = (pattern: RegExp, message: string) =>
