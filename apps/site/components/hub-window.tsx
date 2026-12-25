@@ -1,38 +1,106 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
 
-import { Chip, Dot, Tick } from "@/components/mock";
+import { Dot } from "@/components/mock";
 import type { State } from "@/components/mock";
+import { APPLY, LINES, MADE } from "@/lib/blueprint";
 import { useReducedMotion } from "@/lib/motion";
 import { RESTING, phaseAt, reached } from "@/lib/sequence";
 import type { Phase } from "@/lib/sequence";
 
-const MACHINES: readonly { name: string; state: State }[] = [
-  { name: "edge-7", state: "ok" },
-  { name: "edge-8", state: "ok" },
-  { name: "lab-3", state: "warn" },
-  { name: "upstash-a1", state: "ok" },
-  { name: "desk-2", state: "bad" },
+interface Listed {
+  readonly about: string;
+  readonly cpu: string;
+  readonly disk: string;
+  readonly held: string;
+  readonly memory: string;
+  readonly name: string;
+  readonly state: State;
+}
+
+const MADE_HERE: Listed = {
+  about: "Ubuntu 24.04 · VM · 2 cores · 4 GiB",
+  cpu: "3%",
+  disk: "5%",
+  held: "1m",
+  memory: "11%",
+  name: "edge-7",
+  state: "ok",
+};
+
+const MACHINES: readonly Listed[] = [
+  {
+    about: "Debian 13 · VM · 4 cores · 8 GiB",
+    cpu: "14%",
+    disk: "51%",
+    held: "12d",
+    memory: "39%",
+    name: "edge-8",
+    state: "ok",
+  },
+  {
+    about: "Fedora 43 · Computer · 16 cores · 64 GiB",
+    cpu: "22%",
+    disk: "86%",
+    held: "4d",
+    memory: "48%",
+    name: "lab-3",
+    state: "warn",
+  },
+  {
+    about: "Ubuntu 24.04 · VM · 8 cores · 16 GiB",
+    cpu: "31%",
+    disk: "44%",
+    held: "21d",
+    memory: "57%",
+    name: "core-4",
+    state: "ok",
+  },
+  {
+    about: "Debian 12 · Box · 2 cores · 4 GiB",
+    cpu: "6%",
+    disk: "18%",
+    held: "9h",
+    memory: "27%",
+    name: "upstash-a1",
+    state: "ok",
+  },
+  {
+    about: "Arch Linux · Computer · 8 cores · 32 GiB",
+    cpu: "9%",
+    disk: "63%",
+    held: "2d",
+    memory: "35%",
+    name: "desk-2",
+    state: "ok",
+  },
+  {
+    about: "Debian 13 · VM · 2 cores · 4 GiB",
+    cpu: "4%",
+    disk: "29%",
+    held: "33d",
+    memory: "24%",
+    name: "node-8",
+    state: "ok",
+  },
 ];
 
-const IDENTITY = [
-  "vm",
-  "Ubuntu 24.04",
-  "4 cores",
-  "edge-7.tail1234.ts.net",
-] as const;
-
 const VITALS = [
-  { label: "CPU", value: "14%" },
-  { label: "Memory", value: "3.1 of 8 GB" },
-  { label: "Disk", value: "41 of 80 GB" },
+  { key: "cpu", label: "CPU" },
+  { key: "memory", label: "Memory" },
+  { key: "disk", label: "Disk" },
+  { key: "held", label: "Online" },
 ] as const;
 
-const RISE = "animate-[rise_360ms_var(--ease-rise)_both]";
+const SEEN = {
+  cpu: "",
+  disk: "hidden min-[30rem]:block",
+  held: "",
+  memory: "hidden min-[30rem]:block",
+} as const;
 
-const TICK_MS = 200;
+const TICK_MS = 100;
 
 const leaveAsIs = () => null;
 
@@ -59,186 +127,161 @@ const usePhase = () => {
   return still ? RESTING : phase;
 };
 
-const Sidebar = () => (
-  <aside className="border-line flex w-12 shrink-0 flex-col border-r py-4 md:w-52 md:px-3">
-    <p className="text-fg hidden px-2 text-sm font-medium md:block">hub</p>
-    <ul className="flex flex-col items-center gap-1 md:mt-4 md:items-stretch">
-      {MACHINES.map(({ name, state }) => (
-        <li
-          className={`rounded-chip flex items-center gap-3 p-2 ${name === "edge-7" ? "bg-surface" : ""}`}
-          key={name}
-        >
-          <Dot state={state} />
-          <span
-            className={`hidden text-sm md:inline ${name === "edge-7" ? "text-fg" : "text-muted"}`}
-          >
-            {name}
-          </span>
-        </li>
-      ))}
-    </ul>
-  </aside>
-);
+const TONE = {
+  key: "text-muted",
+  mark: "text-muted",
+  value: "text-fg",
+} as const;
 
-const Row = ({ children, label }: { children: ReactNode; label: string }) => (
-  <div className="border-line flex items-start gap-4 border-t py-3">
-    <span className="text-muted w-12 shrink-0 pt-1 text-xs font-medium md:w-16">
-      {label}
-    </span>
-    <div className="flex flex-wrap gap-2">{children}</div>
+const DEPTH = { 0: "", 1: "pl-4", 2: "pl-8" } as const;
+
+const Blueprint = () => (
+  <div className="p-4">
+    {LINES.map(({ depth, pieces }) => (
+      <p
+        className={`whitespace-pre ${DEPTH[depth]}`}
+        key={`${depth} ${pieces.map(([text]) => text).join("")}`}
+      >
+        {pieces.map(([text, tone]) => (
+          <span className={TONE[tone]} key={text}>
+            {text}
+          </span>
+        ))}
+      </p>
+    ))}
   </div>
 );
 
-const Workspace = ({ phase }: { phase: Phase }) => {
-  const ticked = reached(phase, "ticked");
-  const applied = reached(phase, "running");
-  const installed = reached(phase, "finished");
+const SAID = "transition-opacity duration-200";
+
+const Terminal = ({ phase }: { phase: Phase }) => {
+  const typed = reached(phase, "typing");
+  const making = reached(phase, "making");
+  const made = reached(phase, "made");
 
   return (
-    <section className="min-w-0">
-      <div className="flex h-8 items-center justify-between">
-        <p className="text-fg text-sm font-medium">Workspace</p>
+    <div className="border-line border-t p-4">
+      <p className="flex items-center">
+        <span className="text-muted">$&nbsp;</span>
         <span
-          className={`flex h-7 w-16 items-center justify-center rounded-full text-xs font-medium transition-colors duration-200 ${ticked && !applied ? "bg-fg text-page" : "text-muted ring-line ring-1 ring-inset"}`}
+          className={`overflow-hidden whitespace-pre ${typed ? "" : "max-w-0"} ${phase === "typing" ? "animate-[typed_1500ms_steps(34)_both]" : ""}`}
         >
-          Apply
+          {APPLY}
         </span>
-      </div>
-      <div className="mt-2">
-        <Row label="Agents">
-          <Chip>Claude Code</Chip>
-          <Chip>Codex</Chip>
-        </Row>
-        <Row label="Apps">
-          <Chip>T3 Code</Chip>
-          <Chip>herdr</Chip>
-          <Chip
-            className={`transition-colors duration-200 ${ticked ? "" : "text-muted"} ${installed ? "" : "border-dashed"}`}
-          >
-            <Tick on={ticked} />
-            Board
-          </Chip>
-        </Row>
-        <Row label="Tools">
-          <Chip>Go</Chip>
-          <Chip>Rust</Chip>
-          <Chip>Node.js</Chip>
-        </Row>
-        <Row label="Skills">
-          <Chip>vercel/turborepo</Chip>
-        </Row>
-      </div>
-    </section>
+        <span className={`bg-fg ml-px h-4 w-2 ${made ? "hidden" : ""}`} />
+      </p>
+      <p className={`text-muted ${SAID} ${making ? "" : "opacity-0"}`}>
+        hcloud_server.machine: Creating...
+      </p>
+      <p className={`text-fg ${SAID} ${made ? "" : "opacity-0"}`}>
+        {`> Success! ${MADE}`}
+      </p>
+    </div>
   );
 };
 
-const Run = ({
-  detail,
-  state,
-  title,
-  when,
-}: {
-  detail: string;
-  state: "running" | "finished";
-  title: string;
-  when: string;
-}) => (
-  <div className="flex items-start gap-3 py-3">
-    <span className="flex h-5 items-center">
-      {state === "running" ? (
-        <span className="bg-fg block size-2 animate-[working_1.2s_ease-in-out_infinite] rounded-full" />
-      ) : (
-        <Dot state="ok" />
-      )}
-    </span>
-    <div className="min-w-0 flex-1">
-      <p className="text-fg truncate text-sm">{title}</p>
-      <p className="text-muted mt-1 text-xs">{detail}</p>
+const Making = ({ phase }: { phase: Phase }) => (
+  <div className="bg-page rounded-panel border-line wide:absolute wide:top-12 wide:left-0 wide:w-[408px] wide:shadow-2xl relative z-10 overflow-hidden border">
+    <p className="border-line text-fg flex h-10 items-center border-b px-4 text-sm font-medium">
+      edge-7.json
+    </p>
+    <div className="font-mono text-xs leading-5">
+      <Blueprint />
+      <Terminal phase={phase} />
     </div>
-    <span
-      className={`w-16 shrink-0 text-right text-xs leading-5 ${state === "running" ? "text-fg" : "text-muted"}`}
-    >
-      {state === "running" ? "Running" : when}
-    </span>
   </div>
 );
 
-const Activity = ({ phase }: { phase: Phase }) => (
-  <section className="min-w-0">
-    <p className="text-fg flex h-8 items-center text-sm font-medium">
-      Activity
-    </p>
-    <div className="divide-line mt-2 divide-y">
-      <div
-        className={reached(phase, "running") ? RISE : "invisible"}
-        key={reached(phase, "running") ? "shown" : "waiting"}
-      >
-        <Run
-          detail="Added Board"
-          state={reached(phase, "finished") ? "finished" : "running"}
-          title="Changed agents, apps, tools and skills"
-          when="Done"
-        />
-      </div>
-      <Run
-        detail="devbox, mise, tools and T3 Code"
-        state="finished"
-        title="Updated devbox"
-        when="2 h ago"
-      />
-    </div>
-  </section>
+const Heads = () => (
+  <div className="text-muted flex items-center gap-4 pb-2 text-xs md:gap-6">
+    <span className="min-w-0 flex-1" />
+    {VITALS.map(({ key, label }) => (
+      <span className={`w-12 shrink-0 ${SEEN[key]}`} key={key}>
+        {label}
+      </span>
+    ))}
+  </div>
 );
 
+interface RowProps {
+  known: boolean;
+  lead?: boolean;
+  machine: Listed;
+}
+
+const Row = ({ known, lead = false, machine }: RowProps) => (
+  <div className="flex items-center gap-4 py-3 md:gap-6">
+    <div className="min-w-0 flex-1">
+      <p className="text-fg flex items-center gap-2 text-sm font-medium">
+        <Dot state={machine.state} />
+        {machine.name}
+      </p>
+      <p className="text-muted mt-1 truncate pl-4 text-xs">{machine.about}</p>
+    </div>
+    {VITALS.map(({ key }) => (
+      <span
+        className={`w-12 shrink-0 text-xs tabular-nums transition-opacity duration-500 ${lead ? "text-fg font-medium" : "text-muted"} ${known ? "" : "opacity-0"} ${SEEN[key]}`}
+        key={key}
+      >
+        {machine[key]}
+      </span>
+    ))}
+  </div>
+);
+
+const Hub = ({ phase }: { phase: Phase }) => {
+  const joined = reached(phase, "joined");
+
+  return (
+    <div className="bg-surface rounded-panel border-line wide:ml-auto wide:flex wide:h-[540px] wide:w-[calc(100%-200px)] wide:mask-b-from-60% -mt-3 h-[472px] overflow-hidden border mask-b-from-50%">
+      <div className="border-line wide:block hidden w-52 shrink-0 border-r p-4">
+        <p className="text-fg text-sm font-medium">hub</p>
+      </div>
+      <div className="wide:p-6 wide:pt-4 min-w-0 flex-1 p-4 pt-8">
+        <div className="flex items-baseline justify-between">
+          <p className="text-fg text-lg font-medium">Machines</p>
+          <p className="text-muted text-xs tabular-nums">
+            {`${MACHINES.length + (joined ? 1 : 0)} online`}
+          </p>
+        </div>
+        <div className="mt-4">
+          <Heads />
+          <div
+            className={`grid transition-[grid-template-rows,opacity] duration-500 ease-(--ease-rise) ${joined ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
+          >
+            <div className="-mx-3 flex min-h-0 flex-col justify-end overflow-hidden px-3">
+              <div className="bg-fg/5 rounded-chip -mx-3 px-3">
+                <Row
+                  known={reached(phase, "finished")}
+                  lead
+                  machine={MADE_HERE}
+                />
+              </div>
+            </div>
+          </div>
+          <div className="divide-line divide-y">
+            {MACHINES.map((machine) => (
+              <Row key={machine.name} known machine={machine} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /**
- * The hub, drawn in code: the machines down the side and one machine's page beside them. It is
- * decoration for sight, so the hero says in words what it shows.
+ * A machine made from a file, drawn in code: the blueprint and the command that makes it, in front
+ * of the hub that lists it once it has joined. It is decoration for sight, so the hero says in
+ * words what it shows.
  */
 export const HubWindow = () => {
   const phase = usePhase();
 
   return (
-    <div
-      aria-hidden="true"
-      className="bg-surface rounded-card p-2 md:p-3"
-      data-mock
-      data-phase={phase}
-    >
-      <div className="bg-page rounded-panel border-line flex overflow-hidden border">
-        <Sidebar />
-        <div className="min-w-0 flex-1 p-4 md:p-8">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="text-lg font-medium">edge-7</p>
-            <span className="text-muted inline-flex items-center gap-2 text-xs">
-              <Dot state="ok" /> Online
-            </span>
-          </div>
-          <p className="text-muted mt-2 flex flex-wrap gap-x-1 text-xs">
-            {IDENTITY.map((part, index) => (
-              <span className="whitespace-nowrap" key={part}>
-                {index === 0 ? part : `· ${part}`}
-              </span>
-            ))}
-          </p>
-          <dl className="mt-6 grid grid-cols-2 gap-3 min-[22.5rem]:grid-cols-3 md:max-w-lg">
-            {VITALS.map(({ label, value }) => (
-              <div
-                className="md:rounded-panel md:border-line md:border md:px-4 md:py-3"
-                key={label}
-              >
-                <dt className="text-muted text-xs">{label}</dt>
-                <dd className="text-fg mt-1 text-xs font-medium whitespace-nowrap tabular-nums md:text-sm">
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-8">
-            <Workspace phase={phase} />
-            <Activity phase={phase} />
-          </div>
-        </div>
-      </div>
+    <div aria-hidden="true" className="relative" data-mock data-phase={phase}>
+      <Making phase={phase} />
+      <Hub phase={phase} />
     </div>
   );
 };

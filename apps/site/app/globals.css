@@ -66,6 +66,16 @@
     }
   }
 
+  @keyframes typed {
+    from {
+      max-width: 0;
+    }
+
+    to {
+      max-width: 34ch;
+    }
+  }
+
   @keyframes working {
     0%,
     100% {

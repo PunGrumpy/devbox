@@ -34,10 +34,10 @@ export const Hero = () => (
       <div className="mt-12 animate-[rise_700ms_var(--ease-rise)_120ms_both] md:mt-16">
         <HubWindow />
         <p className="sr-only">
-          A picture of the hub. It shows five machines, each with a dot for its
-          state, and the page of edge-7 with its CPU, memory, disk and
-          Workspace. Board is ticked and applied, and a run that adds it shows
-          under Activity as running, then done.
+          A picture of the hub. In front of it is edge-7.json, the blueprint of
+          a machine: its name, provider, size, image, user, packages and hub.
+          devbox provision apply makes the machine, and edge-7 joins the list of
+          machines on the hub with its CPU, memory and disk.
         </p>
       </div>
     </Container>

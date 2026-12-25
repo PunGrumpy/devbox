@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import Page from "@/app/page";
 import { CopyCommand } from "@/components/copy";
+import { APPLY, LINES } from "@/lib/blueprint";
 import {
   AGENTS,
   APPS,
@@ -101,6 +102,23 @@ describe("what the page says", () => {
     }
   });
 
+  test("makes the hero's machine from the blueprint and command the docs give", () => {
+    const provision = read("docs/provision.md");
+
+    expect(provision).toContain(APPLY);
+    expect(text).toContain(APPLY);
+
+    for (const { pieces } of LINES) {
+      const [, value = null] = pieces.filter(([, tone]) => tone !== "mark");
+
+      expect(provision).toContain(value?.[0] ?? "{");
+    }
+  });
+
+  test("claims no deploys, which the hub's page is only starting to do", () => {
+    expect(text).not.toMatch(/\bdeploy(?:s|ed|ing)?\b|\brollback\b/iu);
+  });
+
   test("lists the agents, apps and tools in the docs' tables", () => {
     expect(tableRows("docs/agents.md", "| Agent | `--agents` id")).toEqual([
       ...AGENTS,
@@ -159,17 +177,22 @@ describe("how the page reads", () => {
     expect(text).toContain("A picture of the hub.");
   });
 
-  test("draws the hub with the words the hub uses for a tab and a finished run", () => {
-    const words = [...page.querySelectorAll("[data-mock] :is(p, span)")].map(
-      ({ textContent }) => textContent
-    );
+  test("draws the hub with the words the hub uses, and none it dropped", () => {
+    const words = [
+      ...page.querySelectorAll("[data-mock] :is(p, span, dt)"),
+    ].map(({ textContent }) => textContent);
 
-    expect(words).toContain("Workspace");
-    expect(words).toContain("Done");
+    for (const word of ["Machines", "Memory", "Disk", "Online", "Done"]) {
+      expect(words).toContain(word);
+    }
+
     expect(words).not.toContain("Setup");
     expect(words).not.toContain("Finished");
+  });
+
+  test("says in words how the hero's file becomes a machine on the hub", () => {
     expect(page.querySelector("[data-mock] + .sr-only")?.textContent).toMatch(
-      /\bWorkspace\b.*\bdone\b/su
+      /\bblueprint\b.*\bdevbox provision apply\b.*\bjoins\b.*\bhub\b/su
     );
   });
 

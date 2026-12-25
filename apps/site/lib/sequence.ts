@@ -1,23 +1,31 @@
 /**
- * The hero's hub window plays one short story on a loop: Board is ticked under Workspace, Apply
- * sends it, a run shows under Activity as running, and then finished. The page's HTML shows the
- * finished run, so the loop starts there and rests on it before the story begins, and nothing on
- * the page changes when script arrives.
+ * The hero plays one short story on a loop: a command is typed, the machine its blueprint
+ * describes is made, that machine drops into the hub's list, and its first readings come in. The
+ * page's HTML shows the end of it, so the loop starts there and rests on it before the story
+ * begins, and nothing on the page changes when script arrives.
  */
-export type Phase = "before" | "ticked" | "running" | "finished";
+export type Phase =
+  | "before"
+  | "typing"
+  | "making"
+  | "made"
+  | "joined"
+  | "finished";
 
 /** The phase the page is drawn at, and the one a person who asks for less motion keeps. */
 export const RESTING: Phase = "finished";
 
 const SCRIPT: readonly { at: number; phase: Phase }[] = [
   { at: 0, phase: "finished" },
-  { at: 5600, phase: "before" },
-  { at: 7400, phase: "ticked" },
-  { at: 9000, phase: "running" },
+  { at: 3400, phase: "before" },
+  { at: 4600, phase: "typing" },
+  { at: 6800, phase: "making" },
+  { at: 8600, phase: "made" },
+  { at: 10_400, phase: "joined" },
 ];
 
-/** How long one loop lasts. The run that starts at 9 s finishes as the next loop begins. */
-export const LOOP_MS = 13_000;
+/** How long one loop lasts. The machine that joins at 10.4 s has its readings as the next begins. */
+export const LOOP_MS = 11_600;
 
 /** Where the story stands at a time into its loop. */
 export const phaseAt = (elapsed: number) => {
@@ -26,7 +34,14 @@ export const phaseAt = (elapsed: number) => {
   return SCRIPT.findLast(({ at }) => at <= into)?.phase ?? RESTING;
 };
 
-const ORDER: readonly Phase[] = ["before", "ticked", "running", "finished"];
+const ORDER: readonly Phase[] = [
+  "before",
+  "typing",
+  "making",
+  "made",
+  "joined",
+  "finished",
+];
 
 /** True once the story has reached `phase`. */
 export const reached = (now: Phase, phase: Phase) =>
