@@ -21,7 +21,7 @@ devbox is becoming a panel for servers you own: make a machine, set it up, deplo
 Each step ships on its own.
 
 1. **Provision.** [`devbox provision`](provision.md) makes a machine. The page that writes the blueprint is not there yet.
-2. **Deploy.** [Projects](projects.md) run from a repo or an image, with HTTPS for their domains. Next are private repos, data that outlives a release, and Compose files.
+2. **Deploy.** [Projects](projects.md) run from a repo or an image, private ones too, on each push if you like, with HTTPS for their domains and folders that outlive a release. Next are Compose files.
 3. **Look after it.** Backups of project data, uptime monitors, a status page, and logs across projects.
 4. **Work with others.** Teams, roles and workflows.
 

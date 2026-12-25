@@ -95,7 +95,7 @@ A second token, the deploy token, opens all the read token opens and two tools m
 
 Each takes a machine and a project and nothing else, and answers with the release's id before it is live. The agent then reads the deploy log with `read_project_log` until the release's outcome is `deployed` or `failed`. When it failed, the agent reads why, fixes the code, pushes and deploys again. Visitors stay on the release before it all the while. The release says `agent over MCP` asked for it.
 
-An agent cannot set up, change or remove a project, or choose its source, its branch, its image or its domains, and no tool gives it a secret's value. Only a person signed in to the hub can do those. Whoever can push to a project's branch does choose the code it runs, so an agent that can push there and holds the deploy token puts its own code live. A machine lets either tool through only when its `--ops` names `deploy`, and `roll_back_project` needs `project-log` too, since it asks the machine which release it keeps.
+An agent cannot set up, change or remove a project, or choose its source, its branch, its image or its domains, and no tool writes a secret or gives its value. Only a person signed in to the hub can do those. Whoever can push to a project's branch does choose the code it runs, so an agent that can push there and holds the deploy token puts its own code live. A machine lets either tool through only when its `--ops` names `deploy`, and `roll_back_project` needs `project-log` too, since it asks the machine which release it keeps.
 
 ## Ask for a project's changes
 
@@ -107,9 +107,10 @@ The hub takes these from a signed-in person, and signs each for devboxd on the m
 | `POST /api/machines/<name>/project` | Sets a project up or changes it, and deploys it | 202 `{"project", "release"}` |
 | `DELETE /api/machines/<name>/project?project=<name>` | Removes a project, which can take a minute | 200 `{"removed"}` |
 | `POST /api/machines/<name>/deploy` | Deploys the newest version, or goes back to the kept `release` | 202 `{"project", "release"}` |
+| `POST /api/machines/<name>/project-secret` | Writes a secret, or removes it, for the next deploy | 200 `{"project", "name"}` |
 | `GET /api/machines/<name>/project-log?project=<name>&log=<deploy or app>&lines=<1 to 200>` | Reads the last lines of a log, of the newest release unless `&release=<id>` names one | 200 `{"project", "release", "log", "lines", "cut"}` |
 
-A project's body names all of it, and `source` is `{"kind": "repo", "url", "branch"}` or `{"kind": "image", "image"}`:
+A project's body names all of it, and `source` is `{"kind": "repo", "url", "branch", "follow"}` or `{"kind": "image", "image"}`:
 
 ```json
 {
@@ -117,16 +118,22 @@ A project's body names all of it, and `source` is `{"kind": "repo", "url", "bran
   "source": {
     "kind": "repo",
     "url": "https://github.com/example/web",
-    "branch": "main"
+    "branch": "main",
+    "follow": true
   },
   "port": 3000,
   "health": "/healthz",
   "domains": ["app.example.com"],
-  "https": true
+  "https": true,
+  "data": ["/app/data"]
 }
 ```
 
+The machine reports each project with what it was last set to, in `spec`, so a change starts from there.
+
 A deploy's body is `{"project": "web"}`, or `{"project": "web", "release": "3"}` to go back. The release records the GitHub login of who asked, which the hub knows from the session. A body that names anything else, such as who asks, gets 400 before anything is signed.
+
+A secret's body is `{"project": "web", "name": "TOKEN", "sealed": "<sealed value>"}`, with `null` as `sealed` to remove it. `seal` in [`seal.ts`](../packages/machine/src/seal.ts) seals a value to the project's `sealTo`, and the hub refuses a body that holds one in the clear.
 
 ## What the hub keeps
 
