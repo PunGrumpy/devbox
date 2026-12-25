@@ -323,6 +323,19 @@ describe("the devices the hub keeps in one table", () => {
     ).toHaveLength(1001);
   });
 
+  test("leave out a device whose details are longer than a kilobyte", () => {
+    const kv = memoryKv();
+    const wordy = { ...peerAt("wordy"), os: "x".repeat(1024) };
+
+    keepPeers(kv, [wordy, peerAt("plain")], NOW);
+
+    expect(
+      served(kv, [attachedWith("edge-7", [], NOW)], NOW).machines.map(
+        ({ name }) => name
+      )
+    ).toEqual(["edge-7", "plain"]);
+  });
+
   test("leave the devices a socket from before the upgrade lists", () => {
     const peers = peerNames(3, 12).map((name) => peerAt(name));
 
