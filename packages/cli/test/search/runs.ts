@@ -378,6 +378,11 @@ interface Known {
 
 const isWrapper = (argv: readonly string[]) => argv[3] === "devbox-run";
 
+const installed = (argv: readonly string[]) =>
+  argv[1] === "install" && argv.includes("--frozen-lockfile")
+    ? Effect.succeed(0)
+    : undefined;
+
 const idIn = (exit: string) => path.basename(exit).replace(/\.exit$/u, "");
 
 const isId = (name: string) => /^\d{8}T\d{9}Z-[0-9a-f]{6}\.json$/u.test(name);
@@ -503,7 +508,7 @@ const world = async () => {
 
               return (await inner.end()) ?? 1;
             })
-          : undefined,
+          : installed(argv),
     };
 
     return launch(options, runCli(args), services());
