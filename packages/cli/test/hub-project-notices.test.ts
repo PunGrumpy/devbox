@@ -56,8 +56,8 @@ const projectOf = ({
     releases,
     deployment: { live, kept: null, next: null },
     watch: {
-      up: down === undefined,
       since,
+      up: down === undefined,
       why: down ?? null,
       days: [],
     },
@@ -342,7 +342,10 @@ describe("the project troubles the page reads", () => {
   test("hold a time and never the machine's words in place of one", () => {
     const kv = workerWith("edge-7");
     heardAt(kv, 0, [
-      projectOf({ down: SILENT, since: "Sat, 19 Dec 2026 23:55:00 GMT (<b>hi</b>)" }),
+      projectOf({
+        down: SILENT,
+        since: "Sat, 19 Dec 2026 23:55:00 GMT (<b>hi</b>)",
+      }),
     ]);
 
     expect(troublesIn(kv, 0)["edge-7"]?.[0]).toMatchObject({
