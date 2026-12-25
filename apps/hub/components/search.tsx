@@ -236,14 +236,14 @@ const Results = ({
       {found.count === 0 ? null : (
         <div {...listOf(list)} className={classes.list}>
           {found.groups.map(({ hits, key, label }) => (
-            <div {...groupOf(label)} key={key}>
+            <div key={key} {...groupOf(label)}>
               <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
               {hits.map(({ excerpt, index, key: hit, machine, title, to }) => (
                 <a
+                  key={hit}
                   {...optionOf(list, index, active)}
                   className={`aria-selected:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
                   href={hit}
-                  key={hit}
                   onClick={(event) => {
                     event.preventDefault();
                     onPick(to);
