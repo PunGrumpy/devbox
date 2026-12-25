@@ -51,6 +51,7 @@ export const PROJECT = {
   port: 3000,
   health: "/healthz",
   domains: [{ name: "app.example.com", certificate: "valid" }],
+  spec: SPEC,
   deployment: { live: "4", kept: "3", next: null },
   running: true,
   secrets: ["DATABASE_URL"],

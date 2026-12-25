@@ -123,7 +123,18 @@ export type ProjectDomain = typeof ProjectDomain.Type;
 
 /**
  * A project, as the machine it runs on reports it. Its source, port, health and domains are the live
- * release's, or the newest one's before the first is live. `deployment` names the release visitors
+/** What a project was last set to, as a machine reports it. */
+export const SeenSpec = Schema.Struct({
+  name: Schema.String,
+  source: SeenSource,
+  port: Schema.Int,
+  health: Schema.String,
+  domains: Schema.Array(Schema.String),
+  https: Schema.Boolean,
+});
+
+ * release's, or the newest one's before the first is live. `spec` is the newest release's, live or
+ * not, which is what the next deploy uses and what a change starts from. `deployment` names the release visitors
  * get, the one before it, which stays on the machine for a rollback, and the one on its way.
  * `running` is whether the live release's container runs. `secrets` are the names in the project's
  * env file on the machine, never a value. `releases` are the newest first. The source's `kind` is any
@@ -137,6 +148,7 @@ export const Project = Schema.Struct({
   domains: Schema.Array(ProjectDomain),
   deployment: Schema.Struct({
     live: Schema.NullOr(Schema.String),
+  spec: SeenSpec,
     kept: Schema.NullOr(Schema.String),
     next: Schema.NullOr(Schema.String),
   }),
