@@ -322,9 +322,9 @@ export const redactLines = (lines: readonly StandingLine[], cut = false) => {
 
 const ESCAPE = "\u001B";
 
-const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*|[ -/])?$/u;
+const CUT_CODE = /^(?:\[[0-?]*[ -/]*|\]\P{Cc}*|\()?$/u;
 
-const CURSOR_SAVES = new RegExp(`${ESCAPE}[78]`, "gu");
+const CURSOR_SAVES = new RegExp(`${ESCAPE}[78](?=[A-Za-z])`, "gu");
 
 const APART = "\u0000";
 
