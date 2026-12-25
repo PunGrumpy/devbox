@@ -6,6 +6,7 @@ import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
+import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -54,16 +55,15 @@ describe("the page before the hub has answered", () => {
     );
   });
 
-  test("its grey blocks are hidden from a screen reader, and nothing in it takes focus", () => {
-    const html = renderToStaticMarkup(<HubSkeleton />);
-    const blocks = html.split('class="skeleton').length - 1;
+  test("reads out only that sentence, and nothing in it takes focus", async () => {
+    const page = await opened("#/machines/edge-7/services");
 
-    expect(blocks).toBeGreaterThan(0);
-    expect(html.split('aria-hidden="true" class="skeleton').length - 1).toBe(
-      blocks
-    );
-    expect(html).not.toContain("<button");
-    expect(html).not.toContain("<a ");
+    for (const part of page.querySelectorAll("[inert], [aria-hidden]")) {
+      part.remove();
+    }
+
+    expect(page.textContent).toBe("Asking the hub for its machines.");
+    expect(page.querySelector("a, button, input")).toBeNull();
   });
 
   test.each(["shown", "folded"])(
@@ -86,36 +86,56 @@ describe("the page before the hub has answered", () => {
   });
 
   test.each([
-    ["overview", 6],
-    ["services", 0],
-    ["processes", 0],
-    ["logs", 0],
-    ["workspace", 0],
-  ])("on a machine's %s tab, draws %i readings", async (tab, readings) => {
-    const page = await opened(`#/machines/edge-7/${tab}`);
-
-    expect(page.querySelectorAll(".grid-cols-3 > *")).toHaveLength(readings);
-  });
-
-  test.each([
-    ["machines", 2],
-    ["agents", 1],
-    ["activity", 1],
-  ])("over the %s list, draws %i controls", async (list, controls) => {
-    const page = await opened(`#/${list}`);
-
-    expect(page.querySelectorAll(".min-h-8 > .rounded-full")).toHaveLength(
-      controls
-    );
-  });
-
-  test.each([
-    ["#/integrations", ".max-w-\\(--measure\\)"],
-    ["#/integrations/cloudflare", ".max-w-\\(--measure\\)"],
-    ["#/topology", ".topology-switch"],
-  ])("lays %s out as the page does", async (address, column) => {
+    [
+      "#/machines",
+      [
+        "Machine",
+        "State",
+        "Platform",
+        "Last 30 days",
+        "CPU",
+        "Memory",
+        "Disk",
+        "Apps",
+      ],
+    ],
+    ["#/agents", ["Agent", "Status", "Project", "Machine"]],
+    ["#/activity", ["When", "State", "What", "Machine", "Took"]],
+    [
+      "#/machines/edge-7/services",
+      ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],
+    ],
+  ])("heads the table at %s as the page does", async (address, heads) => {
     const page = await opened(address);
 
-    expect(page.querySelector(column)).not.toBeNull();
+    expect(
+      [...page.querySelectorAll("thead th")].map((head) => head.textContent)
+    ).toEqual(heads);
+  });
+
+  test.each([
+    ["#/machines?state=offline", "offline"],
+    ["#/agents", "all"],
+    ["#/machines/edge-7/logs", "logs"],
+  ])("marks the tab %s is on", async (address, tab) => {
+    const page = await opened(address);
+
+    const marked = [...page.querySelectorAll<HTMLElement>("[data-tab]")].filter(
+      (item) => item.querySelector(".bg-fg\\/8") !== null
+    );
+
+    expect(marked.map((item) => item.dataset.tab)).toEqual([tab]);
+  });
+
+  test.each([
+    ["#/", "Fullest memory"],
+    ["#/integrations", INTEGRATIONS.cloudflare.about],
+    ["#/integrations/cloudflare", TOKEN_NOTE],
+    ["#/topology", "Hub connections"],
+    ["#/machines/edge-7", "Usage"],
+  ])("sizes the bars at %s by the page's own words", async (address, words) => {
+    const page = await opened(address);
+
+    expect(page.querySelector("main")?.textContent).toContain(words);
   });
 });

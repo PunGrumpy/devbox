@@ -167,7 +167,6 @@
 
 /* A block that stands in for what has not come yet: flat, and it breathes while it waits. */
 @utility skeleton {
-  display: block;
   border-radius: 0.25rem;
   background-color: color-mix(in srgb, var(--fg) 6%, transparent);
 
