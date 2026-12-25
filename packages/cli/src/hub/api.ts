@@ -1,4 +1,4 @@
-import { okBody } from "@devbox/machine/http.ts";
+import type { Peer } from "@devbox/machine/fleet.ts";
 import type { Inventory } from "@devbox/machine/inventory.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import {
@@ -14,12 +14,18 @@ import type { Up, WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import { admit, admitMachine, fieldsFor, machineAction } from "./act.ts";
+import {
+  admit,
+  admitMachine,
+  decodedName,
+  fieldsFor,
+  machineAction,
+} from "./act.ts";
 import type { Action } from "./act.ts";
 import {
   answerCloudflare,
-  CLOUDFLARE_PATH,
   cloudflareAsk,
+  isCloudflare,
 } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
@@ -47,7 +53,13 @@ import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
 import { searchSkills, SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
-import { loadTunnels, publish, TUNNEL_MS, unpublish } from "./tunnel.ts";
+import {
+  loadTunnels,
+  publish,
+  tookOf,
+  TUNNEL_MS,
+  unpublish,
+} from "./tunnel.ts";
 import type { TunnelJob } from "./tunnel.ts";
 
 /** What the hub on Cloudflare knows when it answers a request. */
@@ -90,6 +102,12 @@ export type Routed =
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
 export { MAX_APPLY_BYTES as MAX_BODY_BYTES } from "./act.ts";
+
+/**
+ * The most of a report the hub reads, as much as an inventory, since a report lists every device
+ * on the tailnet. One longer than this closes the socket it came on.
+ */
+export const MAX_REPORT_BYTES = MAX_HOST_FRAME_BYTES;
 
 const Enrolling = Schema.fromJsonString(Schema.Struct({ name: MachineName }));
 
@@ -248,8 +266,6 @@ const acting = (
 
 const MACHINE = /^\/api\/machines\/(?<name>[^/]+)$/u;
 
-const decodedName = Option.liftThrowable(decodeURIComponent);
-
 const forgetting = (pathname: string) => {
   const raw = MACHINE.exec(pathname)?.groups?.name;
 
@@ -295,7 +311,7 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
             "cache-control": "no-store",
             "content-type": "application/json; charset=utf-8",
           },
-          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved), null, 2)}\n`,
+          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved))}\n`,
         } satisfies Reply)
       : onlyGet;
   }
@@ -324,7 +340,7 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
       : refuse(405, "Use DELETE.", { allow: "DELETE" });
   }
 
-  if (pathname === CLOUDFLARE_PATH) {
+  if (isCloudflare(pathname)) {
     return cloudflareRoute(request, hub);
   }
 
@@ -423,10 +439,13 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
             edge.now
           )
       ).pipe(
-        Effect.map(
-          (told) =>
-            told.kind === "answered" && Option.isSome(okBody(told.answer))
-        )
+        Effect.map((told) => {
+          if (told.kind === "answered") {
+            return tookOf(told.answer);
+          }
+
+          return told.sent ? "unknown" : "no";
+        })
       ),
   };
 
@@ -527,7 +546,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     if ("cloudflare" in routed) {
-      return yield* answerCloudflare(routed.cloudflare);
+      return yield* answerCloudflare(routed.cloudflare, edge.tunnels);
     }
 
     if ("tunnel" in routed) {
@@ -552,6 +571,8 @@ export type Heard =
   | {
       readonly kind: "report";
       readonly attachment: Attachment;
+      /** The tailnet's devices the report listed, which the hub keeps apart from the socket. */
+      readonly peers: readonly Peer[];
       readonly reply: string;
     }
   | {
@@ -583,7 +604,8 @@ export const HALF_UNREADABLE =
 const refused = (code: number, reason: string) =>
   ({ kind: "refused", code, reason }) satisfies Heard;
 
-const tooLongFrame = refused(1009, "A frame is not that long.");
+/** What the hub does with a frame longer than it reads, or a report longer than a socket keeps. */
+export const TOO_LONG_FRAME = refused(1009, "A frame is not that long.");
 
 const passedOver = (why: string) =>
   ({ kind: "half-passed-over", why }) satisfies Heard;
@@ -615,12 +637,14 @@ const HOST_FRAME_START = '{"kind":"host"';
 const WORKSPACE_FRAME_START = '{"kind":"workspace"';
 
 /**
- * A report is kept under the name the machine enrolled as, whatever name it gives. A host frame may
- * be longer than any other, up to `MAX_HOST_FRAME_BYTES`, and a workspace's half up to
- * `MAX_WORKSPACE_FRAME_BYTES`. One of either that is longer, told by how devboxd starts each, and
- * one the hub cannot read, are passed over, so a machine never goes offline for what its inventory
- * or its workspace holds, and a sender newer than the hub keeps its socket. A half passed over says
- * why. Any other frame that is too long closes the socket.
+ * A report is kept under the name the machine enrolled as, whatever name it gives. A report may be
+ * up to `MAX_REPORT_BYTES`, since a tailnet of any likely size fits in none of the shorter caps,
+ * and the hub keeps the devices it lists in its storage rather than on the socket. A host frame may
+ * be that long too, and a workspace's half up to `MAX_WORKSPACE_FRAME_BYTES`. One of either that is
+ * longer, told by how devboxd starts each, and one the hub cannot read, are passed over, so a
+ * machine never goes offline for what its inventory or its workspace holds, and a sender newer than
+ * the hub keeps its socket. A half passed over says why. An answer, and any frame the hub cannot
+ * read, over `MAX_FRAME_BYTES` closes the socket, as does anything over `MAX_REPORT_BYTES`.
  */
 export const heard = (attachment: Attachment, frame: string, now: number) => {
   const bytes = new TextEncoder().encode(frame).length;
@@ -632,10 +656,10 @@ export const heard = (attachment: Attachment, frame: string, now: number) => {
     return passedOver(HALF_TOO_LONG);
   }
 
-  if (bytes > MAX_HOST_FRAME_BYTES) {
+  if (bytes > MAX_REPORT_BYTES) {
     return frame.startsWith(HOST_FRAME_START)
       ? ({ kind: "ignored" } satisfies Heard)
-      : tooLongFrame;
+      : TOO_LONG_FRAME;
   }
 
   const kept = Schema.decodeUnknownOption(KeptKind)(frame);
@@ -646,25 +670,39 @@ export const heard = (attachment: Attachment, frame: string, now: number) => {
       : halfHeard(frame, bytes, now);
   }
 
-  if (bytes > MAX_FRAME_BYTES) {
-    return tooLongFrame;
-  }
+  const long = bytes > MAX_FRAME_BYTES;
 
   return Option.match(Schema.decodeUnknownOption(FromSpoke)(frame), {
-    onNone: () => refused(1007, "That is not a frame the hub reads."),
-    onSome: (decoded) =>
-      "id" in decoded
-        ? ({ kind: "answer", answer: decoded } satisfies Heard)
-        : ({
-            kind: "report",
-            attachment: {
+    onNone: () =>
+      long
+        ? TOO_LONG_FRAME
+        : refused(1007, "That is not a frame the hub reads."),
+    onSome: (decoded) => {
+      if ("id" in decoded) {
+        return long
+          ? TOO_LONG_FRAME
+          : ({ kind: "answer", answer: decoded } satisfies Heard);
+      }
+
+      const { tailnet } = decoded;
+
+      return {
+        kind: "report",
+        attachment: {
+          name: attachment.name,
+          latest: {
+            report: {
+              ...decoded,
               name: attachment.name,
-              latest: {
-                report: { ...decoded, name: attachment.name },
-                receivedAt: now,
-              },
+              tailnet:
+                tailnet === null ? null : { self: tailnet.self, peers: [] },
             },
-            reply: HEARD,
-          } satisfies Heard),
+            receivedAt: now,
+          },
+        },
+        peers: tailnet?.peers ?? [],
+        reply: HEARD,
+      } satisfies Heard;
+    },
   });
 };

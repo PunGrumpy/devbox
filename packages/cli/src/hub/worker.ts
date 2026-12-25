@@ -8,15 +8,15 @@ import type {
 import { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
-import { answerRequest, heard, MAX_BODY_BYTES } from "./api.ts";
+import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
-import { gateOf, githubSignInOf } from "./github.ts";
+import { gateOf, githubSignInOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
 import { askLatestT3 } from "./latest.ts";
-import type { Received, Reply } from "./login.ts";
+import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, opensMcp, readTokenOf } from "./mcp.ts";
 import type { ReadToken } from "./mcp.ts";
 import { hookOf, notify } from "./notify.ts";
@@ -25,6 +25,7 @@ import {
   Attachment,
   keepHalf,
   keepHost,
+  keepPeers,
   nextSampleAt,
   passOverHalf,
   tick,
@@ -32,8 +33,47 @@ import {
 import { sealerOf } from "./sealed.ts";
 import type { Notice } from "./watch.ts";
 
-interface Env {
-  readonly HUB: DurableObjectNamespace;
+/** What the hub uses of a socket a machine holds. */
+export type HubSocket = Pick<
+  WorkerSocket,
+  | "close"
+  | "deserializeAttachment"
+  | "readyState"
+  | "send"
+  | "serializeAttachment"
+>;
+
+type Stored = string | number | boolean | object;
+
+/** What the hub uses of its Durable Object. */
+export interface HubState extends Pick<
+  DurableObjectState,
+  "blockConcurrencyWhile" | "waitUntil"
+> {
+  readonly storage: {
+    readonly kv: {
+      readonly get: (key: string) => Stored | undefined;
+      readonly put: (key: string, value: string) => void;
+      readonly delete: (key: string) => void;
+      readonly list: (options: {
+        readonly prefix: string;
+      }) => Iterable<[string, Stored]>;
+    };
+    readonly getAlarm: () => Promise<number | null>;
+    readonly setAlarm: (at: number) => Promise<void>;
+    /** Runs `write`, keeping every write it makes or, when it throws, none of them. */
+    readonly transactionSync: <A>(write: () => A) => A;
+  };
+  readonly acceptWebSocket: (socket: HubSocket, tags: string[]) => void;
+  readonly getWebSockets: (tag?: string) => readonly HubSocket[];
+}
+
+type HubAsked = Pick<WorkerRequest, "method" | "url"> & {
+  readonly body: AsyncIterable<Uint8Array> | null;
+  readonly headers: Pick<WorkerRequest["headers"], "get">;
+};
+
+export interface HubEnv {
   readonly HUB_KEY?: string;
   readonly HUB_STORE_KEY?: string;
   readonly HUB_READ_TOKEN?: string;
@@ -50,7 +90,7 @@ interface Env {
   readonly HUB_T3_REGISTRY?: string;
 }
 
-const gateFor = (env: Env) => {
+const gateFor = (env: HubEnv) => {
   const signIn = githubSignInOf(env);
 
   if (Result.isFailure(signIn)) {
@@ -60,7 +100,7 @@ const gateFor = (env: Env) => {
   return gateOf(Result.getSuccess(signIn));
 };
 
-const readTokenFor = (env: Env) => {
+const readTokenFor = (env: HubEnv) => {
   const token = readTokenOf(env.HUB_READ_TOKEN);
 
   if (Result.isFailure(token)) {
@@ -80,7 +120,7 @@ declare global {
 
 const tagOf = (name: string) => name.toLowerCase();
 
-const limitOf = (request: WorkerRequest) => {
+const limitOf = (request: HubAsked) => {
   if (isMcp(request)) {
     return MAX_MCP_BYTES;
   }
@@ -90,8 +130,8 @@ const limitOf = (request: WorkerRequest) => {
     : MAX_BODY_BYTES;
 };
 
-const bodyOf = async (request: WorkerRequest) => {
-  if (request.method === "GET") {
+const bodyOf = async (request: HubAsked) => {
+  if (request.method === "GET" || request.body === null) {
     return "";
   }
 
@@ -101,15 +141,23 @@ const bodyOf = async (request: WorkerRequest) => {
     return null;
   }
 
-  const text = await request.text();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
 
-  return new TextEncoder().encode(text).length > limit ? null : text;
+  for await (const chunk of request.body) {
+    bytes += chunk.length;
+
+    if (bytes > limit) {
+      return null;
+    }
+
+    chunks.push(chunk);
+  }
+
+  return new TextDecoder().decode(Buffer.concat(chunks));
 };
 
-const read = async (
-  request: WorkerRequest,
-  readToken: Option.Option<ReadToken>
-) => {
+const read = async (request: HubAsked, readToken: Option.Option<ReadToken>) => {
   const header = (name: string) => request.headers.get(name) ?? undefined;
 
   const unread =
@@ -135,15 +183,9 @@ const read = async (
   } satisfies Received;
 };
 
-const responseOf = (reply: Reply) =>
-  new Response(reply.body === "" ? null : reply.body, {
-    status: reply.status,
-    headers: reply.headers,
-  });
-
 const textOf = Schema.decodeUnknownOption(Schema.String);
 
-const kvOf = (state: DurableObjectState) => {
+const kvOf = (state: HubState) => {
   const { kv } = state.storage;
 
   const text: Kv = {
@@ -163,10 +205,39 @@ const kvOf = (state: DurableObjectState) => {
   return text;
 };
 
-const attachmentOf = (socket: WorkerSocket) =>
+// WARNING: Workers list a socket the hub closed, and deliver what it sends, until its machine answers.
+const isOpen = (socket: HubSocket) => socket.readyState === WebSocket.OPEN;
+
+const attachmentOf = (socket: HubSocket) =>
   Schema.decodeUnknownOption(Attachment)(socket.deserializeAttachment());
 
-const sent = async (env: Env, notices: readonly Notice[]) => {
+const keepOn = (socket: HubSocket, attachment: Attachment) => {
+  try {
+    socket.serializeAttachment(attachment);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const UNSAVED = "unsaved";
+
+const TELL_AGAIN_MS = 24 * 60 * 60 * 1000;
+
+const unsavedAt = (kv: Kv) => {
+  const text = kv.get(UNSAVED);
+
+  if (text === undefined) {
+    return null;
+  }
+
+  const told = Number(text);
+
+  return Number.isSafeInteger(told) ? told : null;
+};
+
+const sent = async (env: HubEnv, notices: readonly Notice[]) => {
   const hooked = hookOf(
     env.DEVBOX_HUB_NOTIFY,
     env.DEVBOX_HUB_NOTIFY_SECRET,
@@ -197,15 +268,18 @@ const sent = async (env: Env, notices: readonly Notice[]) => {
  * Cloudflare login and what it publishes.
  */
 export class Hub {
-  readonly #state: DurableObjectState;
-  readonly #env: Env;
+  readonly #state: HubState;
+  readonly #env: HubEnv;
   readonly #kv: Kv;
   readonly #calls = new Calls();
   readonly #edge: Edge;
   readonly #gate: Gate;
+  readonly #now: () => number;
+  #toldUnsaved: number | null = null;
 
-  constructor(state: DurableObjectState, env: Env) {
+  constructor(state: HubState, env: HubEnv, now: () => number = Date.now) {
     this.#state = state;
+    this.#now = now;
     this.#env = env;
     this.#gate = gateFor(env);
     this.#kv = kvOf(state);
@@ -216,33 +290,73 @@ export class Hub {
       kv: this.#kv,
       attachments: () => this.#attachments(),
       calls: this.#calls,
-      linesOf: (name) => state.getWebSockets(tagOf(name)),
+      linesOf: (name) => this.#open(tagOf(name)),
       close: (name) => {
-        for (const socket of state.getWebSockets(tagOf(name))) {
-          this.#calls.drop(socket);
-          socket.close(1000, "This machine left the hub.");
+        for (const socket of this.#open(tagOf(name))) {
+          this.#end(socket, 1000, "This machine left the hub.");
         }
       },
       tunnels: Semaphore.makeUnsafe(1),
-      now: Date.now,
+      now,
     };
+    this.#toldUnsaved = this.#read(() => unsavedAt(this.#kv), null);
     void state.blockConcurrencyWhile(async () => {
-      if ((await state.storage.getAlarm()) === null) {
-        await state.storage.setAlarm(nextSampleAt(Date.now()));
-      }
+      await this.#keepAlarm();
     });
+  }
+
+  #read<A>(ask: () => A, nothing: A) {
+    try {
+      return ask();
+    } catch (error) {
+      console.error(`the hub could not read its storage: ${String(error)}`);
+
+      return nothing;
+    }
+  }
+
+  #stored(write: () => void) {
+    try {
+      write();
+    } catch (error) {
+      console.error(`the hub could not write to its storage: ${String(error)}`);
+    }
+  }
+
+  async #setNext(now: number) {
+    try {
+      await this.#state.storage.setAlarm(nextSampleAt(now));
+
+      return null;
+    } catch (error) {
+      return new Error("The hub could not set its next check.", {
+        cause: error,
+      });
+    }
+  }
+
+  async #keepAlarm() {
+    try {
+      if ((await this.#state.storage.getAlarm()) === null) {
+        await this.#state.storage.setAlarm(nextSampleAt(this.#now()));
+      }
+    } catch (error) {
+      console.error(`the hub could not set its next check: ${String(error)}`);
+    }
+  }
+
+  #open(tag?: string) {
+    return this.#state.getWebSockets(tag).filter(isOpen);
   }
 
   #attachments() {
     return stillJoined(
       this.#kv,
-      this.#state
-        .getWebSockets()
-        .flatMap((socket) => Option.toArray(attachmentOf(socket)))
+      this.#open().flatMap((socket) => Option.toArray(attachmentOf(socket)))
     );
   }
 
-  async fetch(request: WorkerRequest) {
+  async fetch(request: HubAsked) {
     const gated = await this.#gate(await read(request, this.#edge.readToken));
 
     if (gated instanceof Response) {
@@ -259,9 +373,8 @@ export class Hub {
   }
 
   #accept(name: string) {
-    for (const older of this.#state.getWebSockets(tagOf(name))) {
-      this.#calls.drop(older);
-      older.close(4000, "A newer connection took this machine's place.");
+    for (const older of this.#open(tagOf(name))) {
+      this.#end(older, 4000, "A newer connection took this machine's place.");
     }
 
     const { 0: client, 1: server } = new WebSocketPair();
@@ -271,63 +384,147 @@ export class Hub {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(socket: WorkerSocket, frame: string | ArrayBuffer) {
+  webSocketMessage(socket: HubSocket, frame: string | ArrayBuffer) {
+    if (!isOpen(socket)) {
+      return;
+    }
+
     const attachment = attachmentOf(socket);
 
     if (Option.isNone(attachment)) {
-      socket.close(1011, "The hub lost track of this socket.");
+      this.#end(socket, 1011, "The hub lost track of this socket.");
 
       return;
     }
 
     if (frame instanceof ArrayBuffer) {
-      socket.close(1003, "Send text frames.");
+      this.#end(socket, 1003, "Send text frames.");
 
       return;
     }
 
-    const meant = heard(attachment.value, frame, Date.now());
+    const meant = heard(attachment.value, frame, this.#now());
 
     if (meant.kind === "report") {
-      socket.serializeAttachment(meant.attachment);
-      socket.send(meant.reply);
+      if (keepOn(socket, meant.attachment)) {
+        this.#stored(() => {
+          keepPeers(this.#kv, meant.peers, this.#now());
+        });
+        this.#state.waitUntil(this.#keepAlarm());
+        socket.send(meant.reply);
+      } else {
+        this.#end(socket, TOO_LONG_FRAME.code, TOO_LONG_FRAME.reason);
+      }
     } else if (meant.kind === "host") {
-      keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
+      this.#stored(() => {
+        keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
+      });
     } else if (meant.kind === "half") {
-      keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
+      this.#stored(() => {
+        keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
+      });
     } else if (meant.kind === "half-passed-over") {
-      passOverHalf(this.#kv, attachment.value.name, meant.why);
+      this.#stored(() => {
+        passOverHalf(this.#kv, attachment.value.name, meant.why);
+      });
     } else if (meant.kind === "answer") {
       this.#calls.answer(socket, meant.answer);
     } else if (meant.kind === "refused") {
-      this.#calls.drop(socket);
-      socket.close(meant.code, meant.reason);
+      this.#end(socket, meant.code, meant.reason);
     }
   }
 
-  webSocketClose(socket: WorkerSocket) {
+  #end(socket: HubSocket, code: number, reason: string) {
+    this.#calls.drop(socket);
+    socket.close(code, reason);
+  }
+
+  webSocketClose(socket: HubSocket) {
     this.#calls.drop(socket);
   }
 
-  webSocketError(socket: WorkerSocket) {
+  webSocketError(socket: HubSocket) {
     this.#calls.drop(socket);
   }
 
+  #checked(now: number) {
+    try {
+      const notices = this.#state.storage.transactionSync(() =>
+        tick(this.#kv, this.#attachments(), now)
+      );
+
+      this.#keptUp(now);
+
+      return notices;
+    } catch (error) {
+      console.error(`the hub could not save its checks: ${String(error)}`);
+
+      return this.#tellUnsaved(now);
+    }
+  }
+
+  #keptUp(now: number) {
+    const told = this.#toldUnsaved;
+
+    if (told === null || now - told < TELL_AGAIN_MS) {
+      return;
+    }
+
+    this.#toldUnsaved = null;
+    this.#stored(() => {
+      this.#kv.delete(UNSAVED);
+    });
+  }
+
+  #tellUnsaved(now: number) {
+    if (this.#toldUnsaved !== null) {
+      return [];
+    }
+
+    this.#toldUnsaved = now;
+    this.#stored(() => {
+      this.#kv.put(UNSAVED, String(now));
+    });
+
+    return [
+      { kind: "unsaved", at: new Date(now).toISOString() } satisfies Notice,
+    ];
+  }
+
+  /**
+   * Sets the next check, then takes this one, which goes on whether or not the next was set. When
+   * it was not, this ends with an error, since Cloudflare rings again only an alarm that throws.
+   */
   async alarm() {
-    const now = Date.now();
-    const notices = tick(this.#kv, this.#attachments(), now);
-    await this.#state.storage.setAlarm(nextSampleAt(now));
+    const now = this.#now();
+    const unset = await this.#setNext(now);
+
+    const notices = this.#checked(now);
 
     if (notices.length > 0) {
       this.#state.waitUntil(sent(this.#env, notices));
     }
 
-    await Effect.runPromise(
-      askLatestT3(this.#kv, now, this.#env.HUB_T3_REGISTRY).pipe(
-        Effect.provide(Http.layer)
-      )
-    );
+    try {
+      await Effect.runPromise(
+        askLatestT3(this.#kv, now, this.#env.HUB_T3_REGISTRY).pipe(
+          Effect.provide(Http.layer)
+        )
+      );
+    } catch (error) {
+      console.error(
+        `the hub could not read the newest T3 Code: ${String(error)}`
+      );
+    }
+
+    if (unset !== null) {
+      throw unset;
+    }
   }
+}
+
+interface Env extends HubEnv {
+  readonly HUB: DurableObjectNamespace;
 }
 
 export default {

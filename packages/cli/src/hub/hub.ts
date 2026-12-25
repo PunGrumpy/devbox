@@ -44,23 +44,25 @@ import {
 } from "./act.ts";
 import { answer } from "./ask.ts";
 import type { Ask, AskContext } from "./ask.ts";
-import { backupTroublesOf, nextBackups } from "./backups.ts";
-import type { Backups, BackupTrouble } from "./backups.ts";
+import { backupTroublesOf } from "./backups.ts";
+import type { BackupTrouble } from "./backups.ts";
 import {
   CLOUDFLARE_PATH,
   cloudflareAsk,
+  isCloudflare,
   MAX_CLOUDFLARE_BYTES,
 } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
+import { nextKept } from "./fold.ts";
 import {
   gateOf,
   githubSignInOf,
   MAX_SIGN_IN_BYTES,
   SIGN_IN_PATH,
 } from "./github.ts";
-import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
+import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
@@ -75,25 +77,20 @@ import {
   readTokenOf,
 } from "./mcp.ts";
 import type { ReadToken } from "./mcp.ts";
-import { emptyMonth, MONTH_PATH, monthReply, nextMonth } from "./month.ts";
+import { emptyMonth, MONTH_PATH, monthReply } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
-import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
-import type { Ended, Outage, Watched } from "./outages.ts";
-import { nextPrograms } from "./programs.ts";
-import type { Programs } from "./programs.ts";
-import { readIn, serialize } from "./saved.ts";
+import { outagesOf, watchedOf } from "./outages.ts";
+import type { Outage, Watched } from "./outages.ts";
+import { caughtUp, readIn, serialize } from "./saved.ts";
+import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
-import { loadTunnels, tunnelOf } from "./tunnel.ts";
-import { loopingOf, nextUnits } from "./units.ts";
-import type { Units } from "./units.ts";
-import { nextUsage } from "./usage.ts";
-import type { Usage } from "./usage.ts";
-import { nextWatch } from "./watch.ts";
-import type { Notice, Watch } from "./watch.ts";
+import { loadTunnels, madeAt, tunnelOf } from "./tunnel.ts";
+import { loopingOf } from "./units.ts";
+import type { Notice } from "./watch.ts";
 
 /** A machine as the hub shows it, with the address of its tunnel once it answers. */
 export type HubMachine = Machine & {
@@ -124,6 +121,8 @@ export type Sample = Snapshot & {
  */
 export type HubSnapshot = Omit<Sample, "machines"> & {
   readonly machines: readonly HubMachine[];
+  /** Every hostname the hub made at Cloudflare and has not taken down, listed machine or not. */
+  readonly tunnels: readonly { readonly name: string; readonly url: string }[];
   /** The zone the hub publishes machines in and how it signs in, or null with no login saved. */
   readonly cloudflare: {
     readonly zone: string;
@@ -312,7 +311,7 @@ const replyOrAsk = (
     return onlyPost;
   }
 
-  if (pathname === CLOUDFLARE_PATH) {
+  if (isCloudflare(pathname)) {
     return cloudflareAsk(request);
   }
 
@@ -369,6 +368,7 @@ const current = (sample: Sample) =>
         ...m,
         tunnel: tunnelOf(tunnels, m.name),
       })),
+      tunnels: madeAt(tunnels),
       cloudflare: Option.match(saved, {
         onNone: () => null,
         onSome: ({ zone, login: { kind } }) => ({ zone, kind }),
@@ -617,25 +617,19 @@ export const hub = Command.make(
 
       const savedText = yield* store.get("hub");
 
-      const kept = Option.getOrUndefined(
-        Option.flatMap(savedText, (text) =>
-          readIn(text, Date.now(), HISTORY_LIMIT)
-        )
-      );
+      const resumedAt = (at: number) => {
+        const resumed: Kept = Option.getOrElse(
+          Option.flatMap(savedText, (text) =>
+            readIn(text, at - SAMPLE_MS, HISTORY_LIMIT)
+          ),
+          () => ({})
+        );
 
-      let roster: Roster = kept?.roster ?? {};
-      const resumed = kept?.resumed;
+        return resumed;
+      };
 
-      let month: Month | undefined = kept?.month;
-      let outages: readonly Ended[] | undefined = kept?.outages;
-      let watchedSince: Watched | undefined = kept?.watched;
-      let history: History | undefined = resumed?.history;
-      let watch: Watch | undefined = resumed?.watch;
-      let programs: Programs | undefined = resumed?.programs;
-      let usage: Usage | undefined = resumed?.usage;
-      let units: Units | undefined = resumed?.units;
-      let backups: Backups | undefined = kept?.backups;
-
+      let kept: Kept = {};
+      let sampledAt: number | null = null;
       let newest: string | null = null;
       let sendFailed = false;
 
@@ -664,86 +658,42 @@ export const hub = Command.make(
             newest = Option.getOrElse(yield* latestT3, () => newest);
           }
 
-          const {
-            snapshot,
-            roster: nextRoster,
-            missing,
-          } = rememberPeers(roster, observed);
+          const at = Date.parse(observed.generatedAt);
 
-          const watched = nextWatch(watch, snapshot);
-          const told = nextPrograms(programs, snapshot);
-          const strained = nextUsage(usage, snapshot);
-          const restarted = nextUnits(units, snapshot);
-          const backedUp = nextBackups(backups, snapshot);
+          const before =
+            sampledAt === null
+              ? resumedAt(at)
+              : caughtUp(kept, sampledAt, at, HISTORY_LIMIT);
 
-          const notices = [
-            ...watched.notices,
-            ...told.notices,
-            ...strained.notices,
-            ...restarted.notices,
-            ...backedUp.notices,
-          ];
-
-          const sampled = nextHistory(history, snapshot);
-
-          const ended = nextOutages(
-            outages,
-            watch,
-            watched.watch,
-            snapshot.generatedAt
+          const { snapshot, roster, missing } = rememberPeers(
+            before.roster ?? {},
+            observed
           );
 
-          const saved = {
-            roster: nextRoster,
-            history: sampled,
-            watch: watched.watch,
-            programs: told.programs,
-            usage: strained.usage,
-            units: restarted.units,
-            backups: backedUp.backups,
-            month: nextMonth(month, sampled, Date.parse(snapshot.generatedAt)),
-            outages: ended.kept,
-            watched: nextWatched(
-              watchedSince,
-              snapshot.machines,
-              snapshot.generatedAt,
-              ended.cut
-            ),
-          };
+          const { kept: saved, notices } = nextKept(before, snapshot, roster);
 
-          ({
-            roster,
-            history,
-            watch,
-            programs,
-            usage,
-            units,
-            backups,
-            month,
-            outages,
-            watched: watchedSince,
-          } = saved);
+          kept = saved;
+          sampledAt = at;
           yield* store
-            .put(
-              "hub",
-              serialize(saved, DateTime.formatIso(yield* DateTime.now))
-            )
+            .put("hub", serialize(saved, snapshot.generatedAt))
             .pipe(Effect.ignore);
 
           if (Option.isSome(hook) && notices.length > 0) {
             yield* Effect.forkScoped(send(hook.value, notices));
           }
 
+          const machines = [...snapshot.machines, ...missing];
+
           return {
             ...snapshot,
-            machines: [...snapshot.machines, ...missing],
+            machines,
             history: saved.history,
             latest: { t3: newest },
             key: secrets.key,
             looping: loopingOf(saved.units),
             backupTroubles: backupTroublesOf(saved.backups),
-            outages: outagesOf(saved.outages, saved.watch, snapshot.machines),
-            watched: watchedOf(saved.watched, snapshot.machines),
+            outages: outagesOf(saved.outages, saved.watch, machines),
+            watched: watchedOf(saved.watched, machines),
           } satisfies Sample;
         });
 
@@ -830,7 +780,7 @@ export const hub = Command.make(
             {
               now,
               snapshot,
-              month: month ?? emptyMonth(now),
+              month: kept.month ?? emptyMonth(now),
             },
             asset
           );

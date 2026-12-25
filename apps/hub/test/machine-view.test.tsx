@@ -28,6 +28,8 @@ import type { SetupEvent, SetupState } from "@/lib/setup";
 import { tableRows } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
 
+import { elementsOf, textOf } from "./support/markup";
+
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const LATEST = "0.9.4";
 
@@ -185,35 +187,8 @@ const view = (
   watched?: Snapshot["watched"]
 ) => page(snapshot(m, { cloudflare, outages, states, watched }), tab);
 
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
-
 const headerOf = (html: string) =>
   html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-
-const elementsOf = (html: string, selector: string) => {
-  const found: { attributes: Map<string, string>; text: string }[] = [];
-
-  new HTMLRewriter()
-    .on(selector, {
-      element: (element) => {
-        found.push({ attributes: new Map(element.attributes), text: "" });
-      },
-      text: ({ text }) => {
-        const last = found.at(-1);
-
-        if (last !== undefined) {
-          last.text += text;
-        }
-      },
-    })
-    .transform(html);
-
-  return found;
-};
 
 const factsOf = (html: string) => {
   const terms = elementsOf(html, "dt").map(({ text }) => text);

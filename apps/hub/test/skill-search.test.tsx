@@ -15,6 +15,8 @@ import { skillRefOf, toggledRef } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 import { getHubState } from "@/lib/store";
 
+import { step } from "./support/step";
+
 const PAUSE_MS = 320;
 
 const refOf = (text: string) => {
@@ -55,13 +57,6 @@ let asked: string[] = [];
 let answers = new Map<string, Promise<Answer>>();
 let root: Root | null = null;
 let submitted = 0;
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
 
 const pause = async () => {
   await act(async () => {

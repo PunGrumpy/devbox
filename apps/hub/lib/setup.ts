@@ -146,6 +146,19 @@ const settled = (state: SetupState, spec: Spec) =>
     request: IDLE,
   }) satisfies SetupState;
 
+const leftReport = (id: string, runs: readonly Run[]) =>
+  runs.length > 0 && runs.every((run) => run.id > id);
+
+const letGo = (state: SetupState, spec: Spec) =>
+  state.seen.chosen !== null && sameSpec(state.seen.chosen, spec)
+    ? settled(state, spec)
+    : ({
+        ...state,
+        edited: state.edited ?? spec,
+        message: null,
+        request: IDLE,
+      } satisfies SetupState);
+
 const followed = (state: SetupState) => {
   const { request, seen } = state;
 
@@ -165,7 +178,9 @@ const followed = (state: SetupState) => {
       : ownRun(request.after, seen.runs);
 
   if (run === undefined) {
-    return state;
+    return request.phase === "running" && leftReport(request.run, seen.runs)
+      ? letGo(state, request.spec)
+      : state;
   }
 
   if (run.status === "running") {

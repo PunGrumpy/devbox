@@ -17,30 +17,33 @@ import {
   POPUP,
   POPUP_ITEM,
   POPUP_SURFACE,
+  TAP,
 } from "@/components/frame";
 import { CloseIcon, MoreIcon } from "@/components/icons";
 import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
+import { setAlarm } from "@/lib/alarm";
 import { markSignedOut } from "@/lib/store";
 
 /**
  * What a machine's actions share: which one asks or waits, and how to take it on. `zone` is the
- * Cloudflare zone a question about publishing names.
+ * Cloudflare zone a question about publishing names. `handleGone` gives up the question of an
+ * action a new snapshot took off the page, or the others would wait for its answer for good.
  */
 export const useMachineAction = (name: string, zone: string | null = null) => {
   const [state, setState] = useState<MachineActionState | null>(null);
   const active = useRef(true);
   const requestId = useRef(0);
   const sending = useRef<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const timer = useRef<ReturnType<typeof setAlarm>>(undefined);
 
   useEffect(() => {
     active.current = true;
 
     return () => {
       active.current = false;
-      clearTimeout(timer.current);
+      clearInterval(timer.current);
     };
   }, []);
 
@@ -49,7 +52,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
       return;
     }
 
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
     requestId.current += 1;
     const turn = requestId.current;
     sending.current = turn;
@@ -84,14 +87,14 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
     const { ttlMs } = HUB_ACTIONS[action];
 
     if (outcome.ok && ttlMs !== null) {
-      timer.current = setTimeout(() => {
+      timer.current = setAlarm(Date.now() + ttlMs, () => {
         setState(null);
-      }, ttlMs);
+      });
     }
   };
 
   const handleTrigger = (action: MachineAction) => {
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
 
     if (HUB_ACTIONS[action].confirm === null) {
       void send(action);
@@ -103,7 +106,7 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
   };
 
   const handleCancel = () => {
-    clearTimeout(timer.current);
+    clearInterval(timer.current);
     requestId.current += 1;
     sending.current = null;
     setState(null);
@@ -115,9 +118,16 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
     }
   };
 
+  const handleGone = useCallback((action: MachineAction) => {
+    setState((now) =>
+      now?.phase === "confirming" && now.action === action ? null : now
+    );
+  }, []);
+
   return {
     handleCancel,
     handleConfirm,
+    handleGone,
     handleTrigger,
     name,
     state,
@@ -168,11 +178,9 @@ export const useAnchor = () => {
   return { attach, element, ref };
 };
 
-const CANCEL =
-  "edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick)";
+const CANCEL = `edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
-const CONFIRM =
-  "bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick)";
+const CONFIRM = `bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 const askingOf = (
   state: MachineActionState | null,
@@ -267,13 +275,25 @@ interface ActionAskProps {
 }
 
 const ActionAsk = ({ anchor, control, owns, question }: ActionAskProps) => {
-  const { handleCancel, handleConfirm, name, state, zone } = control;
+  const { handleCancel, handleConfirm, handleGone, name, state, zone } =
+    control;
+
   const asking = askingOf(state, owns);
   const [shown, setShown] = useState(asking);
 
   if (asking !== null && asking !== shown) {
     setShown(asking);
   }
+
+  useEffect(
+    () =>
+      asking === null
+        ? undefined
+        : () => {
+            handleGone(asking);
+          },
+    [asking, handleGone]
+  );
 
   const spec = shown === null ? null : HUB_ACTIONS[shown];
 
@@ -574,6 +594,22 @@ export const ActionNotice = ({
   );
 };
 
+interface RunOnProps {
+  command: string;
+  name: string;
+}
+
+/** A command to run on a machine, in the middle of a sentence. Pressing the command copies it. */
+export const RunOn = ({ command, name }: RunOnProps) => (
+  <>
+    Run{" "}
+    <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
+      <CopyLink text={command} />
+    </span>{" "}
+    on {name}
+  </>
+);
+
 interface UntrustedNoteProps {
   hubKey: string | null;
   name: string;
@@ -588,11 +624,8 @@ export const UntrustedNote = ({ hubKey, name, show }: UntrustedNoteProps) => {
   return (
     <>
       {" "}
-      Run{" "}
-      <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-        <CopyLink text={trustCommand(hubKey)} />
-      </span>{" "}
-      on {name} to update it from here.
+      <RunOn command={trustCommand(hubKey)} name={name} /> to update it from
+      here.
     </>
   );
 };

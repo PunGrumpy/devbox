@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { livePage, machine, step } from "./support/live-page";
+import { usagePreference } from "@/lib/view";
+
+import { livePage, machine } from "./support/live-page";
+import { step } from "./support/step";
 
 const { show } = livePage(1280);
 
@@ -231,6 +234,35 @@ describe("Home", () => {
     expect(tiles()).toHaveLength(12);
   });
 
+  test("the fullest memory and disk open their machine on the reading they are about", async () => {
+    const chosen: string[] = [];
+
+    await show("#/", [
+      machine("build-2", {
+        vitals: {
+          cores: 8,
+          cpu: 63,
+          disk: { total: 100 * GB, used: 96 * GB },
+          load: 0.4,
+          memory: { total: 30 * GB, used: 9 * GB },
+          network: { received: 0, sent: 0 },
+        },
+      }),
+    ]);
+
+    for (const label of ["Fullest disk", "Fullest memory"]) {
+      const link = [...(home()?.querySelectorAll("a") ?? [])].find(
+        ({ textContent }) => textContent === label
+      );
+
+      expect(link?.getAttribute("href")).toBe("#/machines/build-2");
+      link?.click();
+      chosen.push(usagePreference.get());
+    }
+
+    expect(chosen).toEqual(["disk", "memory"]);
+  });
+
   test("offers the way to add a machine to a hub with none", async () => {
     await show("#/", []);
 
@@ -238,5 +270,38 @@ describe("Home", () => {
     expect(text()).toMatch(
       /No machines yet\. Add one, and its agents, apps and runs show here\.\s*Add a machine/u
     );
+  });
+});
+
+const applied = (id: string, status: string) => ({
+  endedAt: hoursAgo(2),
+  startedAt: hoursAgo(2),
+  tail: [],
+  what: "apply",
+  id,
+  status,
+});
+
+const sectionOf = (title: string) =>
+  [...(home()?.querySelectorAll("section") ?? [])].find(
+    (section) => section.querySelector("h2")?.textContent === title
+  );
+
+describe("a machine's last runs", () => {
+  test("say that one failed beside its name, which may be cut short", async () => {
+    await show("#/machines/build-2", [
+      machine("build-2", {
+        runs: [applied("1", "ok"), applied("2", "failed")],
+      }),
+    ]);
+
+    const rows = [...(sectionOf("Last runs")?.querySelectorAll("li") ?? [])];
+    const name = "Changed agents, apps, tools and skills";
+
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      `${name}Failed2h ago`,
+      `${name}2h ago`,
+    ]);
+    expect(rows[0]?.querySelector("[data-clipped]")?.textContent).toBe(name);
   });
 });

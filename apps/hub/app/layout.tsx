@@ -36,10 +36,13 @@ export const metadata: Metadata = {
   title: "devbox hub",
 };
 
+const SET_SIDE = `let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}document.querySelector(".shell")?.setAttribute("data-side",side)`;
+
 const RootLayout = ({ children }: PropsWithChildren) => (
   <html className={`${sans.variable} ${mono.variable}`} lang="en">
     <body>
       {children}
+      <script type="module">{SET_SIDE}</script>
       {process.env.NODE_ENV === "development" ? <DataToggle /> : null}
     </body>
   </html>

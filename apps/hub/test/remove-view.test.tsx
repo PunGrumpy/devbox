@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { RemoveMachine } from "@/components/remove";
 import type { Machine } from "@/lib/machines";
 
+import { textOf } from "./support/markup";
+
 const machine = (over: Partial<Machine> = {}) =>
   ({
     apps: [],
@@ -25,12 +27,6 @@ const machine = (over: Partial<Machine> = {}) =>
     vitals: null,
     ...over,
   }) satisfies Machine;
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
 
 const shown = (m: Machine, enroll = false) =>
   renderToStaticMarkup(

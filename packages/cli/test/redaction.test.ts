@@ -593,7 +593,7 @@ describe("a read of a run's log", () => {
     );
   });
 
-  test.each(["\u001B", "\u001B[", "\u001B[0", "\\", "\\r\\"])(
+  test.each(["\u001B", "\u001B[", "\u001B[0", "\u001B(", "\\", "\\r\\"])(
     "hides a line of a private key still being written up to %j",
     async (end) => {
       const text = `${keyMarker("BEGIN")}\n${made("w", 63)}${end}`;
@@ -603,6 +603,55 @@ describe("a read of a run's log", () => {
         line: "[redacted]",
         tail: "[redacted]",
       });
+    }
+  );
+
+  test("keeps the letter after a code that saves or restores the cursor, and the secret it names hidden", async () => {
+    const printed = [
+      "\u001B7\u001B[0;24r\u001B8Setting up curl",
+      "\u001B\u001B8Setting up curl",
+      `\u001B8token=${SECRET}`,
+      `\u001B7${TOKENS[1]}`,
+    ];
+
+    const shown = [
+      "Setting up curl",
+      "Setting up curl",
+      "token=[redacted]",
+      "[redacted]",
+    ];
+
+    expect(await logOf(printed)).toEqual(shown);
+    expect(await tailOf(printed)).toEqual(shown);
+  });
+
+  test.each([
+    ["a restored cursor before what is no letter", "\u001B8>\n"],
+    ["a restored cursor at the end of a line", `${made("w", 64)}\u001B8~\n`],
+  ])("hides a private key that holds %s", async (_, line) => {
+    const body = made("w", 64);
+    const shown = await logOf([keyMarker("BEGIN"), line.trimEnd(), body]);
+
+    expect(shown?.join("\n")).not.toContain(body);
+  });
+
+  test("hides a private key whose first line ends in a cut code before its last dash", async () => {
+    const shown = await logOf([
+      `${keyMarker("BEGIN").slice(0, -1)}\u001B-`,
+      made("w", 64),
+    ]);
+
+    expect(shown?.at(-1)).toBe("[redacted]");
+  });
+
+  test.each(["\u001B", "\u001B[", "\u001B[0", "\u001B(", "\u001B "])(
+    "hides a private key whose first line follows %j",
+    async (cut) => {
+      const key = [`${cut}${keyMarker("BEGIN")}`, made("w", 64)];
+
+      const shown = await logOf(key);
+
+      expect(shown?.at(-1)).toBe("[redacted]");
     }
   );
 

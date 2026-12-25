@@ -7,6 +7,14 @@ import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { SkillRef } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
+import {
+  gaveUp,
+  late,
+  mayHaveRun,
+  noAnswer,
+  unreadable,
+  WAIT_MS,
+} from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
@@ -35,6 +43,7 @@ export type MachineAction =
   | "publish"
   | "reboot"
   | "remove"
+  | "take-down"
   | "unpublish"
   | "update"
   | "updates";
@@ -136,23 +145,16 @@ const stepFailure = (
   reply: ActionReply,
   fallback: string
 ) => {
-  const step = reply.step?.trim() ?? "";
-
-  if (step !== "") {
-    return `${verb} ${name} failed at ${trimStop(step)}.`;
-  }
-
   const error = reply.error?.trim() ?? "";
-
-  if (error === "") {
-    return fallback;
-  }
 
   if (SENTENCE_START.test(error) && error.includes(" ")) {
     return SENTENCE_END.test(error) ? error : `${error}.`;
   }
 
-  return `${verb} ${name} failed at ${trimStop(error)}.`;
+  const step = reply.step?.trim() ?? "";
+  const at = step === "" ? error : step;
+
+  return at === "" ? fallback : `${verb} ${name} failed at ${trimStop(at)}.`;
 };
 
 const ok: (message: string, url?: string | null) => ActionOutcome = (
@@ -183,6 +185,8 @@ interface ActionSpec {
   readonly busyLabel: string;
   readonly confirm: ((name: string, zone: string | null) => string) | null;
   readonly label: string;
+  /** What may have come of a request the hub never answered, or null when it changes nothing. */
+  readonly mayHave: ((name: string) => string) | null;
   readonly method: "DELETE" | "POST" | "PUT";
   readonly path: (name: string) => string;
   readonly replies: ReadonlyMap<number, ReplyHandler>;
@@ -264,7 +268,9 @@ export const canUnpublish = (machine: Machine, cloudflare: Cloudflare | null) =>
 /**
  * What the page offers to do to a machine, in display order. Update, Publish and Unpublish each
  * start a run of devbox up, so none is offered while the machine has a run going or is setting
- * itself up. Reboot is offered where the machine's devboxd allows it and the machine is online.
+ * itself up. A public machine that takes nothing from the hub can be unpublished at Cloudflare
+ * alone, which starts no run. Reboot is offered where the machine's devboxd allows it and the
+ * machine is online.
  */
 export const eligibleActions = (
   machine: Machine,
@@ -286,6 +292,14 @@ export const eligibleActions = (
     list.push("publish");
   } else if (free && canUnpublish(machine, cloudflare)) {
     list.push("unpublish");
+  }
+
+  if (
+    cloudflare !== null &&
+    machine.spoke !== "trusted" &&
+    machine.tunnel !== null
+  ) {
+    list.push("take-down");
   }
 
   if (allowedOps(machine).has("reboot")) {
@@ -315,7 +329,10 @@ const sentenceOf = (text: string | null | undefined, fallback: string) => {
 const SHARED_REPLIES = new Map<number, ReplyHandler>([
   [
     HTTP_GATEWAY_TIMEOUT,
-    (name) => fail(`${name} did not answer in time. Try again.`),
+    (name, reply) =>
+      fail(
+        sentenceOf(reply.error, `${name} did not answer in time. Try again.`)
+      ),
   ],
   [HTTP_NOT_FOUND, (name) => fail(`The hub no longer lists ${name}.`)],
   [HTTP_UNAUTHORIZED, () => fail("Your session ended. Sign in again.", true)],
@@ -372,13 +389,20 @@ export const HUB_ACTIONS = {
     busyLabel: "Applying…",
     confirm: null,
     label: "Apply",
+    mayHave: mayHaveRun,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/apply`,
     replies: new Map<number, ReplyHandler>([
       [HTTP_ACCEPTED, applyAccepted],
       [
         HTTP_BAD_GATEWAY,
-        (name) => fail(`${name} refused the change or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the change or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_BAD_REQUEST,
@@ -397,7 +421,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the change.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the change.")),
+      ],
       [HTTP_OK, applyAccepted],
       [HTTP_TOO_LARGE, () => fail("The hub did not accept those choices.")],
     ]),
@@ -408,6 +436,7 @@ export const HUB_ACTIONS = {
     busyLabel: "Connecting…",
     confirm: null,
     label: "Connect",
+    mayHave: () => "it may have saved the token. Try again to make sure.",
     method: "PUT",
     path: () => "/api/cloudflare",
     replies: new Map<number, ReplyHandler>([
@@ -466,6 +495,8 @@ export const HUB_ACTIONS = {
     confirm: () =>
       "Machines that are public stay public, but the hub can no longer publish or unpublish.",
     label: "Disconnect",
+    mayHave: () =>
+      "it may have forgotten its Cloudflare login. Try again to make sure.",
     method: "DELETE",
     path: () => "/api/cloudflare",
     replies: new Map<number, ReplyHandler>([
@@ -481,6 +512,7 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `The hub forgets ${name}, its history and its join token. ${name} is not told, and keeps trusting this hub until you run the command on it.`,
     label: "Forget on the hub only",
+    mayHave: (name) => `it may have forgotten ${name}. Try again to make sure.`,
     method: "DELETE",
     path: (name) => `/api/machines/${encodeURIComponent(name)}`,
     replies: new Map<number, ReplyHandler>([
@@ -494,19 +526,35 @@ export const HUB_ACTIONS = {
     busyLabel: "Pairing…",
     confirm: null,
     label: "Pair this device",
+    mayHave: null,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/pair`,
     replies: new Map<number, ReplyHandler>([
       [
         HTTP_BAD_GATEWAY,
-        (name) =>
-          fail(`${name} refused the pairing request or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the pairing request or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} does not trust this hub for pairing.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} does not trust this hub for pairing.`
+            )
+          ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the pairing request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the pairing request.")),
+      ],
       [
         HTTP_OK,
         (_name, reply) => {
@@ -526,6 +574,7 @@ export const HUB_ACTIONS = {
     confirm: (name, zone) =>
       `This puts T3 Code on ${name} on the internet at ${tunnelHostname(name, zone ?? "")}. Its sign-in page becomes public.`,
     label: "Publish",
+    mayHave: mayHaveRun,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/tunnel`,
     replies: new Map<number, ReplyHandler>([
@@ -555,7 +604,13 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} is not ready to be published from this hub.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to be published from this hub.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the publish request.")],
     ]),
@@ -567,6 +622,8 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `Reboot ${name}? Every program on it stops, agent sessions included, and it is offline until it starts again.`,
     label: "Reboot",
+    mayHave: (name) =>
+      `${name} may be rebooting. It shows as offline until it is back.`,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/reboot`,
     replies: new Map<number, ReplyHandler>([
@@ -587,6 +644,8 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `${name} stops trusting this hub and forgets its join token, and its daemon stops once no hub is left. Its agents, apps, tools, skills and files stay on ${name}.`,
     label: "Remove from hub",
+    mayHave: (name) =>
+      `${name} may have left this hub. Try again to make sure.`,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/leave`,
     replies: new Map<number, ReplyHandler>([
@@ -608,11 +667,30 @@ export const HUB_ACTIONS = {
     sending: (name) => `Asking ${name} to leave this hub…`,
     ttlMs: null,
   },
+  "take-down": {
+    busyLabel: "Unpublishing…",
+    confirm: (name) =>
+      `This deletes the address and the tunnel of ${name} at Cloudflare, so the address leads nowhere. ${name} is not told, and keeps trying the tunnel. While ${name} takes requests from this hub, use Unpublish on its own page.`,
+    label: "Unpublish at Cloudflare only",
+    mayHave: (name) =>
+      `it may have taken down the address of ${name}. Try again to make sure.`,
+    method: "DELETE",
+    path: (name) => `/api/cloudflare/tunnels/${encodeURIComponent(name)}`,
+    replies: new Map<number, ReplyHandler>([
+      ...refusedReplies(
+        (name) => `The hub did not take down the address of ${name}.`
+      ),
+      [HTTP_NO_CONTENT, (name) => ok(`${name}'s address is off the internet.`)],
+    ]),
+    sending: (name) => `Deleting the address of ${name} at Cloudflare…`,
+    ttlMs: null,
+  },
   unpublish: {
     busyLabel: "Unpublishing…",
     confirm: (name) =>
       `This takes ${name} off the internet. Devices paired through that address stop working.`,
     label: "Unpublish",
+    mayHave: mayHaveRun,
     method: "DELETE",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/tunnel`,
     replies: new Map<number, ReplyHandler>([
@@ -630,7 +708,13 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_CONFLICT,
-        (name) => fail(`${name} is not ready to be unpublished from this hub.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} is not ready to be unpublished from this hub.`
+            )
+          ),
       ],
       [HTTP_FORBIDDEN, () => fail("The hub refused the unpublish request.")],
       [HTTP_NO_CONTENT, (name) => ok(`Asked ${name} to leave the internet.`)],
@@ -643,13 +727,20 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `This restarts T3 Code on ${name} and stops the agents running there.`,
     label: "Update",
+    mayHave: mayHaveRun,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/update`,
     replies: new Map<number, ReplyHandler>([
       [HTTP_ACCEPTED, updateAccepted],
       [
         HTTP_BAD_GATEWAY,
-        (name) => fail(`${name} refused the update or did not answer.`),
+        (name, reply) =>
+          fail(
+            sentenceOf(
+              reply.error,
+              `${name} refused the update or did not answer.`
+            )
+          ),
       ],
       [
         HTTP_CONFLICT,
@@ -661,7 +752,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the update request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the update request.")),
+      ],
       [HTTP_OK, updateAccepted],
     ]),
     sending: (name) => `Asking ${name} to update…`,
@@ -672,6 +767,8 @@ export const HUB_ACTIONS = {
     confirm: (name) =>
       `Install security updates on ${name}? A service they touch may restart while they install.`,
     label: "Install security updates",
+    mayHave: (name) =>
+      `${name} may have started its security updates. The journal of devbox-updates.service on it shows whether it did.`,
     method: "POST",
     path: (name) => `/api/machines/${encodeURIComponent(name)}/updates`,
     replies: new Map<number, ReplyHandler>([
@@ -708,7 +805,9 @@ export const describeActionReply = (
     return handler(name, reply);
   }
 
-  return fail(`The hub answered with status ${status}.`);
+  return fail(
+    sentenceOf(reply.error, `The hub answered with status ${status}.`)
+  );
 };
 
 interface ApplyRequest {
@@ -731,7 +830,12 @@ const send = async (
   body?: ApplyRequest | ConnectRequest
 ) => {
   const spec = HUB_ACTIONS[action];
-  const init: RequestInit = { cache: "no-store", method: spec.method };
+
+  const init: RequestInit = {
+    cache: "no-store",
+    method: spec.method,
+    signal: AbortSignal.timeout(WAIT_MS[action]),
+  };
 
   if (body !== undefined) {
     init.body = JSON.stringify(body);
@@ -746,7 +850,7 @@ const send = async (
     }
 
     const parsed = replyBodySchema.safeParse(
-      await response.json().catch(() => null)
+      await response.json().catch(unreadable)
     );
 
     return describeActionReply(
@@ -755,8 +859,10 @@ const send = async (
       response.status,
       parsed.success ? parsed.data : {}
     );
-  } catch {
-    return describeActionReply(action, name, null);
+  } catch (error) {
+    return gaveUp(error)
+      ? fail(late(spec.mayHave?.(name)))
+      : describeActionReply(action, name, null);
   }
 };
 
@@ -806,6 +912,7 @@ export const requestEnroll = async (
       cache: "no-store",
       headers: { "content-type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS.enroll),
     });
 
     if (response.status === HTTP_UNAUTHORIZED) {
@@ -819,7 +926,7 @@ export const requestEnroll = async (
     }
 
     const enrolled = enrolledSchema.safeParse(
-      await response.json().catch(() => null)
+      await response.json().catch(unreadable)
     );
 
     if (response.status !== HTTP_CREATED || !enrolled.success) {
@@ -827,8 +934,8 @@ export const requestEnroll = async (
     }
 
     return { ...enrolled.data, ok: true } satisfies EnrollOutcome;
-  } catch {
-    return notEnrolled("The hub is not answering.");
+  } catch (error) {
+    return notEnrolled(noAnswer(error));
   }
 };
 

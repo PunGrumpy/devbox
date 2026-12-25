@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { BAR_COUNT, vitalsMeters } from "@/lib/machines";
-import type { Machine, Snapshot, Vitals } from "@/lib/machines";
+import type { Snapshot, Vitals } from "@/lib/machines";
 import {
   dayHeads,
   latencyReadouts,
@@ -9,27 +9,9 @@ import {
   vitalReadout,
 } from "@/lib/readout";
 
-const GENERATED_AT = new Date(2026, 11, 2, 14, 32).toISOString();
+import { machine } from "./support/live-page";
 
-const machine = (name: string) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    name,
-  }) satisfies Machine;
+const GENERATED_AT = new Date(2026, 11, 2, 14, 32).toISOString();
 
 const snapshotOf = (
   states: Record<string, string>,

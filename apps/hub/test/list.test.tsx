@@ -11,6 +11,8 @@ import {
 } from "@/components/list";
 import type { Tab } from "@/components/list";
 
+import { elementsOf } from "./support/markup";
+
 const TABS = [
   { count: 9, href: "#/machines", key: "all", label: "All" },
   {
@@ -20,27 +22,6 @@ const TABS = [
     label: "Offline",
   },
 ] satisfies Tab[];
-
-const elementsOf = (html: string, selector: string) => {
-  const found: { attributes: Map<string, string>; text: string }[] = [];
-
-  new HTMLRewriter()
-    .on(selector, {
-      element: (element) => {
-        found.push({ attributes: new Map(element.attributes), text: "" });
-      },
-      text: ({ text }) => {
-        const last = found.at(-1);
-
-        if (last !== undefined) {
-          last.text += text;
-        }
-      },
-    })
-    .transform(html);
-
-  return found;
-};
 
 describe("a tab row", () => {
   test("of filters is a named nav of links, the current one marked, each with its count", () => {

@@ -3,6 +3,14 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
+import {
+  late,
+  LATE_READ,
+  mayHaveRun,
+  noAnswer,
+  unreadable,
+  WAIT_MS,
+} from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
@@ -109,6 +117,11 @@ export const appendChunk = (log: Log, chunk: LogChunk) => {
 /** The log after a read that failed, saying why. */
 export const missedRead = (log: Log, why: string) =>
   ({ ...log, misses: log.misses + 1, trouble: why }) satisfies Log;
+
+const GIVE_UP_AFTER = 3;
+
+/** Whether so many reads in a row failed that the page cannot say how the run goes. */
+export const isUnread = (log: Log) => log.misses >= GIVE_UP_AFTER;
 
 /** How a run stands, by the last chunk read: still going, or ended well or not once all of it is read. */
 export const outcomeOf = (chunk: LogChunk) => {
@@ -245,13 +258,14 @@ export const requestInstall = async (
       cache: "no-store",
       headers: { "content-type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS.install),
     });
 
     if (response.status === HTTP_UNAUTHORIZED) {
       return SIGNED_OUT satisfies Started;
     }
 
-    const answer: unknown = await response.json().catch(() => null);
+    const answer: unknown = await response.json().catch(unreadable);
     const started = startedSchema.safeParse(answer);
 
     if (response.status === HTTP_ACCEPTED && started.success) {
@@ -264,8 +278,10 @@ export const requestInstall = async (
         fallbackOf(response.status, installer)
       )
     ) satisfies Started;
-  } catch {
-    return failed("The hub is not answering.") satisfies Started;
+  } catch (error) {
+    return failed(
+      noAnswer(error, late(mayHaveRun(installer)))
+    ) satisfies Started;
   }
 };
 
@@ -280,14 +296,14 @@ export const requestLog = async (
   try {
     const response = await request(
       `${machinePath(job.installer, "log")}?${query.toString()}`,
-      { cache: "no-store" }
+      { cache: "no-store", signal: AbortSignal.timeout(WAIT_MS.log) }
     );
 
     if (response.status === HTTP_UNAUTHORIZED) {
       return SIGNED_OUT satisfies Read;
     }
 
-    const answer: unknown = await response.json().catch(() => null);
+    const answer: unknown = await response.json().catch(unreadable);
     const chunk = chunkSchema.safeParse(answer);
 
     if (response.status === HTTP_OK && chunk.success) {
@@ -300,7 +316,7 @@ export const requestLog = async (
         fallbackOf(response.status, job.installer)
       )
     ) satisfies Read;
-  } catch {
-    return failed("The hub is not answering.") satisfies Read;
+  } catch (error) {
+    return failed(noAnswer(error, LATE_READ)) satisfies Read;
   }
 };

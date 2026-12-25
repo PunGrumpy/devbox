@@ -180,8 +180,7 @@ export const ensureRex = (name: string, home: string) =>
     const device = rexDevice(name);
     const userEnv = yield* userManagerEnv;
 
-    const run = (argv: readonly string[], options: RunOptions = {}) =>
-      host.run(argv, { ...options, env: { ...userEnv, ...options.env } });
+    const run = (argv: readonly string[]) => host.run(argv, { env: userEnv });
 
     const exists = (file: string) =>
       fs.exists(file).pipe(Effect.orElseSucceed(() => false));

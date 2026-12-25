@@ -1,3 +1,4 @@
+import { exactTime } from "@/lib/activity";
 import { countText } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
@@ -192,7 +193,7 @@ export const staleNote = ({ host, name, state }: Machine, now: number) => {
     return null;
   }
 
-  const at = new Date(host.receivedAt).toLocaleString("en");
+  const at = exactTime(host.receivedAt);
 
   if (state === "offline") {
     return `Offline. What follows is what its daemon sent ${ago(host.receivedAt, now)}, at ${at}.`;
@@ -426,16 +427,6 @@ export const swapOf = ({ swap }: Pick<Host, "swap">) =>
 const counted = (count: number, one: string, many = `${one}s`) =>
   `${countText(count)} ${count === 1 ? one : many}`;
 
-/** What waits to be installed, in words, and how much it needs the person. */
-export interface UpdatesView {
-  readonly checked: string;
-  readonly checkedOn: string;
-  readonly headline: string;
-  readonly reboot: boolean;
-  readonly security: number;
-  readonly sentence: string;
-}
-
 /**
  * What a host's package manager has to install, or null where devboxd could not tell: how many
  * wait, how many of them fix security, whether the machine waits for a reboot, and when it looked.
@@ -447,20 +438,20 @@ export const updatesOf = ({ updates }: Pick<Host, "updates">, now: number) => {
 
   const { checkedAt, pending, rebootRequired, security: fixes } = updates;
 
+  const told = [
+    ...(pending === 0
+      ? []
+      : [`${fixes === 0 ? "none" : countText(fixes)} for security`]),
+    rebootRequired ? "a reboot is required" : "no reboot needed",
+  ].join(", ");
+
   return {
+    checkedAt,
     checked: `Checked ${ago(checkedAt, now)}`,
-    checkedOn: new Date(checkedAt).toLocaleString("en"),
     headline:
       pending === 0 ? "Up to date" : `${counted(pending, "update")} waiting`,
-    reboot: rebootRequired,
-    security: fixes,
-    sentence: [
-      fixes === 0 ? null : `${countText(fixes)} for security`,
-      rebootRequired ? "a reboot is required" : null,
-    ]
-      .filter((part) => part !== null)
-      .join(", "),
-  } satisfies UpdatesView;
+    sentence: `${told.charAt(0).toUpperCase()}${told.slice(1)}`,
+  };
 };
 
 /**

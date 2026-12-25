@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Command } from "@/components/command";
 import { PRIMARY } from "@/components/frame";
 import { Wordmark } from "@/components/sidebar";
+import { HubSkeleton } from "@/components/skeleton";
 import {
   describeGitHubError,
   githubCallbackUrl,
@@ -16,6 +17,8 @@ import {
 } from "@/lib/auth";
 import type { SignInWay } from "@/lib/auth";
 import { subscribe } from "@/lib/store";
+
+const LEAVE_MS = 10_000;
 
 type FormState =
   | { readonly phase: "idle" }
@@ -53,6 +56,9 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
 
     if (started.ok) {
       window.location.assign(started.url);
+      setTimeout(() => {
+        setForm({ phase: "idle" });
+      }, LEAVE_MS);
 
       return;
     }
@@ -172,18 +178,16 @@ export const useSignInWay = () => {
   return asked;
 };
 
-interface SignInProps extends Asked {
+interface SignInProps {
   /** The page's own address, which the setup steps build the callback URL and HUB_URL from. */
   readonly origin: string;
+  readonly refused: string | null;
+  readonly way: Exclude<SignInWay, { readonly signIn: "loading" }>;
 }
 
 /** What the gate shows under the hub's logo for each way the hub signs in. */
 export const SignIn = ({ origin, refused, way }: SignInProps) => {
   switch (way.signIn) {
-    case "loading": {
-      return null;
-    }
-
     case "ready": {
       return <GitHubForm refused={refused} />;
     }
@@ -204,6 +208,10 @@ const getServerOrigin = () => "";
 export const LoginGate = () => {
   const { refused, way } = useSignInWay();
   const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
+
+  if (way.signIn === "loading") {
+    return <HubSkeleton />;
+  }
 
   return (
     <main

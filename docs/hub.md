@@ -84,7 +84,7 @@ Whoever holds the token can read every machine's services, and every journal a m
 
 ## What the hub keeps
 
-The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one.
+The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down, or its computer slept, shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one.
 
 A machine's page says beside its state how long it has been up since it booted, as in `Up 12d`, which its spoke reads from `/proc/stat` on Linux and `sysctl kern.boottime` on macOS.
 
@@ -96,7 +96,9 @@ Whether a machine was up and its latency are kept for 24 hours only, as the page
 
 A machine's latency is how long the hub took to get its spoke's answer, which includes the time the spoke takes to read the machine, so a machine without T3 Code has one too. On a hub on Cloudflare, it is the time the spoke measured from its report to the Worker's answer. A machine on a devbox too old to say charts T3 Code's answer time instead. The history keeps CPU in whole percents and network in whole kilobytes a second, received and sent together.
 
-Ctrl K, Command K on a Mac, or a slash opens a search over machine names, addresses, systems and states.
+Ctrl K, Command K on a Mac, or a slash opens a search over machine names, addresses, systems and states. Enter opens the first result. The machine whose name you typed comes first, or else one whose name starts with what you typed.
+
+The page gives up on an action the hub never answers, and always later than the hub gives up on a machine: after 25 seconds, 90 seconds to pair, read a journal, restart a unit, install security updates or save a Cloudflare login, and 10 minutes to publish or unpublish. What you asked for may still have happened, so the page then says where to look. A publish that waits for others to finish first can take longer than that.
 
 The hub keeps each machine's outages for 30 days, in `outages` in `/api/machines`. An outage begins when the hub says the machine went offline, once that has held for two checks, and ends when it says the machine is back. One still going has `until: null`. `watched` says since when the hub has watched each machine, so the page can tell a day before then from a day with no outage. A machine's page lists its newest 20. Ended outages outlive a hub that was down for longer than a day, and forgetting a machine on a hub on Cloudflare drops its outages too.
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -137,6 +138,25 @@ describe("setupShell", () => {
     const { err } = await setup(m);
     expect(readFileSync(path.join(m.home, ".zshrc"), "utf-8")).toBe("mine\n");
     expect(err).toContain("it is not ours");
+  });
+
+  test("leaves a file of your own it cannot read alone, as one sudo wrote", async () => {
+    const m = makeMachine({ binaries: new Set(["zsh"]) });
+    const starship = path.join(m.home, ".config/starship.toml");
+    mkdirSync(path.dirname(starship), { recursive: true });
+
+    for (const file of [path.join(m.home, ".zshrc"), starship]) {
+      writeFileSync(file, "mine\n");
+      chmodSync(file, 0);
+    }
+
+    const { err } = await setup(m);
+    chmodSync(path.join(m.home, ".zshrc"), 0o600);
+    chmodSync(starship, 0o600);
+    expect(read(m, ".zshrc")).toBe("mine\n");
+    expect(read(m, ".config/starship.toml")).toBe("mine\n");
+    expect(err).toContain(`left ${path.join(m.home, ".zshrc")} alone`);
+    expect(err).toContain(`left ${starship} alone`);
   });
 
   test("writes a .zshrc in place of a link whose target is gone, as after its source moved", async () => {

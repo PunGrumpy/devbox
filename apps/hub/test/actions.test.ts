@@ -196,6 +196,25 @@ describe("action eligibility", () => {
     ).toBe(false);
   });
 
+  test("a public machine that does not take the hub's requests can be unpublished at Cloudflare alone", () => {
+    for (const spoke of ["untrusted", null] as const) {
+      const shown = machineWith({ spoke, tunnel: { url: PUBLIC_URL } });
+
+      expect(eligibleActions(shown, null, CLOUDFLARE)).toContain("take-down");
+      expect(eligibleActions(machineWith({ spoke }), null, CLOUDFLARE)).toEqual(
+        []
+      );
+    }
+
+    expect(
+      eligibleActions(
+        machineWith({ tunnel: { url: PUBLIC_URL } }),
+        null,
+        CLOUDFLARE
+      )
+    ).not.toContain("take-down");
+  });
+
   test("eligibleActions offers nothing that starts a run while the machine has one going or sets itself up", () => {
     const going = {
       endedAt: null,
@@ -669,6 +688,29 @@ describe("describeActionReply for unpublish", () => {
       signedOut: false,
       url: null,
     });
+  });
+});
+
+describe("when the hub says why it did not publish or unpublish", () => {
+  test("a 409 shows the reason, which names what to do", () => {
+    const error =
+      "Edge.7 and edge-7 would share t3-edge-7.example.com. Rename one of them.";
+
+    expect(
+      describeActionReply("publish", "Edge.7", 409, { error }).message
+    ).toBe(error);
+    expect(
+      describeActionReply("unpublish", "Edge.7", 409, { error }).message
+    ).toBe(error);
+  });
+
+  test("a 502 shows what Cloudflare or the machine said, not only the step", () => {
+    const step = "hand the tunnel to the machine";
+    const error = `Publishing edge-7 stopped when devbox tried to ${step}: edge-7 did not answer, so it may be public at https://t3-edge-7.example.com. Unpublish it if it should not be`;
+
+    expect(
+      describeActionReply("publish", "edge-7", 502, { error, step }).message
+    ).toBe(`${error}.`);
   });
 });
 
@@ -1239,6 +1281,41 @@ describe("requestEnroll", () => {
       ok: false,
     });
   });
+});
+
+describe("describeActionReply for a machine the hub speaks of", () => {
+  const MAY_HAVE =
+    "edge-7 went away before it answered, and it may have acted on the request. Activity on its page shows whether a run started.";
+
+  const CLOCK =
+    "edge-7's clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.";
+
+  const READS_ONLY =
+    "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it. Root on edge-7 allows the rest with devboxd enroll --ops workspace.";
+
+  test.each([
+    ["update", 403, READS_ONLY],
+    ["apply", 403, READS_ONLY],
+    ["pair", 403, READS_ONLY],
+    ["update", 504, MAY_HAVE],
+    ["update", 502, MAY_HAVE],
+    ["apply", 504, MAY_HAVE],
+    ["apply", 502, CLOCK],
+    ["pair", 502, CLOCK],
+    ["pair", 409, "edge-7 has no open socket to this hub."],
+    [
+      "update",
+      500,
+      "edge-7 could not write its action log, so it ran nothing.",
+    ],
+  ] as const)(
+    "the page shows what the hub says of the %s it answered with %i",
+    (action, status, error) => {
+      expect(describeActionReply(action, "edge-7", status, { error })).toEqual(
+        outcome(error)
+      );
+    }
+  );
 });
 
 describe("describeActionReply for a hub on Cloudflare", () => {

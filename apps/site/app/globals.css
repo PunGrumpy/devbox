@@ -96,6 +96,11 @@
   :root {
     scroll-behavior: smooth;
   }
+
+  /* Tab goes straight to the next link. A mouse press shows no focus ring, so it still glides. */
+  :root:has(:focus-visible) {
+    scroll-behavior: auto;
+  }
 }
 
 body {

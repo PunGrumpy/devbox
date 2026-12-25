@@ -51,6 +51,7 @@ import { checkoutOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
+  OWED_DEPENDENCIES,
   OWED_SETUP,
   OWED_T3,
   readOwed,
@@ -1181,7 +1182,7 @@ const oweChanges = (
 ) =>
   Effect.gen(function* () {
     const before = yield* readOwed(home);
-    const apps = new Set(Object.values(OWED_APPS));
+    const others = new Set([...Object.values(OWED_APPS), OWED_DEPENDENCIES]);
 
     const starts = changes.flatMap((change) =>
       Option.toArray(startedBy(change))
@@ -1192,7 +1193,7 @@ const oweChanges = (
       T3Runner.$is("T3Service")(facts.runner) &&
       (starts.includes(OWED_T3) || before.has(OWED_SETUP));
 
-    const kept = [...before].filter((name) => apps.has(name));
+    const kept = [...before].filter((name) => others.has(name));
 
     yield* writeOwed(
       home,
@@ -1417,7 +1418,6 @@ export const up = Command.make("up", upFlags, (flags) =>
       etc: host.etc,
       user: host.user,
       self: host.self,
-      path: host.path,
       settings: settingsFor(config.data),
     };
 
@@ -1642,7 +1642,8 @@ export const up = Command.make("up", upFlags, (flags) =>
       config,
       home,
       { chosen: tools.ids, before: toolsHad },
-      nodeNeeds(yield* npmIsMise(config.data), apps.ids)
+      nodeNeeds(yield* npmIsMise(config.data), apps.ids),
+      started
     );
 
     const skillChanges = yield* installAddedSkills(
@@ -1658,7 +1659,8 @@ export const up = Command.make("up", upFlags, (flags) =>
       {
         chosen: skills.refs,
         before: skillsHad,
-      }
+      },
+      started
     );
 
     const skillLinks = yield* linkAddedSkills(

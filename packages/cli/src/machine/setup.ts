@@ -13,7 +13,11 @@ import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { setUpElsewhere, whileSettingUp } from "@devbox/machine/setting-up.ts";
+import {
+  claimSetup,
+  setUpElsewhere,
+  whileSettingUp,
+} from "@devbox/machine/setting-up.ts";
 import {
   miseDataDir,
   processEnv,
@@ -60,6 +64,7 @@ import {
   InstructionsLink,
   instructionsLink,
   instructionsPath,
+  textThere,
   SHIPPED_INSTRUCTIONS,
 } from "./instructions.ts";
 import { t3SettingsPath } from "./plan.ts";
@@ -142,7 +147,7 @@ export const installTools = (
     const host = yield* Host;
     const out = yield* Output;
     const { mise } = pathsOf(data);
-    const busy = yield* setUpElsewhere(data);
+    const busy = yield* claimSetup(data);
 
     if (Option.isSome(busy)) {
       yield* out.note(
@@ -241,7 +246,18 @@ export const installAddedTools = (
 
 const FIVE_MINUTES = 300_000;
 
-const removeTool = (data: string, home: string, id: ToolId) =>
+const installingTheOldChoice = (data: string, started: boolean) =>
+  started ? Effect.succeed(Option.none<number>()) : setUpElsewhere(data);
+
+const stillSettingUp = (pid: number) =>
+  `process ${pid} is still setting this machine up`;
+
+const removeTool = (
+  data: string,
+  home: string,
+  id: ToolId,
+  busy: Option.Option<number>
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
@@ -256,6 +272,13 @@ const removeTool = (data: string, home: string, id: ToolId) =>
       );
 
       return 0;
+    }
+
+    if (Option.isSome(busy)) {
+      return yield* new ToolRemovalFailed({
+        id,
+        message: stillSettingUp(busy.value),
+      });
     }
 
     if (!(yield* toolsOnDisk(data, home)).includes(id)) {
@@ -292,14 +315,16 @@ const removeTool = (data: string, home: string, id: ToolId) =>
 /**
  * Takes off with mise each tool the machine has and no longer chooses. A tool in `needed` stays,
  * with a line that says what needs it, until nothing does: Node.js while devbox's own npm or a
- * chosen app runs on it. A machine set up with `--no-setup` installs no tools, so it removes none.
- * Returns how many things changed.
+ * chosen app runs on it. While another process installs the tools chosen before this run, each stays
+ * for the next run to take off, or that process would put it back. A machine set up with
+ * `--no-setup` installs no tools, so it removes none. Returns how many things changed.
  */
 export const removeDroppedTools = (
   config: Pick<ServeConfig, "data" | "setup">,
   home: string,
   ids: { readonly chosen: ToolIds; readonly before: ToolIds },
-  needed: ReadonlyMap<ToolId, string>
+  needed: ReadonlyMap<ToolId, string>,
+  started: boolean
 ) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -318,12 +343,13 @@ export const removeDroppedTools = (
     };
 
     const had = yield* recordChosen(TOOL_REGISTRY, config.data, staying);
+    const busy = yield* installingTheOldChoice(config.data, started);
 
     const changes = yield* removeUnchosen(
       TOOL_REGISTRY,
       config.data,
       staying,
-      (id) => removeTool(config.data, home, id),
+      (id) => removeTool(config.data, home, id, busy),
       (id, error) =>
         out.check(
           false,
@@ -420,7 +446,7 @@ export const installSkills = (
       return 0;
     }
 
-    const busy = yield* setUpElsewhere(data);
+    const busy = yield* claimSetup(data);
 
     if (Option.isSome(busy)) {
       yield* writeAddedSkills(data, wanted, there);
@@ -491,8 +517,18 @@ export const installAddedSkills = (
         )
       );
 
-const removeRepoSkills = (data: string, group: RepoRefs) =>
+const removeRepoSkills = (
+  data: string,
+  group: RepoRefs,
+  busy: Option.Option<number>
+) =>
   Effect.gen(function* () {
+    if (Option.isSome(busy)) {
+      return yield* new SkillRemovalFailed({
+        message: stillSettingUp(busy.value),
+      });
+    }
+
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
@@ -534,13 +570,16 @@ const removeRepoSkills = (data: string, group: RepoRefs) =>
  * Takes off with `npx skills` each ref the machine has and no longer chooses. A whole repo goes by
  * its source, which takes every skill the lock says it added, the ones still chosen from it too, so
  * those go back on at once. Once the list is recorded, the old stamp of a machine that had every
- * skill has nothing left to say, so it goes. A machine set up with `--no-setup` installs no skills,
- * so it removes none. Returns how many things changed.
+ * skill has nothing left to say, so it goes. While another process adds the skills chosen before
+ * this run, each ref stays for the next run to take off, or that process would put it back. A
+ * machine set up with `--no-setup` installs no skills, so it removes none. Returns how many things
+ * changed.
  */
 export const removeDroppedSkills = (
   config: Pick<ServeConfig, "data" | "setup">,
   agents: readonly string[],
-  refs: { readonly chosen: SkillRefs; readonly before: SkillRefs }
+  refs: { readonly chosen: SkillRefs; readonly before: SkillRefs },
+  started: boolean
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -550,10 +589,12 @@ export const removeDroppedSkills = (
       return 0;
     }
 
+    const busy = yield* installingTheOldChoice(config.data, started);
+
     const removed = yield* removeUnchosenSkills(
       config.data,
       refs,
-      (group) => removeRepoSkills(config.data, group),
+      (group) => removeRepoSkills(config.data, group, busy),
       (group, error) =>
         out.check(
           false,
@@ -626,7 +667,7 @@ export const linkInstructions = (
             ? { target: Option.none(), text: Option.none() }
             : {
                 target,
-                text: yield* fs.readFileString(linkPath).pipe(Effect.option),
+                text: yield* textThere(linkPath),
               };
 
           return yield* InstructionsLink.$match(instructionsLink(now, source), {

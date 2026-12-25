@@ -1,8 +1,8 @@
 /**
- * The hero's hub window plays one short story on a loop: Board is ticked under Setup, Apply sends
- * it, a run shows under Activity as running, and then finished. The page's HTML shows the finished
- * run, so the loop starts there and rests on it before the story begins, and nothing on the page
- * changes when script arrives.
+ * The hero's hub window plays one short story on a loop: Board is ticked under Workspace, Apply
+ * sends it, a run shows under Activity as running, and then finished. The page's HTML shows the
+ * finished run, so the loop starts there and rests on it before the story begins, and nothing on
+ * the page changes when script arrives.
  */
 export type Phase = "before" | "ticked" | "running" | "finished";
 

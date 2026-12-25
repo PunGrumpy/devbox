@@ -2,6 +2,7 @@ import type { MachineState, Snapshot } from "@devbox/machine/snapshot.ts";
 
 import { backupSentence } from "./backups.ts";
 import type { BackupNotice } from "./backups.ts";
+import { own } from "./own.ts";
 import { programSentence } from "./programs.ts";
 import type { ProgramNotice } from "./programs.ts";
 import { unitSentence } from "./units.ts";
@@ -25,11 +26,12 @@ export interface Watch {
 }
 
 /**
- * A change of state that has held, a reminder that a machine is still offline, a program that
- * needs its user, a disk, memory or load that has run high, a unit that keeps restarting, or
- * backups that fail or stop.
+ * A change of state that has held, a reminder that a machine is still offline, a check the hub
+ * could not save, a program that needs its user, a disk, memory or load that has run high, a unit
+ * that keeps restarting, or backups that fail or stop.
  */
 export type Notice =
+  | { readonly kind: "unsaved"; readonly at: string }
   | {
       readonly kind: "change";
       readonly machine: string;
@@ -76,8 +78,8 @@ export const nextWatch = (previous: Watch | undefined, snapshot: Snapshot) => {
   const notices: Notice[] = [];
 
   for (const { name, state } of snapshot.machines) {
-    const said = announced[name];
-    const wasDown = down[name];
+    const said = own(announced, name);
+    const wasDown = own(down, name);
 
     if (said === undefined) {
       announced[name] = state;
@@ -102,7 +104,7 @@ export const nextWatch = (previous: Watch | undefined, snapshot: Snapshot) => {
       continue;
     }
 
-    const before = previous?.pending[name];
+    const before = own(previous?.pending, name);
     const samples = before?.state === state ? before.samples + 1 : 1;
 
     if (samples < HOLD_SAMPLES) {
@@ -164,7 +166,15 @@ const lasted = (since: string, at: string) => {
     : `${counted(hours, "hour")} ${counted(rest, "minute")}`;
 };
 
+/** What the hub says when its storage will not take the checks it takes each minute. */
+export const CANNOT_SAVE =
+  "The hub cannot save its checks. The page still shows which machines are up, but their history has stopped, and no other notice comes until it can save again.";
+
 export const sentence = (notice: Notice) => {
+  if (notice.kind === "unsaved") {
+    return CANNOT_SAVE;
+  }
+
   if (notice.kind === "program") {
     return programSentence(notice);
   }

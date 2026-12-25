@@ -8,11 +8,10 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import type { Ran } from "@devbox/machine/host.ts";
 import { Schema } from "effect";
 import { constVoid } from "effect/Function";
 
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, withT3 } from "./support/run.ts";
@@ -22,8 +21,6 @@ const HUB = "https://hub.example.com";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 type Scope = "user" | "system";
 

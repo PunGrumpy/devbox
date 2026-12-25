@@ -1,9 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
+import { setImmediate as settled } from "node:timers/promises";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import Page from "@/app/page";
+import { CopyCommand } from "@/components/copy";
 import {
   AGENTS,
   APPS,
@@ -18,7 +21,32 @@ import { anchorsOf, read } from "./docs";
 
 const readme = read("README.md");
 
-GlobalRegistrator.register();
+GlobalRegistrator.register({ url: "https://devbox.example.com/" });
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+
+const step = async (run: () => void) => {
+  await act(async () => {
+    run();
+    await settled();
+  });
+};
+
+const press = () => {
+  document.querySelector("button")?.click();
+};
+
+const onScreen = () =>
+  document.querySelector("output:not(.sr-only)")?.textContent ?? "";
+
+const setClipboard = async (state: "denied" | "granted") => {
+  const permission: PermissionDescriptor = { name: "notifications" };
+
+  Object.assign(permission, { name: "clipboard-write" });
+  Object.assign(await navigator.permissions.query(permission), { state });
+};
 
 const page = new DOMParser().parseFromString(
   renderToStaticMarkup(<Page />),
@@ -131,6 +159,20 @@ describe("how the page reads", () => {
     expect(text).toContain("A picture of the hub.");
   });
 
+  test("draws the hub with the words the hub uses for a tab and a finished run", () => {
+    const words = [...page.querySelectorAll("[data-mock] :is(p, span)")].map(
+      ({ textContent }) => textContent
+    );
+
+    expect(words).toContain("Workspace");
+    expect(words).toContain("Done");
+    expect(words).not.toContain("Setup");
+    expect(words).not.toContain("Finished");
+    expect(page.querySelector("[data-mock] + .sr-only")?.textContent).toMatch(
+      /\bWorkspace\b.*\bdone\b/su
+    );
+  });
+
   test("draws the hub window at its end state before script runs", () => {
     expect(page.querySelector<HTMLElement>("[data-phase]")?.dataset.phase).toBe(
       "finished"
@@ -153,4 +195,40 @@ describe("how the page reads", () => {
     ).not.toBeNull();
     expect(page.querySelector('output[aria-live="polite"]')).not.toBeNull();
   });
+});
+
+test("a copy the browser refused stays on screen until the next press", async () => {
+  jest.useFakeTimers();
+
+  const root = createRoot(document.body);
+
+  await step(() => {
+    root.render(<CopyCommand command={INSTALL} />);
+  });
+
+  expect(onScreen()).toBe("");
+
+  await setClipboard("denied");
+  await step(press);
+
+  expect(onScreen()).toContain("Could not copy");
+
+  await step(() => {
+    jest.advanceTimersByTime(60_000);
+  });
+
+  expect(onScreen()).toContain("Could not copy");
+
+  await setClipboard("granted");
+  await step(press);
+
+  expect(onScreen()).toBe("");
+  expect(document.querySelector("output")?.textContent).toBe(
+    "Copied the install command"
+  );
+
+  await step(() => {
+    root.unmount();
+  });
+  jest.useRealTimers();
 });

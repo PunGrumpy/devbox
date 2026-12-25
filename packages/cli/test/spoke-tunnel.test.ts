@@ -9,16 +9,15 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import type { Ran } from "@devbox/machine/host.ts";
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import type { Do, Fields, Signed } from "@devbox/machine/signed.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { endRun, makeMachine, SELF } from "./support/host.ts";
+import { endRun, makeMachine, ok, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, withT3 } from "./support/run.ts";
+import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
@@ -39,17 +38,6 @@ const URL = "https://t3-edge-7.example.com";
 const TAILNET = "tailscale-ip-21";
 
 type Machine = ReturnType<typeof makeMachine>;
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
-
-const waitForSpoke = async (err: () => string, attempts = 100) => {
-  if (attempts <= 0 || err().includes("spoke:")) {
-    return;
-  }
-
-  await Bun.sleep(20);
-  await waitForSpoke(err, attempts - 1);
-};
 
 const setUpMachine = async () => {
   const m = makeMachine({ userBus: true });
@@ -106,7 +94,7 @@ const running = async (m: Machine) => {
     }
   );
 
-  await waitForSpoke(() => spoke.err());
+  await waitForSpoke(spoke);
 
   return { spoke, base: `http://127.0.0.1:${port}` };
 };

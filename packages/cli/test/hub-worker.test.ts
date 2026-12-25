@@ -6,7 +6,9 @@ import type { Rex } from "@devbox/machine/snapshot.ts";
 import { Down, FromSpoke, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+import { constVoid } from "effect/Function";
 
+import type { SpokeAction } from "../src/hub/act.ts";
 import { answerRequest, heard, route } from "../src/hub/api.ts";
 import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
 import { enroll, stillJoined } from "../src/hub/enroll.ts";
@@ -21,9 +23,11 @@ import {
   forget,
   nextSampleAt,
   served,
+  servedMonth,
   tick,
 } from "../src/hub/sample.ts";
 import type { Served } from "../src/hub/sample.ts";
+import { sentence } from "../src/hub/watch.ts";
 import { NOT_SET_UP, SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -523,6 +527,7 @@ describe("the machines the page reads", () => {
       outages: [],
       watched: {},
       key: null,
+      tunnels: [],
       cloudflare: null,
       enroll: true,
     });
@@ -825,6 +830,77 @@ describe("the sample each minute", () => {
     );
   });
 
+  test.each(["constructor", "toString", "__proto__"])(
+    "goes on for every other machine when one report names a machine, a link and a unit %s",
+    (name) => {
+      const kv = memoryKv();
+      const link = { environmentId: "env-1", label: name, urls: [] };
+
+      const sockets = (at: number) => [
+        reported("edge-7", at, {
+          ...reportOf("edge-7", [{ name, online: true }]),
+          links: [{ ...link, access: "", expiresAt: "", status: "reachable" }],
+          units: [{ unit: name, active: "active", restarts: 0 }],
+        }),
+        reported("edge-8", at),
+      ];
+
+      const said = [0, 1, 2].flatMap((minute) =>
+        tick(kv, sockets(minuteAt(minute)), minuteAt(minute))
+      );
+
+      expect(said).toEqual([]);
+      expect(served(kv, [], minuteAt(2)).history.states).toMatchObject({
+        "edge-7": "111",
+        "edge-8": "111",
+      });
+    }
+  );
+
+  test("says nothing of a machine whose old T3 Code another machine still links to", () => {
+    const kv = memoryKv();
+
+    const t3 = {
+      environmentId: "env-new",
+      label: "edge-7",
+      version: null,
+      url: null,
+      latencyMs: 3,
+    };
+
+    const link = {
+      environmentId: "env-old",
+      label: "edge-7",
+      urls: [],
+      access: "",
+      expiresAt: "",
+      status: "unreachable",
+    };
+
+    const full = { ...VITALS, disk: { used: 90, total: 100 } };
+
+    const said = [0, 1, 2, 3, 4, 5].flatMap((minute) =>
+      tick(
+        kv,
+        [
+          reported("edge-7", minuteAt(minute), {
+            ...reportOf("edge-7"),
+            t3,
+            vitals: full,
+          }),
+          reported("edge-8", minuteAt(minute), {
+            ...reportOf("edge-8"),
+            links: [link],
+          }),
+        ],
+        minuteAt(minute)
+      )
+    );
+
+    expect(said.map(sentence)).toEqual(["The disk on edge-7 is 90% full"]);
+    expect(served(kv, [], minuteAt(5)).outages).toEqual([]);
+  });
+
   test("a peer that goes offline is announced once it holds for two samples", () => {
     const kv = memoryKv();
 
@@ -1124,6 +1200,37 @@ describe("a machine's outages", () => {
     tick(kv, [reported("edge-7", past)], past);
     expect(served(kv, [], past).outages).toEqual([]);
   });
+
+  test("end when the machine joins again under its name in another case, with its day and month", () => {
+    const kv = memoryKv();
+
+    const said = [
+      ...[0, 1, 2].flatMap((minute) =>
+        tick(
+          kv,
+          minute === 0 ? [reported("edge-7", minuteAt(0))] : [],
+          minuteAt(minute)
+        )
+      ),
+      ...[3, 4].flatMap((minute) =>
+        tick(kv, [reported("Edge-7", minuteAt(minute))], minuteAt(minute))
+      ),
+    ];
+
+    const shown = served(kv, [], minuteAt(4));
+
+    expect(said.map(sentence)).toEqual([
+      "edge-7 went offline",
+      "Edge-7 is back online",
+    ]);
+    expect(shown.outages.map(({ until }) => until)).toEqual([
+      new Date(minuteAt(4)).toISOString(),
+    ]);
+    expect(shown.history.states).toEqual({ "Edge-7": "10011" });
+    expect(Object.keys(servedMonth(kv, minuteAt(4)).vitals)).toEqual([
+      "Edge-7",
+    ]);
+  });
 });
 
 describe("since when the hub has watched a machine", () => {
@@ -1319,6 +1426,46 @@ const askApply = (
     hubWith(kv, attachments, NOW, SIGNER)
   );
 
+const lostAt = async (
+  lost: Down["ask"],
+  how: "gives up" | "goes away",
+  action: SpokeAction
+) => {
+  const giveUp: (() => void)[] = [];
+
+  const calls = new Calls((run) => {
+    giveUp.push(run);
+
+    return constVoid;
+  });
+
+  const edge7 = spokeLine(calls, (down) => {
+    if (down.ask !== lost) {
+      return { id: down.id, nonce: NONCE };
+    }
+
+    queueMicrotask(() => {
+      if (how === "gives up") {
+        giveUp.at(-1)?.();
+      } else {
+        calls.drop(edge7.line);
+      }
+    });
+  });
+
+  const reply = await relay(
+    calls,
+    () => [edge7.line],
+    { action, name: "edge-7", fields: {}, signer: SIGNER },
+    () => NOW
+  );
+
+  return {
+    status: reply.status,
+    error: bodyOf(Schema.Struct({ error: Schema.String }), reply).error,
+  };
+};
+
 describe("a signed action over a machine's socket", () => {
   test("reaches the socket of the machine it names, and only that one", async () => {
     const kv = memoryKv();
@@ -1459,6 +1606,55 @@ describe("a signed action over a machine's socket", () => {
     );
 
     expect(gone.status).toBe(409);
+  });
+
+  const MAY_HAVE_RUN =
+    "it may have acted on the request. Activity on its page shows whether a run started.";
+
+  test.each([
+    ["update", MAY_HAVE_RUN],
+    ["apply", MAY_HAVE_RUN],
+    ["install", MAY_HAVE_RUN],
+    ["leave", "it may have left this hub. Try again to make sure."],
+    [
+      "restart-unit",
+      "it may have restarted the unit. Read its journal before you try again.",
+    ],
+    ["reboot", "it may be rebooting. It shows as offline until it is back."],
+    [
+      "updates",
+      "it may have started its security updates. The journal of devbox-updates.service on it shows whether it did.",
+    ],
+  ] as const)(
+    "a machine whose answer to %s is lost may have done it, and the page hears so",
+    async (action, mayHave) => {
+      expect(await lostAt("do", "gives up", action)).toEqual({
+        status: 504,
+        error: `edge-7 did not answer in time, and ${mayHave}`,
+      });
+      expect(await lostAt("do", "goes away", action)).toEqual({
+        status: 502,
+        error: `edge-7 went away before it answered, and ${mayHave}`,
+      });
+    }
+  );
+
+  test("a machine lost before the hub sent it anything signed did nothing, so the page may try again", async () => {
+    expect(await lostAt("challenge", "gives up", "reboot")).toEqual({
+      status: 504,
+      error: "edge-7 did not answer in time. Try again.",
+    });
+    expect(await lostAt("challenge", "goes away", "reboot")).toEqual({
+      status: 502,
+      error: "edge-7 went away before it answered. Try again.",
+    });
+  });
+
+  test("a machine whose answer to a read is lost changed nothing, so the page may try again", async () => {
+    expect(await lostAt("do", "gives up", "journal")).toEqual({
+      status: 504,
+      error: "edge-7 did not answer in time. Try again.",
+    });
   });
 
   test("an answer that comes up another machine's socket is not taken", async () => {

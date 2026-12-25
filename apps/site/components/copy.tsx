@@ -6,6 +6,12 @@ import { CopyIcon } from "@/components/icons";
 
 const COPIED_MS = 1600;
 
+const SAID = {
+  copied: "Copied the install command",
+  failed: "Could not copy. Select the command and copy it.",
+  nothing: "",
+} as const;
+
 const copyText = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text);
@@ -23,10 +29,11 @@ interface CopyCommandProps {
 
 /**
  * A command in a block with a button that copies it. What the copy did is said in a live region,
- * so a screen reader hears it and a sighted person sees the icon turn into a check.
+ * so a screen reader hears it. A sighted person sees the icon turn into a check, or reads that the
+ * copy failed until the next press.
  */
 export const CopyCommand = ({ className = "", command }: CopyCommandProps) => {
-  const [said, setSaid] = useState("");
+  const [said, setSaid] = useState<keyof typeof SAID>("nothing");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(
@@ -37,23 +44,25 @@ export const CopyCommand = ({ className = "", command }: CopyCommandProps) => {
   );
 
   const copy = async () => {
-    const done = await copyText(command);
-    clearTimeout(timer.current);
-    setSaid(
-      done
-        ? "Copied the install command"
-        : "Could not copy. Select the command and copy it."
-    );
-    timer.current = setTimeout(() => {
-      setSaid("");
-    }, COPIED_MS);
-  };
+    if (said === "failed") {
+      setSaid("nothing");
+    }
 
-  const copied = said.startsWith("Copied");
+    const done = await copyText(command);
+
+    clearTimeout(timer.current);
+    setSaid(done ? "copied" : "failed");
+
+    if (done) {
+      timer.current = setTimeout(() => {
+        setSaid("nothing");
+      }, COPIED_MS);
+    }
+  };
 
   return (
     <div
-      className={`bg-surface rounded-panel border-line flex items-center gap-3 border py-2 pr-2 pl-6 ${className}`}
+      className={`bg-surface rounded-panel border-line flex flex-wrap items-center gap-3 border py-2 pr-2 pl-6 ${className}`}
     >
       <pre className="text-fg min-w-0 flex-1 py-2 font-mono text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
         <code>
@@ -69,10 +78,15 @@ export const CopyCommand = ({ className = "", command }: CopyCommandProps) => {
         }}
         type="button"
       >
-        <CopyIcon className="size-4" copied={copied} />
+        <CopyIcon className="size-4" copied={said === "copied"} />
       </button>
-      <output aria-live="polite" className="sr-only">
-        {said}
+      <output
+        aria-live="polite"
+        className={
+          said === "failed" ? "text-fg basis-full pr-4 pb-2 text-sm" : "sr-only"
+        }
+      >
+        {SAID[said]}
       </output>
     </div>
   );

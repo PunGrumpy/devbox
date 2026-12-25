@@ -152,6 +152,9 @@ const HOST: Host = {
 const topOf = (load: readonly (number | null)[]) =>
   machineUsage(snapshotOf(load), "edge-7").load.summary?.max;
 
+const isStop = (html: string) =>
+  /role="tabpanel"[^>]*tabindex="0"/iu.test(html);
+
 describe("a machine's Usage", () => {
   const PEAK_AT = DAY - 1 - 27;
 
@@ -334,6 +337,27 @@ describe("a machine's Usage", () => {
     expect(textOf(html)).toContain("Usage CPU 12% Memory 30%");
     expect(textOf(html)).toContain(NO_HISTORY);
     expect(html).not.toContain('aria-label="Span"');
+  });
+
+  test("is a stop for Tab around the chart only while it has a sentence in the chart's place", () => {
+    const drawn = panel(memoryOf(flat(DAY, 30)));
+
+    const empty = panel(memoryOf([]), {
+      machine: machine({
+        vitals: {
+          cpu: 12,
+          disk: { total: 100, used: 40 },
+          load: 0.2,
+          memory: { total: 100, used: 30 },
+          network: null,
+        },
+      }),
+    });
+
+    expect(drawn).toContain('type="range"');
+    expect(isStop(drawn)).toBe(false);
+    expect(empty).not.toContain('type="range"');
+    expect(isStop(empty)).toBe(true);
   });
 
   test("keeps the history of a machine that went offline, up to when it left, and says nothing is read now", () => {

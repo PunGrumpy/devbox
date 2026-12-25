@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { newNonce } from "@devbox/machine/signed.ts";
+import { momentOn, newNonce } from "@devbox/machine/signed.ts";
+import type { Moment } from "@devbox/machine/signed.ts";
 import type { WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import {
   AGENT_PROTOCOL,
@@ -24,7 +25,8 @@ export const workspaceSocketIn = (runtime: string) =>
 
 /**
  * Where devboxd keeps the workspace's state, `{"user","heardAt","missing"}` as its report carries
- * it, in its runtime directory, readable by anyone, rewritten each time it changes.
+ * it, in its runtime directory, readable by anyone, rewritten each time it changes, or within 10 s
+ * when it changes because a half grew old.
  */
 export const workspaceStateIn = (runtime: string) =>
   path.join(runtime, "workspace.state");
@@ -45,6 +47,15 @@ export const STALE_MS = 3 * 60_000;
  * the newest that waited goes out once the time has passed.
  */
 export const HALF_GAP_MS = 30_000;
+
+/**
+ * The most requests without an answer on one connection, counting those the agent has yet to read,
+ * so a hung agent holds under 1 MB of devboxd's memory.
+ */
+export const MAX_UNANSWERED = 100;
+
+/** How often the link looks whether the last half grew old, so how late it may say so. */
+export const LOOK_EVERY_MS = 10_000;
 
 /** The least time between two reports the link asks for, however often the agent comes and goes. */
 export const REPORT_GAP_MS = 10_000;
@@ -82,8 +93,8 @@ export interface Link {
   /** The workspace as the report carries it, now. */
   readonly status: Effect.Effect<WorkspaceStatus>;
   /**
-   * The next frame for the hub, or the next reason to report, waiting until there is one. It holds
-   * the last two while no one takes them, so a socket to the hub that opens late gets the latest half.
+   * The next frame for the hub, or the next reason to report, waiting until there is one. While no
+   * one takes them it holds one of each, so a socket to the hub that opens late gets the latest half.
    */
   readonly pushed: Effect.Effect<Pushed>;
 }
@@ -91,18 +102,18 @@ export interface Link {
 type Why =
   | { readonly kind: "waiting" }
   | { readonly kind: "refused"; readonly missing: string }
-  | { readonly kind: "connected"; readonly at: number }
-  | { readonly kind: "gone"; readonly at: number }
-  | { readonly kind: "closed"; readonly at: number; readonly broke: string }
+  | { readonly kind: "connected"; readonly at: Moment }
+  | { readonly kind: "gone"; readonly at: Moment }
+  | { readonly kind: "closed"; readonly at: Moment; readonly broke: string }
   | { readonly kind: "protocol"; readonly theirs: number };
 
 interface Heard {
   why: Why;
-  heardAt: number | null;
+  heardAt: Moment | null;
   halfTooLong: boolean;
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
+const iso = ({ wall }: Moment) => new Date(wall).toISOString();
 
 const protocolSaid = (user: string, theirs: number) =>
   `the workspace agent speaks protocol ${theirs} and devboxd speaks ${AGENT_PROTOCOL}: ${
@@ -111,21 +122,21 @@ const protocolSaid = (user: string, theirs: number) =>
       : "update devboxd with daemon.sh"
   }`;
 
-const connectedMissing = (heard: Heard, at: number, now: number) => {
+const connectedMissing = (heard: Heard, at: Moment, now: Moment) => {
   if (heard.halfTooLong) {
     return "the workspace agent's half is longer than the hub takes";
   }
 
-  if (heard.heardAt !== null && now - heard.heardAt <= STALE_MS) {
+  if (heard.heardAt !== null && now.steady - heard.heardAt.steady <= STALE_MS) {
     return null;
   }
 
-  return heard.heardAt === null || heard.heardAt < at
+  return heard.heardAt === null || heard.heardAt.steady < at.steady
     ? `the workspace agent connected at ${iso(at)} and has sent no half since`
     : `the workspace agent has sent no half since ${iso(heard.heardAt)}`;
 };
 
-const missingOf = (user: string, heard: Heard, now: number) => {
+const missingOf = (user: string, heard: Heard, now: Moment) => {
   const { why } = heard;
 
   switch (why.kind) {
@@ -177,6 +188,7 @@ const UNREADABLE = "sent a line devboxd cannot read";
 const NO_HELLO = "did not begin with a hello";
 const SECOND_HELLO = "said hello a second time";
 const HALF_TOO_SOON = `sent a half sooner than ${HALF_GAP_MS / 1000} s after its last`;
+const TOO_MANY_UNANSWERED = `left ${MAX_UNANSWERED} requests without an answer`;
 const NOT_FORWARDED = "answered a request devboxd did not forward to it";
 
 const TIMED_OUT: Forwarded = { kind: "timed-out" };
@@ -226,7 +238,7 @@ const gated = (gapMs: number, send: () => void) =>
     let sentAt: number | null = null;
     let held = false;
 
-    const now = () => clock.currentTimeMillisUnsafe();
+    const now = () => momentOn(clock).steady;
 
     const fire = () => {
       sentAt = now();
@@ -266,7 +278,8 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const out = yield* Output;
     const clock = yield* Clock.Clock;
     const chores = yield* Queue.unbounded<Effect.Effect<void>>();
-    const pushed = yield* Queue.sliding<Pushed>(2);
+    const wake = yield* Queue.sliding<true>(1);
+    const due = new Map<Pushed["kind"], Pushed>();
 
     yield* Effect.forkScoped(
       Effect.forever(Effect.flatten(Queue.take(chores)))
@@ -277,15 +290,32 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
       )
     );
 
-    const now = () => clock.currentTimeMillisUnsafe();
+    const now = () => momentOn(clock);
     let newestHalf = "";
 
+    const push = (what: Pushed) => {
+      due.set(what.kind, what);
+      Queue.offerUnsafe(wake, true);
+    };
+
+    const pushed: Link["pushed"] = Effect.suspend(() => {
+      const [first] = due.values();
+
+      if (first === undefined) {
+        return Effect.andThen(Queue.take(wake), pushed);
+      }
+
+      due.delete(first.kind);
+
+      return Effect.succeed(first);
+    });
+
     const sendHalf = yield* gated(HALF_GAP_MS, () => {
-      Queue.offerUnsafe(pushed, { kind: "frame", text: newestHalf });
+      push({ kind: "frame", text: newestHalf });
     });
 
     const askReport = yield* gated(REPORT_GAP_MS, () => {
-      Queue.offerUnsafe(pushed, { kind: "report" });
+      push({ kind: "report" });
     });
 
     const heard: Heard = {
@@ -297,7 +327,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
       halfTooLong: false,
     };
 
-    const statusAt = (at: number) =>
+    const statusAt = (at: Moment) =>
       ({
         user,
         heardAt: heard.heardAt === null ? null : iso(heard.heardAt),
@@ -308,21 +338,21 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     let fine = false;
     let written = "";
     let said: string | undefined;
-    let windowAt = 0;
-    const saidInWindow = new Set<string>();
+    const saidAt = new Map<string, number>();
     let next = 0;
 
     const say = (line: string) => {
-      const at = now();
+      const at = now().steady;
 
-      if (at - windowAt >= LOG_GAP_MS) {
-        windowAt = at;
-        saidInWindow.clear();
+      for (const [before, when] of saidAt) {
+        if (at - when >= LOG_GAP_MS) {
+          saidAt.delete(before);
+        }
       }
 
-      if (line !== said && !saidInWindow.has(line)) {
+      if (line !== said && !saidAt.has(line)) {
         said = line;
-        saidInWindow.add(line);
+        saidAt.set(line, at);
         Queue.offerUnsafe(chores, out.log(`devboxd: ${line}`));
       }
     };
@@ -358,6 +388,7 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
 
     const drop = (c: Connection) => {
       c.over = true;
+      c.out = Buffer.alloc(0);
 
       for (const waiting of c.waiting.values()) {
         Deferred.doneUnsafe(waiting, Effect.succeed({ kind: "dropped" }));
@@ -416,13 +447,13 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
     const halfCame = (c: Connection, read: AgentLine) => {
       const at = now();
 
-      if (c.halfAt !== null && at - c.halfAt < HALF_GAP_MS) {
+      if (c.halfAt !== null && at.steady - c.halfAt < HALF_GAP_MS) {
         broke(c, HALF_TOO_SOON);
 
         return;
       }
 
-      c.halfAt = at;
+      c.halfAt = at.steady;
 
       if (read.kind === "half") {
         heard.heardAt = at;
@@ -581,10 +612,19 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
         : `takes the workspace of ${user} at ${socket}`
     );
     changed();
+    yield* Effect.forkScoped(
+      Effect.forever(
+        Effect.andThen(Effect.sleep(LOOK_EVERY_MS), Effect.sync(changed))
+      )
+    );
 
     const forward = (request: Forwarding, waitMs: number) =>
       Effect.suspend(() => {
         const c = current;
+
+        if (c !== null && c.sent.size >= MAX_UNANSWERED) {
+          broke(c, TOO_MANY_UNANSWERED);
+        }
 
         if (c === null || !c.hello || c.over) {
           return Effect.succeed<Forwarded>({ kind: "not-connected" });
@@ -610,8 +650,8 @@ const makeLink = ({ user, socket, state }: Linking, target: Target) =>
 
     return {
       forward,
+      pushed,
       status: Effect.sync(() => statusAt(now())),
-      pushed: Queue.take(pushed),
     } satisfies Link;
   });
 
@@ -709,14 +749,15 @@ const refusalFor = (user: string, account: Option.Option<Account>) => {
  * which systemd makes, the half the agent sends put in a frame for the hub without a field of it
  * decoded, and the requests devboxd forwards. The first rule an agent breaks closes its connection:
  * a line longer than `MAX_AGENT_LINE_BYTES`, which devboxd stops holding at that length, a line it
- * cannot read, a first line that is not a hello of `AGENT_PROTOCOL`, a second hello, a half
- * sooner than `HALF_GAP_MS` after the last on that connection, and an answer for an id it did not
- * forward on it. One connection at a time: a new one closes the one before. However often the agent
- * comes and goes, the hub gets a half at most once per `HALF_GAP_MS`, the newest one, and the link
- * asks for a report at most once per `REPORT_GAP_MS`. A line about the link is logged only when it
- * differs from the last and was not said in the last `LOG_GAP_MS`, so an agent that dials again
- * every 15 s, or comes and goes as fast as it can, says each line once a minute at most. A user that
- * is not here, or is uid 0, gets no socket, and `missing` says why.
+ * cannot read, a first line that is not a hello of `AGENT_PROTOCOL`, a second hello, a half sooner
+ * than `HALF_GAP_MS` after the last on that connection, an answer for an id it did not forward on
+ * it, and `MAX_UNANSWERED` requests without an answer when one more comes. One connection at a
+ * time: a new one closes the one before. However often the agent comes and goes, the hub gets a
+ * half at most once per `HALF_GAP_MS`, the newest one, and the link asks for a report at most once
+ * per `REPORT_GAP_MS`. A line about the link is logged only when it differs from the last and was
+ * not said in the last `LOG_GAP_MS`, so an agent that dials again every 15 s, or comes and goes as
+ * fast as it can, says each line once a minute at most. A user that is not here, or is uid 0, gets
+ * no socket, and `missing` says why.
  */
 export const carryWorkspace = ({ user, runtime }: Carrying) =>
   Effect.gen(function* () {

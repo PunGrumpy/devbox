@@ -253,6 +253,76 @@ describe("createHubStore", () => {
     });
   });
 
+  test("a refresh asked while signing out does not sign the page back in", async () => {
+    const list = Promise.withResolvers<Response>();
+    const logout = Promise.withResolvers<Response>();
+
+    const store = createHubStore(async (url) =>
+      url === "/api/logout" ? await logout.promise : await list.promise
+    );
+
+    const leaving = store.signOut();
+    const refreshed = store.refresh();
+
+    logout.resolve(new Response(null, { status: 204 }));
+    await leaving;
+    list.resolve(Response.json(sampleSnapshot, { status: 200 }));
+    await refreshed;
+
+    expect(store.getHubState()).toEqual({
+      snapshot: null,
+      status: "signed-out",
+    });
+  });
+
+  test.each([
+    ["refuses", () => new Response(null, { status: 500 })],
+    [
+      "cannot be reached",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ] as const)(
+    "a hub that %s when you sign out leaves you signed in, and signOut says so",
+    async (_, logout) => {
+      const store = createHubStore((url) =>
+        url === "/api/logout"
+          ? logout()
+          : Response.json(sampleSnapshot, { status: 200 })
+      );
+
+      expect(await store.signOut()).toBe(false);
+      expect(store.getHubState().status).toBe("signed-in");
+    }
+  );
+
+  test("a sign-out whose answer was lost still signs the page out", async () => {
+    const store = createHubStore((url) => {
+      if (url === "/api/logout") {
+        throw new TypeError("Failed to fetch");
+      }
+
+      return new Response(null, { status: 401 });
+    });
+
+    expect(await store.signOut()).toBe(true);
+    expect(store.getHubState().status).toBe("signed-out");
+  });
+
+  test("a page that signed out stays signed out when the hub then fails to answer", async () => {
+    const store = createHubStore((url) =>
+      url === "/api/logout"
+        ? new Response(null, { status: 204 })
+        : new Response(null, { status: 502 })
+    );
+
+    await store.signOut();
+    await store.refreshAfterChange();
+
+    expect(store.getHubState().status).toBe("signed-out");
+  });
+
   test("a hub that never answers counts as not answering after the timeout, and keeps the last snapshot", async () => {
     let answered = false;
 

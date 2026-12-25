@@ -22,6 +22,7 @@ import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
+import { statusOf } from "./support/run.ts";
 
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const RUN = "20261130T120030000Z-a1b2c3";
@@ -88,12 +89,6 @@ const Token = Schema.Struct({ token: Schema.String });
 const Fields = Schema.Record(Schema.String, Schema.Unknown);
 
 const bodyOf = (reply: Reply) => readJson(Schema.Unknown, String(reply.body));
-
-const statusOf = async (replied: Promise<Reply>) => {
-  const reply = await replied;
-
-  return reply.status;
-};
 
 const PUBLISHED = JSON.stringify({
   "edge-7": {

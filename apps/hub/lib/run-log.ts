@@ -1,6 +1,7 @@
 import {
   appendChunk,
   EMPTY_LOG,
+  isUnread,
   missedRead,
   outcomeOf,
   pollDelay,
@@ -13,8 +14,6 @@ export interface Follow {
 }
 
 export const FOLLOW_START: Follow = { log: EMPTY_LOG, phase: "reading" };
-
-const GIVE_UP_AFTER = 3;
 
 type FollowEvent =
   | { readonly type: "logged"; readonly chunk: LogChunk }
@@ -41,7 +40,7 @@ export const followReducer: (state: Follow, event: FollowEvent) => Follow = (
 
       return {
         log,
-        phase: log.misses >= GIVE_UP_AFTER ? "stopped" : "reading",
+        phase: isUnread(log) ? "stopped" : "reading",
       };
     }
 

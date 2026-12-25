@@ -1,29 +1,29 @@
 import {
   fleetSnapshot,
   nextRoster,
+  Peer,
   ReportFields,
 } from "@devbox/machine/fleet.ts";
 import { Inventory } from "@devbox/machine/inventory.ts";
 import { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { DateTime, Option, Schema } from "effect";
 
-import { backupTroublesOf, nextBackups } from "./backups.ts";
+import { backupTroublesOf } from "./backups.ts";
 import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
-import { HISTORY_LIMIT, nextHistory, SAMPLE_SECONDS } from "./history.ts";
+import { nextKept } from "./fold.ts";
+import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
 import { keptLatestT3 } from "./latest.ts";
-import { emptyMonth, nextMonth } from "./month.ts";
-import { nextOutages, nextWatched, outagesOf, watchedOf } from "./outages.ts";
-import { nextPrograms } from "./programs.ts";
+import { emptyMonth } from "./month.ts";
+import { outagesOf, watchedOf } from "./outages.ts";
 import type { Signer } from "./relay.ts";
+import { dayAt, forgetRows, monthAt, moveOut } from "./rows.ts";
 import { forgetIn, keptIn, readIn, serialize } from "./saved.ts";
-import { tunnelOf } from "./tunnel.ts";
+import { madeAt, tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
-import { loopingOf, nextUnits } from "./units.ts";
-import { nextUsage } from "./usage.ts";
-import { nextWatch } from "./watch.ts";
+import { loopingOf } from "./units.ts";
 
 /** What the hub keeps on a spoke's socket: the machine it was enrolled as, and its latest report. */
 export const Attachment = Schema.Struct({
@@ -72,11 +72,22 @@ export interface Saved {
 
 const NOTHING_SAVED: Saved = { tunnels: {}, cloudflare: null };
 
-const SAMPLE_MS = SAMPLE_SECONDS * 1000;
 const SAMPLED = "sampled";
 const SAVED = "saved";
 const HOST = "host:";
 const HALF = "half:";
+const PEERS = "peers";
+
+const PEER_STALE_MS = 150_000;
+
+const PEER_FRESH_MS = 30_000;
+const MAX_PEERS = 1000;
+const MAX_PEER_NAME = 253;
+const MAX_PEER_BYTES = 1024;
+
+const KeptPeers = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ at: Schema.Number, peer: Peer }))
+);
 
 const KeptHost = Schema.fromJsonString(
   Schema.Struct({ host: Inventory, receivedAt: Schema.Number })
@@ -143,58 +154,26 @@ export const tick = (
     return [];
   }
 
-  const kept = readAt(kv, (minute - 1) * SAMPLE_MS);
-  const resumed = kept?.resumed;
-  const received = receivedOf(withHalves(kv, attachments));
+  const before = moveOut(
+    kv,
+    readAt(kv, (minute - 1) * SAMPLE_MS) ?? {},
+    minute
+  );
+
+  const received = receivedOf(withPeers(kv, withHalves(kv, attachments), now));
   const at = DateTime.makeUnsafe(now);
-  const roster = nextRoster(kept?.roster, received, at);
-  const snapshot = fleetSnapshot(received, at, undefined, roster);
-  const watched = nextWatch(resumed?.watch, snapshot);
-  const told = nextPrograms(resumed?.programs, snapshot);
-  const strained = nextUsage(resumed?.usage, snapshot);
-  const restarted = nextUnits(resumed?.units, snapshot);
-  const backedUp = nextBackups(kept?.backups, snapshot);
-  const history = nextHistory(resumed?.history, snapshot);
+  const roster = nextRoster(before.roster, received, at);
 
-  const ended = nextOutages(
-    kept?.outages,
-    resumed?.watch,
-    watched.watch,
-    snapshot.generatedAt
+  const { kept, notices } = nextKept(
+    before,
+    fleetSnapshot(received, at, undefined, roster),
+    roster
   );
 
-  kv.put(
-    SAVED,
-    serialize(
-      {
-        history,
-        roster,
-        watch: watched.watch,
-        programs: told.programs,
-        usage: strained.usage,
-        units: restarted.units,
-        backups: backedUp.backups,
-        month: nextMonth(kept?.month, history, now),
-        outages: ended.kept,
-        watched: nextWatched(
-          kept?.watched,
-          snapshot.machines,
-          snapshot.generatedAt,
-          ended.cut
-        ),
-      },
-      new Date(minute * SAMPLE_MS).toISOString()
-    )
-  );
+  kv.put(SAVED, serialize(kept, new Date(minute * SAMPLE_MS).toISOString()));
   kv.put(SAMPLED, String(minute));
 
-  return [
-    ...watched.notices,
-    ...told.notices,
-    ...strained.notices,
-    ...restarted.notices,
-    ...backedUp.notices,
-  ];
+  return notices;
 };
 
 const hostKey = (name: string) => `${HOST}${name.toLowerCase()}`;
@@ -299,6 +278,105 @@ const withHalves = (kv: Kv, attachments: readonly Attachment[]) =>
     });
   });
 
+const peersOf = (kv: Kv) =>
+  Option.getOrElse(
+    Option.flatMap(
+      Option.fromNullishOr(kv.get(PEERS)),
+      Schema.decodeUnknownOption(KeptPeers)
+    ),
+    () => []
+  );
+
+/**
+ * Keeps each device of `peers` in the one table every machine's reports share, with when it was
+ * last listed. An entry stays as it is until it is 30 seconds old, so a minute of reports from a
+ * fleet on one tailnet writes the table a few times, not once for each machine. An entry nobody has
+ * listed for 150 seconds is dropped, as `fleetSnapshot` drops a report that old. A device whose
+ * name or whose JSON is longer than any Tailscale name, and one past the thousandth, is left out,
+ * so one machine's report cannot crowd the table.
+ */
+export const keepPeers = (kv: Kv, peers: readonly Peer[], now: number) => {
+  const was = peersOf(kv);
+  const kept = new Map<string, { at: number; peer: Peer }>();
+
+  for (const entry of was) {
+    if (now - entry.at <= PEER_STALE_MS) {
+      kept.set(entry.peer.name.toLowerCase(), entry);
+    }
+  }
+
+  let changed = kept.size !== was.length;
+
+  const takes = (had: { readonly at: number } | undefined) =>
+    had === undefined ? kept.size < MAX_PEERS : now - had.at >= PEER_FRESH_MS;
+
+  for (const peer of peers) {
+    const key = peer.name.toLowerCase();
+    const had = kept.get(key);
+
+    if (
+      peer.name.length > MAX_PEER_NAME ||
+      JSON.stringify(peer).length > MAX_PEER_BYTES ||
+      !takes(had)
+    ) {
+      continue;
+    }
+
+    kept.set(key, { at: now, peer });
+    changed = true;
+  }
+
+  if (changed) {
+    kv.put(PEERS, Schema.encodeSync(KeptPeers)([...kept.values()]));
+  }
+};
+
+const withPeers = (kv: Kv, attachments: readonly Attachment[], now: number) => {
+  const fresh = peersOf(kv).flatMap(({ at, peer }) =>
+    now - at <= PEER_STALE_MS ? [peer] : []
+  );
+
+  if (fresh.length === 0) {
+    return attachments;
+  }
+
+  let newest: Attachment | undefined;
+
+  for (const each of attachments) {
+    const { latest } = each;
+    const found = newest?.latest ?? null;
+
+    if (
+      latest !== null &&
+      latest.report.tailnet !== null &&
+      (found === null || latest.receivedAt > found.receivedAt)
+    ) {
+      newest = each;
+    }
+  }
+
+  return attachments.map((each) => {
+    const { latest } = each;
+
+    if (each !== newest || latest === null || latest.report.tailnet === null) {
+      return each;
+    }
+
+    const { tailnet } = latest.report;
+
+    return {
+      ...each,
+      latest: {
+        ...latest,
+        report: {
+          ...latest.report,
+          tailnet: { self: tailnet.self, peers: [...tailnet.peers, ...fresh] },
+        },
+      },
+    } satisfies Attachment;
+  });
+};
+
 const NO_HALF = { receivedAt: null, passedOver: null } satisfies ServedHalf;
 
 const servedHalfOf = (
@@ -334,12 +412,14 @@ export const dropSent = (kv: Kv, name: string) => {
 /**
  * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
  * samples, its month, its outages and since when it was watched, so its bars, charts, notices and
- * outages go with it, its inventory, its workspace's half, and what the hub remembers of it, so it
- * leaves the page. Forgetting a machine the hub never knew changes nothing.
+ * outages go with it, its inventory, its workspace's half, and last what the hub remembers of it, so
+ * it leaves the page once nothing else of it is left. Forgetting a machine the hub never knew
+ * changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
   dropSent(kv, name);
+  forgetRows(kv, name);
 
   const forgotten = Option.flatMap(
     Option.fromNullishOr(kv.get(SAVED)),
@@ -352,8 +432,11 @@ export const forget = (kv: Kv, name: string) => {
 };
 
 /** The month of hourly usage, empty while the hub has none. */
-export const servedMonth = (kv: Kv, now: number) =>
-  keptOf(kv)?.month ?? emptyMonth(now);
+export const servedMonth = (kv: Kv, now: number) => {
+  const month = keptOf(kv)?.month;
+
+  return month === undefined ? emptyMonth(now) : monthAt(kv, month);
+};
 
 const noHistory = (startedAt: string) =>
   ({
@@ -380,22 +463,25 @@ export const served = (
 ) => {
   const sampled = sampledMinute(kv);
 
-  const kept = readAt(
-    kv,
-    Option.match(sampled, {
-      onNone: () => now,
-      onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
-    })
-  );
+  const end = Option.match(sampled, {
+    onNone: () => now,
+    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
+  });
 
-  const resumed = Option.isSome(sampled) ? kept?.resumed : undefined;
+  const kept = readAt(kv, end);
+  const resumed = Option.isSome(sampled) ? kept : undefined;
 
   const snapshot = fleetSnapshot(
-    receivedOf(withHalves(kv, attachments)),
+    receivedOf(withPeers(kv, withHalves(kv, attachments), now)),
     DateTime.makeUnsafe(now),
     signer?.fingerprint,
     kept?.roster
   );
+
+  const history: History =
+    resumed?.history === undefined
+      ? noHistory(snapshot.generatedAt)
+      : dayAt(kv, resumed.history, Math.floor(end / SAMPLE_MS));
 
   return {
     ...snapshot,
@@ -408,15 +494,14 @@ export const served = (
       }),
       ...servedHalfOf(kv, m),
     })),
-    history: resumed?.history ?? noHistory(snapshot.generatedAt),
+    history,
     looping: loopingOf(resumed?.units),
-    backupTroubles: backupTroublesOf(
-      Option.isSome(sampled) ? kept?.backups : undefined
-    ),
+    backupTroubles: backupTroublesOf(resumed?.backups),
     outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
     watched: watchedOf(kept?.watched, snapshot.machines),
     latest: { t3: keptLatestT3(kv) },
     key: signer?.key ?? null,
+    tunnels: madeAt(saved.tunnels),
     cloudflare: saved.cloudflare,
     enroll: true,
   } satisfies Served;

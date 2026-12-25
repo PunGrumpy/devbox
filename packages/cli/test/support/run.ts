@@ -126,16 +126,22 @@ export const layerFor = (
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))
   );
 
-/** Starts a command that runs until stopped, such as `hub`. */
+/** Starts a command that runs until stopped, such as `hub`, on the time in `options.clock`. */
 export const start = (
   env: Record<string, string>,
   args: readonly string[],
-  options: { machine?: FakeMachine } = {}
+  options: { machine?: FakeMachine; clock?: Clock.Clock } = {}
 ) => {
   const { out, err, output } = capture();
 
+  const program = runCli(args).pipe(
+    Effect.provide(layerFor(env, output, options))
+  );
+
   const fiber = Effect.runFork(
-    runCli(args).pipe(Effect.provide(layerFor(env, output, options)))
+    options.clock === undefined
+      ? program
+      : Effect.provideService(program, Clock.Clock, options.clock)
   );
 
   return {
@@ -579,6 +585,27 @@ export const poll: <T>(
 export const untilListening = async (hub: { readonly err: () => string }) => {
   await poll(() => (hub.err().includes("hub:") ? true : undefined), 100, 20);
 };
+
+/** Waits, for two seconds at most, until a spoke started with `start` says it takes requests. */
+export const waitForSpoke = async (spoke: { readonly err: () => string }) => {
+  await poll(
+    () => (spoke.err().includes("spoke:") ? true : undefined),
+    100,
+    20
+  );
+};
+
+/** The first thing `look` finds, asked for two seconds at most. Finding nothing fails the test. */
+export const waitFor = <T>(look: () => T | undefined) =>
+  Effect.promise(async () => {
+    const found = await poll(look, 400, 5);
+
+    if (found === undefined) {
+      throw new Error("waited two seconds and it did not happen");
+    }
+
+    return found;
+  });
 
 /** The status of a response or a hub reply, once it comes. */
 export const statusOf = async (

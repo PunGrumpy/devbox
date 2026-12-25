@@ -7,6 +7,8 @@ import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Run, Snapshot } from "@/lib/machines";
 import { COLUMNS, DEFAULT_SORT, tableRows } from "@/lib/table";
 
+import { elementsOf, textOf } from "./support/markup";
+
 const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
     apps: [],
@@ -40,12 +42,6 @@ const HISTORY = {
   startedAt: "2026-12-02T00:00:00Z",
   states: {},
 };
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
@@ -94,27 +90,6 @@ const fullDisk = {
   memory: { total: 16 * GB, used: 4 * GB },
   network: null,
 } satisfies Machine["vitals"];
-
-const elementsOf = (html: string, selector: string) => {
-  const found: { attributes: Map<string, string>; text: string }[] = [];
-
-  new HTMLRewriter()
-    .on(selector, {
-      element: (element) => {
-        found.push({ attributes: new Map(element.attributes), text: "" });
-      },
-      text: ({ text }) => {
-        const last = found.at(-1);
-
-        if (last !== undefined) {
-          last.text += text;
-        }
-      },
-    })
-    .transform(html);
-
-  return found;
-};
 
 const namesOf = (html: string, selector: string) =>
   elementsOf(html, selector).map(({ attributes }) =>

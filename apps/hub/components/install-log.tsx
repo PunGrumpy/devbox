@@ -8,6 +8,7 @@ import { LogView } from "@/components/log-view";
 import { pollDelay, requestLog } from "@/lib/install";
 import type { Job, Log } from "@/lib/install";
 import { hrefOf } from "@/lib/route";
+import { isLost } from "@/lib/sheet";
 import type { Progress, SheetEvent } from "@/lib/sheet";
 import { markSignedOut } from "@/lib/store";
 
@@ -105,7 +106,9 @@ const headline = (phase: Progress) => {
 
   switch (phase.kind) {
     case "installing": {
-      return `${installer} is installing devbox on ${target} as ${name}.`;
+      return isLost(phase)
+        ? `This page cannot read the install’s log on ${installer}, so it cannot say how the install goes. It may still be running. Activity on ${installer}’s page shows its run.`
+        : `${installer} is installing devbox on ${target} as ${name}.`;
     }
 
     case "waiting":

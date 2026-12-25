@@ -114,6 +114,13 @@ const no = (status: number, message: string) =>
     }),
   }) satisfies Answer;
 
+const pageOf = <T>(all: readonly T[], query: Call["query"]) => {
+  const size = Math.min(Number(query.per_page ?? 20), 50);
+  const from = (Number(query.page ?? 1) - 1) * size;
+
+  return all.slice(from, from + size);
+};
+
 let ids = 0;
 
 const nextId = (prefix: string) => {
@@ -302,18 +309,19 @@ export const makeCloudflare = (overrides: Partial<FakeCloudflare> = {}) => {
     }
 
     if (method === "GET" && path === "/accounts") {
-      return ok(cf.accounts);
+      return ok(pageOf(cf.accounts, query));
     }
 
     if (method === "GET" && path === "/zones") {
       return ok(
-        cf.zones
-          .filter((z) => z.account === query["account.id"])
-          .map(({ id, name, account }) => ({
-            id,
-            name,
-            account: { id: account },
-          }))
+        pageOf(
+          cf.zones.filter((z) => z.account === query["account.id"]),
+          query
+        ).map(({ id, name, account }) => ({
+          id,
+          name,
+          account: { id: account },
+        }))
       );
     }
 

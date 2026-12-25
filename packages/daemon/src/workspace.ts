@@ -14,6 +14,7 @@ import { snapshotFlags } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
   isRootOp,
+  moment,
   notDone,
   PublicKey,
   unverifiedRequestOf,
@@ -48,7 +49,7 @@ import {
   ToAgent,
   WORKSPACE_SOCKET,
 } from "@devbox/machine/workspace.ts";
-import { Clock, Effect, FileSystem, Option, Queue, Schema } from "effect";
+import { Effect, FileSystem, Option, Queue, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { constVoid } from "effect/Function";
 
@@ -254,7 +255,7 @@ export const agent = (options: AgentOptions) =>
         (opened) => Effect.sync(opened.close)
       );
 
-      const openedAt = yield* Clock.currentTimeMillis;
+      const openedAt = (yield* moment).steady;
       line.send(HELLO);
       yield* say(`workspace: connected to devboxd at ${options.socket}`);
       yield* Effect.forkScoped(
@@ -267,7 +268,7 @@ export const agent = (options: AgentOptions) =>
         const event = yield* Queue.take(events);
 
         if (event.kind === "closed") {
-          return (yield* Clock.currentTimeMillis) - openedAt;
+          return (yield* moment).steady - openedAt;
         }
 
         yield* answerOf(actions, event.text).pipe(

@@ -24,6 +24,9 @@ export const TAP =
 export const SHEET =
   "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
 
+/** A page of text in one column of the measure, in the middle of the sheet. */
+export const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
+
 /** A secondary button or link drawn as a pill: clear, with a ring, washed on hover. */
 export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) [&_svg]:size-3.5 ${TAP}`;
 
@@ -123,12 +126,12 @@ export const SMALL_ACTION = `${QUIET_ACTION} text-xs h-7 px-3`;
 export const UNDERLINED_LINK =
   "text-fg decoration-line underline underline-offset-4 hover:decoration-current";
 
-/** Where a row leads, in words alone, drawn quieter than what the row says. */
+/** Where a row leads, in words alone, drawn quieter than what the row says. A finger hits 12 px above and below its 20. */
 export const QUIET_LINK =
-  "text-sm text-muted hover:text-fg shrink-0 whitespace-nowrap transition-[color] duration-(--speed-quick)";
+  "text-sm text-muted hover:text-fg shrink-0 whitespace-nowrap transition-[color] duration-(--speed-quick) relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3";
 
 /** The one thing to do next: a pill filled with the text's colour. */
-export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
@@ -138,11 +141,11 @@ export const POPUP_SURFACE =
   "edge rounded-panel text-fg border border-line transition-opacity duration-(--speed-pop) ease-(--ease-open) [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
 
 /** A list that pops from a trigger, as the house select and a machine's menu draw it. */
-export const POPUP = `${POPUP_SURFACE} max-h-[min(24rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
+export const POPUP = `${POPUP_SURFACE} max-h-[min(24rem,var(--available-height))] pointer-coarse:max-h-[min(32rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
 
-/** One row of a `POPUP` list. */
+/** One row of a `POPUP` list, taller for a finger. */
 export const POPUP_ITEM =
-  "text-sm data-highlighted:bg-fg/8 grid h-8 cursor-pointer items-center gap-2 rounded-chip pr-2 pl-3 outline-none select-none";
+  "text-sm data-highlighted:bg-fg/8 grid h-8 pointer-coarse:h-10 cursor-pointer items-center gap-2 rounded-chip pr-2 pl-3 outline-none select-none";
 
 interface BusyLabelProps {
   busy: boolean;

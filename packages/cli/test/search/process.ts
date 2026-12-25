@@ -87,7 +87,8 @@ const gate = () => {
   return { pass, letGo, kill };
 };
 
-const noSpace = (method: string, file: string) =>
+/** What a write to a disk with no more room fails with. */
+export const noSpace = (method: string, file: string) =>
   PlatformError.systemError({
     method,
     _tag: "Unknown",

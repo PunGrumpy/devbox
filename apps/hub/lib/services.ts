@@ -225,17 +225,17 @@ export const listedSockets = (host: { services: readonly Service[] }) =>
   host.services.some((service) => service.ports !== undefined);
 
 /**
- * What the Services section says beside its title: how many services, and what the table leaves out
- * and why, where devboxd is too old to send usage or could not list the machine's sockets.
+ * What the Services section says beside its title: what the table leaves out and why, where devboxd
+ * is too old to send usage or could not list the machine's sockets, and otherwise nothing.
  */
-export const servicesNote = (count: number, usage: boolean, ports: boolean) => {
+export const servicesNote = (usage: boolean, ports: boolean) => {
   if (!usage) {
-    return `${count} system services. This daemon is too old to send each one's CPU, memory and ports.`;
+    return "This daemon is too old to send each service's CPU, memory and ports.";
   }
 
   return ports
-    ? `${count} system services`
-    : `${count} system services. The daemon could not list this machine's sockets, so no service's ports are shown.`;
+    ? undefined
+    : "The daemon could not list this machine's sockets, so no service's ports are shown.";
 };
 
 const collator = new Intl.Collator("en", { numeric: true });

@@ -86,7 +86,7 @@ export const createHubStore = (
     emit();
   };
 
-  const ask = async () => {
+  const ask: () => Promise<HubState> = async () => {
     const turn = generation;
 
     const signal = AbortSignal.timeout(timeoutMs);
@@ -99,7 +99,7 @@ export const createHubStore = (
     ]);
 
     if (turn !== generation) {
-      return state;
+      return await (inFlight ?? state);
     }
 
     inFlight = null;
@@ -108,7 +108,7 @@ export const createHubStore = (
       state = { snapshot: null, status: "signed-out" };
     } else if (result.kind === "ok") {
       state = { snapshot: result.snapshot, status: "signed-in" };
-    } else {
+    } else if (state.status !== "signed-out") {
       state = { snapshot: state.snapshot, status: "not-answering" };
     }
 
@@ -124,13 +124,23 @@ export const createHubStore = (
     return await inFlight;
   };
 
-  const signOut = async () => {
+  const refreshAfterChange = async () => {
     generation += 1;
     inFlight = null;
-    await requestLogout(request);
-    state = { snapshot: null, status: "signed-out" };
-    now = Date.now();
-    emit();
+
+    return await refresh();
+  };
+
+  const signOut = async () => {
+    if (await requestLogout(request)) {
+      markSignedOut();
+
+      return true;
+    }
+
+    const { status } = await refreshAfterChange();
+
+    return status === "signed-out";
   };
 
   const refreshWhenVisible = () => {
@@ -180,6 +190,7 @@ export const createHubStore = (
     getNow,
     markSignedOut,
     refresh,
+    refreshAfterChange,
     signOut,
     subscribe,
   };
@@ -189,8 +200,12 @@ const defaultStore = createHubStore();
 
 export const { refresh } = defaultStore;
 
+/** Asks the hub anew once something changed, and drops an answer still on its way from before. */
+export const { refreshAfterChange } = defaultStore;
+
 export const { markSignedOut } = defaultStore;
 
+/** Signs this browser out, and says whether it is. */
 export const { signOut } = defaultStore;
 
 export const { subscribe } = defaultStore;

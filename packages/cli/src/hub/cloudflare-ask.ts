@@ -1,12 +1,15 @@
 import { Effect, Option, Schema } from "effect";
+import type { Semaphore } from "effect";
 
+import { decodedName } from "./act.ts";
 import { forgetCloudflare } from "./cloudflare-auth.ts";
 import { ApiToken, saveToken } from "./cloudflare.ts";
 import type { PickOne } from "./cloudflare.ts";
 import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
+import { takeDown } from "./tunnel.ts";
 
-/** A request that saves or forgets the hub's Cloudflare login. */
+/** A request that saves or forgets the hub's Cloudflare login, or takes down what it made there. */
 export type CloudflareAsk =
   | {
       readonly ask: "connect";
@@ -14,9 +17,16 @@ export type CloudflareAsk =
       readonly account: Option.Option<string>;
       readonly zone: Option.Option<string>;
     }
-  | { readonly ask: "disconnect" };
+  | { readonly ask: "disconnect" }
+  | { readonly ask: "take-down"; readonly name: string };
 
 export const CLOUDFLARE_PATH = "/api/cloudflare";
+
+const TUNNEL_PATH = /^\/api\/cloudflare\/tunnels\/(?<name>[^/]+)$/u;
+
+/** Whether a path is the hub's Cloudflare login or one of the tunnels it made. */
+export const isCloudflare = (pathname: string) =>
+  pathname === CLOUDFLARE_PATH || TUNNEL_PATH.test(pathname);
 
 /** Room for the longest token devbox takes, an account id and a domain. */
 export const MAX_CLOUDFLARE_BYTES = 2048;
@@ -29,12 +39,30 @@ const Connect = Schema.fromJsonString(
   })
 );
 
+const takeDownAsk = (method: string, raw: string) => {
+  if (method !== "DELETE") {
+    return refuse(405, "Use DELETE.", { allow: "DELETE" });
+  }
+
+  return Option.match(decodedName(raw), {
+    onNone: () => refuse(404, "No machine has that name."),
+    onSome: (name) => ({ ask: "take-down", name }) satisfies CloudflareAsk,
+  });
+};
+
 /**
  * `PUT /api/cloudflare` saves an API token as the hub's Cloudflare login and `DELETE` forgets
- * it. The caller is already logged in. The reply when the request is not one of those, or what
- * to ask.
+ * it. `DELETE /api/cloudflare/tunnels/<name>` takes down what the hub made for a name. The caller
+ * is already logged in. The reply when the request is not one of those, or what to ask.
  */
 export const cloudflareAsk = (request: HubRequest) => {
+  const { pathname } = new URL(request.url, "http://hub");
+  const name = TUNNEL_PATH.exec(pathname)?.groups?.name;
+
+  if (name !== undefined) {
+    return takeDownAsk(request.method, name);
+  }
+
   if (request.method === "DELETE") {
     return { ask: "disconnect" } satisfies CloudflareAsk;
   }
@@ -112,6 +140,17 @@ const disconnect = forgetCloudflare.pipe(
   )
 );
 
-/** Saves or forgets the hub's Cloudflare login, the same on a machine and on Cloudflare. */
-export const answerCloudflare = (asked: CloudflareAsk) =>
-  asked.ask === "connect" ? connect(asked) : disconnect;
+/**
+ * Saves or forgets the hub's Cloudflare login, or takes down what it made there, the same on a
+ * machine and on Cloudflare. A publish and an unpublish hold `tunnels` too.
+ */
+export const answerCloudflare = (
+  asked: CloudflareAsk,
+  tunnels: Semaphore.Semaphore
+) => {
+  if (asked.ask === "take-down") {
+    return tunnels.withPermits(1)(takeDown(asked.name));
+  }
+
+  return asked.ask === "connect" ? connect(asked) : disconnect;
+};

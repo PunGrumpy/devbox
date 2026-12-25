@@ -1,13 +1,9 @@
-import { Result } from "effect";
-
-import { gateOf, githubSignInOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
-import { githubSettings, OWNER_ID } from "./github.ts";
+import { SIGN_IN_PATH } from "../../src/hub/github.ts";
+import { gateWith, githubSettings, OWNER_ID } from "./github.ts";
 
 const ORIGIN = "https://hub.example.com";
 
-const gate = gateOf(
-  Result.getSuccess(githubSignInOf(githubSettings(`${ORIGIN}/`, [OWNER_ID])))
-);
+const gate = gateWith(githubSettings(`${ORIGIN}/`, [OWNER_ID]));
 
 const signIn = async () => {
   const answer = await gate({

@@ -1,6 +1,8 @@
 import type { Snapshot } from "@devbox/machine/snapshot.ts";
 import type { ProgramState } from "@devbox/machine/vitals.ts";
 
+import { own } from "./own.ts";
+
 export type Alarming = Extract<ProgramState, "blocked" | "failed">;
 
 export interface Programs {
@@ -37,7 +39,7 @@ export const nextPrograms = (
       continue;
     }
 
-    const before = previous?.[name];
+    const before = own(previous, name);
     const now: Record<string, Alarming> = {};
 
     for (const session of rex.sessions) {

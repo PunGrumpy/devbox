@@ -1,8 +1,11 @@
 "use client";
 
+import { useRef } from "react";
+
 import {
   ActionButton,
   ActionNotice,
+  useFocusBack,
   useMachineAction,
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
@@ -43,29 +46,46 @@ const ROW_CELLS: ActionCells = {
 const overviewOf = (name: string) =>
   hrefOf({ kind: "machine", tab: "overview", name });
 
-/** Update in a row: the button, which asks first, until the hub takes the update, and the answer under the row. */
+/**
+ * Update in a row: the button, which asks first, until the hub takes the update, and the answer
+ * under the row. When the button goes, focus goes from it to the row's link, or to the answer in a
+ * row that has none.
+ */
 export const UpdateView = ({
   cells = ROW_CELLS,
   control,
 }: {
   cells?: ActionCells;
   control: MachineActionControl;
-}) => (
-  <>
-    <span className={cells.act}>
-      {control.state?.phase === "done" && control.state.ok ? null : (
-        <ActionButton
-          action="update"
-          className={cells.button}
-          control={control}
-        />
-      )}
-    </span>
-    <div className={cells.note}>
-      <ActionNotice control={control} eligible={["update"]} showLog={false} />
-    </div>
-  </>
-);
+}) => {
+  const taken = control.state?.phase === "done" && control.state.ok;
+  const next = useRef<HTMLElement>(null);
+
+  useFocusBack(next, !taken);
+
+  return (
+    <>
+      <span className={cells.act}>
+        {taken ? null : (
+          <ActionButton
+            action="update"
+            className={cells.button}
+            control={control}
+          />
+        )}
+      </span>
+      <div
+        className={`${cells.note} outline-none`}
+        ref={(node) => {
+          next.current = node?.closest("li")?.querySelector("a") ?? node;
+        }}
+        tabIndex={-1}
+      >
+        <ActionNotice control={control} eligible={["update"]} showLog={false} />
+      </div>
+    </>
+  );
+};
 
 interface UpdateActionProps {
   cells?: ActionCells;
@@ -211,7 +231,7 @@ const Row = ({ item, machine, now }: RowProps) => {
       <span aria-hidden="true" className="flex h-5.25 items-center">
         <span className={`size-1.5 rounded-full ${DOT[item.severity]}`} />
       </span>
-      <div className="min-h-10.5 min-w-0 text-sm leading-normal wrap-anywhere">
+      <div className="min-w-0 text-sm leading-normal wrap-anywhere @lg:min-h-10.5">
         <p>
           <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
           {sentence}

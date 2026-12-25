@@ -4,15 +4,18 @@ import { Locations } from "@devbox/machine/locations.ts";
 import { formatBytes } from "@devbox/machine/output.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import type { AbsolutePath } from "@devbox/machine/paths.ts";
+import { shellQuote } from "@devbox/machine/settings.ts";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Data, Effect, Equal, FileSystem, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
-import type { Statement } from "effect/sql";
+import type { SqlError, Statement } from "effect/sql";
 
 export const Tables = {
   projects: "projection_projects",
   threads: "orchestration_v2_projection_threads",
   sessions: "orchestration_v2_projection_provider_sessions",
+  providerThreads: "orchestration_v2_projection_provider_threads",
+  checkpointScopes: "orchestration_v2_projection_checkpoint_scopes",
   events: "orchestration_v2_events",
   scheduledTasks: "scheduled_tasks",
 } as const;
@@ -122,6 +125,21 @@ export class BackupFailed extends Schema.TaggedError<BackupFailed>()(
     message: Schema.String,
   }
 ) {}
+
+export class DatabaseFailed extends Schema.TaggedError<DatabaseFailed>()(
+  "DatabaseFailed",
+  {
+    reason: Schema.String,
+  }
+) {
+  override get message() {
+    return `the database could not be used: ${this.reason}`;
+  }
+}
+
+/** What SQLite said, which the message of a `SqlError` leaves out. */
+export const sqliteReason = ({ reason, message }: SqlError.SqlError) =>
+  reason.cause instanceof Error ? reason.cause.message : message;
 
 export const resolveTarget = Effect.fn("resolveTarget")(function* (
   db: Option.Option<string>
@@ -237,12 +255,28 @@ export const quickCheck = Effect.gen(function* () {
   return rows.map((row) => row.quick_check).join("; ");
 });
 
+/** A number that differs once another program changed the database. */
+export const dataVersion = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  const rows = yield* sql<{
+    n: number;
+  }>`SELECT data_version AS n FROM pragma_data_version`;
+
+  return rows[0]?.n ?? 0;
+});
+
 const two = (n: number) => String(n).padStart(2, "0");
 
 const stamp = (now: Date) =>
-  `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+  `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}-${String(now.getMilliseconds()).padStart(3, "0")}`;
 
-/** Copies the database with `VACUUM INTO`, which writes a consistent snapshot. Copying a WAL database with `cp` is unsafe. */
+/**
+ * Copies the database with `VACUUM INTO`, which writes a consistent snapshot. Copying a WAL database
+ * with `cp` is unsafe. SQLite leaves a half-written copy that opens as an empty database, so the copy
+ * takes its name once it is whole. Until then it is in a folder only its owner can open, because the
+ * SQLite of macOS refuses a file that is there already, also an empty one made to set who can read it.
+ */
 export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
   const sql = yield* SqlClient.SqlClient;
   const fs = yield* FileSystem.FileSystem;
@@ -256,26 +290,53 @@ export const backup = Effect.fn("backup")(function* (source: AbsolutePath) {
     });
   }
 
-  yield* sql`VACUUM INTO ${file}`;
-  const bytes = Number((yield* fs.stat(file)).size);
+  const partial = `${file}.partial`;
+  const copy = path.join(partial, "copy.sqlite");
 
-  if (bytes === 0) {
-    return yield* new BackupFailed({
-      message: `backup failed: ${file} is empty`,
-    });
-  }
+  yield* fs.makeDirectory(partial, { mode: 0o700 });
 
-  if (Number((yield* fs.stat(source)).size) > 0 && bytes < 4096) {
-    return yield* new BackupFailed({
-      message: `backup looks wrong: ${file} is ${formatBytes(bytes)}`,
-    });
-  }
+  const bytes = yield* Effect.gen(function* () {
+    yield* sql`VACUUM INTO ${copy}`.pipe(
+      Effect.mapError(
+        (error) =>
+          new BackupFailed({
+            message: `backup to ${file} failed: ${sqliteReason(error)}`,
+          })
+      )
+    );
+    const written = Number((yield* fs.stat(copy)).size);
+
+    if (written === 0) {
+      return yield* new BackupFailed({
+        message: `backup failed: ${file} is empty`,
+      });
+    }
+
+    if (Number((yield* fs.stat(source)).size) > 0 && written < 4096) {
+      return yield* new BackupFailed({
+        message: `backup looks wrong: ${file} is ${formatBytes(written)}`,
+      });
+    }
+
+    yield* fs.chmod(copy, 0o600);
+    yield* fs.rename(copy, file);
+
+    return written;
+  }).pipe(
+    Effect.ensuring(
+      fs.remove(partial, { recursive: true, force: true }).pipe(Effect.ignore)
+    )
+  );
 
   return { path: absolutePath(file), bytes };
 });
 
-export const restoreHint = (backupPath: string, dbPath: string) =>
-  `restore with: cp '${backupPath}' '${dbPath}' && rm -f '${dbPath}-wal' '${dbPath}-shm'`;
+export const restoreHint = (backupPath: string, dbPath: string) => {
+  const files = [backupPath, dbPath, `${dbPath}-wal`, `${dbPath}-shm`];
+  const [from, to, ...stale] = files.map(shellQuote);
+
+  return `restore with: cp ${from} ${to} && rm -f ${stale.join(" ")}`;
+};
 
 export const Project = Schema.Struct({
   projectId: Schema.String,

@@ -1,27 +1,70 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SignIn } from "@/components/login";
+import { LoginGate, SignIn } from "@/components/login";
 
-const textOf = (html: string) =>
-  html
-    .split("<")
-    .map((part) => part.slice(part.indexOf(">") + 1))
-    .join("");
+import { textOf } from "./support/markup";
+import { settledStep } from "./support/step";
+
+let answer = Promise.withResolvers<number>();
+
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ window }) =>
+          new window.Response(JSON.stringify({ signIn: "ready", user: null }), {
+            headers: { "content-type": "application/json" },
+            status: await answer.promise,
+          }),
+      },
+    },
+  },
+  url: "https://hub.example.com/",
+});
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
 
 describe("the sign-in gate", () => {
-  test("while it asks the hub, shows nothing under the logo", () => {
-    expect(
-      renderToStaticMarkup(
-        <SignIn
-          origin="https://hub.example.com"
-          refused={null}
-          way={{ signIn: "loading" }}
-        />
-      )
-    ).toBe("");
-  });
+  test.each([
+    ["ready", 200],
+    ["failing", 500],
+  ])(
+    "on a %s hub, keeps the loading page until the hub says how to sign in",
+    async (_, status) => {
+      answer = Promise.withResolvers();
+
+      const root = createRoot(document.body);
+
+      await settledStep(() => {
+        root.render(<LoginGate />);
+      });
+
+      expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+      expect(document.body.textContent).not.toContain("devbox");
+
+      await settledStep(() => {
+        answer.resolve(status);
+      });
+
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+      expect(document.querySelector("button")?.textContent).toBe(
+        "Sign in with GitHub"
+      );
+
+      await settledStep(() => {
+        root.unmount();
+      });
+    }
+  );
 
   test("on a hub that is ready, offers only Sign in with GitHub", () => {
     const html = renderToStaticMarkup(

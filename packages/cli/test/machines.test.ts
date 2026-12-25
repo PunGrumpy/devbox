@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 
-import type { Ran } from "@devbox/machine/host.ts";
 import { Schema } from "effect";
 
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, ok } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox } from "./support/run.ts";
 
@@ -78,7 +77,6 @@ interface NodeOverrides {
   LastSeen?: string;
 }
 
-const ok = (stdout: string) => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 const NEVER = "0001-01-01T00:00:00Z";
 
 const node = (name: string, ip: string, extra: NodeOverrides = {}) => ({

@@ -23,7 +23,13 @@ import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start } from "./support/run.ts";
+import {
+  devbox,
+  start,
+  statusOf,
+  textOf,
+  waitForSpoke,
+} from "./support/run.ts";
 import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
@@ -403,15 +409,6 @@ describe("a read of a run's log", () => {
   });
 });
 
-const waitForSpoke = async (err: () => string, attempts = 100) => {
-  if (attempts <= 0 || err().includes("spoke:")) {
-    return;
-  }
-
-  await Bun.sleep(20);
-  await waitForSpoke(err, attempts - 1);
-};
-
 const setUp = async () => {
   const m = makeMachine({ userBus: true });
   m.respond = (argv) =>
@@ -450,7 +447,7 @@ const running = async (m: FakeMachine, ...flags: readonly string[]) => {
     { machine: m }
   );
 
-  await waitForSpoke(() => spoke.err());
+  await waitForSpoke(spoke);
 
   return { spoke, base: `http://127.0.0.1:${port}` };
 };
@@ -470,18 +467,6 @@ const ask = async (base: string, action: Do, fields: Fields) => {
     headers: { "content-type": "application/json", ...request.headers },
     body: request.body,
   });
-};
-
-const textOf = async (response: Promise<Response>) => {
-  const answered = await response;
-
-  return await answered.text();
-};
-
-const statusOf = async (response: Promise<Response>) => {
-  const answered = await response;
-
-  return answered.status;
 };
 
 const reportOf = async (base: string) =>

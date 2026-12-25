@@ -21,7 +21,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, start } from "./support/run.ts";
+import { devbox, start, waitForSpoke } from "./support/run.ts";
 
 interface MachineRecord {
   name: string;
@@ -53,15 +53,6 @@ const PAIRING_TOKEN = "made-up-pairing-token-0123";
 const PAIRING = {
   url: "http://edge-7.tail1234.ts.net:3773",
   token: PAIRING_TOKEN,
-};
-
-const waitForSpoke = async (err: () => string, attempts = 100) => {
-  if (attempts <= 0 || err().includes("spoke:")) {
-    return;
-  }
-
-  await Bun.sleep(20);
-  await waitForSpoke(err, attempts - 1);
 };
 
 const setUpMachine = (
@@ -114,7 +105,7 @@ const running = async (
     }
   );
 
-  await waitForSpoke(() => spoke.err());
+  await waitForSpoke(spoke);
 
   return { spoke, port, base: `http://127.0.0.1:${port}` };
 };

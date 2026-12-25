@@ -6,7 +6,7 @@ import { Output } from "@devbox/machine/output.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { Data, Effect, FileSystem, Option } from "effect";
 
-import { instructionsLink } from "./instructions.ts";
+import { instructionsLink, textThere } from "./instructions.ts";
 
 const ZSH = "/usr/bin/zsh";
 export const SHELL_DIR = fileURLToPath(new URL("../../shell", import.meta.url));
@@ -69,12 +69,12 @@ const sourcingText = (
       });
 };
 
-const placeFile = (home: string, dir: string, file: ShellFile) =>
+const placeFile = (home: string, file: ShellFile) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const homePath = path.join(home, file.target);
-    const sourcePath = path.join(dir, file.source);
+    const sourcePath = path.join(SHELL_DIR, file.source);
     const text = yield* fs.readFileString(sourcePath).pipe(Effect.option);
 
     if (Option.isNone(text)) {
@@ -85,7 +85,7 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
 
     const now = {
       target: yield* fs.readLink(homePath).pipe(Effect.option),
-      text: yield* fs.readFileString(homePath).pipe(Effect.option),
+      text: yield* textThere(homePath),
     };
 
     const source = { path: sourcePath, text: text.value };
@@ -144,9 +144,9 @@ const placeFile = (home: string, dir: string, file: ShellFile) =>
     return linked;
   });
 
-const linkFiles = (home: string, dir: string) =>
+const linkFiles = (home: string) =>
   Effect.map(
-    Effect.forEach(FILES, (file) => placeFile(home, dir, file)),
+    Effect.forEach(FILES, (file) => placeFile(home, file)),
     (placed) => !placed.includes(false)
   );
 
@@ -212,9 +212,9 @@ const loginShell = Effect.gen(function* () {
  * The files come first, so zsh never starts without the PATH that zshenv sets. Whether each file it
  * had to write is written.
  */
-export const setupShell = (home: string, dir: string = SHELL_DIR) =>
+export const setupShell = (home: string) =>
   Effect.gen(function* () {
-    const placed = yield* linkFiles(home, dir);
+    const placed = yield* linkFiles(home);
 
     if (yield* installZsh) {
       yield* loginShell;

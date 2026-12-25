@@ -1,5 +1,6 @@
 "use client";
 
+import { RunState } from "@/components/activity";
 import { AppLines } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { useCopied } from "@/components/copy";
@@ -9,7 +10,7 @@ import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped } from "@/components/popover";
 import { DayStrip } from "@/components/strip";
 import { Usage } from "@/components/usage";
-import { runStatus, runTitle } from "@/lib/activity";
+import { runTitle } from "@/lib/activity";
 import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { latelyOf } from "@/lib/home";
@@ -207,11 +208,8 @@ const Lately = ({ machine, now }: { machine: Machine; now: number }) => {
           <ol>
             {runs.map((run) => (
               <li className={LINE} key={run.id}>
-                <Clipped>
-                  {run.status === "ok"
-                    ? runTitle(run)
-                    : `${runTitle(run)}: ${runStatus(run)}`}
-                </Clipped>
+                <Clipped>{runTitle(run)}</Clipped>
+                {run.status === "ok" ? null : <RunState run={run} />}
                 <time
                   className="text-muted shrink-0 tabular-nums"
                   dateTime={run.startedAt}

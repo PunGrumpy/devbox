@@ -1,6 +1,9 @@
 import { z } from "zod";
 
+import { noAnswer, WAIT_MS } from "@/lib/wait";
+
 const HTTP_SERVICE_UNAVAILABLE = 503;
+const LOGOUT_MS = 10_000;
 
 export type FetchLike = (
   url: string,
@@ -41,7 +44,10 @@ const UNSAID = { signIn: "ready", user: null } as const satisfies SignInWay;
  */
 export const requestSignInWay = async (get: FetchLike = fetch) => {
   try {
-    const response = await get("/api/login", { cache: "no-store" });
+    const response = await get("/api/login", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(WAIT_MS["sign-in"]),
+    });
 
     if (!response.ok) {
       return UNSAID;
@@ -74,6 +80,7 @@ export const requestGitHubSignIn = async (post: FetchLike = fetch) => {
       cache: "no-store",
       headers: { "content-type": "application/json" },
       method: "POST",
+      signal: AbortSignal.timeout(WAIT_MS["sign-in"]),
     });
 
     const parsed = response.ok
@@ -83,8 +90,8 @@ export const requestGitHubSignIn = async (post: FetchLike = fetch) => {
     return parsed?.success === true
       ? ({ ok: true, url: parsed.data.url } as const)
       : notStarted(response.status);
-  } catch {
-    return { message: "The hub is not answering.", ok: false } as const;
+  } catch (error) {
+    return { message: noAnswer(error), ok: false } as const;
   }
 };
 
@@ -99,14 +106,16 @@ export const describeGitHubError = (error: string | null) => {
     : "GitHub did not sign you in. Try again.";
 };
 
+/** Whether the hub took the sign-out. */
 export const requestLogout = async (post: FetchLike = fetch) => {
   try {
-    await post("/api/logout", {
+    const { ok } = await post("/api/logout", {
       cache: "no-store",
       method: "POST",
+      signal: AbortSignal.timeout(LOGOUT_MS),
     });
 
-    return true;
+    return ok;
   } catch {
     return false;
   }

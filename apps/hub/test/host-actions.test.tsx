@@ -1,13 +1,15 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import { exactTime } from "@/lib/activity";
 import { daemonHubOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
+
+import { step } from "./support/step";
 
 const NOW = Date.parse("2026-12-09T12:00:00.000Z");
 
@@ -78,11 +80,16 @@ interface Answer {
 
 let answer: Answer = ACCEPTED;
 
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
+let held = Promise.resolve(true);
+
+const hold = () => {
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+
+  held = promise;
+
+  return () => {
+    resolve(true);
+  };
 };
 
 GlobalRegistrator.register({
@@ -94,12 +101,12 @@ GlobalRegistrator.register({
 
           sent.push(`${request.method} ${url.pathname}${url.search}`);
 
-          return await Promise.resolve(
-            new window.Response(JSON.stringify(answer.body), {
-              headers: { "content-type": "application/json" },
-              status: answer.status,
-            })
-          );
+          await held;
+
+          return new window.Response(JSON.stringify(answer.body), {
+            headers: { "content-type": "application/json" },
+            status: answer.status,
+          });
         },
       },
     },
@@ -121,6 +128,7 @@ afterEach(async () => {
   root = null;
   sent.length = 0;
   answer = ACCEPTED;
+  held = Promise.resolve(true);
   document.body.replaceChildren();
 });
 
@@ -225,6 +233,17 @@ describe("the Services tab", () => {
 });
 
 describe("the Updates tab", () => {
+  test("says each thing the machine told once, and holds the exact time it looked", async () => {
+    await updates(machine());
+
+    expect(text()).toBe(
+      "Updates: 4 updates waiting2 for security, no reboot needed · Checked 1h agoInstall security updates"
+    );
+    expect(document.querySelector("time")?.title).toBe(
+      exactTime("2026-12-09T11:00:00.000Z")
+    );
+  });
+
   test("offers Install security updates where the machine allows it", async () => {
     await updates(machine());
 
@@ -251,6 +270,11 @@ describe("the Logs tab", () => {
     await logs(machine());
 
     expect(text()).toContain("Pick a service");
+    expect(text().match(/to read its journal/gu)).toHaveLength(1);
+    expect(text()).toContain("press Logs on a row of the Services tab");
+    expect(
+      document.querySelector("h2")?.parentElement?.textContent
+    ).not.toContain("to read its journal");
     expect(text()).not.toContain("so the hub");
   });
 
@@ -428,6 +452,56 @@ describe("the Logs tab's journal", () => {
   });
 });
 
+const journalOf = (unit: string, line: string) =>
+  ({ body: { cut: false, lines: [line], unit }, status: 200 }) satisfies Answer;
+
+describe("a journal read again", () => {
+  test("keeps the lines on the page and focus on the button until the new lines come", async () => {
+    answer = journalOf("ssh.service", "an old line");
+    await logs(machine(), "ssh.service");
+    await settle();
+
+    const [again] = labelled("Read again");
+
+    if (again instanceof HTMLElement) {
+      again.focus();
+    }
+
+    const release = hold();
+
+    answer = journalOf("ssh.service", "a new line");
+    await press(again);
+
+    expect(text()).toContain("an old line");
+    expect(again?.getAttribute("aria-busy")).toBe("true");
+    expect(again?.hasAttribute("disabled")).toBe(false);
+    expect(document.activeElement).toBe(again ?? null);
+
+    await press(again);
+    release();
+    await settle();
+
+    expect(text()).toContain("a new line");
+    expect(text()).not.toContain("an old line");
+    expect(sent).toHaveLength(2);
+  });
+
+  test("never stands under another unit's name while that one is read", async () => {
+    answer = journalOf("ssh.service", "a line of ssh");
+    await logs(machine(), "ssh.service");
+    await settle();
+    hold();
+    await step(() => {
+      root?.render(
+        <Journal host={HOST} machine={machine()} unit="nginx.service" />
+      );
+    });
+
+    expect(text()).toContain("Reading the journal of nginx.service…");
+    expect(text()).not.toContain("a line of ssh");
+  });
+});
+
 describe("Install security updates, once it started", () => {
   test("links to the Logs of the unit the updates run in", async () => {
     await updates(machine());
@@ -517,5 +591,56 @@ describe("an op confirmed twice before the page draws again", () => {
     await settle();
 
     expect(sent).toEqual(["POST /api/machines/edge-7/restart-unit"]);
+  });
+});
+
+const REFUSED = "edge-7 runs that unit as a one-off job.";
+
+const restartSsh = async () => {
+  await press(labelled("Restart ssh.service")[0]);
+  await press(confirmOf("Restart"));
+  await settle();
+};
+
+const said = () =>
+  [...document.querySelectorAll("p")].filter(
+    ({ textContent }) => textContent === REFUSED
+  );
+
+const rowAbove = (element: Element | undefined) =>
+  element?.closest("tr")?.previousElementSibling?.querySelector("th .text-fg")
+    ?.textContent;
+
+describe("a restart's answer", () => {
+  test("stands once, under the row that was asked, and stays there when the row closes", async () => {
+    answer = { body: { error: REFUSED }, status: 409 };
+    await services(machine(), ["nginx.service", "ssh.service"]);
+    await restartSsh();
+
+    expect(said()).toHaveLength(1);
+    expect(rowAbove(said()[0])).toBe("ssh");
+
+    await openRow("ssh.service");
+
+    expect(said()).toHaveLength(1);
+    expect(rowAbove(said()[0])).toBe("ssh");
+
+    await press(labelled("Close")[0]);
+
+    expect(said()).toHaveLength(0);
+  });
+
+  test("stands above the table once the filter leaves its row out", async () => {
+    answer = { body: { error: REFUSED }, status: 409 };
+    await services(machine(), ["ssh.service"]);
+    await restartSsh();
+    await press(
+      [...document.querySelectorAll("[role=radio]")].find(({ textContent }) =>
+        textContent?.startsWith("Problems")
+      )
+    );
+
+    expect(said()).toHaveLength(1);
+    expect(said()[0]?.closest("table")).toBeNull();
   });
 });

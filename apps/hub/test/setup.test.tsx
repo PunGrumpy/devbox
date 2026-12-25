@@ -22,6 +22,8 @@ import type { SetupEvent, SetupState } from "@/lib/setup";
 import { refsOf, skillRefOf } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 
+import { textOf } from "./support/markup";
+
 const refOf = (text: string) => {
   const ref = skillRefOf(text);
 
@@ -192,7 +194,7 @@ describe("SetupSection", () => {
 
     expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
     expect(html.match(/aria-pressed="false"/gu)?.length).toBe(21);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*type="submit"/u);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*type="submit"/u);
     expect(html).toContain("Unticking something removes it from the machine.");
   });
 
@@ -247,8 +249,8 @@ describe("SetupSection", () => {
       )?.[0];
 
     expect(chip).toContain("update devbox first");
-    expect(html).toContain(
-      "edge-7 runs a devbox from before T3 Code was one of its apps. Update it, then T3 Code can be unticked here."
+    expect(textOf(html)).toContain(
+      "edge-7 runs a devbox from before T3 Code was one of its apps. Run devbox update on edge-7, then T3 Code can be unticked here."
     );
 
     const state = after([ADD_HERDR]);
@@ -260,9 +262,28 @@ describe("SetupSection", () => {
   test("a machine on an older devbox gets a sentence to update it, and no form", () => {
     const html = render(machine({ chosen: null }));
 
-    expect(html).toContain("edge-7 runs an older devbox. Update it");
+    expect(textOf(html)).toContain(
+      "edge-7 runs an older devbox. Run devbox update on edge-7, then its agents, apps, tools and skills show here."
+    );
+    expect(html).not.toContain("--trust");
     expect(html).not.toContain("aria-pressed");
     expect(html).not.toContain("<form");
+  });
+
+  test("a machine on an older devbox that does not trust the hub also says how to trust it", () => {
+    const text = textOf(render(machine({ chosen: null, spoke: "untrusted" })));
+
+    expect(text).toContain("Run devbox update on edge-7, then");
+    expect(text).toContain(
+      "Run devbox up --spoke --trust=-pub-key-123 on edge-7 to update it from here."
+    );
+  });
+
+  test("a machine whose daemon has not answered gets no command, since the hub cannot tell what it lacks", () => {
+    const text = textOf(render(machine({ chosen: null, spoke: null })));
+
+    expect(text).toContain("once its daemon answers the hub.");
+    expect(text).not.toContain("Run devbox");
   });
 
   test("a machine that does not trust the hub says how to trust it", () => {
@@ -366,12 +387,6 @@ const TICK_GRILL_ME: SetupEvent = {
 const SAYS_NO_SKILLS = machine({ chosen: { ...HAS, skills: null } });
 
 const skillsOf = (html: string) => html.slice(html.indexOf(">Skills<"));
-
-const textOf = (html: string) =>
-  html
-    .split(/[<>]/u)
-    .filter((_, i) => i % 2 === 0)
-    .join("");
 
 const rowsOf = (html: string) =>
   skillsOf(html)
@@ -492,8 +507,8 @@ describe("the skills in the Setup section", () => {
     const html = render(SAYS_NO_SKILLS, [GRILL_ME]);
     const skills = skillsOf(html);
 
-    expect(skills).toContain(
-      "edge-7 runs a devbox from before skills were named by repo. Update it, then its skills can be chosen here."
+    expect(textOf(`<h2${skills}`)).toContain(
+      "edge-7 runs a devbox from before skills were named by repo. Run devbox update on edge-7, then its skills can be chosen here."
     );
     expect(skills).not.toContain("aria-pressed");
     expect(skills).not.toContain("grill-me");
@@ -555,6 +570,40 @@ describe("the Setup section after Apply, as a devbox up runs it", () => {
     expect(ticksOf(settled, WANTS)).toEqual(WANTS);
     expect(settled.edited).toBeNull();
     expect(canApply(on(WANTS), settled)).toBe(false);
+  });
+
+  test("a run the machine has not reported yet is still on its way, whatever older runs it reports", () => {
+    const state = reported(
+      applied(after([ADD_HERDR], HAS, [EARLIER]), [
+        { runs: [EARLIER], type: "sending" },
+        { ok: true, run: OURS.id, sent: WANTS, text: TAKEN, type: "answered" },
+      ]),
+      [EARLIER]
+    );
+
+    expect(setupStatus(on(WANTS), state)).toEqual(SETTING_UP);
+    expect(canApply(on(WANTS), state)).toBe(false);
+  });
+
+  test("a run that is older than every run reported has ended, so the section lets go of it", () => {
+    const running = reported(sentWith([EARLIER]), [OURS, EARLIER]);
+
+    const newer = [1, 2, 3, 4, 5].map((minute) =>
+      done(
+        applyRun({ id: `20261202T110${minute}00000Z-upd000`, what: "update" })
+      )
+    );
+
+    const taken = reported(running, newer);
+
+    expect(setupStatus(on(WANTS), taken)).toBeNull();
+    expect(ticksOf(taken, WANTS)).toEqual(WANTS);
+
+    const lost = reported(running, newer, HAS);
+
+    expect(setupStatus(on(HAS), lost)).toBeNull();
+    expect(ticksOf(lost, HAS)).toEqual(WANTS);
+    expect(canApply(on(HAS), lost)).toBe(true);
   });
 
   test("a run that ends ok settles the section, and ticks changed after sending stay", () => {
@@ -669,7 +718,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(text).not.toContain("Go, not");
     expect(text).toContain(LACKS_SENTENCE);
     expect(submitOf(html)?.label).toBe("Try again");
-    expect(submitOf(html)?.attrs).not.toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="false"');
   });
 
   test("names what it still has and no longer chose in a quiet line, with no mark and no button for it", () => {
@@ -688,7 +737,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     );
     expect(textOf(leftovers)).not.toContain("does not have");
     expect(submitOf(leftovers)?.label).toBe("Apply");
-    expect(submitOf(leftovers)?.attrs).toContain('disabled=""');
+    expect(submitOf(leftovers)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("says nothing about it while the machine's newest run still goes", () => {
@@ -698,7 +747,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toContain("does not have");
     expect(textOf(html)).not.toContain("Still installed");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("says nothing about it while the machine still sets itself up after its run ended, and says so", () => {
@@ -712,7 +761,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toContain("does not have");
     expect(textOf(html)).toContain("edge-7 is still setting itself up.");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("on a machine that does not trust this hub, says what is missing and why the button is off", () => {
@@ -722,7 +771,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).toContain(
       "Apply is off because edge-7 does not trust this hub yet."
     );
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("says nothing about it from the click on Apply until the run ends, then offers to try again", () => {
@@ -766,7 +815,7 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toMatch(MARK);
     expect(textOf(html)).not.toContain("does not have");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 
   test("a machine that has what it chose shows no mark, and Apply waits for a change", () => {
@@ -777,6 +826,6 @@ describe("the Setup section when a machine does not have what it chose", () => {
     expect(textOf(html)).not.toMatch(MARK);
     expect(textOf(html)).not.toContain("Still installed");
     expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('disabled=""');
+    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 });

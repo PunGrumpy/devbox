@@ -13,8 +13,6 @@ import type { Machine, Seen, Snapshot } from "./snapshot.ts";
 import { LINUX_T3_SERVER } from "./t3-process.ts";
 import { SPOKE_PORT, SpokeAnswer } from "./vitals.ts";
 
-export { BARE_METAL } from "./snapshot.ts";
-
 const TailscaleNode = Schema.Struct({
   HostName: Schema.String,
   DNSName: Schema.String,

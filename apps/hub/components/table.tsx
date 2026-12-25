@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
 
 import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
-import { ChevronIcon } from "@/components/icons";
+import { SortArrow } from "@/components/icons";
 import { FlushTable } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -16,10 +16,10 @@ import { MiniDays } from "@/components/strip";
 import { Fill } from "@/components/vitals";
 import { appsWithT3Of } from "@/lib/apps";
 import { saidOf } from "@/lib/attention";
-import type { Item } from "@/lib/attention";
+import type { Item, Severity } from "@/lib/attention";
 import { systemBrand } from "@/lib/brands";
 import { lastOf } from "@/lib/home";
-import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
+import { ago, isTailscaleOnly, lastSeen, LEVEL_WORD } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { vitalReadout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
@@ -114,6 +114,8 @@ const Days = ({ row: { month } }: { row: Row }) => {
   );
 };
 
+const ALREADY_SAID = 0;
+
 const CELLS = {
   apps: ({ row: { machine } }) =>
     appsWithT3Of(machine).length === 0 ? (
@@ -125,15 +127,15 @@ const CELLS = {
   days: ({ row }) => <Days row={row} />,
   disk: ({ row }) => <Usage machine={row.machine} usage="disk" />,
   memory: ({ row }) => <Usage machine={row.machine} usage="memory" />,
-  state: ({ now, row: { held, machine } }) => (
+  state: ({ age, row: { machine } }) => (
     <span className="flex w-fit items-center gap-2">
-      <StateText held={held} machine={machine} now={now} />
+      <StateText held={age} machine={machine} now={ALREADY_SAID} />
     </span>
   ),
   system: ({ row: { machine } }) => <Platform machine={machine} />,
 } satisfies Record<
   Exclude<ColumnKey, "name">,
-  (cell: { now: number; row: Row }) => ReactNode
+  (cell: { age: string | null; row: Row }) => ReactNode
 >;
 
 const HEAD = {
@@ -161,32 +163,40 @@ const NARROW = {
 const NARROW_BAR = "@max-[54rem]:hidden";
 const NARROW_NAME = "@max-[46rem]:max-w-28";
 
-const SortArrow = ({ direction }: { direction: Sort["direction"] }) => (
-  <ChevronIcon
-    className={`size-3 shrink-0 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
-  />
-);
-
 const PINNED =
   "bg-page sticky left-0 z-10 transition-[background-color] duration-(--speed-quick)";
 
-const NameCell = ({
-  marked,
-  mark,
-  row: { machine },
-  own,
-}: {
+interface NameCellProps {
+  label: string;
+  machine: Machine;
   marked: boolean;
-  mark: Item | null;
-  own: {
-    onBlur: (event: FocusEvent<HTMLElement>) => void;
-    onFocus: () => void;
-    onKeyDown: (event: KeyboardEvent<HTMLAnchorElement>) => void;
-    tabIndex: number;
-  };
-  row: Row;
-}) => {
+  onBlur: (event: FocusEvent<HTMLElement>) => void;
+  onFocusOf: (name: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLAnchorElement>) => void;
+  severity: Severity | null;
+  tabIndex: number;
+}
+
+const NameCell = ({
+  label,
+  machine,
+  marked,
+  onBlur,
+  onFocusOf,
+  onKeyDown,
+  severity,
+  tabIndex,
+}: NameCellProps) => {
   const address = tailnetName(machine);
+
+  const own = {
+    onFocus: () => {
+      onFocusOf(machine.name);
+    },
+    onBlur,
+    onKeyDown,
+    tabIndex,
+  };
 
   return (
     <th
@@ -196,13 +206,13 @@ const NameCell = ({
       <span className="flex w-fit items-center gap-3">
         {marked ? (
           <span className="grid w-2 shrink-0 place-items-center">
-            {mark === null ? null : <SeverityMark severity={mark.severity} />}
+            {severity === null ? null : <SeverityMark severity={severity} />}
           </span>
         ) : null}
         <span className="flex min-w-0 flex-col">
           <span className="flex items-center gap-2">
             <PageLink
-              aria-label={machineLabel(machine, mark)}
+              aria-label={label}
               className="text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
               data-row
               href={hrefOf({
@@ -232,6 +242,30 @@ const NameCell = ({
     </th>
   );
 };
+
+interface MachineRowProps extends Omit<NameCellProps, "machine"> {
+  age: string | null;
+  row: Row;
+}
+
+const MachineRowView = ({ age, row, ...name }: MachineRowProps) => (
+  <tr
+    className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
+    id={anchorOf(row.machine.name)}
+  >
+    {COLUMNS.map(({ key }) =>
+      key === "name" ? (
+        <NameCell key={key} machine={row.machine} {...name} />
+      ) : (
+        <td className={`tabular-nums ${NARROW[key]}`} key={key}>
+          {CELLS[key]({ age, row })}
+        </td>
+      )
+    )}
+  </tr>
+);
+
+const MachineRow = memo(MachineRowView);
 
 const PEEK_READINGS = [
   ["cpu", "CPU"],
@@ -336,43 +370,52 @@ export const MachineTable = ({
     ? sorted.find(({ machine }) => machine.name === stop)
     : undefined;
 
-  const moveFrom = (event: KeyboardEvent<HTMLAnchorElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-      return;
-    }
-
-    if (event.key === " ") {
-      event.preventDefault();
-      setPeeking(!peeking);
-
-      return;
-    }
-
-    if (event.key === "Escape" && peeking) {
-      event.preventDefault();
+  const leave = useCallback(({ relatedTarget }: FocusEvent<HTMLElement>) => {
+    if (body.current?.contains(relatedTarget) !== true) {
       setPeeking(false);
-
-      return;
     }
+  }, []);
 
-    const links = [
-      ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[data-row]") ??
-        []),
-    ];
+  const moveFrom = useCallback(
+    (event: KeyboardEvent<HTMLAnchorElement>) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
 
-    const row = event.currentTarget.closest("tr");
+      if (event.key === " ") {
+        event.preventDefault();
+        setPeeking(!peeking);
 
-    const next = rowAfter(
-      event.key,
-      links.findIndex((link) => link.closest("tr") === row),
-      links.length
-    );
+        return;
+      }
 
-    if (next !== null) {
-      event.preventDefault();
-      links[next]?.focus();
-    }
-  };
+      if (event.key === "Escape" && peeking) {
+        event.preventDefault();
+        setPeeking(false);
+
+        return;
+      }
+
+      const links = [
+        ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[data-row]") ??
+          []),
+      ];
+
+      const row = event.currentTarget.closest("tr");
+
+      const next = rowAfter(
+        event.key,
+        links.findIndex((link) => link.closest("tr") === row),
+        links.length
+      );
+
+      if (next !== null) {
+        event.preventDefault();
+        links[next]?.focus();
+      }
+    },
+    [peeking]
+  );
 
   return (
     <>
@@ -426,41 +469,21 @@ export const MachineTable = ({
           {sorted.map((row) => {
             const { machine } = row;
 
-            const own = {
-              onBlur: ({ relatedTarget }: FocusEvent<HTMLElement>) => {
-                if (body.current?.contains(relatedTarget) !== true) {
-                  setPeeking(false);
-                }
-              },
-              onFocus: () => {
-                setCurrent(machine.name);
-              },
-              onKeyDown: moveFrom,
-              tabIndex: machine.name === stop ? 0 : -1,
-            };
+            const mark = marks.get(machine.name) ?? null;
 
             return (
-              <tr
-                className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
-                id={anchorOf(machine.name)}
+              <MachineRow
+                age={row.held ?? lastSeen(machine, now)}
                 key={machine.name}
-              >
-                {COLUMNS.map(({ key }) =>
-                  key === "name" ? (
-                    <NameCell
-                      key={key}
-                      mark={marks.get(machine.name) ?? null}
-                      marked={marked}
-                      own={own}
-                      row={row}
-                    />
-                  ) : (
-                    <td className={`tabular-nums ${NARROW[key]}`} key={key}>
-                      {CELLS[key]({ now, row })}
-                    </td>
-                  )
-                )}
-              </tr>
+                label={machineLabel(machine, mark)}
+                marked={marked}
+                onBlur={leave}
+                onFocusOf={setCurrent}
+                onKeyDown={moveFrom}
+                row={row}
+                severity={mark?.severity ?? null}
+                tabIndex={machine.name === stop ? 0 : -1}
+              />
             );
           })}
         </tbody>

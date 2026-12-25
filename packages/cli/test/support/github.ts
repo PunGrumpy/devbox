@@ -1,8 +1,14 @@
 import { createHmac } from "node:crypto";
 
-import { Schema } from "effect";
+import { Result, Schema } from "effect";
 
-import { CALLBACK_PATH, SIGN_IN_PATH } from "../../src/hub/github.ts";
+import {
+  CALLBACK_PATH,
+  gateOf,
+  githubSignInOf,
+  SIGN_IN_PATH,
+} from "../../src/hub/github.ts";
+import type { GitHubSettings } from "../../src/hub/github.ts";
 import { readJson } from "./json.ts";
 
 /** The made-up GitHub user id every hub in the tests allows, unless a test says otherwise. */
@@ -69,22 +75,42 @@ const exchange = async (asked: Request) => {
     ? Response.json({
         access_token: accessTokenOf(id),
         token_type: "bearer",
-        scope: "read:user,user:email",
+        scope: "read:user",
       })
     : Response.json({ error: "bad_verification_code" });
 };
 
-const api = (asked: Request, pathname: string) => {
+interface GitHubAccount {
+  readonly login: string;
+  readonly email: string;
+}
+
+type AccountOf = (id: number) => GitHubAccount | null;
+
+const madeUpAccount = ((id) => ({
+  login: `user-${id}`,
+  email: `user-${id}@example.com`,
+})) satisfies AccountOf;
+
+const api = (asked: Request, pathname: string, accountOf: AccountOf) => {
   const id = idOf(asked.headers.get("authorization"), `Bearer ${ACCESS_TOKEN}`);
 
   if (!Number.isInteger(id)) {
     return new Response(null, { status: 401 });
   }
 
+  const account = accountOf(id);
+
+  if (account === null) {
+    return new Response("<!doctype html>GitHub is having a problem");
+  }
+
+  const { email, login } = account;
+
   if (pathname === "/user") {
     return Response.json({
       id,
-      login: `user-${id}`,
+      login,
       name: "Made Up",
       email: null,
       avatar_url: "https://example.com/avatar.png",
@@ -92,51 +118,59 @@ const api = (asked: Request, pathname: string) => {
   }
 
   return pathname === "/user/emails"
-    ? Response.json([
-        { email: `user-${id}@example.com`, primary: true, verified: true },
-      ])
+    ? Response.json([{ email, primary: true, verified: true }])
     : new Response(null, { status: 404 });
 };
 
-const server = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  fetch: async (asked) => {
-    const url = new URL(asked.url);
-
-    if (url.pathname === "/login/oauth/authorize") {
-      return authorize(url);
-    }
-
-    if (url.pathname === "/login/oauth/access_token") {
-      return await exchange(asked);
-    }
-
-    return api(asked, url.pathname);
-  },
-});
-
-server.unref();
-
 /**
- * The fake GitHub every test and smoke signs in with, on loopback. It answers GitHub's authorize
- * page, its token exchange and the two API calls the hub makes. Its authorize page signs in the user
- * whose id the address names in `as`, which the real one never reads.
+ * A fake GitHub on loopback, with what it says of each account, or null for an account whose page
+ * is an error in HTML. It answers GitHub's authorize page, its token exchange and what it says of an
+ * account. Its authorize page signs in the user whose id the address names in `as`, which the real
+ * one never reads.
  */
-export const FAKE_GITHUB = server.url.origin;
+export const fakeGitHub = (accountOf: AccountOf) => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (asked) => {
+      const url = new URL(asked.url);
 
-/** The settings that point a hub opened at `hubUrl` at the fake GitHub, allowing `users`. */
+      if (url.pathname === "/login/oauth/authorize") {
+        return authorize(url);
+      }
+
+      if (url.pathname === "/login/oauth/access_token") {
+        return await exchange(asked);
+      }
+
+      return api(asked, url.pathname, accountOf);
+    },
+  });
+
+  server.unref();
+
+  return server;
+};
+
+const FAKE_GITHUB = fakeGitHub(madeUpAccount).url.origin;
+
+/** The settings that point a hub opened at `hubUrl` at a fake GitHub, allowing `users`. */
 export const githubSettings = (
   hubUrl: string,
-  users: readonly number[] = [OWNER_ID]
+  users: readonly number[] = [OWNER_ID],
+  github: string = FAKE_GITHUB
 ) => ({
   HUB_GITHUB_USERS: users.join(","),
   GITHUB_CLIENT_ID: CLIENT_ID,
   GITHUB_CLIENT_SECRET: CLIENT_SECRET,
   HUB_URL: hubUrl,
-  HUB_GITHUB_URL: FAKE_GITHUB,
-  HUB_GITHUB_API_URL: FAKE_GITHUB,
+  HUB_GITHUB_URL: github,
+  HUB_GITHUB_API_URL: github,
 });
+
+/** What signs people in to a hub with `settings`, which must be ones a hub starts with. */
+export const gateWith = (settings: GitHubSettings) =>
+  gateOf(Result.getSuccess(githubSignInOf(settings)));
 
 /** Sends a request to a hub, by path, and gives its response without following a redirect. */
 export type Send = (
@@ -167,7 +201,25 @@ export const cookiesOf = (response: Response) =>
     .map((line) => line.split(";")[0] ?? "")
     .join("; ");
 
-const Started = Schema.Struct({ url: Schema.String, redirect: Schema.Boolean });
+/** GitHub's address, which the hub gave the page to sign in at. */
+export const Started = Schema.Struct({
+  url: Schema.String,
+  redirect: Schema.Boolean,
+});
+
+/** Signs in the user `id` at GitHub's `address`, and gives the path GitHub sends the browser back to. */
+export const approvedAt = async (address: string, id: number) => {
+  const asked = new URL(address);
+  asked.searchParams.set("as", String(id));
+  const approved = await fetch(asked, { redirect: "manual" });
+  const back = new URL(approved.headers.get("location") ?? "", address);
+
+  if (back.pathname !== CALLBACK_PATH) {
+    throw new Error(`GitHub sent the browser to ${back.pathname}`);
+  }
+
+  return `${back.pathname}${back.search}`;
+};
 
 /**
  * Walks GitHub sign-in as a browser does, against a hub opened at `origin`: the page asks for
@@ -182,18 +234,11 @@ export const walkSignIn = async (send: Send, origin: string, id = OWNER_ID) => {
     JSON.stringify({ callbackURL: "/", provider: "github" })
   );
 
-  const asked = new URL(readJson(Started, await started.clone().text()).url);
-  asked.searchParams.set("as", String(id));
-  const approved = await fetch(asked, { redirect: "manual" });
-  const back = new URL(approved.headers.get("location") ?? "", origin);
-
-  if (back.pathname !== CALLBACK_PATH) {
-    throw new Error(`GitHub sent the browser to ${back.pathname}`);
-  }
+  const { url } = readJson(Started, await started.clone().text());
 
   const returned = await send(
     "GET",
-    `${back.pathname}${back.search}`,
+    await approvedAt(url, id),
     { cookie: cookiesOf(started) },
     ""
   );

@@ -63,9 +63,9 @@ export const FilterRow = ({
   </div>
 );
 
-/** What a `Choice` takes to be ServerOS's filter segment: a 34 px track holding 28 px items. */
+/** What a `Choice` takes to be ServerOS's filter segment: a 36 px track holding 28 px items, which scrolls sideways alone where it is narrow. */
 export const SEGMENT =
-  "text-sm h-8.5 max-w-full overflow-x-auto p-1 [&>*]:h-7 [&>*]:px-3 @max-sm:[&>*]:px-2";
+  "text-sm max-w-full overflow-x-auto overflow-y-hidden p-1 [&>*]:h-7 [&>*]:px-3 [&>*]:focus-visible:-outline-offset-2 @max-sm:[&>*]:px-2";
 
 /** A sort or a pick beside a toolbar's search. */
 export const TOOL_SELECT =
@@ -96,8 +96,9 @@ interface TerminalProps extends PropsWithChildren {
 
 /**
  * Terminal-like lines in a panel of their own, dark as ServerOS draws its console: a 48 px head
- * with a glyph, a title and its actions, over the body. It is dark in both themes by holding the
- * hub's own tokens in their dark scheme, so it needs no colour of its own.
+ * with a glyph, a title and its actions over the body, the actions on a line of their own where it
+ * is narrow. It is dark in both themes by holding the hub's own tokens in their dark scheme, so it
+ * needs no colour of its own.
  */
 export const Terminal = ({
   action,
@@ -108,13 +109,11 @@ export const Terminal = ({
   <div className="bg-page text-muted rounded-panel border-line overflow-hidden border scheme-dark">
     <div className="border-line flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b py-2 pr-2 pl-4 text-sm">
       <Solid className="text-muted size-4 shrink-0" name={icon} />
-      <div className="text-fg flex min-w-0 flex-1 items-center gap-2">
+      <div className="text-fg flex min-w-0 flex-[1_1_12rem] items-center gap-2">
         {title}
       </div>
       {action === undefined ? null : (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {action}
-        </div>
+        <div className="ml-auto flex min-w-0 items-center gap-2">{action}</div>
       )}
     </div>
     {children}

@@ -93,6 +93,17 @@ export const ChevronIcon = (props: IconProps) => (
   </svg>
 );
 
+/** The arrow of the column a table is sorted by: up when it ascends, down when it descends. */
+export const SortArrow = ({
+  direction,
+}: {
+  direction: "ascending" | "descending";
+}) => (
+  <ChevronIcon
+    className={`size-3 shrink-0 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${direction === "ascending" ? "" : "rotate-180"}`}
+  />
+);
+
 /** Two chevrons, one up and one down, on a trigger that switches between several. */
 export const UpDownIcon = (props: IconProps) => (
   <Glyph {...props}>

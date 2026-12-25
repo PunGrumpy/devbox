@@ -42,7 +42,7 @@ export const Dot = ({ state }: { state: State }) => (
   />
 );
 
-/** A tick box as the hub's Setup draws one. */
+/** A tick box as the hub's Workspace draws one. */
 export const Tick = ({ on }: { on: boolean }) => (
   <span
     aria-hidden="true"

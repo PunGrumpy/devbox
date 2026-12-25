@@ -2,6 +2,7 @@ import {
   appendChunk,
   EMPTY_LOG,
   failureReason,
+  isUnread,
   missedRead,
   outcomeOf,
   reports,
@@ -56,11 +57,12 @@ interface Watch {
  * (`arrived`). A code that runs out first leaves the command `expired`, still watching for a machine
  * that redeemed the code in time and is still installing. An install starts, then runs while the
  * page reads its log, then fails with a reason, or ends well and waits for a new report from the
- * new machine, which it then leads to.
+ * new machine, which it then leads to. One whose log cannot be read is still `installing`, and the
+ * person may leave it.
  */
 export type Phase =
   | { readonly kind: "editing"; readonly failure: string | null }
-  | { readonly kind: "minting" }
+  | { readonly kind: "minting"; readonly ask: number }
   | { readonly kind: "minted"; readonly minted: Minted }
   | {
       readonly kind: "watching";
@@ -92,7 +94,10 @@ export type Phase =
 
 export interface Sheet extends Spec {
   readonly name: string;
-  /** The way the person chose. With no machine of yours that can install, it is `paste` whatever this says. */
+  /**
+   * The way the person chose, or `paste` once they made or copied a command. With no machine of
+   * yours that can install, it is `paste` whatever this says.
+   */
   readonly way: Way;
   readonly target: TargetFields;
   /** Which of your machines installs it. */
@@ -113,12 +118,20 @@ type EditEvent =
   | { readonly type: "tick"; readonly tick: Tick }
   | { readonly type: "defaults" };
 
-/** How making a command's one-time code goes. */
+/** How making a command's one-time code goes. `ask` tells one try from the next, whose answers may come in any order. */
 type MintEvent =
-  | { readonly type: "minting" }
-  | { readonly type: "minted"; readonly minted: Minted }
+  | { readonly type: "minting"; readonly ask: number }
+  | {
+      readonly type: "minted";
+      readonly ask: number;
+      readonly minted: Minted;
+    }
   | { readonly type: "expired"; readonly code: string }
-  | { readonly type: "failed"; readonly message: string };
+  | {
+      readonly type: "failed";
+      readonly ask: number;
+      readonly message: string;
+    };
 
 /** How the page hears from the new machine, whichever way it got devbox. */
 type ReportEvent =
@@ -159,10 +172,6 @@ export const startSheet = (name: string, installer = "") => {
   return sheet;
 };
 
-/** The way the sheet takes: the one chosen, or pasting on the machine when none of yours can install. */
-export const wayOf = (sheet: Sheet, installers: readonly string[]) =>
-  installers.length === 0 ? ("paste" satisfies Way) : sheet.way;
-
 /** The phases in which an install has a run and a log to show. */
 export type Progress = Exclude<
   Phase,
@@ -185,6 +194,16 @@ const PROGRESS: ReadonlySet<Phase["kind"]> = new Set([
 /** Whether the dialog shows an install's progress rather than the button that starts one. */
 export const hasProgress = (phase: Phase): phase is Progress =>
   PROGRESS.has(phase.kind);
+
+/**
+ * The way the sheet takes: the one chosen, or pasting on the machine when none of yours can install.
+ * An install under way keeps its way, also while the machine that runs it is out of the list.
+ */
+export const wayOf = ({ phase, way }: Sheet, installers: readonly string[]) => {
+  const underWay = phase.kind === "starting" || hasProgress(phase);
+
+  return installers.length === 0 && !underWay ? ("paste" satisfies Way) : way;
+};
 
 const EDITABLE: ReadonlySet<Phase["kind"]> = new Set([
   "editing",
@@ -248,27 +267,28 @@ const edited = (sheet: Sheet, event: EditEvent) => {
 
 const withPhase = (sheet: Sheet, phase: Phase) => ({ ...sheet, phase });
 
+const pasting = (sheet: Sheet, phase: Phase) => {
+  const next: Sheet = { ...sheet, phase, way: "paste" };
+
+  return next;
+};
+
 const minting = (sheet: Sheet, event: MintEvent) => {
   const { phase } = sheet;
 
   switch (event.type) {
     case "minting": {
       return phase.kind === "editing" || phase.kind === "expired"
-        ? withPhase(sheet, { kind: "minting" })
+        ? pasting(sheet, { ask: event.ask, kind: "minting" })
         : sheet;
     }
 
     case "minted": {
-      if (phase.kind !== "minting") {
-        return sheet;
-      }
-
-      return withPhase(
-        sheet,
+      return phase.kind === "minting" &&
+        phase.ask === event.ask &&
         event.minted.name === sheet.name.trim()
-          ? { kind: "minted", minted: event.minted }
-          : EDITING
-      );
+        ? withPhase(sheet, { kind: "minted", minted: event.minted })
+        : sheet;
     }
 
     case "expired": {
@@ -282,7 +302,7 @@ const minting = (sheet: Sheet, event: MintEvent) => {
     }
 
     case "failed": {
-      return phase.kind === "minting"
+      return phase.kind === "minting" && phase.ask === event.ask
         ? withPhase(sheet, { failure: event.message, kind: "editing" })
         : sheet;
     }
@@ -310,7 +330,7 @@ const watched = (sheet: Sheet, watch: Watch, machines: readonly Machine[]) => {
   const report = reportOf(watch.report, machines, watch.name);
 
   if (report === "new") {
-    return withPhase(sheet, { kind: "arrived", name: watch.name });
+    return pasting(sheet, { kind: "arrived", name: watch.name });
   }
 
   if (report === watch.report) {
@@ -442,7 +462,12 @@ const BACK_FROM: ReadonlySet<Phase["kind"]> = new Set([
   "joined",
   "watching",
   "arrived",
+  "expired",
 ]);
+
+/** Whether an install goes on whose log the page cannot read, so it cannot say how the install goes. */
+export const isLost = (phase: Phase) =>
+  phase.kind === "installing" && isUnread(phase.log);
 
 const reported = (sheet: Sheet, event: ReportEvent) => {
   const { phase } = sheet;
@@ -455,7 +480,7 @@ const reported = (sheet: Sheet, event: ReportEvent) => {
 
       const name = sheet.name.trim();
 
-      return withPhase(sheet, {
+      return pasting(sheet, {
         kind: "watching",
         minted: phase.kind === "minted" ? phase.minted : null,
         watch: { name, report: reports(event.machines, name) ? "old" : "none" },
@@ -467,7 +492,9 @@ const reported = (sheet: Sheet, event: ReportEvent) => {
     }
 
     case "back": {
-      return BACK_FROM.has(phase.kind) ? withPhase(sheet, EDITING) : sheet;
+      return BACK_FROM.has(phase.kind) || isLost(phase)
+        ? withPhase(sheet, EDITING)
+        : sheet;
     }
 
     default: {
@@ -578,12 +605,17 @@ export type Run =
 
 /**
  * The machine that installs: the one picked, while it can, or else the first that can, which is the
- * hub's own machine when it can. Empty when none can.
+ * hub's own machine when it can. A run belongs to the machine that started it.
  */
-export const installerOf = (sheet: Sheet, installers: readonly string[]) =>
-  installers.includes(sheet.installer)
+export const installerOf = (sheet: Sheet, installers: readonly string[]) => {
+  if (hasProgress(sheet.phase)) {
+    return sheet.phase.job.installer;
+  }
+
+  return installers.includes(sheet.installer)
     ? sheet.installer
-    : (installers[0] ?? "");
+    : (installers[0] ?? sheet.installer);
+};
 
 const installRun = (sheet: Sheet, installers: readonly string[]) => {
   const target = targetOf(sheet);
@@ -677,7 +709,13 @@ export const arrivalOf = ({ phase }: Sheet) => {
     }
 
     case "installing": {
-      return { kind: "waiting", name: phase.job.name } satisfies Arrival;
+      if (!isLost(phase)) {
+        return { kind: "waiting", name: phase.job.name } satisfies Arrival;
+      }
+
+      return phase.report === "new"
+        ? ({ kind: "arrived", name: phase.job.name } satisfies Arrival)
+        : byWatch({ name: phase.job.name, report: phase.report });
     }
 
     case "waiting": {

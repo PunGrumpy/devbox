@@ -11,26 +11,7 @@ import {
 import type { Machine, Rex } from "@/lib/machines";
 import { snapshotSchema } from "@/lib/machines";
 
-const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+import { machine } from "./support/live-page";
 
 type Program = Rex["sessions"][number]["programs"][number];
 
@@ -452,8 +433,11 @@ describe("what the Agents page shows", () => {
     );
   });
 
-  test("no machine with Rex says so", () => {
+  test("no machine with Rex says so, and where to turn it on once there is a machine to do it on", () => {
     expect(fleetAgentsView({ machines: [machine("edge-5")] }, null).empty).toBe(
+      "No machine reports Rex, so the hub sees no agents. Tick Rex under a machine’s Workspace."
+    );
+    expect(fleetAgentsView({ machines: [] }, null).empty).toBe(
       "No machine reports Rex, so the hub sees no agents."
     );
   });

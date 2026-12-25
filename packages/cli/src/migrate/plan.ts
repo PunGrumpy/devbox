@@ -1,11 +1,18 @@
 import { Aborted } from "@devbox/machine/errors.ts";
 import { formatBytes, Output, plural } from "@devbox/machine/output.ts";
+import { assertT3Closed } from "@devbox/machine/t3-process.ts";
 import type { Scope } from "effect";
 import { Data, Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import type { SqlError } from "effect/sql";
 
-import { backup, quickCheck, restoreHint } from "./database.ts";
+import {
+  backup,
+  dataVersion,
+  quickCheck,
+  restoreHint,
+  sqliteReason,
+} from "./database.ts";
 import type { DbTarget } from "./database.ts";
 
 export type Change = Data.TaggedEnum<{
@@ -86,7 +93,21 @@ export class VerificationFailed extends Schema.TaggedError<VerificationFailed>()
   }
 }
 
+class ChangedMeanwhile extends Schema.TaggedError<ChangedMeanwhile>()(
+  "ChangedMeanwhile",
+  {}
+) {
+  override get message() {
+    return "the database changed after this command read it, so it was not written";
+  }
+  get hint() {
+    return "run the command again";
+  }
+}
+
 export interface Plan<E, R> {
+  /** `dataVersion` from before the plan read anything. */
+  readonly readAt: number;
   readonly change: Change;
   readonly prepare: Effect.Effect<void, E, R | Scope.Scope>;
   readonly write: Effect.Effect<void, SqlError.SqlError, SqlClient.SqlClient>;
@@ -113,10 +134,21 @@ export const applyPlan = <E, R>(
         );
       }
 
+      const assertUntouched = Effect.gen(function* () {
+        if (target._tag === "Live") {
+          yield* assertT3Closed;
+        }
+
+        if ((yield* dataVersion) !== plan.readAt) {
+          return yield* new ChangedMeanwhile();
+        }
+      });
+
       if (!mode.yes && !(yield* out.confirm(question(plan.change)))) {
         return yield* new Aborted();
       }
 
+      yield* assertUntouched;
       yield* plan.prepare;
       const sql = yield* SqlClient.SqlClient;
 
@@ -134,11 +166,13 @@ export const applyPlan = <E, R>(
           const size = out.paint("dim", `(${formatBytes(saved.bytes)})`);
           yield* out.log(`backup ${saved.path} ${size}`);
           const restore = restoreHint(saved.path, target.path);
+          yield* assertUntouched;
           yield* sql
             .withTransaction(plan.write)
             .pipe(
               Effect.mapError(
-                (error) => new WriteFailed({ reason: error.message, restore })
+                (error) =>
+                  new WriteFailed({ restore, reason: sqliteReason(error) })
               )
             );
 

@@ -14,6 +14,8 @@ import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import { dayReadouts, uptimeOf } from "@/lib/uptime";
 import { machineUsage } from "@/lib/usage";
 
+import { elementsOf } from "./support/markup";
+
 const GB = 1024 ** 3;
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const DAY = 1440;
@@ -92,27 +94,6 @@ const snapshot = {
 
 const newest = (readouts: readonly Readout[]) =>
   readoutText(readouts.at(-1) ?? { head: "", lines: [] });
-
-const elementsOf = (html: string, selector: string) => {
-  const found: { attributes: Map<string, string>; text: string }[] = [];
-
-  new HTMLRewriter()
-    .on(selector, {
-      element: (element) => {
-        found.push({ attributes: new Map(element.attributes), text: "" });
-      },
-      text: ({ text }) => {
-        const last = found.at(-1);
-
-        if (last !== undefined) {
-          last.text += text;
-        }
-      },
-    })
-    .transform(html);
-
-  return found;
-};
 
 const CONTROLS = "a, button, input, select, textarea, [tabindex]";
 

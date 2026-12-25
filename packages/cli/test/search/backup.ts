@@ -36,7 +36,7 @@ import {
   verifyBackup,
 } from "../../src/backup/run.ts";
 import { envFile, sourcesFile, write } from "../support/backup.ts";
-import { makeMachine } from "../support/host.ts";
+import { makeMachine, ok } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -230,8 +230,6 @@ interface Run {
   mayRefuse: boolean;
   exit: Exit.Exit<void, unknown> | null;
 }
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const no = (code: number, stderr: string) =>
   ({ code, stderr, stdout: "" }) satisfies Ran;

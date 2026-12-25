@@ -294,8 +294,8 @@ const rexDevicesOf = <D extends Draft>(drafts: readonly D[]) => {
 export const merge = (
   seen: readonly Seen[],
   links: readonly T3Link[],
-  virt: string = BARE_METAL,
-  hubKey?: string
+  virt: string,
+  hubKey: string | undefined
 ) => {
   const drafts: ({
     -readonly [

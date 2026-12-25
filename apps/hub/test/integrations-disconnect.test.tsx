@@ -4,8 +4,9 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 
-import { IntegrationPage } from "@/components/integrations";
 import type { Cloudflare } from "@/lib/machines";
+
+import { step } from "./support/step";
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
@@ -27,13 +28,6 @@ const answer = (status: number) => {
 };
 
 let root: Root | null = null;
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
 
 GlobalRegistrator.register({
   settings: {
@@ -62,6 +56,8 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
+const { IntegrationPage } = await import("@/components/integrations");
+const { refresh } = await import("@/lib/store");
 
 afterEach(async () => {
   await step(() => {
@@ -247,6 +243,32 @@ describe("Disconnect on Cloudflare's page", () => {
     expect(pageText()).toContain("The hub refused the request.");
     expect(buttonNamed("Disconnect").disabled).toBe(false);
     expect(document.activeElement).toBe(buttonNamed("Disconnect"));
+  });
+
+  test("asks for the page anew once it worked, past a list asked for before", async () => {
+    const older = refresh();
+
+    await connected();
+    await press(buttonNamed("Disconnect"));
+    await press(inQuestion("Disconnect"));
+
+    const [olderList, disconnect] = replies.splice(0);
+
+    await step(() => {
+      disconnect?.(204);
+    });
+
+    expect(sent.map(({ path }) => path)).toEqual([
+      "/api/machines",
+      "/api/cloudflare",
+      "/api/machines",
+    ]);
+
+    await step(() => {
+      olderList?.(200);
+      answer(200);
+    });
+    await older;
   });
 
   test("keeps focus in the Cloudflare card once the hub is disconnected and the button is gone", async () => {

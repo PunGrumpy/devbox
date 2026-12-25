@@ -1,9 +1,10 @@
 import path from "node:path";
 
-import { Effect, FileSystem, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Schedule, Schema } from "effect";
 
 import { pathsOf } from "./config.ts";
 import { Host } from "./host.ts";
+import { lockFile } from "./lock.ts";
 
 /**
  * The note that a process is setting this machine up: installing the tools, browser libraries,
@@ -53,7 +54,7 @@ export const settingUpBy = (data: string) =>
 export const isSettingUp = (data: string) =>
   Effect.map(settingUpBy(data), Option.isSome);
 
-/** The id of another process that is setting this machine up, if one is. */
+/** The process that sets the machine up, as `settingUpBy` judges it, when it is not this one. */
 export const setUpElsewhere = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -61,19 +62,10 @@ export const setUpElsewhere = (data: string) =>
     return Option.filter(yield* settingUpBy(data), (pid) => pid !== host.pid);
   });
 
-/**
- * Notes that this process sets the machine up, unless another process that runs does: then it
- * leaves that note. A note it cannot write is no note.
- */
-export const claimSetup = (data: string) =>
+const noteSelf = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
-
-    if (Option.isSome(yield* setUpElsewhere(data))) {
-      return;
-    }
-
     const file = setupMarker(data);
     const self = (yield* host.processes).find((p) => p.pid === host.pid);
 
@@ -86,6 +78,43 @@ export const claimSetup = (data: string) =>
     yield* fs.writeFileString(`${file}.tmp`, `${text}\n`);
     yield* fs.rename(`${file}.tmp`, file);
   }).pipe(Effect.ignore);
+
+const LOCK_EVERY_MS = 50;
+const LOCK_TRIES = 200;
+
+const lockNote = (data: string) =>
+  Effect.acquireRelease(
+    lockFile(`${setupMarker(data)}.lock`).pipe(
+      Effect.retry({
+        while: ({ held }) => held,
+        times: LOCK_TRIES,
+        schedule: Schedule.spaced(LOCK_EVERY_MS),
+      }),
+      Effect.option
+    ),
+    (lock) =>
+      Effect.sync(() => {
+        Option.map(lock, (held) => {
+          held.close();
+        });
+      }),
+    { interruptible: true }
+  );
+
+/**
+ * Notes that this process sets the machine up, unless another process that runs does: then it
+ * leaves that note, and gives that process's id. Processes that do this at the same moment go one
+ * at a time, so one of them wins. A note it cannot write is no note, and a lock it cannot have
+ * within 10 s holds it up no longer.
+ */
+export const claimSetup = (data: string) =>
+  lockNote(data).pipe(
+    Effect.andThen(setUpElsewhere(data)),
+    Effect.tap((other) =>
+      Option.isNone(other) ? noteSelf(data) : Effect.void
+    ),
+    Effect.scoped
+  );
 
 /** Takes this process's note away, and leaves one another process wrote. */
 export const releaseSetup = (data: string) =>

@@ -10,14 +10,13 @@ import {
 import path from "node:path";
 
 import { hubJoinFile, tokenFor } from "@devbox/daemon/dial.ts";
-import type { Ran } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Effect, Option } from "effect";
 
 import { postStart } from "../../src/machine/setup.ts";
 import { SOURCED_BY_DEVBOX } from "../../src/machine/shell.ts";
-import { makeMachine } from "../support/host.ts";
+import { makeMachine, ok } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
 import { dashedHubKey } from "../support/keys.ts";
 import { devboxInTrouble, runWith } from "../support/run.ts";
@@ -196,8 +195,6 @@ const T3S = [
 
 const DETACHED = "detached";
 
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
-
 interface World {
   readonly runs: Runs;
   readonly persist: boolean;
@@ -255,7 +252,6 @@ class Played {
   readonly startedFrom = new Map<string, string>();
   twoT3s = false;
   servesToSetUp: boolean[] = [];
-  codes = 0;
 
   constructor(world: World) {
     this.world = world;

@@ -1,11 +1,13 @@
+import { UsageError } from "@devbox/machine/errors.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
+import { SqlError } from "effect/sql";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { ClaudeFiles } from "./claude-files.ts";
 import { ClaudeHomes } from "./claude-homes.ts";
-import { resolveTarget } from "./database.ts";
+import { DatabaseFailed, resolveTarget, sqliteReason } from "./database.ts";
 import type { DbTarget } from "./database.ts";
 
 export const migrateRoot = Command.make("migrate").pipe(
@@ -49,6 +51,11 @@ export const inMigrate = <A, E, R>(
     yield* out.line(
       `${out.paint("bold", "devbox")} ${out.paint("dim", packageJson.version)}`
     );
+
+    if (Option.contains(flags.claudeHome, "")) {
+      return yield* new UsageError({ message: "--claude-home is empty" });
+    }
+
     const target = yield* resolveTarget(flags.db);
     const homes = ClaudeHomes.layer(flags.claudeHome);
 
@@ -56,6 +63,11 @@ export const inMigrate = <A, E, R>(
       target._tag === "Live" ? ClaudeFiles.layer : ClaudeFiles.layerRehearsal;
 
     return yield* run(target).pipe(
-      Effect.provide(Layer.provideMerge(files, homes))
+      Effect.provide(Layer.provideMerge(files, homes)),
+      Effect.mapError((error) =>
+        SqlError.isSqlError(error)
+          ? new DatabaseFailed({ reason: sqliteReason(error) })
+          : error
+      )
     );
   });

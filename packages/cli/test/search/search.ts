@@ -107,3 +107,28 @@ export const tryOut = async <Step>(search: Search<Step>, seed: number) => {
         steps: await shrink(search.broken, steps, why),
       } satisfies Found<Step>);
 };
+
+/** What one seed of a search finds, or null when its promise held. */
+export type Look = (seed: number) => Promise<Found<unknown> | null>;
+
+/** What looks through one search, whatever its steps are. */
+export const searching =
+  <Step>(search: Search<Step>) =>
+  async (seed: number) =>
+    await tryOut(search, seed);
+
+/** The first `count` seeds. */
+export const seedsFrom = (count: number) =>
+  Array.from({ length: count }, (_, i) => i + 1);
+
+/** What `seeds` find, without those that found nothing. */
+export const foundBy = async <Step>(
+  search: Search<Step>,
+  seeds: readonly number[]
+) => {
+  const found = await Promise.all(
+    seeds.map(async (seed) => await tryOut(search, seed))
+  );
+
+  return found.filter((each) => each !== null);
+};

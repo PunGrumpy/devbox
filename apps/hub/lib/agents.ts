@@ -227,11 +227,19 @@ export const silentSentences = (machines: readonly Machine[]) =>
       : [SILENCE[reason](names.format(named), named.length === 1)];
   });
 
-const emptyOf = (reporting: readonly Machine[], machine: string | null) => {
+const NO_REX = "No machine reports Rex, so the hub sees no agents.";
+
+const emptyOf = (machines: readonly Machine[], machine: string | null) => {
+  const reporting = machines.filter((each) => reportingRex(each) !== null);
+
   if (reporting.length === 0) {
-    return machine === null
-      ? "No machine reports Rex, so the hub sees no agents."
-      : `${machine} reports no Rex, so the hub sees no agents there.`;
+    if (machine !== null) {
+      return `${machine} reports no Rex, so the hub sees no agents there.`;
+    }
+
+    return machines.length === 0
+      ? NO_REX
+      : `${NO_REX} Tick Rex under a machine’s Workspace.`;
   }
 
   const list = names.format(reporting.map(({ name }) => name));
@@ -261,14 +269,12 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
   const machines = chosen === undefined ? fleet.machines : [chosen];
   const agents = fleetAgents({ machines });
 
-  const reporting = machines.filter((each) => reportingRex(each) !== null);
-
   return {
     count: agents.length,
     empty:
       agents.length === 0
         ? ((chosen === undefined ? null : whyNoAgents(chosen)) ??
-          emptyOf(reporting, chosen?.name ?? null))
+          emptyOf(machines, chosen?.name ?? null))
         : null,
     groups: AGENT_STATUSES.map((status) => ({
       agents: agents.filter((agent) => agent.status === status),

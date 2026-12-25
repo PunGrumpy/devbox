@@ -16,7 +16,6 @@ import type { Routed } from "../src/hub/api.ts";
 import { enroll } from "../src/hub/enroll.ts";
 import {
   CALLBACK_PATH,
-  gateOf,
   githubSignInOf,
   SIGN_IN_PATH,
 } from "../src/hub/github.ts";
@@ -28,6 +27,8 @@ import { emptyMonth } from "../src/hub/month.ts";
 import {
   CLIENT_ID,
   CLIENT_SECRET,
+  fakeGitHub,
+  gateWith,
   githubSettings,
   OWNER_ID,
   SIGN_IN_SECRETS,
@@ -60,11 +61,9 @@ const SNAPSHOT: HubSnapshot = {
   outages: [],
   watched: {},
   key: "made-up-public-key",
+  tunnels: [],
   cloudflare: null,
 };
-
-const gateWith = (settings: GitHubSettings) =>
-  gateOf(Result.getSuccess(githubSignInOf(settings)));
 
 type Gate = ReturnType<typeof gateWith>;
 
@@ -253,6 +252,21 @@ describe("signing in with GitHub", () => {
     expect(await userOf(READY, cookie)).toBeNull();
   });
 
+  test("a GitHub that answers with a page instead of JSON sends the browser back with why, and no session", async () => {
+    const github = fakeGitHub(() => null);
+
+    const { returned, cookie } = await signInAs(
+      gateWith(githubSettings(ORIGIN, [OWNER_ID], github.url.origin)),
+      OWNER_ID
+    );
+
+    expect(returned.status).toBe(302);
+    expect(returned.headers.get("location")).toBe(
+      "/?error=unable_to_get_user_info"
+    );
+    expect(cookie).not.toContain("session");
+  });
+
   test("an id taken off the list is out on the next start", async () => {
     const { cookie } = await signInAs(READY, OWNER_ID);
     const without = gateWith({ ...SETTINGS, HUB_GITHUB_USERS: "17" });
@@ -354,6 +368,69 @@ describe("signing in with GitHub", () => {
     } finally {
       setSystemTime();
     }
+  });
+
+  test("a copy of the session's token alone does not keep it alive past its 7 days", async () => {
+    const { cookie } = await signInAs(READY, OWNER_ID);
+    const signedInAt = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+
+    const token = cookie
+      .split("; ")
+      .filter((each) => each.includes("session_token"))
+      .join("; ");
+
+    try {
+      setSystemTime(new Date(signedInAt + 5 * day));
+      expect(await statusOf(READY, { cookie: token })).toBe(200);
+
+      setSystemTime(new Date(signedInAt + 8 * day));
+      expect(await statusOf(READY, { cookie: token })).toBe(401);
+      expect(await statusOf(READY, { cookie })).toBe(401);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("two accounts with one email are each signed in as themselves", async () => {
+    const github = fakeGitHub((id) => ({
+      login: `user-${id}`,
+      email: "shared@example.com",
+    }));
+
+    const gate = gateWith(
+      githubSettings(ORIGIN, [17, OWNER_ID], github.url.origin)
+    );
+
+    const first = await signInAs(gate, 17);
+    const second = await signInAs(gate, OWNER_ID);
+
+    expect(await userOf(gate, first.cookie)).toMatchObject({ id: "17" });
+    expect(await userOf(gate, second.cookie)).toMatchObject({
+      id: String(OWNER_ID),
+    });
+  });
+
+  test("an account that changed its login since is shown by its new one", async () => {
+    let login = "mona";
+
+    const github = fakeGitHub((id) => ({
+      login,
+      email: `user-${id}@example.com`,
+    }));
+
+    const gate = gateWith(
+      githubSettings(ORIGIN, [OWNER_ID], github.url.origin)
+    );
+
+    await signInAs(gate, OWNER_ID);
+    login = "lisa";
+    const { cookie } = await signInAs(gate, OWNER_ID);
+
+    expect(await userOf(gate, cookie)).toMatchObject({
+      id: String(OWNER_ID),
+      login: "lisa",
+    });
   });
 
   test("a hub run with NODE_ENV=production keeps no shared count of sign-ins that locks people out", () => {

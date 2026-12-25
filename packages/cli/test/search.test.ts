@@ -1,14 +1,25 @@
 import { describe, expect, test } from "bun:test";
 
+import { actions } from "./search/actions.ts";
+import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
+import { cloudflareLogin } from "./search/cloudflare-login.ts";
+import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
 import { fields } from "./search/fields.ts";
+import { history } from "./search/history.ts";
+import { hub } from "./search/hub.ts";
+import { migrate } from "./search/migrate.ts";
+import { proxy } from "./search/proxy.ts";
 import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
-import { seeded, tryOut } from "./search/search.ts";
+import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
+import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
 import { up } from "./search/up.ts";
+import { worker } from "./search/worker.ts";
+import { workspace } from "./search/workspace.ts";
 
 const countsTo: Search<number> = {
   steps: (random) => Array.from({ length: 30 }, () => random.int(10)),
@@ -16,20 +27,6 @@ const countsTo: Search<number> = {
     await Promise.resolve(
       steps.filter((step) => step === 7).length >= 2 ? "two sevens" : null
     ),
-};
-
-const seedsFrom = (count: number) =>
-  Array.from({ length: count }, (_, i) => i + 1);
-
-const foundBy = async <Step>(
-  search: Search<Step>,
-  seeds: readonly number[]
-) => {
-  const found = await Promise.all(
-    seeds.map(async (seed) => await tryOut(search, seed))
-  );
-
-  return found.filter((each) => each !== null);
 };
 
 describe("a search", () => {
@@ -75,5 +72,61 @@ describe("whatever happens in between", () => {
 
   test("one backup runs at a time, none is stuck behind a dead one, and a restore stays in its folder", async () => {
     expect(await foundBy(backup, seedsFrom(10))).toEqual([]);
+  });
+
+  test("no machine is public without its WAF rule, the hub lists all it made at Cloudflare until that is gone, and a publish that stopped half way is finished or undone by the next ask", async () => {
+    expect(
+      await foundBy(
+        cloudflare,
+        [
+          24, 27, 28, 40, 46, 49, 55, 59, 74, 81, 88, 110, 137, 153, 266, 376,
+          588, 732, 1214, 3054,
+        ]
+      )
+    ).toEqual([]);
+  });
+
+  test("the hub keeps the Cloudflare login its owner saved last or none, and renews it once", async () => {
+    expect(await foundBy(cloudflareLogin, seedsFrom(70))).toEqual([]);
+  });
+
+  test("a session, the read token and a join token each open their own part of the hub, and nothing else opens any", async () => {
+    expect(await foundBy(auth, [2, 5, 6, 16])).toEqual([]);
+  });
+
+  test("the hub on Cloudflare keeps each check once, and says each change that held once", async () => {
+    expect(await foundBy(history, [8, 14, 22, 31, 56, 63])).toEqual([]);
+  });
+
+  test("the hub on a computer keeps each check at its minute, however long it slept or was stopped", async () => {
+    expect(await foundBy(hub, [19, 24, 42])).toEqual([]);
+  });
+
+  test("a code joins one machine once, and what the hub says and asks of a name is of its machine alone", async () => {
+    expect(await foundBy(worker, seedsFrom(4))).toEqual([]);
+  });
+
+  test("a page's answer is its own press's, each press gets one, and none says that what ran did not", async () => {
+    expect(await foundBy(actions, [1, 4, 138])).toEqual([]);
+  });
+
+  test("the workspace's agent, devboxd and the hub hear from each other in time, each request gets its one answer, and a broken rule closes the socket", async () => {
+    expect(
+      await foundBy(workspace, [10, 25, 36, 37, 58, 101, 311, 344, 714])
+    ).toEqual([]);
+  });
+
+  test("a client reads what T3 Code wrote as it writes it, and whichever side goes, the other is told", async () => {
+    expect(await foundBy(proxy, [1, 3, 4, 128])).toEqual([]);
+  });
+
+  test("one process installs at a time, the machine says so, and what was last chosen is what stays", async () => {
+    expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
+  });
+
+  test("a migrate that stops anywhere loses no thread and no line of a transcript, and the next one finishes it or names the talk that parted", async () => {
+    expect(
+      await foundBy(migrate, [22, 33, 44, 56, 75, 88, 94, 108, 309])
+    ).toEqual([]);
   });
 });

@@ -2,19 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Ran } from "@devbox/machine/host.ts";
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
-import { endRun, makeMachine } from "./support/host.ts";
+import { endRun, makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, killedAt, poll, start, withT3 } from "./support/run.ts";
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
@@ -349,6 +346,36 @@ const spokeOn = async (m: FakeMachine) => {
 
   return { spoke, base: `http://127.0.0.1:${port}` };
 };
+
+describe("an update that could not install devbox's new dependencies", () => {
+  test("leaves them to the next update, though a devbox up ran in between", async () => {
+    const { m, code } = onCode({ userBus: true });
+    await up(m, "--no-setup");
+    code.upstream = NEW;
+    const answers = m.respond;
+    let installs = 0;
+
+    m.respond = (argv, env) => {
+      if (argv[1] !== "install" || argv[0] !== "/opt/bun") {
+        return answers(argv, env);
+      }
+
+      installs += 1;
+
+      return { code: installs === 1 ? 1 : 0, stdout: "", stderr: "" };
+    };
+
+    const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
+    const failed = await devbox(env, ["update"], { machine: m });
+    expect(failed.err).toContain("dependencies did not install");
+    const between = await up(m, "--no-setup");
+    expect(between.code).toBe(0);
+
+    await devbox(env, ["update"], { machine: m });
+
+    expect(installs).toBe(2);
+  });
+});
 
 describe("an update the hub asks for, on new devbox code", () => {
   test("the run pulls new code, its devbox up restarts the spoke that started it into a unit that keeps KillMode=process, which spares the run, and the next spoke reports how it ended", async () => {

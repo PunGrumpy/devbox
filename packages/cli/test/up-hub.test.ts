@@ -2,12 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Ran } from "@devbox/machine/host.ts";
-
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, ok } from "./support/host.ts";
 import { devbox, withT3 } from "./support/run.ts";
-
-const ok = (stdout = "") => ({ stdout, code: 0, stderr: "" }) satisfies Ran;
 
 const machineWithTempCheckout = (
   options: { hubGitTree?: string; buildFails?: boolean } = {}

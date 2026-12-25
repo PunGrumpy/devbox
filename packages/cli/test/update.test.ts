@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Ran } from "@devbox/machine/host.ts";
 
 import { makeMachine, SELF } from "./support/host.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, devboxInTrouble } from "./support/run.ts";
 
 const ok = { code: 0, stdout: "", stderr: "" } satisfies Ran;
 
@@ -234,6 +234,56 @@ describe("devbox update", () => {
       `devbox's dependencies did not install after the update to ${NEXT}`
     );
     expect(m.calls.at(-1)).toEqual(DEPS);
+  });
+
+  test("installs devbox's new dependencies on the next run when the run that pulled them could not", async () => {
+    const { m } = boxWith();
+    behind(m, { code: 1, stdout: "", stderr: "" });
+    await devbox({ HOME: m.home }, ["update"], { machine: m });
+    m.respond = (argv) => (argv[3] === "rev-parse" ? said(`${NEXT}\n`) : ok);
+
+    m.calls.length = 0;
+    const next = await devbox({ HOME: m.home }, ["update"], { machine: m });
+    expect(next.code).toBe(0);
+    expect(m.calls).toContainEqual(DEPS);
+
+    m.calls.length = 0;
+    await devbox({ HOME: m.home }, ["update"], { machine: m });
+    expect(m.calls).not.toContainEqual(DEPS);
+  });
+
+  test("runs devbox up on new code with its dependencies, wherever an update before it was killed", async () => {
+    const killedAt: (at: number) => Promise<number> = async (at) => {
+      const { m } = boxWith();
+      const has = { code: HEAD, deps: HEAD };
+      const ups: boolean[] = [];
+
+      m.respond = (argv) => {
+        if (argv[3] === "pull") {
+          has.code = NEXT;
+        } else if (argv[1] === "install") {
+          has.deps = has.code;
+        } else if (argv.includes("up")) {
+          ups.push(has.code === has.deps);
+        }
+
+        return argv[3] === "rev-parse" ? said(`${has.code}\n`) : ok;
+      };
+
+      const { code } = await devboxInTrouble(m, { HOME: m.home }, ["update"], {
+        at,
+        how: "kill",
+        half: false,
+      });
+
+      await devbox({ HOME: m.home }, ["update"], { machine: m });
+      expect({ at, ups }).toEqual({ at, ups: ups.map(() => true) });
+      expect(ups.length).toBeGreaterThan(0);
+
+      return code === null ? 1 + (await killedAt(at + 1)) : 0;
+    };
+
+    expect(await killedAt(1)).toBeGreaterThan(5);
   });
 
   test("stops before devbox up when a tool fails to upgrade", async () => {

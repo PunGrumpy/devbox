@@ -124,30 +124,34 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
+const render = async (page: ReactNode) => {
+  await step(() => {
+    root?.render(page);
+  });
+};
+
 const mount = async (page: ReactNode) => {
   const host = document.createElement("div");
 
   document.body.append(host);
   root = createRoot(host);
 
-  await step(() => {
-    root?.render(page);
-  });
+  await render(page);
+};
+
+const Card = ({ of }: { of: Machine }) => {
+  const controls = useMachineControls(of, LATEST, CLOUDFLARE);
+
+  return (
+    <>
+      <ActionMenu actions={controls.actions} control={controls.action} />
+      <MachineNotice controls={controls} />
+    </>
+  );
 };
 
 const card = async (m: Machine) => {
-  const Controls = () => {
-    const controls = useMachineControls(m, LATEST, CLOUDFLARE);
-
-    return (
-      <>
-        <ActionMenu actions={controls.actions} control={controls.action} />
-        <MachineNotice controls={controls} />
-      </>
-    );
-  };
-
-  await mount(<Controls />);
+  await mount(<Card of={m} />);
 };
 
 const UPDATE_ITEM = {
@@ -166,9 +170,9 @@ const needsAttention = async () => {
   );
 };
 
-const removeSection = async () => {
+const removeSection = async (enroll = false) => {
   await mount(
-    <RemoveMachine enroll={false} hubKey="hub-key-1" machine={machine()} />
+    <RemoveMachine enroll={enroll} hubKey="hub-key-1" machine={machine()} />
   );
 };
 
@@ -477,6 +481,24 @@ describe("a machine's menu", () => {
 
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
   });
+
+  test("a question goes for good with its action, and the menu's other actions still work", async () => {
+    await card(machine());
+    await choose("Update");
+    await render(<Card of={machine({ settingUp: true })} />);
+
+    expect(question()).toBeNull();
+
+    await render(<Card of={machine()} />);
+
+    expect(question()).toBeNull();
+
+    await choose("Pair this device");
+
+    expect(sent).toEqual([
+      { method: "POST", path: "/api/machines/edge-7/pair" },
+    ]);
+  });
 });
 
 describe("an action that asks from its own button", () => {
@@ -545,5 +567,46 @@ describe("an action that asks from its own button", () => {
       { method: "POST", path: "/api/machines/edge-7/leave" },
     ]);
     expect(question()).toBeNull();
+  });
+
+  test("a machine that would not leave can be forgotten on the hub alone, and only after a question", async () => {
+    await removeSection(true);
+    await press(buttonNamed("Remove from hub"));
+    await press(inQuestion("Remove from hub"));
+    await step(() => {
+      answer(502);
+    });
+    await press(buttonNamed("Forget on the hub only"));
+
+    expect(question()?.name).toContain("edge-7");
+    expect(document.activeElement).toBe(inQuestion("Cancel"));
+    expect(pageText()).toContain("devbox leave --trust=hub-key-1");
+
+    await pressEscape();
+
+    expect(document.activeElement).toBe(buttonNamed("Forget on the hub only"));
+
+    await press(buttonNamed("Forget on the hub only"));
+    await press(inQuestion("Forget on the hub only"));
+
+    expect(sent).toEqual([
+      { method: "POST", path: "/api/machines/edge-7/leave" },
+      { method: "DELETE", path: "/api/machines/edge-7" },
+    ]);
+  });
+
+  test("a removal no longer offered takes its question along, and leaves the next one to press", async () => {
+    await removeSection(true);
+    await press(buttonNamed("Remove from hub"));
+    await render(
+      <RemoveMachine
+        enroll
+        hubKey="hub-key-1"
+        machine={machine({ spoke: "untrusted" })}
+      />
+    );
+
+    expect(question()).toBeNull();
+    expect(buttonNamed("Forget on the hub only").disabled).toBe(false);
   });
 });

@@ -19,14 +19,16 @@ import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
-import { homeBands, homeFigures, homeFleet, lastOf } from "@/lib/home";
+import { homeBands, homeFigures, homeFleet } from "@/lib/home";
 import type { Card, Figure, Last } from "@/lib/home";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
+import { anchorOf } from "@/lib/search";
 import { whatItIs } from "@/lib/summary";
 import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
+import { usagePreference } from "@/lib/view";
 
 const ROWS = 12;
 
@@ -84,7 +86,9 @@ const Readings = ({ day, machine }: Pick<Row, "day" | "machine">) =>
       >
         {`${label} `}
         {day === undefined ? null : <Spark values={day[key]} />}
-        <span className={`tabular-nums ${LEVEL_TEXT[meter.level]}`}>
+        <span
+          className={`min-w-[4ch] text-right tabular-nums ${LEVEL_TEXT[meter.level]}`}
+        >
           {meter.percent}
         </span>
         {word === null ? null : <span className="sr-only">{`, ${word}`}</span>}
@@ -131,14 +135,13 @@ const LastLine = ({ last, now, underButton }: LastLineProps) => (
 );
 
 const MachineRow = ({
-  card: { act, item, more, row },
+  card: { act, item, last, more, row },
   now,
 }: {
   card: Card;
   now: number;
 }) => {
   const { held, machine } = row;
-  const last = lastOf(machine);
   const doing = act ?? item;
   const hasButton = doing !== null && saidOf(doing).action.kind !== "link";
 
@@ -146,6 +149,7 @@ const MachineRow = ({
     <li
       className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
       data-rests
+      id={anchorOf(machine.name)}
     >
       <div className="flex min-w-0 items-center gap-3">
         <SystemMark className="size-5 shrink-0" machine={machine} />
@@ -190,7 +194,7 @@ const MachineRow = ({
                 machine={machine}
               />
             )}
-            {last === null || last.kind === item?.kind ? null : (
+            {last === null ? null : (
               <LastLine last={last} now={now} underButton={hasButton} />
             )}
           </div>
@@ -274,7 +278,7 @@ const LEVEL_FILL = {
 } satisfies Record<Level, string>;
 
 const FigureCard = ({
-  figure: { fill, label, level, note, to, unit, value },
+  figure: { fill, label, level, note, reading, to, unit, value },
 }: {
   figure: Figure;
 }) => {
@@ -285,6 +289,11 @@ const FigureCard = ({
       <PageLink
         className={`text-muted text-xs ${WHOLE_LINK}`}
         href={hrefOf(to)}
+        onClick={() => {
+          if (reading !== undefined) {
+            usagePreference.choose(reading);
+          }
+        }}
       >
         {label}
       </PageLink>

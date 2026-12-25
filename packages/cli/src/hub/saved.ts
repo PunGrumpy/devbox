@@ -2,6 +2,7 @@ import { Roster } from "@devbox/machine/fleet.ts";
 import { Option, Schema } from "effect";
 
 import type { Backups } from "./backups.ts";
+import { SAMPLE_MS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
 import type { Ended, Watched } from "./outages.ts";
@@ -47,27 +48,45 @@ const Series = Schema.declare(
 
 const Hours = Schema.Struct({ average: Series, peak: Series });
 
+/** The day of samples, as the saved text and the rows of finished hours beside it hold it. */
+export const KeptHistory = Schema.Struct({
+  sampleSeconds: Schema.Number,
+  startedAt: Schema.String,
+  states: Schema.Record(Schema.String, Schema.String),
+  latency: Schema.optional(Schema.Record(Schema.String, Series)),
+  vitals: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        load: Series,
+        cpu: Schema.optional(Series),
+        memory: Series,
+        disk: Series,
+        network: Schema.optional(Series),
+      })
+    )
+  ),
+});
+
+/** The month of hours, as the saved text and the rows of finished days beside it hold it. */
+export const KeptMonth = Schema.Struct({
+  hourAt: Schema.String,
+  vitals: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      load: Hours,
+      cpu: Hours,
+      memory: Hours,
+      disk: Hours,
+      network: Hours,
+    })
+  ),
+});
+
 const Saved = Schema.fromJsonString(
   Schema.Struct({
     savedAt: Schema.String,
-    history: Schema.Struct({
-      sampleSeconds: Schema.Number,
-      startedAt: Schema.String,
-      states: Schema.Record(Schema.String, Schema.String),
-      latency: Schema.optional(Schema.Record(Schema.String, Series)),
-      vitals: Schema.optional(
-        Schema.Record(
-          Schema.String,
-          Schema.Struct({
-            load: Series,
-            cpu: Schema.optional(Series),
-            memory: Series,
-            disk: Series,
-            network: Schema.optional(Series),
-          })
-        )
-      ),
-    }),
+    history: KeptHistory,
     watch: Schema.Struct({
       announced: Schema.Record(Schema.String, State),
       pending: Schema.Record(
@@ -91,21 +110,7 @@ const Saved = Schema.fromJsonString(
       Schema.Record(Schema.String, Schema.Record(Schema.String, Counted))
     ),
     backups: Schema.optional(Schema.Record(Schema.String, KeptBackups)),
-    month: Schema.optional(
-      Schema.Struct({
-        hourAt: Schema.String,
-        vitals: Schema.Record(
-          Schema.String,
-          Schema.Struct({
-            load: Hours,
-            cpu: Hours,
-            memory: Hours,
-            disk: Hours,
-            network: Hours,
-          })
-        ),
-      })
-    ),
+    month: Schema.optional(KeptMonth),
     roster: Schema.optional(Roster),
     outages: Schema.optional(
       Schema.Array(
@@ -138,7 +143,8 @@ export interface Resumed {
 export const serialize = (resumed: Resumed, savedAt: string) =>
   `${JSON.stringify({ savedAt, ...resumed })}\n`;
 
-const without = <V>(
+/** `record` with nothing under `name`, in any case, and undefined when it was undefined. */
+export const without = <V>(
   record: Readonly<Record<string, V>> | undefined,
   name: string
 ) =>
@@ -208,22 +214,11 @@ export const keptIn = (text: string) =>
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const resumedFrom = (
-  { savedAt, history, watch, programs, usage, units }: typeof Saved.Type,
-  now: number,
+const afterGap = (
+  { history, units }: Pick<typeof Saved.Type, "history" | "units">,
+  missed: number,
   limit: number
 ) => {
-  const away = now - Date.parse(savedAt);
-
-  if (!(away >= 0 && away < DAY_MS && history.sampleSeconds > 0)) {
-    return Option.none();
-  }
-
-  const missed = Math.min(
-    limit,
-    Math.floor(away / (history.sampleSeconds * 1000))
-  );
-
   const gap = " ".repeat(missed);
 
   const states = Object.fromEntries(
@@ -265,7 +260,7 @@ const resumedFrom = (
     })
   );
 
-  return Option.some({
+  return {
     history: {
       sampleSeconds: history.sampleSeconds,
       startedAt: history.startedAt,
@@ -273,7 +268,6 @@ const resumedFrom = (
       latency,
       vitals,
     },
-    watch: { ...watch, down: watch.down ?? {} },
     units:
       units === undefined || missed === 0
         ? units
@@ -283,35 +277,133 @@ const resumedFrom = (
               awayOf(each, missed),
             ])
           ),
+  };
+};
+
+const resumedFrom = (
+  { savedAt, history, watch, programs, usage, units }: typeof Saved.Type,
+  now: number,
+  limit: number
+) => {
+  const last = Date.parse(savedAt);
+  const step = history.sampleSeconds * 1000;
+  const away = now - last;
+
+  if (!(step > 0 && away >= -step && away < DAY_MS)) {
+    return Option.none();
+  }
+
+  const missed = Math.floor(now / step) - Math.floor(last / step);
+
+  return Option.some({
+    ...afterGap(
+      { history, units },
+      Math.min(limit, Math.max(0, missed)),
+      limit
+    ),
+    watch: { ...watch, down: watch.down ?? {} },
     programs,
     usage,
   });
 };
 
 /**
- * What a hub that starts again takes over from the one before. A file that does not parse, or one
- * older than the history's own 24 hours, gives nothing. The time the hub was down becomes unknown
- * samples, so the bars before it do not slide into the present. A file saved before the hub kept
- * CPU and network has none of either for the samples it holds. A file saved before the hub kept
- * reminders has no `down`, so a machine already offline then is not reminded about until it changes.
- * The units count the samples the hub was down as samples their machines did not report in.
+ * What a hub that starts again takes over from the one before, `now` being a minute before its next
+ * sample. A file that does not parse, or one older than the history's own 24 hours, gives nothing.
+ * The time the hub was down becomes unknown samples, so the bars before it do not slide into the
+ * present. A file saved before the hub kept CPU and network has none of either for the samples it
+ * holds. A file saved before the hub kept reminders has no `down`, so a machine already offline then
+ * is not reminded about until it changes. The units count the samples the hub was down as samples
+ * their machines did not report in.
  */
 export const restore = (text: string, now: number, limit: number) =>
   Option.flatMap(Schema.decodeUnknownOption(Saved)(text), (saved) =>
     resumedFrom(saved, now, limit)
   );
 
+/** What the hub keeps between samples, any part of it missing before the first one that keeps it. */
+export type Kept = Partial<Resumed>;
+
 /**
  * Everything a sample takes from the saved text, read in one pass: what `restore` gives as of
- * `now`, undefined when the text is too old for it, and what `keptIn` gives. None when the text
- * does not parse.
+ * `now`, missing when the text is too old for it, and what `keptIn` gives. None when the text does
+ * not parse.
  */
 export const readIn = (text: string, now: number, limit: number) =>
-  Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) => ({
-    resumed: Option.getOrUndefined(resumedFrom(saved, now, limit)),
-    month: saved.month,
-    roster: saved.roster,
-    outages: saved.outages,
-    watched: saved.watched,
-    backups: saved.backups,
-  }));
+  Option.map(Schema.decodeUnknownOption(Saved)(text), (saved) => {
+    const kept: Kept = {
+      ...Option.getOrUndefined(resumedFrom(saved, now, limit)),
+      month: saved.month,
+      roster: saved.roster,
+      outages: saved.outages,
+      watched: saved.watched,
+      backups: saved.backups,
+    };
+
+    return kept;
+  });
+
+/**
+ * `kept` as a hub that ran on has it for its next sample, at `at`, when it took the last one at
+ * `last`. The minutes its computer slept become unknown samples, as they do for a hub that starts
+ * again. A sample less than half a minute late missed none.
+ */
+export const caughtUp = (
+  kept: Kept,
+  last: number,
+  at: number,
+  limit: number
+) => {
+  const { history, units } = kept;
+
+  if (history === undefined || at - last < SAMPLE_MS * 1.5) {
+    return kept;
+  }
+
+  const missed = Math.floor(at / SAMPLE_MS) - Math.floor(last / SAMPLE_MS) - 1;
+
+  return {
+    ...kept,
+    ...afterGap({ history, units }, Math.min(limit, missed), limit),
+  } satisfies Kept;
+};
+
+/**
+ * `kept` with what it holds of each of `names` under that spelling. A machine's name is the same in
+ * any case, so one that joined again under another keeps its samples, and what was said about it.
+ */
+export const respelled = (kept: Kept, names: readonly string[]) => {
+  const spelled = new Map(names.map((name) => [name.toLowerCase(), name]));
+
+  const each = <V>(record: Readonly<Record<string, V>> = {}) => {
+    const entries = Object.entries(record);
+
+    return Object.fromEntries([
+      ...entries.map(
+        ([name, value]) =>
+          [spelled.get(name.toLowerCase()) ?? name, value] as const
+      ),
+      ...entries.filter(([name]) => spelled.get(name.toLowerCase()) === name),
+    ]);
+  };
+
+  return {
+    ...kept,
+    history: kept.history && {
+      ...kept.history,
+      states: each(kept.history.states),
+      latency: each(kept.history.latency),
+      vitals: each(kept.history.vitals),
+    },
+    watch: kept.watch && {
+      announced: each(kept.watch.announced),
+      pending: each(kept.watch.pending),
+      down: each(kept.watch.down),
+    },
+    programs: each(kept.programs),
+    usage: each(kept.usage),
+    units: each(kept.units),
+    backups: each(kept.backups),
+    month: kept.month && { ...kept.month, vitals: each(kept.month.vitals) },
+  } satisfies Kept;
+};

@@ -79,7 +79,7 @@ const RUNTIME_DIRECTORY = [
 export const daemonUnitFile = (
   self: readonly string[],
   { etc, state }: Places,
-  workspace = false
+  workspace: boolean
 ) =>
   [
     "[Unit]",

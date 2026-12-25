@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { chordStep, chordTo } from "@/lib/chords";
+import { chordStep, chordTo, keyOf } from "@/lib/chords";
 
 const press = (keys: readonly (readonly [string, number])[]) => {
   let chord: number | null = null;
@@ -68,4 +68,30 @@ describe("G then a key", () => {
     expect(chordTo({ kind: "integrations" })).toEqual(["G", "I"]);
     expect(chordTo({ kind: "machines", state: "offline" })).toBeNull();
   });
+});
+
+describe("the key a shortcut goes by", () => {
+  test.each([
+    { code: "KeyK", key: "า", means: "k" },
+    { code: "Slash", key: "ฝ", means: "/" },
+    { code: "BracketLeft", key: "х", means: "[" },
+  ])(
+    "is the one in its place when the layout writes no Latin: $key is $means",
+    ({ means, ...pressed }) => {
+      expect(keyOf(pressed)).toBe(means);
+    }
+  );
+
+  test.each([
+    { code: "KeyV", key: "k", means: "k" },
+    { code: "KeyK", key: "T", means: "t" },
+    { code: "BracketLeft", key: "å", means: "å" },
+    { code: "Slash", key: "-", means: "-" },
+    { code: "ArrowDown", key: "ArrowDown", means: "arrowdown" },
+  ])(
+    "is the one a Latin layout writes, wherever it sits: $key on $code",
+    ({ means, ...pressed }) => {
+      expect(keyOf(pressed)).toBe(means);
+    }
+  );
 });

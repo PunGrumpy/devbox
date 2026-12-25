@@ -435,14 +435,10 @@ const discover = (
     return { stage, sources, snapshots } satisfies BackupPlan;
   });
 
-const must = (
-  argv: readonly string[],
-  env: Readonly<Record<string, string>>,
-  options: { readonly inherit?: boolean } = {}
-) =>
+const must = (argv: readonly string[], env: Readonly<Record<string, string>>) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const ran = yield* host.run(argv, { env, ...options });
+    const ran = yield* host.run(argv, { env, inherit: true });
 
     if (ran.code !== 0) {
       return yield* new BackupFailed({
@@ -450,8 +446,6 @@ const must = (
         hint: ran.stderr.trim() || undefined,
       });
     }
-
-    return ran;
   });
 
 const stageSnapshots = (
@@ -559,7 +553,7 @@ const ensureRepository = (env: Readonly<Record<string, string>>) =>
     }
 
     yield* out.log("restic: creating the repository");
-    yield* must(["restic", "init"], env, { inherit: true });
+    yield* must(["restic", "init"], env);
   });
 
 const neverEnded = (cause: Cause.Cause<BackupFailed | BackupRefused>) =>
@@ -643,10 +637,9 @@ const backUp = Effect.gen(function* () {
           generated: paths.generatedExcludes,
           user: paths.excludes,
         }),
-        env,
-        { inherit: true }
+        env
       );
-      yield* must(forgetArgs(resticHost), env, { inherit: true });
+      yield* must(forgetArgs(resticHost), env);
       yield* out.success(
         `backed up ${plural(plan.sources.length, "source")} and ${plural(plan.snapshots.length, "sqlite snapshot")}`
       );
@@ -671,7 +664,7 @@ export const verifyBackup = Effect.gen(function* () {
     paths.lock,
     Effect.gen(function* () {
       yield* dropStaleResticLocks(env);
-      yield* must(["restic", "check"], env, { inherit: true });
+      yield* must(["restic", "check"], env);
 
       const target = yield* fs
         .makeTempDirectory({ directory: paths.state, prefix: "verify-" })
@@ -680,10 +673,7 @@ export const verifyBackup = Effect.gen(function* () {
       yield* Effect.gen(function* () {
         yield* must(
           restoreArgs(resticHost, "latest", target, paths.stage),
-          env,
-          {
-            inherit: true,
-          }
+          env
         );
 
         const restored = (yield* walk(target)).filter(
@@ -891,7 +881,7 @@ export const restoreBackup = (targetDir: string, snapshot: string) =>
     yield* fs
       .makeDirectory(target, { recursive: true })
       .pipe(Effect.mapError(fsFailed));
-    yield* must(restoreArgs(host, snapshot, target), env, { inherit: true });
+    yield* must(restoreArgs(host, snapshot, target), env);
     const stage = absolutePath(path.join(target, paths.stage));
     yield* mustStayIn(target, stage);
     const { entries, unknown } = yield* entriesOf(target, stage);

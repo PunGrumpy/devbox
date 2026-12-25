@@ -8,7 +8,6 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -28,6 +27,8 @@ import { INSTALL_URL } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
 import { refsOf } from "@/lib/skills";
+
+import { step } from "./support/step";
 
 const KEY = "-pub-key-123";
 
@@ -233,21 +234,59 @@ describe("Add a machine from one of yours", () => {
     expect(progress(at)).toContain("devbox is on edge-7.");
     expect(progress(at)).not.toContain("Open edge-7");
 
-    const step = arrived(installed(at));
+    const arrival = arrived(installed(at));
 
-    expect(step).toContain("Waiting for edge-7 to report…");
-    expect(step).not.toContain("Open edge-7");
+    expect(arrival).toContain("Waiting for edge-7 to report…");
+    expect(arrival).not.toContain("Open edge-7");
+  });
+
+  test("a machine that never reports after its install does not hold the dialog", () => {
+    const at = installed({
+      job: JOB,
+      kind: "waiting",
+      log: LOG,
+      report: "none",
+    });
+
+    expect(arrived(at)).toContain("Add another machine");
+    expect(sheetReducer(at, { type: "back" }).phase.kind).toBe("editing");
   });
 
   test("a machine of that name that reported all through the install still leads to it, saying the page cannot tell", () => {
-    const step = arrived(
+    const arrival = arrived(
       installed({ job: JOB, kind: "waiting", log: LOG, report: "old" })
     );
 
-    expect(step).toContain(
+    expect(arrival).toContain(
       "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
     );
-    expect(step).toContain("Open edge-7");
+    expect(arrival).toContain("Open edge-7");
+  });
+
+  test("an install whose log cannot be read says what is known and where its run shows, and does not hold the dialog", () => {
+    const at: Progress = {
+      job: JOB,
+      kind: "installing",
+      log: { ...LOG, misses: 3, trouble: "The hub did not answer in time." },
+      report: "none",
+    };
+
+    const html = progress(at);
+
+    expect(html).toContain(
+      "This page cannot read the install’s log on edge-1, so it cannot say how the install goes. It may still be running. Activity on edge-1’s page shows its run."
+    );
+    expect(html).not.toContain("is installing devbox");
+    expect(html).toContain("The hub did not answer in time.");
+    expect(html).toContain("==&gt; node");
+
+    const arrival = arrived(installed(at));
+
+    expect(arrival).toContain("Add another machine");
+    expect(arrival).not.toContain("Open edge-7");
+    expect(arrived(installed({ ...at, log: LOG }))).not.toContain(
+      "Add another machine"
+    );
   });
 
   test("a failed install says why, as an alert, and offers to change and try again", () => {
@@ -266,11 +305,11 @@ describe("Add a machine from one of yours", () => {
   });
 
   test("once the new machine reports, the dialog leads to it", () => {
-    const step = arrived(installed({ job: JOB, kind: "joined", log: LOG }));
+    const arrival = arrived(installed({ job: JOB, kind: "joined", log: LOG }));
 
-    expect(step).toContain("edge-7 reported");
-    expect(step).toContain('href="#/machines/edge-7"');
-    expect(step).toContain("Open edge-7");
+    expect(arrival).toContain("edge-7 reported");
+    expect(arrival).toContain('href="#/machines/edge-7"');
+    expect(arrival).toContain("Open edge-7");
   });
 });
 
@@ -294,8 +333,8 @@ const MINTED = {
 };
 
 const MINT: readonly SheetEvent[] = [
-  { type: "minting" },
-  { minted: MINTED, type: "minted" },
+  { ask: 1, type: "minting" },
+  { ask: 1, minted: MINTED, type: "minted" },
 ];
 
 const pasted = (at: Sheet, enroll = true) => {
@@ -500,13 +539,6 @@ describe("the open dialog", () => {
 });
 
 let root: Root | null = null;
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await Promise.resolve();
-  });
-};
 
 const press = async (name: string) => {
   const button = [...document.querySelectorAll("button")].find(
