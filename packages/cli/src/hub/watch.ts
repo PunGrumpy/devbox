@@ -31,7 +31,7 @@ export interface Watch {
  * A change of state that has held, a reminder that a machine is still offline, a check the hub
  * could not save, a program that needs its user, a disk, memory or load that has run high, a unit
  * that keeps restarting, backups that fail or stop, or a project that stops answering or whose
- * release fails.
+ * release or backup fails.
  */
 export type Notice =
   | { readonly kind: "unsaved"; readonly at: string }

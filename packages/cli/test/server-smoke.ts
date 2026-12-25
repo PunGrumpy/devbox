@@ -44,7 +44,12 @@ const GIT_HOME = "/srv/devbox-smoke-git";
 const BARE = path.join(GIT_HOME, "example/web.git");
 
 const PROXY = "devbox-proxy";
-const OPS = "project,remove-project,deploy,project-log,project-secret";
+
+const OPS =
+  "project,remove-project,deploy,project-log,project-secret,backup-project";
+
+const BACKUPS = "/srv/devbox-smoke-backups";
+const RESTORED = "/srv/devbox-smoke-restored";
 const SOON_MS = 15_000;
 const WITHIN_MS = 240_000;
 
@@ -542,6 +547,79 @@ const volumesHere = async () =>
     `label=devbox.project=${PROJECT}`
   );
 
+const checkBackup = async (hub: Hub, work: string) => {
+  const env = path.join(work, "..", "backup-env");
+
+  await writeFile(
+    env,
+    `RESTIC_REPOSITORY=${BACKUPS}\nRESTIC_PASSWORD=${randomBytes(24).toString("hex")}\n`,
+    { mode: 0o600 }
+  );
+
+  const volume = await volumesHere();
+
+  const at = await sudoSays(
+    "docker",
+    "volume",
+    "inspect",
+    "--format",
+    "{{.Mountpoint}}",
+    volume
+  );
+
+  const made = "create table kept (word text); insert into kept values ('yes')";
+  await asRoot("no database", "sqlite3", `${at}/app.db`, made);
+  await asRoot("no link", "ln", "-s", "/etc/shadow", `${at}/link`);
+  await asRoot("no backups", "install", "-d", "-m", "700", BACKUPS);
+  await asRoot(
+    "no env",
+    "install",
+    "-D",
+    "-m",
+    "600",
+    env,
+    "/etc/devbox/backup/env"
+  );
+
+  const asked = await postJson(
+    hub.base,
+    onMachine("backup-project"),
+    { project: PROJECT },
+    hub.cookie
+  );
+
+  check(
+    asked.status === 202,
+    "a person starts a backup of its data",
+    `${asked.status} ${await asked.text()}`
+  );
+  await untilProject(
+    hub,
+    "the hub says the backup worked",
+    ({ backup }) => backup?.running === false && backup.last.last === "ok"
+  );
+
+  const verified = await sudo("devboxd", "backup", "verify", PROJECT);
+  check(verified.code === 0, "the backup verifies", verified.stderr);
+
+  await asRoot("no restore", "devboxd", "backup", "restore", PROJECT, RESTORED);
+
+  const word = await sudoSays(
+    "sqlite3",
+    `${RESTORED}${at}/app.db`,
+    "select word from kept"
+  );
+
+  const starts = await sudoSays("cat", `${RESTORED}${at}/starts`);
+  const link = await sudoSays("readlink", `${RESTORED}${at}/link`);
+
+  check(
+    word === "yes" && starts.startsWith("started") && link === "/etc/shadow",
+    "a restore has its database and its files, and a link as a link",
+    `${word} ${starts} ${link}`
+  );
+};
+
 const checkRemoval = async ({ base, cookie }: Hub) => {
   const removed = await fetch(
     `${base}${onMachine("project")}?project=${PROJECT}`,
@@ -622,6 +700,7 @@ const drive = async (base: string, worker: LocalWorker, work: string) => {
   await checkPushes(hub, work, id);
   await checkRollback(hub, id);
   await checkRestart(hub, id);
+  await checkBackup(hub, work);
   await checkSecretUnsaid(worker);
   await checkRemoval(hub);
 };
@@ -658,13 +737,13 @@ const cleanUp = async () => {
     ...volumes.split("\n").filter((each) => each !== "")
   );
   await sudo("userdel", "--remove", GIT_USER);
-  await sudo("rm", "-rf", GIT_HOME);
+  await sudo("rm", "-rf", GIT_HOME, BACKUPS, RESTORED);
 };
 
 await exitUnlessInstallable("server");
 
 const taken = [
-  existsSync(GIT_HOME) ? GIT_HOME : "",
+  ...[GIT_HOME, BACKUPS, RESTORED].filter((each) => existsSync(each)),
   (await stdoutOf(["id", "-u", GIT_USER])) === "" ? "" : `a ${GIT_USER} user`,
   await sudoSays("docker", "ps", "-aq", "--filter", `name=^${PROXY}$`),
   await volumesHere(),

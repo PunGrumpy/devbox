@@ -22,7 +22,7 @@ Each step ships on its own.
 
 1. **Provision.** [`devbox provision`](provision.md) makes a machine. The page that writes the blueprint is not there yet.
 2. **Deploy.** [Projects](projects.md) run from a repo or an image, private ones too, on each push if you like, with HTTPS for their domains and folders that outlive a release. Next are Compose files.
-3. **Look after it.** Backups of project data, uptime monitors, a status page, and logs across projects.
+3. **Look after it.** devboxd [checks each project](projects.md#know-when-it-is-down) every minute and [backs up its folders](projects.md#back-up-its-data) every night. Next are a status page, and logs across projects.
 4. **Work with others.** Teams, roles and workflows.
 
 ## Other projects

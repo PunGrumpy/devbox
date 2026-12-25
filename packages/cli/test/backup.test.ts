@@ -14,6 +14,13 @@ import {
 import path from "node:path";
 
 import { halfHere, reportHere } from "@devbox/daemon/report.ts";
+import {
+  excludeFile,
+  hasSqliteHeader,
+  Manifest,
+  snapshotOf,
+  sqliteBackupArgs,
+} from "@devbox/machine/backup-plan.ts";
 import { parseEnv } from "@devbox/machine/backup.ts";
 import { Report } from "@devbox/machine/fleet.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
@@ -23,14 +30,7 @@ import { Effect, Option, Schema } from "effect";
 
 import { DEFAULT_SOURCES } from "../src/backup/config.ts";
 import { excludedBy, expandVars } from "../src/backup/exclude.ts";
-import {
-  excludeFile,
-  hasSqliteHeader,
-  Manifest,
-  parseSources,
-  snapshotOf,
-  sqliteBackupArgs,
-} from "../src/backup/model.ts";
+import { parseSources } from "../src/backup/model.ts";
 import {
   envFile,
   makeSqlite,

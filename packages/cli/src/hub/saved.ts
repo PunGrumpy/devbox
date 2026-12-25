@@ -42,6 +42,12 @@ const KeptBackups = Schema.Struct({
 });
 
 const KeptProject = Schema.Struct({
+  backup: Schema.NullOr(
+    Schema.Struct({
+      at: Schema.String,
+      workedAt: Schema.NullOr(Schema.String),
+    })
+  ),
   down: Schema.NullOr(
     Schema.Struct({ since: Schema.String, why: Schema.NullOr(Schema.String) })
   ),
