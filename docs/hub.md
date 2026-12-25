@@ -77,7 +77,7 @@ Claude Code saves the variable's name, not the token, so the token is in neither
 | `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
 | `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
 | `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
-| `list_projects` | Every project: its machine, where its releases come from, its domains, the names of its secrets and never a value, the live and the kept release, and its last 5 releases |
+| `list_projects` | Every project: its machine, where its releases come from, its domains, whether it answers, since when and why not, the names of its secrets and never a value, the live and the kept release, and its last 5 releases |
 | `read_project_log` | The last lines of a project's deploy log or its app's own, 100 unless the agent asks for another number up to 200, and how its newest release stands |
 
 `get_machine` gives the facts behind **Needs attention**, not the page's list. Services, updates, journals and projects come from [devboxd](daemon.md#install-the-daemon-as-root) through the Worker, so a hub on a machine has none of them. `read_journal` takes the same path as the page's journal: the hub signs the read, and a machine whose `--ops` leaves out `journal` refuses it. `read_project_log` does the same with `project-log`. No tool of the read token reaches any other op.
