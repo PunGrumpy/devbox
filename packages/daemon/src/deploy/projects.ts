@@ -459,6 +459,7 @@ export const projectsHere = (places: ProjectPlaces) =>
     const pull = (kept: Kept) =>
       Effect.gen(function* () {
         const source = followedOf(kept.record);
+        const [{ id: newest }] = kept.record.releases;
 
         if (source === null || kept.record.deployment.next !== null) {
           return;
@@ -471,10 +472,15 @@ export const projectsHere = (places: ProjectPlaces) =>
 
         yield* shared.writing.withPermit(
           Effect.gen(function* () {
+            // WARNING: a release asked for while git read the branch may be of a later commit than `head`.
+            const isCurrent =
+              kepts.get(kept.name) === kept &&
+              kept.record.releases[0].id === newest;
+
             const asked = { at: yield* nowIso, by: PUSH };
             const record = askPushed(kept.record, { head, source }, asked);
 
-            if (record !== null && kepts.get(kept.name) === kept) {
+            if (record !== null && isCurrent) {
               yield* take(record);
             }
           })
