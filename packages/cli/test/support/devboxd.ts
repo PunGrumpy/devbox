@@ -37,11 +37,13 @@ export const SPEC = {
     kind: "repo",
     url: "https://git.example.com/example/web",
     branch: "main",
+    follow: true,
   },
   port: 3000,
   health: "/healthz",
   domains: ["app.example.com"],
   https: true,
+  data: ["/app/data"],
 } satisfies ProjectSpec;
 
 /** That project as its machine reports it, with release 4 live, 3 kept and 5 failed. */
@@ -55,6 +57,19 @@ export const PROJECT = {
   deployment: { live: "4", kept: "3", next: null },
   running: true,
   secrets: ["DATABASE_URL"],
+  sealTo: "made-up-key",
+  deployKey: null,
+  data: [{ path: "/app/data", volume: "devbox-web-data-1a2b3c4d" }],
+  watch: {
+    up: true,
+    since: "2026-12-19T09:01:00.000Z",
+    why: null,
+    days: [{ day: "2026-12-20", checks: 1440, failed: 2 }],
+  },
+  backup: {
+    running: false,
+    last: { last: "ok", at: "2026-12-20T03:30:00.000Z" },
+  },
   releases: [
     {
       id: "5",
@@ -88,6 +103,8 @@ const Asked = Schema.Struct({
   release: Schema.optionalKey(Schema.String),
   log: Schema.optionalKey(Schema.String),
   lines: Schema.optionalKey(Schema.String),
+  name: Schema.optionalKey(Schema.String),
+  sealed: Schema.optionalKey(Schema.String),
   by: Schema.optionalKey(Schema.String),
 });
 

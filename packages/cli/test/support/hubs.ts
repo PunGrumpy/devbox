@@ -136,10 +136,16 @@ const PROJECT = {
     health: "/healthz",
     domains: ["app.example.com"],
     https: true,
+    data: [],
   },
   deployment: { live: "2", kept: "1", next: null },
   running: true,
   secrets: [],
+  sealTo: "made-up-key",
+  deployKey: null,
+  data: [],
+  watch: null,
+  backup: null,
   releases: [],
 } satisfies Project;
 

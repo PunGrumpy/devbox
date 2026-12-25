@@ -5,39 +5,50 @@ import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
   DOMAIN_TAKEN,
+  NO_BACKUP,
   NO_DOCKER,
   NO_PROJECT,
   NOT_KEPT,
   PROJECT_UNWRITTEN,
+  PUSH,
   REMOVE_UNFINISHED,
+  SECRET_MANY_LINES,
+  SECRET_UNOPENED,
+  SECRET_UNWRITTEN,
 } from "@devbox/machine/project.ts";
 import type {
   DeployAsk,
   Project,
   ProjectAsk,
   ProjectLogRead,
+  SecretAsk,
 } from "@devbox/machine/project.ts";
-import { Effect, Option, Queue, Result, Semaphore } from "effect";
+import { unseal } from "@devbox/machine/seal.ts";
+import { Effect, Option, Queue, Redacted, Result, Semaphore } from "effect";
 import type { FileSystem } from "effect";
 
 import { fitted } from "../fit.ts";
 import { redactLines } from "../redact.ts";
-import { dockerAnswers, saidBy } from "./docker.ts";
+import { dockerAnswers, headOf, saidBy } from "./docker.ts";
 import {
   logFile,
   nowIso,
   readRecords,
   secretsOf,
   writeRecord,
+  writeSecret,
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
 import { keep, keptOf, takeOff } from "./keeper.ts";
 import type { Kept, Shared } from "./keeper.ts";
+import { deployKeyOf, gitEnvOf, sealKeyHere } from "./keys.ts";
 import {
   askKept,
   askNew,
+  askPushed,
   domainsHeld,
   firstOf,
+  followedOf,
   releaseOf,
   reported,
 } from "./record.ts";
@@ -47,6 +58,11 @@ import { certificatesHere } from "./visitors.ts";
 const LOG_READ_BYTES = 256 * 1024;
 
 const LINES_BEFORE = 300;
+
+/** How often devboxd looks where the branch of each project that follows one is. */
+export const FOLLOW_MS = 60_000;
+
+const FOLLOWED_AT_ONCE = 4;
 
 /** Why devboxd did not do what was asked of a project: the status it answers with, and the reason. */
 export interface Refused {
@@ -81,6 +97,11 @@ export interface Projects {
   readonly deploy: (ask: DeployAsk) => Asking<Taken>;
   readonly remove: (project: string) => Asking<{ readonly removed: string }>;
   readonly log: (read: ProjectLogRead) => Asking<LogTail>;
+  /** Writes or removes a secret, which the next container the project starts gets. */
+  readonly secret: (
+    ask: SecretAsk
+  ) => Asking<{ readonly project: string; readonly name: string }>;
+  readonly backUp: (project: string) => Asking<{ readonly backingUp: string }>;
   readonly list: Effect.Effect<readonly Project[]>;
   /** Ends once `list` may say something it did not say when this last ended. */
   readonly changed: Effect.Effect<void>;
@@ -94,6 +115,8 @@ export const NO_PROJECTS: Projects = {
   deploy: () => noProjects,
   remove: () => noProjects,
   log: () => noProjects,
+  secret: () => noProjects,
+  backUp: () => noProjects,
   list: Effect.succeed([]),
   changed: Effect.never,
 };
@@ -152,6 +175,8 @@ const askedOf = (
   return to === null ? refused(409, DEPLOY_RUNNING) : Result.succeed(to);
 };
 
+const isOneLine = (value: string) => !/[\n\r\0]/u.test(value);
+
 const whenDocker = <A, R>(
   then: Effect.Effect<Result.Result<A, Refused>, never, R>
 ) =>
@@ -174,6 +199,8 @@ export const projectsHere = (places: ProjectPlaces) =>
       moving: Semaphore.makeUnsafe(1),
       changes: yield* Queue.sliding<true>(1),
     };
+
+    const sealKey = yield* sealKeyHere(places);
 
     const kepts = new Map<string, Kept>();
 
@@ -343,13 +370,117 @@ export const projectsHere = (places: ProjectPlaces) =>
     );
 
     const shown = (kept: Kept, held: ReadonlySet<string>) =>
-      Effect.map(secretsOf(places, kept.name), (secrets) =>
-        reported(kept.record, {
-          secrets,
+      Effect.gen(function* () {
+        const { name, record } = kept;
+
+        return reported(record, {
+          backup: null,
           certificates: held,
+          data: kept.data,
+          deployKey: yield* deployKeyOf(
+            places,
+            name,
+            record.releases[0].spec.source
+          ),
           running: kept.isLiveUp,
-        })
+          sealTo: sealKey.sealTo,
+          secrets: yield* secretsOf(places, name),
+          watch: null,
+        });
+      });
+
+    const opened = ({ name, project, sealed }: SecretAsk) =>
+      sealed === null
+        ? Effect.succeed(Result.succeed(null))
+        : Effect.tryPromise(
+            async () =>
+              await unseal(sealKey, { name, project }, Redacted.value(sealed))
+          ).pipe(
+            Effect.match({
+              onFailure: () => refused(409, SECRET_UNOPENED),
+              onSuccess: (value) =>
+                isOneLine(value)
+                  ? Result.succeed(value)
+                  : refused(400, SECRET_MANY_LINES),
+            })
+          );
+
+    const secret = (ask: SecretAsk) =>
+      Effect.gen(function* () {
+        const { name, project } = ask;
+        const value = yield* opened(ask);
+
+        if (Result.isFailure(value)) {
+          return Result.fail(value.failure);
+        }
+
+        return yield* shared.writing.withPermit(
+          Effect.gen(function* () {
+            const kept = here(project);
+
+            if (Result.isFailure(kept)) {
+              return Result.fail(kept.failure);
+            }
+
+            const written = yield* writeSecret(
+              places,
+              project,
+              name,
+              value.success
+            ).pipe(Effect.option);
+
+            if (Option.isNone(written)) {
+              return refused(500, SECRET_UNWRITTEN);
+            }
+
+            yield* Queue.offer(shared.changes, true);
+
+            return Result.succeed({ name, project });
+          })
+        );
+      });
+
+    const backUp = (project: string) =>
+      Effect.succeed(
+        Result.flatMap(here(project), () => refused(409, NO_BACKUP))
       );
+
+    const pull = (kept: Kept) =>
+      Effect.gen(function* () {
+        const source = followedOf(kept.record);
+
+        if (source === null || kept.record.deployment.next !== null) {
+          return;
+        }
+
+        const head = yield* headOf(
+          source,
+          yield* gitEnvOf(places, kept.name, source)
+        );
+
+        yield* shared.writing.withPermit(
+          Effect.gen(function* () {
+            const asked = { at: yield* nowIso, by: PUSH };
+            const record = askPushed(kept.record, { head, source }, asked);
+
+            if (record !== null && kepts.get(kept.name) === kept) {
+              yield* take(record);
+            }
+          })
+        );
+      }).pipe(Effect.ignore);
+
+    const following = Effect.forever(
+      Effect.andThen(
+        Effect.sleep(FOLLOW_MS),
+        Effect.suspend(() =>
+          Effect.forEach([...kepts.values()], pull, {
+            concurrency: FOLLOWED_AT_ONCE,
+            discard: true,
+          })
+        )
+      )
+    );
 
     const printed = (read: ProjectLogRead, release: string) =>
       Effect.gen(function* () {
@@ -423,6 +554,8 @@ export const projectsHere = (places: ProjectPlaces) =>
       yield* carry(record);
     }
 
+    yield* Effect.forkIn(following, scope);
+
     const given = Effect.provideContext(context);
 
     return {
@@ -430,6 +563,8 @@ export const projectsHere = (places: ProjectPlaces) =>
       deploy: (ask) => given(deploy(ask)),
       remove: (project) => given(remove(project)),
       log: (read) => given(log(read)),
+      secret: (ask) => given(secret(ask)),
+      backUp: (project) => given(backUp(project)),
       list: given(list),
       changed: Effect.asVoid(Queue.take(shared.changes)),
     } satisfies Projects;

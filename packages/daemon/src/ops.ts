@@ -7,11 +7,13 @@ import {
   projectAskOf,
   projectLogReadOf,
   projectNamed,
+  secretAskOf,
 } from "@devbox/machine/project.ts";
 import type {
   DeployAsk,
   ProjectAsk,
   ProjectLogRead,
+  SecretAsk,
 } from "@devbox/machine/project.ts";
 import {
   NO_PACKAGE_MANAGER,
@@ -74,6 +76,8 @@ export type Body =
   | { readonly rebooting: true }
   | { readonly started: string }
   | { readonly removed: string }
+  | { readonly project: string; readonly name: string }
+  | { readonly backingUp: string }
   | Taken
   | LogTail
   | Journal;
@@ -407,6 +411,18 @@ const removeProject = (
 const projectLog = (read: ProjectLogRead, projects: Projects) =>
   answered(projects.log(read), ({ lines }) => `read ${lines.length} lines`);
 
+const projectSecret = (ask: SecretAsk, projects: Projects) =>
+  answered(
+    projects.secret(ask),
+    ({ name, project }) =>
+      `${ask.sealed === null ? "removed" : "wrote"} ${name} of ${project}`
+  );
+
+const backUpProject = (
+  { project }: { readonly project: string },
+  projects: Projects
+) => answered(projects.backUp(project), () => `started a backup of ${project}`);
+
 const NO_PARAMS: Readonly<Record<string, never>> = {};
 
 const noParams = () => Result.succeed(NO_PARAMS);
@@ -420,6 +436,8 @@ interface ParamsOf {
   readonly "remove-project": { readonly project: string };
   readonly deploy: DeployAsk;
   readonly "project-log": ProjectLogRead;
+  readonly "project-secret": SecretAsk;
+  readonly "backup-project": { readonly project: string };
 }
 
 /**
@@ -451,6 +469,8 @@ export const OPS: OpTable = {
   "remove-project": { params: projectNamed, run: removeProject },
   deploy: { params: deployAskOf, run: deployProject },
   "project-log": { params: projectLogReadOf, run: projectLog },
+  "project-secret": { params: secretAskOf, run: projectSecret },
+  "backup-project": { params: projectNamed, run: backUpProject },
 };
 
 /**

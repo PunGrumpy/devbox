@@ -4,8 +4,13 @@ import { MAX_BODY_BYTES as SPOKE_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
+  MAX_DATA,
   MAX_DOMAINS,
+  MAX_SECRET_BYTES,
   DOMAIN_TAKEN,
+  BACKUP_RUNNING,
+  NO_BACKUP,
+  NO_DATA,
   NO_DOCKER,
   NO_PROJECT,
   NOT_KEPT,
@@ -13,6 +18,9 @@ import {
   PROJECT_NAME_REFUSED,
   PROJECT_REFUSED,
   PROJECT_UNWRITTEN,
+  SECRET_MANY_LINES,
+  SECRET_UNOPENED,
+  SECRET_UNWRITTEN,
   RELEASE_REFUSED,
   REMOVE_UNFINISHED,
 } from "@devbox/machine/project.ts";
@@ -79,6 +87,7 @@ const LONGEST = {
     kind: "repo",
     url: `https://${"g".repeat(253)}:65535${LONGEST_PATH}`,
     branch: "b".repeat(100),
+    follow: false,
   },
   port: 65_535,
   health: `/${"h".repeat(199)}`,
@@ -86,7 +95,12 @@ const LONGEST = {
     [`${i}${LABEL}`, LABEL, LABEL, LABEL, "co"].join(".")
   ),
   https: false,
+  data: Array.from({ length: MAX_DATA }, (_, i) => `/${i}${"d".repeat(98)}`),
 };
+
+const LONGEST_SEALED = "s".repeat(
+  Math.ceil(((MAX_SECRET_BYTES + 65 + 12 + 16) * 4) / 3)
+);
 
 const BAD_SPECS = [
   { ...SPEC, by: "somebody-else" },
@@ -120,7 +134,7 @@ const REFUSALS = [
     400,
     PROJECT_REFUSED,
     400,
-    "That is not a project: name, source, port, health, domains and https.",
+    "That is not a project: name, source, port, health, domains, https and data.",
   ],
   [
     400,
@@ -177,6 +191,37 @@ const REFUSALS = [
     PROJECT_UNWRITTEN,
     500,
     "edge-7 could not write that project down, so it changed nothing. Check that its disk is not full, then try again.",
+  ],
+  [
+    409,
+    SECRET_UNOPENED,
+    409,
+    "edge-7 could not open that secret, so it changed nothing. Its key may have changed, so reload the page and try again.",
+  ],
+  [
+    400,
+    SECRET_MANY_LINES,
+    400,
+    "A secret's value is one line, so devboxd changed nothing.",
+  ],
+  [
+    500,
+    SECRET_UNWRITTEN,
+    500,
+    "edge-7 could not write that project's env file, so it changed nothing. Check that its disk is not full, then try again.",
+  ],
+  [
+    409,
+    NO_BACKUP,
+    409,
+    "edge-7 has no backups of projects set up. Root on edge-7 sets them up once.",
+  ],
+  [409, BACKUP_RUNNING, 409, "edge-7 is already backing that project up."],
+  [
+    409,
+    NO_DATA,
+    409,
+    "That project keeps no folder, so there is no data to back up.",
   ],
   [
     409,
@@ -250,6 +295,62 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
     expect(asked).toEqual([{ do: "remove-project", project: "web" }]);
   });
 
+  test("a secret goes on sealed as the page sealed it, and null takes it out", async () => {
+    const written = { project: "web", name: "TOKEN" };
+    const { ask, asked } = hubOver({ says: saying(200, written) });
+
+    const wrote = await ask("POST", `${ON_EDGE_7}/project-secret`, {
+      body: JSON.stringify({ ...written, sealed: LONGEST_SEALED }),
+    });
+
+    const removed = await ask("POST", `${ON_EDGE_7}/project-secret`, {
+      body: JSON.stringify({ ...written, sealed: null }),
+    });
+
+    expect([saidIn(wrote), saidIn(removed)]).toEqual([
+      { status: 200, body: written },
+      { status: 200, body: written },
+    ]);
+    expect(asked).toEqual([
+      { do: "project-secret", ...written, sealed: LONGEST_SEALED },
+      { do: "project-secret", ...written },
+    ]);
+  });
+
+  test("a secret that is not sealed, or has no name a program can read, is refused before anything is signed", async () => {
+    const { ask, asked } = hubOver({ says: TAKEN });
+
+    const replies = await Promise.all(
+      [
+        { project: "web", name: "TOKEN", value: "in the clear" },
+        { project: "web", name: "TOKEN" },
+        { project: "web", name: "TOKEN", sealed: "in the clear" },
+        { project: "web", name: "A=B", sealed: null },
+        { project: "../web", name: "TOKEN", sealed: null },
+      ].map(
+        async (body) =>
+          await ask("POST", `${ON_EDGE_7}/project-secret`, {
+            body: JSON.stringify(body),
+          })
+      )
+    );
+
+    expect(replies.map(({ status }) => status)).toEqual(replies.map(() => 400));
+    expect(JSON.stringify(replies)).not.toContain("in the clear");
+    expect(asked).toEqual([]);
+  });
+
+  test("a backup starts at once and answers 202", async () => {
+    const { ask, asked } = hubOver({ says: saying(200, { backingUp: "web" }) });
+
+    const reply = await ask("POST", `${ON_EDGE_7}/backup-project`, {
+      body: '{"project":"web"}',
+    });
+
+    expect(saidIn(reply)).toEqual({ status: 202, body: { backingUp: "web" } });
+    expect(asked).toEqual([{ do: "backup-project", project: "web" }]);
+  });
+
   test("a log comes back with its lines and the project, for the release asked or the newest", async () => {
     const { ask, asked } = hubOver({ says: saying(200, LOG) });
 
@@ -315,7 +416,7 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
       expect(saidIn(reply)).toEqual(
         refused(
           400,
-          "That is not a project: name, source, port, health, domains and https."
+          "That is not a project: name, source, port, health, domains, https and data."
         )
       );
     }

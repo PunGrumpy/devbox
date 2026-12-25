@@ -1,0 +1,201 @@
+import { generateKeyPairSync } from "node:crypto";
+import path from "node:path";
+
+import { actionLogFile } from "@devbox/daemon/action-log.ts";
+import { answerer } from "@devbox/daemon/answer.ts";
+import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
+import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
+import type { Projects } from "@devbox/daemon/deploy/projects.ts";
+import type { Host } from "@devbox/machine/host.ts";
+import { Project } from "@devbox/machine/project.ts";
+import type { ProjectSpec } from "@devbox/machine/project.ts";
+import {
+  KEY_HEADER,
+  publicKeyOf,
+  ROOT_OPS,
+  SIGNATURE_HEADER,
+  signRequest,
+} from "@devbox/machine/signed.ts";
+import type { Fields, RootOp } from "@devbox/machine/signed.ts";
+import { DateTime, Effect, Schema } from "effect";
+import type { FileSystem } from "effect";
+import { TestClock } from "effect/testing";
+
+import { withDocker } from "./docker.ts";
+import type { Behaviour, FakeDocker } from "./docker.ts";
+import { makeMachine } from "./host.ts";
+import { readJson } from "./json.ts";
+import { runWith } from "./run.ts";
+
+/** The key of the hub these machines trust. */
+export const HUB_KEY = generateKeyPairSync("ed25519").privateKey;
+
+/** The public repo `WEB` is built from. */
+export const URL = "https://github.com/example/web";
+
+/** A project as a person sets it up. */
+export const WEB = {
+  name: "web",
+  source: { kind: "repo", url: URL, branch: "main", follow: false },
+  port: 3000,
+  health: "/healthz",
+  domains: ["app.example.com"],
+  https: true,
+  data: [],
+} satisfies ProjectSpec;
+
+/** The commit of a version a test pushed. */
+export const commitOf = (version: string) => version.repeat(40);
+
+/** Has the branch of a repo at `version`, which behaves as told. */
+export const push = (
+  docker: FakeDocker,
+  version: string,
+  behaviour: Behaviour = "well",
+  url = URL
+) => {
+  docker.branches.set(`${url}.git refs/heads/main`, commitOf(version));
+  docker.behaviours.set(commitOf(version), behaviour);
+};
+
+/** A machine with docker, whose repo has version a. */
+export const serverWith = () => {
+  const m = makeMachine({ uid: 0, systemd: true });
+  const etc = path.join(m.base, "etc/devbox");
+  const state = path.join(m.base, "var/lib/devboxd");
+  const docker = withDocker(m, state);
+  push(docker, "a");
+
+  return { m, docker, etc, state };
+};
+
+/** A machine `serverWith` made. */
+export type Server = ReturnType<typeof serverWith>;
+
+const ListedProject = Schema.Struct({ project: Project });
+
+/** A second goes by, and what waited for it runs. */
+export const aSecond = Effect.andThen(
+  Effect.promise(async () => {
+    await Bun.sleep(1);
+  }),
+  TestClock.adjust(1000)
+);
+
+const hubOf = (answer: ReturnType<typeof answerer>) => {
+  const ask = (op: RootOp, fields: Fields) =>
+    Effect.gen(function* () {
+      const challenged = yield* answer({ id: "c", ask: "challenge" });
+      const nonce = "nonce" in challenged ? challenged.nonce : "";
+
+      const signed = signRequest(
+        HUB_KEY,
+        DateTime.toDateUtc(yield* DateTime.now),
+        nonce,
+        op,
+        fields
+      );
+
+      const up = yield* answer({
+        id: "d",
+        ask: "do",
+        body: signed.body,
+        key: signed.headers[KEY_HEADER],
+        signature: signed.headers[SIGNATURE_HEADER],
+      });
+
+      const said = "status" in up ? up : { status: 0, body: "" };
+
+      return {
+        status: said.status,
+        text: said.body,
+        frame: JSON.stringify(up),
+      };
+    });
+
+  const settle = (spec: ProjectSpec) =>
+    ask("project", { spec: JSON.stringify(spec), by: "octocat" });
+
+  const deploy = (project = "web") => ask("deploy", { project, by: "octocat" });
+
+  const rollBack = (release: string) =>
+    ask("deploy", { release, project: "web", by: "octocat" });
+
+  const log = (fields: Fields = {}) =>
+    ask("project-log", {
+      log: "deploy",
+      lines: "50",
+      project: "web",
+      ...fields,
+    });
+
+  const project = (name = "web") =>
+    Effect.map(
+      log({ project: name }),
+      ({ text }) => readJson(ListedProject, text).project
+    );
+
+  const settled = (name = "web") =>
+    Effect.gen(function* () {
+      for (let round = 0; round < 400; round += 1) {
+        yield* aSecond;
+        const now = yield* project(name);
+
+        if (now.deployment.next === null && round > 40) {
+          return now;
+        }
+      }
+
+      throw new Error(`${name} was still on its way`);
+    });
+
+  return { ask, deploy, log, project, rollBack, settle, settled };
+};
+
+/** What a hub asks of a machine, signed as the hub does. */
+export type Hub = ReturnType<typeof hubOf> & Pick<Projects, "changed">;
+
+/** Runs devboxd on a machine while `use` asks things of it. */
+export const daemon = async <A, E>(
+  { m, etc, state }: Server,
+  use: (hub: Hub) => Effect.Effect<A, E, FileSystem.FileSystem | Host>,
+  ops: readonly RootOp[] = ROOT_OPS
+) => {
+  const { value, err } = await runWith(
+    m,
+    Effect.gen(function* () {
+      const projects = yield* projectsHere({
+        etc,
+        state,
+        ports: VISITOR_PORTS,
+      });
+
+      const answer = answerer({
+        ops,
+        projects,
+        trust: [publicKeyOf(HUB_KEY)],
+        log: actionLogFile(m.base),
+      });
+
+      return yield* use({ ...hubOf(answer), changed: projects.changed });
+    }).pipe(Effect.scoped, Effect.provide(TestClock.layer()))
+  );
+
+  return { value, err };
+};
+
+/** Sets a project up and waits until it is no longer on its way. */
+export const deployed = async (server: Server, spec: ProjectSpec = WEB) =>
+  await daemon(server, (hub) =>
+    Effect.andThen(hub.settle(spec), hub.settled(spec.name))
+  );
+
+/** The containers that run, by name. */
+export const runningOn = (docker: FakeDocker) =>
+  [...docker.containers]
+    .flatMap(([name, { running }]) => (running ? [name] : []))
+    .toSorted();
+
+/** Why an answer says it refused. */
+export const errorIn = (text: string) =>
+  readJson(Schema.Struct({ error: Schema.String }), text).error;
