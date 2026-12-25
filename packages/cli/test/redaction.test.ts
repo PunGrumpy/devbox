@@ -625,6 +625,25 @@ describe("a read of a run's log", () => {
     expect(await tailOf(printed)).toEqual(shown);
   });
 
+  test.each([
+    ["a restored cursor before what is no letter", "\u001B8>\n"],
+    ["a restored cursor at the end of a line", `${made("w", 64)}\u001B8~\n`],
+  ])("hides a private key that holds %s", async (_, line) => {
+    const body = made("w", 64);
+    const shown = await logOf([keyMarker("BEGIN"), line.trimEnd(), body]);
+
+    expect(shown?.join("\n")).not.toContain(body);
+  });
+
+  test("hides a private key whose first line ends in a cut code before its last dash", async () => {
+    const shown = await logOf([
+      `${keyMarker("BEGIN").slice(0, -1)}\u001B-`,
+      made("w", 64),
+    ]);
+
+    expect(shown?.at(-1)).toBe("[redacted]");
+  });
+
   test.each(["\u001B", "\u001B[", "\u001B[0", "\u001B(", "\u001B "])(
     "hides a private key whose first line follows %j",
     async (cut) => {
