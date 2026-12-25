@@ -71,6 +71,9 @@ export const reasonOf = ({ code, stderr }: Ran) => {
 /** Has git fail where it would ask for a login. */
 export const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" } satisfies GitEnv;
 
+// WARNING: docker build runs git in the folder it builds, and a repo can hold files that make that folder a git directory whose config runs a command as root, so git must find none there.
+const NO_GIT_DIR = { ...NO_PROMPT, GIT_DIR: "/dev/null" } satisfies GitEnv;
+
 const asked = (
   argv: readonly string[],
   timeoutMs = ASK_MS,
@@ -91,8 +94,10 @@ export const dockerAnswers = Effect.map(
   ({ code }) => code === 0
 );
 
-// WARNING: the limit is on what the command writes to any one file, so a build that never stops talking fails before it fills the disk.
-const APPENDING = 'log="$1"; shift; ulimit -f 131072; exec "$@" >>"$log" 2>&1';
+const APPENDING = 'log="$1"; shift; exec "$@" >>"$log" 2>&1';
+
+// WARNING: the limit is on what the command writes to any one file, so a build that never stops talking fails before it fills the disk. git writes a repo's own files, so it goes without.
+const LIMITED = `ulimit -f 131072; ${APPENDING}`;
 
 const logged = (
   log: string,
@@ -101,10 +106,17 @@ const logged = (
   env: GitEnv = NO_PROMPT
 ) =>
   Effect.flatMap(Host, (host) =>
-    host.run(["/bin/sh", "-c", APPENDING, "devbox-deploy", log, ...argv], {
-      timeoutMs,
-      env: { ...env, BUILDKIT_PROGRESS: "plain" },
-    })
+    host.run(
+      [
+        "/bin/sh",
+        "-c",
+        argv[0] === "git" ? APPENDING : LIMITED,
+        "devbox-deploy",
+        log,
+        ...argv,
+      ],
+      { timeoutMs, env: { ...env, BUILDKIT_PROGRESS: "plain" } }
+    )
   );
 
 const orWhy = (ran: Ran, why: string) =>
@@ -129,15 +141,24 @@ const repoOf = (image: string) => {
   return repo.replace(/^docker\.io\//u, "").replace(/^library\//u, "");
 };
 
-const COMMIT = /^(?<commit>[0-9a-f]{40,64})\t/u;
+const COMMIT = /^[0-9a-f]{40,64}$/u;
 
 const DIGEST = /@sha256:[0-9a-f]{64}$/u;
 
 type Repo = Extract<ProjectSource, { readonly kind: "repo" }>;
 
+// WARNING: ls-remote also lists each ref that ends in the one asked for, such as refs/heads/a/refs/heads/main, which whoever can make a branch can make.
+const commitAt = (ref: string, printed: string) =>
+  printed
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .find(([commit = "", name]) => name === ref && COMMIT.test(commit))?.[0];
+
 /** The commit the branch of `source` is at, read with `env`. */
 export const headOf = (source: Repo, env: GitEnv) =>
   Effect.gen(function* () {
+    const ref = `refs/heads/${source.branch}`;
+
     const ran = yield* asked(
       [
         "git",
@@ -147,19 +168,19 @@ export const headOf = (source: Repo, env: GitEnv) =>
         "--exit-code",
         "--",
         gitUrl(source.url),
-        `refs/heads/${source.branch}`,
+        ref,
       ],
       ASK_MS,
       env
     );
 
-    const commit = COMMIT.exec(ran.stdout)?.groups?.commit;
+    const commit = commitAt(ref, ran.stdout);
 
     if (commit !== undefined) {
       return commit;
     }
 
-    if (ran.code === 2) {
+    if (ran.code === 0 || ran.code === 2) {
       return yield* new DockerError({
         message: `there is no branch ${source.branch} at ${source.url}`,
       });
@@ -276,7 +297,12 @@ const buildFetched = (
         .remove(`${dir}/.git`, { recursive: true, force: true })
         .pipe(cannot);
       yield* Effect.flatMap(
-        logged(log, ["docker", "build", "--tag", image, dir], BUILD_MS),
+        logged(
+          log,
+          ["docker", "build", "--tag", image, dir],
+          BUILD_MS,
+          NO_GIT_DIR
+        ),
         (ran) => orWhy(ran, `docker did not build ${of.slice(0, 7)}`)
       );
     }).pipe(Effect.ensuring(Effect.ignore(clear)));
