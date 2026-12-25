@@ -45,6 +45,13 @@ const THAT_EXITS = {
   source: { kind: "image", image: "hello-world:latest" },
 } satisfies ProjectSpec;
 
+// WARNING: docker publishes a container's ports on its first network by name, and a name of "0" sorts first of any project's.
+const NEIGHBOUR = {
+  ...FROM_IMAGE,
+  name: "0",
+  domains: ["neighbour.example.com"],
+} satisfies ProjectSpec;
+
 const docker = async (...args: readonly string[]) => {
   const child = Bun.spawn(["docker", ...args], {
     stdin: "ignore",
@@ -97,9 +104,13 @@ const checkServedBy = async (release: string) => {
   );
 };
 
-const logOf = (projects: Projects, log: "app" | "deploy" = "deploy") =>
+const logOf = (
+  projects: Projects,
+  log: "app" | "deploy" = "deploy",
+  project = NAME
+) =>
   Effect.map(
-    projects.log({ log, project: NAME, release: null, lines: 40 }),
+    projects.log({ log, project, release: null, lines: 40 }),
     Result.getOrThrow
   );
 
@@ -108,12 +119,12 @@ const taken = (asked: Effect.Effect<Result.Result<Taken, unknown>>) =>
     check(Result.isSuccess(result), "devboxd takes the deploy", String(result));
   });
 
-const ended = (projects: Projects) =>
+const ended = (projects: Projects, project = NAME) =>
   Effect.gen(function* () {
     const until = performance.now() + WITHIN_MS;
 
     while (performance.now() < until) {
-      const read = yield* logOf(projects);
+      const read = yield* logOf(projects, "deploy", project);
 
       if (read.project.deployment.next === null) {
         return read;
@@ -176,6 +187,21 @@ const cutOffDeploy = (projects: Projects) =>
     );
   });
 
+const besideANeighbour = (projects: Projects) =>
+  Effect.gen(function* () {
+    yield* taken(projects.settle({ spec: NEIGHBOUR, by: BY }));
+    const neighbour = yield* ended(projects, NEIGHBOUR.name);
+
+    check(
+      neighbour.project.deployment.live === "1",
+      "a second project from the same image goes live beside the first",
+      outcomeOf(neighbour)
+    );
+
+    const removed = yield* projects.remove(NEIGHBOUR.name);
+    check(Result.isSuccess(removed), "and is removed again");
+  });
+
 const goesOn = (projects: Projects) =>
   Effect.gen(function* () {
     const seen = yield* visiting;
@@ -214,9 +240,24 @@ const goesOn = (projects: Projects) =>
     yield* Effect.promise(async () => {
       await checkServedBy("1");
     });
+
+    yield* taken(projects.settle({ spec: FROM_IMAGE, by: BY }));
+    const again = yield* ended(projects);
+
+    check(
+      again.project.deployment.live === "4",
+      "the same image deploys again as a release of its own",
+      outcomeOf(again)
+    );
+    yield* Effect.promise(async () => {
+      await checkServedBy("4");
+    });
+
+    yield* besideANeighbour(projects);
+
     check(
       seen.lost === 0 && seen.answered > 50,
-      `no visitor was lost over a deploy, a failed one and a rollback, of ${seen.answered}`,
+      `no visitor was lost over two deploys, a failed one, a rollback and a neighbour, of ${seen.answered}`,
       `${seen.lost} lost, the last one to ${seen.why}`
     );
 
@@ -234,7 +275,17 @@ const LEFT = [
   ["network", "ls", "--quiet", "--filter"],
 ] as const;
 
-const removal = (projects: Projects) =>
+const pulledNow = async () => {
+  const pulled = await Promise.all(
+    ["traefik/whoami", "hello-world"].map(
+      async (repo) => await docker("image", "ls", "--all", "--quiet", repo)
+    )
+  );
+
+  return pulled.map(({ said }) => said).join("\n");
+};
+
+const removal = (projects: Projects, pulledBefore: string) =>
   Effect.gen(function* () {
     const removed = yield* projects.remove(NAME);
     check(Result.isSuccess(removed), "devboxd removes the project");
@@ -254,6 +305,12 @@ const removal = (projects: Projects) =>
       left.every(({ said }) => said === ""),
       "nothing of it is left: no container, network or image",
       JSON.stringify(left)
+    );
+    const pulled = yield* Effect.promise(pulledNow);
+    check(
+      pulled === pulledBefore,
+      "nor an image it pulled that was not there before",
+      pulled
     );
     const after = yield* Effect.promise(visit);
     check(after.host === "", "Caddy answers its domain no more", after.said);
@@ -291,12 +348,14 @@ if (mine.code === 0 || answers.code !== 0) {
   process.exit(1);
 }
 
+const pulledBefore = await pulledNow();
+
 try {
   await daemon((projects) =>
     Effect.andThen(firstDeploy(projects), cutOffDeploy(projects))
   );
   await daemon((projects) =>
-    Effect.andThen(goesOn(projects), removal(projects))
+    Effect.andThen(goesOn(projects), removal(projects, pulledBefore))
   );
   console.log("deploy smoke passed");
 } finally {
