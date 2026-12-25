@@ -11,6 +11,7 @@ import { worstNameOf } from "./datasets";
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * SECOND;
+const STALE_MS = 48 * HOUR;
 const STEP_MS = 5 * SECOND;
 const STUCK_MS = 24 * HOUR;
 const LINE_MS = 700;
@@ -222,6 +223,8 @@ const projects = new Map<string, Project>(
       },
       {
         ...AT_REST,
+        backup: { last: { at: ago(75), last: "ok" }, running: false },
+        data: foldersIn("status", "/data"),
         deployment: { kept: null, live: "1", next: null },
         domains: [{ certificate: "valid", name: "status.example.org" }],
         machine: "node-8",
@@ -604,6 +607,10 @@ const troublesOf = ({ backup, deployment, name, releases, watch }: Project) => {
             workedAt: backup.last.workedAt,
           },
         ]
+      : []),
+    ...(backup?.last.last === "ok" &&
+    Date.now() - Date.parse(backup.last.at) > STALE_MS
+      ? [{ project: name, trouble: "stale", workedAt: backup.last.at }]
       : []),
   ];
 };

@@ -32,8 +32,9 @@ import { ProjectUptime } from "@/components/watch";
 import { exactTime } from "@/lib/activity";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
+import { isStale } from "@/lib/look";
 import { ago } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 import {
   addressOf,
   certificateText,
@@ -352,7 +353,7 @@ type KnownProps = Omit<ProjectPageProps, "project" | "route"> & {
   project: Project;
 };
 
-const Known = ({ hub, machine, now, project }: KnownProps) => {
+const Known = ({ hub, machine, now, project, troubles }: KnownProps) => {
   const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
   const readable = allowed.has("project-log");
   const control = useDeploy(project);
@@ -408,6 +409,7 @@ const Known = ({ hub, machine, now, project }: KnownProps) => {
         allowed={allowed.has("backup-project")}
         now={now}
         project={project}
+        stale={isStale(project, troubles)}
       />
       <Secrets
         allowed={allowed.has("project-secret")}
@@ -437,6 +439,7 @@ interface ProjectPageProps {
   project: Project | null;
   /** The project the address names, for when the hub lists none by that name. */
   route: ProjectName;
+  troubles: Snapshot["projectTroubles"];
 }
 
 /**

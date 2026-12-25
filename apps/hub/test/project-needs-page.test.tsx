@@ -6,7 +6,7 @@ import { act, useSyncExternalStore } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 
-import type { Machine } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
 import { machine } from "./support/live-page";
@@ -53,6 +53,7 @@ const secretSchema = z.object({
 
 let refused: string | null = null;
 let listed: readonly Project[] = [SHOP];
+let troubles: NonNullable<Snapshot["projectTroubles"]> = {};
 const sent: string[] = [];
 
 const change = (over: (project: Project) => Partial<Project>) => {
@@ -160,6 +161,7 @@ const Page = ({ on }: { on: readonly Machine[] }) => {
       onRetry={() => {}}
       route={route}
       state={state}
+      troubles={troubles}
     />
   ) : null;
 };
@@ -226,6 +228,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   listed = [SHOP];
   refused = null;
+  troubles = {};
   sent.length = 0;
 });
 
@@ -296,6 +299,39 @@ describe("a project's data", () => {
       "edge-7 backs none of this up. Root sets backups up once, on the machine."
     );
     expect(said()).not.toMatch(/restore/iu);
+  });
+
+  test("points at the log and the docs when a backup failed, and guesses at no cause", async () => {
+    listed = [
+      {
+        ...SHOP,
+        backup: {
+          last: { at: "2026-12-02T03:40:00Z", last: "failed", workedAt: null },
+          running: false,
+        },
+      },
+    ];
+    await mount(AT, EDGE);
+
+    expect(said()).toContain(
+      "The last backup failed 8h ago. None has worked yet. Run sudo journalctl -u devboxd on edge-7 to see why"
+    );
+    expect(
+      [...document.querySelectorAll("a")].map(({ href }) => href)
+    ).toContain(
+      "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#bring-it-back"
+    );
+    expect(button("Back up now")).toBeDefined();
+  });
+
+  test("says what the hub says of backups that stopped working", async () => {
+    troubles = {
+      "edge-7": [{ project: "shop", trouble: "stale", workedAt: null }],
+    };
+    await mount(AT, EDGE);
+
+    expect(said()).toContain("No backup has worked yet.");
+    expect(said()).not.toContain("Not backed up yet.");
   });
 
   test("stays when the project goes, with what deletes it", async () => {

@@ -337,9 +337,14 @@ const projectTroubleSchema = z.discriminatedUnion("trouble", [
     trouble: z.literal("failed"),
   }),
   z.object({
-    at: z.string(),
+    at: z.string().nullable(),
     project: z.string(),
     trouble: z.literal("backup"),
+    workedAt: z.string().nullable(),
+  }),
+  z.object({
+    project: z.string(),
+    trouble: z.literal("stale"),
     workedAt: z.string().nullable(),
   }),
 ]);

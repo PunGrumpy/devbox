@@ -24,7 +24,7 @@ import {
 import { exactTime } from "@/lib/activity";
 import type { DaemonHub } from "@/lib/host";
 import { ago } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 import {
   certificateText,
   isProject,
@@ -271,7 +271,7 @@ type Asked = Omit<ProjectsProps, "onRetry" | "state"> & {
   projects: readonly Project[];
 };
 
-const Answered = ({ hub, machines, now, projects, route }: Asked) => {
+const Answered = ({ hub, machines, now, projects, route, troubles }: Asked) => {
   switch (route.kind) {
     case "project": {
       return (
@@ -282,6 +282,7 @@ const Answered = ({ hub, machines, now, projects, route }: Asked) => {
           now={now}
           project={projects.find((each) => isProject(each, route)) ?? null}
           route={route}
+          troubles={troubles}
         />
       );
     }
@@ -325,6 +326,8 @@ interface ProjectsProps {
   onRetry: () => void;
   route: ProjectsRoute;
   state: ProjectsState;
+  /** What the hub finds wrong with each machine's projects. */
+  troubles?: Snapshot["projectTroubles"];
 }
 
 const Waiting = ({ kind }: Pick<ProjectsRoute, "kind">) => {
@@ -367,6 +370,7 @@ export const Projects = ({
   onRetry,
   route,
   state: { phase, projects },
+  troubles,
 }: ProjectsProps) => {
   if (phase === "absent") {
     return <EmptyCard>This hub does not deploy projects.</EmptyCard>;
@@ -393,6 +397,7 @@ export const Projects = ({
         now={now}
         projects={projects}
         route={route}
+        troubles={troubles}
       />
     </>
   );

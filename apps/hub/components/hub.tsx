@@ -580,6 +580,7 @@ export const HubPage = ({
           onRetry={onAskProjects}
           route={route}
           state={projects}
+          troubles={snapshot.projectTroubles}
         />
       );
     }

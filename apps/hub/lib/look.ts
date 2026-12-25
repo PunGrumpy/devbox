@@ -1,6 +1,11 @@
-import { keyOf } from "@/lib/attention";
+import { keyOf, staleText } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
-import { ago, isTailscaleOnly } from "@/lib/machines";
+import {
+  ago,
+  isTailscaleOnly,
+  span,
+  workedAt as workedAtOf,
+} from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { isProject, standingOf, visitorsGet, whyText } from "@/lib/projects";
 import type { Project, ProjectName, Release } from "@/lib/projects";
@@ -78,8 +83,11 @@ const lockedLook = (project: Project, { askedAt, endedAt }: Release) =>
     trouble: "locked",
   }) satisfies ProjectLook;
 
+const journalHint = (machine: string) =>
+  `Run sudo journalctl -u devboxd on ${machine} to see why.`;
+
 interface FailedBackup {
-  readonly at: string;
+  readonly at: string | null;
   readonly workedAt: string | null;
 }
 
@@ -95,12 +103,72 @@ const backupLook = (
       workedAt === null
         ? "None has worked yet."
         : `The last one that worked was ${ago(workedAt, now)}.`
-    } Run sudo journalctl -u devboxd on ${machine} to see why.`,
+    } ${journalHint(machine)}`,
     kind: "project",
     sentence: "Its last backup failed.",
     severity: "warning",
     trouble: "backup",
   }) satisfies ProjectLook;
+
+const staleLook = (
+  { machine, name }: ProjectName,
+  workedAt: string | null,
+  now: number
+) =>
+  ({
+    at: null,
+    detail: journalHint(machine),
+    kind: "project",
+    project: { machine, name },
+    sentence: staleText(
+      workedAt === null ? null : span(now - Date.parse(workedAt))
+    ),
+    severity: "warning",
+    trouble: "stale",
+  }) satisfies ProjectLook;
+
+const outlives = (worked: string | null, workedAt: string | null) =>
+  worked === null ||
+  (workedAt !== null && Date.parse(worked) <= Date.parse(workedAt));
+
+/**
+ * Whether the hub says that no backup of `project` has worked for too long, which only it can tell,
+ * and none has worked since it said so.
+ */
+export const isStale = (
+  project: Project,
+  troubles: Snapshot["projectTroubles"]
+) => {
+  const last = project.backup?.last;
+
+  return (
+    last !== undefined &&
+    last.last !== "failed" &&
+    project.data.length > 0 &&
+    (troubles?.[project.machine] ?? []).some(
+      (each) =>
+        each.trouble === "stale" &&
+        each.project === project.name &&
+        outlives(workedAtOf(last), each.workedAt)
+    )
+  );
+};
+
+const backupLooks = (
+  project: Project,
+  troubles: Snapshot["projectTroubles"],
+  now: number
+) => {
+  const last = project.backup?.last;
+
+  if (last?.last === "failed" && project.data.length > 0) {
+    return [backupLook(project, last, now)];
+  }
+
+  return last !== undefined && isStale(project, troubles)
+    ? [staleLook(project, workedAtOf(last), now)]
+    : [];
+};
 
 const standingLooks = (project: Project) => {
   const standing = standingOf(project);
@@ -138,16 +206,14 @@ const standingLooks = (project: Project) => {
   }
 };
 
-const projectLooks = (project: Project, now: number) => {
-  const last = project.backup?.last;
-
-  return project.online
-    ? [
-        ...standingLooks(project),
-        ...(last?.last === "failed" ? [backupLook(project, last, now)] : []),
-      ]
+const projectLooks = (
+  project: Project,
+  troubles: Snapshot["projectTroubles"],
+  now: number
+) =>
+  project.online
+    ? [...standingLooks(project), ...backupLooks(project, troubles, now)]
     : [];
-};
 
 interface Heard {
   readonly items: readonly Item[];
@@ -196,6 +262,10 @@ const troubleLook = (
       } satisfies ProjectLook;
     }
 
+    case "stale": {
+      return staleLook(project, trouble.workedAt, now);
+    }
+
     default: {
       return trouble satisfies never;
     }
@@ -222,10 +292,11 @@ const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
 
 /**
  * Everything that needs a look, newest first: what each machine raises, and every project that is
- * down, waits for its deploy key, or whose last deploy or backup failed. The hub finds project `troubles` itself,
- * and those stand for each project the page has not read, or could not. A device that is only on the
- * tailnet raises nothing here, as on Home, and a project on an offline machine is left to its
- * machine, since what the hub knows of it is old.
+ * down, waits for its deploy key, or whose last deploy or backup failed. The hub finds project
+ * `troubles` itself, and those stand for each project the page has not read, or could not. Backups
+ * that stopped working are always its word. A device that is only on the tailnet raises nothing here,
+ * as on Home, and a project on an offline machine is left to its machine, since what the hub knows
+ * of it is old.
  */
 export const looksOf = ({
   items,
@@ -241,7 +312,9 @@ export const looksOf = ({
   );
 
   return [
-    ...projects.flatMap<Look>((project) => projectLooks(project, now)),
+    ...projects.flatMap<Look>((project) =>
+      projectLooks(project, troubles, now)
+    ),
     ...unreadLooks({ now, projects, troubles }, reporting),
     ...items.flatMap<Look>((item) => {
       const machine = reporting.get(item.machine);

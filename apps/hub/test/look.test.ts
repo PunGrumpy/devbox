@@ -4,6 +4,7 @@ import type { Item } from "@/lib/attention";
 import { idOf, looksOf, urgentCount } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import type { Machine, Snapshot } from "@/lib/machines";
+import type { Project } from "@/lib/projects";
 
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
@@ -44,6 +45,12 @@ const NOW = Date.parse("2026-12-02T10:00:00Z");
 
 const nameOf = (look: Look) =>
   look.kind === "machine" ? look.machine.name : look.project.name;
+
+const backedUp = (at: string) =>
+  project("shop", {
+    backup: { last: { at, last: "ok" }, running: false },
+    data: [{ path: "/data", volume: "devbox-shop-data-1" }],
+  });
 
 describe("what needs a look", () => {
   test("is every item of every machine and every project that stands badly, newest first", () => {
@@ -204,6 +211,7 @@ describe("what needs a look", () => {
       projects: [
         {
           ...FAILED,
+          data: [{ path: "/data", volume: "devbox-shop-data-1" }],
           backup: { last: { last: "failed", ...failed }, running: false },
         },
       ],
@@ -230,5 +238,56 @@ describe("what needs a look", () => {
       },
     ]);
     expect(read.slice(1)).toEqual(unread);
+  });
+
+  test("takes the hub's word that backups stopped working, until one works again", () => {
+    const worked = "2026-11-29T10:00:00Z";
+
+    const troubles = {
+      "edge-7": [{ project: "shop", trouble: "stale", workedAt: worked }],
+    } satisfies Snapshot["projectTroubles"];
+
+    const looked = (projects: readonly Project[]) =>
+      looksOf({
+        items: [],
+        machines: [machine("edge-7")],
+        now: NOW,
+        projects,
+        troubles,
+      });
+
+    const unread = looked([]);
+
+    expect(unread).toMatchObject([
+      {
+        at: null,
+        detail: "Run sudo journalctl -u devboxd on edge-7 to see why.",
+        sentence: "No backup has worked for 3d.",
+        severity: "warning",
+        trouble: "stale",
+      },
+    ]);
+    expect(looked([backedUp(worked)])).toEqual(unread);
+    expect(looked([backedUp("2026-12-02T09:00:00Z")])).toEqual([]);
+  });
+
+  test("says that no backup has worked yet, and takes one that failed without a time", () => {
+    const looks = looksOf({
+      items: [],
+      machines: [machine("edge-7")],
+      now: NOW,
+      projects: [],
+      troubles: {
+        "edge-7": [
+          { project: "shop", trouble: "stale", workedAt: null },
+          { at: null, project: "web", trouble: "backup", workedAt: null },
+        ],
+      },
+    });
+
+    expect(looks).toMatchObject([
+      { at: null, sentence: "No backup has worked yet." },
+      { at: null, sentence: "Its last backup failed." },
+    ]);
   });
 });

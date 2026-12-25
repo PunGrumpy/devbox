@@ -561,15 +561,14 @@ const thingsChosen = (count: number) =>
 
 type Of<K extends ItemKind> = Extract<Item, { readonly kind: K }>;
 
-const backupSays = ({ trouble, worked }: Of<"backup">) => {
-  if (trouble === "failed") {
-    return "Its last backup failed.";
-  }
-
-  return worked === null
+/** What is said of backups that stopped working, where `worked` is how long since one did, or null when none has. */
+export const staleText = (worked: string | null) =>
+  worked === null
     ? "No backup has worked yet."
     : `No backup has worked for ${worked}.`;
-};
+
+const backupSays = ({ trouble, worked }: Of<"backup">) =>
+  trouble === "failed" ? "Its last backup failed." : staleText(worked);
 
 type Sayings = { readonly [K in ItemKind]: (item: Of<K>) => Said };
 

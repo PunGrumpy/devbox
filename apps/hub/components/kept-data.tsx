@@ -14,7 +14,8 @@ import {
 import { RunMark, SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { exactTime } from "@/lib/activity";
-import { ago, workedAt } from "@/lib/machines";
+import { staleText } from "@/lib/attention";
+import { ago, span, workedAt } from "@/lib/machines";
 import type { Backup } from "@/lib/machines";
 import { requestBackup } from "@/lib/project-ops";
 import { foldersOf, isProject } from "@/lib/projects";
@@ -41,12 +42,39 @@ const When = ({ at, now }: { at: string; now: number }) => (
   </time>
 );
 
-const BringBack = () => (
-  <DocsLink to="bring-it-back">How to bring it back</DocsLink>
+interface TroubledProps extends PropsWithChildren {
+  machine: string;
+}
+
+const Troubled = ({ children, machine }: TroubledProps) => (
+  <span className="text-fg flex items-start gap-2">
+    <SeverityMark severity="warning" />
+    <span className="min-w-0 wrap-anywhere">
+      {children} Run{" "}
+      <code className="font-mono text-xs">sudo journalctl -u devboxd</code>
+      {` on ${machine} to see why. See also `}
+      <DocsLink to="bring-it-back">Bring it back</DocsLink>.
+    </span>
+  </span>
 );
 
-const Last = ({ last, now }: { last: Backup; now: number }) => {
+interface LastProps {
+  last: Backup;
+  machine: string;
+  now: number;
+  stale: boolean;
+}
+
+const Last = ({ last, machine, now, stale }: LastProps) => {
   const worked = workedAt(last);
+
+  if (stale) {
+    return (
+      <Troubled machine={machine}>
+        {staleText(worked === null ? null : span(now - Date.parse(worked)))}
+      </Troubled>
+    );
+  }
 
   if (last.last === "never") {
     return "Not backed up yet.";
@@ -55,26 +83,23 @@ const Last = ({ last, now }: { last: Backup; now: number }) => {
   if (last.last === "ok") {
     return (
       <>
-        Backed up <When at={last.at} now={now} />. <BringBack />
+        Backed up <When at={last.at} now={now} />.{" "}
+        <DocsLink to="bring-it-back">How to bring it back</DocsLink>
       </>
     );
   }
 
   return (
-    <span className="text-fg flex items-start gap-2">
-      <SeverityMark severity="warning" />
-      <span className="min-w-0">
-        The last backup failed <When at={last.at} now={now} />.{" "}
-        {worked === null ? (
-          "None has worked yet."
-        ) : (
-          <>
-            The last one that worked was <When at={worked} now={now} />.{" "}
-            <BringBack />
-          </>
-        )}
-      </span>
-    </span>
+    <Troubled machine={machine}>
+      The last backup failed <When at={last.at} now={now} />.{" "}
+      {worked === null ? (
+        "None has worked yet."
+      ) : (
+        <>
+          The last one that worked was <When at={worked} now={now} />.
+        </>
+      )}
+    </Troubled>
   );
 };
 
@@ -94,9 +119,16 @@ interface BackupFootProps {
   backup: NonNullable<Project["backup"]>;
   now: number;
   project: Project;
+  stale: boolean;
 }
 
-const BackupFoot = ({ allowed, backup, now, project }: BackupFootProps) => {
+const BackupFoot = ({
+  allowed,
+  backup,
+  now,
+  project,
+  stale,
+}: BackupFootProps) => {
   const button = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -135,7 +167,12 @@ const BackupFoot = ({ allowed, backup, now, project }: BackupFootProps) => {
       Backing up now.
     </span>
   ) : (
-    <Last last={backup.last} now={now} />
+    <Last
+      last={backup.last}
+      machine={project.machine}
+      now={now}
+      stale={stale}
+    />
   );
 
   return (
@@ -174,13 +211,15 @@ interface KeptDataProps {
   allowed: boolean;
   now: number;
   project: Project;
+  /** Whether no backup of them has worked for too long, by the hub's word. */
+  stale: boolean;
 }
 
 /**
  * The folders a project keeps from one release to the next, the volume each is in, and how their
  * backups stand. A folder that a change took off stays listed, since its volume is still there.
  */
-export const KeptData = ({ allowed, now, project }: KeptDataProps) => {
+export const KeptData = ({ allowed, now, project, stale }: KeptDataProps) => {
   const { backup, machine } = project;
   const folders = foldersOf(project);
 
@@ -196,6 +235,7 @@ export const KeptData = ({ allowed, now, project }: KeptDataProps) => {
             backup={backup}
             now={now}
             project={project}
+            stale={stale}
           />
         )
       }
