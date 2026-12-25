@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
 import type { Projects, Taken } from "@devbox/daemon/deploy/projects.ts";
-import { PROXY } from "@devbox/daemon/deploy/proxy.ts";
+import { PROXY, PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -297,6 +297,7 @@ try {
   console.log("deploy smoke passed");
 } finally {
   await docker("container", "rm", "--force", PROXY);
+  await docker("network", "rm", PROXY_NETWORK);
   await docker("volume", "rm", `${PROXY}-data`);
   await rm(base, { recursive: true, force: true });
 }
