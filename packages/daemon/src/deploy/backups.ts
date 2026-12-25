@@ -1,19 +1,29 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-import { backupArgs, Source } from "@devbox/machine/backup-plan.ts";
+import {
+  backupArgs,
+  forgetPartialArgs,
+  partialTag,
+  setAsideArgs,
+  snapshotsArgs,
+  Source,
+} from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
   ensureRepository,
   forgetOld,
   fsFailed,
   mustHaveRun,
+  onceUnlocked,
+  restic,
   restoreInto,
   verifyLatest,
 } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
 import { lastRun, recordRun } from "@devbox/machine/backup.ts";
 import { Host } from "@devbox/machine/host.ts";
+import type { Ran } from "@devbox/machine/host.ts";
 import { lockFile } from "@devbox/machine/lock.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
@@ -64,9 +74,10 @@ export const SPREAD_MS = 30 * 60_000;
 /** How often devboxd looks which project is due a backup. */
 export const DUE_MS = 60_000;
 
-const SNAPSHOTS_MS = 2 * HOUR_MS;
+const SNAPSHOTS_MS = HOUR_MS;
 
-const UPLOAD_MS = 24 * HOUR_MS;
+/** How long one upload may hold up the others. What it sent stays, so the next one goes on from there. */
+export const UPLOAD_MS = 6 * HOUR_MS;
 
 const OPEN_MS = 10 * 60_000;
 
@@ -117,6 +128,38 @@ const locking = (places: BackupPlaces) =>
         })
     );
   });
+
+const isLeft = (name: string) =>
+  name === "work" || name === "restic.env" || name.startsWith("verify-");
+
+const clearLeft = (places: BackupPlaces) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const all = path.dirname(backupFiles(places, "any").dir);
+
+    const under = (dir: string) =>
+      fs.readDirectory(dir).pipe(Effect.orElseSucceed(() => []));
+
+    for (const project of yield* under(all)) {
+      const dir = path.join(all, project);
+
+      yield* Effect.forEach(
+        (yield* under(dir)).filter(isLeft),
+        (name) =>
+          fs.remove(path.join(dir, name), { recursive: true, force: true }),
+        { discard: true }
+      ).pipe(Effect.ignore);
+    }
+  });
+
+const alone = <A, E, R>(places: BackupPlaces, run: Effect.Effect<A, E, R>) =>
+  Effect.scoped(
+    locking(places).pipe(
+      Effect.andThen(stopJail),
+      Effect.andThen(clearLeft(places)),
+      Effect.andThen(run)
+    )
+  );
 
 const STOPPING_MS = 3000;
 
@@ -194,6 +237,62 @@ const snapshotsOf = (
     }
   });
 
+const SOME_UNREAD = 3;
+
+const setAside = (repository: Repository, { stdout }: Ran) =>
+  Effect.gen(function* () {
+    const id = /^snapshot (?<id>[0-9a-f]+) saved$/mu.exec(stdout)?.groups?.id;
+
+    if (id !== undefined) {
+      yield* restic(repository, setAsideArgs(repository.tag, id));
+      yield* restic(repository, forgetPartialArgs(repository));
+    }
+  });
+
+const Listed = Schema.fromJsonString(
+  Schema.NullOr(Schema.Array(Schema.Unknown))
+);
+
+const mustBeginHere = (
+  repository: Repository,
+  { begun, dir }: ReturnType<typeof backupFiles>,
+  { byHand, project }: { readonly byHand: boolean; readonly project: string }
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const host = yield* Host;
+
+    if (yield* fs.exists(begun).pipe(Effect.mapError(fsFailed))) {
+      return;
+    }
+
+    if (!byHand) {
+      const argv = snapshotsArgs(repository);
+      const ran = yield* host.run(argv, { env: repository.env });
+      yield* mustHaveRun(argv, ran);
+
+      const listed = yield* Schema.decodeUnknownEffect(Listed)(ran.stdout).pipe(
+        Effect.mapError(
+          () => new BackupFailed({ message: "restic listed no snapshots" })
+        )
+      );
+
+      if (listed !== null && listed.length > 0) {
+        return yield* new BackupFailed({
+          message: `the repository has backups of ${project} that this machine did not make`,
+          hint: `restore one if you want it, then run: sudo devboxd backup run ${project}`,
+        });
+      }
+    }
+
+    yield* fs
+      .makeDirectory(dir, { recursive: true, mode: 0o700 })
+      .pipe(
+        Effect.andThen(fs.writeFileString(begun, "", { mode: 0o600 })),
+        Effect.mapError(fsFailed)
+      );
+  });
+
 const upload = (
   repository: Repository,
   files: ReturnType<typeof backupFiles>,
@@ -215,21 +314,33 @@ const upload = (
       Effect.mapError(fsFailed)
     );
 
-    const argv = backupArgs({ sources, stage: files.stage }, repository.tag, [
+    const argv = backupArgs({ sources, stage: files.stage }, repository, [
       files.excludes,
     ]);
 
-    const ran = yield* jailed(argv, {
-      envFile: files.env,
-      limitMs: UPLOAD_MS,
-      reads: [files.work, ...sources.map((source) => source.path)],
-      writes: [cache, ...(folder === null ? [] : [folder])],
-    });
+    const ran = yield* onceUnlocked(
+      repository,
+      jailed(argv, {
+        envFile: files.env,
+        limitMs: UPLOAD_MS,
+        reads: [files.work, ...sources.map((source) => source.path)],
+        writes: [cache, ...(folder === null ? [] : [folder])],
+      })
+    );
+
+    if (ran.code === SOME_UNREAD) {
+      yield* setAside(repository, ran);
+
+      return yield* new BackupFailed({
+        message: `restic could not read every file, so what it read is apart, under the tag ${partialTag(repository.tag)}`,
+        hint: ran.stderr,
+      });
+    }
 
     yield* mustHaveRun(argv, ran);
   });
 
-const backUp = (places: BackupPlaces, project: string) =>
+const backUp = (places: BackupPlaces, project: string, byHand: boolean) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const files = backupFiles(places, project);
@@ -246,9 +357,9 @@ const backUp = (places: BackupPlaces, project: string) =>
     ]);
 
     yield* selfInJail;
-    yield* stopJail;
     const sources = yield* sourcesOf(project);
     yield* ensureRepository(repository);
+    yield* mustBeginHere(repository, files, { byHand, project });
     yield* clear.pipe(
       Effect.andThen(
         fs.makeDirectory(files.work, { recursive: true, mode: 0o700 })
@@ -281,53 +392,55 @@ const lastOf = (places: BackupPlaces, project: string) =>
 
 /**
  * Backs up the folders `project` keeps on this machine, one project at a time, and records how that
- * went. It fails with `Held`, and records nothing, while another devboxd does.
+ * went. It fails with `Held`, and records nothing, while another devboxd does. Unless someone ran it
+ * `byHand`, the first one here fails where the repository already has backups of `project` under this
+ * machine's name: they are of a machine this one replaces, and the empty folders of a new one would
+ * take the place of the latest.
  */
-export const backUpProject = (places: BackupPlaces, project: string) =>
-  Effect.scoped(
-    Effect.andThen(
-      locking(places),
-      recorded(
-        backupFiles(places, project).last,
-        unlessStopping(hiding(places, backUp(places, project)))
-      )
+export const backUpProject = (
+  places: BackupPlaces,
+  project: string,
+  { byHand }: { readonly byHand: boolean }
+) =>
+  alone(
+    places,
+    recorded(
+      backupFiles(places, project).last,
+      unlessStopping(hiding(places, backUp(places, project, byHand)))
     )
   );
 
 /** Checks the repository, and that each SQLite file in the latest backup of `project` opens. */
 export const verifyProject = (places: BackupPlaces, project: string) =>
-  Effect.scoped(
-    Effect.andThen(
-      locking(places),
-      hiding(
-        places,
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const { dir, stage } = backupFiles(places, project);
+  alone(
+    places,
+    hiding(
+      places,
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { dir, stage } = backupFiles(places, project);
 
-          const repository = yield* repositoryFor(places, project, [
-            "restic",
-            "sqlite3",
-          ]);
+        const repository = yield* repositoryFor(places, project, [
+          "restic",
+          "sqlite3",
+        ]);
 
-          yield* stopJail;
-          yield* fs
-            .makeDirectory(dir, { recursive: true, mode: 0o700 })
-            .pipe(Effect.mapError(fsFailed));
+        yield* fs
+          .makeDirectory(dir, { recursive: true, mode: 0o700 })
+          .pipe(Effect.mapError(fsFailed));
 
-          yield* verifyLatest(repository, {
-            dir,
-            stage,
-            opening: (argv, target) =>
-              jailed(argv, {
-                envFile: null,
-                limitMs: OPEN_MS,
-                reads: [],
-                writes: [target],
-              }),
-          });
-        })
-      )
+        yield* verifyLatest(repository, {
+          dir,
+          stage,
+          opening: (argv, target) =>
+            jailed(argv, {
+              envFile: null,
+              limitMs: OPEN_MS,
+              reads: [],
+              writes: [target],
+            }),
+        });
+      })
     )
   );
 
@@ -424,7 +537,7 @@ export const backupsHere = (
     const run = (project: string) =>
       Effect.gen(function* () {
         const went = yield* turn.withPermit(
-          backUpProject(places, project).pipe(
+          backUpProject(places, project, { byHand: false }).pipe(
             Effect.retry({
               while: ({ _tag }) => _tag === "Held",
               schedule: Schedule.spaced(HELD_LOOK_MS),

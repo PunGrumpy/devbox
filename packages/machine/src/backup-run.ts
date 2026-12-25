@@ -72,7 +72,7 @@ const headerOf = (file: string) => {
 };
 
 const isSqlite = (file: string) =>
-  Effect.sync(() => hasSqliteHeader(headerOf(file))).pipe(
+  Effect.try(() => hasSqliteHeader(headerOf(file))).pipe(
     Effect.orElseSucceed(() => false)
   );
 
@@ -117,7 +117,11 @@ export const walk: (
     return nested.flat();
   });
 
-/** The plan of a backup of `sources`: each SQLite file in them, told by its header, to snapshot in `stage`. */
+/**
+ * The plan of a backup of `sources`: each SQLite file in them, told by its header, to snapshot in
+ * `stage`. One that has the name of another's sidecar is that, and sqlite3 deletes it with the first
+ * look at the other.
+ */
 export const discover = (
   stage: AbsolutePath,
   sources: readonly Source[],
@@ -146,7 +150,15 @@ export const discover = (
       }
     }
 
-    return { stage, sources, snapshots } satisfies BackupPlan;
+    const beside = new Set(
+      snapshots.flatMap(({ live }) => sidecars(live).slice(1))
+    );
+
+    return {
+      stage,
+      sources,
+      snapshots: snapshots.filter(({ live }) => !beside.has(live)),
+    } satisfies BackupPlan;
   });
 
 const sameOwner = (from: string, to: string) =>
@@ -274,7 +286,52 @@ export const mustHaveRun = (argv: readonly string[], ran: Ran) =>
         })
       );
 
-/** Runs restic on `repository`, and fails when it does. */
+const LOCKED_EXIT_SINCE_RESTIC_0_17 = 11;
+
+const LOCKED = "already locked";
+
+const isLockedOut = ({ code, stderr }: Ran) =>
+  code === LOCKED_EXIT_SINCE_RESTIC_0_17 ||
+  (code !== 0 && stderr.includes(LOCKED));
+
+/** How often restic is run again while another machine holds the repository's lock. */
+export const LOCK_LOOK_MS = 30_000;
+
+/** How long that goes on for before it counts as a failure. */
+export const LOCK_WAIT_MS = 30 * 60_000;
+
+const PRUNE_WAIT_MS = 5 * 60_000;
+
+const dropStaleResticLocks = ({ env }: Pick<Repository, "env">) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    yield* host.run(["restic", "unlock"], { env });
+  });
+
+/**
+ * How `run`, a restic on `repository`, went once no other held the repository's lock, or the last
+ * time it was tried in `waitMs`. Restic learned to wait by itself in 0.16, which is newer than what
+ * Debian 12 has.
+ */
+export const onceUnlocked = <E, R>(
+  repository: Pick<Repository, "env">,
+  run: Effect.Effect<Ran, E, R>,
+  waitMs = LOCK_WAIT_MS
+) => {
+  const again: (left: number) => Effect.Effect<Ran, E, R | Host> = (left) =>
+    Effect.flatMap(run, (ran) =>
+      isLockedOut(ran) && left > 0
+        ? Effect.sleep(LOCK_LOOK_MS).pipe(
+            Effect.andThen(dropStaleResticLocks(repository)),
+            Effect.andThen(again(left - LOCK_LOOK_MS))
+          )
+        : Effect.succeed(ran)
+    );
+
+  return again(waitMs);
+};
+
+/** Runs restic on `repository`, waiting for its lock, and fails when it does. */
 export const restic = (
   { env, shows }: Pick<Repository, "env" | "shows">,
   argv: readonly string[]
@@ -282,18 +339,17 @@ export const restic = (
   Effect.gen(function* () {
     const host = yield* Host;
 
-    yield* mustHaveRun(argv, yield* host.run(argv, { env, inherit: shows }));
+    const ran = yield* onceUnlocked(
+      { env },
+      host.run(argv, { env, inherit: shows })
+    );
+
+    yield* mustHaveRun(argv, ran);
   });
 
 const NO_REPOSITORY = "Is there a repository at the following location?";
 
 const NO_REPOSITORY_EXIT_SINCE_RESTIC_0_17 = 10;
-
-const dropStaleResticLocks = ({ env }: Repository) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-    yield* host.run(["restic", "unlock"], { env });
-  });
 
 /** Leaves a repository there to back up to, without the lock of a restic that was killed. */
 export const ensureRepository = (repository: Repository) =>
@@ -322,13 +378,61 @@ export const ensureRepository = (repository: Repository) =>
     yield* restic(repository, ["restic", "init"]);
   });
 
-/** Prunes the repository's snapshots of this backup down to those worth keeping. */
+/**
+ * Prunes the repository's snapshots of this backup down to those worth keeping. The backup is made
+ * by then, so one that finds the repository locked by another machine leaves it to the next run.
+ */
 export const forgetOld = (repository: Repository) =>
-  restic(repository, forgetArgs(repository));
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const out = yield* Output;
+    const { env, shows } = repository;
+    const argv = forgetArgs(repository);
+
+    const ran = yield* onceUnlocked(
+      repository,
+      host.run(argv, { env, inherit: shows }),
+      PRUNE_WAIT_MS
+    );
+
+    if (isLockedOut(ran)) {
+      return yield* out.warn(
+        "another machine uses the repository, so old backups go after the next one"
+      );
+    }
+
+    yield* mustHaveRun(argv, ran);
+  });
+
+const readManifest = (stage: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(path.join(stage, MANIFEST))
+      .pipe(Effect.option);
+
+    if (Option.isNone(text)) {
+      return Option.none<readonly ManifestEntry[]>();
+    }
+
+    return Option.some(
+      yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
+        text.value
+      ).pipe(
+        Effect.mapError(
+          () =>
+            new BackupFailed({
+              message: `${path.join(stage, MANIFEST)} is not a backup manifest`,
+            })
+        )
+      )
+    );
+  });
 
 /**
  * Checks the repository, restores the SQLite snapshots of the latest backup into a folder in `dir`,
- * which goes again, and opens each one. `opening` runs sqlite3 on a file in that folder.
+ * which goes again, and opens each one its manifest names. `opening` runs sqlite3 on a file in that folder.
  */
 export const verifyLatest = <R>(
   repository: Repository,
@@ -365,6 +469,23 @@ export const verifyLatest = <R>(
         (file) => file !== path.join(target, stage, MANIFEST)
       );
 
+      const listed = Option.getOrElse(
+        yield* readManifest(path.join(target, stage)),
+        () => []
+      );
+
+      const lost = listed.find(
+        (entry) =>
+          !restored.includes(path.join(target, stage, stagedEntry(entry)))
+      );
+
+      if (lost !== undefined) {
+        return yield* new BackupFailed({
+          message: `the latest snapshot lacks ${path.join(lost.path, lost.relative)}`,
+          hint: "an exclude pattern leaves its copy out, so a restore would fail",
+        });
+      }
+
       if (restored.length === 0) {
         yield* out.note(
           "the latest snapshot holds no sqlite file, so only restic check ran"
@@ -392,32 +513,6 @@ export const verifyLatest = <R>(
     }).pipe(
       Effect.ensuring(
         fs.remove(target, { recursive: true, force: true }).pipe(Effect.ignore)
-      )
-    );
-  });
-
-const readManifest = (stage: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
-    const text = yield* fs
-      .readFileString(path.join(stage, MANIFEST))
-      .pipe(Effect.option);
-
-    if (Option.isNone(text)) {
-      return Option.none<readonly ManifestEntry[]>();
-    }
-
-    return Option.some(
-      yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
-        text.value
-      ).pipe(
-        Effect.mapError(
-          () =>
-            new BackupFailed({
-              message: `${path.join(stage, MANIFEST)} is not a backup manifest`,
-            })
-        )
       )
     );
   });
@@ -464,10 +559,13 @@ const place = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
-    for (const entry of entries) {
-      const from = path.join(stage, stagedEntry(entry));
-      const to = path.join(target, entry.path, entry.relative);
+    const placed = entries.map((entry) => ({
+      entry,
+      from: path.join(stage, stagedEntry(entry)),
+      to: path.join(target, entry.path, entry.relative),
+    }));
 
+    for (const { entry, from, to } of placed) {
       if (
         !isUnderRoot(to, target) ||
         !isUnderRoot(from, stage) ||
@@ -479,10 +577,6 @@ const place = (
       }
 
       yield* mustStayIn(target, path.dirname(to));
-      yield* fs
-        .makeDirectory(path.dirname(to), { recursive: true })
-        .pipe(Effect.mapError(fsFailed));
-
       yield* Effect.forEach(
         sidecars(to),
         (file) => fs.remove(file, { force: true }),
@@ -490,11 +584,35 @@ const place = (
           discard: true,
         }
       ).pipe(Effect.mapError(fsFailed));
+    }
+
+    for (const { from, to } of placed) {
+      yield* mustStayIn(target, path.dirname(to));
+      yield* fs
+        .makeDirectory(path.dirname(to), { recursive: true })
+        .pipe(Effect.mapError(fsFailed));
       yield* fs.copyFile(from, to).pipe(Effect.mapError(fsFailed));
 
       if (keepsOwners) {
         yield* sameOwner(from, to);
       }
+    }
+  });
+
+/** Refuses a file or folder that belongs to another user than the one this runs as. */
+export const mustBeOwn = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const owner = Option.flatMap(
+      yield* fs.stat(file).pipe(Effect.option),
+      ({ uid }) => uid
+    );
+
+    if (Option.exists(owner, (uid) => uid !== process.getuid?.())) {
+      return yield* new BackupFailed({
+        message: `${file} belongs to another user`,
+      });
     }
   });
 
@@ -529,7 +647,7 @@ export const restoreInto = <R>(
     /** Where the backup staged its SQLite snapshots. */
     readonly stage: string;
     readonly keepsOwners: boolean;
-    /** The mode of the folder, or undefined for the usual one. */
+    /** The mode of the folder, which must then be this user's own, or undefined for the usual one. */
     readonly mode?: number;
     readonly unlisted: (
       target: AbsolutePath,
@@ -541,6 +659,10 @@ export const restoreInto = <R>(
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const target = absolutePath(into);
+
+    if (mode !== undefined) {
+      yield* mustBeOwn(target);
+    }
 
     const existing = yield* fs
       .readDirectory(target)

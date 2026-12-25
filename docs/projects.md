@@ -130,10 +130,13 @@ devboxd needs no restart. It takes repositories on `s3:`, `b2:`, `azure:`, `swif
 - `POST /api/machines/<name>/backup-project` starts one [at once](hub.md#ask-for-a-projects-changes).
 - It snapshots each SQLite file first, live or not, and checks the copy. It copies the other files as they are.
 - It keeps 7 daily, 4 weekly and 6 monthly backups of each project, told apart by the tag `project-<name>` and the machine's name. Set `RESTIC_HOST` in `env` to choose that name.
-- One that fails is tried again the next night, and the hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends). `sudo journalctl -u devboxd` says why, without the repository or a key.
+- One that fails is tried again the next night. The hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends) of it, and when none has worked for two days. `sudo journalctl -u devboxd` says why, without the repository or a key.
 - One cut short by a restart, an update or a reboot is made again once devboxd is back.
+- While another machine holds the repository, it waits up to 30 minutes. Pruning needs the repository to itself, so it can fall to the next night.
+- An upload gets 6 hours, so one project cannot hold up the others for longer. What it sent stays, and the next one goes on from there.
+- When restic cannot read a file, the backup fails, and what it did read is kept apart under the tag `project-<name>-partial`. A restore takes the last whole one, unless you name a snapshot.
 
-A container chooses what is in its folders, so devboxd never opens them as root on the machine itself. It does so in a sandbox that holds the folders and the system's programs and nothing else. A link out of the folder is saved as a link, and what it leads to is not.
+A container chooses what is in its folders, so devboxd never opens them as root on the machine itself. It does so in a sandbox that holds the folders, the system's programs, its public certificates and what restic writes, and nothing else of the machine's. A link is saved as a link, and none can lead to a key or to another project.
 
 ### Bring it back
 
@@ -165,7 +168,15 @@ sudo systemctl start devboxd
 
 Once the project is right, delete `_data.before` and the restore folder.
 
-On a new machine, write the same `/etc/devbox/backup/env` and password, with `RESTIC_HOST=<the old machine's name>`. Set the project up with the same name and `data`, which gives its volumes the same names, and then restore as above. The project's own secrets are not in the backup, so write them again.
+On a new machine, in this order:
+
+1. Write the same `/etc/devbox/backup/env` and password, with `RESTIC_HOST=<the old machine's name>`.
+2. Restore into a folder, as above. It needs no project there yet.
+3. Set the project up with the same name and `data`, which gives its volumes the same names. Its own secrets are not in the backup, so write them again.
+4. Put the folder back in the volume, as above.
+5. Run `sudo devboxd backup run <project>`.
+
+The last step is what starts the nightly backups. Until then each one fails and says that the repository has backups this machine did not make, so the empty folders of a new project never take the place of your data.
 
 ### What a backup leaves out
 

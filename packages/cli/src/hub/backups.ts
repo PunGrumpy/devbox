@@ -55,7 +55,8 @@ const standing = (backup: Backup, since: string, now: string) => {
   ) satisfies Kept["said"];
 };
 
-const nextKept = (before: Kept, backup: Backup, now: string) => {
+/** What is kept of some backups, given `before` and how they stand at `now`. */
+export const nextKeptBackups = (before: Kept, backup: Backup, now: string) => {
   const { since } = before;
   const said = standing(backup, since, now);
   const { stale } = before;
@@ -100,7 +101,7 @@ export const nextBackups = (
     if (answers(machine) && backup === null) {
       backups.delete(name);
     } else if (answers(machine) && backup !== null) {
-      const kept = nextKept(before, backup, at);
+      const kept = nextKeptBackups(before, backup, at);
       backups.set(name, kept);
 
       if ((before.said === "ok") !== (kept.said === "ok")) {
@@ -126,7 +127,8 @@ export const backupTroublesOf = (backups: Backups | undefined) =>
     )
   );
 
-const daysBetween = (from: string, to: string) =>
+/** How many whole days are between two times. */
+export const daysBetween = (from: string, to: string) =>
   Math.floor((Date.parse(to) - Date.parse(from)) / (24 * HOUR_MS));
 
 export const backupSentence = ({

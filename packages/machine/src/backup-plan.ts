@@ -93,13 +93,23 @@ const GENERIC_SIDECARS = [
 
 const globEscape = (file: string) => file.replaceAll(/[\\*?[]/gu, "\\$&");
 
-/** Restic expands `$VARS` in exclude files, so a literal `$` in a path is written as `$$`. */
+const excludeLine = (file: string) => globEscape(file).replaceAll("$", "$$$$");
+
+/**
+ * What restic leaves out: each live database, and what looks like a sidecar in a source. The stage
+ * is no source, so the snapshot of a database that has a sidecar's name stays in. Restic expands
+ * `$VARS` in exclude files, so a literal `$` in a path is written as `$$`.
+ */
 export const excludeFile = (plan: BackupPlan) =>
   [
     ...plan.snapshots
       .flatMap((snapshot) => sidecars(snapshot.live))
-      .map((file) => globEscape(file).replaceAll("$", "$$$$")),
-    ...GENERIC_SIDECARS,
+      .map(excludeLine),
+    ...plan.sources.flatMap((source) =>
+      GENERIC_SIDECARS.map(
+        (pattern) => `${excludeLine(source.path)}/**/${pattern}`
+      )
+    ),
   ]
     .map((line) => `${line}\n`)
     .join("");
@@ -112,11 +122,13 @@ export interface Filed {
 
 export const backupArgs = (
   { sources, stage }: Pick<BackupPlan, "sources" | "stage">,
-  tag: string,
+  { host, tag }: Filed,
   excludes: readonly string[]
 ) => [
   "restic",
   "backup",
+  "--host",
+  host,
   "--tag",
   tag,
   "--exclude-caches",
@@ -136,6 +148,44 @@ export const forgetArgs = ({ host, tag }: Filed) => [
   "host,tags",
   ...KEEP,
   "--prune",
+];
+
+/** The tag of the backups of `tag` that restic could not read every file for. */
+export const partialTag = (tag: string) => `${tag}-partial`;
+
+const MOST_PARTIAL = "3";
+
+/** Takes a snapshot out of the backups of `tag`, so that it is never the latest of them. */
+export const setAsideArgs = (tag: string, snapshot: string) => [
+  "restic",
+  "tag",
+  "--set",
+  partialTag(tag),
+  snapshot,
+];
+
+/** Forgets all but the newest few snapshots that were set aside. */
+export const forgetPartialArgs = ({ host, tag }: Filed) => [
+  "restic",
+  "forget",
+  "--host",
+  host,
+  "--tag",
+  partialTag(tag),
+  "--group-by",
+  "host,tags",
+  "--keep-last",
+  MOST_PARTIAL,
+];
+
+export const snapshotsArgs = ({ host, tag }: Filed) => [
+  "restic",
+  "snapshots",
+  "--json",
+  "--host",
+  host,
+  "--tag",
+  tag,
 ];
 
 export const SnapshotId = Schema.String.pipe(

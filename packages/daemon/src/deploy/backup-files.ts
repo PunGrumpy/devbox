@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { BackupFailed } from "@devbox/machine/backup-run.ts";
+import { BackupFailed, mustBeOwn } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
 import { namesRepository, parseEnv } from "@devbox/machine/backup.ts";
 import { Host } from "@devbox/machine/host.ts";
@@ -31,6 +31,7 @@ export const backupFiles = (places: BackupPlaces, project: string) => {
     dir,
     work,
     last: path.join(dir, "last.json"),
+    begun: path.join(dir, "begun"),
     stage: absolutePath(path.join(work, "sqlite")),
     excludes: path.join(work, "sqlite-excludes"),
     env: path.join(dir, "restic.env"),
@@ -49,7 +50,13 @@ const TAKEN = /^(?:\/|local:\/|(?:azure|b2|rest|s3|swift):)/u;
 
 const ADDRESS = /\b(?:[a-z0-9]+:)?https?:\/\/[^\s"']+/giu;
 
-const HOST = /^(?:[a-z0-9]+:)?https?:\/\/(?:[^/@]*@)?(?<host>[^/:]+)/iu;
+const IP = /\b\d{1,3}(?:\.\d{1,3}){3}\b|\[[0-9a-f:]+\]/giu;
+
+const KIND = /^(?:azure|b2|rest|s3|swift):/u;
+
+const SCHEME = /^https?:\/\//iu;
+
+const USER = /^[^/@]*@/u;
 
 const HIDDEN = "[hidden]";
 
@@ -57,14 +64,25 @@ const REASON_CHARS = 400;
 
 type Env = Readonly<Record<string, string>>;
 
+const HOST_AND_BUCKET = 2;
+
+const placesIn = (repository: string) =>
+  KIND.test(repository)
+    ? repository
+        .replace(KIND, "")
+        .replace(SCHEME, "")
+        .replace(USER, "")
+        .split(/[/:]/u)
+        .filter((each) => !/^\d*$/u.test(each))
+        .slice(0, HOST_AND_BUCKET)
+    : [];
+
 const hiddenIn = (env: Env) => {
   const values = Object.entries(env).flatMap(([name, value]) =>
     NOT_SECRET.has(name) || value === "" ? [] : [value]
   );
 
-  const host = HOST.exec(env.RESTIC_REPOSITORY ?? "")?.groups?.host;
-
-  return [...values, ...(host === undefined ? [] : [host])].toSorted(
+  return [...values, ...placesIn(env.RESTIC_REPOSITORY ?? "")].toSorted(
     (a, b) => b.length - a.length
   );
 };
@@ -79,7 +97,7 @@ export const whyOf = (
 ) => {
   const said = hint === undefined ? message : `${message}: ${hint}`;
 
-  let without = said.replaceAll(ADDRESS, HIDDEN);
+  let without = said.replaceAll(ADDRESS, HIDDEN).replaceAll(IP, HIDDEN);
 
   for (const value of hiddenIn(env)) {
     without = without.replaceAll(value, HIDDEN);
@@ -113,6 +131,7 @@ export const envHere = (places: BackupPlaces) =>
 const mustBeRoots = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    yield* mustBeOwn(file);
 
     const mode = Option.map(
       yield* fs.stat(file).pipe(Effect.option),
