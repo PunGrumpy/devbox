@@ -12,6 +12,7 @@
     "./answer.ts": "./src/answer.ts",
     "./apply.ts": "./src/apply.ts",
     "./board.ts": "./src/board.ts",
+    "./deploy/files.ts": "./src/deploy/files.ts",
     "./deploy/keeper.ts": "./src/deploy/keeper.ts",
     "./deploy/projects.ts": "./src/deploy/projects.ts",
     "./deploy/proxy.ts": "./src/deploy/proxy.ts",

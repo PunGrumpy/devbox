@@ -27,6 +27,7 @@ import { actionLogFile } from "./action-log.ts";
 import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
+import { VISITOR_PORTS } from "./deploy/files.ts";
 import { projectsHere } from "./deploy/projects.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
@@ -209,7 +210,13 @@ const run = Command.make(
       }
 
       const carried = yield* settleWorkspace({ etc, runtime }, settings);
-      const projects = yield* projectsHere({ etc, state });
+
+      const projects = yield* projectsHere({
+        etc,
+        state,
+        ports: VISITOR_PORTS,
+      });
+
       const kind = yield* kindHere;
       const inventory = inventoryReader();
       let { trust } = settings;

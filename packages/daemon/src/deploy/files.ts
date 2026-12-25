@@ -8,10 +8,19 @@ import { DockerError } from "./docker.ts";
 import { ProjectRecordJson } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 
-/** Where devboxd keeps the projects it runs. */
+/** The ports of the machine's that visitors come in at. */
+export interface VisitorPorts {
+  readonly http: number;
+  readonly https: number;
+}
+
+export const VISITOR_PORTS: VisitorPorts = { http: 80, https: 443 };
+
+/** Where devboxd keeps the projects it runs, and where their visitors come in. */
 export interface ProjectPlaces {
   readonly etc: string;
   readonly state: string;
+  readonly ports: VisitorPorts;
 }
 
 const projectsDir = ({ state }: ProjectPlaces) => path.join(state, "projects");
