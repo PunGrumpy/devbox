@@ -7,6 +7,7 @@ These pages hold every flag, path and request devbox uses. To install devbox, st
 - [Set up a machine](machine.md): install, flags, updates and the shell
 - [Agents, tools and skills](agents.md): what `devbox up` installs, and how to change it
 - [Apps](apps.md): T3 Code, Rex Server, herdr, Orca, agent-browser, Board and Capy
+- [Make a machine at a cloud provider](provision.md): `devbox provision`, with OpenTofu or Terraform, cloud-init and dotfiles
 - [Set up a hosted box](hosted-boxes.md): Upstash Box and instabox
 - [Run the daemon as root](daemon.md): `devboxd`, and what a hub may ask it for
 
@@ -29,7 +30,7 @@ These pages hold every flag, path and request devbox uses. To install devbox, st
 
 ## Words
 
-devbox uses nine words, and the hub, the command line and these docs mean the same thing by each.
+devbox uses ten words, and the hub, the command line and these docs mean the same thing by each.
 
 | Word | What it is |
 | --- | --- |
@@ -37,6 +38,7 @@ devbox uses nine words, and the hub, the command line and these docs mean the sa
 | machine | A computer with devbox installed. [`devbox up`](machine.md) sets up Linux. |
 | daemon | What runs on a machine and answers the hub. Today that is one of two programs: [`devbox spoke`](manage-machines.md#vitals-updates-and-pairing), which runs as you, and [`devboxd`](daemon.md#install-the-daemon-as-root), which runs as root. |
 | provider | Where a machine comes from: your own hardware, a VPS, a hosted box. devbox has a start script for [Upstash Box](hosted-boxes.md#upstash-box) and one for [instabox](hosted-boxes.md#instabox), and the install command works on any other Linux machine. |
+| blueprint | A file that describes a machine that is not there yet: its provider, user, packages, dotfiles and hub. [`devbox provision`](provision.md) makes the machine from it. |
 | agent | A coding agent's CLI, such as Claude Code or Codex. See [Agent CLIs](agents.md#agent-clis). |
 | app | A server or program that you and your agents work through, such as T3 Code, herdr or Board. See [Apps](apps.md). |
 | tool | A language or command-line tool that mise installs. See [Tools](agents.md#tools). |
