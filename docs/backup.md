@@ -1,6 +1,6 @@
 # Back up agent memory
 
-Agents keep their memory and threads in files under `~`. `devbox backup` copies them every night to an encrypted [restic](https://restic.net) repository. The repository can be a Cloudflare R2 bucket.
+Agents keep their memory and threads in files under `~`. `devbox backup` copies them every night to an encrypted [restic](https://restic.net) repository. The repository can be a Cloudflare R2 bucket. The folders a project keeps are apart from this: `devboxd` [backs those up](projects.md#back-up-its-data), as root, with settings of its own.
 
 ```sh
 devbox backup run      # snapshot SQLite files, back up, prune old snapshots

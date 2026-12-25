@@ -108,6 +108,7 @@ The hub takes these from a signed-in person, and signs each for devboxd on the m
 | `DELETE /api/machines/<name>/project?project=<name>` | Removes a project, which can take a minute | 200 `{"removed"}` |
 | `POST /api/machines/<name>/deploy` | Deploys the newest version, or goes back to the kept `release` | 202 `{"project", "release"}` |
 | `POST /api/machines/<name>/project-secret` | Writes a secret, or removes it, for the next deploy | 200 `{"project", "name"}` |
+| `POST /api/machines/<name>/backup-project` | Starts a [backup](projects.md#back-up-its-data) of a project's folders | 202 `{"backingUp"}` |
 | `GET /api/machines/<name>/project-log?project=<name>&log=<deploy or app>&lines=<1 to 200>` | Reads the last lines of a log, of the newest release unless `&release=<id>` names one | 200 `{"project", "release", "log", "lines", "cut"}` |
 
 A project's body names all of it, and `source` is `{"kind": "repo", "url", "branch", "follow"}` or `{"kind": "image", "image"}`:
@@ -134,6 +135,8 @@ The machine reports each project with what it was last set to, in `spec`, so a c
 A deploy's body is `{"project": "web"}`, or `{"project": "web", "release": "3"}` to go back. The release records the GitHub login of who asked, which the hub knows from the session. A body that names anything else, such as who asks, gets 400 before anything is signed.
 
 A secret's body is `{"project": "web", "name": "TOKEN", "sealed": "<sealed value>"}`, with `null` as `sealed` to remove it. `seal` in [`seal.ts`](../packages/machine/src/seal.ts) seals a value to the project's `sealTo`, and the hub refuses a body that holds one in the clear.
+
+A backup's body is `{"project": "web"}`. The answer comes once it has started, and the project's `backup` then says whether it still runs and how the last one went. It is 409 while one runs, for a project with no folders, and on a machine where nobody set backups up, which reports `backup` as `null`.
 
 ## What the hub keeps
 
