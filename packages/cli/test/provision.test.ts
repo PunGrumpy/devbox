@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { JOIN_MARK } from "../src/provision/cloud-config.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -255,6 +256,27 @@ describe("devbox provision apply", () => {
       readFileSync(path.join(dir, "cloud-config.yaml"), "utf-8")
     ).not.toContain(CODE);
     expect(statSync(dir).mode % 0o1000).toBe(0o700);
+  });
+
+  test("the code stands in one place on the machine, whatever a key's comment says", async () => {
+    const tofu = withTofu();
+
+    const file = written(
+      tofu.machine,
+      JSON.stringify({
+        ...BLUEPRINT,
+        sshKeys: ["ssh-ed25519 AAAAmadeup @@DEVBOX_JOIN@@"],
+      })
+    );
+
+    await run(tofu, ["apply", file, "--yes"], { DEVBOX_JOIN: CODE });
+
+    const config = readFileSync(
+      path.join(stateIn(tofu.machine), "cloud-config.yaml"),
+      "utf-8"
+    );
+
+    expect(config.split(JOIN_MARK)).toHaveLength(2);
   });
 
   test("a machine that is there changes without a code", async () => {
