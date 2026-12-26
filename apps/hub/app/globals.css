@@ -16,8 +16,8 @@
 }
 
 /*
- * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
- * looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
+ * How long the page takes to answer, as Rex does. Hover answers at once and leaves over 100 ms, and
+ * a press looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
  * chevron turns a beat slower, something new fades in over a fifth of a second without growing,
  * search opens in 200 ms and closes in 150, the phone's menu slides in 320 ms, and the sidebar
  * folds away and comes back in Linear's 360.
@@ -269,6 +269,13 @@
 
   :where(a, button) {
     border-radius: 0.25rem;
+  }
+
+  /* What the pointer is on lights up at once, and fades out behind it. */
+  @media (hover: hover) and (pointer: fine) {
+    :where(a, button, summary, tr):hover {
+      --speed-quick: 0ms;
+    }
   }
 
   p {
