@@ -1,6 +1,7 @@
-import { Option, Result, Schema } from "effect";
+import { Option, Redacted, Result, Schema } from "effect";
 
 import type { Fields } from "./signed.ts";
+import { Backup } from "./vitals.ts";
 
 // WARNING: these patterns keep options, quotes and shell words out of the docker, git and Caddyfile devboxd writes as root; loosen none without a test in daemon-projects.test.ts.
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/u;
@@ -11,12 +12,20 @@ const DOMAIN =
 const REPO =
   /^https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}){1,8}$/u;
 
+const SSH_REPO =
+  /^git@[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}(?:\/[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}){0,7}$/u;
+
 const BRANCH =
   /^(?!.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$/u;
 
 const IMAGE = /^[a-z0-9][A-Za-z0-9._:/@-]{0,299}$/u;
 const HEALTH = /^\/[A-Za-z0-9._~/-]{0,199}$/u;
 const RELEASE = /^[1-9]\d{0,8}$/u;
+const DATA = /^(?=.{2,100}$)(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._-]+)+$/u;
+const SECRET = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/u;
+
+// WARNING: these are the shortest value `seal` gives and how each begins, so the hub signs no value sent in the clear.
+const SEALED = /^B[A-Za-z0-9_-]{123,3499}$/u;
 const ASKED_BY = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/u;
 
 const text = (pattern: RegExp, message: string) =>
@@ -27,6 +36,12 @@ const text = (pattern: RegExp, message: string) =>
 /** The most domains one project answers on. */
 export const MAX_DOMAINS = 5;
 
+/** The most folders one project keeps. */
+export const MAX_DATA = 5;
+
+/** The most bytes a secret's value has, so the request that carries it sealed fits. */
+export const MAX_SECRET_BYTES = 2500;
+
 /** The most lines of a project's log one read asks for. */
 export const MAX_PROJECT_LINES = 200;
 
@@ -35,9 +50,14 @@ export const ProjectName = text(
   "a project's name is 1 to 32 lowercase letters, digits and '-', with a letter or digit at each end"
 );
 
+/** Whether `url` names a repo by ssh, which a machine reads with the project's deploy key. */
+export const isSshRepo = (url: string) => SSH_REPO.test(url);
+
 /**
- * Where a project's releases come from: an image from a registry, or a repo with a Dockerfile at its
- * root, which the machine builds. Each is public, since a project has no place for a login.
+ * Where a project's releases come from: a public image from a registry, or a repo with a Dockerfile
+ * at its root, which the machine builds. A public repo is named by https. A private one is named by
+ * ssh, and read with a deploy key the machine makes for the project. With `follow`, the machine
+ * deploys each new commit of the branch by itself.
  */
 export const ProjectSource = Schema.Union([
   Schema.Struct({
@@ -46,11 +66,18 @@ export const ProjectSource = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("repo"),
-    url: text(
-      REPO,
-      "expected an https address with no login in it, such as https://github.com/example/web"
-    ),
+    url: Schema.Union([
+      text(
+        REPO,
+        "expected an https address with no login in it, such as https://github.com/example/web"
+      ),
+      text(
+        SSH_REPO,
+        "expected an ssh address such as git@github.com:example/web.git"
+      ),
+    ]),
     branch: text(BRANCH, "expected a branch such as main"),
+    follow: Schema.Boolean,
   }),
 ]);
 
@@ -59,7 +86,8 @@ export type ProjectSource = typeof ProjectSource.Type;
 /**
  * What a person says of a project: where its releases come from, the port its container listens on,
  * the path that answers once it is up, and the domains visitors reach it at. With `https`, the
- * machine gets and renews a certificate for each domain, so each must point at the machine.
+ * machine gets and renews a certificate for each domain, so each must point at the machine. `data`
+ * are the folders in the container that outlive a release, each a volume of the project's own.
  */
 export const ProjectSpec = Schema.Struct({
   name: ProjectName,
@@ -70,6 +98,10 @@ export const ProjectSpec = Schema.Struct({
     text(DOMAIN, "expected a domain such as app.example.com")
   ).check(Schema.isMaxLength(MAX_DOMAINS)),
   https: Schema.Boolean,
+  data: Schema.Array(text(DATA, "expected a folder such as /app/data")).check(
+    Schema.isMaxLength(MAX_DATA),
+    Schema.isUnique()
+  ),
 });
 
 export type ProjectSpec = typeof ProjectSpec.Type;
@@ -77,17 +109,26 @@ export type ProjectSpec = typeof ProjectSpec.Type;
 /** A release's id: the first is 1, and each one after counts on from it. */
 export const ReleaseId = text(RELEASE, "a release is a number, such as 3");
 
-/** Who asked for a release: a GitHub login, or `AGENT`. */
+/** The name of a secret, which the project's container finds it in its environment by. */
+export const SecretName = text(SECRET, "expected a name such as DATABASE_URL");
+
+const Sealed = text(SEALED, "expected what `seal` gives");
+
+/** Who asked for a release: a GitHub login, `AGENT` or `PUSH`. */
 export const AskedBy = text(ASKED_BY, "expected who asks");
 
 /** Who asked, for a release a coding agent asked for over MCP. */
 export const AGENT = "agent over MCP";
+
+/** Who asked, for a release the machine deployed by itself because its branch moved. */
+export const PUSH = "a push";
 
 const SeenSource = Schema.Struct({
   kind: Schema.String,
   image: Schema.optionalKey(Schema.String),
   url: Schema.optionalKey(Schema.String),
   branch: Schema.optionalKey(Schema.String),
+  follow: Schema.optionalKey(Schema.Boolean),
 });
 
 /**
@@ -131,7 +172,52 @@ export const SeenSpec = Schema.Struct({
   health: Schema.String,
   domains: Schema.Array(Schema.String),
   https: Schema.Boolean,
+  data: Schema.Array(Schema.String),
 });
+
+/** How many days of its checks a machine keeps of a project. */
+export const WATCHED_DAYS = 30;
+
+/** How one day of a project's checks went. `day` is a UTC date such as 2026-12-25. */
+export const WatchedDay = Schema.Struct({
+  day: Schema.String,
+  checks: Schema.Int,
+  failed: Schema.Int,
+});
+
+export type WatchedDay = typeof WatchedDay.Type;
+
+/**
+ * Whether a project's live release answers its health path, which its machine asks about once a
+ * minute from beside the container, so it says nothing of the domain or its certificate. `up` turns
+ * false after two checks in a row failed, `since` is when it last turned, and `why` is what the last
+ * failed check met, null while it is up. `days` are the oldest first, `WATCHED_DAYS` at most, and a
+ * day with no check is left out.
+ */
+export const ProjectWatch = Schema.Struct({
+  up: Schema.Boolean,
+  since: Schema.String,
+  why: Schema.NullOr(Schema.String),
+  days: Schema.Array(WatchedDay),
+});
+
+export type ProjectWatch = typeof ProjectWatch.Type;
+
+/** How the backups of a project's data stand, and whether one runs now. */
+export const ProjectBackup = Schema.Struct({
+  running: Schema.Boolean,
+  last: Backup,
+});
+
+export type ProjectBackup = typeof ProjectBackup.Type;
+
+/** A folder of a project's that outlives its releases, and the docker volume it is in. */
+export const ProjectData = Schema.Struct({
+  path: Schema.String,
+  volume: Schema.String,
+});
+
+export type ProjectData = typeof ProjectData.Type;
 
 /**
  * A project, as the machine it runs on reports it. Its source, port, health and domains are the live
@@ -139,8 +225,12 @@ export const SeenSpec = Schema.Struct({
  * not, which is what the next deploy uses and what a change starts from. `deployment` names the release visitors
  * get, the one before it, which stays on the machine for a rollback, and the one on its way.
  * `running` is whether the live release's container runs. `secrets` are the names in the project's
- * env file on the machine, never a value. `releases` are the newest first. The source's `kind` is any
- * string on the wire, for the reason `Release` gives.
+ * env file on the machine, never a value, and `sealTo` is the key `seal` in seal.ts seals a new value
+ * to. `deployKey` is the public half of the ssh key the machine reads a private repo with, one line
+ * for the git host, and null for a public one. `data` are the volumes the
+ * machine holds of its folders, those no release uses any more among them. `watch` is null until the live release was first checked, and `backup`
+ * while the machine has no backups set up. `releases` are the newest first. The source's `kind` is
+ * any string on the wire, for the reason `Release` gives.
  */
 export const Project = Schema.Struct({
   name: Schema.String,
@@ -156,6 +246,11 @@ export const Project = Schema.Struct({
   }),
   running: Schema.Boolean,
   secrets: Schema.Array(Schema.String),
+  sealTo: Schema.String,
+  deployKey: Schema.NullOr(Schema.String),
+  data: Schema.Array(ProjectData),
+  watch: Schema.NullOr(ProjectWatch),
+  backup: Schema.NullOr(ProjectBackup),
   releases: Schema.Array(Release),
 });
 
@@ -169,6 +264,15 @@ export const Deploying = Schema.Struct({
 
 /** What a machine answers once a project is gone from it. */
 export const RemovedProject = Schema.Struct({ removed: Schema.String });
+
+/** What a machine answers once it wrote or removed a secret, which the next deploy uses. */
+export const SecretWritten = Schema.Struct({
+  project: Schema.String,
+  name: Schema.String,
+});
+
+/** What a machine answers a backup it started with. */
+export const BackingUp = Schema.Struct({ backingUp: Schema.String });
 
 /**
  * The last lines of a project's log, with the project as it stands now, so a page that follows a
@@ -184,7 +288,7 @@ export const ProjectLog = Schema.Struct({
 
 /** Why a project is refused, before anything is signed and again on the machine. */
 export const PROJECT_REFUSED =
-  "that is not a project: name, source, port, health, domains and https";
+  "that is not a project: name, source, port, health, domains, https and data";
 
 /** Why a request that names no project, or one no machine could hold, is refused. */
 export const PROJECT_NAME_REFUSED =
@@ -193,6 +297,30 @@ export const PROJECT_NAME_REFUSED =
 export const RELEASE_REFUSED = "a release is a number, such as 3";
 
 export const PROJECT_LOG_REFUSED = `a project's log read asks for 1 to ${MAX_PROJECT_LINES} lines of "deploy" or "app"`;
+
+export const SECRET_REFUSED =
+  "a secret's name is letters, digits and '_', 64 at most, and its value comes sealed";
+
+/** What devboxd answers, with 409, to a secret that was not sealed to its key, for that project and name. */
+export const SECRET_UNOPENED =
+  "devboxd could not open that secret, so it changed nothing";
+
+/** What devboxd answers, with 400, to a value an env file cannot hold on one line. */
+export const SECRET_MANY_LINES =
+  "a secret's value is one line, so devboxd changed nothing";
+
+/** What devboxd answers, with 500, when it could not write a project's env file. */
+export const SECRET_UNWRITTEN =
+  "devboxd could not write that project's env file, so it changed nothing";
+
+/** What devboxd answers, with 409, to a backup on a machine with none set up. */
+export const NO_BACKUP = "no backups of projects are set up on this machine";
+
+/** What devboxd answers, with 409, to a backup while another runs. */
+export const BACKUP_RUNNING = "a backup of that project already runs";
+
+/** What devboxd answers, with 409, to a backup of a project that keeps no folder. */
+export const NO_DATA = "that project keeps no data to back up";
 
 /** What devboxd answers, with 409, to a project where docker does not answer. */
 export const NO_DOCKER =
@@ -234,6 +362,13 @@ export interface DeployAsk {
   readonly project: string;
   readonly release: string | null;
   readonly by: string;
+}
+
+/** A secret of a project to write, or to remove where nothing is sealed. */
+export interface SecretAsk {
+  readonly project: string;
+  readonly name: string;
+  readonly sealed: Redacted.Redacted | null;
 }
 
 /** The two logs a project has: what its deploy said, and what its container says. */
@@ -282,6 +417,21 @@ export const projectNamed = (fields: Fields) =>
     read(ProjectName, fields.project, PROJECT_NAME_REFUSED),
     (project) => ({ project })
   );
+
+const sealedIn = (sent: string | undefined) =>
+  sent === undefined
+    ? Result.succeed(null)
+    : Result.map(read(Sealed, sent, SECRET_REFUSED), (sealed) =>
+        Redacted.make(sealed)
+      );
+
+/** What a request to write or remove a secret asks for, or why it is refused. */
+export const secretAskOf = (fields: Fields) =>
+  Result.all({
+    project: read(ProjectName, fields.project, PROJECT_NAME_REFUSED),
+    name: read(SecretName, fields.name, SECRET_REFUSED),
+    sealed: sealedIn(fields.sealed),
+  }) satisfies Result.Result<SecretAsk, string>;
 
 /** What a deploy or a rollback asks for, or why it is refused. */
 export const deployAskOf = (fields: Fields) =>

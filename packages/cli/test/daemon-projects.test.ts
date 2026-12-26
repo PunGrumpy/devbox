@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { generateKeyPairSync } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -10,13 +9,8 @@ import {
 import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
-import { answerer } from "@devbox/daemon/answer.ts";
-import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
-import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
-import type { Projects } from "@devbox/daemon/deploy/projects.ts";
 import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
-import type { Host } from "@devbox/machine/host.ts";
 import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
@@ -24,189 +18,37 @@ import {
   NO_DOCKER,
   NO_PROJECT,
   NOT_KEPT,
-  Project,
   PROJECT_REFUSED,
   ProjectLog,
   REMOVE_UNFINISHED,
 } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
-import {
-  KEY_HEADER,
-  publicKeyOf,
-  ROOT_OPS,
-  SIGNATURE_HEADER,
-  signRequest,
-} from "@devbox/machine/signed.ts";
-import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
-import { DateTime, Effect, Schema } from "effect";
-import type { FileSystem } from "effect";
-import { TestClock } from "effect/testing";
+import { Effect } from "effect";
 
-import { withDocker } from "./support/docker.ts";
-import type { Behaviour, FakeDocker } from "./support/docker.ts";
-import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { runWith } from "./support/run.ts";
+import {
+  URL,
+  WEB,
+  commitOf,
+  push,
+  serverWith,
+  aSecond,
+  daemon,
+  deployed,
+  runningOn,
+  errorIn,
+} from "./support/projects.ts";
 
-const HUB_KEY = generateKeyPairSync("ed25519").privateKey;
+const fromRepo = (url: string, branch = "main") => ({
+  ...WEB,
+  source: { branch, url, kind: "repo" as const, follow: false },
+});
 
-const URL = "https://github.com/example/web";
-
-const WEB = {
-  name: "web",
-  source: { kind: "repo", url: URL, branch: "main" },
-  port: 3000,
-  health: "/healthz",
-  domains: ["app.example.com"],
-  https: true,
-} satisfies ProjectSpec;
-
-const commitOf = (version: string) => version.repeat(40);
-
-const push = (
-  docker: FakeDocker,
-  version: string,
-  behaviour: Behaviour = "well",
-  url = URL
-) => {
-  docker.branches.set(`${url}.git refs/heads/main`, commitOf(version));
-  docker.behaviours.set(commitOf(version), behaviour);
-};
-
-const serverWith = () => {
-  const m = makeMachine({ uid: 0, systemd: true });
-  const etc = path.join(m.base, "etc/devbox");
-  const state = path.join(m.base, "var/lib/devboxd");
-  const docker = withDocker(m, state);
-  push(docker, "a");
-
-  return { m, docker, etc, state };
-};
-
-type Server = ReturnType<typeof serverWith>;
-
-const ListedProject = Schema.Struct({ project: Project });
-
-const aSecond = Effect.andThen(
-  Effect.promise(async () => {
-    await Bun.sleep(1);
-  }),
-  TestClock.adjust(1000)
-);
-
-const hubOf = (answer: ReturnType<typeof answerer>) => {
-  const ask = (op: RootOp, fields: Fields) =>
-    Effect.gen(function* () {
-      const challenged = yield* answer({ id: "c", ask: "challenge" });
-      const nonce = "nonce" in challenged ? challenged.nonce : "";
-
-      const signed = signRequest(
-        HUB_KEY,
-        DateTime.toDateUtc(yield* DateTime.now),
-        nonce,
-        op,
-        fields
-      );
-
-      const up = yield* answer({
-        id: "d",
-        ask: "do",
-        body: signed.body,
-        key: signed.headers[KEY_HEADER],
-        signature: signed.headers[SIGNATURE_HEADER],
-      });
-
-      const said = "status" in up ? up : { status: 0, body: "" };
-
-      return {
-        status: said.status,
-        text: said.body,
-        frame: JSON.stringify(up),
-      };
-    });
-
-  const settle = (spec: ProjectSpec) =>
-    ask("project", { spec: JSON.stringify(spec), by: "octocat" });
-
-  const deploy = (project = "web") => ask("deploy", { project, by: "octocat" });
-
-  const rollBack = (release: string) =>
-    ask("deploy", { release, project: "web", by: "octocat" });
-
-  const log = (fields: Fields = {}) =>
-    ask("project-log", {
-      log: "deploy",
-      lines: "50",
-      project: "web",
-      ...fields,
-    });
-
-  const project = (name = "web") =>
-    Effect.map(
-      log({ project: name }),
-      ({ text }) => readJson(ListedProject, text).project
-    );
-
-  const settled = (name = "web") =>
-    Effect.gen(function* () {
-      for (let round = 0; round < 400; round += 1) {
-        yield* aSecond;
-        const now = yield* project(name);
-
-        if (now.deployment.next === null && round > 40) {
-          return now;
-        }
-      }
-
-      throw new Error(`${name} was still on its way`);
-    });
-
-  return { ask, deploy, log, project, rollBack, settle, settled };
-};
-
-type Hub = ReturnType<typeof hubOf> & Pick<Projects, "changed">;
-
-const daemon = async <A, E>(
-  { m, etc, state }: Server,
-  use: (hub: Hub) => Effect.Effect<A, E, FileSystem.FileSystem | Host>,
-  ops: readonly RootOp[] = ROOT_OPS
-) => {
-  const { value, err } = await runWith(
-    m,
-    Effect.gen(function* () {
-      const projects = yield* projectsHere({
-        etc,
-        state,
-        ports: VISITOR_PORTS,
-      });
-
-      const answer = answerer({
-        ops,
-        projects,
-        trust: [publicKeyOf(HUB_KEY)],
-        log: actionLogFile(m.base),
-      });
-
-      return yield* use({ ...hubOf(answer), changed: projects.changed });
-    }).pipe(Effect.scoped, Effect.provide(TestClock.layer()))
-  );
-
-  return { value, err };
-};
-
-const deployed = async (server: Server, spec: ProjectSpec = WEB) =>
-  await daemon(server, (hub) =>
-    Effect.andThen(hub.settle(spec), hub.settled(spec.name))
-  );
-
-const runningOn = (docker: FakeDocker) =>
-  [...docker.containers]
-    .flatMap(([name, { running }]) => (running ? [name] : []))
-    .toSorted();
-
-const errorIn = (text: string) =>
-  readJson(Schema.Struct({ error: Schema.String }), text).error;
+const fromImage = (named: string) => ({
+  ...WEB,
+  source: { kind: "image" as const, image: named },
+});
 
 describe("a project a hub sets up", () => {
   test("is built from the branch's commit, passes its check, and only then gets its visitors", async () => {
@@ -978,29 +820,19 @@ describe("a request about a project", () => {
     expect(server.m.calls).toEqual([]);
   });
 
-  const repo = (url: string, branch = "main") => ({
-    ...WEB,
-    source: { kind: "repo" as const, url, branch },
-  });
-
-  const image = (named: string) => ({
-    ...WEB,
-    source: { kind: "image" as const, image: named },
-  });
-
   const UNSAFE: readonly (readonly [string, ProjectSpec])[] = [
     ["a name that is a flag", { ...WEB, name: "--privileged" }],
     ["a name with a path in it", { ...WEB, name: "../etc" }],
     ["a name with a newline after it", { ...WEB, name: "web\n" }],
-    ["an image that is a flag", image("--volume=/:/host")],
-    ["an image with a space", image("a b")],
-    ["a repo git would run a command for", repo("ext::sh -c id")],
-    ["a repo on the machine's own disk", repo("file:///etc")],
-    ["a repo with a login in it", repo("https://me:pass@example.com/a")],
-    ["a repo with a fragment", repo("https://example.com/a#main:etc")],
-    ["a repo path that climbs", repo("https://example.com/../a")],
-    ["a branch that is a flag", repo(URL, "--upload-pack=id")],
-    ["a branch that climbs", repo(URL, "a/../b")],
+    ["an image that is a flag", fromImage("--volume=/:/host")],
+    ["an image with a space", fromImage("a b")],
+    ["a repo git would run a command for", fromRepo("ext::sh -c id")],
+    ["a repo on the machine's own disk", fromRepo("file:///etc")],
+    ["a repo with a login in it", fromRepo("https://me:pass@example.com/a")],
+    ["a repo with a fragment", fromRepo("https://example.com/a#main:etc")],
+    ["a repo path that climbs", fromRepo("https://example.com/../a")],
+    ["a branch that is a flag", fromRepo(URL, "--upload-pack=id")],
+    ["a branch that climbs", fromRepo(URL, "a/../b")],
     [
       "a domain that closes the Caddyfile's block",
       { ...WEB, domains: ["a.example.com {\n}\n:80"] },
@@ -1009,6 +841,14 @@ describe("a request about a project", () => {
     ["a health path with a host in it", { ...WEB, health: "@other.example/" }],
     ["a health path with a line break", { ...WEB, health: "/a\nb" }],
     ["port 0", { ...WEB, port: 0 }],
+    ["an ssh repo whose host is a flag", fromRepo("git@-oProxyCommand=id:a/b")],
+    ["an ssh repo with a quote in it", fromRepo("git@example.com:a'b/c")],
+    ["an ssh repo of another user's", fromRepo("root@example.com:a/b")],
+    ["a folder that is the whole disk", { ...WEB, data: ["/"] }],
+    ["a folder that climbs", { ...WEB, data: ["/data/../etc"] }],
+    ["a folder with an option after it", { ...WEB, data: ["/data,readonly"] }],
+    ["a folder of no path", { ...WEB, data: ["data"] }],
+    ["one folder twice", { ...WEB, data: ["/data", "/data"] }],
     [
       "six domains",
       { ...WEB, domains: ["a.co", "b.co", "c.co", "d.co", "e.co", "f.co"] },

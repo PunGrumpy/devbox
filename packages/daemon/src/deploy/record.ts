@@ -33,6 +33,8 @@ export type ReleaseRecord = typeof ReleaseRecord.Type;
  * changes, so going back to one brings back its port and domains too, in a release of its own whose
  * `back` names it. `leaving` is whether someone
  * asked to remove it, so a removal that was cut off goes on and never brings the project back.
+ * `passed` is the commit of its branch that a rollback went back past, null until it is known, and
+ * for a project whose newest release is no rollback.
  */
 export const ProjectRecord = Schema.Struct({
   name: Schema.String,
@@ -43,6 +45,7 @@ export const ProjectRecord = Schema.Struct({
     next: Schema.NullOr(ReleaseId),
   }),
   leaving: Schema.Boolean,
+  passed: Schema.NullOr(Schema.String),
 });
 
 export type ProjectRecord = typeof ProjectRecord.Type;
@@ -83,6 +86,7 @@ export const firstOf = (spec: Spec, asked: Asked) =>
     releases: [newOne("1", { spec, back: null, of: null }, asked)],
     deployment: { live: null, kept: null, next: "1" },
     leaving: false,
+    passed: null,
   }) satisfies ProjectRecord;
 
 /** The release `id` of `record`, or undefined when it holds none. */
@@ -129,6 +133,7 @@ const askFrom = (record: ProjectRecord, from: From, asked: Asked) => {
     : trimmed({
         ...record,
         deployment,
+        passed: null,
         releases: [newOne(id, from, asked), ...record.releases],
       });
 };
@@ -148,16 +153,85 @@ export const askNew = (
     asked
   );
 
+type Repo = Extract<Spec["source"], { readonly kind: "repo" }>;
+
+/** The repo whose branch a project follows, or null for one that follows none or is leaving. */
+export const followedOf = ({ leaving, releases }: ProjectRecord) => {
+  const { source } = releases[0].spec;
+
+  return !leaving && source.kind === "repo" && source.follow ? source : null;
+};
+
+const isSameBranch = (one: Spec["source"], other: Spec["source"]) =>
+  one.kind === "repo" &&
+  other.kind === "repo" &&
+  one.url === other.url &&
+  one.branch === other.branch;
+
+/**
+ * `record` once the branch of `source` was read to be at `head`: with a new release of it on its
+ * way where the branch moved, or null where there is nothing to do. A commit that failed is not
+ * tried again. After a rollback the commit it went back past is not either, and where no release
+ * says which that is, the one read first is noted as such.
+ */
+export const askPushed = (
+  record: ProjectRecord,
+  { head, source }: { readonly head: string; readonly source: Repo },
+  asked: Asked
+) => {
+  const [{ back, of, spec }] = record.releases;
+  const now = followedOf(record);
+
+  if (now === null || !isSameBranch(now, source)) {
+    return null;
+  }
+
+  const seen = back === null ? of : record.passed;
+
+  if (back !== null && seen === null) {
+    return { ...record, passed: head } satisfies ProjectRecord;
+  }
+
+  return seen === head
+    ? null
+    : askFrom(record, { spec, back: null, of: head }, asked);
+};
+
+const goingBack = (kept: Spec, newest: Spec) =>
+  kept.source.kind === "repo"
+    ? {
+        ...kept,
+        source: {
+          ...kept.source,
+          follow: newest.source.kind === "repo" && newest.source.follow,
+        },
+      }
+    : kept;
+
 /**
  * `record` on its way back to the release it kept, as a new release made from the same, or null when
- * it kept none or another is on its way.
+ * it kept none or another is on its way. Whether the project follows its branch stays as a person
+ * last set it.
  */
 export const askKept = (record: ProjectRecord, asked: Asked) => {
   const kept = releaseOf(record, record.deployment.kept);
 
-  return kept === undefined
-    ? null
-    : askFrom(record, { back: kept.id, of: kept.of, spec: kept.spec }, asked);
+  if (kept === undefined) {
+    return null;
+  }
+
+  const [{ spec: newest }] = record.releases;
+  const spec = goingBack(kept.spec, newest);
+  const last = record.releases.find(({ back }) => back === null);
+
+  const passed =
+    last !== undefined && isSameBranch(last.spec.source, spec.source)
+      ? last.of
+      : null;
+
+  const back = askFrom(record, { spec, back: kept.id, of: kept.of }, asked);
+
+  return back === null ? null : ({ ...back, passed } satisfies ProjectRecord);
 };
 
 /** `record` with its next release at `step`. */
@@ -211,8 +285,13 @@ export const domainsHeld = (record: ProjectRecord) => {
 
 /** What the machine shows of a project, beside what its record holds. */
 export interface Shown {
-  readonly running: boolean;
-  readonly secrets: readonly string[];
+  readonly backup: Project["backup"];
+  readonly data: Project["data"];
+  readonly deployKey: Project["deployKey"];
+  readonly running: Project["running"];
+  readonly sealTo: Project["sealTo"];
+  readonly secrets: Project["secrets"];
+  readonly watch: Project["watch"];
   readonly certificates: ReadonlySet<string>;
 }
 
@@ -230,16 +309,15 @@ const shownRelease = ({ spec: _spec, ...release }: ReleaseRecord) =>
 /** `record` as a report carries it. */
 export const reported = (
   record: ProjectRecord,
-  { certificates, running, secrets }: Shown
+  { certificates, ...shown }: Shown
 ) => {
   const { domains, health, https, port, source } = specShown(record);
 
   return {
     health,
     port,
-    running,
-    secrets,
     source,
+    ...shown,
     name: record.name,
     spec: record.releases[0].spec,
     domains: domains.map(

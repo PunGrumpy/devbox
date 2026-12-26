@@ -92,6 +92,8 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
   "remove-project": spokeAnswers("remove-project"),
   deploy: spokeAnswers("deploy"),
   "project-log": spokeAnswers("project-log"),
+  "project-secret": spokeAnswers("project-secret"),
+  "backup-project": spokeAnswers("backup-project"),
   tunnel: (machine, context) =>
     context.tunnels.withPermits(1)(publish(tunnelJob(machine, context))),
   untunnel: (machine, context) =>

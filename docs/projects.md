@@ -13,7 +13,7 @@ The machine needs [`devboxd`](daemon.md), `git` and Docker. It needs ports 80 an
 A machine does only what its own settings allow. Run `enroll` again with the ops this page needs beside those it has:
 
 ```sh
-sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops project,remove-project,deploy,project-log
+sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops project,remove-project,deploy,project-log,project-secret
 ```
 
 | Op | What it lets the hub do |
@@ -22,33 +22,70 @@ sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops projec
 | `remove-project` | Take a project off the machine |
 | `deploy` | Deploy the newest version of a project that is there, or go back to the release before |
 | `project-log` | Read what a deploy said, and what the project's container says |
+| `project-secret` | Write or remove one of a project's secrets, and never read one |
 
 > [!IMPORTANT]
-> `project` lets a hub run code it chooses on the machine, in a container. The container gets no directory, no port and no privilege of the machine's. It can still reach the network the machine is on, and so can each command in a Dockerfile while it builds.
+> `project` lets a hub run code it chooses on the machine, in a container. The container gets no port and no privilege of the machine's, and no folder but the project's [own](#keep-data). It can still reach the network the machine is on, and so can each command in a Dockerfile while it builds.
 
 ## Set up a project
 
 | Field | What it is |
 | --- | --- |
 | `name` | 1 to 32 lowercase letters, digits and `-` |
-| `source` | `{"kind": "repo", "url": "https://github.com/example/web", "branch": "main"}`, or `{"kind": "image", "image": "ghcr.io/example/web:1"}` |
+| `source` | `{"kind": "repo", "url": "https://github.com/example/web", "branch": "main", "follow": false}`, or `{"kind": "image", "image": "ghcr.io/example/web:1"}` |
 | `port` | The port the container listens on. It gets the same number in `PORT` |
 | `health` | The path that answers 200 to 399 once the project is up, such as `/healthz` |
 | `domains` | 1 to 5 domains. Point each at the machine first |
 | `https` | `true` for a certificate for each domain, which Caddy gets from Let's Encrypt and renews. `false` serves plain HTTP, for a machine behind another proxy |
+| `data` | Up to 5 folders in the container that [outlive a release](#keep-data), such as `/app/data`. `[]` for none |
 
 Send these to the hub as JSON. [Ask for a project's changes](hub.md#ask-for-a-projects-changes) has the requests and an example. The first one deploys the project, and the same request with other values changes it. A change is a release too, so going back brings back the port and the domains it had.
 
+### Use a private repo
+
+Name the repo by ssh, as `git@github.com:example/web.git`. The machine makes an ssh key for this project alone, and the first deploy fails, since the repo does not know the key yet. The project then shows its deploy key. Add it to the repo as a read-only deploy key, and deploy again. With `follow` on, the machine does that by itself within a minute.
+
+The private half of the key stays on the machine, and no request reads it. devboxd takes the git host's own key the first time it connects and refuses another one after that. An image from a private registry does not work yet, and neither do submodules, whose folders stay empty.
+
+### Deploy each push
+
+With `"follow": true`, the machine asks the repo once a minute where the branch is, and deploys a commit it has not deployed. The release says `a push` asked for it. The repo needs no webhook, and the machine opens no port for one.
+
+- A commit that failed is not tried again by itself. Push a fix, or ask for a deploy.
+- A rollback stays until the next commit. It brings back the branch it was built from, and leaves `follow` as you last set it.
+- Commits pushed while a deploy runs become one release, of the newest.
+
+> [!WARNING]
+> With `follow` on, whoever can push to the branch puts code live on your domains. Protect the branch as you would the machine.
+
+### Keep data
+
+A container's files are gone with it, except in the folders `data` names. Each is a docker volume that the project's next release gets too.
+
+The old and the new release both have the folders for a moment during a deploy, from the start of the new container until the old one stops, about a minute at most. SQLite and most file stores take that. A database server that wants its folder to itself does not, so run that one elsewhere.
+
+A volume stays when you take its folder out of `data`, and when you remove the project, so a project of the same name finds it again. Delete it on the machine once you are sure. The project lists the name of each:
+
+```sh
+sudo docker volume ls --filter label=devbox.project=web
+sudo docker volume rm <volume>
+```
+
 ### Give it secrets
 
-Write them on the machine, in `/etc/devbox/projects/<project>.env`, one `NAME=value` to a line:
+Write a value on the hub's page. The browser seals it to a key only that machine holds, for that project and that name, and the machine writes it in the project's env file. The hub passes on what it cannot open, and its storage and its logs hold nothing that can. [Ask for a project's changes](hub.md#ask-for-a-projects-changes) has the request.
+
+> [!IMPORTANT]
+> Sealing keeps a value from whoever reads the hub's storage, its logs or its traffic. It does not protect you from a hub someone has taken over. That hub serves the page you type in, can send an old value again, and with `project` can run an image that reads every secret the project has, those you wrote on the machine too.
+
+The file is `/etc/devbox/projects/<project>.env`, one `NAME=value` to a line:
 
 ```sh
 sudo install -d -m 700 /etc/devbox/projects
 sudo install -m 600 /dev/stdin /etc/devbox/projects/web.env
 ```
 
-Each other line must be empty or a `#` comment. A wrong one fails the deploy, which gives its number and never shows it. The container gets the values when it next starts, so deploy again after a change. The hub and its agents see the names, never the values. No request can write the file, and removing the project leaves it there.
+Each other line must be empty or a `#` comment. A wrong one fails the deploy, which gives its number and never shows it. The container gets the values when it next starts, so deploy again after a change. The hub and its agents see the names. devboxd gives them no value, but a log shows what the project itself prints, and devboxd hides only what it can tell is a secret. A value from the page is one line, 2500 bytes at most. Removing the project leaves the file there, for the next project of that name, so delete it if none should have it.
 
 ## What a deploy does
 
@@ -75,8 +112,7 @@ Give the agent the hub's deploy token, which [Let an agent deploy](hub.md#let-an
 
 ## What it does not do yet
 
-- **Keep data.** A container's files are gone with it. Use a database somewhere else.
-- **Private repos and images, and Compose files.**
+- **Private images, and Compose files.**
 - **Run a project on more than one machine.**
 - **Share ports 80 and 443** with another web server on the machine. The deploy fails at `switch` and says so.
 
@@ -86,9 +122,12 @@ Docker gives a machine about 30 networks by default, and each project uses one.
 
 | Path | What it holds |
 | --- | --- |
-| `/etc/devbox/projects/<project>.env` | The project's secrets, which only you write |
+| `/etc/devbox/projects/<project>.env` | The project's secrets |
 | `/var/lib/devbox/projects/<project>.json` | The project and its last 20 releases, `0600` |
 | `/var/lib/devbox/projects/<project>/<release>.log` | What each deploy said, `0600` |
+| `/var/lib/devbox/keys` | Each private repo's deploy key, and the git hosts' own keys, in a directory only root opens |
+| `/var/lib/devbox/seal.json` | The key that opens secrets sealed for this machine, `0600` |
+| `/var/lib/devbox/build` | A private repo while it builds, and nothing after |
 | `/var/lib/devbox/proxy` | Caddy's configuration, a file for each project |
 
-The containers are `devbox-<project>-<release>`, and Caddy's is `devbox-proxy`. Its certificates are in the volume `devbox-proxy-data`. `devboxd uninstall` leaves all of these, and your projects go on serving.
+The containers are `devbox-<project>-<release>`, and Caddy's is `devbox-proxy`. Its certificates are in the volume `devbox-proxy-data`, and a project's folders in `devbox-<project>-data-<hash>`. `devboxd uninstall` leaves all of these, and your projects go on serving.

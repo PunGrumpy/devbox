@@ -10,6 +10,16 @@ import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { SIGN_IN_SECRETS, signedInCookie } from "./support/github.ts";
+import {
+  BINARY,
+  exitUnlessInstallable,
+  PATHS,
+  pathsHere,
+  removeInstalled,
+  runInstaller,
+  UNIT,
+  UNIT_FILE,
+} from "./support/installed.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import {
@@ -21,6 +31,7 @@ import {
   ROOT,
   startWorker,
 } from "./support/local-worker.ts";
+import { ran, stdoutOf, sudo, sudoSays } from "./support/root.ts";
 import { textOf } from "./support/run.ts";
 import {
   alreadyHere,
@@ -28,9 +39,6 @@ import {
   driveWorkspace,
 } from "./support/workspace-smoke.ts";
 
-const UNIT = "devboxd.service";
-const BINARY = "/usr/local/bin/devboxd";
-const UNIT_FILE = "/etc/systemd/system/devboxd.service";
 const SETTINGS = "/etc/devbox/daemon.json";
 const JOIN_FILE = "/var/lib/devbox/hub-join";
 const ACTION_LOG = "/var/log/devbox/actions.log";
@@ -52,14 +60,6 @@ const HUB_KEY = publicKeyOf(PRIVATE_KEY);
 const OPS = ["restart-unit", "journal"] as const;
 
 const ENROLL_FLAGS = [`--trust=${HUB_KEY}`, "--ops", OPS.join(",")] as const;
-
-const PATHS = [
-  BINARY,
-  "/etc/devbox",
-  "/var/lib/devbox",
-  "/var/log/devbox",
-  UNIT_FILE,
-] as const;
 
 const NAME = "smoke-root";
 const ONLINE_WITHIN_MS = 120_000;
@@ -84,39 +84,6 @@ const Machines = Schema.Struct({
 });
 
 type Machine = (typeof Machines.Type)["machines"][number];
-
-const ran = async (
-  argv: readonly string[],
-  env: Readonly<Record<string, string | undefined>> = process.env
-) => {
-  const child = Bun.spawn([...argv], {
-    env,
-    cwd: ROOT,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-
-  return { code, stdout, stderr };
-};
-
-const sudo = async (...args: readonly string[]) =>
-  await ran(["sudo", "-n", ...args]);
-
-const stdoutOf = async (argv: readonly string[]) => {
-  const { stdout } = await ran(argv);
-
-  return stdout.trim();
-};
-
-const sudoSays = async (...args: readonly string[]) =>
-  await stdoutOf(["sudo", "-n", ...args]);
 
 const shownOf = async (unit: string, property: string) =>
   await stdoutOf([
@@ -176,22 +143,7 @@ const untilRootOnline: (
 };
 
 const install = async (base: string, code: string) => {
-  const installed = await ran(
-    [
-      "sudo",
-      "-n",
-      "--preserve-env=DEVBOX_JOIN",
-      "sh",
-      "daemon.sh",
-      "--binary",
-      DEVBOXD,
-      "--hub",
-      base,
-      ...ENROLL_FLAGS,
-    ],
-    { ...process.env, DEVBOX_JOIN: code }
-  );
-
+  const installed = await runInstaller(base, code, ENROLL_FLAGS);
   const said = `${installed.stdout}${installed.stderr}`;
 
   check(
@@ -213,7 +165,12 @@ const install = async (base: string, code: string) => {
 
 const checkRefusesJoinFlag = async (base: string) => {
   const code = "made-up-code-daemon-sh-refuses";
-  const refused = await sudo("sh", "daemon.sh", "--hub", base, "--join", code);
+
+  const refused = await ran(
+    ["sudo", "-n", "sh", "daemon.sh", "--hub", base, "--join", code],
+    { cwd: ROOT }
+  );
+
   const said = `${refused.stdout}${refused.stderr}`;
 
   check(
@@ -649,7 +606,7 @@ const checkOps = async (
 
 const checkUninstall = async () => {
   const removed = await sudo("devboxd", "uninstall");
-  const left = PATHS.filter((p) => existsSync(p));
+  const left = pathsHere();
 
   check(
     removed.code === 0 && left.length === 0,
@@ -713,46 +670,10 @@ const cleanUp = async () => {
   await removeTarget();
   await cleanUpWorkspace();
 
-  if (existsSync(BINARY)) {
-    await sudo(BINARY, "uninstall");
-  }
-
-  const left = PATHS.filter((p) => existsSync(p));
-
-  if (left.length > 0) {
-    await sudo("systemctl", "disable", "--now", UNIT);
-    await sudo("rm", "-rf", ...left);
-    await sudo("systemctl", "daemon-reload");
-    console.log(`    removed what uninstall left: ${left.join(", ")}`);
-  }
+  await removeInstalled();
 };
 
-const sudoAsksNothing = async () => {
-  if (Bun.which("sudo") === null) {
-    return false;
-  }
-
-  const { code } = await ran(["sudo", "-n", "true"]);
-
-  return code === 0;
-};
-
-if (!((await sudoAsksNothing()) && existsSync("/run/systemd/system"))) {
-  const required = process.argv.includes("--require");
-  console.log(
-    `${required ? "fail" : "skip"}  the daemon smoke needs sudo without a password and a running systemd, since it installs devboxd as a root service`
-  );
-  process.exit(required ? 1 : 0);
-}
-
-const already = PATHS.filter((p) => existsSync(p));
-
-if (already.length > 0) {
-  console.error(
-    `devboxd is already installed here (${already.join(", ")}), and the daemon smoke would replace and then remove it. Run it on a machine without devboxd, such as CI's Daemon job`
-  );
-  process.exit(1);
-}
+await exitUnlessInstallable("daemon");
 
 const smokes = await alreadyHere();
 

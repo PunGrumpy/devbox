@@ -71,8 +71,8 @@ export const PAIR_MS = 25_000;
 /**
  * What a hub may ask root to do on a machine that runs devboxd: restart a service, reboot, install
  * security updates, read a unit's journal, set up or change a project, remove one, deploy one the
- * machine holds or roll it back, and read a project's log. A machine does only those its own
- * daemon.json allows.
+ * machine holds or roll it back, read a project's log, write or remove one of its secrets, and back
+ * its data up. A machine does only those its own daemon.json allows.
  */
 export const ROOT_OPS = [
   "restart-unit",
@@ -83,6 +83,8 @@ export const ROOT_OPS = [
   "remove-project",
   "deploy",
   "project-log",
+  "project-secret",
+  "backup-project",
 ] as const;
 
 export type RootOp = (typeof ROOT_OPS)[number];
@@ -214,6 +216,7 @@ const SignedFields = Schema.Struct({
   spec: Schema.optionalKey(Schema.String),
   release: Schema.optionalKey(Schema.String),
   log: Schema.optionalKey(Schema.String),
+  sealed: Schema.optionalKey(Schema.String),
   by: Schema.optionalKey(Schema.String),
 });
 
@@ -225,7 +228,7 @@ const SignedFields = Schema.Struct({
  * code it joins with. A log read names a run and the byte it reads from.
  * A Board read needs nothing. A restart names a unit, and a journal read a unit and how many lines.
  * A project's requests carry what `project.ts` reads: a `ProjectSpec` as JSON or a project's name, a
- * release, which log, and who asks.
+ * release, which log, a secret's name and its value sealed to the machine, and who asks.
  */
 export type Fields = typeof SignedFields.Type;
 
