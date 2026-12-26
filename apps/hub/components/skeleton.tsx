@@ -56,7 +56,7 @@ import {
 } from "@/lib/nav";
 import type { Item } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { router } from "@/lib/route";
+import { hasActions, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { FEW } from "@/lib/skeleton";
 import type { Step } from "@/lib/steps";
@@ -185,7 +185,15 @@ const Bar = ({ route }: { route: Route }) => (
           </PillWord>
         </>
       ) : null}
-      <span className={route.kind === "machine" ? "max-side:hidden" : ""}>
+      {route.kind === "project" ? (
+        <>
+          <span className="max-side:hidden">
+            <PillWord icon>Visit</PillWord>
+          </span>
+          <PillWord>Change</PillWord>
+        </>
+      ) : null}
+      <span className={hasActions(route) ? "max-side:hidden" : ""}>
         <PillWord icon>New</PillWord>
       </span>
     </span>
@@ -723,7 +731,17 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "project": {
-      return <ProjectSkeleton />;
+      return (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="font-heading side:text-2xl text-lg">
+              <Word>{route.name}</Word>
+            </p>
+            <Skeleton className="h-6 w-20 rounded-full" />
+          </div>
+          <ProjectSkeleton />
+        </>
+      );
     }
 
     case "project-form": {
@@ -731,7 +749,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "projects": {
-      return <ProjectsSkeleton />;
+      return <ProjectsSkeleton state={route.state} />;
     }
 
     case "provision": {

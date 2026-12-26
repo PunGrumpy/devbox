@@ -16,8 +16,8 @@
 }
 
 /*
- * How long the page takes to answer, as Rex does. Hover and colour answer at once, and a press
- * looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
+ * How long the page takes to answer, as Rex does. Hover answers at once and leaves over 100 ms, and
+ * a press looks like the hover under it: nothing shrinks. A menu fades in over 120 ms and out over 100, a
  * chevron turns a beat slower, something new fades in over a fifth of a second without growing,
  * search opens in 200 ms and closes in 150, the phone's menu slides in 320 ms, and the sidebar
  * folds away and comes back in Linear's 360.
@@ -178,7 +178,7 @@
 /*
  * Fades the edge of a scroller that has more behind it, and only that edge, so the last line of a
  * log is never dimmed. The strip on the right leaves the scrollbar whole. The scroller sets the two
- * sizes from where it stands (lib/log.ts): a scroll timeline holds its last fade when the lines
+ * sizes from where it stands (lib/fade.ts): a scroll timeline holds its last fade when the lines
  * stop overflowing, which dims the first line of a log that no longer scrolls.
  */
 @utility scroll-fade-y {
@@ -191,6 +191,30 @@
       black calc(100% - var(--fade-end, 0px)),
       transparent
     );
+}
+
+/* The same for a table wider than the page, so a column cut at its edge reads as more to come. */
+@utility scroll-fade-x {
+  mask: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-start, 0px),
+    black calc(100% - var(--fade-end, 0px)),
+    transparent
+  );
+}
+
+/* Only the scroller itself uses them, so a scroll does not style every row in it again. */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
 @keyframes breathe {
@@ -245,6 +269,13 @@
 
   :where(a, button) {
     border-radius: 0.25rem;
+  }
+
+  /* What the pointer is on lights up at once, and fades out behind it. */
+  @media (hover: hover) and (pointer: fine) {
+    :where(a, button, summary, tr):hover {
+      --speed-quick: 0ms;
+    }
   }
 
   p {

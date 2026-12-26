@@ -10,6 +10,10 @@ const MACHINE_FILTERS = [...STATES, "look"] as const;
 
 export type MachineFilter = (typeof MACHINE_FILTERS)[number];
 
+const PROJECT_FILTERS = ["live", "offline", "look"] as const;
+
+export type ProjectFilter = (typeof PROJECT_FILTERS)[number];
+
 /** The tabs of a machine's page, in the order they show. */
 export const MACHINE_TABS = [
   "overview",
@@ -67,7 +71,11 @@ export type Route =
       /** The project to change, or null to set a new one up. */
       of: { machine: string; name: string } | null;
     }
-  | { kind: "projects" }
+  | {
+      kind: "projects";
+      /** The one state the page lists, or every project when it is left out. */
+      state?: ProjectFilter;
+    }
   | { kind: "provision" }
   | { kind: "topology" };
 
@@ -83,6 +91,7 @@ const INTEGRATION = `${INTEGRATIONS}/`;
 const PROVISION = "new";
 const PROJECTS = "projects";
 const PROJECT = `${PROJECTS}/`;
+const PROJECTS_STATE = `${PROJECTS}?`;
 const CHANGE = "change";
 
 const decoded = (text: string) => {
@@ -198,6 +207,15 @@ const projectOf = (text: string) => {
   ) satisfies Route;
 };
 
+const projectsOf = (query: string) => {
+  const named = new URLSearchParams(query).get("state");
+  const state = PROJECT_FILTERS.find((each) => each === named);
+
+  return (
+    state === undefined ? { kind: "projects" } : { kind: "projects", state }
+  ) satisfies Route;
+};
+
 const PLAIN = new Map<string, Route>([
   ["api", { kind: "integrations" }],
   ["look", { kind: "look" }],
@@ -225,6 +243,10 @@ const parsePath = (path: string) => {
 
   if (isUnder(path, PROJECTS, PROJECT)) {
     return projectOf(path.slice(PROJECT.length));
+  }
+
+  if (path.startsWith(PROJECTS_STATE)) {
+    return projectsOf(path.slice(PROJECTS.length));
   }
 
   const page = PLAIN.get(path);
@@ -273,7 +295,6 @@ const projectPath = ({ machine, name }: { machine: string; name: string }) =>
 const PLAIN_PATH = {
   look: "look",
   overview: "",
-  projects: PROJECTS,
   provision: PROVISION,
   topology: "topology",
 } satisfies Partial<Record<Route["kind"], string>>;
@@ -324,6 +345,12 @@ const pathOf = (route: Route) => {
       return projectPath(route);
     }
 
+    case "projects": {
+      return route.state === undefined
+        ? PROJECTS
+        : `${PROJECTS}?${new URLSearchParams({ state: route.state }).toString()}`;
+    }
+
     case "project-form": {
       return route.of === null
         ? `${PROJECT}${PROVISION}`
@@ -337,6 +364,10 @@ const pathOf = (route: Route) => {
 };
 
 export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
+
+/** Whether a page has actions of its own in the top bar, which on a phone take the place of New. */
+export const hasActions = ({ kind }: Route) =>
+  kind === "machine" || kind === "project";
 
 const TAB_KEYS = {
   ArrowLeft: (index: number, count: number) => (index - 1 + count) % count,

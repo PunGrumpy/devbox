@@ -99,6 +99,17 @@ describe("route", () => {
     }
   });
 
+  test("a list of projects in no state the page knows lists them all", () => {
+    expect(parseRoute("#/projects?state=look")).toEqual({
+      kind: "projects",
+      state: "look",
+    });
+    expect(parseRoute("#/projects?state=nope")).toEqual({ kind: "projects" });
+    expect(hrefOf({ kind: "projects", state: "live" })).toBe(
+      "#/projects?state=live"
+    );
+  });
+
   test("a machine's link opens that machine on its Overview", () => {
     expect(hrefOf({ kind: "machine", name: "edge-7", tab: "overview" })).toBe(
       "#/machines/edge-7"

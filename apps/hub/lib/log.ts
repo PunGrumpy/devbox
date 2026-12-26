@@ -63,32 +63,6 @@ export const logRows = (log: Log, find: string) => {
   });
 };
 
-interface Scrolled {
-  readonly clientHeight: number;
-  readonly scrollHeight: number;
-  readonly scrollTop: number;
-}
-
-const FADE_REM = 2.5;
-
-const FADE_OVER_PX = 48;
-
-const fade = (hidden: number) =>
-  `${Math.min(1, Math.max(0, hidden) / FADE_OVER_PX) * FADE_REM}rem`;
-
-/**
- * How much of each edge of a scroller to fade: nothing at an edge with nothing behind it, growing
- * to the whole fade as more is hidden there.
- */
-export const fadesOf = ({
-  clientHeight,
-  scrollHeight,
-  scrollTop,
-}: Scrolled) => ({
-  end: fade(scrollHeight - clientHeight - scrollTop),
-  start: fade(scrollTop),
-});
-
 const lines = (count: number) => (count === 1 ? "1 line" : `${count} lines`);
 
 /** How many lines the log has, and how many of them hold what the person is finding. */

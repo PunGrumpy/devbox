@@ -24,6 +24,10 @@ const isCurrent = (route: Route, target: Route) => {
     return route.kind === "machines";
   }
 
+  if (target.kind === "projects") {
+    return route.kind === "projects";
+  }
+
   if (target.kind === "machine") {
     return route.kind === "machine" && route.name === target.name;
   }
