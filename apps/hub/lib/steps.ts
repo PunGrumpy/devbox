@@ -49,13 +49,32 @@ const formSteps = (of: ProjectName | null) =>
         { href: null, label: "Change", title: true },
       ]) satisfies Step[];
 
+const PAGE_TITLE = {
+  activity: "Activity",
+  backups: "Backups",
+  domains: "Domains",
+  look: "Needs a look",
+  machines: "Machines",
+  overview: "Home",
+  projects: "Projects",
+  releases: "Releases",
+  topology: "Topology",
+} satisfies Partial<Record<Route["kind"], string>>;
+
+const isPage = (
+  route: Route
+): route is Extract<Route, { kind: keyof typeof PAGE_TITLE }> =>
+  Object.hasOwn(PAGE_TITLE, route.kind);
+
 /** Where `route` sits, from its section down. `viewing` is the machine it names, as the hub knows it, or null. */
 export const stepsOf = (route: Route, viewing: Machine | null) => {
-  switch (route.kind) {
-    case "activity": {
-      return [{ href: null, label: "Activity", title: true }] satisfies Step[];
-    }
+  if (isPage(route)) {
+    return [
+      { href: null, label: PAGE_TITLE[route.kind], title: true },
+    ] satisfies Step[];
+  }
 
+  switch (route.kind) {
     case "agents": {
       return route.machine === null
         ? ([{ href: null, label: "Agents", title: true }] satisfies Step[])
@@ -81,22 +100,8 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
           ] satisfies Step[]);
     }
 
-    case "look": {
-      return [
-        { href: null, label: "Needs a look", title: true },
-      ] satisfies Step[];
-    }
-
     case "machine": {
       return machineSteps(route.name, viewing);
-    }
-
-    case "machines": {
-      return [{ href: null, label: "Machines", title: true }] satisfies Step[];
-    }
-
-    case "overview": {
-      return [{ href: null, label: "Home", title: true }] satisfies Step[];
     }
 
     case "project": {
@@ -110,19 +115,11 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
       return formSteps(route.of);
     }
 
-    case "projects": {
-      return [{ href: null, label: "Projects", title: true }] satisfies Step[];
-    }
-
     case "provision": {
       return [
         MACHINES_STEP,
         { href: null, label: "New machine", title: true },
       ] satisfies Step[];
-    }
-
-    case "topology": {
-      return [{ href: null, label: "Topology", title: true }] satisfies Step[];
     }
 
     default: {

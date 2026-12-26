@@ -81,7 +81,7 @@ const onFocus = async (pressed: string) => {
 };
 
 describe("the rows of the sidebar", () => {
-  test("are walked with the arrow keys, Home and End, and a group shuts on Left and opens on Right", async () => {
+  test("are walked with the arrow keys, Home and End, from one group into the next", async () => {
     await show("#/", [machine("edge-7"), machine("edge-9")]);
 
     await step(() => {
@@ -93,17 +93,10 @@ describe("the rows of the sidebar", () => {
     expect(await onFocus("End")).toBe(inSide('a[href="#/integrations"]'));
     expect(await onFocus("Home")).toBe(inSide('a[href="#/"]'));
 
-    const group = inSide("button");
-
     await step(() => {
-      group?.focus();
+      inSide('a[href="#/activity"]')?.focus();
     });
-    expect(group?.textContent).toBe("Machines");
-    await onFocus("ArrowLeft");
-    expect(inSide('a[href="#/machines/edge-7"]')).toBeNull();
-    expect(document.activeElement).toBe(group);
-    await onFocus("ArrowRight");
-    expect(inSide('a[href="#/machines/edge-7"]')).not.toBeNull();
+    expect(await onFocus("ArrowDown")).toBe(inSide('a[href="#/machines"]'));
   });
 });
 

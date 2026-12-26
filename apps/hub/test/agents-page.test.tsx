@@ -325,7 +325,7 @@ describe("the Agents page", () => {
 
 const nav = (machines: readonly Machine[]) =>
   renderToStaticMarkup(
-    <Nav cloudflare={null} machines={machines} route={{ kind: "overview" }} />
+    <Nav machines={machines} route={{ kind: "overview" }} />
   );
 
 const agentsLink = (html: string) => {
@@ -372,11 +372,7 @@ describe("the sidebar's Agents link", () => {
 
   test("is the current page on the Agents page, whatever machine it shows", () => {
     const html = renderToStaticMarkup(
-      <Nav
-        cloudflare={null}
-        machines={[]}
-        route={{ kind: "agents", machine: "edge-7" }}
-      />
+      <Nav machines={[]} route={{ kind: "agents", machine: "edge-7" }} />
     );
 
     expect(html).toMatch(/aria-current="page"[^>]*href="#\/agents"/u);

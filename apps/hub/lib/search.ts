@@ -181,6 +181,26 @@ const PAGES: readonly Page[] = [
     to: { kind: "project-form", of: null },
   },
   {
+    excerpt: "Every deploy of every project, newest first, and who asked.",
+    keywords: ["deploy", "deployments", "history", "rollback", "failed"],
+    offer: "projects",
+    title: "Releases",
+    to: { kind: "releases" },
+  },
+  {
+    excerpt: "Every address that leads to a project or a machine.",
+    keywords: ["dns", "https", "certificate", "url", "hostname", "tunnel"],
+    offer: "projects",
+    title: "Domains",
+    to: { kind: "domains" },
+  },
+  {
+    excerpt: "What each machine and project keeps, and when it was backed up.",
+    keywords: ["restic", "restore", "data", "folders", "volumes", "memory"],
+    title: "Backups",
+    to: { kind: "backups" },
+  },
+  {
     excerpt: "Which coding agents run where, and which one waits for you.",
     keywords: ["waiting", "blocked", "sessions", "rex", "working"],
     title: "Agents",

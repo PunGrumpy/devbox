@@ -7,6 +7,7 @@ import { MenuIcon } from "@/components/icons";
 import { MenuSearch, useSearchKey } from "@/components/search";
 import { HubFoot, Nav, Wordmark } from "@/components/sidebar";
 import type { FootProps, NavProps } from "@/components/sidebar";
+import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
 
 const SIDEBAR_SHOWS = "(min-width: 60rem)";
@@ -26,6 +27,7 @@ const isWide = () => matchMedia(SIDEBAR_SHOWS).matches;
 interface MenuProps extends NavProps, FootProps {
   now: number;
   onJump: (to: Route) => void;
+  projects?: readonly Project[] | null;
 }
 
 /**
@@ -39,6 +41,7 @@ export const Menu = ({
   onJump,
   onRefresh,
   onSignOut,
+  projects,
   signedInAs,
   status,
   ...nav
@@ -155,7 +158,7 @@ export const Menu = ({
               flushSync(close);
               onJump(to);
             }}
-            projects={nav.projects ?? undefined}
+            projects={projects ?? undefined}
           >
             <Nav {...nav} onNavigate={close} />
           </MenuSearch>

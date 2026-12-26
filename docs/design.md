@@ -19,6 +19,9 @@ The hub is for people who run servers. A page that says something is wrong and l
 ## Where a thing goes
 
 - **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
+- **The sidebar never moves.** Its rows are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. It names no machine and no project. A count beside Needs a look and Agents says that something waits, and the page says what.
+- **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the tab of the one it is about.
+- **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
 - **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
 - **Overview says how the thing is now and what to do next.** It shows the newest few of a list and leads to the tab that has them all. What a person sets once goes in Settings.
 - **A tab has a mark when it holds trouble that the tab in view does not say.** The mark says so in words to a screen reader.
@@ -41,7 +44,7 @@ Use the part before you draw one.
 | Rows under a title and a count | `Band`, with `ROW_GRID` for each row | `band.tsx`, `frame.tsx` |
 | The name and the tabs of one thing's page | `PageTop`, `PageTabs`, `TabPanel` | `page-tabs.tsx` |
 | A mark on a tab | `Failed`, `Going`, `Waiting` | `page-tabs.tsx` |
-| A table flush to the page | `FlushTable`, `FlushHead`, `MenuCell`, `AnswerRow` | `list.tsx` |
+| A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
 | How bad something is | `SeverityMark` | `mark.tsx` |
 | Text that may not fit | `Clipped` | `popover.tsx` |
 | Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |

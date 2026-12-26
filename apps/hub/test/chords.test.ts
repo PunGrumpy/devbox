@@ -51,6 +51,13 @@ describe("G then a key", () => {
         ["l", 400],
       ])
     ).toEqual({ kind: "look" });
+
+    expect(
+      press([
+        ["g", 0],
+        ["r", 400],
+      ])
+    ).toEqual({ kind: "releases" });
   });
 
   test("opens nothing when the second key comes too late", () => {

@@ -3,47 +3,31 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
-import type { PropsWithChildren } from "react";
 
-import { IntegrationMark } from "@/components/brand";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import {
   ChevronIcon,
   HubLogo,
-  MoreIcon,
   Outline,
-  PlusIcon,
   SidebarIcon,
   UpDownIcon,
 } from "@/components/icons";
-import { SeverityMark, StandMark } from "@/components/mark";
+import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
-import { Skeleton, Word } from "@/components/skeleton-parts";
 import { Tip } from "@/components/tip";
+import { waitingCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
-import type { Cloudflare } from "@/lib/machines";
-import {
-  currentOf,
-  firstOf,
-  integrationsOf,
-  MACHINE_PAGES,
-  machinesIn,
-  PROJECT_PAGES,
-  projectsIn,
-} from "@/lib/nav";
-import type { Fleet, Item } from "@/lib/nav";
+import type { Machine } from "@/lib/machines";
+import { areasFor, currentOf } from "@/lib/nav";
+import type { Area } from "@/lib/nav";
+import type { Project } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { NO_OFFERS } from "@/lib/search";
 import type { Offers } from "@/lib/search";
-import {
-  groupPreferences,
-  sidePeek,
-  sidePreference,
-  toggleSide,
-} from "@/lib/view";
+import { sidePeek, sidePreference, toggleSide } from "@/lib/view";
 
 /** A round 28 px button that holds one glyph, as the two at the head of Linear's sidebar are. */
 export const ROUND =
@@ -90,49 +74,25 @@ export const SIDE_ROW =
 
 const CLASSES = {
   group: "flex flex-col gap-px",
-  link: `${SIDE_ROW} text-muted aria-[current]:text-fg hover:text-fg aria-[current=page]:bg-fg/8 hover:bg-fg/4`,
+  link: `${SIDE_ROW} text-muted aria-[current]:text-fg hover:text-fg aria-[current]:bg-fg/8 hover:bg-fg/4`,
   waiting:
     "bg-destructive/12 text-fg text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
 };
 
-const ItemMark = ({
-  icon,
-  integration,
-  state,
-}: Pick<Item, "icon" | "integration" | "state">) => {
-  if (state !== undefined) {
-    return <StandMark look={state.look} />;
-  }
-
-  return integration === undefined ? (
-    <Outline className="size-3.5 shrink-0" name={icon} />
-  ) : (
-    <IntegrationMark className="size-3.5" id={integration} />
-  );
-};
-
-const Stands = ({ state }: Required<Pick<Item, "state">>) => (
-  <>
-    <span className="sr-only">{`, ${state.said}`}</span>
-    {state.word === undefined ? null : (
-      <span
-        aria-hidden="true"
-        className="text-muted text-tiny ml-auto shrink-0"
-      >
-        {state.word}
-      </span>
-    )}
-  </>
-);
+/** The title over a group of rows, which is no button: the list is short enough to stay open. */
+export const SIDE_TITLE =
+  "text-muted flex h-7 items-center px-2 text-xs pointer-coarse:h-9";
 
 interface RowProps extends Pick<NavProps, "onNavigate" | "route"> {
-  item: Item;
+  area: Area;
+  waiting: number;
 }
 
 const Row = ({
-  item: { icon, integration, label, state, to, waiting = 0 },
+  area: { icon, label, to },
   onNavigate,
   route,
+  waiting,
 }: RowProps) => {
   const keys = chordTo(to);
 
@@ -144,9 +104,8 @@ const Row = ({
       href={hrefOf(to)}
       onClick={onNavigate}
     >
-      <ItemMark icon={icon} integration={integration} state={state} />
+      <Outline className="size-3.5 shrink-0" name={icon} />
       <span className="min-w-0 truncate">{label}</span>
-      {state === undefined ? null : <Stands state={state} />}
       {waiting === 0 ? null : (
         <span className={CLASSES.waiting}>
           {waiting}
@@ -155,14 +114,6 @@ const Row = ({
       )}
     </PageLink>
   );
-
-  if (state !== undefined) {
-    return (
-      <Tip label={`${label}, ${state.said}`} side="right">
-        {link}
-      </Tip>
-    );
-  }
 
   return keys === null ? (
     link
@@ -173,8 +124,8 @@ const Row = ({
   );
 };
 
-export interface NavProps extends Fleet {
-  cloudflare: Cloudflare | null;
+export interface NavProps {
+  machines: readonly Machine[];
   /** The pages this hub has beyond those every hub does: none when left out. */
   offers?: Offers;
   onNavigate?: () => void;
@@ -182,149 +133,6 @@ export interface NavProps extends Fleet {
   /** How many things across the hub need the person now. */
   urgent?: number;
 }
-
-interface RestProps {
-  handleNavigate: (() => void) | undefined;
-  of: string;
-  rest: number;
-  to: Route;
-}
-
-const Rest = ({ handleNavigate, of, rest, to }: RestProps) =>
-  rest === 0 ? null : (
-    <PageLink
-      className={CLASSES.link}
-      href={hrefOf(to)}
-      onClick={handleNavigate}
-    >
-      <MoreIcon className="size-3.5 shrink-0" />
-      <span>
-        <span className="tabular-nums">{rest}</span> more
-        <span className="sr-only">{` ${of}`}</span>
-      </span>
-    </PageLink>
-  );
-
-interface GroupProps
-  extends PropsWithChildren, Pick<NavProps, "onNavigate" | "route"> {
-  id: keyof typeof groupPreferences;
-  items: readonly Item[];
-  make?: Make | null;
-  title: string;
-}
-
-interface Make {
-  label: string;
-  to: Route;
-}
-
-const MakeLink = ({
-  handleNavigate,
-  label,
-  to,
-}: Make & Pick<RestProps, "handleNavigate">) => (
-  <Tip label={label} side="right">
-    <PageLink
-      aria-label={label}
-      className={`${ROUND} grid opacity-0 transition-[opacity] duration-(--speed-quick) group-hover/head:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100`}
-      href={hrefOf(to)}
-      onClick={handleNavigate}
-    >
-      <PlusIcon className="size-3.5" />
-    </PageLink>
-  </Tip>
-);
-
-const Group = ({
-  children,
-  id,
-  items,
-  make = null,
-  title,
-  ...row
-}: GroupProps) => {
-  const list = useId();
-  const { choose, get, getServer, subscribe } = groupPreferences[id];
-  const open = useSyncExternalStore(subscribe, get, getServer) === "open";
-
-  const holds =
-    !open && items.some(({ to }) => currentOf(row.route, to) !== undefined);
-
-  return (
-    <div className="mt-4">
-      <div className="group/head flex items-center justify-between">
-        <button
-          aria-controls={open ? list : undefined}
-          aria-expanded={open}
-          className={`hover:text-fg rounded-row flex h-7 cursor-pointer items-center gap-1 px-2 text-xs pointer-coarse:h-11 ${holds ? "text-fg" : "text-muted"}`}
-          onClick={() => {
-            choose(open ? "shut" : "open");
-          }}
-          type="button"
-        >
-          {title}
-          <ChevronIcon
-            className={`size-2.5 ${open ? "rotate-180" : "rotate-90"}`}
-          />
-        </button>
-        {make === null ? null : (
-          <MakeLink {...make} handleNavigate={row.onNavigate} />
-        )}
-      </div>
-      {open ? (
-        <div className={CLASSES.group} id={list}>
-          {items.map((item) => (
-            <Row item={item} key={hrefOf(item.to)} {...row} />
-          ))}
-          {children}
-        </div>
-      ) : null}
-    </div>
-  );
-};
-
-const NEW_PROJECT = {
-  label: "New project",
-  to: { kind: "project-form", of: null },
-} satisfies Make;
-
-const NEW_MACHINE = {
-  label: "New machine",
-  to: { kind: "provision" },
-} satisfies Make;
-
-/** The rows of a group before the hub has said what is in it. */
-export const WaitingRows = () =>
-  [9, 7, 11].map((letters) => (
-    <span aria-hidden="true" className={SIDE_ROW} key={letters}>
-      <Skeleton className="size-3.5 rounded-full" />
-      <Word letters={letters} />
-    </span>
-  ));
-
-type ProjectRowsProps = Pick<NavProps, "onNavigate" | "projects" | "route">;
-
-const ProjectGroup = ({ projects = null, ...row }: ProjectRowsProps) => {
-  const { items, rest } = projectsIn(projects ?? [], row.route);
-
-  return (
-    <Group
-      id="projects"
-      items={[...PROJECT_PAGES, ...items]}
-      make={NEW_PROJECT}
-      title="Projects"
-      {...row}
-    >
-      {projects === null ? <WaitingRows /> : null}
-      <Rest
-        handleNavigate={row.onNavigate}
-        of="projects"
-        rest={rest}
-        to={{ kind: "projects" }}
-      />
-    </Group>
-  );
-};
 
 const MOVES = {
   ArrowDown: (at: number, count: number) => Math.min(at + 1, count - 1),
@@ -335,11 +143,6 @@ const MOVES = {
 
 const isMove = (key: string): key is keyof typeof MOVES =>
   Object.hasOwn(MOVES, key);
-
-const FOLDS = new Map([
-  ["ArrowLeft", "true"],
-  ["ArrowRight", "false"],
-]);
 
 const useRowKeys = () => {
   const nav = useRef<HTMLElement>(null);
@@ -360,18 +163,10 @@ const useRowKeys = () => {
       }
 
       if (isMove(key)) {
-        const rows = [
-          ...(list?.querySelectorAll<HTMLElement>("a, button") ?? []),
-        ];
+        const rows = [...(list?.querySelectorAll<HTMLElement>("a") ?? [])];
 
         event.preventDefault();
         rows[MOVES[key](rows.indexOf(target), rows.length)]?.focus();
-      } else if (
-        FOLDS.has(key) &&
-        target.getAttribute("aria-expanded") === FOLDS.get(key)
-      ) {
-        event.preventDefault();
-        target.click();
       }
     };
 
@@ -386,53 +181,45 @@ const useRowKeys = () => {
 };
 
 /**
- * The hub's pages, which the desktop's sidebar and the phone's menu both list: what a person looks
- * at first with no title, then groups that fold, each with its own pages and the few things in it
- * that matter most now. The arrow keys, Home and End move between rows, and Left and Right shut and
- * open a group.
+ * The hub's areas, which the desktop's sidebar and the phone's menu both list. The rows are the same
+ * whatever the machines and projects do, so a person learns once where each one is, and the arrow
+ * keys, Home and End move between them.
  */
 export const Nav = ({
-  cloudflare,
   machines,
-  marks,
   offers = NO_OFFERS,
-  projects,
-  urgent,
+  urgent = 0,
   ...row
 }: NavProps) => {
   const list = useRowKeys();
-  const { items, rest } = machinesIn({ machines, marks }, row.route);
+  const id = useId();
+  const counts = { agents: waitingCount({ machines }), looks: urgent };
 
   return (
-    <nav aria-label="Pages" ref={list}>
-      <div className={CLASSES.group}>
-        {firstOf(machines, urgent).map((item) => (
-          <Row item={item} key={item.label} {...row} />
-        ))}
-      </div>
-      {offers.has("projects") ? (
-        <ProjectGroup projects={projects} {...row} />
-      ) : null}
-      <Group
-        id="machines"
-        items={[...MACHINE_PAGES, ...items]}
-        make={offers.has("provision") ? NEW_MACHINE : null}
-        title="Machines"
-        {...row}
-      >
-        <Rest
-          handleNavigate={row.onNavigate}
-          of="machines"
-          rest={rest}
-          to={{ kind: "machines", state: null }}
-        />
-      </Group>
-      <Group
-        id="integrations"
-        items={integrationsOf(cloudflare)}
-        title="Integrations"
-        {...row}
-      />
+    <nav aria-label="Pages" className="flex flex-col gap-4" ref={list}>
+      {areasFor(offers).map(({ areas, title }) => (
+        <div
+          aria-labelledby={title === null ? undefined : `${id}-${title}`}
+          key={title}
+          role={title === null ? undefined : "group"}
+        >
+          {title === null ? null : (
+            <div className={SIDE_TITLE} id={`${id}-${title}`}>
+              {title}
+            </div>
+          )}
+          <div className={CLASSES.group}>
+            {areas.map((area) => (
+              <Row
+                area={area}
+                key={area.label}
+                waiting={area.counts === undefined ? 0 : counts[area.counts]}
+                {...row}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
     </nav>
   );
 };
@@ -608,6 +395,7 @@ const hasOpenMenu = (side: HTMLElement) =>
 interface SidebarProps extends NavProps, FootProps {
   now: number;
   onJump: (to: Route) => void;
+  projects?: readonly Project[] | null;
   shortcut: string;
 }
 
@@ -617,6 +405,7 @@ export const Sidebar = ({
   onJump,
   onRefresh,
   onSignOut,
+  projects,
   shortcut,
   signedInAs,
   status,
@@ -653,7 +442,7 @@ export const Sidebar = ({
           now={now}
           offers={nav.offers}
           onJump={onJump}
-          projects={nav.projects ?? undefined}
+          projects={projects ?? undefined}
           shortcut={shortcut}
         />
         <SideToggle />

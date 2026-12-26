@@ -153,7 +153,7 @@ describe("the list of projects", () => {
     ).toHaveLength(1);
     expect(
       textsOf(html, 'nav[aria-label="Pages"] a[aria-current="page"]')
-    ).toContain("All projects");
+    ).toContain("Projects");
   });
 
   test("leads back to every project from a tab that holds none", () => {
