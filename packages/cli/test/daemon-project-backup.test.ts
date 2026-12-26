@@ -461,6 +461,37 @@ describe("a repository another machine is using", () => {
     expect(tries).toBe(3);
   });
 
+  test("is waited for too when it is asked what it holds, before the first backup here", async () => {
+    const server = backedServer();
+    const { respond } = server.m;
+    let tries = 0;
+
+    server.repo.exists = true;
+    server.m.respond = (argv, env) => {
+      tries += argv[1] === "snapshots" ? 1 : 0;
+
+      return argv[1] === "snapshots" && tries < 3
+        ? LOCKED_OUT
+        : respond(argv, env);
+    };
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* settledWith(server, hub, KEEPING);
+        setUpBackups(server);
+
+        for (let round = 0; round < 3; round += 1) {
+          yield* TestClock.adjust(LOCK_LOOK_MS);
+        }
+
+        return yield* rested(hub);
+      })
+    );
+
+    expect(value?.last.last).toBe("ok");
+    expect(tries).toBe(3);
+  });
+
   test("fails the backup only after half an hour, and not one that merely could not prune", async () => {
     const server = backedServer();
     setUpBackups(server);

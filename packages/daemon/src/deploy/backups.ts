@@ -268,7 +268,12 @@ const mustBeginHere = (
 
     if (!byHand) {
       const argv = snapshotsArgs(repository);
-      const ran = yield* host.run(argv, { env: repository.env });
+
+      const ran = yield* onceUnlocked(
+        repository,
+        host.run(argv, { env: repository.env })
+      );
+
       yield* mustHaveRun(argv, ran);
 
       const listed = yield* Schema.decodeUnknownEffect(Listed)(ran.stdout).pipe(
