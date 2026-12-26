@@ -799,8 +799,9 @@ describe("a removal that was cut off", () => {
       Effect.gen(function* () {
         const removed = yield* hub.ask("remove-project", { project: "web" });
         const deploy = yield* hub.deploy();
+        const backup = yield* hub.ask("backup-project", { project: "web" });
 
-        return [removed, deploy].map(({ text }) => errorIn(text));
+        return [removed, deploy, backup].map(({ text }) => errorIn(text));
       })
     );
 
@@ -816,7 +817,7 @@ describe("a removal that was cut off", () => {
       })
     );
 
-    expect(value).toEqual([REMOVE_UNFINISHED, REMOVE_UNFINISHED]);
+    expect(value).toEqual(value.map(() => REMOVE_UNFINISHED));
     expect(errorIn(after.value.text)).toBe(NO_PROJECT);
     expect(runningOn(server.docker)).toEqual(["devbox-proxy"]);
     expect(existsSync(path.join(server.state, "projects/web.json"))).toBe(

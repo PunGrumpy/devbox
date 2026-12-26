@@ -478,8 +478,12 @@ export const projectsHere = (places: ProjectPlaces) =>
       Effect.gen(function* () {
         const kept = here(project);
 
-        return Result.isFailure(kept)
-          ? Result.fail(kept.failure)
+        if (Result.isFailure(kept)) {
+          return Result.fail(kept.failure);
+        }
+
+        return kept.success.record.leaving
+          ? refused(502, REMOVE_UNFINISHED)
           : yield* backups.start(project);
       });
 
