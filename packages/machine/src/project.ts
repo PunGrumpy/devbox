@@ -164,6 +164,9 @@ export const ProjectDomain = Schema.Struct({
 
 export type ProjectDomain = typeof ProjectDomain.Type;
 
+/** What a release that failed says when its machine cannot read the project's private repo yet. */
+export const WANTS_KEY = "Add the project's deploy key to the repo";
+
 /** What a project was last set to, as a machine reports it. */
 export const SeenSpec = Schema.Struct({
   name: Schema.String,

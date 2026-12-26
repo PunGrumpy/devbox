@@ -89,11 +89,11 @@ const KEY_WHY = `git could not read ${PRIVATE}: denied. Add the project's deploy
 
 describe("a private repo its machine cannot read yet", () => {
   test("waits for its key, in the words the daemon has for it", async () => {
-    const docker = await Bun.file(
-      new URL("../../../packages/daemon/src/deploy/docker.ts", import.meta.url)
+    const words = await Bun.file(
+      new URL("../../../packages/machine/src/project.ts", import.meta.url)
     ).text();
 
-    expect(docker).toContain("Add the project's deploy key to the repo");
+    expect(words).toContain("Add the project's deploy key to the repo");
     expect(standingOf(locked(KEY_WHY)).kind).toBe("locked");
     expect(visitorsGet(locked(KEY_WHY))).toBe(
       "Visitors get nothing, as before. No release is live yet."

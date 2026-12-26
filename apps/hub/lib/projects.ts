@@ -179,7 +179,7 @@ type Deployed = Pick<
   "deployKey" | "deployment" | "releases" | "running" | "spec" | "watch"
 >;
 
-// WARNING: `headOf` in packages/daemon/src/deploy/docker.ts words this; test/projects.test.ts reads it there.
+// WARNING: a machine words this, as `WANTS_KEY` in packages/machine/src/project.ts; test/projects.test.ts reads it there.
 const WANTS_KEY = /\bAdd the project's deploy key to the repo\b/u;
 
 const isLocked = (

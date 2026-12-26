@@ -1,6 +1,6 @@
 import type { Inventory } from "@devbox/machine/inventory.ts";
-import { ProjectName, ReleaseId } from "@devbox/machine/project.ts";
-import type { Project } from "@devbox/machine/project.ts";
+import { ProjectName, ReleaseId, WANTS_KEY } from "@devbox/machine/project.ts";
+import type { Project, Release } from "@devbox/machine/project.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { workedAt } from "@devbox/machine/vitals.ts";
 import { Schema } from "effect";
@@ -173,13 +173,24 @@ const downOf = (
     : ({ ...down, back } satisfies KeptDown);
 };
 
-const failedOf = ({ deployment: { live }, releases }: Project) => {
+const isLocked = (
+  { deployKey }: Pick<Project, "deployKey">,
+  { step, why }: Release
+) =>
+  deployKey !== null && step === "build" && why?.includes(WANTS_KEY) === true;
+
+const failedOf = (project: Project) => {
+  const { deployment, releases } = project;
   const ended = releases.find(({ endedAt }) => endedAt !== null);
 
-  return ended?.outcome === "failed" && isRelease(ended.id)
+  if (ended?.outcome !== "failed" || isLocked(project, ended)) {
+    return null;
+  }
+
+  return isRelease(ended.id)
     ? ({
         release: ended.id,
-        live: isRelease(live) ? live : null,
+        live: isRelease(deployment.live) ? deployment.live : null,
       } satisfies FailedRelease)
     : null;
 };
@@ -242,7 +253,7 @@ const newsOf = (
  * A project that its machine says is down is said once, the first time the hub hears of it too, and
  * once when it has answered again for `STEADY_MS`. A release that fails is said once, when it is the
  * last one to end, but the first time the hub sees a project it only takes note of one that failed
- * before. Its backups are in trouble when a machine's are, which is said once, and once when one
+ * before. A private repo that waits for its deploy key has not failed: every new one does. Its backups are in trouble when a machine's are, which is said once, and once when one
  * works again. A machine
  * that is offline keeps what was said of its projects. One that is online forgets each project it
  * no longer names, and so does one that sends no inventory. A project whose name is not one a
