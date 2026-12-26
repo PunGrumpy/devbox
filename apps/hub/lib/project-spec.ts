@@ -44,13 +44,13 @@ export const MAX_DOMAINS = 5;
 /** The most folders one project keeps. */
 export const MAX_DATA = 5;
 
+const eachOnce = (list: readonly string[]) =>
+  new Set(list).size === list.length;
+
 /** What a machine takes as a project, by the rules it refuses one by. */
 export const specSchema = z.strictObject({
-  data: z
-    .array(DATA)
-    .max(MAX_DATA)
-    .refine((folders) => new Set(folders).size === folders.length),
-  domains: z.array(DOMAIN).min(1).max(MAX_DOMAINS),
+  data: z.array(DATA).max(MAX_DATA).refine(eachOnce),
+  domains: z.array(DOMAIN).min(1).max(MAX_DOMAINS).refine(eachOnce),
   health: HEALTH,
   https: z.boolean(),
   name: NAME,
@@ -186,7 +186,7 @@ const SAYS = new Map([
   ["image", "Use a public image such as ghcr.io/example/web:1."],
   [
     "domains",
-    `Use 1 to ${MAX_DOMAINS} domains such as app.example.com, one on each line.`,
+    `Use 1 to ${MAX_DOMAINS} domains such as app.example.com, each once, one on each line.`,
   ],
   [
     "data",

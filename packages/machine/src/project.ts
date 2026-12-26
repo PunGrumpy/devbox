@@ -96,7 +96,7 @@ export const ProjectSpec = Schema.Struct({
   health: text(HEALTH, "expected a path such as /healthz"),
   domains: Schema.NonEmptyArray(
     text(DOMAIN, "expected a domain such as app.example.com")
-  ).check(Schema.isMaxLength(MAX_DOMAINS)),
+  ).check(Schema.isMaxLength(MAX_DOMAINS), Schema.isUnique()),
   https: Schema.Boolean,
   data: Schema.Array(text(DATA, "expected a folder such as /app/data")).check(
     Schema.isMaxLength(MAX_DATA),
