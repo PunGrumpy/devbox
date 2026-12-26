@@ -11,6 +11,7 @@ import {
   PROJECT_UNWRITTEN,
   PUSH,
   REMOVE_UNFINISHED,
+  SECRET_EMPTY,
   SECRET_MANY_LINES,
   SECRET_UNOPENED,
   SECRET_UNWRITTEN,
@@ -408,10 +409,15 @@ export const projectsHere = (places: ProjectPlaces) =>
           ).pipe(
             Effect.match({
               onFailure: () => refused(409, SECRET_UNOPENED),
-              onSuccess: (value) =>
-                isOneLine(value)
+              onSuccess: (value) => {
+                if (value === "") {
+                  return refused(400, SECRET_EMPTY);
+                }
+
+                return isOneLine(value)
                   ? Result.succeed(value)
-                  : refused(400, SECRET_MANY_LINES),
+                  : refused(400, SECRET_MANY_LINES);
+              },
             })
           );
 

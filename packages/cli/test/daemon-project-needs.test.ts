@@ -12,6 +12,7 @@ import path from "node:path";
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import {
   NO_PROJECT,
+  SECRET_EMPTY,
   SECRET_MANY_LINES,
   SECRET_REFUSED,
   SECRET_UNOPENED,
@@ -422,6 +423,21 @@ describe("a secret from the page", () => {
 
     expect(value.said.status).toBe(500);
     expect(readFileSync(envOf(server))).toEqual(before);
+  });
+
+  test("is refused with nothing in it, and the one the project has stays", async () => {
+    const server = serverWith();
+    await deployed(server);
+    await writing(server, "live_old_value");
+    const before = readFileSync(envOf(server), "utf-8");
+    const { value } = await writing(server, "");
+
+    expect([value.said.status, errorIn(value.said.text)]).toEqual([
+      400,
+      SECRET_EMPTY,
+    ]);
+    expect(before).toContain("live_old_value");
+    expect(readFileSync(envOf(server), "utf-8")).toBe(before);
   });
 
   test("is refused with a line break in it, which would set another", async () => {

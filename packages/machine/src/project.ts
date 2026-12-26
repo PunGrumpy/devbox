@@ -305,6 +305,10 @@ export const SECRET_REFUSED =
 export const SECRET_UNOPENED =
   "devboxd could not open that secret, so it changed nothing";
 
+/** What devboxd answers, with 400, to a value with nothing in it, which would wipe the one it holds. */
+export const SECRET_EMPTY =
+  "a secret's value is not empty, so devboxd changed nothing";
+
 /** What devboxd answers, with 400, to a value an env file cannot hold on one line. */
 export const SECRET_MANY_LINES =
   "a secret's value is one line, so devboxd changed nothing";
