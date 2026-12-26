@@ -9,8 +9,10 @@ import {
 import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
+import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
 import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
+import { sendTo } from "@devbox/daemon/deploy/visitors.ts";
 import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
@@ -24,8 +26,9 @@ import {
 } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
+import { ok } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import {
   URL,
@@ -40,6 +43,7 @@ import {
   errorIn,
 } from "./support/projects.ts";
 import type { Server } from "./support/projects.ts";
+import { runWith } from "./support/run.ts";
 
 const fromRepo = (url: string, branch = "main") => ({
   ...WEB,
@@ -649,6 +653,35 @@ describe("two projects on one machine", () => {
         (argv) => argv[1] === "run" && argv.includes("devbox-proxy")
       )
     ).toHaveLength(1);
+  });
+
+  test("keep their own visitors when the switch of one did not take and the other then moves", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const { respond } = server.m;
+    const places = { ...server, ports: VISITOR_PORTS };
+
+    server.m.respond = (argv, env) =>
+      argv.includes("reload") ? ok() : respond(argv, env);
+
+    const { value } = await runWith(
+      server.m,
+      sendTo(places, "web", { release: "2", spec: WEB }).pipe(Effect.result)
+    );
+
+    server.m.respond = respond;
+    await runWith(
+      server.m,
+      sendTo(places, "other", {
+        release: "1",
+        spec: { ...WEB, name: "other", domains: ["other.example.com"] },
+      })
+    );
+
+    expect(Result.isFailure(value)).toBe(true);
+    expect(server.docker.sites.get("app.example.com")).toBe(
+      "devbox-web-1:3000"
+    );
   });
 
   test("have their networks sort after the proxy's, where docker publishes its ports", async () => {

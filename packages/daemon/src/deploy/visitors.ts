@@ -175,7 +175,7 @@ const settleSite = (file: string, site: Option.Option<string>) =>
 
 /**
  * Sends `project`'s visitors to `to`, or to nothing when it is null, and fails unless Caddy then
- * says it does. A site Caddy refuses is taken back, since it reads every project's site together
+ * says it does. A site Caddy refuses, or does not take, is taken back, since it reads every project's site together
  * and one it cannot read would hold up them all.
  */
 export const sendTo = (
@@ -207,17 +207,15 @@ export const sendTo = (
       }
 
       yield* reload;
+
+      if ((yield* proxiedNow(project)) !== (to?.release ?? null)) {
+        return yield* new DockerError({
+          message: "Caddy did not take the change",
+        });
+      }
     }).pipe(
       Effect.tapError(() => settleSite(file, before).pipe(Effect.ignore))
     );
-
-    const now = yield* proxiedNow(project);
-
-    if (now !== (to?.release ?? null)) {
-      return yield* new DockerError({
-        message: "Caddy did not take the change",
-      });
-    }
   });
 
 /** The domains the machine holds a certificate for. */
