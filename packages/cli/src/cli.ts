@@ -25,12 +25,14 @@ import { migrateRoot } from "./migrate/command.ts";
 import { doctor } from "./migrate/doctor.ts";
 import { moveThreads } from "./migrate/move-threads.ts";
 import { renameRoot } from "./migrate/rename-root.ts";
+import { provision } from "./provision/command.ts";
 
 export const devbox = Command.make("devbox").pipe(
   Command.withDescription(
     "Set up machines to run T3 Code and coding agents, link them to the computers you use T3 from, and see them all on one page"
   ),
   Command.withSubcommands([
+    provision,
     up,
     update,
     backup,

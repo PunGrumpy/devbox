@@ -26,6 +26,8 @@ jobs:
             command: bun run typecheck
           - name: Test
             command: bun run test
+          - name: Verify
+            command: bun run verify
           - name: Build
             command: bun run build && ./packages/cli/dist/devbox --help
     steps:

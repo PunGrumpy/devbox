@@ -16,6 +16,7 @@ bun run dev          # the hub on port 3780, its page on port 3790 and the site 
 bun run check        # lint and format, for the whole repo
 bun run typecheck    # tsrs --noEmit
 bun run test         # the commands in-process against fixture databases, and the page's helpers
+bun run verify       # the daemon's models, in every order their events can fall
 bun run build        # packages/cli/dist/devbox, apps/hub/out and apps/site/out
 ```
 
@@ -24,6 +25,12 @@ bun run build        # packages/cli/dist/devbox, apps/hub/out and apps/site/out
 `bun run search <name>` looks for a sequence of events that breaks one of devbox's promises: requests that arrive together, a process killed between two steps, a clock that goes back, a write that fails. The names are `signed`, `runs`, `daemon`, `up`, `fields`, `redaction`, `backup`, `cloudflare`, `cloudflare-login`, `auth`, `history`, `hub`, `worker`, `actions`, `workspace`, `proxy`, `setting-up` and `migrate`. It tries 10,000 seeds, for up to 30 minutes, on the fake machine the tests use, and prints each way it broke with the seed and the fewest steps that show it. `--from <seed> --seeds 1` runs one seed again. CI does not run it: `bun run test` tries a few fixed seeds of each.
 
 `bun run --cwd apps/hub search <name>` does the same for the hub page, with the same flags: answers that come late or out of order, codes that run out, names that hold what a shell reads. The names are `add-machine`, `store`, `setup`, `log`, `command` and `views`.
+
+### Check the models
+
+`bun run verify` runs [tla-ts](https://github.com/aidenybai/tla-ts) over `packages/daemon/models`. A search tries many random orders. A model tries every one, up to the limits it names at its top. `deploy.tla.ts` drives the real `src/deploy/steps.ts`, so a change to the rules of a deploy is checked with no second copy to keep in step. When a rule breaks, it prints the shortest run of events that breaks it.
+
+An exported function that returns true or false is a rule that must hold everywhere. Every other export is something that can happen.
 
 `install.sh` installs only what the CLI needs (`bun install --production --filter devbox`), so a machine does not download the page's dependencies unless `devbox up --hub` builds the page.
 

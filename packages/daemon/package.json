@@ -12,6 +12,7 @@
     "./answer.ts": "./src/answer.ts",
     "./apply.ts": "./src/apply.ts",
     "./board.ts": "./src/board.ts",
+    "./deploy/steps.ts": "./src/deploy/steps.ts",
     "./dial.ts": "./src/dial.ts",
     "./host/disks.ts": "./src/host/disks.ts",
     "./host/inventory.ts": "./src/host/inventory.ts",
@@ -36,7 +37,8 @@
   "scripts": {
     "build": "bun build src/main.ts --compile --minify --outfile dist/devboxd",
     "release": "bun src/release.ts",
-    "typecheck": "tsrs --noEmit"
+    "typecheck": "tsrs --noEmit",
+    "verify": "tla -workers 4 \"models/*.tla.ts\""
   },
   "dependencies": {
     "@devbox/machine": "workspace:*",
@@ -45,6 +47,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.4",
+    "tla": "0.0.25",
     "tsrs": "0.20.1-ts7.1.0-beta"
   }
 }
