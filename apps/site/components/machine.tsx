@@ -66,6 +66,8 @@ const SkillsMock = () => (
   </Panel>
 );
 
+const UPDATED = ["devbox", "mise and its tools", "T3 Code"] as const;
+
 const UpdateMock = () => (
   <Panel className="absolute inset-x-6 top-0 -bottom-6 p-4 md:inset-x-8">
     <div className="flex items-center gap-3">
@@ -76,23 +78,32 @@ const UpdateMock = () => (
         Update
       </span>
     </div>
-    <div className="border-line mt-4 border-t pt-4">
-      <div className="flex items-center gap-3">
-        <Dot state="ok" />
-        <span className="text-fg text-sm">Updated devbox</span>
-        <span className="text-muted ml-auto text-xs">Done</span>
-      </div>
-    </div>
+    <ul className="border-line mt-4 flex flex-col gap-3 border-t pt-4">
+      {UPDATED.map((name) => (
+        <li className="flex items-center gap-3" key={name}>
+          <Dot state="ok" />
+          <span className="text-fg text-sm">{name}</span>
+          <span className="text-muted ml-auto text-xs">Done</span>
+        </li>
+      ))}
+    </ul>
   </Panel>
 );
 
 const BackupMock = () => (
   <Panel className="absolute inset-x-6 top-0 -bottom-6 p-4 font-mono md:inset-x-8">
-    {BACKUP_COMMANDS.map((command) => (
-      <p className="text-fg text-xs leading-6" key={command}>
-        <span className="text-muted select-none">$ </span>
-        {command}
-      </p>
+    {BACKUP_COMMANDS.map(({ command, says }) => (
+      <div className="pb-2 text-xs leading-5" key={command}>
+        <p className="text-fg">
+          <span className="text-muted select-none">$ </span>
+          {command}
+        </p>
+        {says.map((line) => (
+          <p className="text-muted truncate" key={line}>
+            {line}
+          </p>
+        ))}
+      </div>
     ))}
   </Panel>
 );

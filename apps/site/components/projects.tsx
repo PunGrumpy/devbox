@@ -16,6 +16,7 @@ const RELEASES: readonly {
   { id: 15, said: "Failed", state: "bad" },
   { id: 14, said: "Live", state: "ok" },
   { id: 13, said: "Kept", state: null },
+  { id: 12, said: "Replaced", state: null },
 ];
 
 const ReleasesMock = () => (
@@ -30,11 +31,11 @@ const ReleasesMock = () => (
             Release {id}
           </span>
           <span
-            className={`text-muted ml-auto text-sm ${state === null ? "max-[22rem]:hidden" : ""}`}
+            className={`text-muted ml-auto text-sm ${said === "Kept" ? "max-[22rem]:hidden" : ""}`}
           >
             {said}
           </span>
-          {state === null ? (
+          {said === "Kept" ? (
             <Chip className="max-[22rem]:ml-auto">Go back</Chip>
           ) : null}
         </li>
@@ -44,6 +45,7 @@ const ReleasesMock = () => (
 );
 
 const ASKED = [
+  { said: "shop on edge-7", tool: "list_projects" },
   { said: "failed at check", tool: "deploy_project" },
   { said: "GET /healthz answered 500", tool: "read_project_log" },
   { said: "release 16 is live", tool: "deploy_project" },
@@ -52,7 +54,7 @@ const ASKED = [
 const AgentMock = () => (
   <Panel className={`p-4 font-mono ${CROPPED}`}>
     {ASKED.map(({ said, tool }) => (
-      <div className="pb-3 text-xs" key={said}>
+      <div className="pb-3 text-xs last:pb-0" key={said}>
         <p className="text-fg">{tool}</p>
         <p className="text-muted truncate pl-4">{said}</p>
       </div>
@@ -67,6 +69,7 @@ const PUSHES: readonly {
 }[] = [
   { change: "fix the checkout", said: "Live", state: "ok" },
   { change: "add search", said: "Kept", state: null },
+  { change: "smaller images", said: "Replaced", state: null },
   { change: "first commit", said: "Replaced", state: null },
 ];
 
@@ -90,6 +93,7 @@ const KEPT = [
   { name: "/app/uploads", said: "Folder" },
   { name: "DATABASE_URL", said: "Secret" },
   { name: "SESSION_KEY", said: "Secret" },
+  { name: "PAYMENTS_KEY", said: "Secret" },
 ] as const;
 
 const KeptMock = () => (

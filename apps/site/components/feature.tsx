@@ -29,6 +29,6 @@ export const Feature = ({ children, mock, title }: FeatureProps) => (
       <h3 className="font-heading text-lg">{title}</h3>
       <p className="text-muted mt-2 text-base">{children}</p>
     </div>
-    <div className="relative mt-6 min-h-32 flex-1 md:min-h-44">{mock}</div>
+    <div className="relative mt-6 min-h-32 flex-1 md:min-h-48">{mock}</div>
   </Card>
 );

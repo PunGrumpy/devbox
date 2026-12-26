@@ -97,7 +97,7 @@ describe("what the page says", () => {
     expect(readme).toContain(INSTALL);
     expect(text).toContain(INSTALL);
 
-    for (const command of BACKUP_COMMANDS) {
+    for (const { command } of BACKUP_COMMANDS) {
       expect(read("docs/backup.md")).toContain(command);
       expect(text).toContain(command);
     }
