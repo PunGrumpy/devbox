@@ -1,17 +1,15 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-
 import { ItemAct } from "@/components/attention";
+import { Band } from "@/components/band";
 import { SystemMark } from "@/components/brand";
 import {
-  ACTION,
   CARD_LINK,
   SMALL_ACTION,
   StateText,
   WHOLE_LINK,
 } from "@/components/frame";
+import { LookRow } from "@/components/look";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -21,6 +19,8 @@ import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
 import { homeBands, homeFigures, homeFleet } from "@/lib/home";
 import type { Card, Figure, Last } from "@/lib/home";
+import { idOf } from "@/lib/look";
+import type { Look } from "@/lib/look";
 import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -29,8 +29,6 @@ import { whatItIs } from "@/lib/summary";
 import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
 import { usagePreference } from "@/lib/view";
-
-const ROWS = 12;
 
 const overviewOf = (name: string) =>
   hrefOf({ name, kind: "machine", tab: "overview" });
@@ -215,62 +213,6 @@ const MachineRow = ({
   );
 };
 
-interface BandProps {
-  cards: readonly Card[];
-  now: number;
-  title: string;
-}
-
-const Band = ({ cards, now, title }: BandProps) => {
-  const [open, setOpen] = useState(false);
-  const heading = useId();
-  const list = useId();
-  const rows = useRef<HTMLUListElement>(null);
-  const shown = open ? cards : cards.slice(0, ROWS);
-
-  const showAll = () => {
-    flushSync(() => {
-      setOpen(true);
-    });
-
-    rows.current?.children[ROWS]?.querySelector("a")?.focus();
-  };
-
-  return (
-    <section aria-labelledby={heading} className="flex flex-col gap-1">
-      <h2
-        className="bg-fg/4 rounded-panel text-muted flex h-8 items-center gap-2 px-3 text-xs"
-        id={heading}
-      >
-        <span className="text-fg font-heading">{title}</span>
-        <span className="tabular-nums">{cards.length}</span>
-      </h2>
-      <ul className="flex flex-col" id={list} ref={rows}>
-        {shown.map((card) => (
-          <MachineRow card={card} key={card.row.machine.name} now={now} />
-        ))}
-      </ul>
-      {cards.length > ROWS ? (
-        <button
-          aria-controls={list}
-          aria-expanded={open}
-          className={`${ACTION} self-start`}
-          onClick={() => {
-            if (open) {
-              setOpen(false);
-            } else {
-              showAll();
-            }
-          }}
-          type="button"
-        >
-          {open ? "Show fewer" : `Show all ${cards.length}`}
-        </button>
-      ) : null}
-    </section>
-  );
-};
-
 const LEVEL_FILL = {
   high: "bg-destructive",
   ok: "bg-muted",
@@ -335,21 +277,49 @@ const Figures = ({ machines }: { machines: readonly Machine[] }) => (
 
 interface FleetProps {
   items: readonly Item[];
+  looks: readonly Look[];
   now: number;
   rows: readonly Row[];
 }
 
-const Reporting = ({ items, now, rows }: FleetProps) => (
-  <div className="@container flex flex-col gap-6">
-    <Figures machines={rows.map(({ machine }) => machine)} />
-    {homeBands(homeFleet(rows, items)).map(({ cards, key, title }) => (
-      <Band cards={cards} key={key} now={now} title={title} />
-    ))}
-  </div>
-);
+const Reporting = ({ items, looks, now, rows }: FleetProps) => {
+  const projects = looks.filter(({ kind }) => kind === "project");
+  const bands = homeBands(homeFleet(rows, items), projects.length > 0);
+
+  return (
+    <div className="@container flex flex-col gap-6">
+      <Figures machines={rows.map(({ machine }) => machine)} />
+      {bands.map(({ cards, key, title }) => {
+        const machines = cards.map((card) => (
+          <MachineRow card={card} key={card.row.machine.name} now={now} />
+        ));
+
+        if (key !== "look") {
+          return <Band key={key} rows={machines} title={title} />;
+        }
+
+        const held = [
+          ...projects.map((look) => (
+            <LookRow key={idOf(look)} look={look} now={now} />
+          )),
+          ...machines,
+        ];
+
+        return (
+          <Band
+            all={looks.length > held.length ? looks.length : 0}
+            key={key}
+            rows={held}
+            title={title}
+          />
+        );
+      })}
+    </div>
+  );
+};
 
 /** Keep peers discovered on the network out of Home's health counts. */
-export const Fleet = ({ items, now, rows }: FleetProps) => {
+export const Fleet = ({ items, looks, now, rows }: FleetProps) => {
   const { peers = [], reporting = [] } = Object.groupBy(rows, ({ machine }) =>
     isTailscaleOnly(machine) ? "peers" : "reporting"
   );
@@ -357,7 +327,7 @@ export const Fleet = ({ items, now, rows }: FleetProps) => {
   return (
     <>
       {reporting.length === 0 ? null : (
-        <Reporting items={items} now={now} rows={reporting} />
+        <Reporting items={items} looks={looks} now={now} rows={reporting} />
       )}
       {peers.length === 0 ? null : (
         <details

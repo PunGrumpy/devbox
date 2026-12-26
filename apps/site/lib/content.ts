@@ -59,9 +59,19 @@ export const SKILLS = [
   "vercel-labs/agent-skills@writing-guidelines",
 ] as const;
 
+/** The steps of a deploy, named as `docs/projects.md` numbers them and said as the hub's page says them. */
+export const DEPLOY_STEPS = [
+  { does: "Make the image", name: "Build" },
+  { does: "Run it beside the live one", name: "Start" },
+  { does: "Wait until it is healthy", name: "Check" },
+  { does: "Send visitors to it", name: "Switch" },
+  { does: "Stop the old one, and keep it", name: "Settle" },
+] as const;
+
 export const NAV = [
   { href: "#how", label: "How it works" },
   { href: "#machine", label: "What a machine gets" },
+  { href: "#projects", label: "Projects" },
   { href: "#security", label: "Security" },
   { href: "#start", label: "Start" },
 ] as const;

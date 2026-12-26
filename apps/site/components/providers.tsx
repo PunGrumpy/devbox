@@ -1,18 +1,6 @@
-import { ArrowIcon } from "@/components/icons";
+import { More } from "@/components/feature";
 import { Card, Section } from "@/components/layout";
 import { PROVIDERS, REPO, doc } from "@/lib/content";
-
-const More = ({ href, label }: { href: string; label: string }) => (
-  <a
-    className="text-fg hover:text-muted rounded-chip mt-auto inline-flex h-11 w-fit items-center gap-1 pt-4 text-sm font-medium transition-colors duration-200"
-    href={href}
-    rel="noreferrer"
-    target="_blank"
-  >
-    {label}
-    <ArrowIcon className="size-3.5" />
-  </a>
-);
 
 const CARD = "flex flex-col p-6 md:p-8";
 

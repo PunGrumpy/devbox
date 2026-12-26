@@ -1,0 +1,384 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  ACTION,
+  BusyLabel,
+  CardFoot,
+  Panel,
+  PRIMARY,
+  QUIET_LINK,
+  UNDERLINED_LINK,
+} from "@/components/frame";
+import { SeverityMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
+import { SecretEditor, useRows } from "@/components/secret-editor";
+import { requestSecret } from "@/lib/project-ops";
+import { secretsFile } from "@/lib/projects";
+import type { Project } from "@/lib/projects";
+import { projectsStore } from "@/lib/projects-store";
+import { canSeal } from "@/lib/seal";
+import { checkedRows, problemIn } from "@/lib/secret-rows";
+import type { Row } from "@/lib/secret-rows";
+import { markSignedOut } from "@/lib/store";
+
+const DOCS =
+  "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#give-it-secrets";
+
+type Saving =
+  | { readonly phase: "idle" }
+  | { readonly message: string; readonly phase: "refused" }
+  | { readonly name: string; readonly phase: "sending" }
+  | { readonly newest: string | null; readonly phase: "written" };
+
+const newestOf = ({ releases }: Pick<Project, "releases">) =>
+  releases.at(0)?.id ?? null;
+
+const useSecrets = (project: Project) => {
+  const rows = useRows();
+  const [saving, setSaving] = useState<Saving>({ phase: "idle" });
+
+  const send = async (name: string, value: string | null) => {
+    setSaving({ name, phase: "sending" });
+
+    const outcome = await requestSecret(project, name, value);
+
+    if (outcome.ok) {
+      return true;
+    }
+
+    if (outcome.signedOut) {
+      setSaving({ phase: "idle" });
+      markSignedOut();
+    } else {
+      setSaving({
+        message: `${name}: ${outcome.message}`,
+        phase: "refused",
+      });
+    }
+
+    return false;
+  };
+
+  const written = async (shows: (secrets: readonly string[]) => boolean) => {
+    await projectsStore.until((projects) =>
+      projects.some(
+        ({ machine, name, secrets }) =>
+          machine === project.machine && name === project.name && shows(secrets)
+      )
+    );
+    setSaving({ newest: newestOf(project), phase: "written" });
+  };
+
+  const saveFrom = async (
+    [row, ...rest]: readonly Row[],
+    done: readonly string[] = []
+  ) => {
+    if (row === undefined) {
+      await written((secrets) => {
+        const there = new Set(secrets);
+
+        return done.every((name) => there.has(name));
+      });
+
+      return;
+    }
+
+    if (await send(row.name, rows.typedIn(row.id))) {
+      rows.drop(row.id);
+      await saveFrom(rest, [...done, row.name]);
+    } else if (done.length > 0) {
+      void projectsStore.refresh();
+    }
+  };
+
+  return {
+    remove: async (name: string) => {
+      if (await send(name, null)) {
+        await written((secrets) => !secrets.includes(name));
+      }
+    },
+    reset: () => {
+      setSaving({ phase: "idle" });
+    },
+    save: () => {
+      const wanted = checkedRows(rows.rows, rows.typedIn);
+
+      if (saving.phase === "sending" || wanted.length === 0) {
+        return;
+      }
+
+      rows.set(wanted);
+
+      const bad = wanted.find((row) => problemIn(row) !== null);
+
+      if (bad === undefined) {
+        void saveFrom(wanted);
+
+        return;
+      }
+
+      setSaving({ phase: "idle" });
+      rows.focus(bad.id, problemIn(bad) ?? "name");
+    },
+    rows,
+    saving,
+  };
+};
+
+interface SecretLineProps {
+  control: ReturnType<typeof useSecrets> | null;
+  machine: string;
+  name: string;
+}
+
+const SecretLine = ({ control, machine, name }: SecretLineProps) => {
+  const anchor = useAnchor();
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const busy = control?.saving.phase === "sending";
+
+  useFocusBack(anchor.ref, confirming || removing);
+
+  const cancel = () => {
+    setConfirming(false);
+  };
+
+  const remove = async ({ remove: take }: ReturnType<typeof useSecrets>) => {
+    setRemoving(true);
+    await take(name);
+    setRemoving(false);
+  };
+
+  return (
+    <li className="flex items-center gap-4 px-4 py-3 text-sm">
+      <span className="flex min-w-0 flex-1 font-mono text-xs">
+        <Clipped>{name}</Clipped>
+      </span>
+      {control === null ? null : (
+        <>
+          <button
+            aria-label={`Replace ${name}`}
+            className={`${QUIET_LINK} cursor-pointer disabled:opacity-50`}
+            disabled={
+              busy || control.rows.rows.some((row) => row.name === name)
+            }
+            onClick={() => {
+              control.rows.add(name);
+            }}
+            type="button"
+          >
+            Replace
+          </button>
+          <button
+            aria-label={`Remove ${name}`}
+            className={`${QUIET_LINK} cursor-pointer disabled:opacity-50`}
+            disabled={busy}
+            onClick={() => {
+              setConfirming(!confirming);
+            }}
+            ref={anchor.attach}
+            type="button"
+          >
+            Remove
+          </button>
+          <Ask
+            anchor={anchor.element}
+            confirmLabel="Remove"
+            message={`Remove ${name} from ${machine}? Its next release goes without it, and nothing here can bring its value back.`}
+            onCancel={cancel}
+            onConfirm={() => {
+              cancel();
+              void remove(control);
+            }}
+            open={confirming && !busy}
+            sending={busy}
+          />
+        </>
+      )}
+    </li>
+  );
+};
+
+const ByHand = ({ project }: { project: Project }) => (
+  <span className="wrap-anywhere">
+    {canSeal()
+      ? `A person on ${project.machine} writes them in `
+      : `A browser seals a secret only on a page it got over HTTPS. Open this one there, or write them on ${project.machine} in `}
+    <code className="text-fg font-mono text-xs">{secretsFile(project)}</code>.
+    The hub is told their names, never a value.
+  </span>
+);
+
+interface NoteProps {
+  open: boolean;
+  project: Project;
+  saving: Saving;
+}
+
+const Note = ({ open, project, saving }: NoteProps) => {
+  if (saving.phase === "refused") {
+    return (
+      <span className="text-fg flex items-start gap-2" role="alert">
+        <SeverityMark severity="urgent" />
+        <span className="min-w-0 wrap-anywhere">{saving.message}</span>
+      </span>
+    );
+  }
+
+  if (saving.phase === "sending") {
+    return (
+      <output className="wrap-anywhere">{`Writing ${saving.name}.`}</output>
+    );
+  }
+
+  if (open) {
+    return "Paste a whole .env into any field to fill the rows.";
+  }
+
+  if (saving.phase === "written" && saving.newest === newestOf(project)) {
+    return (
+      <output className="text-fg">
+        Saved. The next release uses it, so deploy when you are ready.
+      </output>
+    );
+  }
+
+  return (
+    <span className="wrap-anywhere">
+      {`Your browser seals each value for ${project.machine}, which keeps it out of the hub's storage, logs and traffic. No page shows it again. `}
+      <a
+        className={UNDERLINED_LINK}
+        href={DOCS}
+        rel="noreferrer"
+        target="_blank"
+      >
+        What that covers
+      </a>
+    </span>
+  );
+};
+
+interface WritableProps {
+  onDeploy: (() => void) | null;
+  project: Project;
+}
+
+const Names = ({
+  control,
+  project: { machine, secrets },
+}: {
+  control: ReturnType<typeof useSecrets> | null;
+  project: Project;
+}) =>
+  secrets.length === 0 ? null : (
+    <ul className="divide-line flex flex-col divide-y">
+      {secrets.map((name) => (
+        <SecretLine
+          control={control}
+          key={name}
+          machine={machine}
+          name={name}
+        />
+      ))}
+    </ul>
+  );
+
+const NONE = <p className="text-muted p-4 text-sm">None set.</p>;
+
+const Writable = ({ onDeploy, project }: WritableProps) => {
+  const control = useSecrets(project);
+  const act = useRef<HTMLButtonElement>(null);
+  const { reset, rows, save, saving } = control;
+  const open = rows.rows.length > 0;
+  const busy = saving.phase === "sending";
+
+  const written =
+    saving.phase === "written" && saving.newest === newestOf(project);
+
+  useFocusBack(act, busy);
+
+  return (
+    <Panel
+      flush
+      foot={
+        <CardFoot note={<Note open={open} project={project} saving={saving} />}>
+          <button
+            className={ACTION}
+            disabled={busy}
+            onClick={() => {
+              if (open) {
+                rows.clear();
+                reset();
+              } else {
+                rows.add();
+              }
+            }}
+            ref={open || (written && onDeploy !== null) ? undefined : act}
+            type="button"
+          >
+            {open ? "Cancel" : "Add secrets"}
+          </button>
+          {open ? (
+            <button
+              aria-busy={busy}
+              className={PRIMARY}
+              disabled={busy}
+              onClick={save}
+              ref={act}
+              type="button"
+            >
+              <BusyLabel busy={busy} idle="Save" working="Saving…" />
+            </button>
+          ) : null}
+          {written && !open && onDeploy !== null ? (
+            <button
+              className={PRIMARY}
+              onClick={onDeploy}
+              ref={act}
+              type="button"
+            >
+              Deploy
+            </button>
+          ) : null}
+        </CardFoot>
+      }
+      meta={String(project.secrets.length)}
+      title="Secrets"
+    >
+      <Names control={control} project={project} />
+      {open ? <SecretEditor busy={busy} rows={rows} /> : null}
+      {!open && project.secrets.length === 0 ? NONE : null}
+    </Panel>
+  );
+};
+
+interface SecretsProps extends WritableProps {
+  allowed: boolean;
+}
+
+/**
+ * The names of a project's secrets. Where its machine lets the hub write them, each can be replaced
+ * or removed, and new ones typed or pasted as a whole `.env`. The browser seals every value before
+ * it is sent, and they go one after another, since each is a request of its own. The first one the machine
+ * does not take stays in its row, with those after it.
+ */
+export const Secrets = ({ allowed, onDeploy, project }: SecretsProps) =>
+  allowed && canSeal() ? (
+    <Writable onDeploy={onDeploy} project={project} />
+  ) : (
+    <Panel
+      flush
+      foot={<CardFoot note={<ByHand project={project} />} />}
+      meta={String(project.secrets.length)}
+      title="Secrets"
+    >
+      {project.secrets.length === 0 ? (
+        NONE
+      ) : (
+        <Names control={null} project={project} />
+      )}
+    </Panel>
+  );

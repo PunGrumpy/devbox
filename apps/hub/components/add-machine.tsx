@@ -12,23 +12,32 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Dispatch, PropsWithChildren, ReactNode, Ref } from "react";
+import type { Dispatch, ReactNode, Ref } from "react";
 
 import { Command } from "@/components/command";
-import { ACTION, PILL, PRIMARY } from "@/components/frame";
-import { PlusIcon, Solid } from "@/components/icons";
+import {
+  ActionRow,
+  ARRIVE,
+  Countdown,
+  Expiry,
+  Input,
+  Step,
+} from "@/components/form";
+import { ACTION, PILL, PRIMARY, QUIET_LINK } from "@/components/frame";
+import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { RunMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
-import { setAlarm } from "@/lib/alarm";
-import { ADD_MACHINE, openDialog } from "@/lib/dialog";
+import { ADD_MACHINE } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, sameSpec } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
+import { hrefOf } from "@/lib/route";
 import { fleetSkills } from "@/lib/setup";
 import {
   arrivalOf,
@@ -42,7 +51,6 @@ import {
   runOf,
   sheetReducer,
   startSheet,
-  timeLeft,
   wayOf,
 } from "@/lib/sheet";
 import type {
@@ -59,14 +67,8 @@ import { markSignedOut } from "@/lib/store";
 const INSTALL_SCRIPT =
   "https://github.com/PunGrumpy/devbox/blob/main/install.sh";
 
-const FIELD =
-  "edge text-sm text-fg rounded-panel placeholder:text-muted w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
-
 const QUIET_BUTTON =
   "text-sm text-muted hover:text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] duration-(--speed-quick) disabled:cursor-default disabled:opacity-40";
-
-const ARRIVE =
-  "transition-[opacity,translate] duration-(--speed-enter) ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
 
 const TARGET_FIELDS = [
   { field: "user", label: "User", placeholder: "pun" },
@@ -87,78 +89,6 @@ const WAYS = [
   { key: "paste", label: "One command" },
   { key: "install", label: "Over SSH" },
 ] as const satisfies readonly { key: Way; label: string }[];
-
-interface StepProps extends PropsWithChildren {
-  number: number;
-  title: string;
-}
-
-const Step = ({ children, number, title }: StepProps) => (
-  <li className="grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3">
-    <span
-      aria-hidden="true"
-      className="border-line text-muted bg-surface grid size-5.5 place-items-center rounded-full border-[0.5px] font-mono text-xs tabular-nums"
-    >
-      {number}
-    </span>
-    <div className="flex min-w-0 flex-col gap-3">
-      <h3 className="text-fg flex min-h-5.5 items-center text-sm">{title}</h3>
-      {children}
-    </div>
-  </li>
-);
-
-interface InputProps {
-  first?: boolean;
-  id: string;
-  label: string;
-  list?: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  problem: string | undefined;
-  shown: boolean;
-  value: string;
-}
-
-const Input = ({
-  first = false,
-  id,
-  label,
-  list,
-  onChange,
-  placeholder,
-  problem,
-  shown,
-  value,
-}: InputProps) => {
-  const invalid = problem !== undefined && shown;
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <label className="text-muted text-sm" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        aria-describedby={invalid ? `${id}-note` : undefined}
-        aria-invalid={invalid}
-        autoComplete="off"
-        className={FIELD}
-        data-autofocus={first ? "" : undefined}
-        id={id}
-        list={list}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        placeholder={placeholder}
-        spellCheck={false}
-        value={value}
-      />
-      <p className="text-fg min-h-4 text-xs" id={`${id}-note`}>
-        {invalid ? problem : null}
-      </p>
-    </div>
-  );
-};
 
 interface FieldsProps {
   dispatch: Dispatch<SheetEvent>;
@@ -247,22 +177,6 @@ const Failure = ({ sheet }: { sheet: Sheet }) => {
   );
 };
 
-const Countdown = ({ expiresAt }: { expiresAt: string }) => {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  return <span className="tabular-nums">{timeLeft(expiresAt, now)}</span>;
-};
-
 const Expired = ({ phase }: { phase: Phase }) =>
   phase.kind === "expired" ? (
     <p aria-live="polite" className={`text-fg text-sm ${ARRIVE}`} role="alert">
@@ -285,19 +199,6 @@ const buttonOf = (sheet: Sheet, run: Run) => {
     ? "Make a new command"
     : "Make a command";
 };
-
-interface ActionRowProps extends PropsWithChildren {
-  note?: ReactNode;
-}
-
-const ActionRow = ({ children, note }: ActionRowProps) => (
-  <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-    <div className="text-muted flex min-w-0 flex-[1_1_14rem] items-center gap-2 text-sm">
-      {note}
-    </div>
-    <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>
-  </div>
-);
 
 const pasteNote = (enroll: boolean, run: Run, phase: Phase) => {
   if (run.kind === "ready") {
@@ -614,26 +515,6 @@ interface SheetFormProps {
   machines: readonly Machine[];
 }
 
-interface ExpiryProps {
-  code: string;
-  expiresAt: string;
-  onExpired: (code: string) => void;
-}
-
-const Expiry = ({ code, expiresAt, onExpired }: ExpiryProps) => {
-  useEffect(() => {
-    const alarm = setAlarm(Date.parse(expiresAt), () => {
-      onExpired(code);
-    });
-
-    return () => {
-      clearInterval(alarm);
-    };
-  }, [code, expiresAt, onExpired]);
-
-  return null;
-};
-
 const useWatchCopy = (
   dispatch: Dispatch<SheetEvent>,
   machines: readonly Machine[]
@@ -895,10 +776,21 @@ export const AddMachine = (props: AddMachineProps) => {
       ref={dialog}
     >
       <div className="flex h-full max-h-[inherit] flex-col">
-        <header className="border-line flex min-h-16 shrink-0 items-center border-b px-6 py-3">
+        <header className="border-line flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 border-b px-6 py-3">
           <h2 className="font-heading text-base" id={titleId}>
             Add a machine
           </h2>
+          {props.enroll ? (
+            <PageLink
+              className={`${QUIET_LINK} ml-auto`}
+              href={hrefOf({ kind: "provision" })}
+              onClick={() => {
+                dialog.current?.close();
+              }}
+            >
+              Make a new one instead
+            </PageLink>
+          ) : null}
         </header>
         <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <AddMachineSheet {...props} />
@@ -918,19 +810,3 @@ export const AddMachine = (props: AddMachineProps) => {
     </dialog>
   );
 };
-
-/** The top bar's button that opens Add a machine. */
-export const AddMachineButton = () => (
-  <button
-    className={`${PILL} ml-auto cursor-pointer`}
-    onClick={() => {
-      openDialog(ADD_MACHINE);
-    }}
-    type="button"
-  >
-    <PlusIcon />
-    <span>
-      Add<span className="max-side:sr-only"> a machine</span>
-    </span>
-  </button>
-);

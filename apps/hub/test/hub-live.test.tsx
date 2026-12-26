@@ -57,7 +57,7 @@ describe("Add a machine", () => {
     });
 
     const search = document.querySelector<HTMLDialogElement>(
-      'dialog[aria-label="Search machines and pages"]'
+      'dialog[aria-label="Search the hub"]'
     );
 
     expect(

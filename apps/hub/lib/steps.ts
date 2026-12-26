@@ -2,6 +2,7 @@ import { providerBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
 import { INTEGRATIONS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
+import type { ProjectName } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
@@ -17,6 +18,33 @@ const MACHINES_STEP = {
   href: hrefOf({ kind: "machines", state: null }),
   label: "Machines",
 } satisfies Step;
+
+const machineSteps = (name: string, viewing: Machine | null) =>
+  [
+    MACHINES_STEP,
+    {
+      brand:
+        viewing === null
+          ? null
+          : (providerBrand(viewing.host?.hardware) ?? systemBrand(viewing)),
+      href: null,
+      label: viewing?.name ?? name,
+    },
+  ] satisfies Step[];
+
+const PROJECTS_STEP = {
+  href: hrefOf({ kind: "projects" }),
+  label: "Projects",
+} satisfies Step;
+
+const formSteps = (of: ProjectName | null) =>
+  (of === null
+    ? [PROJECTS_STEP, { href: null, label: "New project", title: true }]
+    : [
+        PROJECTS_STEP,
+        { href: hrefOf({ kind: "project", ...of }), label: of.name },
+        { href: null, label: "Change", title: true },
+      ]) satisfies Step[];
 
 /** Where `route` sits, from its section down. `viewing` is the machine it names, as the hub knows it, or null. */
 export const stepsOf = (route: Route, viewing: Machine | null) => {
@@ -50,18 +78,14 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
           ] satisfies Step[]);
     }
 
-    case "machine": {
+    case "look": {
       return [
-        MACHINES_STEP,
-        {
-          brand:
-            viewing === null
-              ? null
-              : (providerBrand(viewing.host?.hardware) ?? systemBrand(viewing)),
-          href: null,
-          label: viewing?.name ?? route.name,
-        },
+        { href: null, label: "Needs a look", title: true },
       ] satisfies Step[];
+    }
+
+    case "machine": {
+      return machineSteps(route.name, viewing);
     }
 
     case "machines": {
@@ -70,6 +94,28 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
 
     case "overview": {
       return [{ href: null, label: "Home", title: true }] satisfies Step[];
+    }
+
+    case "project": {
+      return [
+        PROJECTS_STEP,
+        { href: null, label: route.name, title: true },
+      ] satisfies Step[];
+    }
+
+    case "project-form": {
+      return formSteps(route.of);
+    }
+
+    case "projects": {
+      return [{ href: null, label: "Projects", title: true }] satisfies Step[];
+    }
+
+    case "provision": {
+      return [
+        MACHINES_STEP,
+        { href: null, label: "New machine", title: true },
+      ] satisfies Step[];
     }
 
     case "topology": {

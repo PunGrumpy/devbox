@@ -3,6 +3,7 @@ import { Header } from "@/components/header";
 import { Hero } from "@/components/hero";
 import { How } from "@/components/how";
 import { Machine } from "@/components/machine";
+import { Projects } from "@/components/projects";
 import { Providers } from "@/components/providers";
 import { Reveal } from "@/components/reveal";
 import { Security } from "@/components/security";
@@ -21,6 +22,7 @@ const Page = () => (
       <Hero />
       <How />
       <Machine />
+      <Projects />
       <Providers />
       <Security />
       <Start />

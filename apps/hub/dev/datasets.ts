@@ -51,6 +51,9 @@ const WORST_NAMES = new Map([
   ["lab-3", "staging-db-replica-ap-southeast-1c"],
 ]);
 
+/** What the worst case calls the demo's machine `name`. */
+export const worstNameOf = (name: string) => WORST_NAMES.get(name) ?? name;
+
 /** The name the demo knows a machine by, for an address the worst case wrote. */
 export const demoNameOf = (dataset: Dataset, name: string) => {
   if (dataset !== "worst") {
@@ -267,7 +270,7 @@ const WORST_MACHINES = new Map<string, (machine: FakeMachine) => FakeMachine>([
 const worst = (snapshot: Snapshot) =>
   renamed(
     { ...snapshot, latest: { t3: LONG_LATEST } },
-    (name) => [WORST_NAMES.get(name) ?? name],
+    (name) => [worstNameOf(name)],
     snapshot.machines.map(
       (machine) => WORST_MACHINES.get(machine.name)?.(machine) ?? machine
     )

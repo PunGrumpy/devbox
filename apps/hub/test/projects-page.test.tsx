@@ -1,0 +1,204 @@
+import { describe, expect, test } from "bun:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { HubPage } from "@/components/hub";
+import type { Machine } from "@/lib/machines";
+import { PROJECT_HEADS } from "@/lib/projects";
+import type { Project } from "@/lib/projects";
+import type { ProjectsState } from "@/lib/projects-store";
+import { parseRoute } from "@/lib/route";
+
+import { machine } from "./support/live-page";
+import { elementsOf } from "./support/markup";
+import { project, release } from "./support/projects";
+
+const SHOP = project("shop", {
+  deployment: { kept: "2", live: "3", next: null },
+  domains: [
+    { certificate: "valid", name: "shop.example.com" },
+    { certificate: "waiting", name: "www.shop.example.com" },
+  ],
+  releases: [
+    release("4", {
+      askedAt: "2026-12-02T09:30:00Z",
+      outcome: "failed",
+      step: "check",
+      why: "/healthz answered 503 for 60 seconds",
+    }),
+    release("3", { of: "a".repeat(40) }),
+    release("2"),
+  ],
+  secrets: ["DATABASE_URL"],
+});
+
+const listing = (...projects: Project[]) =>
+  ({ phase: "ready", projects }) satisfies ProjectsState;
+
+const READY = listing(SHOP);
+
+const at = (
+  address: string,
+  projects: ProjectsState,
+  machines: readonly Machine[] = [machine("edge-7")]
+) =>
+  renderToStaticMarkup(
+    <HubPage
+      projects={projects}
+      route={parseRoute(address)}
+      snapshot={{
+        cloudflare: null,
+        enroll: false,
+        generatedAt: "2026-12-02T10:00:00Z",
+        history: {
+          latency: {},
+          sampleSeconds: 60,
+          startedAt: "2026-12-02T10:00:00Z",
+          states: {},
+          vitals: {},
+        },
+        key: null,
+        latest: { t3: null },
+        looping: {},
+        machines: [...machines],
+        tailscale: true,
+      }}
+      status="signed-in"
+    />
+  );
+
+const textsOf = (html: string, selector: string) =>
+  elementsOf(html, selector).map(({ text }) => text);
+
+const mainLinksTo = (html: string, href: string) =>
+  elementsOf(html, `main a[href="${href}"]`).length;
+
+const mainOf = (html: string) => textsOf(html, "main").join("");
+
+const linksTo = (html: string, href: string) =>
+  elementsOf(html, `a[href="${href}"]`).length;
+
+describe("a hub that has no projects", () => {
+  test("offers no way to them", () => {
+    expect(
+      linksTo(at("#/", { phase: "absent", projects: null }), "#/projects")
+    ).toBe(0);
+  });
+
+  test("says so at their address, and draws no table", () => {
+    const html = at("#/projects", { phase: "absent", projects: null });
+
+    expect(mainOf(html)).toContain("This hub does not deploy projects.");
+    expect(html).not.toContain("<table");
+  });
+});
+
+describe("the list of projects", () => {
+  test.each([
+    ["has said what it deploys", READY],
+    ["is still being asked", { phase: "asking", projects: null }],
+    ["did not say", { phase: "failed", projects: null }],
+  ] as const satisfies readonly (readonly [string, ProjectsState])[])(
+    "is in the sidebar of a hub that %s",
+    (_, state) => {
+      expect(linksTo(at("#/", state), "#/projects")).toBeGreaterThan(0);
+    }
+  );
+
+  test("names what visitors get beside a deploy that failed", () => {
+    const html = at("#/projects", READY);
+
+    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS]);
+
+    const row = textsOf(html, "tbody tr").join("");
+
+    expect(row).toContain("Deploy failed");
+    expect(row).toContain("Release 3");
+    expect(row).toContain("aaaaaaa");
+    expect(row).toContain("Waiting for a certificate");
+    expect(mainLinksTo(html, "#/projects/edge-7/shop")).toBe(1);
+  });
+
+  test("says what a project is when there is none", () => {
+    const html = at("#/projects", listing());
+
+    expect(mainOf(html)).toContain("No projects yet.");
+    expect(html).not.toContain("<table");
+  });
+
+  test("is drawn as itself, and says it is busy, while the hub is asked", () => {
+    const html = at("#/projects", { phase: "asking", projects: null });
+
+    expect(html).toContain('aria-busy="true"');
+    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS]);
+  });
+
+  test("offers to ask again when the hub does not say", () => {
+    const never = at("#/projects", { phase: "failed", projects: null });
+    const stale = at("#/projects", { phase: "failed", projects: [SHOP] });
+
+    expect(mainOf(never)).toContain("The hub did not say what it deploys.");
+    expect(textsOf(never, "main button")).toContain("Try again");
+    expect(mainOf(stale)).toContain("This is what it last said.");
+    expect(textsOf(stale, "tbody tr")).toHaveLength(1);
+  });
+});
+
+describe("a project's own page", () => {
+  test("has its machine, source, domains and releases", () => {
+    const html = at("#/projects/edge-7/shop", READY);
+    const main = mainOf(html);
+
+    expect(textsOf(html, "h1")).toEqual(["shop"]);
+    expect(textsOf(html, "h2")).toEqual([
+      "What visitors get",
+      "Release 4 failed",
+      "Domains",
+      "Releases3",
+      "Secrets",
+      "Add a machine",
+    ]);
+    expect(linksTo(html, "#/machines/edge-7")).toBeGreaterThan(0);
+    expect(main).toContain("github.com/example/shop, main");
+    expect(main).toContain("Certificate valid");
+    expect(main).toContain("Waiting for a certificate");
+    expect(main).toContain("Failed at check");
+    expect(main).toContain("/healthz answered 503 for 60 seconds");
+    expect(main).toContain("Kept for a rollback");
+    expect(main).toContain("DATABASE_URL");
+    expect(main).toContain("/etc/devbox/projects/shop.env");
+  });
+
+  test("says when its machine is offline, or no longer on the hub", () => {
+    expect(
+      mainOf(at("#/projects/edge-7/shop", listing({ ...SHOP, online: false })))
+    ).toContain("Offline");
+
+    expect(mainOf(at("#/projects/edge-7/shop", READY, []))).toContain(
+      "Not on this hub"
+    );
+  });
+
+  test("says when the hub knows no project by that name", () => {
+    const html = at("#/projects/edge-7/ghost", READY);
+
+    expect(mainOf(html)).toContain(
+      "The hub knows no project named ghost on edge-7."
+    );
+    expect(textsOf(html, "main a")).toContain("See all projects");
+  });
+
+  test("says when the live release's container is not running", () => {
+    expect(
+      mainOf(at("#/projects/edge-7/shop", listing({ ...SHOP, running: false })))
+    ).toContain("Its container is not running, so visitors get an error.");
+  });
+
+  test("is of the project on the machine the address names", () => {
+    const both = listing(SHOP, project("shop", { machine: "core-4" }));
+
+    expect(mainOf(at("#/projects/core-4/shop", both))).not.toContain(
+      "DATABASE_URL"
+    );
+  });
+});

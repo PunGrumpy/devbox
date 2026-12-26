@@ -51,6 +51,7 @@ export type Route =
       /** The one the page is about, or all of them when it is left out. */
       integration?: IntegrationId;
     }
+  | { kind: "look" }
   | {
       kind: "machine";
       name: string;
@@ -60,6 +61,14 @@ export type Route =
     }
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
+  | { kind: "project"; machine: string; name: string }
+  | {
+      kind: "project-form";
+      /** The project to change, or null to set a new one up. */
+      of: { machine: string; name: string } | null;
+    }
+  | { kind: "projects" }
+  | { kind: "provision" }
   | { kind: "topology" };
 
 const OVERVIEW: Route = { kind: "overview" };
@@ -71,7 +80,10 @@ const AGENTS = "agents";
 const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
 
-const FORMER_INTEGRATIONS = new Set(["api", "settings"]);
+const PROVISION = "new";
+const PROJECTS = "projects";
+const PROJECT = `${PROJECTS}/`;
+const CHANGE = "change";
 
 const decoded = (text: string) => {
   try {
@@ -168,29 +180,57 @@ const integrationOf = (text: string) => {
   ) satisfies Route;
 };
 
+const projectOf = (text: string) => {
+  if (text === PROVISION) {
+    return { kind: "project-form", of: null } satisfies Route;
+  }
+
+  const [machine = "", name = "", after = ""] = text.split("/").map(decoded);
+
+  if (machine === "" || name === "") {
+    return { kind: "projects" } satisfies Route;
+  }
+
+  return (
+    after === CHANGE
+      ? { kind: "project-form", of: { machine, name } }
+      : { kind: "project", machine, name }
+  ) satisfies Route;
+};
+
+const PLAIN = new Map<string, Route>([
+  ["api", { kind: "integrations" }],
+  ["look", { kind: "look" }],
+  [MACHINES, { kind: "machines", state: null }],
+  ["settings", { kind: "integrations" }],
+  [PROVISION, { kind: "provision" }],
+  ["topology", { kind: "topology" }],
+]);
+
+const isUnder = (path: string, page: string, below: string) =>
+  path === page || path.startsWith(below);
+
 const parsePath = (path: string) => {
-  if (path === ACTIVITY || path.startsWith(`${ACTIVITY}?`)) {
+  if (isUnder(path, ACTIVITY, `${ACTIVITY}?`)) {
     return activityOf(path.slice(ACTIVITY.length));
   }
 
-  if (path === AGENTS || path.startsWith(`${AGENTS}?`)) {
+  if (isUnder(path, AGENTS, `${AGENTS}?`)) {
     return agentsOf(path.slice(AGENTS.length));
   }
 
-  if (FORMER_INTEGRATIONS.has(path)) {
-    return { kind: "integrations" } satisfies Route;
-  }
-
-  if (path === INTEGRATIONS || path.startsWith(INTEGRATION)) {
+  if (isUnder(path, INTEGRATIONS, INTEGRATION)) {
     return integrationOf(path.slice(INTEGRATION.length));
   }
 
-  if (path === "topology") {
-    return { kind: path } satisfies Route;
+  if (isUnder(path, PROJECTS, PROJECT)) {
+    return projectOf(path.slice(PROJECT.length));
   }
 
-  if (path === MACHINES) {
-    return { kind: "machines", state: null } satisfies Route;
+  const page = PLAIN.get(path);
+
+  if (page !== undefined) {
+    return page;
   }
 
   if (path.startsWith(STATE)) {
@@ -208,7 +248,46 @@ const parsePath = (path: string) => {
 export const parseRoute = (hash: string) =>
   parsePath(hash.replace(/^#\/?/u, ""));
 
+const agentsPath = ({
+  machine,
+  status,
+}: Extract<Route, { kind: "agents" }>) => {
+  const params = new URLSearchParams();
+
+  if (machine !== null) {
+    params.set("machine", machine);
+  }
+
+  if (status !== undefined) {
+    params.set("status", status);
+  }
+
+  const query = params.toString();
+
+  return query === "" ? AGENTS : `${AGENTS}?${query}`;
+};
+
+const projectPath = ({ machine, name }: { machine: string; name: string }) =>
+  `${PROJECT}${encodeURIComponent(machine)}/${encodeURIComponent(name)}`;
+
+const PLAIN_PATH = {
+  look: "look",
+  overview: "",
+  projects: PROJECTS,
+  provision: PROVISION,
+  topology: "topology",
+} satisfies Partial<Record<Route["kind"], string>>;
+
+const isPlain = (
+  route: Route
+): route is Extract<Route, { kind: keyof typeof PLAIN_PATH }> =>
+  Object.hasOwn(PLAIN_PATH, route.kind);
+
 const pathOf = (route: Route) => {
+  if (isPlain(route)) {
+    return PLAIN_PATH[route.kind];
+  }
+
   switch (route.kind) {
     case "activity": {
       return route.status === "all"
@@ -217,19 +296,7 @@ const pathOf = (route: Route) => {
     }
 
     case "agents": {
-      const params = new URLSearchParams();
-
-      if (route.machine !== null) {
-        params.set("machine", route.machine);
-      }
-
-      if (route.status !== undefined) {
-        params.set("status", route.status);
-      }
-
-      const query = params.toString();
-
-      return query === "" ? AGENTS : `${AGENTS}?${query}`;
+      return agentsPath(route);
     }
 
     case "machine": {
@@ -247,18 +314,20 @@ const pathOf = (route: Route) => {
       return route.state === null ? MACHINES : `${STATE}${route.state}`;
     }
 
-    case "overview": {
-      return "";
-    }
-
     case "integrations": {
       return route.integration === undefined
         ? INTEGRATIONS
         : `${INTEGRATION}${route.integration}`;
     }
 
-    case "topology": {
-      return route.kind;
+    case "project": {
+      return projectPath(route);
+    }
+
+    case "project-form": {
+      return route.of === null
+        ? `${PROJECT}${PROVISION}`
+        : `${projectPath(route.of)}/${CHANGE}`;
     }
 
     default: {

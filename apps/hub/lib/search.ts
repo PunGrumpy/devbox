@@ -1,5 +1,12 @@
 import { groupByOs, lastSeen, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
+import {
+  projectsFound,
+  projectRows,
+  sourceText,
+  visitorsGet,
+} from "@/lib/projects";
+import type { Project } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
@@ -85,6 +92,21 @@ export const mark = (text: string, query: string) => {
 
 export const anchorOf = (name: string) => `machine-${name}`;
 
+/** A page only some hubs have. */
+export type Offer = "projects" | "provision";
+
+/** The pages this hub has beyond those every hub does. */
+export type Offers = ReadonlySet<Offer>;
+
+/** What a hub has that can do nothing more than show its machines. */
+export const NO_OFFERS: Offers = new Set();
+
+/** What search looks through. */
+export interface Searched {
+  readonly machines: readonly Machine[];
+  readonly projects?: readonly Project[];
+}
+
 const PAGES_KEY = "devbox-pages";
 
 const STATE_EXCERPT = {
@@ -92,12 +114,26 @@ const STATE_EXCERPT = {
   online: "Machines the hub reaches.",
 } satisfies Record<MachineState, string>;
 
-const PAGES = [
+interface Page {
+  readonly excerpt: string;
+  readonly keywords: readonly string[];
+  readonly offer?: Offer;
+  readonly title: string;
+  readonly to: Route;
+}
+
+const PAGES: readonly Page[] = [
   {
     excerpt: "The machines that need a look, and every other machine.",
     keywords: ["overview", "attention", "dashboard"],
     title: "Home",
     to: { kind: "overview" },
+  },
+  {
+    excerpt: "What failed, what waits for you, and what is about to.",
+    keywords: ["attention", "alerts", "problems", "failed", "warnings"],
+    title: "Needs a look",
+    to: { kind: "look" },
   },
   {
     excerpt: "Every machine the hub knows.",
@@ -111,6 +147,39 @@ const PAGES = [
     title: STATE_LABEL[state],
     to: { kind: "machines", state } satisfies Route,
   })),
+  {
+    excerpt: "Make one at Hetzner, DigitalOcean or OpenStack from one file.",
+    keywords: [
+      "make",
+      "provision",
+      "blueprint",
+      "cloud",
+      "hetzner",
+      "digitalocean",
+      "openstack",
+      "terraform",
+      "opentofu",
+      "dotfiles",
+      "chezmoi",
+    ],
+    offer: "provision",
+    title: "New machine",
+    to: { kind: "provision" },
+  },
+  {
+    excerpt: "What you deploy, where it runs and what visitors get.",
+    keywords: ["deploy", "release", "domain", "certificate", "rollback"],
+    offer: "projects",
+    title: "Projects",
+    to: { kind: "projects" },
+  },
+  {
+    excerpt: "Run a repo or an image on one of your machines.",
+    keywords: ["deploy", "set up", "domain", "docker", "dockerfile", "https"],
+    offer: "projects",
+    title: "New project",
+    to: { kind: "project-form", of: null },
+  },
   {
     excerpt: "Which coding agents run where, and which one waits for you.",
     keywords: ["waiting", "blocked", "sessions", "rex", "working"],
@@ -149,12 +218,10 @@ const PAGES = [
     title: "Integrations",
     to: { kind: "integrations" },
   },
-] satisfies readonly {
-  excerpt: string;
-  keywords: readonly string[];
-  title: string;
-  to: Route;
-}[];
+];
+
+const pagesOf = (offers: Offers) =>
+  PAGES.filter(({ offer }) => offer === undefined || offers.has(offer));
 
 const describe = (machine: Machine, now: number) => {
   const seen = lastSeen(machine, now);
@@ -217,7 +284,34 @@ const machineHit = (machine: Machine, query: string, now: number) => ({
   machine,
 });
 
-const pagesGroup = (pages: readonly (typeof PAGES)[number][], query: string) =>
+const PROJECTS_KEY = "devbox-projects";
+
+const projectHit = (project: Project, query: string) => ({
+  excerpt: mark(
+    `${visitorsGet(project)} ${sourceText(project)}, on ${project.machine}.`,
+    query
+  ),
+  machine: null,
+  title: mark(project.name, query),
+  to: {
+    kind: "project",
+    machine: project.machine,
+    name: project.name,
+  } satisfies Route,
+});
+
+const projectsGroup = (projects: readonly Project[], query: string) =>
+  projects.length === 0
+    ? []
+    : [
+        {
+          hits: projects.map((project) => projectHit(project, query)),
+          key: PROJECTS_KEY,
+          label: "Projects",
+        },
+      ];
+
+const pagesGroup = (pages: readonly Page[], query: string) =>
   pages.length === 0
     ? []
     : [
@@ -255,13 +349,18 @@ const SUGGESTED = 3;
 const MACHINES_KEY = "devbox-machines";
 
 /**
- * What search offers before anything is typed: the first few machines, then every page that is
- * not a filter of another.
+ * What search offers before anything is typed: the first few projects and machines, then every page
+ * that is not a filter of another.
  */
-export const suggest = (machines: readonly Machine[], now: number) => {
+export const suggest = (
+  { machines, projects = [] }: Searched,
+  now: number,
+  offers: Offers = NO_OFFERS
+) => {
   const first = machines.slice(0, SUGGESTED);
 
   return indexed([
+    ...projectsGroup(projects.slice(0, SUGGESTED), ""),
     ...(first.length === 0
       ? []
       : [
@@ -272,20 +371,38 @@ export const suggest = (machines: readonly Machine[], now: number) => {
           },
         ]),
     ...pagesGroup(
-      PAGES.filter(({ to }) => to.kind !== "machines" || to.state === null),
+      pagesOf(offers).filter(
+        ({ to }) => to.kind !== "machines" || to.state === null
+      ),
       ""
     ),
   ]);
 };
 
+const projectsNamed = (
+  projects: readonly Project[],
+  words: readonly string[]
+) => {
+  let rows = projectRows(projects, []);
+
+  for (const word of words) {
+    rows = projectsFound(rows, word);
+  }
+
+  return rows
+    .map(({ project }) => project)
+    .toSorted((a, b) => nameRank(a.name, words) - nameRank(b.name, words));
+};
+
 /**
- * What a query finds: machines by system, then pages. The machine it names comes first, then those
- * whose names start with it, and the system that holds the nearest name leads.
+ * What a query finds: projects, then machines by system, then pages. The one it names comes first,
+ * then those whose names start with it, and the system that holds the nearest name leads.
  */
 export const search = (
-  machines: readonly Machine[],
+  { machines, projects = [] }: Searched,
   query: string,
-  now: number
+  now: number,
+  offers: Offers = NO_OFFERS
 ) => {
   const words = wordsOf(query);
 
@@ -306,7 +423,7 @@ export const search = (
     (a, b) => nearest(a.machines) - nearest(b.machines)
   );
 
-  const pages = PAGES.filter(({ keywords, title }) =>
+  const pages = pagesOf(offers).filter(({ keywords, title }) =>
     words.every(
       (word) =>
         title.toLowerCase().includes(word) ||
@@ -315,6 +432,7 @@ export const search = (
   );
 
   return indexed([
+    ...projectsGroup(projectsNamed(projects, words), query),
     ...systems.map(({ key, label, machines: members }) => ({
       hits: members.map((member) => machineHit(member, query, now)),
       key,

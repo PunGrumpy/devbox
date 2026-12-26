@@ -26,17 +26,26 @@ export type Journal = z.infer<typeof journalSchema>;
 
 type Reply = z.infer<typeof replySchema>;
 
-/** Reads a reply's body as JSON into what {@link refusalOf} and the ops read, or nothing when it is not. */
-export const replyOf = (body: string) => {
+/** What a reply's body holds as JSON, or null when it is not JSON. */
+export const jsonIn = (body: string) => {
   try {
     const json: unknown = JSON.parse(body);
-    const journal = journalSchema.safeParse(json);
-    const reply = replySchema.parse(json);
 
-    return journal.success ? { ...reply, journal: journal.data } : reply;
+    return json;
   } catch {
-    return {} satisfies Reply;
+    return null;
   }
+};
+
+/** Reads a reply's body as JSON into what {@link refusalOf} and the ops read, or nothing when it is not. */
+export const replyOf = (body: string) => {
+  const json = jsonIn(body);
+  const journal = journalSchema.safeParse(json);
+  const reply = replySchema.parse(json);
+
+  return (
+    journal.success ? { ...reply, journal: journal.data } : reply
+  ) satisfies Reply;
 };
 
 type OpOutcome<Value> =
@@ -71,21 +80,26 @@ export const refusalOf = (status: number, reply: Reply, fallback: string) => {
   return refused(error === "" ? fallback : sentence(error));
 };
 
-const opPath = (name: string, op: string) =>
+/** Where the hub takes `op` for the machine `name`. */
+export const opPath = (name: string, op: string) =>
   `/api/machines/${encodeURIComponent(name)}/${op}`;
 
-const settle = async <Value>(
+/**
+ * What came of asking a machine for something: what `took` reads in the reply, or a sentence that
+ * says why not, which is `fallback` when the hub gives none.
+ */
+export const settle = async <Value>(
   asking: ReturnType<FetchLike>,
-  took: (status: number, reply: Reply) => Value | null,
+  took: (status: number, reply: Reply, body: string) => Value | null,
   fallback: string,
   mayHave?: string
 ) => {
   try {
     const response = await asking;
 
-    const reply = replyOf((await response.text().catch(unreadable)) ?? "");
-
-    const value = took(response.status, reply);
+    const body = (await response.text().catch(unreadable)) ?? "";
+    const reply = replyOf(body);
+    const value = took(response.status, reply, body);
 
     return value === null
       ? refusalOf(response.status, reply, fallback)
