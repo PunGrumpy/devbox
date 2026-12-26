@@ -477,7 +477,12 @@ const PORTS = [
 interface HostOptions {
   readonly hardware?: { product: string | null; vendor: string | null };
   readonly ops: readonly string[];
-  readonly os?: { id: string; name: string; version: string | null };
+  readonly os?: {
+    id: string;
+    name: string;
+    t3os?: string;
+    version: string | null;
+  };
   readonly receivedAt: number;
   readonly root: boolean;
   readonly rootUsed: number;
@@ -606,7 +611,7 @@ const machines = new Map<string, FakeMachine>([
       host: host({
         hardware: { product: "Droplet", vendor: "DigitalOcean" },
         ops: ALL_OPS,
-        os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+        os: { id: "ubuntu", name: "Ubuntu", t3os: "0.0.5", version: "26.04" },
         receivedAt: started - 2 * MINUTE,
         root: true,
         rootUsed: 210,

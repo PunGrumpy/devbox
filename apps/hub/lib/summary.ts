@@ -70,6 +70,10 @@ const machineSize = (vitals: Vitals | null) => {
     : `${plural(vitals.cores, "core")} · ${memory}`;
 };
 
+/** The t3os laid over a machine's system, with its version, or null on a machine without it. */
+export const t3osText = ({ host }: Pick<Machine, "host">) =>
+  host?.os?.t3os === undefined ? null : `t3os ${host.os.t3os}`;
+
 const systemOf = (machine: Machine) => {
   const brand = systemBrand(machine);
   const kind = KIND_LABEL[machine.kind];
@@ -77,12 +81,14 @@ const systemOf = (machine: Machine) => {
   const named =
     brand?.name ?? (machine.tailscale === null ? null : osLabel(machine));
 
-  return [...new Set(named === null ? [kind] : [named, kind])].join(" · ");
+  return [...new Set([named, t3osText(machine), kind])]
+    .filter((part) => part !== null)
+    .join(" · ");
 };
 
 /**
  * What a machine is, in one line: its system, where it runs and how big it is, such as
- * `Ubuntu 24.04 · VM · DigitalOcean · 8 cores · 30 GiB`. A machine's header says all three, and
+ * `Ubuntu 26.04 · t3os 0.0.5 · VM · DigitalOcean · 8 cores · 30 GiB`. A machine's header says all three, and
  * Home's card leaves out the provider, which the header says, to keep to one line on a narrow card.
  * What the machine did not send is left out.
  */

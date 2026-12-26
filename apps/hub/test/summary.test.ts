@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Host, Machine } from "@/lib/machines";
-import { storageOf, summaryOf, whatItIs } from "@/lib/summary";
+import { storageOf, summaryOf, t3osText, whatItIs } from "@/lib/summary";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
@@ -14,6 +14,20 @@ const VITALS = {
   memory: { total: 8 * GB, used: 2 * GB },
   network: { received: 900, sent: 57_000 },
 };
+
+const DROPLET = {
+  disks: [],
+  hardware: { product: "Droplet", vendor: "DigitalOcean" },
+  ops: [],
+  os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+  ports: [],
+  processes: [],
+  receivedAt: "2026-12-02T09:59:30Z",
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+} satisfies Host;
 
 const machine = (over: Partial<Machine> = {}) =>
   ({
@@ -53,19 +67,7 @@ describe("whatItIs", () => {
     expect(
       whatItIs(
         machine({
-          host: {
-            disks: [],
-            hardware: { product: "Droplet", vendor: "DigitalOcean" },
-            ops: [],
-            os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
-            ports: [],
-            processes: [],
-            receivedAt: "2026-12-02T09:59:30Z",
-            root: true,
-            services: [],
-            swap: null,
-            updates: null,
-          },
+          host: DROPLET,
           vitals: { ...VITALS, cores: 1 },
         })
       )
@@ -79,6 +81,24 @@ describe("whatItIs", () => {
         provider: false,
       })
     ).toBe("Linux · WSL · 8 cores · 8.0 GiB");
+  });
+});
+
+describe("t3osText", () => {
+  test("names t3os and its version beside the Ubuntu under it", () => {
+    const on = machine({
+      host: {
+        ...DROPLET,
+        os: { id: "ubuntu", name: "Ubuntu", t3os: "0.0.5", version: "26.04" },
+      },
+    });
+
+    expect(t3osText(on)).toBe("t3os 0.0.5");
+    expect(whatItIs(on)).toStartWith("Ubuntu 26.04 · t3os 0.0.5 · ");
+  });
+
+  test("is null on a machine without it", () => {
+    expect(t3osText(machine())).toBeNull();
   });
 });
 
