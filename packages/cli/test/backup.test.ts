@@ -1502,6 +1502,13 @@ describe("what goes into the exclude file and the sqlite shell", () => {
     ]);
   });
 
+  test("a line break or a space at the end of a name stays in its own pattern", () => {
+    expect(excludeFile(plan("/h/a.db\n*\r ")).split("\n").slice(0, 2)).toEqual([
+      "/h/a.db?\\*??",
+      "/h/a.db?\\*? -wal",
+    ]);
+  });
+
   test("sidecar patterns are of each source, and never of the stage", () => {
     expect(
       excludeFile({

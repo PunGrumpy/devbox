@@ -93,12 +93,16 @@ const GENERIC_SIDECARS = [
 
 const globEscape = (file: string) => file.replaceAll(/[\\*?[]/gu, "\\$&");
 
-const excludeLine = (file: string) => globEscape(file).replaceAll("$", "$$$$");
+const excludeLine = (file: string) =>
+  globEscape(file)
+    .replaceAll("$", "$$$$")
+    .replaceAll(/[\r\n]|(?:\s$)/gu, "?");
 
 /**
  * What restic leaves out: each live database, and what looks like a sidecar in a source. The stage
  * is no source, so the snapshot of a database that has a sidecar's name stays in. Restic expands
- * `$VARS` in exclude files, so a literal `$` in a path is written as `$$`.
+ * `$VARS` in exclude files, so a literal `$` in a path is written as `$$`. It reads a pattern a line
+ * and trims it, so a line break in a path, or a space at its end, is written as `?`.
  */
 export const excludeFile = (plan: BackupPlan) =>
   [
