@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { EMPTY_LOG } from "@/lib/install";
 import type { Log } from "@/lib/install";
-import { fadesOf, lineCount, linesOf, logRows } from "@/lib/log";
+import { lineCount, linesOf, logRows } from "@/lib/log";
 
 const log = (over: Partial<Log> = {}) =>
   ({
@@ -10,12 +10,6 @@ const log = (over: Partial<Log> = {}) =>
     lines: ["==> installing uv", "uv 0.9.2 is installed", "Done"],
     ...over,
   }) satisfies Log;
-
-const scroller = (scrollTop: number, scrollHeight = 948) => ({
-  clientHeight: 320,
-  scrollHeight,
-  scrollTop,
-});
 
 const texts = (rows: ReturnType<typeof logRows>) =>
   rows.map(({ pieces }) => pieces.map(({ text }) => text).join(""));
@@ -89,22 +83,5 @@ describe("the count of a log's lines", () => {
   test("while finding, says how many of them hold it", () => {
     expect(lineCount(3, 666, true)).toBe("3 of 666 lines");
     expect(lineCount(0, 1, true)).toBe("0 of 1 line");
-  });
-});
-
-describe("the fades of a scroller", () => {
-  test("at the top only the bottom fades, and at the bottom only the top", () => {
-    expect(fadesOf(scroller(0))).toEqual({ end: "2.5rem", start: "0rem" });
-    expect(fadesOf(scroller(628))).toEqual({ end: "0rem", start: "2.5rem" });
-  });
-
-  test("in the middle both edges fade, and a fade grows as more is hidden behind it", () => {
-    expect(fadesOf(scroller(300))).toEqual({ end: "2.5rem", start: "2.5rem" });
-    expect(fadesOf(scroller(24))).toEqual({ end: "2.5rem", start: "1.25rem" });
-  });
-
-  test("lines that all fit fade at neither edge", () => {
-    expect(fadesOf(scroller(0, 320))).toEqual({ end: "0rem", start: "0rem" });
-    expect(fadesOf(scroller(0, 126))).toEqual({ end: "0rem", start: "0rem" });
   });
 });

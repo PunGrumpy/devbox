@@ -16,6 +16,7 @@ import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
 import { EmptyCard, POPUP, POPUP_ITEM, TAP } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
+import { fadesAcross, setFades } from "@/lib/fade";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
 export const TEXT_LINK =
@@ -380,6 +381,10 @@ export const SortMenu = <Key extends string>({
   );
 };
 
+const fadeSides = (box: HTMLElement) => {
+  setFades(box, fadesAcross(box));
+};
+
 interface FlushTableProps extends PropsWithChildren {
   /** What the table lists, for assistive tech. */
   label: string;
@@ -388,16 +393,44 @@ interface FlushTableProps extends PropsWithChildren {
 /**
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
  * 41 px heads that each carry a glyph, 52 px rows, rules between them. Give it a `FlushHead`
- * and a `tbody`. On a phone it keeps every column and scrolls sideways. It is a size
+ * and a `tbody`. On a phone it keeps every column and scrolls sideways, and fades where there is more. It is a size
  * container, so a row's link can reach across the whole row with `after:w-[100cqw]`.
  */
-export const FlushTable = ({ children, label }: FlushTableProps) => (
-  <div className="border-line @container relative -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t">
-    <table aria-label={label} className="flush-table w-full border-collapse">
-      {children}
-    </table>
-  </div>
-);
+export const FlushTable = ({ children, label }: FlushTableProps) => {
+  const box = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => {
+      if (box.current) {
+        fadeSides(box.current);
+      }
+    });
+
+    for (const part of [box.current, box.current?.firstElementChild]) {
+      if (part) {
+        observer.observe(part);
+      }
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <div
+      className="scroll-fade-x border-line @container relative -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t"
+      onScroll={(event) => {
+        fadeSides(event.currentTarget);
+      }}
+      ref={box}
+    >
+      <table aria-label={label} className="flush-table w-full border-collapse">
+        {children}
+      </table>
+    </div>
+  );
+};
 
 /** A `FlushTable`'s `thead`: each column's name. */
 export const FlushHead = ({ heads }: { heads: readonly string[] }) => (
