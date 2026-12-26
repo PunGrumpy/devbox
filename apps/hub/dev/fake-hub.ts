@@ -46,6 +46,21 @@ const USER = {
   name: "Made Up",
 };
 
+const SETTINGS = {
+  address: "https://hub.example.com",
+  notices: { host: "ntfy.example.com", programs: true, signed: false },
+  people: [USER.id, "5151", "6262"],
+  problems: {
+    notices: [],
+    tokens: [
+      "HUB_DEPLOY_TOKEN takes 32 or more characters with no space among them, so it opens no deploys. Make one with openssl rand -base64 32",
+    ],
+  },
+  runsOn: "cloudflare",
+  tokens: { deploy: false, read: true },
+  version: "1.2.3",
+};
+
 let cloudflare: { kind: "token"; zone: string } | null = null;
 
 const ACCOUNTS = [
@@ -1815,6 +1830,10 @@ const route = async (request: Request) => {
 
   if (head === "skills") {
     return await skillsRoute(url);
+  }
+
+  if (head === "settings") {
+    return Response.json(SETTINGS);
   }
 
   if (head === "month") {

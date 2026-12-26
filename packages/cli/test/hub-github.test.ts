@@ -38,6 +38,7 @@ import {
 import type { Send } from "./support/github.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 
 const ORIGIN = "https://hub.example.com";
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
@@ -93,7 +94,12 @@ const hubAnswer = async (gate: Gate, sent: Received) => {
 
   const routed = route(
     gated,
-    { snapshot: SNAPSHOT, now: NOW, month: emptyMonth(NOW) },
+    {
+      snapshot: SNAPSHOT,
+      now: NOW,
+      month: emptyMonth(NOW),
+      settings: NOTHING_SET,
+    },
     () => {}
   );
 
@@ -762,6 +768,7 @@ const edgeHubWith = (kv = memoryKv()) => ({
   signer: null,
   sealed: false,
   saved: { tunnels: {}, cloudflare: null },
+  settings: NOTHING_SET,
   attachments: () => [],
   now: NOW,
 });

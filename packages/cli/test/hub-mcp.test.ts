@@ -35,6 +35,7 @@ import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { devbox, runWith, start, untilListening } from "./support/run.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 import {
   BOTH_TOKENS,
   DEPLOY_TOKEN,
@@ -310,6 +311,7 @@ const workerHub = ({
     signer,
     sealer: Option.none(),
     tokens: tokensOf({ HUB_READ_TOKEN: token }),
+    settings: NOTHING_SET,
     attachments: () => [
       reporting("edge-7", [SIGNER.fingerprint]),
       reporting("edge-8", ["someone-else"]),
@@ -419,6 +421,7 @@ describe("what opens /mcp", () => {
     const routes = [
       ["GET", "/api/machines"],
       ["GET", "/api/month"],
+      ["GET", "/api/settings"],
       ["GET", "/api/skills?q=design"],
       ["POST", "/api/enroll"],
       ["GET", "/api/spoke"],

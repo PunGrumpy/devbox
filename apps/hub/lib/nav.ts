@@ -1,5 +1,6 @@
 import type { OutlineName } from "@/components/icons";
-import type { Route } from "@/lib/route";
+import { SETTINGS_LABEL } from "@/lib/route";
+import type { Route, SettingsSection } from "@/lib/route";
 import type { Offer, Offers } from "@/lib/search";
 
 /** One area of the hub, as the sidebar lists it. */
@@ -86,6 +87,39 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
   {
     areas: [
       { icon: "plugs", label: "Integrations", to: { kind: "integrations" } },
+      {
+        icon: "settings",
+        label: "Settings",
+        to: { kind: "settings", section: "profile" },
+      },
+    ],
+    title: "Hub",
+  },
+];
+
+const partOf = (icon: OutlineName, section: SettingsSection) =>
+  ({
+    icon,
+    label: SETTINGS_LABEL[section],
+    to: { kind: "settings", section },
+  }) satisfies Area;
+
+/** The parts of Settings, which take the areas' place in the sidebar while one of them shows. */
+export const SETTINGS_GROUPS: readonly AreaGroup[] = [
+  {
+    areas: [
+      partOf("user", "profile"),
+      partOf("theme", "appearance"),
+      partOf("keyboard", "shortcuts"),
+    ],
+    title: "You",
+  },
+  {
+    areas: [
+      partOf("info", "general"),
+      partOf("people", "people"),
+      partOf("key", "agents"),
+      partOf("look", "notices"),
     ],
     title: "Hub",
   },
@@ -113,6 +147,10 @@ const isPart = (route: Route) =>
 
 /** What `aria-current` says of an area at `to` while `route` shows: the page itself, or that the page is part of it. */
 export const currentOf = (route: Route, to: Route) => {
+  if (route.kind === "settings" && to.kind === "settings") {
+    return route.section === to.section ? "page" : undefined;
+  }
+
   if (route.kind === to.kind) {
     return isPart(route) ? "true" : "page";
   }

@@ -24,6 +24,7 @@ import type { Line } from "../../src/hub/relay.ts";
 import type { Attachment } from "../../src/hub/sample.ts";
 import { keyFrom } from "../search/keys.ts";
 import { readJson } from "./json.ts";
+import { NOTHING_SET } from "./settings.ts";
 
 /** The one machine these hubs know, which trusts them. */
 export const KNOWN_MACHINE = "edge-7";
@@ -202,6 +203,7 @@ export const workerHub = (kv: Kv, tokens: McpTokens, asked: string[]) => {
         kv,
         calls,
         tokens,
+        settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
         attachments: () => [reporting(Date.now())],
@@ -255,7 +257,7 @@ export const machineHub = (
 
     const routed = route(
       request,
-      { now, snapshot, month: emptyMonth(now) },
+      { now, snapshot, month: emptyMonth(now), settings: NOTHING_SET },
       asset
     );
 

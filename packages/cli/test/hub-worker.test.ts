@@ -33,6 +33,7 @@ import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 import { NO_TOKENS } from "./support/tokens.ts";
 
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
@@ -164,6 +165,7 @@ const hubWith = (
   signer: Signer | null = null
 ) =>
   ({
+    settings: NOTHING_SET,
     attachments: () => attachments,
     sealed: false,
     saved: { tunnels: {}, cloudflare: null },
@@ -2227,6 +2229,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       signer: null,
       sealer: Option.none(),
       tokens: NO_TOKENS,
+      settings: NOTHING_SET,
       attachments: () => [],
       linesOf: () => [],
       close: () => {},

@@ -28,6 +28,7 @@ import {
 } from "./hubs.ts";
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
+import { NOTHING_SET } from "./settings.ts";
 import { NO_TOKENS } from "./tokens.ts";
 
 /** A project as a person sets it up. */
@@ -228,6 +229,7 @@ export const workerOver = ({
         kv,
         calls,
         tokens,
+        settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
         attachments: () => [reporting(Date.now())],
@@ -285,7 +287,12 @@ export const machineOver = ({ says = saying(500, {}) }: Playing = {}) => {
 
     const routed = route(
       requestOf(method, url, asking),
-      { now, snapshot: snapshotAt(now), month: emptyMonth(now) },
+      {
+        now,
+        snapshot: snapshotAt(now),
+        month: emptyMonth(now),
+        settings: NOTHING_SET,
+      },
       constUndefined
     );
 

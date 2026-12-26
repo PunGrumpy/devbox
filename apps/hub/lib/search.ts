@@ -222,7 +222,6 @@ const PAGES: readonly Page[] = [
     excerpt:
       "Hosted boxes, Cloudflare, and how agents and scripts read the hub.",
     keywords: [
-      "settings",
       "api",
       "cloudflare",
       "account",
@@ -237,6 +236,42 @@ const PAGES: readonly Page[] = [
     ],
     title: "Integrations",
     to: { kind: "integrations" },
+  },
+  {
+    excerpt: "The GitHub account this browser is signed in as, and sign out.",
+    keywords: ["account", "user", "github", "logout", "preferences"],
+    title: "Settings",
+    to: { kind: "settings", section: "profile" },
+  },
+  {
+    excerpt: "Light, dark or as your system has it.",
+    keywords: ["settings", "theme", "dark", "light", "mode", "sidebar"],
+    title: "Appearance",
+    to: { kind: "settings", section: "appearance" },
+  },
+  {
+    excerpt: "Every key that does something on this page.",
+    keywords: ["settings", "keyboard", "keys", "hotkeys", "help"],
+    title: "Shortcuts",
+    to: { kind: "settings", section: "shortcuts" },
+  },
+  {
+    excerpt: "Which GitHub accounts may sign in to this hub.",
+    keywords: ["settings", "members", "users", "team", "invite", "access"],
+    title: "People",
+    to: { kind: "settings", section: "people" },
+  },
+  {
+    excerpt: "Which tokens let a coding agent read the hub, or deploy.",
+    keywords: ["settings", "mcp", "token", "api", "key"],
+    title: "Agent access",
+    to: { kind: "settings", section: "agents" },
+  },
+  {
+    excerpt: "Where the hub sends word when something goes wrong.",
+    keywords: ["settings", "webhook", "notifications", "discord", "slack"],
+    title: "Notices",
+    to: { kind: "settings", section: "notices" },
   },
 ];
 
@@ -371,7 +406,7 @@ const MACHINES_KEY = "devbox-machines";
 
 /**
  * What search offers before anything is typed: the first few projects and machines, then every page
- * that is not a filter of another.
+ * that is not a filter of another or a part of Settings.
  */
 export const suggest = (
   { machines, projects = [] }: Searched,
@@ -393,7 +428,9 @@ export const suggest = (
         ]),
     ...pagesGroup(
       pagesOf(offers).filter(
-        ({ to }) => to.kind !== "machines" || to.state === null
+        ({ to }) =>
+          (to.kind !== "machines" || to.state === null) &&
+          (to.kind !== "settings" || to.section === "profile")
       ),
       ""
     ),

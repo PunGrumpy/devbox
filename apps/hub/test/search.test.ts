@@ -152,16 +152,24 @@ describe("search", () => {
     expect(groups[0]?.hits.map(({ key, to }) => [key, to])).toEqual([
       ["#/activity", { kind: "activity", status: "all" }],
     ]);
-    expect(names("api")).toEqual(["Integrations"]);
+    expect(names("api")).toEqual(["Integrations", "Agent access"]);
     expect(names("agents")).toEqual(["Agents"]);
     expect(names("integr")).toEqual(["Integrations"]);
-    expect(names("settings")).toEqual(["Integrations"]);
+    expect(names("settings")).toEqual([
+      "Settings",
+      "Appearance",
+      "Shortcuts",
+      "People",
+      "Agent access",
+      "Notices",
+    ]);
+    expect(names("theme")).toEqual(["Appearance"]);
     expect(names("topo")).toEqual(["Topology"]);
   });
 
   test("finds a page by a plain word for what it holds, not only by its name", () => {
     expect(names("runs")).toEqual(["Activity"]);
-    expect(names("log")).toEqual(["Activity", "Topology"]);
+    expect(names("log")).toEqual(["Activity", "Topology", "Settings"]);
     expect(names("failed run")).toEqual(["Activity"]);
     expect(names("json")).toEqual(["Integrations"]);
     expect(names("sandbox")).toEqual(["Integrations"]);
@@ -224,7 +232,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search({ machines: fleet }, "e", NOW);
 
-    expect(count).toBe(10);
+    expect(count).toBe(15);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -245,6 +253,11 @@ describe("search", () => {
       "7:#/machines?state=offline",
       "8:#/agents",
       "9:#/integrations",
+      "10:#/settings",
+      "11:#/settings/appearance",
+      "12:#/settings/people",
+      "13:#/settings/agents",
+      "14:#/settings/notices",
     ]);
   });
 
@@ -293,8 +306,9 @@ describe("what search offers before anything is typed", () => {
       "#/activity",
       "#/topology",
       "#/integrations",
+      "#/settings",
     ]);
-    expect(count).toBe(11);
+    expect(count).toBe(12);
   });
 
   test("with no machine is the pages alone", () => {

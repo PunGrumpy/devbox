@@ -29,6 +29,7 @@ import {
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { start, statusOf, untilListening } from "./support/run.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00.000Z");
 
@@ -101,7 +102,16 @@ const request = (
   }) satisfies HubRequest;
 
 const answer = (r: HubRequest) =>
-  route(r, { now: NOW, snapshot: SNAPSHOT, month: emptyMonth(NOW) }, page);
+  route(
+    r,
+    {
+      now: NOW,
+      snapshot: SNAPSHOT,
+      month: emptyMonth(NOW),
+      settings: NOTHING_SET,
+    },
+    page
+  );
 
 const reply = (r: HubRequest) => {
   const routed = answer(r);
