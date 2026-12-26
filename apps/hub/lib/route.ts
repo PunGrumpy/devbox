@@ -380,18 +380,17 @@ const isTabKey = (key: string): key is keyof typeof TAB_KEYS =>
   Object.hasOwn(TAB_KEYS, key);
 
 /**
- * The tab a key moves to from `tab`, or null for a key that does not move. Left and Right wrap
- * around, and Home and End go to the first and the last tab.
+ * The one of `tabs` a key moves to from `tab`, or null for a key that does not move. Left and Right
+ * wrap around, and Home and End go to the first and the last tab.
  */
-export const tabAfter = (key: string, tab: MachineTab) => {
-  if (!isTabKey(key)) {
-    return null;
-  }
-
-  const count = MACHINE_TABS.length;
-
-  return MACHINE_TABS[TAB_KEYS[key](MACHINE_TABS.indexOf(tab), count)] ?? null;
-};
+export const tabAfter = <Tab extends string>(
+  key: string,
+  tab: NoInfer<Tab>,
+  tabs: readonly Tab[]
+) =>
+  isTabKey(key)
+    ? (tabs[TAB_KEYS[key](tabs.indexOf(tab), tabs.length)] ?? null)
+    : null;
 
 type Change = "hashchange" | "popstate";
 

@@ -469,7 +469,7 @@ describe("router", () => {
       "Home",
       "ArrowLeft",
     ]) {
-      tab = tabAfter(key, tab) ?? tab;
+      tab = tabAfter(key, tab, MACHINE_TABS) ?? tab;
       router.navigate(
         { kind: "machine", name: "edge-9", tab },
         { replace: true }
@@ -566,21 +566,21 @@ describe("router", () => {
 
 describe("the tabs of a machine", () => {
   test("Left and Right move to the tab beside, and wrap around", () => {
-    expect(tabAfter("ArrowRight", "overview")).toBe("services");
-    expect(tabAfter("ArrowRight", "logs")).toBe("workspace");
-    expect(tabAfter("ArrowRight", "activity")).toBe("overview");
-    expect(tabAfter("ArrowLeft", "overview")).toBe("activity");
-    expect(tabAfter("ArrowLeft", "activity")).toBe("workspace");
+    expect(tabAfter("ArrowRight", "overview", MACHINE_TABS)).toBe("services");
+    expect(tabAfter("ArrowRight", "logs", MACHINE_TABS)).toBe("workspace");
+    expect(tabAfter("ArrowRight", "activity", MACHINE_TABS)).toBe("overview");
+    expect(tabAfter("ArrowLeft", "overview", MACHINE_TABS)).toBe("activity");
+    expect(tabAfter("ArrowLeft", "activity", MACHINE_TABS)).toBe("workspace");
   });
 
   test("Home and End go to the first and the last tab", () => {
-    expect(tabAfter("Home", "activity")).toBe("overview");
-    expect(tabAfter("End", "overview")).toBe("activity");
+    expect(tabAfter("Home", "activity", MACHINE_TABS)).toBe("overview");
+    expect(tabAfter("End", "overview", MACHINE_TABS)).toBe("activity");
   });
 
   test("any other key leaves the tab where it is", () => {
     for (const key of ["ArrowDown", "ArrowUp", "Enter", " ", "a"]) {
-      expect(tabAfter(key, "workspace")).toBeNull();
+      expect(tabAfter(key, "workspace", MACHINE_TABS)).toBeNull();
     }
   });
 });
