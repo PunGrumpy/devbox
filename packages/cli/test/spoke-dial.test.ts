@@ -1119,7 +1119,7 @@ describe("how a spoke times the hub", () => {
           yield* after(60_000 - 130);
         }),
       timedReport,
-      { pushed: Effect.as(Effect.sleep(60_030), { kind: "report" }) }
+      { pushed: [Effect.as(Effect.sleep(60_030), { kind: "report" })] }
     );
 
     expect(hubMsSent(m)).toEqual([null, 25, 25, 100]);
@@ -1139,7 +1139,7 @@ describe("how a spoke times the hub", () => {
           yield* after(5000);
         }),
       timedReport,
-      { pushed: Effect.as(Effect.sleep(10_000), { kind: "report" }) }
+      { pushed: [Effect.as(Effect.sleep(10_000), { kind: "report" })] }
     );
 
     expect(hubMsSent(m)).toEqual([null, null, 15_000, 15_000]);

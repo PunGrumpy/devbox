@@ -9,7 +9,7 @@ import { gateOf, githubSignInOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
 import type { Gate } from "../../src/hub/github.ts";
 import { assetsIn } from "../../src/hub/hub.ts";
 import type { Received, Reply } from "../../src/hub/login.ts";
-import { MCP_PATH, readTokenOf } from "../../src/hub/mcp.ts";
+import { MCP_PATH } from "../../src/hub/mcp.ts";
 import {
   accessTokenOf,
   approvedAt,
@@ -31,6 +31,7 @@ import {
 import type { Hub } from "../support/hubs.ts";
 import { readJson } from "../support/json.ts";
 import { memoryKv } from "../support/kv.ts";
+import { BOTH_TOKENS, DEPLOY_TOKEN, READ_TOKEN } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
 
@@ -41,7 +42,6 @@ const SESSION_MS = 7 * DAY_MS;
 const STATE_MS = 10 * MINUTE_MS;
 
 const ORIGIN = "https://hub.example.com";
-const READ_TOKEN = "made-up-read-token-0123456789-abcdef";
 const CLOUDFLARE_TOKEN = "made-up-cloudflare-token-0123456789abcdef";
 const PRIVATE = "made-up private file";
 
@@ -103,7 +103,7 @@ const BEARERS = [
   "none",
   "none",
   "read",
-  "read",
+  "deploy",
   "join",
   "code",
   "client secret",
@@ -187,6 +187,9 @@ const TOOLS = [
   "list_machines",
   "get_machine",
   "read_journal",
+  "read_project_log",
+  "deploy_project",
+  "roll_back_project",
   "update",
   "reboot",
   "constructor",
@@ -348,13 +351,12 @@ const GITHUB = fakeGitHub((id) =>
 
 const asset = assetsIn(path.join(import.meta.dir, "../fixtures/hub-page/site"));
 
-const readToken = Option.flatten(Result.getSuccess(readTokenOf(READ_TOKEN)));
-
 const NEVER_SAID = [
   ...SIGN_IN_SECRETS,
   accessTokenOf(17),
   `${CLIENT_SECRET}-new`,
   READ_TOKEN,
+  DEPLOY_TOKEN,
   CLOUDFLARE_TOKEN,
   PRIVATE,
 ];
@@ -374,6 +376,8 @@ const READS_A_BODY: ReadonlySet<string> = new Set([
   "POST /api/machines/edge-7/apply",
   "POST /api/machines/edge-7/install",
   "POST /api/machines/edge-7/restart-unit",
+  "POST /api/machines/edge-7/project",
+  "POST /api/machines/edge-7/deploy",
 ]);
 
 const PATHS: ReadonlySet<string> = new Set(HUB_PATHS);
@@ -469,8 +473,8 @@ const newWorld = () => {
     kv,
     asked,
     hubs: {
-      "devbox hub": machineHub(readToken, asked, asset),
-      "the hub on Cloudflare": workerHub(kv, readToken, asked),
+      "devbox hub": machineHub(BOTH_TOKENS, asked, asset),
+      "the hub on Cloudflare": workerHub(kv, BOTH_TOKENS, asked),
     },
     coming: [],
     sessions: [],
@@ -526,6 +530,9 @@ const TOOL_ARGUMENTS = {
   list_machines: {},
   get_machine: { machine: KNOWN_MACHINE },
   read_journal: { machine: KNOWN_MACHINE, unit: "nginx.service" },
+  read_project_log: { machine: KNOWN_MACHINE, project: "web", log: "app" },
+  deploy_project: { machine: KNOWN_MACHINE, project: "web" },
+  roll_back_project: { machine: KNOWN_MACHINE, project: "web" },
   update: { machine: KNOWN_MACHINE },
   reboot: { machine: KNOWN_MACHINE },
   constructor: { machine: KNOWN_MACHINE },
@@ -538,6 +545,18 @@ const rightBody = (world: World, asked: string, tool: Ask["tool"]) => {
     ["PUT /api/cloudflare", { token: CLOUDFLARE_TOKEN }],
     ["POST /api/machines/edge-7/apply", CHOICES],
     ["POST /api/machines/edge-7/restart-unit", { unit: "nginx.service" }],
+    ["POST /api/machines/edge-7/deploy", { project: "web" }],
+    [
+      "POST /api/machines/edge-7/project",
+      {
+        name: "web",
+        source: { kind: "image", image: "ghcr.io/example/web:1.4" },
+        port: 3000,
+        health: "/healthz",
+        domains: ["app.example.com"],
+        https: true,
+      },
+    ],
     [
       "POST /api/machines/edge-7/install",
       {
@@ -567,6 +586,7 @@ const bearerOf = (world: World, { bearer }: Ask) =>
   ({
     none: null,
     read: READ_TOKEN,
+    deploy: DEPLOY_TOKEN,
     join: world.joinToken,
     code: world.code,
     "client secret": world.secret,
@@ -615,6 +635,11 @@ interface Rule {
 const firstOf = (rules: readonly Rule[]) =>
   rules.find(({ broken }) => broken)?.why ?? null;
 
+const MAY_ASK: ReadonlyMap<Ask["bearer"], readonly string[]> = new Map([
+  ["read", ["journal", "project-log"]],
+  ["deploy", ["journal", "project-log", "deploy"]],
+]);
+
 const rightsOf = (world: World, step: Ask, who: Who) => {
   const { pathname } = new URL(step.at, ORIGIN);
   const asked = `${step.method} ${pathname}`;
@@ -636,7 +661,10 @@ const rightsOf = (world: World, step: Ask, who: Who) => {
     foreign,
     open,
     user,
-    reads: !foreign && step.bearer === "read" && asked === `POST ${MCP_PATH}`,
+    over:
+      !foreign && asked === `POST ${MCP_PATH}`
+        ? MAY_ASK.get(step.bearer)
+        : undefined,
     joins: takes && step.body === "right" && world.codeLeft !== "no",
     dials: onCloudflare && step.bearer === "join" && asked === `GET ${SPOKE}`,
     held: user && !open && who.is === "in" && routesOf(step.hub).has(pathname),
@@ -653,7 +681,7 @@ interface Seen {
 }
 
 const clipped = ({ answer, asked, rights, saved, who }: Seen) => {
-  const { dials, foreign, joins, open, pathname, reads, user } = rights;
+  const { dials, foreign, joins, open, over, pathname, user } = rights;
   const { accepted, body, headers, status } = answer;
   const shut = pathname.startsWith("/api/") && !open;
 
@@ -669,7 +697,8 @@ const clipped = ({ answer, asked, rights, saved, who }: Seen) => {
     },
     {
       why: "asked a machine for somebody who may not",
-      broken: !user && asked.some((action) => !reads || action !== "journal"),
+      broken:
+        !user && !asked.every((action) => over?.includes(action) === true),
     },
     {
       why: "saved something for somebody who may not",
@@ -678,7 +707,8 @@ const clipped = ({ answer, asked, rights, saved, who }: Seen) => {
     {
       why: "showed a machine to somebody who may not see it",
       broken:
-        body.includes(KNOWN_MACHINE) && ![user, joins, reads].some(Boolean),
+        body.includes(KNOWN_MACHINE) &&
+        ![user, joins, over !== undefined].some(Boolean),
     },
     {
       why: "took a change from another site",
@@ -707,7 +737,8 @@ const namesWho = ({ answer, who }: Seen) => {
 
 const locked = (world: World, seen: Seen) => {
   const { answer, rights, step } = seen;
-  const { asked, held, joins, reads } = rights;
+  const { asked, held, joins, over } = rights;
+  const reads = over !== undefined;
   const { status } = answer;
   const refused = status === 401 || status === 403;
   const reading = reads || (held && READS_A_BODY.has(asked));
@@ -716,7 +747,7 @@ const locked = (world: World, seen: Seen) => {
 
   return firstOf([
     { why: "refused a session that holds", broken: held && refused },
-    { why: "refused the read token", broken: reads && refused },
+    { why: "refused a token of /mcp", broken: reads && refused },
     {
       why: "refused a join code that was good",
       broken: joins && live && status !== 200,

@@ -790,7 +790,7 @@ const play = async (steps: readonly Step[]) => {
             token: Effect.succeedSome("made-up-join-token"),
             who: "devboxd",
             rejoin: "join again",
-            pushed: link.pushed,
+            pushed: [link.pushed],
             report: (hubMs) =>
               Effect.map(link.status, ({ missing }) =>
                 JSON.stringify({ hubMs, missing })

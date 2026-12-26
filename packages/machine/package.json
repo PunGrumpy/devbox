@@ -37,6 +37,7 @@
     "./own.ts": "./src/own.ts",
     "./pair.ts": "./src/pair.ts",
     "./paths.ts": "./src/paths.ts",
+    "./project.ts": "./src/project.ts",
     "./rex-client.ts": "./src/rex-client.ts",
     "./rex.ts": "./src/rex.ts",
     "./setting-up.ts": "./src/setting-up.ts",
