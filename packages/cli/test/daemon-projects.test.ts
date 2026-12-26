@@ -39,6 +39,7 @@ import {
   runningOn,
   errorIn,
 } from "./support/projects.ts";
+import type { Server } from "./support/projects.ts";
 
 const fromRepo = (url: string, branch = "main") => ({
   ...WEB,
@@ -49,6 +50,14 @@ const fromImage = (named: string) => ({
   ...WEB,
   source: { kind: "image" as const, image: named },
 });
+
+const removedFrom = async (server: Server) => {
+  const { value } = await daemon(server, (hub) =>
+    hub.ask("remove-project", { project: "web" })
+  );
+
+  return value.text;
+};
 
 describe("a project a hub sets up", () => {
   test("is built from the branch's commit, passes its check, and only then gets its visitors", async () => {
@@ -296,6 +305,33 @@ describe("a deploy of a project", () => {
     expect(first.value.releases[0]?.why).toContain("0.0.0.0:80");
     expect(first.value.releases[0]?.step).toBe("switch");
     expect(second.value.deployment.live).toBe("2");
+  });
+
+  test("asked for while the proxy cannot start fails and says so, and the next one works", async () => {
+    const server = serverWith();
+    await deployed(server);
+    server.docker.containers.delete("devbox-proxy");
+    server.docker.portHeld = true;
+    push(server.docker, "b");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.deploy();
+        const failed = yield* hub.settled();
+        server.docker.portHeld = false;
+        yield* hub.deploy();
+
+        return { failed, after: yield* hub.settled() };
+      })
+    );
+
+    expect(value.failed.deployment).toMatchObject({ live: "1", next: null });
+    expect(value.failed.releases[0]).toMatchObject({
+      outcome: "failed",
+      step: "switch",
+    });
+    expect(value.failed.releases[0]?.why).toContain("0.0.0.0:80");
+    expect(value.after.deployment.live).toBe("3");
   });
 
   test("is refused while another is on its way, and so is a removal", async () => {
@@ -668,6 +704,34 @@ describe("a project a hub removes", () => {
     );
     expect(existsSync(path.join(server.state, "projects/web"))).toBe(false);
     expect(existsSync(env)).toBe(true);
+  });
+});
+
+describe("a removal while the proxy cannot start", () => {
+  test("takes off a project whose first deploy never got port 80", async () => {
+    const server = serverWith();
+    server.docker.portHeld = true;
+    await deployed(server);
+
+    expect(await removedFrom(server)).toBe('{"removed":"web"}');
+  });
+
+  test("takes off a live one, and its visitors do not come back with the proxy", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const proxy = server.docker.containers.get("devbox-proxy");
+
+    if (proxy !== undefined) {
+      proxy.running = false;
+    }
+
+    server.docker.portHeld = true;
+
+    expect(await removedFrom(server)).toBe('{"removed":"web"}');
+    expect(runningOn(server.docker)).toEqual([]);
+    expect(existsSync(path.join(server.state, "proxy/sites/web.caddy"))).toBe(
+      false
+    );
   });
 });
 

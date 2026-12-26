@@ -520,9 +520,9 @@ const once = (kept: Kept) =>
       return "rest" as const;
     }
 
-    const { release } = step;
+    const { next } = deployment;
 
-    if (release === null || release !== deployment.next) {
+    if (next === null) {
       yield* act(kept, step);
 
       return step.do === "start" ? ("rest" as const) : ("again" as const);
@@ -530,7 +530,7 @@ const once = (kept: Kept) =>
 
     yield* change(kept, (record) => atStep(record, step));
     yield* act(kept, step).pipe(
-      Effect.catch(({ message }) => giveUp(kept, release, message))
+      Effect.catch(({ message }) => giveUp(kept, next, message))
     );
 
     return "again" as const;
@@ -561,9 +561,10 @@ const round = (kept: Kept) =>
 
 /**
  * Keeps a project as its record says until it is removed: looks at the machine, does the one step
- * `stepOf` gives, and looks again, so a devboxd that stopped anywhere goes on from there. A step for
- * the release on its way that fails gives that release up. Any other that fails is said, and tried
- * again in `LOOK_MS`. A live release that exits is docker's to start again. About once a minute, once
+ * `stepOf` gives, and looks again, so a devboxd that stopped anywhere goes on from there. A step that
+ * fails while a release is on its way gives that release up, even one that puts visitors back on the
+ * live release, so no deploy waits for ever. Any other that fails is said, and tried again in
+ * `LOOK_MS`. A live release that exits is docker's to start again. About once a minute, once
  * nothing is left to do and no release is on its way, it asks the live one its health path, as
  * `ProjectWatch` says.
  */

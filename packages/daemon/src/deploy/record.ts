@@ -236,9 +236,9 @@ export const askKept = (record: ProjectRecord, asked: Asked) => {
 
 /** `record` with its next release at `step`. */
 export const atStep = (record: ProjectRecord, step: Step) =>
-  step.do === "stop" || step.release === null
+  step.do === "stop" || record.deployment.next === null
     ? record
-    : changing(record, step.release, { step: step.do });
+    : changing(record, record.deployment.next, { step: step.do });
 
 /** `record` with what the release `id` is built from: an image's digest, or a commit. */
 export const builtFrom = (record: ProjectRecord, id: string, of: string) =>

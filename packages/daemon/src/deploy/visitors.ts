@@ -196,7 +196,7 @@ export const sendTo = (
         )
       );
 
-      if (to === null && (yield* proxyHere) === null) {
+      if (to === null && (yield* proxyHere)?.running !== true) {
         return;
       }
 
