@@ -13,6 +13,7 @@ import type { Mend, ProjectAct, Trouble } from "@/lib/project-acts";
 import { isProject, standingOf, visitorsGet, whyText } from "@/lib/projects";
 import type { Project, ProjectName, Release } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
+import type { ProjectTab } from "@/lib/route";
 
 type Troubles = NonNullable<Snapshot["projectTroubles"]>;
 
@@ -387,6 +388,17 @@ export const looksOf = ({
   ].toSorted((a, b) => timeOf(b) - timeOf(a));
 };
 
+const TAB_OF = {
+  backup: "data",
+  down: "overview",
+  failed: "overview",
+  locked: "overview",
+  stale: "data",
+} as const satisfies Record<Trouble, ProjectTab>;
+
+/** The tab of a project's page that says the most about `trouble`. */
+export const tabFor = (trouble: Trouble) => TAB_OF[trouble];
+
 /** The three parts of the page, in the order it shows them. */
 export const LOOK_BANDS = [
   { severity: "urgent", title: "Needs you now" },
@@ -406,4 +418,5 @@ export const idOf = (look: Look) =>
         kind: "project",
         machine: look.project.machine,
         name: look.project.name,
+        tab: "overview",
       })}`;

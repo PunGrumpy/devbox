@@ -130,6 +130,7 @@ describe("the page before the hub has answered", () => {
     ["#/projects?state=look", "look"],
     ["#/agents", "all"],
     ["#/machines/edge-7/logs", "logs"],
+    ["#/projects/edge-7/shop/logs", "logs"],
   ])("marks the tab %s is on", async (address, tab) => {
     const page = await opened(address);
 
@@ -148,6 +149,7 @@ describe("the page before the hub has answered", () => {
     ["#/machines/edge-7", "Usage"],
     ["#/new", PROVISION_SUMMARY],
     ["#/projects/edge-7/shop", "What visitors get"],
+    ["#/projects/edge-7/shop/settings", "Folders it keeps"],
     ["#/projects/new", "Where visitors reach it"],
   ])("sizes the bars at %s by the page's own words", async (address, words) => {
     const page = await opened(address);

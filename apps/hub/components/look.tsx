@@ -26,7 +26,7 @@ import {
 } from "@/components/project-acts";
 import type { Reach } from "@/lib/actions";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
-import { idOf, LOOK_BANDS } from "@/lib/look";
+import { idOf, LOOK_BANDS, tabFor } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import { ago } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
@@ -39,7 +39,12 @@ const saysOf = (look: Look) => {
 
     return {
       detail: look.detail,
-      href: hrefOf({ kind: "project", machine, name }),
+      href: hrefOf({
+        machine,
+        name,
+        kind: "project",
+        tab: tabFor(look.trouble),
+      }),
       sentence: look.sentence,
     };
   }
@@ -179,7 +184,7 @@ const KnownLook = ({
 }) => {
   const { acts, canChange, mend } = look;
   const { machine, name } = known;
-  const to = { kind: "project", machine, name } as const;
+  const to = { machine, name, kind: "project", tab: "overview" } as const;
 
   const control = useProjectActs(known, () => {
     router.navigate(to);

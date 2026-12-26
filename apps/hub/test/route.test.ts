@@ -65,7 +65,12 @@ const fakeWindow = (hash = "") => {
 
 describe("route", () => {
   test("a project's link names its machine too, and survives the round trip", () => {
-    const route = { kind: "project", machine: "lab/7", name: "shop" } as const;
+    const route = {
+      kind: "project",
+      machine: "lab/7",
+      name: "shop",
+      tab: "overview",
+    } as const;
 
     expect(hrefOf(route)).toBe("#/projects/lab%2F7/shop");
     expect(parseRoute(hrefOf(route))).toEqual(route);
@@ -90,6 +95,35 @@ describe("route", () => {
       kind: "project",
       machine: "new",
       name: "change",
+      tab: "overview",
+    });
+  });
+
+  test("a project's tabs each have an address, and Logs names the release it reads", () => {
+    const of = { kind: "project", machine: "edge-7", name: "shop" } as const;
+
+    expect(hrefOf({ ...of, tab: "settings" })).toBe(
+      "#/projects/edge-7/shop/settings"
+    );
+    expect(hrefOf({ ...of, release: "3", tab: "logs" })).toBe(
+      "#/projects/edge-7/shop/logs?release=3"
+    );
+
+    for (const route of [
+      { ...of, tab: "releases" },
+      { ...of, tab: "logs" },
+      { ...of, release: "3", tab: "logs" },
+    ] as const) {
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+
+    expect(parseRoute("#/projects/edge-7/shop/nope")).toEqual({
+      ...of,
+      tab: "overview",
+    });
+    expect(parseRoute("#/projects/edge-7/shop/data?release=3")).toEqual({
+      ...of,
+      tab: "data",
     });
   });
 

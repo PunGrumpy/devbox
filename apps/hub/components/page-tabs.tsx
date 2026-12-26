@@ -130,7 +130,7 @@ export const PageTop = ({ base, current, head, tabs }: PageTopProps) => {
     >
       {head}
       <div
-        className="max-side:sticky max-side:top-14 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-page relative"
+        className="max-side:sticky max-side:top-14 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-page relative [--page-y:0rem]"
         ref={bar}
       >
         {tabs}

@@ -735,15 +735,17 @@ const Content = ({ route }: { route: Route }) => {
 
     case "project": {
       return (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="font-heading side:text-2xl text-lg">
-              <Word>{route.name}</Word>
-            </p>
-            <Skeleton className="h-6 w-20 rounded-full" />
-          </div>
-          <ProjectSkeleton />
-        </>
+        <ProjectSkeleton
+          head={
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="font-heading side:text-2xl text-lg">
+                <Word>{route.name}</Word>
+              </p>
+              <Skeleton className="h-6 w-20 rounded-full" />
+            </div>
+          }
+          tab={route.tab}
+        />
       );
     }
 

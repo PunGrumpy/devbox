@@ -10,6 +10,7 @@ import {
   TAB_RULE,
   useVisibleTab,
 } from "@/components/list";
+import { TOOL_SELECT } from "@/components/tab-parts";
 
 /** A grey block, for what is not text: an icon, a gauge, a picture. `className` gives its size. */
 export const Skeleton = ({ className }: { className: string }) => (
@@ -180,5 +181,13 @@ export const LineOf = ({ children, tall = false }: LineOfProps) => (
       className={`edge rounded-panel [--fill:var(--surface)] ${tall ? "h-19.5" : "h-9.5"}`}
     />
     <span className="h-4" />
+  </span>
+);
+
+/** A pick in a tool row, such as which log to read. */
+export const PickWord = ({ children }: { children: string }) => (
+  <span className={TOOL_SELECT}>
+    <Word>{children}</Word>
+    <Skeleton className="size-3.5" />
   </span>
 );

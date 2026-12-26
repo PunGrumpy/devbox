@@ -16,6 +16,15 @@ The hub is for people who run servers. A page that says something is wrong and l
 
 `MENDS` in [`project-acts.ts`](../apps/hub/lib/project-acts.ts) says which act mends which trouble. A new trouble does not compile until it has a line there.
 
+## Where a thing goes
+
+- **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
+- **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
+- **Overview says how the thing is now and what to do next.** It shows the newest few of a list and leads to the tab that has them all. What a person sets once goes in Settings.
+- **A tab has a mark when it holds trouble that the tab in view does not say.** The mark says so in words to a screen reader.
+- **What cannot be undone goes last**, at the foot of Settings.
+- **What a tab cannot do, it says itself.** Each tab names the ops its machine does not allow, and no other tab's.
+
 ## Parts
 
 Use the part before you draw one.
@@ -30,6 +39,8 @@ Use the part before you draw one.
 | The question before an act | `Ask` | `actions.tsx` |
 | A button that waits for its answer | `BusyLabel` | `frame.tsx` |
 | Rows under a title and a count | `Band`, with `ROW_GRID` for each row | `band.tsx`, `frame.tsx` |
+| The name and the tabs of one thing's page | `PageTop`, `PageTabs`, `TabPanel` | `page-tabs.tsx` |
+| A mark on a tab | `Failed`, `Going`, `Waiting` | `page-tabs.tsx` |
 | A table flush to the page | `FlushTable`, `FlushHead`, `MenuCell`, `AnswerRow` | `list.tsx` |
 | How bad something is | `SeverityMark` | `mark.tsx` |
 | Text that may not fit | `Clipped` | `popover.tsx` |

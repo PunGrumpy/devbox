@@ -344,7 +344,8 @@ const useDeployLog = (
   return read?.id === id ? read : null;
 };
 
-const DeployLog = ({
+/** What the deploy of release `id` said, read on as it goes while it is `following` one. */
+export const DeployLog = ({
   following,
   id,
   project,

@@ -199,7 +199,9 @@ describe("a project's own page", () => {
     expect(textsOf(html, "h2")).toEqual([
       "What visitors get",
       "Release 4 failed",
+      "Newest releases",
       "Releases3",
+      "Setup",
       "Secrets",
       "Add a machine",
     ]);
