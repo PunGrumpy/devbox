@@ -308,6 +308,7 @@ const list = (
     <MachineList
       marks={marks}
       now={NOW}
+      reach={{ cloudflare: null, latest: null }}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}

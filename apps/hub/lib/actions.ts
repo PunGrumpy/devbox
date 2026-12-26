@@ -4,7 +4,7 @@ import type { FetchLike } from "@/lib/auth";
 import { isSettingUp } from "@/lib/drift";
 import { allowedOps } from "@/lib/host";
 import { t3Answers } from "@/lib/machines";
-import type { Cloudflare, Machine } from "@/lib/machines";
+import type { Cloudflare, Machine, Snapshot } from "@/lib/machines";
 import type { SkillRef } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
 import {
@@ -264,6 +264,19 @@ export const canPublish = (machine: Machine, cloudflare: Cloudflare | null) =>
 
 export const canUnpublish = (machine: Machine, cloudflare: Cloudflare | null) =>
   cloudflare !== null && machine.spoke === "trusted" && machine.tunnel !== null;
+
+/** What of the hub decides what can be done to a machine: its Cloudflare zone and the newest T3 Code. */
+export interface Reach {
+  readonly cloudflare: Cloudflare | null;
+  readonly latest: string | null;
+}
+
+/** The `Reach` a snapshot of the hub gives every row of the page. */
+export const reachOf = ({
+  cloudflare,
+  latest,
+}: Pick<Snapshot, "cloudflare" | "latest">) =>
+  ({ cloudflare, latest: latest.t3 }) satisfies Reach;
 
 /**
  * What the page offers to do to a machine, in display order. Update, Publish and Unpublish each

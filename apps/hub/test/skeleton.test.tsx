@@ -107,6 +107,7 @@ describe("the page before the hub has answered", () => {
         "Memory",
         "Disk",
         "Apps",
+        "Actions",
       ],
     ],
     ["#/agents", ["Agent", "Status", "Project", "Machine"]],
@@ -115,7 +116,7 @@ describe("the page before the hub has answered", () => {
       "#/machines/edge-7/services",
       ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],
     ],
-    ["#/projects", [...PROJECT_HEADS]],
+    ["#/projects", [...PROJECT_HEADS, "Actions"]],
   ])("heads the table at %s as the page does", async (address, heads) => {
     const page = await opened(address);
 

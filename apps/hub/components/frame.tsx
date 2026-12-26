@@ -32,6 +32,13 @@ export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-
 
 export const PANEL = "edge rounded-panel min-w-0";
 
+/**
+ * A row of Home and of Needs a look: what it names, what it says, its figures or since when, and a
+ * menu at its end as wide as the menu's button, so the figures of every row end on one line.
+ */
+export const ROW_GRID =
+  "rounded-panel grid min-w-0 gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto_1.8rem]";
+
 /** A link that takes a press anywhere on the `relative` box around it. */
 export const WHOLE_LINK =
   "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
@@ -121,6 +128,9 @@ export const ACTION = `${QUIET_ACTION} text-sm px-4 py-2`;
 
 /** The same button among the small text of a dense row, 28 px tall. */
 export const SMALL_ACTION = `${QUIET_ACTION} text-xs h-7 px-3`;
+
+/** A `SMALL_ACTION` that leads to where the act is done. */
+export const SMALL_ACTION_LINK = `${SMALL_ACTION} inline-flex items-center`;
 
 /** A link in running words: ink, over an underline in the rule's colour that darkens on hover. */
 export const UNDERLINED_LINK =

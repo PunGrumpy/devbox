@@ -1,6 +1,5 @@
 "use client";
 
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import {
   Popover,
   PopoverClose,
@@ -11,15 +10,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { CopyLabel, CopyLink, useCopied } from "@/components/copy";
-import {
-  ACTION,
-  BusyLabel,
-  POPUP,
-  POPUP_ITEM,
-  POPUP_SURFACE,
-  TAP,
-} from "@/components/frame";
-import { CloseIcon, MoreIcon } from "@/components/icons";
+import { ACTION, BusyLabel, POPUP_SURFACE, TAP } from "@/components/frame";
+import { CloseIcon } from "@/components/icons";
+import { MoreMenu } from "@/components/more-menu";
+import type { Choice } from "@/components/more-menu";
 import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
@@ -374,67 +368,54 @@ export const ActionButton = ({
 interface ActionMenuProps {
   actions: readonly MachineAction[];
   control: MachineActionControl;
+  /** What the menu offers above the actions, such as where the machine opens. */
+  first?: readonly Choice[];
+  keepMounted?: boolean;
+  tabIndex?: number;
 }
 
 /**
- * A machine's actions behind one round button, beside the one thing a person opens it for. An
- * action that asks first asks from that button, and pressing it again takes the question back
- * rather than opening the menu. While an action asks or waits for the hub, every item is disabled,
- * as each button was, and the trigger stays enabled so focus is not dropped; once that ends, focus
- * that fell to the page goes back to the trigger.
+ * A machine's actions in a `MoreMenu`. An action that asks first asks from its button, and pressing
+ * it again takes the question back rather than opening the menu. While an action asks or waits for
+ * the hub, every action is disabled, as each button was; once that ends, focus that fell to the
+ * page goes back to the button.
  */
-export const ActionMenu = ({ actions, control }: ActionMenuProps) => {
+export const ActionMenu = ({
+  actions,
+  control,
+  first,
+  keepMounted,
+  tabIndex,
+}: ActionMenuProps) => {
   const { handleCancel, handleTrigger, name, state } = control;
   const { attach, element, ref } = useAnchor();
   const sending = state?.phase === "sending";
   const busy = sending || state?.phase === "confirming";
-  const asking = askingOf(state, actions) !== null;
 
   useFocusBack(ref, busy);
 
-  if (actions.length === 0) {
-    return null;
-  }
-
   return (
     <>
-      <Menu
-        onOpenChange={(open, details) => {
-          if (open && asking) {
-            details.cancel();
-            handleCancel();
-          }
-        }}
-      >
-        <MenuTrigger
-          aria-busy={sending}
-          aria-label={`More actions for ${name}`}
-          className="edge text-muted hover:text-fg data-open:text-fg relative grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)] aria-busy:cursor-progress pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-          ref={attach}
-        >
-          <MoreIcon className="size-4" />
-        </MenuTrigger>
-        <MenuContent
-          align="end"
-          className={`${POPUP} outline-none`}
-          keepMounted
-          sideOffset={4}
-        >
-          {actions.map((action) => (
-            <MenuItem
-              className={`${POPUP_ITEM} data-disabled:cursor-default data-disabled:opacity-50`}
-              disabled={busy}
-              key={action}
-              onSelect={() => {
-                handleTrigger(action);
-              }}
-              value={action}
-            >
-              {HUB_ACTIONS[action].label}
-            </MenuItem>
-          ))}
-        </MenuContent>
-      </Menu>
+      <MoreMenu
+        asking={askingOf(state, actions) !== null}
+        busy={sending}
+        choices={[
+          ...(first ?? []),
+          ...actions.map((action) => ({
+            disabled: busy,
+            key: action,
+            label: HUB_ACTIONS[action].label,
+            onSelect: () => {
+              handleTrigger(action);
+            },
+          })),
+        ]}
+        keepMounted={keepMounted}
+        name={name}
+        onTakeBack={handleCancel}
+        ref={attach}
+        tabIndex={tabIndex}
+      />
       <ActionAsk anchor={element} control={control} owns={actions} />
     </>
   );

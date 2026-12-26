@@ -2,6 +2,7 @@ import {
   DEPLOY_STEPS,
   isDeployStep,
   releaseNamed,
+  standingOf,
   whyText,
 } from "@/lib/projects";
 import type { DeployStep, Project, Release } from "@/lib/projects";
@@ -120,6 +121,34 @@ export const deployTakes = ({
   return follow === true
     ? `Each push to ${branch} deploys by itself, within about a minute.`
     : `Deploy takes the newest commit of ${branch}.`;
+};
+
+const newestOf = ({
+  name,
+  spec: {
+    source: { branch, image },
+  },
+}: Pick<Project, "name" | "spec">) => {
+  if (image !== undefined) {
+    return `the image of ${name} as its registry has it now`;
+  }
+
+  return branch === undefined
+    ? `the newest version of ${name}`
+    : `the newest commit of ${branch} for ${name}`;
+};
+
+/** What a person is asked before a deploy that starts away from the project's own page. */
+export const deployQuestion = (project: Project) => {
+  const { kind } = standingOf(project);
+  const { live } = project.deployment;
+
+  const until =
+    live === null || kind === "down" || kind === "silent"
+      ? ""
+      : ` Visitors keep release ${live} until the new one passes its check.`;
+
+  return `Deploy ${newestOf(project)}?${until}`;
 };
 
 /** What a person is asked before visitors go back to the release its machine kept. */
