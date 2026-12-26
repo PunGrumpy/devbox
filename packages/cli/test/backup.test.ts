@@ -9,6 +9,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  writeFileSync,
   utimesSync,
 } from "node:fs";
 import path from "node:path";
@@ -1349,6 +1350,30 @@ describe("devbox backup restore", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("leads outside");
     expect(readdirSync(outside)).toEqual([]);
+  });
+
+  test("a symlink in place of a restored snapshot brings nothing in from outside", async () => {
+    const { m } = fixture();
+    await backup(m, "run");
+    const target = path.join(m.base, "restored");
+    const outside = path.join(m.base, "outside.txt");
+    writeFileSync(outside, "of this machine alone");
+    onRestore(m, () => {
+      const staged = path.join(
+        target,
+        stateDir(m),
+        "sqlite/codex/state.sqlite"
+      );
+
+      rmSync(staged);
+      symlinkSync(outside, staged);
+    });
+    const r = await backup(m, "restore", target);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("leads outside");
+    expect(existsSync(restoredAt(m, target, ".codex/state.sqlite"))).toBe(
+      false
+    );
   });
 
   test("a symlink above the restored snapshots deletes nothing where it points", async () => {
