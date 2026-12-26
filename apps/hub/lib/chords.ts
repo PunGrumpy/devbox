@@ -79,7 +79,8 @@ export const isField = (target: EventTarget | null) =>
 const isModified = (event: KeyboardEvent) =>
   event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey;
 
-const OVER = 'dialog[open], [role="dialog"], [role="listbox"], [role="menu"]';
+const OVER =
+  'dialog[open], :is([role="dialog"], [role="listbox"], [role="menu"]):not([hidden])';
 
 /** Whether a key pressed is no shortcut of the page: it is part of another, typed, or for what is open over the page. */
 export const isTakenElsewhere = (event: KeyboardEvent) =>
