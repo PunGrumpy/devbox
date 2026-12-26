@@ -64,6 +64,41 @@ const fakeWindow = (hash = "") => {
 };
 
 describe("route", () => {
+  test("a project's link names its machine too, and survives the round trip", () => {
+    const route = { kind: "project", machine: "lab/7", name: "shop" } as const;
+
+    expect(hrefOf(route)).toBe("#/projects/lab%2F7/shop");
+    expect(parseRoute(hrefOf(route))).toEqual(route);
+  });
+
+  test("a new project and a project's change each have a page of their own", () => {
+    const of = { machine: "lab/7", name: "shop" };
+
+    expect(hrefOf({ kind: "project-form", of: null })).toBe("#/projects/new");
+    expect(hrefOf({ kind: "project-form", of })).toBe(
+      "#/projects/lab%2F7/shop/change"
+    );
+
+    for (const route of [
+      { kind: "project-form", of: null },
+      { kind: "project-form", of },
+    ] as const) {
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+
+    expect(parseRoute("#/projects/new/change")).toEqual({
+      kind: "project",
+      machine: "new",
+      name: "change",
+    });
+  });
+
+  test("an address with only a machine or a project opens the list of projects", () => {
+    for (const hash of ["#/projects", "#/projects/", "#/projects/shop"]) {
+      expect(parseRoute(hash)).toEqual({ kind: "projects" });
+    }
+  });
+
   test("a machine's link opens that machine on its Overview", () => {
     expect(hrefOf({ kind: "machine", name: "edge-7", tab: "overview" })).toBe(
       "#/machines/edge-7"

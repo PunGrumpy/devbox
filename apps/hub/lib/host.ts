@@ -3,7 +3,18 @@ import { countText } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 
-const ROOT_OPS = ["restart-unit", "journal", "updates", "reboot"] as const;
+export const ROOT_OPS = [
+  "restart-unit",
+  "journal",
+  "updates",
+  "reboot",
+  "project",
+  "remove-project",
+  "deploy",
+  "project-log",
+  "project-secret",
+  "backup-project",
+] as const;
 
 export type RootOp = (typeof ROOT_OPS)[number];
 

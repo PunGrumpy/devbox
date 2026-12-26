@@ -61,9 +61,45 @@ describe("G then a key", () => {
   });
 });
 
+const inSide = (selector: string) =>
+  document.querySelector<HTMLElement>(`aside nav ${selector}`);
+
+const onFocus = async (pressed: string) => {
+  await press(pressed, document.activeElement ?? undefined);
+
+  return document.activeElement;
+};
+
+describe("the rows of the sidebar", () => {
+  test("are walked with the arrow keys, Home and End, and a group shuts on Left and opens on Right", async () => {
+    await show("#/", [machine("edge-7"), machine("edge-9")]);
+
+    await step(() => {
+      inSide('a[href="#/"]')?.focus();
+    });
+
+    expect(await onFocus("ArrowUp")).toBe(inSide('a[href="#/"]'));
+    expect(await onFocus("ArrowDown")).toBe(inSide('a[href="#/look"]'));
+    expect(await onFocus("End")).toBe(inSide('a[href="#/integrations"]'));
+    expect(await onFocus("Home")).toBe(inSide('a[href="#/"]'));
+
+    const group = inSide("button");
+
+    await step(() => {
+      group?.focus();
+    });
+    expect(group?.textContent).toBe("Machines");
+    await onFocus("ArrowLeft");
+    expect(inSide('a[href="#/machines/edge-7"]')).toBeNull();
+    expect(document.activeElement).toBe(group);
+    await onFocus("ArrowRight");
+    expect(inSide('a[href="#/machines/edge-7"]')).not.toBeNull();
+  });
+});
+
 const searchPanel = () =>
   document.querySelector<HTMLDialogElement>(
-    'dialog[aria-label="Search machines and pages"]'
+    'dialog[aria-label="Search the hub"]'
   );
 
 const side = () => document.querySelector<HTMLElement>("[data-side]");

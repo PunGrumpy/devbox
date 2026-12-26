@@ -177,49 +177,33 @@ const slowestThere = async (action: SpokeAction) => {
 
 const PRESSED = [
   ["apply", "apply"],
+  ["backup-project", "backup-project"],
   ["board", "board"],
+  ["deploy", "deploy"],
   ["install", "install"],
   ["journal", "journal"],
   ["leave", "remove"],
   ["log", "log"],
   ["pair", "pair"],
+  ["project", "project"],
+  ["project-log", "project-log"],
+  ["project-secret", "project-secret"],
   ["reboot", "reboot"],
+  ["remove-project", "remove-project"],
   ["restart-unit", "restart-unit"],
   ["update", "update"],
   ["updates", "updates"],
 ] as const satisfies readonly (readonly [SpokeAction, keyof typeof WAIT_MS])[];
 
-const NOT_PRESSED_YET = [
-  "backup-project",
-  "deploy",
-  "project",
-  "project-log",
-  "project-secret",
-  "remove-project",
-] as const satisfies readonly SpokeAction[];
-
 const asking = (ask: Action) =>
   ({ ask, fields: {}, machine: EDGE_7 }) satisfies Ask;
 
 describe("how long the page waits for the hub", () => {
-  test("covers everything the hub asks a machine but for a project, which no page presses yet", () => {
-    expect(
-      [
-        ...PRESSED.map<string>(([action]) => action),
-        ...NOT_PRESSED_YET,
-      ].toSorted()
-    ).toEqual(Object.keys(SPOKE_ACTIONS).toSorted());
+  test("covers everything the hub asks a machine", () => {
+    expect(PRESSED.map<string>(([action]) => action).toSorted()).toEqual(
+      Object.keys(SPOKE_ACTIONS).toSorted()
+    );
   });
-
-  test.each(NOT_PRESSED_YET)(
-    "%s ends on the hub within the wait a page gives a journal",
-    async (action) => {
-      expect(WAIT_MS.journal).toBeGreaterThan(
-        await slowestHere(asking(action))
-      );
-      expect(WAIT_MS.journal).toBeGreaterThan(await slowestThere(action));
-    }
-  );
 
   test.each(PRESSED)(
     "%s ends on the page only after the hub has given up on the machine",

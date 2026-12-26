@@ -147,3 +147,22 @@ export const TableWords = ({
     </tbody>
   </>
 );
+
+interface LineOfProps {
+  children: string;
+  /** Whether the field takes several lines. */
+  tall?: boolean;
+}
+
+/** A labelled field of a form, with the line under it that says what is wrong. */
+export const LineOf = ({ children, tall = false }: LineOfProps) => (
+  <span className="flex flex-col gap-2 text-sm">
+    <span>
+      <Word>{children}</Word>
+    </span>
+    <span
+      className={`edge rounded-panel [--fill:var(--surface)] ${tall ? "h-19.5" : "h-9.5"}`}
+    />
+    <span className="h-4" />
+  </span>
+);

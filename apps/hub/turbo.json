@@ -1,6 +1,14 @@
 {
   "extends": ["//"],
   "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/provision.md",
+        "$TURBO_ROOT$/packages/cli/src/**",
+        "$TURBO_ROOT$/packages/machine/src/**"
+      ]
+    },
     "typecheck": {
       "outputs": [".next/types/**", "next-env.d.ts"]
     }

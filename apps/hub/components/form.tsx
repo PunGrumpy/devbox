@@ -1,0 +1,157 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { ChangeEvent, PropsWithChildren, ReactNode } from "react";
+
+import { setAlarm } from "@/lib/alarm";
+import { timeLeft } from "@/lib/sheet";
+
+/** A field of a form, on the surface, its edge in the failing colour while it is invalid. */
+export const FIELD =
+  "edge text-sm text-fg rounded-panel placeholder:text-muted w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
+
+/** Something a form just put in front of the person, which fades in from a little below its place. */
+export const ARRIVE =
+  "transition-[opacity,translate] duration-(--speed-enter) ease-(--ease-out) starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
+
+interface StepProps extends PropsWithChildren {
+  /** `h2` on a page of its own, whose title is the `h1`, and `h3` in a dialog. */
+  heading?: "h2" | "h3";
+  number: number;
+  title: string;
+}
+
+/** One numbered step of a form, on a list of them. */
+export const Step = ({
+  children,
+  heading: Heading = "h3",
+  number,
+  title,
+}: StepProps) => (
+  <li className="grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3">
+    <span
+      aria-hidden="true"
+      className="border-line text-muted bg-surface grid size-5.5 place-items-center rounded-full border-[0.5px] font-mono text-xs tabular-nums"
+    >
+      {number}
+    </span>
+    <div className="flex min-w-0 flex-col gap-3">
+      <Heading className="text-fg flex min-h-5.5 items-center text-sm">
+        {title}
+      </Heading>
+      {children}
+    </div>
+  </li>
+);
+
+interface InputProps {
+  first?: boolean;
+  id: string;
+  label: string;
+  /** How many lines the field stands on, for one that takes several. */
+  lines?: number;
+  list?: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  problem: string | undefined;
+  shown: boolean;
+  value: string;
+}
+
+/** A labelled field with a line under it for what is wrong with it, kept so nothing below moves. */
+export const Input = ({
+  first = false,
+  id,
+  label,
+  lines,
+  list,
+  onChange,
+  placeholder,
+  problem,
+  shown,
+  value,
+}: InputProps) => {
+  const invalid = problem !== undefined && shown;
+
+  const field = {
+    "aria-describedby": invalid ? `${id}-note` : undefined,
+    "aria-invalid": invalid,
+    autoComplete: "off",
+    "data-autofocus": first ? "" : undefined,
+    onChange: ({ target }: ChangeEvent<{ value: string }>) => {
+      onChange(target.value);
+    },
+    spellCheck: false,
+    id,
+    placeholder,
+    value,
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <label className="text-muted text-sm" htmlFor={id}>
+        {label}
+      </label>
+      {lines === undefined ? (
+        <input className={FIELD} list={list} {...field} />
+      ) : (
+        <textarea className={`${FIELD} resize-y`} rows={lines} {...field} />
+      )}
+      <p className="text-fg min-h-4 text-xs" id={`${id}-note`}>
+        {invalid ? problem : null}
+      </p>
+    </div>
+  );
+};
+
+interface ActionRowProps extends PropsWithChildren {
+  note?: ReactNode;
+}
+
+/** What a step does, at the right, with what to know about it at the left. */
+export const ActionRow = ({ children, note }: ActionRowProps) => (
+  <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="text-muted flex min-w-0 flex-[1_1_14rem] items-center gap-2 text-sm">
+      {note}
+    </div>
+    <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>
+  </div>
+);
+
+/** How long a one-time code still works, by the second. */
+export const Countdown = ({ expiresAt }: { expiresAt: string }) => {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  return <span className="tabular-nums">{timeLeft(expiresAt, now)}</span>;
+};
+
+interface ExpiryProps {
+  code: string;
+  expiresAt: string;
+  onExpired: (code: string) => void;
+}
+
+/** Says once that a one-time code ran out. */
+export const Expiry = ({ code, expiresAt, onExpired }: ExpiryProps) => {
+  useEffect(() => {
+    const alarm = setAlarm(Date.parse(expiresAt), () => {
+      onExpired(code);
+    });
+
+    return () => {
+      clearInterval(alarm);
+    };
+  }, [code, expiresAt, onExpired]);
+
+  return null;
+};

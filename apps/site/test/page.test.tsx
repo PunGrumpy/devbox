@@ -7,11 +7,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import Page from "@/app/page";
 import { CopyCommand } from "@/components/copy";
+import { APPLY, LINES } from "@/lib/blueprint";
 import {
   AGENTS,
   APPS,
   BACKUP_COMMANDS,
   DEFINITION,
+  DEPLOY_STEPS,
   INSTALL,
   REPO,
   TOOLS,
@@ -101,6 +103,53 @@ describe("what the page says", () => {
     }
   });
 
+  test("makes the hero's machine from the blueprint and command the docs give", () => {
+    const provision = read("docs/provision.md");
+
+    expect(provision).toContain(APPLY);
+    expect(text).toContain(APPLY);
+
+    for (const { pieces } of LINES) {
+      const [, value = null] = pieces.filter(([, tone]) => tone !== "mark");
+
+      expect(provision).toContain(value?.[0] ?? "{");
+    }
+  });
+
+  test("shows a deploy in the steps the docs give, in their order", () => {
+    const steps = [
+      ...read("docs/projects.md").matchAll(/^\d\. \*\*(?<name>\w+)\.\*\*/gmu),
+    ].map((match) => match.groups?.name);
+
+    expect(steps).toEqual(DEPLOY_STEPS.map(({ name }) => name));
+
+    for (const { does, name } of DEPLOY_STEPS) {
+      expect(text).toContain(`${name}${does}`);
+    }
+  });
+
+  test("names only tools the hub gives an agent that deploys", () => {
+    const tools = [...page.querySelectorAll("#projects p")].flatMap(
+      ({ textContent }) => /^[a-z]+(?:_[a-z]+)+$/u.exec(textContent ?? "") ?? []
+    );
+
+    expect(tools).toContain("deploy_project");
+
+    for (const tool of tools) {
+      expect(read("docs/hub.md")).toContain(`\`${tool}\``);
+    }
+  });
+
+  test("promises none of what the docs say a project cannot do yet", () => {
+    const projects = page.querySelector("#projects")?.textContent ?? "";
+
+    expect(read("docs/projects.md")).toContain(
+      "**Private images, and Compose files.**"
+    );
+    expect(projects).toContain("or a public image");
+    expect(projects).not.toMatch(/\bprivate images?\b|\bcompose\b/iu);
+  });
+
   test("lists the agents, apps and tools in the docs' tables", () => {
     expect(tableRows("docs/agents.md", "| Agent | `--agents` id")).toEqual([
       ...AGENTS,
@@ -159,17 +208,22 @@ describe("how the page reads", () => {
     expect(text).toContain("A picture of the hub.");
   });
 
-  test("draws the hub with the words the hub uses for a tab and a finished run", () => {
-    const words = [...page.querySelectorAll("[data-mock] :is(p, span)")].map(
-      ({ textContent }) => textContent
-    );
+  test("draws the hub with the words the hub uses, and none it dropped", () => {
+    const words = [
+      ...page.querySelectorAll("[data-mock] :is(p, span, dt)"),
+    ].map(({ textContent }) => textContent);
 
-    expect(words).toContain("Workspace");
-    expect(words).toContain("Done");
+    for (const word of ["Machines", "Memory", "Disk", "Online", "Done"]) {
+      expect(words).toContain(word);
+    }
+
     expect(words).not.toContain("Setup");
     expect(words).not.toContain("Finished");
+  });
+
+  test("says in words how the hero's file becomes a machine on the hub", () => {
     expect(page.querySelector("[data-mock] + .sr-only")?.textContent).toMatch(
-      /\bWorkspace\b.*\bdone\b/su
+      /\bblueprint\b.*\bdevbox provision apply\b.*\bjoins\b.*\bhub\b/su
     );
   });
 

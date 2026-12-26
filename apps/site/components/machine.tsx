@@ -1,24 +1,7 @@
-import type { ReactNode } from "react";
-
-import { Card, Section } from "@/components/layout";
+import { Feature } from "@/components/feature";
+import { Section } from "@/components/layout";
 import { Chip, Dot, Panel, Tick } from "@/components/mock";
 import { AGENTS, APPS, BACKUP_COMMANDS, SKILLS, TOOLS } from "@/lib/content";
-
-interface FeatureProps {
-  children: ReactNode;
-  mock: ReactNode;
-  title: string;
-}
-
-const Feature = ({ children, mock, title }: FeatureProps) => (
-  <Card className="flex flex-col overflow-hidden">
-    <div className="p-6 pb-0 md:p-8 md:pb-0">
-      <h3 className="font-heading text-lg">{title}</h3>
-      <p className="text-muted mt-2 text-base">{children}</p>
-    </div>
-    <div className="relative mt-6 min-h-32 flex-1 md:min-h-44">{mock}</div>
-  </Card>
-);
 
 const CHOSEN_AGENTS = new Set(["claude", "codex"]);
 

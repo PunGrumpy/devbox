@@ -17,6 +17,7 @@ import { MetricPeek } from "@/components/popover";
 import { MachineTable } from "@/components/table";
 import type { Item } from "@/lib/attention";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
+import type { Look } from "@/lib/look";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
@@ -149,13 +150,20 @@ export const NoMachines = () => (
 
 interface OverviewProps {
   items: readonly Item[];
+  looks: readonly Look[];
   now: number;
   rows: readonly Row[];
   tailscale: boolean;
 }
 
 /** Home: the fleet, or the way to add a machine to a hub that knows none. */
-export const Overview = ({ items, now, rows, tailscale }: OverviewProps) => (
+export const Overview = ({
+  items,
+  looks,
+  now,
+  rows,
+  tailscale,
+}: OverviewProps) => (
   <>
     {tailscale ? null : (
       <Note>
@@ -166,7 +174,7 @@ export const Overview = ({ items, now, rows, tailscale }: OverviewProps) => (
     {rows.length === 0 ? (
       <NoMachines />
     ) : (
-      <Fleet items={items} now={now} rows={rows} />
+      <Fleet items={items} looks={looks} now={now} rows={rows} />
     )}
   </>
 );

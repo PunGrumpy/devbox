@@ -489,7 +489,7 @@ const brokenLists = (snapshot: Snapshot) => {
   }
 
   return machines.every(({ name }) => {
-    const [first] = search(machines, name, NOW).groups;
+    const [first] = search({ machines }, name, NOW).groups;
 
     return first?.hits[0]?.machine?.name.toLowerCase() === name.toLowerCase();
   })

@@ -11,17 +11,19 @@ import {
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { FleetActivity } from "@/components/activity";
-import { AddMachine, AddMachineButton } from "@/components/add-machine";
+import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { BrandMark } from "@/components/brand";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationPage, Integrations } from "@/components/integrations";
 import { LoginGate, useSignInWay } from "@/components/login";
+import { NeedsALook } from "@/components/look";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
 import { Menu } from "@/components/menu";
+import { NewMenu } from "@/components/new-menu";
 import { PageLink } from "@/components/page-link";
 import {
   MachineList,
@@ -32,15 +34,20 @@ import {
   TopRefresh,
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
+import { Projects } from "@/components/projects";
+import type { ProjectsRoute } from "@/components/projects";
+import { NewMachine } from "@/components/provision";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
-import { chordStep, isField, keyOf } from "@/lib/chords";
+import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
+import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
+import { looksOf, urgentCount } from "@/lib/look";
 import {
   ago,
   hostnameIn,
@@ -51,10 +58,17 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Made, Snapshot } from "@/lib/machines";
+import {
+  getServerProjects,
+  NO_PROJECTS,
+  projectsStore,
+} from "@/lib/projects-store";
+import type { ProjectsState } from "@/lib/projects-store";
 import { latencyReadouts } from "@/lib/readout";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
+import type { Offer } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
 import { stepsOf } from "@/lib/steps";
 import type { Step } from "@/lib/steps";
@@ -103,7 +117,11 @@ const dayOf = (snapshot: Snapshot, { name }: Machine, rows: readonly Row[]) => {
 };
 
 const onRefresh = async () => {
-  await refresh();
+  await Promise.all([refresh(), projectsStore.refresh()]);
+};
+
+const onAskProjects = () => {
+  void projectsStore.refresh();
 };
 
 const jump = (to: Route) => {
@@ -203,14 +221,6 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
     </ol>
   </nav>
 );
-
-const isModified = (event: KeyboardEvent) =>
-  event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey;
-
-const isTakenElsewhere = (event: KeyboardEvent) =>
-  isModified(event) ||
-  isField(event.target) ||
-  document.querySelector("dialog[open]") !== null;
 
 const FOLD_KEY = "[";
 
@@ -348,7 +358,7 @@ const Strays = ({ tunnels }: { tunnels: readonly Made[] }) => (
 
 type MachineRoute = Extract<Route, { kind: "machine" }>;
 
-interface HubContentProps {
+interface PageProps {
   snapshot: Snapshot;
   status: HubStatus;
 }
@@ -388,12 +398,24 @@ const Shell = ({ children }: PropsWithChildren) => {
   );
 };
 
-interface HubPageProps extends HubContentProps {
+const isProjects = (route: Route): route is ProjectsRoute =>
+  route.kind === "project" ||
+  route.kind === "project-form" ||
+  route.kind === "projects";
+
+interface HubPageProps extends PageProps {
+  /** What the hub deploys, or that it deploys nothing when left out. */
+  projects?: ProjectsState;
   route: Route;
 }
 
 /** The signed-in hub at one address: the sidebar, the top bar, and the page the route names. */
-export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
+export const HubPage = ({
+  projects = NO_PROJECTS,
+  route,
+  snapshot,
+  status,
+}: HubPageProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
   const shortcut = useSyncExternalStore(
@@ -459,14 +481,42 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
     setRefusals((before) => (left ? 0 : before + 1));
   };
 
+  const deploys = projects.phase !== "absent";
+
+  const looks = looksOf({
+    items,
+    machines,
+    now,
+    projects: projects.projects ?? [],
+    troubles: snapshot.projectTroubles,
+  });
+
+  const offers = useMemo(() => {
+    const has = new Set<Offer>();
+
+    if (snapshot.enroll) {
+      has.add("provision");
+    }
+
+    if (deploys) {
+      has.add("projects");
+    }
+
+    return has;
+  }, [deploys, snapshot.enroll]);
+
   const nav = {
     cloudflare: snapshot.cloudflare,
+    projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
+    urgent: urgentCount(looks),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
     onSignOut: () => {
       void leave();
     },
     machines,
+    marks,
+    offers,
     onRefresh,
     route,
   };
@@ -481,13 +531,17 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   const page = () => {
     if (
       machines.length === 0 &&
-      ["activity", "agents", "topology"].includes(route.kind)
+      ["activity", "agents", "look", "topology"].includes(route.kind)
     ) {
       return <NoMachines />;
     }
 
     if (route.kind === "machines") {
       return <MachineList {...panel} rows={rows} state={route.state} />;
+    }
+
+    if (route.kind === "look") {
+      return <NeedsALook looks={looks} now={now} />;
     }
 
     if (route.kind === "activity") {
@@ -517,12 +571,37 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
       );
     }
 
+    if (isProjects(route)) {
+      return (
+        <Projects
+          hub={daemonHubOf(snapshot.enroll, snapshot.key)}
+          machines={machines}
+          now={now}
+          onRetry={onAskProjects}
+          route={route}
+          state={projects}
+          troubles={snapshot.projectTroubles}
+        />
+      );
+    }
+
+    if (route.kind === "provision") {
+      return (
+        <NewMachine
+          enroll={snapshot.enroll}
+          hubKey={snapshot.key}
+          machines={machines}
+        />
+      );
+    }
+
     if (route.kind === "topology") {
       return <Topology machines={machines} />;
     }
 
     return (
       <Overview
+        looks={looks}
         items={items}
         now={now}
         rows={rows}
@@ -543,7 +622,11 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
           {actions}
-          {route.kind === "machine" ? null : <AddMachineButton />}
+          <NewMenu
+            className={route.kind === "machine" ? "max-side:hidden" : ""}
+            offers={offers}
+            onJump={jump}
+          />
         </div>
       </div>
       {refusals > 0 ? (
@@ -616,14 +699,18 @@ export const HubPage = ({ route, snapshot, status }: HubPageProps) => {
   );
 };
 
-const HubContent = ({ snapshot, status }: HubContentProps) => {
+interface HubContentProps extends PageProps {
+  projects: ProjectsState;
+}
+
+const HubContent = (page: HubContentProps) => {
   const route = useSyncExternalStore(
     router.subscribe,
     router.getRoute,
     router.getServerRoute
   );
 
-  return <HubPage route={route} snapshot={snapshot} status={status} />;
+  return <HubPage {...page} route={route} />;
 };
 
 const NotAnswering = () => (
@@ -636,11 +723,19 @@ const NotAnswering = () => (
   </main>
 );
 
+const subscribeNothing = () => () => null;
+
 export const Hub = () => {
   const { snapshot, status } = useSyncExternalStore(
     subscribe,
     getHubState,
     getServerHubState
+  );
+
+  const projects = useSyncExternalStore(
+    status === "signed-out" ? subscribeNothing : projectsStore.subscribe,
+    projectsStore.getState,
+    getServerProjects
   );
 
   useEffect(() => {
@@ -664,5 +759,5 @@ export const Hub = () => {
     return status === "not-answering" ? <NotAnswering /> : <HubSkeleton />;
   }
 
-  return <HubContent snapshot={snapshot} status={status} />;
+  return <HubContent projects={projects} snapshot={snapshot} status={status} />;
 };

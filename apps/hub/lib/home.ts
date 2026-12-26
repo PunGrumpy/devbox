@@ -110,13 +110,16 @@ const bandOf = ({ item, row }: Card) => {
 
 /**
  * Home's rows in the bands that hold any: the machines that answer and need a look, then those
- * that are offline, then the rest, each band in the order `homeFleet` gives.
+ * that are offline, then the rest, each band in the order `homeFleet` gives. A project that needs a
+ * look keeps the first band there with no machine in it.
  */
-export const homeBands = (cards: readonly Card[]) =>
+export const homeBands = (cards: readonly Card[], projects = false) =>
   BANDS.flatMap(({ key, title }) => {
     const held = cards.filter((card) => bandOf(card) === key);
 
-    return held.length === 0 ? [] : [{ cards: held, key, title }];
+    return held.length === 0 && !(projects && key === "look")
+      ? []
+      : [{ cards: held, key, title }];
   });
 
 /** What a machine's agents are at, such as `1 agent waiting, 2 working`, or null when none is. */

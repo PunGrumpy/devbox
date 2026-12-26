@@ -86,6 +86,11 @@ export const groupPreferences = {
     "devbox.side.machines",
     OPEN_OR_SHUT
   ),
+  projects: createPreference(
+    () => localStorage,
+    "devbox.side.projects",
+    OPEN_OR_SHUT
+  ),
 };
 
 /** How a folded sidebar stands: slid back over the page, slid away again, or never brought back. */

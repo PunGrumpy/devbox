@@ -16,11 +16,10 @@ import { CloseIcon, Outline, SearchIcon } from "@/components/icons";
 import type { OutlineName } from "@/components/icons";
 import { Tip } from "@/components/tip";
 import { chordTo, isField, keyOf } from "@/lib/chords";
-import type { Machine } from "@/lib/machines";
 import { fold, unfold } from "@/lib/morph";
 import type { Route } from "@/lib/route";
-import { search, suggest } from "@/lib/search";
-import type { Part } from "@/lib/search";
+import { NO_OFFERS, search, suggest } from "@/lib/search";
+import type { Offers, Part, Searched } from "@/lib/search";
 
 const Marked = ({ parts }: { parts: readonly Part[] }) =>
   parts.map(({ at, hit, text }) =>
@@ -78,7 +77,7 @@ export const useSearchKey = (
 const idOf = (list: string, index: number) => `${list}-${index}`;
 
 const listOf = (list: string) =>
-  ({ "aria-label": "Machines and pages", id: list, role: "listbox" }) as const;
+  ({ "aria-label": "Results", id: list, role: "listbox" }) as const;
 
 const groupOf = (label: string) =>
   ({ "aria-label": label, role: "group" }) as const;
@@ -91,10 +90,10 @@ const optionOf = (list: string, index: number, active: number) =>
   }) as const;
 
 const usePalette = (
-  machines: readonly Machine[],
+  searched: Searched,
   now: number,
   onPick: (to: Route) => void,
-  suggests: boolean
+  { offers, suggests }: { offers: Offers; suggests: boolean }
 ) => {
   const list = useId();
   const [query, setQuery] = useState("");
@@ -102,8 +101,8 @@ const usePalette = (
 
   const found =
     suggests && query.trim() === ""
-      ? suggest(machines, now)
-      : search(machines, query, now);
+      ? suggest(searched, now, offers)
+      : search(searched, query, now, offers);
 
   const active = Math.min(selected, Math.max(found.count - 1, 0));
 
@@ -147,7 +146,7 @@ const usePalette = (
       "aria-autocomplete": "list",
       "aria-controls": found.count === 0 ? undefined : list,
       "aria-expanded": found.count > 0,
-      "aria-label": "Search machines and pages",
+      "aria-label": "Search the hub",
       onKeyDown: handleKeyDown,
       role: "combobox",
       value: query,
@@ -185,9 +184,14 @@ const PAGE_ICON = {
   activity: "activity",
   agents: "agents",
   integrations: "plugs",
+  look: "look",
   machine: "machines",
   machines: "machines",
   overview: "home",
+  project: "projects",
+  "project-form": "projects",
+  projects: "projects",
+  provision: "machines",
   topology: "network",
 } satisfies Record<Route["kind"], OutlineName>;
 
@@ -232,14 +236,14 @@ const Results = ({
       {found.count === 0 ? null : (
         <div {...listOf(list)} className={classes.list}>
           {found.groups.map(({ hits, key, label }) => (
-            <div {...groupOf(label)} key={key}>
+            <div key={key} {...groupOf(label)}>
               <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
               {hits.map(({ excerpt, index, key: hit, machine, title, to }) => (
                 <a
+                  key={hit}
                   {...optionOf(list, index, active)}
                   className={`aria-selected:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
                   href={hit}
-                  key={hit}
                   onClick={(event) => {
                     event.preventDefault();
                     onPick(to);
@@ -278,16 +282,19 @@ const Results = ({
   );
 };
 
-interface SearchProps {
-  machines: readonly Machine[];
+interface SearchProps extends Searched {
   now: number;
+  /** The pages this hub has beyond those every hub does: none when left out. */
+  offers?: Offers;
   onJump: (to: Route) => void;
 }
 
 export const Search = ({
   machines,
   now,
+  offers = NO_OFFERS,
   onJump,
+  projects,
   shortcut,
 }: SearchProps & { shortcut: string }) => {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -349,13 +356,13 @@ export const Search = ({
   }, [shown]);
 
   const palette = usePalette(
-    machines,
+    { machines, projects },
     now,
     (to) => {
       close(false);
       onJump(to);
     },
-    shown !== null
+    { offers, suggests: shown !== null }
   );
 
   useSearchKey((event) => {
@@ -397,7 +404,7 @@ export const Search = ({
         </button>
       </Tip>
       <dialog
-        aria-label="Search machines and pages"
+        aria-label="Search the hub"
         className="search bg-surface text-fg rounded-panel right-auto bottom-auto m-0 w-[min(28rem,calc(100vw-2rem))] overflow-hidden font-sans"
         onCancel={(event) => {
           event.preventDefault();
@@ -460,9 +467,14 @@ export const MenuSearch = ({
   input,
   machines,
   now,
+  offers = NO_OFFERS,
   onJump,
+  projects,
 }: MenuSearchProps) => {
-  const palette = usePalette(machines, now, onJump, false);
+  const palette = usePalette({ machines, projects }, now, onJump, {
+    offers,
+    suggests: false,
+  });
 
   const searching = palette.query.trim() !== "";
 

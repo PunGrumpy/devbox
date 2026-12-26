@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
 import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
+import { PROJECT_HEADS } from "@/lib/projects";
+import { SUMMARY as PROVISION_SUMMARY } from "@/lib/provision";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -113,6 +115,7 @@ describe("the page before the hub has answered", () => {
       "#/machines/edge-7/services",
       ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],
     ],
+    ["#/projects", [...PROJECT_HEADS]],
   ])("heads the table at %s as the page does", async (address, heads) => {
     const page = await opened(address);
 
@@ -141,6 +144,9 @@ describe("the page before the hub has answered", () => {
     ["#/integrations/cloudflare", TOKEN_NOTE],
     ["#/topology", "Hub connections"],
     ["#/machines/edge-7", "Usage"],
+    ["#/new", PROVISION_SUMMARY],
+    ["#/projects/edge-7/shop", "What visitors get"],
+    ["#/projects/new", "Where visitors reach it"],
   ])("sizes the bars at %s by the page's own words", async (address, words) => {
     const page = await opened(address);
 
