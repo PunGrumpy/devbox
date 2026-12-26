@@ -13,10 +13,20 @@ export const DEFINITION =
 export const INSTALL =
   "curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up";
 
+/** The backup's commands and what each says when it works, as `packages/machine/src/backup-run.ts` words it. */
 export const BACKUP_COMMANDS = [
-  "devbox backup run",
-  "devbox backup verify",
-  "devbox backup sources",
+  {
+    command: "devbox backup run",
+    says: [
+      "> sqlite snapshots: 3",
+      "> Success! backed up 4 sources and 3 sqlite snapshots",
+    ],
+  },
+  {
+    command: "devbox backup verify",
+    says: ["> Success! verify ok: 3 sqlite files restored and readable"],
+  },
+  { command: "devbox backup sources", says: [] },
 ] as const;
 
 export const AGENTS = [

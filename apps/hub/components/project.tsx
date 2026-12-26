@@ -14,7 +14,7 @@ import {
   CARD,
   EmptyCard,
   Panel,
-  QUIET_LINK,
+  PILL,
   Section,
   UNDERLINED_LINK,
 } from "@/components/frame";
@@ -22,11 +22,15 @@ import { OpsNote } from "@/components/host";
 import { LinkOutIcon } from "@/components/icons";
 import { KeptData } from "@/components/kept-data";
 import { TEXT_LINK } from "@/components/list";
+import { STATE_PILL } from "@/components/machine-view";
 import { RunMark } from "@/components/mark";
+import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { ProjectBody, ProjectHead } from "@/components/project-frame";
 import { RemoveProject } from "@/components/remove-project";
 import { Secrets } from "@/components/secrets";
+import { StandingText } from "@/components/standing";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
 import { exactTime } from "@/lib/activity";
@@ -38,6 +42,7 @@ import type { Machine, Snapshot } from "@/lib/machines";
 import {
   addressOf,
   certificateText,
+  isProject,
   NEEDED_KEY,
   releaseNamed,
   roleOf,
@@ -47,8 +52,9 @@ import {
   whyText,
 } from "@/lib/projects";
 import type { Domain, Project, ProjectName, Release } from "@/lib/projects";
-import { repoPage } from "@/lib/repo";
+import { hostAndPath, repoPage } from "@/lib/repo";
 import { hrefOf } from "@/lib/route";
+import type { Route } from "@/lib/route";
 
 const When = ({ at, now }: { at: string; now: number }) => (
   <time className="tabular-nums" dateTime={at} title={exactTime(at)}>
@@ -57,15 +63,23 @@ const When = ({ at, now }: { at: string; now: number }) => (
 );
 
 const Fact = ({ children, label }: { children: ReactNode; label: string }) => (
-  <div className="flex max-w-full min-w-0 items-center gap-2">
-    <dt className="text-muted shrink-0">{label}</dt>
+  <div className="flex max-w-full min-w-0 items-start gap-2">
+    <dt className="text-muted w-20 shrink-0 @lg:w-auto @4xl:w-20">{label}</dt>
     <dd className="flex min-w-0 items-center gap-2">{children}</dd>
   </div>
 );
 
 const Source = ({ project }: { project: Project }) => {
-  const text = <Clipped>{sourceText(project)}</Clipped>;
-  const { url } = project.source;
+  const { image, url } = project.source;
+
+  const text = (
+    <Clipped>
+      {image === undefined && url !== undefined
+        ? hostAndPath(url)
+        : sourceText(project)}
+    </Clipped>
+  );
+
   const page = url === undefined ? null : repoPage(url);
 
   return page === null ? (
@@ -110,45 +124,63 @@ const RunsOn = ({
     </>
   );
 
+const DomainLine = ({ domain }: { domain: Domain }) => (
+  <li className="flex min-w-0 flex-col">
+    <a
+      className={`${UNDERLINED_LINK} flex max-w-full min-w-0 items-center gap-1 self-start`}
+      href={addressOf(domain)}
+      rel="noreferrer"
+      target="_blank"
+    >
+      <Clipped>{domain.name}</Clipped>
+      <LinkOutIcon className="size-3.5 shrink-0" />
+    </a>
+    <span className="text-muted flex min-w-0 items-center gap-2 text-xs">
+      {domain.certificate === "waiting" ? <RunMark status="running" /> : null}
+      <Clipped>{certificateText(domain)}</Clipped>
+    </span>
+  </li>
+);
+
 interface FactsProps {
-  changeable: boolean;
   locked: boolean;
   machine: Machine | null;
   project: Project;
 }
 
-const Facts = ({ changeable, locked, machine, project }: FactsProps) => (
-  <div className="flex items-start justify-between gap-4">
-    <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2 text-sm">
-      <Fact label="Runs on">
-        <RunsOn machine={machine} project={project} />
+const Facts = ({ locked, machine, project }: FactsProps) => (
+  <dl className="flex min-w-0 flex-col gap-x-8 gap-y-3 text-sm @lg:flex-row @lg:flex-wrap @4xl:flex-col @4xl:flex-nowrap">
+    <Fact label="Runs on">
+      <RunsOn machine={machine} project={project} />
+    </Fact>
+    <Fact label={project.source.image === undefined ? "Repo" : "Image"}>
+      <Source project={project} />
+    </Fact>
+    {project.source.branch === undefined ? null : (
+      <Fact label="Branch">
+        <Clipped>{project.source.branch}</Clipped>
       </Fact>
-      <Fact label={project.source.image === undefined ? "Repo" : "Image"}>
-        <Source project={project} />
+    )}
+    <Fact label="Checked at">
+      <Clipped className="font-mono text-xs leading-5">
+        {`:${project.port}${project.health}`}
+      </Clipped>
+    </Fact>
+    {project.deployKey === null || locked ? null : (
+      <Fact label="Deploy key">
+        <CopyDeployKey deployKey={project.deployKey} />
       </Fact>
-      <Fact label="Checked at">
-        <Clipped className="font-mono text-xs">
-          {`:${project.port}${project.health}`}
-        </Clipped>
+    )}
+    {project.domains.length === 0 ? null : (
+      <Fact label="Domains">
+        <ul className="flex min-w-0 flex-col gap-2">
+          {project.domains.map((domain) => (
+            <DomainLine domain={domain} key={domain.name} />
+          ))}
+        </ul>
       </Fact>
-      {project.deployKey === null || locked ? null : (
-        <Fact label="Deploy key">
-          <CopyDeployKey deployKey={project.deployKey} />
-        </Fact>
-      )}
-    </dl>
-    {changeable ? (
-      <PageLink
-        className={QUIET_LINK}
-        href={hrefOf({
-          kind: "project-form",
-          of: { machine: project.machine, name: project.name },
-        })}
-      >
-        Change
-      </PageLink>
-    ) : null}
-  </div>
+    )}
+  </dl>
 );
 
 const Of = ({ release }: { release: Release }) => {
@@ -216,35 +248,6 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
   );
 };
 
-const Domains = ({ domains }: Pick<Project, "domains">) => (
-  <Panel flush meta={String(domains.length)} title="Domains">
-    <ul className="divide-line flex flex-col divide-y">
-      {domains.map((domain: Domain) => (
-        <li
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
-          key={domain.name}
-        >
-          <a
-            className="hover:text-muted flex max-w-full min-w-0 flex-1 basis-40 items-center gap-1 transition-[color] duration-(--speed-quick)"
-            href={addressOf(domain)}
-            rel="noreferrer"
-            target="_blank"
-          >
-            <Clipped>{domain.name}</Clipped>
-            <LinkOutIcon className="text-muted size-3.5 shrink-0" />
-          </a>
-          <span className="text-muted flex max-w-full min-w-0 items-center gap-2">
-            {domain.certificate === "waiting" ? (
-              <RunMark status="running" />
-            ) : null}
-            <Clipped>{certificateText(domain)}</Clipped>
-          </span>
-        </li>
-      ))}
-    </ul>
-  </Panel>
-);
-
 const OUTCOME_MARK = new Map([
   ["deploying", "running"],
   ["failed", "failed"],
@@ -301,12 +304,13 @@ const Releases = ({ now, project }: { now: number; project: Project }) => (
   </Section>
 );
 
-/** What stands where a project would, when the hub lists none by that name on that machine. */
+const notKnown = ({ machine, name }: ProjectName) =>
+  `The hub knows no project named ${name} on ${machine}.`;
+
+/** What stands where the form would, when the hub lists no project by that name on that machine. */
 export const Unlisted = ({ route }: { route: ProjectName }) => (
   <EmptyCard>
-    <span className="wrap-anywhere">
-      {`The hub knows no project named ${route.name} on ${route.machine}.`}
-    </span>
+    <span className="wrap-anywhere">{notKnown(route)}</span>
     <PageLink className={TEXT_LINK} href={hrefOf({ kind: "projects" })}>
       See all projects
     </PageLink>
@@ -370,65 +374,122 @@ const Known = ({ hub, machine, now, project, troubles }: KnownProps) => {
   ) : undefined;
 
   return (
-    <div className="@container flex flex-col gap-6">
-      <Facts
-        changeable={allowed.has("project")}
-        locked={locked !== null}
-        machine={machine}
-        project={project}
-      />
-      <Withheld
-        hub={hub}
-        machine={machine}
-        ops={ASKED.filter((op) => !allowed.has(op))}
-        project={project}
-      />
-      {locked === null ? null : (
-        <DeployKeyPanel {...locked} foot={foot} now={now} project={project} />
-      )}
-      <Panel
-        foot={locked === null ? foot : undefined}
-        title="What visitors get"
+    <>
+      <ProjectHead name={project.name}>
+        <span className={`${STATE_PILL} bg-fg/4 px-3`}>
+          <StandingText alone project={project} standing={standing} />
+        </span>
+      </ProjectHead>
+      <ProjectBody
+        facts={
+          <Facts locked={locked !== null} machine={machine} project={project} />
+        }
       >
-        <Live now={now} project={project} />
-      </Panel>
-      {shown === null || shown.id === locked?.release.id ? null : (
-        <DeployPanel
+        <Withheld
+          hub={hub}
+          machine={machine}
+          ops={ASKED.filter((op) => !allowed.has(op))}
+          project={project}
+        />
+        {locked === null ? null : (
+          <DeployKeyPanel {...locked} foot={foot} now={now} project={project} />
+        )}
+        <Panel
+          foot={locked === null ? foot : undefined}
+          title="What visitors get"
+        >
+          <Live now={now} project={project} />
+        </Panel>
+        {shown === null || shown.id === locked?.release.id ? null : (
+          <DeployPanel
+            now={now}
+            project={project}
+            readable={readable}
+            release={shown}
+          />
+        )}
+        {project.watch === null || project.deployment.live === null ? null : (
+          <ProjectUptime now={now} project={project} watch={project.watch} />
+        )}
+        <Releases now={now} project={project} />
+        <KeptData
+          allowed={allowed.has("backup-project")}
           now={now}
           project={project}
-          readable={readable}
-          release={shown}
+          stale={isStale(project, troubles)}
         />
+        <Secrets
+          allowed={allowed.has("project-secret")}
+          onDeploy={
+            allowed.has("deploy") && project.deployment.next === null
+              ? () => {
+                  control.send(null);
+                }
+              : null
+          }
+          project={project}
+        />
+        {readable && project.deployment.live !== null ? (
+          <AppLog project={project} />
+        ) : null}
+        {allowed.has("remove-project") ? (
+          <RemoveProject project={project} />
+        ) : null}
+      </ProjectBody>
+    </>
+  );
+};
+
+interface ProjectActionsProps {
+  machines: readonly Machine[];
+  /** What the hub deploys, or null while it has not said. */
+  projects: readonly Project[] | null;
+  route: Route;
+}
+
+/** What the top bar offers on a project's page: the site itself, and the form that changes it. */
+export const ProjectActions = ({
+  machines,
+  projects,
+  route,
+}: ProjectActionsProps) => {
+  const project =
+    route.kind === "project"
+      ? projects?.find((each) => isProject(each, route))
+      : undefined;
+
+  if (project === undefined) {
+    return null;
+  }
+
+  const [domain] = project.domains;
+  const machine = machines.find(({ name }) => name === project.machine);
+
+  return (
+    <>
+      {domain === undefined || project.deployment.live === null ? null : (
+        <a
+          className={`${PILL} max-side:hidden`}
+          href={addressOf(domain)}
+          rel="noreferrer"
+          target="_blank"
+        >
+          Visit
+          <LinkOutIcon />
+        </a>
       )}
-      {project.watch === null || project.deployment.live === null ? null : (
-        <ProjectUptime now={now} project={project} watch={project.watch} />
-      )}
-      <Domains domains={project.domains} />
-      <Releases now={now} project={project} />
-      <KeptData
-        allowed={allowed.has("backup-project")}
-        now={now}
-        project={project}
-        stale={isStale(project, troubles)}
-      />
-      <Secrets
-        allowed={allowed.has("project-secret")}
-        onDeploy={
-          allowed.has("deploy") && project.deployment.next === null
-            ? () => {
-                control.send(null);
-              }
-            : null
-        }
-        project={project}
-      />
-      {readable && project.deployment.live !== null ? (
-        <AppLog project={project} />
+      {machine !== undefined && allowedOps(machine).has("project") ? (
+        <PageLink
+          className={PILL}
+          href={hrefOf({
+            kind: "project-form",
+            of: { machine: project.machine, name: project.name },
+          })}
+        >
+          Change
+        </PageLink>
       ) : null}
-      {allowed.has("remove-project") ? (
-        <RemoveProject project={project} />
-      ) : null}
-    </div>
+    </>
   );
 };
 
@@ -443,12 +504,19 @@ interface ProjectPageProps {
 }
 
 /**
- * One project's own page: where it runs, what visitors get, the deploy on its way or the one that
- * failed, how it has answered, its domains, its releases, its data and secrets, and what its machine lets this hub ask of it.
+ * One project's own page: its name and how it stands, then what visitors get, the deploy on its way
+ * or the one that failed, how it has answered, its releases, its data and secrets, and what its
+ * machine lets this hub ask of it. Beside them, where the page is wide enough, stay the facts that
+ * do not change by themselves: where it runs, what it is built from and its domains.
  */
 export const ProjectPage = ({ project, route, ...rest }: ProjectPageProps) =>
   project === null ? (
-    <Unlisted route={route} />
+    <NoSuch
+      list={{ href: hrefOf({ kind: "projects" }), label: "See all projects" }}
+      title="No such project"
+    >
+      {notKnown(route)}
+    </NoSuch>
   ) : (
     <Known {...rest} project={project} />
   );

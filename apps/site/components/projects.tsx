@@ -1,31 +1,9 @@
+import { DeployMock } from "@/components/deploy-mock";
 import { Feature, More } from "@/components/feature";
 import { Card, Section } from "@/components/layout";
-import { Chip, Dot, Panel, Tick } from "@/components/mock";
+import { Chip, Dot, Panel } from "@/components/mock";
 import type { State } from "@/components/mock";
-import { DEPLOY_STEPS, doc } from "@/lib/content";
-
-const DeployMock = () => (
-  <Panel className="-mb-8 min-w-0 pb-2 md:-mb-12 md:pb-4">
-    <div className="border-line flex items-center gap-3 border-b px-4 py-3">
-      <Dot state="ok" />
-      <span className="text-fg text-sm font-medium">Release 14 is live</span>
-      <span className="text-muted ml-auto text-xs max-[22rem]:hidden">
-        app.example.com
-      </span>
-    </div>
-    <ol className="divide-line divide-y">
-      {DEPLOY_STEPS.map(({ does, name }) => (
-        <li className="flex items-center gap-3 px-4 py-3" key={name}>
-          <Tick on />
-          <span className="min-w-0 text-sm min-[30rem]:flex">
-            <span className="text-fg block w-16 shrink-0">{name}</span>
-            <span className="text-muted block truncate">{does}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
-  </Panel>
-);
+import { doc } from "@/lib/content";
 
 const CROPPED =
   "mx-6 -mb-2 pb-2 md:absolute md:inset-x-8 md:top-0 md:-bottom-6 md:mx-0";
@@ -38,6 +16,7 @@ const RELEASES: readonly {
   { id: 15, said: "Failed", state: "bad" },
   { id: 14, said: "Live", state: "ok" },
   { id: 13, said: "Kept", state: null },
+  { id: 12, said: "Replaced", state: null },
 ];
 
 const ReleasesMock = () => (
@@ -52,11 +31,11 @@ const ReleasesMock = () => (
             Release {id}
           </span>
           <span
-            className={`text-muted ml-auto text-sm ${state === null ? "max-[22rem]:hidden" : ""}`}
+            className={`text-muted ml-auto text-sm ${said === "Kept" ? "max-[22rem]:hidden" : ""}`}
           >
             {said}
           </span>
-          {state === null ? (
+          {said === "Kept" ? (
             <Chip className="max-[22rem]:ml-auto">Go back</Chip>
           ) : null}
         </li>
@@ -66,6 +45,7 @@ const ReleasesMock = () => (
 );
 
 const ASKED = [
+  { said: "shop on edge-7", tool: "list_projects" },
   { said: "failed at check", tool: "deploy_project" },
   { said: "GET /healthz answered 500", tool: "read_project_log" },
   { said: "release 16 is live", tool: "deploy_project" },
@@ -74,7 +54,7 @@ const ASKED = [
 const AgentMock = () => (
   <Panel className={`p-4 font-mono ${CROPPED}`}>
     {ASKED.map(({ said, tool }) => (
-      <div className="pb-3 text-xs" key={said}>
+      <div className="pb-3 text-xs last:pb-0" key={said}>
         <p className="text-fg">{tool}</p>
         <p className="text-muted truncate pl-4">{said}</p>
       </div>
@@ -89,6 +69,7 @@ const PUSHES: readonly {
 }[] = [
   { change: "fix the checkout", said: "Live", state: "ok" },
   { change: "add search", said: "Kept", state: null },
+  { change: "smaller images", said: "Replaced", state: null },
   { change: "first commit", said: "Replaced", state: null },
 ];
 
@@ -112,6 +93,7 @@ const KEPT = [
   { name: "/app/uploads", said: "Folder" },
   { name: "DATABASE_URL", said: "Secret" },
   { name: "SESSION_KEY", said: "Secret" },
+  { name: "PAYMENTS_KEY", said: "Secret" },
 ] as const;
 
 const KeptMock = () => (

@@ -66,6 +66,13 @@
     }
   }
 
+  @keyframes leave {
+    to {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+
   @keyframes typed {
     from {
       max-width: 0;

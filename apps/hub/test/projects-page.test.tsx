@@ -37,6 +37,17 @@ const listing = (...projects: Project[]) =>
 
 const READY = listing(SHOP);
 
+const MIXED = listing(
+  SHOP,
+  project("docs", {
+    deployment: { kept: null, live: "1", next: null },
+    releases: [release("1")],
+  }),
+  project("cart", { online: false })
+);
+
+const FLEET = [machine("edge-7")];
+
 const at = (
   address: string,
   projects: ProjectsState,
@@ -74,6 +85,9 @@ const mainLinksTo = (html: string, href: string) =>
   elementsOf(html, `main a[href="${href}"]`).length;
 
 const mainOf = (html: string) => textsOf(html, "main").join("");
+
+const headOf = (projects: ProjectsState) =>
+  textsOf(at("#/projects/edge-7/shop", projects), "main header")[0];
 
 const linksTo = (html: string, href: string) =>
   elementsOf(html, `a[href="${href}"]`).length;
@@ -119,6 +133,38 @@ describe("the list of projects", () => {
     expect(mainLinksTo(html, "#/projects/edge-7/shop")).toBe(1);
   });
 
+  test.each([
+    ["#/projects", ["cart", "docs", "shop"]],
+    ["#/projects?state=live", ["docs"]],
+    ["#/projects?state=offline", ["cart"]],
+    ["#/projects?state=look", ["shop"]],
+  ])("at %s lists only what its tab says", (address, names) => {
+    const html = at(address, MIXED, FLEET);
+
+    expect(textsOf(html, "main tbody tr td:first-child a")).toEqual(names);
+    expect(textsOf(html, 'main nav[aria-label="State"] a')).toEqual([
+      "All 3",
+      "Live 1",
+      "Offline 1",
+      "Needs a look 1",
+    ]);
+    expect(
+      textsOf(html, 'main nav[aria-label="State"] a[aria-current]')
+    ).toHaveLength(1);
+    expect(
+      textsOf(html, 'nav[aria-label="Pages"] a[aria-current="page"]')
+    ).toContain("All projects");
+  });
+
+  test("leads back to every project from a tab that holds none", () => {
+    const html = at("#/projects?state=offline", READY);
+
+    expect(mainOf(html)).toContain(
+      "No project is on an offline machine right now."
+    );
+    expect(textsOf(html, "main a")).toContain("See all projects");
+  });
+
   test("says what a project is when there is none", () => {
     const html = at("#/projects", listing());
 
@@ -153,13 +199,13 @@ describe("a project's own page", () => {
     expect(textsOf(html, "h2")).toEqual([
       "What visitors get",
       "Release 4 failed",
-      "Domains",
       "Releases3",
       "Secrets",
       "Add a machine",
     ]);
     expect(linksTo(html, "#/machines/edge-7")).toBeGreaterThan(0);
-    expect(main).toContain("github.com/example/shop, main");
+    expect(main).toContain("github.com/example/shop");
+    expect(textsOf(html, "dl > div")).toContain("Branchmain");
     expect(main).toContain("Certificate valid");
     expect(main).toContain("Waiting for a certificate");
     expect(main).toContain("Failed at check");
@@ -186,6 +232,39 @@ describe("a project's own page", () => {
       "The hub knows no project named ghost on edge-7."
     );
     expect(textsOf(html, "main a")).toContain("See all projects");
+    expect(textsOf(html, "h1")).toEqual(["No such project"]);
+  });
+
+  test("says how it stands beside its name, as the list does", () => {
+    expect(headOf(READY)).toBe("shopDeploy failed");
+    expect(headOf(listing({ ...SHOP, online: false }))).toBe("shopOffline");
+  });
+
+  test.each([
+    ["is still being asked", { phase: "asking", projects: null }],
+    ["did not say", { phase: "failed", projects: null }],
+    ["has none", { phase: "absent", projects: null }],
+  ] as const satisfies readonly (readonly [string, ProjectsState])[])(
+    "keeps its name for a title while the hub %s",
+    (_, state) => {
+      expect(textsOf(at("#/projects/edge-7/shop", state), "h1")).toEqual([
+        "shop",
+      ]);
+    }
+  );
+
+  test("leads to the site only once a release is live", () => {
+    const never = listing({
+      ...SHOP,
+      deployment: { kept: null, live: null, next: null },
+    });
+
+    expect(textsOf(at("#/projects/edge-7/shop", READY), "main a")).toContain(
+      "Visit"
+    );
+    expect(
+      textsOf(at("#/projects/edge-7/shop", never), "main a")
+    ).not.toContain("Visit");
   });
 
   test("says when the live release's container is not running", () => {

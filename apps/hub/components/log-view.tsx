@@ -6,16 +6,10 @@ import type { ReactNode } from "react";
 import { useCopied } from "@/components/copy";
 import { CopyIcon } from "@/components/icons";
 import { Terminal } from "@/components/tab-parts";
+import { fadesDown, setFades } from "@/lib/fade";
 import { atEnd } from "@/lib/install";
 import type { Log } from "@/lib/install";
-import { fadesOf, lineCount, linesOf, logRows } from "@/lib/log";
-
-const setFades = (element: HTMLElement) => {
-  const { end, start } = fadesOf(element);
-
-  element.style.setProperty("--fade-start", start);
-  element.style.setProperty("--fade-end", end);
-};
+import { lineCount, linesOf, logRows } from "@/lib/log";
 
 interface LogViewProps {
   className: string;
@@ -63,7 +57,7 @@ export const LogView = ({
 
   useEffect(() => {
     if (view.current !== null) {
-      setFades(view.current);
+      setFades(view.current, fadesDown(view.current));
     }
   });
 
@@ -118,7 +112,7 @@ export const LogView = ({
           className={`scroll-fade-y ${className} overflow-auto py-3 font-mono text-sm leading-normal`}
           onScroll={(event) => {
             following.current = atEnd(event.currentTarget);
-            setFades(event.currentTarget);
+            setFades(event.currentTarget, fadesDown(event.currentTarget));
           }}
           ref={view}
           role="log"

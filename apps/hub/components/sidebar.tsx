@@ -12,6 +12,7 @@ import {
   HubLogo,
   MoreIcon,
   Outline,
+  PlusIcon,
   SidebarIcon,
   UpDownIcon,
 } from "@/components/icons";
@@ -208,10 +209,40 @@ interface GroupProps
   extends PropsWithChildren, Pick<NavProps, "onNavigate" | "route"> {
   id: keyof typeof groupPreferences;
   items: readonly Item[];
+  make?: Make | null;
   title: string;
 }
 
-const Group = ({ children, id, items, title, ...row }: GroupProps) => {
+interface Make {
+  label: string;
+  to: Route;
+}
+
+const MakeLink = ({
+  handleNavigate,
+  label,
+  to,
+}: Make & Pick<RestProps, "handleNavigate">) => (
+  <Tip label={label} side="right">
+    <PageLink
+      aria-label={label}
+      className={`${ROUND} grid opacity-0 transition-[opacity] duration-(--speed-quick) group-hover/head:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100`}
+      href={hrefOf(to)}
+      onClick={handleNavigate}
+    >
+      <PlusIcon className="size-3.5" />
+    </PageLink>
+  </Tip>
+);
+
+const Group = ({
+  children,
+  id,
+  items,
+  make = null,
+  title,
+  ...row
+}: GroupProps) => {
   const list = useId();
   const { choose, get, getServer, subscribe } = groupPreferences[id];
   const open = useSyncExternalStore(subscribe, get, getServer) === "open";
@@ -221,20 +252,25 @@ const Group = ({ children, id, items, title, ...row }: GroupProps) => {
 
   return (
     <div className="mt-4">
-      <button
-        aria-controls={open ? list : undefined}
-        aria-expanded={open}
-        className={`hover:text-fg rounded-row flex h-7 cursor-pointer items-center gap-1 px-2 text-xs pointer-coarse:h-11 ${holds ? "text-fg" : "text-muted"}`}
-        onClick={() => {
-          choose(open ? "shut" : "open");
-        }}
-        type="button"
-      >
-        {title}
-        <ChevronIcon
-          className={`size-2.5 ${open ? "rotate-180" : "rotate-90"}`}
-        />
-      </button>
+      <div className="group/head flex items-center justify-between">
+        <button
+          aria-controls={open ? list : undefined}
+          aria-expanded={open}
+          className={`hover:text-fg rounded-row flex h-7 cursor-pointer items-center gap-1 px-2 text-xs pointer-coarse:h-11 ${holds ? "text-fg" : "text-muted"}`}
+          onClick={() => {
+            choose(open ? "shut" : "open");
+          }}
+          type="button"
+        >
+          {title}
+          <ChevronIcon
+            className={`size-2.5 ${open ? "rotate-180" : "rotate-90"}`}
+          />
+        </button>
+        {make === null ? null : (
+          <MakeLink {...make} handleNavigate={row.onNavigate} />
+        )}
+      </div>
       {open ? (
         <div className={CLASSES.group} id={list}>
           {items.map((item) => (
@@ -246,6 +282,16 @@ const Group = ({ children, id, items, title, ...row }: GroupProps) => {
     </div>
   );
 };
+
+const NEW_PROJECT = {
+  label: "New project",
+  to: { kind: "project-form", of: null },
+} satisfies Make;
+
+const NEW_MACHINE = {
+  label: "New machine",
+  to: { kind: "provision" },
+} satisfies Make;
 
 /** The rows of a group before the hub has said what is in it. */
 export const WaitingRows = () =>
@@ -265,6 +311,7 @@ const ProjectGroup = ({ projects = null, ...row }: ProjectRowsProps) => {
     <Group
       id="projects"
       items={[...PROJECT_PAGES, ...items]}
+      make={NEW_PROJECT}
       title="Projects"
       {...row}
     >
@@ -369,6 +416,7 @@ export const Nav = ({
       <Group
         id="machines"
         items={[...MACHINE_PAGES, ...items]}
+        make={offers.has("provision") ? NEW_MACHINE : null}
         title="Machines"
         {...row}
       >

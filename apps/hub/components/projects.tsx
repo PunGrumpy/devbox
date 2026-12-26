@@ -2,29 +2,36 @@ import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
 import { SystemMark } from "@/components/brand";
-import { EmptyCard, PILL } from "@/components/frame";
+import { EmptyCard } from "@/components/frame";
 import {
   FlushHead,
   FlushTable,
   NoneShown,
+  TabRow,
   TEXT_LINK,
   Toolbar,
   ToolSearch,
 } from "@/components/list";
-import { RunMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { ProjectPage, Unlisted } from "@/components/project";
 import { ProjectForm } from "@/components/project-form";
+import { ProjectHead } from "@/components/project-frame";
 import {
   ProjectFormSkeleton,
   ProjectSkeleton,
   ProjectsSkeleton,
 } from "@/components/skeleton-projects";
+import { StandingText } from "@/components/standing";
 import { exactTime } from "@/lib/activity";
 import type { DaemonHub } from "@/lib/host";
 import { ago } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
+import {
+  PROJECT_LIST_TABS,
+  projectCounts,
+  projectsUnder,
+} from "@/lib/project-table";
 import {
   certificateText,
   isProject,
@@ -36,42 +43,10 @@ import {
   shortOf,
   sourceText,
 } from "@/lib/projects";
-import type { Project, ProjectRow, Standing } from "@/lib/projects";
+import type { Project, ProjectRow } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
-import type { Route } from "@/lib/route";
-
-const STANDING = {
-  deploying: { mark: "running", text: "Deploying" },
-  down: { mark: "failed", text: "Not running" },
-  failed: { mark: "failed", text: "Deploy failed" },
-  live: { mark: "ok", text: "Live" },
-  locked: { mark: "look", text: "Needs its key" },
-  none: { mark: "ok", text: "Not deployed" },
-  silent: { mark: "failed", text: "Not answering" },
-} satisfies Record<Standing["kind"], { mark: string; text: string }>;
-
-const State = ({ project, standing }: Omit<ProjectRow, "machine">) => {
-  const { mark, text } = STANDING[standing.kind];
-
-  const step =
-    standing.kind === "deploying"
-      ? releaseNamed(project, standing.id)?.step
-      : null;
-
-  return (
-    <span
-      className={`flex items-center gap-2 ${mark === "failed" || mark === "look" ? "text-fg" : "text-muted"}`}
-    >
-      {mark === "look" ? (
-        <SeverityMark severity="warning" />
-      ) : (
-        <RunMark status={mark} />
-      )}
-      {step === null || step === undefined ? text : `${text}, ${step}`}
-    </span>
-  );
-};
+import type { ProjectFilter, Route } from "@/lib/route";
 
 const Domains = ({ domains }: Pick<Project, "domains">) => {
   const [first] = domains;
@@ -126,7 +101,7 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
   );
 };
 
-const Named = ({ project }: { project: Project }) => (
+const Name = ({ project }: { project: Project }) => (
   <span className="flex min-w-0 flex-col">
     <PageLink
       className="text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
@@ -157,10 +132,10 @@ interface RowProps {
 const Row = ({ now, row: { machine, project, standing } }: RowProps) => (
   <tr className="hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
     <td>
-      <Named project={project} />
+      <Name project={project} />
     </td>
     <td>
-      <State project={project} standing={standing} />
+      <StandingText project={project} standing={standing} />
     </td>
     <td>
       <Live now={now} project={project} />
@@ -171,9 +146,6 @@ const Row = ({ now, row: { machine, project, standing } }: RowProps) => (
         <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
           {project.machine}
         </Clipped>
-        {project.online ? null : (
-          <span className="text-muted text-xs">Offline</span>
-        )}
       </span>
     </td>
     <td className="w-full">
@@ -188,12 +160,35 @@ interface ListProps {
   machines: readonly Machine[];
   now: number;
   projects: readonly Project[];
+  state: ProjectFilter | null;
+  troubles: Snapshot["projectTroubles"];
 }
 
-const ProjectList = ({ machines, now, projects }: ListProps) => {
+const ALL_PROJECTS = hrefOf({ kind: "projects" });
+
+const FILTER_TITLE = {
+  live: "Live projects",
+  look: "Projects that need a look",
+  offline: "Projects on an offline machine",
+} satisfies Record<ProjectFilter, string>;
+
+const NONE_IN = {
+  live: "No project is live right now.",
+  look: "No project needs a look right now.",
+  offline: "No project is on an offline machine right now.",
+} satisfies Record<ProjectFilter, string>;
+
+const ProjectList = ({
+  machines,
+  now,
+  projects,
+  state,
+  troubles,
+}: ListProps) => {
   const [query, setQuery] = useState("");
   const rows = projectRows(projects, machines);
-  const shown = projectsFound(rows, query);
+  const counts = projectCounts(rows, troubles);
+  const shown = projectsFound(projectsUnder(rows, state, troubles), query);
 
   if (rows.length === 0) {
     return (
@@ -209,13 +204,20 @@ const ProjectList = ({ machines, now, projects }: ListProps) => {
 
   return (
     <>
-      <Toolbar
-        end={
-          <PageLink className={PILL} href={NEW_PROJECT}>
-            New project
-          </PageLink>
-        }
-      >
+      <TabRow
+        current={state ?? "all"}
+        label="State"
+        tabs={PROJECT_LIST_TABS.map(({ key, label }) => ({
+          count: counts[key],
+          href:
+            key === "all"
+              ? ALL_PROJECTS
+              : hrefOf({ kind: "projects", state: key }),
+          key,
+          label,
+        }))}
+      />
+      <Toolbar>
         <ToolSearch label="Search projects" onChange={setQuery} value={query} />
       </Toolbar>
       {shown.length === 0 ? (
@@ -226,10 +228,15 @@ const ProjectList = ({ machines, now, projects }: ListProps) => {
           query={query}
           searched="project’s name, source, machine or domain"
         >
-          No projects.
+          {state === null ? "No projects." : NONE_IN[state]}
+          {state === null ? null : (
+            <a className={TEXT_LINK} href={ALL_PROJECTS}>
+              See all projects
+            </a>
+          )}
         </NoneShown>
       ) : (
-        <FlushTable label="Projects">
+        <FlushTable label={state === null ? "Projects" : FILTER_TITLE[state]}>
           <FlushHead heads={PROJECT_HEADS} />
           <tbody>
             {shown.map((row) => (
@@ -309,7 +316,15 @@ const Answered = ({ hub, machines, now, projects, route, troubles }: Asked) => {
     }
 
     case "projects": {
-      return <ProjectList machines={machines} now={now} projects={projects} />;
+      return (
+        <ProjectList
+          machines={machines}
+          now={now}
+          projects={projects}
+          state={route.state ?? null}
+          troubles={troubles}
+        />
+      );
     }
 
     default: {
@@ -330,8 +345,8 @@ interface ProjectsProps {
   troubles?: Snapshot["projectTroubles"];
 }
 
-const Waiting = ({ kind }: Pick<ProjectsRoute, "kind">) => {
-  switch (kind) {
+const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
+  switch (route.kind) {
     case "project": {
       return <ProjectSkeleton />;
     }
@@ -341,11 +356,11 @@ const Waiting = ({ kind }: Pick<ProjectsRoute, "kind">) => {
     }
 
     case "projects": {
-      return <ProjectsSkeleton />;
+      return <ProjectsSkeleton state={route.state} />;
     }
 
     default: {
-      return kind satisfies never;
+      return route satisfies never;
     }
   }
 };
@@ -354,10 +369,13 @@ const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
   <div aria-busy="true" className="flex flex-col gap-4">
     <output className="sr-only">Asking the hub for its projects.</output>
     <div className="flex flex-col gap-4" inert>
-      <Waiting kind={route.kind} />
+      <Waiting route={route} />
     </div>
   </div>
 );
+
+const Named = ({ route }: Pick<ProjectsProps, "route">) =>
+  route.kind === "project" ? <ProjectHead name={route.name} /> : null;
 
 /**
  * What the hub deploys: every project in one table flush to the page, or the one the address
@@ -373,14 +391,24 @@ export const Projects = ({
   troubles,
 }: ProjectsProps) => {
   if (phase === "absent") {
-    return <EmptyCard>This hub does not deploy projects.</EmptyCard>;
+    return (
+      <>
+        <Named route={route} />
+        <EmptyCard>This hub does not deploy projects.</EmptyCard>
+      </>
+    );
   }
 
   if (projects === null) {
-    return phase === "failed" ? (
-      <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
-    ) : (
-      <Loading route={route} />
+    return (
+      <>
+        <Named route={route} />
+        {phase === "failed" ? (
+          <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
+        ) : (
+          <Loading route={route} />
+        )}
+      </>
     );
   }
 
