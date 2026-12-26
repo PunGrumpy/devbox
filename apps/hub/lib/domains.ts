@@ -1,0 +1,103 @@
+import { hostnameIn, machineNamed, strayTunnels } from "@/lib/machines";
+import type { Snapshot } from "@/lib/machines";
+import {
+  addressOf,
+  certificateText,
+  isSettled,
+  standingOf,
+} from "@/lib/projects";
+import type { Project } from "@/lib/projects";
+import type { Route } from "@/lib/route";
+
+/** The columns of the list of domains. */
+export const DOMAIN_HEADS = [
+  "Domain",
+  "Leads to",
+  "Certificate",
+  "Machine",
+] as const;
+
+/** One address on the internet that the hub knows of. */
+export interface DomainRow {
+  readonly certificate: string;
+  /** Where the address opens, or null while nothing answers there. */
+  readonly href: string | null;
+  /** Whether something about it wants a look. */
+  readonly isOpen: boolean;
+  readonly leadsTo: string;
+  readonly machine: string;
+  readonly name: string;
+  readonly to: Route;
+}
+
+const collator = new Intl.Collator("en", { numeric: true });
+
+const ofProjects = (projects: readonly Project[]) =>
+  projects.flatMap((project) => {
+    const { domains, machine, name, online } = project;
+    const answers = online && standingOf(project).kind !== "none";
+
+    return domains.map(
+      (domain) =>
+        ({
+          machine,
+          certificate: certificateText(domain),
+          href:
+            answers && project.deployment.live !== null
+              ? addressOf(domain)
+              : null,
+          isOpen: online && !isSettled(domain),
+          leadsTo: name,
+          name: domain.name,
+          to: { machine, name, kind: "project", tab: "overview" },
+        }) satisfies DomainRow
+    );
+  });
+
+const ofTunnels = (
+  snapshot: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">
+) => {
+  const strays = new Set(strayTunnels(snapshot).map(({ url }) => url));
+
+  return (snapshot.tunnels ?? []).map((made) => {
+    const isStray = strays.has(made.url);
+    const known = machineNamed(snapshot.machines, made.name);
+
+    return {
+      certificate: isStray ? "May still answer" : "At Cloudflare",
+      href: made.url,
+      isOpen: isStray,
+      leadsTo: "T3 Code",
+      machine: known?.name ?? made.name,
+      name: hostnameIn(made),
+      to:
+        isStray || known === null
+          ? { integration: "cloudflare", kind: "integrations" }
+          : { kind: "machine", name: known.name, tab: "overview" },
+    } satisfies DomainRow;
+  });
+};
+
+/**
+ * Every address on the internet the hub knows of: each project's domains, and each machine it
+ * published through Cloudflare. Those that want a look come first, then by name.
+ */
+export const domainRows = (
+  projects: readonly Project[],
+  snapshot: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">
+) =>
+  [...ofProjects(projects), ...ofTunnels(snapshot)].toSorted(
+    (a, b) =>
+      Number(b.isOpen) - Number(a.isOpen) || collator.compare(a.name, b.name)
+  );
+
+/** The rows whose name, certificate, machine or what they lead to holds `query`. */
+export const domainsFound = (rows: readonly DomainRow[], query: string) => {
+  const wanted = query.trim().toLowerCase();
+
+  return rows.filter(({ certificate, leadsTo, machine, name }) =>
+    [name, leadsTo, machine, certificate].some((text) =>
+      text.toLowerCase().includes(wanted)
+    )
+  );
+};

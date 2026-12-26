@@ -133,10 +133,10 @@ const Page = ({ on }: { on: Machine }) => {
   return route.kind === "project" ? (
     <Projects
       hub={null}
-      machines={[on]}
       now={NOW}
       onRetry={() => {}}
       route={route}
+      snapshot={{ cloudflare: null, machines: [on] }}
       state={state}
     />
   ) : null;

@@ -84,6 +84,7 @@ describe("the sidebar", () => {
       "Activity",
       "Machines",
       "Agents",
+      "Backups",
       "Topology",
       "Integrations",
     ]);
@@ -99,7 +100,7 @@ describe("the sidebar", () => {
       <Nav
         machines={[]}
         offers={new Set(["projects"])}
-        route={{ kind: "projects", state: "live" }}
+        route={{ kind: "releases", state: "failed" }}
       />
     );
 
@@ -108,12 +109,15 @@ describe("the sidebar", () => {
       "#/look",
       "#/activity",
       "#/projects",
+      "#/releases",
+      "#/domains",
       "#/machines",
       "#/agents",
+      "#/backups",
       "#/topology",
       "#/integrations",
     ]);
-    expect(current(html)).toEqual(["#/projects"]);
+    expect(current(html)).toEqual(["#/releases"]);
   });
 
   test("keeps every row where it is whatever the machines do", () => {

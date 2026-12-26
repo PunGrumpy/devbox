@@ -357,7 +357,8 @@ export const certificateText = ({ certificate }: Domain) =>
 export const addressOf = ({ certificate, name }: Domain) =>
   `${certificate === "off" ? "http" : "https"}://${name}`;
 
-const isSettled = ({ certificate }: Domain) =>
+/** Whether nothing about a domain's certificate wants a look. */
+export const isSettled = ({ certificate }: Domain) =>
   certificate === "valid" || certificate === "off";
 
 /** The first of `domains` whose certificate needs a look, or null when none does. */

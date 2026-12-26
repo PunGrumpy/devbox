@@ -288,12 +288,13 @@ describe("what search offers before anything is typed", () => {
       "#/",
       "#/look",
       "#/machines",
+      "#/backups",
       "#/agents",
       "#/activity",
       "#/topology",
       "#/integrations",
     ]);
-    expect(count).toBe(10);
+    expect(count).toBe(11);
   });
 
   test("with no machine is the pages alone", () => {

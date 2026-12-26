@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
 import { SystemMark } from "@/components/brand";
+import { FleetDomains } from "@/components/domains";
 import { EmptyCard } from "@/components/frame";
 import {
   AnswerRow,
@@ -9,6 +10,7 @@ import {
   FlushTable,
   MenuCell,
   NoneShown,
+  RowName,
   TabRow,
   TEXT_LINK,
   Toolbar,
@@ -24,10 +26,13 @@ import {
 } from "@/components/project-acts";
 import { ProjectForm } from "@/components/project-form";
 import { ProjectHead } from "@/components/project-frame";
+import { FleetReleases } from "@/components/releases";
 import {
+  DomainsSkeleton,
   ProjectFormSkeleton,
   ProjectSkeleton,
   ProjectsSkeleton,
+  ReleasesSkeleton,
 } from "@/components/skeleton-projects";
 import { StandingText } from "@/components/standing";
 import { exactTime } from "@/lib/activity";
@@ -110,30 +115,6 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
   );
 };
 
-const Name = ({ project }: { project: Project }) => (
-  <span className="flex min-w-0 flex-col">
-    <PageLink
-      className="text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
-      href={hrefOf({
-        kind: "project",
-        machine: project.machine,
-        name: project.name,
-        tab: "overview",
-      })}
-    >
-      <Clipped className="max-w-[max(9rem,min(20rem,24cqw))]" under="tr">
-        {project.name}
-      </Clipped>
-    </PageLink>
-    <Clipped
-      className="text-muted max-w-[max(9rem,min(20rem,24cqw))] text-xs"
-      under="tr"
-    >
-      {sourceText(project)}
-    </Clipped>
-  </span>
-);
-
 interface RowProps {
   now: number;
   row: ProjectRow;
@@ -146,7 +127,16 @@ const Row = ({ now, row: { machine, project, standing } }: RowProps) => {
     <>
       <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
         <td>
-          <Name project={project} />
+          <RowName
+            about={sourceText(project)}
+            href={hrefOf({
+              kind: "project",
+              machine: project.machine,
+              name: project.name,
+              tab: "overview",
+            })}
+            name={project.name}
+          />
         </td>
         <td>
           <StandingText project={project} standing={standing} />
@@ -300,17 +290,31 @@ const Retry = ({
   </EmptyCard>
 );
 
+const PROJECTS_PAGES = [
+  "domains",
+  "project",
+  "project-form",
+  "projects",
+  "releases",
+] as const satisfies readonly Route["kind"][];
+
 export type ProjectsRoute = Extract<
   Route,
-  { kind: "project" | "project-form" | "projects" }
+  { kind: (typeof PROJECTS_PAGES)[number] }
 >;
 
 type Asked = Omit<ProjectsProps, "onRetry" | "state"> & {
   projects: readonly Project[];
 };
 
-const Answered = ({ hub, machines, now, projects, route, troubles }: Asked) => {
+const Answered = ({ hub, now, projects, route, snapshot }: Asked) => {
+  const { machines, projectTroubles: troubles } = snapshot;
+
   switch (route.kind) {
+    case "domains": {
+      return <FleetDomains projects={projects} snapshot={snapshot} />;
+    }
+
     case "project": {
       return (
         <ProjectPage
@@ -358,26 +362,46 @@ const Answered = ({ hub, machines, now, projects, route, troubles }: Asked) => {
       );
     }
 
+    case "releases": {
+      return (
+        <FleetReleases
+          machines={machines}
+          now={now}
+          projects={projects}
+          state={route.state ?? null}
+        />
+      );
+    }
+
     default: {
       return route satisfies never;
     }
   }
 };
 
+type Fleet = Pick<Snapshot, "machines" | "projectTroubles"> &
+  Parameters<typeof FleetDomains>[0]["snapshot"];
+
 interface ProjectsProps {
   /** The hub as a command on a machine names it, or null where the page cannot write one. */
   hub: DaemonHub | null;
-  machines: readonly Machine[];
   now: number;
   onRetry: () => void;
   route: ProjectsRoute;
+  snapshot: Fleet;
   state: ProjectsState;
-  /** What the hub finds wrong with each machine's projects. */
-  troubles?: Snapshot["projectTroubles"];
 }
 
 const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
   switch (route.kind) {
+    case "domains": {
+      return (
+        <div className="flex flex-col gap-4" inert>
+          <DomainsSkeleton />
+        </div>
+      );
+    }
+
     case "project": {
       return (
         <ProjectSkeleton
@@ -403,6 +427,14 @@ const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
       );
     }
 
+    case "releases": {
+      return (
+        <div className="flex flex-col gap-4" inert>
+          <ReleasesSkeleton state={route.state} />
+        </div>
+      );
+    }
+
     default: {
       return route satisfies never;
     }
@@ -420,17 +452,16 @@ const Named = ({ route }: Pick<ProjectsProps, "route">) =>
   route.kind === "project" ? <ProjectHead name={route.name} /> : null;
 
 /**
- * What the hub deploys: every project in one table flush to the page, or the one the address
- * names. A hub that has no projects at all says so here and offers no way in elsewhere.
+ * What the hub deploys: every project in one table flush to the page, the one the address names, or
+ * the releases or the domains of them all. A hub that has no projects at all says so here and offers no way in elsewhere.
  */
 export const Projects = ({
   hub,
-  machines,
   now,
   onRetry,
   route,
+  snapshot,
   state: { phase, projects },
-  troubles,
 }: ProjectsProps) => {
   if (phase === "absent") {
     return (
@@ -461,11 +492,10 @@ export const Projects = ({
       ) : null}
       <Answered
         hub={hub}
-        machines={machines}
         now={now}
         projects={projects}
         route={route}
-        troubles={troubles}
+        snapshot={snapshot}
       />
     </>
   );

@@ -6,9 +6,12 @@ import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
+import { BACKUP_HEADS } from "@/lib/backups";
+import { DOMAIN_HEADS } from "@/lib/domains";
 import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { SUMMARY as PROVISION_SUMMARY } from "@/lib/provision";
+import { RELEASE_HEADS } from "@/lib/releases";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -117,6 +120,9 @@ describe("the page before the hub has answered", () => {
       ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],
     ],
     ["#/projects", [...PROJECT_HEADS, "Actions"]],
+    ["#/releases", [...RELEASE_HEADS]],
+    ["#/domains", [...DOMAIN_HEADS, "Actions"]],
+    ["#/backups", [...BACKUP_HEADS, "Actions"]],
   ])("heads the table at %s as the page does", async (address, heads) => {
     const page = await opened(address);
 
@@ -128,6 +134,7 @@ describe("the page before the hub has answered", () => {
   test.each([
     ["#/machines?state=offline", "offline"],
     ["#/projects?state=look", "look"],
+    ["#/releases?state=failed", "failed"],
     ["#/agents", "all"],
     ["#/machines/edge-7/logs", "logs"],
     ["#/projects/edge-7/shop/logs", "logs"],

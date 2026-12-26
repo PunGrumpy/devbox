@@ -30,9 +30,12 @@ import {
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
 import {
+  BackupsSkeleton,
+  DomainsSkeleton,
   ProjectFormSkeleton,
   ProjectSkeleton,
   ProjectsSkeleton,
+  ReleasesSkeleton,
 } from "@/components/skeleton-projects";
 import { HUB_TILE } from "@/components/topology";
 import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
@@ -670,6 +673,14 @@ const Content = ({ route }: { route: Route }) => {
       return <Agents status={route.status} />;
     }
 
+    case "backups": {
+      return <BackupsSkeleton />;
+    }
+
+    case "domains": {
+      return <DomainsSkeleton />;
+    }
+
     case "integrations": {
       return route.integration === undefined ? (
         <Integrations />
@@ -720,6 +731,10 @@ const Content = ({ route }: { route: Route }) => {
 
     case "provision": {
       return <NewMachine />;
+    }
+
+    case "releases": {
+      return <ReleasesSkeleton state={route.state} />;
     }
 
     case "topology": {

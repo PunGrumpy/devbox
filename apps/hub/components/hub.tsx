@@ -13,6 +13,7 @@ import type { PropsWithChildren, ReactNode, RefObject } from "react";
 import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
+import { FleetBackups } from "@/components/backups";
 import { BrandMark } from "@/components/brand";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
@@ -438,10 +439,16 @@ const Shell = ({ children }: PropsWithChildren) => {
   );
 };
 
+const PROJECTS_PAGES: ReadonlySet<Route["kind"]> = new Set([
+  "domains",
+  "project",
+  "project-form",
+  "projects",
+  "releases",
+]);
+
 const isProjects = (route: Route): route is ProjectsRoute =>
-  route.kind === "project" ||
-  route.kind === "project-form" ||
-  route.kind === "projects";
+  PROJECTS_PAGES.has(route.kind);
 
 const useOffers = (deploys: boolean, provisions: boolean) =>
   useMemo(() => {
@@ -573,7 +580,7 @@ export const HubPage = ({
   const page = () => {
     if (
       machines.length === 0 &&
-      ["activity", "agents", "look", "topology"].includes(route.kind)
+      ["activity", "agents", "backups", "look", "topology"].includes(route.kind)
     ) {
       return <NoMachines />;
     }
@@ -617,14 +624,17 @@ export const HubPage = ({
       return (
         <Projects
           hub={daemonHubOf(snapshot.enroll, snapshot.key)}
-          machines={machines}
           now={now}
           onRetry={onAskProjects}
           route={route}
+          snapshot={snapshot}
           state={projects}
-          troubles={snapshot.projectTroubles}
         />
       );
+    }
+
+    if (route.kind === "backups") {
+      return <FleetBackups now={now} projects={projects} snapshot={snapshot} />;
     }
 
     if (route.kind === "provision") {
