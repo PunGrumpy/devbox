@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import {
+  DOMAIN_TAKEN,
   NO_PROJECT,
   SECRET_EMPTY,
   SECRET_MANY_LINES,
@@ -247,6 +248,46 @@ describe("a project that follows its branch", () => {
   test("follows or not as it was last set, whatever a rollback goes back to", async () => {
     expect(await followedAfter(FOLLOWING, WEB)).toBe("octocat");
     expect(await followedAfter(WEB, FOLLOWING)).toBe("a push");
+  });
+
+  test("says why a push was not deployed when another project took its domain", async () => {
+    const server = serverWith();
+
+    const moved: ProjectSpec = {
+      ...FOLLOWING,
+      domains: ["new.example.com"],
+    };
+
+    const other = "https://github.com/example/other";
+    server.docker.branches.set(`${other}.git refs/heads/main`, commitOf("e"));
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(FOLLOWING);
+        yield* hub.settled();
+        push(server.docker, "b", "answers-500");
+        yield* hub.settle(moved);
+        yield* hub.settled();
+        yield* hub.settle({
+          ...WEB,
+          name: "other",
+          domains: moved.domains,
+          source: { kind: "repo", branch: "main", follow: false, url: other },
+        });
+        yield* hub.settled("other");
+        push(server.docker, "c");
+        yield* minutes(4);
+
+        return yield* hub.project();
+      })
+    );
+
+    expect(value.releases.map(({ of, outcome }) => [of, outcome])).toEqual([
+      [commitOf("c"), "failed"],
+      [commitOf("b"), "failed"],
+      [commitOf("a"), "deployed"],
+    ]);
+    expect(value.releases[0]?.why).toBe(DOMAIN_TAKEN);
   });
 
   test("deploys nothing by itself when it does not follow", async () => {

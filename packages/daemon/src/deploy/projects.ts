@@ -51,6 +51,7 @@ import {
   domainsHeld,
   firstOf,
   followedOf,
+  nowFailed,
   releaseOf,
   reported,
   standing,
@@ -512,8 +513,14 @@ export const projectsHere = (places: ProjectPlaces) =>
             const asked = { at: yield* nowIso, by: PUSH };
             const record = askPushed(kept.record, { head, source }, asked);
 
-            if (record !== null && isCurrent) {
-              yield* take(record);
+            if (record === null || !isCurrent) {
+              return;
+            }
+
+            const taken = yield* take(record);
+
+            if (Result.isFailure(taken)) {
+              yield* take(nowFailed(record, asked.at, taken.failure.error));
             }
           })
         );
