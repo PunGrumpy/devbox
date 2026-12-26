@@ -1,4 +1,4 @@
-import { Option, Redacted, Result, Schema } from "effect";
+import { Option, Redacted, Result, Schema, Struct } from "effect";
 
 import type { Fields } from "./signed.ts";
 import { Backup } from "./vitals.ts";
@@ -275,11 +275,21 @@ export const SecretWritten = Schema.Struct({
 export const BackingUp = Schema.Struct({ backingUp: Schema.String });
 
 /**
- * The last lines of a project's log, with the project as it stands now, so a page that follows a
- * deploy needs no other read. `cut` is whether any line was left out or shortened to fit.
+ * How a project and its releases stand, which is all a log's answer has room for: a machine puts no
+ * limit on how many secrets, folders and days of checks the rest of a `Project` names.
+ */
+export const ProjectStanding = Project.mapFields(
+  Struct.pick(["name", "deployment", "running", "releases"])
+);
+
+export type ProjectStanding = typeof ProjectStanding.Type;
+
+/**
+ * The last lines of a project's log, with how the project stands now, so whoever follows a deploy
+ * needs no other read. `cut` is whether any line was left out or shortened to fit.
  */
 export const ProjectLog = Schema.Struct({
-  project: Project,
+  project: ProjectStanding,
   release: Schema.String,
   log: Schema.String,
   lines: Schema.Array(Schema.String),

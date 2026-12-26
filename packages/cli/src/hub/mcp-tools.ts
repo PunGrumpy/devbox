@@ -13,6 +13,7 @@ import type {
   Project,
   ProjectLog,
   ProjectLogRead,
+  ProjectStanding,
   Release,
 } from "@devbox/machine/project.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
@@ -390,7 +391,7 @@ const projectLogIn = (machine: string, reply: Reply) =>
   readIn(reply, ProjectLogLines, `${machine} gave no log for that project.`);
 
 const standingOf = (
-  { deployment, releases, running }: Project,
+  { deployment, releases, running }: ProjectStanding,
   release: string
 ) => {
   const found = releases.find(({ id }) => id === release);

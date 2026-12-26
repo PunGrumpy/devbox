@@ -859,6 +859,27 @@ describe("what a hub reads of a project", () => {
     );
   });
 
+  test("leaves room for the lines however many secrets the project has", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const env = path.join(server.etc, "projects/web.env");
+    mkdirSync(path.dirname(env), { recursive: true });
+    writeFileSync(
+      env,
+      Array.from({ length: 300 }, (_, i) => `${"S".repeat(58)}_${i}=x\n`).join(
+        ""
+      )
+    );
+    server.docker.said = "ready";
+
+    const { value } = await daemon(server, (hub) => hub.log({ log: "app" }));
+
+    expect(readJson(ProjectLog, value.text).lines).toEqual(["ready"]);
+    expect(new TextEncoder().encode(value.frame).length).toBeLessThanOrEqual(
+      MAX_FRAME_BYTES
+    );
+  });
+
   test("is not in the action log, which holds every request that changes a project", async () => {
     const server = serverWith();
     await deployed(server);

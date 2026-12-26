@@ -21,6 +21,7 @@ import type {
   Project,
   ProjectAsk,
   ProjectLogRead,
+  ProjectStanding,
   SecretAsk,
 } from "@devbox/machine/project.ts";
 import { unseal } from "@devbox/machine/seal.ts";
@@ -52,6 +53,7 @@ import {
   followedOf,
   releaseOf,
   reported,
+  standing,
 } from "./record.ts";
 import type { Asked, ProjectRecord } from "./record.ts";
 import { certificatesHere } from "./visitors.ts";
@@ -80,9 +82,9 @@ export interface Taken {
   readonly release: string;
 }
 
-/** The last lines of a project's log, with the project as it stands. */
+/** The last lines of a project's log, with how the project stands. */
 export interface LogTail {
-  readonly project: Project;
+  readonly project: ProjectStanding;
   readonly release: string;
   readonly log: ProjectLogRead["log"];
   readonly lines: readonly string[];
@@ -567,7 +569,7 @@ export const projectsHere = (places: ProjectPlaces) =>
         const around = {
           release,
           log: read.log,
-          project: yield* shown(kept.success, yield* certificates),
+          project: standing(kept.success.record, kept.success.isLiveUp),
         };
 
         return Result.succeed<LogTail>({

@@ -3,6 +3,7 @@ import type {
   Project,
   ProjectDomain,
   ProjectSpec as Spec,
+  ProjectStanding,
   Release,
 } from "@devbox/machine/project.ts";
 import { Schema } from "effect";
@@ -306,10 +307,22 @@ const certificateOf = (https: boolean, held: boolean) => {
 const shownRelease = ({ spec: _spec, ...release }: ReleaseRecord) =>
   release satisfies Release;
 
+/** How `record` stands, as a log's answer carries it. */
+export const standing = (
+  { deployment, name, releases }: ProjectRecord,
+  running: boolean
+) =>
+  ({
+    name,
+    deployment,
+    running,
+    releases: releases.slice(0, SHOWN_RELEASES).map(shownRelease),
+  }) satisfies ProjectStanding;
+
 /** `record` as a report carries it. */
 export const reported = (
   record: ProjectRecord,
-  { certificates, ...shown }: Shown
+  { certificates, running, ...shown }: Shown
 ) => {
   const { domains, health, https, port, source } = specShown(record);
 
@@ -318,7 +331,7 @@ export const reported = (
     port,
     source,
     ...shown,
-    name: record.name,
+    ...standing(record, running),
     spec: record.releases[0].spec,
     domains: domains.map(
       (name) =>
@@ -327,7 +340,5 @@ export const reported = (
           certificate: certificateOf(https, certificates.has(name)),
         }) satisfies ProjectDomain
     ),
-    deployment: record.deployment,
-    releases: record.releases.slice(0, SHOWN_RELEASES).map(shownRelease),
   } satisfies Project;
 };

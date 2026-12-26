@@ -54,8 +54,10 @@ const HUBS = [
 const ON_EDGE_7 = "/api/machines/edge-7";
 const TAKEN = saying(202, { project: "web", release: "5" });
 
+const { deployment, name, releases, running } = PROJECT;
+
 const LOG = {
-  project: PROJECT,
+  project: { name, deployment, running, releases },
   release: "5",
   log: "deploy",
   lines: ["step 1 of 2", "the build ended with 1"],
