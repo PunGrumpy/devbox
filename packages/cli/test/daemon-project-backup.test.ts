@@ -1023,7 +1023,7 @@ describe.skipIf(isMissing)("with this computer's restic and sqlite3", () => {
       const { err, target, value } = latest.unread;
 
       expect(value?.last.last).toBe("failed");
-      expect(err).toContain("under the tag project-web-partial");
+      expect(err).toContain("under the tag project-web.partial");
       expect(contentsUnder(target)).toContain("kept");
     }
   );

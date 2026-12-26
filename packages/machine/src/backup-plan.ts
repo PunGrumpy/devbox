@@ -150,8 +150,11 @@ export const forgetArgs = ({ host, tag }: Filed) => [
   "--prune",
 ];
 
-/** The tag of the backups of `tag` that restic could not read every file for. */
-export const partialTag = (tag: string) => `${tag}-partial`;
+/**
+ * The tag of the backups of `tag` that restic could not read every file for. A project's name holds
+ * no `.`, so this is never the tag of a project of its own.
+ */
+export const partialTag = (tag: string) => `${tag}.partial`;
 
 const MOST_PARTIAL = "3";
 
