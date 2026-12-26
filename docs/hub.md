@@ -109,7 +109,7 @@ The hub takes these from a signed-in person, and signs each for devboxd on the m
 | `POST /api/machines/<name>/deploy` | Deploys the newest version, or goes back to the kept `release` | 202 `{"project", "release"}` |
 | `POST /api/machines/<name>/project-secret` | Writes a secret, or removes it, for the next deploy | 200 `{"project", "name"}` |
 | `POST /api/machines/<name>/backup-project` | Starts a [backup](projects.md#back-up-its-data) of a project's folders | 202 `{"backingUp"}` |
-| `GET /api/machines/<name>/project-log?project=<name>&log=<deploy or app>&lines=<1 to 200>` | Reads the last lines of a log, of the newest release unless `&release=<id>` names one | 200 `{"project", "release", "log", "lines", "cut"}` |
+| `GET /api/machines/<name>/project-log?project=<name>&log=<deploy or app>&lines=<1 to 200>` | Reads the last lines of a log, of the release `&release=<id>` names, or else of the newest one for `deploy` and the live one for `app` | 200 `{"project", "release", "log", "lines", "cut"}` |
 
 A project's body names all of it, and `source` is `{"kind": "repo", "url", "branch", "follow"}` or `{"kind": "image", "image"}`:
 
