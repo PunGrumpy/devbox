@@ -440,6 +440,17 @@ export const builtOf = (project: string) =>
     (printed) => printed.split("\n").filter((tag) => RELEASE.test(tag))
   );
 
+/** The releases of `project` the machine has an image or a container of, whoever wrote them down. */
+export const heldOf = (project: string) =>
+  Effect.gen(function* () {
+    const containers = yield* containersOf(project);
+
+    return [
+      ...(yield* builtOf(project)),
+      ...containers.map(({ release }) => release),
+    ];
+  });
+
 const ABSENT =
   /no such (?:container|image|network|object)|network \S+ not found/iu;
 

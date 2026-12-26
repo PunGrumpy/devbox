@@ -80,15 +80,22 @@ const newOne = (id: string, from: From, { at, by }: Asked) =>
     why: null,
   }) satisfies ReleaseRecord;
 
-/** A project's first release, on its way. */
-export const firstOf = (spec: Spec, asked: Asked) =>
-  ({
+/**
+ * A project's first release, on its way. `held` are the releases of that name the machine still has
+ * an image or a container of, as when a record is lost, and the first one is numbered past them, so
+ * an image of theirs is never taken for its own.
+ */
+export const firstOf = (spec: Spec, held: readonly string[], asked: Asked) => {
+  const id = String(Math.max(0, ...held.map(Number)) + 1);
+
+  return {
     name: spec.name,
-    releases: [newOne("1", { spec, back: null, of: null }, asked)],
-    deployment: { live: null, kept: null, next: "1" },
+    releases: [newOne(id, { spec, back: null, of: null }, asked)],
+    deployment: { live: null, kept: null, next: id },
     leaving: false,
     passed: null,
-  }) satisfies ProjectRecord;
+  } satisfies ProjectRecord;
+};
 
 /** The release `id` of `record`, or undefined when it holds none. */
 export const releaseOf = ({ releases }: ProjectRecord, id: string | null) =>

@@ -31,7 +31,7 @@ import type { FileSystem } from "effect";
 import { fitted } from "../fit.ts";
 import { redactLines } from "../redact.ts";
 import { backupsHere } from "./backups.ts";
-import { dockerAnswers, headOf, saidBy } from "./docker.ts";
+import { dockerAnswers, headOf, heldOf, saidBy } from "./docker.ts";
 import {
   logFile,
   nowIso,
@@ -285,9 +285,18 @@ export const projectsHere = (places: ProjectPlaces) =>
               return refused(502, REMOVE_UNFINISHED);
             }
 
+            const held =
+              kept === undefined
+                ? yield* heldOf(spec.name).pipe(Effect.option)
+                : Option.some([]);
+
+            if (Option.isNone(held)) {
+              return refused(409, NO_DOCKER);
+            }
+
             const record =
               kept === undefined
-                ? firstOf(spec, asked)
+                ? firstOf(spec, held.value, asked)
                 : askNew(kept.record, spec, asked);
 
             return record === null

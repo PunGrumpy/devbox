@@ -564,6 +564,22 @@ describe("a devboxd that stops", () => {
     expect(err).toContain("cannot read the project in broken.json");
     expect(value.deployment.live).toBe("1");
   });
+
+  test("builds a project set up again after its record was lost, and never runs the image of before", async () => {
+    const server = serverWith();
+    await deployed(server);
+    writeFileSync(path.join(server.state, "projects/web.json"), "{");
+    push(server.docker, "b");
+    const { value } = await deployed(server);
+
+    expect(value.releases.map(({ id, of }) => [id, of])).toEqual([
+      ["2", commitOf("b")],
+    ]);
+    expect([...server.docker.images]).toEqual([
+      ["devbox/web:2", commitOf("b")],
+    ]);
+    expect(runningOn(server.docker)).toEqual(["devbox-proxy", "devbox-web-2"]);
+  });
 });
 
 describe("a live release whose image is gone", () => {
