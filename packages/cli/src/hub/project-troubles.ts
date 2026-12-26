@@ -25,9 +25,18 @@ export interface DownProject {
   readonly why: string | null;
 }
 
-/** What was said of a project that went down, and whether it answers again but not yet for `STEADY_MS`. */
+/**
+ * A project that answers again, but not yet for `STEADY_MS`: when the hub first heard it, by the
+ * hub's own clock, and since when it does by its machine's, which may be hours apart.
+ */
+interface Back {
+  readonly heardAt: string;
+  readonly since: string;
+}
+
+/** What was said of a project that went down, and that it answers again, null while it does not. */
 export interface KeptDown extends DownProject {
-  readonly isBack: boolean;
+  readonly back: Back | null;
 }
 
 /** The last release of a project to end, which failed, and the one visitors stay on, null where none is live. */
@@ -147,15 +156,21 @@ const downOf = (
     return {
       since,
       why: wordsFor(watch.why, port),
-      isBack: false,
+      back: null,
     } satisfies KeptDown;
   }
 
   const down = before?.down ?? null;
 
-  return down === null || Date.parse(at) - Date.parse(since) >= STEADY_MS
+  if (down === null) {
+    return null;
+  }
+
+  const back = down.back?.since === since ? down.back : { since, heardAt: at };
+
+  return Date.parse(at) - Date.parse(back.heardAt) >= STEADY_MS
     ? null
-    : ({ ...down, isBack: true } satisfies KeptDown);
+    : ({ ...down, back } satisfies KeptDown);
 };
 
 const failedOf = ({ deployment: { live }, releases }: Project) => {
@@ -305,7 +320,7 @@ export const projectTroublesOf = (projects: KeptProjects | undefined) =>
       const troubles = Object.entries(each).flatMap(
         ([project, { backup, down, failed }]) => {
           const wrong: ProjectTrouble[] = [
-            ...(down === null || down.isBack
+            ...(down === null || down.back !== null
               ? []
               : [
                   {

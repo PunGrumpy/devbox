@@ -72,6 +72,12 @@ const projectOf = ({
 const UP = projectOf();
 const SILENT = "nothing answered on port 3000";
 const DOWN = projectOf({ down: SILENT });
+
+const STEADY: readonly (readonly Project[])[] = Array.from(
+  { length: 6 },
+  () => [UP]
+);
+
 const FAILED_5 = projectOf({ releases: [releaseOf("5", "failed"), LIVE_4] });
 
 const SAVED = projectOf({
@@ -150,10 +156,21 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
   ],
   [
     "a project that stops answering is said once, and once more when it answers again",
-    [[UP], [DOWN], [DOWN], [UP], [UP]],
+    [[UP], [DOWN], [DOWN], ...STEADY, [UP]],
     [
       [1, STOPPED],
-      [3, AGAIN],
+      [8, AGAIN],
+    ],
+  ],
+  [
+    "one whose machine's clock is hours ahead is said to answer again as soon as any other",
+    [
+      [DOWN],
+      ...Array.from({ length: 7 }, () => [projectOf({ since: isoAt(600) })]),
+    ],
+    [
+      [0, STOPPED],
+      [6, AGAIN],
     ],
   ],
   [
@@ -177,10 +194,10 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
   ],
   [
     "one that is down when the hub first hears of it is said, so its recovery makes sense",
-    [[DOWN], [UP]],
+    [[DOWN], ...STEADY],
     [
       [0, STOPPED],
-      [1, AGAIN],
+      [6, AGAIN],
     ],
   ],
   [
@@ -231,10 +248,10 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
   ],
   [
     "a machine that goes offline keeps what was said of its projects",
-    [[UP], [DOWN], OFFLINE, OFFLINE, OFFLINE, [DOWN], [UP]],
+    [[UP], [DOWN], OFFLINE, OFFLINE, OFFLINE, [DOWN], ...STEADY],
     [
       [1, STOPPED],
-      [6, AGAIN],
+      [11, AGAIN],
     ],
   ],
   [
@@ -306,11 +323,25 @@ describe("what the hub says about a machine's projects", () => {
       readIn(serialize(kept, isoAt(0)), T0 + back * MINUTE, HISTORY_LIMIT)
     );
 
+    const first = nextKept(resumed, heard(back, FAILED_5), {});
+
+    const steady = readIn(
+      serialize(first.kept, isoAt(back)),
+      T0 + (back + 5) * MINUTE,
+      HISTORY_LIMIT
+    );
+
+    const later = nextKept(
+      Option.getOrThrow(steady),
+      heard(back + 5, FAILED_5),
+      {}
+    );
+
     expect(
-      nextKept(resumed, heard(back, FAILED_5), {}).notices.flatMap((n) =>
-        n.kind === "project" ? [sentence(n)] : []
+      [first, later].map(({ notices }) =>
+        notices.flatMap((n) => (n.kind === "project" ? [sentence(n)] : []))
       )
-    ).toEqual([AGAIN]);
+    ).toEqual([[], [AGAIN]]);
   });
 
   test("a hub whose last version saved nothing of backups keeps all it saved", () => {
