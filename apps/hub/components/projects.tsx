@@ -11,16 +11,17 @@ import {
   Toolbar,
   ToolSearch,
 } from "@/components/list";
-import { RunMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { ProjectPage, Unlisted } from "@/components/project";
 import { ProjectForm } from "@/components/project-form";
+import { ProjectHead } from "@/components/project-frame";
 import {
   ProjectFormSkeleton,
   ProjectSkeleton,
   ProjectsSkeleton,
 } from "@/components/skeleton-projects";
+import { StandingText } from "@/components/standing";
 import { exactTime } from "@/lib/activity";
 import type { DaemonHub } from "@/lib/host";
 import { ago } from "@/lib/machines";
@@ -36,42 +37,10 @@ import {
   shortOf,
   sourceText,
 } from "@/lib/projects";
-import type { Project, ProjectRow, Standing } from "@/lib/projects";
+import type { Project, ProjectRow } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
-
-const STANDING = {
-  deploying: { mark: "running", text: "Deploying" },
-  down: { mark: "failed", text: "Not running" },
-  failed: { mark: "failed", text: "Deploy failed" },
-  live: { mark: "ok", text: "Live" },
-  locked: { mark: "look", text: "Needs its key" },
-  none: { mark: "ok", text: "Not deployed" },
-  silent: { mark: "failed", text: "Not answering" },
-} satisfies Record<Standing["kind"], { mark: string; text: string }>;
-
-const State = ({ project, standing }: Omit<ProjectRow, "machine">) => {
-  const { mark, text } = STANDING[standing.kind];
-
-  const step =
-    standing.kind === "deploying"
-      ? releaseNamed(project, standing.id)?.step
-      : null;
-
-  return (
-    <span
-      className={`flex items-center gap-2 ${mark === "failed" || mark === "look" ? "text-fg" : "text-muted"}`}
-    >
-      {mark === "look" ? (
-        <SeverityMark severity="warning" />
-      ) : (
-        <RunMark status={mark} />
-      )}
-      {step === null || step === undefined ? text : `${text}, ${step}`}
-    </span>
-  );
-};
 
 const Domains = ({ domains }: Pick<Project, "domains">) => {
   const [first] = domains;
@@ -126,7 +95,7 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
   );
 };
 
-const Named = ({ project }: { project: Project }) => (
+const Name = ({ project }: { project: Project }) => (
   <span className="flex min-w-0 flex-col">
     <PageLink
       className="text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
@@ -157,10 +126,10 @@ interface RowProps {
 const Row = ({ now, row: { machine, project, standing } }: RowProps) => (
   <tr className="hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
     <td>
-      <Named project={project} />
+      <Name project={project} />
     </td>
     <td>
-      <State project={project} standing={standing} />
+      <StandingText project={project} standing={standing} />
     </td>
     <td>
       <Live now={now} project={project} />
@@ -171,9 +140,6 @@ const Row = ({ now, row: { machine, project, standing } }: RowProps) => (
         <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
           {project.machine}
         </Clipped>
-        {project.online ? null : (
-          <span className="text-muted text-xs">Offline</span>
-        )}
       </span>
     </td>
     <td className="w-full">
@@ -359,6 +325,9 @@ const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
   </div>
 );
 
+const Named = ({ route }: Pick<ProjectsProps, "route">) =>
+  route.kind === "project" ? <ProjectHead name={route.name} /> : null;
+
 /**
  * What the hub deploys: every project in one table flush to the page, or the one the address
  * names. A hub that has no projects at all says so here and offers no way in elsewhere.
@@ -373,14 +342,24 @@ export const Projects = ({
   troubles,
 }: ProjectsProps) => {
   if (phase === "absent") {
-    return <EmptyCard>This hub does not deploy projects.</EmptyCard>;
+    return (
+      <>
+        <Named route={route} />
+        <EmptyCard>This hub does not deploy projects.</EmptyCard>
+      </>
+    );
   }
 
   if (projects === null) {
-    return phase === "failed" ? (
-      <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
-    ) : (
-      <Loading route={route} />
+    return (
+      <>
+        <Named route={route} />
+        {phase === "failed" ? (
+          <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
+        ) : (
+          <Loading route={route} />
+        )}
+      </>
     );
   }
 

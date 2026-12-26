@@ -99,7 +99,7 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
     case "project": {
       return [
         PROJECTS_STEP,
-        { href: null, label: route.name, title: true },
+        { href: null, label: route.name },
       ] satisfies Step[];
     }
 

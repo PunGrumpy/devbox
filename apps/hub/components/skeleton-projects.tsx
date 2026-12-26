@@ -1,5 +1,6 @@
 import { CARD, CardFoot, PANEL, PILL } from "@/components/frame";
 import { FlushTable, Toolbar } from "@/components/list";
+import { ProjectBody } from "@/components/project-frame";
 import {
   LineOf,
   SearchBox,
@@ -76,24 +77,34 @@ const Head = ({ children }: { children: string }) => (
   </>
 );
 
-/** One project's page before the hub has answered. */
+const FactWords = ({ label, letters }: { label: string; letters: number }) => (
+  <span className="flex items-center gap-2">
+    <span className="w-20 shrink-0 @lg:w-auto @4xl:w-20">
+      <Word>{label}</Word>
+    </span>
+    <Word letters={letters} />
+  </span>
+);
+
+const FACTS = [
+  { label: "Runs on", letters: 9 },
+  { label: "Repo", letters: 19 },
+  { label: "Branch", letters: 4 },
+  { label: "Checked at", letters: 12 },
+  { label: "Domains", letters: 16 },
+] as const;
+
+/** One project's page under its name, before the hub has answered. */
 export const ProjectSkeleton = () => (
-  <div className="@container flex flex-col gap-6">
-    <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-      <span className="flex items-center gap-2">
-        <Word>Runs on</Word>
-        <Skeleton className="size-4" />
-        <Word letters={7} />
-      </span>
-      <span className="flex items-center gap-2">
-        <Word>Repo</Word>
-        <Word letters={28} />
-      </span>
-      <span className="flex items-center gap-2">
-        <Word>Checked at</Word>
-        <Word letters={12} />
-      </span>
-    </div>
+  <ProjectBody
+    facts={
+      <div className="flex flex-col gap-x-8 gap-y-3 text-sm @lg:flex-row @lg:flex-wrap @4xl:flex-col @4xl:flex-nowrap">
+        {FACTS.map((fact) => (
+          <FactWords key={fact.label} {...fact} />
+        ))}
+      </div>
+    }
+  >
     <div>
       <Head>What visitors get</Head>
       <div className={CARD}>
@@ -109,12 +120,6 @@ export const ProjectSkeleton = () => (
           <Skeleton className="h-9 w-24 rounded-full" />
           <Skeleton className="h-9 w-20 rounded-full" />
         </CardFoot>
-      </div>
-    </div>
-    <div>
-      <Head>Domains</Head>
-      <div className={`${CARD} px-4 py-3 text-sm`}>
-        <Word letters={18} />
       </div>
     </div>
     <div>
@@ -137,7 +142,7 @@ export const ProjectSkeleton = () => (
         <Word letters={24} />
       </div>
     </div>
-  </div>
+  </ProjectBody>
 );
 
 const DOMAINS_LINE = "Domains, one on each line";

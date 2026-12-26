@@ -338,6 +338,10 @@ const pathOf = (route: Route) => {
 
 export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
 
+/** Whether a page has actions of its own in the top bar, which on a phone take the place of New. */
+export const hasActions = ({ kind }: Route) =>
+  kind === "machine" || kind === "project";
+
 const TAB_KEYS = {
   ArrowLeft: (index: number, count: number) => (index - 1 + count) % count,
   ArrowRight: (index: number, count: number) => (index + 1) % count,

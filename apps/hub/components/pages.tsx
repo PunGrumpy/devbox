@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 
-import { Panel, PANEL, PILL } from "@/components/frame";
+import { Panel, PILL } from "@/components/frame";
 import { Fleet } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import {
@@ -13,6 +13,7 @@ import {
   Toolbar,
   ToolSearch,
 } from "@/components/list";
+import { NoSuch } from "@/components/no-such";
 import { MetricPeek } from "@/components/popover";
 import { MachineTable } from "@/components/table";
 import type { Item } from "@/lib/attention";
@@ -298,22 +299,12 @@ export const MachineList = ({
   );
 };
 
-/**
- * What an address that names no machine the hub knows shows, with the way back to the list. The
- * top bar names no page here, so the page's title is its own.
- */
+/** What an address that names no machine the hub knows shows. */
 export const NoSuchMachine = ({ name }: { name: string }) => (
-  <section aria-labelledby="no-such-machine" className="flex flex-col gap-3">
-    <h1 className="font-heading text-lg" id="no-such-machine">
-      No such machine
-    </h1>
-    <div className={`${PANEL} flex flex-col items-start gap-3 p-4`}>
-      <p className="text-muted max-w-(--measure) text-sm">
-        {`The hub knows no machine named ${name}.`}
-      </p>
-      <a className={PILL} href={ALL_MACHINES}>
-        See all machines
-      </a>
-    </div>
-  </section>
+  <NoSuch
+    list={{ href: ALL_MACHINES, label: "See all machines" }}
+    title="No such machine"
+  >
+    {`The hub knows no machine named ${name}.`}
+  </NoSuch>
 );

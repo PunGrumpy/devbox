@@ -75,6 +75,9 @@ const mainLinksTo = (html: string, href: string) =>
 
 const mainOf = (html: string) => textsOf(html, "main").join("");
 
+const headOf = (projects: ProjectsState) =>
+  textsOf(at("#/projects/edge-7/shop", projects), "main header")[0];
+
 const linksTo = (html: string, href: string) =>
   elementsOf(html, `a[href="${href}"]`).length;
 
@@ -153,13 +156,13 @@ describe("a project's own page", () => {
     expect(textsOf(html, "h2")).toEqual([
       "What visitors get",
       "Release 4 failed",
-      "Domains",
       "Releases3",
       "Secrets",
       "Add a machine",
     ]);
     expect(linksTo(html, "#/machines/edge-7")).toBeGreaterThan(0);
-    expect(main).toContain("github.com/example/shop, main");
+    expect(main).toContain("github.com/example/shop");
+    expect(textsOf(html, "dl > div")).toContain("Branchmain");
     expect(main).toContain("Certificate valid");
     expect(main).toContain("Waiting for a certificate");
     expect(main).toContain("Failed at check");
@@ -186,6 +189,39 @@ describe("a project's own page", () => {
       "The hub knows no project named ghost on edge-7."
     );
     expect(textsOf(html, "main a")).toContain("See all projects");
+    expect(textsOf(html, "h1")).toEqual(["No such project"]);
+  });
+
+  test("says how it stands beside its name, as the list does", () => {
+    expect(headOf(READY)).toBe("shopDeploy failed");
+    expect(headOf(listing({ ...SHOP, online: false }))).toBe("shopOffline");
+  });
+
+  test.each([
+    ["is still being asked", { phase: "asking", projects: null }],
+    ["did not say", { phase: "failed", projects: null }],
+    ["has none", { phase: "absent", projects: null }],
+  ] as const satisfies readonly (readonly [string, ProjectsState])[])(
+    "keeps its name for a title while the hub %s",
+    (_, state) => {
+      expect(textsOf(at("#/projects/edge-7/shop", state), "h1")).toEqual([
+        "shop",
+      ]);
+    }
+  );
+
+  test("leads to the site only once a release is live", () => {
+    const never = listing({
+      ...SHOP,
+      deployment: { kept: null, live: null, next: null },
+    });
+
+    expect(textsOf(at("#/projects/edge-7/shop", READY), "main a")).toContain(
+      "Visit"
+    );
+    expect(
+      textsOf(at("#/projects/edge-7/shop", never), "main a")
+    ).not.toContain("Visit");
   });
 
   test("says when the live release's container is not running", () => {

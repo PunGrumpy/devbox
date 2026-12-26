@@ -34,6 +34,7 @@ import {
   TopRefresh,
 } from "@/components/pages";
 import { Clipped } from "@/components/popover";
+import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { NewMachine } from "@/components/provision";
@@ -65,7 +66,7 @@ import {
 } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
 import { latencyReadouts } from "@/lib/readout";
-import { hrefOf, router } from "@/lib/route";
+import { hasActions, hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import type { Offer } from "@/lib/search";
@@ -631,7 +632,7 @@ export const HubPage = ({
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
           {actions}
           <NewMenu
-            className={route.kind === "machine" ? "max-side:hidden" : ""}
+            className={hasActions(route) ? "max-side:hidden" : ""}
             offers={offers}
             onJump={jump}
           />
@@ -697,7 +698,16 @@ export const HubPage = ({
         now={now}
         onJump={jump}
       />
-      {route.kind === "machine" ? machinePage(route) : layout(null, page())}
+      {route.kind === "machine"
+        ? machinePage(route)
+        : layout(
+            <ProjectActions
+              machines={machines}
+              projects={projects.projects}
+              route={route}
+            />,
+            page()
+          )}
       <AddMachine
         enroll={snapshot.enroll}
         hubKey={snapshot.key}
