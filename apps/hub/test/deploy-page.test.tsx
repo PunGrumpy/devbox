@@ -183,6 +183,22 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
+const loseFocus = () => {
+  const field = document.createElement("input");
+
+  document.body.append(field);
+  field.focus();
+  field.remove();
+};
+
+const becomes = async (now: Project) => {
+  taken = true;
+  answers = { ...TAKEN, now };
+  await act(async () => {
+    await projectsStore.refresh();
+  });
+};
+
 describe("Deploy", () => {
   test("asks for the newest version, then shows the deploy its machine is at", async () => {
     await mount(allowing("deploy", "project-log"));
@@ -208,6 +224,23 @@ describe("Deploy", () => {
     expect(said()).toContain("One deploy at a time.");
   });
 
+  test("takes the focus back once the deploy it asked for ends", async () => {
+    await mount(allowing("deploy", "project-log"));
+    await step(() => {
+      button("Deploy")?.focus();
+    });
+    await press("Deploy");
+    await step(loseFocus);
+
+    await becomes({
+      ...SHOP,
+      deployment: { kept: "3", live: "4", next: null },
+      releases: [release("4"), ...SHOP.releases],
+    });
+
+    expect(document.activeElement).toBe(button("Deploy") ?? null);
+  });
+
   test("says the hub's own words when it is refused, and can be pressed again", async () => {
     const error = "Docker does not answer on edge-7, so it runs no projects.";
 
@@ -229,7 +262,39 @@ describe("Deploy", () => {
   });
 });
 
+describe("a release that fails after one the page followed", () => {
+  test("is the one it shows", async () => {
+    await mount(allowing("deploy"));
+    await press("Deploy");
+    await becomes({
+      ...SHOP,
+      deployment: { kept: "3", live: "4", next: null },
+      releases: [
+        release("5", { outcome: "failed", step: "check" }),
+        release("4"),
+        ...SHOP.releases,
+      ],
+    });
+
+    expect(said()).toContain("Release 5 failed");
+  });
+});
+
 describe("Roll back", () => {
+  test("asks no more once the release it named is not the one kept, and deploys nothing", async () => {
+    await mount(allowing("deploy"));
+    await press("Roll back");
+    await becomes({ ...SHOP, deployment: { ...SHOP.deployment, kept: null } });
+
+    expect(said()).not.toContain("Send the visitors of shop back");
+    expect(button("Roll back")).toBeUndefined();
+
+    await becomes(SHOP);
+
+    expect(said()).not.toContain("Send the visitors of shop back");
+    expect(sent.some((each) => each.startsWith("POST"))).toBe(false);
+  });
+
   test("asks first, and then names the release its machine kept", async () => {
     answers = {
       ...TAKEN,

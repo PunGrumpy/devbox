@@ -34,7 +34,7 @@ import { projectsStore } from "@/lib/projects-store";
 import { markSignedOut } from "@/lib/store";
 
 type Asking =
-  | { readonly phase: "confirming" }
+  | { readonly phase: "confirming"; readonly release: string | null }
   | { readonly back: boolean; readonly phase: "sending" }
   | { readonly message: string; readonly phase: "refused" }
   | { readonly id: string; readonly phase: "taken" };
@@ -42,10 +42,20 @@ type Asking =
 /**
  * Deploys `project` or takes it back to the release its machine kept, one request at a time. A
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
- * on its way.
+ * on its way. A rollback it asks about is forgotten once another deploy starts or the machine keeps
+ * another release, since the answer would be to another question.
  */
 export const useDeploy = (project: Project) => {
   const [asking, setAsking] = useState<Asking | null>(null);
+  const { kept, next } = project.deployment;
+
+  if (
+    asking?.phase === "confirming" &&
+    (next !== null || asking.release !== kept)
+  ) {
+    setAsking(null);
+  }
+
   const live = useRef(true);
   const sending = useRef(false);
 
@@ -94,7 +104,7 @@ export const useDeploy = (project: Project) => {
       setAsking(null);
     },
     confirm: () => {
-      setAsking({ phase: "confirming" });
+      setAsking({ phase: "confirming", release: kept });
     },
     send: (release: string | null) => {
       void send(release);
@@ -120,21 +130,65 @@ interface DeployFootProps {
   project: Project;
 }
 
+interface RollBackProps extends DeployFootProps {
+  held: boolean;
+  kept: string;
+  note: string;
+}
+
+const RollBack = ({
+  control: { asking, cancel, confirm, send },
+  held,
+  kept,
+  note,
+  now,
+  project,
+}: RollBackProps) => {
+  const anchor = useAnchor();
+  const confirming = asking?.phase === "confirming";
+  const busy = asking?.phase === "sending" && asking.back;
+
+  useFocusBack(anchor.ref, confirming || busy);
+
+  return (
+    <>
+      <button
+        aria-busy={busy}
+        aria-describedby={note}
+        className={ACTION}
+        disabled={held}
+        onClick={confirming ? cancel : confirm}
+        ref={anchor.attach}
+        type="button"
+      >
+        <BusyLabel busy={busy} idle="Roll back" working="Asking…" />
+      </button>
+      <Ask
+        anchor={anchor.element}
+        confirmLabel="Roll back"
+        message={rollbackQuestion(project, (at) => ago(at, now))}
+        onCancel={cancel}
+        onConfirm={() => {
+          send(kept);
+        }}
+        open={confirming}
+        sending={busy}
+      />
+    </>
+  );
+};
+
 /** Deploy and Roll back, under what they change, with why they wait while a deploy is on its way. */
 export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
   const note = useId();
-  const anchor = useAnchor();
   const deploy = useRef<HTMLButtonElement>(null);
-  const { asking, cancel, confirm, send } = control;
+  const { asking, send } = control;
   const { kept, next } = project.deployment;
-  const sending = asking?.phase === "sending" ? asking : null;
-  const held = next !== null || sending !== null;
+  const held = next !== null || asking?.phase === "sending";
+  const busy = asking?.phase === "sending" && !asking.back;
+  const mine = asking?.phase === "taken" && asking.id === next;
 
-  useFocusBack(
-    anchor.ref,
-    asking?.phase === "confirming" || sending?.back === true
-  );
-  useFocusBack(deploy, sending?.back === false);
+  useFocusBack(deploy, busy || mine);
 
   return (
     <CardFoot
@@ -152,24 +206,17 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
       }
     >
       {kept === null ? null : (
-        <button
-          aria-busy={sending?.back === true}
-          aria-describedby={note}
-          className={ACTION}
-          disabled={held}
-          onClick={asking?.phase === "confirming" ? cancel : confirm}
-          ref={anchor.attach}
-          type="button"
-        >
-          <BusyLabel
-            busy={sending?.back === true}
-            idle="Roll back"
-            working="Asking…"
-          />
-        </button>
+        <RollBack
+          control={control}
+          held={held}
+          kept={kept}
+          note={note}
+          now={now}
+          project={project}
+        />
       )}
       <button
-        aria-busy={sending?.back === false}
+        aria-busy={busy}
         aria-describedby={note}
         className={PRIMARY}
         disabled={held}
@@ -179,23 +226,8 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
         ref={deploy}
         type="button"
       >
-        <BusyLabel
-          busy={sending?.back === false}
-          idle="Deploy"
-          working="Asking…"
-        />
+        <BusyLabel busy={busy} idle="Deploy" working="Asking…" />
       </button>
-      <Ask
-        anchor={anchor.element}
-        confirmLabel="Roll back"
-        message={rollbackQuestion(project, (at) => ago(at, now))}
-        onCancel={cancel}
-        onConfirm={() => {
-          send(kept);
-        }}
-        open={asking?.phase === "confirming" && !held}
-        sending={sending !== null}
-      />
     </CardFoot>
   );
 };
@@ -336,22 +368,21 @@ const DeployLog = ({
 };
 
 /**
- * The release whose deploy the page shows: the one on its way, one that was on its way since the
- * page opened, or the last one asked for when it failed. Null when there is nothing to say.
+ * The release whose deploy the page shows: the one on its way, the last one asked for when it
+ * failed, or one that was on its way since the page opened. Null when there is nothing to say.
  */
 export const useShownDeploy = (project: Project) => {
   const { next } = project.deployment;
   const [seen, setSeen] = useState(next);
-  const coming = next ?? seen;
 
-  if (coming !== seen) {
-    setSeen(coming);
+  if (next !== null && next !== seen) {
+    setSeen(next);
   }
 
   const last = project.releases.at(0);
   const failed = last?.outcome === "failed" ? last.id : null;
 
-  return coming ?? failed;
+  return next ?? failed ?? seen;
 };
 
 interface DeployPanelProps {

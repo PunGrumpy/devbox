@@ -1,6 +1,6 @@
 import type { Inventory } from "@devbox/machine/inventory.ts";
-import { ProjectName, ReleaseId } from "@devbox/machine/project.ts";
-import type { Project } from "@devbox/machine/project.ts";
+import { ProjectName, ReleaseId, WANTS_KEY } from "@devbox/machine/project.ts";
+import type { Project, Release } from "@devbox/machine/project.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { workedAt } from "@devbox/machine/vitals.ts";
 import { Schema } from "effect";
@@ -25,9 +25,18 @@ export interface DownProject {
   readonly why: string | null;
 }
 
-/** What was said of a project that went down, and whether it answers again but not yet for `STEADY_MS`. */
+/**
+ * A project that answers again, but not yet for `STEADY_MS`: when the hub first heard it, by the
+ * hub's own clock, and since when it does by its machine's, which may be hours apart.
+ */
+interface Back {
+  readonly heardAt: string;
+  readonly since: string;
+}
+
+/** What was said of a project that went down, and that it answers again, null while it does not. */
 export interface KeptDown extends DownProject {
-  readonly isBack: boolean;
+  readonly back: Back | null;
 }
 
 /** The last release of a project to end, which failed, and the one visitors stay on, null where none is live. */
@@ -147,24 +156,41 @@ const downOf = (
     return {
       since,
       why: wordsFor(watch.why, port),
-      isBack: false,
+      back: null,
     } satisfies KeptDown;
   }
 
   const down = before?.down ?? null;
 
-  return down === null || Date.parse(at) - Date.parse(since) >= STEADY_MS
+  if (down === null) {
+    return null;
+  }
+
+  const back = down.back?.since === since ? down.back : { since, heardAt: at };
+
+  return Date.parse(at) - Date.parse(back.heardAt) >= STEADY_MS
     ? null
-    : ({ ...down, isBack: true } satisfies KeptDown);
+    : ({ ...down, back } satisfies KeptDown);
 };
 
-const failedOf = ({ deployment: { live }, releases }: Project) => {
+const isLocked = (
+  { deployKey }: Pick<Project, "deployKey">,
+  { step, why }: Release
+) =>
+  deployKey !== null && step === "build" && why?.includes(WANTS_KEY) === true;
+
+const failedOf = (project: Project) => {
+  const { deployment, releases } = project;
   const ended = releases.find(({ endedAt }) => endedAt !== null);
 
-  return ended?.outcome === "failed" && isRelease(ended.id)
+  if (ended?.outcome !== "failed" || isLocked(project, ended)) {
+    return null;
+  }
+
+  return isRelease(ended.id)
     ? ({
         release: ended.id,
-        live: isRelease(live) ? live : null,
+        live: isRelease(deployment.live) ? deployment.live : null,
       } satisfies FailedRelease)
     : null;
 };
@@ -227,7 +253,7 @@ const newsOf = (
  * A project that its machine says is down is said once, the first time the hub hears of it too, and
  * once when it has answered again for `STEADY_MS`. A release that fails is said once, when it is the
  * last one to end, but the first time the hub sees a project it only takes note of one that failed
- * before. Its backups are in trouble when a machine's are, which is said once, and once when one
+ * before. A private repo that waits for its deploy key has not failed: every new one does. Its backups are in trouble when a machine's are, which is said once, and once when one
  * works again. A machine
  * that is offline keeps what was said of its projects. One that is online forgets each project it
  * no longer names, and so does one that sends no inventory. A project whose name is not one a
@@ -305,7 +331,7 @@ export const projectTroublesOf = (projects: KeptProjects | undefined) =>
       const troubles = Object.entries(each).flatMap(
         ([project, { backup, down, failed }]) => {
           const wrong: ProjectTrouble[] = [
-            ...(down === null || down.isBack
+            ...(down === null || down.back !== null
               ? []
               : [
                   {

@@ -3,6 +3,7 @@ import type {
   Project,
   ProjectDomain,
   ProjectSpec as Spec,
+  ProjectStanding,
   Release,
 } from "@devbox/machine/project.ts";
 import { Schema } from "effect";
@@ -79,15 +80,22 @@ const newOne = (id: string, from: From, { at, by }: Asked) =>
     why: null,
   }) satisfies ReleaseRecord;
 
-/** A project's first release, on its way. */
-export const firstOf = (spec: Spec, asked: Asked) =>
-  ({
+/**
+ * A project's first release, on its way. `held` are the releases of that name the machine still has
+ * an image or a container of, as when a record is lost, and the first one is numbered past them, so
+ * an image of theirs is never taken for its own.
+ */
+export const firstOf = (spec: Spec, held: readonly string[], asked: Asked) => {
+  const id = String(Math.max(0, ...held.map(Number)) + 1);
+
+  return {
     name: spec.name,
-    releases: [newOne("1", { spec, back: null, of: null }, asked)],
-    deployment: { live: null, kept: null, next: "1" },
+    releases: [newOne(id, { spec, back: null, of: null }, asked)],
+    deployment: { live: null, kept: null, next: id },
     leaving: false,
     passed: null,
-  }) satisfies ProjectRecord;
+  } satisfies ProjectRecord;
+};
 
 /** The release `id` of `record`, or undefined when it holds none. */
 export const releaseOf = ({ releases }: ProjectRecord, id: string | null) =>
@@ -236,9 +244,9 @@ export const askKept = (record: ProjectRecord, asked: Asked) => {
 
 /** `record` with its next release at `step`. */
 export const atStep = (record: ProjectRecord, step: Step) =>
-  step.do === "stop" || step.release === null
+  step.do === "stop" || record.deployment.next === null
     ? record
-    : changing(record, step.release, { step: step.do });
+    : changing(record, record.deployment.next, { step: step.do });
 
 /** `record` with what the release `id` is built from: an image's digest, or a commit. */
 export const builtFrom = (record: ProjectRecord, id: string, of: string) =>
@@ -306,10 +314,22 @@ const certificateOf = (https: boolean, held: boolean) => {
 const shownRelease = ({ spec: _spec, ...release }: ReleaseRecord) =>
   release satisfies Release;
 
+/** How `record` stands, as a log's answer carries it. */
+export const standing = (
+  { deployment, name, releases }: ProjectRecord,
+  running: boolean
+) =>
+  ({
+    name,
+    deployment,
+    running,
+    releases: releases.slice(0, SHOWN_RELEASES).map(shownRelease),
+  }) satisfies ProjectStanding;
+
 /** `record` as a report carries it. */
 export const reported = (
   record: ProjectRecord,
-  { certificates, ...shown }: Shown
+  { certificates, running, ...shown }: Shown
 ) => {
   const { domains, health, https, port, source } = specShown(record);
 
@@ -318,7 +338,7 @@ export const reported = (
     port,
     source,
     ...shown,
-    name: record.name,
+    ...standing(record, running),
     spec: record.releases[0].spec,
     domains: domains.map(
       (name) =>
@@ -327,7 +347,5 @@ export const reported = (
           certificate: certificateOf(https, certificates.has(name)),
         }) satisfies ProjectDomain
     ),
-    deployment: record.deployment,
-    releases: record.releases.slice(0, SHOWN_RELEASES).map(shownRelease),
   } satisfies Project;
 };

@@ -2,8 +2,11 @@ import { shellQuote } from "@devbox/machine/settings.ts";
 
 import type { Blueprint, Dotfiles } from "./blueprint.ts";
 
-/** What stands in a cloud-config for the one-time join code, which Terraform puts there. */
-export const JOIN_MARK = "@@DEVBOX_JOIN@@";
+/**
+ * What stands in a cloud-config for the one-time join code, which Terraform puts there. No field of
+ * a blueprint takes a `<`, so nothing a person wrote is taken for it.
+ */
+export const JOIN_MARK = "<DEVBOX_JOIN>";
 
 const DAEMON_SH =
   "https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh";

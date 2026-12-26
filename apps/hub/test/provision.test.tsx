@@ -295,6 +295,7 @@ describe("the form", () => {
     expect(words()).toContain("devbox provision apply edge-7.json");
     expect(words()).toContain("Waiting for edge-7 to report");
     expect(words()).not.toContain(CODE);
+    expect(document.activeElement?.textContent).toContain("Copy code");
 
     await press("Show");
 
@@ -305,6 +306,10 @@ describe("the form", () => {
     expect(words()).toContain("edge-7 reported.");
     expect(words()).not.toContain(CODE);
     expect(document.querySelector("fieldset")?.disabled).toBe(true);
+
+    await press("Make another");
+
+    expect(document.activeElement).toBe(field("Name"));
   });
 
   test("says why when the hub makes no code, and lets the person try again", async () => {

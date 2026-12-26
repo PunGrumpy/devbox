@@ -50,6 +50,16 @@ describe("G then a key", () => {
     expect(location.hash).toBe("");
   });
 
+  test("opens nothing while a menu is open over the page", async () => {
+    await show("#/");
+    await press("c");
+    await press("g", document.activeElement ?? undefined);
+    await press("m", document.activeElement ?? undefined);
+
+    expect(document.querySelector("[role=menu]")).not.toBeNull();
+    expect(location.hash).toBe("");
+  });
+
   test("is named on the link it stands for", async () => {
     await show("#/");
 

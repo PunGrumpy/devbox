@@ -587,6 +587,7 @@ const place = (
     }
 
     for (const { from, to } of placed) {
+      yield* mustStayIn(stage, from);
       yield* mustStayIn(target, path.dirname(to));
       yield* fs
         .makeDirectory(path.dirname(to), { recursive: true })

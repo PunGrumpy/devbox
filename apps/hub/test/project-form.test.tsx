@@ -33,6 +33,7 @@ const REFUSED = "Another project has that domain already.";
 let refuse = false;
 let listed: readonly Project[] = [SHOP];
 const sent: string[] = [];
+let held: Promise<unknown> | null = null;
 
 const taking = (method: string, path: string) => {
   if (path === "/api/projects") {
@@ -75,6 +76,10 @@ GlobalRegistrator.register({
           const said = request.method === "POST" ? await request.text() : "";
 
           sent.push(`${request.method} ${pathname}${search} ${said}`.trim());
+
+          if (request.method === "POST") {
+            await held;
+          }
 
           const { body, status } = taking(request.method, pathname);
 
@@ -205,6 +210,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   listed = [SHOP];
   refuse = false;
+  held = null;
   sent.length = 0;
 });
 
@@ -244,6 +250,23 @@ describe("setting a project up", () => {
     );
     expect(window.location.hash).toBe("#/projects/edge-7/blog");
     expect(said()).toContain("Deploying release 1");
+  });
+
+  test("leaves the person where they went while it was asked", async () => {
+    const answer = Promise.withResolvers<null>();
+
+    held = answer.promise;
+    await mount("#/projects/new", EDGE);
+    await fill();
+    await press("Set up and deploy");
+    await step(() => {
+      router.navigate({ kind: "projects" });
+    });
+    answer.resolve(null);
+    await settle();
+
+    expect(sent.some((each) => each.startsWith("POST"))).toBe(true);
+    expect(window.location.hash).toBe("#/projects");
   });
 
   test("sends nothing while a field has to change, and goes to the first of them", async () => {
@@ -334,6 +357,38 @@ describe("changing a project", () => {
     expect(field(DOMAINS)?.value).toBe(
       SHOP.domains.map(({ name }) => name).join("\n")
     );
+    expect(button("Change and deploy")?.disabled).toBe(false);
+  });
+
+  test("does not undo what someone else changed since it was opened", async () => {
+    await mount("#/projects/edge-7/shop/change", EDGE);
+    await write("Path that answers once it is up", "/up");
+
+    listed = [{ ...SHOP, spec: { ...SHOP.spec, port: 8080 } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+
+    expect(said()).toContain("shop was changed since you opened this.");
+    expect(button("Change and deploy")?.disabled).toBe(true);
+
+    await press("Start again from that");
+
+    expect(field("Port its container listens on")?.value).toBe("8080");
+    expect(field("Path that answers once it is up")?.value).toBe("/healthz");
+    expect(said()).not.toContain("was changed since");
+    expect(document.activeElement).toBe(button("Change and deploy") ?? null);
+  });
+
+  test("goes on when all that changed is how the project does", async () => {
+    await mount("#/projects/edge-7/shop/change", EDGE);
+
+    listed = [{ ...SHOP, running: false, spec: { ...SHOP.spec } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+
+    expect(said()).not.toContain("was changed since");
     expect(button("Change and deploy")?.disabled).toBe(false);
   });
 

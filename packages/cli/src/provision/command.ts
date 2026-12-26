@@ -264,28 +264,31 @@ const destroy = Command.make("destroy", { file, yes }, (asked) =>
     const out = yield* Output;
     const blueprint = yield* readBlueprint(asked.file);
     const dir = yield* stateDirOf(blueprint);
-    yield* writeModule(dir, blueprint, false);
 
-    const terraform = yield* terraformIn(dir);
-    yield* terraform.run(["init"]);
+    yield* Effect.gen(function* () {
+      yield* writeModule(dir, blueprint, false);
 
-    if (!(yield* terraform.holds(resourceOf(blueprint.provider)))) {
-      return yield* out.log(`devbox made no ${blueprint.name} from here`);
-    }
+      const terraform = yield* terraformIn(dir);
+      yield* terraform.run(["init"]);
 
-    const gone = yield* planThenApply(
-      dir,
-      ["-destroy"],
-      {},
-      `Destroy ${blueprint.name} and everything on its disk?`,
-      asked.yes
-    );
+      if (!(yield* terraform.holds(resourceOf(blueprint.provider)))) {
+        return yield* out.log(`devbox made no ${blueprint.name} from here`);
+      }
 
-    yield* gone
-      ? out.success(
-          `destroyed ${blueprint.name}. Remove it on ${blueprint.hub.url} too`
-        )
-      : out.log("changed nothing");
+      const gone = yield* planThenApply(
+        dir,
+        ["-destroy"],
+        {},
+        `Destroy ${blueprint.name} and everything on its disk?`,
+        asked.yes
+      );
+
+      return yield* gone
+        ? out.success(
+            `destroyed ${blueprint.name}. Remove it on ${blueprint.hub.url} too`
+          )
+        : out.log("changed nothing");
+    }).pipe(Effect.ensuring(Effect.ignore(writeModule(dir, blueprint, true))));
   })
 ).pipe(
   Command.withDescription("Destroy the machine a blueprint made, and its disk")

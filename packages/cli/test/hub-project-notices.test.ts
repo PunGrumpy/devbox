@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { WANTS_KEY } from "@devbox/machine/project.ts";
 import type { Project, Release } from "@devbox/machine/project.ts";
 import { Option } from "effect";
 
@@ -72,6 +73,12 @@ const projectOf = ({
 const UP = projectOf();
 const SILENT = "nothing answered on port 3000";
 const DOWN = projectOf({ down: SILENT });
+
+const STEADY: readonly (readonly Project[])[] = Array.from(
+  { length: 6 },
+  () => [UP]
+);
+
 const FAILED_5 = projectOf({ releases: [releaseOf("5", "failed"), LIVE_4] });
 
 const SAVED = projectOf({
@@ -150,10 +157,21 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
   ],
   [
     "a project that stops answering is said once, and once more when it answers again",
-    [[UP], [DOWN], [DOWN], [UP], [UP]],
+    [[UP], [DOWN], [DOWN], ...STEADY, [UP]],
     [
       [1, STOPPED],
-      [3, AGAIN],
+      [8, AGAIN],
+    ],
+  ],
+  [
+    "one whose machine's clock is hours ahead is said to answer again as soon as any other",
+    [
+      [DOWN],
+      ...Array.from({ length: 7 }, () => [projectOf({ since: isoAt(600) })]),
+    ],
+    [
+      [0, STOPPED],
+      [6, AGAIN],
     ],
   ],
   [
@@ -177,10 +195,10 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
   ],
   [
     "one that is down when the hub first hears of it is said, so its recovery makes sense",
-    [[DOWN], [UP]],
+    [[DOWN], ...STEADY],
     [
       [0, STOPPED],
-      [1, AGAIN],
+      [6, AGAIN],
     ],
   ],
   [
@@ -231,10 +249,10 @@ const CASES: [string, Heard[], (readonly [number, string])[]][] = [
   ],
   [
     "a machine that goes offline keeps what was said of its projects",
-    [[UP], [DOWN], OFFLINE, OFFLINE, OFFLINE, [DOWN], [UP]],
+    [[UP], [DOWN], OFFLINE, OFFLINE, OFFLINE, [DOWN], ...STEADY],
     [
       [1, STOPPED],
-      [6, AGAIN],
+      [11, AGAIN],
     ],
   ],
   [
@@ -306,11 +324,25 @@ describe("what the hub says about a machine's projects", () => {
       readIn(serialize(kept, isoAt(0)), T0 + back * MINUTE, HISTORY_LIMIT)
     );
 
+    const first = nextKept(resumed, heard(back, FAILED_5), {});
+
+    const steady = readIn(
+      serialize(first.kept, isoAt(back)),
+      T0 + (back + 5) * MINUTE,
+      HISTORY_LIMIT
+    );
+
+    const later = nextKept(
+      Option.getOrThrow(steady),
+      heard(back + 5, FAILED_5),
+      {}
+    );
+
     expect(
-      nextKept(resumed, heard(back, FAILED_5), {}).notices.flatMap((n) =>
-        n.kind === "project" ? [sentence(n)] : []
+      [first, later].map(({ notices }) =>
+        notices.flatMap((n) => (n.kind === "project" ? [sentence(n)] : []))
       )
-    ).toEqual([AGAIN]);
+    ).toEqual([[], [AGAIN]]);
   });
 
   test("a hub whose last version saved nothing of backups keeps all it saved", () => {
@@ -395,6 +427,17 @@ const BOTH = projectOf({
   releases: [releaseOf("5", "failed"), LIVE_4],
 });
 
+const LOCKED_1 = {
+  ...releaseOf("1", "failed"),
+  step: "build",
+  why: `git could not read it: denied. ${WANTS_KEY}, if it is not there yet`,
+} satisfies Release;
+
+const privateWith = (...releases: readonly Release[]) => ({
+  ...projectOf({ live: null, releases }),
+  deployKey: "ssh-ed25519 made-up",
+});
+
 describe("the project troubles the page reads", () => {
   test("are what is wrong with each project, by machine, one failed before the hub saw it too", () => {
     const kv = workerWith("edge-7");
@@ -411,6 +454,18 @@ describe("the project troubles the page reads", () => {
         { project: "web", trouble: "failed", release: "5", live: "4" },
       ],
     });
+  });
+
+  test("leave out a private repo that waits for its key, and say nothing of it, until it fails for more", () => {
+    const kv = workerWith("edge-7");
+
+    heardAt(kv, 0, []);
+
+    expect(heardAt(kv, 1, [privateWith(LOCKED_1)])).toEqual([]);
+    expect(troublesIn(kv, 1)).toEqual({});
+    expect(
+      heardAt(kv, 2, [privateWith(releaseOf("2", "failed"), LOCKED_1)])
+    ).toHaveLength(1);
   });
 
   test("name a project whose last backup failed", () => {

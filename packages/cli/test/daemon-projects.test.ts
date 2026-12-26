@@ -9,8 +9,10 @@ import {
 import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
+import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
 import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
+import { sendTo } from "@devbox/daemon/deploy/visitors.ts";
 import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
@@ -24,8 +26,9 @@ import {
 } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
+import { ok } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import {
   URL,
@@ -39,6 +42,8 @@ import {
   runningOn,
   errorIn,
 } from "./support/projects.ts";
+import type { Server } from "./support/projects.ts";
+import { runWith } from "./support/run.ts";
 
 const fromRepo = (url: string, branch = "main") => ({
   ...WEB,
@@ -49,6 +54,14 @@ const fromImage = (named: string) => ({
   ...WEB,
   source: { kind: "image" as const, image: named },
 });
+
+const removedFrom = async (server: Server) => {
+  const { value } = await daemon(server, (hub) =>
+    hub.ask("remove-project", { project: "web" })
+  );
+
+  return value.text;
+};
 
 describe("a project a hub sets up", () => {
   test("is built from the branch's commit, passes its check, and only then gets its visitors", async () => {
@@ -298,6 +311,33 @@ describe("a deploy of a project", () => {
     expect(second.value.deployment.live).toBe("2");
   });
 
+  test("asked for while the proxy cannot start fails and says so, and the next one works", async () => {
+    const server = serverWith();
+    await deployed(server);
+    server.docker.containers.delete("devbox-proxy");
+    server.docker.portHeld = true;
+    push(server.docker, "b");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.deploy();
+        const failed = yield* hub.settled();
+        server.docker.portHeld = false;
+        yield* hub.deploy();
+
+        return { failed, after: yield* hub.settled() };
+      })
+    );
+
+    expect(value.failed.deployment).toMatchObject({ live: "1", next: null });
+    expect(value.failed.releases[0]).toMatchObject({
+      outcome: "failed",
+      step: "switch",
+    });
+    expect(value.failed.releases[0]?.why).toContain("0.0.0.0:80");
+    expect(value.after.deployment.live).toBe("3");
+  });
+
   test("is refused while another is on its way, and so is a removal", async () => {
     const server = serverWith();
     push(server.docker, "a", "answers-500");
@@ -528,6 +568,22 @@ describe("a devboxd that stops", () => {
     expect(err).toContain("cannot read the project in broken.json");
     expect(value.deployment.live).toBe("1");
   });
+
+  test("builds a project set up again after its record was lost, and never runs the image of before", async () => {
+    const server = serverWith();
+    await deployed(server);
+    writeFileSync(path.join(server.state, "projects/web.json"), "{");
+    push(server.docker, "b");
+    const { value } = await deployed(server);
+
+    expect(value.releases.map(({ id, of }) => [id, of])).toEqual([
+      ["2", commitOf("b")],
+    ]);
+    expect([...server.docker.images]).toEqual([
+      ["devbox/web:2", commitOf("b")],
+    ]);
+    expect(runningOn(server.docker)).toEqual(["devbox-proxy", "devbox-web-2"]);
+  });
 });
 
 describe("a live release whose image is gone", () => {
@@ -597,6 +653,35 @@ describe("two projects on one machine", () => {
         (argv) => argv[1] === "run" && argv.includes("devbox-proxy")
       )
     ).toHaveLength(1);
+  });
+
+  test("keep their own visitors when the switch of one did not take and the other then moves", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const { respond } = server.m;
+    const places = { ...server, ports: VISITOR_PORTS };
+
+    server.m.respond = (argv, env) =>
+      argv.includes("reload") ? ok() : respond(argv, env);
+
+    const { value } = await runWith(
+      server.m,
+      sendTo(places, "web", { release: "2", spec: WEB }).pipe(Effect.result)
+    );
+
+    server.m.respond = respond;
+    await runWith(
+      server.m,
+      sendTo(places, "other", {
+        release: "1",
+        spec: { ...WEB, name: "other", domains: ["other.example.com"] },
+      })
+    );
+
+    expect(Result.isFailure(value)).toBe(true);
+    expect(server.docker.sites.get("app.example.com")).toBe(
+      "devbox-web-1:3000"
+    );
   });
 
   test("have their networks sort after the proxy's, where docker publishes its ports", async () => {
@@ -671,6 +756,34 @@ describe("a project a hub removes", () => {
   });
 });
 
+describe("a removal while the proxy cannot start", () => {
+  test("takes off a project whose first deploy never got port 80", async () => {
+    const server = serverWith();
+    server.docker.portHeld = true;
+    await deployed(server);
+
+    expect(await removedFrom(server)).toBe('{"removed":"web"}');
+  });
+
+  test("takes off a live one, and its visitors do not come back with the proxy", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const proxy = server.docker.containers.get("devbox-proxy");
+
+    if (proxy !== undefined) {
+      proxy.running = false;
+    }
+
+    server.docker.portHeld = true;
+
+    expect(await removedFrom(server)).toBe('{"removed":"web"}');
+    expect(runningOn(server.docker)).toEqual([]);
+    expect(existsSync(path.join(server.state, "proxy/sites/web.caddy"))).toBe(
+      false
+    );
+  });
+});
+
 describe("a removal that was cut off", () => {
   test("goes on when devboxd starts again, and the project never comes back", async () => {
     const server = serverWith();
@@ -686,8 +799,9 @@ describe("a removal that was cut off", () => {
       Effect.gen(function* () {
         const removed = yield* hub.ask("remove-project", { project: "web" });
         const deploy = yield* hub.deploy();
+        const backup = yield* hub.ask("backup-project", { project: "web" });
 
-        return [removed, deploy].map(({ text }) => errorIn(text));
+        return [removed, deploy, backup].map(({ text }) => errorIn(text));
       })
     );
 
@@ -703,7 +817,7 @@ describe("a removal that was cut off", () => {
       })
     );
 
-    expect(value).toEqual([REMOVE_UNFINISHED, REMOVE_UNFINISHED]);
+    expect(value).toEqual(value.map(() => REMOVE_UNFINISHED));
     expect(errorIn(after.value.text)).toBe(NO_PROJECT);
     expect(runningOn(server.docker)).toEqual(["devbox-proxy"]);
     expect(existsSync(path.join(server.state, "projects/web.json"))).toBe(
@@ -790,6 +904,27 @@ describe("what a hub reads of a project", () => {
     expect(read.release).toBe("1");
     expect(read.lines.at(-2)).toStartWith("149 ");
     expect(value.text).not.toContain("s3cr3t");
+    expect(new TextEncoder().encode(value.frame).length).toBeLessThanOrEqual(
+      MAX_FRAME_BYTES
+    );
+  });
+
+  test("leaves room for the lines however many secrets the project has", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const env = path.join(server.etc, "projects/web.env");
+    mkdirSync(path.dirname(env), { recursive: true });
+    writeFileSync(
+      env,
+      Array.from({ length: 300 }, (_, i) => `${"S".repeat(58)}_${i}=x\n`).join(
+        ""
+      )
+    );
+    server.docker.said = "ready";
+
+    const { value } = await daemon(server, (hub) => hub.log({ log: "app" }));
+
+    expect(readJson(ProjectLog, value.text).lines).toEqual(["ready"]);
     expect(new TextEncoder().encode(value.frame).length).toBeLessThanOrEqual(
       MAX_FRAME_BYTES
     );

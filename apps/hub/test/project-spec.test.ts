@@ -81,6 +81,10 @@ const REFUSED = {
   "a folder that goes up": { ...WHOLE, data: ["/app/../etc"] },
   "a folder that is not from the root": { ...WHOLE, data: ["app/data"] },
   "a folder twice": { ...WHOLE, data: ["/data", "/data"] },
+  "a domain twice": {
+    ...WHOLE,
+    domains: ["app.example.com", "app.example.com"],
+  },
   "a private repo as another login": repo({
     url: "root@github.com:example/shop",
   }),

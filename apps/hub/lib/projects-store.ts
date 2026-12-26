@@ -121,6 +121,7 @@ export const createProjectsStore = (
     }
 
     if (next === "signed-out") {
+      clearTimeout(timer);
       state = ASKING;
       onSignedOut();
 
@@ -148,9 +149,14 @@ export const createProjectsStore = (
     }
 
     const { promise, resolve } = Promise.withResolvers<null>();
+    const watched = listeners.size > 0;
 
     setTimeout(resolve, untilMs, null);
     await promise;
+
+    if (watched && listeners.size === 0) {
+      return false;
+    }
 
     return await until(shows, tries - 1);
   };

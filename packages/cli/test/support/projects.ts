@@ -7,7 +7,6 @@ import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
 import type { Projects } from "@devbox/daemon/deploy/projects.ts";
 import type { Host } from "@devbox/machine/host.ts";
-import { Project } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import {
   KEY_HEADER,
@@ -72,8 +71,6 @@ export const serverWith = () => {
 /** A machine `serverWith` made. */
 export type Server = ReturnType<typeof serverWith>;
 
-const ListedProject = Schema.Struct({ project: Project });
-
 /** A second goes by, and what waited for it runs. */
 export const aSecond = Effect.andThen(
   Effect.promise(async () => {
@@ -82,7 +79,7 @@ export const aSecond = Effect.andThen(
   TestClock.adjust(1000)
 );
 
-const hubOf = (answer: ReturnType<typeof answerer>) => {
+const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
   const ask = (op: RootOp, fields: Fields) =>
     Effect.gen(function* () {
       const challenged = yield* answer({ id: "c", ask: "challenge" });
@@ -130,10 +127,15 @@ const hubOf = (answer: ReturnType<typeof answerer>) => {
     });
 
   const project = (name = "web") =>
-    Effect.map(
-      log({ project: name }),
-      ({ text }) => readJson(ListedProject, text).project
-    );
+    Effect.map(list, (projects) => {
+      const found = projects.find((each) => each.name === name);
+
+      if (found === undefined) {
+        throw new Error(`the machine reports no project ${name}`);
+      }
+
+      return found;
+    });
 
   const settled = (name = "web") =>
     Effect.gen(function* () {
@@ -177,7 +179,10 @@ export const daemon = async <A, E>(
         log: actionLogFile(m.base),
       });
 
-      return yield* use({ ...hubOf(answer), changed: projects.changed });
+      return yield* use({
+        ...hubOf(answer, projects.list),
+        changed: projects.changed,
+      });
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer()))
   );
 

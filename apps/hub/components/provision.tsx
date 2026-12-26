@@ -13,8 +13,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { Dispatch, ReactNode } from "react";
+import type { Dispatch, ReactNode, RefObject } from "react";
+import { flushSync } from "react-dom";
 
+import { useFocusBack } from "@/components/actions";
 import { BrandMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import { CopyLabel, useCopied } from "@/components/copy";
@@ -415,7 +417,13 @@ const File = ({ name, onWhole, text }: FileProps) => {
 
 const HIDDEN = "•".repeat(24);
 
-const Code = ({ code, name }: { code: string; name: string }) => {
+interface CodeProps {
+  code: string;
+  copyRef: RefObject<HTMLButtonElement | null>;
+  name: string;
+}
+
+const Code = ({ code, copyRef, name }: CodeProps) => {
   const [shown, setShown] = useState(false);
   const { copied, copy } = useCopied(code);
 
@@ -443,6 +451,7 @@ const Code = ({ code, name }: { code: string; name: string }) => {
         onClick={() => {
           void copy();
         }}
+        ref={copyRef}
         type="button"
       >
         <CopyLabel copied={copied}>Copy code</CopyLabel>
@@ -496,52 +505,56 @@ const codeButton = (phase: Phase) => {
   return phase.kind === "expired" ? "Make a new code" : "Make a code";
 };
 
-const Make = ({ file, phase }: { file: string; phase: Phase }) => (
-  <>
-    {phase.kind === "minted" ? (
-      <div className={`flex flex-col gap-3 ${ARRIVE}`}>
-        <Code
-          code={phase.minted.code}
-          key={phase.minted.code}
-          name={phase.minted.name}
-        />
-        <p className="text-muted text-sm wrap-anywhere">
-          {`Run this in the folder ${file} is in. It waits for the code: paste it and press Enter. It shows nothing as you paste.`}
-        </p>
-        <Command text={applyCommand(file)} />
-        <p className="text-muted text-sm">
-          Then it shows the plan, and asks before it makes anything.
-        </p>
-      </div>
-    ) : null}
-    {phase.kind === "editing" && phase.failure !== null ? (
-      <p className={`text-fg text-sm ${ARRIVE}`} role="alert">
-        {phase.failure}
-      </p>
-    ) : null}
-    {phase.kind === "arrived" ? null : (
-      <ActionRow note={codeNote(phase)}>
-        {phase.kind === "minted" ? null : (
-          <button
-            aria-busy={phase.kind === "minting"}
-            className={`${PRIMARY} min-w-28`}
-            type="submit"
-          >
-            {codeButton(phase)}
-          </button>
-        )}
-      </ActionRow>
-    )}
-  </>
-);
+const Make = ({ file, phase }: { file: string; phase: Phase }) => {
+  const copy = useRef<HTMLButtonElement>(null);
+  const make = useRef<HTMLButtonElement>(null);
 
-const Arrival = ({
-  dispatch,
-  phase,
-}: {
-  dispatch: Dispatch<ProvisionEvent>;
-  phase: Phase;
-}) => (
+  useFocusBack(copy, phase.kind === "minting");
+  useFocusBack(make, phase.kind === "minted");
+
+  return (
+    <>
+      {phase.kind === "minted" ? (
+        <div className={`flex flex-col gap-3 ${ARRIVE}`}>
+          <Code
+            code={phase.minted.code}
+            copyRef={copy}
+            key={phase.minted.code}
+            name={phase.minted.name}
+          />
+          <p className="text-muted text-sm wrap-anywhere">
+            {`Run this in the folder ${file} is in. It waits for the code: paste it and press Enter. It shows nothing as you paste.`}
+          </p>
+          <Command text={applyCommand(file)} />
+          <p className="text-muted text-sm">
+            Then it shows the plan, and asks before it makes anything.
+          </p>
+        </div>
+      ) : null}
+      {phase.kind === "editing" && phase.failure !== null ? (
+        <p className={`text-fg text-sm ${ARRIVE}`} role="alert">
+          {phase.failure}
+        </p>
+      ) : null}
+      {phase.kind === "arrived" ? null : (
+        <ActionRow note={codeNote(phase)}>
+          {phase.kind === "minted" ? null : (
+            <button
+              aria-busy={phase.kind === "minting"}
+              className={`${PRIMARY} min-w-28`}
+              ref={make}
+              type="submit"
+            >
+              {codeButton(phase)}
+            </button>
+          )}
+        </ActionRow>
+      )}
+    </>
+  );
+};
+
+const Arrival = ({ onAgain, phase }: { onAgain: () => void; phase: Phase }) => (
   <>
     <output aria-live="polite" className="block">
       {phase.kind === "minted" ? (
@@ -568,13 +581,7 @@ const Arrival = ({
     </output>
     {phase.kind === "arrived" ? (
       <div className="flex items-center justify-end gap-3">
-        <button
-          className={ACTION}
-          onClick={() => {
-            dispatch({ type: "again" });
-          }}
-          type="button"
-        >
+        <button className={ACTION} onClick={onAgain} type="button">
           Make another
         </button>
         <PageLink
@@ -637,6 +644,17 @@ const Wizard = ({ hub, machines }: WizardProps) => {
 
   const idOf = (place: string) => `${base}-${place}`;
 
+  const goTo = (place: string) => {
+    document.querySelector<HTMLElement>(`#${CSS.escape(idOf(place))}`)?.focus();
+  };
+
+  const again = () => {
+    flushSync(() => {
+      dispatch({ type: "again" });
+    });
+    goTo("name");
+  };
+
   const whole = () => {
     if (problems.size === 0) {
       return true;
@@ -646,9 +664,7 @@ const Wizard = ({ hub, machines }: WizardProps) => {
     const first = placesOf(draft.provider).find((place) => problems.has(place));
 
     if (first !== undefined) {
-      document
-        .querySelector<HTMLElement>(`#${CSS.escape(idOf(first))}`)
-        ?.focus();
+      goTo(first);
     }
 
     return false;
@@ -731,7 +747,7 @@ const Wizard = ({ hub, machines }: WizardProps) => {
           number={parts.length + 3}
           title="It reports to this hub"
         >
-          <Arrival dispatch={dispatch} phase={phase} />
+          <Arrival onAgain={again} phase={phase} />
         </Step>
       </ol>
       {phase.kind === "minted" ? (

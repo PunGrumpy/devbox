@@ -59,6 +59,19 @@ const assignIn = (line: string) => {
   return KEY.test(name) ? { name, rest: line.slice(at + 1).trim() } : null;
 };
 
+const ESCAPED = new Map([
+  ["n", "\n"],
+  ["r", "\r"],
+  ["t", "\t"],
+  ...['"', "\\", "$", "`"].map((each) => [each, each] as const),
+]);
+
+const unescaped = (held: string) =>
+  held.replaceAll(
+    /\\(?<after>.)/gu,
+    (whole, after: string) => ESCAPED.get(after) ?? whole
+  );
+
 const quotedIn = (quote: keyof typeof HELD, text: string) => {
   const { after = "", held } = HELD[quote].exec(text)?.groups ?? {};
 
@@ -68,7 +81,7 @@ const quotedIn = (quote: keyof typeof HELD, text: string) => {
 
   return {
     lines: held.split("\n").length,
-    value: quote === '"' ? held.replaceAll(String.raw`\n`, "\n") : held,
+    value: quote === '"' ? unescaped(held) : held,
   };
 };
 
@@ -82,7 +95,7 @@ const valueIn = (rest: string, below: readonly string[]) => {
 
 /**
  * The secrets in a pasted `.env`, in its order, the last of a name winning, or null when the text is
- * not one. The quotes around a value go and its `\n` becomes a line break, as in a program that reads
+ * not one. The quotes around a value go, and so do the escapes in double ones, as in a program that reads
  * the file, since a container is given what it is sent. {@link valueProblem} then says which of them a
  * machine cannot keep.
  */
