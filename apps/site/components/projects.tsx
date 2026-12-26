@@ -1,31 +1,9 @@
+import { DeployMock } from "@/components/deploy-mock";
 import { Feature, More } from "@/components/feature";
 import { Card, Section } from "@/components/layout";
-import { Chip, Dot, Panel, Tick } from "@/components/mock";
+import { Chip, Dot, Panel } from "@/components/mock";
 import type { State } from "@/components/mock";
-import { DEPLOY_STEPS, doc } from "@/lib/content";
-
-const DeployMock = () => (
-  <Panel className="-mb-8 min-w-0 pb-2 md:-mb-12 md:pb-4">
-    <div className="border-line flex items-center gap-3 border-b px-4 py-3">
-      <Dot state="ok" />
-      <span className="text-fg text-sm font-medium">Release 14 is live</span>
-      <span className="text-muted ml-auto text-xs max-[22rem]:hidden">
-        app.example.com
-      </span>
-    </div>
-    <ol className="divide-line divide-y">
-      {DEPLOY_STEPS.map(({ does, name }) => (
-        <li className="flex items-center gap-3 px-4 py-3" key={name}>
-          <Tick on />
-          <span className="min-w-0 text-sm min-[30rem]:flex">
-            <span className="text-fg block w-16 shrink-0">{name}</span>
-            <span className="text-muted block truncate">{does}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
-  </Panel>
-);
+import { doc } from "@/lib/content";
 
 const CROPPED =
   "mx-6 -mb-2 pb-2 md:absolute md:inset-x-8 md:top-0 md:-bottom-6 md:mx-0";
