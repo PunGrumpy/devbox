@@ -107,6 +107,7 @@ export const snapshotAt = (now: number) =>
     latest: { t3: null },
     looping: {},
     backupTroubles: {},
+    projectTroubles: {},
     outages: [],
     watched: {},
     key: SIGNER.key,

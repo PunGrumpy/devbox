@@ -300,6 +300,9 @@ const releaseOf = (release: Release) => ({
   why: release.why,
 });
 
+const answersOf = (watch: Project["watch"]) =>
+  watch === null ? null : { up: watch.up, since: watch.since, why: watch.why };
+
 const projectOf = ({
   deployment: { kept, live, next },
   domains,
@@ -312,6 +315,7 @@ const projectOf = ({
   running,
   secrets,
   source,
+  watch,
 }: HeldProject) => ({
   name,
   machine,
@@ -323,6 +327,7 @@ const projectOf = ({
   source,
   port,
   health,
+  answers: answersOf(watch),
   domains: domains.slice(0, MOST_LISTED),
   secretNames: secrets.slice(0, MOST_LISTED),
   releases: releases.slice(0, MOST_RUNS).map(releaseOf),
@@ -612,7 +617,7 @@ const READ_TOOLS: readonly ReadTool[] = [
     {
       name: "list_projects",
       title: "List projects",
-      description: `Every project the machines run, with its machine and whether that is online, where its releases come from, its port, health path and domains, whether its container runs, the names of its secrets and never a value, and its last ${MOST_RUNS} releases. live is the release visitors get, kept the one before it, which stays on the machine for a rollback, and next the one on its way. It is as of each machine's last report, about a minute old. read_project_log says how a project stands now. ${ONLY_A_PERSON} ${FROM_THE_MACHINE}`,
+      description: `Every project the machines run, with its machine and whether that is online, where its releases come from, its port, health path and domains, whether its container runs, whether its live release answers its health path, the names of its secrets and never a value, and its last ${MOST_RUNS} releases. live is the release visitors get, kept the one before it, which stays on the machine for a rollback, and next the one on its way. answers is what the machine's check each minute found: up turns false after two in a row failed, since is when it last turned, and why is what the last failed one met. It is null until the live release was first checked. The list is as of each machine's last report, about a minute old. read_project_log says how a project stands now. ${ONLY_A_PERSON} ${FROM_THE_MACHINE}`,
     },
     NoArguments,
     (_, { snapshot }) =>

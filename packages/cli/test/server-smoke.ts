@@ -111,6 +111,12 @@ const Served = Schema.Struct({
       ),
     })
   ),
+  projectTroubles: Schema.Record(
+    Schema.String,
+    Schema.Array(
+      Schema.Struct({ project: Schema.String, trouble: Schema.String })
+    )
+  ),
 });
 
 const digestOf = (text: string) =>
@@ -137,13 +143,19 @@ interface Hub {
   readonly cookie: string;
 }
 
-const projectOn = async ({ base, cookie }: Hub) => {
+const servedBy = async ({ base, cookie }: Hub) => {
   const said = await textOf(
     fetch(`${base}/api/machines`, { headers: { cookie } })
   );
 
-  return readJson(Served, said)
-    .machines.find(({ name }) => name === NAME)
+  return readJson(Served, said);
+};
+
+const projectOn = async (hub: Hub) => {
+  const { machines } = await servedBy(hub);
+
+  return machines
+    .find(({ name }) => name === NAME)
     ?.host?.projects?.find(({ name }) => name === PROJECT);
 };
 
@@ -427,6 +439,12 @@ const checkSecret = async (hub: Hub, sealTo: string, id: number) => {
 };
 
 const checkPushes = async (hub: Hub, work: string, id: number) => {
+  await untilProject(
+    hub,
+    "the machine's own checks say the project answers",
+    ({ watch }) => watch?.up === true && watch.days.length > 0
+  );
+
   await push(work, "Second version", serving("two"));
   await untilProject(
     hub,
@@ -461,6 +479,18 @@ const checkPushes = async (hub: Hub, work: string, id: number) => {
   check(
     !existsSync(PWNED),
     "and the build ran nothing the repo's own files told git to"
+  );
+
+  const { projectTroubles } = await until(
+    async () => await servedBy(hub),
+    (served) => served.projectTroubles[NAME] !== undefined,
+    performance.now() + WITHIN_MS
+  );
+
+  check(
+    projectTroubles[NAME]?.some(({ trouble }) => trouble === "failed") === true,
+    "the hub names the failed release among what needs attention",
+    JSON.stringify(projectTroubles)
   );
 };
 
