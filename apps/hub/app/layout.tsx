@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import type { PropsWithChildren } from "react";
 
 import { DataToggle } from "@/components/data-toggle";
+import { PAGE_COLOR } from "@/lib/theme";
 
 const sans = Geist({
   display: "swap",
@@ -24,8 +25,8 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
   initialScale: 1,
   themeColor: [
-    { color: "#efede9", media: "(prefers-color-scheme: light)" },
-    { color: "#131211", media: "(prefers-color-scheme: dark)" },
+    { color: PAGE_COLOR.light, media: "(prefers-color-scheme: light)" },
+    { color: PAGE_COLOR.dark, media: "(prefers-color-scheme: dark)" },
   ],
   width: "device-width",
 };
@@ -36,13 +37,19 @@ export const metadata: Metadata = {
   title: "devbox hub",
 };
 
-const SET_SHELL = `let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}const shell=document.querySelector(".shell");shell?.setAttribute("data-side",side);if(!/^(#\\/?)?$/.test(location.hash))shell?.setAttribute("data-elsewhere","")`;
+const SET_SHELL = `try{const theme=localStorage.getItem("devbox.theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme}catch{}let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}const shell=document.querySelector(".shell");shell?.setAttribute("data-side",side);if(!/^(#\\/?)?$/.test(location.hash))shell?.setAttribute("data-elsewhere","")`;
 
 const RootLayout = ({ children }: PropsWithChildren) => (
-  <html className={`${sans.variable} ${mono.variable}`} lang="en">
+  <html
+    className={`${sans.variable} ${mono.variable}`}
+    lang="en"
+    suppressHydrationWarning
+  >
+    <head>
+      <script type="module">{SET_SHELL}</script>
+    </head>
     <body>
       {children}
-      <script type="module">{SET_SHELL}</script>
       {process.env.NODE_ENV === "development" ? <DataToggle /> : null}
     </body>
   </html>

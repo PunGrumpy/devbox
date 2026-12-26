@@ -12,6 +12,7 @@ const PAGES = {
   n: { kind: "provision" },
   p: { kind: "projects" },
   r: { kind: "releases" },
+  s: { kind: "settings", section: "profile" },
   t: { kind: "topology" },
   v: { kind: "activity", status: "all" },
 } satisfies Record<string, Route>;

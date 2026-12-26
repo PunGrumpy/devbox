@@ -19,11 +19,12 @@ import { Tip } from "@/components/tip";
 import { waitingCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
+import { DOCS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
-import { areasFor, currentOf } from "@/lib/nav";
+import { areasFor, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import type { Area } from "@/lib/nav";
 import type { Project } from "@/lib/projects";
-import { hrefOf } from "@/lib/route";
+import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { NO_OFFERS } from "@/lib/search";
 import type { Offers } from "@/lib/search";
@@ -180,46 +181,72 @@ const useRowKeys = () => {
   return nav;
 };
 
+const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
+  const to = useSyncExternalStore(
+    router.subscribe,
+    router.getOutside,
+    router.getServerRoute
+  );
+
+  return (
+    <PageLink className={CLASSES.link} href={hrefOf(to)} onClick={onNavigate}>
+      <Outline className="size-3.5 shrink-0" name="back" />
+      Back
+    </PageLink>
+  );
+};
+
 /**
  * The hub's areas, which the desktop's sidebar and the phone's menu both list. The rows are the same
  * whatever the machines and projects do, so a person learns once where each one is, and the arrow
- * keys, Home and End move between them.
+ * keys, Home and End move between them. Settings has a list of its own, which takes their place with a
+ * way back to the page it was opened from.
  */
 export const Nav = ({
   machines,
   offers = NO_OFFERS,
+  onNavigate,
+  route,
   urgent = 0,
-  ...row
 }: NavProps) => {
   const list = useRowKeys();
   const id = useId();
   const counts = { agents: waitingCount({ machines }), looks: urgent };
+  const inSettings = route.kind === "settings";
 
   return (
-    <nav aria-label="Pages" className="flex flex-col gap-4" ref={list}>
-      {areasFor(offers).map(({ areas, title }) => (
-        <div
-          aria-labelledby={title === null ? undefined : `${id}-${title}`}
-          key={title}
-          role={title === null ? undefined : "group"}
-        >
-          {title === null ? null : (
-            <div className={SIDE_TITLE} id={`${id}-${title}`}>
-              {title}
+    <nav
+      aria-label={inSettings ? "Settings" : "Pages"}
+      className="flex flex-col gap-4"
+      ref={list}
+    >
+      {inSettings ? <Back onNavigate={onNavigate} /> : null}
+      {(inSettings ? SETTINGS_GROUPS : areasFor(offers)).map(
+        ({ areas, title }) => (
+          <div
+            aria-labelledby={title === null ? undefined : `${id}-${title}`}
+            key={title}
+            role={title === null ? undefined : "group"}
+          >
+            {title === null ? null : (
+              <div className={SIDE_TITLE} id={`${id}-${title}`}>
+                {title}
+              </div>
+            )}
+            <div className={CLASSES.group}>
+              {areas.map((area) => (
+                <Row
+                  area={area}
+                  key={area.label}
+                  waiting={area.counts === undefined ? 0 : counts[area.counts]}
+                  onNavigate={onNavigate}
+                  route={route}
+                />
+              ))}
             </div>
-          )}
-          <div className={CLASSES.group}>
-            {areas.map((area) => (
-              <Row
-                area={area}
-                key={area.label}
-                waiting={area.counts === undefined ? 0 : counts[area.counts]}
-                {...row}
-              />
-            ))}
           </div>
-        </div>
-      ))}
+        )
+      )}
     </nav>
   );
 };
@@ -233,7 +260,8 @@ export interface FootProps {
   status: string;
 }
 
-const FootMark = ({ user }: { user: SignedIn | null }) =>
+/** A person by their GitHub picture, by a letter while it loads, or the hub when it does not say who. */
+export const PersonMark = ({ user }: { user: SignedIn | null }) =>
   user === null ? (
     <span className="edge grid size-7 shrink-0 place-items-center rounded-full [--fill:var(--surface)]">
       <HubLogo className="size-4" />
@@ -253,10 +281,53 @@ const FootMark = ({ user }: { user: SignedIn | null }) =>
     </Avatar>
   );
 
+interface AccountItemsProps extends Pick<
+  FootProps,
+  "onRefresh" | "onSignOut" | "signedInAs"
+> {
+  item: string;
+}
+
+const AccountItems = ({
+  item,
+  onRefresh,
+  onSignOut,
+  signedInAs,
+}: AccountItemsProps) => (
+  <>
+    <MenuItem
+      className={item}
+      onSelect={() => {
+        router.navigate({ kind: "settings", section: "profile" });
+      }}
+      value="settings"
+    >
+      Settings
+    </MenuItem>
+    <MenuItem
+      className={item}
+      onSelect={() => {
+        window.open(`${DOCS}/README.md`, "_blank", "noreferrer");
+      }}
+      value="docs"
+    >
+      Docs
+    </MenuItem>
+    <MenuItem className={item} onSelect={onRefresh} value="refresh">
+      Refresh
+    </MenuItem>
+    <MenuItem className={item} onSelect={onSignOut} value="sign-out">
+      <span className="min-w-0 truncate">
+        {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
+      </span>
+    </MenuItem>
+  </>
+);
+
 /**
  * The foot of the sidebar, 56 px: who the page is signed in as, by their GitHub picture and
- * name, over when the hub last answered, and a chevron that opens a menu to ask the hub again or
- * sign out. When the hub does not say who is signed in, it shows the hub instead.
+ * name, over when the hub last answered, and a chevron that opens a menu to Settings, the docs, ask the
+ * hub again or sign out. When the hub does not say who is signed in, it shows the hub instead.
  */
 export const HubFoot = ({
   failing,
@@ -268,7 +339,7 @@ export const HubFoot = ({
   <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
     <Menu>
       <MenuTrigger className="hover:bg-fg/4 data-open:bg-fg/4 rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-3 py-2 pr-3 pl-2 text-left transition-[background-color] duration-(--speed-quick)">
-        <FootMark user={signedInAs} />
+        <PersonMark user={signedInAs} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">
             {signedInAs === null
@@ -288,14 +359,12 @@ export const HubFoot = ({
         side="top"
         sideOffset={6}
       >
-        <MenuItem className={POPUP_ITEM} onSelect={onRefresh} value="refresh">
-          Refresh
-        </MenuItem>
-        <MenuItem className={POPUP_ITEM} onSelect={onSignOut} value="sign-out">
-          <span className="min-w-0 truncate">
-            {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
-          </span>
-        </MenuItem>
+        <AccountItems
+          item={POPUP_ITEM}
+          onRefresh={onRefresh}
+          onSignOut={onSignOut}
+          signedInAs={signedInAs}
+        />
       </MenuContent>
     </Menu>
   </div>
@@ -343,14 +412,12 @@ const Account = ({
       side="bottom"
       sideOffset={4}
     >
-      <MenuItem className={ACCOUNT_ITEM} onSelect={onRefresh} value="refresh">
-        Refresh
-      </MenuItem>
-      <MenuItem className={ACCOUNT_ITEM} onSelect={onSignOut} value="sign-out">
-        <span className="min-w-0 truncate">
-          {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
-        </span>
-      </MenuItem>
+      <AccountItems
+        item={ACCOUNT_ITEM}
+        onRefresh={onRefresh}
+        onSignOut={onSignOut}
+        signedInAs={signedInAs}
+      />
     </MenuContent>
   </Menu>
 );

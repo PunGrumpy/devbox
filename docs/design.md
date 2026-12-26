@@ -20,6 +20,7 @@ The hub is for people who run servers. A page that says something is wrong and l
 
 - **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
 - **The sidebar never moves.** Its rows are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. It names no machine and no project. A count beside Needs a look and Agents says that something waits, and the page says what.
+- **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
 - **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the tab of the one it is about.
 - **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
 - **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
@@ -47,6 +48,7 @@ Use the part before you draw one.
 | A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
 | How bad something is | `SeverityMark` | `mark.tsx` |
 | Text that may not fit | `Clipped` | `popover.tsx` |
+| What a person can set, and what it is set to | `Setting` in a `SettingCard` | `setting.tsx` |
 | Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |
 
 A card has at most one `PRIMARY`. A row has none, since a list of filled buttons says that everything comes first.

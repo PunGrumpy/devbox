@@ -9,6 +9,7 @@ import { Nav, Sidebar } from "@/components/sidebar";
 import type { Item } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
+import { SETTINGS_LABEL, SETTINGS_SECTIONS } from "@/lib/route";
 import type { MachineFilter, Route } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
@@ -87,6 +88,7 @@ describe("the sidebar", () => {
       "Backups",
       "Topology",
       "Integrations",
+      "Settings",
     ]);
     expect(
       elementsOf(html, '[role="group"] > div:first-child').map(
@@ -116,8 +118,19 @@ describe("the sidebar", () => {
       "#/backups",
       "#/topology",
       "#/integrations",
+      "#/settings",
     ]);
     expect(current(html)).toEqual(["#/releases"]);
+  });
+
+  test("in Settings lists its parts instead, under a way back", () => {
+    const html = nav({ kind: "settings", section: "people" });
+
+    expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
+      "Back",
+      ...SETTINGS_SECTIONS.map((section) => SETTINGS_LABEL[section]),
+    ]);
+    expect(current(html)).toEqual(["#/settings/people"]);
   });
 
   test("keeps every row where it is whatever the machines do", () => {

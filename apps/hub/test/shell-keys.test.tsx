@@ -117,7 +117,7 @@ describe("the rows of the sidebar", () => {
 
     expect(await onFocus("ArrowUp")).toBe(inSide('a[href="#/"]'));
     expect(await onFocus("ArrowDown")).toBe(inSide('a[href="#/look"]'));
-    expect(await onFocus("End")).toBe(inSide('a[href="#/integrations"]'));
+    expect(await onFocus("End")).toBe(inSide('a[href="#/settings"]'));
     expect(await onFocus("Home")).toBe(inSide('a[href="#/"]'));
 
     await step(() => {
@@ -465,7 +465,7 @@ describe("the account menu", () => {
       );
 
       expect(named).toBe("Refresh");
-      expect(items).toEqual(["Refresh", "Sign out"]);
+      expect(items).toEqual(["Settings", "Docs", "Refresh", "Sign out"]);
     }
   );
 });

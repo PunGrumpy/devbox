@@ -39,6 +39,7 @@ import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { NewMachine } from "@/components/provision";
+import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Switcher } from "@/components/switcher";
@@ -91,6 +92,7 @@ import {
 import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
+import { followTheme } from "@/lib/theme";
 import { machineUsage } from "@/lib/usage";
 import { sidePreference, toggleSide } from "@/lib/view";
 
@@ -465,6 +467,26 @@ const useOffers = (deploys: boolean, provisions: boolean) =>
     return has;
   }, [deploys, provisions]);
 
+const useLeaving = () => {
+  const [refusals, setRefusals] = useState(0);
+  const notice = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (refusals > 0) {
+      notice.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [refusals]);
+
+  return {
+    leave: async () => {
+      const left = await signOut();
+      setRefusals((before) => (left ? 0 : before + 1));
+    },
+    notice,
+    refusals,
+  };
+};
+
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
   projects?: ProjectsState;
@@ -487,8 +509,7 @@ export const HubPage = ({
   );
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [refusals, setRefusals] = useState(0);
-  const notice = useRef<HTMLDivElement>(null);
+  const { leave, notice, refusals } = useLeaving();
   const asked = useSignInWay();
   const { generatedAt, machines } = snapshot;
 
@@ -529,18 +550,11 @@ export const HubPage = ({
     router.tidy(route);
   }, [route]);
 
-  useEffect(() => {
-    if (refusals > 0) {
-      notice.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [refusals]);
-
   const marks = worstOf(items);
   const strays = strayTunnels(snapshot);
 
-  const leave = async () => {
-    const left = await signOut();
-    setRefusals((before) => (left ? 0 : before + 1));
+  const onSignOut = () => {
+    void leave();
   };
 
   const deploys = projects.phase !== "absent";
@@ -560,12 +574,10 @@ export const HubPage = ({
     status: statusText(snapshot, status, now),
     urgent: urgentCount(looks),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
-    onSignOut: () => {
-      void leave();
-    },
     machines,
     offers,
     onRefresh,
+    onSignOut,
     route,
   };
 
@@ -649,6 +661,18 @@ export const HubPage = ({
 
     if (route.kind === "topology") {
       return <Topology machines={machines} />;
+    }
+
+    if (route.kind === "settings") {
+      return (
+        <Settings
+          offers={offers}
+          onSignOut={onSignOut}
+          search={shortcut}
+          section={route.section}
+          user={nav.signedInAs}
+        />
+      );
     }
 
     return (
@@ -802,6 +826,8 @@ export const Hub = () => {
     projectsStore.getState,
     getServerProjects
   );
+
+  useEffect(followTheme, []);
 
   useEffect(() => {
     void loadIcons();

@@ -24,6 +24,15 @@ interface TipProps {
   side?: ComponentProps<typeof TooltipContent>["side"];
 }
 
+/** One key, or the keys of a chord with "then" between them. */
+export const Keys = ({ keys }: { keys: readonly string[] }) =>
+  keys.map((key, at) => (
+    <Fragment key={key}>
+      {at === 0 ? " " : <span className="text-muted"> then </span>}
+      <kbd className={KEY}>{key}</kbd>
+    </Fragment>
+  ));
+
 /**
  * Names what a control does and the keys that do it, as Linear's sidebar does: once the pointer
  * has rested on it for 470 ms, and at once on the next control while a tip still shows.
@@ -42,12 +51,7 @@ export const Tip = ({
       sideOffset={8}
     >
       {label}
-      {keys.map((key, at) => (
-        <Fragment key={key}>
-          {at === 0 ? " " : <span className="text-muted"> then </span>}
-          <kbd className={KEY}>{key}</kbd>
-        </Fragment>
-      ))}
+      <Keys keys={keys} />
     </TooltipContent>
   </Tooltip>
 );

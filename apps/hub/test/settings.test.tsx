@@ -1,0 +1,264 @@
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { Root } from "react-dom/client";
+
+import { Settings } from "@/components/settings";
+import type { SignedIn } from "@/lib/auth";
+import type { HubSettings } from "@/lib/hub-settings";
+import type { SettingsSection } from "@/lib/route";
+import type { Offers } from "@/lib/search";
+import { followTheme, PAGE_COLOR } from "@/lib/theme";
+import { themePreference } from "@/lib/view";
+
+import { settledStep, step } from "./support/step";
+
+const SETTINGS: HubSettings = {
+  address: "https://hub.example.com",
+  notices: { host: "hooks.example.com", programs: true, signed: false },
+  people: ["1234567", "7654321"],
+  problems: { notices: [], tokens: [] },
+  runsOn: "cloudflare",
+  tokens: { deploy: false, read: true },
+  version: "1.2.3",
+};
+
+const USER: SignedIn = {
+  id: "7654321",
+  image: null,
+  login: "octocat",
+  name: "Mona",
+};
+
+let settings: HubSettings | null = SETTINGS;
+
+const asked: string[] = [];
+
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ request, window }) => {
+          asked.push(new URL(request.url).pathname);
+          await Promise.resolve();
+
+          return settings === null
+            ? new window.Response(null, { status: 503 })
+            : new window.Response(JSON.stringify(settings));
+        },
+      },
+    },
+  },
+  url: "https://hub.example.com/",
+});
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+
+let root: Root | null = null;
+let signedOut = 0;
+
+beforeEach(() => {
+  signedOut = 0;
+  asked.length = 0;
+  settings = SETTINGS;
+});
+
+afterEach(async () => {
+  await step(() => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.replaceChildren();
+  document.head.replaceChildren();
+  themePreference.choose("system");
+});
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+const opened = async (
+  section: SettingsSection,
+  {
+    offers = new Set(),
+    user = USER,
+  }: { offers?: Offers; user?: SignedIn | null } = {}
+) => {
+  const host = document.createElement("div");
+
+  document.body.append(host);
+
+  const shown = createRoot(host);
+
+  root = shown;
+  await settledStep(() => {
+    shown.render(
+      <Settings
+        offers={offers}
+        onSignOut={() => {
+          signedOut += 1;
+        }}
+        search="⌘K"
+        section={section}
+        user={user}
+      />
+    );
+  });
+
+  return host;
+};
+
+const rows = (page: HTMLElement) =>
+  [...page.querySelectorAll("li")].map(({ textContent }) => textContent);
+
+const button = (page: HTMLElement, name: string) =>
+  [...page.querySelectorAll("button")].find(
+    ({ textContent }) => textContent === name
+  );
+
+const bars = () =>
+  [
+    ...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'),
+  ].map(({ content }) => content);
+
+describe("what is the person's own", () => {
+  test("Profile says who is signed in, and signs them out", async () => {
+    const page = await opened("profile");
+
+    expect(rows(page)[0]).toContain("Mona");
+    expect(rows(page)[0]).toContain("octocat");
+    expect(rows(page)[0]).toContain("GitHub id 7654321");
+
+    await step(() => {
+      button(page, "Sign out")?.click();
+    });
+
+    expect(signedOut).toBe(1);
+  });
+
+  test("a chosen theme dresses the page and the browser's bar, and System takes it off", async () => {
+    for (const media of ["light", "dark"]) {
+      const bar = document.createElement("meta");
+
+      bar.name = "theme-color";
+      bar.media = `(prefers-color-scheme: ${media})`;
+      document.head.append(bar);
+    }
+
+    const stop = followTheme();
+    const page = await opened("appearance");
+
+    await step(() => {
+      button(page, "Dark")?.click();
+    });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("devbox.theme")).toBe("dark");
+    expect(bars()).toEqual([PAGE_COLOR.dark, PAGE_COLOR.dark]);
+
+    await step(() => {
+      button(page, "System")?.click();
+    });
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(bars()).toEqual([PAGE_COLOR.light, PAGE_COLOR.dark]);
+    stop();
+  });
+
+  test("Shortcuts lists the pages this hub has, and no page it does not", async () => {
+    const without = rows(await opened("shortcuts")).join(" ");
+
+    const all = rows(
+      await opened("shortcuts", { offers: new Set(["projects"]) })
+    ).join(" ");
+
+    expect(without).toContain("Machines");
+    expect(without).not.toContain("Projects");
+    expect(all).toContain("Projects");
+  });
+
+  test("asks the hub nothing", async () => {
+    await opened("appearance");
+
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("how the hub is set up", () => {
+  test("People lists you first and once, then the others by id", async () => {
+    const said = rows(await opened("people"));
+
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain("You");
+    expect(said[0]).toContain("7654321");
+    expect(said[1]).toBe("GitHub id 1234567");
+  });
+
+  test("People lists every account when the hub does not say who you are", async () => {
+    expect(rows(await opened("people", { user: null }))).toEqual([
+      "GitHub id 1234567",
+      "GitHub id 7654321",
+    ]);
+  });
+
+  test("Agent access says which tokens are set, and what is wrong with one", async () => {
+    settings = {
+      ...SETTINGS,
+      problems: { notices: [], tokens: ["HUB_DEPLOY_TOKEN is short"] },
+    };
+
+    const page = await opened("agents");
+    const said = rows(page);
+
+    expect(said[0]).toBe("HUB_DEPLOY_TOKEN is short.");
+    expect(said[1]).toEndWith("Set");
+    expect(said[1]).not.toEndWith("Not set");
+    expect(said[2]).toEndWith("Not set");
+  });
+
+  test("Notices names the host they go to, and says so when they go nowhere", async () => {
+    expect(rows(await opened("notices"))[0]).toEndWith("hooks.example.com");
+
+    settings = { ...SETTINGS, notices: null };
+
+    const page = await opened("notices");
+
+    expect(page.textContent).toContain("The hub sends no notices.");
+    expect(page.textContent).toContain("DEVBOX_HUB_NOTIFY");
+  });
+
+  test("says where to change a setting by where the hub runs", async () => {
+    const onWorker = await opened("people");
+
+    expect(onWorker.textContent).toContain("Worker");
+
+    settings = { ...SETTINGS, runsOn: "machine" };
+
+    const onMachine = await opened("people");
+
+    expect(onMachine.textContent).toContain("~/.config/devbox/hub/env");
+  });
+
+  test("a hub that does not answer can be asked again", async () => {
+    settings = null;
+
+    const page = await opened("general");
+
+    expect(page.querySelector('[role="alert"]')).not.toBeNull();
+
+    settings = SETTINGS;
+    await settledStep(() => {
+      button(page, "Try again")?.click();
+    });
+
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    expect(page.textContent).toContain("1.2.3");
+  });
+});
