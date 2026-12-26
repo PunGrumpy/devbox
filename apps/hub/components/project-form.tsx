@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
+import { useFocusBack } from "@/components/actions";
 import { ActionRow, Input, Step } from "@/components/form";
 import {
   BusyLabel,
@@ -350,6 +351,36 @@ interface ProjectFormProps {
 const TAKEN_NAME =
   "That machine has a project of this name already. Change that one, or pick another name.";
 
+const settingOf = (project: Pick<Project, "spec">) =>
+  JSON.stringify(draftOf(project));
+
+const useMoved = (project: Project | null) => {
+  const setting = project === null ? null : settingOf(project);
+  const [known, setKnown] = useState<readonly (string | null)[]>([setting]);
+
+  return {
+    keep: (settled: Pick<Project, "spec">) => {
+      setKnown((before) => [...before, settingOf(settled)]);
+    },
+    moved: !known.includes(setting),
+  };
+};
+
+const Moved = ({ name, onAgain }: { name: string; onAgain: () => void }) => (
+  <Notice>
+    <p className="text-sm wrap-anywhere" role="alert">
+      {`${name} was changed since you opened this. Sending it now would undo that. `}
+      <button
+        className={`${UNDERLINED_LINK} cursor-pointer`}
+        onClick={onAgain}
+        type="button"
+      >
+        Start again from that
+      </button>
+    </p>
+  </Notice>
+);
+
 const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
   const base = useId();
 
@@ -363,6 +394,8 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
     project === null ? EMPTY_SPEC : draftOf(project)
   );
 
+  const { keep, moved } = useMoved(project);
+  const act = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState<Sending>({ phase: "idle" });
   const machine = machines.find(({ name }) => name === chosen) ?? null;
@@ -388,6 +421,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
   const send = async () => {
     setSending({ phase: "sending" });
 
+    const here = window.location.hash;
     const named = { machine: chosen, name: spec.name };
 
     const outcome = await requestProject(chosen, spec);
@@ -404,7 +438,15 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
 
     const release = outcome.value;
 
-    if (await projectsStore.until(hasRelease(named, release))) {
+    keep({ spec });
+
+    const shown = await projectsStore.until(hasRelease(named, release));
+
+    if (window.location.hash !== here) {
+      return;
+    }
+
+    if (shown) {
       router.navigate({ kind: "project", ...named });
     } else {
       setSending({ phase: "taken", release });
@@ -449,6 +491,8 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
   const busy = sending.phase === "sending";
   const held = !busy && project !== null && project.deployment.next !== null;
 
+  useFocusBack(act, moved);
+
   return (
     <form
       className="@container flex max-w-(--measure) flex-col gap-8"
@@ -469,6 +513,15 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
           </Step>
         ))}
       </ol>
+      {moved && project !== null ? (
+        <Moved
+          name={project.name}
+          onAgain={() => {
+            setDraft(draftOf(project));
+            keep(project);
+          }}
+        />
+      ) : null}
       <ActionRow
         note={
           <Note
@@ -483,7 +536,10 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
         <button
           aria-busy={busy}
           className={PRIMARY}
-          disabled={held || machine === null || !takesProjects(machine)}
+          disabled={
+            held || moved || machine === null || !takesProjects(machine)
+          }
+          ref={act}
           type="submit"
         >
           <BusyLabel
