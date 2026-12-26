@@ -306,7 +306,11 @@ const Writable = ({ onDeploy, project }: WritableProps) => {
   const written =
     saving.phase === "written" && saving.newest === newestOf(project);
 
+  const offered = written && !open && onDeploy !== null;
+
   useFocusBack(act, busy);
+  useFocusBack(act, offered);
+  useFocusBack(act, open);
 
   return (
     <Panel
@@ -324,7 +328,7 @@ const Writable = ({ onDeploy, project }: WritableProps) => {
                 rows.add();
               }
             }}
-            ref={open || (written && onDeploy !== null) ? undefined : act}
+            ref={open || offered ? undefined : act}
             type="button"
           >
             {open ? "Cancel" : "Add secrets"}
@@ -341,7 +345,7 @@ const Writable = ({ onDeploy, project }: WritableProps) => {
               <BusyLabel busy={busy} idle="Save" working="Saving…" />
             </button>
           ) : null}
-          {written && !open && onDeploy !== null ? (
+          {offered ? (
             <button
               className={PRIMARY}
               onClick={onDeploy}

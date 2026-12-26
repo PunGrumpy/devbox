@@ -155,7 +155,7 @@ export const useFocusBack = (
       document.activeElement === document.body;
 
     if (wasAway.current && !away && lost) {
-      button.current?.focus();
+      button.current?.focus({ preventScroll: true });
     }
 
     wasAway.current = away;
