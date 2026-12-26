@@ -28,6 +28,7 @@ These pages hold every flag, path and request devbox uses. To install devbox, st
 ## Change devbox
 
 - [Develop](develop.md): packages, commands and the hub page
+- [Design the hub page](design.md): what a row can do, and the parts, colours, motion and words it is made of
 - [Where devbox is going](direction.md): what comes next, and the shapes it is built against
 
 ## Words
