@@ -119,6 +119,15 @@ describe("a private repo its machine cannot read yet", () => {
     expect(isMoving(locked(KEY_WHY, { online: false }))).toBe(false);
     expect(isMoving(asked)).toBe(false);
   });
+
+  test("nor is a deploy on a machine that is away, which can say nothing of it", () => {
+    const deployment = { kept: null, live: "1", next: "2" };
+
+    expect(isMoving(project("shop", { deployment }))).toBe(true);
+    expect(isMoving(project("shop", { deployment, online: false }))).toBe(
+      false
+    );
+  });
 });
 
 test("a project that no longer answers comes before a deploy that failed", () => {

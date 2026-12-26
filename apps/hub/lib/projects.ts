@@ -226,18 +226,17 @@ export const standingOf = (project: Deployed) => {
 };
 
 const isAwaitingKey = (project: Project) =>
-  project.online &&
-  project.spec.source.follow === true &&
-  standingOf(project).kind === "locked";
+  project.spec.source.follow === true && standingOf(project).kind === "locked";
 
 /**
  * Whether `project` changes by itself soon: a deploy or a backup is on its way, or its machine tries
- * its repo again until it has the deploy key.
+ * its repo again until it has the deploy key. One that is away reports none of it.
  */
 export const isMoving = (project: Project) =>
-  project.deployment.next !== null ||
-  project.backup?.running === true ||
-  isAwaitingKey(project);
+  project.online &&
+  (project.deployment.next !== null ||
+    project.backup?.running === true ||
+    isAwaitingKey(project));
 
 const whileDeploying = (
   step: string | null,
