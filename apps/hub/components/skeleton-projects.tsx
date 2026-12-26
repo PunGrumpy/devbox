@@ -61,7 +61,7 @@ export const ProjectsSkeleton = ({ state }: { state?: ProjectFilter }) => (
       <SearchBox>Search projects</SearchBox>
     </Toolbar>
     <FlushTable label="Projects">
-      <TableWords columns={PROJECT_COLUMNS} names={FEW} />
+      <TableWords columns={PROJECT_COLUMNS} menu names={FEW} />
     </FlushTable>
   </>
 );

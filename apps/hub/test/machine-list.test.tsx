@@ -71,6 +71,7 @@ const tableHtml = (
     <MachineTable
       marks={marksOf(machines)}
       now={NOW}
+      reach={{ cloudflare: null, latest: null }}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
@@ -297,6 +298,7 @@ describe("the machine table", () => {
         "Memory",
         "Disk",
         "Apps",
+        "Actions",
       ].map((name) => [name, "col"])
     );
     expect(elementsOf(html, 'thead th[aria-sort="ascending"]')).toHaveLength(1);

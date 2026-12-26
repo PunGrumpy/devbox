@@ -193,15 +193,23 @@
     );
 }
 
-/* The same for a table wider than the page, so a column cut at its edge reads as more to come. */
+/*
+ * The same for a table wider than the page, so a column cut at its edge reads as more to come. The
+ * fade on the right ends where a column of menus is pinned, which stays whole.
+ */
 @utility scroll-fade-x {
   mask: linear-gradient(
     to right,
     transparent,
     black var(--fade-start, 0px),
-    black calc(100% - var(--fade-end, 0px)),
-    transparent
+    black calc(100% - var(--pinned, 0px) - var(--fade-end, 0px)),
+    transparent calc(100% - var(--pinned, 0px)),
+    black calc(100% - var(--pinned, 0px))
   );
+
+  &:has(.row-menu) {
+    --pinned: calc(1.8rem + 0.75rem + var(--page-x));
+  }
 }
 
 /* Only the scroller itself uses them, so a scroll does not style every row in it again. */

@@ -432,8 +432,50 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
   );
 };
 
-/** A `FlushTable`'s `thead`: each column's name. */
-export const FlushHead = ({ heads }: { heads: readonly string[] }) => (
+const PINNED =
+  "row-menu bg-page sticky right-0 z-20 transition-[background-color] duration-(--speed-quick)";
+
+/** The head of a table's last column, which holds each row's menu and shows no name. */
+export const MenuHead = () => (
+  <th className={PINNED} scope="col">
+    <span className="sr-only">Actions</span>
+  </th>
+);
+
+/**
+ * The cell of a row's menu, above the link that covers the row. It stays at the table's edge while
+ * the other columns scroll under it. The row is a `group`, whose hover it draws for itself.
+ */
+export const MenuCell = ({ children }: PropsWithChildren) => (
+  <td
+    className={`${PINNED} group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
+  >
+    <span className="flex w-[1.8rem] justify-end">{children}</span>
+  </td>
+);
+
+/** What came of what a row asked, across the table under that row. */
+export const AnswerRow = ({
+  children,
+  columns,
+}: PropsWithChildren<{ columns: number }>) => (
+  <tr>
+    <td colSpan={columns}>
+      <div className="sticky left-(--page-x) max-w-(--measure) pb-4 whitespace-normal">
+        {children}
+      </div>
+    </td>
+  </tr>
+);
+
+/** A `FlushTable`'s `thead`: each column's name, and with `menu` the head of its rows' menus. */
+export const FlushHead = ({
+  heads,
+  menu = false,
+}: {
+  heads: readonly string[];
+  menu?: boolean;
+}) => (
   <thead>
     <tr>
       {heads.map((label) => (
@@ -441,6 +483,7 @@ export const FlushHead = ({ heads }: { heads: readonly string[] }) => (
           {label}
         </th>
       ))}
+      {menu ? <MenuHead /> : null}
     </tr>
   </thead>
 );

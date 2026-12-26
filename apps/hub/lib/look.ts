@@ -1,5 +1,6 @@
 import { keyOf, staleText } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
+import { allowedOps } from "@/lib/host";
 import {
   ago,
   isTailscaleOnly,
@@ -7,11 +8,34 @@ import {
   workedAt as workedAtOf,
 } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
+import { actsOn, mendOf } from "@/lib/project-acts";
+import type { Mend, ProjectAct, Trouble } from "@/lib/project-acts";
 import { isProject, standingOf, visitorsGet, whyText } from "@/lib/projects";
 import type { Project, ProjectName, Release } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 
 type Troubles = NonNullable<Snapshot["projectTroubles"]>;
+
+interface ProjectLook {
+  readonly at: string | null;
+  readonly detail: string;
+  readonly kind: "project";
+  readonly project: ProjectName;
+  readonly sentence: string;
+  readonly severity: Severity;
+  readonly trouble: Trouble;
+}
+
+/** What can be done about a project from the row that says what is wrong with it. */
+interface Mending {
+  readonly acts: readonly ProjectAct[];
+  /** Whether its machine lets this hub change it. */
+  readonly canChange: boolean;
+  /** The project itself, or null where the page has not read it. */
+  readonly known: Project | null;
+  /** What mends this trouble best, or null when nothing does now. */
+  readonly mend: Mend | null;
+}
 
 /** Something that needs a look: an item a machine raises, or a project that stands badly. */
 export type Look =
@@ -22,17 +46,7 @@ export type Look =
       readonly machine: Machine;
       readonly severity: Severity;
     }
-  | {
-      readonly at: string | null;
-      readonly detail: string;
-      readonly kind: "project";
-      readonly project: ProjectName;
-      readonly sentence: string;
-      readonly severity: Severity;
-      readonly trouble: Troubles[string][number]["trouble"] | "locked";
-    };
-
-type ProjectLook = Extract<Look, { readonly kind: "project" }>;
+  | (Mending & ProjectLook);
 
 const sentences = (...said: readonly (string | null)[]) =>
   said.flatMap((each) => (each === null ? [] : [whyText(each)])).join(" ");
@@ -294,6 +308,33 @@ const unreadLooks = (
         )
   );
 
+const UNREAD = {
+  acts: [],
+  canChange: false,
+  known: null,
+  mend: null,
+} satisfies Mending;
+
+const mended = (
+  project: Project,
+  machine: Machine | null,
+  looks: readonly ProjectLook[]
+) => {
+  const acts = actsOn(project, machine);
+  const isDown = looks.some(({ trouble }) => trouble === "down");
+
+  return looks.map((look) => ({
+    ...look,
+    acts,
+    canChange: machine !== null && allowedOps(machine).has("project"),
+    known: project,
+    mend:
+      isDown && look.trouble === "failed"
+        ? null
+        : mendOf(look.trouble, acts, machine),
+  }));
+};
+
 const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
 
 /**
@@ -319,9 +360,15 @@ export const looksOf = ({
 
   return [
     ...projects.flatMap<Look>((project) =>
-      projectLooks(project, troubles, now)
+      mended(
+        project,
+        reporting.get(project.machine) ?? null,
+        projectLooks(project, troubles, now)
+      )
     ),
-    ...unreadLooks({ now, projects, troubles }, reporting),
+    ...unreadLooks({ now, projects, troubles }, reporting).map<Look>(
+      (look) => ({ ...look, ...UNREAD })
+    ),
     ...items.flatMap<Look>((item) => {
       const machine = reporting.get(item.machine);
 

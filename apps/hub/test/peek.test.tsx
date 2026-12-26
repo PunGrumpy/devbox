@@ -107,6 +107,7 @@ const tableHtml = () =>
     <MachineTable
       marks={new Map()}
       now={NOW}
+      reach={{ cloudflare: null, latest: null }}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
@@ -131,7 +132,7 @@ describe("a reading or uptime strip in the machine table", () => {
     }
   });
 
-  test("puts nothing above the row's link, so a click on it is a click on the link to the machine, whatever the button or key held", () => {
+  test("puts only the row's menu above its link, so a click on a reading is a click on the link to the machine, whatever the button or key held", () => {
     const html = tableHtml();
 
     for (const [index, row] of rowsOf(html).entries()) {
@@ -147,7 +148,7 @@ describe("a reading or uptime strip in the machine table", () => {
       expect(link?.attributes.get("class")).toContain("after:absolute");
       expect(link?.attributes.get("class")).toContain("after:w-[100cqw]");
 
-      const cells = cellsOf(row);
+      const cells = cellsOf(row).slice(0, -1);
 
       expect(cells.filter((cell) => /%|GiB/u.test(cell))).toHaveLength(3);
 

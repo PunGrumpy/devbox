@@ -43,6 +43,20 @@ const TAILNET_ONLY = {
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
+const saidWithoutActs = (looks: readonly Look[]) =>
+  looks.map(({ at, severity, ...look }) =>
+    look.kind === "machine"
+      ? { at, severity }
+      : {
+          at,
+          severity,
+          detail: look.detail,
+          project: { machine: look.project.machine, name: look.project.name },
+          sentence: look.sentence,
+          trouble: look.trouble,
+        }
+  );
+
 const nameOf = (look: Look) =>
   look.kind === "machine" ? look.machine.name : look.project.name;
 
@@ -237,7 +251,7 @@ describe("what needs a look", () => {
         trouble: "backup",
       },
     ]);
-    expect(read.slice(1)).toEqual(unread);
+    expect(saidWithoutActs(read.slice(1))).toEqual(saidWithoutActs(unread));
   });
 
   test("takes the hub's word that backups stopped working, until one works again", () => {
@@ -267,7 +281,9 @@ describe("what needs a look", () => {
         trouble: "stale",
       },
     ]);
-    expect(looked([backedUp(worked)])).toEqual(unread);
+    expect(saidWithoutActs(looked([backedUp(worked)]))).toEqual(
+      saidWithoutActs(unread)
+    );
     expect(looked([backedUp("2026-12-02T09:00:00Z")])).toEqual([]);
   });
 

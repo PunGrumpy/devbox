@@ -13,12 +13,11 @@ import { ACTION, BusyLabel, QUIET_LINK, Section } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
-import { keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import { hasAct, keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
-import { hrefOf } from "@/lib/route";
 import { canApply, chosenSpec, setupStatus } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 
@@ -42,9 +41,6 @@ const ROW_CELLS: ActionCells = {
   button: ACTION,
   note: NOTE_CELL,
 };
-
-const overviewOf = (name: string) =>
-  hrefOf({ kind: "machine", tab: "overview", name });
 
 /**
  * Update in a row: the button, which asks first, until the hub takes the update, and the answer
@@ -191,13 +187,23 @@ interface ItemActProps {
 
 /**
  * What the hub itself can do about an item, an update or another try, as a button that asks first
- * and what came of it. Nothing for an item that only leads somewhere.
+ * and what came of it. An item that leads somewhere is a button there in a row that says how it
+ * draws one, unless that is the machine's own page, where the row leads by itself.
  */
 export const ItemAct = ({ cells, item, machine }: ItemActProps) => {
   const { action } = saidOf(item);
 
   if (action.kind === "link") {
-    return null;
+    return cells === undefined || !hasAct(item) ? null : (
+      <span className={cells.act}>
+        <PageLink
+          className={`${cells.button} inline-flex items-center`}
+          href={action.href}
+        >
+          {action.label}
+        </PageLink>
+      </span>
+    );
   }
 
   return action.kind === "update" ? (
@@ -211,13 +217,13 @@ const Doing = ({ item, machine }: Omit<RowProps, "now">) => {
   const { action } = saidOf(item);
 
   if (action.kind === "link") {
-    return action.href === overviewOf(item.machine) ? null : (
+    return hasAct(item) ? (
       <span className={ACT_CELL}>
         <PageLink className={QUIET_LINK} href={action.href}>
           {action.label}
         </PageLink>
       </span>
-    );
+    ) : null;
   }
 
   return <ItemAct item={item} machine={machine} />;

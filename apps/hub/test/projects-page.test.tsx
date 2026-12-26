@@ -122,7 +122,7 @@ describe("the list of projects", () => {
   test("names what visitors get beside a deploy that failed", () => {
     const html = at("#/projects", READY);
 
-    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS]);
+    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS, "Actions"]);
 
     const row = textsOf(html, "tbody tr").join("");
 
@@ -176,7 +176,7 @@ describe("the list of projects", () => {
     const html = at("#/projects", { phase: "asking", projects: null });
 
     expect(html).toContain('aria-busy="true"');
-    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS]);
+    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS, "Actions"]);
   });
 
   test("offers to ask again when the hub does not say", () => {
