@@ -7,6 +7,7 @@ import {
   FlushHead,
   FlushTable,
   NoneShown,
+  TabRow,
   TEXT_LINK,
   Toolbar,
   ToolSearch,
@@ -27,6 +28,11 @@ import type { DaemonHub } from "@/lib/host";
 import { ago } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import {
+  PROJECT_LIST_TABS,
+  projectCounts,
+  projectsUnder,
+} from "@/lib/project-table";
+import {
   certificateText,
   isProject,
   openDomain,
@@ -40,7 +46,7 @@ import {
 import type { Project, ProjectRow } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
-import type { Route } from "@/lib/route";
+import type { ProjectFilter, Route } from "@/lib/route";
 
 const Domains = ({ domains }: Pick<Project, "domains">) => {
   const [first] = domains;
@@ -154,12 +160,35 @@ interface ListProps {
   machines: readonly Machine[];
   now: number;
   projects: readonly Project[];
+  state: ProjectFilter | null;
+  troubles: Snapshot["projectTroubles"];
 }
 
-const ProjectList = ({ machines, now, projects }: ListProps) => {
+const ALL_PROJECTS = hrefOf({ kind: "projects" });
+
+const FILTER_TITLE = {
+  live: "Live projects",
+  look: "Projects that need a look",
+  offline: "Projects on an offline machine",
+} satisfies Record<ProjectFilter, string>;
+
+const NONE_IN = {
+  live: "No project is live right now.",
+  look: "No project needs a look right now.",
+  offline: "No project is on an offline machine right now.",
+} satisfies Record<ProjectFilter, string>;
+
+const ProjectList = ({
+  machines,
+  now,
+  projects,
+  state,
+  troubles,
+}: ListProps) => {
   const [query, setQuery] = useState("");
   const rows = projectRows(projects, machines);
-  const shown = projectsFound(rows, query);
+  const counts = projectCounts(rows, troubles);
+  const shown = projectsFound(projectsUnder(rows, state, troubles), query);
 
   if (rows.length === 0) {
     return (
@@ -175,6 +204,19 @@ const ProjectList = ({ machines, now, projects }: ListProps) => {
 
   return (
     <>
+      <TabRow
+        current={state ?? "all"}
+        label="State"
+        tabs={PROJECT_LIST_TABS.map(({ key, label }) => ({
+          count: counts[key],
+          href:
+            key === "all"
+              ? ALL_PROJECTS
+              : hrefOf({ kind: "projects", state: key }),
+          key,
+          label,
+        }))}
+      />
       <Toolbar
         end={
           <PageLink className={PILL} href={NEW_PROJECT}>
@@ -192,10 +234,15 @@ const ProjectList = ({ machines, now, projects }: ListProps) => {
           query={query}
           searched="project’s name, source, machine or domain"
         >
-          No projects.
+          {state === null ? "No projects." : NONE_IN[state]}
+          {state === null ? null : (
+            <a className={TEXT_LINK} href={ALL_PROJECTS}>
+              See all projects
+            </a>
+          )}
         </NoneShown>
       ) : (
-        <FlushTable label="Projects">
+        <FlushTable label={state === null ? "Projects" : FILTER_TITLE[state]}>
           <FlushHead heads={PROJECT_HEADS} />
           <tbody>
             {shown.map((row) => (
@@ -275,7 +322,15 @@ const Answered = ({ hub, machines, now, projects, route, troubles }: Asked) => {
     }
 
     case "projects": {
-      return <ProjectList machines={machines} now={now} projects={projects} />;
+      return (
+        <ProjectList
+          machines={machines}
+          now={now}
+          projects={projects}
+          state={route.state ?? null}
+          troubles={troubles}
+        />
+      );
     }
 
     default: {
@@ -296,8 +351,8 @@ interface ProjectsProps {
   troubles?: Snapshot["projectTroubles"];
 }
 
-const Waiting = ({ kind }: Pick<ProjectsRoute, "kind">) => {
-  switch (kind) {
+const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
+  switch (route.kind) {
     case "project": {
       return <ProjectSkeleton />;
     }
@@ -307,11 +362,11 @@ const Waiting = ({ kind }: Pick<ProjectsRoute, "kind">) => {
     }
 
     case "projects": {
-      return <ProjectsSkeleton />;
+      return <ProjectsSkeleton state={route.state} />;
     }
 
     default: {
-      return kind satisfies never;
+      return route satisfies never;
     }
   }
 };
@@ -320,7 +375,7 @@ const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
   <div aria-busy="true" className="flex flex-col gap-4">
     <output className="sr-only">Asking the hub for its projects.</output>
     <div className="flex flex-col gap-4" inert>
-      <Waiting kind={route.kind} />
+      <Waiting route={route} />
     </div>
   </div>
 );

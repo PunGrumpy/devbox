@@ -6,11 +6,14 @@ import {
   SearchBox,
   Skeleton,
   TableWords,
+  TabWords,
   Word,
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
 import { SPEC_STEPS } from "@/lib/project-spec";
+import { PROJECT_LIST_TABS } from "@/lib/project-table";
 import { PROJECT_HEADS } from "@/lib/projects";
+import type { ProjectFilter } from "@/lib/route";
 import { FEW } from "@/lib/skeleton";
 
 const CELLS = {
@@ -51,8 +54,9 @@ const PROJECT_COLUMNS = PROJECT_HEADS.map((head) => ({
 })) satisfies readonly Column[];
 
 /** The list of projects before the hub has answered. */
-export const ProjectsSkeleton = () => (
+export const ProjectsSkeleton = ({ state }: { state?: ProjectFilter }) => (
   <>
+    <TabWords counted current={state ?? "all"} tabs={PROJECT_LIST_TABS} />
     <Toolbar
       end={
         <span className={PILL}>

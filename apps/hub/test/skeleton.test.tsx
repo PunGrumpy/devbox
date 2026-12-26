@@ -126,6 +126,7 @@ describe("the page before the hub has answered", () => {
 
   test.each([
     ["#/machines?state=offline", "offline"],
+    ["#/projects?state=look", "look"],
     ["#/agents", "all"],
     ["#/machines/edge-7/logs", "logs"],
   ])("marks the tab %s is on", async (address, tab) => {

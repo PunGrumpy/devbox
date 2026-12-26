@@ -37,6 +37,17 @@ const listing = (...projects: Project[]) =>
 
 const READY = listing(SHOP);
 
+const MIXED = listing(
+  SHOP,
+  project("docs", {
+    deployment: { kept: null, live: "1", next: null },
+    releases: [release("1")],
+  }),
+  project("cart", { online: false })
+);
+
+const FLEET = [machine("edge-7")];
+
 const at = (
   address: string,
   projects: ProjectsState,
@@ -120,6 +131,38 @@ describe("the list of projects", () => {
     expect(row).toContain("aaaaaaa");
     expect(row).toContain("Waiting for a certificate");
     expect(mainLinksTo(html, "#/projects/edge-7/shop")).toBe(1);
+  });
+
+  test.each([
+    ["#/projects", ["cart", "docs", "shop"]],
+    ["#/projects?state=live", ["docs"]],
+    ["#/projects?state=offline", ["cart"]],
+    ["#/projects?state=look", ["shop"]],
+  ])("at %s lists only what its tab says", (address, names) => {
+    const html = at(address, MIXED, FLEET);
+
+    expect(textsOf(html, "main tbody tr td:first-child a")).toEqual(names);
+    expect(textsOf(html, 'main nav[aria-label="State"] a')).toEqual([
+      "All 3",
+      "Live 1",
+      "Offline 1",
+      "Needs a look 1",
+    ]);
+    expect(
+      textsOf(html, 'main nav[aria-label="State"] a[aria-current]')
+    ).toHaveLength(1);
+    expect(
+      textsOf(html, 'nav[aria-label="Pages"] a[aria-current="page"]')
+    ).toContain("All projects");
+  });
+
+  test("leads back to every project from a tab that holds none", () => {
+    const html = at("#/projects?state=offline", READY);
+
+    expect(mainOf(html)).toContain(
+      "No project is on an offline machine right now."
+    );
+    expect(textsOf(html, "main a")).toContain("See all projects");
   });
 
   test("says what a project is when there is none", () => {

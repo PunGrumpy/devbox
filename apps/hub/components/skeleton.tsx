@@ -749,7 +749,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "projects": {
-      return <ProjectsSkeleton />;
+      return <ProjectsSkeleton state={route.state} />;
     }
 
     case "provision": {

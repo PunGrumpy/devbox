@@ -215,6 +215,12 @@ const projectLooks = (
     ? [...standingLooks(project), ...backupLooks(project, troubles, now)]
     : [];
 
+/** Whether Needs a look lists anything about `project`. */
+export const needsALook = (
+  project: Project,
+  troubles: Snapshot["projectTroubles"]
+) => projectLooks(project, troubles, 0).length > 0;
+
 interface Heard {
   readonly items: readonly Item[];
   readonly machines: readonly Machine[];
