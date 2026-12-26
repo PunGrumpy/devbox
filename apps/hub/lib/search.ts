@@ -297,6 +297,7 @@ const projectHit = (project: Project, query: string) => ({
     kind: "project",
     machine: project.machine,
     name: project.name,
+    tab: "overview",
   } satisfies Route,
 });
 

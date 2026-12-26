@@ -65,7 +65,12 @@ const fakeWindow = (hash = "") => {
 
 describe("route", () => {
   test("a project's link names its machine too, and survives the round trip", () => {
-    const route = { kind: "project", machine: "lab/7", name: "shop" } as const;
+    const route = {
+      kind: "project",
+      machine: "lab/7",
+      name: "shop",
+      tab: "overview",
+    } as const;
 
     expect(hrefOf(route)).toBe("#/projects/lab%2F7/shop");
     expect(parseRoute(hrefOf(route))).toEqual(route);
@@ -90,6 +95,35 @@ describe("route", () => {
       kind: "project",
       machine: "new",
       name: "change",
+      tab: "overview",
+    });
+  });
+
+  test("a project's tabs each have an address, and Logs names the release it reads", () => {
+    const of = { kind: "project", machine: "edge-7", name: "shop" } as const;
+
+    expect(hrefOf({ ...of, tab: "settings" })).toBe(
+      "#/projects/edge-7/shop/settings"
+    );
+    expect(hrefOf({ ...of, release: "3", tab: "logs" })).toBe(
+      "#/projects/edge-7/shop/logs?release=3"
+    );
+
+    for (const route of [
+      { ...of, tab: "releases" },
+      { ...of, tab: "logs" },
+      { ...of, release: "3", tab: "logs" },
+    ] as const) {
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+
+    expect(parseRoute("#/projects/edge-7/shop/nope")).toEqual({
+      ...of,
+      tab: "overview",
+    });
+    expect(parseRoute("#/projects/edge-7/shop/data?release=3")).toEqual({
+      ...of,
+      tab: "data",
     });
   });
 
@@ -469,7 +503,7 @@ describe("router", () => {
       "Home",
       "ArrowLeft",
     ]) {
-      tab = tabAfter(key, tab) ?? tab;
+      tab = tabAfter(key, tab, MACHINE_TABS) ?? tab;
       router.navigate(
         { kind: "machine", name: "edge-9", tab },
         { replace: true }
@@ -566,21 +600,21 @@ describe("router", () => {
 
 describe("the tabs of a machine", () => {
   test("Left and Right move to the tab beside, and wrap around", () => {
-    expect(tabAfter("ArrowRight", "overview")).toBe("services");
-    expect(tabAfter("ArrowRight", "logs")).toBe("workspace");
-    expect(tabAfter("ArrowRight", "activity")).toBe("overview");
-    expect(tabAfter("ArrowLeft", "overview")).toBe("activity");
-    expect(tabAfter("ArrowLeft", "activity")).toBe("workspace");
+    expect(tabAfter("ArrowRight", "overview", MACHINE_TABS)).toBe("services");
+    expect(tabAfter("ArrowRight", "logs", MACHINE_TABS)).toBe("workspace");
+    expect(tabAfter("ArrowRight", "activity", MACHINE_TABS)).toBe("overview");
+    expect(tabAfter("ArrowLeft", "overview", MACHINE_TABS)).toBe("activity");
+    expect(tabAfter("ArrowLeft", "activity", MACHINE_TABS)).toBe("workspace");
   });
 
   test("Home and End go to the first and the last tab", () => {
-    expect(tabAfter("Home", "activity")).toBe("overview");
-    expect(tabAfter("End", "overview")).toBe("activity");
+    expect(tabAfter("Home", "activity", MACHINE_TABS)).toBe("overview");
+    expect(tabAfter("End", "overview", MACHINE_TABS)).toBe("activity");
   });
 
   test("any other key leaves the tab where it is", () => {
     for (const key of ["ArrowDown", "ArrowUp", "Enter", " ", "a"]) {
-      expect(tabAfter(key, "workspace")).toBeNull();
+      expect(tabAfter(key, "workspace", MACHINE_TABS)).toBeNull();
     }
   });
 });
