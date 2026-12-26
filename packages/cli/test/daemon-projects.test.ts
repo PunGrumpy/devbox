@@ -468,9 +468,7 @@ const killedAt = async (at: number) => {
     Effect.gen(function* () {
       yield* hub.deploy().pipe(Effect.catchDefect(() => Effect.void));
 
-      for (let round = 0; round < 40; round += 1) {
-        yield* aSecond;
-      }
+      yield* Effect.repeat(aSecond, { times: 120, until: () => left <= 0 });
     })
   );
 

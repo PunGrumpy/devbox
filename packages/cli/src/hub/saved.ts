@@ -1,5 +1,5 @@
 import { Roster } from "@devbox/machine/fleet.ts";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import type { Backups } from "./backups.ts";
 import { SAMPLE_MS } from "./history.ts";
@@ -42,6 +42,13 @@ const KeptBackups = Schema.Struct({
 });
 
 const KeptProject = Schema.Struct({
+  backup: Schema.NullOr(
+    Schema.Struct({
+      ...KeptBackups.fields,
+      at: Schema.NullOr(Schema.String),
+      workedAt: Schema.NullOr(Schema.String),
+    })
+  ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   down: Schema.NullOr(
     Schema.Struct({
       since: Schema.String,

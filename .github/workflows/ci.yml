@@ -38,6 +38,9 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # Without them the tests that back up with the real tools are skipped.
+      - if: matrix.name == 'Test'
+        run: sudo apt-get install --yes --no-install-recommends restic sqlite3
       - run: ${{ matrix.command }}
 
   changeset:
@@ -147,6 +150,7 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - run: sudo apt-get install --yes --no-install-recommends restic sqlite3
       # A hub, a devboxd it enrolled, a private repo and visitors, from the first deploy to the removal.
       - run: bun run smoke:server --require
       - if: failure()

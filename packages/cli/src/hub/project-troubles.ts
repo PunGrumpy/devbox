@@ -2,8 +2,11 @@ import type { Inventory } from "@devbox/machine/inventory.ts";
 import { ProjectName, ReleaseId } from "@devbox/machine/project.ts";
 import type { Project } from "@devbox/machine/project.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
+import { workedAt } from "@devbox/machine/vitals.ts";
 import { Schema } from "effect";
 
+import { daysBetween, nextKeptBackups } from "./backups.ts";
+import type { Kept as KeptStanding } from "./backups.ts";
 import { own } from "./own.ts";
 
 /** A machine with the projects its latest inventory holds, where the hub was sent one. */
@@ -33,8 +36,15 @@ export interface FailedRelease {
   readonly live: string | null;
 }
 
+/** What was last said of the backups of a project's folders, and when the last one ended and the last that worked, null for never. */
+export interface KeptBackup extends KeptStanding {
+  readonly at: string | null;
+  readonly workedAt: string | null;
+}
+
 /** What the hub keeps about one project between samples: what it last said, or took note of. */
 export interface KeptProject {
+  readonly backup: KeptBackup | null;
   readonly down: KeptDown | null;
   readonly failed: FailedRelease | null;
 }
@@ -46,18 +56,34 @@ export interface KeptProjects {
 /** One thing wrong with a project, as the page reads it. */
 export type ProjectTrouble =
   | ({ readonly project: string; readonly trouble: "down" } & DownProject)
-  | ({ readonly project: string; readonly trouble: "failed" } & FailedRelease);
+  | ({ readonly project: string; readonly trouble: "failed" } & FailedRelease)
+  | {
+      readonly project: string;
+      /** The last backup of its folders failed. */
+      readonly trouble: "backup";
+      readonly at: string | null;
+      readonly workedAt: string | null;
+    }
+  | {
+      readonly project: string;
+      /** No backup of its folders has worked for too long. */
+      readonly trouble: "stale";
+      readonly workedAt: string | null;
+    };
 
-export type ProjectNotice = {
+/** What there is to say of a project. */
+export type ProjectNews =
+  | { readonly to: "down"; readonly why: string | null }
+  | { readonly to: "up" | "unsaved" | "saved" }
+  | { readonly to: "stale"; readonly workedAt: string | null }
+  | ({ readonly to: "failed" } & FailedRelease);
+
+export type ProjectNotice = ProjectNews & {
   readonly kind: "project";
   readonly machine: string;
   readonly project: string;
   readonly at: string;
-} & (
-  | { readonly to: "down"; readonly why: string | null }
-  | { readonly to: "up" }
-  | ({ readonly to: "failed" } & FailedRelease)
-);
+};
 
 /** A machine runs a few dozen projects at most. An inventory that names more is read this far. */
 export const PROJECTS_READ = 100;
@@ -143,27 +169,66 @@ const failedOf = ({ deployment: { live }, releases }: Project) => {
     : null;
 };
 
+const backupOf = (
+  { backup, data }: Project,
+  before: KeptProject | undefined,
+  at: string
+) => {
+  if (backup === null || data.length === 0) {
+    return null;
+  }
+
+  const { last } = backup;
+
+  return {
+    ...nextKeptBackups(before?.backup ?? { said: "ok", since: at }, last, at),
+    at: last.last === "never" ? null : last.at,
+    workedAt: workedAt(last),
+  } satisfies KeptBackup;
+};
+
+const backupNews = (before: KeptBackup | null, now: KeptBackup | null) => {
+  const was = before?.said ?? "ok";
+
+  if (now === null || (was === "ok") === (now.said === "ok")) {
+    return [];
+  }
+
+  if (now.said === "ok") {
+    return [{ to: "saved" } as const];
+  }
+
+  return now.said === "failed"
+    ? [{ to: "unsaved" } as const]
+    : [{ to: "stale", workedAt: now.workedAt } as const];
+};
+
 const newsOf = (
   before: KeptProject | undefined,
-  { down, failed }: KeptProject
-) => [
-  ...(down !== null && (before?.down ?? null) === null
-    ? [{ to: "down", why: down.why } as const]
-    : []),
-  ...(down === null && (before?.down ?? null) !== null
-    ? [{ to: "up" } as const]
-    : []),
-  ...(before !== undefined &&
-  failed !== null &&
-  failed.release !== before.failed?.release
-    ? [{ to: "failed", ...failed } as const]
-    : []),
-];
+  { backup, down, failed }: KeptProject
+) => {
+  const wasDown = before !== undefined && before.down !== null;
+
+  return [
+    ...(down !== null && !wasDown
+      ? [{ to: "down", why: down.why } as const]
+      : []),
+    ...(down === null && wasDown ? [{ to: "up" } as const] : []),
+    ...(before !== undefined &&
+    failed !== null &&
+    failed.release !== before.failed?.release
+      ? [{ to: "failed", ...failed } as const]
+      : []),
+    ...backupNews(before?.backup ?? null, backup),
+  ];
+};
 
 /**
  * A project that its machine says is down is said once, the first time the hub hears of it too, and
- * once when it has answered again for `STEADY_MS`. A release that fails is said once, when it is the last one to end, but
- * the first time the hub sees a project it only takes note of one that failed before. A machine
+ * once when it has answered again for `STEADY_MS`. A release that fails is said once, when it is the
+ * last one to end, but the first time the hub sees a project it only takes note of one that failed
+ * before. Its backups are in trouble when a machine's are, which is said once, and once when one
+ * works again. A machine
  * that is offline keeps what was said of its projects. One that is online forgets each project it
  * no longer names, and so does one that sends no inventory. A project whose name is not one a
  * machine could hold is not read.
@@ -196,6 +261,7 @@ export const nextProjects = (
       const kept: KeptProject = {
         down: downOf(project, had, at),
         failed: failedOf(project),
+        backup: backupOf(project, had, at),
       };
 
       now.set(name, kept);
@@ -220,12 +286,24 @@ export const nextProjects = (
   };
 };
 
+const backupTroubles = (project: string, backup: KeptBackup | null) => {
+  if (backup === null || backup.said === "ok") {
+    return [];
+  }
+
+  const { at, said, workedAt: worked } = backup;
+
+  return said === "failed"
+    ? [{ at, project, trouble: "backup", workedAt: worked } as const]
+    : [{ project, trouble: "stale", workedAt: worked } as const];
+};
+
 /** What is wrong with each machine's projects, for the machines where something is. */
 export const projectTroublesOf = (projects: KeptProjects | undefined) =>
   Object.fromEntries(
     Object.entries(projects ?? {}).flatMap(([machine, each]) => {
       const troubles = Object.entries(each).flatMap(
-        ([project, { down, failed }]) => {
+        ([project, { backup, down, failed }]) => {
           const wrong: ProjectTrouble[] = [
             ...(down === null || down.isBack
               ? []
@@ -240,6 +318,7 @@ export const projectTroublesOf = (projects: KeptProjects | undefined) =>
             ...(failed === null
               ? []
               : [{ project, trouble: "failed", ...failed } as const]),
+            ...backupTroubles(project, backup),
           ];
 
           return wrong;
@@ -250,20 +329,32 @@ export const projectTroublesOf = (projects: KeptProjects | undefined) =>
     })
   );
 
+const SENTENCES = {
+  up: (of) => `${of} answers again`,
+  unsaved: (of) => `The last backup of ${of} failed`,
+  saved: (of) => `Backups of ${of} work again`,
+} satisfies Record<string, (of: string) => string>;
+
 export const projectSentence = (notice: ProjectNotice) => {
-  const { machine, project } = notice;
+  const of = `${notice.project} on ${notice.machine}`;
 
-  if (notice.to === "up") {
-    return `${project} on ${machine} answers again`;
+  if ("release" in notice) {
+    return notice.live === null
+      ? `Release ${notice.release} of ${of} failed, and no release is live`
+      : `Release ${notice.release} of ${of} failed, and visitors stay on release ${notice.live}`;
   }
 
-  if (notice.to === "down") {
+  if ("why" in notice) {
     return notice.why === null
-      ? `${project} on ${machine} stopped answering`
-      : `${project} on ${machine} stopped answering: ${notice.why}`;
+      ? `${of} stopped answering`
+      : `${of} stopped answering: ${notice.why}`;
   }
 
-  return notice.live === null
-    ? `Release ${notice.release} of ${project} on ${machine} failed, and no release is live`
-    : `Release ${notice.release} of ${project} on ${machine} failed, and visitors stay on release ${notice.live}`;
+  if (notice.to === "stale") {
+    return notice.workedAt === null
+      ? `No backup of ${of} has worked yet`
+      : `No backup of ${of} has worked for ${daysBetween(notice.workedAt, notice.at)} days`;
+  }
+
+  return SENTENCES[notice.to](of);
 };

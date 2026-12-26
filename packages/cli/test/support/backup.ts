@@ -117,6 +117,10 @@ const restic = (repo: FakeRepo, args: readonly string[]) => {
     return ok();
   }
 
+  if (args[0] === "snapshots") {
+    return ok("[]\n");
+  }
+
   if (args[0] === "backup") {
     repo.stage = args.at(-1);
 

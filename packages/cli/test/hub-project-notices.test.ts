@@ -36,7 +36,9 @@ const releaseOf = (id: string, outcome: string) =>
 const LIVE_4 = releaseOf("4", "deployed");
 
 interface Told {
+  readonly backup?: Project["backup"];
   readonly name?: string;
+  readonly data?: Project["data"];
   readonly down?: string | null;
   readonly live?: string | null;
   readonly releases?: readonly Release[];
@@ -44,6 +46,8 @@ interface Told {
 }
 
 const projectOf = ({
+  backup = null,
+  data = PROJECT.data,
   down,
   live = "4",
   name = "web",
@@ -53,6 +57,8 @@ const projectOf = ({
   ({
     ...PROJECT,
     name,
+    backup,
+    data,
     releases,
     deployment: { live, kept: null, next: null },
     watch: {
@@ -67,6 +73,17 @@ const UP = projectOf();
 const SILENT = "nothing answered on port 3000";
 const DOWN = projectOf({ down: SILENT });
 const FAILED_5 = projectOf({ releases: [releaseOf("5", "failed"), LIVE_4] });
+
+const SAVED = projectOf({
+  backup: { running: false, last: { last: "ok", at: isoAt(2) } },
+});
+
+const UNSAVED = projectOf({
+  backup: {
+    running: false,
+    last: { last: "failed", at: isoAt(1), workedAt: null },
+  },
+});
 
 const HOST = {
   root: true,
@@ -118,6 +135,19 @@ const RELEASE_5 =
   "Release 5 of web on edge-7 failed, and visitors stay on release 4";
 
 const CASES: [string, Heard[], (readonly [number, string])[]][] = [
+  [
+    "a backup that fails is said once, and once more when one works",
+    [[SAVED], [UNSAVED], [UNSAVED], [SAVED], [SAVED]],
+    [
+      [1, "The last backup of web on edge-7 failed"],
+      [3, "Backups of web on edge-7 work again"],
+    ],
+  ],
+  [
+    "a project whose backups are taken away says nothing of them working",
+    [[UNSAVED], [UP], [SAVED]],
+    [[0, "The last backup of web on edge-7 failed"]],
+  ],
   [
     "a project that stops answering is said once, and once more when it answers again",
     [[UP], [DOWN], [DOWN], [UP], [UP]],
@@ -283,6 +313,71 @@ describe("what the hub says about a machine's projects", () => {
     ).toEqual([AGAIN]);
   });
 
+  test("a hub whose last version saved nothing of backups keeps all it saved", () => {
+    const { kept } = nextKept(
+      {},
+      {
+        ...snapshotAt(T0),
+        machines: snapshotAt(T0).machines.map((machine) => ({
+          ...machine,
+          host: { projects: [DOWN] },
+        })),
+      },
+      {}
+    );
+
+    const text = serialize(kept, isoAt(0));
+    const older = text.replaceAll(',"backup":null', "");
+
+    expect(older).not.toBe(text);
+    expect(readIn(older, T0, HISTORY_LIMIT)).toEqual(
+      readIn(text, T0, HISTORY_LIMIT)
+    );
+    expect(Option.isSome(readIn(older, T0, HISTORY_LIMIT))).toBe(true);
+  });
+
+  test("backups that stop are said once, two days after the last that worked, and once they work", () => {
+    const kv = workerWith("edge-7");
+    const from = 2 * 24 * 60;
+
+    const heard = Array.from({ length: 90 }, (_, minute) =>
+      heardAt(kv, from + minute, [SAVED]).map((text) => [minute, text] as const)
+    ).flat();
+
+    expect(heard).toEqual([
+      [62, "No backup of web on edge-7 has worked for 2 days"],
+    ]);
+    expect(troublesIn(kv, from + 89)).toEqual({
+      "edge-7": [{ project: "web", trouble: "stale", workedAt: isoAt(2) }],
+    });
+
+    const worked = projectOf({
+      backup: {
+        running: false,
+        last: { last: "ok", at: isoAt(from + 90) },
+      },
+    });
+
+    expect(heardAt(kv, from + 90, [worked])).toEqual([
+      "Backups of web on edge-7 work again",
+    ]);
+  });
+
+  test("a project that keeps no folder has no backups to miss", () => {
+    const kv = workerWith("edge-7");
+
+    const bare = projectOf({
+      backup: { running: false, last: { last: "never" } },
+      data: [],
+    });
+
+    const heard = Array.from({ length: 65 }, (_, minute) =>
+      heardAt(kv, minute === 0 ? 0 : 3 * 24 * 60 + minute, [bare])
+    ).flat();
+
+    expect(heard).toEqual([]);
+  });
+
   test("a hub on a machine, which is sent no inventory, has nothing to say", () => {
     const { kept, notices } = nextKept({}, snapshotAt(T0), {});
 
@@ -314,6 +409,17 @@ describe("the project troubles the page reads", () => {
           why: "nothing answers on port 3000",
         },
         { project: "web", trouble: "failed", release: "5", live: "4" },
+      ],
+    });
+  });
+
+  test("name a project whose last backup failed", () => {
+    const kv = workerWith("edge-7");
+    heardAt(kv, 0, [UNSAVED]);
+
+    expect(troublesIn(kv, 0)).toEqual({
+      "edge-7": [
+        { project: "web", trouble: "backup", at: isoAt(1), workedAt: null },
       ],
     });
   });
