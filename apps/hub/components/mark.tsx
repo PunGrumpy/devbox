@@ -4,8 +4,8 @@ import { DownIcon, IdleIcon, LiveIcon, TickMark } from "@/components/icons";
 import type { AgentStatus } from "@/lib/agents";
 import type { Severity } from "@/lib/attention";
 import type { MachineState } from "@/lib/machines";
-import type { State } from "@/lib/nav";
 import type { Tone } from "@/lib/services";
+import type { State } from "@/lib/siblings";
 
 type Look = "look" | "failed" | "working" | "none";
 
@@ -130,8 +130,8 @@ const STAND = {
 } satisfies Record<State["look"], () => ReactNode>;
 
 /**
- * How a project or a machine stands, in the place of a row's icon in the sidebar: the marks the rest
- * of the page gives each state, all in one 14 px box, so names line up. Say the state beside it.
+ * How a project or a machine stands, in the place of a row's icon in a list of names: the marks the
+ * rest of the page gives each state, all in one 14 px box, so names line up. Say the state beside it.
  */
 export const StandMark = ({ look }: Pick<State, "look">) => (
   <span className="flex size-3.5 shrink-0 items-center justify-center">

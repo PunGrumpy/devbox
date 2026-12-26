@@ -19,6 +19,8 @@ The hub is for people who run servers. A page that says something is wrong and l
 ## Where a thing goes
 
 - **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
+- **The sidebar never moves.** Its rows are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. It names no machine and no project. A count beside Needs a look and Agents says that something waits, and the page says what.
+- **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
 - **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
 - **Overview says how the thing is now and what to do next.** It shows the newest few of a list and leads to the tab that has them all. What a person sets once goes in Settings.
 - **A tab has a mark when it holds trouble that the tab in view does not say.** The mark says so in words to a screen reader.

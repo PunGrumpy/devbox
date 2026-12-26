@@ -1,0 +1,146 @@
+import type { Item as Raised } from "@/lib/attention";
+import { isSettingUp } from "@/lib/drift";
+import { isTailscaleOnly } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
+import { isProject, standingOf } from "@/lib/projects";
+import type { Project } from "@/lib/projects";
+import type { Route } from "@/lib/route";
+
+const LOOKS = ["away", "failed", "idle", "live", "look", "working"] as const;
+
+/** How a project or a machine stands: the mark it has, and the words that say the same. */
+export interface State {
+  readonly look: (typeof LOOKS)[number];
+  readonly said: string;
+}
+
+/** What the hub knows of what a page can switch between. */
+export interface Fleet {
+  readonly machines: readonly Machine[];
+  /** Each machine's most urgent item, by its name. */
+  readonly marks?: ReadonlyMap<string, Raised>;
+  /** What the hub deploys, or null while it has not said. */
+  readonly projects?: readonly Project[] | null;
+}
+
+/** One machine or project the page can switch to. */
+export interface Sibling {
+  readonly isCurrent: boolean;
+  readonly key: string;
+  readonly label: string;
+  /** The machine a project is on, where its name alone is another project's too. */
+  readonly on: string | null;
+  readonly state: State;
+  readonly to: Route;
+}
+
+const PROJECT_STATE = {
+  deploying: { look: "working", said: "deploying" },
+  down: { look: "failed", said: "not running" },
+  failed: { look: "failed", said: "its last deploy failed" },
+  live: { look: "live", said: "live" },
+  locked: { look: "look", said: "its repo needs the deploy key" },
+  none: { look: "idle", said: "not deployed" },
+  silent: { look: "failed", said: "not answering" },
+} satisfies Record<ReturnType<typeof standingOf>["kind"], State>;
+
+const OFFLINE = { look: "away", said: "offline" } satisfies State;
+
+const projectState = (project: Project) =>
+  (project.online
+    ? PROJECT_STATE[standingOf(project).kind]
+    : OFFLINE) satisfies State;
+
+const machineState = (machine: Machine, mark: Raised | undefined) => {
+  if (machine.state === "offline") {
+    return OFFLINE;
+  }
+
+  if (isSettingUp(machine)) {
+    return { look: "working", said: "setting up" } satisfies State;
+  }
+
+  if (mark?.severity === "urgent") {
+    return { look: "failed", said: "needs you now" } satisfies State;
+  }
+
+  return (
+    mark?.severity === "warning"
+      ? { look: "look", said: "needs a look" }
+      : { look: "live", said: "online" }
+  ) satisfies State;
+};
+
+const collator = new Intl.Collator("en", { numeric: true });
+
+type Shows<Kind extends Route["kind"]> = Extract<Route, { kind: Kind }>;
+
+const projectsBeside = (
+  projects: readonly Project[],
+  route: Shows<"project">
+) => {
+  const named = Map.groupBy(projects, ({ name }) => name);
+
+  return projects
+    .toSorted(
+      (a, b) =>
+        collator.compare(a.name, b.name) ||
+        collator.compare(a.machine, b.machine)
+    )
+    .map((project) => {
+      const { machine, name } = project;
+
+      return {
+        isCurrent: isProject(project, route),
+        key: `${machine}/${name}`,
+        label: name,
+        on: named.get(name)?.length === 1 ? null : machine,
+        state: projectState(project),
+        to: { machine, name, kind: "project", tab: route.tab },
+      } satisfies Sibling;
+    });
+};
+
+const machinesBeside = (
+  { machines, marks }: Fleet,
+  route: Shows<"machine">
+) => {
+  const isShown = ({ name }: Machine) =>
+    name.toLowerCase() === route.name.toLowerCase();
+
+  return machines
+    .filter((machine) => isShown(machine) || !isTailscaleOnly(machine))
+    .toSorted((a, b) => collator.compare(a.name, b.name))
+    .map(
+      (machine) =>
+        ({
+          isCurrent: isShown(machine),
+          key: machine.name,
+          label: machine.name,
+          on: null,
+          state: machineState(machine, marks?.get(machine.name)),
+          to: { kind: "machine", name: machine.name, tab: route.tab },
+        }) satisfies Sibling
+    );
+};
+
+/**
+ * Every machine or project the page at `route` can switch to, by name, each at the tab that shows
+ * now, so a person can read the logs of one after another. None on a page that is not about one of
+ * them, and none where there is no other to go to.
+ */
+export const siblingsOf = (route: Route, fleet: Fleet) => {
+  const beside = () => {
+    if (route.kind === "machine") {
+      return machinesBeside(fleet, route);
+    }
+
+    return route.kind === "project"
+      ? projectsBeside(fleet.projects ?? [], route)
+      : [];
+  };
+
+  const all = beside();
+
+  return all.some(({ isCurrent }) => !isCurrent) ? all : [];
+};
