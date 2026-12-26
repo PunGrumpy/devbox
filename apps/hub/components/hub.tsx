@@ -192,6 +192,14 @@ interface CrumbProps {
   viewing: Machine | null;
 }
 
+const roomFor = ({ href }: Step, index: number) => {
+  if (index === 0 && href !== null) {
+    return "shrink-0 max-[22.5rem]:hidden";
+  }
+
+  return index === 2 ? "shrink-0" : "min-w-0";
+};
+
 /**
  * Where the page sits, in the top bar: the hub's tile and devbox, then the section, then on a
  * machine its mark and name. The section's name is the page's one title; a machine's page has
@@ -209,9 +217,9 @@ export const Crumb = ({ route, viewing }: CrumbProps) => (
           <span className="max-side:sr-only">devbox</span>
         </PageLink>
       </li>
-      {stepsOf(route, viewing).map((step) => (
+      {stepsOf(route, viewing).map((step, index) => (
         <li
-          className={`flex min-w-0 items-center gap-2 ${step.href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
+          className={`flex items-center gap-2 ${roomFor(step, index)}`}
           key={step.label}
         >
           <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
