@@ -23,6 +23,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
 import { start, statusOf, untilListening } from "./support/run.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -236,6 +237,7 @@ const hubOn = (kv: Kv, now: number) =>
   ({
     kv,
     now,
+    settings: NOTHING_SET,
     attachments: () => [],
     sealed: false,
     saved: { tunnels: {}, cloudflare: null },

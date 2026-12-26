@@ -26,6 +26,7 @@ import { SIGNED_IN } from "../support/callers.ts";
 import { makeCloudflare, ZONE } from "../support/cloudflare.ts";
 import type { FakeCloudflare } from "../support/cloudflare.ts";
 import { memoryKv } from "../support/kv.ts";
+import { NOTHING_SET } from "../support/settings.ts";
 import { NO_TOKENS } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -582,6 +583,7 @@ const world = () => {
       signer: SIGNER,
       sealer: SEALER,
       tokens: NO_TOKENS,
+      settings: NOTHING_SET,
       attachments: () => [...joined.values()].map(reporting),
       linesOf: (named) => {
         const name = machineNamed(named);

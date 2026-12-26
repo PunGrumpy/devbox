@@ -58,6 +58,24 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 `GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account leaves the list.
 
+## See how the hub is set up
+
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, who may sign in, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
+
+```json
+{
+  "address": "https://hub.example.com",
+  "notices": { "host": "ntfy.sh", "programs": true, "signed": false },
+  "people": ["1234567", "7654321"],
+  "problems": { "notices": [], "tokens": [] },
+  "runsOn": "cloudflare",
+  "tokens": { "deploy": false, "read": true },
+  "version": "1.2.3"
+}
+```
+
+`problems` says why the hub cannot use a token or the webhook it was given, in the words of its log.
+
 ## Let an agent read the hub
 
 A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it, what a service logged, and which projects run where. With a read token it can change nothing. A [deploy token](#let-an-agent-deploy) lets it deploy too. The hub answers at `/mcp` only once you give it one of the two, each a credential of its own. Until then `/mcp` answers 404. **Integrations**, **MCP** on the hub page gives the command in step 3 with the hub's own address.
