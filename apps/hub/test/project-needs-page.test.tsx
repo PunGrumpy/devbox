@@ -55,6 +55,8 @@ let refused: string | null = null;
 let listed: readonly Project[] = [SHOP];
 let troubles: NonNullable<Snapshot["projectTroubles"]> = {};
 const sent: string[] = [];
+let held: Promise<unknown> | null = null;
+let turnedDown = false;
 
 const change = (over: (project: Project) => Partial<Project>) => {
   listed = listed.map((each) => ({ ...each, ...over(each) }));
@@ -85,6 +87,22 @@ const answerTo = (path: string, body: string) => {
     return secret(body);
   }
 
+  if (path.endsWith("/deploy")) {
+    change(({ releases }) => ({
+      deployment: { kept: null, live: "1", next: "2" },
+      releases: [
+        release("2", { endedAt: null, outcome: "deploying", step: "build" }),
+        ...releases,
+      ],
+    }));
+
+    return { body: { project: "shop", release: "2" }, status: 202 };
+  }
+
+  if (path.endsWith("/backup-project") && turnedDown) {
+    return { body: { error: "Docker is busy." }, status: 409 };
+  }
+
   if (path.endsWith("/backup-project")) {
     change(() => ({ backup: { last: { last: "never" }, running: true } }));
 
@@ -105,6 +123,10 @@ GlobalRegistrator.register({
           const said = request.method === "POST" ? await request.text() : "";
 
           sent.push(`${request.method} ${pathname} ${said}`.trim());
+
+          if (request.method === "POST") {
+            await held;
+          }
 
           const { body, status } = answerTo(pathname, said);
 
@@ -229,6 +251,8 @@ afterEach(async () => {
   listed = [SHOP];
   refused = null;
   troubles = {};
+  held = null;
+  turnedDown = false;
   sent.length = 0;
 });
 
@@ -343,6 +367,19 @@ describe("a project's data", () => {
   });
 });
 
+const SEAL_BYTES = 65 + 12 + 16;
+
+const take = async (name: string) => {
+  await step(() => {
+    const off = document.querySelector<HTMLButtonElement>(
+      `[aria-label="Take ${name} off"]`
+    );
+
+    off?.focus();
+    off?.click();
+  });
+};
+
 const ENV = 'FIRST_KEY="made up one"\nSECOND_KEY=made-up-two\n';
 
 describe("a project's secrets", () => {
@@ -386,6 +423,61 @@ describe("a project's secrets", () => {
     ]);
   });
 
+  test("are all sent as typed though the person leaves while the first is on its way", async () => {
+    const answer = Promise.withResolvers<null>();
+
+    held = answer.promise;
+    await mount(AT, EDGE);
+    await press("Add secrets");
+    await paste(ENV, "Name");
+    await press("Save");
+    await step(() => {
+      root?.unmount();
+    });
+    answer.resolve(null);
+    await settle();
+
+    const bytes = posted("project-secret").map((each) => {
+      const { sealed } = secretSchema.parse(
+        JSON.parse(each.slice(each.indexOf("{")))
+      );
+
+      return Buffer.from(sealed ?? "", "base64url").length - SEAL_BYTES;
+    });
+
+    expect(bytes).toEqual(["made up one".length, "made-up-two".length]);
+  });
+
+  test("keep the focus in the rows as one is taken off, and on the card once none is left", async () => {
+    await mount(AT, EDGE);
+    await press("Add secrets");
+    await paste(ENV, "Name");
+    await take("FIRST_KEY");
+
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Take SECOND_KEY off"
+    );
+
+    await take("SECOND_KEY");
+
+    expect(document.activeElement).toBe(button("Add secrets") ?? null);
+  });
+
+  test("give the focus to the card when Deploy goes away with its press", async () => {
+    await mount(AT, EDGE);
+    await press("Add secrets");
+    await paste(ENV, "Name");
+    await press("Save");
+    await settle();
+
+    expect(document.activeElement).toBe(button("Deploy") ?? null);
+
+    await press("Deploy");
+
+    expect(posted("deploy")).toHaveLength(1);
+    expect(document.activeElement).toBe(button("Add secrets") ?? null);
+  });
+
   test("send nothing while one is on many lines", async () => {
     await mount(AT, EDGE);
     await press("Add secrets");
@@ -397,6 +489,8 @@ describe("a project's secrets", () => {
 
     expect(posted("project-secret")).toEqual([]);
     expect(fields("Value").at(-1)?.getAttribute("aria-invalid")).toBe("true");
+    expect(said()).toContain("A value is one line.");
+    expect(said()).not.toContain("Give it a value.");
   });
 
   test("are listed alone where the machine does not let the hub write them", async () => {

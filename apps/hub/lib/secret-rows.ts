@@ -10,7 +10,10 @@ export interface Row {
   };
 }
 
-/** The rows that hold anything, each with what is wrong with it now. */
+/**
+ * The rows that hold anything, each with what is wrong with it now. A pasted value that a field cannot
+ * hold leaves the field empty, so what was wrong with that one still is.
+ */
 export const checkedRows = (
   rows: readonly Row[],
   typedIn: (id: number) => string
@@ -34,7 +37,10 @@ export const checkedRows = (
         ...row,
         problems: {
           name: nameProblem(name) ?? twice,
-          value: valueProblem(value) ?? null,
+          value:
+            (value === "" ? row.problems.value : null) ??
+            valueProblem(value) ??
+            null,
         },
       } satisfies Row,
     ];

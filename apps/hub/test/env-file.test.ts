@@ -51,6 +51,22 @@ describe("a pasted .env", () => {
     expect(valueProblem(read?.[0]?.value ?? "")).toContain("one line");
   });
 
+  test("takes the escapes out of double quotes, and leaves any other backslash", () => {
+    const text = String.raw`JSON="{\"a\": 1}"
+PATH_IN="C:\\new"
+COST="\$5"
+MATCH="\d+"
+SINGLE='\"\n'`;
+
+    expect(entriesIn(text)).toEqual([
+      { name: "JSON", value: '{"a": 1}' },
+      { name: "PATH_IN", value: String.raw`C:\new` },
+      { name: "COST", value: "$5" },
+      { name: "MATCH", value: String.raw`\d+` },
+      { name: "SINGLE", value: String.raw`\"\n` },
+    ]);
+  });
+
   test.each([
     "a sentence",
     "",

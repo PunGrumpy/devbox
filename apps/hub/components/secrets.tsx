@@ -21,7 +21,6 @@ import type { Project } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { canSeal } from "@/lib/seal";
 import { checkedRows, problemIn } from "@/lib/secret-rows";
-import type { Row } from "@/lib/secret-rows";
 import { markSignedOut } from "@/lib/store";
 
 const DOCS =
@@ -32,6 +31,12 @@ type Saving =
   | { readonly message: string; readonly phase: "refused" }
   | { readonly name: string; readonly phase: "sending" }
   | { readonly newest: string | null; readonly phase: "written" };
+
+interface Typed {
+  readonly id: number;
+  readonly name: string;
+  readonly value: string;
+}
 
 const newestOf = ({ releases }: Pick<Project, "releases">) =>
   releases.at(0)?.id ?? null;
@@ -73,7 +78,7 @@ const useSecrets = (project: Project) => {
   };
 
   const saveFrom = async (
-    [row, ...rest]: readonly Row[],
+    [row, ...rest]: readonly Typed[],
     done: readonly string[] = []
   ) => {
     if (row === undefined) {
@@ -86,7 +91,7 @@ const useSecrets = (project: Project) => {
       return;
     }
 
-    if (await send(row.name, rows.typedIn(row.id))) {
+    if (await send(row.name, row.value)) {
       rows.drop(row.id);
       await saveFrom(rest, [...done, row.name]);
     } else if (done.length > 0) {
@@ -115,7 +120,10 @@ const useSecrets = (project: Project) => {
       const bad = wanted.find((row) => problemIn(row) !== null);
 
       if (bad === undefined) {
-        void saveFrom(wanted);
+        // WARNING: every value is read before the first request, since a page the person leaves takes its fields, and what is still in them, with it.
+        void saveFrom(
+          wanted.map(({ id, name }) => ({ id, name, value: rows.typedIn(id) }))
+        );
 
         return;
       }
