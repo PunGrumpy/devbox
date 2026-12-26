@@ -17,6 +17,7 @@ import { exactTime } from "@/lib/activity";
 import { staleText } from "@/lib/attention";
 import { ago, span, workedAt } from "@/lib/machines";
 import type { Backup } from "@/lib/machines";
+import { ACT_WORDS } from "@/lib/project-acts";
 import { requestBackup } from "@/lib/project-ops";
 import { foldersOf, isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
@@ -114,6 +115,52 @@ const NoBackup = ({ machine }: { machine: string }) => (
   />
 );
 
+/** Backs `project` up now: whether one is on its way, and why its machine did not start it. */
+export const useBackup = (project: Project) => {
+  const { backup } = project;
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const running = backup?.running === true;
+
+  if (running && refused !== null) {
+    setRefused(null);
+  }
+
+  const start = async () => {
+    setRefused(null);
+    setAsking(true);
+
+    const outcome = await requestBackup(project);
+
+    if (outcome.ok) {
+      await projectsStore.until((projects) =>
+        projects.some(
+          (each) =>
+            isProject(each, project) &&
+            (each.backup?.running === true ||
+              JSON.stringify(each.backup?.last) !==
+                JSON.stringify(backup?.last))
+        )
+      );
+    } else if (outcome.signedOut) {
+      markSignedOut();
+    } else {
+      setRefused(outcome.message);
+      void projectsStore.refresh();
+    }
+
+    setAsking(false);
+  };
+
+  return {
+    refused,
+    busy: asking || running,
+    start: () => {
+      void start();
+    },
+  };
+};
+
 interface BackupFootProps {
   allowed: boolean;
   backup: NonNullable<Project["backup"]>;
@@ -130,40 +177,9 @@ const BackupFoot = ({
   stale,
 }: BackupFootProps) => {
   const button = useRef<HTMLButtonElement>(null);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-  const busy = asking || backup.running;
-
-  if (backup.running && refused !== null) {
-    setRefused(null);
-  }
+  const { busy, refused, start } = useBackup(project);
 
   useFocusBack(button, busy);
-
-  const start = async () => {
-    setRefused(null);
-    setAsking(true);
-
-    const outcome = await requestBackup(project);
-
-    if (outcome.ok) {
-      await projectsStore.until((projects) =>
-        projects.some(
-          (each) =>
-            isProject(each, project) &&
-            (each.backup?.running === true ||
-              JSON.stringify(each.backup?.last) !== JSON.stringify(backup.last))
-        )
-      );
-    } else if (outcome.signedOut) {
-      markSignedOut();
-    } else {
-      setRefused(outcome.message);
-      void projectsStore.refresh();
-    }
-
-    setAsking(false);
-  };
 
   const said = backup.running ? (
     <span className="flex items-center gap-2">
@@ -197,13 +213,15 @@ const BackupFoot = ({
           aria-busy={busy}
           className={ACTION}
           disabled={busy}
-          onClick={() => {
-            void start();
-          }}
+          onClick={start}
           ref={button}
           type="button"
         >
-          <BusyLabel busy={busy} idle="Back up now" working="Backing up…" />
+          <BusyLabel
+            busy={busy}
+            idle={ACT_WORDS["back-up"].idle}
+            working={ACT_WORDS["back-up"].busy}
+          />
         </button>
       ) : undefined}
     </CardFoot>
