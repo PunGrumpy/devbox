@@ -348,6 +348,22 @@ describe("a project's data", () => {
     expect(button("Back up now")).toBeDefined();
   });
 
+  test("says that one runs, though the last time someone asked it was refused", async () => {
+    turnedDown = true;
+    await mount(AT, EDGE);
+    await press("Back up now");
+
+    expect(said()).toContain("Docker is busy.");
+
+    change(() => ({ backup: { last: { last: "never" }, running: true } }));
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+
+    expect(said()).toContain("Backing up now.");
+    expect(said()).not.toContain("Docker is busy.");
+  });
+
   test("says what the hub says of backups that stopped working", async () => {
     troubles = {
       "edge-7": [{ project: "shop", trouble: "stale", workedAt: null }],
