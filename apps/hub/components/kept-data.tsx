@@ -134,6 +134,10 @@ const BackupFoot = ({
   const [refused, setRefused] = useState<string | null>(null);
   const busy = asking || backup.running;
 
+  if (backup.running && refused !== null) {
+    setRefused(null);
+  }
+
   useFocusBack(button, busy);
 
   const start = async () => {

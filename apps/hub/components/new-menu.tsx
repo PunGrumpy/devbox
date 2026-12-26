@@ -81,10 +81,12 @@ export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
       if (
         !isTakenElsewhere(event) &&
         keyOf(event) === NEW_KEY &&
-        trigger.current?.checkVisibility() === true
+        trigger.current?.checkVisibility() === true &&
+        trigger.current.closest("[inert]") === null
       ) {
         event.preventDefault();
-        setOpen(true);
+        trigger.current.focus();
+        trigger.current.click();
       }
     };
 

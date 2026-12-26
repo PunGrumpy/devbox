@@ -122,6 +122,49 @@ describe("the hub's projects", () => {
     expect(store.getState().projects).toEqual([deploying]);
   });
 
+  test("are asked for no more once nobody looks at them", async () => {
+    const hub = inTurn(Response.json(LISTED));
+
+    const store = createProjectsStore(hub.request, {
+      restMs: 1000,
+      untilMs: REST_MS * 4,
+    });
+
+    const stop = store.subscribe(heard);
+    const shown = store.until(hasRelease(SHOP, "2"));
+
+    await store.refresh();
+    stop();
+
+    expect(await shown).toBe(false);
+    expect(hub.asked()).toBe(3);
+  });
+
+  test("are asked for no more once the session is over", async () => {
+    const hub = inTurn(
+      Response.json(LISTED),
+      Response.json({ error: "Sign in" }, { status: 401 })
+    );
+
+    const store = createProjectsStore(hub.request, {
+      onSignedOut: heard,
+      restMs: REST_MS,
+    });
+
+    const first = Promise.withResolvers<null>();
+
+    const stop = store.subscribe(() => {
+      first.resolve(null);
+    });
+
+    await first.promise;
+    await store.refresh();
+    await rested();
+    stop();
+
+    expect(hub.asked()).toBe(2);
+  });
+
   test("are not asked for without end when they never do", async () => {
     const hub = inTurn(Response.json(LISTED));
     const store = createProjectsStore(hub.request, { untilMs: 1 });

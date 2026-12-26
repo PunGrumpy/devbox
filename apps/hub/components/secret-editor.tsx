@@ -94,6 +94,14 @@ export const useRows = () => {
     drop: (id: number) => {
       setRows((before) => before.filter((row) => row.id !== id));
     },
+    takeOff: (id: number) => {
+      const row = fields.current.get(id)?.closest("li");
+
+      (row?.nextElementSibling ?? row?.previousElementSibling)
+        ?.querySelector("button")
+        ?.focus();
+      setRows((before) => before.filter((each) => each.id !== id));
+    },
     focus: (id: number, place: "name" | "value") => {
       const field = fields.current.get(id);
 
@@ -252,7 +260,7 @@ const Fields = ({ busy, first, row, rows, shown }: FieldsProps) => {
         className={`${ROUND} ${first ? "mt-6" : ""}`}
         disabled={busy}
         onClick={() => {
-          rows.drop(id);
+          rows.takeOff(id);
         }}
         type="button"
       >

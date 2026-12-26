@@ -93,12 +93,16 @@ const GENERIC_SIDECARS = [
 
 const globEscape = (file: string) => file.replaceAll(/[\\*?[]/gu, "\\$&");
 
-const excludeLine = (file: string) => globEscape(file).replaceAll("$", "$$$$");
+const excludeLine = (file: string) =>
+  globEscape(file)
+    .replaceAll("$", "$$$$")
+    .replaceAll(/[\r\n]|(?:\s$)/gu, "?");
 
 /**
  * What restic leaves out: each live database, and what looks like a sidecar in a source. The stage
  * is no source, so the snapshot of a database that has a sidecar's name stays in. Restic expands
- * `$VARS` in exclude files, so a literal `$` in a path is written as `$$`.
+ * `$VARS` in exclude files, so a literal `$` in a path is written as `$$`. It reads a pattern a line
+ * and trims it, so a line break in a path, or a space at its end, is written as `?`.
  */
 export const excludeFile = (plan: BackupPlan) =>
   [
@@ -150,8 +154,11 @@ export const forgetArgs = ({ host, tag }: Filed) => [
   "--prune",
 ];
 
-/** The tag of the backups of `tag` that restic could not read every file for. */
-export const partialTag = (tag: string) => `${tag}-partial`;
+/**
+ * The tag of the backups of `tag` that restic could not read every file for. A project's name holds
+ * no `.`, so this is never the tag of a project of its own.
+ */
+export const partialTag = (tag: string) => `${tag}.partial`;
 
 const MOST_PARTIAL = "3";
 

@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { JOIN_MARK } from "../src/provision/cloud-config.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -257,6 +258,27 @@ describe("devbox provision apply", () => {
     expect(statSync(dir).mode % 0o1000).toBe(0o700);
   });
 
+  test("the code stands in one place on the machine, whatever a key's comment says", async () => {
+    const tofu = withTofu();
+
+    const file = written(
+      tofu.machine,
+      JSON.stringify({
+        ...BLUEPRINT,
+        sshKeys: ["ssh-ed25519 AAAAmadeup @@DEVBOX_JOIN@@"],
+      })
+    );
+
+    await run(tofu, ["apply", file, "--yes"], { DEVBOX_JOIN: CODE });
+
+    const config = readFileSync(
+      path.join(stateIn(tofu.machine), "cloud-config.yaml"),
+      "utf-8"
+    );
+
+    expect(config.split(JOIN_MARK)).toHaveLength(2);
+  });
+
   test("a machine that is there changes without a code", async () => {
     const tofu = withTofu();
     tofu.there = true;
@@ -286,9 +308,20 @@ describe("devbox provision apply", () => {
 });
 
 describe("devbox provision destroy", () => {
-  test("only a destroy lets go of the machine, and the next apply holds it again", async () => {
+  test("only a destroy lets go of the machine, and only while it runs", async () => {
     const tofu = withTofu();
+    const { respond } = tofu.machine;
+    const held = new Map<string | undefined, boolean>();
     tofu.there = true;
+
+    tofu.machine.respond = (argv, env) => {
+      if (argv[0] === "tofu") {
+        held.set(argv[1], lifecycleIn(stateIn(tofu.machine)).prevent_destroy);
+      }
+
+      return respond(argv, env);
+    };
+
     const file = written(tofu.machine);
 
     const ran = await run(tofu, ["destroy", file, "--yes"]);
@@ -300,9 +333,17 @@ describe("devbox provision destroy", () => {
       "-destroy",
       "-out=machine.tfplan",
     ]);
-    expect(lifecycleIn(stateIn(tofu.machine)).prevent_destroy).toBe(false);
+    expect(held.get("plan")).toBe(false);
+    expect(lifecycleIn(stateIn(tofu.machine)).prevent_destroy).toBe(true);
+  });
 
-    await run(tofu, ["apply", file, "--yes"]);
+  test("a destroy nobody said yes to leaves the machine held as it was", async () => {
+    const tofu = withTofu();
+    tofu.there = true;
+    const ran = await run(tofu, ["destroy", written(tofu.machine)]);
+
+    expect(ran.code).not.toBe(0);
+    expect(verbs(tofu)).not.toContain("apply");
     expect(lifecycleIn(stateIn(tofu.machine)).prevent_destroy).toBe(true);
   });
 

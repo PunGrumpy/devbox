@@ -53,7 +53,9 @@ const KeptProject = Schema.Struct({
     Schema.Struct({
       since: Schema.String,
       why: Schema.NullOr(Schema.String),
-      isBack: Schema.Boolean,
+      back: Schema.NullOr(
+        Schema.Struct({ heardAt: Schema.String, since: Schema.String })
+      ),
     })
   ),
   failed: Schema.NullOr(

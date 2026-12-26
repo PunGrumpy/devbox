@@ -109,6 +109,25 @@ test("a hub that can do it all offers a project, a machine from a file and one y
   expect(names()).toEqual(["New project", "New machine", "Add a machine"]);
 });
 
+test("C puts the focus in the menu, so the arrows and Escape work from there", async () => {
+  await show(["projects", "provision"]);
+  await press("c");
+
+  expect(
+    document.querySelector("[role=menu]")?.contains(document.activeElement)
+  ).toBe(true);
+});
+
+test("C opens nothing behind a page that something else covers", async () => {
+  await show([]);
+  await step(() => {
+    button()?.parentElement?.setAttribute("inert", "");
+  });
+  await press("c");
+
+  expect(choices()).toEqual([]);
+});
+
 test("a C typed into a field opens nothing", async () => {
   await show([]);
   await press("c", document.querySelector("input"));

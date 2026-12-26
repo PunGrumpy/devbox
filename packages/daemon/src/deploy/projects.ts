@@ -11,6 +11,7 @@ import {
   PROJECT_UNWRITTEN,
   PUSH,
   REMOVE_UNFINISHED,
+  SECRET_EMPTY,
   SECRET_MANY_LINES,
   SECRET_UNOPENED,
   SECRET_UNWRITTEN,
@@ -20,6 +21,7 @@ import type {
   Project,
   ProjectAsk,
   ProjectLogRead,
+  ProjectStanding,
   SecretAsk,
 } from "@devbox/machine/project.ts";
 import { unseal } from "@devbox/machine/seal.ts";
@@ -29,7 +31,7 @@ import type { FileSystem } from "effect";
 import { fitted } from "../fit.ts";
 import { redactLines } from "../redact.ts";
 import { backupsHere } from "./backups.ts";
-import { dockerAnswers, headOf, saidBy } from "./docker.ts";
+import { dockerAnswers, headOf, heldOf, saidBy } from "./docker.ts";
 import {
   logFile,
   nowIso,
@@ -49,8 +51,10 @@ import {
   domainsHeld,
   firstOf,
   followedOf,
+  nowFailed,
   releaseOf,
   reported,
+  standing,
 } from "./record.ts";
 import type { Asked, ProjectRecord } from "./record.ts";
 import { certificatesHere } from "./visitors.ts";
@@ -79,9 +83,9 @@ export interface Taken {
   readonly release: string;
 }
 
-/** The last lines of a project's log, with the project as it stands. */
+/** The last lines of a project's log, with how the project stands. */
 export interface LogTail {
-  readonly project: Project;
+  readonly project: ProjectStanding;
   readonly release: string;
   readonly log: ProjectLogRead["log"];
   readonly lines: readonly string[];
@@ -282,9 +286,18 @@ export const projectsHere = (places: ProjectPlaces) =>
               return refused(502, REMOVE_UNFINISHED);
             }
 
+            const held =
+              kept === undefined
+                ? yield* heldOf(spec.name).pipe(Effect.option)
+                : Option.some([]);
+
+            if (Option.isNone(held)) {
+              return refused(409, NO_DOCKER);
+            }
+
             const record =
               kept === undefined
-                ? firstOf(spec, asked)
+                ? firstOf(spec, held.value, asked)
                 : askNew(kept.record, spec, asked);
 
             return record === null
@@ -408,10 +421,15 @@ export const projectsHere = (places: ProjectPlaces) =>
           ).pipe(
             Effect.match({
               onFailure: () => refused(409, SECRET_UNOPENED),
-              onSuccess: (value) =>
-                isOneLine(value)
+              onSuccess: (value) => {
+                if (value === "") {
+                  return refused(400, SECRET_EMPTY);
+                }
+
+                return isOneLine(value)
                   ? Result.succeed(value)
-                  : refused(400, SECRET_MANY_LINES),
+                  : refused(400, SECRET_MANY_LINES);
+              },
             })
           );
 
@@ -460,8 +478,12 @@ export const projectsHere = (places: ProjectPlaces) =>
       Effect.gen(function* () {
         const kept = here(project);
 
-        return Result.isFailure(kept)
-          ? Result.fail(kept.failure)
+        if (Result.isFailure(kept)) {
+          return Result.fail(kept.failure);
+        }
+
+        return kept.success.record.leaving
+          ? refused(502, REMOVE_UNFINISHED)
           : yield* backups.start(project);
       });
 
@@ -495,8 +517,14 @@ export const projectsHere = (places: ProjectPlaces) =>
             const asked = { at: yield* nowIso, by: PUSH };
             const record = askPushed(kept.record, { head, source }, asked);
 
-            if (record !== null && isCurrent) {
-              yield* take(record);
+            if (record === null || !isCurrent) {
+              return;
+            }
+
+            const taken = yield* take(record);
+
+            if (Result.isFailure(taken)) {
+              yield* take(nowFailed(record, asked.at, taken.failure.error));
             }
           })
         );
@@ -561,7 +589,7 @@ export const projectsHere = (places: ProjectPlaces) =>
         const around = {
           release,
           log: read.log,
-          project: yield* shown(kept.success, yield* certificates),
+          project: standing(kept.success.record, kept.success.isLiveUp),
         };
 
         return Result.succeed<LogTail>({

@@ -134,7 +134,7 @@ devboxd needs no restart. It takes repositories on `s3:`, `b2:`, `azure:`, `swif
 - One cut short by a restart, an update or a reboot is made again once devboxd is back.
 - While another machine holds the repository, it waits up to 30 minutes. Pruning needs the repository to itself, so it can fall to the next night.
 - An upload gets 6 hours, so one project cannot hold up the others for longer. What it sent stays, and the next one goes on from there.
-- When restic cannot read a file, the backup fails, and what it did read is kept apart under the tag `project-<name>-partial`. A restore takes the last whole one, unless you name a snapshot.
+- When restic cannot read a file, the backup fails, and what it did read is kept apart under the tag `project-<name>.partial`. A restore takes the last whole one, unless you name a snapshot.
 
 A container chooses what is in its folders, so devboxd never opens them as root on the machine itself. It does so in a sandbox that holds the folders, the system's programs, its public certificates and what restic writes, and nothing else of the machine's. A link is saved as a link, and none can lead to a key or to another project.
 

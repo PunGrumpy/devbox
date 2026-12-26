@@ -39,6 +39,7 @@ import {
   RELEASE_REFUSED,
   REMOVE_UNFINISHED,
   RemovedProject,
+  SECRET_EMPTY,
   SECRET_MANY_LINES,
   SECRET_REFUSED,
   SECRET_UNOPENED,
@@ -1020,6 +1021,7 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     RELEASE_REFUSED,
     PROJECT_LOG_REFUSED,
     SECRET_REFUSED,
+    SECRET_EMPTY,
     SECRET_MANY_LINES,
   ].map(
     (why) =>

@@ -18,6 +18,7 @@ import {
   PROJECT_NAME_REFUSED,
   PROJECT_REFUSED,
   PROJECT_UNWRITTEN,
+  SECRET_EMPTY,
   SECRET_MANY_LINES,
   SECRET_UNOPENED,
   SECRET_UNWRITTEN,
@@ -53,8 +54,10 @@ const HUBS = [
 const ON_EDGE_7 = "/api/machines/edge-7";
 const TAKEN = saying(202, { project: "web", release: "5" });
 
+const { deployment, name, releases, running } = PROJECT;
+
 const LOG = {
-  project: PROJECT,
+  project: { name, deployment, running, releases },
   release: "5",
   log: "deploy",
   lines: ["step 1 of 2", "the build ended with 1"],
@@ -198,6 +201,12 @@ const REFUSALS = [
     SECRET_UNOPENED,
     409,
     "edge-7 could not open that secret, so it changed nothing. Its key may have changed, so reload the page and try again.",
+  ],
+  [
+    400,
+    SECRET_EMPTY,
+    400,
+    "A secret's value is not empty, so devboxd changed nothing.",
   ],
   [
     400,

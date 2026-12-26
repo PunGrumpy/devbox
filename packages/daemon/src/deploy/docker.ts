@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import type { Ran } from "@devbox/machine/host.ts";
-import { isSshRepo } from "@devbox/machine/project.ts";
+import { isSshRepo, WANTS_KEY } from "@devbox/machine/project.ts";
 import type { ProjectData, ProjectSource } from "@devbox/machine/project.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 
@@ -187,7 +187,7 @@ export const headOf = (source: Repo, env: GitEnv) =>
     }
 
     const add = isSshRepo(source.url)
-      ? ". Add the project's deploy key to the repo, if it is not there yet"
+      ? `. ${WANTS_KEY}, if it is not there yet`
       : "";
 
     return yield* new DockerError({
@@ -439,6 +439,17 @@ export const builtOf = (project: string) =>
     docker(["image", "ls", "--format", "{{.Tag}}", `devbox/${project}`]),
     (printed) => printed.split("\n").filter((tag) => RELEASE.test(tag))
   );
+
+/** The releases of `project` the machine has an image or a container of, whoever wrote them down. */
+export const heldOf = (project: string) =>
+  Effect.gen(function* () {
+    const containers = yield* containersOf(project);
+
+    return [
+      ...(yield* builtOf(project)),
+      ...containers.map(({ release }) => release),
+    ];
+  });
 
 const ABSENT =
   /no such (?:container|image|network|object)|network \S+ not found/iu;
