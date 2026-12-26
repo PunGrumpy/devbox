@@ -19,6 +19,7 @@ import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { writeRoot } from "./support/proc.ts";
 import { devboxd, devboxdKilledAt, devboxOnTestClock } from "./support/run.ts";
+import { NO_TOKENS } from "./support/tokens.ts";
 
 const HUB = "https://hub.example.com";
 const KEY = publicKeyOf(dashedHubKey());
@@ -49,7 +50,7 @@ const hubOnCloudflare = () => {
     calls: new Calls(),
     signer: null,
     sealer: Option.none(),
-    readToken: Option.none(),
+    tokens: NO_TOKENS,
     attachments: () => [],
     linesOf: () => [],
     close: (name) => {

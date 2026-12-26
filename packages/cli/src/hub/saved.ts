@@ -1,5 +1,5 @@
 import { Roster } from "@devbox/machine/fleet.ts";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import type { Backups } from "./backups.ts";
 import { SAMPLE_MS } from "./history.ts";
@@ -7,6 +7,7 @@ import type { History } from "./history.ts";
 import type { Month } from "./month.ts";
 import type { Ended, Watched } from "./outages.ts";
 import type { Programs } from "./programs.ts";
+import type { KeptProjects } from "./project-troubles.ts";
 import { awayOf } from "./units.ts";
 import type { Units } from "./units.ts";
 import type { Usage } from "./usage.ts";
@@ -37,6 +38,29 @@ const KeptBackups = Schema.Struct({
   since: Schema.String,
   stale: Schema.optional(
     Schema.Struct({ samples: Schema.Number, at: Schema.String })
+  ),
+});
+
+const KeptProject = Schema.Struct({
+  backup: Schema.NullOr(
+    Schema.Struct({
+      ...KeptBackups.fields,
+      at: Schema.NullOr(Schema.String),
+      workedAt: Schema.NullOr(Schema.String),
+    })
+  ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  down: Schema.NullOr(
+    Schema.Struct({
+      since: Schema.String,
+      why: Schema.NullOr(Schema.String),
+      isBack: Schema.Boolean,
+    })
+  ),
+  failed: Schema.NullOr(
+    Schema.Struct({
+      release: Schema.String,
+      live: Schema.NullOr(Schema.String),
+    })
   ),
 });
 
@@ -110,6 +134,9 @@ const Saved = Schema.fromJsonString(
       Schema.Record(Schema.String, Schema.Record(Schema.String, Counted))
     ),
     backups: Schema.optional(Schema.Record(Schema.String, KeptBackups)),
+    projects: Schema.optional(
+      Schema.Record(Schema.String, Schema.Record(Schema.String, KeptProject))
+    ),
     month: Schema.optional(KeptMonth),
     roster: Schema.optional(Roster),
     outages: Schema.optional(
@@ -132,6 +159,7 @@ export interface Resumed {
   readonly usage?: Usage;
   readonly units?: Units;
   readonly backups?: Backups;
+  readonly projects?: KeptProjects;
   readonly month?: Month;
   readonly roster?: Roster;
   /** The outages that have ended, oldest first. */
@@ -159,7 +187,7 @@ export const without = <V>(
 /**
  * The saved text with nothing left of the machine `name`: its samples, its latency and usage, its
  * month, what was announced about it, its programs, what was said of its usage, its units and its
- * backups, what the roster remembers of it, its outages and since when it was watched. None when the
+ * backups, its projects, what the roster remembers of it, its outages and since when it was watched. None when the
  * text does not parse.
  */
 export const forgetIn = (text: string, name: string) =>
@@ -181,6 +209,7 @@ export const forgetIn = (text: string, name: string) =>
       usage: without(saved.usage, name),
       units: without(saved.units, name),
       backups: without(saved.backups, name),
+      projects: without(saved.projects, name),
       month:
         saved.month === undefined
           ? undefined
@@ -338,6 +367,7 @@ export const readIn = (text: string, now: number, limit: number) =>
       outages: saved.outages,
       watched: saved.watched,
       backups: saved.backups,
+      projects: saved.projects,
     };
 
     return kept;
@@ -404,6 +434,7 @@ export const respelled = (kept: Kept, names: readonly string[]) => {
     usage: each(kept.usage),
     units: each(kept.units),
     backups: each(kept.backups),
+    projects: each(kept.projects),
     month: kept.month && { ...kept.month, vitals: each(kept.month.vitals) },
   } satisfies Kept;
 };

@@ -3,6 +3,19 @@ import type { JournalRead, Restart } from "@devbox/machine/fields.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import {
+  deployAskOf,
+  projectAskOf,
+  projectLogReadOf,
+  projectNamed,
+  secretAskOf,
+} from "@devbox/machine/project.ts";
+import type {
+  DeployAsk,
+  ProjectAsk,
+  ProjectLogRead,
+  SecretAsk,
+} from "@devbox/machine/project.ts";
+import {
   NO_PACKAGE_MANAGER,
   NO_UNATTENDED,
   notRunning,
@@ -12,9 +25,10 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
-import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Result, Semaphore } from "effect";
 
+import type { LogTail, Projects, Refused, Taken } from "./deploy/projects.ts";
+import { fitted } from "./fit.ts";
 import { propertiesOf } from "./host/services.ts";
 import { askUpdatesAgain } from "./host/updates.ts";
 import { redactLines } from "./redact.ts";
@@ -40,15 +54,6 @@ export const UPDATES_LOOK_MS = 15_000;
 /** How many entries before the ones asked for a journal read looks through for where a private key begins. */
 export const JOURNAL_BEFORE = 500;
 
-/** The most characters of one journal line an answer carries. */
-export const MAX_LINE_CHARS = 1000;
-
-/**
- * The most bytes a journal read's answer takes inside the frame that carries it, which leaves room
- * in `MAX_FRAME_BYTES` for the frame's id, of up to 200 bytes, and its status.
- */
-export const MAX_JOURNAL_BYTES = MAX_FRAME_BYTES - 256;
-
 const RESTART_FAILED = "systemctl could not restart that unit";
 
 const JOURNAL_FAILED = "journalctl could not read that unit's journal";
@@ -70,6 +75,11 @@ export type Body =
   | { readonly restarted: string }
   | { readonly rebooting: true }
   | { readonly started: string }
+  | { readonly removed: string }
+  | { readonly project: string; readonly name: string }
+  | { readonly backingUp: string }
+  | Taken
+  | LogTail
   | Journal;
 
 /**
@@ -316,19 +326,13 @@ const updates = () =>
     })
   );
 
-const inFrame = (json: string) =>
-  new TextEncoder().encode(JSON.stringify(json)).length - 2;
-
-const shortened = (line: string) => line.slice(0, MAX_LINE_CHARS);
-
 const ENTRY = /^(?!-- )\S/u;
 
 /**
- * The newest `entries` of `printed`'s entries, as many of their lines as fit in `MAX_JOURNAL_BYTES`,
+ * The newest `entries` of `printed`'s entries, as many of their lines as fit in `MAX_LOG_BYTES`,
  * each without its secrets and at most `MAX_LINE_CHARS` long, and whether any was left out or
  * shortened. The entries before those only tell whether a private key begins in them. One may
- * begin before them all, in entries journald dropped. A line costs its bytes as the frame carries
- * them and one for the comma after it, which counts one comma more than there is.
+ * begin before them all, in entries journald dropped.
  */
 export const journalOf = (unit: string, printed: string, entries: number) => {
   const all = printed.split("\n");
@@ -340,24 +344,9 @@ export const journalOf = (unit: string, printed: string, entries: number) => {
     true
   ).slice(starts.at(-entries) ?? 0);
 
-  const kept = lines.map(shortened);
-  const costs = kept.map((line) => inFrame(JSON.stringify(line)) + 1);
-  let bytes = inFrame(JSON.stringify({ unit, lines: [], cut: true }));
-  let from = 0;
-
-  for (const cost of costs) {
-    bytes += cost;
-  }
-
-  while (from < kept.length && bytes > MAX_JOURNAL_BYTES) {
-    bytes -= costs[from] ?? 0;
-    from += 1;
-  }
-
   return {
     unit,
-    lines: kept.slice(from),
-    cut: from > 0 || kept.some((line, i) => line !== lines[i]),
+    ...fitted(lines, JSON.stringify({ unit, lines: [], cut: true })),
   } satisfies Journal;
 };
 
@@ -392,6 +381,48 @@ const journal = ({ unit, lines }: JournalRead) =>
     } satisfies Done;
   });
 
+const answered = <A extends Body>(
+  asked: Effect.Effect<Result.Result<A, Refused>>,
+  said: (body: A) => string
+) =>
+  Effect.map(
+    asked,
+    Result.match({
+      onFailure: ({ error, status }) => failed(status, error),
+      onSuccess: (body) =>
+        ({ body, status: 200, said: said(body) }) satisfies Done,
+    })
+  );
+
+const deploying = ({ project, release }: Taken) =>
+  `release ${release} of ${project} is on its way`;
+
+const settleProject = (ask: ProjectAsk, projects: Projects) =>
+  answered(projects.settle(ask), deploying);
+
+const deployProject = (ask: DeployAsk, projects: Projects) =>
+  answered(projects.deploy(ask), deploying);
+
+const removeProject = (
+  { project }: { readonly project: string },
+  projects: Projects
+) => answered(projects.remove(project), () => `removed ${project}`);
+
+const projectLog = (read: ProjectLogRead, projects: Projects) =>
+  answered(projects.log(read), ({ lines }) => `read ${lines.length} lines`);
+
+const projectSecret = (ask: SecretAsk, projects: Projects) =>
+  answered(
+    projects.secret(ask),
+    ({ name, project }) =>
+      `${ask.sealed === null ? "removed" : "wrote"} ${name} of ${project}`
+  );
+
+const backUpProject = (
+  { project }: { readonly project: string },
+  projects: Projects
+) => answered(projects.backUp(project), () => `started a backup of ${project}`);
+
 const NO_PARAMS: Readonly<Record<string, never>> = {};
 
 const noParams = () => Result.succeed(NO_PARAMS);
@@ -401,6 +432,12 @@ interface ParamsOf {
   readonly reboot: typeof NO_PARAMS;
   readonly updates: typeof NO_PARAMS;
   readonly journal: JournalRead;
+  readonly project: ProjectAsk;
+  readonly "remove-project": { readonly project: string };
+  readonly deploy: DeployAsk;
+  readonly "project-log": ProjectLogRead;
+  readonly "project-secret": SecretAsk;
+  readonly "backup-project": { readonly project: string };
 }
 
 /**
@@ -409,7 +446,10 @@ interface ParamsOf {
  */
 export interface Op<P> {
   readonly params: (fields: Fields) => Result.Result<P, string>;
-  readonly run: (params: P) => Effect.Effect<Done, never, Host>;
+  readonly run: (
+    params: P,
+    projects: Projects
+  ) => Effect.Effect<Done, never, Host>;
 }
 
 /** Every op, by name, with its parameters and what it runs. */
@@ -425,14 +465,27 @@ export const OPS: OpTable = {
   reboot: { params: noParams, run: reboot },
   updates: { params: noParams, run: updates },
   journal: { params: journalReadOf, run: journal },
+  project: { params: projectAskOf, run: settleProject },
+  "remove-project": { params: projectNamed, run: removeProject },
+  deploy: { params: deployAskOf, run: deployProject },
+  "project-log": { params: projectLogReadOf, run: projectLog },
+  "project-secret": { params: secretAskOf, run: projectSecret },
+  "backup-project": { params: projectNamed, run: backUpProject },
 };
 
-/** The op `name` with its parameters from `fields`, ready to run, or why they are refused. */
-export const opOf = <K extends RootOp>(name: K, fields: Fields) => {
+/**
+ * The op `name` with its parameters from `fields`, ready to run on this machine and its `projects`,
+ * or why they are refused.
+ */
+export const opOf = <K extends RootOp>(
+  name: K,
+  fields: Fields,
+  projects: Projects
+) => {
   const op: Op<ParamsOf[K]> = OPS[name];
 
   return Result.map(op.params(fields), (params) => ({
     params,
-    run: op.run(params),
+    run: op.run(params, projects),
   }));
 };

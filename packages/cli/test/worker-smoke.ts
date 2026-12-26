@@ -52,6 +52,7 @@ import {
   startWorker,
 } from "./support/local-worker.ts";
 import { textOf } from "./support/run.ts";
+import { DEPLOY_TOKEN, READ_TOKEN } from "./support/tokens.ts";
 
 const CLI = path.join(ROOT, "packages/cli/src/cli.ts");
 const NO_T3 = "/bin/false";
@@ -67,7 +68,6 @@ const PEM_BODY = PEM.split("\n")
   .join("");
 
 const PAIR_TOKEN = "made-up-pair-token";
-const READ_TOKEN = "made-up-read-token-0123456789-abcdef";
 const T3_URL = "https://t3-smoke.example.com";
 
 const VITALS = {
@@ -713,11 +713,30 @@ const driveMcp = async (cookie: string) => {
   const listed = await askMcp("tools/list");
 
   check(
-    ["list_machines", "get_machine", "read_journal"].every((name) =>
-      listed.body.includes(`"name":"${name}"`)
-    ),
-    "tools/list names the three tools that read",
+    [
+      "list_machines",
+      "get_machine",
+      "read_journal",
+      "list_projects",
+      "read_project_log",
+    ].every((name) => listed.body.includes(`"name":"${name}"`)) &&
+      !listed.body.includes("deploy_project"),
+    "tools/list names the read token the five tools that read, and none that deploys",
     listed.body
+  );
+
+  const deploys = await askMcp(
+    "tools/list",
+    {},
+    { authorization: `Bearer ${DEPLOY_TOKEN}` }
+  );
+
+  check(
+    ["list_projects", "deploy_project", "roll_back_project"].every((name) =>
+      deploys.body.includes(`"name":"${name}"`)
+    ),
+    "tools/list names the deploy token the tools that deploy too",
+    deploys.body
   );
 
   const machine = await askMcp("tools/call", {
@@ -1243,6 +1262,7 @@ const registry = Bun.serve({
 const worker = await startWorker(PORT, {
   HUB_KEY: PEM,
   HUB_READ_TOKEN: READ_TOKEN,
+  HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
   HUB_T3_REGISTRY: registry.url.href,
 });
 
@@ -1271,8 +1291,8 @@ try {
     "wrangler dev never says the client secret, the session key or an access token"
   );
   check(
-    !worker.said().includes(READ_TOKEN),
-    "wrangler dev never says the read token"
+    ![READ_TOKEN, DEPLOY_TOKEN].some((token) => worker.said().includes(token)),
+    "wrangler dev never says the read token or the deploy token"
   );
   console.log("smoke passed");
 } finally {

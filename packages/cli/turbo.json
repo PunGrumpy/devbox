@@ -11,6 +11,7 @@
     "dev": {
       "passThroughEnv": [
         "$TURBO_EXTENDS$",
+        "HUB_DEPLOY_TOKEN",
         "HUB_READ_TOKEN",
         "HUB_URL",
         "GITHUB_CLIENT_ID",

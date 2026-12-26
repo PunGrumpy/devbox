@@ -67,22 +67,24 @@ import type { History } from "./history.ts";
 import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import type { Reading } from "./mcp-tools.ts";
+import { reachesOf } from "./mcp-tools.ts";
 import {
   answerMcp,
   isMcp,
   MAX_MCP_BYTES,
   MCP_PATH,
+  mcpTokensOf,
   opensMcp,
-  readTokenOf,
 } from "./mcp.ts";
-import type { ReadToken } from "./mcp.ts";
 import { emptyMonth, MONTH_PATH, monthReply } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Outage, Watched } from "./outages.ts";
+import { projectTroublesOf } from "./project-troubles.ts";
+import type { ProjectTrouble } from "./project-troubles.ts";
+import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
@@ -108,6 +110,8 @@ export type Sample = Snapshot & {
   readonly looping: Readonly<Record<string, readonly string[]>>;
   /** What is wrong with each machine's backups, for the machines where something is. */
   readonly backupTroubles: Readonly<Record<string, BackupTrouble>>;
+  /** What is wrong with each machine's projects, for the machines where something is. */
+  readonly projectTroubles: Readonly<Record<string, readonly ProjectTrouble[]>>;
   /** The outages of the last 30 days: the open ones, then the ended ones, each newest first. */
   readonly outages: readonly Outage[];
   /** Since when the hub has watched each machine it lists for outages, by the machine's name. */
@@ -319,6 +323,10 @@ const replyOrAsk = (
     return method === "GET" ? monthReply(hub.month) : onlyGet;
   }
 
+  if (pathname === PROJECTS_PATH) {
+    return projectsReply(method, hub.snapshot);
+  }
+
   if (pathname === SKILLS_PATH) {
     return skillsAsk(request);
   }
@@ -418,33 +426,27 @@ const githubSignIn = Effect.gen(function* () {
   return Result.getSuccess(signIn);
 }).pipe(Effect.orDie);
 
-const readToken = Effect.gen(function* () {
+const mcpTokens = Effect.gen(function* () {
   const out = yield* Output;
-  const token = readTokenOf(yield* setting("HUB_READ_TOKEN"));
 
-  if (Result.isSuccess(token)) {
-    return token.success;
-  }
+  const { tokens, warnings } = mcpTokensOf({
+    HUB_READ_TOKEN: yield* setting("HUB_READ_TOKEN"),
+    HUB_DEPLOY_TOKEN: yield* setting("HUB_DEPLOY_TOKEN"),
+  });
 
-  yield* out.warn(token.failure);
+  yield* Effect.forEach(warnings, (why) => out.warn(why));
 
-  return Option.none<ReadToken>();
+  return tokens;
 }).pipe(Effect.orDie);
 
-const readingOf = (snapshot: HubSnapshot, context: AskContext) =>
-  ({
-    snapshot: Effect.succeed(snapshot),
-    journal: (name, { lines, unit }) => {
-      const admitted = admitMachine({ name, action: "journal" }, snapshot);
+const mcpReaches = (snapshot: HubSnapshot, context: AskContext) =>
+  reachesOf(Effect.succeed(snapshot), (name, action, fields) => {
+    const admitted = admitMachine({ name, action }, snapshot);
 
-      return "status" in admitted
-        ? Effect.succeed(admitted)
-        : answer(
-            { ...admitted, fields: { unit, lines: String(lines) } },
-            context
-          );
-    },
-  }) satisfies Reading<Http | HubStore>;
+    return "status" in admitted
+      ? Effect.succeed(admitted)
+      : answer({ ...admitted, fields }, context);
+  });
 
 const peerKey = ({ dns, ip }: NonNullable<Known["tailnet"]>) =>
   dns === "" ? `ip:${ip}` : `dns:${dnsKey(dns)}`;
@@ -613,7 +615,7 @@ export const hub = Command.make(
       const tunnels = yield* Semaphore.make(1);
       const hook = yield* webhook;
       const gate = gateOf(yield* githubSignIn);
-      const token = yield* readToken;
+      const tokens = yield* mcpTokens;
 
       const savedText = yield* store.get("hub");
 
@@ -692,6 +694,7 @@ export const hub = Command.make(
             key: secrets.key,
             looping: loopingOf(saved.units),
             backupTroubles: backupTroublesOf(saved.backups),
+            projectTroubles: projectTroublesOf(saved.projects),
             outages: outagesOf(saved.outages, saved.watch, machines),
             watched: watchedOf(saved.watched, machines),
           } satisfies Sample;
@@ -722,7 +725,7 @@ export const hub = Command.make(
           (pathname === MCP_PATH &&
             !opensMcp(
               { headers: { authorization: header(req, "authorization") } },
-              token
+              tokens
             ));
 
         if (method !== "GET" && unread) {
@@ -770,7 +773,11 @@ export const hub = Command.make(
           };
 
           if (isMcp(gated)) {
-            return yield* answerMcp(gated, token, readingOf(snapshot, asking));
+            return yield* answerMcp(
+              gated,
+              tokens,
+              mcpReaches(snapshot, asking)
+            );
           }
 
           const now = Date.now();

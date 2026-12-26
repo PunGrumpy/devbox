@@ -1,6 +1,6 @@
 import path from "node:path";
 
-export type Excluded = (path: string) => boolean;
+import type { Excluded } from "@devbox/machine/backup-run.ts";
 
 /** Restic expands `$NAME` and `${NAME}` in exclude files, and `$$` is a literal `$`. */
 export const expandVars = (

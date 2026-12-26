@@ -176,6 +176,7 @@ describe("devboxd run", () => {
         {
           kind: "host",
           host: {
+            projects: [],
             root: false,
             disks: [
               { mount: "/", device: "/dev/vda1", fs: "ext4", ...ROOT_DISK },

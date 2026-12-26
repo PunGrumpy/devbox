@@ -75,6 +75,7 @@ const KINDS_NAMED: ReadonlySet<Notice["kind"]> = new Set([
   "usage",
   "unit",
   "backup",
+  "project",
   "unsaved",
 ]);
 

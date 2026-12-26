@@ -8,7 +8,7 @@ interface Decided {
   release: string | null;
 }
 
-const MOST_STEPS = 16;
+const MOST_STEPS = 18;
 
 let live: string | null = null;
 let kept: string | null = null;
@@ -93,18 +93,14 @@ export const look = () => {
   quiet += 1;
 };
 
-const change = (step: string, release: string, isHealthy: boolean) => {
+const change = (step: string, release: string) => {
   if (step === "build") {
     built = withOne(built, release);
   } else if (step === "start") {
     running = withOne(running, release);
   } else if (step === "check") {
-    if (isHealthy && running.includes(release)) {
-      passed = release;
-      everPassed = withOne(everPassed, release);
-    } else {
-      remember(givenUp({ live, kept, next }));
-    }
+    passed = release;
+    everPassed = withOne(everPassed, release);
   } else if (step === "settle") {
     remember(settled({ live, kept, next }));
   } else {
@@ -114,39 +110,58 @@ const change = (step: string, release: string, isHealthy: boolean) => {
   }
 };
 
-const act = (isHealthy: boolean) => {
-  if (decided === null) {
+const isPossible = ({ do: step, release }: Decided) => {
+  if (release === null) {
+    return true;
+  }
+
+  if (step === "start") {
+    return built.includes(release);
+  }
+
+  return step !== "check" || running.includes(release);
+};
+
+/** devboxd does what it decided, and it works. */
+export const actWell = () => {
+  if (decided === null || !isPossible(decided)) {
     return;
   }
 
   const { do: step, release } = decided;
   decided = null;
+  quiet += 1;
 
   if (step === "switch") {
     proxied = release;
   } else if (release !== null) {
-    change(step, release, isHealthy);
+    change(step, release);
   }
 };
 
-/** devboxd does what it decided, and it works. */
-export const actWell = () => {
+/**
+ * What devboxd decided fails and changes nothing, whatever the reason. The release on its way is
+ * then given up, and anything else is tried again. A check of a container that has exited always
+ * fails, as does a start of an image that is gone, and the exit or the loss was what went wrong.
+ */
+export const actBadly = () => {
   if (decided === null) {
     return;
   }
 
-  act(true);
-  quiet += 1;
-};
+  const isOwed = !isPossible(decided);
 
-/** A check fails, whatever the reason. */
-export const actBadly = () => {
-  if (troubles === 0 || decided?.do !== "check") {
+  if (!isOwed && troubles === 0) {
     return;
   }
 
-  act(false);
-  goesWrong();
+  if (decided.release !== null && decided.release === next) {
+    remember(givenUp({ live, kept, next }));
+  }
+
+  decided = null;
+  quiet = isOwed ? quiet + 1 : 0;
+  troubles -= isOwed ? 0 : 1;
 };
 
 /** The daemon stops and starts again: it forgets what only its memory held. */
@@ -168,6 +183,16 @@ export const exits = (release: Release) => {
 
   running = without(running, release);
   passed = passed === release ? null : passed;
+  goesWrong();
+};
+
+/** Someone clears the images no running container uses, as `docker image prune --all` does. */
+export const losesImage = (release: Release) => {
+  if (troubles === 0 || !built.includes(release) || running.includes(release)) {
+    return;
+  }
+
+  built = without(built, release);
   goesWrong();
 };
 

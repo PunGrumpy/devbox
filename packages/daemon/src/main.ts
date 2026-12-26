@@ -27,6 +27,9 @@ import { actionLogFile } from "./action-log.ts";
 import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
+import { backup } from "./backup-command.ts";
+import { VISITOR_PORTS } from "./deploy/files.ts";
+import { projectsHere } from "./deploy/projects.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
 import { inventoryReader } from "./host/inventory.ts";
@@ -178,6 +181,8 @@ const settleWorkspace = (
     return carried;
   });
 
+const CHANGES_GAP_MS = 1000;
+
 const markConnected = (runtime: string) => (now: boolean) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -208,6 +213,13 @@ const run = Command.make(
       }
 
       const carried = yield* settleWorkspace({ etc, runtime }, settings);
+
+      const projects = yield* projectsHere({
+        etc,
+        state,
+        ports: VISITOR_PORTS,
+      });
+
       const kind = yield* kindHere;
       const inventory = inventoryReader();
       let { trust } = settings;
@@ -228,6 +240,7 @@ const run = Command.make(
       });
 
       const allowing: Allowing = {
+        projects,
         trust,
         ops: settings.ops,
         log: actionLogFile(host.rootDir),
@@ -251,21 +264,30 @@ const run = Command.make(
         rejoin: `make a new code on the hub's page and run enroll again with this machine's other flags: ${enrollWithCode(settings.hubUrl)}`,
         report: (hubMs) =>
           Effect.flatMap(reporting, (now) => daemonReport(now, hubMs)),
-        afterReport: Effect.map(inventory, (inv) =>
-          Schema.encodeSync(HostFrame)({
+        afterReport: Effect.gen(function* () {
+          const inv = yield* inventory;
+
+          return Schema.encodeSync(HostFrame)({
             kind: "host",
             host: {
               ...inv,
+              projects: yield* projects.list,
               ops: settings.workspaceAllowed
                 ? [...settings.ops, WORKSPACE_ENTRY]
                 : settings.ops,
             },
-          })
-        ),
+          });
+        }),
         answer: answerer(
           carried === null ? allowing : { ...allowing, workspace: carried }
         ),
-        pushed: carried === null ? Effect.never : carried.link.pushed,
+        pushed: [
+          Effect.as(
+            Effect.andThen(projects.changed, Effect.sleep(CHANGES_GAP_MS)),
+            { kind: "report" }
+          ),
+          ...(carried === null ? [] : [carried.link.pushed]),
+        ],
         connected:
           carried === null ? () => Effect.void : markConnected(runtime),
       });
@@ -281,7 +303,7 @@ export const devboxd = Command.make("devboxd").pipe(
   Command.withDescription(
     "Report this machine to a devbox hub, over one socket it dials"
   ),
-  Command.withSubcommands([run, enroll, disconnect, uninstall])
+  Command.withSubcommands([run, enroll, backup, disconnect, uninstall])
 );
 
 /** Runs `devboxd` with `args`, and gives the code it exits with. */

@@ -1,7 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 
-import { Option, Result } from "effect";
-
 import { SPOKE_ACTIONS, TUNNELS } from "../src/hub/act.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
 import { CALLBACK_PATH, SIGN_IN_PATH } from "../src/hub/github.ts";
@@ -9,7 +7,7 @@ import type { Gate } from "../src/hub/github.ts";
 import { assetsIn } from "../src/hub/hub.ts";
 import type { Received } from "../src/hub/login.ts";
 import { LISTED_TOOLS } from "../src/hub/mcp-tools.ts";
-import { MCP_PATH, readTokenOf } from "../src/hub/mcp.ts";
+import { MCP_PATH } from "../src/hub/mcp.ts";
 import {
   CLIENT_SECRET,
   gateWith,
@@ -26,10 +24,11 @@ import {
 } from "./support/hubs.ts";
 import type { Hub } from "./support/hubs.ts";
 import { memoryKv } from "./support/kv.ts";
+import { BOTH_TOKENS, DEPLOY_TOKEN, READ_TOKEN } from "./support/tokens.ts";
 
 const ORIGIN = "https://hub.example.com";
-const READ_TOKEN = "made-up-read-token-0123456789-abcdef";
 const WITH_READ_TOKEN = { authorization: `Bearer ${READ_TOKEN}` };
+const WITH_DEPLOY_TOKEN = { authorization: `Bearer ${DEPLOY_TOKEN}` };
 const OTHER_ID = 17;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -65,8 +64,6 @@ const signedInAt = async (gate: Gate, id: number) => {
   return cookie;
 };
 
-const readToken = Option.flatten(Result.getSuccess(readTokenOf(READ_TOKEN)));
-
 const hubs = () => {
   const kv = memoryKv();
   const asked: string[] = [];
@@ -78,8 +75,8 @@ const hubs = () => {
     asked,
     kept: () => JSON.stringify(kv.list("")) === before,
     forms: {
-      "devbox hub": machineHub(readToken, asked, assetsIn(import.meta.dir)),
-      "the hub on Cloudflare": workerHub(kv, readToken, asked),
+      "devbox hub": machineHub(BOTH_TOKENS, asked, assetsIn(import.meta.dir)),
+      "the hub on Cloudflare": workerHub(kv, BOTH_TOKENS, asked),
     },
   };
 };
@@ -188,6 +185,10 @@ const BAD = {
     gate: GATE,
     headers: WITH_READ_TOKEN,
   },
+  "the deploy token": {
+    gate: GATE,
+    headers: WITH_DEPLOY_TOKEN,
+  },
   "the client secret": {
     gate: GATE,
     headers: { authorization: `Bearer ${CLIENT_SECRET}` },
@@ -250,7 +251,7 @@ for (const form of FORMS) {
       );
     });
 
-    test("takes only the read token at /mcp, and a session there is nobody", async () => {
+    test("takes only its two tokens at /mcp, and a session there is nobody", async () => {
       const { forms } = hubs();
       const list = toolCall("list_machines", {});
 
@@ -262,42 +263,54 @@ for (const form of FORMS) {
         );
 
       expect(await saidTo({ cookie })).toMatchObject({ status: 401 });
-      const read = await saidTo(WITH_READ_TOKEN);
 
-      expect(read.status).toBe(200);
-      expect(read.said).toContain(KNOWN_MACHINE);
-    });
-
-    test("lets nothing but a journal read reach a machine through /mcp", async () => {
-      const { asked, forms, kept } = hubs();
-
-      const names = [
-        ...LISTED_TOOLS.map((tool) => tool.name),
-        ...Object.keys(SPOKE_ACTIONS),
-        ...TUNNELS,
-      ];
-
-      await Promise.all(
-        names.map(
-          async (name) =>
-            await answerOf(
-              GATE,
-              forms[form],
-              received(
-                "POST",
-                MCP_PATH,
-                WITH_READ_TOKEN,
-                toolCall(name, {
-                  machine: KNOWN_MACHINE,
-                  unit: "nginx.service",
-                })
-              )
-            )
-        )
+      const answers = await Promise.all(
+        [WITH_READ_TOKEN, WITH_DEPLOY_TOKEN].map(saidTo)
       );
 
-      expect(asked).toEqual(["journal"]);
-      expect(kept()).toBe(true);
+      for (const { said, status } of answers) {
+        expect(status).toBe(200);
+        expect(said).toContain(KNOWN_MACHINE);
+      }
     });
+
+    test.each([
+      ["read", WITH_READ_TOKEN, ["journal", "project-log"]],
+      ["deploy", WITH_DEPLOY_TOKEN, ["deploy", "journal", "project-log"]],
+    ] as const)(
+      "lets the %s token ask a machine for nothing through /mcp but what it is for",
+      async (_, headers, may) => {
+        const { asked, forms, kept } = hubs();
+
+        const names = [
+          ...LISTED_TOOLS.deploy.map((tool) => tool.name),
+          ...Object.keys(SPOKE_ACTIONS),
+          ...TUNNELS,
+        ];
+
+        const takes: readonly Readonly<Record<string, string>>[] = [
+          { machine: KNOWN_MACHINE },
+          { machine: KNOWN_MACHINE, unit: "nginx.service" },
+          { machine: KNOWN_MACHINE, project: "web" },
+          { machine: KNOWN_MACHINE, project: "web", log: "deploy" },
+        ];
+
+        await Promise.all(
+          names.flatMap((name) =>
+            takes.map(
+              async (args) =>
+                await answerOf(
+                  GATE,
+                  forms[form],
+                  received("POST", MCP_PATH, headers, toolCall(name, args))
+                )
+            )
+          )
+        );
+
+        expect([...new Set(asked)].toSorted()).toEqual([...may]);
+        expect(kept()).toBe(true);
+      }
+    );
   });
 }

@@ -38,6 +38,9 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # Without them the tests that back up with the real tools are skipped.
+      - if: matrix.name == 'Test'
+        run: sudo apt-get install --yes --no-install-recommends restic sqlite3
       - run: ${{ matrix.command }}
 
   changeset:
@@ -114,3 +117,41 @@ jobs:
       # Installs devboxd as a root service with real sudo and systemd, checks it, and uninstalls it.
       # --require fails the job where it cannot, so a skip never passes here.
       - run: bun run smoke:daemon --require
+
+  deploy:
+    name: Deploy / ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # Deploys, breaks, rolls back and removes a project with a real docker and Caddy.
+      - run: bun run smoke:deploy
+      - if: failure()
+        run: sudo ss -ltnp
+
+  server:
+    name: Server / ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: sudo apt-get install --yes --no-install-recommends restic sqlite3
+      # A hub, a devboxd it enrolled, a private repo and visitors, from the first deploy to the removal.
+      - run: bun run smoke:server --require
+      - if: failure()
+        run: sudo ss -ltnp

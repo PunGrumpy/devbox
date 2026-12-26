@@ -60,9 +60,9 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## Let an agent read the hub
 
-A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it and what a service logged. It can change nothing. The hub answers at `/mcp` only once you give it a read token, a credential of its own. Until then `/mcp` answers 404. **Integrations**, **MCP** on the hub page gives the command in step 3 with the hub's own address.
+A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it, what a service logged, and which projects run where. With a read token it can change nothing. A [deploy token](#let-an-agent-deploy) lets it deploy too. The hub answers at `/mcp` only once you give it one of the two, each a credential of its own. Until then `/mcp` answers 404. **Integrations**, **MCP** on the hub page gives the command in step 3 with the hub's own address.
 
-1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and `/mcp` stays closed.
+1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and it opens nothing.
 2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add `HUB_READ_TOKEN=<token>` to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, set it as a secret with `npx wrangler secret put HUB_READ_TOKEN`.
 3. Put the token in `DEVBOX_HUB_READ_TOKEN` in the environment the agent starts with, and add the hub to the agent. For Claude Code, with single quotes, so your shell leaves the variable for Claude Code to read:
 
@@ -77,10 +77,66 @@ Claude Code saves the variable's name, not the token, so the token is in neither
 | `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
 | `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
 | `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
+| `list_projects` | Every project: its machine, where its releases come from, its domains, whether it answers, since when and why not, the names of its secrets and never a value, the live and the kept release, and its last 5 releases |
+| `read_project_log` | The last lines of a project's deploy log or its app's own, 100 unless the agent asks for another number up to 200, and how its newest release stands |
 
-`get_machine` gives the facts behind **Needs attention**, not the page's list. Services, updates and journals come from [devboxd](daemon.md#install-the-daemon-as-root) through the Worker, so a hub on a machine has none of them. `read_journal` takes the same path as the page's journal: the hub signs the read, and a machine whose `--ops` leaves out `journal` refuses it. No tool reaches any other op.
+`get_machine` gives the facts behind **Needs attention**, not the page's list. Services, updates, journals and projects come from [devboxd](daemon.md#install-the-daemon-as-root) through the Worker, so a hub on a machine has none of them. `read_journal` takes the same path as the page's journal: the hub signs the read, and a machine whose `--ops` leaves out `journal` refuses it. `read_project_log` does the same with `project-log`. No tool of the read token reaches any other op.
 
-Whoever holds the token can read every machine's services, and every journal a machine allows, so keep it as you keep a password. A journal holds whatever its service wrote. devboxd hides what it can tell is a secret and may miss one, and the rest may be text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them. The token opens `/mcp` and nothing under `/api/`, and a GitHub session does not open `/mcp`. To take the token back, set a new one and restart the hub. On the Worker, a new secret is enough.
+Whoever holds the token can read every machine's services, and every journal and project log a machine allows, so keep it as you keep a password. A log holds whatever its service wrote. devboxd hides what it can tell is a secret and may miss one, and the rest may be text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them. The token opens `/mcp` and nothing under `/api/`, and a GitHub session does not open `/mcp`. To take the token back, set a new one and restart the hub. On the Worker, a new secret is enough.
+
+## Let an agent deploy
+
+A second token, the deploy token, opens all the read token opens and two tools more. Give it only to an agent that may change what visitors of your projects get. Make it as you made the read token, give it to the hub as `HUB_DEPLOY_TOKEN` in the same place, and give it to the agent in place of the read token. It works with no read token set. The two must differ: when they are the same, the hub says so, without the token, and that token only reads.
+
+| Tool | What it does |
+| --- | --- |
+| `deploy_project` | Deploys the newest version of a project a person has set up: the newest commit of its branch, or its image as the registry has it now |
+| `roll_back_project` | Goes back to the release before the live one, which the machine keeps, so it needs no build |
+
+Each takes a machine and a project and nothing else, and answers with the release's id before it is live. The agent then reads the deploy log with `read_project_log` until the release's outcome is `deployed` or `failed`. When it failed, the agent reads why, fixes the code, pushes and deploys again. Visitors stay on the release before it all the while. The release says `agent over MCP` asked for it.
+
+An agent cannot set up, change or remove a project, or choose its source, its branch, its image or its domains, and no tool writes a secret or gives its value. Only a person signed in to the hub can do those. Whoever can push to a project's branch does choose the code it runs, so an agent that can push there and holds the deploy token puts its own code live. A machine lets either tool through only when its `--ops` names `deploy`, and `roll_back_project` needs `project-log` too, since it asks the machine which release it keeps.
+
+## Ask for a project's changes
+
+The hub takes these from a signed-in person, and signs each for devboxd on the machine. A machine takes only what its `--ops` names. As with journals, only the Worker reaches devboxd.
+
+| Request | What it does | Answer |
+| --- | --- | --- |
+| `GET /api/projects` | Lists every machine's projects, each with its `machine` and whether that is `online` | 200 `{"generatedAt", "projects": [...]}` |
+| `POST /api/machines/<name>/project` | Sets a project up or changes it, and deploys it | 202 `{"project", "release"}` |
+| `DELETE /api/machines/<name>/project?project=<name>` | Removes a project, which can take a minute | 200 `{"removed"}` |
+| `POST /api/machines/<name>/deploy` | Deploys the newest version, or goes back to the kept `release` | 202 `{"project", "release"}` |
+| `POST /api/machines/<name>/project-secret` | Writes a secret, or removes it, for the next deploy | 200 `{"project", "name"}` |
+| `POST /api/machines/<name>/backup-project` | Starts a [backup](projects.md#back-up-its-data) of a project's folders | 202 `{"backingUp"}` |
+| `GET /api/machines/<name>/project-log?project=<name>&log=<deploy or app>&lines=<1 to 200>` | Reads the last lines of a log, of the newest release unless `&release=<id>` names one | 200 `{"project", "release", "log", "lines", "cut"}` |
+
+A project's body names all of it, and `source` is `{"kind": "repo", "url", "branch", "follow"}` or `{"kind": "image", "image"}`:
+
+```json
+{
+  "name": "web",
+  "source": {
+    "kind": "repo",
+    "url": "https://github.com/example/web",
+    "branch": "main",
+    "follow": true
+  },
+  "port": 3000,
+  "health": "/healthz",
+  "domains": ["app.example.com"],
+  "https": true,
+  "data": ["/app/data"]
+}
+```
+
+The machine reports each project with what it was last set to, in `spec`, so a change starts from there.
+
+A deploy's body is `{"project": "web"}`, or `{"project": "web", "release": "3"}` to go back. The release records the GitHub login of who asked, which the hub knows from the session. A body that names anything else, such as who asks, gets 400 before anything is signed.
+
+A secret's body is `{"project": "web", "name": "TOKEN", "sealed": "<sealed value>"}`, with `null` as `sealed` to remove it. `seal` in [`seal.ts`](../packages/machine/src/seal.ts) seals a value to the project's `sealTo`, and the hub refuses a body that holds one in the clear.
+
+A backup's body is `{"project": "web"}`. The answer comes once it has started, and the project's `backup` then says whether it still runs and how the last one went. It is 409 while one runs, for a project with no folders, and on a machine where nobody set backups up, which reports `backup` as `null`.
 
 ## What the hub keeps
 

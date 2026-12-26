@@ -857,6 +857,7 @@ const snapshot = (cloudflare: HubSnapshot["cloudflare"]) =>
     latest: { t3: null },
     looping: {},
     backupTroubles: {},
+    projectTroubles: {},
     outages: [],
     watched: {},
     key: "made-up-public-key",

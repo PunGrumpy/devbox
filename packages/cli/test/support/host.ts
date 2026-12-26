@@ -236,6 +236,11 @@ export interface FakeMachine {
     argv: readonly string[],
     env?: Readonly<Record<string, string>>
   ) => Ran | undefined;
+  /** What `respond` is, for a command that takes a while, such as one that runs another in here. */
+  respondLater: (
+    argv: readonly string[],
+    env?: Readonly<Record<string, string>>
+  ) => Effect.Effect<Ran> | undefined;
   /** The id of the process under test. A test lists it in `processes` to model it as running. */
   pid: number;
   nextPid: number;
@@ -1658,6 +1663,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     capyLatest: "0.11.0",
     boardPortHeld: false,
     respond: constUndefined,
+    respondLater: constUndefined,
     pid: 3999,
     nextPid: 4000,
     detached: [],
@@ -1726,7 +1732,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     platform: machine.platform,
     arch: machine.arch,
     run: (argv, options = {}) =>
-      Effect.sync(() => {
+      Effect.suspend(() => {
         machine.calls.push(argv);
         machine.runs.push({
           argv,
@@ -1738,15 +1744,23 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           machine.stdin.set(argv.join(" "), options.stdin);
         }
 
+        const later = machine.respondLater(argv, options.env);
+
+        if (later !== undefined) {
+          return later;
+        }
+
         const ran = run(argv, options.stdin, options.env);
 
-        return options.limitBytes === undefined
-          ? ran
-          : {
-              code: ran.code,
-              stdout: upTo(ran.stdout, options.limitBytes),
-              stderr: upTo(ran.stderr, options.limitBytes),
-            };
+        return Effect.succeed(
+          options.limitBytes === undefined
+            ? ran
+            : {
+                code: ran.code,
+                stdout: upTo(ran.stdout, options.limitBytes),
+                stderr: upTo(ran.stderr, options.limitBytes),
+              }
+        );
       }),
     which: (name, options) =>
       Effect.sync(() =>

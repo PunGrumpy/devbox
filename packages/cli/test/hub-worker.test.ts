@@ -33,6 +33,7 @@ import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
+import { NO_TOKENS } from "./support/tokens.ts";
 
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const MINUTE = 60_000;
@@ -524,6 +525,7 @@ describe("the machines the page reads", () => {
       latest: { t3: null },
       looping: {},
       backupTroubles: {},
+      projectTroubles: {},
       outages: [],
       watched: {},
       key: null,
@@ -2224,7 +2226,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       calls: new Calls(),
       signer: null,
       sealer: Option.none(),
-      readToken: Option.none(),
+      tokens: NO_TOKENS,
       attachments: () => [],
       linesOf: () => [],
       close: () => {},

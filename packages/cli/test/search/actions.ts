@@ -38,6 +38,7 @@ import { endRun, makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine, FakeSocket } from "../support/host.ts";
 import { memoryKv } from "../support/kv.ts";
 import { capture, layerFor } from "../support/run.ts";
+import { NO_TOKENS } from "../support/tokens.ts";
 import { keyFrom } from "./keys.ts";
 import { noSpace } from "./process.ts";
 import { firstBroken } from "./search.ts";
@@ -631,7 +632,7 @@ const world = async () => {
     },
     signer: SIGNER,
     sealer: Option.none(),
-    readToken: Option.none(),
+    tokens: NO_TOKENS,
     attachments: () =>
       stillJoined(
         kv,
@@ -859,7 +860,7 @@ const world = async () => {
 
   const overHttp = async (
     press: Press,
-    request: Pick<HubRequest, "body" | "url">
+    request: Pick<HubRequest, "body" | "caller" | "url">
   ) => {
     const { listed } = press.box;
     const fields = fieldsFor(press.what, request);
@@ -961,6 +962,7 @@ const world = async () => {
       method: what === "log" ? "GET" : "POST",
       url: pathFor(press, idIn(box.m.detached.at(-1)?.exit ?? NO_RUN)),
       body: bodyFor(what),
+      caller: SIGNED_IN,
       headers: {},
     };
 
