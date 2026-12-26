@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
 import { SystemMark } from "@/components/brand";
-import { EmptyCard, PILL } from "@/components/frame";
+import { EmptyCard } from "@/components/frame";
 import {
   FlushHead,
   FlushTable,
@@ -217,13 +217,7 @@ const ProjectList = ({
           label,
         }))}
       />
-      <Toolbar
-        end={
-          <PageLink className={PILL} href={NEW_PROJECT}>
-            New project
-          </PageLink>
-        }
-      >
+      <Toolbar>
         <ToolSearch label="Search projects" onChange={setQuery} value={query} />
       </Toolbar>
       {shown.length === 0 ? (

@@ -10,6 +10,7 @@ import type { Item } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { MachineFilter, Route } from "@/lib/route";
+import type { Offers } from "@/lib/search";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 
@@ -21,6 +22,23 @@ const NOW = Date.parse("2026-12-02T10:00:00Z");
 
 const nav = (route: Route) =>
   renderToStaticMarkup(<Nav cloudflare={null} machines={[]} route={route} />);
+
+const made = (offers: Offers) =>
+  elementsOf(
+    renderToStaticMarkup(
+      <Nav
+        cloudflare={null}
+        machines={[]}
+        offers={offers}
+        projects={[]}
+        route={{ kind: "overview" }}
+      />
+    ),
+    "a[aria-label]"
+  ).map(({ attributes }) => [
+    attributes.get("aria-label"),
+    attributes.get("href"),
+  ]);
 
 const shell = {
   cloudflare: null,
@@ -146,9 +164,10 @@ describe("the sidebar", () => {
     );
 
     expect(
-      elementsOf(html, 'a[href^="#/projects/"], a[href^="#/machines/"]').map(
-        ({ attributes, text }) => [attributes.get("href"), text]
-      )
+      elementsOf(
+        html,
+        'a[href^="#/projects/"]:not([href$="/new"]), a[href^="#/machines/"]'
+      ).map(({ attributes, text }) => [attributes.get("href"), text])
     ).toEqual([
       ["#/projects/edge-7/api", "api, its last deploy failedFailed"],
       ["#/projects/edge-7/shop", "shop, live"],
@@ -156,6 +175,14 @@ describe("the sidebar", () => {
       ["#/machines/edge-9", "edge-9, offlineOffline"],
     ]);
     expect(current(html)).toEqual(["#/machines/edge-7"]);
+  });
+
+  test("makes a project or a machine from its group, on a hub that can", () => {
+    expect(made(new Set(["projects", "provision"]))).toEqual([
+      ["New project", "#/projects/new"],
+      ["New machine", "#/new"],
+    ]);
+    expect(made(new Set())).toEqual([]);
   });
 
   test("counts what needs the person now beside Needs a look, and nothing when nothing does", () => {

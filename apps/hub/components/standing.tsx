@@ -32,7 +32,9 @@ export const StandingText = ({
   if (!project.online) {
     return (
       <span className="text-muted flex items-center gap-2">
-        <DownIcon className="size-3.5 shrink-0" />
+        <span className="flex w-2.5 shrink-0 justify-center">
+          <DownIcon className="size-3.5 shrink-0" />
+        </span>
         Offline
       </span>
     );

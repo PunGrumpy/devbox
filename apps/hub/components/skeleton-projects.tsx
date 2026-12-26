@@ -1,4 +1,4 @@
-import { CARD, CardFoot, PANEL, PILL } from "@/components/frame";
+import { CARD, CardFoot, PANEL } from "@/components/frame";
 import { FlushTable, Toolbar } from "@/components/list";
 import { ProjectBody } from "@/components/project-frame";
 import {
@@ -57,13 +57,7 @@ const PROJECT_COLUMNS = PROJECT_HEADS.map((head) => ({
 export const ProjectsSkeleton = ({ state }: { state?: ProjectFilter }) => (
   <>
     <TabWords counted current={state ?? "all"} tabs={PROJECT_LIST_TABS} />
-    <Toolbar
-      end={
-        <span className={PILL}>
-          <Word>New project</Word>
-        </span>
-      }
-    >
+    <Toolbar>
       <SearchBox>Search projects</SearchBox>
     </Toolbar>
     <FlushTable label="Projects">
