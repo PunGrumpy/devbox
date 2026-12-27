@@ -8,7 +8,7 @@ import { step } from "./support/step";
 const { show } = livePage(1280);
 
 const visit = (key: string | null) => {
-  Object.defineProperty(window, "navigation", {
+  Object.defineProperty(globalThis, "navigation", {
     configurable: true,
     value: { currentEntry: key === null ? null : { key } },
   });
@@ -37,7 +37,7 @@ const type = async (text: string) => {
 };
 
 afterEach(() => {
-  Reflect.deleteProperty(window, "navigation");
+  Reflect.deleteProperty(globalThis, "navigation");
 });
 
 describe("what a page keeps for the way back", () => {

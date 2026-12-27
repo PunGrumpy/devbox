@@ -7,7 +7,9 @@ const MOST = 200;
  * cannot say, which keeps nothing.
  */
 const entryKey = () =>
-  "navigation" in window ? (window.navigation.currentEntry?.key ?? null) : null;
+  "navigation" in globalThis
+    ? (globalThis.navigation.currentEntry?.key ?? null)
+    : null;
 
 /**
  * What a person left on a page, held for each history entry, so Back finds it as it was and a new
