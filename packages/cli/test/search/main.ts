@@ -12,6 +12,7 @@ import { places } from "./places.ts";
 import { proxy } from "./proxy.ts";
 import { record } from "./record.ts";
 import { redaction } from "./redaction.ts";
+import { repo } from "./repo.ts";
 import { runSearch } from "./runner.ts";
 import { runs } from "./runs.ts";
 import { searching } from "./search.ts";
@@ -43,6 +44,7 @@ const SEARCHES = new Map<string, Look>([
   ["migrate", searching(migrate)],
   ["places", searching(places)],
   ["record", searching(record)],
+  ["repo", searching(repo)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

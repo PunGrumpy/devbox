@@ -14,6 +14,7 @@ import { places } from "./search/places.ts";
 import { proxy } from "./search/proxy.ts";
 import { record } from "./search/record.ts";
 import { redaction } from "./search/redaction.ts";
+import { repo } from "./search/repo.ts";
 import { runs } from "./search/runs.ts";
 import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
@@ -138,5 +139,9 @@ describe("whatever happens in between", () => {
 
   test("the record holds each change the hub said it wrote down, and no other", async () => {
     expect(await foundBy(record, [8, 9, 10, 313])).toEqual([]);
+  });
+
+  test("what a repo says holds no part of a value from its example env file", async () => {
+    expect(await foundBy(repo, seedsFrom(40))).toEqual([]);
   });
 });
