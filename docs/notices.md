@@ -83,4 +83,4 @@ These need an owner's session, all but the first.
 | `POST /api/notice-places/<id>/test` | Sends a test, and gives the place back with how it went |
 | `DELETE /api/notice-places/<id>` | Removes it |
 
-`kinds` are the ones in [the table above](#what-the-hub-sends). When a test does not arrive, `POST` and `PUT` answer 422 and save nothing. A place's `last` says when it was last sent to, and `trouble` in it why that did not arrive.
+`kinds` are the ones in [the table above](#what-the-hub-sends). When a test does not arrive, `POST` and `PUT` answer 422 and save nothing. A `name` is no address and holds no `/`, since everyone who uses the hub sees it. A place's `last` says when it was last sent to, and `trouble` in it why that did not arrive.

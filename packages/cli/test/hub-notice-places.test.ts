@@ -250,6 +250,35 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
     expect(await listed()).toMatchObject([{ ...TEAM, service: "ntfy" }]);
   });
 
+  test("a new address leaves the trouble of the old one behind", async () => {
+    const { add, answering, send, trouble } = playing();
+    await add();
+    answering(410);
+    await send("POST", `${PLACES}/1/test`);
+    expect(await trouble()).not.toBeNull();
+
+    answering(200);
+    await send("PUT", `${PLACES}/1`, { ...TEAM, address: NTFY });
+
+    expect(await trouble()).toBeNull();
+  });
+
+  test("a name saved before it might not be an address still shows", async () => {
+    const sql = memorySql();
+    const { add, listed, send } = playing(sql);
+    await add();
+    sql("UPDATE notice_places SET name = 'Ops/nights'");
+
+    const kept = await send("PUT", `${PLACES}/1`, {
+      ...TEAM,
+      name: "Ops/nights",
+    });
+
+    expect(await listed()).toMatchObject([{ name: "Ops/nights" }]);
+    expect(kept.status).toBe(400);
+    expect(String(kept.body)).toContain("It is no address and holds no /");
+  });
+
   test("two have no name in common", async () => {
     const { add, posted, status } = playing();
     await add();
@@ -342,6 +371,12 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
     [{ ...TEAM, address: SLACK, kinds: ["weather"] }],
     [{ ...TEAM, address: SLACK, name: " " }],
     [{ ...TEAM, address: SLACK, name: "a\nb" }],
+    [{ ...TEAM, address: SLACK, name: "\u0000Phone" }],
+    [{ ...TEAM, address: SLACK, name: "Phone\u007F" }],
+    [{ ...TEAM, address: SLACK, name: "x".repeat(61) }],
+    [{ ...TEAM, address: SLACK, name: SLACK }],
+    [{ ...TEAM, address: SLACK, name: "ntfy.sh/made-up-topic" }],
+    [{ ...TEAM, address: SLACK, name: "https:ntfy.sh" }],
     [{ ...TEAM, address: SLACK, more: true }],
     [TEAM],
   ])("refuses %j and sends nothing", async (body) => {
