@@ -725,7 +725,7 @@ const SETTING_ROWS = {
   appearance: [5, 7],
   general: [7, 8, 9],
   notices: [7, 6, 8],
-  people: [9, 14],
+  people: [7, 9, 8],
   profile: [9, 12],
   shortcuts: [6, 3, 16, 19],
 } satisfies Record<SettingsSection, readonly number[]>;

@@ -333,8 +333,8 @@ const PAGES: readonly Page[] = [
     to: { kind: "settings", section: "general" },
   },
   {
-    excerpt: "Which GitHub accounts may sign in to this hub.",
-    keywords: ["settings", "members", "users", "team", "invite", "access"],
+    excerpt: "Who may use this hub, and what each of them may do.",
+    keywords: ["settings", "members", "users", "team", "invite", "roles"],
     title: "People",
     to: { kind: "settings", section: "people" },
   },

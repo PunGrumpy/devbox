@@ -11,9 +11,9 @@ export const step = async (run: () => void) => {
 };
 
 /** A `step` that also waits for what the answers to its requests change. */
-export const settledStep = async (run: () => void) => {
+export const settledStep = async (run?: () => void) => {
   await act(async () => {
-    run();
+    run?.();
     await settled();
   });
 };

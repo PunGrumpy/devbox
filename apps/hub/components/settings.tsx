@@ -3,19 +3,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
-import {
-  ACTION,
-  Badge,
-  Choice,
-  COLUMN,
-  EmptyCard,
-  PILL,
-} from "@/components/frame";
-import { LinkOutIcon, Outline } from "@/components/icons";
+import { ACTION, Choice, COLUMN, EmptyCard, PILL } from "@/components/frame";
+import { LinkOutIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Refresh } from "@/components/pages";
+import { People } from "@/components/people";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
 import { Keys } from "@/components/tip";
@@ -251,52 +245,18 @@ const General = ({ settings: { address, runsOn } }: HubPartProps) => (
   </SettingCard>
 );
 
-const People = ({ settings: { people, runsOn }, user }: HubPartProps) => {
-  const others = people.filter((id) => id !== user?.id);
-
-  return (
-    <>
-      <SettingCard
-        note={
-          <>
-            {howToSet(runsOn, "HUB_GITHUB_USERS")}{" "}
-            <Docs page="hub.md#sign-in-with-github">Find an account’s id</Docs>
-          </>
-        }
-      >
-        {user === null ? null : (
-          <Setting
-            about={user.login}
-            mark={<PersonMark user={user} />}
-            name={
-              <span className="flex items-center gap-2">
-                {user.name || user.login}
-                <Badge>You</Badge>
-              </span>
-            }
-          >
-            {`GitHub id ${user.id}`}
-          </Setting>
-        )}
-        {others.map((id) => (
-          <Setting
-            key={id}
-            mark={
-              <span className="edge text-muted grid size-7 shrink-0 place-items-center rounded-full">
-                <Outline className="size-4" name="user" />
-              </span>
-            }
-            name={`GitHub id ${id}`}
-          />
-        ))}
-      </SettingCard>
-      <p className="text-muted text-sm">
-        Everyone here can do everything this page does. An account that is not
-        on the list cannot sign in.
-      </p>
-    </>
-  );
-};
+const PeoplePart = ({ settings: { runsOn }, user }: HubPartProps) => (
+  <People
+    note={
+      <>
+        Whoever the settings name is always an owner.{" "}
+        {howToSet(runsOn, "HUB_GITHUB_USERS")}{" "}
+        <Docs page="hub.md#let-other-people-in">What each role may do</Docs>
+      </>
+    }
+    user={user}
+  />
+);
 
 const AgentAccess = ({
   settings: { problems, runsOn, tokens },
@@ -375,7 +335,7 @@ const HUB_PARTS = {
   agents: AgentAccess,
   general: General,
   notices: Notices,
-  people: People,
+  people: PeoplePart,
 } satisfies Partial<
   Record<SettingsSection, (props: HubPartProps) => ReactNode>
 >;
@@ -469,8 +429,8 @@ const OWN_PARTS = {
 
 /**
  * One part of Settings under its name. What is the person's own is kept in this browser and changes
- * here. How the hub is set up is only shown, with where to change it, since that is in the hub's own
- * environment.
+ * here, and so do the people an owner lets in. How the hub is set up is only shown, with where to
+ * change it, since that is in the hub's own environment.
  */
 export const Settings = (props: SettingsProps) => {
   const { section, user } = props;

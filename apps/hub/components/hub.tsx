@@ -70,6 +70,7 @@ import {
 import type { Machine, Made, Snapshot } from "@/lib/machines";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
+import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
   getServerProjects,
@@ -138,6 +139,7 @@ const onRefresh = async () => {
     refresh(),
     projectsStore.refresh(),
     recordStore.refresh(),
+    peopleStore.refresh(),
     meStore.refresh(),
   ]);
 };

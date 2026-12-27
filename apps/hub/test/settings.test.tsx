@@ -191,22 +191,6 @@ describe("what is the person's own", () => {
 });
 
 describe("how the hub is set up", () => {
-  test("People lists you first and once, then the others by id", async () => {
-    const said = rows(await opened("people"));
-
-    expect(said).toHaveLength(2);
-    expect(said[0]).toContain("You");
-    expect(said[0]).toContain("7654321");
-    expect(said[1]).toBe("GitHub id 1234567");
-  });
-
-  test("People lists every account when the hub does not say who you are", async () => {
-    expect(rows(await opened("people", { user: null }))).toEqual([
-      "GitHub id 1234567",
-      "GitHub id 7654321",
-    ]);
-  });
-
   test("Agent access says which tokens are set, and what is wrong with one", async () => {
     settings = {
       ...SETTINGS,
@@ -234,13 +218,13 @@ describe("how the hub is set up", () => {
   });
 
   test("says where to change a setting by where the hub runs", async () => {
-    const onWorker = await opened("people");
+    const onWorker = await opened("agents");
 
     expect(onWorker.textContent).toContain("Worker");
 
     settings = { ...SETTINGS, runsOn: "machine" };
 
-    const onMachine = await opened("people");
+    const onMachine = await opened("agents");
 
     expect(onMachine.textContent).toContain("~/.config/devbox/hub/env");
   });
