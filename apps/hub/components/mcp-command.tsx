@@ -9,7 +9,6 @@ const subscribeNever = () => () => null;
 const originNow = () => window.location.origin;
 const originOnServer = () => "";
 
-/** The command that adds this hub to Claude Code, by the address the page is open at. */
 export const McpCommand = () => {
   const origin = useSyncExternalStore(
     subscribeNever,

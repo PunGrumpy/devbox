@@ -103,11 +103,9 @@ export const HOSTED_BOXES = {
 export const TOKEN_NOTE =
   "Make an API token with Cloudflare Tunnel Edit, Zone Read, DNS Edit and Zone WAF Edit, for one zone.";
 
-/** What to do with a token before {@link mcpCommand} works. */
 export const MCP_ADD =
   "Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
 
-/** The same for an agent that has no token yet. */
 export const MCP_STEPS = `Make the agent a token of its own, or set HUB_READ_TOKEN on the hub. Until the hub has a token, /mcp answers 404. ${MCP_ADD}`;
 
 /** The command that gives Claude Code this hub's MCP, which leaves the token's variable for Claude Code to read. */

@@ -49,7 +49,6 @@ export const SeverityMark = ({ severity }: { severity: Severity }) => (
   <Drawn look={SEVERITY[severity]} />
 );
 
-/** Why the hub, or the page, did not take what a person asked for. */
 export const Refusal = ({ children }: PropsWithChildren) => (
   <span className="text-fg flex items-start gap-2" role="alert">
     <SeverityMark severity="urgent" />

@@ -113,7 +113,6 @@ const make = async (request: Request, tokens: readonly AgentToken[]) => {
   );
 };
 
-/** Makes, changes and removes tokens as the hub does. One named `full` finds its disk full. */
 export const agentTokensRoute = async (
   request: Request,
   id: string | undefined

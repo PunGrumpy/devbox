@@ -434,11 +434,7 @@ const OWN_PARTS = {
   (props: SettingsProps) => ReactNode
 >;
 
-/**
- * One part of Settings under its name. What is the person's own is kept in this browser and changes
- * here, and so do the people an owner lets in and the tokens they give agents. How the hub is set up
- * is only shown, with where to change it, since that is in the hub's own environment.
- */
+/** One part of Settings under its name. */
 export const Settings = (props: SettingsProps) => {
   const { section, user } = props;
 

@@ -21,10 +21,8 @@ const tokenSchema = z.object({
 
 const madeSchema = tokenSchema.extend({ token: z.string().min(1) });
 
-/** A project a token may deploy, by the machine it runs on. */
 export type Deploy = z.infer<typeof deploySchema>;
 
-/** What the hub says of an agent's token, which is never the token. */
 export type AgentToken = z.infer<typeof tokenSchema>;
 
 /** The hub's answer to making a token, the only one that holds it. */
@@ -32,7 +30,6 @@ export type MadeToken = z.infer<typeof madeSchema>;
 
 const listSchema = z.object({ tokens: z.array(tokenSchema) });
 
-/** The most projects the hub takes for one token. */
 export const MAX_DEPLOYS = 50;
 
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,38}[A-Za-z0-9])?$/u;
@@ -121,7 +118,6 @@ export const removalQuestion = ({ name }: AgentToken) =>
 export const deployKey = ({ machine, project }: Deploy) =>
   `${machine.toLowerCase()}/${project}`;
 
-/** `chosen` with `deploy` taken out where it is in, and put in where it is not. */
 export const toggled = (chosen: readonly Deploy[], deploy: Deploy) => {
   const key = deployKey(deploy);
   const without = chosen.filter((each) => deployKey(each) !== key);
@@ -130,16 +126,11 @@ export const toggled = (chosen: readonly Deploy[], deploy: Deploy) => {
 };
 
 export interface DeployChoice extends Deploy {
-  /** Whether the hub has no such project now. */
   readonly isGone: boolean;
   readonly key: string;
 }
 
-/**
- * What a token may be let deploy: first what it had, the gone ones ahead, then the rest of the
- * hub's projects by name. `projects` is null while the hub has not said which it has, and then
- * nothing counts as gone.
- */
+/** `projects` is null while the hub has not said which it has, and then nothing counts as gone. */
 export const deployChoices = (
   had: readonly Deploy[],
   projects: readonly ProjectName[] | null
