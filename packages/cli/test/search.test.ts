@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { actions } from "./search/actions.ts";
+import { agents } from "./search/agents.ts";
 import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
@@ -137,6 +138,10 @@ describe("whatever happens in between", () => {
 
   test("a notice goes once to each place that wants it, and a place is what its owner saved last", async () => {
     expect(await foundBy(places, [8, 20, 21, 24])).toEqual([]);
+  });
+
+  test("an agent deploys what an owner let it last, and its token is in one answer alone", async () => {
+    expect(await foundBy(agents, seedsFrom(6))).toEqual([]);
   });
 
   test("the record holds each change the hub said it wrote down, and no other", async () => {
