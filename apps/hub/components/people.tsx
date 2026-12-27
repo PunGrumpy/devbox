@@ -425,7 +425,10 @@ export const People = ({ note, user }: PeopleProps) => {
                 invites={invited}
                 links={links}
                 onEdit={() => {
-                  refuse(FORM, null);
+                  setRefused(
+                    (was) =>
+                      new Map([...was].filter(([about]) => placed.has(about)))
+                  );
                 }}
                 onMade={keepUncopied}
                 onSettled={settle}

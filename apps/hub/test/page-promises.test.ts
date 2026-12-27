@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { exactTime } from "@/lib/activity";
 
@@ -9,6 +9,10 @@ import { people } from "./search/people";
 import { projects } from "./search/projects";
 import { roles } from "./search/roles";
 import { server } from "./search/server";
+
+const DRAWS_MS = 30_000;
+
+setDefaultTimeout(DRAWS_MS);
 
 const SLACK = { do: "go", to: "#/integrations/slack" } as const;
 const ADDRESS = "https://hooks.slack.com/services/T0/B0/made-up";
@@ -130,6 +134,21 @@ describe("the page of who may use the hub", () => {
         press("Copy invite link"),
         somebody("withdraws octocat"),
         somebody("changes a role"),
+      ])
+    ).toBeNull();
+  });
+
+  test("says that an invite is open only while it is, and why the hub refused", async () => {
+    expect(
+      await people.broken([
+        PEOPLE,
+        type("GitHub login or email", "octocat"),
+        press("Copy invite link"),
+        type("GitHub login or email", "octocat"),
+        press("Copy invite link"),
+        press("Withdraw the invite for octocat"),
+        somebody("withdraws octocat"),
+        press("Withdraw"),
       ])
     ).toBeNull();
   });

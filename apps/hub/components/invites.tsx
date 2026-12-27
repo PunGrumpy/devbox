@@ -119,17 +119,22 @@ export const InviteForm = ({
   const [typed, setTyped, letGoOfTyped] = useKeptWords("invite", "");
   const [role, setRole, letGoOfRole] = useKeptRole("invite", "viewer");
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
-  const [problem, setProblem] = useState<string | null>(null);
+  const [isTried, setIsTried] = useState(false);
   const [madeId, setMadeId] = useState<string | null>(null);
   const sending = phase === "sending";
-  const said = problem ?? refusal;
+  const problem = isTried ? problemOf(typed, role, invites) : null;
+
+  const said =
+    problem === null || refusal === null
+      ? (problem ?? refusal)
+      : `${refusal} ${problem}`;
 
   const invite = async () => {
     const who = inviteeIn(typed);
-    const wrong = problemOf(typed, role, invites);
-    setProblem(wrong);
+    const isWrong = problemOf(typed, role, invites) !== null;
+    setIsTried(isWrong);
 
-    if (who === null || wrong !== null) {
+    if (who === null || isWrong) {
       input.current?.focus();
 
       return;
@@ -156,7 +161,7 @@ export const InviteForm = ({
   };
 
   const edited = () => {
-    setProblem(null);
+    setIsTried(false);
     setMadeId(null);
     onEdit();
   };
