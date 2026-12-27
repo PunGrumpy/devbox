@@ -139,7 +139,7 @@ const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
 
   const settled = (name = "web") =>
     Effect.gen(function* () {
-      for (let round = 0; round < 400; round += 1) {
+      for (let round = 0; round < 4000; round += 1) {
         yield* aSecond;
         const now = yield* project(name);
 
