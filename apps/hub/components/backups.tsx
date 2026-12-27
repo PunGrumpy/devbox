@@ -1,0 +1,245 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+
+import { SystemMark } from "@/components/brand";
+import { UNDERLINED_LINK } from "@/components/frame";
+import { DownIcon, Outline } from "@/components/icons";
+import {
+  AnswerRow,
+  FlushHead,
+  FlushTable,
+  MenuCell,
+  NoneShown,
+  RowName,
+  Toolbar,
+  ToolSearch,
+} from "@/components/list";
+import { RunMark, SeverityMark } from "@/components/mark";
+import {
+  Mending,
+  ProjectMenu,
+  Refused,
+  useProjectActs,
+} from "@/components/project-acts";
+import { When } from "@/components/project-releases";
+import { BackupsSkeleton } from "@/components/skeleton-projects";
+import {
+  BACKUP_HEADS,
+  BACKUP_TEXT,
+  backupRows,
+  backupsFound,
+  troubleIn,
+} from "@/lib/backups";
+import type { BackupRow, BackupState } from "@/lib/backups";
+import { allowedOps } from "@/lib/host";
+import type { Snapshot } from "@/lib/machines";
+import { actsOn, mendOf } from "@/lib/project-acts";
+import type { Project } from "@/lib/projects";
+import type { ProjectsState } from "@/lib/projects-store";
+import { hrefOf } from "@/lib/route";
+
+const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs";
+
+const isTrouble = (state: BackupState) =>
+  state === "failed" || state === "stale";
+
+const StateMark = ({ state }: { state: BackupState }) => {
+  if (state === "offline") {
+    return (
+      <span className="flex w-2.5 shrink-0 justify-center">
+        <DownIcon className="size-3.5 shrink-0" />
+      </span>
+    );
+  }
+
+  return state === "running" ? (
+    <RunMark status="running" />
+  ) : (
+    <SeverityMark severity={isTrouble(state) ? "warning" : "info"} />
+  );
+};
+
+const Subject = ({
+  row: { about, machine, name, project, to },
+}: Pick<ShellProps, "row">) => (
+  <span className="flex items-center gap-3">
+    {project === null && machine !== null ? (
+      <SystemMark machine={machine} />
+    ) : (
+      <Outline
+        className="text-muted size-4 shrink-0"
+        name={project === null ? "machines" : "projects"}
+      />
+    )}
+    <RowName about={about} href={hrefOf(to)} name={name} />
+  </span>
+);
+
+interface ShellProps {
+  act?: ReactNode;
+  menu?: ReactNode;
+  now: number;
+  row: BackupRow;
+}
+
+const Standing = ({
+  act,
+  state,
+}: Pick<ShellProps, "act"> & Pick<BackupRow, "state">) => (
+  <span className="flex items-center gap-4">
+    <span
+      className={`flex items-center gap-2 ${isTrouble(state) ? "text-fg" : "text-muted"}`}
+    >
+      <StateMark state={state} />
+      {BACKUP_TEXT[state]}
+    </span>
+    <span className="relative z-1 flex empty:hidden">{act}</span>
+  </span>
+);
+
+const Shell = ({ act, menu, now, row }: ShellProps) => (
+  <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
+    <td>
+      <Subject row={row} />
+    </td>
+    <td>
+      <Standing act={act} state={row.state} />
+    </td>
+    <td className="text-muted w-full">
+      {row.worked === null ? "None" : <When at={row.worked} now={now} />}
+    </td>
+    <MenuCell>{menu}</MenuCell>
+  </tr>
+);
+
+interface ProjectRowProps extends Pick<ShellProps, "now" | "row"> {
+  project: Project;
+}
+
+const ProjectRow = ({ now, project, row }: ProjectRowProps) => {
+  const control = useProjectActs(project);
+  const acts = actsOn(project, row.machine);
+  const trouble = troubleIn(row);
+  const mend = trouble === null ? null : mendOf(trouble, acts, row.machine);
+
+  return (
+    <>
+      <Shell
+        act={
+          <Mending control={control} mend={mend} now={now} project={project} />
+        }
+        menu={
+          <ProjectMenu
+            acts={acts}
+            canChange={
+              row.machine !== null && allowedOps(row.machine).has("project")
+            }
+            control={control}
+            now={now}
+            project={project}
+            shown={acts.find((act) => act === mend)}
+          />
+        }
+        now={now}
+        row={row}
+      />
+      {control.refused === null ? null : (
+        <AnswerRow columns={BACKUP_HEADS.length + 1}>
+          <Refused control={control} />
+        </AnswerRow>
+      )}
+    </>
+  );
+};
+
+interface FleetBackupsProps {
+  now: number;
+  projects: ProjectsState;
+  snapshot: Pick<Snapshot, "backupTroubles" | "machines" | "projectTroubles">;
+}
+
+/**
+ * Everything the machines keep and how its backups stand, what failed first: the folders of each
+ * project, which can be backed up from here, and what a machine's agents remember, which only the
+ * machine itself backs up.
+ */
+export const FleetBackups = ({
+  now,
+  projects,
+  snapshot,
+}: FleetBackupsProps) => {
+  const [query, setQuery] = useState("");
+
+  const found = backupsFound(
+    backupRows(projects.projects ?? [], snapshot),
+    query
+  );
+
+  if (projects.phase === "asking") {
+    return (
+      <div aria-busy="true" className="flex flex-col gap-4" inert>
+        <BackupsSkeleton />
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <Toolbar>
+        <ToolSearch label="Search backups" onChange={setQuery} value={query} />
+      </Toolbar>
+      {found.length === 0 ? (
+        <NoneShown
+          onClear={() => {
+            setQuery("");
+          }}
+          query={query}
+          searched="project, machine or state"
+        >
+          Nothing here to back up yet.
+        </NoneShown>
+      ) : (
+        <FlushTable label="Backups">
+          <FlushHead heads={BACKUP_HEADS} menu />
+          <tbody>
+            {found.map((row) => {
+              const key = hrefOf(row.to);
+
+              return row.project === null ? (
+                <Shell key={key} now={now} row={row} />
+              ) : (
+                <ProjectRow
+                  key={key}
+                  now={now}
+                  project={row.project}
+                  row={row}
+                />
+              );
+            })}
+          </tbody>
+        </FlushTable>
+      )}
+      <p className="text-muted max-w-(--measure) text-sm">
+        Backups are set up once, on the machine, for{" "}
+        <a
+          className={UNDERLINED_LINK}
+          href={`${DOCS}/backup.md#set-it-up`}
+          rel="noreferrer"
+          target="_blank"
+        >
+          agent memory
+        </a>{" "}
+        and for{" "}
+        <a
+          className={UNDERLINED_LINK}
+          href={`${DOCS}/projects.md#back-up-its-data`}
+          rel="noreferrer"
+          target="_blank"
+        >
+          the folders of projects
+        </a>
+        .
+      </p>
+    </>
+  );
+};

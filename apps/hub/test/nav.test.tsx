@@ -10,38 +10,18 @@ import type { Item } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { MachineFilter, Route } from "@/lib/route";
-import type { Offers } from "@/lib/search";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 
 import { machine } from "./support/live-page";
 import { elementsOf, textOf } from "./support/markup";
-import { project, release } from "./support/projects";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
 const nav = (route: Route) =>
-  renderToStaticMarkup(<Nav cloudflare={null} machines={[]} route={route} />);
-
-const made = (offers: Offers) =>
-  elementsOf(
-    renderToStaticMarkup(
-      <Nav
-        cloudflare={null}
-        machines={[]}
-        offers={offers}
-        projects={[]}
-        route={{ kind: "overview" }}
-      />
-    ),
-    "a[aria-label]"
-  ).map(({ attributes }) => [
-    attributes.get("aria-label"),
-    attributes.get("href"),
-  ]);
+  renderToStaticMarkup(<Nav machines={[]} route={route} />);
 
 const shell = {
-  cloudflare: null,
   failing: false,
   machines: [],
   now: 0,
@@ -84,18 +64,13 @@ const links = (html: string) =>
 const countedLook = (urgent: number) =>
   elementsOf(
     renderToStaticMarkup(
-      <Nav
-        cloudflare={null}
-        machines={[]}
-        route={{ kind: "overview" }}
-        urgent={urgent}
-      />
+      <Nav machines={[]} route={{ kind: "overview" }} urgent={urgent} />
     ),
     'a[href="#/look"]'
   ).map(({ text }) => text);
 
 describe("the sidebar", () => {
-  test("lists the pages every hub has, first those with no group", () => {
+  test("lists the areas every hub has, in groups with a title after the first", () => {
     const html = nav({ kind: "overview" });
 
     expect(
@@ -106,89 +81,74 @@ describe("the sidebar", () => {
     expect(elementsOf(html, "a").map(({ text }) => text)).toEqual([
       "Home",
       "Needs a look",
-      "Agents",
       "Activity",
-      "All machines",
-      "Topology",
-      "All integrations",
-    ]);
-    expect(elementsOf(html, "nav button").map(({ text }) => text)).toEqual([
       "Machines",
+      "Agents",
+      "Backups",
+      "Topology",
       "Integrations",
     ]);
-  });
-
-  test("lists Projects on a hub that has them, and marks the group on a project it does not list", () => {
-    const html = renderToStaticMarkup(
-      <Nav
-        cloudflare={null}
-        machines={[]}
-        offers={new Set(["projects"])}
-        route={{
-          kind: "project",
-          machine: "edge-7",
-          name: "shop",
-          tab: "overview",
-        }}
-      />
-    );
-
-    expect(links(html)).toContain("#/projects");
-    expect(current(html)).toEqual([]);
-    expect(links(nav({ kind: "overview" }))).not.toContain("#/projects");
-  });
-
-  test("lists an integration under Integrations once the hub is connected to it", () => {
-    const html = renderToStaticMarkup(
-      <Nav
-        cloudflare={{ kind: "token", zone: "example.com" }}
-        machines={[]}
-        route={{ integration: "cloudflare", kind: "integrations" }}
-      />
-    );
-
-    expect(links(html).at(-1)).toBe("#/integrations/cloudflare");
-    expect(current(html)).toEqual(["#/integrations/cloudflare"]);
-  });
-
-  test("lists the projects and machines there are, each with how it stands", () => {
-    const html = renderToStaticMarkup(
-      <Nav
-        cloudflare={null}
-        machines={[machine("edge-7"), machine("edge-9", { state: "offline" })]}
-        offers={new Set(["projects"])}
-        projects={[
-          project("shop"),
-          project("api", {
-            deployment: { kept: null, live: null, next: null },
-            releases: [release("1", { outcome: "failed", step: "build" })],
-          }),
-        ]}
-        route={{ kind: "machine", name: "edge-7", tab: "logs" }}
-      />
-    );
-
     expect(
-      elementsOf(
-        html,
-        'a[href^="#/projects/"]:not([href$="/new"]), a[href^="#/machines/"]'
-      ).map(({ attributes, text }) => [attributes.get("href"), text])
-    ).toEqual([
-      ["#/projects/edge-7/api", "api, its last deploy failedFailed"],
-      ["#/projects/edge-7/shop", "shop, live"],
-      ["#/machines/edge-7", "edge-7, online"],
-      ["#/machines/edge-9", "edge-9, offlineOffline"],
-    ]);
-    expect(current(html)).toEqual(["#/machines/edge-7"]);
+      elementsOf(html, '[role="group"] > div:first-child').map(
+        ({ text }) => text
+      )
+    ).toEqual(["Fleet", "Hub"]);
   });
 
-  test("makes a project or a machine from its group, on a hub that can", () => {
-    expect(made(new Set(["projects", "provision"]))).toEqual([
-      ["New project", "#/projects/new"],
-      ["New machine", "#/new"],
+  test("lists what is deployed on a hub that deploys", () => {
+    const html = renderToStaticMarkup(
+      <Nav
+        machines={[]}
+        offers={new Set(["projects"])}
+        route={{ kind: "releases", state: "failed" }}
+      />
+    );
+
+    expect(links(html)).toEqual([
+      "#/",
+      "#/look",
+      "#/activity",
+      "#/projects",
+      "#/releases",
+      "#/domains",
+      "#/machines",
+      "#/agents",
+      "#/backups",
+      "#/topology",
+      "#/integrations",
     ]);
-    expect(made(new Set())).toEqual([]);
+    expect(current(html)).toEqual(["#/releases"]);
   });
+
+  test("keeps every row where it is whatever the machines do", () => {
+    const busy = renderToStaticMarkup(
+      <Nav
+        machines={[machine("edge-7"), machine("edge-9", { state: "offline" })]}
+        route={{ kind: "machine", name: "edge-9", tab: "overview" }}
+        urgent={4}
+      />
+    );
+
+    expect(links(busy)).toEqual(links(nav({ kind: "overview" })));
+  });
+
+  test.each([
+    [{ kind: "machine", name: "edge-7", tab: "logs" }, "#/machines"],
+    [{ kind: "provision" }, "#/machines"],
+    [{ integration: "mcp", kind: "integrations" }, "#/integrations"],
+  ] as const satisfies readonly (readonly [Route, string])[])(
+    "marks the area %o is part of, without calling it the page",
+    (route, area) => {
+      const html = nav(route);
+
+      expect(current(html)).toEqual([]);
+      expect(
+        elementsOf(html, 'a[aria-current="true"]').map(({ attributes }) =>
+          attributes.get("href")
+        )
+      ).toEqual([area]);
+    }
+  );
 
   test("counts what needs the person now beside Needs a look, and nothing when nothing does", () => {
     expect(countedLook(3)).toEqual(["Needs a look3 waiting"]);
@@ -254,7 +214,7 @@ describe("the sidebar", () => {
     expect(textOf(html)).toContain("Made UpChecked 2s ago");
   });
 
-  test("Machines is the current page on every machine list, and the section a machine's page is in", () => {
+  test("Machines is the current page on every machine list", () => {
     expect(current(nav({ kind: "machines", state: null }))).toEqual([
       "#/machines",
     ]);
@@ -262,18 +222,6 @@ describe("the sidebar", () => {
       "#/machines",
     ]);
 
-    const onMachine = nav({
-      kind: "machine",
-      name: "edge-7",
-      tab: "workspace",
-    });
-
-    expect(current(onMachine)).toEqual([]);
-    expect(
-      elementsOf(onMachine, 'a[aria-current="true"]').map(({ attributes }) =>
-        attributes.get("href")
-      )
-    ).toEqual(["#/machines"]);
     expect(current(nav({ kind: "integrations" }))).toEqual(["#/integrations"]);
   });
 

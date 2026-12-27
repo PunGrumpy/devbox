@@ -14,6 +14,10 @@ const PROJECT_FILTERS = ["live", "offline", "look"] as const;
 
 export type ProjectFilter = (typeof PROJECT_FILTERS)[number];
 
+const RELEASE_FILTERS = ["live", "failed"] as const;
+
+export type ReleaseFilter = (typeof RELEASE_FILTERS)[number];
+
 /** The tabs of a machine's page, in the order they show. */
 export const MACHINE_TABS = [
   "overview",
@@ -70,6 +74,8 @@ export type Route =
       /** The one status the page lists, or every status when it is left out. */
       status?: AgentStatus;
     }
+  | { kind: "backups" }
+  | { kind: "domains" }
   | {
       kind: "integrations";
       /** The one the page is about, or all of them when it is left out. */
@@ -104,6 +110,11 @@ export type Route =
       state?: ProjectFilter;
     }
   | { kind: "provision" }
+  | {
+      kind: "releases";
+      /** The one state the page lists, or every release when it is left out. */
+      state?: ReleaseFilter;
+    }
   | { kind: "topology" };
 
 const OVERVIEW: Route = { kind: "overview" };
@@ -120,6 +131,7 @@ const PROJECTS = "projects";
 const PROJECT = `${PROJECTS}/`;
 const PROJECTS_STATE = `${PROJECTS}?`;
 const CHANGE = "change";
+const RELEASES = "releases";
 
 const decoded = (text: string) => {
   try {
@@ -263,8 +275,19 @@ const projectsOf = (query: string) => {
   ) satisfies Route;
 };
 
+const releasesOf = (query: string) => {
+  const named = new URLSearchParams(query).get("state");
+  const state = RELEASE_FILTERS.find((each) => each === named);
+
+  return (
+    state === undefined ? { kind: "releases" } : { kind: "releases", state }
+  ) satisfies Route;
+};
+
 const PLAIN = new Map<string, Route>([
   ["api", { kind: "integrations" }],
+  ["backups", { kind: "backups" }],
+  ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
   ["settings", { kind: "integrations" }],
@@ -294,6 +317,10 @@ const parsePath = (path: string) => {
 
   if (path.startsWith(PROJECTS_STATE)) {
     return projectsOf(path.slice(PROJECTS.length));
+  }
+
+  if (isUnder(path, RELEASES, `${RELEASES}?`)) {
+    return releasesOf(path.slice(RELEASES.length));
   }
 
   const page = PLAIN.get(path);
@@ -357,6 +384,8 @@ const tabPath = (
 };
 
 const PLAIN_PATH = {
+  backups: "backups",
+  domains: "domains",
   look: "look",
   overview: "",
   provision: PROVISION,
@@ -367,6 +396,11 @@ const isPlain = (
   route: Route
 ): route is Extract<Route, { kind: keyof typeof PLAIN_PATH }> =>
   Object.hasOwn(PLAIN_PATH, route.kind);
+
+const statePath = (page: string, state: string | undefined) =>
+  state === undefined
+    ? page
+    : `${page}?${new URLSearchParams({ state }).toString()}`;
 
 const pathOf = (route: Route) => {
   if (isPlain(route)) {
@@ -403,9 +437,11 @@ const pathOf = (route: Route) => {
     }
 
     case "projects": {
-      return route.state === undefined
-        ? PROJECTS
-        : `${PROJECTS}?${new URLSearchParams({ state: route.state }).toString()}`;
+      return statePath(PROJECTS, route.state);
+    }
+
+    case "releases": {
+      return statePath(RELEASES, route.state);
     }
 
     case "project-form": {

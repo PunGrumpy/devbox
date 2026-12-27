@@ -1,0 +1,127 @@
+import { useState } from "react";
+
+import { SystemMark } from "@/components/brand";
+import { EmptyCard } from "@/components/frame";
+import { LinkOutIcon } from "@/components/icons";
+import {
+  FlushHead,
+  FlushTable,
+  MenuCell,
+  NoneShown,
+  RowName,
+  TEXT_LINK,
+  Toolbar,
+  ToolSearch,
+} from "@/components/list";
+import { SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
+import { DOMAIN_HEADS, domainRows, domainsFound } from "@/lib/domains";
+import type { DomainRow } from "@/lib/domains";
+import { machineNamed } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
+import type { Project } from "@/lib/projects";
+import { hrefOf } from "@/lib/route";
+
+const Row = ({
+  machine,
+  row: { certificate, href, isOpen, leadsTo, name, to, ...row },
+}: {
+  machine: Machine | null;
+  row: DomainRow;
+}) => (
+  <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
+    <td>
+      <RowName href={hrefOf(to)} isLong name={name} />
+    </td>
+    <td className="text-muted">
+      <Clipped className="max-w-48">{leadsTo}</Clipped>
+    </td>
+    <td>
+      <span
+        className={`flex items-center gap-2 ${isOpen ? "text-fg" : "text-muted"}`}
+      >
+        <SeverityMark severity={isOpen ? "warning" : "info"} />
+        {certificate}
+      </span>
+    </td>
+    <td className="w-full">
+      <span className="flex items-center gap-2">
+        {machine === null ? null : <SystemMark machine={machine} />}
+        <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
+          {row.machine}
+        </Clipped>
+      </span>
+    </td>
+    <MenuCell>
+      {href === null ? null : (
+        <a
+          aria-label={`Open ${name}`}
+          className="edge text-muted hover:text-fg relative grid size-[1.8rem] shrink-0 place-items-center rounded-full [--fill:var(--page)] pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+          href={href}
+          rel="noreferrer"
+          target="_blank"
+        >
+          <LinkOutIcon className="size-3.5" />
+        </a>
+      )}
+    </MenuCell>
+  </tr>
+);
+
+interface FleetDomainsProps {
+  projects: readonly Project[];
+  snapshot: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">;
+}
+
+/**
+ * Every address on the internet that leads to one of the hub's machines, in one place: what answers
+ * there, how its certificate stands, and a way to open it.
+ */
+export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
+  const [query, setQuery] = useState("");
+  const rows = domainRows(projects, snapshot);
+  const found = domainsFound(rows, query);
+
+  if (rows.length === 0) {
+    return (
+      <EmptyCard>
+        No domains yet. A project answers at the domains you give it, once their
+        DNS records lead to its machine.{" "}
+        <PageLink className={TEXT_LINK} href={hrefOf({ kind: "projects" })}>
+          See your projects
+        </PageLink>
+      </EmptyCard>
+    );
+  }
+
+  return (
+    <>
+      <Toolbar>
+        <ToolSearch label="Search domains" onChange={setQuery} value={query} />
+      </Toolbar>
+      {found.length === 0 ? (
+        <NoneShown
+          onClear={() => {
+            setQuery("");
+          }}
+          query={query}
+          searched="domain, project or machine"
+        />
+      ) : (
+        <FlushTable label="Domains">
+          <FlushHead heads={DOMAIN_HEADS} menu />
+          <tbody>
+            {found.map((row) => (
+              <Row
+                key={`${row.machine}/${row.leadsTo}/${row.name}`}
+                machine={machineNamed(snapshot.machines, row.machine)}
+                row={row}
+              />
+            ))}
+          </tbody>
+        </FlushTable>
+      )}
+    </>
+  );
+};

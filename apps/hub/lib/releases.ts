@@ -1,0 +1,75 @@
+import { roleOf, shortOf } from "@/lib/projects";
+import type { Project, Release } from "@/lib/projects";
+import type { ReleaseFilter } from "@/lib/route";
+
+/** The columns of the list of releases. */
+export const RELEASE_HEADS = [
+  "Project",
+  "State",
+  "Built from",
+  "Asked by",
+  "When",
+] as const;
+
+/** The tabs of the list of releases, in order. */
+export const RELEASE_LIST_TABS = [
+  { key: "all", label: "All" },
+  { key: "live", label: "Live" },
+  { key: "failed", label: "Failed" },
+] as const satisfies readonly {
+  key: ReleaseFilter | "all";
+  label: string;
+}[];
+
+/** One release of one project, as the list shows it. */
+export interface ReleaseRow {
+  readonly project: Project;
+  readonly release: Release;
+}
+
+/** Every release every machine remembers, newest first. */
+export const releaseRows = (projects: readonly Project[]) =>
+  projects
+    .flatMap((project) =>
+      project.releases.map(
+        (release) => ({ project, release }) satisfies ReleaseRow
+      )
+    )
+    .toSorted(
+      (a, b) => Date.parse(b.release.askedAt) - Date.parse(a.release.askedAt)
+    );
+
+const IS_IN = {
+  failed: ({ release }) => release.outcome === "failed",
+  live: ({ project, release }) => release.id === project.deployment.live,
+} satisfies Record<ReleaseFilter, (row: ReleaseRow) => boolean>;
+
+/** The releases one tab lists, or every one of them for null. */
+export const releasesUnder = (
+  rows: readonly ReleaseRow[],
+  filter: ReleaseFilter | null
+) => (filter === null ? rows : rows.filter(IS_IN[filter]));
+
+/** How many releases each tab holds. */
+export const releaseCounts = (rows: readonly ReleaseRow[]) =>
+  ({
+    all: rows.length,
+    failed: releasesUnder(rows, "failed").length,
+    live: releasesUnder(rows, "live").length,
+  }) satisfies Record<ReleaseFilter | "all", number>;
+
+/** The rows whose project, machine, state, commit or asker holds `query`. */
+export const releasesFound = (rows: readonly ReleaseRow[], query: string) => {
+  const wanted = query.trim().toLowerCase();
+
+  return rows.filter(({ project, release }) =>
+    [
+      project.name,
+      project.machine,
+      release.askedBy,
+      release.of ?? "",
+      shortOf(release) ?? "",
+      roleOf(release, project),
+    ].some((text) => text.toLowerCase().includes(wanted))
+  );
+};

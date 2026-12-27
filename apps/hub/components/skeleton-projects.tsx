@@ -14,11 +14,14 @@ import {
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
 import { TabSection } from "@/components/tab-parts";
+import { BACKUP_HEADS } from "@/lib/backups";
+import { DOMAIN_HEADS } from "@/lib/domains";
 import { SPEC_STEPS } from "@/lib/project-spec";
 import { PROJECT_LIST_TABS } from "@/lib/project-table";
 import { PROJECT_HEADS } from "@/lib/projects";
+import { RELEASE_HEADS, RELEASE_LIST_TABS } from "@/lib/releases";
 import { PROJECT_TAB_LABEL, PROJECT_TABS } from "@/lib/route";
-import type { ProjectFilter, ProjectTab } from "@/lib/route";
+import type { ProjectFilter, ProjectTab, ReleaseFilter } from "@/lib/route";
 import { FEW } from "@/lib/skeleton";
 
 const CELLS = {
@@ -67,6 +70,97 @@ export const ProjectsSkeleton = ({ state }: { state?: ProjectFilter }) => (
     </Toolbar>
     <FlushTable label="Projects">
       <TableWords columns={PROJECT_COLUMNS} menu names={FEW} />
+    </FlushTable>
+  </>
+);
+
+const NamedWords = ({ name }: { name: number }) => (
+  <span className="flex flex-col">
+    <Word letters={name} />
+    <span className="text-xs">
+      <Word letters={18} />
+    </span>
+  </span>
+);
+
+const MarkedWords = () => (
+  <span className="pl-4">
+    <Word letters={9} />
+  </span>
+);
+
+const columnsOf = <Head extends string>(
+  heads: readonly Head[],
+  cells: Record<Head, Column["cell"]>
+) =>
+  heads.map(
+    (head, index) =>
+      ({
+        cell: cells[head],
+        className: index === heads.length - 1 ? "w-full" : "",
+        head,
+      }) satisfies Column
+  );
+
+const RELEASE_COLUMNS = columnsOf(RELEASE_HEADS, {
+  "Asked by": () => <Word letters={9} />,
+  "Built from": () => <Word letters={7} />,
+  Project: (name) => <NamedWords name={name} />,
+  State: () => <MarkedWords />,
+  When: () => <Word letters={6} />,
+});
+
+const DOMAIN_COLUMNS = columnsOf(DOMAIN_HEADS, {
+  Certificate: () => <MarkedWords />,
+  Domain: (name) => <Word letters={name + 12} />,
+  "Leads to": () => <Word letters={7} />,
+  Machine: CELLS.Machine,
+});
+
+const BACKUP_COLUMNS = columnsOf(BACKUP_HEADS, {
+  "Last one that worked": () => <Word letters={6} />,
+  Name: (name) => (
+    <span className="flex items-center gap-3">
+      <Skeleton className="size-4" />
+      <NamedWords name={name} />
+    </span>
+  ),
+  State: () => <MarkedWords />,
+});
+
+/** The list of releases before the hub has answered. */
+export const ReleasesSkeleton = ({ state }: { state?: ReleaseFilter }) => (
+  <>
+    <TabWords counted current={state ?? "all"} tabs={RELEASE_LIST_TABS} />
+    <Toolbar>
+      <SearchBox>Search releases</SearchBox>
+    </Toolbar>
+    <FlushTable label="Releases">
+      <TableWords columns={RELEASE_COLUMNS} names={FEW} />
+    </FlushTable>
+  </>
+);
+
+/** The list of domains before the hub has answered. */
+export const DomainsSkeleton = () => (
+  <>
+    <Toolbar>
+      <SearchBox>Search domains</SearchBox>
+    </Toolbar>
+    <FlushTable label="Domains">
+      <TableWords columns={DOMAIN_COLUMNS} menu names={FEW} />
+    </FlushTable>
+  </>
+);
+
+/** The list of backups before the hub has answered. */
+export const BackupsSkeleton = () => (
+  <>
+    <Toolbar>
+      <SearchBox>Search backups</SearchBox>
+    </Toolbar>
+    <FlushTable label="Backups">
+      <TableWords columns={BACKUP_COLUMNS} menu names={FEW} />
     </FlushTable>
   </>
 );

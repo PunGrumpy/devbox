@@ -46,7 +46,14 @@ const OUTCOME_MARK = new Map([
   ["failed", "failed"],
 ]);
 
-const Role = ({ project, release }: { project: Project; release: Release }) => {
+/** What a release is to its project now, with a mark when it is on its way or failed. */
+export const Role = ({
+  project,
+  release,
+}: {
+  project: Project;
+  release: Release;
+}) => {
   const { deployment } = project;
   const role = roleOf(release, project);
 

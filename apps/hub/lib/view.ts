@@ -72,27 +72,6 @@ export const sidePreference = createPreference(
   [{ key: "shown" }, { key: "folded" }]
 );
 
-const OPEN_OR_SHUT = [{ key: "open" }, { key: "shut" }] as const;
-
-/** Whether each of the sidebar's groups shows its pages. */
-export const groupPreferences = {
-  integrations: createPreference(
-    () => localStorage,
-    "devbox.side.integrations",
-    OPEN_OR_SHUT
-  ),
-  machines: createPreference(
-    () => localStorage,
-    "devbox.side.machines",
-    OPEN_OR_SHUT
-  ),
-  projects: createPreference(
-    () => localStorage,
-    "devbox.side.projects",
-    OPEN_OR_SHUT
-  ),
-};
-
 /** How a folded sidebar stands: slid back over the page, slid away again, or never brought back. */
 export type Peek = "open" | "shut" | null;
 
