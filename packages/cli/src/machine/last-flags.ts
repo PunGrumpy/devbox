@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { flagValue } from "@devbox/daemon/leave.ts";
 import { anotherRunning, anyRunning, runsDir } from "@devbox/daemon/runs.ts";
-import { lastSetUp, Port, SUPERVISORS } from "@devbox/machine/config.ts";
+import { lastSetUp, PortText, SUPERVISORS } from "@devbox/machine/config.ts";
 import type { UpFlags, upFlags } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
@@ -16,8 +16,6 @@ interface LastRun {
   readonly data: string;
   readonly up: readonly string[];
 }
-
-const PortText = Schema.NumberFromString.pipe(Schema.decodeTo(Port));
 
 const readLast = ({ data, up }: LastRun) => {
   const all = (flag: string) =>

@@ -1062,3 +1062,26 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(serviceInstalls(m)).toEqual([]);
   });
 });
+
+test.each([
+  ["up", "--port", "abc"],
+  ["up", "--port", "0"],
+  ["serve", "--port", "1.5"],
+  ["hub", "--port", "70000"],
+  ["spoke", "--port", "-1"],
+  ["machines", "--t3-port", "x"],
+  ["machines", "--spoke-port", "80a"],
+])("%s %s=%p says what a port is", async (command, flag, port) => {
+  const m = makeMachine({});
+
+  const r = await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    [command, `${flag}=${port}`],
+    { machine: m }
+  );
+
+  expect(r.code).toBe(2);
+  expect(r.err).toContain(
+    `Invalid value for flag ${flag}: "${port}". Expected a port, a whole number from 1 to 65535`
+  );
+});
