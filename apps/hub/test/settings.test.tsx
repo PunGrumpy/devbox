@@ -27,7 +27,6 @@ const SETTINGS: HubSettings = {
   problems: { notices: [], tokens: [] },
   runsOn: "cloudflare",
   tokens: { deploy: false, read: true },
-  version: "1.2.3",
 };
 
 const USER: SignedIn = {
@@ -259,6 +258,6 @@ describe("how the hub is set up", () => {
     });
 
     expect(page.querySelector('[role="alert"]')).toBeNull();
-    expect(page.textContent).toContain("1.2.3");
+    expect(page.textContent).toContain("https://hub.example.com");
   });
 });

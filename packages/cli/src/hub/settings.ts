@@ -1,6 +1,5 @@
 import { Option, Result } from "effect";
 
-import packageJson from "../../package.json" with { type: "json" };
 import { githubSignInOf } from "./github.ts";
 import type { GitHubSettings } from "./github.ts";
 import { json, refuse } from "./login.ts";
@@ -60,7 +59,6 @@ export const settingsOf = (
       deploy: Option.isSome(tokens.deploy),
       read: Option.isSome(tokens.read),
     },
-    version: packageJson.version,
     runsOn,
   };
 };

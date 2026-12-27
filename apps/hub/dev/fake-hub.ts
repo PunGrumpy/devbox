@@ -58,7 +58,6 @@ const SETTINGS = {
   },
   runsOn: "cloudflare",
   tokens: { deploy: false, read: true },
-  version: "1.2.3",
 };
 
 let cloudflare: { kind: "token"; zone: string } | null = null;

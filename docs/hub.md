@@ -69,8 +69,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
   "people": ["1234567", "7654321"],
   "problems": { "notices": [], "tokens": [] },
   "runsOn": "cloudflare",
-  "tokens": { "deploy": false, "read": true },
-  "version": "1.2.3"
+  "tokens": { "deploy": false, "read": true }
 }
 ```
 

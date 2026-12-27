@@ -222,7 +222,7 @@ const RUNS_ON = {
   machine: "One of your machines",
 } satisfies Record<HubSettings["runsOn"], string>;
 
-const General = ({ settings: { address, runsOn, version } }: HubPartProps) => (
+const General = ({ settings: { address, runsOn } }: HubPartProps) => (
   <SettingCard
     note={
       <>
@@ -246,7 +246,6 @@ const General = ({ settings: { address, runsOn, version } }: HubPartProps) => (
     >
       {RUNS_ON[runsOn]}
     </Setting>
-    <Setting name="Version">{version}</Setting>
   </SettingCard>
 );
 

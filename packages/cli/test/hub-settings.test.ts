@@ -60,6 +60,10 @@ describe("how a hub says it is set up", () => {
   test.each([
     ["a webhook that is no URL", { DEVBOX_HUB_NOTIFY: "nowhere-made-up" }],
     [
+      "a webhook with no https:// before it",
+      { DEVBOX_HUB_NOTIFY: "made-up.example.com:8080/topic" },
+    ],
+    [
       "a webhook secret that is not base64",
       { ...EVERYTHING, DEVBOX_HUB_NOTIFY_SECRET: "made-up-not-base64!" },
     ],
