@@ -351,7 +351,7 @@ export class Hub {
       },
       github: signIn,
       tunnels: Semaphore.makeUnsafe(1),
-      record: recordIn(sql),
+      record: recordIn(database),
       people,
       sealer,
       now,

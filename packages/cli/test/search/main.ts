@@ -9,6 +9,7 @@ import { history } from "./history.ts";
 import { hub } from "./hub.ts";
 import { migrate } from "./migrate.ts";
 import { proxy } from "./proxy.ts";
+import { record } from "./record.ts";
 import { redaction } from "./redaction.ts";
 import { runSearch } from "./runner.ts";
 import { runs } from "./runs.ts";
@@ -39,6 +40,7 @@ const SEARCHES = new Map<string, Look>([
   ["proxy", searching(proxy)],
   ["setting-up", searching(settingUp)],
   ["migrate", searching(migrate)],
+  ["record", searching(record)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

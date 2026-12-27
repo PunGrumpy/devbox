@@ -11,6 +11,7 @@ import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
 import { migrate } from "./search/migrate.ts";
 import { proxy } from "./search/proxy.ts";
+import { record } from "./search/record.ts";
 import { redaction } from "./search/redaction.ts";
 import { runs } from "./search/runs.ts";
 import { foundBy, seeded, seedsFrom } from "./search/search.ts";
@@ -128,5 +129,9 @@ describe("whatever happens in between", () => {
     expect(
       await foundBy(migrate, [22, 33, 44, 56, 75, 88, 94, 108, 309])
     ).toEqual([]);
+  });
+
+  test("the record holds each change the hub said it wrote down, and no other", async () => {
+    expect(await foundBy(record, [8, 9, 10, 313])).toEqual([]);
   });
 });
