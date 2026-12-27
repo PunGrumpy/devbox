@@ -32,7 +32,7 @@ export const repoReply = (url: URL, dataset: Dataset) => {
   if (repo === undefined) {
     return refuse(
       HTTP_BAD_REQUEST,
-      "The hub reads only repos on https://github.com. Fill in the rest by hand."
+      "The hub reads a repo at an address like https://github.com/owner/repo, and a branch by its name. Fill in the rest by hand."
     );
   }
 

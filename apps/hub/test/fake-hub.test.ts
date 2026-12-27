@@ -1,0 +1,196 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import path from "node:path";
+
+import { z } from "zod";
+
+import type { Role } from "@/lib/roles";
+
+interface Ask {
+  readonly body?: unknown;
+  readonly method: string;
+  readonly path: string;
+}
+
+interface AskAs extends Ask {
+  readonly role: Role | "nobody";
+}
+
+const READS = [
+  "agent-tokens",
+  "month",
+  "notice-places",
+  "people",
+  "projects",
+  "record",
+  "settings",
+].map((name) => ({ method: "GET", path: `/api/${name}` }));
+
+const PLACE = {
+  address: "https://hooks.example.com/devbox",
+  kinds: ["machines"],
+  name: "ops",
+};
+
+const FOR_OWNERS = [
+  { body: { name: "edge-20" }, method: "POST", path: "/api/enroll" },
+  {
+    body: { login: "octocat", role: "viewer" },
+    method: "POST",
+    path: "/api/people",
+  },
+  { body: { role: "viewer" }, method: "PUT", path: "/api/people/1" },
+  { method: "DELETE", path: "/api/people/1" },
+  {
+    body: { deploys: [], name: "made here" },
+    method: "POST",
+    path: "/api/agent-tokens",
+  },
+  { method: "DELETE", path: "/api/cloudflare" },
+  { method: "DELETE", path: "/api/machines/edge-7" },
+  { method: "POST", path: "/api/machines/edge-7/reboot" },
+  { method: "POST", path: "/api/machines/edge-7/updates" },
+];
+
+const FOR_MEMBERS = [
+  {
+    body: { project: "web" },
+    method: "POST",
+    path: "/api/machines/edge-7/deploy",
+  },
+  {
+    body: { project: "web" },
+    method: "POST",
+    path: "/api/machines/edge-7/backup-project",
+  },
+];
+
+const WRONG = [
+  { body: {}, method: "POST", path: "/api/agent-tokens" },
+  { body: {}, method: "PUT", path: "/api/agent-tokens/none" },
+  { method: "DELETE", path: "/api/agent-tokens/none" },
+  { body: {}, method: "POST", path: "/api/notice-places" },
+  { body: PLACE, method: "PUT", path: "/api/notice-places/none" },
+  { method: "DELETE", path: "/api/notice-places/none" },
+  { method: "POST", path: "/api/notice-places/none/test" },
+  { body: {}, method: "POST", path: "/api/people" },
+  { method: "GET", path: "/api/record?before=x" },
+  { method: "GET", path: "/api/skills?q=a" },
+  { method: "GET", path: "/api/repo?url=nope" },
+  { method: "GET", path: "/api/machines/nowhere/log?run=x" },
+  { body: {}, method: "POST", path: "/api/machines/nowhere/apply" },
+  { method: "GET", path: "/api/machines/edge-7/journal" },
+  ...["project", "deploy", "project-secret", "database", "backup-database"].map(
+    (act) => ({
+      body: {},
+      method: "POST",
+      path: `/api/machines/edge-7/${act}`,
+    })
+  ),
+  { method: "GET", path: "/api/nothing" },
+];
+
+const as = (role: AskAs["role"], asks: readonly Ask[]) =>
+  asks.map((ask) => ({ ...ask, role }) satisfies AskAs);
+
+const SIGNED_IN = [
+  ...as("viewer", [...READS, ...FOR_OWNERS, ...FOR_MEMBERS]),
+  ...as("member", [...READS, ...FOR_OWNERS]),
+  ...as("owner", [
+    ...READS,
+    ...WRONG,
+    { body: { name: "edge-20" }, method: "POST", path: "/api/enroll" },
+    {
+      body: { deploys: [], name: "made here" },
+      method: "POST",
+      path: "/api/agent-tokens",
+    },
+    { method: "DELETE", path: "/api/cloudflare" },
+  ]),
+];
+
+const SIGNED_OUT = as("nobody", [...READS, ...FOR_OWNERS, ...FOR_MEMBERS]);
+
+const saidSchema = z.object({ body: z.string(), status: z.number() });
+const fieldsSchema = z.record(z.string(), z.unknown());
+
+const answer = (
+  { method, path: at, role }: AskAs,
+  { body, status }: z.infer<typeof saidSchema>
+) => ({
+  ask: `${role}: ${method} ${at}`,
+  fields:
+    body === ""
+      ? []
+      : Object.keys(fieldsSchema.parse(JSON.parse(body))).toSorted(),
+  status,
+});
+
+const askReal = async (asks: readonly AskAs[]) => {
+  const ran = Bun.spawn(
+    [process.execPath, path.join(import.meta.dir, "support", "real-hub.mjs")],
+    { stdin: Response.json(asks) }
+  );
+
+  const said = z.array(saidSchema).parse(await new Response(ran.stdout).json());
+
+  return asks.map((ask, index) => answer(ask, saidSchema.parse(said[index])));
+};
+
+const freePort = async () => {
+  const taken = Bun.serve({ fetch: () => new Response(), port: 0 });
+  const { port } = taken;
+
+  await taken.stop(true);
+
+  return port;
+};
+
+const startFake = async () => {
+  const port = await freePort();
+
+  const ran = Bun.spawn(
+    [process.execPath, path.join(import.meta.dir, "../dev/fake-hub.ts")],
+    { env: { ...process.env, FAKE_HUB_PORT: `${port}` } }
+  );
+
+  await ran.stdout.getReader().read();
+
+  return { at: `http://127.0.0.1:${port}`, ran };
+};
+
+let fake: Awaited<ReturnType<typeof startFake>> | null = null;
+let real: Awaited<ReturnType<typeof askReal>> = [];
+
+const askFake = async (ask: AskAs) => {
+  const response = await fetch(`${fake?.at}${ask.path}`, {
+    body: ask.body === undefined ? undefined : JSON.stringify(ask.body),
+    headers: { cookie: `devbox-role=${ask.role}` },
+    method: ask.method,
+  });
+
+  return answer(ask, { body: await response.text(), status: response.status });
+};
+
+beforeAll(async () => {
+  [fake, real] = await Promise.all([
+    startFake(),
+    askReal([...SIGNED_IN, ...SIGNED_OUT]),
+  ]);
+});
+
+afterAll(async () => {
+  fake?.ran.kill();
+  await fake?.ran.exited;
+});
+
+describe("the hub the page is made against", () => {
+  test("answers with the status and the fields the real one answers with", async () => {
+    const signedIn = await Promise.all(SIGNED_IN.map(askFake));
+
+    await fetch(`${fake?.at}/api/logout`, { method: "POST" });
+
+    const signedOut = await Promise.all(SIGNED_OUT.map(askFake));
+
+    expect([...signedIn, ...signedOut]).toEqual(real);
+  });
+});
