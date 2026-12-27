@@ -5,6 +5,8 @@ import type { Action } from "./act.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { json, refuse } from "./login.ts";
 import type { Caller, Reply } from "./login.ts";
+import { leastFor, reaches } from "./roles.ts";
+import type { HubAction, Role } from "./roles.ts";
 
 /** Runs one statement on the hub's SQLite and gives the rows it answers with. */
 export type Sql = (
@@ -18,7 +20,7 @@ export const RECORD_PATH = "/api/record";
 /** How long the record keeps a row. */
 export const RECORD_MS = 90 * 24 * 60 * 60 * 1000;
 
-/** The most rows the record keeps, the newest of them. */
+/** The most rows the record keeps. Past them the oldest row of whoever has the most goes first. */
 export const MAX_RECORD_ROWS = 10_000;
 
 /** The most rows one request reads. */
@@ -28,17 +30,27 @@ const About = Schema.Record(Schema.String, Schema.String);
 
 type About = typeof About.Type;
 
-/** Who asked for a change: a person signed in to the page, or an agent with the deploy token. */
-export type Asker =
+type By =
   | { readonly kind: "person"; readonly id: string; readonly login: string }
   | { readonly kind: "agent" };
 
+/** Who asked for a change: a person signed in to the page, or an agent with the deploy token. */
+export type Asker =
+  | (Extract<By, { readonly kind: "person" }> & { readonly role: Role })
+  | Extract<By, { readonly kind: "agent" }>;
+
 /** One change someone asked for, as far as it is written down. */
 export interface Change {
-  readonly action: string;
+  readonly action: Action | HubAction;
   /** The machine it is for, or null when it is for the hub itself. */
   readonly machine: string | null;
   readonly about: About;
+}
+
+/** The least role that may ask for something, and the change it makes, if any. */
+export interface Asked {
+  readonly least: Role;
+  readonly change: Option.Option<Change>;
 }
 
 const naming =
@@ -98,14 +110,24 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
 };
 
 /**
- * The change a request to a machine asks for, or none when it only reads. Of its fields only those
- * `ABOUT` names for the action are kept, so one added to a request stays out until someone names it.
+ * Of `fields` only those `ABOUT` names for the action are kept, so one added to a request stays out
+ * until someone names it.
  */
-export const changeOn = (machine: string, action: Action, fields: Fields) =>
-  Option.map(
-    Option.fromNullishOr(ABOUT[action]),
-    (aboutOf) => ({ action, machine, about: aboutOf(fields) }) satisfies Change
-  );
+export const askedOf = (machine: string, action: Action, fields: Fields) =>
+  ({
+    least: leastFor(action, fields),
+    change: Option.map(Option.fromNullishOr(ABOUT[action]), (aboutOf) => ({
+      action,
+      machine,
+      about: aboutOf(fields),
+    })),
+  }) satisfies Asked;
+
+export const askedOfHub = (change: Change) =>
+  ({
+    least: leastFor(change.action),
+    change: Option.some(change),
+  }) satisfies Asked;
 
 /** The change a request about the hub's Cloudflare login asks for, without the token it carries. */
 export const changeAtCloudflare = (asked: CloudflareAsk) =>
@@ -124,6 +146,7 @@ export const askerOf = (caller: Caller) =>
         kind: "person",
         id: caller.user.id,
         login: caller.user.login,
+        role: caller.role,
       })
     : Option.none<Asker>();
 
@@ -136,6 +159,13 @@ const TABLE = `CREATE TABLE IF NOT EXISTS record (
   machine TEXT,
   about TEXT NOT NULL,
   status INTEGER
+)`;
+
+const TRIM = `DELETE FROM record WHERE id IN (
+  SELECT id FROM record
+  WHERE person IS (SELECT person FROM record GROUP BY person ORDER BY COUNT(*) DESC LIMIT 1)
+  ORDER BY id
+  LIMIT MAX(0, (SELECT COUNT(*) FROM record) - ?)
 )`;
 
 const BY_TIME = "CREATE INDEX IF NOT EXISTS record_at ON record (at)";
@@ -155,11 +185,16 @@ const Added = Schema.Struct({ id: Schema.Number });
 
 const ACCEPTED = 202;
 const LEAST_REFUSED = 300;
+const NOT_ALLOWED = 403;
 const NO_ANSWER: ReadonlySet<number> = new Set([502, 504]);
 
 const outcomeOf = (status: number | null) => {
   if (status === null || NO_ANSWER.has(status)) {
     return "unknown";
+  }
+
+  if (status === NOT_ALLOWED) {
+    return "refused";
   }
 
   if (status >= LEAST_REFUSED) {
@@ -170,7 +205,7 @@ const outcomeOf = (status: number | null) => {
 };
 
 const shown = ({ at, person, login, status, ...row }: typeof Row.Type) => {
-  const by: Asker =
+  const by: By =
     person === null
       ? { kind: "agent" }
       : { kind: "person", id: person, login: login ?? "" };
@@ -191,8 +226,9 @@ export interface RecordBook {
   readonly end: (id: number, status: number) => void;
   /**
    * The newest rows, at most `RECORD_PAGE`, of those older than the row `before` when it names one.
-   * Each says how it ended. `started` is a change the machine took and works on. `unknown` is one no
-   * clear answer came to, or that was under way when the hub stopped, so it may have been done.
+   * Each says how it ended. `started` is a change the machine took and works on. `refused` is one the
+   * person or the hub may not make. `unknown` is one no clear answer came to, or that was under way
+   * when the hub stopped, so it may have been done.
    */
   readonly read: (
     before: number | null,
@@ -228,7 +264,7 @@ export const recordIn = (sql: Sql) => {
 
       const { id } = Schema.decodeUnknownSync(Added)(added);
       sql("DELETE FROM record WHERE at < ?", now - RECORD_MS);
-      sql("DELETE FROM record WHERE id <= ?", id - MAX_RECORD_ROWS);
+      sql(TRIM, MAX_RECORD_ROWS);
 
       return id;
     },
@@ -257,35 +293,54 @@ const NOBODY = refuse(401, "Sign in with GitHub.");
 
 const NOT_READ = refuse(503, "The hub could not read its record.");
 
+const notAllowed = (role: Role, least: Role) =>
+  refuse(
+    403,
+    `This takes the role of ${least}, and yours is ${role}. An owner of this hub can change it.`
+  );
+
 /**
- * Runs `run`. When it makes a `change`, that is only once the record says who asked, and the record
- * then says how it ended. Nothing runs when nobody is named or the record takes no row. An end that
- * cannot be written reads as `unknown`.
+ * An agent's token says what it may ask for before this, so only a person's role is checked here. A
+ * change runs only once the record says who asked. An end that cannot be written reads as `unknown`.
  */
 export const recorded = <E, R>(
   book: RecordBook,
   {
+    asked: { change, least },
     by,
-    change,
     now,
   }: {
+    readonly asked: Asked;
     readonly by: Option.Option<Asker>;
-    readonly change: Option.Option<Change>;
     readonly now: () => number;
   },
   run: Effect.Effect<Reply, E, R>
 ) =>
   Effect.gen(function* () {
-    if (Option.isNone(change)) {
-      return yield* run;
-    }
-
     if (Option.isNone(by)) {
       return NOBODY;
     }
 
+    const asker = by.value;
+
+    if (asker.kind === "person" && !reaches(asker.role, least)) {
+      yield* Effect.ignore(
+        Effect.try(() => {
+          Option.map(change, (made) => {
+            book.end(book.begin(asker, made, now()), NOT_ALLOWED);
+          });
+        })
+      );
+
+      return notAllowed(asker.role, least);
+    }
+
+    if (Option.isNone(change)) {
+      return yield* run;
+    }
+
     const row = yield* Effect.option(
-      Effect.try(() => book.begin(by.value, change.value, now()))
+      Effect.try(() => book.begin(asker, change.value, now()))
     );
 
     if (Option.isNone(row)) {

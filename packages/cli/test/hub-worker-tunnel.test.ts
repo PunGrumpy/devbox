@@ -34,6 +34,7 @@ import type { Call, FakeCloudflare } from "./support/cloudflare.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
+import { nobody } from "./support/people.ts";
 import { emptyRecord } from "./support/record.ts";
 import { statusOf } from "./support/run.ts";
 import { NOTHING_SET } from "./support/settings.ts";
@@ -177,6 +178,7 @@ const hubOf = ({
     close: () => {},
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
+    people: nobody(),
     now: () => NOW,
   };
 

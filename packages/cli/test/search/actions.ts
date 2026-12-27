@@ -37,6 +37,7 @@ import { SIGNED_IN, SIGNED_OUT } from "../support/callers.ts";
 import { endRun, makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine, FakeSocket } from "../support/host.ts";
 import { memoryKv } from "../support/kv.ts";
+import { nobody } from "../support/people.ts";
 import { emptyRecord } from "../support/record.ts";
 import { capture, layerFor } from "../support/run.ts";
 import { NOTHING_SET } from "../support/settings.ts";
@@ -651,6 +652,7 @@ const world = async () => {
     },
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
+    people: nobody(),
     now: () => now,
   };
 
@@ -882,6 +884,7 @@ const world = async () => {
           t3Port: 3773,
           tunnels: edge.tunnels,
           record: edge.record,
+          people: edge.people,
           by: Option.some({ kind: "agent" }),
           names: NAMES,
         }

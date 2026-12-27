@@ -1,4 +1,6 @@
-/** An allowlisted GitHub account the page is signed in as. */
+import type { Role } from "./roles.ts";
+
+/** The GitHub account the page is signed in as. */
 export interface GitHubUser {
   /** The numeric GitHub user id. */
   readonly id: string;
@@ -8,13 +10,17 @@ export interface GitHubUser {
 }
 
 /**
- * Who a request is from, which only the gate says: nobody can sign in while the hub has no valid
- * GitHub sign-in settings, and otherwise a request is signed out or names an allowlisted user.
+ * Who a request is from, which only the gate says. Nobody can sign in while the hub has no valid
+ * GitHub sign-in settings.
  */
 export type Caller =
   | { readonly kind: "not-set-up" }
   | { readonly kind: "signed-out" }
-  | { readonly kind: "signed-in"; readonly user: GitHubUser };
+  | {
+      readonly kind: "signed-in";
+      readonly user: GitHubUser;
+      readonly role: Role;
+    };
 
 /** A request as it reaches the hub, with header names in lower case. */
 export interface Received {
@@ -71,7 +77,7 @@ const BEARER = /^Bearer (?<token>\S+)$/u;
 export const bearerOf = (request: Pick<Received, "headers">) =>
   BEARER.exec(request.headers.authorization ?? "")?.groups?.token;
 
-/** Whether a human may use the hub: only a signed-in, allowlisted GitHub user may. */
+/** Whether a human may use the hub: only one signed in, whom the hub gives a role, may. */
 export const signedIn = (request: HubRequest) =>
   request.caller.kind === "signed-in";
 
@@ -116,12 +122,15 @@ export const crossSite = (request: Received) => {
 const signInWay = ({ caller }: HubRequest) =>
   json(200, {
     signIn: caller.kind === "not-set-up" ? "not-set-up" : "ready",
-    user: caller.kind === "signed-in" ? { ...caller.user } : null,
+    user:
+      caller.kind === "signed-in"
+        ? { ...caller.user, role: caller.role }
+        : null,
   });
 
 /**
- * `/api/login`, which takes GET only and needs no login: whether this hub can sign anyone in, and
- * the GitHub user the request is signed in as. The page signs in with GitHub alone.
+ * `/api/login`, which needs no login: whether this hub can sign anyone in, and who the request is
+ * signed in as.
  */
 export const loginRoute = (request: HubRequest) =>
   request.method === "GET"

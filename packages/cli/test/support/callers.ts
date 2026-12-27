@@ -3,6 +3,7 @@ import type { Caller } from "../../src/hub/login.ts";
 /** A made-up allowlisted GitHub user, as the gate names a signed-in request. */
 export const SIGNED_IN = {
   kind: "signed-in",
+  role: "owner",
   user: {
     id: "4242",
     login: "user-4242",

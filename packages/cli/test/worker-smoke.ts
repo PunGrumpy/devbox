@@ -982,7 +982,7 @@ const checkDaemonRefuses = async (cookie: string) => {
   check(
     newest?.action === "reboot" &&
       newest.machine === "smoke-daemon" &&
-      newest.outcome === "failed" &&
+      newest.outcome === "refused" &&
       newest.by.kind === "person",
     "the Durable Object's own SQLite says who asked for that reboot, and that it did not happen",
     rows

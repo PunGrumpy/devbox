@@ -6,9 +6,9 @@ import type { Sql } from "./record.ts";
 
 const OWNER_MODE = 0o600;
 
-/** Where the hub on a machine keeps its record. */
-export const recordFile = (home: string) =>
-  path.join(home, ".local", "state", "devbox", "record.sqlite");
+/** Where the hub on a machine keeps its record and the people who may use it. */
+export const databaseFile = (home: string) =>
+  path.join(home, ".local", "state", "devbox", "hub.sqlite");
 
 const opened = (file: string) => {
   mkdirSync(path.dirname(file), { recursive: true });

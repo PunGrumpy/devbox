@@ -13,13 +13,16 @@ import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
+import { answerPeople, changeToPeople, isPeopleChange } from "./people.ts";
+import type { People, PeopleAsk } from "./people.ts";
 import {
+  askedOf,
+  askedOfHub,
   changeAtCloudflare,
-  changeOn,
   recorded,
   recordReply,
 } from "./record.ts";
-import type { Asker, Change, RecordAsk, RecordBook } from "./record.ts";
+import type { Asker, RecordAsk, RecordBook } from "./record.ts";
 import type { HubSecrets } from "./secrets.ts";
 import { searchSkills } from "./skills.ts";
 import type { SkillsAsk } from "./skills.ts";
@@ -37,6 +40,7 @@ export interface AskContext {
   /** Every machine the hub knows, by name. */
   readonly names: readonly string[];
   readonly record: RecordBook;
+  readonly people: People;
   /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
 }
@@ -113,10 +117,7 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
     context.tunnels.withPermits(1)(unpublish(tunnelJob(machine, context))),
 };
 
-/**
- * A request the hub has admitted: one that only a machine's spoke can answer, one about the hub's
- * Cloudflare login or what it made there, a search of skills.sh, or a read of the record.
- */
+/** A request the hub has admitted. */
 export type Ask =
   | {
       readonly ask: Action;
@@ -124,22 +125,34 @@ export type Ask =
       readonly fields: Fields;
     }
   | CloudflareAsk
+  | PeopleAsk
   | SkillsAsk
   | RecordAsk;
 
-type Doing = Exclude<Ask, SkillsAsk | RecordAsk>;
+type Doing = Exclude<Ask, SkillsAsk | RecordAsk | { readonly ask: "people" }>;
 
-const changeOf = (asked: Doing) =>
-  "machine" in asked
-    ? changeOn(asked.machine.name, asked.ask, asked.fields)
-    : Option.some<Change>(changeAtCloudflare(asked));
+const askedBy = (asked: Doing, people: People) => {
+  if ("machine" in asked) {
+    return askedOf(asked.machine.name, asked.ask, asked.fields);
+  }
 
-const doing = (asked: Doing, context: AskContext) =>
-  "machine" in asked
-    ? ACTIONS[asked.ask](asked.machine, context, asked.fields)
+  return askedOfHub(
+    isPeopleChange(asked)
+      ? changeToPeople(asked, people)
+      : changeAtCloudflare(asked)
+  );
+};
+
+const doing = (asked: Doing, context: AskContext) => {
+  if ("machine" in asked) {
+    return ACTIONS[asked.ask](asked.machine, context, asked.fields);
+  }
+
+  return isPeopleChange(asked)
+    ? answerPeople(asked, { ...context, now: Date.now() })
     : answerCloudflare(asked, context.tunnels);
+};
 
-/** Runs what an admitted request asks for, a change only once the record says who asked. */
 export const answer = (asked: Ask, context: AskContext) => {
   if (asked.ask === "skills") {
     return searchSkills(asked.q);
@@ -149,9 +162,13 @@ export const answer = (asked: Ask, context: AskContext) => {
     return recordReply(context.record, asked.before, Date.now());
   }
 
+  if (asked.ask === "people") {
+    return answerPeople(asked, { ...context, now: Date.now() });
+  }
+
   return recorded(
     context.record,
-    { by: context.by, change: changeOf(asked), now: Date.now },
+    { asked: askedBy(asked, context.people), by: context.by, now: Date.now },
     doing(asked, context)
   );
 };

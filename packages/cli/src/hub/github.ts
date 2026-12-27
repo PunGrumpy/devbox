@@ -12,6 +12,7 @@ import type {
   Received,
   Reply,
 } from "./login.ts";
+import type { Role } from "./roles.ts";
 
 /** Where GitHub signs people in and where its API answers. */
 export interface GitHubHosts {
@@ -25,7 +26,7 @@ export interface GitHubHosts {
 export interface GitHubSignIn {
   readonly clientId: string;
   readonly clientSecret: string;
-  /** Numeric GitHub user ids, the only accounts that get a session. */
+  /** Numeric GitHub user ids of the accounts that are always owners of the hub. */
   readonly users: ReadonlySet<string>;
   /** The origin the browser opens the hub at, which the OAuth app's callback URL starts with. */
   readonly origin: string;
@@ -223,7 +224,10 @@ const sessionKey = (clientSecret: string) =>
     .update("devbox hub github session")
     .digest("base64url");
 
-const authFor = (signIn: GitHubSignIn) =>
+/** What a GitHub user id may do on the hub, or none when it may not use it. */
+export type RoleOf = (id: string) => Option.Option<Role>;
+
+const authFor = (signIn: GitHubSignIn, roleOf: RoleOf) =>
   betterAuth({
     appName: "devbox hub",
     baseURL: signIn.origin,
@@ -267,7 +271,7 @@ const authFor = (signIn: GitHubSignIn) =>
 
         return source.oauth?.providerId === "github" &&
           Option.isSome(subject) &&
-          signIn.users.has(subject.value.id)
+          Option.isSome(roleOf(subject.value.id))
           ? undefined
           : {
               error: "not_allowed",
@@ -374,7 +378,7 @@ const notSetUpGate = (async (request) =>
 
 const callerOf = async (
   auth: ReturnType<typeof authFor>,
-  users: ReadonlySet<string>,
+  roleOf: RoleOf,
   cookie: string | undefined
 ) => {
   const signedOut: Caller = { kind: "signed-out" };
@@ -393,7 +397,9 @@ const callerOf = async (
     return signedOut;
   }
 
-  if (!users.has(githubId)) {
+  const role = roleOf(githubId);
+
+  if (Option.isNone(role)) {
     return signedOut;
   }
 
@@ -406,7 +412,7 @@ const callerOf = async (
     name,
   };
 
-  return { kind: "signed-in", user } satisfies Caller;
+  return { kind: "signed-in", role: role.value, user } satisfies Caller;
 };
 
 /**
@@ -416,15 +422,16 @@ const callerOf = async (
  * a copied token ends after 7 days too. The session cookies are `SameSite=Strict`. Only the OAuth
  * state cookie is `Lax`, because it has to come back on the navigation from GitHub's site. Better Auth
  * takes two accounts with one email for one person, so the hub gives each account an email made of its
- * id, and never asks GitHub for the real one.
+ * id, and never asks GitHub for the real one. `roleOf` is asked on every request, so a change to what
+ * an account may do counts at its next one.
  */
-export const gateOf = (signIn: Option.Option<GitHubSignIn>) => {
+export const gateOf = (signIn: Option.Option<GitHubSignIn>, roleOf: RoleOf) => {
   if (Option.isNone(signIn)) {
     return notSetUpGate;
   }
 
-  const { users, origin } = signIn.value;
-  const auth = authFor(signIn.value);
+  const { origin } = signIn.value;
+  const auth = authFor(signIn.value, roleOf);
 
   return (async (request) => {
     const { asked, pathname } = askedOf(request);
@@ -436,7 +443,7 @@ export const gateOf = (signIn: Option.Option<GitHubSignIn>) => {
     if (asked === "route") {
       return {
         ...request,
-        caller: await callerOf(auth, users, request.headers.cookie),
+        caller: await callerOf(auth, roleOf, request.headers.cookie),
       };
     }
 

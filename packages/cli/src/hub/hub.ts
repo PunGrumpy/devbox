@@ -55,6 +55,7 @@ import {
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
+import { databaseFile, sqlIn } from "./database-file.ts";
 import { nextKept } from "./fold.ts";
 import {
   gateOf,
@@ -82,10 +83,10 @@ import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Outage, Watched } from "./outages.ts";
+import { isPeople, MAX_PEOPLE_BYTES, peopleAsk, peopleIn } from "./people.ts";
 import { projectTroublesOf } from "./project-troubles.ts";
 import type { ProjectTrouble } from "./project-troubles.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
-import { recordFile, sqlIn } from "./record-file.ts";
 import { askerOf, RECORD_PATH, recordAsk, recordIn } from "./record.ts";
 import type { Asker } from "./record.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
@@ -194,6 +195,18 @@ const MAX_BODY_BYTES_READ: ReadonlyMap<string, number> = new Map([
   [`POST ${MCP_PATH}`, MAX_MCP_BYTES],
 ]);
 
+const bodyLimitOf = (method: string, pathname: string) => {
+  if (isPeople(pathname)) {
+    return MAX_PEOPLE_BYTES;
+  }
+
+  const asked = machineAction(pathname, method)?.action;
+
+  return asked !== undefined && WITH_BODY.has(asked)
+    ? MAX_APPLY_BYTES
+    : MAX_BODY_BYTES_READ.get(`${method} ${pathname}`);
+};
+
 const isApi = (pathname: string) =>
   pathname === "/api" || pathname.startsWith("/api/");
 
@@ -268,6 +281,10 @@ const overTailscale = (
 const lookingUp = (request: HubRequest, pathname: string) => {
   if (pathname === SKILLS_PATH) {
     return skillsAsk(request);
+  }
+
+  if (isPeople(pathname)) {
+    return peopleAsk(request);
   }
 
   return pathname === RECORD_PATH
@@ -639,10 +656,13 @@ export const hub = Command.make(
       const tunnels = yield* Semaphore.make(1);
       const env = yield* environment;
       const hook = yield* webhook(env);
-      const gate = gateOf(yield* githubSignIn(env));
+      const signIn = yield* githubSignIn(env);
+      const sql = sqlIn(databaseFile(home));
+      const people = peopleIn(sql, signIn);
+      const gate = gateOf(signIn, people.roleOf);
       const tokens = yield* mcpTokens(env);
       const settings = settingsOf(env, "machine");
-      const record = recordIn(sqlIn(recordFile(home)));
+      const record = recordIn(sql);
 
       const savedText = yield* store.get("hub");
 
@@ -739,13 +759,7 @@ export const hub = Command.make(
         const method = req.method ?? "GET";
         const { pathname } = new URL(url, "http://hub");
 
-        const asked = machineAction(pathname, method)?.action;
-
-        const limit =
-          MAX_BODY_BYTES_READ.get(`${method} ${pathname}`) ??
-          (asked !== undefined && WITH_BODY.has(asked)
-            ? MAX_APPLY_BYTES
-            : undefined);
+        const limit = bodyLimitOf(method, pathname);
 
         const unread =
           limit === undefined ||
@@ -797,6 +811,7 @@ export const hub = Command.make(
             t3Port,
             tunnels,
             record,
+            people,
             names: snapshot.machines.map((m) => m.name),
             by: isMcp(gated)
               ? Option.some<Asker>({ kind: "agent" })

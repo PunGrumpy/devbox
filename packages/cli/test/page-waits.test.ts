@@ -23,6 +23,7 @@ import {
   ZONE,
 } from "./support/cloudflare.ts";
 import { dashedHubKey } from "./support/keys.ts";
+import { nobody } from "./support/people.ts";
 import { emptyRecord } from "./support/record.ts";
 
 const PRIVATE_KEY = dashedHubKey();
@@ -127,6 +128,7 @@ const slowestHere = async (
     t3Port: 3773,
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
+    people: nobody(),
     by: askerOf(SIGNED_IN),
   };
 
