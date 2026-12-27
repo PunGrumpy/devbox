@@ -200,11 +200,11 @@ describe("devboxd's processes", () => {
     expect(second?.map(({ pid }) => pid)).toEqual([4242, 1]);
   });
 
-  test("are none on a machine with no /proc", async () => {
+  test("are not told on a machine with no /proc", async () => {
     const m = makeMachine({ platform: "darwin" });
 
     const [first, second] = await rounds(m, () => {});
 
-    expect([first, second]).toEqual([[], []]);
+    expect([first, second]).toEqual([null, null]);
   });
 });

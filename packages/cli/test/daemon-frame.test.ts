@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { hostFrameOf } from "@devbox/daemon/host/frame.ts";
 import { inventoryReader } from "@devbox/daemon/host/inventory.ts";
 import { MOST_PORTS } from "@devbox/daemon/host/ports.ts";
 import { TOP } from "@devbox/daemon/host/processes.ts";
 import { MOST_SERVICES } from "@devbox/daemon/host/services.ts";
+import type { Inventory } from "@devbox/machine/inventory.ts";
 import { HostFrame, MAX_HOST_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Schema } from "effect";
 
@@ -57,7 +59,40 @@ const PROCESSES = Array.from(
     }) satisfies FakeProcess
 );
 
+const LONG = "\n".repeat(8192);
+
 describe("devboxd's host frame", () => {
+  test("for a machine with longer names than the hub reads, leaves out whole lists, says which, and keeps the rest", () => {
+    const host = {
+      root: true,
+      swap: null,
+      updates: null,
+      ports: [],
+      services: [],
+      processes: Array.from({ length: TOP }, (_, pid) => ({
+        pid,
+        user: "root",
+        name: LONG,
+        cpu: 0,
+        memory: 0,
+      })),
+      disks: [
+        { mount: LONG, device: "/dev/vda1", fs: "ext4", total: 1, used: 0 },
+      ],
+      ops: ["journal"],
+      unread: ["ports"],
+    } satisfies Inventory;
+
+    const frame = hostFrameOf(host);
+
+    expect(Buffer.byteLength(frame)).toBeLessThanOrEqual(MAX_HOST_FRAME_BYTES);
+    expect(Schema.decodeUnknownSync(HostFrame)(frame).host).toEqual({
+      ...host,
+      processes: [],
+      unread: ["ports", "processes"],
+    });
+  });
+
   test("for a machine with more services, ports and processes than it sends, each service measured, fits in what the hub reads", async () => {
     const m = makeMachine({ systemd: true });
     let round = 0;

@@ -72,7 +72,7 @@ describe("devboxd's disks", () => {
     const { value } = await runWith(m, disksHere);
 
     expect(value).toHaveLength(MOST_DISKS);
-    expect(value.map(({ total }) => total / 1_000_000_000)).toEqual(
+    expect(value?.map(({ total }) => total / 1_000_000_000)).toEqual(
       Array.from({ length: MOST_DISKS }, (_, i) => 200 - i)
     );
   });
@@ -104,13 +104,35 @@ describe("devboxd's disks", () => {
     ]);
   });
 
-  test("are none on a machine with no mount table, such as a Mac", async () => {
+  test("are not told on a machine with no mount table, such as a Mac", async () => {
     const m = makeMachine({ platform: "darwin" });
     m.disks.set("/", ROOT);
 
     const { value } = await runWith(m, disksHere);
 
-    expect(value).toEqual([]);
+    expect(value).toBeNull();
+  });
+
+  test("leave out a CD's image, which is always full, and a mount another one covers", async () => {
+    const m = makeMachine();
+    writeRoot(
+      m,
+      "proc/mounts",
+      [
+        "/dev/vda1 / ext4 rw,relatime 0 0",
+        "/dev/sr0 /media/seed iso9660 ro,relatime 0 0",
+        "/dev/vdb /srv xfs rw,relatime 0 0",
+        "tmpfs /srv tmpfs rw,relatime 0 0",
+        "",
+      ].join("\n")
+    );
+    m.disks.set("/", ROOT);
+    m.disks.set("/media/seed", EFI);
+    m.disks.set("/srv", BACKUP);
+
+    const { value } = await runWith(m, disksHere);
+
+    expect(value?.map(({ mount }) => mount)).toEqual(["/"]);
   });
 });
 
