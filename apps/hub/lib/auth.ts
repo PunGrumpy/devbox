@@ -11,17 +11,19 @@ export type FetchLike = (
   init?: RequestInit
 ) => Promise<Response> | Response;
 
+const accountSchema = z.object({
+  id: z.string(),
+  image: z.string().nullable(),
+  login: z.string(),
+  name: z.string(),
+});
+
 const signInSchema = z.discriminatedUnion("signIn", [
   z.object({
     signIn: z.literal("ready"),
-    user: z
-      .object({
-        id: z.string(),
-        image: z.string().nullable(),
-        login: z.string(),
-        name: z.string(),
-        role: z.enum(ROLES).optional().catch(undefined),
-      })
+    guest: accountSchema.nullable().optional(),
+    user: accountSchema
+      .extend({ role: z.enum(ROLES).optional().catch(undefined) })
       .nullable(),
   }),
   z.object({ signIn: z.literal("not-set-up") }),
@@ -29,7 +31,8 @@ const signInSchema = z.discriminatedUnion("signIn", [
 
 /**
  * How the page signs in: still asking the hub, ready to sign in with GitHub (and the GitHub user
- * it is signed in as, if any), or not set up, so nobody can sign in.
+ * it is signed in as, if any), or not set up, so nobody can sign in. A `guest` is signed in to GitHub
+ * and may only take an invite.
  */
 export type SignInWay = z.infer<typeof signInSchema> | { signIn: "loading" };
 
@@ -38,7 +41,11 @@ export type SignedIn = NonNullable<
   Extract<SignInWay, { signIn: "ready" }>["user"]
 >;
 
-const UNSAID = { signIn: "ready", user: null } as const satisfies SignInWay;
+const UNSAID = {
+  guest: null,
+  signIn: "ready",
+  user: null,
+} as const satisfies SignInWay;
 
 /**
  * How the hub signs the page in. A hub that does not say gets the GitHub button, since a press on
@@ -97,13 +104,32 @@ export const requestGitHubSignIn = async (post: FetchLike = fetch) => {
   }
 };
 
+const NOT_ALLOWED = "not_allowed";
+
+/** Whether GitHub sent back an account the hub does not let in, so another one has to be picked. */
+export const isNotAllowed = (error: string | null) => error === NOT_ALLOWED;
+
+/** Why GitHub sent the browser back, if it did, taken off the page's address. */
+export const takeGitHubError = () => {
+  const url = new URL(window.location.href);
+  const error = url.searchParams.get("error");
+
+  if (error !== null) {
+    url.searchParams.delete("error");
+    url.searchParams.delete("error_description");
+    window.history.replaceState(window.history.state, "", url);
+  }
+
+  return error;
+};
+
 /** What the page says when GitHub sent the browser back with `?error=`. */
 export const describeGitHubError = (error: string | null) => {
   if (error === null) {
     return null;
   }
 
-  return error === "not_allowed"
+  return isNotAllowed(error)
     ? "That GitHub account may not use this hub."
     : "GitHub did not sign you in. Try again.";
 };

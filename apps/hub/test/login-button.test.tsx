@@ -2,6 +2,7 @@ import { afterAll, expect, jest, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
+import { loseFocus } from "./support/focus";
 import { settledStep } from "./support/step";
 
 GlobalRegistrator.register({
@@ -53,8 +54,10 @@ test("a page that never left for GitHub lets the person sign in again", async ()
     );
   });
   await settledStep(() => {
+    button()?.focus();
     button()?.click();
   });
+  await settledStep(loseFocus);
 
   expect(button()?.textContent).toBe("Signing in…");
   expect(button()?.disabled).toBe(true);

@@ -106,7 +106,7 @@ describe("requestSignInWay", () => {
   });
 
   test("a reply it cannot read, or none, offers the GitHub button, which says what goes wrong", async () => {
-    const ready = { signIn: "ready", user: null } as const;
+    const ready = { guest: null, signIn: "ready", user: null } as const;
 
     expect(
       await requestSignInWay(() => Response.json({ github: false, user: null }))

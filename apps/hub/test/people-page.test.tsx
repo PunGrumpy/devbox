@@ -4,13 +4,16 @@ import {
   beforeEach,
   describe,
   expect,
+  jest,
   test,
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
+import { z } from "zod";
 
+import type { Invite } from "@/lib/invites";
 import { RoleContext } from "@/lib/my-role";
 import type { Person } from "@/lib/people";
 import type { Role } from "@/lib/roles";
@@ -37,10 +40,29 @@ const REFUSED =
 const ONLY_OWNER =
   "This is the only owner of this hub. Make somebody else an owner first.";
 
+const FRIEND = {
+  expiresAt: new Date(Date.now() + 71 * 3_600_000).toISOString(),
+  for: "friend@example.com",
+  id: "1",
+  role: "member",
+} satisfies Invite;
+
+const LINK = "https://hub.example.com/#/invite/";
+
 let people = PEOPLE;
+let invites: readonly Invite[] = [];
+let made = 0;
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
 let lowered = false;
+let reads: string[] = [];
+let unread: string | null = null;
+
+const askedSchema = z.object({
+  for: z.string(),
+  role: z.enum(["viewer", "member", "owner"]),
+});
+
 let held: Promise<null> | null = null;
 
 GlobalRegistrator.register({
@@ -50,10 +72,12 @@ GlobalRegistrator.register({
         beforeAsyncRequest: async ({ request, window }) => {
           const { pathname } = new URL(request.url);
 
-          if (request.method !== "GET") {
-            changes.push(
-              `${request.method} ${pathname} ${await request.text()}`.trim()
-            );
+          const body = request.method === "GET" ? "" : await request.text();
+
+          if (request.method === "GET") {
+            reads.push(pathname);
+          } else {
+            changes.push(`${request.method} ${pathname} ${body}`.trim());
           }
 
           if (pathname === "/api/login" && lowered) {
@@ -69,6 +93,12 @@ GlobalRegistrator.register({
             await held;
           }
 
+          if (request.method === "GET" && unread !== null) {
+            return new window.Response(JSON.stringify({ error: unread }), {
+              status: 503,
+            });
+          }
+
           if (
             refusal !== null &&
             (request.method !== "GET" || refusal.status === 503)
@@ -79,9 +109,41 @@ GlobalRegistrator.register({
             );
           }
 
-          return new window.Response(JSON.stringify({ people }), {
-            status: request.method === "POST" ? 201 : 200,
-          });
+          if (pathname === "/api/invites" && request.method === "POST") {
+            made += 1;
+
+            const { for: invited, role } = askedSchema.parse(JSON.parse(body));
+
+            const invite = {
+              ...FRIEND,
+              role,
+              for: invited,
+              expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+              id:
+                invites.find((each) => each.for === invited)?.id ??
+                String(100 + made),
+            };
+
+            invites = [
+              ...invites.filter((each) => each.for !== invited),
+              invite,
+            ];
+
+            return new window.Response(
+              JSON.stringify({ ...invite, link: `${LINK}${made}` }),
+              { status: 201 }
+            );
+          }
+
+          if (request.method === "DELETE") {
+            invites = invites.filter(({ id }) => !pathname.endsWith(`/${id}`));
+          }
+
+          return new window.Response(
+            JSON.stringify(
+              pathname === "/api/invites" ? { invites } : { people }
+            )
+          );
         },
       },
     },
@@ -93,6 +155,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { People } = await import("@/components/people");
+const { madeInvitesStore } = await import("@/lib/made-invites");
 const { peopleStore } = await import("@/lib/people-store");
 const { SignedInRole } = await import("./support/signed-in");
 
@@ -124,17 +187,28 @@ const show = async (role: Role) => {
 
 beforeEach(() => {
   people = PEOPLE;
+  invites = [];
+  made = 0;
   refusal = null;
   changes = [];
+  reads = [];
+  unread = null;
   held = null;
 });
 
 afterEach(async () => {
+  jest.useRealTimers();
+  setClipboard("granted");
   await settledStep(() => {
     root?.unmount();
   });
   root = null;
   document.body.replaceChildren();
+
+  for (const { id } of madeInvitesStore.getState()) {
+    madeInvitesStore.drop(id);
+  }
+
   endVisits();
 });
 
@@ -143,7 +217,9 @@ afterAll(async () => {
 });
 
 const rows = () =>
-  [...document.querySelectorAll("li")].map(({ textContent }) => textContent);
+  [...document.querySelectorAll("li")].flatMap((row) =>
+    row.querySelector("form") === null ? [row.textContent] : []
+  );
 
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find(
@@ -208,6 +284,7 @@ describe("who may use the hub", () => {
       await show(role);
 
       expect(document.querySelectorAll("button, input, form")).toHaveLength(0);
+      expect(reads).not.toContain("/api/invites");
       expect(document.body.textContent).toContain(
         `Letting people in takes the role of owner, and yours is ${role}.`
       );
@@ -241,49 +318,470 @@ describe("who may use the hub", () => {
     });
     await settledStep();
 
-    expect(alerts()).toEqual(["Its disk may be full.Try again"]);
+    expect(alerts()).toEqual([]);
+    expect(document.querySelector("output")?.textContent).toBe(
+      "Its disk may be full."
+    );
     expect(rows()).toHaveLength(3);
   });
 });
 
-describe("letting people in", () => {
-  test("adds a login as a viewer unless another role is chosen, and empties the field", async () => {
+const copied = async () => await navigator.clipboard.readText();
+
+const field = () => document.querySelector("input");
+
+const clipboardWrite: PermissionDescriptor = { name: "notifications" };
+
+Object.assign(clipboardWrite, { name: "clipboard-write" });
+
+const permission = await navigator.permissions.query(clipboardWrite);
+
+const setClipboard = (state: PermissionState) => {
+  Object.assign(permission, { state });
+  Object.assign(document, { execCommand: () => state === "granted" });
+};
+
+describe("inviting somebody", () => {
+  test("one press makes the invite and copies its link, and the field is ready for the next", async () => {
     await show("owner");
     await add("@octocat");
 
     expect(changes).toEqual([
-      'POST /api/people {"login":"octocat","role":"viewer"}',
+      'POST /api/invites {"for":"octocat","role":"viewer"}',
     ]);
-    expect(document.body.textContent).toContain(
-      "octocat may use this hub now. They sign in with GitHub."
-    );
-    expect(document.querySelector("input")?.value).toBe("");
+    expect(await copied()).toBe(`${LINK}1`);
+    expect(field()?.value).toBe("");
+    expect(document.activeElement).toBe(field());
+    expect(rows()[0]).toContain("Invited · 3d left");
+    expect(rows()[0]).toContain("Copied. Only octocat can use it, once.");
   });
 
-  test("asks the hub nothing for what cannot be a login", async () => {
+  test("says of an email that whoever opens the link first gets in", async () => {
+    await show("owner");
+    await add("A Friend <friend@example.com>");
+
+    expect(changes).toEqual([
+      'POST /api/invites {"for":"friend@example.com","role":"viewer"}',
+    ]);
+    expect(rows()[0]).toContain("Whoever opens it first gets in, once.");
+  });
+
+  test("keeps every link until its Done, over another invite and another page", async () => {
+    await show("owner");
+    await add("octocat");
+    await add("hubot");
+
+    await settledStep(() => {
+      root?.unmount();
+    });
+    root = null;
+    await show("owner");
+
+    expect(rows()[0]).toContain(`${LINK}2`);
+    expect(rows()[1]).toContain(`${LINK}1`);
+
+    await press("Done with the link for octocat");
+
+    expect(document.body.textContent).not.toContain(`${LINK}1`);
+    expect(document.body.textContent).toContain(`${LINK}2`);
+    expect(document.activeElement).toBe(
+      button("Copy a new link for octocat") ?? null
+    );
+  });
+
+  test("keeps no link in the browser or the address", async () => {
+    await show("owner");
+    await add("octocat");
+
+    expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+    expect(window.location.href).toBe("https://hub.example.com/");
+  });
+
+  test("a new link takes the old one's place, and focus goes to its copy", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    await press("Copy a new link for friend@example.com");
+
+    expect(changes).toEqual([]);
+    expect(question()?.textContent).toContain(
+      "The link made for friend@example.com before stops working."
+    );
+
+    await agree();
+
+    expect(changes).toEqual([
+      'POST /api/invites {"for":"friend@example.com","role":"member"}',
+    ]);
+    expect(await copied()).toBe(`${LINK}1`);
+    expect(rows().filter((row) => row.includes("Invited"))).toHaveLength(1);
+    expect(document.activeElement).toBe(
+      button("Copy the link for friend@example.com") ?? null
+    );
+    expect(button("Copy a new link for friend@example.com")).toBeUndefined();
+
+    await press("Done with the link for friend@example.com");
+    await press("Copy a new link for friend@example.com");
+    await agree();
+
+    expect(madeInvitesStore.getState().map(({ link }) => link)).toEqual([
+      `${LINK}2`,
+    ]);
+  });
+
+  test("an invite that ran out says so, shows no link, and gives a new one without a question", async () => {
+    await show("owner");
+    await add("octocat");
+    const expiresAt = new Date(Date.now() - 1000).toISOString();
+    invites = invites.map((each) => ({ ...each, expiresAt }));
+
+    await settledStep(() => {
+      for (const each of madeInvitesStore.getState()) {
+        madeInvitesStore.begin()({ ...each, expiresAt }, true);
+      }
+    });
+
+    await add("hubot");
+
+    expect(rows()[1]).toContain("Invited · ran out");
+    expect(rows()[1]).not.toContain(LINK);
+
+    changes = [];
+    await press("Copy a new link for octocat");
+
+    expect(changes).toEqual([
+      'POST /api/invites {"for":"octocat","role":"viewer"}',
+    ]);
+  });
+
+  test("says so when the browser copies nothing, and leaves the link selected", async () => {
+    setClipboard("denied");
+    await show("owner");
+    await add("octocat");
+
+    expect(rows()[0]).toContain("Your browser did not copy it.");
+    expect(rows()[0]).not.toContain("Copied");
+    expect(document.querySelector("form")?.textContent).toContain(
+      "your browser did not copy the link"
+    );
+    expect(getSelection()?.toString()).toBe(`${LINK}1`);
+    expect(document.activeElement).toBe(
+      button("Copy the link for octocat") ?? null
+    );
+
+    getSelection()?.removeAllRanges();
+    await press("Copy the link for octocat");
+
+    expect(getSelection()?.toString()).toBe(`${LINK}1`);
+  });
+
+  test("says Copied of the last copied link alone", async () => {
+    await show("owner");
+    await add("octocat");
+    await add("hubot");
+
+    expect(rows()[0]).toContain("Copied. Only hubot");
+    expect(rows()[1]).not.toContain("Copied.");
+
+    setClipboard("denied");
+    await press("Copy the link for octocat");
+
+    expect(rows()[1]).toContain("Your browser did not copy it. Only octocat");
+
+    setClipboard("granted");
+    await press("Copy the link for octocat");
+
+    expect(rows()[1]).toContain("Copied. Only octocat");
+    expect(rows()[0]).not.toContain("Copied.");
+    expect(document.querySelector("form")?.textContent).toContain(
+      "hubot is invited. The link is below."
+    );
+  });
+
+  test("shows the link of an invite though the list cannot be read after it", async () => {
+    await show("owner");
+    unread = "Its disk is full.";
+    await add("octocat");
+
+    expect(rows()[0]).toContain(`${LINK}1`);
+  });
+
+  test("tells an owner named by email to use their login, and asks the hub nothing", async () => {
+    await show("owner");
+    await settledStep(() => {
+      document.querySelector<HTMLElement>("form [role=combobox]")?.click();
+    });
+    await settledStep(() => {
+      [...document.querySelectorAll<HTMLElement>("[role=option]")]
+        .find(({ textContent }) => textContent.startsWith("Owner"))
+        ?.click();
+    });
+    await add("friend@example.com");
+
+    expect(changes).toEqual([]);
+    expect(document.querySelector("form")?.textContent).toContain(
+      "Name an owner by their GitHub login."
+    );
+  });
+
+  test("does not end a link somebody has when the same person is typed again", async () => {
+    await show("owner");
+    await add("octocat");
+    changes = [];
+    await add("OctoCat");
+
+    expect(changes).toEqual([]);
+    expect(field()?.value).toBe("OctoCat");
+    expect(document.querySelector("form")?.textContent).toContain(
+      "OctoCat is invited already."
+    );
+    expect(rows()[0]).toContain(`${LINK}1`);
+  });
+
+  test("shows no link once another owner made one in its place", async () => {
+    await show("owner");
+    await add("octocat");
+    invites = invites.map((each) => ({
+      ...each,
+      expiresAt: new Date(Date.now() + 73 * 3_600_000).toISOString(),
+    }));
+    await add("hubot");
+
+    expect(rows()[1]).toContain("octocat");
+    expect(rows()[1]).not.toContain(LINK);
+    expect(rows()[0]).toContain(`${LINK}2`);
+  });
+
+  test("withdraws after a question, and takes the link off the page", async () => {
+    await show("owner");
+    await add("octocat");
+    changes = [];
+    await press("Withdraw the invite for octocat");
+
+    expect(changes).toEqual([]);
+    expect(question()?.textContent).toContain(
+      "The link for octocat stops working."
+    );
+
+    await agree();
+
+    expect(changes).toEqual(["DELETE /api/invites/101"]);
+    expect(document.body.textContent).not.toContain(LINK);
+    expect(madeInvitesStore.getState()).toEqual([]);
+    expect(rows()).toHaveLength(3);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
+  });
+
+  test("asks the hub nothing for a line that names nobody", async () => {
     await show("owner");
     await add("mona lisa");
 
     expect(changes).toEqual([]);
-    expect(alerts()[0]).toContain("A GitHub login has letters");
-    expect(document.activeElement).toBe(document.querySelector("input"));
+    expect(document.body.textContent).toContain(
+      "Type a GitHub login, such as octocat, or an email."
+    );
+    expect(document.activeElement).toBe(field());
   });
 
-  test("keeps what was typed when the hub refuses, says the hub's sentence, and drops it at the next key", async () => {
+  test.each([
+    { error: "GitHub has no account named octocat.", status: 404 },
+    {
+      error: "octocat may use this hub already. Change their role instead.",
+      status: 409,
+    },
+    {
+      error:
+        "This hub has 50 open invites, the most it keeps. Withdraw one first.",
+      status: 409,
+    },
+  ])("keeps what was typed and says at the field: $error", async (refused) => {
     await show("owner");
-    refusal = { error: "GitHub has no account named octocat.", status: 404 };
+    refusal = refused;
     await add("octocat");
     refusal = null;
 
-    expect(document.querySelector("input")?.value).toBe("octocat");
-    expect(document.body.textContent).toContain(
-      "GitHub has no account named octocat."
-    );
+    const form = document.querySelector("form");
+
+    expect(field()?.value).toBe("octocat");
+    expect(document.activeElement).toBe(field());
+    expect(form?.textContent).toContain(refused.error);
 
     await add("");
 
-    expect(document.body.textContent).not.toContain("GitHub has no account");
+    expect(form?.textContent).not.toContain(refused.error);
   });
+
+  test("says on the invite's row why the hub refused it", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    refusal = { error: REFUSED, status: 403 };
+    await press("Copy a new link for friend@example.com");
+    await agree();
+
+    expect(rows()[0]).toContain(REFUSED);
+    expect(rows()[0]).not.toContain(LINK);
+  });
+});
+
+const lookAgain = async () => {
+  await settledStep(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await settledStep();
+};
+
+const aWhile = async () => {
+  await settledStep(() => {
+    jest.advanceTimersByTime(15_000);
+  });
+  await settledStep();
+};
+
+const point = async (target: Element | null | undefined) => {
+  await settledStep(() => {
+    target?.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
+    );
+    jest.advanceTimersByTime(1);
+  });
+  await settledStep();
+};
+
+const OTHERS = { ...FRIEND, for: "another@example.com", id: "2" };
+
+describe("what others change meanwhile", () => {
+  test("comes by itself in 15 seconds, and waits while a pointer is on a row", async () => {
+    jest.useFakeTimers();
+    invites = [FRIEND];
+    await show("owner");
+    invites = [FRIEND, OTHERS];
+    await point(document.querySelectorAll("li").item(2));
+    await aWhile();
+
+    expect(rows()).toHaveLength(4);
+
+    await point(field());
+
+    expect(rows()).toHaveLength(5);
+
+    invites = [FRIEND];
+    await aWhile();
+
+    expect(rows()).toHaveLength(4);
+  });
+
+  test("waits while a row has the focus, and catches up once it leaves", async () => {
+    jest.useFakeTimers();
+    invites = [FRIEND];
+    await show("owner");
+    button("Withdraw the invite for friend@example.com")?.focus();
+    invites = [];
+    await aWhile();
+
+    expect(rows()).toHaveLength(4);
+
+    await settledStep(() => {
+      field()?.focus();
+      jest.advanceTimersByTime(1);
+    });
+    await settledStep();
+
+    expect(rows()).toHaveLength(3);
+    expect(document.activeElement).toBe(field());
+  });
+
+  test("gives the focus to the list when its row went while the person was away", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    button("Withdraw the invite for friend@example.com")?.focus();
+    invites = [];
+    await lookAgain();
+
+    expect(rows()).toHaveLength(3);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
+  });
+
+  test("leaves a question where it is until it is answered", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    await press("Withdraw the invite for friend@example.com");
+    invites = [];
+    await lookAgain();
+
+    expect(question()?.textContent).toContain("stops working");
+    expect(rows()).toHaveLength(4);
+
+    refusal = {
+      error: "No open invite on this hub has that id.",
+      status: 404,
+    };
+    await agree();
+
+    expect(rows()).toHaveLength(3);
+    expect(document.querySelector("form")?.textContent).toContain(
+      "No open invite on this hub has that id."
+    );
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
+  });
+
+  test("a read that fails is said under the rows, which stay where they are", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    const [first] = document.body.children;
+    const before = first?.firstElementChild;
+    unread = "Its disk is full.";
+    await lookAgain();
+
+    expect(rows()).toHaveLength(4);
+    expect(alerts()).toEqual([]);
+    expect(first?.firstElementChild).toBe(before ?? null);
+    expect(document.querySelector("ul ~ div output")?.textContent).toBe(
+      "Its disk is full."
+    );
+
+    unread = null;
+    await press("Try again");
+
+    expect(document.body.textContent).not.toContain("Its disk is full.");
+  });
+
+  test("somebody who takes their invite moves to the people, once the page is looked at again", async () => {
+    invites = [FRIEND];
+    await show("owner");
+
+    expect(rows()[0]).toContain("Invited");
+
+    invites = [];
+    people = [...PEOPLE, { id: "8181", login: "a-friend", role: "member" }];
+    await settledStep(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settledStep();
+
+    expect(rows()).toHaveLength(4);
+    expect(rows().join(" ")).not.toContain("Invited");
+    expect(rows().at(-1)).toContain("a-friend");
+  });
+
+  test.each(["viewer", "member"] as const)(
+    "a %s sees who is in, and the page asks for no invites",
+    async (role) => {
+      invites = [FRIEND];
+      await show(role);
+      await settledStep(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      expect(rows()).toHaveLength(3);
+      expect(document.querySelector("form")).toBeNull();
+      expect(reads).not.toContain("/api/invites");
+    }
+  );
 });
 
 describe("taking a person out", () => {

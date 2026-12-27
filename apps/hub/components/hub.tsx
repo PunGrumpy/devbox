@@ -17,6 +17,7 @@ import { QUIET_LINK, SHEET } from "@/components/frame";
 import { FOLD_KEY, useChords } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationsPart } from "@/components/integrations";
+import { Invited } from "@/components/invited";
 import { LoginGate } from "@/components/login";
 import { NeedsALook } from "@/components/look";
 import { useLooks } from "@/components/looks";
@@ -55,6 +56,8 @@ import type { SignedIn } from "@/lib/auth";
 import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
+import { inviteLink } from "@/lib/invite-link";
+import { invitesStore } from "@/lib/invites-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { urgentCount } from "@/lib/look";
 import {
@@ -67,6 +70,7 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Made, Snapshot } from "@/lib/machines";
+import { madeInvitesStore } from "@/lib/made-invites";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
@@ -141,6 +145,7 @@ const onRefresh = async () => {
     projectsStore.refresh(),
     recordStore.refresh(),
     peopleStore.refresh(),
+    invitesStore.refresh(),
     agentTokensStore.refresh(),
     noticePlacesStore.refresh(),
     meStore.refresh(),
@@ -848,6 +853,18 @@ export const Hub = () => {
     getServerMe
   );
 
+  const invite = useSyncExternalStore(
+    inviteLink.subscribe,
+    inviteLink.getState,
+    inviteLink.getServerState
+  );
+
+  const account = user?.id ?? null;
+
+  useEffect(() => {
+    madeInvitesStore.keepFor(account);
+  }, [account]);
+
   useEffect(followTheme, []);
 
   useEffect(() => {
@@ -862,6 +879,10 @@ export const Hub = () => {
       offered.abort();
     };
   }, []);
+
+  if (invite !== null) {
+    return <Invited held={invite} key={invite.token} />;
+  }
 
   if (status === "signed-out") {
     return <LoginGate />;

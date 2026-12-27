@@ -12,6 +12,7 @@ import {
 } from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { invitesRoute, linkRoute } from "./invites";
 import { arrivingHost, enrolls, getsDocker } from "./new-machine";
 import { noticePlacesRoute } from "./notice-places";
 import { notAllowed, peopleRoute, roleIn } from "./people";
@@ -1909,15 +1910,14 @@ const loginRoute = (request: Request) => {
   }
 
   const role = roleIn(request);
+  const account = userOf(datasetOf(request), USER);
 
   return Response.json(
     SET_UP
       ? {
+          guest: signedIn && role === null ? account : null,
           signIn: "ready",
-          user:
-            signedIn && role !== null
-              ? { ...userOf(datasetOf(request), USER), role }
-              : null,
+          user: signedIn && role !== null ? { ...account, role } : null,
         }
       : { signIn: "not-set-up", user: null }
   );
@@ -1953,9 +1953,25 @@ const READS = new Map<
 
 const LISTS = new Map([
   ["agent-tokens", agentTokensRoute],
+  ["invites", invitesRoute],
   ["notice-places", noticePlacesRoute],
   ["people", peopleRoute],
 ]);
+
+const beforeRole = async (
+  request: Request,
+  [head, what]: readonly string[]
+) => {
+  if (head === "invites" && what !== undefined && request.method === "POST") {
+    const { login } = userOf(datasetOf(request), USER);
+
+    return await linkRoute(request, what, signedIn ? login : null);
+  }
+
+  return signedIn && roleIn(request) !== null
+    ? null
+    : refuse(HTTP_UNAUTHORIZED, "Sign in with GitHub first.");
+};
 
 const route = async (request: Request) => {
   const url = new URL(request.url);
@@ -1981,8 +1997,10 @@ const route = async (request: Request) => {
     return new Response(null, { status: 204 });
   }
 
-  if (!signedIn || roleIn(request) === null) {
-    return refuse(HTTP_UNAUTHORIZED, "Sign in with GitHub first.");
+  const stopped = await beforeRole(request, parts);
+
+  if (stopped !== null) {
+    return stopped;
   }
 
   const refused = await notAllowed(request, parts);
