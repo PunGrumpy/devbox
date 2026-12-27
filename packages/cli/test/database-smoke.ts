@@ -323,9 +323,18 @@ const holdsOpen = async (project: string, statements: string) => {
   return session;
 };
 
+const ACCEPTS =
+  "for i in $(seq 600); do pg_isready --quiet --host 127.0.0.1 && exit 0; sleep 0.1; done; exit 1";
+
+const accepts = async () => {
+  const { code } = await docker("exec", serverOf(NAME), "sh", "-c", ACCEPTS);
+  check(code === 0, "a server that was killed takes connections again");
+};
+
 const staysConnected = (databases: Databases) =>
   Effect.gen(function* () {
     yield* ended(databases);
+    yield* Effect.promise(accepts);
     const first = yield* Effect.promise(async () => await addressOf(FIRST));
 
     const session = yield* Effect.promise(async () => {
