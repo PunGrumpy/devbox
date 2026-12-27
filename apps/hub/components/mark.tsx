@@ -11,7 +11,7 @@ type Look = "look" | "failed" | "working" | "none";
 
 const DOT = {
   failed: "bg-destructive",
-  look: "bg-severity-warning",
+  look: "bg-severity-warning mask-[radial-gradient(circle,transparent_1.5px,black_2px)]",
 } satisfies Record<Exclude<Look, "working" | "none">, string>;
 
 const Drawn = ({ look }: { look: Look }) => (
@@ -43,7 +43,7 @@ const SEVERITY = {
 /**
  * How much something needs the person, by its look alone: Rex's danger dot when it needs them
  * now, its warning dot when it wants a look, and nothing for news. Say the severity in words beside
- * it, so the two colours need not be told apart.
+ * it. The warning dot is a ring, so the two are told apart without their colours.
  */
 export const SeverityMark = ({ severity }: { severity: Severity }) => (
   <Drawn look={SEVERITY[severity]} />
