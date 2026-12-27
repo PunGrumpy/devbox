@@ -8,7 +8,9 @@ import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
 import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
+import { hubLink } from "./search/hub-link.ts";
 import { hub } from "./search/hub.ts";
+import { joining } from "./search/joining.ts";
 import { migrate } from "./search/migrate.ts";
 import { proxy } from "./search/proxy.ts";
 import { redaction } from "./search/redaction.ts";
@@ -56,6 +58,24 @@ describe("whatever happens in between", () => {
 
   test("devboxd does what daemon.json allows, logs it first, and trusts no key that left", async () => {
     expect(await foundBy(daemon, [14, 601, 909])).toEqual([]);
+  });
+
+  test("a machine joins its hub or lets go of it whole, whatever stopped the last enroll or uninstall", async () => {
+    expect(await foundBy(joining, seedsFrom(12))).toEqual([]);
+  });
+
+  test("a machine holds one socket, reports each minute, waits longer each time its hub is gone, and does no op twice", async () => {
+    expect(await foundBy(hubLink, seedsFrom(60))).toEqual([]);
+  });
+
+  test("a machine whose socket drops 1,000 times still answers its hub once, with no wait left over", async () => {
+    expect(
+      await hubLink.broken([
+        { do: "flaps", times: 1000, lasting: 1000 },
+        { do: "challenge", fate: "comes" },
+        { do: "sign", fate: "comes twice" },
+      ])
+    ).toBeNull();
   });
 
   test("the next devbox up leaves a machine as that run alone does, and the one after changes nothing", async () => {
