@@ -57,13 +57,13 @@ HUB_GITHUB_USERS=1234567,7654321
 
 When a setting is missing or wrong, or the hub has no owner and `HUB_GITHUB_USERS` names none, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too. A hub that has an owner only logs a wrong `HUB_GITHUB_USERS`, and people go on signing in.
 
-The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET`, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
+The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub, and that no open [invite](#invite-somebody-by-a-link) is for, comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET`, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
 
 Treat `GITHUB_CLIENT_SECRET` as the key to the hub. Anyone who holds it can make a session for any account that may use the hub without GitHub, and so do everything the page can. Keep it where only the hub reads it.
 
 To sign everyone out, select **Generate a new client secret** on the OAuth app, give the hub the new `GITHUB_CLIENT_SECRET`, and restart it. Every session made with the old secret ends. To shut out one account, [take it out on the page](#let-other-people-in). The hub checks who may use it on every request, so that account is out at its next one.
 
-`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", "role": "owner", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account may no longer use the hub.
+`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", "role": "owner", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. `guest` names a GitHub account that is signed in and has no role on the hub, and is null otherwise. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account may no longer use the hub.
 
 ## See how the hub is set up
 
@@ -103,6 +103,29 @@ The settings know an owner by id alone, so the hub asks GitHub for the login whe
 The hub reads the role on every request, so a change counts at the person's next one. A hub always keeps an owner: taking out the last one, or giving them a smaller role, answers 409, also when two owners do it to each other at once. A request the role does not allow answers 403 before the hub asks a machine or changes anything.
 
 A machine trusts the hub, not the person, so a role is only as safe as the hub. What root allowed on the machine with `--ops` holds for every role. Taking a person out does not undo what they already took: a one-time code works until its 10 minutes are up, and a device they paired with T3 Code stays paired until you remove it there. The tokens for [agents](#let-an-agent-read-the-hub) have no role: each may do what it is for. One an owner made goes on working when that owner is taken out, so remove those too.
+
+## Invite somebody by a link
+
+An owner can also make a link that lets one person in. The page for it is still to come, so for now these are requests. Making, listing and withdrawing need an owner's session. The hub sends no email: whoever makes the link passes it on.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/invites` | Lists the open invites: `id`, `for`, `role` and `expiresAt`, and never the link |
+| `POST /api/invites` with `{"for": "friend@example.com", "role": "member"}` | Makes an invite. `for` is a GitHub login or an email, and the answer's `link` is the only time the hub gives it |
+| `DELETE /api/invites/<id>` | Withdraws one |
+| `POST /api/invites/take` with `{"token": "<token>"}` | Takes one, for the GitHub account that is signed in. Answers with its `role` |
+
+- A link works once, for 3 days. Making an invite for the same login or email again replaces the link before it.
+- An invite that names a login is for that account only, by its numeric id. One that names an email is a note of who it is for: whoever opens the link first takes it, and the record names the account that did. An invite to be an owner has to name a login.
+- A link stops working when its maker is no longer an owner. Taking a person out also ends an invite made for their account, but not one for an email whose link they hold.
+- Somebody who has a role already keeps it, and the invite stays open.
+- The hub holds 50 open invites at most.
+
+The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random bytes, and the hub keeps only its SHA-256. A browser sends no server the part after `#` and leaves it out of the referrer, so the page reads the token there and posts it. The GitHub sign-in comes back to an address without it, so the page has to keep the token in the tab meanwhile.
+
+While an invite is open that an account without a role may take, that account can sign in as a guest. A guest can ask `GET /api/login` who they are, take an invite and sign out. Every other request answers 401. With no such invite open the sign-in is refused, so a hub that has invited nobody keeps no session of a stranger. A person who was taken out is a guest too, until their session ends.
+
+An invite that is used, withdrawn, replaced, expired or unknown answers 404 in the same words. One for another account answers 403. The record holds each invite made, withdrawn and taken. It does not hold a try with a token that opens nothing, and the hub does not count those tries: nobody can guess 32 random bytes, and a try costs one read.
 
 ## See who asked for what
 
