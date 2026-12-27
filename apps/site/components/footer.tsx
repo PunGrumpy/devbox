@@ -11,14 +11,8 @@ export const Footer = () => (
   <footer className="mt-24 md:mt-32">
     <Container>
       <div className="border-line flex flex-col gap-6 border-t py-12 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col gap-2">
-          <Wordmark />
-          <p className="text-muted text-sm">
-            An open-source platform for running coding agents on machines you
-            own.
-          </p>
-        </div>
-        <ul className="flex gap-6">
+        <Wordmark />
+        <ul className="flex flex-wrap gap-x-6">
           {LINKS.map(({ href, label }) => (
             <li key={label}>
               <a
