@@ -29,31 +29,34 @@ import {
 } from "@/lib/invites";
 import type { Invite } from "@/lib/invites";
 import { createKept, useKeptWords } from "@/lib/kept";
-import { madeInvitesStore } from "@/lib/made-invites";
+import { linkOf, madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
 import { ROLE_ABOUT, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { getNow } from "@/lib/store";
 
 const inviteAndCopy = async (invited: string, role: Role) => {
+  const keep = madeInvitesStore.begin();
   const asking = requestInvite(invited, role);
 
-  const linkOf = async () => {
+  const linkComing = async () => {
     const outcome = await asking;
 
     return outcome.ok ? outcome.value.link : null;
   };
 
-  const [outcome, copied] = await Promise.all([asking, copyComing(linkOf())]);
+  const [outcome, copied] = await Promise.all([
+    asking,
+    copyComing(linkComing()),
+  ]);
 
   if (!outcome.ok) {
     return outcome;
   }
 
-  const made = { ...outcome.value, copied } satisfies MadeLink;
-  madeInvitesStore.add(made);
+  keep(outcome.value, copied);
 
-  return { ...outcome, value: made };
+  return { ...outcome, value: { ...outcome.value, copied } };
 };
 
 export type InviteOutcome = Awaited<
@@ -81,10 +84,23 @@ const problemOf = (typed: string, role: Role, invites: readonly Invite[]) => {
 
 const useKeptRole = createKept<Role>();
 
+const NOTED = {
+  held: ", and the link is copied. It is below too.",
+  none: ". The link is below.",
+  refused: ", but your browser did not copy the link. Copy it below.",
+};
+
+/** What came of a copy, for the row that shows the link. */
+export interface Copying {
+  readonly copied: boolean;
+  readonly id: string;
+}
+
 interface InviteFormProps {
   invites: readonly Invite[];
+  links: readonly MadeLink[];
   onEdit: () => void;
-  onMade: (made: MadeLink) => void;
+  onMade: (made: Copying) => void;
   onSettled: (outcome: InviteOutcome, about: null) => Promise<void>;
   refusal: string | null;
 }
@@ -92,6 +108,7 @@ interface InviteFormProps {
 /** The first row of the list: who to invite, what they may do, and the press that copies their link. */
 export const InviteForm = ({
   invites,
+  links,
   onEdit,
   onMade,
   onSettled,
@@ -103,7 +120,7 @@ export const InviteForm = ({
   const [role, setRole, letGoOfRole] = useKeptRole("invite", "viewer");
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const [problem, setProblem] = useState<string | null>(null);
-  const [made, setMade] = useState<MadeLink | null>(null);
+  const [madeId, setMadeId] = useState<string | null>(null);
   const sending = phase === "sending";
   const said = problem ?? refusal;
 
@@ -131,7 +148,7 @@ export const InviteForm = ({
 
     if (outcome.ok) {
       setTyped("");
-      setMade(outcome.value);
+      setMadeId(outcome.value.id);
       onMade(outcome.value);
     }
 
@@ -140,7 +157,7 @@ export const InviteForm = ({
 
   const edited = () => {
     setProblem(null);
-    setMade(null);
+    setMadeId(null);
     onEdit();
   };
 
@@ -149,13 +166,12 @@ export const InviteForm = ({
       return <Refusal>{said}</Refusal>;
     }
 
-    if (made === null) {
-      return ROLE_ABOUT[role];
-    }
+    const row = invites.find(({ id: each }) => each === madeId);
+    const made = row === undefined ? null : linkOf(row, links);
 
-    return made.copied
-      ? `${made.for} is invited, and you have the link. It is below too.`
-      : `${made.for} is invited, but your browser did not copy the link. Copy it below.`;
+    return made === null
+      ? ROLE_ABOUT[role]
+      : `${made.for} is invited${NOTED[made.copy ?? "none"]}`;
   };
 
   return (
@@ -228,12 +244,18 @@ export const InviteForm = ({
   );
 };
 
-const linkText = ({ copied, for: invited }: MadeLink) => {
+const COPIED = {
+  held: "Copied. ",
+  none: "",
+  refused: "Your browser did not copy it. ",
+};
+
+const linkText = ({ copy, for: invited }: MadeLink) => {
   const who = isEmail(invited)
     ? "Whoever opens it first gets in"
     : `Only ${invited} can use it`;
 
-  return `${copied ? "Copied. " : "Your browser did not copy it. "}${who}, once. The hub will not show it again.`;
+  return `${COPIED[copy ?? "none"]}${who}, once. The hub will not show it again.`;
 };
 
 interface InviteLinkProps {
@@ -248,6 +270,9 @@ const InviteLink = ({ copyRef, isSelected, made }: InviteLinkProps) => (
       copyRef={copyRef}
       isSelected={isSelected}
       label={`Copy the link for ${made.for}`}
+      onCopy={(copied) => {
+        madeInvitesStore.tellCopy(made.id, copied);
+      }}
       text={made.link}
     />
     <div className="flex flex-wrap items-center gap-2">
@@ -274,7 +299,7 @@ interface InviteRowProps {
   isUncopied: boolean;
   made: MadeLink | null;
   now: number;
-  onMade: (made: MadeLink) => void;
+  onMade: (made: Copying) => void;
   onSettled: (outcome: InviteOutcome) => Promise<void>;
   refusal: string | null;
 }

@@ -70,6 +70,7 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Made, Snapshot } from "@/lib/machines";
+import { madeInvitesStore } from "@/lib/made-invites";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
@@ -143,8 +144,8 @@ const onRefresh = async () => {
     projectsStore.refresh(),
     recordStore.refresh(),
     peopleStore.refresh(),
-    agentTokensStore.refresh(),
     invitesStore.refresh(),
+    agentTokensStore.refresh(),
     noticePlacesStore.refresh(),
     meStore.refresh(),
   ]);
@@ -854,6 +855,12 @@ export const Hub = () => {
     inviteLink.getState,
     inviteLink.getServerState
   );
+
+  const account = user?.id ?? null;
+
+  useEffect(() => {
+    madeInvitesStore.keepFor(account);
+  }, [account]);
 
   useEffect(followTheme, []);
 

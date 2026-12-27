@@ -7,7 +7,7 @@ import { Ask, useAnchor, useFocusBack } from "@/components/actions";
 import { ACTION, Badge, BusyLabel } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { InviteForm, InviteRow } from "@/components/invites";
-import type { InviteOutcome } from "@/components/invites";
+import type { Copying, InviteOutcome } from "@/components/invites";
 import { Refusal } from "@/components/mark";
 import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
@@ -244,7 +244,8 @@ const aboutInvite = ({ id }: Pick<Invite, "id">) => `invite ${id}`;
 
 interface InviteRowsProps {
   invites: readonly Invite[];
-  onMade: (made: MadeLink) => void;
+  links: readonly MadeLink[];
+  onMade: (made: Copying) => void;
   onSettled: (outcome: Outcome, about: string) => Promise<void>;
   said: Said | null;
   uncopied: string | null;
@@ -252,12 +253,12 @@ interface InviteRowsProps {
 
 const InviteRows = ({
   invites,
+  links,
   onMade,
   onSettled,
   said,
   uncopied,
 }: InviteRowsProps) => {
-  const links = useMadeInvites();
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
   return invites.toReversed().map((invite) => {
@@ -306,6 +307,20 @@ const aboutsNow = () => [
   ...(invitesStore.getState().rows ?? []).map(aboutInvite),
 ];
 
+const shownInvites = (
+  { rows, why }: ReturnType<typeof invitesStore.getState>,
+  links: readonly MadeLink[]
+) => {
+  const listed: readonly Invite[] = rows ?? [];
+
+  return why === null
+    ? listed
+    : [
+        ...listed,
+        ...links.filter((link) => !listed.some(({ id }) => id === link.id)),
+      ];
+};
+
 const LIST_WORDS = [7, 9, 8];
 
 export const People = ({ note, user }: PeopleProps) => {
@@ -322,8 +337,9 @@ export const People = ({ note, user }: PeopleProps) => {
   const [uncopied, setUncopied] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const still = useStillRows(list, STORES);
+  const links = useMadeInvites();
 
-  const keepUncopied = ({ copied, id }: MadeLink) => {
+  const keepUncopied = ({ copied, id }: Copying) => {
     setUncopied(copied ? null : id);
   };
 
@@ -345,7 +361,7 @@ export const People = ({ note, user }: PeopleProps) => {
   };
 
   const rows = people.rows ?? [];
-  const invited = mayInvite ? (invites.rows ?? []) : [];
+  const invited = mayInvite ? shownInvites(invites, links) : [];
   const why = people.why ?? invites.why;
   const isBehind = why !== null && people.rows !== null;
 
@@ -385,6 +401,7 @@ export const People = ({ note, user }: PeopleProps) => {
             {mayInvite ? (
               <InviteForm
                 invites={invited}
+                links={links}
                 onEdit={() => {
                   setSaid(null);
                 }}
@@ -395,6 +412,7 @@ export const People = ({ note, user }: PeopleProps) => {
             ) : null}
             <InviteRows
               invites={invited}
+              links={links}
               onMade={keepUncopied}
               onSettled={settle}
               said={said}

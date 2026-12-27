@@ -19,6 +19,8 @@ interface CommandProps {
   /** Starts with the text selected, for one the browser would not copy by itself. */
   isSelected?: boolean;
   copyRef?: Ref<HTMLButtonElement>;
+  /** Hears whether the browser copied the text after a press. */
+  onCopy?: (copied: boolean) => void;
   /** What the copy button is called, for a text that is not a command. */
   label?: string;
   text: string;
@@ -39,6 +41,7 @@ export const Command = ({
   copyRef,
   isSelected = false,
   label = "Copy command",
+  onCopy,
   text,
 }: CommandProps) => {
   const { copied, copy } = useCopied(text);
@@ -51,9 +54,13 @@ export const Command = ({
   }, [isSelected]);
 
   const copyOrSelect = async () => {
-    if (!(await copy())) {
+    const isCopied = await copy();
+
+    if (!isCopied) {
       select(words.current);
     }
+
+    onCopy?.(isCopied);
   };
 
   return (

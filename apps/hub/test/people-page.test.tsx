@@ -420,7 +420,7 @@ describe("inviting somebody", () => {
 
     await settledStep(() => {
       for (const each of madeInvitesStore.getState()) {
-        madeInvitesStore.add({ ...each, expiresAt });
+        madeInvitesStore.begin()({ ...each, expiresAt }, true);
       }
     });
 
@@ -456,6 +456,37 @@ describe("inviting somebody", () => {
     await press("Copy the link for octocat");
 
     expect(getSelection()?.toString()).toBe(`${LINK}1`);
+  });
+
+  test("says Copied of the last copied link alone", async () => {
+    await show("owner");
+    await add("octocat");
+    await add("hubot");
+
+    expect(rows()[0]).toContain("Copied. Only hubot");
+    expect(rows()[1]).not.toContain("Copied.");
+
+    setClipboard("denied");
+    await press("Copy the link for octocat");
+
+    expect(rows()[1]).toContain("Your browser did not copy it. Only octocat");
+
+    setClipboard("granted");
+    await press("Copy the link for octocat");
+
+    expect(rows()[1]).toContain("Copied. Only octocat");
+    expect(rows()[0]).not.toContain("Copied.");
+    expect(document.querySelector("form")?.textContent).toContain(
+      "hubot is invited. The link is below."
+    );
+  });
+
+  test("shows the link of an invite though the list cannot be read after it", async () => {
+    await show("owner");
+    unread = "Its disk is full.";
+    await add("octocat");
+
+    expect(rows()[0]).toContain(`${LINK}1`);
   });
 
   test("tells an owner named by email to use their login, and asks the hub nothing", async () => {
