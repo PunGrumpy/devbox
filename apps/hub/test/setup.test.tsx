@@ -121,6 +121,12 @@ describe("canApply", () => {
     expect(canApply(machine({ chosen: null }), after([ADD_HERDR]))).toBe(false);
   });
 
+  test("not for a person whose role may not", () => {
+    expect(canApply(machine({ role: "member" }), after([ADD_HERDR]))).toBe(
+      false
+    );
+  });
+
   test("not while sending, nor again for what the hub already took", () => {
     expect(
       canApply(machine(), after([ADD_HERDR, { runs: null, type: "sending" }]))
