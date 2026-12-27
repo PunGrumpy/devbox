@@ -4,8 +4,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { Command } from "@/components/command";
-import { PRIMARY } from "@/components/frame";
-import { Wordmark } from "@/components/sidebar";
+import { ACTION, PRIMARY } from "@/components/frame";
+import { Gate, GateWords, useGitHub } from "@/components/gate";
 import { HubSkeleton } from "@/components/skeleton";
 import { UnwrittenSecrets } from "@/components/unwritten";
 import {
@@ -13,79 +13,82 @@ import {
   githubCallbackUrl,
   githubSettings,
   githubSettingsText,
-  requestGitHubSignIn,
+  isNotAllowed,
   requestSignInWay,
+  takeGitHubError,
 } from "@/lib/auth";
 import type { SignInWay } from "@/lib/auth";
 import { subscribe } from "@/lib/store";
 
-const LEAVE_MS = 10_000;
-
-type FormState =
-  | { readonly phase: "idle" }
-  | { readonly phase: "submitting" }
-  | { readonly message: string; readonly phase: "error" };
-
-const Alert = ({ message }: { readonly message: string }) => (
-  <p aria-live="polite" className="text-fg text-sm" role="alert">
-    {message}
-  </p>
-);
-
-const takeGitHubError = () => {
-  const url = new URL(window.location.href);
-  const message = describeGitHubError(url.searchParams.get("error"));
-
-  if (message !== null) {
-    url.searchParams.delete("error");
-    url.searchParams.delete("error_description");
-    window.history.replaceState(window.history.state, "", url);
-  }
-
-  return message;
-};
-
 const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
-  const [form, setForm] = useState<FormState>(
-    refused === null ? { phase: "idle" } : { message: refused, phase: "error" }
-  );
-
-  const handleSignIn = async () => {
-    setForm({ phase: "submitting" });
-
-    const started = await requestGitHubSignIn();
-
-    if (started.ok) {
-      window.location.assign(started.url);
-      setTimeout(() => {
-        setForm({ phase: "idle" });
-      }, LEAVE_MS);
-
-      return;
-    }
-
-    setForm({ message: started.message, phase: "error" });
-  };
+  const { going, problem, start } = useGitHub(describeGitHubError(refused));
 
   return (
-    <div className="mt-6 flex flex-col gap-4">
-      <p className="text-muted text-sm leading-normal">
-        Sign in to reach your machines, and the agents, apps and runs on each.
-      </p>
-      {form.phase === "error" ? <Alert message={form.message} /> : null}
-      <div className="flex">
+    <GateWords
+      acts={
         <button
           className={PRIMARY}
-          disabled={form.phase === "submitting"}
+          disabled={going}
           onClick={() => {
-            void handleSignIn();
+            void start(isNotAllowed(refused) ? { pick: { login: null } } : {});
           }}
           type="button"
         >
-          {form.phase === "submitting" ? "Signing in…" : "Sign in with GitHub"}
+          {going ? "Signing in…" : "Sign in with GitHub"}
         </button>
-      </div>
-    </div>
+      }
+      problem={problem}
+    >
+      <p>
+        Sign in to reach your machines, and the agents, apps and runs on each.
+      </p>
+    </GateWords>
+  );
+};
+
+const GuestForm = ({ login }: { readonly login: string }) => {
+  const { going, leave, problem, start } = useGitHub();
+  const [isOut, setIsOut] = useState(false);
+
+  const signOut = async () => {
+    setIsOut(await leave());
+  };
+
+  if (isOut) {
+    return <GitHubForm refused={null} />;
+  }
+
+  return (
+    <GateWords
+      acts={
+        <>
+          <button
+            className={PRIMARY}
+            disabled={going}
+            onClick={() => {
+              void start({ pick: { login: null }, signOut: true });
+            }}
+            type="button"
+          >
+            Use another account
+          </button>
+          <button
+            className={ACTION}
+            disabled={going}
+            onClick={() => {
+              void signOut();
+            }}
+            type="button"
+          >
+            Sign out
+          </button>
+        </>
+      }
+      problem={problem}
+      title={`${login} may not use this hub`}
+    >
+      <p>Ask an owner for an invite, and open its link in this browser.</p>
+    </GateWords>
   );
 };
 
@@ -182,6 +185,7 @@ export const useSignInWay = () => {
 interface SignInProps {
   /** The page's own address, which the setup steps build the callback URL and HUB_URL from. */
   readonly origin: string;
+  /** What GitHub sent the browser back with, as `not_allowed`. */
   readonly refused: string | null;
   readonly way: Exclude<SignInWay, { readonly signIn: "loading" }>;
 }
@@ -190,7 +194,11 @@ interface SignInProps {
 export const SignIn = ({ origin, refused, way }: SignInProps) => {
   switch (way.signIn) {
     case "ready": {
-      return <GitHubForm refused={refused} />;
+      return way.guest === null || way.guest === undefined ? (
+        <GitHubForm refused={refused} />
+      ) : (
+        <GuestForm login={way.guest.login} />
+      );
     }
 
     case "not-set-up": {
@@ -215,14 +223,11 @@ export const LoginGate = () => {
   }
 
   return (
-    <main
-      className={`mx-auto flex min-h-dvh flex-col justify-center px-6 py-16 ${way.signIn === "not-set-up" ? "max-w-[34rem]" : "max-w-[26rem]"}`}
-    >
-      <Wordmark />
+    <Gate wide={way.signIn === "not-set-up"}>
       <div className="mt-6 flex flex-col gap-2 empty:hidden">
         <UnwrittenSecrets signedOut />
       </div>
       <SignIn origin={origin} refused={refused} way={way} />
-    </main>
+    </Gate>
   );
 };
