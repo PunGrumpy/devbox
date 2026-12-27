@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { Dispatch } from "react";
 
 import { requestEnroll } from "@/lib/actions";
@@ -13,6 +13,11 @@ export const useJoinCode = (
   machines: readonly Machine[]
 ) => {
   const asks = useRef(0);
+  const latest = useRef(machines);
+
+  useEffect(() => {
+    latest.current = machines;
+  }, [machines]);
 
   return async (name: string) => {
     asks.current += 1;
@@ -23,7 +28,7 @@ export const useJoinCode = (
 
     if (outcome.ok) {
       const { code, expiresAt } = outcome;
-      const held = holderOf(machines, name);
+      const held = holderOf(latest.current, name);
 
       dispatch({
         ask,
