@@ -31,7 +31,6 @@ const TOOLS = [
   "mktemp",
   "readlink",
   "rm",
-  "sha256sum",
 ];
 
 const devboxdOf = (version: string) =>
@@ -60,6 +59,7 @@ const machine = () => {
   stub("id", "echo 0");
   stub("uname", `[ "$1" = -s ] && echo Linux || echo x86_64`);
   stub("chown", ":");
+  stub("sha256sum", `[ $# = 0 ] || exit 2\n${Bun.which("sha256sum")}`);
   stub("mv", `echo mv >>"$ROOT/calls"\n${Bun.which("mv")} "$@"`);
   stub(
     "curl",

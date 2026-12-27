@@ -92,7 +92,8 @@ main() {
     echo "devboxd: downloading $asset from $url" >&2
     download "$url/$asset" "$tmp/$asset"
     download "$url/SHA256SUMS" "$tmp/SHA256SUMS"
-    (cd "$tmp" && grep "  $asset\$" SHA256SUMS | sha256sum -c --status) ||
+    sum=$(sha256sum <"$tmp/$asset") || fail "cannot read $tmp/$asset"
+    [ "$(grep "  $asset\$" "$tmp/SHA256SUMS")" = "${sum%% *}  $asset" ] ||
       fail "$asset does not match its sum in SHA256SUMS, so it was not installed"
     binary=$tmp/$asset
   fi
