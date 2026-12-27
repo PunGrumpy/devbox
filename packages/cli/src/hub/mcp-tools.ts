@@ -2,7 +2,6 @@ import { MAX_JOURNAL_LINES, Unit } from "@devbox/machine/fields.ts";
 import type { JournalRead } from "@devbox/machine/fields.ts";
 import type { Inventory, Service } from "@devbox/machine/inventory.ts";
 import {
-  AGENT,
   MAX_PROJECT_LINES,
   PROJECT_LOGS,
   ProjectName,
@@ -27,10 +26,12 @@ import {
   ProjectLogLines,
 } from "./act.ts";
 import type { Action } from "./act.ts";
+import { releasedBy } from "./agent-tokens.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
 import type { Reply } from "./login.ts";
 import { projectsOf } from "./projects.ts";
 import type { HeldProject } from "./projects.ts";
+import type { AskingAgent } from "./record.ts";
 import type { ServedHalf, ServedHost } from "./sample.ts";
 
 type ReadMachine = HubMachine & {
@@ -76,9 +77,10 @@ export interface Reaches<R> {
 /** The only actions a request over MCP can become. */
 export type McpAction = Extract<Action, "journal" | "project-log" | "deploy">;
 
-/** What each token's tools can reach on a hub that asks a machine for an action with `ask`. */
+/** What `agent` can reach on a hub that asks a machine for an action with `ask`. */
 export const reachesOf = <R>(
   snapshot: Reading<R>["snapshot"],
+  { held }: AskingAgent,
   ask: (
     machine: string,
     action: McpAction,
@@ -98,7 +100,11 @@ export const reachesOf = <R>(
     deploy: {
       ...read,
       deploy: (machine, wanted) =>
-        ask(machine, "deploy", deployFields({ ...wanted, by: AGENT })),
+        ask(
+          machine,
+          "deploy",
+          deployFields({ ...wanted, by: releasedBy(held) })
+        ),
     },
   } satisfies Reaches<R>;
 };

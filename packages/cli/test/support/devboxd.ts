@@ -294,6 +294,7 @@ export const machineOver = ({
   record = emptyRecord(),
   request = NO_HTTP.request,
   says = saying(500, {}),
+  tokens = NO_TOKENS,
 }: Playing = {}) => {
   const asked: Asked[] = [];
   const hear = hearing(says, asked);
@@ -333,6 +334,7 @@ export const machineOver = ({
           answer(routed, {
             people,
             record,
+            agentTokens: tokens.agents,
             secrets: SIGNER,
             spokePort: 3782,
             t3Port: 3773,

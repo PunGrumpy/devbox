@@ -3,10 +3,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { Effect, Option, Result, Schema } from "effect";
 
 import packageJson from "../../package.json" with { type: "json" };
+import type { AgentToken, AgentTokens } from "./agent-tokens.ts";
 import { bearerOf, crossSite, refuse } from "./login.ts";
 import type { Received, Reply } from "./login.ts";
 import { callTool, LISTED_TOOLS } from "./mcp-tools.ts";
 import type { Reaches, Token } from "./mcp-tools.ts";
+import type { AskingAgent } from "./record.ts";
 
 export const MCP_PATH = "/mcp";
 
@@ -18,8 +20,13 @@ interface Opener {
   readonly opens: (bearer: string) => boolean;
 }
 
-/** What opens `/mcp`: the hub's `HUB_READ_TOKEN` and its `HUB_DEPLOY_TOKEN`, each none unless it is set and valid. */
-export type McpTokens = Readonly<Record<Token, Option.Option<Opener>>>;
+/** The hub's `HUB_READ_TOKEN` and its `HUB_DEPLOY_TOKEN`, each none unless it is set and valid. */
+type SetTokens = Readonly<Record<Token, Option.Option<Opener>>>;
+
+/** What opens `/mcp`: the tokens the settings hold, and those an owner made for agents. */
+export interface McpTokens extends SetTokens {
+  readonly agents: AgentTokens;
+}
 
 /** The settings `mcpTokensOf` reads. */
 export interface McpSettings {
@@ -79,7 +86,7 @@ export const mcpTokensOf = (settings: McpSettings) => {
     tokens: {
       read: Option.flatten(Result.getSuccess(read)),
       deploy: Option.flatten(Result.getSuccess(own)),
-    } satisfies McpTokens,
+    } satisfies SetTokens,
     warnings: [read, own].flatMap((each) =>
       Result.isFailure(each) ? [each.failure] : []
     ),
@@ -90,9 +97,14 @@ export const mcpTokensOf = (settings: McpSettings) => {
 export const isMcp = ({ url }: Pick<Received, "url">) =>
   new URL(url, "http://hub").pathname === MCP_PATH;
 
+interface Holder {
+  readonly tools: Token;
+  readonly held: Option.Option<AgentToken>;
+}
+
 const heldBy = (
   request: Pick<Received, "headers">,
-  { deploy, read }: McpTokens
+  { agents, deploy, read }: McpTokens
 ) => {
   const bearer = bearerOf(request) ?? "";
 
@@ -100,13 +112,24 @@ const heldBy = (
     Option.exists(token, ({ opens }) => opens(bearer));
 
   if (holds(deploy)) {
-    return Option.some<Token>("deploy");
+    return Option.some<Holder>({ tools: "deploy", held: Option.none() });
   }
 
-  return holds(read) ? Option.some<Token>("read") : Option.none<Token>();
+  if (holds(read)) {
+    return Option.some<Holder>({ tools: "read", held: Option.none() });
+  }
+
+  return Option.map(agents.heldBy(bearer), (token) => {
+    const holder: Holder = {
+      tools: token.deploys.length === 0 ? "read" : "deploy",
+      held: Option.some(token),
+    };
+
+    return holder;
+  });
 };
 
-/** Whether a request carries either token, which a hub asks before it reads a body for `/mcp`. */
+/** Whether a request carries a token that opens `/mcp`, which a hub asks before it reads a body for `/mcp`. */
 export const opensMcp = (
   request: Pick<Received, "headers">,
   tokens: McpTokens
@@ -181,7 +204,19 @@ const INSTRUCTIONS: Readonly<Record<Token, string>> = {
   deploy: `Reads the machines one devbox hub knows and the projects they run, deploys a project a person has set up, and rolls it back. It changes nothing else. Start with list_projects. ${WHAT_A_MACHINE_WROTE}`,
 };
 
-const initialized = (id: Id, params: Schema.Json | undefined, token: Token) =>
+const instructionsFor = ({ held, tools }: Holder) => {
+  const projects = Option.match(held, {
+    onNone: () => [],
+    onSome: ({ deploys }) =>
+      deploys.map(({ machine, project }) => `${project} on ${machine}`),
+  });
+
+  return projects.length === 0
+    ? INSTRUCTIONS[tools]
+    : `${INSTRUCTIONS[tools]} This token deploys and rolls back only ${projects.join(", ")}.`;
+};
+
+const initialized = (id: Id, params: Schema.Json | undefined, holder: Holder) =>
   Option.match(Schema.decodeUnknownOption(Initialize)(params), {
     onNone: () =>
       failing(200, id, INVALID_PARAMS, "initialize names a protocolVersion."),
@@ -192,7 +227,7 @@ const initialized = (id: Id, params: Schema.Json | undefined, token: Token) =>
           : LATEST,
         capabilities: { tools: {} },
         serverInfo: { name: "devbox-hub", version: packageJson.version },
-        instructions: INSTRUCTIONS[token],
+        instructions: instructionsFor(holder),
       }),
   });
 
@@ -221,7 +256,7 @@ const called = <R>(
 
 const answerMessage = <R>(
   { id, method, params }: typeof Message.Type,
-  token: Token,
+  holder: Holder,
   reaches: Reaches<R>
 ) =>
   Effect.gen(function* () {
@@ -230,11 +265,11 @@ const answerMessage = <R>(
     }
 
     if (method === "tools/call") {
-      return yield* called(id, params, token, reaches);
+      return yield* called(id, params, holder.tools, reaches);
     }
 
     if (method === "initialize") {
-      return initialized(id, params, token);
+      return initialized(id, params, holder);
     }
 
     if (method === "ping") {
@@ -242,7 +277,7 @@ const answerMessage = <R>(
     }
 
     return method === "tools/list"
-      ? resulting(id, { tools: LISTED_TOOLS[token] })
+      ? resulting(id, { tools: LISTED_TOOLS[holder.tools] })
       : failing(200, id, METHOD_NOT_FOUND, "This hub does not do that.");
   });
 
@@ -264,7 +299,11 @@ const refusedBefore = (request: Received) => {
 };
 
 const admitted = (request: Received, tokens: McpTokens) => {
-  if (Option.isNone(tokens.read) && Option.isNone(tokens.deploy)) {
+  if (
+    Option.isNone(tokens.read) &&
+    Option.isNone(tokens.deploy) &&
+    Option.contains(tokens.agents.areThere(), false)
+  ) {
     return Result.fail(refuse(404, "Nothing is here."));
   }
 
@@ -275,9 +314,11 @@ const admitted = (request: Received, tokens: McpTokens) => {
   }
 
   return Result.fromOption(heldBy(request, tokens), () =>
-    refuse(401, "Send this hub's read or deploy token as a bearer.", {
-      "www-authenticate": "Bearer",
-    })
+    Option.isNone(tokens.agents.areThere())
+      ? refuse(503, "The hub could not read its agents' tokens.")
+      : refuse(401, "Send a token this hub gave an agent as a bearer.", {
+          "www-authenticate": "Bearer",
+        })
   );
 };
 
@@ -285,13 +326,13 @@ const admitted = (request: Received, tokens: McpTokens) => {
  * The reply to a request to `/mcp`: MCP over Streamable HTTP, with no session and no stream, so each
  * POST stands alone and gets one JSON answer. Only the hub's tokens open it, and which one says which
  * tools there are. Who GitHub says the caller is never counts here, so no page a browser shows can
- * read through it, and neither token opens anything else on the hub. A hub with neither has nothing
- * at this path.
+ * read through it, and no token opens anything else on the hub. A hub with none has nothing at this
+ * path.
  */
 export const answerMcp = <R>(
   request: Received,
   tokens: McpTokens,
-  reaches: Reaches<R>
+  reachesFor: (agent: AskingAgent) => Reaches<R>
 ) =>
   Effect.gen(function* () {
     const held = admitted(request, tokens);
@@ -322,5 +363,9 @@ export const answerMcp = <R>(
 
     return Option.isNone(message)
       ? failing(400, null, INVALID_REQUEST, "Send one JSON-RPC 2.0 message.")
-      : yield* answerMessage(message.value, held.success, reaches);
+      : yield* answerMessage(
+          message.value,
+          held.success,
+          reachesFor({ kind: "agent", held: held.success.held })
+        );
   });

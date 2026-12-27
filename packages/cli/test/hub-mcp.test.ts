@@ -41,6 +41,7 @@ import { NOTHING_SET } from "./support/settings.ts";
 import {
   BOTH_TOKENS,
   DEPLOY_TOKEN,
+  noAgentTokens,
   READ_TOKEN,
   tokensOf,
 } from "./support/tokens.ts";
@@ -865,7 +866,11 @@ describe("what each token can do with projects", () => {
       HUB_DEPLOY_TOKEN: ` ${READ_TOKEN}\n`,
     });
 
-    const { asked, post, toolsOf } = projectsOver(devboxdSays("3"), tokens);
+    const { asked, post, toolsOf } = projectsOver(devboxdSays("3"), {
+      ...tokens,
+      agents: noAgentTokens(),
+    });
+
     const tools = await toolsOf(READ_TOKEN);
     const names = tools.map(({ name }) => name);
     const reply = await post(READ_TOKEN, calling("deploy_project", WEB));

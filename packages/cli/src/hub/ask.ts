@@ -9,6 +9,12 @@ import type { Semaphore } from "effect";
 
 import { lost, SPOKE_ACTIONS, spokeReply } from "./act.ts";
 import type { Action, SpokeAction } from "./act.ts";
+import {
+  answerAgentTokens,
+  changeToAgentTokens,
+  isAgentTokenChange,
+} from "./agent-tokens.ts";
+import type { AgentTokens, AgentTokensAsk } from "./agent-tokens.ts";
 import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { refuse } from "./login.ts";
@@ -41,6 +47,7 @@ export interface AskContext {
   readonly names: readonly string[];
   readonly record: RecordBook;
   readonly people: People;
+  readonly agentTokens: AgentTokens;
   /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
 }
@@ -126,14 +133,22 @@ export type Ask =
     }
   | CloudflareAsk
   | PeopleAsk
+  | AgentTokensAsk
   | SkillsAsk
   | RecordAsk;
 
-type Doing = Exclude<Ask, SkillsAsk | RecordAsk | { readonly ask: "people" }>;
+type Doing = Exclude<
+  Ask,
+  SkillsAsk | RecordAsk | { readonly ask: "people" | "agent-tokens" }
+>;
 
-const askedBy = (asked: Doing, people: People) => {
+const askedBy = (asked: Doing, { agentTokens, people }: AskContext) => {
   if ("machine" in asked) {
     return askedOf(asked.machine.name, asked.ask, asked.fields);
+  }
+
+  if (isAgentTokenChange(asked)) {
+    return askedOfHub(changeToAgentTokens(asked, agentTokens));
   }
 
   return askedOfHub(
@@ -146,6 +161,10 @@ const askedBy = (asked: Doing, people: People) => {
 const doing = (asked: Doing, context: AskContext) => {
   if ("machine" in asked) {
     return ACTIONS[asked.ask](asked.machine, context, asked.fields);
+  }
+
+  if (isAgentTokenChange(asked)) {
+    return Effect.sync(() => answerAgentTokens(asked, context.agentTokens));
   }
 
   return isPeopleChange(asked)
@@ -166,9 +185,13 @@ export const answer = (asked: Ask, context: AskContext) => {
     return answerPeople(asked, { ...context, now: Date.now() });
   }
 
+  if (asked.ask === "agent-tokens") {
+    return Effect.sync(() => answerAgentTokens(asked, context.agentTokens));
+  }
+
   return recorded(
     context.record,
-    { asked: askedBy(asked, context.people), by: context.by, now: Date.now },
+    { asked: askedBy(asked, context), by: context.by, now: Date.now },
     doing(asked, context)
   );
 };
