@@ -17,6 +17,7 @@ import { SubjectMark } from "@/components/subject-mark";
 import { Tip } from "@/components/tip";
 import { chordTo, isField, keyOf } from "@/lib/chords";
 import { fold, unfold } from "@/lib/morph";
+import { focusPage, isFocusLost } from "@/lib/page-focus";
 import type { Route } from "@/lib/route";
 import { NO_OFFERS, quoted, search, suggest } from "@/lib/search";
 import type { Offers, Part, Searched } from "@/lib/search";
@@ -421,6 +422,10 @@ export const Search = ({
             if (shown === "moving") {
               trigger.current.focus({ preventScroll: true });
             }
+          }
+
+          if (isFocusLost()) {
+            focusPage();
           }
         }}
         ref={dialog}
