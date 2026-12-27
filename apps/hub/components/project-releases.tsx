@@ -15,7 +15,7 @@ import { exactTime } from "@/lib/activity";
 import { ago } from "@/lib/machines";
 import { NEEDED_KEY, roleOf, shortOf, whyText } from "@/lib/projects";
 import type { Project, Release } from "@/lib/projects";
-import { hrefOf, router } from "@/lib/route";
+import { hrefOf } from "@/lib/route";
 
 /** When something was, in words that count on, with the exact time on hover. */
 export const When = ({ at, now }: { at: string; now: number }) => (
@@ -163,16 +163,19 @@ export const NewestReleases = (row: Omit<ReleasesProps, "releases">) => {
 interface AllReleasesProps extends Omit<ReleasesProps, "releases"> {
   /** Whether the project can go back to the release its machine keeps. */
   canRollBack: boolean;
+  /** Runs once the machine takes a rollback. */
+  onTaken: () => void;
 }
 
 /** Every release its machine remembers, newest first, and the way back to the one it keeps. */
-export const AllReleases = ({ canRollBack, ...row }: AllReleasesProps) => {
+export const AllReleases = ({
+  canRollBack,
+  onTaken,
+  ...row
+}: AllReleasesProps) => {
   const { now, project } = row;
-  const { machine, name, releases } = project;
-
-  const control = useProjectActs(project, () => {
-    router.navigate({ machine, name, kind: "project", tab: "overview" });
-  });
+  const { releases } = project;
+  const control = useProjectActs(project, onTaken);
 
   if (releases.length === 0) {
     return <EmptyCard>No releases yet. A deploy makes the first.</EmptyCard>;

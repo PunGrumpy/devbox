@@ -245,7 +245,11 @@ const MachineRowView = ({
 }: MachineRowProps) => {
   const { machine } = row;
   const controls = useMachineControls(machine, latest, cloudflare);
-  const phase = controls.action.state?.phase;
+  const { state } = controls.action;
+
+  const answers =
+    (state?.phase === "done" || state?.phase === "sending") &&
+    controls.actions.includes(state.action);
 
   return (
     <>
@@ -270,7 +274,7 @@ const MachineRowView = ({
           />
         </MenuCell>
       </tr>
-      {phase === "done" || phase === "sending" ? (
+      {answers ? (
         <AnswerRow columns={COLUMNS.length + 1}>
           <MachineRowNotice controls={controls} />
         </AnswerRow>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
 import { useDeploy } from "@/components/deploy";
 import { BusyLabel, SMALL_ACTION, SMALL_ACTION_LINK } from "@/components/frame";
@@ -45,14 +47,17 @@ export const useProjectActs = (project: Project, onTaken?: () => void) => {
     busy:
       askedIn(asking, "sending") ?? (backup.busy ? ("back-up" as const) : null),
     cancel: deploy.cancel,
+    giveUp: deploy.giveUp,
     refused: asking?.phase === "refused" ? asking.message : backup.refused,
     send: (act: Asked) => {
       deploy.send(act === "deploy" ? null : project.deployment.kept);
     },
     start: (act: ProjectAct) => {
       if (act === "back-up") {
+        deploy.cancel();
         backup.start();
       } else {
+        backup.forget();
         deploy.confirm(act === "roll-back");
       }
     },
@@ -71,8 +76,15 @@ interface QuestionProps {
 }
 
 const Question = ({ anchor, control, now, owns, project }: QuestionProps) => {
-  const { asking, busy, cancel, send } = control;
-  const act = asking ?? "deploy";
+  const { asking, busy, cancel, giveUp, send } = control;
+  const asked = asking !== null && owns.includes(asking) ? asking : null;
+  const [act, setAct] = useState<Asked>(asked ?? "deploy");
+
+  if (asked !== null && asked !== act) {
+    setAct(asked);
+  }
+
+  useEffect(() => (asked === null ? undefined : giveUp), [asked, giveUp]);
 
   return (
     <Ask
@@ -87,7 +99,7 @@ const Question = ({ anchor, control, now, owns, project }: QuestionProps) => {
       onConfirm={() => {
         send(act);
       }}
-      open={asking !== null && owns.includes(asking)}
+      open={asked !== null}
       sending={busy !== null}
     />
   );

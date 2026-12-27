@@ -159,6 +159,9 @@ export const useBackup = (project: Project) => {
   return {
     refused,
     busy: asking || running,
+    forget: () => {
+      setRefused(null);
+    },
     start: () => {
       void start();
     },

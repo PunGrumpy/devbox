@@ -375,14 +375,18 @@ const Known = ({
       tab: to,
     }) satisfies Route;
 
-  const deployFromSettings = () => {
-    control.send(null);
+  const showOverview = () => {
     router.navigate(routeOf("overview"));
     document
       .querySelector<HTMLElement>(
         `#${CSS.escape(tabIdsOf(base, "overview").tab)}`
       )
       ?.focus();
+  };
+
+  const deployFromSettings = () => {
+    control.send(null);
+    showOverview();
   };
 
   return (
@@ -469,6 +473,7 @@ const Known = ({
         <AllReleases
           canRollBack={actsOn(project, machine).includes("roll-back")}
           now={now}
+          onTaken={showOverview}
           project={project}
           readable={readable}
         />
