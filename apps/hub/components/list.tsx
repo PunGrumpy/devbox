@@ -296,7 +296,7 @@ interface ToolSearchProps {
   value: string;
 }
 
-/** A toolbar's search field, 260 by 32 and narrower where the row has less, with Rex's search glyph. */
+/** A toolbar's search field, 260 by 32 and narrower where the row has less, with Rex's search glyph. Enter in it sends no form. */
 export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
   const id = useId();
 
@@ -315,6 +315,11 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
         id={id}
         onChange={(event) => {
           onChange(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+          }
         }}
         placeholder={label}
         spellCheck={false}

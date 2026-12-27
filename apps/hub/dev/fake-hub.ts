@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { Machine } from "@/lib/machines";
 
+import { agentTokensRoute } from "./agent-tokens";
 import {
   DATABASE_OPS,
   databaseOp,
@@ -1892,6 +1893,11 @@ const withDatabases = (dataset: Dataset, shown: Snapshot) => ({
   ),
 });
 
+const LISTS = new Map([
+  ["agent-tokens", agentTokensRoute],
+  ["people", peopleRoute],
+]);
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -1926,8 +1932,10 @@ const route = async (request: Request) => {
     return refused;
   }
 
-  if (head === "people") {
-    return await peopleRoute(request, asked[0]);
+  const list = LISTS.get(head);
+
+  if (list !== undefined) {
+    return await list(request, asked[0]);
   }
 
   if (head === "enroll" && request.method === "POST") {

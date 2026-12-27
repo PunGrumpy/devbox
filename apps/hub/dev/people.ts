@@ -201,6 +201,12 @@ export const peopleRoute = async (request: Request, id: string | undefined) => {
   return Response.json({ ...person, role });
 };
 
+const AGENT_TOKEN_ASKS = new Map<string, Ask>([
+  ["DELETE", "remove-agent-token"],
+  ["POST", "add-agent-token"],
+  ["PUT", "change-agent-token"],
+]);
+
 const HUB_ASKS = new Map<string, Ask>([
   ["DELETE cloudflare", "disconnect-cloudflare"],
   ["POST enroll", "enroll"],
@@ -238,6 +244,10 @@ const askIn = (
 ) => {
   if (head === "people") {
     return PEOPLE_ASKS.get(method);
+  }
+
+  if (head === "agent-tokens") {
+    return AGENT_TOKEN_ASKS.get(method);
   }
 
   return head === "machines"
