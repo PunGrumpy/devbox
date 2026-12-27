@@ -126,7 +126,10 @@ describe("what happened, as one list", () => {
   test("gives a run from before the oldest change to none of these, since an older one may have asked", () => {
     const changes = [change(5, { at: "2026-12-02T09:01:00.000Z" })];
 
-    expect(told(changes, [run("a")], { hasOlder: true })).toEqual([[5, null]]);
+    expect(told(changes, [run("a")], { hasOlder: true })).toEqual([
+      [5, null],
+      [null, "a"],
+    ]);
     expect(told(changes, [run("a")])).toEqual([[5, "a"]]);
   });
 
@@ -142,20 +145,48 @@ describe("what happened, as one list", () => {
     }
   });
 
-  test.each([-60, -31, 0, 31, 60])(
-    "keeps two people's runs apart on a machine whose clock is %i seconds off",
-    (seconds) => {
-      const startedAt = (time: string) =>
-        new Date(Date.parse(time) + seconds * 1000).toISOString();
+  test("keeps a run that failed in sight when the clock of its machine is a second behind", () => {
+    const failed = run("a", {
+      startedAt: "2026-12-02T08:59:59.000Z",
+      status: "failed",
+    });
+
+    for (const show of ["all", "failed", "setup"] as const) {
+      expect(
+        told([change(1, { outcome: "started" })], [failed], {
+          hasOlder: true,
+          show,
+        })
+      ).toEqual([
+        [1, null],
+        [null, "a"],
+      ]);
+    }
+  });
+
+  test.each([
+    [-60, 60],
+    [-31, 60],
+    [0, 60],
+    [31, 60],
+    [60, 60],
+    [-60, 61],
+    [60, 61],
+    [-45, 80],
+    [45, 80],
+  ])(
+    "keeps two people's runs apart on a machine whose clock is %i seconds off, with %i between them",
+    (off, between) => {
+      const first = Date.parse("2026-12-02T09:00:00.000Z");
+
+      const after = (seconds: number) =>
+        new Date(first + seconds * 1000).toISOString();
 
       const pairs = told(
+        [change(2, { at: after(between) }), change(1, { at: after(0) })],
         [
-          change(2, { at: "2026-12-02T09:01:00.000Z" }),
-          change(1, { at: "2026-12-02T09:00:00.000Z" }),
-        ],
-        [
-          run("second", { startedAt: startedAt("2026-12-02T09:01:00.000Z") }),
-          run("first", { startedAt: startedAt("2026-12-02T09:00:00.000Z") }),
+          run("second", { startedAt: after(between + off) }),
+          run("first", { startedAt: after(off) }),
         ]
       );
 
