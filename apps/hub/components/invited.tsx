@@ -9,7 +9,6 @@ import { inviteLink } from "@/lib/invite-link";
 import type { HeldInvite } from "@/lib/invite-link";
 import { requestStanding } from "@/lib/invite-standing";
 import type { Standing } from "@/lib/invite-standing";
-import { isEmail } from "@/lib/invites";
 import type { InviteLook } from "@/lib/invites";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
@@ -22,10 +21,8 @@ const MAY = {
   viewer: "As a Viewer you see its machines, projects and databases.",
 } satisfies Record<Role, string>;
 
-const invitedTo = () => `You are invited to ${window.location.host}`;
-
-const loginOf = ({ for: invited }: InviteLook) =>
-  isEmail(invited) ? null : invited;
+const invitedBy = ({ by }: InviteLook) =>
+  `${by ?? "An owner"} invited you to ${window.location.host}`;
 
 const openHub = async () => {
   await refreshAfterChange();
@@ -57,7 +54,7 @@ const OtherAccount = ({ className, going, look, start }: OtherAccountProps) => (
     disabled={going}
     onClick={() => {
       inviteLink.want();
-      void start({ pick: { login: loginOf(look) }, signOut: true });
+      void start({ pick: { login: look.login }, signOut: true });
     }}
     type="button"
   >
@@ -71,7 +68,7 @@ const SignedOut = ({
   look,
   refused,
 }: Omit<SignedOutStanding, "kind"> & { refused: string | null }) => {
-  const login = loginOf(look);
+  const { login } = look;
   const isWrong = isNotAllowed(refused);
 
   const { going, problem, start } = useGitHub(
@@ -96,7 +93,7 @@ const SignedOut = ({
         </button>
       }
       problem={problem}
-      title={invitedTo()}
+      title={invitedBy(look)}
     >
       <p>{MAY[look.role]}</p>
       {login === null ? null : <p>{`Sign in as ${login}.`}</p>}
@@ -134,7 +131,7 @@ const Ready = ({
         </>
       }
       problem={problem}
-      title={invitedTo()}
+      title={invitedBy(look)}
     >
       <p>{MAY[look.role]}</p>
       <p>{`You are signed in as ${login}.`}</p>
@@ -163,7 +160,11 @@ const Other = ({
         </>
       }
       problem={problem}
-      title={`This invite is for ${look.for}`}
+      title={
+        look.login === null
+          ? "This invite is for another account"
+          : `This invite is for ${look.login}`
+      }
     >
       <p>{`You are signed in as ${login}.`}</p>
     </GateWords>

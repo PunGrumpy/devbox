@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isEmail } from "@/lib/invites";
 import type { Invite } from "@/lib/invites";
 import { ROLES } from "@/lib/roles";
 
@@ -184,10 +185,15 @@ export const linkRoute = async (
   if (what === "look") {
     const { expiresAt, for: invited, role } = invite;
 
-    return Response.json({ expiresAt, role, for: invited });
+    return Response.json({
+      expiresAt,
+      role,
+      by: isEmail(invited) ? null : "made-up-owner",
+      login: isEmail(invited) ? null : invited,
+    });
   }
 
-  if (!invite.for.includes("@") && invite.for !== login) {
+  if (!isEmail(invite.for) && invite.for !== login) {
     return refuse(
       HTTP_FORBIDDEN,
       "This invite is for another GitHub account. Sign in as the one it was made for."

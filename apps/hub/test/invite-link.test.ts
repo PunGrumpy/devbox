@@ -13,11 +13,17 @@ const tab = (hash = `#/invite/${TOKEN}`) => {
   window.history.replaceState(null, "", hash);
 };
 
+let heard = 0;
+
 const closes: (() => void)[] = [];
 
 const opened = () => {
   const link = createInviteLink(() => window);
-  const close = link.subscribe(() => null);
+
+  const close = link.subscribe(() => {
+    heard += 1;
+  });
+
   closes.push(close);
 
   return { close, link };
@@ -43,7 +49,7 @@ describe("the link a tab was opened with", () => {
 
     expect(link.getState()).toEqual({ isWanted: false, token: TOKEN });
     expect(window.location.href).toBe("https://hub.example.com/#/");
-    expect(window.history.length).toBe(before);
+    expect(window.history).toHaveLength(before);
   });
 
   test("is still there when GitHub sends the tab back, with the press remembered", () => {
@@ -61,12 +67,15 @@ describe("the link a tab was opened with", () => {
   test("is gone from the tab once dropped", () => {
     tab();
     const { close, link } = opened();
+    const before = heard;
     link.drop();
     close();
 
+    expect(heard).toBe(before + 1);
+
     expect(link.getState()).toBeNull();
-    expect(window.sessionStorage.length).toBe(0);
-    expect(window.localStorage.length).toBe(0);
+    expect(window.sessionStorage).toHaveLength(0);
+    expect(window.localStorage).toHaveLength(0);
     expect(opened().link.getState()).toBeNull();
   });
 

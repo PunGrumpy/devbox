@@ -116,12 +116,16 @@ export const requestWithdrawal = async (
   );
 
 const lookSchema = z.object({
+  by: z.string().nullable(),
   expiresAt: z.string(),
-  for: z.string(),
+  login: z.string().nullable(),
   role: z.enum(ROLES),
 });
 
-/** What a link says before anybody signs in: who it is for and what they may do. */
+/**
+ * What a link says before anybody signs in. `login` is the one account that may take it, or null for
+ * whoever opens it first, and `by` is who made it, where the hub knows their login.
+ */
 export type InviteLook = z.infer<typeof lookSchema>;
 
 const withToken = (token: string) =>

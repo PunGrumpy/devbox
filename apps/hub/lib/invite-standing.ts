@@ -1,6 +1,6 @@
 import { requestSignInWay } from "@/lib/auth";
 import type { FetchLike } from "@/lib/auth";
-import { isEmail, requestLook, requestTake } from "@/lib/invites";
+import { requestLook, requestTake } from "@/lib/invites";
 import type { InviteLook } from "@/lib/invites";
 import type { Role } from "@/lib/roles";
 
@@ -22,8 +22,8 @@ export type Standing =
   | (Known & { readonly kind: "ready" })
   | (Opened & { readonly kind: "signed-out" });
 
-const isFor = ({ for: invited }: InviteLook, login: string) =>
-  isEmail(invited) || invited.toLowerCase() === login.toLowerCase();
+const isFor = ({ login: invited }: InviteLook, login: string) =>
+  invited === null || invited.toLowerCase() === login.toLowerCase();
 
 const take = async (token: string, known: Known, request: FetchLike) => {
   const taken = await requestTake(token, request);

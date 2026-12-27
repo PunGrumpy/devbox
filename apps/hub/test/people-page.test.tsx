@@ -66,7 +66,6 @@ GlobalRegistrator.register({
           const { pathname } = new URL(request.url);
 
           const body = request.method === "GET" ? "" : await request.text();
-          const sent = body === "" ? null : JSON.parse(body);
 
           if (request.method === "GET") {
             reads.push(pathname);
@@ -87,7 +86,7 @@ GlobalRegistrator.register({
           if (pathname === "/api/invites" && request.method === "POST") {
             made += 1;
 
-            const { for: invited, role } = askedSchema.parse(sent);
+            const { for: invited, role } = askedSchema.parse(JSON.parse(body));
 
             const invite = {
               ...FRIEND,
@@ -181,9 +180,9 @@ afterAll(async () => {
 });
 
 const rows = () =>
-  [...document.querySelectorAll("li")]
-    .filter((row) => row.querySelector("form") === null)
-    .map(({ textContent }) => textContent);
+  [...document.querySelectorAll("li")].flatMap((row) =>
+    row.querySelector("form") === null ? [row.textContent] : []
+  );
 
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find(

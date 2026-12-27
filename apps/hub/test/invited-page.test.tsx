@@ -23,17 +23,29 @@ const TOKEN = "t".repeat(43);
 const account = (login: string) => ({ login, id: "1", image: null, name: "" });
 
 const LOOK = {
+  by: "hub-owner",
   expiresAt: "2026-07-31T00:00:00.000Z",
-  for: "octocat",
+  login: "octocat",
   role: "member",
 };
+
+const ANYBODYS = { ...LOOK, by: null, login: null };
 
 const GITHUB = "https://github.example.com/login/oauth/authorize?state=s";
 
 let guest: ReturnType<typeof account> | null = null;
+
 let user: (ReturnType<typeof account> & { readonly role: string }) | null =
   null;
-let look: { readonly body: unknown; readonly status: number };
+
+interface LookAnswer {
+  readonly body: typeof LOOK | typeof ANYBODYS | { readonly error: string };
+  readonly status: number;
+}
+
+const OPEN = { body: LOOK, status: 200 } satisfies LookAnswer;
+
+let look: LookAnswer = OPEN;
 let asked: string[] = [];
 
 GlobalRegistrator.register({
@@ -44,39 +56,39 @@ GlobalRegistrator.register({
           const { pathname, search } = new URL(request.url);
           asked.push(`${request.method} ${pathname}${search}`);
 
-          const reply = (body: unknown, status = 200) =>
-            new window.Response(JSON.stringify(body), { status });
+          const reply = (body: string, status = 200) =>
+            new window.Response(body, { status });
 
           await Promise.resolve();
 
           switch (pathname) {
             case "/api/login": {
-              return reply({ guest, user, signIn: "ready" });
+              return reply(JSON.stringify({ guest, user, signIn: "ready" }));
             }
 
             case "/api/invites/look": {
-              return reply(look.body, look.status);
+              return reply(JSON.stringify(look.body), look.status);
             }
 
             case "/api/invites/take": {
               guest = null;
 
-              return reply({ role: "member" });
+              return reply(JSON.stringify({ role: "member" }));
             }
 
             case "/api/auth/sign-in/social": {
-              return reply({ url: GITHUB });
+              return reply(JSON.stringify({ url: GITHUB }));
             }
 
             case "/api/logout": {
               guest = null;
               user = null;
 
-              return reply({});
+              return reply(JSON.stringify({}));
             }
 
             default: {
-              return reply({}, 401);
+              return reply(JSON.stringify({}), 401);
             }
           }
         },
@@ -120,7 +132,7 @@ const close = async () => {
 beforeEach(() => {
   guest = null;
   user = null;
-  look = { body: LOOK, status: 200 };
+  look = OPEN;
   asked = [];
 });
 
@@ -155,18 +167,18 @@ describe("a link opened signed out", () => {
   test("says who may do what on which hub, with one button", async () => {
     await open();
 
-    expect(text()).toContain("You are invited to hub.example.com");
+    expect(text()).toContain("hub-owner invited you to hub.example.com");
     expect(text()).toContain("As a Member you see its machines");
     expect(text()).toContain("Sign in as octocat.");
     expect(buttons()).toEqual(["Sign in with GitHub"]);
   });
 
   test("names no account for an email's invite", async () => {
-    look = { body: { ...LOOK, for: "friend@example.com" }, status: 200 };
+    look = { body: ANYBODYS, status: 200 };
     await open();
 
     expect(text()).not.toContain("Sign in as");
-    expect(text()).not.toContain("friend@example.com");
+    expect(text()).toContain("An owner invited you to hub.example.com");
   });
 
   test("the token leaves the address and reaches no request's address", async () => {
@@ -189,7 +201,7 @@ describe("a link opened signed out", () => {
     await open("/");
 
     expect(took()).toBe(true);
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
     expect(text()).not.toContain("invite");
   });
 
@@ -220,7 +232,7 @@ describe("a link opened by somebody signed in", () => {
     await press("Accept the invite");
 
     expect(took()).toBe(true);
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
   });
 
   test("as another account says which it is for, and signs this one out to switch", async () => {
@@ -251,7 +263,7 @@ describe("a link opened by somebody signed in", () => {
 
     await press("Open the hub");
 
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
   });
 });
 
@@ -271,12 +283,12 @@ describe("a link that opens nothing", () => {
     await open();
 
     expect(text()).toContain("Its disk may be full.");
-    expect(sessionStorage.length).toBe(1);
+    expect(sessionStorage).toHaveLength(1);
 
-    look = { body: LOOK, status: 200 };
+    look = OPEN;
     await press("Try again");
 
-    expect(text()).toContain("You are invited to hub.example.com");
+    expect(text()).toContain("hub-owner invited you to hub.example.com");
   });
 });
 

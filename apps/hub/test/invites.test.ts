@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import type { FetchLike } from "@/lib/auth";
 import { requestStanding } from "@/lib/invite-standing";
 import {
@@ -15,8 +17,9 @@ import {
 const TOKEN = "t".repeat(43);
 
 const LOOK = {
+  by: "hub-owner",
   expiresAt: "2026-07-31T00:00:00.000Z",
-  for: "octocat",
+  login: "octocat",
   role: "member",
 } as const;
 
@@ -37,7 +40,7 @@ const hub = ({ guest = null, look, take, user = null }: Said) => {
     asked.push(url);
 
     if (init?.body !== undefined) {
-      bodies.push(String(init.body));
+      bodies.push(z.string().parse(init.body));
     }
 
     if (url === "/api/login") {
@@ -51,6 +54,9 @@ const hub = ({ guest = null, look, take, user = null }: Said) => {
 
   return { asked, bodies, request };
 };
+
+const late: FetchLike = async () =>
+  await Promise.reject(new DOMException("late", "TimeoutError"));
 
 const refusal = (status: number, error = "The hub's own words.") =>
   Response.json({ error }, { status });
@@ -91,7 +97,13 @@ test("says how long an invite is open in hours on its last day", () => {
 
 describe("what an owner asks", () => {
   test("lists, makes and withdraws", async () => {
-    const invite = { ...LOOK, id: "7" };
+    const invite = {
+      expiresAt: LOOK.expiresAt,
+      for: "octocat",
+      id: "7",
+      role: "member",
+    } as const;
+
     const link = `https://hub.example.com/#/invite/${TOKEN}`;
 
     const answers = [
@@ -127,17 +139,7 @@ describe("what an owner asks", () => {
   });
 
   test("says that an invite may be there when no answer came, and how to get its link", async () => {
-    const late: FetchLike = () => {
-      throw new DOMException("late", "TimeoutError");
-    };
-
-    const settled = requestInvite(
-      "octocat",
-      "member",
-      async (url, init) => await late(url, init)
-    );
-
-    expect(await settled).toMatchObject({
+    expect(await requestInvite("octocat", "member", late)).toMatchObject({
       message:
         "The hub did not answer in time, and may have invited octocat. The list shows whether it did, and New link there makes one you can copy.",
     });
@@ -188,84 +190,74 @@ describe("what a link does", () => {
   });
 });
 
+const standing = async (
+  { request }: ReturnType<typeof hub>,
+  isWanted = false
+) => await requestStanding({ isWanted, token: TOKEN }, request);
+
 describe("where somebody with a link stands", () => {
-  const standing = async (said: Said, isWanted = false) => {
-    const { asked, request } = hub(said);
-
-    return {
-      asked,
-      found: await requestStanding({ isWanted, token: TOKEN }, request),
-    };
-  };
-
   test("signed out", async () => {
-    const { found } = await standing({});
-
-    expect(found).toEqual({ kind: "signed-out", look: LOOK });
+    expect(await standing(hub({}))).toEqual({ kind: "signed-out", look: LOOK });
   });
 
   test("takes nothing before a press, also for a guest it is for", async () => {
-    const { asked, found } = await standing({ guest: ACCOUNT });
+    const asking = hub({ guest: ACCOUNT });
 
-    expect(found.kind).toBe("ready");
-    expect(asked).not.toContain("/api/invites/take");
+    expect(await standing(asking)).toMatchObject({ kind: "ready" });
+    expect(asking.asked).not.toContain("/api/invites/take");
   });
 
-  test("a login is the same in any case, and an email is anybody's", async () => {
-    const shouted = { ...ACCOUNT, login: "OctoCat" };
-    const emailed = Response.json({ ...LOOK, for: "friend@example.com" });
+  test("a login is the same in any case, and an invite that names none is anybody's", async () => {
+    const shouted = hub({ guest: { ...ACCOUNT, login: "OctoCat" } });
 
-    expect((await standing({ guest: shouted })).found.kind).toBe("ready");
-    expect((await standing({ guest: ACCOUNT, look: emailed })).found.kind).toBe(
-      "ready"
-    );
+    const anybodys = hub({
+      guest: { ...ACCOUNT, login: "hubot" },
+      look: Response.json({ ...LOOK, login: null }),
+    });
+
+    expect(await standing(shouted)).toMatchObject({ kind: "ready" });
+    expect(await standing(anybodys)).toMatchObject({ kind: "ready" });
   });
 
   test("as another account, a guest or not", async () => {
     const other = { ...ACCOUNT, login: "hubot" };
 
-    expect((await standing({ guest: other })).found).toMatchObject({
+    expect(await standing(hub({ guest: other }))).toMatchObject({
       isMember: false,
       kind: "other-account",
       login: "hubot",
     });
     expect(
-      (await standing({ user: { ...other, role: "viewer" } })).found
+      await standing(hub({ user: { ...other, role: "viewer" } }))
     ).toMatchObject({ isMember: true, kind: "other-account" });
   });
 
   test("lets the hub decide for a guest who wants it, since a login can change", async () => {
-    const renamed = { ...ACCOUNT, login: "octocat-2" };
+    const guest = { ...ACCOUNT, login: "octocat-2" };
+    const take = Response.json({ role: "member" });
 
+    expect(await standing(hub({ guest, take }), true)).toEqual({ kind: "in" });
     expect(
-      (
-        await standing(
-          { guest: renamed, take: Response.json({ role: "member" }) },
-          true
-        )
-      ).found
-    ).toEqual({ kind: "in" });
-    expect(
-      (await standing({ guest: renamed, take: refusal(403) }, true)).found
+      await standing(hub({ guest, take: refusal(403) }), true)
     ).toMatchObject({ kind: "other-account", login: "octocat-2" });
   });
 
   test("leaves the invite alone for somebody who has a role", async () => {
-    const { asked, found } = await standing(
-      { user: { ...ACCOUNT, role: "viewer" } },
-      true
-    );
+    const asking = hub({ user: { ...ACCOUNT, role: "viewer" } });
 
-    expect(found).toMatchObject({ kind: "member", role: "viewer" });
-    expect(asked).not.toContain("/api/invites/take");
+    expect(await standing(asking, true)).toMatchObject({
+      kind: "member",
+      role: "viewer",
+    });
+    expect(asking.asked).not.toContain("/api/invites/take");
   });
 
   test("a dead link says so to everybody", async () => {
-    const dead = refusal(404);
+    const look = refusal(404);
 
-    expect((await standing({ look: dead })).found).toEqual({ kind: "gone" });
-    expect(
-      (await standing({ guest: ACCOUNT, look: dead }, true)).found
-    ).toEqual({ kind: "gone" });
+    expect(await standing(hub({ look }))).toEqual({ kind: "gone" });
+    expect(await standing(hub({ look, guest: ACCOUNT }), true)).toEqual({
+      kind: "gone",
+    });
   });
 });
