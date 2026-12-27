@@ -24,6 +24,7 @@ import {
 } from "./support/cloudflare.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { nobody } from "./support/people.ts";
+import { noNoticePlaces } from "./support/places.ts";
 import { emptyRecord } from "./support/record.ts";
 import { noAgentTokens } from "./support/tokens.ts";
 
@@ -131,6 +132,7 @@ const slowestHere = async (
     record: emptyRecord(),
     people: nobody(),
     github: Option.none(),
+    noticePlaces: noNoticePlaces(),
     agentTokens: noAgentTokens(),
     by: askerOf(SIGNED_IN),
   };

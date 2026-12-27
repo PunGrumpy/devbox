@@ -32,6 +32,13 @@ const ASKED: readonly Asked[] = [
   ["remove-agent-token", null, "done", { agent: "Codex" }],
   ["remove-project", "edge-7", "refused", { project: "shop" }],
   ["updates", "core-4", "failed"],
+  [
+    "add-notice-place",
+    null,
+    "done",
+    { kinds: "machines,projects", place: "Team chat" },
+  ],
+  ["test-notice-place", null, "done", { place: "Team chat" }],
   ["add-person", null, "done", { person: "example-dev", role: "member" }],
   ["change-role", null, "done", { person: "example-dev", role: "owner" }],
   ["remove-person", null, "done", { person: "example-guest" }],

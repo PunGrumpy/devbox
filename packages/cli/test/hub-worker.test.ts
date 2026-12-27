@@ -34,6 +34,7 @@ import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { nobody } from "./support/people.ts";
+import { noNoticePlaces } from "./support/places.ts";
 import { emptyRecord } from "./support/record.ts";
 import { NOTHING_SET } from "./support/settings.ts";
 import { NO_TOKENS } from "./support/tokens.ts";
@@ -2243,6 +2244,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       record: emptyRecord(),
       people: nobody(),
       github: Option.none(),
+      noticePlaces: noNoticePlaces(),
       now: () => NOW,
     };
 
