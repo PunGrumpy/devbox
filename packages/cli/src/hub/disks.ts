@@ -89,3 +89,22 @@ export const fullestDisk = (disks: readonly Watched[]) => {
 
   return fullest;
 };
+
+/**
+ * `disks` with the one the vitals measure as full as the vitals say. A machine sends its vitals and
+ * its inventory apart, so an inventory that stopped coming would otherwise hold that disk at its
+ * last figure for ever. The vitals name no mount, so the disk is the one of their size, and where
+ * several are, none is changed.
+ */
+export const measuredAgain = (
+  disks: Inventory["disks"],
+  vitals: Machine["vitals"]
+) => {
+  const same = disks.filter(({ total }) => total === vitals?.disk.total);
+
+  return vitals === null || same.length !== 1
+    ? disks
+    : disks.map((disk) =>
+        disk === same[0] ? { ...disk, used: vitals.disk.used } : disk
+      );
+};
