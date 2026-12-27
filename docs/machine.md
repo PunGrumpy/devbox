@@ -73,6 +73,7 @@ How T3 Code runs:
 A line you paste changes what it names and nothing else:
 
 - A flag you leave out keeps what the last `devbox up` set, and the run says which. Turn one off by name: `--no-hub`, `--no-spoke`, `--no-tunnel`, `--setup`, `--public-url none` or `--hub-url none`. `--public-url none` turns the tunnel off too.
+- The lists come along to a new `--data`.
 - `--agents`, `--apps`, `--tools` and `--skills` each name a whole list. When one leaves out something the machine has, `devbox up` says what would go and asks.
 - When a run has to restart T3 Code while agent sessions are open, it asks. A new T3 Code version alone waits for `devbox update` or `--restart`.
 

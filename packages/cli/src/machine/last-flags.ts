@@ -72,8 +72,8 @@ const SERVICES = ["hub", "spoke", "tunnel"] as const;
  * set, so a line pasted from a guide changes what it names and nothing else. `--trust` adds to the
  * keys trusted before. The base dir and the workspace follow a new `--data` when they were its
  * defaults. `--public-url none` takes the tunnel with it, since that is what made the machine
- * public. `kept` is the flags of the last run that were left out here and are not the default, and
- * `ended` the services it kept running that this one does not.
+ * public. `kept` is the flags of the last run that were left out here and are not the default,
+ * `ended` the services it kept running that this one does not, and `was` where it put T3 Code.
  */
 export const sinceLastRun = (
   asked: AskedFlags,
@@ -191,11 +191,16 @@ export const sinceLastRun = (
     }
   }
 
+  const was = Option.map(before.data, (data) => ({
+    data,
+    baseDir: absolutePath(Option.getOrElse(before.baseDir, () => usualBaseDir)),
+  }));
+
   const ended = SERVICES.filter(
     (name) => Option.isSome(before[name]) && !flags[name]
   );
 
-  return { flags, kept, ended };
+  return { flags, kept, ended, was };
 };
 
 /**

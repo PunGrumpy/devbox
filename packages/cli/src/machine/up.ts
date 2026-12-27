@@ -344,7 +344,8 @@ const gather = (
   ctx: Context,
   npm: string,
   saved: Facts["agents"]["saved"],
-  carried: boolean
+  carried: boolean,
+  was: { readonly baseDir: string; readonly listsMoved: boolean }
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -457,13 +458,15 @@ const gather = (
           enabled.stdout.trim() === "enabled"
       );
 
+    const baseDirs = new Set([config.baseDir, was.baseDir]);
+
     const detachedServes = Effect.map(host.processes, (processes) =>
       processes.filter(
         (p) =>
           ctx.self.every((part, i) => p.argv[i] === part) &&
           p.argv[ctx.self.length] === "serve" &&
           p.argv.some(
-            (arg, i) => arg === config.baseDir && p.argv[i - 1] === "--base-dir"
+            (arg, i) => baseDirs.has(arg) && p.argv[i - 1] === "--base-dir"
           )
       )
     );
@@ -656,6 +659,8 @@ const gather = (
       tunnel,
       agents,
       restartOwed: owed.has(OWED_T3),
+      baseDirMoved: was.baseDir !== config.baseDir,
+      listsMoved: was.listsMoved,
       t3: { installed, latest, waits: false },
       linger: lingering,
     } satisfies Facts;
@@ -1414,6 +1419,24 @@ const noteChoices = (
     yield* noteKeptSkills(skills);
   });
 
+const listsDir = (
+  was: Option.Option<{ readonly data: string }>,
+  data: string
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    if (Option.isNone(was)) {
+      return data;
+    }
+
+    const isThere = yield* fs
+      .exists(was.value.data)
+      .pipe(Effect.orElseSucceed(() => false));
+
+    return isThere ? was.value.data : data;
+  });
+
 const noteStopYourself = (supervisor: Supervisor, ended: readonly string[]) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -1456,7 +1479,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const byHub = yield* isHubsRun(home);
 
-    const { ended, flags, kept } = sinceLastRun(
+    const { ended, flags, kept, was } = sinceLastRun(
       given,
       byHub ? Option.none() : yield* lastSetUp(home),
       { home, hostname: host.hostname }
@@ -1468,12 +1491,9 @@ export const up = Command.make("up", upFlags, (given) =>
       .exists(machineFile(home))
       .pipe(Effect.orElseSucceed(() => false));
 
-    const lists = yield* chooseLists(
-      flags,
-      given.remove,
-      served.data,
-      setUpBefore
-    );
+    const listsIn = yield* listsDir(was, served.data);
+
+    const lists = yield* chooseLists(flags, given.remove, listsIn, setUpBefore);
 
     const { agents, apps, had, savedApps, skills, tools } = lists;
 
@@ -1554,7 +1574,16 @@ export const up = Command.make("up", upFlags, (given) =>
     yield* recordBeforeInstalling(config, had);
 
     const npm = yield* resolveNpm(config, home);
-    const facts = yield* gather(config, ctx, npm, lists.savedAgents, carried);
+
+    const servedFrom = Option.match(was, {
+      onNone: () => config.baseDir,
+      onSome: ({ baseDir }) => baseDir,
+    });
+
+    const facts = yield* gather(config, ctx, npm, lists.savedAgents, carried, {
+      baseDir: servedFrom,
+      listsMoved: listsIn !== config.data,
+    });
 
     if (
       !T3Runner.$is("Off")(facts.runner) &&
@@ -1580,10 +1609,16 @@ export const up = Command.make("up", upFlags, (given) =>
       })}`
     );
 
-    const { changes, skips } = yield* sparingSessions(config, ctx, facts, {
-      restart: byHub || given.restart,
-      remove: byHub || lists.t3Goes,
-    });
+    const { changes, skips } = yield* sparingSessions(
+      config,
+      ctx,
+      facts,
+      servedFrom,
+      {
+        restart: byHub || given.restart,
+        remove: byHub || lists.t3Goes,
+      }
+    );
 
     yield* noteStopYourself(facts.supervisor, ended);
 

@@ -81,8 +81,16 @@ const setUp = async (...more: readonly string[]) => {
   return m;
 };
 
+const inConfig = (dir: string, name: string) =>
+  path.join(dir, ".config/devbox", name);
+
 const readConfig = (m: FakeMachine, name: string) =>
-  readFileSync(path.join(m.home, ".config/devbox", name), "utf-8");
+  readFileSync(inConfig(m.home, name), "utf-8");
+
+const listsIn = (dir: string) =>
+  ["agents", "apps", "tools", "skills"].map((name) =>
+    readFileSync(inConfig(dir, `${name}.json`), "utf-8")
+  );
 
 const saved = (m: FakeMachine) =>
   ["agents", "apps", "tools", "skills", "machine"].map((name) =>
@@ -298,6 +306,31 @@ describe("a flag left out", () => {
     expect(r.err).toContain(`base dir    ${data}/.t3`);
     expect(r.err).toContain(`workspace   ${data}`);
   });
+
+  test("the lists come along to a new --data, whatever it holds, and stay there", async () => {
+    const m = await setUp();
+    const data = path.join(m.base, "volume");
+    const before = listsIn(m.home);
+    mkdirSync(path.dirname(inConfig(data, "apps.json")), { recursive: true });
+    writeFileSync(inConfig(data, "apps.json"), '{"apps": ["rex"]}');
+
+    const moved = await on(m, ["--data", data]);
+    expect(moved.code).toBe(0);
+    expect(moved.err).toContain("apps        t3, herdr (saved)");
+    expect(listsIn(data)).toEqual(before);
+
+    const later = await on(m, []);
+    expect(later.err).toContain("apps        t3, herdr (saved)");
+    expect(listsIn(data)).toEqual(before);
+  });
+
+  test("a list named with a new --data still asks for what it leaves out", async () => {
+    const m = await setUp();
+    const data = path.join(m.base, "volume");
+    const r = await on(m, ["--data", data, "--apps", "rex"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("take T3 Code and herdr off");
+  });
 });
 
 describe("agent sessions that are open", () => {
@@ -328,6 +361,39 @@ describe("agent sessions that are open", () => {
     expect(r.err).toContain("add --restart to go on all the same");
     expect(restartsSince(m, from)).toBe(0);
     expect(t3Runs(m)).toBe(true);
+  });
+
+  test.each(["--data", "--base-dir"])(
+    "%s to a new directory counts the ones in the old one",
+    async (flag) => {
+      const m = await setUp();
+      openSessions(m);
+      const from = m.calls.length;
+
+      const r = await on(m, [
+        flag,
+        path.join(m.base, "new"),
+        "--apps",
+        "t3,herdr",
+      ]);
+
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("that ends the 2 agent sessions open there");
+      expect(restartsSince(m, from)).toBe(0);
+      expect(t3Runs(m)).toBe(true);
+    }
+  );
+
+  test("--base-dir to a new directory asks for a detached T3 Code as well", async () => {
+    const m = await setUp("--supervisor", "detached");
+    openSessions(m);
+
+    const args = ["--base-dir", path.join(m.base, "new")];
+    const served = m.detached.length;
+    const r = await on(m, args);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("that ends the 2 agent sessions open there");
+    expect(m.detached).toHaveLength(served);
   });
 
   test.each([

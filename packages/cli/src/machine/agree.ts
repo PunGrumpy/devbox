@@ -70,12 +70,14 @@ const SESSIONS_END = {
 /**
  * The plan to go on with. One that would end agent sessions that are open goes on when the person
  * said so with `--restart`, or says so now. A newer T3 Code is no reason to end them, so it waits.
- * The restart a run before this one still owes was agreed to then.
+ * The restart a run before this one still owes was agreed to then. `baseDir` is the one the T3 Code
+ * that runs now serves, which this run may be moving it from.
  */
 export const sparingSessions = (
   config: MachineConfig,
   ctx: Context,
   facts: Facts,
+  baseDir: string,
   agreed: { readonly restart: boolean; readonly remove: boolean }
 ) =>
   Effect.gen(function* () {
@@ -97,7 +99,7 @@ export const sparingSessions = (
       return whole;
     }
 
-    const open = yield* openSessions(config.baseDir);
+    const open = yield* openSessions(baseDir);
 
     if (Option.contains(open, 0)) {
       return whole;
