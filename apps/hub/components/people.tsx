@@ -23,6 +23,7 @@ import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
 import { TOOL_SELECT } from "@/components/tab-parts";
 import type { SignedIn } from "@/lib/auth";
+import { createKept, useKeptWords } from "@/lib/kept";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
 import {
@@ -58,6 +59,8 @@ type Outcome = Awaited<
   ReturnType<typeof requestAdd | typeof requestLeave | typeof requestRole>
 >;
 
+const useKeptRole = createKept<Role>();
+
 interface AddPersonProps {
   onEdit: () => void;
   onSettled: (outcome: Outcome, about: null) => Promise<void>;
@@ -67,8 +70,8 @@ interface AddPersonProps {
 const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [typed, setTyped] = useState("");
-  const [role, setRole] = useState<Role>("viewer");
+  const [typed, setTyped, letGo] = useKeptWords("login", "");
+  const [role, setRole] = useKeptRole("login", "viewer");
   const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
   const sending = phase === "sending";
 
@@ -84,6 +87,11 @@ const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
 
     setPhase("sending");
     const outcome = await requestAdd(login, role);
+
+    if (outcome.ok) {
+      letGo();
+    }
+
     await onSettled(outcome, null);
     setPhase("idle");
 

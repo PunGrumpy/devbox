@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { DatabaseMending } from "@/components/database-acts";
@@ -35,6 +34,7 @@ import {
 import type { BackupRow, BackupState } from "@/lib/backups";
 import type { FleetDatabase } from "@/lib/databases";
 import { allowedOps } from "@/lib/host";
+import { useKeptWords } from "@/lib/kept";
 import { databaseMendOf } from "@/lib/look";
 import type { Snapshot } from "@/lib/machines";
 import { actsOn, mendOf } from "@/lib/project-acts";
@@ -193,7 +193,7 @@ export const FleetBackups = ({
   projects,
   snapshot,
 }: FleetBackupsProps) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search", "");
 
   const found = backupsFound(
     backupRows(projects.projects ?? [], snapshot),
