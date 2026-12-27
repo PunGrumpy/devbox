@@ -2,7 +2,8 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import type { Updates } from "@devbox/machine/inventory.ts";
-import { Clock, DateTime, Effect, FileSystem } from "effect";
+import { moment } from "@devbox/machine/signed.ts";
+import { DateTime, Effect, FileSystem } from "effect";
 
 /** How long an answer from the package manager is sent again before it is asked again. */
 export const UPDATES_EVERY_MS = 60 * 60_000;
@@ -17,11 +18,22 @@ const DNF_SECURITY = ["dnf", "-q", "-C", "updateinfo", "list", "--security"];
 
 const DNF_RESTARTING = ["needs-restarting", "-C", "-r"];
 
+const DNF_PLUGIN_RESTARTING = ["dnf", "-q", "-C", "needs-restarting", "-r"];
+
+const NOT_FOUND = 127;
+
+const REBOOT = /^Reboot is required/imu;
+
+const ENGLISH = { env: { LC_ALL: "C" }, timeoutMs: ASK_MS };
+
 const DNF_HAS_UPDATES = 100;
 
 const ADVISORY = /^[A-Z][A-Za-z0-9]*-\S+$/u;
 
 const ARCH = /^\w+$/u;
+
+const NEVRA =
+  /^\S+\.(?:noarch|x86_64|i[3-6]86|aarch64|armv7hl|ppc64le|s390x|riscv64)(?:\s|$)/u;
 
 const isPackage = (field: string) =>
   field.includes("-") &&
@@ -33,7 +45,15 @@ interface Pending {
   readonly security: number;
 }
 
-/** The upgrades `apt-get -s upgrade` would install, and how many come from a security pocket. */
+const SECURITY_ORIGIN = /-security\b|\bDebian-Security:/u;
+
+const originOf = (line: string) => line.slice(line.lastIndexOf(" ("));
+
+/**
+ * The upgrades `apt-get -s upgrade` would install, and how many come from a security pocket, which
+ * only the origin in the brackets at the end of a line says. A package can have `-security` in its
+ * name.
+ */
 export const aptPendingOf = (simulated: string) => {
   const installs = simulated
     .split("\n")
@@ -41,17 +61,21 @@ export const aptPendingOf = (simulated: string) => {
 
   return {
     pending: installs.length,
-    security: installs.filter((line) => line.includes("-security")).length,
+    security: installs.filter((line) => SECURITY_ORIGIN.test(originOf(line)))
+      .length,
   } satisfies Pending;
 };
 
-/** The packages `dnf check-update` lists, up to the ones it says are obsoleted. */
+/**
+ * The packages `dnf check-update` lists, up to the ones it says are obsoleted. dnf puts the version
+ * and the repository of a package with a long name on a line of their own, which starts with a space.
+ */
 export const dnfPendingOf = (listed: string) => {
-  const lines = listed.split("\n").map((line) => line.trim());
+  const lines = listed.split("\n");
   const end = lines.findIndex((line) => line.startsWith("Obsoleting"));
 
-  return (end === -1 ? lines : lines.slice(0, end)).filter(
-    (line) => line.split(/\s+/u).length >= 3
+  return (end === -1 ? lines : lines.slice(0, end)).filter((line) =>
+    NEVRA.test(line)
   ).length;
 };
 
@@ -73,7 +97,7 @@ export const dnfSecurityOf = (listed: string) =>
 const apt = Effect.gen(function* () {
   const host = yield* Host;
   const fs = yield* FileSystem.FileSystem;
-  const ran = yield* host.run(APT, { timeoutMs: ASK_MS });
+  const ran = yield* host.run(APT, ENGLISH);
 
   const rebootRequired = yield* fs
     .exists(path.join(host.rootDir, "var", "run", "reboot-required"))
@@ -84,26 +108,41 @@ const apt = Effect.gen(function* () {
     : null;
 });
 
+const dnfReboot = Effect.gen(function* () {
+  const host = yield* Host;
+  const ran = yield* host.run(DNF_RESTARTING, ENGLISH);
+
+  if (ran.code !== NOT_FOUND) {
+    return ran.code > 1 ? null : ran.code === 1;
+  }
+
+  const plugin = yield* host.run(DNF_PLUGIN_RESTARTING, ENGLISH);
+
+  if (plugin.code === 0) {
+    return false;
+  }
+
+  return plugin.code === 1 && REBOOT.test(plugin.stdout) ? true : null;
+});
+
 const dnf = Effect.gen(function* () {
   const host = yield* Host;
-  const pending = yield* host.run(DNF_PENDING, { timeoutMs: ASK_MS });
+  const pending = yield* host.run(DNF_PENDING, ENGLISH);
 
   if (pending.code !== 0 && pending.code !== DNF_HAS_UPDATES) {
     return null;
   }
 
-  const security = yield* host.run(DNF_SECURITY, { timeoutMs: ASK_MS });
+  const security = yield* host.run(DNF_SECURITY, ENGLISH);
 
   if (security.code !== 0) {
     return null;
   }
 
-  const restarting = yield* host.run(DNF_RESTARTING, { timeoutMs: ASK_MS });
-
   return {
     pending: dnfPendingOf(pending.stdout),
     security: dnfSecurityOf(security.stdout),
-    rebootRequired: restarting.code === 1,
+    rebootRequired: yield* dnfReboot,
   };
 });
 
@@ -121,6 +160,11 @@ const askHere = Effect.gen(function* () {
   return null;
 });
 
+/** What the package manager has to install, with `rebootRequired` null where nothing here can tell. */
+export interface LookedUp extends Omit<Updates, "rebootRequired"> {
+  readonly rebootRequired: boolean | null;
+}
+
 let changes = 0;
 
 /** Has the reader ask the package manager at its next read, since what it has to install changed. */
@@ -130,38 +174,38 @@ export const askUpdatesAgain = Effect.sync(() => {
 
 /**
  * A reader of what this machine's package manager, apt or dnf, has to install, which asks it at
- * most once in `UPDATES_EVERY_MS`, or at the next read after `askUpdatesAgain`, and gives its last
- * answer in between, with when it asked. A machine with another package manager, or one that does
- * not answer, gives null.
+ * most once in `UPDATES_EVERY_MS`, whatever the machine's clock is set to, or at the next read
+ * after `askUpdatesAgain`, and gives its last answer in between, with when it asked. A machine with
+ * another package manager, or one that does not answer, gives null.
  *
  * dnf is asked from its cache alone (`-C`), one command after another, so the hourly look never
  * reaches the network and never holds dnf's lock while it refreshes metadata, which a person's own
  * `dnf` would wait on. Its counts are as fresh as the machine's own last metadata refresh, such as
- * the one `dnf-makecache.timer` makes.
+ * the one `dnf-makecache.timer` makes. Both are asked in English, since what they print is read.
  */
 export const updatesReader = () => {
   let last: {
     readonly at: number;
     readonly changes: number;
-    readonly updates: Updates | null;
+    readonly updates: LookedUp | null;
   } | null = null;
 
   return Effect.gen(function* () {
-    const now = yield* Clock.currentTimeMillis;
+    const now = yield* moment;
 
     if (
       last !== null &&
       last.changes === changes &&
-      now - last.at < UPDATES_EVERY_MS
+      now.steady - last.at < UPDATES_EVERY_MS
     ) {
       return last.updates;
     }
 
     const before = changes;
     const asked = yield* askHere;
-    const checkedAt = DateTime.formatIso(DateTime.makeUnsafe(now));
+    const checkedAt = DateTime.formatIso(DateTime.makeUnsafe(now.wall));
     const updates = asked === null ? null : { ...asked, checkedAt };
-    last = { updates, at: now, changes: before };
+    last = { updates, at: now.steady, changes: before };
 
     return updates;
   });

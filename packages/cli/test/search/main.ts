@@ -10,6 +10,7 @@ import { disks } from "./disks.ts";
 import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
+import { joining } from "./joining.ts";
 import { migrate } from "./migrate.ts";
 import { places } from "./places.ts";
 import { projects } from "./projects.ts";
@@ -32,6 +33,7 @@ const SEARCHES = new Map<string, Look>([
   ["signed", searching(signed)],
   ["runs", searching(runs)],
   ["daemon", searching(daemon)],
+  ["joining", searching(joining)],
   ["up", searching(up)],
   ["fields", searching(fields)],
   ["redaction", searching(redaction)],

@@ -84,6 +84,8 @@ import {
   AGENT_NOT_CONNECTED,
   AGENT_TIMED_OUT,
   ALREADY_RUNNING,
+  ASKED_TOO_OFTEN,
+  BUSY,
   isNotRunning,
   isOneshotRefused,
   isRootOp,
@@ -1070,7 +1072,11 @@ const SERVER_ERROR = 500;
 
 const BAD_GATEWAY = 502;
 
+const UNAVAILABLE = 503;
+
 const GATEWAY_TIMEOUT = 504;
+
+const TOO_MANY_REQUESTS = 429;
 
 interface Refusal {
   readonly status: number;
@@ -1217,6 +1223,20 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
         say: () => sentence(why),
       }) satisfies KnownRefusal
   ),
+  {
+    status: UNAVAILABLE,
+    is: saying(BUSY),
+    reply: UNAVAILABLE,
+    say: (name) =>
+      `${name} is busy with as many requests as it takes at once, so it did nothing. Try again in a moment.`,
+  },
+  {
+    status: TOO_MANY_REQUESTS,
+    is: saying(ASKED_TOO_OFTEN),
+    reply: TOO_MANY_REQUESTS,
+    say: (name) =>
+      `${name} was asked for more in a minute than it takes, so it did nothing. Try again in a minute.`,
+  },
   {
     status: SERVER_ERROR,
     is: saying(LOG_UNWRITTEN),

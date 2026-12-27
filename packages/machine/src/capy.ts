@@ -81,7 +81,7 @@ const restartOwed = (home: string, state: string) =>
         return yield* exited(`systemctl --user restart ${CAPY_UNIT}`, ran);
       }
 
-      yield* out.check(true, `restarted ${CAPY_UNIT} on the new Capy Dock`);
+      yield* out.check(true, `restarted ${CAPY_UNIT} on the new Capy`);
     }
 
     yield* settle(home, CAPY_UNIT);
@@ -152,7 +152,7 @@ export const ensureCapy = (home: string) =>
       });
 
       if (ran.code !== 0) {
-        return yield* exited("Capy Dock's installer", ran);
+        return yield* exited("Capy's installer", ran);
       }
 
       const after = yield* versionHere;
@@ -160,7 +160,7 @@ export const ensureCapy = (home: string) =>
       if (Option.isNone(after)) {
         return yield* new AppFailed({
           id: "capy",
-          message: `Capy Dock's installer ran, and there is no ${bin}`,
+          message: `Capy's installer ran, and there is no ${bin}`,
         });
       }
 
@@ -168,10 +168,8 @@ export const ensureCapy = (home: string) =>
       yield* out.check(
         true,
         Option.match(before, {
-          onNone: () =>
-            `installed Capy Dock ${after.value} in ${capyHome(home)}`,
-          onSome: (version) =>
-            `updated Capy Dock from ${version} to ${after.value}`,
+          onNone: () => `installed Capy ${after.value} in ${capyHome(home)}`,
+          onSome: (version) => `updated Capy from ${version} to ${after.value}`,
         })
       );
     }
@@ -182,7 +180,7 @@ export const ensureCapy = (home: string) =>
       }
 
       yield* out.note(
-        `nothing keeps Capy Dock running here, since its service needs Linux and a systemd user manager. \`${shellQuote(bin)} dock\` pairs this machine and runs the dock in a terminal`
+        `nothing keeps Capy running here, since its service needs Linux and a systemd user manager. \`${shellQuote(bin)} dock\` pairs this machine and runs the dock in a terminal`
       );
 
       return changes;
@@ -203,7 +201,7 @@ export const ensureCapy = (home: string) =>
 
       if (ran.code !== 0 && !(yield* fs.exists(capyCredential(home)))) {
         yield* out.note(
-          `Capy Dock is installed, and this machine is not paired with Capy yet. Run \`${shellQuote(bin)} dock\` in a terminal here, approve the code it shows, and stop it with Ctrl-C. The next devbox up then keeps it running as ${CAPY_UNIT}`
+          `Capy is installed, and this machine is not paired with it yet. Run \`${shellQuote(bin)} dock\` in a terminal here, approve the code it shows, and stop it with Ctrl-C. The next devbox up then keeps it running as ${CAPY_UNIT}`
         );
 
         return changes;
@@ -214,7 +212,7 @@ export const ensureCapy = (home: string) =>
       }
 
       changes += 1;
-      yield* out.check(true, `set Capy Dock to start at boot as ${CAPY_UNIT}`);
+      yield* out.check(true, `set Capy to start at boot as ${CAPY_UNIT}`);
     }
 
     if ((yield* restartOwed(home, active.stdout.trim())) && !stale) {
@@ -255,7 +253,7 @@ export const removeCapy = (home: string, own: ReadonlySet<string>) =>
         return yield* new AppFailed({
           id: "capy",
           message: `no systemd user manager answers here, so devbox cannot stop ${CAPY_UNIT}`,
-          hint: "Capy Dock stays installed until a devbox up that reaches the user manager",
+          hint: "Capy stays installed until a devbox up that reaches the user manager",
         });
       }
 
@@ -269,7 +267,7 @@ export const removeCapy = (home: string, own: ReadonlySet<string>) =>
       }
 
       changes += 1;
-      yield* out.check(true, `stopped Capy Dock and removed ${CAPY_UNIT}`);
+      yield* out.check(true, `stopped Capy and removed ${CAPY_UNIT}`);
     }
 
     const installed = [bin, capyInstalls(home)].filter(
@@ -287,7 +285,7 @@ export const removeCapy = (home: string, own: ReadonlySet<string>) =>
 
     if (removed) {
       changes += 1;
-      yield* out.check(true, `removed Capy Dock from ${capyHome(home)}`);
+      yield* out.check(true, `removed Capy from ${capyHome(home)}`);
     }
 
     if (changes > 0) {
