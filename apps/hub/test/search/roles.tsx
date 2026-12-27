@@ -13,6 +13,8 @@ import { askedFor } from "./line";
 import { askOf, createModelHub, mayAsk } from "./model-hub";
 import { buttons, fields, nameOf, write } from "./reach";
 
+const NEED_NO_ROLE = new Set(["/api/auth/sign-in/social", "/api/logout"]);
+
 const NOW = "2026-12-02T09:59:00Z";
 
 type RolesStep =
@@ -125,7 +127,7 @@ const createPage = async () => {
     if (
       askOf(asked) === null &&
       asked.method !== "GET" &&
-      asked.path !== "/api/logout"
+      !NEED_NO_ROLE.has(asked.path)
     ) {
       wrong ??= `no role is known for ${said}`;
     } else if (!mayAsk(role, asked)) {
