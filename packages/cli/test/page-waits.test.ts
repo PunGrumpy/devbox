@@ -11,9 +11,11 @@ import { SPOKE_ACTIONS } from "../src/hub/act.ts";
 import type { Action, SpokeAction } from "../src/hub/act.ts";
 import { answer } from "../src/hub/ask.ts";
 import type { Ask } from "../src/hub/ask.ts";
+import { askerOf } from "../src/hub/record.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Asked, Line } from "../src/hub/relay.ts";
 import { HubStore } from "../src/hub/store.ts";
+import { SIGNED_IN } from "./support/callers.ts";
 import {
   ACCOUNT,
   CLOUDFLARE_TOKEN,
@@ -21,6 +23,7 @@ import {
   ZONE,
 } from "./support/cloudflare.ts";
 import { dashedHubKey } from "./support/keys.ts";
+import { emptyRecord } from "./support/record.ts";
 
 const PRIVATE_KEY = dashedHubKey();
 
@@ -123,6 +126,8 @@ const slowestHere = async (
     spokePort: 3774,
     t3Port: 3773,
     tunnels: Semaphore.makeUnsafe(1),
+    record: emptyRecord(),
+    by: askerOf(SIGNED_IN),
   };
 
   const layers = Layer.merge(http, memoryStore());

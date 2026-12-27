@@ -13,6 +13,13 @@ import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
+import {
+  changeAtCloudflare,
+  changeOn,
+  recorded,
+  recordReply,
+} from "./record.ts";
+import type { Asker, Change, RecordAsk, RecordBook } from "./record.ts";
 import type { HubSecrets } from "./secrets.ts";
 import { searchSkills } from "./skills.ts";
 import type { SkillsAsk } from "./skills.ts";
@@ -29,6 +36,9 @@ export interface AskContext {
   readonly tunnels: Semaphore.Semaphore;
   /** Every machine the hub knows, by name. */
   readonly names: readonly string[];
+  readonly record: RecordBook;
+  /** Who the request is from. None for one that needs no sign-in, which changes nothing. */
+  readonly by: Option.Option<Asker>;
 }
 
 type Run = (
@@ -105,7 +115,7 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
 
 /**
  * A request the hub has admitted: one that only a machine's spoke can answer, one about the hub's
- * Cloudflare login or what it made there, or a search of skills.sh.
+ * Cloudflare login or what it made there, a search of skills.sh, or a read of the record.
  */
 export type Ask =
   | {
@@ -114,17 +124,36 @@ export type Ask =
       readonly fields: Fields;
     }
   | CloudflareAsk
-  | SkillsAsk;
+  | SkillsAsk
+  | RecordAsk;
 
-/** Runs what an admitted request asks for. */
+type Doing = Exclude<Ask, SkillsAsk | RecordAsk>;
+
+const changeOf = (asked: Doing) =>
+  "machine" in asked
+    ? changeOn(asked.machine.name, asked.ask, asked.fields)
+    : Option.some<Change>(changeAtCloudflare(asked));
+
+const doing = (asked: Doing, context: AskContext) =>
+  "machine" in asked
+    ? ACTIONS[asked.ask](asked.machine, context, asked.fields)
+    : answerCloudflare(asked, context.tunnels);
+
+/** Runs what an admitted request asks for, once the record says who asked when it changes something. */
 export const answer = (asked: Ask, context: AskContext) => {
-  if ("machine" in asked) {
-    return ACTIONS[asked.ask](asked.machine, context, asked.fields);
+  if (asked.ask === "skills") {
+    return searchSkills(asked.q);
   }
 
-  return asked.ask === "skills"
-    ? searchSkills(asked.q)
-    : answerCloudflare(asked, context.tunnels);
+  if (asked.ask === "record") {
+    return recordReply(context.record, asked.before, Date.now());
+  }
+
+  return recorded(
+    context.record,
+    { by: context.by, change: changeOf(asked), now: Date.now },
+    doing(asked, context)
+  );
 };
 
 const Challenge = Schema.fromJsonString(Schema.Struct({ nonce: Nonce }));

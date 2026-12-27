@@ -46,6 +46,16 @@ import { answerMcp, isMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
+import {
+  askerOf,
+  changeAtCloudflare,
+  changeOn,
+  RECORD_PATH,
+  recordAsk,
+  recorded,
+  recordReply,
+} from "./record.ts";
+import type { Change, RecordAsk, RecordBook } from "./record.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { dropSent, forget, served, servedMonth } from "./sample.ts";
@@ -92,8 +102,9 @@ export interface Tunneling {
 
 /**
  * The reply, the machine whose socket to accept, what to ask a machine over its socket, a change
- * to the Cloudflare login or to what the hub publishes, what to search skills.sh for, or the reply
- * to a machine that joined under a new name with the name it left, for the hub to forget.
+ * to the Cloudflare login or to what the hub publishes, what to search skills.sh for, what to read
+ * of the record, the reply that gives a machine's one-time code, or the reply to a machine that
+ * joined under a new name with the name it left, for the hub to forget.
  */
 export type Routed =
   | Reply
@@ -103,7 +114,9 @@ export type Routed =
   | { readonly tunnel: Tunneling }
   | { readonly forget: string }
   | { readonly joined: Reply; readonly leaves: string }
-  | { readonly skills: string };
+  | { readonly enrolled: Reply; readonly name: string }
+  | { readonly skills: string }
+  | RecordAsk;
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
 export { MAX_APPLY_BYTES as MAX_BODY_BYTES } from "./act.ts";
@@ -144,11 +157,14 @@ const enrolling = (request: HubRequest, hub: EdgeHub) => {
       onSome: ({ name }) => {
         const { code, expiresAt } = enroll(hub.kv, name, hub.now);
 
-        return json(201, {
+        return {
           name,
-          code,
-          expiresAt: new Date(expiresAt).toISOString(),
-        });
+          enrolled: json(201, {
+            name,
+            code,
+            expiresAt: new Date(expiresAt).toISOString(),
+          }),
+        } satisfies Routed;
       },
     }
   );
@@ -301,6 +317,20 @@ const cloudflareRoute = (request: HubRequest, hub: EdgeHub) => {
   return { cloudflare: asked } satisfies Routed;
 };
 
+const lookingUp = (request: HubRequest, pathname: string) => {
+  if (pathname === RECORD_PATH) {
+    return recordAsk(request);
+  }
+
+  if (pathname === SKILLS_PATH) {
+    const asked = skillsAsk(request);
+
+    return "status" in asked ? asked : ({ skills: asked.q } satisfies Routed);
+  }
+
+  return refuse(404, "Nothing is here.");
+};
+
 const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
   const { method } = request;
 
@@ -360,13 +390,7 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
     return cloudflareRoute(request, hub);
   }
 
-  if (pathname === SKILLS_PATH) {
-    const asked = skillsAsk(request);
-
-    return "status" in asked ? asked : ({ skills: asked.q } satisfies Routed);
-  }
-
-  return refuse(404, "Nothing is here.");
+  return lookingUp(request, pathname);
 };
 
 const routeOf = (request: HubRequest, hub: EdgeHub) => {
@@ -423,6 +447,8 @@ export interface Edge {
   readonly close: (name: string) => void;
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
   readonly tunnels: Semaphore.Semaphore;
+  /** Who asked for what. */
+  readonly record: RecordBook;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
 }
@@ -503,16 +529,103 @@ const mcpReaches = (edge: Edge) => {
         signer,
       };
 
-      return yield* Effect.promise(
-        async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
+      return yield* recorded(
+        edge.record,
+        {
+          by: Option.some({ kind: "agent" }),
+          change: changeOn(relayed.name, action, fields),
+          now: edge.now,
+        },
+        Effect.promise(
+          async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
+        )
       );
     })
   );
 };
 
+type Doing = Extract<
+  Routed,
+  | { readonly relay: Relayed }
+  | { readonly forget: string }
+  | { readonly enrolled: Reply }
+  | { readonly cloudflare: CloudflareAsk }
+  | { readonly tunnel: Tunneling }
+>;
+
+const DOING = ["relay", "forget", "enrolled", "cloudflare", "tunnel"];
+
+const isDoing = (routed: Routed): routed is Doing =>
+  DOING.some((key) => key in routed);
+
+const changeOf = (doing: Doing) => {
+  if ("relay" in doing) {
+    const { action, fields, name } = doing.relay;
+
+    return changeOn(name, action, fields);
+  }
+
+  if ("tunnel" in doing) {
+    return changeOn(doing.tunnel.name, doing.tunnel.action, {});
+  }
+
+  if ("cloudflare" in doing) {
+    return Option.some<Change>(changeAtCloudflare(doing.cloudflare));
+  }
+
+  return Option.some<Change>(
+    "forget" in doing
+      ? { action: "forget", machine: doing.forget, about: {} }
+      : { action: "enroll", machine: doing.name, about: {} }
+  );
+};
+
+const relaying = (relayed: Relayed, edge: Edge) =>
+  Effect.map(
+    Effect.promise(
+      async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
+    ),
+    (reply) => {
+      if (relayed.action === "leave" && reply.status === 200) {
+        forgetHere(edge, relayed.name);
+      }
+
+      return reply;
+    }
+  );
+
+const doing = (asked: Doing, edge: Edge) => {
+  if ("relay" in asked) {
+    return relaying(asked.relay, edge);
+  }
+
+  if ("tunnel" in asked) {
+    return tunnelling(asked.tunnel, edge);
+  }
+
+  if ("cloudflare" in asked) {
+    return answerCloudflare(asked.cloudflare, edge.tunnels);
+  }
+
+  if ("enrolled" in asked) {
+    return Effect.succeed(asked.enrolled);
+  }
+
+  return Effect.sync(() => {
+    forgetHere(edge, asked.forget);
+
+    return {
+      status: 204,
+      headers: { "cache-control": "no-store" },
+      body: "",
+    } satisfies Reply;
+  });
+};
+
 /**
  * The reply to a request to the hub on Cloudflare, or the machine whose socket to accept. What it
- * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`.
+ * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`. A
+ * request that changes something is written in the record first.
  */
 export const answerRequest = (request: HubRequest, edge: Edge) =>
   Effect.gen(function* () {
@@ -530,27 +643,16 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       now: edge.now(),
     });
 
-    if ("relay" in routed) {
-      const relayed = yield* Effect.promise(
-        async () =>
-          await relay(edge.calls, edge.linesOf, routed.relay, edge.now)
+    if (isDoing(routed)) {
+      return yield* recorded(
+        edge.record,
+        {
+          by: askerOf(request.caller),
+          change: changeOf(routed),
+          now: edge.now,
+        },
+        doing(routed, edge)
       );
-
-      if (routed.relay.action === "leave" && relayed.status === 200) {
-        forgetHere(edge, routed.relay.name);
-      }
-
-      return relayed;
-    }
-
-    if ("forget" in routed) {
-      forgetHere(edge, routed.forget);
-
-      return {
-        status: 204,
-        headers: { "cache-control": "no-store" },
-        body: "",
-      } satisfies Reply;
     }
 
     if ("leaves" in routed) {
@@ -559,16 +661,12 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       return routed.joined;
     }
 
-    if ("cloudflare" in routed) {
-      return yield* answerCloudflare(routed.cloudflare, edge.tunnels);
-    }
-
-    if ("tunnel" in routed) {
-      return yield* tunnelling(routed.tunnel, edge);
-    }
-
     if ("skills" in routed) {
       return yield* searchSkills(routed.skills);
+    }
+
+    if ("ask" in routed) {
+      return yield* recordReply(edge.record, routed.before, edge.now());
     }
 
     const answered: Reply | { readonly accept: string } = routed;

@@ -17,6 +17,7 @@ import type { HubEnv, HubSocket, HubState } from "../../src/hub/worker.ts";
 import { githubSettings, walkSignIn } from "./github.ts";
 import type { Send } from "./github.ts";
 import { MAX_STORED_BYTES, storedSize } from "./kv.ts";
+import { memorySql } from "./record.ts";
 
 /** Where the page of the hub in the fake Worker is opened. */
 export const ORIGIN = "https://hub.example.com";
@@ -116,6 +117,7 @@ export const durableObject = (
   };
 
   const stored = new Map<string, string>();
+  const sql = memorySql();
   const uncaught: string[] = [];
   const background: Promise<unknown>[] = [];
   let groups = 0;
@@ -180,6 +182,13 @@ export const durableObject = (
         },
         list: ({ prefix }) =>
           [...stored].filter(([key]) => key.startsWith(prefix)),
+      },
+      sql: {
+        exec: (statement, ...values) => {
+          const found = [...sql(statement, ...values)];
+
+          return { toArray: () => found };
+        },
       },
       transactionSync: (run) => {
         const before = new Map(stored);
@@ -306,7 +315,13 @@ export const durableObject = (
       held = [];
       hub = new Hub(state, env, now);
     },
-    stored: () => JSON.stringify([...stored]),
+    stored: () =>
+      JSON.stringify([
+        ...stored,
+        ...sql("SELECT name FROM sqlite_master WHERE name = 'record'").flatMap(
+          () => sql("SELECT * FROM record")
+        ),
+      ]),
     value: (key: string) => stored.get(key),
     keys: () => [...stored.keys()].toSorted(),
     rows: () => rows,
