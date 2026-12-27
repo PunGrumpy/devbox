@@ -11,8 +11,8 @@ import type { ProjectPlaces } from "../deploy/files.ts";
 import { DatabaseRecordJson } from "./record.ts";
 import type { DatabaseRecord } from "./record.ts";
 
-/** Where devboxd keeps the databases it runs. */
-export type DatabasePlaces = Pick<ProjectPlaces, "state">;
+/** Where devboxd keeps the databases it runs, and where their backups are set up. */
+export type DatabasePlaces = Pick<ProjectPlaces, "etc" | "state">;
 
 const databasesDir = ({ state }: DatabasePlaces) =>
   path.join(state, "databases");

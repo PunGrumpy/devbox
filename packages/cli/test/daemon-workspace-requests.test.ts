@@ -582,6 +582,7 @@ describe("every request a hub may make, with the workspace agent connected", () 
       "project-secret": { project: "web", name: "TOKEN" },
       "backup-project": { project: "web" },
       database: { act: "update", database: "main", by: "octocat" },
+      "backup-database": { act: "dump", database: "main", by: "octocat" },
       "remove-database": { database: "main" },
     };
 

@@ -2,6 +2,7 @@ import { Result, Schema } from "effect";
 
 import { AskedBy, nameOfA, ProjectName, read, SecretName } from "./project.ts";
 import type { Fields } from "./signed.ts";
+import { Backup } from "./vitals.ts";
 
 export const DatabaseName = nameOfA("database");
 
@@ -31,14 +32,41 @@ export const Connection = Schema.Struct({
 
 export type Connection = typeof Connection.Type;
 
+/** Which dump of a database is meant: its id in the machine's repository, or the newest one. */
+export const DumpId = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^(?:latest|[0-9a-f]{8,64})$/u))
+);
+
+/** A dump of a database in the machine's repository, by its id there, and when it was made. */
+export const DatabaseDump = Schema.Struct({
+  id: Schema.String,
+  at: Schema.String,
+});
+
+export type DatabaseDump = typeof DatabaseDump.Type;
+
+/**
+ * How the backups of a database stand, whether one runs now, and the dumps the repository held after
+ * the last one, the newest first.
+ */
+export const DatabaseBackup = Schema.Struct({
+  running: Schema.Boolean,
+  last: Backup,
+  dumps: Schema.Array(DatabaseDump),
+});
+
+export type DatabaseBackup = typeof DatabaseBackup.Type;
+
 /**
  * A database, as the machine it runs on reports it. `image` is the digest it runs, null before it
  * first worked, and `running` whether that one's container runs. `volume` is the docker volume its
  * data is in, which stays when it is removed. `last` is what was last asked for, which is to make
  * it or to bring it to the newest image of its version: `outcome` is `settling`, `settled` or
- * `failed`, and `step` is the one it is at or failed at, `find`, `pull`, `stop`, `start`, `check` or
- * `settle`, null once settled. An update that failed leaves the image from before running.
- * `projects` are the ones it is connected to, absent from a devboxd that connects none. The engine, its version, `outcome` and `step` are any string on the wire, so a hub older than one of
+ * `failed`, and `step` is the one it is at or failed at, `find`, `pull`, `stop`, `start`, `check`,
+ * `restore` or `settle`, null once settled. An update that failed leaves the image from before running.
+ * `projects` are the ones it is connected to, absent from a devboxd that connects none, and `backup`
+ * is null while the machine has no backups set up, and absent from a devboxd that makes none. The
+ * engine, its version, `outcome` and `step` are any string on the wire, so a hub older than one of
  * them still keeps the rest of the report.
  */
 export const Database = Schema.Struct({
@@ -49,6 +77,7 @@ export const Database = Schema.Struct({
   running: Schema.Boolean,
   volume: Schema.String,
   projects: Schema.optionalKey(Schema.Array(Connection)),
+  backup: Schema.optionalKey(Schema.NullOr(DatabaseBackup)),
   last: Schema.Struct({
     askedAt: Schema.String,
     askedBy: Schema.String,
@@ -133,6 +162,20 @@ export const DATABASE_CONNECTED =
 /** What devboxd answers, with 409, to the removal of a project that is connected to a database. */
 export const PROJECT_CONNECTED =
   "that project is connected to a database, so disconnect it first";
+
+/** Why a request to back a database up or restore one is refused, before anything is signed and again on the machine. */
+export const DATABASE_BACKUP_REFUSED =
+  "that is not something to ask of a database's backups: act, database, and what the act needs";
+
+/** What devboxd answers, with 409, to a dump or a restore on a machine with no backups set up. */
+export const NO_DATABASE_BACKUP = "no backups are set up on this machine";
+
+/** What devboxd answers, with 409, to what cannot be done to a database while it is dumped. */
+export const DATABASE_DUMPING = "devboxd makes a dump of that database now";
+
+/** What devboxd answers, with 409, to a restore under the name of a removed database that left its volume. */
+export const VOLUME_LEFT =
+  "a database of that name was removed and left its data here, so choose another name to restore into";
 
 /** Has a project get a database's address under `env`, in place of a value of its own only where `replace` says so. */
 export interface ConnectAsk {
@@ -229,3 +272,57 @@ const ACTS = new Map<
 /** What a request about a database asks for, unless it is to remove it, or why it is refused. */
 export const databaseAskOf = (fields: Fields) =>
   ACTS.get(fields.act)?.(fields) ?? Result.fail(DATABASE_REFUSED);
+
+/** Has the machine back a database up now, and not only at night. */
+export interface DumpAsk {
+  readonly act: "dump";
+  readonly database: string;
+  readonly by: string;
+}
+
+/**
+ * Makes `database`, a new one, from a dump of `from`, which stays as it is and may be gone from the
+ * machine. Its version is the dump's or a newer one.
+ */
+export interface RestoreAsk {
+  readonly act: "restore";
+  readonly database: string;
+  readonly from: string;
+  readonly dump: string;
+  readonly engine: Engine;
+  readonly version: EngineVersion;
+  readonly by: string;
+}
+
+/** A backup of a database to make now, or one to restore into a new database. */
+export type DatabaseBackupAsk = DumpAsk | RestoreAsk;
+
+const dumpOf = (fields: Fields) =>
+  Result.all({
+    act: Result.succeed("dump" as const),
+    database: read(DatabaseName, fields.database, DATABASE_NAME_REFUSED),
+    by: read(AskedBy, fields.by, DATABASE_BACKUP_REFUSED),
+  });
+
+const restoreOf = (fields: Fields) =>
+  Result.all({
+    act: Result.succeed("restore" as const),
+    database: read(DatabaseName, fields.database, DATABASE_NAME_REFUSED),
+    from: read(DatabaseName, fields.from, DATABASE_NAME_REFUSED),
+    dump: read(DumpId, fields.dump ?? "latest", DATABASE_BACKUP_REFUSED),
+    engine: read(Engine, fields.engine, DATABASE_BACKUP_REFUSED),
+    version: read(EngineVersion, fields.version, DATABASE_BACKUP_REFUSED),
+    by: read(AskedBy, fields.by, DATABASE_BACKUP_REFUSED),
+  });
+
+const BACKUP_ACTS = new Map<
+  string | undefined,
+  (fields: Fields) => Result.Result<DatabaseBackupAsk, string>
+>([
+  ["dump", dumpOf],
+  ["restore", restoreOf],
+]);
+
+/** What a request about the backups of a database asks for, or why it is refused. */
+export const databaseBackupAskOf = (fields: Fields) =>
+  BACKUP_ACTS.get(fields.act)?.(fields) ?? Result.fail(DATABASE_BACKUP_REFUSED);

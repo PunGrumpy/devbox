@@ -221,7 +221,7 @@ const run = Command.make(
         ports: VISITOR_PORTS,
       });
 
-      const databases = yield* databasesHere({ state }, projects);
+      const databases = yield* databasesHere({ etc, state }, projects);
 
       const kind = yield* kindHere;
       const inventory = inventoryReader();

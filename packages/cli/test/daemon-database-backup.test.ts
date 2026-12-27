@@ -1,0 +1,666 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { serverOf } from "@devbox/daemon/databases/docker.ts";
+import { SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
+import { databaseBackupFiles } from "@devbox/daemon/deploy/backup-files.ts";
+import {
+  DATABASE_BACKUP_REFUSED,
+  DATABASE_DOWN,
+  DATABASE_DUMPING,
+  DATABASE_NAME_REFUSED,
+  DATABASE_SETTLING,
+  DATABASE_TAKEN,
+  NO_DATABASE,
+  NO_DATABASE_BACKUP,
+  VOLUME_LEFT,
+} from "@devbox/machine/database.ts";
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
+
+import {
+  askBackup,
+  backupOf,
+  dump,
+  dumped,
+  dumpingServer,
+  keeps,
+  namesIn,
+  rested,
+  restore,
+  rowsOf,
+} from "./support/database-backup.ts";
+import type { DumpingServer } from "./support/database-backup.ts";
+import {
+  made,
+  make,
+  publish,
+  refusal,
+  remove,
+  settled,
+  update,
+} from "./support/databases.ts";
+import {
+  beforeSetUp,
+  BUCKET,
+  PASSWORD,
+  setUpBackups,
+} from "./support/project-backup.ts";
+import { aSecond, daemon, WEB } from "./support/projects.ts";
+import type { Hub } from "./support/projects.ts";
+import { devboxd } from "./support/run.ts";
+
+const DAY_MS = 24 * 60 * 60_000;
+
+const NIGHT_MS = 20.5 * 60 * 60_000;
+
+const connect = (hub: Hub, database = "main") =>
+  hub.ask("database", {
+    database,
+    act: "connect",
+    by: "octocat",
+    project: "web",
+  });
+
+const inUse = (server: DumpingServer, hub: Hub, rows = "first") =>
+  beforeSetUp(
+    server,
+    Effect.gen(function* () {
+      yield* hub.settle(WEB);
+      yield* hub.settled();
+      yield* made(hub);
+      yield* connect(hub);
+      keeps(server, rows);
+    })
+  );
+
+const backed = () => {
+  const server = dumpingServer();
+  setUpBackups(server);
+
+  return server;
+};
+
+const cli = async (server: DumpingServer, ...args: readonly string[]) =>
+  await devboxd(server.m, [
+    "backup",
+    "database",
+    ...args,
+    "--etc",
+    server.etc,
+    "--state",
+    server.state,
+  ]);
+
+const held = (server: DumpingServer, word: string) => {
+  const { respondLater } = server.m;
+  const { promise, resolve } = Promise.withResolvers<null>();
+  server.m.respondLater = (argv, env) =>
+    argv.includes(word)
+      ? Effect.promise(async () => {
+          await promise;
+
+          return (
+            server.m.respond(argv, env) ?? { code: 1, stderr: "", stdout: "" }
+          );
+        })
+      : respondLater(argv, env);
+
+  return () => {
+    server.m.respondLater = respondLater;
+    resolve(null);
+  };
+};
+
+const untilRun = ({ m }: DumpingServer, word: string) =>
+  Effect.gen(function* () {
+    for (let round = 0; round < 4000; round += 1) {
+      if (m.calls.some((argv) => argv.includes(word))) {
+        return;
+      }
+
+      yield* aSecond;
+    }
+
+    throw new Error(`devboxd ran no ${word}`);
+  });
+
+describe("a dump a hub asks for", () => {
+  test("is refused, and not shown, while nobody set backups up on the machine", async () => {
+    const server = dumpingServer();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* made(hub);
+        const asked = [yield* dump(hub), yield* restore(hub, "copy")];
+
+        return { asked: asked.map(refusal), backup: yield* backupOf(hub) };
+      })
+    );
+
+    expect(value.asked).toEqual([
+      [409, NO_DATABASE_BACKUP],
+      [409, NO_DATABASE_BACKUP],
+    ]);
+    expect(value.backup).toBeNull();
+  });
+
+  test("shows that it runs, then when it ended and the dumps there are, the newest first", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        const before = yield* backupOf(hub);
+        const release = held(server, "pg_dump");
+        const asked = yield* dump(hub);
+        yield* aSecond;
+        const during = yield* backupOf(hub);
+        release();
+        yield* rested(hub);
+
+        return { asked, before, during, after: yield* dumped(hub) };
+      })
+    );
+
+    expect(value.before).toEqual({
+      dumps: [],
+      last: { last: "never" },
+      running: false,
+    });
+    expect(value.asked.text).toBe('{"database":"main"}');
+    expect(value.during?.running).toBe(true);
+    expect(value.after).toMatchObject({
+      dumps: [
+        { id: "00000002", at: "2026-01-01T00:00:02.000Z" },
+        { id: "00000001", at: "2026-01-01T00:00:01.000Z" },
+      ],
+      last: { last: "ok" },
+      running: false,
+    });
+  });
+
+  test("holds what each project keeps, and leaves no copy of it on the machine", async () => {
+    const server = backed();
+
+    await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        keeps(server, "of the api", { project: "api" });
+        yield* dumped(hub);
+      })
+    );
+
+    const { dir, stage } = databaseBackupFiles(server, "main");
+    const [snapshot] = server.repo.snapshots;
+    const at = stage.slice(server.m.base.length);
+
+    expect(snapshot?.tag).toBe("database-main");
+    expect(snapshot?.files.get(`${at}/project_web.dump`)).toBe("dump of first");
+    expect(snapshot?.files.get(`${at}/project_api.dump`)).toBe(
+      "dump of of the api"
+    );
+    expect(namesIn(dir)).toEqual(["begun", "dumps.json", "last.json"]);
+  });
+
+  test("keeps the server from being stopped or removed until the dump is read, and no longer", async () => {
+    const server = backed();
+    publish(server, "b");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* beforeSetUp(server, made(hub));
+        keeps(server, "rows");
+        const release = held(server, "pg_dump");
+        yield* dump(hub);
+        yield* untilRun(server, "pg_dump");
+
+        const during = [
+          yield* dump(hub),
+          yield* update(hub),
+          yield* remove(hub),
+        ];
+
+        release();
+        yield* rested(hub);
+        const after = yield* remove(hub);
+
+        return { during: during.map(refusal), after: after.status };
+      })
+    );
+
+    expect(value).toEqual({
+      after: 200,
+      during: [
+        [409, DATABASE_DUMPING],
+        [409, DATABASE_DUMPING],
+        [409, DATABASE_DUMPING],
+      ],
+    });
+  });
+
+  test("that fails says so without the repository's address or password, and leaves the dumps from before", async () => {
+    const server = backed();
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        server.docker.dumpFails = true;
+        const undumped = yield* dumped(hub);
+        server.docker.dumpFails = false;
+        server.repo.fails = `Fatal: cannot open ${BUCKET} with ${PASSWORD}`;
+
+        return { undumped, unsent: yield* dumped(hub) };
+      })
+    );
+
+    for (const backup of [value.undumped, value.unsent]) {
+      expect(backup).toMatchObject({
+        dumps: [{ id: "00000001" }],
+        last: { last: "failed" },
+      });
+    }
+
+    expect(err).toContain("connection to server was lost");
+    expect(err).not.toContain(PASSWORD);
+    expect(err).not.toContain("storage.example.com");
+  });
+
+  test("is not begun when the disk may not hold it", async () => {
+    const server = backed();
+    const { work } = databaseBackupFiles(server, "main");
+    server.m.disks.set(work, { total: 1000, used: 950 });
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.andThen(inUse(server, hub), dumped(hub))
+    );
+
+    expect(value?.last.last).toBe("failed");
+    expect(err).toContain("a dump may take 1 MiB, and the disk of");
+    expect(server.m.calls.some((argv) => argv.includes("pg_dump"))).toBe(false);
+  });
+
+  test("is refused of a database the machine does not hold, one on its way, and one that is down", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        const unknown = yield* dump(hub);
+        yield* make(hub);
+        const early = yield* dump(hub);
+        yield* settled(hub);
+        const container = server.docker.containers.get(serverOf("main"));
+
+        if (container !== undefined) {
+          container.running = false;
+          container.restarting = true;
+        }
+
+        yield* TestClock.adjust(40_000);
+        yield* aSecond;
+
+        return [unknown, early, yield* dump(hub)].map(refusal);
+      })
+    );
+
+    expect(value).toEqual([
+      [404, NO_DATABASE],
+      [409, DATABASE_SETTLING],
+      [409, DATABASE_DOWN],
+    ]);
+  });
+});
+
+describe("a database made from a dump", () => {
+  test("holds what the dump held, and the one it is of goes on as it was", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        keeps(server, "second");
+        yield* dumped(hub);
+        keeps(server, "third");
+        yield* restore(hub, "newest");
+        yield* restore(hub, "older", { dump: "00000001" });
+
+        return [yield* settled(hub, "newest"), yield* settled(hub, "older")];
+      })
+    );
+
+    expect(value.map(({ last, running }) => [last.outcome, running])).toEqual([
+      ["settled", true],
+      ["settled", true],
+    ]);
+    expect(rowsOf(server, "newest")).toBe("second");
+    expect(rowsOf(server, "older")).toBe("first");
+    expect(rowsOf(server, "main")).toBe("third");
+    expect(namesIn(databaseBackupFiles(server, "older").dir)).toEqual([]);
+  });
+
+  test("lets a project in only once it is connected, which then finds its data", async () => {
+    const server = backed();
+
+    await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        yield* restore(hub, "copy");
+        yield* settled(hub, "copy");
+      })
+    );
+
+    const last = server.m.calls.findLast((argv) => argv.includes("psql"));
+
+    expect(server.m.stdin.get(last?.join(" ") ?? "")).toContain(
+      "alter role project_web with nologin;"
+    );
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* settled(hub, "copy");
+
+        return yield* hub.ask("database", {
+          act: "connect",
+          by: "octocat",
+          database: "copy",
+          env: "COPY_URL",
+          project: "web",
+        });
+      })
+    );
+
+    expect(value.status).toBe(200);
+    expect(rowsOf(server, "copy")).toBe("first");
+  });
+
+  test("is read in by the project's own login, since a dump holds functions the project wrote", async () => {
+    const server = backed();
+
+    await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        yield* restore(hub, "copy");
+        yield* settled(hub, "copy");
+      })
+    );
+
+    const reads = server.m.calls.filter((argv) => argv.includes("pg_restore"));
+
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toContain("--username=project_web");
+  });
+
+  test("goes on from the beginning in a devboxd that starts in the middle, and never works half read", async () => {
+    const server = backed();
+
+    await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+      })
+    );
+
+    held(server, "pg_restore");
+
+    const { value: halfway } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* restore(hub, "copy");
+        yield* Effect.repeat(aSecond, { times: 30 });
+        const list = yield* hub.databases;
+
+        return list.find(({ name }) => name === "copy");
+      })
+    );
+
+    expect(halfway?.last).toMatchObject({
+      outcome: "settling",
+      step: "restore",
+    });
+
+    server.m.respondLater = () => {};
+
+    keeps(server, "half", { database: "copy" });
+
+    const { value } = await daemon(server, (hub) => settled(hub, "copy"));
+
+    expect(value.last.outcome).toBe("settled");
+    expect(rowsOf(server, "copy")).toBe("first");
+  });
+
+  test("says why it could not be made, and is tried again with an update or removed whole", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        server.docker.dumpFails = true;
+        yield* restore(hub, "copy");
+        const broken = yield* settled(hub, "copy");
+        server.docker.dumpFails = false;
+        yield* hub.ask("database", {
+          act: "update",
+          by: "octocat",
+          database: "copy",
+        });
+        const again = yield* settled(hub, "copy");
+        yield* restore(hub, "none", { from: "other" });
+        const none = yield* settled(hub, "none");
+        yield* restore(hub, "wrong", { dump: "00000001", from: "other" });
+        const wrong = yield* settled(hub, "wrong");
+        yield* hub.ask("remove-database", { database: "wrong" });
+
+        return { again, broken, none, wrong };
+      })
+    );
+
+    expect(value.broken.last).toMatchObject({
+      outcome: "failed",
+      step: "restore",
+    });
+    expect(value.broken.last.why).toContain("connection to server was lost");
+    expect(value.again.last.outcome).toBe("settled");
+    expect(rowsOf(server, "copy")).toBe("first");
+    expect(value.none.last.why).toContain("no snapshot found");
+    expect(value.wrong.last.why).toBe("00000001 is no dump of other");
+    expect(server.docker.volumes.has(serverOf("wrong"))).toBe(false);
+  });
+
+  test("may be of a newer version than the dump, and not of an older one", async () => {
+    const server = backed();
+    server.docker.registry.set(
+      "postgres:19-trixie",
+      `postgres@sha256:${"9".repeat(64)}`
+    );
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        yield* restore(hub, "newer", { version: "19" });
+        const newer = yield* settled(hub, "newer");
+        yield* dump(hub, "newer");
+        yield* rested(hub, "newer");
+        yield* restore(hub, "older", { from: "newer" });
+
+        return [newer.last, (yield* settled(hub, "older")).last];
+      })
+    );
+
+    expect(value[0]?.outcome).toBe("settled");
+    expect(value[1]?.why).toBe(
+      "that dump is of version 19, and a database of version 18 cannot take it"
+    );
+  });
+
+  test("is refused by a name in use or with data left, and changes nothing", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* beforeSetUp(server, made(hub));
+        yield* dumped(hub);
+        const taken = yield* restore(hub, "main");
+        yield* remove(hub);
+
+        return [taken, yield* restore(hub, "main")].map(refusal);
+      })
+    );
+
+    expect(value).toEqual([
+      [409, DATABASE_TAKEN],
+      [409, VOLUME_LEFT],
+    ]);
+  });
+
+  test("is refused when it names no database, no dump or a version nobody knows", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        const replies = [
+          yield* restore(hub, "../main"),
+          yield* restore(hub, "copy", { from: "--all" }),
+          yield* restore(hub, "copy", { dump: "--target" }),
+          yield* restore(hub, "copy", { version: "17" }),
+          yield* askBackup(hub, { act: "drop", database: "main" }),
+        ];
+
+        return replies.map(refusal);
+      })
+    );
+
+    expect(value).toEqual([
+      [400, DATABASE_NAME_REFUSED],
+      [400, DATABASE_NAME_REFUSED],
+      [400, DATABASE_BACKUP_REFUSED],
+      [400, DATABASE_BACKUP_REFUSED],
+      [400, DATABASE_BACKUP_REFUSED],
+    ]);
+  });
+});
+
+describe("the dumps of each night", () => {
+  test("are one of each database that ever worked, and one that is on its way is waited for", async () => {
+    const server = backed();
+    server.docker.registry.set(
+      "postgres:19-trixie",
+      `postgres@sha256:${"9".repeat(64)}`
+    );
+    server.docker.behaviours.set(`postgres@sha256:${"9".repeat(64)}`, "exits");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* beforeSetUp(
+          server,
+          Effect.gen(function* () {
+            yield* made(hub);
+            yield* make(hub, "19", "broken");
+            yield* settled(hub, "broken");
+          })
+        );
+        const counts: number[] = [];
+
+        const aWhile = Effect.gen(function* () {
+          for (let round = 0; round < 150; round += 1) {
+            yield* aSecond;
+          }
+
+          counts.push(server.repo.snapshots.length);
+        });
+
+        yield* aWhile;
+        yield* aWhile;
+
+        for (const night of [0, 1]) {
+          yield* TestClock.setTime(night * DAY_MS + NIGHT_MS + SPREAD_MS);
+          yield* aWhile;
+        }
+
+        return counts;
+      })
+    );
+
+    expect(value).toEqual([1, 1, 2, 3]);
+    expect(new Set(server.repo.snapshots.map(({ tag }) => tag))).toEqual(
+      new Set(["database-main"])
+    );
+  });
+
+  test("of a new machine never take the place of the old one's, until its database is restored", async () => {
+    const old = backed();
+    await daemon(old, (hub) => Effect.andThen(inUse(old, hub), dumped(hub)));
+
+    const empty = dumpingServer(old.repo);
+    setUpBackups(empty);
+
+    const { err, value } = await daemon(empty, (hub) =>
+      Effect.andThen(beforeSetUp(empty, made(hub)), dumped(hub))
+    );
+
+    expect(value?.last.last).toBe("failed");
+    expect(err).toContain(
+      "the repository has backups of main that this machine did not make: restore one if you want it, then run: sudo devboxd backup database run main"
+    );
+    expect(old.repo.snapshots).toHaveLength(1);
+
+    const replaced = dumpingServer(old.repo);
+    setUpBackups(replaced);
+
+    const { value: after } = await daemon(replaced, (hub) =>
+      Effect.gen(function* () {
+        yield* restore(hub, "main");
+        yield* settled(hub);
+
+        return yield* dumped(hub);
+      })
+    );
+
+    expect(rowsOf(replaced)).toBe("first");
+    expect(after?.last.last).toBe("ok");
+    expect(old.repo.snapshots).toHaveLength(2);
+  });
+});
+
+describe("devboxd backup database", () => {
+  test("run dumps one also where the repository has dumps of another machine, and says when there is none", async () => {
+    const old = backed();
+    await daemon(old, (hub) => Effect.andThen(inUse(old, hub), dumped(hub)));
+    const server = dumpingServer(old.repo);
+    setUpBackups(server);
+    await daemon(server, (hub) => beforeSetUp(server, made(hub)));
+
+    const ran = await cli(server, "run", "main");
+    const none = await cli(server, "run", "other");
+
+    expect(ran.err).toContain("backed up main");
+    expect(server.repo.snapshots).toHaveLength(2);
+    expect(none.code).toBe(1);
+    expect(none.err).toContain(`other: ${NO_DATABASE}`);
+  });
+
+  test("fetch leaves the dump in a folder only root opens, without docker", async () => {
+    const server = backed();
+    await daemon(server, (hub) =>
+      Effect.andThen(inUse(server, hub), dumped(hub))
+    );
+    server.docker.answers = false;
+    const target = path.join(server.m.base, "fetched");
+
+    const fetched = await cli(server, "fetch", "main", target);
+    const again = await cli(server, "fetch", "main", target);
+
+    expect(fetched.err).toContain("left 1 file of postgresql 18 in");
+    expect(namesIn(target)).toEqual(["database.json", "project_web.dump"]);
+    expect(readFileSync(path.join(target, "project_web.dump"), "utf-8")).toBe(
+      "dump of first"
+    );
+    expect(statSync(target).mode % 0o1000).toBe(0o700);
+    expect(again.err).toContain("is not empty");
+  });
+});

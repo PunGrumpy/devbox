@@ -177,6 +177,7 @@ const slowestThere = async (action: SpokeAction) => {
 
 const PRESSED = [
   ["apply", "apply"],
+  ["backup-database", "backup-database"],
   ["backup-project", "backup-project"],
   ["board", "board"],
   ["database", "database"],

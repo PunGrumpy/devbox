@@ -7,12 +7,15 @@ import {
   mustNameSnapshot,
   stageSnapshots,
 } from "@devbox/machine/backup-run.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { DatabaseName, DumpId, NO_DATABASE } from "@devbox/machine/database.ts";
+import { Output, plural } from "@devbox/machine/output.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { NO_DATA, ProjectName } from "@devbox/machine/project.ts";
 import { Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
+import { backUpDatabase, fetchDump } from "./databases/dumps.ts";
+import { readDatabases } from "./databases/files.ts";
 import {
   backUpProject,
   restoreProject,
@@ -90,6 +93,81 @@ const restore = Command.make(
   )
 );
 
+const database = Argument.String("database").pipe(
+  Argument.withDescription("a database of this machine, such as main"),
+  Argument.withSchema(DatabaseName)
+);
+
+const runDatabase = Command.make(
+  "run",
+  { ...places, database },
+  ({ database: name, etc, state }) =>
+    Effect.gen(function* () {
+      yield* asRootWithSystemd("backup database run");
+      const { records } = yield* readDatabases({ etc, state });
+      const record = records.find((each) => each.name === name);
+
+      if (record === undefined) {
+        return yield* new BackupFailed({ message: `${name}: ${NO_DATABASE}` });
+      }
+
+      yield* backUpDatabase({ etc, state }, record, {
+        byHand: true,
+        whileUp: (dump) => dump,
+      });
+      yield* (yield* Output).success(`backed up ${name}`);
+    })
+).pipe(
+  Command.withDescription(
+    "Dump a database to the repository in /etc/devbox/backup/env now, and prune its old dumps"
+  )
+);
+
+const fetchDatabase = Command.make(
+  "fetch",
+  {
+    ...places,
+    database,
+    target: Argument.String("target-dir").pipe(
+      Argument.withDescription("a new or empty folder to leave the dump in")
+    ),
+    dump: Flag.String("snapshot").pipe(
+      Flag.withDescription("restic snapshot id"),
+      Flag.withSchema(DumpId),
+      Flag.withDefault("latest")
+    ),
+  },
+  ({ database: name, dump, etc, state, target }) =>
+    Effect.gen(function* () {
+      yield* asRootWithSystemd("backup database fetch");
+
+      const fetched = yield* fetchDump(
+        { etc, state },
+        { dump, database: name },
+        target
+      );
+
+      const out = yield* Output;
+      yield* out.success(
+        `left ${plural(fetched.logins.length, "file")} of ${fetched.engine} ${fetched.version} in ${fetched.target}`
+      );
+      yield* out.log(
+        "docs/databases.md says how to read one into a server with pg_restore."
+      );
+    })
+).pipe(
+  Command.withDescription(
+    "Leave a dump of a database in a folder only root opens, one file for each project. It changes no database"
+  )
+);
+
+const databases = Command.make("database").pipe(
+  Command.withSubcommands([runDatabase, fetchDatabase]),
+  Command.withDescription(
+    "Back up a database of this machine, and bring a dump back"
+  )
+);
+
 const sourceIn = (named: string) => {
   const at = named.indexOf("=");
 
@@ -136,10 +214,10 @@ const stage = Command.make(
   )
 );
 
-/** `devboxd backup`, for the person at the machine. No hub can ask for any of it but a run. */
+/** `devboxd backup`, for the person at the machine. Of these a hub can ask only for a run. */
 export const backup = Command.make("backup").pipe(
-  Command.withSubcommands([run, verify, restore, stage]),
+  Command.withSubcommands([run, verify, restore, databases, stage]),
   Command.withDescription(
-    "Back up the folders of this machine's projects, check a backup, and bring one back"
+    "Back up the folders of this machine's projects and its databases, check a backup, and bring one back"
   )
 );
