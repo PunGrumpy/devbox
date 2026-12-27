@@ -59,8 +59,13 @@ export class JoinFailed extends Schema.TaggedError<JoinFailed>()("JoinFailed", {
   hint: Schema.optional(Schema.String),
 }) {}
 
+const printable = (most: number) =>
+  Schema.String.pipe(
+    Schema.check(Schema.isPattern(new RegExp(`^[!-~]{1,${most}}$`, "u")))
+  );
+
 const Joined = Schema.fromJsonString(
-  Schema.Struct({ name: Schema.String, token: Schema.String })
+  Schema.Struct({ name: printable(253), token: printable(512) })
 );
 
 const JOIN_MS = 15_000;

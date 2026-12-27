@@ -251,6 +251,30 @@ describe("devboxd enroll", () => {
     expect(existsSync(places.unit)).toBe(false);
   });
 
+  test.each([
+    { name: "edge-7\u001B[2J\nroot trusts this hub", token: TOKEN },
+    { name: "edge-7", token: `${TOKEN}\nsecond line` },
+    { name: "edge-7", token: "" },
+    { name: "edge-7", token: "x".repeat(100_000) },
+  ])(
+    "takes no name or token from a hub that is not one short word, and says and keeps none of it",
+    async (joined) => {
+      const { m, places } = rootMachine();
+      m.answer = () => ({ status: 200, body: JSON.stringify(joined) });
+
+      const { code, err } = await devboxd(m, enrollArgs(places), {
+        DEVBOX_JOIN: CODE,
+      });
+
+      expect({ code, err }).toEqual({
+        code: 1,
+        err: `Error: the hub at ${HUB} answered 200 and gave no join token\n`,
+      });
+      expect(existsSync(places.token)).toBe(false);
+      expect(existsSync(places.settings)).toBe(false);
+    }
+  );
+
   test("never writes or says the join code, and never says the token", async () => {
     const { places, ran } = await enrolled();
     const [unit = "", settings = ""] = written(places);
