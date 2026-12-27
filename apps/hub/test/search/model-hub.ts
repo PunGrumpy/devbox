@@ -131,13 +131,13 @@ const ASKS = new Map<string, Ask>([
   ["DELETE database", "remove-database"],
   ["DELETE project", "remove-project"],
   ["DELETE tunnel", "untunnel"],
-  ["DELETE tunnels", "take-down"],
+  ["DELETE /tunnels", "take-down"],
   ["GET board", "board"],
   ["GET journal", "journal"],
   ["GET log", "log"],
   ["GET project-log", "project-log"],
   ["POST /agent-tokens", "add-agent-token"],
-  ["POST /cloudflare", "connect-cloudflare"],
+  ["PUT /cloudflare", "connect-cloudflare"],
   ["POST /enroll", "enroll"],
   ["POST /notice-places", "add-notice-place"],
   ["POST /people", "add-person"],
@@ -166,7 +166,8 @@ const PATH =
   /^\/api\/(?:machines\/(?<machine>[^/]+)\/(?<op>[^/]+)|(?<list>[a-z-]+)(?:\/(?<id>[^/]+)(?<test>\/test)?)?)$/u;
 
 const partsOf = (path: string) => {
-  const { id, list, machine, op, test } = PATH.exec(path)?.groups ?? {};
+  const { id, list, machine, op, test } =
+    PATH.exec(path.replace("/cloudflare/", "/"))?.groups ?? {};
 
   return {
     id: id === undefined ? null : decodeURIComponent(id),
