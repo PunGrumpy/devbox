@@ -71,6 +71,8 @@ const troubleIn = troubleAt(WORDS);
 
 const TWO_DAYS_MS = 48 * 60 * 60_000;
 
+const A_NIGHT_MS = 10 * 60_000;
+
 type DatabaseName = (typeof DATABASES)[number];
 
 type ProjectName = (typeof PROJECTS)[number];
@@ -686,7 +688,9 @@ const world = () => {
     repo.readsSome = false;
     await act({ do: "push", behaviour: "well" });
     await box.heals(isBusy);
+    must(!isBusy(), "what was asked of a database never ended");
     box.clocks.set(TWO_DAYS_MS);
+    await box.pass(A_NIGHT_MS);
   };
 
   const wentAt = async (kind: string, name: string) =>
