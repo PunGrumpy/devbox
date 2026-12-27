@@ -6,7 +6,7 @@ import type { Item } from "@/lib/attention";
 import { looksOf } from "@/lib/look";
 import type { Snapshot } from "@/lib/machines";
 import { noticePlacesStore } from "@/lib/notice-places-store";
-import type { Project } from "@/lib/projects";
+import type { ProjectsState } from "@/lib/projects-store";
 
 /** Where the hub sends its notices, and whether it can save another address. Read again each time it has checked its machines, since that is when it sends any. */
 export const useNoticePlaces = (generatedAt: string) => {
@@ -36,7 +36,7 @@ export const useNoticePlaces = (generatedAt: string) => {
 export const useLooks = (
   { generatedAt, machines, projectTroubles: troubles }: Snapshot,
   items: readonly Item[],
-  projects: readonly Project[] | null,
+  { phase, projects }: ProjectsState,
   now: number
 ) => {
   const { places } = useNoticePlaces(generatedAt);
@@ -47,6 +47,7 @@ export const useLooks = (
     now,
     troubles,
     places: places ?? [],
+    isWhole: phase === "ready",
     projects: projects ?? [],
   });
 };

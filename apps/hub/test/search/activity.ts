@@ -152,10 +152,10 @@ const createWorld = () => {
 
       record = [
         change(id, {
-          at: new Date().toISOString(),
-          outcome: works ? "done" : "refused",
           action,
+          at: new Date().toISOString(),
           machine: on,
+          outcome: works ? "done" : "refused",
         }),
         ...record,
       ];
@@ -176,19 +176,25 @@ const createWorld = () => {
     forget: () => {
       const from = Date.parse(record[PAGE - 1]?.at ?? "") - KEPT_MS;
 
-      record = record.filter(({ at }) => !(Date.parse(at) < from));
+      if (Number.isNaN(from)) {
+        return;
+      }
+
+      record = record.filter(({ at }) => Date.parse(at) >= from);
+
+      const kept = new Set(record.map(({ id }) => id));
 
       for (const [on, held] of runs) {
         runs.set(
           on,
-          held.filter(({ id }) =>
-            record.some((each) => each.id === startedBy.get(`${on} ${id}`))
-          )
+          held.filter(({ id }) => kept.has(startedBy.get(`${on} ${id}`) ?? 0))
         );
       }
     },
     machines: () =>
-      MACHINES.map((name) => machine(name, { runs: [...(runs.get(name) ?? [])] })),
+      MACHINES.map((name) =>
+        machine(name, { runs: [...(runs.get(name) ?? [])] })
+      ),
     record: () => record,
     reopen: () => {
       leave();
@@ -328,15 +334,15 @@ const rest = async (world: World) => {
 
   const { length } = world.record();
 
-  for (let pages = 0; pages <= length; pages += 1) {
+  const why = await firstBroken([...world.record(), null], async () => {
     void world.store.more();
     await world.answerAll();
 
-    const why = broken(world);
+    return broken(world);
+  });
 
-    if (why !== null) {
-      return why;
-    }
+  if (why !== null) {
+    return why;
   }
 
   const { next, rows } = world.store.getState();

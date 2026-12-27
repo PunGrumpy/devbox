@@ -123,20 +123,41 @@ const secretAsk = z.object({
 });
 
 const ASKS = new Map<string, Ask>([
+  ["DELETE /agent-tokens", "remove-agent-token"],
+  ["DELETE /cloudflare", "disconnect-cloudflare"],
+  ["DELETE /machines", "forget"],
   ["DELETE /notice-places", "remove-notice-place"],
   ["DELETE /people", "remove-person"],
   ["DELETE database", "remove-database"],
   ["DELETE project", "remove-project"],
+  ["DELETE tunnel", "untunnel"],
+  ["DELETE tunnels", "take-down"],
+  ["GET board", "board"],
+  ["GET journal", "journal"],
+  ["GET log", "log"],
   ["GET project-log", "project-log"],
+  ["POST /agent-tokens", "add-agent-token"],
+  ["POST /cloudflare", "connect-cloudflare"],
+  ["POST /enroll", "enroll"],
   ["POST /notice-places", "add-notice-place"],
   ["POST /people", "add-person"],
+  ["POST apply", "apply"],
   ["POST backup-database", "backup-database"],
   ["POST backup-project", "backup-project"],
   ["POST database", "database"],
   ["POST deploy", "deploy"],
+  ["POST install", "install"],
+  ["POST leave", "leave"],
+  ["POST pair", "pair"],
   ["POST project", "project"],
   ["POST project-secret", "project-secret"],
+  ["POST reboot", "reboot"],
+  ["POST restart-unit", "restart-unit"],
   ["POST test", "test-notice-place"],
+  ["POST tunnel", "tunnel"],
+  ["POST update", "update"],
+  ["POST updates", "updates"],
+  ["PUT /agent-tokens", "change-agent-token"],
   ["PUT /notice-places", "change-notice-place"],
   ["PUT /people", "change-role"],
 ]);
@@ -164,8 +185,12 @@ export const askOf = ({ method, path }: Asked) =>
 export const mayAsk = (role: Role, asked: Asked) => {
   const ask = askOf(asked);
   const isDump = z.object({ act: z.literal("dump") }).safeParse(asked.body);
+  const unit = asked.query.get("unit") ?? undefined;
 
-  return ask === null || may(role, ask, isDump.success ? { act: "dump" } : {});
+  return (
+    ask === null ||
+    may(role, ask, { unit, act: isDump.success ? "dump" : undefined })
+  );
 };
 
 const iso = () => new Date(Date.now()).toISOString();
@@ -248,12 +273,17 @@ const restedDatabase = (each: Database, works: boolean) =>
     running: each.last.outcome === "settling" ? works : each.running,
   }) satisfies Database;
 
+interface Facts {
+  readonly host?: object;
+}
+
 /**
  * A hub small enough to know what it holds at every moment: machines that take what they are asked
  * and finish it when told, and the people, places and record it keeps itself. It takes and refuses
- * as the hub does, so a page that sends what it may not send finds out here.
+ * as the hub does, so a page that sends what it may not send finds out here. Its machines report
+ * `facts` as well.
  */
-export const createModelHub = () => {
+export const createModelHub = (facts: Facts = {}) => {
   let held: Held = {
     databases: new Map([
       ["edge-7", [database("shop-db"), database("blog-db")]],
@@ -725,7 +755,8 @@ export const createModelHub = () => {
 
       return {
         ...machine,
-        host: { ...machine.host, receivedAt: iso() },
+        ...facts,
+        host: { ...machine.host, ...facts.host, receivedAt: iso() },
         state: online ? "online" : "offline",
       };
     });

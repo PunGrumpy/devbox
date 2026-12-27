@@ -170,12 +170,12 @@ export const openWindow = async (
     });
   };
 
-  const pass = async ([slice, ...rest]: readonly number[]) => {
+  const pass = async ([slice, ...later]: readonly number[]) => {
     if (slice !== undefined) {
       await settle(() => {
         jest.advanceTimersByTime(slice);
       });
-      await pass(rest);
+      await pass(later);
     }
   };
 

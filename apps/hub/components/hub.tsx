@@ -595,7 +595,7 @@ export const HubPage = ({
 
   const deploys = projects.phase !== "absent";
 
-  const looks = useLooks(snapshot, items, projects.projects, now);
+  const looks = useLooks(snapshot, items, projects, now);
 
   const offers = useMemo(
     () => offersOf({ deploys }, user?.role),

@@ -5,10 +5,23 @@ import { activity } from "./search/activity";
 import { addMachine } from "./search/add-machine";
 import { answers } from "./search/answers";
 import { command } from "./search/command";
+import { fleet } from "./search/fleet";
 import { log } from "./search/log";
 import { setup } from "./search/setup";
 import { store } from "./search/store";
 import { views } from "./search/views";
+
+const clock = (ahead: number) =>
+  ({ ahead, do: "clock", machine: "edge-7" }) as const;
+
+const update = (after: number) =>
+  ({
+    after,
+    action: "update",
+    do: "ask",
+    machine: "edge-7",
+    works: true,
+  }) as const;
 
 describe("whatever order things happen in", () => {
   test("New machine shows a command whose code works for the name typed, and always has a way on", async () => {
@@ -42,24 +55,10 @@ describe("whatever order things happen in", () => {
   });
 
   test("a change shows how its own run went, never how another one's did", async () => {
-    const clock = (ahead: number) =>
-      ({ ahead, do: "clock", machine: "edge-7" }) as const;
-
-    const update = (after: number) =>
-      ({
-        action: "update",
-        after,
-        do: "ask",
-        machine: "edge-7",
-        works: true,
-      }) as const;
-
     const later = { do: "wait", ms: 40_000 } as const;
     const newest = { at: 0, do: "answer", works: true } as const;
 
-    expect(
-      await activity.broken([update(0), update(3000), newest])
-    ).toBeNull();
+    expect(await activity.broken([update(0), update(3000), newest])).toBeNull();
 
     expect(
       await activity.broken([
@@ -98,5 +97,25 @@ describe("whatever order things happen in", () => {
 
   test("every page draws what a hub sends, worst trouble first, in one order", async () => {
     expect(await foundBy(views, [2, 3, 4, 12, 31])).toEqual([]);
+  });
+
+  test("each number is the same wherever a page says it, and each link opens what it names", async () => {
+    expect(
+      await fleet.broken([
+        {
+          about: "trouble",
+          on: "edge-7",
+          trouble: {
+            live: null,
+            project: "shop",
+            release: "4",
+            trouble: "failed",
+          },
+        },
+        { about: "visit", page: "#/look" },
+      ])
+    ).toBeNull();
+
+    expect(await foundBy(fleet, seedsFrom(5))).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@ import { databases } from "./search/databases";
 import { noticePlaces } from "./search/notice-places";
 import { people } from "./search/people";
 import { projects } from "./search/projects";
+import { roles } from "./search/roles";
 
 const SLACK = { do: "go", to: "#/integrations/slack" } as const;
 const ADDRESS = "https://hooks.slack.com/services/T0/B0/made-up";
@@ -352,5 +353,11 @@ describe("the pages of projects", () => {
 
   test("hold in any order", async () => {
     expect(await foundBy(projects, seedsFrom(5))).toEqual([]);
+  });
+});
+
+describe("every page", () => {
+  test("shows nobody a button that their role may not press", async () => {
+    expect(await foundBy(roles, seedsFrom(5))).toEqual([]);
   });
 });
