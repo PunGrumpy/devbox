@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useLayoutEffect } from "react";
 import type { PropsWithChildren } from "react";
 
 import { PANEL, PILL } from "@/components/frame";
@@ -12,10 +12,19 @@ interface NoSuchProps extends PropsWithChildren {
 
 /**
  * What an address that names nothing the hub knows shows, with the way back to the list. The top bar
- * names no page here, so the page's title is its own.
+ * names no page here, so the page's title is its own. It can take the place of a page that was open
+ * when its machine left, so it takes the focus that went with that page.
  */
 export const NoSuch = ({ children, list, title }: NoSuchProps) => {
   const id = useId();
+
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body) {
+      document
+        .querySelector<HTMLElement>("#content")
+        ?.focus({ preventScroll: true });
+    }
+  }, []);
 
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">

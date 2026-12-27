@@ -37,7 +37,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { AddMachineSheet } = await import("@/components/add-machine");
-const { Refresh } = await import("@/components/pages");
+const { NoSuchMachine, Refresh } = await import("@/components/pages");
 const { SetupSection, useApply } = await import("@/components/setup");
 
 let root: Root | null = null;
@@ -231,6 +231,24 @@ test("Try again leaves the keyboard on the page when the answer takes it away", 
     document.querySelector("button")?.focus();
   });
   await show(<main id="content" tabIndex={-1} />);
+
+  expect(document.activeElement?.id).toBe("content");
+});
+
+test("a page whose machine left leaves the keyboard on what stands in its place", async () => {
+  await show(
+    <main id="content" tabIndex={-1}>
+      <button type="button">Workspace</button>
+    </main>
+  );
+  await settledStep(() => {
+    document.querySelector("button")?.focus();
+  });
+  await show(
+    <main id="content" tabIndex={-1}>
+      <NoSuchMachine name="edge-7" />
+    </main>
+  );
 
   expect(document.activeElement?.id).toBe("content");
 });
