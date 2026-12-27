@@ -81,6 +81,7 @@ const box = (name = "home") => {
       path.join(home, ".bun/bin/bun"),
       [
         "#!/bin/sh",
+        'while [ "$1" = --no-env-file ] || [ "$1" = --config=/dev/null ]; do shift; done',
         `if [ "$1" = -e ]; then exec '${process.execPath}' "$@"; fi`,
         `if [ "$1" = --version ]; then echo ${Bun.version}; exit; fi`,
         `if [ "$1" = install ]; then echo "$*" >>'${log}'; ${install}; fi`,
@@ -244,6 +245,32 @@ const oldBun = () => {
   return { ...b.run(), calls: b.calls() };
 };
 
+const inAProject = () => {
+  const b = box();
+  const project = path.join(b.at, "project");
+  put(path.join(project, ".env"), "T3_HOME=/theirs\n");
+  put(path.join(project, "bunfig.toml"), 'preload = ["./theirs.ts"]\n');
+  put(path.join(project, "theirs.ts"), 'console.log("theirs ran");\n');
+  put(
+    path.join(b.repo, "packages/cli/src/cli.ts"),
+    'console.log(process.env.T3_HOME ?? "not theirs");\n'
+  );
+  git(b.repo, "commit", "-qam", "two");
+  put(
+    path.join(b.home, ".bun/bin/bun"),
+    `#!/bin/sh\n[ "$1" = install ] || exec '${process.execPath}' "$@"\n`,
+    0o755
+  );
+
+  return [["/bin/sh", INSTALL], [b.command]].map((command) =>
+    Bun.spawnSync(command, {
+      cwd: project,
+      env: b.env,
+      stdin: "ignore",
+    }).stdout.toString()
+  );
+};
+
 const CUTS = 24;
 
 const cutShort = () => {
@@ -277,6 +304,7 @@ const scenes = () => ({
   failedDependencies: failedDependencies(),
   oldBun: oldBun(),
   cutShort: cutShort(),
+  inAProject: inAProject(),
 });
 
 describe("install.sh run again", () => {
@@ -368,6 +396,10 @@ describe("install.sh run again", () => {
     expect(r.err).toContain("devbox needs Bun 99.0.0 or newer");
     expect(r.err).toContain("Run `bun upgrade`, then this again");
     expect(r.calls).toEqual([]);
+  });
+
+  test("in a project's folder, devbox takes no settings and runs no code from it", () => {
+    expect(on.inAProject).toEqual(["not theirs\n", "not theirs\n"]);
   });
 
   test("a download of the script cut short anywhere changes nothing", () => {

@@ -79,7 +79,9 @@ main() {
   dir=$(cd "$dir" && pwd)
   bun=$(command -v bun)
 
-  wants=$("$bun" -e '
+  # Bun reads .env and bunfig.toml from the folder somebody is in, and devbox is often run in a
+  # project's. These flags keep that project's settings and preloads out of devbox.
+  wants=$("$bun" --no-env-file --config=/dev/null -e '
     const wants = require(process.argv[1]).devEngines.packageManager.version;
     if (Bun.semver.order(Bun.version, wants) < 0) console.log(wants);
   ' "$dir/package.json") || stop "$bun does not run. Install Bun again, from https://bun.sh."
@@ -94,7 +96,7 @@ main() {
   cli=$dir/packages/cli/src/cli.ts
   command=$HOME/.local/bin/devbox
   wrapper="#!/bin/sh
-exec $(quoted "$bun") $(quoted "$cli") \"\$@\""
+exec $(quoted "$bun") --no-env-file --config=/dev/null $(quoted "$cli") \"\$@\""
   if [ ! -x "$command" ] || [ "$(cat "$command" 2>/dev/null)" != "$wrapper" ]; then
     mkdir -p "$HOME/.local/bin"
     printf '%s\n' "$wrapper" >"$command.new"
@@ -106,9 +108,9 @@ exec $(quoted "$bun") $(quoted "$cli") \"\$@\""
   # before it takes something off, so it reads from the terminal its messages go to. A fresh machine
   # has nothing to lose, and is asked nothing.
   if [ ! -t 0 ] && [ -t 2 ] && [ -f "$HOME/.config/devbox/machine.json" ]; then
-    exec "$bun" "$cli" "$@" <&2
+    exec "$command" "$@" <&2
   fi
-  exec "$bun" "$cli" "$@"
+  exec "$command" "$@"
 }
 
 main "$@"
