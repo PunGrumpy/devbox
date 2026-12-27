@@ -6,6 +6,7 @@ import { databaseVolumeOf, serverOf } from "@devbox/daemon/databases/docker.ts";
 import { loginOf } from "@devbox/daemon/databases/logins.ts";
 import { SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
 import { databaseBackupFiles } from "@devbox/daemon/deploy/backup-files.ts";
+import { LOCK_LOOK_MS } from "@devbox/machine/backup-run.ts";
 import {
   DATABASE_BACKUP_REFUSED,
   DATABASE_DOWN,
@@ -56,6 +57,8 @@ import { devboxd } from "./support/run.ts";
 const DAY_MS = 24 * 60 * 60_000;
 
 const NIGHT_MS = 20.5 * 60 * 60_000;
+
+const SHARED_MS = 10 * 60_000;
 
 const connect = (hub: Hub, database = "main") =>
   hub.ask("database", {
@@ -324,6 +327,35 @@ describe("a dump a hub asks for", () => {
     expect(server.repo.snapshots).toEqual([]);
   });
 
+  test("made while another machine uploads to the repository is the newest one there all the same", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        server.repo.isShared = true;
+        keeps(server, "second");
+        yield* dump(hub);
+
+        for (let waited = 0; waited < SHARED_MS; waited += LOCK_LOOK_MS) {
+          yield* TestClock.adjust(LOCK_LOOK_MS);
+          yield* aSecond;
+        }
+
+        const backup = yield* rested(hub);
+        yield* restore(hub, "copy");
+        yield* settled(hub, "copy");
+
+        return backup;
+      })
+    );
+
+    expect(value?.last.last).toBe("ok");
+    expect(value?.dumps).toHaveLength(2);
+    expect(rowsOf(server, "copy", "web")).toBe("second");
+  });
+
   test("that restic could not read all of is set aside, and the one from before is still the newest", async () => {
     const server = backed();
 
@@ -345,6 +377,71 @@ describe("a dump a hub asks for", () => {
     expect(value?.last.last).toBe("failed");
     expect(server.repo.snapshots[1]?.tags).toEqual(["database-main.partial"]);
     expect(rowsOf(server, "copy")).toBe("first");
+  });
+
+  test("that restic said it tagged and did not is a failed one, with the tag it misses in the log", async () => {
+    const server = backed();
+    server.repo.keepsTags = true;
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.andThen(inUse(server, hub), dumped(hub))
+    );
+
+    expect(value).toMatchObject({ dumps: [], last: { last: "failed" } });
+    expect(err).toContain("the tag database-main,project_web");
+  });
+
+  test("leaves the newest three of those set aside to the next good one, and none that is over a month old", async () => {
+    const left = await Promise.all(
+      [
+        ["1970-01-01", "1969-12-31", "1969-12-30", "1969-12-29", "1969-12-28"],
+        ["1970-01-01", "1969-12-10", "1969-11-20"],
+      ].map(async (days) => {
+        const server = backed();
+        server.repo.snapshots.push(
+          ...days.map((day, at) => ({
+            files: new Map(),
+            host: "box-1.example.internal",
+            id: `0000000${at}`,
+            isWhole: false,
+            tags: ["database-main.partial"],
+            time: `${day}T00:00:00Z`,
+          }))
+        );
+        await daemon(server, (hub) =>
+          Effect.andThen(inUse(server, hub), dumped(hub))
+        );
+
+        return server.repo.snapshots.flatMap(({ tags, time }) =>
+          tags.includes("database-main.partial") ? [time.slice(0, 10)] : []
+        );
+      })
+    );
+
+    expect(left).toEqual([
+      ["1970-01-01", "1969-12-31", "1969-12-30"],
+      ["1970-01-01", "1969-12-10"],
+    ]);
+  });
+
+  test("from a clock that was ahead is named in the log while it is the newest", async () => {
+    const server = backed();
+    server.repo.snapshots.push({
+      files: new Map(),
+      host: "box-1.example.internal",
+      id: "0000000f",
+      isWhole: true,
+      tags: ["database-main", "project_web"],
+      time: "2030-01-01T00:00:00Z",
+    });
+
+    const { err } = await daemon(server, (hub) =>
+      Effect.andThen(inUse(server, hub), dumped(hub))
+    );
+
+    expect(err).toContain(
+      "the dump 0000000f says it is of 2030-01-01T00:00:00.000Z"
+    );
   });
 
   test("never takes the place of the night's within two days", async () => {

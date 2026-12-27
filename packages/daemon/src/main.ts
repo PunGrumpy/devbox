@@ -17,7 +17,6 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { RootOp } from "@devbox/machine/signed.ts";
 import type { SelfKind, WorkspaceStatus } from "@devbox/machine/vitals.ts";
-import { HostFrame } from "@devbox/machine/wire.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Option, Schema } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";
@@ -33,6 +32,7 @@ import { VISITOR_PORTS } from "./deploy/files.ts";
 import { projectsHere } from "./deploy/projects.ts";
 import { dial } from "./dial.ts";
 import { enroll, enrollWithCode } from "./enroll.ts";
+import { hostFrameOf } from "./host/frame.ts";
 import { inventoryReader } from "./host/inventory.ts";
 import { dropTrust, heldJoin, isFrom } from "./join.ts";
 import { rosterOf } from "./report.ts";
@@ -270,16 +270,13 @@ const run = Command.make(
         afterReport: Effect.gen(function* () {
           const inv = yield* inventory;
 
-          return Schema.encodeSync(HostFrame)({
-            kind: "host",
-            host: {
-              ...inv,
-              projects: yield* projects.list,
-              databases: yield* databases.list,
-              ops: settings.workspaceAllowed
-                ? [...settings.ops, WORKSPACE_ENTRY]
-                : settings.ops,
-            },
+          return hostFrameOf({
+            ...inv,
+            projects: yield* projects.list,
+            databases: yield* databases.list,
+            ops: settings.workspaceAllowed
+              ? [...settings.ops, WORKSPACE_ENTRY]
+              : settings.ops,
           });
         }),
         answer: answerer(

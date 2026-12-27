@@ -9,7 +9,14 @@ import {
 import type { Deployment, Seen, Step } from "@devbox/daemon/deploy/steps.ts";
 
 const NOTHING: Deployment = { live: null, kept: null, next: null };
-const BARE: Seen = { built: [], running: [], proxied: null, passed: null };
+
+const BARE: Seen = {
+  built: [],
+  running: [],
+  proxied: null,
+  isFiled: true,
+  passed: null,
+};
 
 const changed: (seen: Seen, step: Step) => Seen = (seen, step) => {
   const { do: what, release } = step;
@@ -120,6 +127,7 @@ describe("a deploy", () => {
           built: ["one", "two"],
           running: ["one"],
           proxied: "two",
+          isFiled: true,
           passed: null,
         }
       )
@@ -134,8 +142,21 @@ describe("a deploy", () => {
           built: ["one", "two"],
           running: ["one", "two"],
           proxied: "two",
+          isFiled: true,
           passed: null,
         }
+      )
+    ).toEqual({ do: "switch", release: "one" });
+  });
+
+  test("a site file that names another release than the proxy reached is put right first", () => {
+    const seen = { ...BARE, isFiled: false };
+
+    expect(stepOf(NOTHING, seen)).toEqual({ do: "switch", release: null });
+    expect(
+      stepOf(
+        { live: "one", kept: null, next: "two" },
+        { ...seen, running: ["one"], proxied: "one" }
       )
     ).toEqual({ do: "switch", release: "one" });
   });

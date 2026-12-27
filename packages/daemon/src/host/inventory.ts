@@ -22,9 +22,10 @@ const socketsHere = Effect.gen(function* () {
 /**
  * A reader of everything this machine holds beyond its report, which keeps what it needs between
  * rounds: the ticks of each process, the CPU each service used, and the last answer of the package
- * manager. Each part it cannot read is empty or null, and the others are read all the same. It reads
- * which service holds each socket straight after it lists them, so a process has little time to end
- * in between, and a service has no `ports` at all where `ss` does not answer.
+ * manager. Each part it cannot read is empty or null, with its name in `unread`, and the others are
+ * read all the same. It reads which service holds each socket straight after it lists them, so a
+ * process has little time to end in between, and a service has no `ports` at all where `ss` does
+ * not answer.
  */
 export const inventoryReader = () => {
   const processes = processesReader();
@@ -49,21 +50,36 @@ export const inventoryReader = () => {
         { concurrency: 8 }
       );
 
+    const unread = [
+      ...(disks === null ? ["disks"] : []),
+      ...(running === null ? ["processes"] : []),
+      ...(units === null ? ["services"] : []),
+      ...(sockets === null ? ["ports"] : []),
+      ...(pending?.rebootRequired === null ? ["reboot"] : []),
+    ];
+
     const inventory: Types.Mutable<Inventory> = {
-      disks,
       swap,
+      disks: disks ?? [],
       ports: sockets === null ? [] : portsOf(sockets.listening),
       services:
         sockets === null
-          ? units
-          : units.map((service) => ({
+          ? (units ?? [])
+          : (units ?? []).map((service) => ({
               ...service,
               ports: sockets.owned.get(service.unit) ?? [],
             })),
       root: host.uid === 0,
-      processes: running,
-      updates: pending,
+      processes: running ?? [],
+      updates:
+        pending === null
+          ? null
+          : { ...pending, rebootRequired: pending.rebootRequired === true },
     };
+
+    if (unread.length > 0) {
+      inventory.unread = unread;
+    }
 
     if (os !== null) {
       inventory.os = os;

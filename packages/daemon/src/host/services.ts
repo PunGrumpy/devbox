@@ -6,6 +6,8 @@ import { Effect, FileSystem, Option } from "effect";
 
 import { uptimeOf } from "./processes.ts";
 
+const MOST_DESCRIPTION_CHARS = 200;
+
 /** The most services a round sends. */
 export const MOST_SERVICES = 200;
 
@@ -81,7 +83,10 @@ const shownOf = (shown: string) => {
             cpuNsec: counterOf(p.get("CPUUsageNSec")),
             service: {
               unit,
-              description: p.get("Description") ?? "",
+              description: (p.get("Description") ?? "").slice(
+                0,
+                MOST_DESCRIPTION_CHARS
+              ),
               active: p.get("ActiveState") ?? "",
               sub: p.get("SubState") ?? "",
               since: sinceOf(p.get("ActiveEnterTimestamp") ?? ""),
@@ -106,13 +111,13 @@ interface Round {
 
 /**
  * A reader of this machine's own services, as `systemctl show` lists them: the failed first, then
- * the rest but the inactive, then the inactive, each in its order, `MOST_SERVICES` at most, and none
- * systemd could not load. It keeps the CPU each
- * used between its rounds: a service's CPU is the percent of one core it used since the round
- * before, over the seconds `/proc/uptime` says passed. It is null in the first round, for a unit
- * systemd does not account, for one that is inactive, failed or waiting to start again after a
- * crash, whose count systemd keeps after it stops, and for one that started again since, which `InvocationID` tells, or whose count went back. A machine without systemd, or one where `systemctl` does not answer, has
- * none.
+ * the rest but the inactive, then the inactive, each in its order, `MOST_SERVICES` at most, and
+ * none systemd could not load. It keeps the CPU each used between its rounds: a service's CPU is
+ * the percent of one core it used since the round before, over the seconds `/proc/uptime` says
+ * passed. It is null in the first round, for a unit systemd does not account, for one that is
+ * inactive, failed or waiting to start again after a crash, whose count systemd keeps after it
+ * stops, and for one that started again since, which `InvocationID` tells, or whose count went
+ * back. A machine without systemd has none, and one where `systemctl` does not answer gives null.
  */
 export const servicesReader = () => {
   let last: Round | null = null;
@@ -131,7 +136,7 @@ export const servicesReader = () => {
     });
 
     if (ran.code !== 0) {
-      return [];
+      return null;
     }
 
     const uptime = yield* fs

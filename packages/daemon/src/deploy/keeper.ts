@@ -1,7 +1,8 @@
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
 import type { ProjectData, ProjectSpec } from "@devbox/machine/project.ts";
-import { Clock, Effect, Option, Queue, Semaphore } from "effect";
+import { moment } from "@devbox/machine/signed.ts";
+import { Effect, Option, Queue, Semaphore } from "effect";
 
 import {
   build,
@@ -9,8 +10,6 @@ import {
   containersOf,
   dockerAnswers,
   DockerError,
-  dropTag,
-  naming,
   keepRunning,
   newestOf,
   remove,
@@ -19,11 +18,14 @@ import {
   sameImage,
   saidBy,
   start,
+  unlessNaming,
   volumesOf,
+  whileNaming,
 } from "./docker.ts";
 import type { Container } from "./docker.ts";
 import {
   buildDir,
+  dropBuild,
   dropOldLogs,
   envOf,
   forgetProject,
@@ -36,11 +38,12 @@ import {
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
 import { forgetKey, gitEnvOf } from "./keys.ts";
+import { dropLeft, pulling, willPull } from "./pulled.ts";
 import { atStep, builtFrom, nowFailed, nowLive, releaseOf } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
 import type { Step } from "./steps.ts";
-import { proxiedNow, sendTo } from "./visitors.ts";
+import { filedNow, proxiedNow, sendTo } from "./visitors.ts";
 import { checkedAt, isDue, settledAt } from "./watch.ts";
 import type { Checks } from "./watch.ts";
 
@@ -184,13 +187,16 @@ const look = (kept: Kept) =>
       yield* Queue.offer(kept.shared.changes, true);
     }
 
+    const proxied = yield* proxiedNow(kept.name);
+
     return {
       containers,
       seen: {
         built: yield* builtOf(kept.name),
         running: up.map(({ release }) => release),
-        proxied: yield* proxiedNow(kept.name),
         passed: stillPassed ? passed.release : null,
+        isFiled: (yield* filedNow(kept.places, kept.name)) === proxied,
+        proxied,
       },
     };
   });
@@ -213,10 +219,7 @@ const buildIt = (kept: Kept, release: string) =>
     const env = yield* gitEnvOf(places, name, source);
 
     const building = Effect.gen(function* () {
-      const { brought, of } =
-        known === null
-          ? yield* newestOf(source, env, log)
-          : { brought: null, of: known };
+      const of = known ?? (yield* newestOf(source, env, log, willPull(places)));
 
       if (known === null) {
         yield* change(kept, (record) => builtFrom(record, release, of));
@@ -231,16 +234,13 @@ const buildIt = (kept: Kept, release: string) =>
           source,
           dir: buildDir(places, name),
           project: name,
+          willPull: willPull(places),
         },
         log
       );
-
-      if (brought !== null) {
-        yield* dropTag(brought);
-      }
     });
 
-    yield* source.kind === "image" ? naming.withPermit(building) : building;
+    yield* source.kind === "image" ? pulling(places, building) : building;
   });
 
 const exitedOf = (container: Container | undefined) =>
@@ -294,9 +294,9 @@ const checkIt = (kept: Kept, release: string) =>
     const spec = yield* specOf(kept, release);
     let last = silent(spec);
 
-    const until = (yield* Clock.currentTimeMillis) + CHECK_MS;
+    const until = (yield* moment).steady + CHECK_MS;
 
-    while ((yield* Clock.currentTimeMillis) < until) {
+    while ((yield* moment).steady < until) {
       const container = (yield* containersOf(kept.name)).find(
         (each) => each.release === release
       );
@@ -464,12 +464,15 @@ const tidy = (
         yield* removeImage(
           name,
           release,
-          releaseOf(record, release)?.of ?? null
+          releaseOf(record, release)?.of ?? null,
+          unlessNaming
         );
       }
     }
 
     yield* dropOldLogs(places, record);
+    yield* dropBuild(places, name);
+    yield* dropLeft(places);
   });
 
 const takenOff = (kept: Kept) =>
@@ -490,11 +493,13 @@ const takenOff = (kept: Kept) =>
       yield* removeImage(
         name,
         release,
-        releaseOf(kept.record, release)?.of ?? null
+        releaseOf(kept.record, release)?.of ?? null,
+        whileNaming
       );
     }
 
     yield* removeNetwork(name);
+    yield* dropLeft(places);
     yield* forgetKey(places, name);
     yield* forgetProject(places, name);
     kept.isGone = true;

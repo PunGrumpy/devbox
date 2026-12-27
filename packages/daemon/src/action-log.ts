@@ -1,9 +1,9 @@
 import { constants } from "node:fs";
-import { mkdir, open } from "node:fs/promises";
+import { mkdir, open, rename } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Semaphore } from "effect";
 
 import { daemonLogDir } from "./unit.ts";
 
@@ -16,6 +16,32 @@ export class ActionLogError extends Schema.TaggedError<ActionLogError>()(
   "ActionLogError",
   { message: Schema.String }
 ) {}
+
+/** The size a log is put aside at, so no hub fills the disk with what it asks. */
+export const MOST_LOG_FILE_BYTES = 16 * 1024 * 1024;
+
+/** How many logs that were put aside stay, `actions.log.1` the newest. */
+export const OLD_LOGS = 4;
+
+const Errno = Schema.Struct({ code: Schema.String });
+
+const putAside = async (log: string, nth = OLD_LOGS) => {
+  const from = nth === 1 ? log : `${log}.${nth - 1}`;
+
+  try {
+    await rename(from, `${log}.${nth}`);
+  } catch (error) {
+    const errno = Schema.decodeUnknownOption(Errno)(error);
+
+    if (!Option.exists(errno, ({ code }) => code === "ENOENT")) {
+      throw error;
+    }
+  }
+
+  if (nth > 1) {
+    await putAside(log, nth - 1);
+  }
+};
 
 const together = (...flags: readonly number[]) =>
   flags.reduce((all, flag) => all + flag, 0);
@@ -65,33 +91,49 @@ const inDir = (dir: FileHandle, dirPath: string, name: string) =>
     name
   );
 
+const appendTo = async (log: string, file: string, text: string) => {
+  const handle = await open(log, FILE_FLAGS, 0o600);
+
+  try {
+    const stat = await handle.stat();
+
+    if (!stat.isFile() || stat.uid !== ownUid() || stat.nlink !== 1) {
+      refuse(`${file} is not a file devboxd's user owns alone`);
+    }
+
+    await handle.chmod(0o600);
+
+    if (
+      stat.size > 0 &&
+      stat.size + Buffer.byteLength(text) > MOST_LOG_FILE_BYTES
+    ) {
+      return false;
+    }
+
+    await handle.appendFile(text);
+
+    return true;
+  } finally {
+    await handle.close();
+  }
+};
+
 const appendChecked = async (file: string, text: string) => {
   const dirPath = path.dirname(file);
   const dir = await checkedDir(dirPath);
+  const log = inDir(dir, dirPath, path.basename(file));
 
   try {
-    const handle = await open(
-      inDir(dir, dirPath, path.basename(file)),
-      FILE_FLAGS,
-      0o600
-    );
-
-    try {
-      const stat = await handle.stat();
-
-      if (!stat.isFile() || stat.uid !== ownUid() || stat.nlink !== 1) {
-        refuse(`${file} is not a file devboxd's user owns alone`);
-      }
-
-      await handle.chmod(0o600);
-      await handle.appendFile(text);
-    } finally {
-      await handle.close();
+    if (!(await appendTo(log, file, text))) {
+      await putAside(log);
+      await appendTo(log, file, text);
     }
   } finally {
     await dir.close();
   }
 };
+
+const oneAtATime = Semaphore.makeUnsafe(1);
 
 const Thrown = Schema.Struct({ message: Schema.String });
 
@@ -129,8 +171,12 @@ export const settleActionLogDir = (rootDir: string) =>
  * that open directory, by its `/proc/self/fd` path, so swapping the directory for a link while it
  * writes reaches nothing else. On Linux it never opens the file by its path: without `/proc` the
  * write fails, and so the op is refused. Elsewhere, where there is no `/proc`, it opens it by path.
+ * A log that would pass `MOST_LOG_FILE_BYTES` is put aside first, and the newest `OLD_LOGS` stay.
  */
 export const appendToActionLog = (file: string, text: string) =>
-  checked(async () => {
-    await appendChecked(file, text);
-  });
+  Semaphore.withPermit(
+    oneAtATime,
+    checked(async () => {
+      await appendChecked(file, text);
+    })
+  );

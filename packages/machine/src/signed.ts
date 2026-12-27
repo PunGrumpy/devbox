@@ -102,6 +102,14 @@ export const notDone = (asked: string) => `devboxd does not do ${asked}`;
 /** What devboxd answers, with 403, to an op its machine's daemon.json does not allow. */
 export const notAllowed = (op: string) => `this machine does not allow ${op}`;
 
+/** What a machine answers, with 503, when it is at work on as many requests as it takes at once. */
+export const BUSY =
+  "this machine is at work on as many requests as it takes at once";
+
+/** What devboxd answers, with 429, to a hub that asked for more in a minute than it takes. */
+export const ASKED_TOO_OFTEN =
+  "this hub asked for more in a minute than devboxd takes, so devboxd did nothing";
+
 /** What devboxd answers, with 500, when it cannot write an op's line to its action log. */
 export const LOG_UNWRITTEN =
   "devboxd could not write its action log, so it ran nothing";

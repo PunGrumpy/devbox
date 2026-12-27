@@ -6,7 +6,7 @@ export const APPS = [
   { id: "orca", name: "Orca" },
   { id: "agent-browser", name: "agent-browser" },
   { id: "board", name: "Board" },
-  { id: "capy", name: "Capy Dock" },
+  { id: "capy", name: "Capy" },
 ] as const;
 
 export type AppId = (typeof APPS)[number]["id"];

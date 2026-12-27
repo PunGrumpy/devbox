@@ -12,15 +12,18 @@ const VIRTUAL = new Set([
   "cgroup2",
   "configfs",
   "debugfs",
+  "cramfs",
   "devpts",
   "devtmpfs",
   "efivarfs",
+  "erofs",
   "fuse.gvfsd-fuse",
   "fuse.lxcfs",
   "fuse.portal",
   "fuse.snapfuse",
   "fusectl",
   "hugetlbfs",
+  "iso9660",
   "mqueue",
   "nfsd",
   "nsfs",
@@ -51,6 +54,9 @@ interface Mounted {
   readonly fs: string;
 }
 
+const isImage = (fs: string) =>
+  VIRTUAL.has(fs) || fs.startsWith("fuse.squashfuse");
+
 const mountedOf = (line: string) => {
   const [device, mount, fs] = line.split(" ");
 
@@ -67,14 +73,18 @@ const mountedOf = (line: string) => {
 
 /**
  * The filesystems in a mount table, as `/proc/mounts` lists them, that hold files on a disk or a
- * share: none of the kernel's own, such as `proc`, `tmpfs` or `overlay`. A device mounted twice is
- * listed once, where it was mounted first.
+ * share: none of the kernel's own, such as `proc`, `tmpfs` or `overlay`, and no image that is always
+ * full, such as a CD's. A mount another one covers is not seen, so its size cannot be read. A device
+ * mounted twice is listed once, where it was mounted first.
  */
 export const mountsOf = (table: string) => {
   const byDevice = new Map<string, Mounted>();
 
-  for (const m of table.split("\n").flatMap(mountedOf)) {
-    if (!VIRTUAL.has(m.fs) && !byDevice.has(m.device)) {
+  const all = table.split("\n").flatMap(mountedOf);
+  const top = new Map(all.map((m) => [m.mount, m]));
+
+  for (const m of all) {
+    if (top.get(m.mount) === m && !isImage(m.fs) && !byDevice.has(m.device)) {
       byDevice.set(m.device, m);
     }
   }
@@ -84,13 +94,16 @@ export const mountsOf = (table: string) => {
 
 const DISK_READ = "3 seconds";
 
+const AT_ONCE = 16;
+
 /** The most disks devboxd sends, so a machine with hundreds of mounts still fits in a frame. */
 export const MOST_DISKS = 64;
 
 /**
  * The disks mounted here, largest first, and the largest `MOST_DISKS` of them alone, each with its
  * size and what is used of it. A mount whose size cannot be read within a few seconds, such as a
- * network share that hangs, or is 0, is left out, and a machine with no mount table has none.
+ * network share that hangs, or is 0, is left out. Null on a machine with no mount table, which
+ * cannot tell.
  */
 export const disksHere = Effect.gen(function* () {
   const host = yield* Host;
@@ -100,12 +113,14 @@ export const disksHere = Effect.gen(function* () {
     .readFileString(path.join(host.rootDir, "proc", "mounts"))
     .pipe(Effect.option);
 
-  const mounted = Option.match(table, { onNone: () => [], onSome: mountsOf });
+  if (Option.isNone(table)) {
+    return null;
+  }
 
   const sized = yield* Effect.forEach(
-    mounted,
+    mountsOf(table.value),
     (m) =>
-      host.diskOf(m.mount).pipe(
+      host.diskOf(m.mount, m.fs).pipe(
         Effect.timeoutOption(DISK_READ),
         Effect.map((bytes) =>
           Option.map(
@@ -114,7 +129,7 @@ export const disksHere = Effect.gen(function* () {
           )
         )
       ),
-    { concurrency: "unbounded" }
+    { concurrency: AT_ONCE }
   );
 
   return sized

@@ -4,7 +4,6 @@ import { backupArgs, restoreArgs } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
   ensureRepository,
-  forgetOld,
   fsFailed,
   mustHaveRun,
   newFolder,
@@ -25,10 +24,11 @@ import { Effect, FileSystem, Option, Schema } from "effect";
 
 import {
   backingUp,
+  backUpWhole,
   beginHere,
+  forgetAll,
   hiding,
   mustBeginHere,
-  mustHaveReadAll,
   snapshotsIn,
   UPLOAD_MS,
 } from "../deploy/backing-up.ts";
@@ -124,6 +124,14 @@ const Dumps = Schema.fromJsonString(Schema.Array(DatabaseDump));
 const writeDumps = (repository: Repository, file: string) =>
   Effect.gen(function* () {
     const moments = momentsIn(heldIn(yield* snapshotsIn(repository)));
+    const [newest] = moments;
+
+    if (newest !== undefined && newest.at > (yield* nowIso)) {
+      const out = yield* Output;
+      yield* out.warn(
+        `the dump ${newest.id} says it is of ${newest.at}, which is still to come, so until then a restore of the latest brings that one back`
+      );
+    }
 
     yield* writeWhole(
       file,
@@ -167,22 +175,24 @@ const upload = (
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const argv = backupArgs(
-      { sources: [], stage: absolutePath(stage) },
-      ownOf(repository, login),
-      [],
-      began
-    );
-
-    const ran = yield* onceUnlocked(
+    yield* backUpWhole(
       repository,
-      host.run(argv, {
-        env: { ...repository.env, TZ: "UTC" },
-        timeoutMs: UPLOAD_MS,
-      })
+      {
+        argvTo: (to) =>
+          backupArgs(
+            { sources: [], stage: absolutePath(stage) },
+            to,
+            [],
+            began
+          ),
+        run: (argv) =>
+          host.run(argv, {
+            env: { ...repository.env, TZ: "UTC" },
+            timeoutMs: UPLOAD_MS,
+          }),
+      },
+      ownOf(repository, login).tag
     );
-
-    yield* mustHaveReadAll(repository, argv, ran);
   });
 
 /** Runs what needs a database's server, and holds off what would stop it meanwhile. */
@@ -314,7 +324,7 @@ const dumpNow = <R>(
       spoiling(owned.login, dumpOne(owned))
     );
 
-    const pruned = yield* Effect.result(forgetOld(repository, KEEP_ALL_WITHIN));
+    const pruned = yield* Effect.result(forgetAll(repository, KEEP_ALL_WITHIN));
     yield* writeDumps(repository, dumps);
     yield* allOf(
       failures.flat(),
@@ -353,6 +363,14 @@ export const beginAgain = (places: BackupPlaces, database: string) =>
     const { begun, last } = databaseBackupFiles(places, database);
     yield* fs.remove(last, { force: true });
     yield* fs.remove(begun, { recursive: true, force: true });
+  }).pipe(Effect.mapError(fsFailed));
+
+/** Takes away what a restore into `database` that was cut off had brought. */
+export const dropRestore = (places: BackupPlaces, database: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const { restore } = databaseBackupFiles(places, database);
+    yield* fs.remove(restore, { recursive: true, force: true });
   }).pipe(Effect.mapError(fsFailed));
 
 const repositoryOf = (places: BackupPlaces, database: string) =>
