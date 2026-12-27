@@ -97,7 +97,9 @@ jobs:
         with:
           bun-version-file: package.json
       - name: Check a change to devboxd carries a changeset
-        run: git diff --name-status HEAD^1 HEAD | bun packages/daemon/src/release.ts changeset
+        run: |
+          set -o pipefail
+          git diff --name-status HEAD^1 HEAD | bun packages/daemon/src/release.ts changeset
 
   cli-macos:
     name: CLI / macos-latest
