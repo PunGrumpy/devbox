@@ -516,5 +516,5 @@ export const ProjectFormSkeleton = () => (
 
 /** The form that makes a database before the hub has answered. */
 export const DatabaseFormSkeleton = () => (
-  <FormWords lines={[["Name"], []]} titles={DATABASE_FORM_STEPS} />
+  <FormWords lines={[[], ["Name"], []]} titles={DATABASE_FORM_STEPS} />
 );

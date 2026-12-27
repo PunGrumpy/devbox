@@ -54,6 +54,18 @@ const PROJECTS = [
   project("api"),
 ];
 
+const UNREAD_WHY =
+  "devboxd could not read the dumps of docs, so leave them out to get the others: it is damaged";
+
+const failedRestore = (why: string) =>
+  database("main", {
+    backup: { dumps: [], last: { last: "never" }, running: false },
+    from: { database: "main", dump: "0a1b2c3d", without: [] },
+    image: null,
+    last: failedAt("restore", why),
+    running: false,
+  });
+
 const Page = ({ machines }: { machines: readonly Machine[] }) => {
   const route = useSyncExternalStore(router.subscribe, router.getRoute);
 
@@ -109,19 +121,33 @@ const press = async (name: string) => {
   await settle();
 };
 
-const type = async (label: string, text: string) => {
-  const field = [...document.querySelectorAll("input")].find(
+const field = (label: string) =>
+  [...document.querySelectorAll("input")].find(
     ({ id }) =>
       document.querySelector(`label[for="${id}"]`)?.textContent === label
   );
 
+const follow = async (name: string) => {
+  const link = [...document.querySelectorAll("a")].find(
+    ({ textContent }) => textContent === name
+  );
+
   await step(() => {
-    if (field !== undefined) {
+    window.location.hash = link?.hash ?? "";
+  });
+  await settle();
+};
+
+const type = async (label: string, text: string) => {
+  const input = field(label);
+
+  await step(() => {
+    if (input !== undefined) {
       Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value"
-      )?.set?.call(field, text);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
+      )?.set?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
 };
@@ -190,6 +216,45 @@ describe("making a database", () => {
   });
 });
 
+describe("starting from a dump", () => {
+  test("restores a database the machine lost, under its old name", async () => {
+    await mount("#/databases/new", databaseMachine("edge-7", []));
+    await type("Name", "main");
+    await press("Start from a dump");
+
+    expect(said()).toContain("RESTIC_HOST");
+    expect(document.activeElement?.id).toBe(
+      field("Name the old database had")?.id ?? "no field"
+    );
+    expect(field("Name of the new database")?.value).toBe("main");
+
+    await press("Restore");
+    expect(sent).toEqual([
+      'POST /api/machines/edge-7/backup-database {"dump":"latest","from":"main","version":"18","act":"restore","engine":"postgresql","database":"main"}',
+    ]);
+  });
+
+  test("needs its own op, and not the one that makes an empty one", async () => {
+    await mount(
+      "#/databases/new?from=main",
+      databaseMachine("edge-7", [], ["database"])
+    );
+
+    expect(button("Restore")?.disabled).toBe(true);
+    expect(said()).toMatch(/--ops [a-z,-]*backup-database/u);
+  });
+
+  test("asks nothing of a machine that has no backups set up", async () => {
+    await mount(
+      "#/databases/new?from=main",
+      databaseMachine("edge-7", [database("shop-db", { backup: null })])
+    );
+
+    expect(button("Restore")?.disabled).toBe(true);
+    expect(said()).toContain("Set it up");
+  });
+});
+
 describe("a database's page", () => {
   test("shows why it failed, and tries again with an update", async () => {
     await mount(
@@ -212,29 +277,57 @@ describe("a database's page", () => {
     ]);
   });
 
-  test("restores the rest when a project's dump could not be read, under another name", async () => {
+  test("leads to the same restore again without the project it could not read", async () => {
     await mount(
-      "#/databases/edge-7/shop-two",
+      "#/databases/edge-7/main",
+      databaseMachine("edge-7", [failedRestore(UNREAD_WHY)])
+    );
+
+    expect(said()).toContain("main was not restored");
+
+    await follow("Restore without docs");
+    expect(said()).toContain("leaves out docs");
+    expect(said()).toContain("removes it first");
+
+    await press("Restore without docs");
+    expect(sent).toEqual([
+      "DELETE /api/machines/edge-7/database?database=main",
+    ]);
+  });
+
+  test("leads to the name to correct when there is no dump of it", async () => {
+    await mount(
+      "#/databases/edge-7/main",
       databaseMachine("edge-7", [
-        database("shop-db"),
-        database("shop-two", {
-          backup: { dumps: [], last: { last: "never" }, running: false },
-          image: null,
-          last: failedAt(
-            "restore",
-            "devboxd could not read the dumps of docs, so leave them out to get the others: it is damaged"
-          ),
-          running: false,
+        failedRestore("the repository has no dump of main"),
+      ])
+    );
+
+    expect(said()).toContain("The repository has no dump of main.");
+    expect(said()).toContain("RESTIC_HOST");
+
+    await follow("Correct the name");
+    await type("Name the old database had", "orders");
+    await type("Name of the new database", "orders");
+    await press("Restore");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toStartWith("POST /api/machines/edge-7/backup-database ");
+    expect(sent[0]).toContain('"dump":"latest"');
+    expect(sent[0]).toContain('"from":"orders"');
+  });
+
+  test("says which dump it was made from, and what that left out", async () => {
+    await mount(
+      "#/databases/edge-7/main-2",
+      databaseMachine("edge-7", [
+        database("main-2", {
+          from: { database: "main", dump: "0a1b2c3d", without: ["docs"] },
         }),
       ])
     );
-    await press("Restore without docs");
 
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toStartWith("POST /api/machines/edge-7/backup-database ");
-    expect(sent[0]).toContain('"database":"shop-db-restored"');
-    expect(sent[0]).toContain('"from":"shop-db"');
-    expect(sent[0]).toContain('"without":["docs"]');
+    expect(said()).toContain("Made from");
+    expect(said()).toContain("Without docs");
   });
 
   test("does not invent the stop of one that was never made before", async () => {
@@ -316,10 +409,14 @@ describe("a database's page", () => {
     expect(said()).toContain("its dumps stay in the repository");
   });
 
-  test("is not found on a machine that has none of that name", async () => {
+  test("is not found on a machine that has none of that name, and can come back from a dump", async () => {
     await mount("#/databases/edge-7/nope", databaseMachine("edge-7", []));
 
     expect(document.body.textContent).toContain("nope");
     expect(button("Remove")).toBeUndefined();
+
+    await follow("bring it back from a dump");
+    expect(field("Name the old database had")?.value).toBe("nope");
+    expect(field("Name of the new database")?.value).toBe("nope");
   });
 });

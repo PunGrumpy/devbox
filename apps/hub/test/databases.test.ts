@@ -11,7 +11,8 @@ import {
   engineText,
   envStand,
   isDatabaseMoving,
-  isRestoring,
+  isDumpMissing,
+  isFromDump,
   nameProblem,
   projectsLeft,
   unreadIn,
@@ -205,7 +206,6 @@ describe("a restore that failed over a project's dump", () => {
     expect(source).toContain("`devboxd could not read the dumps of $");
     expect(source).toContain('", so leave them out to get the others"');
     expect(unreadIn(UNREAD)).toEqual(["docs", "api"]);
-    expect(isRestoring(UNREAD)).toBe(true);
   });
 
   test("names none when no dump could be read, since nothing is left then", () => {
@@ -216,9 +216,38 @@ describe("a restore that failed over a project's dump", () => {
     ).toEqual([]);
   });
 
+  test("knows the words for a dump that is not there", async () => {
+    const source = await Bun.file(
+      new URL(
+        "../../../packages/daemon/src/databases/dumps.ts",
+        import.meta.url
+      )
+    ).text();
+
+    expect(source).toContain("`the repository has no dump of $");
+    expect(source).toContain("} is no dump of $");
+    expect(
+      [
+        "the repository has no dump of oders",
+        "a1b2c3d4 is no dump of shop-db",
+        "docker does not answer",
+      ].map((why) => isDumpMissing(failedAt("restore", why)))
+    ).toEqual([true, true, false]);
+  });
+
   test("names none once it is tried again", () => {
     expect(unreadIn({ ...UNREAD, outcome: "settling" })).toEqual([]);
   });
+});
+
+test("a database says itself whether a dump made it, and an older devboxd only at that step", () => {
+  const from = { database: "main", dump: "latest", without: [] };
+  const last = goingAt("pull");
+
+  expect(isFromDump({ from, last })).toBe(true);
+  expect(isFromDump({ last, from: null })).toBe(false);
+  expect(isFromDump({ last })).toBe(false);
+  expect(isFromDump({ last: goingAt("restore") })).toBe(true);
 });
 
 describe("the name a project gets an address under", () => {

@@ -1,21 +1,32 @@
 "use client";
 
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { DocsLink, RefusedOr, useAct } from "@/components/database-acts";
 import { EnvField } from "@/components/database-connect";
+import {
+  BackupsStand,
+  FromDumpFields,
+  useRestoring,
+  VersionSelect,
+} from "@/components/database-from-dump";
 import { ActionRow, ARRIVE, Input, Step } from "@/components/form";
-import { BusyLabel, EmptyCard, PRIMARY } from "@/components/frame";
+import { BusyLabel, Choice, EmptyCard, PRIMARY } from "@/components/frame";
 import { OpsNote } from "@/components/host";
+import { TEXT_LINK } from "@/components/list";
 import { StateMark } from "@/components/mark";
 import { Select } from "@/components/select";
-import { Notice, TOOL_SELECT } from "@/components/tab-parts";
+import { Notice, SEGMENT, TOOL_SELECT } from "@/components/tab-parts";
 import { connectsStore } from "@/lib/connects";
-import { requestDatabase } from "@/lib/database-ops";
+import {
+  requestDatabase,
+  requestDatabaseRemoval,
+  requestRestore,
+} from "@/lib/database-ops";
 import {
   canWrite,
   DATABASE_FORM_STEPS,
-  DATABASE_VERSIONS,
   databaseNamed,
   databasesIn,
   databasesOn,
@@ -25,8 +36,9 @@ import {
   USUAL_VERSION,
 } from "@/lib/databases";
 import type { DatabaseVersion, EnvDraft, EnvStand } from "@/lib/databases";
+import { isNotSetUp, mayHaveBackups, restoreText } from "@/lib/from-dump";
 import { allowedOps, withheldOf } from "@/lib/host";
-import type { DaemonHub } from "@/lib/host";
+import type { DaemonHub, RootOp } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { router } from "@/lib/route";
@@ -34,8 +46,28 @@ import type { Route } from "@/lib/route";
 
 const NO_PROJECT = "";
 
-const makesDatabases = (machine: Machine) =>
-  databasesOn(machine) !== null && withheldOf(machine, ["database"]) === null;
+type Start = "dump" | "empty";
+
+const STARTS = [
+  { key: "empty", label: "Empty" },
+  { key: "dump", label: "From a dump" },
+] as const satisfies readonly { key: Start; label: string }[];
+
+const OP_OF = {
+  dump: "backup-database",
+  empty: "database",
+} as const satisfies Record<Start, RootOp>;
+
+const DATABASE_OPS = [
+  "database",
+  "backup-database",
+  "remove-database",
+] as const satisfies readonly RootOp[];
+
+const takes = (machine: Machine | null, start: Start) =>
+  machine !== null &&
+  databasesOn(machine) !== null &&
+  withheldOf(machine, [OP_OF[start]]) === null;
 
 interface DatabaseFormProps {
   hub: DaemonHub | null;
@@ -45,13 +77,13 @@ interface DatabaseFormProps {
   route: Extract<Route, { kind: "database-form" }>;
 }
 
-const Unable = ({
-  hub,
-  machine,
-}: {
+interface UnableProps {
   hub: DaemonHub | null;
   machine: Machine;
-}) => {
+  start: Start;
+}
+
+const Unable = ({ hub, machine, start }: UnableProps) => {
   if (databasesOn(machine) === null) {
     return (
       <Notice>
@@ -63,46 +95,27 @@ const Unable = ({
     );
   }
 
-  return allowedOps(machine).has("database") ? null : (
+  const allowed = allowedOps(machine);
+
+  return allowed.has(OP_OF[start]) ? null : (
     <Notice>
       <OpsNote
         hub={hub}
         machine={machine}
-        ops={["database", "backup-database", "remove-database"]}
+        ops={DATABASE_OPS.filter((op) => !allowed.has(op))}
       />
     </Notice>
   );
 };
 
-const firstOn = (machines: readonly Machine[], asked: string | undefined) =>
+const firstOn = (
+  machines: readonly Machine[],
+  asked: string | undefined,
+  start: Start
+) =>
   machines.find(({ name }) => name === asked) ??
-  machines.find(makesDatabases) ??
+  machines.find((machine) => takes(machine, start)) ??
   machines.at(0);
-
-interface VersionSelectProps {
-  onChange: (version: DatabaseVersion) => void;
-  version: DatabaseVersion;
-}
-
-const VersionSelect = ({ onChange, version }: VersionSelectProps) => (
-  <Select
-    className={TOOL_SELECT}
-    label="Version"
-    labelShown={false}
-    onChoose={(next) => {
-      const picked = DATABASE_VERSIONS.find((each) => each === next);
-
-      if (picked !== undefined) {
-        onChange(picked);
-      }
-    }}
-    options={DATABASE_VERSIONS.map((each) => ({
-      label: `PostgreSQL ${each}`,
-      value: each,
-    }))}
-    value={version}
-  />
-);
 
 interface WhoProps {
   draft: EnvDraft;
@@ -161,12 +174,109 @@ const Who = ({
   </>
 );
 
+const emptyNote = (project: Project | undefined) =>
+  project === undefined
+    ? "Its page shows each step until it is up."
+    : `Its page shows each step. Keep the hub open until it is up, since only then ${project.name} can be connected.`;
+
+interface EmptyFieldsProps {
+  id: string;
+  machine: string;
+  name: string;
+  onFromDump: () => void;
+  onName: (name: string) => void;
+  onVersion: (version: DatabaseVersion) => void;
+  problem: string | null;
+  shown: boolean;
+  version: DatabaseVersion;
+}
+
+const EmptyFields = ({
+  id,
+  machine,
+  name,
+  onFromDump,
+  onName,
+  onVersion,
+  problem,
+  shown,
+  version,
+}: EmptyFieldsProps) => (
+  <div className={`flex flex-col gap-3 ${ARRIVE}`}>
+    <div className="flex">
+      <VersionSelect onChange={onVersion} version={version} />
+    </div>
+    <Input
+      id={id}
+      label="Name"
+      onChange={(next) => {
+        onName(next.trim());
+      }}
+      placeholder="shop-db"
+      problem={problem ?? undefined}
+      shown={shown}
+      value={name}
+    />
+    <p className="text-muted -mt-2 text-xs leading-normal wrap-anywhere">
+      {`If one of this name and version was removed from ${machine}, its data stays there until root deletes it, and this opens it again. On a machine that was set up anew it starts empty, and then no project is backed up there while the repository has dumps of it from before. `}
+      <button className={TEXT_LINK} onClick={onFromDump} type="button">
+        Start from a dump
+      </button>{" "}
+      to get those back.
+    </p>
+  </div>
+);
+
+const RESTORE_NOTE =
+  "Its page shows each step. Look at the data once it is up, then connect your projects there.";
+
+interface SendRowProps {
+  idle: string;
+  isOff: boolean;
+  isSending: boolean;
+  note: string;
+  refused: string | null;
+}
+
+const SendRow = ({ idle, isOff, isSending, note, refused }: SendRowProps) => (
+  <ActionRow
+    note={
+      <>
+        <RefusedOr refused={refused}>{note}</RefusedOr>
+        {isNotSetUp(refused) ? (
+          <span className="shrink-0">
+            <DocsLink to="projects.md#set-it-up">Set it up</DocsLink>
+          </span>
+        ) : null}
+      </>
+    }
+  >
+    <button
+      aria-busy={isSending}
+      className={PRIMARY}
+      disabled={isSending || isOff}
+      type="submit"
+    >
+      <BusyLabel busy={isSending} idle={idle} working="Asking…" />
+    </button>
+  </ActionRow>
+);
+
+const focusOn = (id: string) => {
+  document.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus();
+};
+
 const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const field = useId();
-  const { act, busy, refused } = useAct();
+  const old = useId();
+  const { act, busy, forget, refused } = useAct();
+
+  const [start, setStart] = useState<Start>(
+    route.restore === undefined ? "empty" : "dump"
+  );
 
   const [on, setOn] = useState(
-    () => firstOn(machines, route.machine)?.name ?? ""
+    () => firstOn(machines, route.machine, start)?.name ?? ""
   );
 
   const [name, setName] = useState("");
@@ -181,6 +291,15 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const there = (projects ?? []).filter((each) => each.machine === on);
   const project = there.find((each) => each.name === chosen);
   const isSending = busy !== null;
+
+  const restoring = useRestoring({
+    machine,
+    opened: route.restore ?? null,
+    there: here,
+  });
+
+  const { choice, plan } = restoring;
+  const isEmpty = start === "empty";
   const problem = isSending ? null : nameProblem(name, here);
 
   const stand =
@@ -188,17 +307,55 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
       ? null
       : envStand(draft.env, project, databases, name);
 
-  const isReady = stand === null || canWrite(stand, draft);
+  const isReady = isEmpty
+    ? stand === null || canWrite(stand, draft)
+    : mayHaveBackups(here);
 
-  const send = async () => {
-    const database = { machine: on, name };
+  const choose = (next: Start) => {
+    if (next === "dump" && choice.from === "" && name !== "") {
+      restoring.change({ from: name });
+    }
+
+    setStart(next);
+    setTried(false);
+    forget();
+  };
+
+  const follow = async (
+    called: string,
+    ask: () => ReturnType<typeof requestRestore>
+  ) => {
+    const database = { machine: on, name: called };
+    const before = databaseNamed(machines, database)?.last.askedAt;
     const address = window.location.hash;
 
     const taken = await act({
-      ask: async () => await requestDatabase(database, version),
-      of: name,
-      shows: (snapshot) => databaseNamed(snapshot.machines, database) !== null,
+      ask,
+      of: called,
+      shows: (snapshot) => {
+        const now = databaseNamed(snapshot.machines, database);
+
+        return now !== null && now.last.askedAt !== before;
+      },
     });
+
+    return {
+      taken,
+      lead: () => {
+        if (window.location.hash === address) {
+          router.navigate({ ...database, kind: "database", tab: "overview" });
+        }
+      },
+    };
+  };
+
+  const make = async () => {
+    const database = { machine: on, name };
+
+    const { lead, taken } = await follow(
+      name,
+      async () => await requestDatabase(database, version)
+    );
 
     if (!taken) {
       return;
@@ -212,9 +369,52 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
       });
     }
 
-    if (window.location.hash === address) {
-      router.navigate({ ...database, kind: "database", tab: "overview" });
+    lead();
+  };
+
+  const restore = async () => {
+    const database = { machine: on, name: plan.name };
+
+    const { lead, taken } = await follow(plan.name, async () => {
+      if (plan.replaces !== null) {
+        const gone = await requestDatabaseRemoval(plan.replaces);
+
+        if (!gone.ok) {
+          return gone;
+        }
+      }
+
+      return await requestRestore(database, {
+        dump: plan.dump,
+        from: choice.from,
+        version: plan.version,
+        without: plan.without,
+      });
+    });
+
+    if (taken) {
+      lead();
     }
+  };
+
+  const submit = () => {
+    if (isEmpty) {
+      if (problem === null) {
+        return make;
+      }
+
+      focusOn(field);
+
+      return null;
+    }
+
+    if (plan.fromProblem === null && plan.nameProblem === null) {
+      return restore;
+    }
+
+    focusOn(plan.fromProblem === null ? field : old);
+
+    return null;
   };
 
   return (
@@ -223,25 +423,28 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (problem !== null) {
-          setTried(true);
-          document.querySelector<HTMLElement>(`#${CSS.escape(field)}`)?.focus();
-        } else if (isReady && !isSending) {
-          void send();
+        if (isSending || !isReady) {
+          return;
         }
+
+        const send = submit();
+        setTried(send === null);
+        void send?.();
       }}
     >
       <ol className="flex flex-col gap-8">
         <Step heading="h2" number={1} title={DATABASE_FORM_STEPS[0]}>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex">
             <Select
               className={TOOL_SELECT}
+              disabled={isSending}
               label="Machine"
               labelShown={false}
               onChoose={(next) => {
                 setOn(next);
                 setChosen(NO_PROJECT);
                 setDraft(EMPTY_ENV);
+                forget();
               }}
               options={machines.map((each) => ({
                 label: each.name,
@@ -250,70 +453,86 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
               }))}
               value={on}
             />
-            <VersionSelect onChange={setVersion} version={version} />
           </div>
-          <Input
-            id={field}
-            label="Name"
-            onChange={(next) => {
-              setName(next.trim());
-            }}
-            placeholder="shop-db"
-            problem={problem ?? undefined}
-            shown={tried || name !== ""}
-            value={name}
-          />
-          <p className="text-muted -mt-2 text-xs leading-normal">
-            The name of one you removed, on the version it had, brings its data
-            back.
-          </p>
-          {machine === null ? null : <Unable hub={hub} machine={machine} />}
+          {machine === null ? null : (
+            <Unable hub={hub} machine={machine} start={start} />
+          )}
         </Step>
         <Step heading="h2" number={2} title={DATABASE_FORM_STEPS[1]}>
-          <Who
-            draft={draft}
-            on={on}
-            onChoose={(next) => {
-              setChosen(next);
-              setDraft(({ env }) => ({ env, replace: false }));
-            }}
-            onDraft={setDraft}
-            project={project}
-            stand={stand}
-            there={there}
-          />
+          <div className="flex">
+            <Choice
+              className={SEGMENT}
+              label={DATABASE_FORM_STEPS[1]}
+              onChoose={choose}
+              options={STARTS}
+              value={start}
+            />
+          </div>
+          {isEmpty ? (
+            <EmptyFields
+              id={field}
+              machine={on}
+              name={name}
+              onFromDump={() => {
+                flushSync(() => {
+                  choose("dump");
+                });
+                focusOn(old);
+              }}
+              onName={setName}
+              onVersion={setVersion}
+              problem={problem}
+              shown={tried || name !== ""}
+              version={version}
+            />
+          ) : (
+            <>
+              {takes(machine, "dump") ? (
+                <BackupsStand machine={on} there={here} />
+              ) : null}
+              <FromDumpFields
+                ids={{ from: old, name: field }}
+                isSending={isSending}
+                machine={on}
+                restoring={restoring}
+                there={here}
+                tried={tried}
+              />
+            </>
+          )}
         </Step>
+        {isEmpty ? (
+          <Step heading="h2" number={3} title={DATABASE_FORM_STEPS[2]}>
+            <Who
+              draft={draft}
+              on={on}
+              onChoose={(next) => {
+                setChosen(next);
+                setDraft(({ env }) => ({ env, replace: false }));
+              }}
+              onDraft={setDraft}
+              project={project}
+              stand={stand}
+              there={there}
+            />
+          </Step>
+        ) : null}
       </ol>
-      <ActionRow
-        note={
-          <RefusedOr refused={refused}>
-            {project === undefined
-              ? "Its page shows each step until it is up."
-              : `Its page shows each step. Keep the hub open until it is up, since only then ${project.name} can be connected.`}
-          </RefusedOr>
-        }
-      >
-        <button
-          aria-busy={isSending}
-          className={PRIMARY}
-          disabled={
-            isSending ||
-            !isReady ||
-            machine === null ||
-            !makesDatabases(machine)
-          }
-          type="submit"
-        >
-          <BusyLabel busy={isSending} idle="Make it" working="Asking…" />
-        </button>
-      </ActionRow>
+      <SendRow
+        idle={isEmpty ? "Make it" : restoreText(plan.without)}
+        isOff={!isReady || !takes(machine, start)}
+        isSending={isSending}
+        note={isEmpty ? emptyNote(project) : RESTORE_NOTE}
+        refused={refused}
+      />
     </form>
   );
 };
 
 /**
- * Making a database: where it runs, and the project that gets its address, with the name it is
- * written under before anything runs. The page goes on to the database's own, which follows it.
+ * Making a database: where it runs, whether it starts empty or from a dump of one that may be gone,
+ * and the project that gets its address, with the name it is written under before anything runs. The
+ * page goes on to the database's own, which follows it.
  */
 export const DatabaseForm = ({ machines, ...rest }: DatabaseFormProps) => {
   const able = machines.filter(({ host }) => host !== undefined);

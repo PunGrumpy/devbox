@@ -6,6 +6,7 @@ import {
   databaseStanding,
   databaseWorkedAt,
   isBackupFailed,
+  isDumpMissing,
   isFree,
   unreadIn,
 } from "@/lib/databases";
@@ -54,12 +55,13 @@ export type DatabaseTrouble = "backup" | "down" | "failed" | "held";
 
 /**
  * What mends a database from its row: an act, or its page, which says how to let the hub act, or
- * restores again without the projects whose dumps could not be read.
+ * restores again without the projects whose dumps could not be read, or under the right name.
  */
 export type DatabaseMend =
   | "allow"
   | "back-up"
   | "leave-out"
+  | "rename"
   | "start"
   | "try-again";
 
@@ -443,7 +445,8 @@ const DATABASE_MENDS = {
 /**
  * What mends `trouble` with `database` on `machine`, or null when nothing can now: a backup waits
  * until the database runs with nothing on its way, and an update until its backup ends. The same
- * restore again would fail the same way, so that one leads to where a project can be left out.
+ * restore again would fail the same way, so that one leads to where a project can be left out, or
+ * the name corrected.
  */
 export const databaseMendOf = (
   trouble: DatabaseTrouble,
@@ -462,6 +465,10 @@ export const databaseMendOf = (
 
   if (trouble === "failed" && unreadIn(database.last).length > 0) {
     return "leave-out" as const;
+  }
+
+  if (trouble === "failed" && isDumpMissing(database.last)) {
+    return "rename" as const;
   }
 
   const isReady =

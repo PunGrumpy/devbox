@@ -137,6 +137,21 @@ describe("the addresses of the database pages", () => {
       "#/databases/new?machine=lab%2F7&project=shop",
       { kind: "database-form", machine: "lab/7", project: "shop" },
     ],
+    ["#/databases/new?from=", { kind: "database-form", restore: { from: "" } }],
+    [
+      "#/databases/new?machine=edge-7&from=main&dump=a1b2c3d4&name=main-2&version=19&without=docs%2Capi",
+      {
+        kind: "database-form",
+        machine: "edge-7",
+        restore: {
+          dump: "a1b2c3d4",
+          from: "main",
+          name: "main-2",
+          version: "19",
+          without: ["docs", "api"],
+        },
+      },
+    ],
     [
       "#/databases/lab%2F7/shop-db",
       { kind: "database", machine: "lab/7", name: "shop-db", tab: "overview" },

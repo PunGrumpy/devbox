@@ -18,7 +18,6 @@ import {
   useConnectsOf,
 } from "@/components/database-connect";
 import { DatabaseStandingText } from "@/components/database-parts";
-import { LeaveOut } from "@/components/database-restore";
 import { Fact, Facts, RunsOn } from "@/components/facts";
 import {
   ACTION,
@@ -57,18 +56,20 @@ import {
   databaseTitle,
   engineText,
   isBackupFailed,
-  isRestoring,
+  isDumpMissing,
+  isFailedRestore,
+  isFromDump,
   projectsLeft,
   unreadIn,
   volumeCommand,
 } from "@/lib/databases";
 import type { DatabaseStep, FleetDatabase } from "@/lib/databases";
 import type { StepState } from "@/lib/deploy";
+import { dumpTime, listed, restoreAgain, restoreText } from "@/lib/from-dump";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
-import { restoreOf } from "@/lib/restores";
 import { DATABASE_TAB_LABEL, DATABASE_TABS, hrefOf, router } from "@/lib/route";
 import type { DatabaseTab, Route } from "@/lib/route";
 
@@ -83,11 +84,9 @@ const wordOf = (step: DatabaseStep, state: StepState, isUpdate: boolean) =>
   isUpdate && state === "done" && PASSED.has(step) ? "Passed" : undefined;
 
 const useIsRestore = (database: FleetDatabase) => {
-  const { image, last } = database;
+  const { last } = database;
   const [seen, setSeen] = useState<string | null>(null);
-
-  const isKnown =
-    isRestoring(last) || (image === null && restoreOf(database) !== null);
+  const isKnown = isFromDump(database);
 
   if (isKnown && seen !== last.askedAt) {
     setSeen(last.askedAt);
@@ -176,26 +175,71 @@ const againNote = ({ image }: FleetDatabase, isRestore: boolean) => {
     : "It starts over, with the same name and version.";
 };
 
-interface StepsPanelProps extends PanelProps {
-  canRestore: boolean;
+const againWords = ({ from, last, machine }: FleetDatabase) => {
+  const left = unreadIn(last);
+
+  if (left.length > 0) {
+    const without = [...new Set([...(from?.without ?? []), ...left])];
+
+    return {
+      says: `Restore again without ${listed(without)}? The rest comes back, and what is left out keeps its dumps.`,
+      to: restoreText(without),
+    };
+  }
+
+  return isDumpMissing(last)
+    ? {
+        says: `The name has to be the one the old database had. On a new machine, RESTIC_HOST in the backup settings of ${machine} also has to be the old machine’s name.`,
+        to: "Correct the name",
+      }
+    : {
+        says: "Restore again with another dump, version or name?",
+        to: "Change the restore",
+      };
+};
+
+const RestoreAgain = ({
+  allowed,
+  database,
+}: {
+  allowed: ReadonlySet<RootOp>;
+  database: FleetDatabase;
+}) => {
+  const { says, to } = againWords(database);
+
+  return (
+    <CardFoot note={<span className="wrap-anywhere">{says}</span>}>
+      <PageLink
+        className={PRIMARY}
+        href={hrefOf({
+          kind: "database-form",
+          machine: database.machine,
+          restore: restoreAgain(database, allowed),
+        })}
+      >
+        {to}
+      </PageLink>
+    </CardFoot>
+  );
+};
+
+interface StepsPanelProps extends Omit<PanelProps, "allowed"> {
+  allowed: ReadonlySet<RootOp>;
   isRestore: boolean;
   isUpdate: boolean;
-  machines: readonly Machine[];
 }
 
 const StepsPanel = ({
   allowed,
-  canRestore,
   database,
   isRestore,
   isUpdate,
-  machines,
   now,
 }: StepsPanelProps) => {
   const { last } = database;
   const hasFailed = last.outcome === "failed";
   const { detail, sentence } = databaseFailure(last);
-  const leavesOut = hasFailed && canRestore && unreadIn(last).length > 0;
+  const canAgain = allowed.has("backup-database") && isFailedRestore(database);
 
   return (
     <Frame
@@ -229,14 +273,14 @@ const StepsPanel = ({
             </p>
           </div>
         </div>
-        {leavesOut ? (
-          <LeaveOut database={database} machines={machines} />
+        {canAgain ? (
+          <RestoreAgain allowed={allowed} database={database} />
         ) : null}
-        {hasFailed && allowed ? (
+        {hasFailed && allowed.has("database") ? (
           <TryAgain
             database={database}
             idle="Try again"
-            isSecond={leavesOut}
+            isSecond={canAgain}
             note={againNote(database, isRestore)}
           />
         ) : null}
@@ -612,6 +656,32 @@ const TabMark = ({ database, shown, tab }: TabMarkProps) => {
   );
 };
 
+const MadeFrom = ({
+  database: { from, machine },
+  machines,
+}: {
+  database: FleetDatabase;
+  machines: readonly Machine[];
+}) => {
+  if (from === null || from === undefined) {
+    return null;
+  }
+
+  const { database, dump, without } = from;
+  const at = dumpTime(machines, machine, dump);
+
+  return (
+    <Fact label="Made from">
+      <span className="flex min-w-0 flex-col">
+        <Clipped>{at === null ? database : `${database}, ${at}`}</Clipped>
+        {without.length === 0 ? null : (
+          <Clipped className="text-muted">{`Without ${listed(without)}`}</Clipped>
+        )}
+      </span>
+    </Fact>
+  );
+};
+
 interface DatabasePageProps {
   database: FleetDatabase;
   hub: DaemonHub | null;
@@ -695,6 +765,7 @@ export const DatabasePage = ({
                   </Clipped>
                 )}
               </Fact>
+              <MadeFrom database={database} machines={machines} />
               <Fact label="Volume">
                 <Clipped className="font-mono text-xs leading-5">
                   {volume}
@@ -706,12 +777,10 @@ export const DatabasePage = ({
           <Withheld hub={hub} machine={machine} tab="overview" />
           {showsSteps ? (
             <StepsPanel
-              allowed={canChange}
-              canRestore={canRestore}
+              allowed={allowed}
               database={database}
               isRestore={isRestore}
               isUpdate={isUpdate}
-              machines={machines}
               now={now}
             />
           ) : (

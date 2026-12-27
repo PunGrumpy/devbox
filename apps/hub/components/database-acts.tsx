@@ -227,6 +227,12 @@ export const RefusedOr = ({
     </span>
   );
 
+const LEADS = new Map<DatabaseMend | null, string>([
+  ["allow", "Let the hub act"],
+  ["leave-out", "Restore the rest"],
+  ["rename", "Correct the name"],
+]);
+
 interface MendingProps {
   className?: string;
   database: FleetDatabase;
@@ -249,14 +255,16 @@ export const DatabaseMending = ({
   const update = useUpdate(database);
   const { machine, name } = database;
 
-  if (mend === "allow" || mend === "leave-out") {
+  const lead = LEADS.get(mend);
+
+  if (lead !== undefined) {
     return (
       <div className={className}>
         <PageLink
           className={SMALL_ACTION_LINK}
           href={hrefOf({ machine, name, tab, kind: "database" })}
         >
-          {mend === "allow" ? "Let the hub act" : "Restore the rest"}
+          {lead}
         </PageLink>
       </div>
     );
