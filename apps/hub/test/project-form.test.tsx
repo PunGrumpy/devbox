@@ -747,6 +747,64 @@ describe("a new project's secrets", () => {
     expect(document.activeElement).toBe(valueField());
   });
 
+  test("hold the deploy when a paste of several lines is refused over a value that was there", async () => {
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await giveValue("the-old-value");
+    await pasteValue("made-up\nvalue");
+    await press("Deploy");
+
+    expect(posted()).toEqual([]);
+    expect(said()).toContain("A value is one line.");
+
+    await giveValue("the-new-value");
+    await press("Deploy");
+
+    expect(posted()).toHaveLength(2);
+  });
+
+  test("hold the deploy when a paste of several lines is refused in a row with no name", async () => {
+    answers.look = { ...READ, body: { ...READ.body, env: [] } };
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await press("Add secrets");
+    await pasteValue("made-up\nvalue");
+    await press("Deploy");
+
+    expect(posted()).toEqual([]);
+    expect(said()).toContain("A value is one line.");
+  });
+
+  test("keep a row that refused a paste when the branch changes what the repo names", async () => {
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await pasteValue("made-up\nvalue");
+    answers.look = { ...READ, body: { ...READ.body, env: ["OTHER"] } };
+    await change("Branch", "next");
+    await pause();
+
+    expect(said()).toContain("A value is one line.");
+
+    await press("Deploy");
+
+    expect(posted()).toEqual([]);
+  });
+
+  test("fill the row that refused a paste from an env file pasted into it after", async () => {
+    answers.look = { ...READ, body: { ...READ.body, env: [] } };
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await press("Add secrets");
+    await pasteValue("made-up\nvalue");
+    await pasteValue("DATABASE_URL=one\nSESSION_SECRET=two");
+
+    expect(document.querySelectorAll('input[type="password"]')).toHaveLength(2);
+
+    await press("Deploy");
+
+    expect(posted()).toHaveLength(3);
+  });
+
   test("stay while the machine cannot take them, and hold the deploy", async () => {
     await mount("#/projects/new", HOLDS);
     await fill();

@@ -60,6 +60,9 @@ export const useRows = () => {
 
   const typedIn = (id: number) => fields.current.get(id)?.value ?? "";
 
+  const isGiven = ({ id, problems }: Row) =>
+    typedIn(id) !== "" || problems.value !== null;
+
   const focus = (id: number, place: "name" | "value") => {
     const field = fields.current.get(id);
 
@@ -114,12 +117,7 @@ export const useRows = () => {
       setRows((before) => before.filter((each) => each.id !== id));
     },
     filled: () => {
-      const checked = checkedRows(
-        rows.filter(
-          ({ id, problems }) => typedIn(id) !== "" || problems.value !== null
-        ),
-        typedIn
-      );
+      const checked = checkedRows(rows.filter(isGiven), typedIn);
 
       const bad = checked.find((row) => problemIn(row) !== null);
 
@@ -144,9 +142,7 @@ export const useRows = () => {
     offer: (names: readonly string[]) => {
       const before = offered.current;
 
-      const kept = rows.filter(
-        ({ id, name }) => typedIn(id) !== "" || !before.has(name)
-      );
+      const kept = rows.filter((row) => isGiven(row) || !before.has(row.name));
 
       const there = new Set(kept.map(({ name }) => name));
 
@@ -169,13 +165,14 @@ export const useRows = () => {
         );
       });
     },
-    paste: (entries: readonly Entry[]) => {
+    paste: (into: number, entries: readonly Entry[]) => {
       const pasted = new Set(entries.map(({ name }) => name));
 
-      const kept = rows.filter(
-        ({ id, name }) =>
-          !pasted.has(name) && !(name === "" && typedIn(id) === "")
-      );
+      const isSpent = (row: Row) =>
+        row.name === "" &&
+        (row.id === into ? typedIn(into) === "" : !isGiven(row));
+
+      const kept = rows.filter((row) => !pasted.has(row.name) && !isSpent(row));
 
       const added = entries.map(rowOf);
 
@@ -285,7 +282,7 @@ const Fields = ({ busy, first, row, rows, shown }: FieldsProps) => {
     if (entries === null) {
       rows.change(id, { problems: { ...problems, value: MANY_LINES } });
     } else {
-      rows.paste(entries);
+      rows.paste(id, entries);
     }
   };
 
