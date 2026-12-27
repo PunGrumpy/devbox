@@ -694,23 +694,29 @@ describe("two projects on one machine", () => {
   });
 });
 
+const secondExitsOnceUp = async () => {
+  const server = serverWith();
+  await deployed(server);
+  push(server.docker, "b");
+  const { answer } = server.m;
+
+  server.m.answer = (url, request) => {
+    const answered = answer(url, request);
+    const next = server.docker.containers.get("devbox-web-2");
+
+    if (next !== undefined) {
+      next.running = false;
+    }
+
+    return answered;
+  };
+
+  return server;
+};
+
 describe("a release that keeps exiting", () => {
   test("is given up once it was started as often as one deploy may", async () => {
-    const server = serverWith();
-    await deployed(server);
-    push(server.docker, "b");
-    const { answer } = server.m;
-
-    server.m.answer = (url, request) => {
-      const answered = answer(url, request);
-      const next = server.docker.containers.get("devbox-web-2");
-
-      if (next !== undefined) {
-        next.running = false;
-      }
-
-      return answered;
-    };
+    const server = await secondExitsOnceUp();
 
     const { value } = await daemon(server, (hub) =>
       Effect.andThen(hub.deploy(), hub.settled())
@@ -719,6 +725,23 @@ describe("a release that keeps exiting", () => {
     expect(value.deployment.live).toBe("1");
     expect(value.releases[0]?.why).toContain(`${MAX_STARTS} times`);
     expect([...server.docker.sites.values()]).toEqual(["devbox-web-1:3000"]);
+  });
+
+  test("does not keep the live one from starting again after it was given up", async () => {
+    const server = await secondExitsOnceUp();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.deploy();
+        yield* hub.settled();
+        server.docker.containers.delete("devbox-web-1");
+
+        return yield* hub.settled();
+      })
+    );
+
+    expect(value.running).toBe(true);
+    expect(runningOn(server.docker)).toContain("devbox-web-1");
   });
 });
 
