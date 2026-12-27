@@ -1,11 +1,10 @@
+import { Agents } from "@/components/agents";
+import { Behaviour } from "@/components/behaviour";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Hero } from "@/components/hero";
-import { How } from "@/components/how";
-import { Machine } from "@/components/machine";
+import { Look } from "@/components/look";
 import { Projects } from "@/components/projects";
-import { Providers } from "@/components/providers";
-import { Reveal } from "@/components/reveal";
 import { Security } from "@/components/security";
 import { Start } from "@/components/start";
 
@@ -18,17 +17,16 @@ const Page = () => (
       Skip to content
     </a>
     <Header />
-    <main>
+    <main id="top" tabIndex={-1}>
       <Hero />
-      <How />
-      <Machine />
       <Projects />
-      <Providers />
+      <Look />
+      <Agents />
       <Security />
       <Start />
     </main>
     <Footer />
-    <Reveal />
+    <Behaviour />
   </>
 );
 
