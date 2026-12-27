@@ -380,7 +380,17 @@ export const withDocker = (m: FakeMachine, state: string) => {
 
     docker.images.delete(image);
 
-    const [repo = ""] = image.split(":");
+    const [repo = ""] = image.split(/[:@]/u);
+
+    if (image.includes("@")) {
+      for (const [name, held] of docker.images) {
+        if (held === version && name.startsWith(`${repo}:`)) {
+          docker.images.delete(name);
+        }
+      }
+
+      return ok();
+    }
 
     const isTagged = [...docker.images].some(
       ([name, held]) => held === version && name.startsWith(`${repo}:`)

@@ -13,6 +13,7 @@ import { enroll, take } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
 import { forget, keepHost, served, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
+import { sentence } from "../src/hub/watch.ts";
 import { memoryKv } from "./support/kv.ts";
 
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
@@ -101,6 +102,22 @@ const inventoryWith = (processes: number) =>
 
 const BIG = inventoryWith(300);
 const SMALL = inventoryWith(2);
+
+const rootUsed = (used: number) =>
+  SMALL.disks.map((disk) =>
+    disk.mount === "/" ? { ...disk, used, total: 100 } : disk
+  );
+
+const usedAt = (used: number, at: number) => {
+  const { latest, name } = reported("edge-7", at);
+  const { report } = latest;
+  const vitals = { ...report.vitals, disk: { used, total: 100 } };
+
+  return {
+    name,
+    latest: { ...latest, report: { ...report, vitals } },
+  } satisfies Attachment;
+};
 
 const frameOf = (host: Inventory) =>
   Schema.encodeSync(HostFrame)({ kind: "host", host });
@@ -213,6 +230,34 @@ describe("a machine's inventory", () => {
     expect(host).toEqual({ ...SMALL, receivedAt: "2026-11-30T12:00:30.000Z" });
     expect(host).not.toHaveProperty("os");
     expect(host?.services[0]).not.toHaveProperty("memory");
+  });
+
+  test("does not hold a disk at its last figure once it stops coming, while the vitals still do", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+
+    const full = {
+      ...SMALL,
+      disks: rootUsed(96),
+    } satisfies Inventory;
+
+    sends(kv, "edge-7", frameOf(full));
+
+    const notices = [96, 96, 20, 20].flatMap((used, minute) => {
+      const at = NOW + minute * MINUTE;
+
+      return tick(kv, [usedAt(used, at)], at);
+    });
+
+    expect(notices.map(sentence)).toEqual([
+      "The disk at / on edge-7 is 96% full",
+      "The disk at / on edge-7 is back to 20%",
+    ]);
+
+    expect(
+      machineOf(kv, [usedAt(20, NOW + 3 * MINUTE)], NOW + 3 * MINUTE)?.host
+        ?.disks
+    ).toEqual(rootUsed(20));
   });
 
   test("is absent from a machine that has sent none", () => {

@@ -2,6 +2,7 @@ import { newestRun, runStatus, runTitle } from "@/lib/activity";
 import { machineAgents, waitingCount } from "@/lib/agents";
 import { saidOf, worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
+import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import { countWords } from "@/lib/host";
 import { formatGb, meter, shareOf, workedAt } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
@@ -277,16 +278,47 @@ const agentsFigure = (machines: readonly Machine[]) => {
 
 const FULLEST = { disk: "Fullest disk", memory: "Fullest memory" } as const;
 
+const fullestOf = (machine: Machine, key: keyof typeof FULLEST) => {
+  const { name, state, vitals } = machine;
+
+  if (state === "offline") {
+    return [];
+  }
+
+  if (key === "memory") {
+    return vitals === null
+      ? []
+      : [
+          {
+            name,
+            mount: null,
+            share: shareOf(vitals.memory),
+            total: vitals.memory.total,
+          },
+        ];
+  }
+
+  const disks = storageOf(machine)?.disks ?? [];
+  const fullest = fullestDisk(disks);
+
+  return fullest === null
+    ? []
+    : [
+        {
+          name,
+          mount: mountNamed(disks, fullest),
+          share: shareOf(fullest),
+          total: fullest.total,
+        },
+      ];
+};
+
 const fullestFigure = (
   machines: readonly Machine[],
   key: keyof typeof FULLEST
 ) => {
   const [fullest] = machines
-    .flatMap(({ name, state, vitals }) =>
-      vitals === null || state === "offline"
-        ? []
-        : [{ name, share: shareOf(vitals[key]), total: vitals[key].total }]
-    )
+    .flatMap((machine) => fullestOf(machine, key))
     .toSorted((a, b) => b.share - a.share);
 
   if (fullest === undefined) {
@@ -300,7 +332,10 @@ const fullestFigure = (
       fill,
       level,
       label: FULLEST[key],
-      note: fullest.name,
+      note:
+        fullest.mount === null
+          ? fullest.name
+          : `${fullest.name} · ${fullest.mount}`,
       reading: key,
       to: { kind: "machine", name: fullest.name, tab: "overview" },
       unit: `of ${formatGb(fullest.total)} GiB`,
@@ -311,7 +346,9 @@ const fullestFigure = (
 
 /**
  * What Home says of the fleet before its rows: how many machines are online, what the agents are
- * at, and which machine's memory and disk are closest to full. A figure nothing reports is left out.
+ * at, and which machine's memory and disk are closest to full. The disk is the fullest disk of any
+ * machine, named by where it is mounted on a machine that has more than one. A figure nothing
+ * reports is left out.
  */
 export const homeFigures = (machines: readonly Machine[]) => [
   onlineFigure(machines),
