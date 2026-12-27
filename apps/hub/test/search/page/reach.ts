@@ -28,15 +28,6 @@ const isOff = (element: Element) =>
   element.closest("[hidden],[inert],:disabled,[aria-disabled=true]") !== null ||
   isShut(element);
 
-/** Every control outside the sidebar that a person can press and that is no link. */
-export const buttons = () =>
-  [...document.querySelectorAll<HTMLElement>(PRESSED)].filter(
-    (each) =>
-      !isOff(each) &&
-      !each.hasAttribute("href") &&
-      each.closest("aside") === null
-  );
-
 /** The last control named `name` that a person can press, since what opened last is on top. */
 export const pressable = (name: string) =>
   [...document.querySelectorAll<HTMLElement>(PRESSED)].findLast(

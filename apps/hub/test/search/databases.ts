@@ -2,11 +2,11 @@ import { exactTime } from "@/lib/activity";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
 import { database } from "../support/databases";
-import type { ModelHub } from "./model-hub";
-import { pageSearch } from "./page";
-import type { PageStep, Seen } from "./page";
+import type { ModelHub } from "./page/model-hub";
+import { pageSearch } from "./page/page";
+import type { Seen } from "./page/page";
+import { finish, go, press, somebody, type, wait } from "./page/steps";
 
-const SECOND = 1000;
 const LIST = "#/databases";
 const NEW = "#/databases/new?machine=edge-7";
 const NEW_FOR_BLOG = `${NEW}&project=blog`;
@@ -59,15 +59,6 @@ const SOMEBODY = {
   },
 } satisfies Record<string, (hub: ModelHub) => void>;
 
-const OTHERS = [
-  "connects blog",
-  "leaves blog half connected",
-  "makes fresh",
-  "removes blog",
-  "removes fresh",
-  "removes shop-db",
-] as const satisfies readonly (keyof typeof SOMEBODY)[];
-
 const BUTTONS = [
   "Back up now",
   "Cancel",
@@ -101,87 +92,40 @@ const LABELS = [
   "Name the old database had",
 ] as const;
 
-const step = (random: Random) =>
-  random.pick<() => PageStep>([
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "somebody", what: random.pick(OTHERS) }),
-    () => ({ do: "wait", ms: random.pick([SECOND, 16 * SECOND]) }),
-    () => ({ do: "hub", now: random.pick(["down", "quick", "slow"]) }),
-    () => ({ at: random.int(3), do: "answer", lost: random.chance(0.2) }),
-    () => ({ do: "finish", works: random.chance(0.7) }),
-    () => ({ do: "go", to: random.pick(PLACES) }),
-    () => ({ do: "quiet", on: random.chance(0.5) }),
-    () => ({ do: "role", role: random.pick(["viewer", "member", "owner"]) }),
-    () => ({
-      do: "machine",
-      name: "edge-7",
-      now: random.pick(["gone", "offline", "online"]),
-    }),
-    () => ({
-      do: "type",
-      label: random.pick(LABELS),
-      text: random.pick(["fresh", "shop-db", "DB_URL", "A B", ""]),
-    }),
-  ])();
-
-const plan = (random: Random) =>
-  random.pick<readonly PageStep[]>([
-    [
-      { do: "go", to: NEW },
-      { do: "type", label: "Name", text: "fresh" },
-      { do: "press", name: "Make it" },
-    ],
-    [
-      { do: "go", to: NEW_FOR_BLOG },
-      { do: "type", label: "Name", text: "fresh" },
-      { do: "press", name: "Make it" },
-      { do: "wait", ms: SECOND },
-      { do: "finish", works: random.chance(0.7) },
-      { do: "wait", ms: 16 * SECOND },
-    ],
-    [
-      { do: "go", to: NEW },
-      { do: "press", name: "From a dump" },
-      { do: "type", label: "Name the old database had", text: "shop-db" },
-      { do: "type", label: "Name of the new database", text: "fresh" },
-      { do: "press", name: "Restore" },
-    ],
-    [
-      { do: "go", to: `${SHOP}/backups` },
-      { do: "press", name: DUMP },
-      { do: "type", label: "Name of the new database", text: "fresh" },
-      { do: "press", name: "Restore" },
-    ],
-    [
-      { do: "go", to: `${SHOP}/backups` },
-      { do: "press", name: "Back up now" },
-      { do: "wait", ms: 2 * SECOND },
-    ],
-    [
-      { do: "go", to: SHOP },
-      { do: "press", name: "Connect a project" },
-      { do: "press", name: "Connect" },
-      { do: "wait", ms: SECOND },
-    ],
-    [
-      { do: "somebody", what: "connects blog" },
-      { do: "go", to: SHOP },
-      { do: "press", name: "Disconnect blog from shop-db" },
-      { do: "press", name: "Disconnect" },
-    ],
-    [
-      { do: "go", to: `${SHOP}/settings` },
-      { do: "press", name: "Remove" },
-      { do: "press", name: "Remove" },
-      { do: "wait", ms: SECOND },
-    ],
-    [
-      { do: "go", to: `${SHOP}/settings` },
-      { do: "press", name: "Update" },
-      { do: "press", name: "Update" },
-    ],
-  ]);
+const plans = (random: Random) => [
+  [go(NEW), type("Name", "fresh"), press("Make it")],
+  [
+    go(NEW_FOR_BLOG),
+    type("Name", "fresh"),
+    press("Make it"),
+    wait(1),
+    finish(random.chance(0.7)),
+    wait(16),
+  ],
+  [
+    go(NEW),
+    press("From a dump"),
+    type("Name the old database had", "shop-db"),
+    type("Name of the new database", "fresh"),
+    press("Restore"),
+  ],
+  [
+    go(`${SHOP}/backups`),
+    press(DUMP),
+    type("Name of the new database", "fresh"),
+    press("Restore"),
+  ],
+  [go(`${SHOP}/backups`), press("Back up now"), wait(2)],
+  [go(SHOP), press("Connect a project"), press("Connect"), wait(1)],
+  [
+    somebody("connects blog"),
+    go(SHOP),
+    press("Disconnect blog from shop-db"),
+    press("Disconnect"),
+  ],
+  [go(`${SHOP}/settings`), press("Remove"), press("Remove"), wait(1)],
+  [go(`${SHOP}/settings`), press("Update"), press("Update")],
+];
 
 const wrongList = ({ hash, hub }: Seen) => {
   if (hash !== LIST) {
@@ -210,15 +154,17 @@ const waitsForGone = ({ hub, text }: Seen) =>
  * and answers are late, lost or refused.
  */
 export const databases = pageSearch({
+  doings: {
+    plans,
+    buttons: BUTTONS,
+    labels: LABELS,
+    places: PLACES,
+    texts: ["fresh", "shop-db", "DB_URL", "A B", ""],
+    withMachines: true,
+  },
   atRest: (seen) => wrongList(seen) ?? waitsForGone(seen),
   drops: /Signed out|No such/u,
   hides:
     /No machine here can run a database|is offline, so the hub can ask it|has no project the hub knows of/u,
   somebody: SOMEBODY,
-  steps: (random) =>
-    Array.from({ length: 1 + random.int(3) }, () =>
-      plan(random).flatMap((each) =>
-        random.chance(0.3) ? [step(random), each] : [each]
-      )
-    ).flat(),
 });

@@ -40,8 +40,7 @@ const POLLED: ReadonlySet<string> = new Set([
 const wordsOf = ({ body, method, path, query }: Asked) =>
   JSON.stringify([method, path, query.toString(), body]);
 
-/** What the page asked for, as the model hub takes it. */
-export const askedFor = ({ body, method, url }: Requested) => {
+const askedFor = ({ body, method, url }: Requested) => {
   const { pathname, searchParams } = new URL(url);
 
   return {

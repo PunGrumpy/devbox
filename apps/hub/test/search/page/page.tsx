@@ -3,10 +3,11 @@ import { meStore } from "@/lib/me-store";
 import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
 import { seal } from "@/lib/seal";
+import { getHubState } from "@/lib/store";
 import { unwrittenStore } from "@/lib/unwritten";
 
-import { firstBroken } from "../../../../packages/cli/test/search/search";
-import type { Search } from "../../../../packages/cli/test/search/search";
+import { firstBroken } from "../../../../../packages/cli/test/search/search";
+import type { Search } from "../../../../../packages/cli/test/search/search";
 import { alone, inWindow, openWindow } from "./browser";
 import { createLine } from "./line";
 import type { LineState, Refused } from "./line";
@@ -21,6 +22,8 @@ import {
   writable,
   write,
 } from "./reach";
+import { stepsAmong } from "./steps";
+import type { Doings } from "./steps";
 
 const SECOND = 1000;
 const REST_MS = 200 * SECOND;
@@ -129,6 +132,12 @@ const createPage = async (somebody: Somebody, seals: boolean) => {
   const page = await openWindow(line.request, seals ? sealOne : undefined);
 
   await page.show(<Area />);
+
+  const readAt = getHubState().snapshot?.generatedAt;
+
+  if (readAt !== new Date(Date.now()).toISOString()) {
+    throw new Error("The page shows no hub, or that of an earlier run.");
+  }
 
   const press = async (name: string) => {
     const pressed = pressable(name);
@@ -438,7 +447,8 @@ interface Promised {
   readonly keepsRefusals: RegExp | null;
 }
 
-interface PageSearch extends Partial<Aside>, Pick<Search<PageStep>, "steps"> {
+interface PageSearch extends Partial<Aside> {
+  readonly doings: Doings;
   /** Has a refusal stay until the person does something, whatever else is answered, but for while the page says this. */
   readonly keepsRefusals?: RegExp | null;
   /** Whether the page seals secrets, which a browser does off the page's thread. */
@@ -529,12 +539,12 @@ const rest = async (page: Page, atRest: Oracle) => {
 export const pageSearch = ({
   always = () => null,
   atRest,
+  doings,
   drops = /Signed out/u,
   hides = /^$/u,
   keepsRefusals = null,
   seals = false,
   somebody = {},
-  steps,
 }: PageSearch) =>
   ({
     broken: async (played) =>
@@ -556,5 +566,5 @@ export const pageSearch = ({
           await page.close();
         }
       }),
-    steps,
+    steps: (random) => stepsAmong(random, doings, Object.keys(somebody)),
   }) satisfies Search<PageStep>;

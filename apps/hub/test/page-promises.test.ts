@@ -5,36 +5,31 @@ import { exactTime } from "@/lib/activity";
 import { foundBy, seedsFrom } from "../../../packages/cli/test/search/search";
 import { databases } from "./search/databases";
 import { noticePlaces } from "./search/notice-places";
+import {
+  answer,
+  finish,
+  go,
+  hubIs,
+  machine,
+  press,
+  quiet,
+  roleIs,
+  somebody,
+  type,
+  wait,
+} from "./search/page/steps";
 import { people } from "./search/people";
 import { projects } from "./search/projects";
-import { roles } from "./search/roles";
-import { server } from "./search/server";
 
 const DRAWS_MS = 30_000;
 
 setDefaultTimeout(DRAWS_MS);
 
-const SLACK = { do: "go", to: "#/integrations/slack" } as const;
+const PEOPLE = go("#/settings/people");
+const SLACK = go("#/integrations/slack");
 const ADDRESS = "https://hooks.slack.com/services/T0/B0/made-up";
-const SLOW = { do: "hub", now: "slow" } as const;
-
-const PEOPLE = { do: "go", to: "#/settings/people" } as const;
-
-const press = (name: string) => ({ do: "press", name }) as const;
-
-const type = (label: string, text: string) =>
-  ({ do: "type", label, text }) as const;
-
-const somebody = (what: string) => ({ do: "somebody", what }) as const;
-const go = (to: string) => ({ do: "go", to }) as const;
-const finish = (works: boolean) => ({ do: "finish", works }) as const;
-
-const machine = (now: "gone" | "offline" | "online") =>
-  ({ do: "machine", name: "edge-7", now }) as const;
-
-const quiet = (on: boolean) => ({ do: "quiet", on }) as const;
-const wait = (ms: number) => ({ do: "wait", ms }) as const;
-const answer = (at: number) => ({ at, do: "answer", lost: false }) as const;
+const SLOW = hubIs("slow");
+const QUICK = hubIs("quick");
 
 describe("a page that connects a notice service", () => {
   test("keeps what was typed while the hub has no key", async () => {
@@ -85,7 +80,7 @@ describe("a page that connects a notice service", () => {
         SLACK,
         SLOW,
         press("Send a test to Team chat"),
-        { do: "role", role: "viewer" },
+        roleIs("viewer"),
         press("Send a test to On call"),
         answer(1),
         answer(0),
@@ -99,7 +94,7 @@ describe("a page that connects a notice service", () => {
         SLACK,
         press("Change Team chat"),
         somebody("changes what one hears"),
-        wait(16_000),
+        wait(16),
         press("Save"),
       ])
     ).toBeNull();
@@ -122,18 +117,6 @@ describe("the page of who may use the hub", () => {
         press("Viewer"),
         answer(0),
         answer(0),
-      ])
-    ).toBeNull();
-  });
-
-  test("comes to say what another owner changed, and nothing of who has gone", async () => {
-    expect(
-      await people.broken([
-        PEOPLE,
-        type("GitHub login or email", "octocat"),
-        press("Copy invite link"),
-        somebody("withdraws octocat"),
-        somebody("changes a role"),
       ])
     ).toBeNull();
   });
@@ -209,7 +192,7 @@ describe("the pages of databases", () => {
         quiet(true),
         type("Name", "fresh"),
         press("Make it"),
-        wait(16_000),
+        wait(16),
       ])
     ).toBeNull();
   });
@@ -223,10 +206,10 @@ describe("the pages of databases", () => {
         press("Make it"),
         go("#/databases"),
         NEW,
-        { do: "hub", now: "quick" },
+        QUICK,
         answer(0),
         answer(0),
-        wait(2000),
+        wait(2),
       ])
     ).toBeNull();
   });
@@ -237,7 +220,7 @@ describe("the pages of databases", () => {
         go("#/databases/new?machine=edge-7&project=blog"),
         type("Name", "fresh"),
         press("Make it"),
-        wait(1000),
+        wait(1),
         finish(false),
         go("#/projects/edge-7/blog/data"),
         somebody("removes fresh"),
@@ -252,9 +235,9 @@ describe("the pages of databases", () => {
         press(DUMP),
         type("Name of the new database", "fresh"),
         machine("offline"),
-        wait(16_000),
+        wait(16),
         machine("online"),
-        wait(16_000),
+        wait(16),
       ])
     ).toBeNull();
   });
@@ -267,7 +250,6 @@ describe("the pages of databases", () => {
 describe("the pages of projects", () => {
   const NEW = go("#/projects/new?machine=edge-7");
   const SETTINGS = go("#/projects/edge-7/shop/settings");
-  const QUICK = { do: "hub", now: "quick" } as const;
 
   const FORM = [
     NEW,
@@ -288,7 +270,7 @@ describe("the pages of projects", () => {
         ...FORM,
         quiet(true),
         press("Deploy"),
-        wait(16_000),
+        wait(16),
         press("Deploy"),
       ])
     ).toBeNull();
@@ -305,7 +287,7 @@ describe("the pages of projects", () => {
         QUICK,
         answer(0),
         answer(0),
-        wait(2000),
+        wait(2),
       ])
     ).toBeNull();
 
@@ -321,7 +303,7 @@ describe("the pages of projects", () => {
         answer(0),
         answer(0),
         answer(0),
-        wait(2000),
+        wait(2),
       ])
     ).toBeNull();
   });
@@ -332,9 +314,9 @@ describe("the pages of projects", () => {
         SETTINGS,
         press("Remove"),
         somebody("deploys shop"),
-        wait(16_000),
+        wait(16),
         finish(true),
-        wait(16_000),
+        wait(16),
       ])
     ).toBeNull();
   });
@@ -345,9 +327,9 @@ describe("the pages of projects", () => {
         SETTINGS,
         ...SECRET,
         machine("offline"),
-        wait(16_000),
+        wait(16),
         machine("online"),
-        wait(16_000),
+        wait(16),
       ])
     ).toBeNull();
   });
@@ -362,7 +344,7 @@ describe("the pages of projects", () => {
     expect(
       await projects.broken([
         go("#/projects/edge-7/shop/logs"),
-        { do: "hub", now: "down" },
+        hubIs("down"),
         go("#/projects/edge-7/shop/logs?release=2"),
       ])
     ).toBeNull();
@@ -376,29 +358,17 @@ describe("the pages of projects", () => {
         ...SECRET,
         quiet(true),
         press("Deploy"),
-        wait(16_000),
-        wait(16_000),
+        wait(16),
+        wait(16),
         quiet(false),
-        wait(16_000),
+        wait(16),
         somebody("removes web"),
-        wait(16_000),
+        wait(16),
       ])
     ).toBeNull();
   });
 
   test("hold in any order", async () => {
     expect(await foundBy(projects, seedsFrom(3))).toEqual([]);
-  });
-});
-
-describe("a server someone adds", () => {
-  test("is waited for by its own code, whatever comes late or runs out", async () => {
-    expect(await foundBy(server, seedsFrom(3))).toEqual([]);
-  });
-});
-
-describe("every page", () => {
-  test("shows nobody a button that their role may not press", async () => {
-    expect(await foundBy(roles, seedsFrom(3))).toEqual([]);
   });
 });

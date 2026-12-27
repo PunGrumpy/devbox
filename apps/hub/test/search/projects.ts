@@ -1,10 +1,10 @@
 import type { Random } from "../../../../packages/cli/test/search/search";
 import { project, release } from "../support/projects";
-import type { ModelHub } from "./model-hub";
-import { pageSearch } from "./page";
-import type { PageStep, Seen } from "./page";
+import type { ModelHub } from "./page/model-hub";
+import { pageSearch } from "./page/page";
+import type { PageStep, Seen } from "./page/page";
+import { finish, go, press, type, wait } from "./page/steps";
 
-const SECOND = 1000;
 const LIST = "#/projects";
 const NEW = "#/projects/new?machine=edge-7";
 const SHOP = "#/projects/edge-7/shop";
@@ -62,14 +62,6 @@ const SOMEBODY = {
   },
 } satisfies Record<string, (hub: ModelHub) => void>;
 
-const OTHERS = [
-  "changes shop",
-  "deploys shop",
-  "makes web",
-  "removes shop",
-  "removes web",
-] as const satisfies readonly (keyof typeof SOMEBODY)[];
-
 const BUTTONS = [
   "Add another",
   "Add secrets",
@@ -105,100 +97,55 @@ const LABELS = [
   "Value",
 ] as const;
 
-const step = (random: Random) =>
-  random.pick<() => PageStep>([
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "somebody", what: random.pick(OTHERS) }),
-    () => ({ do: "wait", ms: random.pick([SECOND, 16 * SECOND]) }),
-    () => ({ do: "hub", now: random.pick(["down", "quick", "slow"]) }),
-    () => ({ at: random.int(3), do: "answer", lost: random.chance(0.2) }),
-    () => ({ do: "finish", works: random.chance(0.7) }),
-    () => ({ do: "go", to: random.pick(PLACES) }),
-    () => ({ do: "quiet", on: random.chance(0.5) }),
-    () => ({ do: "role", role: random.pick(["viewer", "member", "owner"]) }),
-    () => ({
-      do: "machine",
-      name: "edge-7",
-      now: random.pick(["gone", "offline", "online"]),
-    }),
-    () => ({
-      do: "type",
-      label: random.pick(LABELS),
-      text: random.pick(["web", "shop", "KEY", REPO, "app.example.com", ""]),
-    }),
-  ])();
-
 const FORM = [
-  { do: "go", to: NEW },
-  { do: "press", name: "Use an image instead" },
-  { do: "type", label: "Image", text: "ghcr.io/example/web:1" },
-  { do: "type", label: "Domain", text: "app.example.com" },
+  go(NEW),
+  press("Use an image instead"),
+  type("Image", "ghcr.io/example/web:1"),
+  type("Domain", "app.example.com"),
 ] as const satisfies readonly PageStep[];
 
 const SECRET = [
-  { do: "type", label: "Name", text: "KEY" },
-  { do: "type", label: "Value", text: "made-up" },
+  type("Name", "KEY"),
+  type("Value", "made-up"),
 ] as const satisfies readonly PageStep[];
 
-const plan = (random: Random) =>
-  random.pick<readonly PageStep[]>([
-    [...FORM, { do: "press", name: "Deploy" }],
-    [
-      ...FORM,
-      { do: "press", name: "More settings" },
-      { do: "press", name: "Add secrets" },
-      ...SECRET,
-      { do: "press", name: "Deploy" },
-      { do: "wait", ms: SECOND },
-    ],
-    [
-      { do: "go", to: NEW },
-      { do: "type", label: "Repo", text: REPO },
-      { do: "wait", ms: SECOND },
-      { do: "type", label: "Domain", text: "app.example.com" },
-      { do: "press", name: "Deploy" },
-    ],
-    [
-      { do: "go", to: `${SHOP}/change` },
-      { do: "type", label: "Port", text: "8080" },
-      { do: "press", name: "Change and deploy" },
-      { do: "wait", ms: SECOND },
-    ],
-    [
-      { do: "go", to: `${SHOP}/settings` },
-      { do: "press", name: "Add secrets" },
-      ...SECRET,
-      { do: "press", name: "Save" },
-      { do: "wait", ms: SECOND },
-      { do: "press", name: "Remove KEY" },
-      { do: "press", name: "Remove" },
-    ],
-    [
-      { do: "go", to: `${SHOP}/settings` },
-      { do: "press", name: "Remove" },
-      { do: "press", name: "Remove" },
-      { do: "wait", ms: SECOND },
-    ],
-    [
-      { do: "go", to: SHOP },
-      { do: "press", name: "Deploy" },
-      { do: "wait", ms: SECOND },
-      { do: "finish", works: random.chance(0.7) },
-      { do: "wait", ms: 3 * SECOND },
-    ],
-    [
-      { do: "go", to: SHOP },
-      { do: "press", name: "Roll back" },
-      { do: "press", name: "Roll back" },
-      { do: "wait", ms: SECOND },
-    ],
-    [
-      { do: "go", to: `${SHOP}/data` },
-      { do: "press", name: "Back up now" },
-      { do: "wait", ms: SECOND },
-    ],
-  ]);
+const plans = (random: Random) => [
+  [...FORM, press("Deploy")],
+  [
+    ...FORM,
+    press("More settings"),
+    press("Add secrets"),
+    ...SECRET,
+    press("Deploy"),
+    wait(1),
+  ],
+  [
+    go(NEW),
+    type("Repo", REPO),
+    wait(1),
+    type("Domain", "app.example.com"),
+    press("Deploy"),
+  ],
+  [
+    go(`${SHOP}/change`),
+    type("Port", "8080"),
+    press("Change and deploy"),
+    wait(1),
+  ],
+  [
+    go(`${SHOP}/settings`),
+    press("Add secrets"),
+    ...SECRET,
+    press("Save"),
+    wait(1),
+    press("Remove KEY"),
+    press("Remove"),
+  ],
+  [go(`${SHOP}/settings`), press("Remove"), press("Remove"), wait(1)],
+  [go(SHOP), press("Deploy"), wait(1), finish(random.chance(0.7)), wait(3)],
+  [go(SHOP), press("Roll back"), press("Roll back"), wait(1)],
+  [go(`${SHOP}/data`), press("Back up now"), wait(1)],
+];
 
 const wrongList = ({ hash, hub }: Seen) => {
   if (hash !== LIST) {
@@ -235,16 +182,18 @@ const unreadLog = ({ text }: Seen) =>
  * its secrets, while others change the same machine and answers are late, lost or refused.
  */
 export const projects = pageSearch({
+  doings: {
+    plans,
+    buttons: BUTTONS,
+    labels: LABELS,
+    places: PLACES,
+    texts: ["web", "shop", "KEY", REPO, "app.example.com", ""],
+    withMachines: true,
+  },
   atRest: (seen) => wrongList(seen) ?? wrongNote(seen) ?? unreadLog(seen),
   drops: /Signed out|No such|The hub knows no project/u,
   hides:
     /No machine here can run a project|is offline, so the hub can ask it|does not list edge-7/u,
   seals: true,
   somebody: SOMEBODY,
-  steps: (random) =>
-    Array.from({ length: 1 + random.int(3) }, () =>
-      plan(random).flatMap((each) =>
-        random.chance(0.3) ? [step(random), each] : [each]
-      )
-    ).flat(),
 });

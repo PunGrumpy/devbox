@@ -1,3 +1,5 @@
+import { createECDH } from "node:crypto";
+
 import { z } from "zod";
 
 import { DATABASE_VERSIONS } from "@/lib/databases";
@@ -6,13 +8,12 @@ import type { Database } from "@/lib/machines";
 import type { NoticePlace } from "@/lib/notice-places";
 import type { Person } from "@/lib/people";
 import type { Project, Release } from "@/lib/projects";
-import type { Change } from "@/lib/record";
 import { leastFor, may } from "@/lib/roles";
 import type { Ask, Role } from "@/lib/roles";
 
-import { database, databaseMachine } from "../support/databases";
-import { placeOf } from "../support/places";
-import { project, release } from "../support/projects";
+import { database, databaseMachine } from "../../support/databases";
+import { placeOf } from "../../support/places";
+import { project, release } from "../../support/projects";
 
 const OPS = [
   "backup-database",
@@ -33,9 +34,8 @@ const OPS = [
 /** The person the page is signed in as. */
 export const YOU = "4242";
 
-/** The public half of a key made for these tests, whose other half nobody kept. */
-export const SEAL_TO =
-  "BBeuCGTQs8zMUofjpOqF5vFiNsR_VlxJTn916VccI_vx03n6fH45d0spuI3yFJgZdY85M6s2q5e2BZoQNSTRxoE";
+/** The public half of a key that nobody keeps the other half of. */
+export const SEAL_TO = createECDH("prime256v1").generateKeys("base64url");
 
 const SETTINGS = {
   address: "https://hub.example.com",
@@ -124,42 +124,21 @@ const secretAsk = z.object({
 });
 
 const ASKS = new Map<string, Ask>([
-  ["DELETE /agent-tokens", "remove-agent-token"],
-  ["DELETE /cloudflare", "disconnect-cloudflare"],
   ["DELETE /invites", "remove-invite"],
-  ["DELETE /machines", "forget"],
   ["DELETE /notice-places", "remove-notice-place"],
   ["DELETE /people", "remove-person"],
   ["DELETE database", "remove-database"],
   ["DELETE project", "remove-project"],
-  ["DELETE tunnel", "untunnel"],
-  ["DELETE /tunnels", "take-down"],
-  ["GET board", "board"],
-  ["GET journal", "journal"],
-  ["GET log", "log"],
   ["GET project-log", "project-log"],
-  ["POST /agent-tokens", "add-agent-token"],
-  ["PUT /cloudflare", "connect-cloudflare"],
-  ["POST /enroll", "enroll"],
   ["POST /invites", "add-invite"],
   ["POST /notice-places", "add-notice-place"],
-  ["POST apply", "apply"],
   ["POST backup-database", "backup-database"],
   ["POST backup-project", "backup-project"],
   ["POST database", "database"],
   ["POST deploy", "deploy"],
-  ["POST install", "install"],
-  ["POST leave", "leave"],
-  ["POST pair", "pair"],
   ["POST project", "project"],
   ["POST project-secret", "project-secret"],
-  ["POST reboot", "reboot"],
-  ["POST restart-unit", "restart-unit"],
   ["POST test", "test-notice-place"],
-  ["POST tunnel", "tunnel"],
-  ["POST update", "update"],
-  ["POST updates", "updates"],
-  ["PUT /agent-tokens", "change-agent-token"],
   ["PUT /notice-places", "change-notice-place"],
   ["PUT /people", "change-role"],
 ]);
@@ -168,8 +147,7 @@ const PATH =
   /^\/api\/(?:machines\/(?<machine>[^/]+)\/(?<op>[^/]+)|(?<list>[a-z-]+)(?:\/(?<id>[^/]+)(?<test>\/test)?)?)$/u;
 
 const partsOf = (path: string) => {
-  const { id, list, machine, op, test } =
-    PATH.exec(path.replace("/cloudflare/", "/"))?.groups ?? {};
+  const { id, list, machine, op, test } = PATH.exec(path)?.groups ?? {};
 
   return {
     id: id === undefined ? null : decodeURIComponent(id),
@@ -232,7 +210,6 @@ interface Held {
   people: readonly Person[];
   places: readonly NoticePlace[];
   projects: readonly Project[];
-  record: readonly Change[];
 }
 
 const finished = (each: Project, works: boolean) => {
@@ -282,17 +259,12 @@ const restedDatabase = (each: Database, works: boolean) =>
     running: each.last.outcome === "settling" ? works : each.running,
   }) satisfies Database;
 
-interface Facts {
-  readonly host?: object;
-}
-
 /**
  * A hub small enough to know what it holds at every moment: machines that take what they are asked
  * and finish it when told, and the people, places and record it keeps itself. It takes and refuses
- * as the hub does, so a page that sends what it may not send finds out here. Its machines report
- * `facts` as well.
+ * as the hub does, so a page that sends what it may not send finds out here.
  */
-export const createModelHub = (facts: Facts = {}) => {
+export const createModelHub = () => {
   let held: Held = {
     databases: new Map([
       ["edge-7", [database("shop-db"), database("blog-db")]],
@@ -318,7 +290,6 @@ export const createModelHub = (facts: Facts = {}) => {
       }),
       project("blog"),
     ],
-    record: [],
   };
 
   let told: Held | null = null;
@@ -805,8 +776,7 @@ export const createModelHub = (facts: Facts = {}) => {
 
       return {
         ...machine,
-        ...facts,
-        host: { ...machine.host, ...facts.host, receivedAt: iso() },
+        host: { ...machine.host, receivedAt: iso() },
         state: online ? "online" : "offline",
       };
     });
@@ -820,7 +790,7 @@ export const createModelHub = (facts: Facts = {}) => {
       ),
     }));
 
-  const read = ({ path, query }: Asked) => {
+  const read = ({ path }: Asked) => {
     const shown = told ?? held;
 
     switch (path) {
@@ -872,16 +842,7 @@ export const createModelHub = (facts: Facts = {}) => {
       }
 
       case "/api/record": {
-        const before = Number(query.get("before") ?? "Infinity");
-        const older = held.record.filter(({ id }) => id < before);
-        const rows = older.slice(0, 3);
-
-        return says(
-          JSON.stringify({
-            next: older.length > rows.length ? (rows.at(-1)?.id ?? null) : null,
-            rows,
-          })
-        );
+        return says(JSON.stringify({ next: null, rows: [] }));
       }
 
       case "/api/settings": {

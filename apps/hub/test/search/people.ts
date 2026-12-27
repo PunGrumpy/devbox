@@ -1,13 +1,13 @@
 import { ROLE_LABEL } from "@/lib/roles";
 
-import type { Random } from "../../../../packages/cli/test/search/search";
-import type { ModelHub } from "./model-hub";
-import { YOU } from "./model-hub";
-import { pageSearch } from "./page";
-import type { PageStep, Seen } from "./page";
+import type { ModelHub } from "./page/model-hub";
+import { YOU } from "./page/model-hub";
+import { pageSearch } from "./page/page";
+import type { Seen } from "./page/page";
+import { answer, hubIs, press, type, wait } from "./page/steps";
 
+const INVITED = "GitHub login or email";
 const PEOPLE = "#/settings/people";
-const SECOND = 1000;
 
 const SOMEBODY = {
   "adds one": (hub: ModelHub) => {
@@ -73,16 +73,6 @@ const SOMEBODY = {
   },
 } satisfies Record<string, (hub: ModelHub) => void>;
 
-const OTHERS = [
-  "adds one",
-  "changes a role",
-  "invites one",
-  "removes one",
-  "removes you",
-  "takes the invite",
-  "withdraws octocat",
-] as const satisfies readonly (keyof typeof SOMEBODY)[];
-
 const BUTTONS = [
   "Cancel",
   "Copy a new link for octocat",
@@ -104,62 +94,34 @@ const BUTTONS = [
   "Withdraw the invite for octocat",
 ] as const;
 
-const step = (random: Random) =>
-  random.pick<() => PageStep>([
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "somebody", what: random.pick(OTHERS) }),
-    () => ({ do: "wait", ms: random.pick([SECOND, 16 * SECOND]) }),
-    () => ({ do: "hub", now: random.pick(["down", "quick", "slow"]) }),
-    () => ({ at: random.int(3), do: "answer", lost: random.chance(0.2) }),
-    () => ({ do: "go", to: random.pick([PEOPLE, "#/settings/agents"]) }),
-    () => ({ do: "role", role: random.pick(["viewer", "member", "owner"]) }),
-    () => ({
-      do: "type",
-      label: "GitHub login or email",
-      text: random.pick(["octocat", "example-dev", "", "no body"]),
-    }),
-  ])();
-
-const plan = (random: Random) =>
-  random.pick<readonly PageStep[]>([
-    [
-      { do: "type", label: "GitHub login or email", text: "octocat" },
-      { do: "press", name: "Copy invite link" },
-      { do: "wait", ms: SECOND },
-    ],
-    [
-      { do: "type", label: "GitHub login or email", text: "octocat" },
-      { do: "press", name: "Copy invite link" },
-      { do: "press", name: "Done with the link for octocat" },
-      { do: "press", name: "Copy a new link for octocat" },
-      { do: "press", name: "New link" },
-      { do: "press", name: "Withdraw the invite for octocat" },
-      { do: "press", name: "Withdraw" },
-    ],
-    [
-      { do: "press", name: "What example-dev may do" },
-      { do: "press", name: "Viewer" },
-    ],
-    [
-      { do: "press", name: "What made-up-user may do" },
-      { do: "press", name: "Member" },
-      { do: "press", name: "Make me a member" },
-    ],
-    [
-      { do: "press", name: "Remove example-dev" },
-      { do: "press", name: "Remove" },
-    ],
-    [
-      { do: "hub", now: "slow" },
-      { do: "type", label: "GitHub login or email", text: "example-dev" },
-      { do: "press", name: "Copy invite link" },
-      { do: "press", name: "What example-dev may do" },
-      { do: "press", name: "Viewer" },
-      { at: 0, do: "answer", lost: false },
-      { at: 0, do: "answer", lost: false },
-    ],
-  ]);
+const plans = () => [
+  [type(INVITED, "octocat"), press("Copy invite link"), wait(1)],
+  [
+    type(INVITED, "octocat"),
+    press("Copy invite link"),
+    press("Done with the link for octocat"),
+    press("Copy a new link for octocat"),
+    press("New link"),
+    press("Withdraw the invite for octocat"),
+    press("Withdraw"),
+  ],
+  [press("What example-dev may do"), press("Viewer")],
+  [
+    press("What made-up-user may do"),
+    press("Member"),
+    press("Make me a member"),
+  ],
+  [press("Remove example-dev"), press("Remove")],
+  [
+    hubIs("slow"),
+    type(INVITED, "example-dev"),
+    press("Copy invite link"),
+    press("What example-dev may do"),
+    press("Viewer"),
+    answer(0),
+    answer(0),
+  ],
+];
 
 const wrongPeople = ({ hash, hub, text }: Seen) => {
   const isHeld =
@@ -202,16 +164,15 @@ const wrongPeople = ({ hash, hub, text }: Seen) => {
  * while another owner does the same and answers are late, lost or refused.
  */
 export const people = pageSearch({
+  doings: {
+    plans,
+    buttons: BUTTONS,
+    labels: [INVITED],
+    places: [PEOPLE, "#/settings/agents"],
+    start: PEOPLE,
+    texts: ["octocat", "example-dev", "", "no body"],
+  },
   atRest: wrongPeople,
   keepsRefusals: /^$/u,
   somebody: SOMEBODY,
-  steps: (random) => [
-    { do: "go", to: PEOPLE },
-    { do: "wait", ms: SECOND },
-    ...Array.from({ length: 1 + random.int(3) }, () =>
-      plan(random).flatMap((each) =>
-        random.chance(0.4) ? [step(random), each] : [each]
-      )
-    ).flat(),
-  ],
 });

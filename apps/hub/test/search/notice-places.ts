@@ -5,14 +5,22 @@ import type { NoticePlace } from "@/lib/notice-places";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
 import { placeOf } from "../support/places";
-import type { ModelHub } from "./model-hub";
-import { pageSearch } from "./page";
-import type { PageStep, Seen } from "./page";
+import type { ModelHub } from "./page/model-hub";
+import { pageSearch } from "./page/page";
+import type { Seen } from "./page/page";
+import {
+  answer,
+  hubIs,
+  press,
+  roleIs,
+  somebody,
+  type,
+  wait,
+} from "./page/steps";
 
 const SLACK = "#/integrations/slack";
 const NTFY = "#/integrations/ntfy";
 const ADDRESS = "https://hooks.slack.com/services/T0/B0/made-up";
-const SECOND = 1000;
 
 const changeFirst =
   (over: Partial<ReturnType<typeof placeOf>>) => (hub: ModelHub) => {
@@ -76,77 +84,48 @@ const BUTTONS = [
   "Try again",
 ] as const;
 
-const OTHERS = [
-  "adds",
-  "breaks one",
-  "changes what one hears",
-  "removes one",
-  "renames",
-  "sets the key",
-  "takes the key",
-  "tests arrive",
-  "tests fail",
-] as const satisfies readonly (keyof typeof SOMEBODY)[];
-
-const step = (random: Random) =>
-  random.pick<() => PageStep>([
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "press", name: random.pick(BUTTONS) }),
-    () => ({ do: "somebody", what: random.pick(OTHERS) }),
-    () => ({ do: "wait", ms: random.pick([SECOND, 16 * SECOND]) }),
-    () => ({ do: "hub", now: random.pick(["down", "quick", "slow"]) }),
-    () => ({ at: random.int(3), do: "answer", lost: random.chance(0.2) }),
-    () => ({ do: "go", to: random.pick([SLACK, NTFY, "#/"]) }),
-    () => ({ do: "role", role: random.pick(["viewer", "member", "owner"]) }),
-    () => ({
-      do: "type",
-      label: random.pick(["Name", "New address", "Webhook address"]),
-      text: random.pick(["Ours", "", ADDRESS, `${ADDRESS}-gone`]),
-    }),
-  ])();
-
-const plan = (random: Random) =>
-  random.pick<readonly PageStep[]>([
-    [
-      { do: "press", name: "Add another" },
-      { do: "type", label: "Webhook address", text: ADDRESS },
-      { do: "type", label: "Name", text: "Ours" },
-      { do: "somebody", what: "takes the key" },
-      { do: "press", name: "Send a test and save" },
-    ],
-    [
-      { do: "press", name: "Change Team chat" },
-      { do: "type", label: "Name", text: "Ours" },
-      { do: "press", name: "Save" },
-    ],
-    [
-      { do: "press", name: "Change Team chat" },
-      { do: "press", name: "Machines" },
-      { do: "somebody", what: random.pick(OTHERS) },
-      { do: "wait", ms: 16 * SECOND },
-      { do: "press", name: "Save" },
-    ],
-    [
-      { do: "hub", now: "slow" },
-      { do: "press", name: "Send a test to Team chat" },
-      { at: 0, do: "answer", lost: false },
-      { do: "somebody", what: "tests fail" },
-      { do: "press", name: "Send a test to Team chat" },
-      { at: 1, do: "answer", lost: false },
-    ],
-    [
-      { do: "hub", now: "slow" },
-      { do: "press", name: "Send a test to Team chat" },
-      { do: "role", role: "viewer" },
-      { do: "press", name: "Send a test to On call" },
-      { at: 1, do: "answer", lost: false },
-      { at: 0, do: "answer", lost: false },
-    ],
-    [
-      { do: "press", name: "Remove Team chat" },
-      { do: "press", name: "Remove" },
-    ],
-  ]);
+const plans = (random: Random) => [
+  [
+    press("Add another"),
+    type("Webhook address", ADDRESS),
+    type("Name", "Ours"),
+    somebody("takes the key"),
+    press("Send a test and save"),
+  ],
+  [press("Change Team chat"), type("Name", "Ours"), press("Save")],
+  [
+    press("Change Team chat"),
+    press("Machines"),
+    somebody(
+      random.pick([
+        "adds",
+        "breaks one",
+        "changes what one hears",
+        "removes one",
+        "renames",
+      ])
+    ),
+    wait(16),
+    press("Save"),
+  ],
+  [
+    hubIs("slow"),
+    press("Send a test to Team chat"),
+    answer(0),
+    somebody("tests fail"),
+    press("Send a test to Team chat"),
+    answer(1),
+  ],
+  [
+    hubIs("slow"),
+    press("Send a test to Team chat"),
+    roleIs("viewer"),
+    press("Send a test to On call"),
+    answer(1),
+    answer(0),
+  ],
+  [press("Remove Team chat"), press("Remove")],
+];
 
 const rows = () =>
   [...document.querySelectorAll("li")].filter(
@@ -220,19 +199,18 @@ const undone = ({ sent, told, typed }: Seen) => {
  * another owner does too, the hub's key comes and goes, and answers are late, lost or refused.
  */
 export const noticePlaces = pageSearch({
+  doings: {
+    plans,
+    buttons: BUTTONS,
+    labels: ["Name", "New address", "Webhook address"],
+    places: [SLACK, NTFY, "#/"],
+    start: SLACK,
+    texts: ["Ours", "", ADDRESS, `${ADDRESS}-gone`],
+  },
   always: undone,
   atRest: wrongPlaces,
   drops: /Signed out|is no longer on this hub|Removed /u,
   hides: /This hub has no key/u,
   keepsRefusals: /Cancel/u,
   somebody: SOMEBODY,
-  steps: (random) => [
-    { do: "go", to: SLACK },
-    { do: "wait", ms: SECOND },
-    ...Array.from({ length: 1 + random.int(3) }, () =>
-      plan(random).flatMap((each) =>
-        random.chance(0.4) ? [step(random), each] : [each]
-      )
-    ).flat(),
-  ],
 });

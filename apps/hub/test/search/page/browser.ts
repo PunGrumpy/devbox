@@ -130,11 +130,6 @@ const settledTimes: (
   }
 };
 
-/** Waits for what was answered to reach whoever asked. */
-export const untilSettled = async () => {
-  await settledTimes(SETTLES);
-};
-
 const slicesOf = (ms: number) => {
   const seconds = Math.min(SLICES, Math.floor(ms / SECOND));
 
