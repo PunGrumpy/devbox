@@ -4,6 +4,7 @@ import {
   beforeEach,
   describe,
   expect,
+  jest,
   test,
 } from "bun:test";
 
@@ -148,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  jest.useRealTimers();
   await settledStep(() => {
     root?.unmount();
   });
@@ -263,6 +265,34 @@ describe("which agents have a token", () => {
   });
 });
 
+const point = async (target: Element | null | undefined) => {
+  await settledStep(() => {
+    target?.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
+    );
+    jest.advanceTimersByTime(1);
+  });
+  await settledStep();
+};
+
+test("the rows stay under a pointer while others change them, and catch up after", async () => {
+  jest.useFakeTimers();
+  await show("owner");
+
+  await point(button("Remove the token of Codex on edge-7"));
+  tokens = TOKENS.slice(1);
+  await settledStep(() => {
+    jest.advanceTimersByTime(15_000);
+  });
+  await settledStep();
+
+  expect(document.querySelectorAll("li")).toHaveLength(2);
+
+  await point(document.querySelector("[aria-label='Agents with a token']"));
+
+  expect(document.querySelectorAll("li")).toHaveLength(1);
+});
+
 describe("making a token", () => {
   test("shows it once, with where it goes, and forgets it", async () => {
     await show("owner");
@@ -300,6 +330,28 @@ describe("making a token", () => {
     expect(document.activeElement).toBe(button("New token") ?? null);
   });
 
+  test("leaves the keyboard where the person went while it was made", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await show("owner");
+    await press("New token");
+    await type("Codex");
+    await send();
+    await settledStep(() => {
+      button("Remove the token of Reader")?.focus();
+    });
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(text()).toContain(SECRET);
+    expect(document.activeElement).toBe(
+      button("Remove the token of Reader") ?? null
+    );
+  });
+
   test("asks the hub nothing for a name it would not take", async () => {
     await show("owner");
     await press("New token");
@@ -329,28 +381,6 @@ describe("making a token", () => {
     await press("New token");
     await type("Reader");
     await sendAndWait("Make token");
-
-  test("leaves the keyboard where the person went while it was made", async () => {
-    const { promise, resolve } = Promise.withResolvers<null>();
-
-    held = promise;
-    await show("owner");
-    await press("New token");
-    await type("Codex");
-    await send();
-    await settledStep(() => {
-      button("Remove the token of Reader")?.focus();
-    });
-    await settledStep(() => {
-      resolve(null);
-    });
-    await settledStep();
-
-    expect(text()).toContain(SECRET);
-    expect(document.activeElement).toBe(
-      button("Remove the token of Reader") ?? null
-    );
-  });
 
     expect(document.activeElement).toBe(button("Make token") ?? null);
 

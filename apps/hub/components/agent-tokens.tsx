@@ -32,6 +32,7 @@ import { McpCommand } from "@/components/mcp-command";
 import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
+import { useStillRows } from "@/components/still-rows";
 import { TabSection } from "@/components/tab-parts";
 import {
   agentNameIn,
@@ -514,6 +515,8 @@ const TokenList = ({ isAsking, said, tokens, ...rest }: TokenListProps) => {
   );
 };
 
+const STORES = [agentTokensStore];
+
 const refreshTokens = async () => {
   await agentTokensStore.refresh();
 };
@@ -541,6 +544,7 @@ export const AgentTokens = () => {
   const [making, setMaking] = useState(false);
   const [made, setMade] = useState<MadeToken | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const still = useStillRows(list, STORES);
   const start = useRef<HTMLButtonElement>(null);
   const isMaking = making && mayChange("add-agent-token");
 
@@ -637,6 +641,7 @@ export const AgentTokens = () => {
         className="outline-none"
         ref={list}
         tabIndex={-1}
+        {...still}
       >
         <TokenList
           isAsking={tokens === null && why === null}
