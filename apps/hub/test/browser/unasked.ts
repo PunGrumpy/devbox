@@ -7,6 +7,7 @@ const DEEDS = [
   "keyup",
   "paste",
   "pointerdown",
+  "pointermove",
   "popstate",
 ] as const;
 
