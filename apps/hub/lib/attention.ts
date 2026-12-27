@@ -307,6 +307,9 @@ const diskReadings = (machine: Machine, disks: readonly MachineDisk[]) =>
         ];
   });
 
+const diskNamed = (mount: string | null) =>
+  mount === null ? "Disk" : `The disk at ${mount}`;
+
 const URGENT_DAYS = 3;
 
 type History = Snapshot["history"];
@@ -517,6 +520,9 @@ export const worstOf = (items: readonly Item[]) => {
   return worst;
 };
 
+const whereOf = (mount: string | null) =>
+  mount === null || mount === "/" ? "" : `/${mount}`;
+
 /** A key for an item that stays the same from one snapshot to the next. */
 export const keyOf = (item: Item) => {
   if (item.kind === "agent") {
@@ -524,13 +530,11 @@ export const keyOf = (item: Item) => {
   }
 
   if (item.kind === "usage") {
-    const where = item.mount === null ? "" : `/${item.mount}`;
-
-    return `${item.machine}/usage/${item.usage}${where}`;
+    return `${item.machine}/usage/${item.usage}${whereOf(item.mount)}`;
   }
 
-  if (item.kind === "filling" && item.mount !== null) {
-    return `${item.machine}/filling/${item.mount}`;
+  if (item.kind === "filling") {
+    return `${item.machine}/filling${whereOf(item.mount)}`;
   }
 
   if (item.kind === "unit") {
@@ -650,7 +654,7 @@ const SAID: Sayings = {
     return {
       action: link(item.machine),
       detail: `Now ${item.now}%, rising about ${points} ${points === 1 ? "point" : "points"} a day.`,
-      sentence: `${item.mount ?? "Disk"} will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
+      sentence: `${diskNamed(item.mount)} will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
     };
   },
   load: (item) => ({
@@ -708,7 +712,7 @@ const SAID: Sayings = {
     detail: `${item.size}.`,
     sentence:
       item.usage === "disk"
-        ? `${item.mount ?? "Disk"} is ${item.percent} full.`
+        ? `${diskNamed(item.mount)} is ${item.percent} full.`
         : `Memory is ${item.percent} used.`,
   }),
 };

@@ -11,6 +11,8 @@ export type Level = "ok" | "warning" | "high";
 export interface Told {
   readonly said: Level;
   readonly pending?: { readonly level: Level; readonly samples: number };
+  /** Samples in a row that did not hold the disk this is about. */
+  readonly missed?: number;
 }
 
 export interface Usage {
@@ -54,6 +56,8 @@ export const RULES = {
   memory: { hold: 10, steps: [{ level: "high", from: HIGH_FROM }] },
   load: { hold: 15, steps: [{ level: "high", from: 101 }] },
 } satisfies Record<Reading, Rule>;
+
+const FORGOTTEN_AFTER = 60;
 
 const SINGLE: readonly Reading[] = ["memory", "load"];
 
@@ -123,8 +127,8 @@ interface Known {
  * is said twice when it answers again.
  *
  * Each disk a machine reports is followed on its own, so a second disk that fills is said even
- * where the first already was. A disk that is no longer mounted is forgotten, rather than kept
- * forever. A disk that reports no size for a sample keeps what was said about it.
+ * where the first already was. What was said of a disk that is no longer mounted is
+ * kept for an hour, so a share that comes and goes is not said each time. A disk that reports no size for a sample keeps what was said about it.
  */
 export const nextUsage = (
   previous: Usage | undefined,
@@ -200,6 +204,12 @@ export const nextUsage = (
       );
     }
 
+    for (const [key, { missed = 0, said }] of Object.entries(before)) {
+      if (now[key] === undefined && missed < FORGOTTEN_AFTER) {
+        now[key] = { said, missed: missed + 1 };
+      }
+    }
+
     usage[name] = now;
   }
 
@@ -216,7 +226,7 @@ const minutes = (reading: Reading) => `${RULES[reading].hold} minutes`;
 
 /**
  * What a notice says. A machine with one disk reads as it always has, `The disk on edge-7 is 95%
- * full`, and one with several names the disk the notice is about, `/home on edge-7 is 95% full`.
+ * full`, and one with several names the disk the notice is about, `The disk at /home on edge-7 is 95% full`.
  */
 export const usageSentence = ({
   machine,
@@ -225,7 +235,7 @@ export const usageSentence = ({
   reading,
   to,
 }: UsageNotice) => {
-  const named = mount ?? NAMED[reading];
+  const named = mount === undefined ? NAMED[reading] : `The disk at ${mount}`;
 
   if (to === "ok") {
     return `${named} on ${machine} is back to ${percent}%`;

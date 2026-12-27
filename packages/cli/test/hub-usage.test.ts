@@ -246,7 +246,7 @@ describe("what the hub says about a machine with more than one disk", () => {
   test("warns about the disk that is nearly full, and names it", () => {
     expect(
       said(everyMinute(2, [ROOT, { mount: "/home/example", percent: 95 }])).out
-    ).toEqual([[1, "/home/example on edge-7 is 95% full"]]);
+    ).toEqual([[1, "The disk at /home/example on edge-7 is 95% full"]]);
   });
 
   test("tells about a second disk that fills after the first already was", () => {
@@ -261,8 +261,8 @@ describe("what the hub says about a machine with more than one disk", () => {
     ]);
 
     expect(said([...first, ...second]).out).toEqual([
-      [1, "/ on edge-7 is 82% full"],
-      [3, "/data on edge-7 is 88% full"],
+      [1, "The disk at / on edge-7 is 82% full"],
+      [3, "The disk at /data on edge-7 is 88% full"],
     ]);
   });
 
@@ -278,17 +278,22 @@ describe("what the hub says about a machine with more than one disk", () => {
     ).toEqual([]);
   });
 
-  test("reads as a machine with one disk does once the other is unmounted, and forgets it", () => {
-    const { out, usage } = said([
-      ...everyMinute(2, [ROOT, { mount: "/data", percent: 90 }]),
-      ...everyMinute(2, [ROOT]),
+  test("a disk that comes and goes is said once, and forgotten when it has been away an hour", () => {
+    const both = [ROOT, { mount: "/data", percent: 90 }];
+
+    const told = said([
+      ...everyMinute(2, both),
+      ...everyMinute(59, [ROOT]),
+      ...everyMinute(3, both),
     ]);
 
-    expect(out).toEqual([[1, "/data on edge-7 is 90% full"]]);
-    expect(Object.keys(usage?.["edge-7"] ?? {})).toEqual([
-      "memory",
-      "load",
+    const away = said(everyMinute(61, [ROOT]), told.usage);
+
+    expect(told.out).toEqual([[1, "The disk at /data on edge-7 is 90% full"]]);
+    expect(Object.keys(away.usage?.["edge-7"] ?? {}).toSorted()).toEqual([
       "disk",
+      "load",
+      "memory",
     ]);
   });
 

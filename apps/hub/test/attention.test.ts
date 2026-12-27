@@ -1093,7 +1093,7 @@ describe("a disk that fills", () => {
     expect(items.map((item) => [keyOf(item), saidOf(item).sentence])).toEqual([
       [
         "edge-7/filling//home/example",
-        "/home/example will be full in about 5 days.",
+        "The disk at /home/example will be full in about 5 days.",
       ],
     ]);
   });
@@ -1139,7 +1139,7 @@ describe("a machine with more than one disk", () => {
         action: "View machine",
         detail: "190 of 200 GiB.",
         machine: "edge-7",
-        sentence: "/home/example is 95% full.",
+        sentence: "The disk at /home/example is 95% full.",
         severity: "urgent",
       },
     ]);
@@ -1154,8 +1154,8 @@ describe("a machine with more than one disk", () => {
     ]);
 
     expect(items.map((item) => [keyOf(item), saidOf(item).sentence])).toEqual([
-      ["edge-7/usage/disk//data", "/data is 96% full."],
-      ["edge-7/usage/disk//", "/ is 82% full."],
+      ["edge-7/usage/disk//data", "The disk at /data is 96% full."],
+      ["edge-7/usage/disk", "The disk at / is 82% full."],
     ]);
   });
 
