@@ -47,7 +47,7 @@ export interface Change {
   readonly about: About;
 }
 
-/** Something asked of the hub or a machine: the role it needs, and the change it makes, if any. */
+/** The least role that may ask for something, and the change it makes, if any. */
 export interface Asked {
   readonly least: Role;
   readonly change: Option.Option<Change>;
@@ -110,9 +110,8 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
 };
 
 /**
- * What a request to a machine asks for, which is no change when it only reads. Of its fields only
- * those `ABOUT` names for the action are kept, so one added to a request stays out until someone
- * names it.
+ * Of `fields` only those `ABOUT` names for the action are kept, so one added to a request stays out
+ * until someone names it.
  */
 export const askedOf = (machine: string, action: Action, fields: Fields) =>
   ({
@@ -124,7 +123,6 @@ export const askedOf = (machine: string, action: Action, fields: Fields) =>
     })),
   }) satisfies Asked;
 
-/** What a request that makes `change` on the hub itself asks for. */
 export const askedOfHub = (change: Change) =>
   ({
     least: leastFor(change.action),
@@ -302,10 +300,8 @@ const notAllowed = (role: Role, least: Role) =>
   );
 
 /**
- * Runs `run` for somebody whose role allows it. An agent's token says what it may ask for before
- * this. When `run` makes a change, that is only once the record says who asked, and the record then
- * says how it ended. Nothing runs when nobody is named, their role is too low, or the record takes
- * no row. An end that cannot be written reads as `unknown`.
+ * An agent's token says what it may ask for before this, so only a person's role is checked here. A
+ * change runs only once the record says who asked. An end that cannot be written reads as `unknown`.
  */
 export const recorded = <E, R>(
   book: RecordBook,

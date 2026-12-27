@@ -271,10 +271,7 @@ const sent = async (env: HubEnv, notices: readonly Notice[]) => {
   }
 };
 
-/**
- * The one hub: the machines' sockets, their enrollment, the samples taken each minute, its
- * Cloudflare login, what it publishes, who may use it and the record of who asked for what.
- */
+/** The one hub, which holds all that the hub on Cloudflare keeps. */
 export class Hub {
   readonly #state: HubState;
   readonly #env: HubEnv;

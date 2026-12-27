@@ -153,7 +153,7 @@ interface Playing {
   readonly projects?: Readonly<Record<string, readonly Project[]>>;
   readonly record?: RecordBook;
   readonly people?: People;
-  /** Answers what the hub asks of GitHub's API, which nothing answers otherwise. */
+  /** Answers what the hub asks of GitHub's API. */
   readonly request?: Http["Service"]["request"];
 }
 

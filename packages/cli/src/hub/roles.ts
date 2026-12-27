@@ -4,7 +4,7 @@ import { Schema } from "effect";
 
 import type { Action } from "./act.ts";
 
-/** What a person may do on this hub. Each role may do all that the one before it may. */
+/** Each role may do all that the one before it may. */
 export const Role = Schema.Literals(["viewer", "member", "owner"]);
 
 export type Role = typeof Role.Type;
@@ -66,12 +66,10 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
 };
 
 /**
- * The least role that may ask for `action` with `fields`. T3 Code prints its pairing link to its
- * journal, so reading that takes the role that pairing does. The journal of `user@<uid>.service`
- * holds what every service of that user logs, T3 Code's too.
+ * T3 Code prints its pairing link to its journal, so reading that takes the role that pairing does.
+ * The journal of `user@<uid>.service` holds what every service of that user logs, T3 Code's too.
  */
 export const leastFor = (action: Action | HubAction, fields: Fields = {}) =>
   LEAST[action](fields);
 
-/** Whether somebody with `role` may do what needs `least`. */
 export const reaches = (role: Role, least: Role) => RANK[role] >= RANK[least];

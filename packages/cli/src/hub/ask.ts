@@ -117,11 +117,7 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
     context.tunnels.withPermits(1)(unpublish(tunnelJob(machine, context))),
 };
 
-/**
- * A request the hub has admitted: one that only a machine's spoke can answer, one about the hub's
- * Cloudflare login or what it made there, one about the people who may use the hub, a search of
- * skills.sh, or a read of the record.
- */
+/** A request the hub has admitted. */
 export type Ask =
   | {
       readonly ask: Action;
@@ -157,7 +153,6 @@ const doing = (asked: Doing, context: AskContext) => {
     : answerCloudflare(asked, context.tunnels);
 };
 
-/** Runs what an admitted request asks for, for somebody whose role allows it. */
 export const answer = (asked: Ask, context: AskContext) => {
   if (asked.ask === "skills") {
     return searchSkills(asked.q);

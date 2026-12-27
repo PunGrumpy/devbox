@@ -1,6 +1,6 @@
 import type { Role } from "./roles.ts";
 
-/** An allowlisted GitHub account the page is signed in as. */
+/** The GitHub account the page is signed in as. */
 export interface GitHubUser {
   /** The numeric GitHub user id. */
   readonly id: string;
@@ -10,9 +10,8 @@ export interface GitHubUser {
 }
 
 /**
- * Who a request is from, which only the gate says: nobody can sign in while the hub has no valid
- * GitHub sign-in settings, and otherwise a request is signed out or names an allowlisted user and
- * what they may do.
+ * Who a request is from, which only the gate says. Nobody can sign in while the hub has no valid
+ * GitHub sign-in settings.
  */
 export type Caller =
   | { readonly kind: "not-set-up" }
@@ -78,7 +77,7 @@ const BEARER = /^Bearer (?<token>\S+)$/u;
 export const bearerOf = (request: Pick<Received, "headers">) =>
   BEARER.exec(request.headers.authorization ?? "")?.groups?.token;
 
-/** Whether a human may use the hub: only a signed-in, allowlisted GitHub user may. */
+/** Whether a human may use the hub: only one signed in, whom the hub gives a role, may. */
 export const signedIn = (request: HubRequest) =>
   request.caller.kind === "signed-in";
 
@@ -130,8 +129,8 @@ const signInWay = ({ caller }: HubRequest) =>
   });
 
 /**
- * `/api/login`, which takes GET only and needs no login: whether this hub can sign anyone in, and
- * the GitHub user the request is signed in as, with their role. The page signs in with GitHub alone.
+ * `/api/login`, which needs no login: whether this hub can sign anyone in, and who the request is
+ * signed in as.
  */
 export const loginRoute = (request: HubRequest) =>
   request.method === "GET"

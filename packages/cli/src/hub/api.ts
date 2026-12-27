@@ -102,10 +102,8 @@ export interface Tunneling {
 }
 
 /**
- * The reply, the machine whose socket to accept, what to ask a machine over its socket, a change
- * to the Cloudflare login, to what the hub publishes or to who may use it, what to search skills.sh
- * for, what to read of the people or the record, how to make a machine's one-time code, or the reply to a machine that joined under
- * a new name with the name it left, for the hub to forget.
+ * What a request comes to. `accept` names the machine whose socket to accept. `joined` answers a
+ * machine that joined under a new name, and `leaves` is the name it left, for the hub to forget.
  */
 export type Routed =
   | Reply

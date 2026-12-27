@@ -269,7 +269,7 @@ const overHttp = (asked: string[]) => {
   });
 };
 
-/** `devbox hub` with the page's files from `asset`. Each action it signs for the machine goes in `asked`. */
+/** `devbox hub` with the page's files from `asset`. Each action it signs goes in `asked`. */
 export const machineHub = (
   tokens: McpTokens,
   asked: string[],

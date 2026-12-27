@@ -7,16 +7,13 @@ import type { HubRequest, Reply } from "./login.ts";
 import type { Asker, Change, Sql } from "./record.ts";
 import { Role } from "./roles.ts";
 
-/** Where the page asks who may use the hub, and adds somebody. */
 export const PEOPLE_PATH = "/api/people";
 
 const PERSON_PATH = /^\/api\/people\/(?<id>[^/]+)$/u;
 
-/** Whether a path is the list of people or one of them. */
 export const isPeople = (pathname: string) =>
   pathname === PEOPLE_PATH || PERSON_PATH.test(pathname);
 
-/** The most of a request about people the hub reads. */
 export const MAX_PEOPLE_BYTES = 1024;
 
 const Login = Schema.String.pipe(
@@ -27,13 +24,12 @@ const UserId = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[1-9]\d{0,19}$/u))
 );
 
-/** A request to add somebody, to change what they may do, or to take them out. */
 export type PeopleChange =
   | { readonly ask: "add-person"; readonly login: string; readonly role: Role }
   | { readonly ask: "change-role"; readonly id: string; readonly role: Role }
   | { readonly ask: "remove-person"; readonly id: string };
 
-/** A request about the people of the hub, which every signed-in person may read the list of. */
+/** Every signed-in person may read the list, whatever their role. */
 export type PeopleAsk = PeopleChange | { readonly ask: "people" };
 
 const CHANGES: ReadonlySet<string> = new Set<PeopleChange["ask"]>([
@@ -42,7 +38,6 @@ const CHANGES: ReadonlySet<string> = new Set<PeopleChange["ask"]>([
   "remove-person",
 ]);
 
-/** Whether what was asked is a change to who may use the hub. */
 export const isPeopleChange = (asked: {
   readonly ask: string;
 }): asked is PeopleChange => CHANGES.has(asked.ask);
@@ -111,7 +106,7 @@ const personAsk = ({ body, method }: HubRequest, raw: string) => {
   });
 };
 
-/** What a signed-in request for a path `isPeople` takes asks, or the reply that refuses it. */
+/** What a signed-in request asks of a path `isPeople` takes, or the reply that refuses it. */
 export const peopleAsk = (request: HubRequest) => {
   const { pathname } = new URL(request.url, "http://hub");
   const id = PERSON_PATH.exec(pathname)?.groups?.id;
@@ -147,20 +142,18 @@ const NOT_FOUND = 404;
 
 /** Who may use the hub: the accounts its settings name, and those an owner added on the page. */
 export interface People {
-  /** What the account `id` may do, or none when it may not use the hub. */
   readonly roleOf: (id: string) => Option.Option<Role>;
-  /** Whether the hub's settings name the account, which makes it an owner whatever the page says. */
+  /** Whether the hub's settings name the account. */
   readonly isFixed: (id: string) => boolean;
   /** The accounts the settings name, by id alone, since the settings hold no login. */
   readonly fixed: readonly string[];
   readonly find: (id: string) => Option.Option<Person>;
-  /** The people added on the page, in the order they were added. */
   readonly added: () => readonly Person[];
   /** Adds `person` and says whether they were new. */
   readonly add: (person: Person, now: number) => boolean;
   readonly change: (id: string, role: Role) => Option.Option<Person>;
   readonly remove: (id: string) => Option.Option<Person>;
-  /** The GitHub account named `login`, or the reply that says why there is none. */
+  /** Asks GitHub which account `login` names. */
   readonly lookUp: (
     login: string
   ) => Effect.Effect<Result.Result<Omit<Person, "role">, Reply>, never, Http>;
@@ -214,9 +207,9 @@ const lookUpAt = (
   });
 
 /**
- * The people of a hub that signs in with `signIn`, those added on the page kept in `sql`. An id means
- * somebody only on the GitHub it came from, so each GitHub has people of its own. An account the
- * settings name is dropped from those added, so taking it out of the settings takes it out of the hub.
+ * An id means somebody only on the GitHub it came from, so each GitHub has people of its own. An
+ * account the settings name is dropped from those added, so taking it out of the settings takes it
+ * out of the hub.
  */
 export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
   const { github, owners } = Option.match(signIn, {
@@ -226,7 +219,7 @@ export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
 
   let isMade = false;
 
-  const asking = (...asked: Parameters<Sql>) => {
+  const ready = () => {
     if (!isMade) {
       sql(TABLE);
 
@@ -236,6 +229,10 @@ export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
 
       isMade = true;
     }
+  };
+
+  const asking = (...asked: Parameters<Sql>) => {
+    ready();
 
     return persons(sql(...asked));
   };
@@ -251,7 +248,7 @@ export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
   const found = (id: string) =>
     Option.flatMap(find(id), Option.fromUndefinedOr);
 
-  found("");
+  Option.liftThrowable(ready)();
 
   return {
     find: found,
@@ -308,7 +305,7 @@ const personIn = (asked: PeopleChange, people: People) =>
         onSome: ({ login }) => login,
       });
 
-/** What the record says of a change to who may use the hub, naming a person by login if it can. */
+/** The change as the record keeps it, naming a person by login if it can. */
 export const changeToPeople = (asked: PeopleChange, people: People) => {
   const person = personIn(asked, people);
 
@@ -345,7 +342,6 @@ const listOf = (people: People) =>
     ],
   });
 
-/** What a request about the people is asked of, by whom and when. */
 export interface Asking {
   readonly people: People;
   readonly by: Option.Option<Asker>;
@@ -406,8 +402,8 @@ const changing = (
 };
 
 /**
- * Lists the people of the hub, or adds, changes or removes one, for a caller who may. GitHub can take
- * its time to say who a login is, so whoever adds somebody must still be an owner once it has.
+ * `recorded` checks the role a change needs before this. GitHub can take its time to say who a login
+ * is, so whoever adds somebody must still be an owner once it has.
  */
 export const answerPeople = (asked: PeopleAsk, asking: Asking) =>
   Effect.suspend(() => {

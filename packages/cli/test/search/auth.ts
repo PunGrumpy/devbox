@@ -1092,11 +1092,11 @@ let last: Promise<string | null> = Promise.resolve(null);
  * Only an account on the list, or one given a role, gets a session, and only in the browser that
  * began the sign-in. It asks a machine only for what the account's role is for at that moment, and
  * only an owner's saves anything. A session opens /api/ for 7 days, while its account may use the
- * hub and the client secret is the one
- * it was made with, and nothing else on the hub. The read token opens /mcp and nothing else, and a
- * join token its own socket. Nothing a request without one of them asks shows a machine, asks a
- * machine or saves anything, whatever way it writes the path, and no answer or log holds a secret.
- * Both forms of the hub are asked. One sequence plays at a time, because each sets the clock.
+ * hub and the client secret is the one it was made with, and nothing else on the hub. The read token
+ * opens /mcp and nothing else, and a join token its own socket. Nothing a request without one of them
+ * asks shows a machine, asks a machine or saves anything, whatever way it writes the path, and no
+ * answer or log holds a secret. Both forms of the hub are asked. One sequence plays at a time,
+ * because each sets the clock.
  */
 export const auth: Search<Step> = {
   steps: (random) =>
