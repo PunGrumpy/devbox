@@ -16,7 +16,7 @@ import { When } from "@/components/project-releases";
 import { exactTime } from "@/lib/activity";
 import {
   backupKind,
-  canRestore,
+  canRestore as hasRestore,
   databaseWorkedAt,
   isFree,
 } from "@/lib/databases";
@@ -25,8 +25,8 @@ import type { Machine } from "@/lib/machines";
 import { ACT_WORDS } from "@/lib/project-acts";
 
 interface BackupsProps {
-  /** Whether the machine lets the hub back its databases up and restore them. */
-  allowed: boolean;
+  canDump: boolean;
+  canRestore: boolean;
   database: FleetDatabase;
   machines: readonly Machine[];
   now: number;
@@ -89,12 +89,14 @@ const Last = ({ database, now }: Pick<BackupsProps, "database" | "now">) => {
 };
 
 const DumpRow = ({
-  allowed,
+  canRestore,
   database,
   dump: { at, id },
   machines,
   now,
-}: BackupsProps & { dump: { readonly at: string; readonly id: string } }) => {
+}: Omit<BackupsProps, "canDump"> & {
+  dump: { readonly at: string; readonly id: string };
+}) => {
   const [open, setOpen] = useState(false);
 
   return (
@@ -109,7 +111,7 @@ const DumpRow = ({
           <When at={at} now={now} />
           <Clipped className="max-w-24 font-mono text-xs">{id}</Clipped>
         </span>
-        {allowed && canRestore(database) ? (
+        {canRestore && hasRestore(database) ? (
           <button
             aria-expanded={open}
             aria-label={`Restore the dump of ${exactTime(at)}`}
@@ -123,7 +125,7 @@ const DumpRow = ({
           </button>
         ) : null}
       </div>
-      {open && allowed ? (
+      {open && canRestore ? (
         <RestoreForm
           dump={id}
           from={database}
@@ -137,7 +139,13 @@ const DumpRow = ({
   );
 };
 
-const Ready = ({ allowed, database, machines, now }: BackupsProps) => {
+const Ready = ({
+  canDump,
+  canRestore,
+  database,
+  machines,
+  now,
+}: BackupsProps) => {
   const { busy, refused, start } = useDump(database);
   const dumps = database.backup?.dumps ?? [];
 
@@ -153,7 +161,7 @@ const Ready = ({ allowed, database, machines, now }: BackupsProps) => {
               </RefusedOr>
             }
           >
-            {allowed ? (
+            {canDump ? (
               <ActButton
                 busy={busy}
                 disabled={!isFree(database)}
@@ -178,7 +186,7 @@ const Ready = ({ allowed, database, machines, now }: BackupsProps) => {
               .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
               .map((dump) => (
                 <DumpRow
-                  allowed={allowed}
+                  canRestore={canRestore}
                   database={database}
                   dump={dump}
                   key={dump.id}

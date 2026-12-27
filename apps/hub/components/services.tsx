@@ -35,8 +35,8 @@ import {
 import { countText } from "@/lib/count";
 import {
   allowedOps,
-  canReadJournal,
   canRestart,
+  mayReadJournal,
   restartQuestion,
   staleNote,
 } from "@/lib/host";
@@ -44,6 +44,7 @@ import type { DaemonHub, Service } from "@/lib/host";
 import { ago } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { requestRestart } from "@/lib/ops";
+import { may } from "@/lib/roles";
 import { hrefOf } from "@/lib/route";
 import {
   countsOf,
@@ -548,7 +549,9 @@ const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
             tab: "workspace",
           })}
         >
-          Tick it under Workspace
+          {may(machine.role, "apply")
+            ? "Tick it under Workspace"
+            : "An owner can tick it under Workspace"}
         </PageLink>
         to run it there.
       </EmptyCard>
@@ -695,7 +698,9 @@ export const Services = ({
           </EmptyCard>
         ) : (
           <ServiceTable
-            journal={(row) => ops.has("journal") && canReadJournal(row.unit)}
+            journal={(row) =>
+              ops.has("journal") && mayReadJournal(machine, row.unit)
+            }
             machine={machine}
             onClose={cancel}
             onRestart={restartOf}

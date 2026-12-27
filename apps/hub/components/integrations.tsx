@@ -31,6 +31,7 @@ import {
 } from "@/components/frame";
 import { LinkOutIcon } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
+import { RoleText } from "@/components/role";
 import { Select } from "@/components/select";
 import {
   connectedSentence,
@@ -51,6 +52,7 @@ import {
 import type { IntegrationId } from "@/lib/integrations";
 import { hostnameIn } from "@/lib/machines";
 import type { Cloudflare, Made } from "@/lib/machines";
+import { useMay } from "@/lib/my-role";
 import { hrefOf } from "@/lib/route";
 import { markSignedOut, refreshAfterChange } from "@/lib/store";
 
@@ -326,8 +328,26 @@ const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
   );
 };
 
+const CloudflareRead = ({ cloudflare }: { cloudflare: Cloudflare | null }) => (
+  <div className={CARD}>
+    <p className="p-4 text-sm">
+      {cloudflare === null
+        ? "The hub has no Cloudflare login."
+        : connectedSentence(cloudflare)}
+    </p>
+    <CardFoot
+      note={
+        <p>
+          <RoleText ask="connect-cloudflare" what="Changing the login" />
+        </p>
+      }
+    />
+  </div>
+);
+
 const CloudflareCard = ({ cloudflare }: { cloudflare: Cloudflare | null }) => {
   const [notice, setNotice] = useState<Notice | null>(null);
+  const may = useMay();
   const card = useRef<HTMLDivElement>(null);
 
   useFocusBack(card, cloudflare !== null);
@@ -343,6 +363,10 @@ const CloudflareCard = ({ cloudflare }: { cloudflare: Cloudflare | null }) => {
         {notice.message}
       </p>
     );
+
+  if (!may("connect-cloudflare")) {
+    return <CloudflareRead cloudflare={cloudflare} />;
+  }
 
   return (
     <div className={CARD} ref={card} tabIndex={-1}>
@@ -383,6 +407,7 @@ const HostedBox = ({ id }: { id: keyof typeof HOSTED_BOXES }) => (
 
 const TunnelRow = ({ made }: { made: Made }) => {
   const control = useMachineAction(made.name);
+  const may = useMay();
 
   return (
     <li className="p-4">
@@ -391,7 +416,9 @@ const TunnelRow = ({ made }: { made: Made }) => {
           <p className="text-sm wrap-anywhere">{hostnameIn(made)}</p>
           <p className="text-muted text-sm">{`Made for ${made.name}`}</p>
         </div>
-        <ActionButton action="take-down" control={control} />
+        {may("take-down") ? (
+          <ActionButton action="take-down" control={control} />
+        ) : null}
       </div>
       <ActionNotice control={control} eligible={["take-down"]} />
     </li>
@@ -490,6 +517,11 @@ interface RowProps {
 
 const Row = ({ account, id }: RowProps) => {
   const { about, action, doc, name } = INTEGRATIONS[id];
+  const may = useMay();
+  const leads = account === null ? action : "Manage";
+
+  const label =
+    id === "cloudflare" && !may("connect-cloudflare") ? "View" : leads;
 
   return (
     <li
@@ -518,11 +550,11 @@ const Row = ({ account, id }: RowProps) => {
         </span>
       )}
       <PageLink
-        aria-label={`${account === null ? action : "Manage"} ${name}`}
+        aria-label={`${label} ${name}`}
         className={`${ACTION} static! ${WHOLE_LINK}`}
         href={hrefOf({ integration: id, kind: "integrations" })}
       >
-        {account === null ? action : "Manage"}
+        {label}
       </PageLink>
     </li>
   );

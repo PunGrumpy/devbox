@@ -269,12 +269,6 @@ const NOT_SET_UP = / has no backups set up\. /u;
 export const isNotSetUp = (refused: string | null) =>
   refused !== null && NOT_SET_UP.test(refused);
 
-/** `names` as running words, such as `docs, api and shop`. */
-export const listed = (names: readonly string[]) =>
-  names.length < 2
-    ? names.join("")
-    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-
 /** What the button of a restore says, by the projects it leaves out. */
 export const restoreText = (without: readonly string[]) => {
   if (without.length === 0) {

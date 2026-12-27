@@ -14,6 +14,8 @@ import {
   visitorsGet,
 } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
+import { may } from "@/lib/roles";
+import type { Role } from "@/lib/roles";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
@@ -99,14 +101,47 @@ export const mark = (text: string, query: string) => {
 
 export const anchorOf = (name: string) => `machine-${name}`;
 
-/** A page only some hubs have. */
-export type Offer = "projects" | "provision";
+/** A page only some hubs have, or something only some roles make. */
+export type Offer =
+  | "add-machine"
+  | "new-database"
+  | "new-project"
+  | "projects"
+  | "provision";
 
-/** The pages this hub has beyond those every hub does. */
 export type Offers = ReadonlySet<Offer>;
 
 /** What a hub has that can do nothing more than show its machines. */
 export const NO_OFFERS: Offers = new Set();
+
+export const offersOf = (
+  hub: { readonly deploys: boolean; readonly enrolls: boolean },
+  role: Role | null | undefined
+) => {
+  const has = new Set<Offer>();
+
+  if (hub.deploys) {
+    has.add("projects");
+
+    if (may(role, "project")) {
+      has.add("new-project");
+    }
+
+    if (may(role, "database")) {
+      has.add("new-database");
+    }
+  }
+
+  if (may(role, "enroll")) {
+    has.add("add-machine");
+
+    if (hub.enrolls) {
+      has.add("provision");
+    }
+  }
+
+  return has satisfies Offers;
+};
 
 /** What search looks through. */
 export interface Searched {
@@ -183,7 +218,7 @@ const PAGES: readonly Page[] = [
   {
     excerpt: "Run a repo or an image on one of your machines.",
     keywords: ["deploy", "set up", "domain", "docker", "dockerfile", "https"],
-    offer: "projects",
+    offer: "new-project",
     title: "New project",
     to: { kind: "project-form", of: null },
   },
@@ -197,7 +232,7 @@ const PAGES: readonly Page[] = [
   {
     excerpt: "Run PostgreSQL on one of your machines, for your projects.",
     keywords: ["postgresql", "postgres", "sql", "make", "connect"],
-    offer: "projects",
+    offer: "new-database",
     title: "New database",
     to: { kind: "database-form" },
   },
@@ -298,8 +333,8 @@ const PAGES: readonly Page[] = [
     to: { kind: "settings", section: "general" },
   },
   {
-    excerpt: "Which GitHub accounts may sign in to this hub.",
-    keywords: ["settings", "members", "users", "team", "invite", "access"],
+    excerpt: "Who may use this hub, and what each of them may do.",
+    keywords: ["settings", "members", "users", "team", "invite", "roles"],
     title: "People",
     to: { kind: "settings", section: "people" },
   },

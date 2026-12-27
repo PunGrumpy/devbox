@@ -459,8 +459,10 @@ export const databaseMendOf = (
 
   const { mend, op } = DATABASE_MENDS[trouble];
 
-  if (withheldOf(machine, [op]) !== null) {
-    return "allow" as const;
+  const withheld = withheldOf(machine, [op], { act: "dump" });
+
+  if (withheld !== null) {
+    return withheld.why === "role" ? null : ("allow" as const);
   }
 
   if (trouble === "failed" && unreadIn(database.last).length > 0) {

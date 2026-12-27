@@ -1,7 +1,9 @@
 import { exactTime } from "@/lib/activity";
-import { countText } from "@/lib/count";
+import { countText, listed } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
+import { leastFor, may, ROLES, roleSentence } from "@/lib/roles";
+import type { Ask, Role } from "@/lib/roles";
 
 export const ROOT_OPS = [
   "restart-unit",
@@ -39,7 +41,14 @@ type Withheld =
   | { readonly why: "offline" }
   | { readonly why: "silent" }
   | { readonly why: "untrusted" }
-  | { readonly why: "not-allowed"; readonly ops: readonly RootOp[] };
+  | { readonly why: "not-allowed"; readonly ops: readonly RootOp[] }
+  | {
+      readonly why: "role";
+      readonly ops: readonly RootOp[];
+      readonly role: Role;
+    };
+
+type Asked = Parameters<typeof may>[2];
 
 /**
  * Why the hub would refuse all of `ops` on `machine`, or null when it would take one. The hub
@@ -47,11 +56,19 @@ type Withheld =
  * hub checks, and the machine then does only the ops its `daemon.json` allows.
  */
 export const withheldOf = (
-  machine: Pick<Machine, "host" | "spoke" | "state">,
-  ops: readonly RootOp[]
+  machine: Pick<Machine, "host" | "role" | "spoke" | "state">,
+  ops: readonly RootOp[],
+  asked?: Asked
 ) => {
   if (machine.host === undefined) {
     return { why: "no-daemon" } satisfies Withheld;
+  }
+
+  const { role } = machine;
+  const reached = ops.filter((op) => may(role, op, asked));
+
+  if (role !== undefined && reached.length === 0) {
+    return { ops, role, why: "role" } satisfies Withheld;
   }
 
   if (machine.state === "offline") {
@@ -66,9 +83,9 @@ export const withheldOf = (
 
   const allowed = new Set(opsOf(machine));
 
-  return ops.some((op) => allowed.has(op))
+  return reached.some((op) => allowed.has(op))
     ? null
-    : ({ ops, why: "not-allowed" } satisfies Withheld);
+    : ({ ops: reached, why: "not-allowed" } satisfies Withheld);
 };
 
 const either = (ops: readonly string[]) =>
@@ -79,8 +96,6 @@ const either = (ops: readonly string[]) =>
 const WITHHELD = {
   "no-daemon": (name) =>
     `${name} does not run the daemon as root, devboxd, which is what takes these from a hub.`,
-  "not-allowed": (name, ops) =>
-    `${name} does not allow ${either(ops)}, so the hub cannot ask for it.`,
   offline: (name) =>
     `${name} is offline, so the hub can ask it for nothing until it reports again.`,
   silent: (name) =>
@@ -88,16 +103,69 @@ const WITHHELD = {
   untrusted: (name) =>
     `${name} does not trust this hub's key, so the hub asks it for nothing.`,
 } satisfies Record<
-  Withheld["why"],
-  (name: string, ops: readonly RootOp[]) => string
+  Exclude<Withheld["why"], "not-allowed" | "role">,
+  (name: string) => string
 >;
 
-/** Why the hub asks `name` for none of some ops, in one sentence. */
-export const withheldSentence = (name: string, withheld: Withheld) =>
-  WITHHELD[withheld.why](
-    name,
-    withheld.why === "not-allowed" ? withheld.ops : []
+const DOING = {
+  "backup-database": "restoring a dump",
+  "backup-project": "backing a project up",
+  database: "setting up a database",
+  deploy: "deploying",
+  journal: "reading a journal",
+  project: "setting up a project",
+  "project-log": "reading what a project printed",
+  "project-secret": "writing its secrets",
+  reboot: "rebooting a machine",
+  "remove-database": "removing one",
+  "remove-project": "removing one",
+  "restart-unit": "restarting a service",
+  updates: "installing security updates",
+} as const satisfies Record<RootOp, string>;
+
+const lowest = (asks: readonly Ask[]) =>
+  ROLES.find((role) => asks.some((ask) => leastFor(ask) === role)) ?? "owner";
+
+const beyond = (ops: readonly RootOp[], role: Role) => {
+  const least = lowest(ops);
+
+  const doing = ops.flatMap((op) =>
+    leastFor(op) === least ? [DOING[op]] : []
   );
+
+  const said = listed(doing);
+
+  return roleSentence(
+    `${said.slice(0, 1).toUpperCase()}${said.slice(1)}`,
+    least,
+    role,
+    doing.length === 1 ? "takes" : "take"
+  );
+};
+
+/** Why the hub asks `name` for none of some ops, in one sentence. */
+export const withheldSentence = (name: string, withheld: Withheld) => {
+  if (withheld.why === "role") {
+    return beyond(withheld.ops, withheld.role);
+  }
+
+  return withheld.why === "not-allowed"
+    ? `${name} does not allow ${either(withheld.ops)}, so the hub cannot ask for it.`
+    : WITHHELD[withheld.why](name);
+};
+
+/**
+ * The ops of `wanted` a page has to explain: those `machine` does not take from this hub, or all of
+ * them where the person's role reaches none.
+ */
+export const unmetOps = (machine: Machine, wanted: readonly RootOp[]) => {
+  const reached = wanted.filter((op) => may(machine.role, op));
+  const allowed = allowedOps(machine);
+
+  return reached.length === 0
+    ? wanted
+    : reached.filter((op) => !allowed.has(op));
+};
 
 /**
  * The ops `devboxd enroll --ops` names to let the hub ask for `wanted` on `machine`: the ones its
@@ -179,6 +247,10 @@ export const enrollAgain = (
 export const allowedOps = (machine: Machine) =>
   new Set<RootOp>(ROOT_OPS.filter((op) => withheldOf(machine, [op]) === null));
 
+/** A dump takes a lower role than a restore, though both are `backup-database`. */
+export const canDump = (machine: Machine) =>
+  withheldOf(machine, ["backup-database"], { act: "dump" }) === null;
+
 /** Where the docs say how to install devboxd on a machine and what `enroll` takes. */
 export const DAEMON_DOCS =
   "https://github.com/PunGrumpy/devbox/blob/main/docs/daemon.md#install-the-daemon-as-root";
@@ -235,6 +307,9 @@ const NEVER_RESTARTED = new Set(["devboxd.service", UPDATES_UNIT]);
  * such as `systemd-fsck@dev-disk-by\x2duuid-1234.service`, though devboxd lists it.
  */
 export const canReadJournal = (unit: string) => UNIT.test(unit);
+
+export const mayReadJournal = ({ role }: Machine, unit: string) =>
+  canReadJournal(unit) && may(role, "journal", { unit });
 
 const RESTARTABLE = [
   { active: "active", sub: "running" },

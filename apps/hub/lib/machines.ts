@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { bucketRanges } from "@/lib/buckets";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import type { Role } from "@/lib/roles";
 import { refsOf } from "@/lib/skills";
 
 const tailnetSchema = z.object({
@@ -459,7 +460,10 @@ export type Cloudflare = z.infer<typeof cloudflareSchema>;
 
 export type Vitals = z.infer<typeof vitalsSchema>;
 
-export type Machine = z.infer<typeof machineSchema>;
+export type Machine = z.infer<typeof machineSchema> & {
+  /** The role of whoever reads the page, which the page adds to what the hub sends. */
+  readonly role?: Role;
+};
 
 /**
  * A machine's latest inventory, with when the hub received it. A machine has none when its agent

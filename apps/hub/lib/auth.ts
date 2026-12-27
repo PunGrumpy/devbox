@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ROLES } from "@/lib/roles";
 import { noAnswer, WAIT_MS } from "@/lib/wait";
 
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -19,6 +20,7 @@ const signInSchema = z.discriminatedUnion("signIn", [
         image: z.string().nullable(),
         login: z.string(),
         name: z.string(),
+        role: z.enum(ROLES).optional().catch(undefined),
       })
       .nullable(),
   }),

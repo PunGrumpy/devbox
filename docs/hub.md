@@ -77,7 +77,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## Let other people in
 
-An owner adds a person by their GitHub login and gives them a role. The hub asks GitHub for the login's numeric id and keeps that, so a login that changes hands lets nobody in. There is no page for this yet, so these requests need the session of an owner signed in to the page.
+An owner adds a person by their GitHub login and gives them a role. The hub asks GitHub for the login's numeric id and keeps that, so a login that changes hands lets nobody in. The People page, under Settings, does this, and shows everyone else who may use the hub. The page follows the role: it leaves out what yours does not reach, and says so where you would look for it. These requests need the session of an owner signed in to the page, too.
 
 | Role | May |
 | --- | --- |

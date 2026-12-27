@@ -1,0 +1,275 @@
+import { z } from "zod";
+
+import type { Person } from "@/lib/people";
+import { leastFor, may, ROLES } from "@/lib/roles";
+import type { Ask, Role } from "@/lib/roles";
+
+import { datasetOf } from "./datasets";
+import type { Dataset } from "./datasets";
+
+const HTTP_CREATED = 201;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+
+const LOOK_UP_MS = 900;
+
+const COOKIE = /(?:^|;\s*)devbox-role=(?<role>[a-z]+)/u;
+
+const YOU = {
+  demo: ["4242", "made-up-user"],
+  empty: ["4242", "made-up-user"],
+  many: ["4242", "made-up-user"],
+  one: ["7", "jo"],
+  worst: ["4242", "aleksandra-wisniewska-kowalczyk-dev-ops"],
+} as const satisfies Record<Dataset, readonly [id: string, login: string]>;
+
+const added = (id: string, login: string, role: Role) =>
+  ({ id, login, role, isFixed: false }) satisfies Person;
+
+const fixed = (id: string) =>
+  ({ id, isFixed: true, login: null, role: "owner" }) satisfies Person;
+
+const others = new Map<Dataset, readonly Person[]>([
+  [
+    "demo",
+    [
+      fixed("6262"),
+      added("5151", "example-dev", "member"),
+      added("7373", "sample-reader", "viewer"),
+    ],
+  ],
+  [
+    "many",
+    Array.from({ length: 60 }, (_, index) =>
+      added(
+        String(9000 + index),
+        `person-${index}`,
+        ROLES[index % 3] ?? "viewer"
+      )
+    ),
+  ],
+  [
+    "worst",
+    [
+      fixed("18446744073709551615"),
+      added("99887766554433", "a".repeat(39), "member"),
+      added("8", "j", "viewer"),
+      added(
+        "1002003004005006",
+        "customer-onboarding-eu-west-1-release-bot",
+        "owner"
+      ),
+    ],
+  ],
+]);
+
+const yours = new Map<string, Role | null>();
+
+/**
+ * What the person may do. The `devbox-role` cookie makes them one an owner added, with that role,
+ * until the page changes it. Without it they are an owner the settings name, and null is nobody.
+ */
+export const roleIn = (request: Request) => {
+  const asked = COOKIE.exec(request.headers.get("cookie") ?? "")?.groups?.role;
+  const role = ROLES.find((each) => each === asked);
+  const changed = yours.get(`${datasetOf(request)}/${asked}`);
+
+  return role === undefined || changed === undefined
+    ? (role ?? "owner")
+    : changed;
+};
+
+const isAdded = (request: Request) =>
+  COOKIE.test(request.headers.get("cookie") ?? "");
+
+const youIn = (request: Request) => {
+  const [id, login] = YOU[datasetOf(request)];
+  const role = roleIn(request);
+
+  if (role === null) {
+    return [];
+  }
+
+  return isAdded(request) ? [added(id, login, role)] : [fixed(id)];
+};
+
+const change = (request: Request, person: Person, role: Role | null) => {
+  const dataset = datasetOf(request);
+
+  if (person.id === YOU[dataset][0]) {
+    const asked = COOKIE.exec(request.headers.get("cookie") ?? "")?.groups
+      ?.role;
+
+    yours.set(`${dataset}/${asked}`, role);
+
+    return;
+  }
+
+  others.set(
+    dataset,
+    (others.get(dataset) ?? []).flatMap((each) => {
+      if (each.id !== person.id) {
+        return [each];
+      }
+
+      return role === null ? [] : [{ ...each, role }];
+    })
+  );
+};
+
+const refuse = (status: number, error: string) =>
+  Response.json({ error }, { status });
+
+const addingSchema = z.object({ login: z.string(), role: z.enum(ROLES) });
+const changingSchema = z.object({ role: z.enum(ROLES) });
+
+const add = async (request: Request, people: readonly Person[]) => {
+  const body = addingSchema.safeParse(await request.json());
+
+  if (!body.success) {
+    return refuse(HTTP_BAD_REQUEST, "Send a login and a role.");
+  }
+
+  const { login, role } = body.data;
+
+  await Bun.sleep(LOOK_UP_MS);
+
+  if (login === "nobody") {
+    return refuse(HTTP_NOT_FOUND, `GitHub has no account named ${login}.`);
+  }
+
+  if (login.endsWith("-org")) {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      `${login} on GitHub is not a person's account.`
+    );
+  }
+
+  if (people.some((each) => each.login === login)) {
+    return refuse(
+      HTTP_CONFLICT,
+      `${login} may use this hub already. Change their role instead.`
+    );
+  }
+
+  const person = added(String(Date.now()), login, role);
+  const dataset = datasetOf(request);
+  others.set(dataset, [...(others.get(dataset) ?? []), person]);
+
+  return Response.json(person, { status: HTTP_CREATED });
+};
+
+const PEOPLE_ASKS = new Map<string, Ask>([
+  ["DELETE", "remove-person"],
+  ["POST", "add-person"],
+  ["PUT", "change-role"],
+]);
+
+export const peopleRoute = async (request: Request, id: string | undefined) => {
+  const people = [...youIn(request), ...(others.get(datasetOf(request)) ?? [])];
+
+  if (id === undefined) {
+    return request.method === "POST"
+      ? await add(request, people)
+      : Response.json({ people });
+  }
+
+  const person = people.find((each) => each.id === id);
+
+  if (person === undefined) {
+    return refuse(HTTP_NOT_FOUND, "Nobody on this hub has that id.");
+  }
+
+  if (person.isFixed) {
+    return refuse(
+      HTTP_CONFLICT,
+      "The hub's HUB_GITHUB_USERS setting names this account, so it is always an owner. Change the setting instead."
+    );
+  }
+
+  if (request.method === "DELETE") {
+    change(request, person, null);
+
+    return Response.json(person);
+  }
+
+  const { role } = changingSchema.parse(await request.json());
+  change(request, person, role);
+
+  return Response.json({ ...person, role });
+};
+
+const HUB_ASKS = new Map<string, Ask>([
+  ["DELETE cloudflare", "disconnect-cloudflare"],
+  ["POST enroll", "enroll"],
+  ["PUT cloudflare", "connect-cloudflare"],
+]);
+
+const MACHINE_ASKS = new Map<string, Ask>([
+  ["DELETE ", "forget"],
+  ["DELETE database", "remove-database"],
+  ["DELETE project", "remove-project"],
+  ["DELETE tunnel", "untunnel"],
+  ["GET board", "board"],
+  ["GET journal", "journal"],
+  ["GET log", "log"],
+  ["GET project-log", "project-log"],
+  ["POST apply", "apply"],
+  ["POST backup-database", "backup-database"],
+  ["POST backup-project", "backup-project"],
+  ["POST deploy", "deploy"],
+  ["POST leave", "leave"],
+  ["POST pair", "pair"],
+  ["POST reboot", "reboot"],
+  ["POST restart-unit", "restart-unit"],
+  ["POST tunnel", "tunnel"],
+  ["POST update", "update"],
+  ["POST updates", "updates"],
+  ["POST database", "database"],
+  ["POST project", "project"],
+  ["POST project-secret", "project-secret"],
+]);
+
+const askIn = (
+  { method }: Request,
+  [head = "", , what = ""]: readonly string[]
+) => {
+  if (head === "people") {
+    return PEOPLE_ASKS.get(method);
+  }
+
+  return head === "machines"
+    ? MACHINE_ASKS.get(`${method} ${what}`)
+    : HUB_ASKS.get(`${method} ${head}`);
+};
+
+const actSchema = z.object({ act: z.literal("dump") });
+
+/** The hub's 403 where the person's role does not reach what `request` asks for, or null. */
+export const notAllowed = async (
+  request: Request,
+  parts: readonly string[]
+) => {
+  const ask = askIn(request, parts);
+  const role = roleIn(request);
+
+  if (ask === undefined || role === null) {
+    return null;
+  }
+
+  const unit = new URL(request.url).searchParams.get("unit") ?? "";
+
+  const body: unknown =
+    ask === "backup-database" ? await request.clone().json() : null;
+
+  const fields = { unit, ...actSchema.safeParse(body).data };
+
+  return may(role, ask, fields)
+    ? null
+    : refuse(
+        HTTP_FORBIDDEN,
+        `This takes the role of ${leastFor(ask, fields)}, and yours is ${role}. An owner of this hub can change it.`
+      );
+};

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 
 import {
   askerName,
@@ -16,27 +15,16 @@ import { hrefOf } from "@/lib/route";
 import { machine } from "./support/live-page";
 import { project } from "./support/projects";
 import { change } from "./support/record";
-
-const HUB = new URL("../../../packages/cli/src/hub/", import.meta.url);
-
-const entriesOf = (file: string, table: string) => {
-  const source = readFileSync(new URL(file, HUB), "utf-8");
-  const from = source.indexOf(`const ${table}: `);
-  const block = source.slice(from, source.indexOf("\n};", from));
-
-  return [
-    ...block.matchAll(/^ {2}"?(?<name>[a-z][a-z-]*)"?: (?<value>.*)$/gmu),
-  ].map(({ groups }) => [groups?.name ?? "", groups?.value ?? ""] as const);
-};
+import { entriesOf, HUB } from "./support/table";
 
 const READS = new Set(
-  entriesOf("record.ts", "ABOUT").flatMap(([name, value]) =>
+  entriesOf(new URL("record.ts", HUB), "ABOUT").flatMap(([name, value]) =>
     value === "null," ? [name] : []
   )
 );
 
-const RECORDED = entriesOf("roles.ts", "LEAST").flatMap(([name]) =>
-  READS.has(name) ? [] : [name]
+const RECORDED = entriesOf(new URL("roles.ts", HUB), "LEAST").flatMap(
+  ([name]) => (READS.has(name) ? [] : [name])
 );
 
 const titled = (action: string, about: Change["about"] = {}) =>

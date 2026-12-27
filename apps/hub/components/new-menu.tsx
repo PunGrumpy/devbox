@@ -15,7 +15,7 @@ interface Choice {
   readonly about: string;
   readonly icon: OutlineName;
   readonly label: string;
-  readonly offer?: Offer;
+  readonly offer: Offer;
   readonly to: Route | null;
 }
 
@@ -24,14 +24,14 @@ const CHOICES = [
     about: "A repo or an image to deploy",
     icon: "projects",
     label: "New project",
-    offer: "projects",
+    offer: "new-project",
     to: { kind: "project-form", of: null },
   },
   {
     about: "PostgreSQL on one of your machines",
     icon: "database",
     label: "New database",
-    offer: "projects",
+    offer: "new-database",
     to: { kind: "database-form" },
   },
   {
@@ -45,6 +45,7 @@ const CHOICES = [
     about: "One you already have",
     icon: "machines",
     label: "Add a machine",
+    offer: "add-machine",
     to: null,
   },
 ] as const satisfies readonly Choice[];
@@ -82,6 +83,7 @@ export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
   const [open, setOpen] = useState(false);
   const adding = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const choices = CHOICES.filter(({ offer }) => offers.has(offer));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -104,7 +106,7 @@ export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
     };
   }, []);
 
-  return (
+  return choices.length === 0 ? null : (
     <Menu
       onOpenChange={setOpen}
       onOpenChangeComplete={(opened) => {
@@ -128,23 +130,19 @@ export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
         className={`${POPUP} w-72 outline-none`}
         sideOffset={4}
       >
-        {CHOICES.flatMap((choice) =>
-          "offer" in choice && !offers.has(choice.offer)
-            ? []
-            : [
-                <Item
-                  {...choice}
-                  key={choice.label}
-                  onSelect={() => {
-                    if (choice.to === null) {
-                      adding.current = true;
-                    } else {
-                      onJump(choice.to);
-                    }
-                  }}
-                />,
-              ]
-        )}
+        {choices.map((choice) => (
+          <Item
+            {...choice}
+            key={choice.label}
+            onSelect={() => {
+              if (choice.to === null) {
+                adding.current = true;
+              } else {
+                onJump(choice.to);
+              }
+            }}
+          />
+        ))}
       </MenuContent>
     </Menu>
   );
