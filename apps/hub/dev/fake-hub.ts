@@ -2056,6 +2056,6 @@ const route = async (request: Request) => {
   return Response.json({ error: "Not here" }, { status: HTTP_NOT_FOUND });
 };
 
-Bun.serve({ fetch: route, hostname: "127.0.0.1", port: PORT });
+const { port } = Bun.serve({ fetch: route, hostname: "127.0.0.1", port: PORT });
 
-console.log(`Fake hub on http://127.0.0.1:${PORT}`);
+console.log(`Fake hub on http://127.0.0.1:${port}`);

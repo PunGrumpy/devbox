@@ -66,6 +66,7 @@ const startOf = ({
 interface KeptDraft {
   readonly from: SpecDraft | null;
   readonly machine: string;
+  readonly sent: readonly SpecDraft[];
   readonly typed: Partial<SpecDraft>;
 }
 
@@ -77,18 +78,21 @@ const draftOfWhat = (project: ProjectName | null) =>
 /**
  * What the person typed over a project's setting, or over none for a new one, found again on the way
  * back together with the setting it began from. `moved` says that the project has been set to
- * something else since, so sending the draft would undo that. `took` is for once the hub has it.
+ * something else since, so sending the draft would undo that. `sends` is for what goes to the hub, whose
+ * answer may be lost, and `took` for once the hub has it.
  */
 export const useTyping = (project: Project | null, startsOn: () => string) => {
   const now = project === null ? EMPTY_SPEC : draftOf(project);
   const setting = JSON.stringify(now);
   const [began, setBegan] = useState<SpecDraft>(now);
-  const [settled, setSettled] = useState<readonly SpecDraft[]>([]);
 
-  const [{ from: keptFrom, machine, typed }, setKept, letGo] = useKeptDraft(
-    draftOfWhat(project),
-    { from: null, machine: project?.machine ?? startsOn(), typed: {} }
-  );
+  const [{ from: keptFrom, machine, sent, typed }, setKept, letGo] =
+    useKeptDraft(draftOfWhat(project), {
+      from: null,
+      machine: project?.machine ?? startsOn(),
+      sent: [],
+      typed: {},
+    });
 
   const from = keptFrom ?? began;
 
@@ -105,14 +109,17 @@ export const useTyping = (project: Project | null, startsOn: () => string) => {
     },
     onAgain: () => {
       setBegan(now);
-      setSettled([]);
-      setKept((before) => ({ ...before, from: null, typed: {} }));
+      setKept((before) => ({ ...before, from: null, sent: [], typed: {} }));
     },
-    took: (sent: Pick<Project, "spec">) => {
-      setSettled((before) => [...before, draftOf(sent)]);
-      letGo();
+    sends: (next: Pick<Project, "spec">) => {
+      setKept((before) => ({
+        ...before,
+        from: before.from ?? began,
+        sent: [...before.sent, draftOf(next)],
+      }));
     },
-    moved: [from, ...settled].every((each) => JSON.stringify(each) !== setting),
+    took: letGo,
+    moved: [from, ...sent].every((each) => JSON.stringify(each) !== setting),
     from,
     machine,
     typed,

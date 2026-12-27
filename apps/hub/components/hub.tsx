@@ -74,6 +74,7 @@ import { madeInvitesStore } from "@/lib/made-invites";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
+import { keepFocus } from "@/lib/page-focus";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
@@ -422,6 +423,8 @@ const Shell = ({ children }: PropsWithChildren) => {
   );
 
   useFocusOnFold(side);
+
+  useEffect(keepFocus, []);
 
   return (
     <div className="group/shell shell min-h-dvh" data-side={side}>

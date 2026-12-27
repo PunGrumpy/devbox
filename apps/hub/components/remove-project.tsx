@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { Command } from "@/components/command";
 import { ACTION, BusyLabel, CardFoot, Panel } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
@@ -70,7 +70,7 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
   const confirming = removing.phase === "confirming";
   const sending = removing.phase === "sending";
 
-  useFocusBack(anchor.ref, confirming || sending);
+  useFocusNext(anchor.ref, confirming || sending);
 
   const cancel = () => {
     setRemoving({ phase: "idle" });
@@ -82,11 +82,19 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
     const here = window.location.hash;
     const outcome = await requestRemoval(project);
 
-    if (outcome.ok) {
-      await projectsStore.until(
-        (projects) => !projects.some((each) => isProject(each, project))
-      );
+    if (!outcome.ok && outcome.signedOut) {
+      cancel();
+      markSignedOut();
 
+      return;
+    }
+
+    const isGone = await projectsStore.until(
+      (projects) => !projects.some((each) => isProject(each, project)),
+      outcome.ok ? undefined : 1
+    );
+
+    if (outcome.ok || isGone) {
       if (window.location.hash === here) {
         router.navigate({ kind: "projects" });
       }
@@ -94,15 +102,7 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
       return;
     }
 
-    if (outcome.signedOut) {
-      cancel();
-      markSignedOut();
-
-      return;
-    }
-
     setRemoving({ message: outcome.message, phase: "refused" });
-    void projectsStore.refresh();
   };
 
   return (

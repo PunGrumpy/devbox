@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { useFocusBack } from "@/components/actions";
+import { useFocusNext } from "@/components/actions";
 import {
   ActButton,
   DocsLink,
@@ -101,7 +101,7 @@ const DumpRow = ({
   const [open, setOpen] = useState(false);
   const restore = useRef<HTMLButtonElement>(null);
 
-  useFocusBack(restore, open);
+  useFocusNext(restore, open);
 
   return (
     <li className="flex flex-col gap-4 px-4 py-3 text-sm">

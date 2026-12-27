@@ -543,6 +543,8 @@ interface SendProps extends Omit<NoteProps, "held"> {
 const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
   const held = !busy && project !== null && project.deployment.next !== null;
 
+  useFocusBack(held);
+
   return (
     <ActionRow note={<Note {...rest} held={held} project={project} />}>
       <button
@@ -577,9 +579,12 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   const act = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
 
-  const { busy, resting, send, sending } = useSend((taken) => {
-    typing.took(taken);
-    secrets.took();
+  const { busy, resting, send, sending } = useSend({
+    onSend: typing.sends,
+    onTaken: () => {
+      typing.took();
+      secrets.took();
+    },
   });
 
   const {
@@ -642,8 +647,6 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
 
   const part = { change: edit, draft, idOf, isNew, problems, sent };
 
-  useFocusBack(act, moved);
-
   return (
     <form
       className="@container flex max-w-(--measure) flex-col gap-6"
@@ -703,7 +706,15 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
                 : null
             }
           />
-          {moved ? <Moved name={draft.name} onAgain={onAgain} /> : null}
+          {moved ? (
+            <Moved
+              name={draft.name}
+              onAgain={() => {
+                flushSync(onAgain);
+                act.current?.focus();
+              }}
+            />
+          ) : null}
           <Send
             act={act}
             blocked={

@@ -9,6 +9,7 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 
@@ -53,6 +54,7 @@ let invites: readonly Invite[] = [];
 let made = 0;
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
+let lowered = false;
 let reads: string[] = [];
 let unread: string | null = null;
 
@@ -78,7 +80,16 @@ GlobalRegistrator.register({
             changes.push(`${request.method} ${pathname} ${body}`.trim());
           }
 
-          if (request.method === "POST") {
+          if (pathname === "/api/login" && lowered) {
+            return new window.Response(
+              JSON.stringify({
+                signIn: "ready",
+                user: { ...YOU, role: "viewer" },
+              })
+            );
+          }
+
+          if (request.method !== "GET") {
             await held;
           }
 
@@ -146,10 +157,11 @@ const { createRoot } = await import("react-dom/client");
 const { People } = await import("@/components/people");
 const { madeInvitesStore } = await import("@/lib/made-invites");
 const { peopleStore } = await import("@/lib/people-store");
+const { SignedInRole } = await import("./support/signed-in");
 
 let root: Root | null = null;
 
-const show = async (role: Role) => {
+const render = async (page: ReactNode) => {
   if (root === null) {
     const host = document.createElement("div");
 
@@ -160,13 +172,17 @@ const show = async (role: Role) => {
   const shown = root;
 
   await settledStep(() => {
-    shown.render(
-      <RoleContext value={role}>
-        <People note="Where the settings are." user={{ ...YOU, role }} />
-      </RoleContext>
-    );
+    shown.render(page);
   });
   await settledStep();
+};
+
+const show = async (role: Role) => {
+  await render(
+    <RoleContext value={role}>
+      <People note="Where the settings are." user={{ ...YOU, role }} />
+    </RoleContext>
+  );
 };
 
 beforeEach(() => {
@@ -769,6 +785,27 @@ describe("what others change meanwhile", () => {
 });
 
 describe("taking a person out", () => {
+  test("leaves the keyboard in the invite somebody types meanwhile", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await show("owner");
+    await press("Remove example-dev");
+    await agree();
+    await settledStep(() => {
+      field()?.focus();
+    });
+    people = PEOPLE.slice(0, 2);
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(changes).toEqual(["DELETE /api/people/5151"]);
+    expect(rows()).toHaveLength(2);
+    expect(document.activeElement).toBe(field());
+  });
+
   test("says on the last owner's row why the hub keeps them", async () => {
     refusal = { error: ONLY_OWNER, status: 409 };
     await show("owner");
@@ -812,6 +849,26 @@ describe("taking a person out", () => {
 
     expect(rows()[2]).toContain(REFUSED);
     expect(button("Remove example-dev")).toBeUndefined();
+  });
+
+  test("keeps the keyboard on the list when the form goes with the role", async () => {
+    refusal = { error: REFUSED, status: 403 };
+    await render(
+      <SignedInRole>
+        <People
+          note="Where the settings are."
+          user={{ ...YOU, role: "owner" }}
+        />
+      </SignedInRole>
+    );
+    lowered = true;
+    await add("octocat");
+
+    expect(document.querySelector("form")).toBeNull();
+    expect(document.body.textContent).toContain(REFUSED);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
   });
 });
 

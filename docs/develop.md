@@ -30,6 +30,8 @@ A change to a command, a flag, a setting, a request or a label on the hub page c
 
 `bun run --cwd apps/hub search <name>` does the same for the hub page. The names are `add-machine`, `store`, `setup`, `log`, `command` and `views`.
 
+`bun run --cwd apps/hub bots` has headless Chrome use the built page as badly as it can, each time with a fake hub of its own. It looks at the page after every step, and prints each way it broke with its seed and its steps. `--from <seed> --seeds 1 --shrink` plays one seed again and finds the fewest steps. It needs `bun run build` first and Chrome on your machine, and CI does not run it.
+
 ### Check the models
 
 `bun run verify` runs [tla-ts](https://github.com/aidenybai/tla-ts) over `packages/daemon/models`. A search tries many random orders. A model tries every one, up to the limits it names at its top. `deploy.tla.ts` drives the real `src/deploy/steps.ts`, and `database.tla.ts` the real `src/databases/steps.ts`, so there is no second copy of the rules to keep in step. When a rule breaks, it prints the shortest run of events that breaks it.

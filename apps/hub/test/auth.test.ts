@@ -253,6 +253,24 @@ describe("createHubStore", () => {
     });
   });
 
+  test("a second press while signing out waits for the first", async () => {
+    const logout = Promise.withResolvers<Response>();
+    let asked = 0;
+
+    const store = createHubStore(async () => {
+      asked += 1;
+
+      return await logout.promise;
+    });
+
+    const both = [store.signOut(), store.signOut()];
+
+    logout.resolve(new Response(null, { status: 204 }));
+
+    expect(await Promise.all(both)).toEqual([true, true]);
+    expect(asked).toBe(1);
+  });
+
   test("a refresh asked while signing out does not sign the page back in", async () => {
     const list = Promise.withResolvers<Response>();
     const logout = Promise.withResolvers<Response>();

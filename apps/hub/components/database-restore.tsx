@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 
+import { useFocusBack } from "@/components/actions";
 import { RefusedOr, useAct } from "@/components/database-acts";
 import { ActionRow, ARRIVE, Input } from "@/components/form";
 import { ACTION, BusyLabel, PRIMARY } from "@/components/frame";
@@ -54,6 +55,9 @@ export const RestoreForm = ({
   );
 
   const isSending = busy !== null;
+
+  useFocusBack(isSending);
+
   const name = nameIn(typed);
   const problem = isSending ? null : nameProblem(name, there);
 

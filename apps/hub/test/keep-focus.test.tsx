@@ -4,8 +4,10 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import { EMPTY_LOG } from "@/lib/install";
 import type { Machine, Run } from "@/lib/machines";
 
+import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { settledStep } from "./support/step";
 
@@ -36,7 +38,9 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
+const { useFocusBack } = await import("@/components/actions");
 const { AddMachineSheet } = await import("@/components/add-machine");
+const { LogView } = await import("@/components/log-view");
 const { SetupSection, useApply } = await import("@/components/setup");
 
 let root: Root | null = null;
@@ -209,4 +213,83 @@ test("Apply sends one change however often it is pressed, and keeps the keyboard
   expect(document.body.textContent).not.toContain("setting itself up");
   expect(applies()).toHaveLength(1);
   expect(heldBy(button)).toBe(true);
+});
+
+const Asked = ({ busy, isOff }: { busy: boolean; isOff: boolean }) => {
+  useFocusBack(busy);
+
+  return (
+    <main id="content" tabIndex={-1}>
+      <button disabled={busy || isOff} type="button">
+        Restore
+      </button>
+    </main>
+  );
+};
+
+const waits = async () => {
+  await settledStep(() => {
+    document.querySelector("button")?.focus();
+  });
+  await show(<Asked busy isOff={false} />);
+  await settledStep(loseFocus);
+};
+
+test("a button its answer leaves disabled gives the keyboard to the page", async () => {
+  await show(<Asked busy={false} isOff={false} />);
+  await waits();
+  await show(<Asked busy={false} isOff />);
+
+  expect(document.activeElement?.id).toBe("content");
+});
+
+test("a button that waits from the start takes the keyboard from nobody", async () => {
+  await show(<Asked busy isOff={false} />);
+  await show(<Asked busy={false} isOff={false} />);
+
+  expect(document.activeElement).toBe(document.body);
+});
+
+test("a button takes the keyboard back once its wait ends", async () => {
+  await show(<Asked busy={false} isOff={false} />);
+  await waits();
+  await show(<Asked busy={false} isOff={false} />);
+
+  expect(document.activeElement).toBe(document.querySelector("button"));
+});
+
+test("a button leaves the keyboard alone once somebody let go of it", async () => {
+  await show(<Asked busy={false} isOff={false} />);
+  await settledStep(() => {
+    document.querySelector("button")?.focus();
+  });
+  await settledStep(loseFocus);
+  await show(<Asked busy isOff={false} />);
+  await show(<Asked busy={false} isOff={false} />);
+
+  expect(document.activeElement).toBe(document.body);
+});
+
+const logOf = (lines: readonly string[]) => (
+  <LogView
+    className=""
+    empty="No lines yet."
+    label="What the deploy says"
+    log={{ ...EMPTY_LOG, lines }}
+    title="deploy 4"
+  />
+);
+
+test("the button that copies a log keeps the keyboard while another log starts with nothing", async () => {
+  await show(logOf(["Building"]));
+
+  const button = document.querySelector("button");
+
+  await settledStep(() => {
+    button?.focus();
+  });
+  await show(logOf([]));
+
+  expect(button?.getAttribute("aria-disabled")).toBe("true");
+  expect(button === null ? false : heldBy(button)).toBe(true);
 });

@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
+import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 import { step } from "./support/step";
@@ -177,6 +178,7 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();
@@ -195,14 +197,6 @@ afterEach(async () => {
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
-
-const loseFocus = () => {
-  const field = document.createElement("input");
-
-  document.body.append(field);
-  field.focus();
-  field.remove();
-};
 
 const becomes = async (now: Project) => {
   taken = true;
@@ -263,6 +257,34 @@ describe("Deploy", () => {
 
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(error);
     expect(button("Deploy")?.disabled).toBe(false);
+  });
+
+  test("takes back that it did not start once the page shows the deploy, and gives the focus back at its end", async () => {
+    answers = {
+      deploy: {
+        body: { error: "edge-7 did not start the deploy." },
+        status: 502,
+      },
+      now: DEPLOYING,
+    };
+    await mount(allowing("deploy", "project-log"));
+    await press("Deploy");
+
+    expect(said()).toContain("did not start the deploy");
+
+    await becomes(DEPLOYING);
+
+    expect(said()).toContain("Deploying release 4");
+    expect(said()).not.toContain("did not start the deploy");
+
+    await step(loseFocus);
+    await becomes({
+      ...SHOP,
+      deployment: { kept: "3", live: "4", next: null },
+      releases: [release("4"), ...SHOP.releases],
+    });
+
+    expect(document.activeElement).toBe(button("Deploy") ?? null);
   });
 
   test("shows how far it is even where the page may not read what it says", async () => {

@@ -111,7 +111,11 @@ export const Menu = ({
 
       if (open && menu?.contains(document.activeElement) === true) {
         const back =
-          from instanceof HTMLElement && from !== document.body ? from : button;
+          from instanceof HTMLElement &&
+          from !== document.body &&
+          from.isConnected
+            ? from
+            : button;
 
         back?.focus();
       }

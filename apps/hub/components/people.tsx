@@ -3,7 +3,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { ACTION, Badge, BusyLabel } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { InviteForm, InviteRow } from "@/components/invites";
@@ -24,6 +24,7 @@ import { linkOf, madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
+import { catchFocus } from "@/lib/page-focus";
 import {
   leaveQuestion,
   lowerQuestion,
@@ -64,7 +65,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
   const { attach, element, ref } = useAnchor();
   const name = personName(person);
 
-  useFocusBack(ref, asking !== null || sending);
+  useFocusNext(ref, asking !== null || sending);
 
   const change = async (to: Role) => {
     setAsking(null);
@@ -355,8 +356,8 @@ export const People = ({ note, user }: PeopleProps) => {
 
     const mayStill = may(meStore.getState().user?.role, "change-role");
 
-    if (about !== null && !(aboutsNow().includes(about) && mayStill)) {
-      list.current?.focus({ preventScroll: true });
+    if (!mayStill || (about !== null && !aboutsNow().includes(about))) {
+      catchFocus(list.current);
     }
   };
 

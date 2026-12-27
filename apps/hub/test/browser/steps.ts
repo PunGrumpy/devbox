@@ -1,0 +1,209 @@
+import type { Random } from "../../../../packages/cli/test/search/search";
+import { DATASETS } from "../../dev/datasets";
+import type { Dataset } from "../../dev/datasets";
+import type { Look } from "./screen";
+import { FATES, ROLES_PLAYED } from "./stage";
+import type { Fate, Scene } from "./stage";
+import {
+  ADDRESSES,
+  FITTING,
+  KEYS,
+  NASTY_WORDS,
+  PASTED,
+  PASTED_TIMES,
+  PLAIN_WORDS,
+  REMOVABLE,
+  WIDTHS,
+} from "./words";
+
+const DEPLOY_MS = 25_000;
+const LONG_CHANCE = 0.002;
+
+const SHOP = [
+  "projects/edge-7/shop",
+  "projects/edge-7/shop/change",
+  "projects/edge-7/shop/change",
+  "projects/edge-7/shop/settings",
+] as const;
+
+/** How a run starts. */
+export interface Opening {
+  readonly at: string;
+  readonly dark: boolean;
+  readonly data: Dataset;
+  readonly docker: Scene["docker"];
+  /** Whether somebody else's deploy of shop is on its way by then. */
+  readonly isDeploying: boolean;
+  readonly role: Scene["role"];
+  readonly width: number;
+}
+
+/** A step on what is on the screen. */
+export type Touch =
+  | { readonly do: "click" | "double"; readonly on: string }
+  | { readonly do: "key"; readonly key: string }
+  | {
+      readonly do: "paste" | "type";
+      readonly on: string;
+      readonly text: string;
+      /** How many times over the text stands, or once when it is left out. */
+      readonly times?: number;
+    };
+
+/** A step on the hub behind the page, which the page has yet to notice. A deploy is of shop, by somebody else. */
+export type Turn =
+  | { readonly do: "deploy" }
+  | { readonly do: "fate"; readonly fate: Fate; readonly way: "read" | "write" }
+  | { readonly do: "remove"; readonly what: string }
+  | { readonly do: "role"; readonly role: Scene["role"] }
+  | { readonly do: "session-ends" };
+
+/** A step on the browser around the page. */
+export type Move =
+  | { readonly dark: boolean; readonly do: "theme" }
+  | { readonly do: "back" }
+  | { readonly do: "forward" }
+  | { readonly do: "reload" }
+  | { readonly do: "resize"; readonly width: number }
+  | { readonly do: "sign-in" }
+  | { readonly do: "tab" }
+  | { readonly do: "wait"; readonly ms: number };
+
+/** One thing a bot does, as plain data, so a run plays again from its JSON. */
+export type Step = Move | Touch | Turn;
+
+const TURNS: ReadonlySet<string> = new Set([
+  "deploy",
+  "fate",
+  "remove",
+  "role",
+  "session-ends",
+] satisfies Turn["do"][]);
+
+export const isTurn = (step: Step): step is Turn => TURNS.has(step.do);
+
+/** Where a run opens the hub, as whom and on what screen. */
+export const opening = (random: Random) => {
+  const isDeploying = random.chance(0.15);
+
+  return {
+    isDeploying,
+    at: isDeploying ? random.pick(SHOP) : random.pick(ADDRESSES),
+    dark: random.chance(0.3),
+    data: isDeploying
+      ? "demo"
+      : random.pick(["demo", "demo", "demo", ...DATASETS]),
+    docker: isDeploying
+      ? "there"
+      : random.pick(["there", "there", "late", "none"]),
+    role: random.chance(0.8) ? "owner" : random.pick(ROLES_PLAYED),
+    width: random.pick(WIDTHS),
+  } satisfies Opening;
+};
+
+const typing = (random: Random, on: string) => {
+  const [, fitting] = FITTING.find(([about]) => about.test(on)) ?? [];
+
+  if (fitting !== undefined && random.chance(0.5)) {
+    return { on, do: "type", text: fitting } satisfies Touch;
+  }
+
+  if (random.chance(0.15)) {
+    return {
+      on,
+      do: "paste",
+      text: random.pick(PASTED),
+      times: PASTED_TIMES,
+    } satisfies Touch;
+  }
+
+  return {
+    on,
+    do: random.pick(["type", "type", "paste"]),
+    text: random.pick(random.chance(0.6) ? PLAIN_WORDS : NASTY_WORDS),
+  } satisfies Touch;
+};
+
+const clicking = (random: Random, on: string, double: number) =>
+  ({ on, do: random.chance(double) ? "double" : "click" }) satisfies Touch;
+
+const pressing = (random: Random, { targets }: Look) => {
+  const main = targets.find(({ isMain }) => isMain);
+
+  if (main !== undefined && random.chance(0.2)) {
+    return clicking(random, main.key, 0.3);
+  }
+
+  const near = targets.filter(({ isNear }) => isNear);
+  const from = near.length > 0 && random.chance(0.85) ? near : targets;
+  const fields = from.filter(({ kind }) => kind === "field");
+  const chosen = fields.length > 0 && random.chance(0.45) ? fields : from;
+  const target = chosen[random.int(chosen.length)];
+
+  if (target === undefined) {
+    return { do: "key", key: "Tab" } satisfies Touch;
+  }
+
+  return target.kind === "field"
+    ? typing(random, target.key)
+    : clicking(random, target.key, 0.2);
+};
+
+const keying = (random: Random) => () => ({
+  do: "key" as const,
+  key: random.pick(KEYS),
+});
+
+const waiting = (random: Random) => () => ({
+  do: "wait" as const,
+  ms: random.pick([300, 900, 2500]),
+});
+
+const around = (random: Random) =>
+  random.pick<() => Step>([
+    keying(random),
+    keying(random),
+    keying(random),
+    () => ({ do: "back" }),
+    () => ({ do: "back" }),
+    () => ({ do: "forward" }),
+    () => ({ do: "reload" }),
+    () => ({ do: "tab" }),
+    () => ({ do: "resize", width: random.pick(WIDTHS) }),
+    () => ({ dark: random.chance(0.5), do: "theme" }),
+    waiting(random),
+    waiting(random),
+  ])();
+
+const trouble = (random: Random) =>
+  random.pick<() => Step>([
+    () => ({ do: "deploy" }),
+    () => ({ do: "fate", fate: random.pick(FATES), way: "read" }),
+    () => ({ do: "fate", fate: random.pick(FATES), way: "write" }),
+    () => ({ do: "fate", fate: random.pick(FATES), way: "write" }),
+    () => ({ do: "remove", what: random.pick(REMOVABLE) }),
+    () => ({ do: "role", role: random.pick(ROLES_PLAYED) }),
+    () => ({ do: "session-ends" }),
+  ])();
+
+/** Whether the page shows no part of the hub, such as while nobody is signed in. */
+export const isBare = ({ place }: Look) => / \| devbox hub \| /u.test(place);
+
+/** What a bot does next, from what it sees and from its seed. It starts by watching a deploy out. */
+export const nextStep = (random: Random, look: Look, watches: boolean) => {
+  if (watches || random.chance(LONG_CHANCE)) {
+    return { do: "wait", ms: DEPLOY_MS } satisfies Move;
+  }
+
+  if (isBare(look)) {
+    return random.chance(0.5)
+      ? ({ do: "sign-in" } satisfies Move)
+      : pressing(random, look);
+  }
+
+  if (random.chance(0.1)) {
+    return trouble(random);
+  }
+
+  return random.chance(0.28) ? around(random) : pressing(random, look);
+};
