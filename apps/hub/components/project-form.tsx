@@ -579,9 +579,12 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   const act = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
 
-  const { busy, resting, send, sending } = useSend((taken) => {
-    typing.took(taken);
-    secrets.took();
+  const { busy, resting, send, sending } = useSend({
+    onSend: typing.sends,
+    onTaken: () => {
+      typing.took();
+      secrets.took();
+    },
   });
 
   const {

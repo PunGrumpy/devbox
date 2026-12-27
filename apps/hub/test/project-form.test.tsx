@@ -1204,6 +1204,23 @@ describe("a form that was left, on the way back", () => {
     expect(field(REPO)?.value).toBe("https://github.com/example/blog");
   });
 
+  test("still knows its own change when the answer to it was lost", async () => {
+    refuse = { error: "It did not answer in time.", status: 504 };
+    await comeTo("sent", "#/projects/edge-7/shop/change");
+    await write("Checked at", "/up");
+    await press("Change and deploy");
+    await comeTo("list", "#/projects");
+
+    listed = [{ ...SHOP, spec: { ...SHOP.spec, health: "/up" } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+    await comeTo("sent", "#/projects/edge-7/shop/change");
+
+    expect(field("Checked at")?.value).toBe("/up");
+    expect(said()).not.toContain("was changed since");
+  });
+
   test("says that secrets are to be typed again, only when there were some", async () => {
     const holds = allowing("edge-7", "project", "project-secret");
 
