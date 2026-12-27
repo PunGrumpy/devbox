@@ -40,6 +40,8 @@ const piecesOf = (text: string, wanted: RegExp) => {
  * The lines to show. With nothing to find that is every line. With something to find it is the
  * lines that hold it, in any case, each cut where it matches. A line keeps its number either way,
  * counted from the first line the machine wrote, so a found line can be found again in the whole.
+ * A browser throws on a pattern of some 32,000 characters, and a paste may be one, so what is longer
+ * than every line is never made a pattern.
  */
 export const logRows = (log: Log, find: string) => {
   const numbered = linesOf(log).map((text, index) => ({
@@ -52,6 +54,10 @@ export const logRows = (log: Log, find: string) => {
       ({ number, text }) =>
         ({ number, pieces: [{ found: false, text }] }) satisfies LogRow
     );
+  }
+
+  if (numbered.every(({ text }) => text.length < find.length)) {
+    return [];
   }
 
   const wanted = new RegExp(find.replaceAll(SPECIAL, String.raw`\$&`), "giu");

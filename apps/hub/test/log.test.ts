@@ -66,6 +66,26 @@ describe("the lines of a log", () => {
     ]);
   });
 
+  test("a paste too long for a browser to make a pattern of is found nowhere", () => {
+    const { RegExp: Whole } = globalThis;
+
+    globalThis.RegExp = class extends Whole {
+      constructor(pattern: RegExp | string, flags?: string) {
+        if (String(pattern).length > 32_000) {
+          throw new SyntaxError("Regular expression too large");
+        }
+
+        super(pattern, flags);
+      }
+    } as RegExpConstructor;
+
+    try {
+      expect(logRows(log(), "one two ".repeat(5000))).toEqual([]);
+    } finally {
+      globalThis.RegExp = Whole;
+    }
+  });
+
   test("the line still being written can be found too", () => {
     expect(texts(logRows(log({ live: "Linking the shell" }), "link"))).toEqual([
       "Linking the shell",
