@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { setImmediate as settled } from "node:timers/promises";
 
 import type { FetchLike } from "@/lib/auth";
@@ -14,6 +14,9 @@ import {
 
 const DATABASE = { machine: "edge-7", name: "shop-db" };
 const ASKED = { env: "DATABASE_URL", project: "shop", replace: false };
+
+const FIRST_REPORT = Date.parse("2026-12-02T10:00:00Z");
+const GOING = { image: null, last: goingAt("pull"), running: false };
 
 const snapshotOf = (machines: readonly Machine[]) =>
   ({
@@ -38,6 +41,7 @@ const hubWith = (first: Partial<Database>, answer = Response.json({})) => {
   const listeners = new Set<() => void>();
   const sent: string[] = [];
   let signedOut = 0;
+  let reports = 0;
 
   let snapshot: Snapshot = snapshotOf([
     databaseMachine("edge-7", [database("shop-db", first)]),
@@ -72,24 +76,32 @@ const hubWith = (first: Partial<Database>, answer = Response.json({})) => {
     },
   });
 
+  const report = async (databases: readonly Database[] | null) => {
+    reports += 1;
+    snapshot = snapshotOf([
+      databaseMachine(
+        "edge-7",
+        databases,
+        undefined,
+        new Date(FIRST_REPORT + reports * 1000).toISOString()
+      ),
+    ]);
+
+    for (const listener of listeners) {
+      listener();
+    }
+
+    await settled();
+  };
+
   return {
     connects,
     listeners,
+    report,
     sent,
     phases: () => connects.getConnects().map(({ phase }) => phase),
-    show: async (over: Partial<Database> | null) => {
-      snapshot = snapshotOf([
-        databaseMachine(
-          "edge-7",
-          over === null ? [] : [database("shop-db", over)]
-        ),
-      ]);
-
-      for (const listener of listeners) {
-        listener();
-      }
-
-      await settled();
+    show: async (over: Partial<Database>) => {
+      await report([database("shop-db", over)]);
     },
     signedOut: () => signedOut,
   };
@@ -130,18 +142,55 @@ describe("a project that waits for its new database", () => {
 });
 
 test("a project waits no longer for a database that was removed", async () => {
-  const going = { image: null, last: goingAt("pull"), running: false };
-  const hub = hubWith(going);
+  const hub = hubWith(GOING);
 
   hub.connects.connect(DATABASE, ASKED);
-  await hub.show(going);
-  await hub.show(null);
+  await hub.show(GOING);
+  await hub.report([]);
 
   expect(hub.phases()).toEqual(["refused"]);
   expect(hub.connects.getConnects().at(0)?.message).toBe(
     "edge-7 has no shop-db any more."
   );
   expect(hub.sent).toEqual([]);
+});
+
+describe("a project whose database its machine does not list", () => {
+  test("waits for as long as it takes, and is connected once it is up", async () => {
+    const hub = hubWith(GOING);
+
+    await hub.report([]);
+    hub.connects.connect(DATABASE, ASKED);
+
+    try {
+      setSystemTime(Date.now() + 600_000);
+      await hub.report([]);
+      await hub.report([]);
+    } finally {
+      setSystemTime();
+    }
+
+    expect(hub.phases()).toEqual(["waiting"]);
+
+    await hub.show({});
+
+    expect(hub.phases()).toEqual(["sent"]);
+    expect(hub.sent).toHaveLength(1);
+  });
+
+  test("waits on while the machine sends no list at all", async () => {
+    const hub = hubWith(GOING);
+
+    hub.connects.connect(DATABASE, ASKED);
+    await hub.show(GOING);
+    await hub.report(null);
+
+    expect(hub.phases()).toEqual(["waiting"]);
+
+    await hub.show({});
+
+    expect(hub.phases()).toEqual(["sent"]);
+  });
 });
 
 test("a connection the machine refused says why, and is asked for again in its place", async () => {

@@ -16,18 +16,14 @@ type ConnectPhase = "refused" | "sending" | "sent" | "waiting";
  */
 export interface Connect {
   readonly asked: ConnectAsked;
-  /** When it was asked for. */
-  readonly at: number;
   readonly database: DatabaseName;
   readonly message: string | null;
   /** The project's newest release when it was asked for, which has no address of it yet. */
   readonly newest: string | null;
   readonly phase: ConnectPhase;
-  /** Whether its machine has shown the database since. */
-  readonly seen: boolean;
+  /** When its machine last sent a list with the database in it, or null while none came. */
+  readonly seenAt: string | null;
 }
-
-const UNSEEN_MS = 60_000;
 
 /** Whether a connection is on its way, so that nothing asks for the same one again. */
 export const isGoing = ({ phase }: Pick<Connect, "phase">) =>
@@ -49,7 +45,9 @@ interface Hub {
 /**
  * What this page connects, as a store React can follow. A new database takes no project until it is
  * up, so its project waits here, wherever in the hub the person goes meanwhile, and is lost with the
- * page. What was sent stays listed, so each page can offer the deploy that brings the address in.
+ * page. The database is gone once a newer list of its machine is without it, and one that no list had
+ * yet is still to come. What was sent stays listed, so each page can offer the deploy that brings the
+ * address in.
  */
 export const createConnects = (request: FetchLike, hub: Hub) => {
   const listeners = new Set<() => void>();
@@ -99,19 +97,33 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
     }
   };
 
-  const goneText = (
-    { at, database, seen }: Connect,
-    { machines }: Snapshot
-  ) => {
+  const goneText = ({ database, seenAt }: Connect, { machines }: Snapshot) => {
     const machine = machines.find(({ name }) => name === database.machine);
 
     if (machine === undefined) {
       return `${database.machine} is no longer on this hub.`;
     }
 
-    return seen || (machine.state !== "offline" && Date.now() - at > UNSEEN_MS)
+    const { host } = machine;
+
+    const isLater =
+      host?.databases !== undefined &&
+      seenAt !== null &&
+      Date.parse(host.receivedAt) > Date.parse(seenAt);
+
+    return isLater
       ? `${database.machine} has no ${database.name} any more.`
       : null;
+  };
+
+  const seeAgain = (connect: Connect, { machines }: Snapshot) => {
+    const seenAt = machines.find(
+      ({ name }) => name === connect.database.machine
+    )?.host?.receivedAt;
+
+    if (seenAt !== undefined && seenAt !== connect.seenAt) {
+      put({ ...connect, seenAt });
+    }
   };
 
   const lookAt = (connect: Connect, snapshot: Snapshot) => {
@@ -125,8 +137,8 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
       }
     } else if (isFree(database)) {
       void send(connect);
-    } else if (!connect.seen) {
-      put({ ...connect, seen: true });
+    } else {
+      seeAgain(connect, snapshot);
     }
   };
 
@@ -157,12 +169,11 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
 
       const connect = {
         asked,
-        at: Date.now(),
         database: { machine, name },
         message: null,
         newest: null,
         phase: "waiting",
-        seen: false,
+        seenAt: null,
       } satisfies Connect;
 
       if (connects.some((each) => isGoing(each) && isConnect(each, connect))) {
