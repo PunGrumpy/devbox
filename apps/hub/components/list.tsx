@@ -32,7 +32,8 @@ const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
 interface RowNameProps {
   /** What the row says of itself under its name. */
   about?: ReactNode;
-  href: string;
+  /** Where the row leads, or null for a row that leads nowhere. */
+  href: string | null;
   /** Set where names are long and tell rows apart by their ends, as domains do. */
   isLong?: boolean;
   name: string;
@@ -49,11 +50,17 @@ export const RowName = ({
   name,
 }: RowNameProps) => (
   <span className="flex min-w-0 flex-col">
-    <PageLink className={ROW_LINK} href={href}>
-      <Clipped className={isLong ? LONG_WIDTH : NAME_WIDTH} under="tr">
+    {href === null ? (
+      <Clipped className={`text-fg ${isLong ? LONG_WIDTH : NAME_WIDTH}`}>
         {name}
       </Clipped>
-    </PageLink>
+    ) : (
+      <PageLink className={ROW_LINK} href={href}>
+        <Clipped className={isLong ? LONG_WIDTH : NAME_WIDTH} under="tr">
+          {name}
+        </Clipped>
+      </PageLink>
+    )}
     {about === undefined ? null : (
       <Clipped className={`text-muted text-xs ${NAME_WIDTH}`} under="tr">
         {about}

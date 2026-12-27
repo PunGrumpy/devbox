@@ -25,6 +25,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RunLog } from "@/components/run-log";
 import {
+  clockOf,
   exactTime,
   fleetActivity,
   noRunsFrom,
@@ -32,7 +33,6 @@ import {
   RUN_FILTERS,
   RUN_HEADS,
   RUN_TABS,
-  runClock,
   runCount,
   runDays,
   runDetail,
@@ -232,29 +232,26 @@ const NONE = {
 
 const EVERY_RUN = hrefOf({ kind: "activity", status: "all" });
 
-const When = ({ now, run }: { now: number; run: Run }) => {
-  const clock = runClock(run, now);
+/** When a row of a table cut into days was: the clock, then how long ago. */
+export const RowTime = ({ at, now }: { at: string; now: number }) => {
+  const clock = clockOf(at, now);
 
   if (clock === null) {
     return <Unknown />;
   }
 
-  const exact = exactTime(run.startedAt);
+  const exact = exactTime(at);
 
   return (
     <span className="text-muted inline-flex items-baseline gap-2 whitespace-nowrap">
-      <time
-        className="font-mono text-xs"
-        dateTime={run.startedAt}
-        title={exact}
-      >
+      <time className="font-mono text-xs" dateTime={at} title={exact}>
         <span aria-hidden="true">{clock}</span>
         <span className="sr-only">{exact}</span>
       </time>
       <span aria-hidden="true" className="text-muted">
         ·
       </span>
-      <span className="text-xs tabular-nums">{ago(run.startedAt, now)}</span>
+      <span className="text-xs tabular-nums">{ago(at, now)}</span>
     </span>
   );
 };
@@ -317,7 +314,7 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
     <>
       <tr className="hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick) [&>td]:h-11.25">
         <td>
-          <When now={now} run={run} />
+          <RowTime at={run.startedAt} now={now} />
         </td>
         <td>
           <RunState run={run} />
@@ -362,6 +359,27 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
   );
 };
 
+interface DayHeadProps {
+  /** How many the day holds, in words, such as `7 runs`. */
+  count: string;
+  columns: number;
+  label: string;
+}
+
+/** The row over a day's rows, which names the day. */
+export const DayHead = ({ columns, count, label }: DayHeadProps) => (
+  <tr>
+    <th
+      className="bg-fg/4 text-fg [tbody+tbody_&]:border-line h-8 text-sm [tbody+tbody_&]:border-t"
+      colSpan={columns}
+      scope="rowgroup"
+    >
+      {label}
+      <span className="text-muted font-normal">{` · ${count}`}</span>
+    </th>
+  </tr>
+);
+
 const DayRows = ({
   day,
   machines,
@@ -374,16 +392,11 @@ const DayRows = ({
   open: ReadonlySet<string>;
 }) => (
   <tbody>
-    <tr>
-      <th
-        className="bg-fg/4 text-fg [tbody+tbody_&]:border-line h-8 text-sm [tbody+tbody_&]:border-t"
-        colSpan={RUN_HEADS.length}
-        scope="rowgroup"
-      >
-        {day.label}
-        <span className="text-muted font-normal">{` · ${runCount(day)}`}</span>
-      </th>
-    </tr>
+    <DayHead
+      columns={RUN_HEADS.length}
+      count={runCount(day)}
+      label={day.label}
+    />
     {day.runs.map(({ machine, run }) => (
       <FleetRow
         key={runKey(machine, run)}
