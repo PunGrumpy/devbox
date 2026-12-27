@@ -108,7 +108,7 @@ describe("the Integrations page", () => {
     );
     expect(rows[0]?.[1]).not.toContain("Make a new webhook");
     expect(rows[0]?.[1]).toEndWith("Review");
-    expect(rows[1]?.[1]).toContain("To Phone.");
+    expect(rows[1]?.[1]).toContain("Sends to Phone. Last sent ");
     expect(rows[1]?.[1]).toEndWith("Manage");
     expect(rows[2]?.[1]).toContain("example.com");
     expect(rows[3]?.[1]).toContain("2 agents");
@@ -142,7 +142,7 @@ describe("the Integrations page", () => {
 
     expect(rows[0]).toEqual([
       "ntfy",
-      expect.stringContaining("To the webhook in the hub’s settings."),
+      expect.stringContaining("Sends to the webhook in the hub’s settings."),
     ]);
     expect(rows[1]?.[0]).toBe("mcp");
   });

@@ -121,7 +121,7 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
     access: noticeAccess("Slack"),
     action: "Connect",
     doc: NOTICES,
-    glyph: "bell",
+    glyph: "chat",
     name: "Slack",
   },
   upstash: {
@@ -137,7 +137,7 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
     access: noticeAccess("it"),
     action: "Connect",
     doc: NOTICES,
-    glyph: "bell",
+    glyph: "webhook",
     name: "Other webhook",
   },
 };
@@ -159,6 +159,8 @@ export interface Connections {
 export interface Standing {
   readonly id: IntegrationId;
   readonly kind: "broken" | "connected" | "open";
+  /** When something last went there, or left out while nothing has. */
+  readonly lastAt?: string | null;
   /** What it is connected to, or why it is broken. */
   readonly said: string | null;
 }
@@ -169,6 +171,12 @@ const SETTINGS_WEBHOOK = "the webhook in the hub’s settings";
 
 const firstSentence = (said: string) =>
   /^.*?\.(?=\s|$)/u.exec(said)?.[0] ?? said;
+
+const newestOf = (places: readonly NoticePlace[]) =>
+  places
+    .flatMap(({ last }) => (last === null ? [] : [last.at]))
+    .toSorted()
+    .at(-1) ?? null;
 
 const noticeStanding = (
   id: NoticeService,
@@ -202,7 +210,8 @@ const noticeStanding = (
     : ({
         id,
         kind: "connected",
-        said: `To ${names.length > FEW_NAMES ? placesText(names.length) : listed(names)}.`,
+        lastAt: newestOf(own),
+        said: `Sends to ${names.length > FEW_NAMES ? placesText(names.length) : listed(names)}.`,
       } satisfies Standing);
 };
 

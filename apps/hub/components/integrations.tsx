@@ -39,12 +39,14 @@ import {
   standingsOf,
 } from "@/lib/integrations";
 import type { IntegrationId, Standing } from "@/lib/integrations";
+import { ago } from "@/lib/machines";
 import type { Cloudflare, Made, Snapshot } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import type { NoticePlace } from "@/lib/notice-places";
 import { noticePlacesStore } from "@/lib/notice-places-store";
 import type { Ask } from "@/lib/roles";
 import { hrefOf } from "@/lib/route";
+import { getNow, getServerNow, subscribe } from "@/lib/store";
 
 const McpCard = () => (
   <Card className="gap-3">
@@ -206,7 +208,8 @@ const leadsTo = ({ id, kind }: Standing) => {
 };
 
 const Row = ({ standing }: { standing: Standing }) => {
-  const { id, kind, said } = standing;
+  const now = useSyncExternalStore(subscribe, getNow, getServerNow);
+  const { id, kind, lastAt = null, said } = standing;
   const { about, name } = INTEGRATIONS[id];
   const may = useMay();
   const ask = CHANGES[id];
@@ -230,7 +233,10 @@ const Row = ({ standing }: { standing: Standing }) => {
           className={`text-sm wrap-anywhere ${INTEGRATION_ABOUT} ${kind === "broken" ? "flex gap-2" : "text-muted"}`}
         >
           {kind === "broken" ? <SeverityMark severity="warning" /> : null}
-          <span className="min-w-0">{said ?? about}</span>
+          <span className="min-w-0">
+            {said ?? about}
+            {lastAt === null ? null : ` Last sent ${ago(lastAt, now)}.`}
+          </span>
         </p>
       </div>
       <span className="text-muted group-hover:text-fg shrink-0 text-sm transition-[color] duration-(--speed-quick)">
