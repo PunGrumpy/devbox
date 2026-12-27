@@ -81,6 +81,38 @@ describe("the hub's machines", () => {
     expect(hub.asked()).toBe(asked);
   });
 
+  test("are asked for less and less often while the hub does not answer, whatever a database does", async () => {
+    const hub = hubShowing(GOING);
+    let down = false;
+    let asked = 0;
+    const store = createHubStore(
+      async () => {
+        asked += 1;
+
+        return down ? Response.error() : await hub.request();
+      },
+      { againMs: 40, movingMs: 1 }
+    );
+    const leave = store.subscribe(() => {});
+
+    await Bun.sleep(20);
+    down = true;
+    await store.refreshAfterChange();
+    asked = 0;
+    await Bun.sleep(200);
+
+    expect(asked).toBeGreaterThanOrEqual(1);
+    expect(asked).toBeLessThanOrEqual(3);
+
+    down = false;
+    await store.refreshAfterChange();
+    asked = 0;
+    await Bun.sleep(200);
+    leave();
+
+    expect(asked).toBeGreaterThan(3);
+  });
+
   test("are asked until they show something, or a few times", async () => {
     const hub = hubShowing({}, {}, GOING);
     const store = createHubStore(hub.request, { untilMs: 1 });
