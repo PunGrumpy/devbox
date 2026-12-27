@@ -6,10 +6,19 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/provision.md",
         "$TURBO_ROOT$/packages/cli/src/**",
+        "$TURBO_ROOT$/packages/cli/test/**",
+        "$TURBO_ROOT$/packages/daemon/src/**",
         "$TURBO_ROOT$/packages/machine/src/**"
       ]
     },
     "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/cli/src/**",
+        "$TURBO_ROOT$/packages/cli/test/support/**",
+        "$TURBO_ROOT$/packages/cli/tsconfig.json",
+        "$TURBO_ROOT$/packages/machine/src/**"
+      ],
       "outputs": [".next/types/**", "next-env.d.ts"]
     }
   }
