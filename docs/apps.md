@@ -28,7 +28,7 @@ Rex, Orca and Capy need Linux with a systemd user manager.
 A new machine whose `--apps` leaves out `t3` runs no T3 Code. It still gets its agents, tools, skills and other apps, and `--public-url` and `--tunnel` do nothing there.
 
 > [!WARNING]
-> Dropping `t3` from a machine stops T3 Code and ends every agent session on it. Its threads and settings stay, and `devbox up` prints the command that deletes them.
+> Dropping `t3` from a machine stops T3 Code and ends every agent session on it. Its threads and settings stay, and `devbox up` prints the command that deletes them. `--public-url` and `--tunnel` go with it, so name them again when you add `t3` back and want it public.
 
 A machine that got T3 Code before it was a choice keeps it. The first `devbox up` there adds `t3` to the saved list and says so.
 

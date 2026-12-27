@@ -550,21 +550,30 @@ export const backupTimerFile = () =>
     "",
   ].join("\n");
 
-export const machineJson = (config: MachineConfig) =>
-  `${JSON.stringify(
+/**
+ * What `devbox up` records of this run. A machine without T3 Code records no public address and no
+ * tunnel, so T3 Code added back later is private until somebody names them again.
+ */
+export const machineJson = (config: MachineConfig) => {
+  const { publicUrl, tunnel } = config.apps.ids.includes("t3")
+    ? config
+    : { publicUrl: Option.none<string>(), tunnel: false };
+
+  return `${JSON.stringify(
     {
       name: config.name,
-      url: Option.getOrUndefined(config.publicUrl),
+      url: Option.getOrUndefined(publicUrl),
       host: config.host === ALL_INTERFACES ? undefined : config.host,
       port: config.port,
       data: config.data,
       baseDir: config.baseDir,
       t3: path.join(config.data, ".local", "bin", "t3"),
-      up: upArgs(config),
+      up: upArgs({ ...config, publicUrl, tunnel }),
     },
     null,
     2
   )}\n`;
+};
 
 export const persistLinks = (
   config: MachineConfig,
@@ -775,7 +784,7 @@ const withoutT3 = (config: MachineConfig) => [
     onSome: (url) => [
       {
         what: `serving T3 Code on ${url}`,
-        why: "T3 Code is not one of --apps here",
+        why: "T3 Code is not one of --apps here. Name --public-url again when you add it back",
       },
     ],
   }),
@@ -783,7 +792,7 @@ const withoutT3 = (config: MachineConfig) => [
     ? [
         {
           what: "tunnel",
-          why: "T3 Code is not one of --apps here, so it has nothing to reach",
+          why: "T3 Code is not one of --apps here, so it has nothing to reach. Name --tunnel again when you add it back",
         },
       ]
     : []),
