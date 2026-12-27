@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { Option } from "effect";
 
+import { measuredAgain } from "../src/hub/disks.ts";
 import type { DiskedSnapshot } from "../src/hub/disks.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
 import { nextUsage } from "../src/hub/usage.ts";
@@ -12,6 +13,7 @@ interface Mounted {
   readonly mount: string;
   readonly percent: number;
   readonly fs?: string;
+  readonly size?: number;
 }
 
 type Percents = {
@@ -41,12 +43,12 @@ const hostOf = (percents: Percents) =>
     ? {}
     : {
         host: {
-          disks: percents.disks.map(({ fs, mount, percent }) => ({
+          disks: percents.disks.map(({ fs, mount, percent, size = TOTAL }) => ({
             mount,
             device: `/dev/${mount}`,
             fs: fs ?? "ext4",
-            total: TOTAL,
-            used: percent,
+            total: size,
+            used: (percent / TOTAL) * size,
           })),
         },
       };
@@ -90,6 +92,27 @@ const said = (polls: readonly Poll[], from?: Usage) => {
   }
 
   return { out, usage };
+};
+
+const startedAgain = (usage: Usage | undefined) => {
+  const at = "2026-11-27T00:02:00.000Z";
+
+  const kept = serialize(
+    {
+      usage,
+      history: {
+        sampleSeconds: 60,
+        startedAt: at,
+        states: { "edge-7": "11" },
+        latency: {},
+        vitals: {},
+      },
+      watch: { announced: {}, pending: {}, down: {} },
+    },
+    at
+  );
+
+  return Option.getOrUndefined(restore(kept, Date.parse(at), 1440))?.usage;
 };
 
 const on7 = (percents: Percents) => ({ "edge-7": percents }) satisfies Poll;
@@ -207,30 +230,10 @@ describe("what the hub says about disk, memory and load", () => {
 
   test("a hub that starts again carries on from what it said", () => {
     const first = said(times(2, { disk: 90 }));
-    const at = "2026-11-27T00:02:00.000Z";
 
-    const resumed = restore(
-      serialize(
-        {
-          history: {
-            sampleSeconds: 60,
-            startedAt: at,
-            states: { "edge-7": "11" },
-            latency: {},
-            vitals: {},
-          },
-          watch: { announced: {}, pending: {}, down: {} },
-          usage: first.usage,
-        },
-        at
-      ),
-      Date.parse(at),
-      1440
+    expect(said(times(3, { disk: 90 }), startedAgain(first.usage)).out).toEqual(
+      []
     );
-
-    expect(
-      said(times(3, { disk: 90 }), Option.getOrUndefined(resumed)?.usage).out
-    ).toEqual([]);
   });
 });
 
@@ -295,6 +298,102 @@ describe("what the hub says about a machine with more than one disk", () => {
       "load",
       "memory",
     ]);
+  });
+
+  test.each<[size: number, expected: (readonly [number, string])[]]>([
+    [TOTAL * 2, [[4, "The disk at /data on edge-7 is 90% full"]]],
+    [TOTAL + 1, []],
+  ])(
+    "a disk of %d mounted where one of 100 was is another when its size is",
+    (size, expected) => {
+      const { usage } = said(
+        everyMinute(2, [ROOT, { mount: "/data", percent: 90 }])
+      );
+
+      expect(
+        said(
+          [
+            ...everyMinute(3, [ROOT]),
+            ...everyMinute(2, [ROOT, { size, mount: "/data", percent: 90 }]),
+          ],
+          usage
+        ).out
+      ).toEqual(expected);
+    }
+  );
+
+  test("a disk that is made larger is said to be back", () => {
+    const { usage } = said(
+      everyMinute(2, [ROOT, { mount: "/data", percent: 90 }])
+    );
+
+    expect(
+      said(
+        everyMinute(2, [ROOT, { mount: "/data", percent: 45, size: 200 }]),
+        usage
+      ).out
+    ).toEqual([[1, "The disk at /data on edge-7 is back to 45%"]]);
+  });
+
+  test("the last of two devices mounted at one place is the one that counts", () => {
+    expect(
+      said(
+        everyMinute(2, [
+          { mount: "/", percent: 99 },
+          { mount: "/", percent: 85 },
+        ])
+      ).out
+    ).toEqual([[1, "The disk on edge-7 is 85% full"]]);
+  });
+
+  test("the vitals measure one of two devices at one place, and leave the other as it was", () => {
+    const device = { device: "/dev/a", fs: "ext4", mount: "/", used: 10 };
+    const under = { ...device, total: 50 };
+    const over = { ...device, device: "/dev/b", total: TOTAL };
+
+    expect(measuredAgain([under, over], vitalsOf({ disk: 40 }))).toEqual([
+      under,
+      { ...over, used: 40 },
+    ]);
+  });
+
+  test("says nothing of any disk while a machine that had several names none", () => {
+    const both = [
+      { mount: "/", percent: 97 },
+      { mount: "/home", percent: 40 },
+    ];
+
+    const { out } = said([
+      ...everyMinute(2, both),
+      ...times(30, { disk: 40 }),
+      ...everyMinute(3, both),
+    ]);
+
+    expect(out).toEqual([[1, "The disk at / on edge-7 is 97% full"]]);
+  });
+
+  test("warns again of the one disk a machine names no more for an hour", () => {
+    const { usage } = said(
+      everyMinute(2, [ROOT, { mount: "/data", percent: 40 }])
+    );
+
+    expect(said(times(63, { disk: 90 }), usage).out).toEqual([
+      [62, "The disk on edge-7 is 90% full"],
+    ]);
+  });
+
+  test("a hub that starts again still tells two disks apart by their size", () => {
+    const { usage } = said([
+      ...everyMinute(2, [ROOT, { mount: "/data", percent: 90 }]),
+      ...everyMinute(1, [ROOT]),
+    ]);
+
+    expect(usage?.["edge-7"]?.["disk:/data"]).toEqual({
+      missed: 1,
+      said: "warning",
+      size: TOTAL,
+    });
+    expect(startedAgain(usage)).toEqual(usage);
   });
 
   test("reads word for word as today where devboxd reports one disk", () => {

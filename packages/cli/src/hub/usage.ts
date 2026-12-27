@@ -1,5 +1,5 @@
-import { diskKey, watchedDisks } from "./disks.ts";
-import type { DiskedSnapshot } from "./disks.ts";
+import { diskKey, isMounted, watchedDisks } from "./disks.ts";
+import type { DiskedSnapshot, Watched } from "./disks.ts";
 import { usageOf } from "./history.ts";
 import { own } from "./own.ts";
 
@@ -13,6 +13,8 @@ export interface Told {
   readonly pending?: { readonly level: Level; readonly samples: number };
   /** Samples in a row that did not hold the disk this is about. */
   readonly missed?: number;
+  /** The bytes of the disk this is about, when it was last seen. Absent on what an older hub kept. */
+  readonly size?: number;
 }
 
 export interface Usage {
@@ -65,6 +67,8 @@ const RANK = { ok: 0, warning: 1, high: 2 } satisfies Record<Level, number>;
 
 const LEAVES_UNDER = 5;
 
+const SAME_SIZE = 0.05;
+
 const levelOf = (rule: Rule, percent: number, said: Level) => {
   let level: Level = "ok";
 
@@ -114,6 +118,18 @@ const nextTold = (rule: Rule, before: Told, percent: number) => {
   };
 };
 
+const isAnother = ({ missed, size }: Told, disk: Watched) =>
+  missed !== undefined &&
+  size !== undefined &&
+  Math.abs(disk.size - size) > SAME_SIZE * size;
+
+const settled = ({ missed, said, size }: Told) =>
+  ({
+    said,
+    ...(missed !== undefined && { missed }),
+    ...(size !== undefined && { size }),
+  }) satisfies Told;
+
 interface Known {
   [machine: string]: Readonly<Record<string, Told>>;
 }
@@ -127,8 +143,10 @@ interface Known {
  * is said twice when it answers again.
  *
  * Each disk a machine reports is followed on its own, so a second disk that fills is said even
- * where the first already was. What was said of a disk that is no longer mounted is
- * kept for an hour, so a share that comes and goes is not said each time. A disk that reports no size for a sample keeps what was said about it.
+ * where the first already was. What was said of a disk that is no longer mounted is kept for an
+ * hour, so a share that comes and goes is not said each time, unless one of another size is mounted
+ * there. A disk that reports no size for a sample keeps what was said about it, and so do all while
+ * a machine that had several names none, since the one in its vitals may be any of them.
  */
 export const nextUsage = (
   previous: Usage | undefined,
@@ -143,7 +161,10 @@ export const nextUsage = (
 
     if (vitals === null) {
       usage[name] = Object.fromEntries(
-        Object.entries(before).map(([reading, { said }]) => [reading, { said }])
+        Object.entries(before).map(([reading, told]) => [
+          reading,
+          settled(told),
+        ])
       );
       continue;
     }
@@ -155,25 +176,28 @@ export const nextUsage = (
       key: string,
       reading: Reading,
       percent: number | null,
-      mount?: string
+      disk?: Watched & { readonly isNamed: boolean }
     ) => {
-      if (percent === null) {
-        const kept = before[key];
+      const kept = before[key];
 
+      if (percent === null) {
         if (kept !== undefined) {
-          now[key] = { said: kept.said };
+          now[key] = settled(kept);
         }
 
         return;
       }
 
+      const isNew =
+        kept === undefined || (disk !== undefined && isAnother(kept, disk));
+
       const { told, say } = nextTold(
         RULES[reading],
-        before[key] ?? OK,
+        isNew ? OK : kept,
         percent
       );
 
-      now[key] = told;
+      now[key] = disk === undefined ? told : { ...told, size: disk.size };
 
       if (say) {
         const notice: UsageNotice = {
@@ -185,7 +209,11 @@ export const nextUsage = (
           percent,
         };
 
-        notices.push(mount === undefined ? notice : { ...notice, mount });
+        notices.push(
+          disk?.isNamed === true && disk.mount !== null
+            ? { ...notice, mount: disk.mount }
+            : notice
+        );
       }
     };
 
@@ -195,18 +223,20 @@ export const nextUsage = (
 
     const disks = watchedDisks(machine);
 
+    const isNamed = disks.length > 1;
+    const knowsMounts = Object.keys(before).some(isMounted);
+
     for (const disk of disks) {
-      follow(
-        diskKey(disk),
-        "disk",
-        disk.percent,
-        disks.length > 1 ? (disk.mount ?? undefined) : undefined
-      );
+      if (disk.mount !== null || !knowsMounts) {
+        follow(diskKey(disk), "disk", disk.percent, { ...disk, isNamed });
+      }
     }
 
-    for (const [key, { missed = 0, said }] of Object.entries(before)) {
+    for (const [key, told] of Object.entries(before)) {
+      const { missed = 0 } = told;
+
       if (now[key] === undefined && missed < FORGOTTEN_AFTER) {
-        now[key] = { said, missed: missed + 1 };
+        now[key] = { ...settled(told), missed: missed + 1 };
       }
     }
 

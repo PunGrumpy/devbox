@@ -149,7 +149,7 @@ describe("whatever happens in between", () => {
   });
 
   test("a disk that fills is said once at each line and once when it is back, however it is mounted", async () => {
-    expect(await foundBy(disks, [42, 86, 164, 222])).toEqual([]);
+    expect(await foundBy(disks, [24, 31, 308, 685])).toEqual([]);
   });
 
   test("what a repo says holds no part of a value from its example env file", async () => {
