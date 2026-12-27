@@ -14,6 +14,10 @@ const PROJECT_FILTERS = ["live", "offline", "look"] as const;
 
 export type ProjectFilter = (typeof PROJECT_FILTERS)[number];
 
+const RELEASE_FILTERS = ["live", "failed"] as const;
+
+export type ReleaseFilter = (typeof RELEASE_FILTERS)[number];
+
 /** The tabs of a machine's page, in the order they show. */
 export const MACHINE_TABS = [
   "overview",
@@ -40,6 +44,50 @@ export const TAB_LABEL = {
   workspace: "Workspace",
 } satisfies Record<MachineTab, string>;
 
+/** The tabs of a project's page, in the order they show. */
+export const PROJECT_TABS = [
+  "overview",
+  "releases",
+  "logs",
+  "data",
+  "settings",
+] as const;
+
+export type ProjectTab = (typeof PROJECT_TABS)[number];
+
+/** What each tab of a project's page is called. */
+export const PROJECT_TAB_LABEL = {
+  data: "Data",
+  logs: "Logs",
+  overview: "Overview",
+  releases: "Releases",
+  settings: "Settings",
+} satisfies Record<ProjectTab, string>;
+
+/** The parts of Settings, in the order its list shows them: first the person's own, then the hub's. */
+export const SETTINGS_SECTIONS = [
+  "profile",
+  "appearance",
+  "shortcuts",
+  "general",
+  "people",
+  "agents",
+  "notices",
+] as const;
+
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** What each part of Settings is called. */
+export const SETTINGS_LABEL = {
+  agents: "Agent access",
+  appearance: "Appearance",
+  general: "General",
+  notices: "Notices",
+  people: "People",
+  profile: "Profile",
+  shortcuts: "Shortcuts",
+} satisfies Record<SettingsSection, string>;
+
 const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
 
 export type Route =
@@ -50,6 +98,8 @@ export type Route =
       /** The one status the page lists, or every status when it is left out. */
       status?: AgentStatus;
     }
+  | { kind: "backups" }
+  | { kind: "domains" }
   | {
       kind: "integrations";
       /** The one the page is about, or all of them when it is left out. */
@@ -65,7 +115,14 @@ export type Route =
     }
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
-  | { kind: "project"; machine: string; name: string }
+  | {
+      kind: "project";
+      machine: string;
+      name: string;
+      /** The release whose deploy log Logs reads, which only the Logs tab carries. */
+      release?: string;
+      tab: ProjectTab;
+    }
   | {
       kind: "project-form";
       /** The project to change, or null to set a new one up. */
@@ -77,6 +134,12 @@ export type Route =
       state?: ProjectFilter;
     }
   | { kind: "provision" }
+  | {
+      kind: "releases";
+      /** The one state the page lists, or every release when it is left out. */
+      state?: ReleaseFilter;
+    }
+  | { kind: "settings"; section: SettingsSection }
   | { kind: "topology" };
 
 const OVERVIEW: Route = { kind: "overview" };
@@ -93,6 +156,9 @@ const PROJECTS = "projects";
 const PROJECT = `${PROJECTS}/`;
 const PROJECTS_STATE = `${PROJECTS}?`;
 const CHANGE = "change";
+const RELEASES = "releases";
+const SETTINGS = "settings";
+const SETTINGS_PART = `${SETTINGS}/`;
 
 const decoded = (text: string) => {
   try {
@@ -194,17 +260,37 @@ const projectOf = (text: string) => {
     return { kind: "project-form", of: null } satisfies Route;
   }
 
-  const [machine = "", name = "", after = ""] = text.split("/").map(decoded);
+  const ask = text.indexOf("?");
+  const path = ask === -1 ? text : text.slice(0, ask);
+  const [machine = "", name = "", after = ""] = path.split("/").map(decoded);
 
   if (machine === "" || name === "") {
     return { kind: "projects" } satisfies Route;
   }
 
-  return (
-    after === CHANGE
-      ? { kind: "project-form", of: { machine, name } }
-      : { kind: "project", machine, name }
-  ) satisfies Route;
+  if (after === CHANGE) {
+    return { kind: "project-form", of: { machine, name } } satisfies Route;
+  }
+
+  const tab = PROJECT_TABS.find((each) => each === after) ?? "overview";
+
+  const release =
+    tab === "logs" && ask !== -1
+      ? (new URLSearchParams(text.slice(ask + 1)).get("release") ?? "")
+      : "";
+
+  const route: Extract<Route, { kind: "project" }> = {
+    kind: "project",
+    machine,
+    name,
+    tab,
+  };
+
+  if (release !== "") {
+    route.release = release;
+  }
+
+  return route;
 };
 
 const projectsOf = (query: string) => {
@@ -216,11 +302,27 @@ const projectsOf = (query: string) => {
   ) satisfies Route;
 };
 
+const releasesOf = (query: string) => {
+  const named = new URLSearchParams(query).get("state");
+  const state = RELEASE_FILTERS.find((each) => each === named);
+
+  return (
+    state === undefined ? { kind: "releases" } : { kind: "releases", state }
+  ) satisfies Route;
+};
+
+const settingsOf = (text: string) =>
+  ({
+    kind: "settings",
+    section: SETTINGS_SECTIONS.find((each) => each === text) ?? "profile",
+  }) satisfies Route;
+
 const PLAIN = new Map<string, Route>([
   ["api", { kind: "integrations" }],
+  ["backups", { kind: "backups" }],
+  ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
-  ["settings", { kind: "integrations" }],
   [PROVISION, { kind: "provision" }],
   ["topology", { kind: "topology" }],
 ]);
@@ -247,6 +349,14 @@ const parsePath = (path: string) => {
 
   if (path.startsWith(PROJECTS_STATE)) {
     return projectsOf(path.slice(PROJECTS.length));
+  }
+
+  if (isUnder(path, RELEASES, `${RELEASES}?`)) {
+    return releasesOf(path.slice(RELEASES.length));
+  }
+
+  if (isUnder(path, SETTINGS, SETTINGS_PART)) {
+    return settingsOf(path.slice(SETTINGS_PART.length));
   }
 
   const page = PLAIN.get(path);
@@ -292,7 +402,26 @@ const agentsPath = ({
 const projectPath = ({ machine, name }: { machine: string; name: string }) =>
   `${PROJECT}${encodeURIComponent(machine)}/${encodeURIComponent(name)}`;
 
+const tabPath = (
+  tab: MachineTab | ProjectTab,
+  logs: Readonly<Record<string, string | undefined>>
+) => {
+  if (tab === "overview") {
+    return "";
+  }
+
+  const named = Object.entries(logs).flatMap(([key, value]) =>
+    tab === "logs" && value !== undefined && value !== "" ? [[key, value]] : []
+  );
+
+  return named.length === 0
+    ? `/${tab}`
+    : `/${tab}?${new URLSearchParams(named).toString()}`;
+};
+
 const PLAIN_PATH = {
+  backups: "backups",
+  domains: "domains",
   look: "look",
   overview: "",
   provision: PROVISION,
@@ -303,6 +432,11 @@ const isPlain = (
   route: Route
 ): route is Extract<Route, { kind: keyof typeof PLAIN_PATH }> =>
   Object.hasOwn(PLAIN_PATH, route.kind);
+
+const statePath = (page: string, state: string | undefined) =>
+  state === undefined
+    ? page
+    : `${page}?${new URLSearchParams({ state }).toString()}`;
 
 const pathOf = (route: Route) => {
   if (isPlain(route)) {
@@ -321,14 +455,7 @@ const pathOf = (route: Route) => {
     }
 
     case "machine": {
-      const tab = route.tab === "overview" ? "" : `/${route.tab}`;
-
-      const unit =
-        route.tab === "logs" && route.unit !== undefined && route.unit !== ""
-          ? `?${new URLSearchParams({ unit: route.unit }).toString()}`
-          : "";
-
-      return `${MACHINE}${encodeURIComponent(route.name)}${tab}${unit}`;
+      return `${MACHINE}${encodeURIComponent(route.name)}${tabPath(route.tab, { unit: route.unit })}`;
     }
 
     case "machines": {
@@ -342,13 +469,21 @@ const pathOf = (route: Route) => {
     }
 
     case "project": {
-      return projectPath(route);
+      return `${projectPath(route)}${tabPath(route.tab, { release: route.release })}`;
     }
 
     case "projects": {
-      return route.state === undefined
-        ? PROJECTS
-        : `${PROJECTS}?${new URLSearchParams({ state: route.state }).toString()}`;
+      return statePath(PROJECTS, route.state);
+    }
+
+    case "releases": {
+      return statePath(RELEASES, route.state);
+    }
+
+    case "settings": {
+      return route.section === "profile"
+        ? SETTINGS
+        : `${SETTINGS_PART}${route.section}`;
     }
 
     case "project-form": {
@@ -380,18 +515,17 @@ const isTabKey = (key: string): key is keyof typeof TAB_KEYS =>
   Object.hasOwn(TAB_KEYS, key);
 
 /**
- * The tab a key moves to from `tab`, or null for a key that does not move. Left and Right wrap
- * around, and Home and End go to the first and the last tab.
+ * The one of `tabs` a key moves to from `tab`, or null for a key that does not move. Left and Right
+ * wrap around, and Home and End go to the first and the last tab.
  */
-export const tabAfter = (key: string, tab: MachineTab) => {
-  if (!isTabKey(key)) {
-    return null;
-  }
-
-  const count = MACHINE_TABS.length;
-
-  return MACHINE_TABS[TAB_KEYS[key](MACHINE_TABS.indexOf(tab), count)] ?? null;
-};
+export const tabAfter = <Tab extends string>(
+  key: string,
+  tab: NoInfer<Tab>,
+  tabs: readonly Tab[]
+) =>
+  isTabKey(key)
+    ? (tabs[TAB_KEYS[key](tabs.indexOf(tab), tabs.length)] ?? null)
+    : null;
 
 type Change = "hashchange" | "popstate";
 
@@ -406,12 +540,14 @@ const CHANGES = ["popstate", "hashchange"] as const;
 /**
  * The page's address as a store React can follow. `navigate` adds a history entry, or with
  * `replace` takes the place of the current one; either way subscribers hear the change. `tidy`
- * replaces an address that names the machine the page shows some other way, such as a tab the
- * page does not know, with that machine's own.
+ * replaces an address that names the machine or the project the page shows some other way, such as a
+ * tab the page does not know, with its own. `getOutside` is where Settings was opened from, which its
+ * way back leads to.
  */
 export const createRouter = (place: () => Place) => {
   let hash: string | null = null;
   let route: Route = OVERVIEW;
+  let outside: Route = OVERVIEW;
 
   const getRoute = () => {
     const next = place().location.hash;
@@ -419,6 +555,10 @@ export const createRouter = (place: () => Place) => {
     if (next !== hash) {
       hash = next;
       route = parseRoute(next);
+    }
+
+    if (route.kind !== "settings") {
+      outside = route;
     }
 
     return route;
@@ -437,6 +577,7 @@ export const createRouter = (place: () => Place) => {
   return {
     getRoute,
     navigate,
+    getOutside: () => outside,
     getServerRoute: () => OVERVIEW,
     subscribe: (listener: () => void) => {
       for (const change of CHANGES) {
@@ -450,7 +591,10 @@ export const createRouter = (place: () => Place) => {
       };
     },
     tidy: (shown: Route) => {
-      if (shown.kind === "machine" && place().location.hash !== hrefOf(shown)) {
+      if (
+        (shown.kind === "machine" || shown.kind === "project") &&
+        place().location.hash !== hrefOf(shown)
+      ) {
         navigate(shown, { replace: true });
       }
     },

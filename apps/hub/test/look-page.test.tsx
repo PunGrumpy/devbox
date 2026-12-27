@@ -62,7 +62,7 @@ describe("the page of what needs a look", () => {
       "When you have a moment1",
     ]);
     expect(
-      elementsOf(html, "main section li a").map(({ attributes }) =>
+      elementsOf(html, "main section li p a").map(({ attributes }) =>
         attributes.get("href")
       )
     ).toEqual(["#/projects/edge-7/shop", "#/machines/edge-9"]);

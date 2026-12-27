@@ -13,6 +13,7 @@ import type { PropsWithChildren, ReactNode, RefObject } from "react";
 import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
+import { FleetBackups } from "@/components/backups";
 import { BrandMark } from "@/components/brand";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
@@ -38,9 +39,12 @@ import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { NewMachine } from "@/components/provision";
+import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
+import { Switcher } from "@/components/switcher";
 import { Topology } from "@/components/topology";
+import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
@@ -59,6 +63,7 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Made, Snapshot } from "@/lib/machines";
+import { isProject } from "@/lib/projects";
 import {
   getServerProjects,
   NO_PROJECTS,
@@ -71,6 +76,8 @@ import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import type { Offer } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
+import { siblingsOf } from "@/lib/siblings";
+import type { Fleet } from "@/lib/siblings";
 import { stepsOf } from "@/lib/steps";
 import type { Step } from "@/lib/steps";
 import {
@@ -85,6 +92,7 @@ import {
 import type { HubStatus } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
+import { followTheme } from "@/lib/theme";
 import { machineUsage } from "@/lib/usage";
 import { sidePreference, toggleSide } from "@/lib/view";
 
@@ -187,8 +195,12 @@ const StepText = ({ step }: { step: Step }) => {
   );
 };
 
+const NO_FLEET: Fleet = { machines: [] };
+
 interface CrumbProps {
   route: Route;
+  /** What the page can switch between, or nothing when left out. */
+  fleet?: Fleet;
   /** The machine the page shows or is scoped to, as the hub knows it, or null. */
   viewing: Machine | null;
 }
@@ -203,33 +215,47 @@ const roomFor = ({ href }: Step, index: number) => {
 
 /**
  * Where the page sits, in the top bar: the hub's tile and devbox, then the section, then on a
- * machine its mark and name. The section's name is the page's one title; a machine's page has
+ * machine its mark and name and a way to the next one. On a phone what is under a section starts at
+ * the section, since the menu beside it leads Home and the name needs the room. The section's name is the page's one title; a machine's page has
  * its own, in its header, so its step is not a heading.
  */
-export const Crumb = ({ route, viewing }: CrumbProps) => (
-  <nav aria-label="Breadcrumb" className="min-w-0">
-    <ol className="side:text-nav side:font-medium flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">
-      <li className="flex shrink-0">
-        <PageLink
-          className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1`}
-          href={hrefOf({ kind: "overview" })}
-        >
-          <HubLogo className="size-4" />
-          <span className="max-side:sr-only">devbox</span>
-        </PageLink>
-      </li>
-      {stepsOf(route, viewing).map((step, index) => (
-        <li
-          className={`flex items-center gap-2 ${roomFor(step, index)}`}
-          key={step.label}
-        >
-          <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
-          <StepText step={step} />
+export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
+  const siblings = siblingsOf(route, fleet);
+  const steps = stepsOf(route, viewing);
+  const deep = steps.length > 1;
+
+  return (
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="side:text-nav side:font-medium flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">
+        <li className={`flex shrink-0 ${deep ? "max-side:hidden" : ""}`}>
+          <PageLink
+            className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1`}
+            href={hrefOf({ kind: "overview" })}
+          >
+            <HubLogo className="size-4" />
+            <span className="max-side:sr-only">devbox</span>
+          </PageLink>
         </li>
-      ))}
-    </ol>
-  </nav>
-);
+        {steps.map((step, index) => (
+          <li
+            className={`flex items-center gap-2 ${roomFor(step, index)}`}
+            key={step.label}
+          >
+            <ChevronIcon
+              className={`text-muted size-3 shrink-0 rotate-90 ${deep && index === 0 ? "max-side:hidden" : ""}`}
+            />
+            <StepText step={step} />
+          </li>
+        ))}
+        {siblings.length === 0 ? null : (
+          <li className="-ml-1 flex shrink-0">
+            <Switcher of={route.kind} siblings={siblings} />
+          </li>
+        )}
+      </ol>
+    </nav>
+  );
+};
 
 const FOLD_KEY = "[";
 
@@ -270,6 +296,18 @@ const useChords = () => {
   }, []);
 };
 
+const isSamePage = (left: Route, route: Route) => {
+  if (left.kind === "project" && route.kind === "project") {
+    return isProject(left, route);
+  }
+
+  return (
+    left.kind === "machine" &&
+    route.kind === "machine" &&
+    left.name === route.name
+  );
+};
+
 const usePlaceOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
 
@@ -277,11 +315,7 @@ const usePlaceOnRoute = (route: Route) => {
     const left = last.current;
     last.current = route;
 
-    if (
-      left?.kind === "machine" &&
-      route.kind === "machine" &&
-      left.name === route.name
-    ) {
+    if (left !== null && isSamePage(left, route)) {
       return;
     }
 
@@ -407,10 +441,51 @@ const Shell = ({ children }: PropsWithChildren) => {
   );
 };
 
+const PROJECTS_PAGES: ReadonlySet<Route["kind"]> = new Set([
+  "domains",
+  "project",
+  "project-form",
+  "projects",
+  "releases",
+]);
+
 const isProjects = (route: Route): route is ProjectsRoute =>
-  route.kind === "project" ||
-  route.kind === "project-form" ||
-  route.kind === "projects";
+  PROJECTS_PAGES.has(route.kind);
+
+const useOffers = (deploys: boolean, provisions: boolean) =>
+  useMemo(() => {
+    const has = new Set<Offer>();
+
+    if (provisions) {
+      has.add("provision");
+    }
+
+    if (deploys) {
+      has.add("projects");
+    }
+
+    return has;
+  }, [deploys, provisions]);
+
+const useLeaving = () => {
+  const [refusals, setRefusals] = useState(0);
+  const notice = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (refusals > 0) {
+      notice.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [refusals]);
+
+  return {
+    leave: async () => {
+      const left = await signOut();
+      setRefusals((before) => (left ? 0 : before + 1));
+    },
+    notice,
+    refusals,
+  };
+};
 
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
@@ -434,8 +509,7 @@ export const HubPage = ({
   );
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [refusals, setRefusals] = useState(0);
-  const notice = useRef<HTMLDivElement>(null);
+  const { leave, notice, refusals } = useLeaving();
   const asked = useSignInWay();
   const { generatedAt, machines } = snapshot;
 
@@ -476,18 +550,11 @@ export const HubPage = ({
     router.tidy(route);
   }, [route]);
 
-  useEffect(() => {
-    if (refusals > 0) {
-      notice.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [refusals]);
-
   const marks = worstOf(items);
   const strays = strayTunnels(snapshot);
 
-  const leave = async () => {
-    const left = await signOut();
-    setRefusals((before) => (left ? 0 : before + 1));
+  const onSignOut = () => {
+    void leave();
   };
 
   const deploys = projects.phase !== "absent";
@@ -500,37 +567,22 @@ export const HubPage = ({
     troubles: snapshot.projectTroubles,
   });
 
-  const offers = useMemo(() => {
-    const has = new Set<Offer>();
-
-    if (snapshot.enroll) {
-      has.add("provision");
-    }
-
-    if (deploys) {
-      has.add("projects");
-    }
-
-    return has;
-  }, [deploys, snapshot.enroll]);
+  const offers = useOffers(deploys, snapshot.enroll);
 
   const nav = {
-    cloudflare: snapshot.cloudflare,
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
     urgent: urgentCount(looks),
     signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
-    onSignOut: () => {
-      void leave();
-    },
     machines,
-    marks,
     offers,
     onRefresh,
+    onSignOut,
     route,
   };
 
   const panel = {
+    reach: reachOf(snapshot),
     onSort: setSort,
     marks,
     now,
@@ -540,7 +592,7 @@ export const HubPage = ({
   const page = () => {
     if (
       machines.length === 0 &&
-      ["activity", "agents", "look", "topology"].includes(route.kind)
+      ["activity", "agents", "backups", "look", "topology"].includes(route.kind)
     ) {
       return <NoMachines />;
     }
@@ -550,7 +602,7 @@ export const HubPage = ({
     }
 
     if (route.kind === "look") {
-      return <NeedsALook looks={looks} now={now} />;
+      return <NeedsALook {...panel} looks={looks} />;
     }
 
     if (route.kind === "activity") {
@@ -584,12 +636,22 @@ export const HubPage = ({
       return (
         <Projects
           hub={daemonHubOf(snapshot.enroll, snapshot.key)}
-          machines={machines}
           now={now}
           onRetry={onAskProjects}
           route={route}
+          snapshot={snapshot}
           state={projects}
-          troubles={snapshot.projectTroubles}
+        />
+      );
+    }
+
+    if (route.kind === "backups") {
+      return (
+        <FleetBackups
+          now={now}
+          onRetry={onAskProjects}
+          projects={projects}
+          snapshot={snapshot}
         />
       );
     }
@@ -608,11 +670,23 @@ export const HubPage = ({
       return <Topology machines={machines} />;
     }
 
+    if (route.kind === "settings") {
+      return (
+        <Settings
+          offers={offers}
+          onSignOut={onSignOut}
+          search={shortcut}
+          section={route.section}
+          user={nav.signedInAs}
+        />
+      );
+    }
+
     return (
       <Overview
+        {...panel}
         looks={looks}
         items={items}
-        now={now}
         rows={rows}
         tailscale={snapshot.tailscale}
       />
@@ -627,7 +701,11 @@ export const HubPage = ({
     >
       <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <SideToggle className="pointer-fine:side:group-data-[side=folded]/shell:grid hidden" />
-        <Crumb route={route} viewing={scoped} />
+        <Crumb
+          fleet={{ machines, marks, projects: projects.projects }}
+          route={route}
+          viewing={scoped}
+        />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
           {actions}
@@ -755,6 +833,8 @@ export const Hub = () => {
     projectsStore.getState,
     getServerProjects
   );
+
+  useEffect(followTheme, []);
 
   useEffect(() => {
     void loadIcons();

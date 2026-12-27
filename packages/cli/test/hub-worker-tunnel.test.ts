@@ -35,6 +35,7 @@ import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { statusOf } from "./support/run.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 import { NO_TOKENS } from "./support/tokens.ts";
 
 const STORE_KEY = "made-up-store-key-0123456789abcdefghijklmnop";
@@ -169,6 +170,7 @@ const hubOf = ({
     signer: signed ? SIGNER : null,
     sealer: sealerOf(storeKey),
     tokens: NO_TOKENS,
+    settings: NOTHING_SET,
     attachments: () => [reporting(joinedAs), reporting("edge-8", false)],
     linesOf: (name) => (name === "edge-8" ? [] : [line]),
     close: () => {},

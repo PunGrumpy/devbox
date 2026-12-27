@@ -181,6 +181,26 @@ const PAGES: readonly Page[] = [
     to: { kind: "project-form", of: null },
   },
   {
+    excerpt: "Every deploy of every project, newest first, and who asked.",
+    keywords: ["deploy", "deployments", "history", "rollback", "failed"],
+    offer: "projects",
+    title: "Releases",
+    to: { kind: "releases" },
+  },
+  {
+    excerpt: "Every address that leads to a project or a machine.",
+    keywords: ["dns", "https", "certificate", "url", "hostname", "tunnel"],
+    offer: "projects",
+    title: "Domains",
+    to: { kind: "domains" },
+  },
+  {
+    excerpt: "What each machine and project keeps, and when it was backed up.",
+    keywords: ["restic", "restore", "data", "folders", "volumes", "memory"],
+    title: "Backups",
+    to: { kind: "backups" },
+  },
+  {
     excerpt: "Which coding agents run where, and which one waits for you.",
     keywords: ["waiting", "blocked", "sessions", "rex", "working"],
     title: "Agents",
@@ -202,7 +222,6 @@ const PAGES: readonly Page[] = [
     excerpt:
       "Hosted boxes, Cloudflare, and how agents and scripts read the hub.",
     keywords: [
-      "settings",
       "api",
       "cloudflare",
       "account",
@@ -217,6 +236,57 @@ const PAGES: readonly Page[] = [
     ],
     title: "Integrations",
     to: { kind: "integrations" },
+  },
+  {
+    excerpt: "The GitHub account this browser is signed in as, and sign out.",
+    keywords: [
+      "account",
+      "profile",
+      "user",
+      "github",
+      "logout",
+      "sign",
+      "out",
+      "preferences",
+    ],
+    title: "Settings",
+    to: { kind: "settings", section: "profile" },
+  },
+  {
+    excerpt: "Light, dark or as your system has it.",
+    keywords: ["settings", "theme", "dark", "light", "mode", "sidebar"],
+    title: "Appearance",
+    to: { kind: "settings", section: "appearance" },
+  },
+  {
+    excerpt: "Every key that does something on this page.",
+    keywords: ["settings", "keyboard", "keys", "hotkeys", "help"],
+    title: "Shortcuts",
+    to: { kind: "settings", section: "shortcuts" },
+  },
+  {
+    excerpt: "Where this hub runs, and its address.",
+    keywords: ["settings", "hub", "address", "url", "worker"],
+    title: "General",
+    to: { kind: "settings", section: "general" },
+  },
+  {
+    excerpt: "Which GitHub accounts may sign in to this hub.",
+    keywords: ["settings", "members", "users", "team", "invite", "access"],
+    title: "People",
+    to: { kind: "settings", section: "people" },
+  },
+  {
+    excerpt: "Which tokens let a coding agent read the hub, or deploy.",
+    keywords: ["settings", "mcp", "token", "api", "key"],
+    title: "Agent access",
+    to: { kind: "settings", section: "agents" },
+  },
+  {
+    excerpt: "Where the hub sends word when something goes wrong.",
+    keywords: ["settings", "webhook", "notifications", "discord", "slack"],
+    title: "Notices",
+    to: { kind: "settings", section: "notices" },
   },
 ];
 
@@ -297,6 +367,7 @@ const projectHit = (project: Project, query: string) => ({
     kind: "project",
     machine: project.machine,
     name: project.name,
+    tab: "overview",
   } satisfies Route,
 });
 
@@ -350,7 +421,7 @@ const MACHINES_KEY = "devbox-machines";
 
 /**
  * What search offers before anything is typed: the first few projects and machines, then every page
- * that is not a filter of another.
+ * that is not a filter of another or a part of Settings.
  */
 export const suggest = (
   { machines, projects = [] }: Searched,
@@ -372,7 +443,9 @@ export const suggest = (
         ]),
     ...pagesGroup(
       pagesOf(offers).filter(
-        ({ to }) => to.kind !== "machines" || to.state === null
+        ({ to }) =>
+          (to.kind !== "machines" || to.state === null) &&
+          (to.kind !== "settings" || to.section === "profile")
       ),
       ""
     ),

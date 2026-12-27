@@ -178,12 +178,15 @@ const Page = ({ on }: { on: readonly Machine[] }) => {
     route.kind === "projects" ? (
     <Projects
       hub={null}
-      machines={on}
       now={NOW}
       onRetry={() => {}}
       route={route}
+      snapshot={{
+        cloudflare: null,
+        machines: [...on],
+        projectTroubles: troubles,
+      }}
       state={state}
-      troubles={troubles}
     />
   ) : null;
 };
@@ -210,10 +213,13 @@ const mount = async (hash: string, ...on: readonly Machine[]) => {
   await settle();
 };
 
-const said = () => document.body.textContent;
+const shown = () =>
+  document.querySelector('[role="tabpanel"]:not([hidden])') ?? document.body;
+
+const said = () => shown().textContent;
 
 const button = (name: string) =>
-  [...document.querySelectorAll("button")].findLast(
+  [...shown().querySelectorAll("button")].findLast(
     ({ firstElementChild, textContent }) =>
       (firstElementChild?.textContent ?? textContent) === name
   );
@@ -305,7 +311,7 @@ describe("a project's checks", () => {
 
 describe("a project's data", () => {
   test("is backed up when asked, and says so while it runs", async () => {
-    await mount(AT, EDGE);
+    await mount(`${AT}/data`, EDGE);
 
     expect(said()).toContain("Not backed up yet.");
     await press("Back up now");
@@ -316,7 +322,7 @@ describe("a project's data", () => {
 
   test("says that a machine without backups makes none", async () => {
     listed = [{ ...SHOP, backup: null }];
-    await mount(AT, EDGE);
+    await mount(`${AT}/data`, EDGE);
 
     expect(button("Back up now")).toBeUndefined();
     expect(said()).toContain(
@@ -335,7 +341,7 @@ describe("a project's data", () => {
         },
       },
     ];
-    await mount(AT, EDGE);
+    await mount(`${AT}/data`, EDGE);
 
     expect(said()).toContain(
       "The last backup failed 8h ago. None has worked yet. Run sudo journalctl -u devboxd on edge-7 to see why"
@@ -350,7 +356,7 @@ describe("a project's data", () => {
 
   test("says that one runs, though the last time someone asked it was refused", async () => {
     turnedDown = true;
-    await mount(AT, EDGE);
+    await mount(`${AT}/data`, EDGE);
     await press("Back up now");
 
     expect(said()).toContain("Docker is busy.");
@@ -368,14 +374,14 @@ describe("a project's data", () => {
     troubles = {
       "edge-7": [{ project: "shop", trouble: "stale", workedAt: null }],
     };
-    await mount(AT, EDGE);
+    await mount(`${AT}/data`, EDGE);
 
     expect(said()).toContain("No backup has worked yet.");
     expect(said()).not.toContain("Not backed up yet.");
   });
 
   test("stays when the project goes, with what deletes it", async () => {
-    await mount(AT, allowing("edge-7", "remove-project"));
+    await mount(`${AT}/settings`, allowing("edge-7", "remove-project"));
 
     expect(said()).toContain("sudo docker volume rm devbox-shop-data-1");
     await press("Remove");
@@ -400,7 +406,7 @@ const ENV = 'FIRST_KEY="made up one"\nSECOND_KEY=made-up-two\n';
 
 describe("a project's secrets", () => {
   test("take a whole .env, seal each, and leave no value behind", async () => {
-    await mount(AT, EDGE);
+    await mount(`${AT}/settings`, EDGE);
     await press("Add secrets");
     await paste(ENV, "Name");
 
@@ -426,7 +432,7 @@ describe("a project's secrets", () => {
 
   test("stop at the first one the machine does not take, and keep it", async () => {
     refused = "FIRST_KEY";
-    await mount(AT, EDGE);
+    await mount(`${AT}/settings`, EDGE);
     await press("Add secrets");
     await paste(ENV, "Name");
     await press("Save");
@@ -443,7 +449,7 @@ describe("a project's secrets", () => {
     const answer = Promise.withResolvers<null>();
 
     held = answer.promise;
-    await mount(AT, EDGE);
+    await mount(`${AT}/settings`, EDGE);
     await press("Add secrets");
     await paste(ENV, "Name");
     await press("Save");
@@ -465,7 +471,7 @@ describe("a project's secrets", () => {
   });
 
   test("keep the focus in the rows as one is taken off, and on the card once none is left", async () => {
-    await mount(AT, EDGE);
+    await mount(`${AT}/settings`, EDGE);
     await press("Add secrets");
     await paste(ENV, "Name");
     await take("FIRST_KEY");
@@ -479,8 +485,8 @@ describe("a project's secrets", () => {
     expect(document.activeElement).toBe(button("Add secrets") ?? null);
   });
 
-  test("give the focus to the card when Deploy goes away with its press", async () => {
-    await mount(AT, EDGE);
+  test("open Overview at the deploy they ask for, with the focus on its tab", async () => {
+    await mount(`${AT}/settings`, EDGE);
     await press("Add secrets");
     await paste(ENV, "Name");
     await press("Save");
@@ -491,11 +497,14 @@ describe("a project's secrets", () => {
     await press("Deploy");
 
     expect(posted("deploy")).toHaveLength(1);
-    expect(document.activeElement).toBe(button("Add secrets") ?? null);
+    expect(said()).toContain("Deploying release 2");
+    expect(document.activeElement).toBe(
+      document.querySelector('[role="tab"][data-tab="overview"]')
+    );
   });
 
   test("send nothing while one is on many lines", async () => {
-    await mount(AT, EDGE);
+    await mount(`${AT}/settings`, EDGE);
     await press("Add secrets");
     await paste("line one\nline two", "Value");
 
@@ -510,7 +519,7 @@ describe("a project's secrets", () => {
   });
 
   test("are listed alone where the machine does not let the hub write them", async () => {
-    await mount(AT, allowing("edge-7", "deploy"));
+    await mount(`${AT}/settings`, allowing("edge-7", "deploy"));
 
     expect(said()).toContain("OLD_KEY");
     expect(button("Add secrets")).toBeUndefined();

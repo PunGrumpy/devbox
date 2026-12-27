@@ -183,6 +183,8 @@ const KEY = "text-muted border-line rounded border px-1 font-sans text-xs";
 const PAGE_ICON = {
   activity: "activity",
   agents: "agents",
+  backups: "backups",
+  domains: "globe",
   integrations: "plugs",
   look: "look",
   machine: "machines",
@@ -192,6 +194,8 @@ const PAGE_ICON = {
   "project-form": "projects",
   projects: "projects",
   provision: "machines",
+  releases: "releases",
+  settings: "settings",
   topology: "network",
 } satisfies Record<Route["kind"], OutlineName>;
 

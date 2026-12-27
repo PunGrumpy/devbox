@@ -5,6 +5,7 @@ import {
   hrefOf,
   MACHINE_TABS,
   parseRoute,
+  SETTINGS_SECTIONS,
   tabAfter,
 } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
@@ -65,7 +66,12 @@ const fakeWindow = (hash = "") => {
 
 describe("route", () => {
   test("a project's link names its machine too, and survives the round trip", () => {
-    const route = { kind: "project", machine: "lab/7", name: "shop" } as const;
+    const route = {
+      kind: "project",
+      machine: "lab/7",
+      name: "shop",
+      tab: "overview",
+    } as const;
 
     expect(hrefOf(route)).toBe("#/projects/lab%2F7/shop");
     expect(parseRoute(hrefOf(route))).toEqual(route);
@@ -90,6 +96,35 @@ describe("route", () => {
       kind: "project",
       machine: "new",
       name: "change",
+      tab: "overview",
+    });
+  });
+
+  test("a project's tabs each have an address, and Logs names the release it reads", () => {
+    const of = { kind: "project", machine: "edge-7", name: "shop" } as const;
+
+    expect(hrefOf({ ...of, tab: "settings" })).toBe(
+      "#/projects/edge-7/shop/settings"
+    );
+    expect(hrefOf({ ...of, release: "3", tab: "logs" })).toBe(
+      "#/projects/edge-7/shop/logs?release=3"
+    );
+
+    for (const route of [
+      { ...of, tab: "releases" },
+      { ...of, tab: "logs" },
+      { ...of, release: "3", tab: "logs" },
+    ] as const) {
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+
+    expect(parseRoute("#/projects/edge-7/shop/nope")).toEqual({
+      ...of,
+      tab: "overview",
+    });
+    expect(parseRoute("#/projects/edge-7/shop/data?release=3")).toEqual({
+      ...of,
+      tab: "data",
     });
   });
 
@@ -214,6 +249,10 @@ describe("route", () => {
       { kind: "agents", machine: "edge-7" },
       { kind: "integrations" },
       { integration: "cloudflare", kind: "integrations" },
+      { kind: "backups" },
+      { kind: "domains" },
+      { kind: "releases" },
+      { kind: "releases", state: "failed" },
       { kind: "topology" },
       { kind: "activity", status: "all" },
       { kind: "activity", status: "failed" },
@@ -226,9 +265,31 @@ describe("route", () => {
     expect(hrefOf({ kind: "overview" })).toBe("#/");
   });
 
-  test("the addresses of the API and Settings pages open Integrations", () => {
-    for (const hash of ["#/api", "#api", "#/settings", "#settings"]) {
+  test("the address of the API page opens Integrations", () => {
+    for (const hash of ["#/api", "#api"]) {
       expect(parseRoute(hash)).toEqual({ kind: "integrations" });
+    }
+  });
+
+  test("Settings opens at Profile, and at Profile for a part it does not have", () => {
+    for (const hash of [
+      "#/settings",
+      "#settings",
+      "#/settings/",
+      "#/settings/ghost",
+    ]) {
+      expect(parseRoute(hash)).toEqual({
+        kind: "settings",
+        section: "profile",
+      });
+    }
+  });
+
+  test("every part of Settings has an address that reads back as it", () => {
+    for (const section of SETTINGS_SECTIONS) {
+      const route = { kind: "settings", section } as const;
+
+      expect(parseRoute(hrefOf(route))).toEqual(route);
     }
   });
 
@@ -423,6 +484,27 @@ describe("router", () => {
     ]);
   });
 
+  test("remembers the page Settings was opened from, whatever part of it is shown", () => {
+    const place = fakeWindow("#/machines/edge-3/logs");
+    const router = createRouter(() => place);
+    const from = router.getRoute();
+
+    for (const section of SETTINGS_SECTIONS) {
+      router.navigate({ kind: "settings", section });
+      router.getRoute();
+    }
+
+    expect(router.getOutside()).toEqual(from);
+  });
+
+  test("Settings opened by its address leads back to Home", () => {
+    const router = createRouter(() => fakeWindow("#/settings/people"));
+
+    router.getRoute();
+
+    expect(router.getOutside()).toEqual({ kind: "overview" });
+  });
+
   test("back and forward move between a machine's tabs", () => {
     const place = fakeWindow("#/machines/edge-3");
     const router = createRouter(() => place);
@@ -469,7 +551,7 @@ describe("router", () => {
       "Home",
       "ArrowLeft",
     ]) {
-      tab = tabAfter(key, tab) ?? tab;
+      tab = tabAfter(key, tab, MACHINE_TABS) ?? tab;
       router.navigate(
         { kind: "machine", name: "edge-9", tab },
         { replace: true }
@@ -566,21 +648,21 @@ describe("router", () => {
 
 describe("the tabs of a machine", () => {
   test("Left and Right move to the tab beside, and wrap around", () => {
-    expect(tabAfter("ArrowRight", "overview")).toBe("services");
-    expect(tabAfter("ArrowRight", "logs")).toBe("workspace");
-    expect(tabAfter("ArrowRight", "activity")).toBe("overview");
-    expect(tabAfter("ArrowLeft", "overview")).toBe("activity");
-    expect(tabAfter("ArrowLeft", "activity")).toBe("workspace");
+    expect(tabAfter("ArrowRight", "overview", MACHINE_TABS)).toBe("services");
+    expect(tabAfter("ArrowRight", "logs", MACHINE_TABS)).toBe("workspace");
+    expect(tabAfter("ArrowRight", "activity", MACHINE_TABS)).toBe("overview");
+    expect(tabAfter("ArrowLeft", "overview", MACHINE_TABS)).toBe("activity");
+    expect(tabAfter("ArrowLeft", "activity", MACHINE_TABS)).toBe("workspace");
   });
 
   test("Home and End go to the first and the last tab", () => {
-    expect(tabAfter("Home", "activity")).toBe("overview");
-    expect(tabAfter("End", "overview")).toBe("activity");
+    expect(tabAfter("Home", "activity", MACHINE_TABS)).toBe("overview");
+    expect(tabAfter("End", "overview", MACHINE_TABS)).toBe("activity");
   });
 
   test("any other key leaves the tab where it is", () => {
     for (const key of ["ArrowDown", "ArrowUp", "Enter", " ", "a"]) {
-      expect(tabAfter(key, "workspace")).toBeNull();
+      expect(tabAfter(key, "workspace", MACHINE_TABS)).toBeNull();
     }
   });
 });

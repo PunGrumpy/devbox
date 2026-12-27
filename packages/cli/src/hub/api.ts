@@ -52,6 +52,8 @@ import { dropSent, forget, served, servedMonth } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
+import { SETTINGS_PATH, settingsReply } from "./settings.ts";
+import type { HubSettings } from "./settings.ts";
 import { searchSkills, SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import {
@@ -70,6 +72,8 @@ export interface EdgeHub {
   /** Whether the `HUB_STORE_KEY` secret is set, which the Cloudflare login is sealed with. */
   readonly sealed: boolean;
   readonly saved: Saved;
+  /** How the hub is set up, which holds no secret. */
+  readonly settings: HubSettings;
   readonly kv: Kv;
   readonly attachments: () => readonly Attachment[];
   /** Milliseconds since the epoch. */
@@ -330,6 +334,10 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
     );
   }
 
+  if (pathname === SETTINGS_PATH) {
+    return settingsReply(method, hub.settings);
+  }
+
   if (pathname === "/api/enroll") {
     return method === "POST" ? enrolling(request, hub) : onlyPost;
   }
@@ -405,6 +413,8 @@ export interface Edge {
   readonly sealer: Option.Option<Sealer>;
   /** The `HUB_READ_TOKEN` and `HUB_DEPLOY_TOKEN` secrets, which open `/mcp`. */
   readonly tokens: McpTokens;
+  /** How the hub is set up, which the page shows and which holds no secret. */
+  readonly settings: HubSettings;
   readonly kv: Kv;
   readonly attachments: () => readonly Attachment[];
   readonly calls: Calls;
@@ -514,6 +524,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       signer: edge.signer,
       sealed: Option.isSome(edge.sealer),
       saved: yield* savedNow,
+      settings: edge.settings,
       kv: edge.kv,
       attachments: edge.attachments,
       now: edge.now(),

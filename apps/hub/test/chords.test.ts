@@ -51,6 +51,13 @@ describe("G then a key", () => {
         ["l", 400],
       ])
     ).toEqual({ kind: "look" });
+
+    expect(
+      press([
+        ["g", 0],
+        ["r", 400],
+      ])
+    ).toEqual({ kind: "releases" });
   });
 
   test("opens nothing when the second key comes too late", () => {
@@ -87,6 +94,10 @@ describe("G then a key", () => {
   test("says which keys open a page, and none for a page without them", () => {
     expect(chordTo({ kind: "agents", machine: null })).toEqual(["G", "A"]);
     expect(chordTo({ kind: "integrations" })).toEqual(["G", "I"]);
+    expect(chordTo({ kind: "settings", section: "profile" })).toEqual([
+      "G",
+      "S",
+    ]);
     expect(chordTo({ kind: "machines", state: "offline" })).toBeNull();
   });
 });

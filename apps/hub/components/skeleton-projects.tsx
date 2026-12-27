@@ -1,8 +1,11 @@
-import { CARD, CardFoot, PANEL } from "@/components/frame";
+import type { ReactNode } from "react";
+
+import { CARD, CardFoot, EmptyCard, PANEL } from "@/components/frame";
 import { FlushTable, Toolbar } from "@/components/list";
 import { ProjectBody } from "@/components/project-frame";
 import {
   LineOf,
+  PickWord,
   SearchBox,
   Skeleton,
   TableWords,
@@ -10,10 +13,15 @@ import {
   Word,
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
+import { TabSection } from "@/components/tab-parts";
+import { BACKUP_HEADS } from "@/lib/backups";
+import { DOMAIN_HEADS } from "@/lib/domains";
 import { SPEC_STEPS } from "@/lib/project-spec";
 import { PROJECT_LIST_TABS } from "@/lib/project-table";
 import { PROJECT_HEADS } from "@/lib/projects";
-import type { ProjectFilter } from "@/lib/route";
+import { RELEASE_HEADS, RELEASE_LIST_TABS } from "@/lib/releases";
+import { PROJECT_TAB_LABEL, PROJECT_TABS } from "@/lib/route";
+import type { ProjectFilter, ProjectTab, ReleaseFilter } from "@/lib/route";
 import { FEW } from "@/lib/skeleton";
 
 const CELLS = {
@@ -61,7 +69,98 @@ export const ProjectsSkeleton = ({ state }: { state?: ProjectFilter }) => (
       <SearchBox>Search projects</SearchBox>
     </Toolbar>
     <FlushTable label="Projects">
-      <TableWords columns={PROJECT_COLUMNS} names={FEW} />
+      <TableWords columns={PROJECT_COLUMNS} menu names={FEW} />
+    </FlushTable>
+  </>
+);
+
+const NamedWords = ({ name }: { name: number }) => (
+  <span className="flex flex-col">
+    <Word letters={name} />
+    <span className="text-xs">
+      <Word letters={18} />
+    </span>
+  </span>
+);
+
+const MarkedWords = () => (
+  <span className="pl-4">
+    <Word letters={9} />
+  </span>
+);
+
+const columnsOf = <Head extends string>(
+  heads: readonly Head[],
+  cells: Record<Head, Column["cell"]>
+) =>
+  heads.map(
+    (head, index) =>
+      ({
+        cell: cells[head],
+        className: index === heads.length - 1 ? "w-full" : "",
+        head,
+      }) satisfies Column
+  );
+
+const RELEASE_COLUMNS = columnsOf(RELEASE_HEADS, {
+  "Asked by": () => <Word letters={9} />,
+  "Built from": () => <Word letters={7} />,
+  Project: (name) => <NamedWords name={name} />,
+  State: () => <MarkedWords />,
+  When: () => <Word letters={6} />,
+});
+
+const DOMAIN_COLUMNS = columnsOf(DOMAIN_HEADS, {
+  Certificate: () => <MarkedWords />,
+  Domain: (name) => <Word letters={name + 12} />,
+  "Leads to": () => <Word letters={7} />,
+  Machine: CELLS.Machine,
+});
+
+const BACKUP_COLUMNS = columnsOf(BACKUP_HEADS, {
+  "Last one that worked": () => <Word letters={6} />,
+  Name: (name) => (
+    <span className="flex items-center gap-3">
+      <Skeleton className="size-4" />
+      <NamedWords name={name} />
+    </span>
+  ),
+  State: () => <MarkedWords />,
+});
+
+/** The list of releases before the hub has answered. */
+export const ReleasesSkeleton = ({ state }: { state?: ReleaseFilter }) => (
+  <>
+    <TabWords counted current={state ?? "all"} tabs={RELEASE_LIST_TABS} />
+    <Toolbar>
+      <SearchBox>Search releases</SearchBox>
+    </Toolbar>
+    <FlushTable label="Releases">
+      <TableWords columns={RELEASE_COLUMNS} names={FEW} />
+    </FlushTable>
+  </>
+);
+
+/** The list of domains before the hub has answered. */
+export const DomainsSkeleton = () => (
+  <>
+    <Toolbar>
+      <SearchBox>Search domains</SearchBox>
+    </Toolbar>
+    <FlushTable label="Domains">
+      <TableWords columns={DOMAIN_COLUMNS} menu names={FEW} />
+    </FlushTable>
+  </>
+);
+
+/** The list of backups before the hub has answered. */
+export const BackupsSkeleton = () => (
+  <>
+    <Toolbar>
+      <SearchBox>Search backups</SearchBox>
+    </Toolbar>
+    <FlushTable label="Backups">
+      <TableWords columns={BACKUP_COLUMNS} menu names={FEW} />
     </FlushTable>
   </>
 );
@@ -92,8 +191,63 @@ const FACTS = [
   { label: "Domains", letters: 16 },
 ] as const;
 
-/** One project's page under its name, before the hub has answered. */
-export const ProjectSkeleton = () => (
+const RowWords = () => (
+  <div className={`${CARD} divide-line flex flex-col divide-y`}>
+    {FEW.map((name) => (
+      <span
+        className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+        key={name}
+      >
+        <Word letters={7} />
+        <Word letters={name + 8} />
+      </span>
+    ))}
+  </div>
+);
+
+const SecretWords = () => (
+  <div>
+    <Head>Secrets</Head>
+    <div className={`${PANEL} p-4 text-sm`}>
+      <Word letters={24} />
+    </div>
+  </div>
+);
+
+const SET_TO = [
+  { label: "Repo and branch", letters: 24 },
+  { label: "Port", letters: 4 },
+  { label: "Checked at", letters: 8 },
+  { label: "Domains", letters: 16 },
+  { label: "HTTPS", letters: 26 },
+  { label: "Folders it keeps", letters: 9 },
+] as const;
+
+const Settings = () => (
+  <>
+    <div>
+      <Head>Setup</Head>
+      <div className={`${CARD} divide-line flex flex-col divide-y`}>
+        {SET_TO.map(({ label, letters }) => (
+          <span
+            className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3 text-sm"
+            key={label}
+          >
+            <span className="w-44 shrink-0">
+              <Word>{label}</Word>
+            </span>
+            <span className="flex-[1_1_12rem]">
+              <Word letters={letters} />
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+    <SecretWords />
+  </>
+);
+
+const Overview = () => (
   <ProjectBody
     facts={
       <div className="flex flex-col gap-x-8 gap-y-3 text-sm @lg:flex-row @lg:flex-wrap @4xl:flex-col @4xl:flex-nowrap">
@@ -121,27 +275,73 @@ export const ProjectSkeleton = () => (
       </div>
     </div>
     <div>
-      <Head>Releases</Head>
-      <div className={`${CARD} divide-line flex flex-col divide-y`}>
-        {FEW.map((name) => (
-          <span
-            className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
-            key={name}
-          >
-            <Word letters={7} />
-            <Word letters={name + 8} />
-          </span>
-        ))}
-      </div>
-    </div>
-    <div>
-      <Head>Secrets</Head>
-      <div className={`${PANEL} p-4 text-sm`}>
-        <Word letters={24} />
-      </div>
+      <Head>Newest releases</Head>
+      <RowWords />
     </div>
   </ProjectBody>
 );
+
+const TAB_WORDS = {
+  data: () => (
+    <div>
+      <Head>Folders it keeps</Head>
+      <RowWords />
+    </div>
+  ),
+  logs: () => (
+    <TabSection
+      action={<PickWord>What the app prints</PickWord>}
+      title={<Word>Logs</Word>}
+    >
+      <EmptyCard>
+        <Word>Reading what its container printed last.</Word>
+      </EmptyCard>
+    </TabSection>
+  ),
+  overview: Overview,
+  releases: () => (
+    <div>
+      <Head>Releases</Head>
+      <RowWords />
+    </div>
+  ),
+  settings: Settings,
+} satisfies Record<ProjectTab, () => ReactNode>;
+
+const TABS = PROJECT_TABS.map((key) => ({
+  key,
+  label: PROJECT_TAB_LABEL[key],
+}));
+
+interface ProjectSkeletonProps {
+  /** Its name, as a bar or as the heading itself. */
+  head: ReactNode;
+  tab: ProjectTab;
+}
+
+/** One project's page before the hub has answered: its name, its tabs, and the one it opens on. */
+export const ProjectSkeleton = ({ head, tab }: ProjectSkeletonProps) => {
+  const Content = TAB_WORDS[tab];
+
+  return (
+    <>
+      <div className="side:gap-3 flex flex-col gap-4">
+        <div>
+          {head}
+          <p className="mt-2 text-sm leading-normal" inert>
+            <Word letters={36} />
+          </p>
+        </div>
+        <div className="[--page-y:0rem]" inert>
+          <TabWords current={tab} tabs={TABS} />
+        </div>
+      </div>
+      <div className="flex flex-col gap-6 pt-2" inert>
+        <Content />
+      </div>
+    </>
+  );
+};
 
 const DOMAINS_LINE = "Domains, one on each line";
 const DATA_LINE = "Folders in the container, one on each line, if any";

@@ -16,11 +16,51 @@ import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
 import { EmptyCard, POPUP, POPUP_ITEM, TAP } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { fadesAcross, setFades } from "@/lib/fade";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
 export const TEXT_LINK =
   "text-fg hover:text-muted cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
+
+const ROW_LINK =
+  "text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
+
+const NAME_WIDTH = "max-w-[max(9rem,min(20rem,24cqw))]";
+const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
+
+interface RowNameProps {
+  /** What the row says of itself under its name. */
+  about?: ReactNode;
+  href: string;
+  /** Set where names are long and tell rows apart by their ends, as domains do. */
+  isLong?: boolean;
+  name: string;
+}
+
+/**
+ * The first cell of a `FlushTable`'s row: its name, whose link covers the whole row, over a quieter
+ * line about it. The row is `relative`.
+ */
+export const RowName = ({
+  about,
+  href,
+  isLong = false,
+  name,
+}: RowNameProps) => (
+  <span className="flex min-w-0 flex-col">
+    <PageLink className={ROW_LINK} href={href}>
+      <Clipped className={isLong ? LONG_WIDTH : NAME_WIDTH} under="tr">
+        {name}
+      </Clipped>
+    </PageLink>
+    {about === undefined ? null : (
+      <Clipped className={`text-muted text-xs ${NAME_WIDTH}`} under="tr">
+        {about}
+      </Clipped>
+    )}
+  </span>
+);
 
 interface NoneShownProps extends PropsWithChildren {
   onClear: () => void;
@@ -394,7 +434,7 @@ interface FlushTableProps extends PropsWithChildren {
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
  * 41 px heads that each carry a glyph, 52 px rows, rules between them. Give it a `FlushHead`
  * and a `tbody`. On a phone it keeps every column and scrolls sideways, and fades where there is more. It is a size
- * container, so a row's link can reach across the whole row with `after:w-[100cqw]`.
+ * container, so a row's link can reach across the whole row with `after:w-[100cqw]`, as a `RowName` does.
  */
 export const FlushTable = ({ children, label }: FlushTableProps) => {
   const box = useRef<HTMLDivElement>(null);
@@ -432,8 +472,50 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
   );
 };
 
-/** A `FlushTable`'s `thead`: each column's name. */
-export const FlushHead = ({ heads }: { heads: readonly string[] }) => (
+const PINNED =
+  "row-menu bg-page sticky right-0 z-20 transition-[background-color] duration-(--speed-quick)";
+
+/** The head of a table's last column, which holds each row's menu and shows no name. */
+export const MenuHead = () => (
+  <th className={PINNED} scope="col">
+    <span className="sr-only">Actions</span>
+  </th>
+);
+
+/**
+ * The cell of a row's menu, above the link that covers the row. It stays at the table's edge while
+ * the other columns scroll under it. The row is a `group`, whose hover it draws for itself.
+ */
+export const MenuCell = ({ children }: PropsWithChildren) => (
+  <td
+    className={`${PINNED} group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
+  >
+    <span className="flex w-[1.8rem] justify-end">{children}</span>
+  </td>
+);
+
+/** What came of what a row asked, across the table under that row. */
+export const AnswerRow = ({
+  children,
+  columns,
+}: PropsWithChildren<{ columns: number }>) => (
+  <tr>
+    <td colSpan={columns}>
+      <div className="sticky left-(--page-x) max-w-(--measure) pb-4 whitespace-normal">
+        {children}
+      </div>
+    </td>
+  </tr>
+);
+
+/** A `FlushTable`'s `thead`: each column's name, and with `menu` the head of its rows' menus. */
+export const FlushHead = ({
+  heads,
+  menu = false,
+}: {
+  heads: readonly string[];
+  menu?: boolean;
+}) => (
   <thead>
     <tr>
       {heads.map((label) => (
@@ -441,6 +523,20 @@ export const FlushHead = ({ heads }: { heads: readonly string[] }) => (
           {label}
         </th>
       ))}
+      {menu ? <MenuHead /> : null}
     </tr>
   </thead>
+);
+
+/** What the hub did not say, in the place of it or over what it last said, and a way to ask again. */
+export const Retry = ({
+  children,
+  onRetry,
+}: PropsWithChildren<{ onRetry: () => void }>) => (
+  <EmptyCard>
+    {children}
+    <button className={TEXT_LINK} onClick={onRetry} type="button">
+      Try again
+    </button>
+  </EmptyCard>
 );

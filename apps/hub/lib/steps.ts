@@ -3,7 +3,7 @@ import type { Brand } from "@/lib/brands";
 import { INTEGRATIONS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
 import type { ProjectName } from "@/lib/projects";
-import { hrefOf } from "@/lib/route";
+import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
 /** One step of the breadcrumb: a section, or the machine or integration the page is about. */
@@ -42,17 +42,39 @@ const formSteps = (of: ProjectName | null) =>
     ? [PROJECTS_STEP, { href: null, label: "New project", title: true }]
     : [
         PROJECTS_STEP,
-        { href: hrefOf({ kind: "project", ...of }), label: of.name },
+        {
+          href: hrefOf({ kind: "project", ...of, tab: "overview" }),
+          label: of.name,
+        },
         { href: null, label: "Change", title: true },
       ]) satisfies Step[];
 
+const PAGE_TITLE = {
+  activity: "Activity",
+  backups: "Backups",
+  domains: "Domains",
+  look: "Needs a look",
+  machines: "Machines",
+  overview: "Home",
+  projects: "Projects",
+  releases: "Releases",
+  topology: "Topology",
+} satisfies Partial<Record<Route["kind"], string>>;
+
+const isPage = (
+  route: Route
+): route is Extract<Route, { kind: keyof typeof PAGE_TITLE }> =>
+  Object.hasOwn(PAGE_TITLE, route.kind);
+
 /** Where `route` sits, from its section down. `viewing` is the machine it names, as the hub knows it, or null. */
 export const stepsOf = (route: Route, viewing: Machine | null) => {
-  switch (route.kind) {
-    case "activity": {
-      return [{ href: null, label: "Activity", title: true }] satisfies Step[];
-    }
+  if (isPage(route)) {
+    return [
+      { href: null, label: PAGE_TITLE[route.kind], title: true },
+    ] satisfies Step[];
+  }
 
+  switch (route.kind) {
     case "agents": {
       return route.machine === null
         ? ([{ href: null, label: "Agents", title: true }] satisfies Step[])
@@ -78,22 +100,8 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
           ] satisfies Step[]);
     }
 
-    case "look": {
-      return [
-        { href: null, label: "Needs a look", title: true },
-      ] satisfies Step[];
-    }
-
     case "machine": {
       return machineSteps(route.name, viewing);
-    }
-
-    case "machines": {
-      return [{ href: null, label: "Machines", title: true }] satisfies Step[];
-    }
-
-    case "overview": {
-      return [{ href: null, label: "Home", title: true }] satisfies Step[];
     }
 
     case "project": {
@@ -107,10 +115,6 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
       return formSteps(route.of);
     }
 
-    case "projects": {
-      return [{ href: null, label: "Projects", title: true }] satisfies Step[];
-    }
-
     case "provision": {
       return [
         MACHINES_STEP,
@@ -118,8 +122,14 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
       ] satisfies Step[];
     }
 
-    case "topology": {
-      return [{ href: null, label: "Topology", title: true }] satisfies Step[];
+    case "settings": {
+      return [
+        {
+          href: hrefOf({ kind: "settings", section: "profile" }),
+          label: "Settings",
+        },
+        { href: null, label: SETTINGS_LABEL[route.section] },
+      ] satisfies Step[];
     }
 
     default: {

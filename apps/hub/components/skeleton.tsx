@@ -9,12 +9,14 @@ import {
   COLUMN,
   PANEL,
   PILL,
+  ROW_GRID,
   SHEET,
 } from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
 import { FlushTable, Toolbar } from "@/components/list";
 import { TWO_COLUMNS } from "@/components/provision";
-import { SIDE_ROW, WaitingRows } from "@/components/sidebar";
+import { SettingWords } from "@/components/setting";
+import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   Glyph,
@@ -29,9 +31,12 @@ import {
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
 import {
+  BackupsSkeleton,
+  DomainsSkeleton,
   ProjectFormSkeleton,
   ProjectSkeleton,
   ProjectsSkeleton,
+  ReleasesSkeleton,
 } from "@/components/skeleton-projects";
 import { HUB_TILE } from "@/components/topology";
 import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
@@ -47,17 +52,11 @@ import {
 import type { IntegrationId } from "@/lib/integrations";
 import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
-import {
-  currentOf,
-  firstOf,
-  integrationsOf,
-  MACHINE_PAGES,
-  PROJECT_PAGES,
-} from "@/lib/nav";
-import type { Item } from "@/lib/nav";
+import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { hasActions, router } from "@/lib/route";
-import type { Route } from "@/lib/route";
+import { hasActions, router, SETTINGS_LABEL } from "@/lib/route";
+import type { Route, SettingsSection } from "@/lib/route";
+import { SETTINGS_ABOUT } from "@/lib/settings";
 import { FEW } from "@/lib/skeleton";
 import type { Step } from "@/lib/steps";
 import { stepsOf } from "@/lib/steps";
@@ -68,51 +67,13 @@ import {
   MACHINE_LIST_TABS,
 } from "@/lib/table";
 import { LEGEND } from "@/lib/topology";
-import { groupPreferences, sidePreference } from "@/lib/view";
+import { sidePreference } from "@/lib/view";
 
-interface NavRowProps {
-  item: Item;
+interface SideProps {
   route: Route | null;
 }
 
-const NavRow = ({ item: { label, to }, route }: NavRowProps) => (
-  <span
-    className={`${SIDE_ROW} ${route !== null && currentOf(route, to) === "page" ? "bg-fg/8" : ""}`}
-  >
-    <Skeleton className="rounded-chip size-3.5" />
-    <Word>{label}</Word>
-  </span>
-);
-
-interface NavGroupProps extends Pick<NavRowProps, "route"> {
-  few?: boolean;
-  id: keyof typeof groupPreferences;
-  items: readonly Item[];
-  title: string;
-}
-
-const NavGroup = ({ few = false, id, items, route, title }: NavGroupProps) => {
-  const { get, getServer, subscribe } = groupPreferences[id];
-  const open = useSyncExternalStore(subscribe, get, getServer) === "open";
-
-  return (
-    <div className="mt-4">
-      <span className="flex h-7 items-center px-2 text-xs pointer-coarse:h-11">
-        <Word>{title}</Word>
-      </span>
-      {open ? (
-        <div className="flex flex-col gap-px">
-          {items.map((item) => (
-            <NavRow item={item} key={item.label} route={route} />
-          ))}
-          {few ? <WaitingRows /> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-};
-
-const Side = ({ route }: Pick<NavRowProps, "route">) => (
+const Side = ({ route }: SideProps) => (
   <aside className="side max-side:hidden transition-none" inert>
     <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
       <span className="text-nav flex h-7 flex-1 items-center gap-2 pl-1 font-semibold">
@@ -122,54 +83,68 @@ const Side = ({ route }: Pick<NavRowProps, "route">) => (
       <Glyph className="size-7" />
       <Glyph className="hidden size-7 pointer-fine:grid" />
     </div>
-    <div className="min-h-0 flex-1 overflow-hidden px-3 pt-2">
-      <div className="flex flex-col gap-px">
-        {firstOf([]).map((item) => (
-          <NavRow item={item} key={item.label} route={route} />
-        ))}
-      </div>
-      <NavGroup
-        few
-        id="projects"
-        items={PROJECT_PAGES}
-        route={route}
-        title="Projects"
-      />
-      <NavGroup
-        few
-        id="machines"
-        items={MACHINE_PAGES}
-        route={route}
-        title="Machines"
-      />
-      <NavGroup
-        id="integrations"
-        items={integrationsOf(null)}
-        route={route}
-        title="Integrations"
-      />
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pt-2">
+      {route?.kind === "settings" ? (
+        <span className={SIDE_ROW}>
+          <Skeleton className="rounded-chip size-3.5" />
+          <Word>Back</Word>
+        </span>
+      ) : null}
+      {(route?.kind === "settings" ? SETTINGS_GROUPS : AREA_GROUPS).map(
+        ({ areas, title }) => (
+          <div key={title}>
+            {title === null ? null : (
+              <span className={SIDE_TITLE}>
+                <Word>{title}</Word>
+              </span>
+            )}
+            <div className="flex flex-col gap-px">
+              {areas.map(({ label, to }) => (
+                <span
+                  className={`${SIDE_ROW} ${route !== null && currentOf(route, to) !== undefined ? "bg-fg/8" : ""}`}
+                  key={label}
+                >
+                  <Skeleton className="rounded-chip size-3.5" />
+                  <Word>{label}</Word>
+                </span>
+              ))}
+            </div>
+          </div>
+        )
+      )}
     </div>
   </aside>
 );
 
-const Crumb = ({ route }: { route: Route }) => (
-  <span className="side:text-nav side:font-medium flex min-w-0 items-center gap-2 overflow-hidden text-sm whitespace-nowrap">
-    <Skeleton className="size-4" />
-    <span className="max-side:hidden">
-      <Word>devbox</Word>
-    </span>
-    {stepsOf(route, null).map(({ brand, href, label }: Step) => (
+const Crumb = ({ route }: { route: Route }) => {
+  const steps = stepsOf(route, null);
+  const deep = steps.length > 1;
+
+  return (
+    <span className="side:text-nav side:font-medium flex min-w-0 items-center gap-2 overflow-hidden text-sm whitespace-nowrap">
       <span
-        className={`flex min-w-0 items-center gap-2 ${href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
-        key={label}
+        className={`flex shrink-0 items-center gap-2 ${deep ? "max-side:hidden" : ""}`}
       >
-        <span className="size-3 shrink-0" />
-        {brand === undefined ? null : <Skeleton className="size-4" />}
-        <Word>{label}</Word>
+        <Skeleton className="size-4" />
+        <span className="max-side:hidden">
+          <Word>devbox</Word>
+        </span>
       </span>
-    ))}
-  </span>
-);
+      {steps.map(({ brand, href, label }: Step, index) => (
+        <span
+          className={`flex min-w-0 items-center gap-2 ${href === null ? "" : "shrink-0 max-[22.5rem]:hidden"}`}
+          key={label}
+        >
+          <span
+            className={`size-3 shrink-0 ${deep && index === 0 ? "max-side:hidden" : ""}`}
+          />
+          {brand === undefined ? null : <Skeleton className="size-4" />}
+          <Word>{label}</Word>
+        </span>
+      ))}
+    </span>
+  );
+};
 
 const Bar = ({ route }: { route: Route }) => (
   <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 flex h-14 items-center gap-2 border-b pr-4 pl-12">
@@ -202,8 +177,11 @@ const Bar = ({ route }: { route: Route }) => (
 
 const FIGURES = ["Machines", "Agents", "Fullest memory", "Fullest disk"];
 
-const LOOK_ROW =
-  "grid min-w-0 items-start gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]";
+const LOOK_ROW = `items-start ${ROW_GRID}`;
+
+const MenuWord = () => (
+  <Skeleton className="size-[1.8rem] rounded-full @max-4xl:hidden" />
+);
 
 const Looks = () => (
   <div className="@container flex flex-col gap-1">
@@ -236,6 +214,7 @@ const Looks = () => (
           <span className="text-xs leading-5.25">
             <Word letters={6} />
           </span>
+          <MenuWord />
         </span>
       ))}
     </div>
@@ -262,10 +241,7 @@ const Home = () => (
       </span>
       <div className="flex flex-col">
         {FEW.map((name) => (
-          <span
-            className="grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
-            key={name}
-          >
+          <span className={`items-center ${ROW_GRID}`} key={name}>
             <span className="flex min-w-0 items-center gap-3">
               <Skeleton className="size-5" />
               <span className="flex min-w-0 flex-col">
@@ -290,6 +266,7 @@ const Home = () => (
               ))}
               <Word letters={8} />
             </span>
+            <MenuWord />
           </span>
         ))}
       </div>
@@ -386,7 +363,7 @@ const Machines = ({ state }: { state: string | null }) => (
       <PillWord icon>Name</PillWord>
     </Toolbar>
     <FlushTable label="Machines">
-      <TableWords columns={MACHINE_COLUMNS} names={FEW} />
+      <TableWords columns={MACHINE_COLUMNS} menu names={FEW} />
     </FlushTable>
   </>
 );
@@ -696,6 +673,30 @@ const Topology = () => (
   </div>
 );
 
+const SETTING_ROWS = {
+  agents: [10, 12],
+  appearance: [5, 7],
+  general: [7, 8, 9],
+  notices: [7, 6, 8],
+  people: [9, 14],
+  profile: [9, 12],
+  shortcuts: [6, 3, 16, 19],
+} satisfies Record<SettingsSection, readonly number[]>;
+
+const SettingsPart = ({ section }: { section: SettingsSection }) => (
+  <div className={`${COLUMN} gap-6 pt-8`}>
+    <div>
+      <p className="font-heading text-lg">
+        <Word>{SETTINGS_LABEL[section]}</Word>
+      </p>
+      <p className="text-sm">
+        <Word>{SETTINGS_ABOUT[section]}</Word>
+      </p>
+    </div>
+    <SettingWords names={SETTING_ROWS[section]} />
+  </div>
+);
+
 const Content = ({ route }: { route: Route }) => {
   switch (route.kind) {
     case "activity": {
@@ -704,6 +705,14 @@ const Content = ({ route }: { route: Route }) => {
 
     case "agents": {
       return <Agents status={route.status} />;
+    }
+
+    case "backups": {
+      return <BackupsSkeleton />;
+    }
+
+    case "domains": {
+      return <DomainsSkeleton />;
     }
 
     case "integrations": {
@@ -732,15 +741,17 @@ const Content = ({ route }: { route: Route }) => {
 
     case "project": {
       return (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="font-heading side:text-2xl text-lg">
-              <Word>{route.name}</Word>
-            </p>
-            <Skeleton className="h-6 w-20 rounded-full" />
-          </div>
-          <ProjectSkeleton />
-        </>
+        <ProjectSkeleton
+          head={
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="font-heading side:text-2xl text-lg">
+                <Word>{route.name}</Word>
+              </p>
+              <Skeleton className="h-6 w-20 rounded-full" />
+            </div>
+          }
+          tab={route.tab}
+        />
       );
     }
 
@@ -754,6 +765,14 @@ const Content = ({ route }: { route: Route }) => {
 
     case "provision": {
       return <NewMachine />;
+    }
+
+    case "releases": {
+      return <ReleasesSkeleton state={route.state} />;
+    }
+
+    case "settings": {
+      return <SettingsPart section={route.section} />;
     }
 
     case "topology": {

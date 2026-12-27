@@ -2,7 +2,15 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { IconTile } from "@/components/brand";
 import { PILL } from "@/components/frame";
-import { TAB_LINE, TAB_PILL, TAB_RULE, useVisibleTab } from "@/components/list";
+import {
+  MenuCell,
+  MenuHead,
+  TAB_LINE,
+  TAB_PILL,
+  TAB_RULE,
+  useVisibleTab,
+} from "@/components/list";
+import { TOOL_SELECT } from "@/components/tab-parts";
 
 /** A grey block, for what is not text: an icon, a gauge, a picture. `className` gives its size. */
 export const Skeleton = ({ className }: { className: string }) => (
@@ -112,6 +120,8 @@ interface TableWordsProps {
   columns: readonly Column[];
   /** A row over the others, such as the day they are from. */
   lead?: ReactNode;
+  /** Whether each row ends in a menu. */
+  menu?: boolean;
   names: readonly number[];
   rowClassName?: string;
 }
@@ -120,6 +130,7 @@ interface TableWordsProps {
 export const TableWords = ({
   columns,
   lead,
+  menu = false,
   names,
   rowClassName,
 }: TableWordsProps) => (
@@ -131,6 +142,7 @@ export const TableWords = ({
             <Word>{head}</Word>
           </th>
         ))}
+        {menu ? <MenuHead /> : null}
       </tr>
     </thead>
     <tbody>
@@ -142,6 +154,11 @@ export const TableWords = ({
               {cell(name)}
             </td>
           ))}
+          {menu ? (
+            <MenuCell>
+              <Skeleton className="size-[1.8rem] rounded-full" />
+            </MenuCell>
+          ) : null}
         </tr>
       ))}
     </tbody>
@@ -164,5 +181,13 @@ export const LineOf = ({ children, tall = false }: LineOfProps) => (
       className={`edge rounded-panel [--fill:var(--surface)] ${tall ? "h-19.5" : "h-9.5"}`}
     />
     <span className="h-4" />
+  </span>
+);
+
+/** A pick in a tool row, such as which log to read. */
+export const PickWord = ({ children }: { children: string }) => (
+  <span className={TOOL_SELECT}>
+    <Word>{children}</Word>
+    <Skeleton className="size-3.5" />
   </span>
 );

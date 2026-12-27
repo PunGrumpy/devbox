@@ -16,6 +16,7 @@ import {
 import { NoSuch } from "@/components/no-such";
 import { MetricPeek } from "@/components/popover";
 import { MachineTable } from "@/components/table";
+import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Look } from "@/lib/look";
@@ -153,6 +154,7 @@ interface OverviewProps {
   items: readonly Item[];
   looks: readonly Look[];
   now: number;
+  reach: Reach;
   rows: readonly Row[];
   tailscale: boolean;
 }
@@ -162,6 +164,7 @@ export const Overview = ({
   items,
   looks,
   now,
+  reach,
   rows,
   tailscale,
 }: OverviewProps) => (
@@ -175,7 +178,7 @@ export const Overview = ({
     {rows.length === 0 ? (
       <NoMachines />
     ) : (
-      <Fleet items={items} looks={looks} now={now} rows={rows} />
+      <Fleet items={items} looks={looks} now={now} reach={reach} rows={rows} />
     )}
   </>
 );
@@ -199,6 +202,7 @@ interface MachineListProps {
   marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (sort: Sort) => void;
+  reach: Reach;
   /** Every machine, whatever `state` the page lists. */
   rows: readonly Row[];
   sort: Sort;
@@ -214,6 +218,7 @@ export const MachineList = ({
   marks,
   now,
   onSort,
+  reach,
   rows,
   sort,
   state,
@@ -290,6 +295,7 @@ export const MachineList = ({
             onSort={(key) => {
               onSort(nextSort(sort, key));
             }}
+            reach={reach}
             rows={shown}
             sort={sort}
           />

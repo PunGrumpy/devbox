@@ -5,15 +5,22 @@ import { Band } from "@/components/band";
 import { SystemMark } from "@/components/brand";
 import {
   CARD_LINK,
+  ROW_GRID,
   SMALL_ACTION,
   StateText,
   WHOLE_LINK,
 } from "@/components/frame";
 import { LookRow } from "@/components/look";
+import {
+  MachineRowMenu,
+  MachineRowNotice,
+  useMachineControls,
+} from "@/components/machine-card";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import type { Reach } from "@/lib/actions";
+import { hasAct, saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
@@ -94,10 +101,10 @@ const Readings = ({ day, machine }: Pick<Row, "day" | "machine">) =>
     );
   });
 
-const Sentence = ({ item }: { item: Item }) => {
+const Sentence = ({ item, leads }: { item: Item; leads: boolean }) => {
   const { action, sentence } = saidOf(item);
 
-  return action.kind === "link" && action.href !== overviewOf(item.machine) ? (
+  return leads && action.kind === "link" && hasAct(item) ? (
     <PageLink
       className="decoration-line relative z-1 inline-block max-w-full align-top underline-offset-4 hover:underline focus-visible:underline"
       href={action.href}
@@ -132,24 +139,29 @@ const LastLine = ({ last, now, underButton }: LastLineProps) => (
   </p>
 );
 
+interface MachineRowProps {
+  card: Card;
+  now: number;
+  reach: Reach;
+}
+
 const MachineRow = ({
   card: { act, item, last, more, row },
   now,
-}: {
-  card: Card;
-  now: number;
-}) => {
+  reach: { cloudflare, latest },
+}: MachineRowProps) => {
   const { held, machine } = row;
+  const controls = useMachineControls(machine, latest, cloudflare);
   const doing = act ?? item;
-  const hasButton = doing !== null && saidOf(doing).action.kind !== "link";
+  const hasButton = doing !== null && hasAct(doing);
 
   return (
     <li
-      className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
+      className={`hover:bg-fg/4 relative items-center ${ROW_GRID}`}
       data-rests
       id={anchorOf(machine.name)}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3 @max-4xl:pr-10">
         <SystemMark className="size-5 shrink-0" machine={machine} />
         <div className="min-w-0 flex-1">
           <h3 className="font-heading text-sm leading-5.25">
@@ -172,7 +184,7 @@ const MachineRow = ({
             {item === null ? null : (
               <p>
                 <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
-                <Sentence item={item} />
+                <Sentence item={item} leads={act !== null} />
                 {more === 0 ? null : (
                   <span className="text-muted text-xs">{` and ${more} more`}</span>
                 )}
@@ -208,6 +220,20 @@ const MachineRow = ({
             timed={!saysHowLong(item)}
           />
         </span>
+      </div>
+      <span className="relative z-1 flex @max-4xl:absolute @max-4xl:top-3 @max-4xl:right-3 @4xl:col-start-4">
+        <MachineRowMenu
+          controls={controls}
+          machine={machine}
+          shown={
+            doing !== null && saidOf(doing).action.kind === "update"
+              ? "update"
+              : null
+          }
+        />
+      </span>
+      <div className="relative z-1 col-span-full empty:hidden">
+        <MachineRowNotice controls={controls} />
       </div>
     </li>
   );
@@ -279,10 +305,11 @@ interface FleetProps {
   items: readonly Item[];
   looks: readonly Look[];
   now: number;
+  reach: Reach;
   rows: readonly Row[];
 }
 
-const Reporting = ({ items, looks, now, rows }: FleetProps) => {
+const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
   const projects = looks.filter(({ kind }) => kind === "project");
   const bands = homeBands(homeFleet(rows, items), projects.length > 0);
 
@@ -291,7 +318,12 @@ const Reporting = ({ items, looks, now, rows }: FleetProps) => {
       <Figures machines={rows.map(({ machine }) => machine)} />
       {bands.map(({ cards, key, title }) => {
         const machines = cards.map((card) => (
-          <MachineRow card={card} key={card.row.machine.name} now={now} />
+          <MachineRow
+            card={card}
+            key={card.row.machine.name}
+            now={now}
+            reach={reach}
+          />
         ));
 
         if (key !== "look") {
@@ -300,7 +332,7 @@ const Reporting = ({ items, looks, now, rows }: FleetProps) => {
 
         const held = [
           ...projects.map((look) => (
-            <LookRow key={idOf(look)} look={look} now={now} />
+            <LookRow key={idOf(look)} look={look} now={now} reach={reach} />
           )),
           ...machines,
         ];
@@ -319,7 +351,7 @@ const Reporting = ({ items, looks, now, rows }: FleetProps) => {
 };
 
 /** Keep peers discovered on the network out of Home's health counts. */
-export const Fleet = ({ items, looks, now, rows }: FleetProps) => {
+export const Fleet = ({ items, looks, now, reach, rows }: FleetProps) => {
   const { peers = [], reporting = [] } = Object.groupBy(rows, ({ machine }) =>
     isTailscaleOnly(machine) ? "peers" : "reporting"
   );
@@ -327,7 +359,13 @@ export const Fleet = ({ items, looks, now, rows }: FleetProps) => {
   return (
     <>
       {reporting.length === 0 ? null : (
-        <Reporting items={items} looks={looks} now={now} rows={reporting} />
+        <Reporting
+          items={items}
+          looks={looks}
+          now={now}
+          reach={reach}
+          rows={reporting}
+        />
       )}
       {peers.length === 0 ? null : (
         <details

@@ -676,3 +676,13 @@ const say = <K extends ItemKind>(item: Of<K>, kind: K) => SAID[kind](item);
  * its own sentence after it, and the one thing to do about it.
  */
 export const saidOf = (item: Item) => say(item, item.kind);
+
+/**
+ * Whether a row has a button for `item`: something the hub does, or a page that shows more of it
+ * than the machine's own, where the row leads by itself.
+ */
+export const hasAct = (item: Item) => {
+  const { action } = saidOf(item);
+
+  return action.kind !== "link" || action.href !== link(item.machine).href;
+};

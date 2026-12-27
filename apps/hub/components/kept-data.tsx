@@ -8,19 +8,24 @@ import {
   ACTION,
   BusyLabel,
   CardFoot,
+  EmptyCard,
   Panel,
   UNDERLINED_LINK,
 } from "@/components/frame";
+import { TEXT_LINK } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { exactTime } from "@/lib/activity";
 import { staleText } from "@/lib/attention";
 import { ago, span, workedAt } from "@/lib/machines";
 import type { Backup } from "@/lib/machines";
+import { ACT_WORDS } from "@/lib/project-acts";
 import { requestBackup } from "@/lib/project-ops";
 import { foldersOf, isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
+import { hrefOf } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
 
 const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md";
@@ -114,6 +119,55 @@ const NoBackup = ({ machine }: { machine: string }) => (
   />
 );
 
+/** Backs `project` up now: whether one is on its way, and why its machine did not start it. */
+export const useBackup = (project: Project) => {
+  const { backup } = project;
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const running = backup?.running === true;
+
+  if (running && refused !== null) {
+    setRefused(null);
+  }
+
+  const start = async () => {
+    setRefused(null);
+    setAsking(true);
+
+    const outcome = await requestBackup(project);
+
+    if (outcome.ok) {
+      await projectsStore.until((projects) =>
+        projects.some(
+          (each) =>
+            isProject(each, project) &&
+            (each.backup?.running === true ||
+              JSON.stringify(each.backup?.last) !==
+                JSON.stringify(backup?.last))
+        )
+      );
+    } else if (outcome.signedOut) {
+      markSignedOut();
+    } else {
+      setRefused(outcome.message);
+      void projectsStore.refresh();
+    }
+
+    setAsking(false);
+  };
+
+  return {
+    refused,
+    busy: asking || running,
+    forget: () => {
+      setRefused(null);
+    },
+    start: () => {
+      void start();
+    },
+  };
+};
+
 interface BackupFootProps {
   allowed: boolean;
   backup: NonNullable<Project["backup"]>;
@@ -130,40 +184,9 @@ const BackupFoot = ({
   stale,
 }: BackupFootProps) => {
   const button = useRef<HTMLButtonElement>(null);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-  const busy = asking || backup.running;
-
-  if (backup.running && refused !== null) {
-    setRefused(null);
-  }
+  const { busy, refused, start } = useBackup(project);
 
   useFocusBack(button, busy);
-
-  const start = async () => {
-    setRefused(null);
-    setAsking(true);
-
-    const outcome = await requestBackup(project);
-
-    if (outcome.ok) {
-      await projectsStore.until((projects) =>
-        projects.some(
-          (each) =>
-            isProject(each, project) &&
-            (each.backup?.running === true ||
-              JSON.stringify(each.backup?.last) !== JSON.stringify(backup.last))
-        )
-      );
-    } else if (outcome.signedOut) {
-      markSignedOut();
-    } else {
-      setRefused(outcome.message);
-      void projectsStore.refresh();
-    }
-
-    setAsking(false);
-  };
 
   const said = backup.running ? (
     <span className="flex items-center gap-2">
@@ -197,13 +220,15 @@ const BackupFoot = ({
           aria-busy={busy}
           className={ACTION}
           disabled={busy}
-          onClick={() => {
-            void start();
-          }}
+          onClick={start}
           ref={button}
           type="button"
         >
-          <BusyLabel busy={busy} idle="Back up now" working="Backing up…" />
+          <BusyLabel
+            busy={busy}
+            idle={ACT_WORDS["back-up"].idle}
+            working={ACT_WORDS["back-up"].busy}
+          />
         </button>
       ) : undefined}
     </CardFoot>
@@ -213,6 +238,8 @@ const BackupFoot = ({
 interface KeptDataProps {
   /** Whether its machine lets the hub ask for a backup. */
   allowed: boolean;
+  /** Whether its machine lets the hub change the project. */
+  canChange: boolean;
   now: number;
   project: Project;
   /** Whether no backup of them has worked for too long, by the hub's word. */
@@ -223,11 +250,37 @@ interface KeptDataProps {
  * The folders a project keeps from one release to the next, the volume each is in, and how their
  * backups stand. A folder that a change took off stays listed, since its volume is still there.
  */
-export const KeptData = ({ allowed, now, project, stale }: KeptDataProps) => {
+export const KeptData = ({
+  allowed,
+  canChange,
+  now,
+  project,
+  stale,
+}: KeptDataProps) => {
   const { backup, machine } = project;
   const folders = foldersOf(project);
 
-  return folders.length === 0 ? null : (
+  if (folders.length === 0) {
+    return (
+      <EmptyCard>
+        It keeps no folder, so what its container writes is gone with each
+        release.
+        {canChange ? (
+          <PageLink
+            className={TEXT_LINK}
+            href={hrefOf({
+              kind: "project-form",
+              of: { machine, name: project.name },
+            })}
+          >
+            Name one to keep
+          </PageLink>
+        ) : null}
+      </EmptyCard>
+    );
+  }
+
+  return (
     <Panel
       flush
       foot={
@@ -244,7 +297,7 @@ export const KeptData = ({ allowed, now, project, stale }: KeptDataProps) => {
         )
       }
       meta={String(folders.length)}
-      title="Data"
+      title="Folders it keeps"
     >
       <ul className="divide-line flex flex-col divide-y">
         {folders.map(({ path, used, volume }) => (

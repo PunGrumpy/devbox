@@ -81,6 +81,7 @@ const rows = (machines: readonly Machine[]) =>
     <MachineTable
       marks={marksOf(machines)}
       now={NOW}
+      reach={{ cloudflare: null, latest: null }}
       onSort={() => {
         throw new Error("nothing sorts in this test");
       }}
@@ -314,6 +315,7 @@ describe("the table as the clock ticks", () => {
           <MachineTable
             marks={marksOf(machines, now)}
             now={now}
+            reach={{ cloudflare: null, latest: null }}
             onSort={() => {
               throw new Error("nothing sorts in this test");
             }}

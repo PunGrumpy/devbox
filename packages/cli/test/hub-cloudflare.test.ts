@@ -82,6 +82,7 @@ import {
   textOf,
   untilListening,
 } from "./support/run.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 
 const piped = async (
   m: FakeMachine,
@@ -893,6 +894,7 @@ const ask = (
       snapshot: snapshot(cloudflare),
       now: NOW,
       month: emptyMonth(NOW),
+      settings: NOTHING_SET,
     },
     constUndefined
   );
@@ -1345,6 +1347,7 @@ const settings = (
       snapshot: snapshot(null),
       now: NOW,
       month: emptyMonth(NOW),
+      settings: NOTHING_SET,
     },
     constUndefined
   );
