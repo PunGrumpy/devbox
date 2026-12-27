@@ -169,6 +169,7 @@ describe("a project that follows its branch", () => {
       (followed) => (followed * 60_000) / restOf(followed)
     );
 
+    expect(restOf(0)).toBe(FOLLOW_MS.most);
     expect(restOf(1)).toBe(FOLLOW_MS.least);
     expect(restOf(500)).toBe(FOLLOW_MS.most);
     expect(Math.max(...readsAMinute)).toBeLessThanOrEqual(50);

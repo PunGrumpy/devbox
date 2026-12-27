@@ -73,9 +73,15 @@ const READ_EVERY_MS = 1200;
 /**
  * How long devboxd rests between two rounds of reading the branches of `followed` projects: the fewer
  * there are, the sooner it sees a push. Each read costs the machine a git and the repo's host a visit.
+ * With none to read it rests the longest.
  */
 export const restOf = (followed: number) =>
-  Math.min(Math.max(followed * READ_EVERY_MS, FOLLOW_MS.least), FOLLOW_MS.most);
+  followed === 0
+    ? FOLLOW_MS.most
+    : Math.min(
+        Math.max(followed * READ_EVERY_MS, FOLLOW_MS.least),
+        FOLLOW_MS.most
+      );
 
 const FOLLOWED_AT_ONCE = 4;
 
