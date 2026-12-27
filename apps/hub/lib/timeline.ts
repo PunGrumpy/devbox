@@ -51,17 +51,24 @@ const DIDNT_START: ReadonlySet<Outcome> = new Set(["failed", "refused"]);
 const apartOf = (change: Change, { run }: FleetRun) =>
   Math.abs(Date.parse(change.at) - Date.parse(run.startedAt));
 
+const isNamed = (name: string | undefined, { install }: Run) =>
+  !install || name === undefined || name === install.name;
+
 const couldStart = (change: Change, ran: FleetRun) =>
-  change.action === ran.run.what &&
   change.machine === ran.machine &&
-  !DIDNT_START.has(change.outcome) &&
+  change.action === ran.run.what &&
+  isNamed(change.about.name, ran.run) &&
   apartOf(change, ran) <= APART_MS;
 
-const pairs = (changes: readonly Change[], runs: readonly FleetRun[]) => {
+const nearestPairs = (
+  changes: readonly Change[],
+  runs: readonly FleetRun[]
+) => {
   const runBy = new Map<Change, FleetRun>();
+  const begun = changes.filter(({ outcome }) => !DIDNT_START.has(outcome));
 
   for (const ran of runs) {
-    const [nearest] = changes
+    const [nearest] = begun
       .filter((change) => !runBy.has(change) && couldStart(change, ran))
       .toSorted((a, b) => apartOf(a, ran) - apartOf(b, ran));
 
@@ -73,11 +80,41 @@ const pairs = (changes: readonly Change[], runs: readonly FleetRun[]) => {
   return runBy;
 };
 
+const startOf = ({ run }: FleetRun) => Date.parse(run.startedAt);
+
+const kindOf = ({ machine, run }: FleetRun) =>
+  JSON.stringify([machine, run.what, run.install?.name ?? null]);
+
+// WARNING: a machine whose clock is off shifts all its runs alike, so the nearest run can be another change's, but they still come in the order they were asked for.
+const pairs = (changes: readonly Change[], runs: readonly FleetRun[]) => {
+  const alike = Map.groupBy(nearestPairs(changes, runs), ([, ran]) =>
+    kindOf(ran)
+  );
+
+  return new Map(
+    [...alike.values()].flatMap((matched) => {
+      const inOrder = matched
+        .map(([, ran]) => ran)
+        .toSorted((a, b) => startOf(a) - startOf(b));
+
+      return matched
+        .map(([change]) => change)
+        .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+        .flatMap((change, index) => {
+          const ran = inOrder[index];
+
+          return ran === undefined ? [] : [[change, ran] as const];
+        });
+    })
+  );
+};
+
 interface Told {
   readonly changes: readonly Change[];
   /** Whether the hub holds changes older than these. */
   readonly hasOlder: boolean;
   readonly machines: readonly Machine[];
+  readonly show: ActivityShow;
 }
 
 const timeOf = ({ at }: Happening) => {
@@ -89,13 +126,20 @@ const timeOf = ({ at }: Happening) => {
 /**
  * Everything the hub was asked for and every run its machines report, newest first, with a run on
  * the row of the change that started it. While the hub holds older changes, a run from before the
- * oldest of these waits for them, so the list has no gap.
+ * oldest of these may be theirs, so it is on the row of none of these. The All tab leaves it out until
+ * they are read, so that the list has no gap, and the others show it.
  */
-export const timeline = ({ changes, hasOlder, machines }: Told) => {
-  const runs = fleetRuns({ machines });
-  const runBy = pairs(changes, runs);
-  const paired = new Set(runBy.values());
+export const timeline = ({ changes, hasOlder, machines, show }: Told) => {
   const oldest = hasOlder ? Date.parse(changes.at(-1)?.at ?? "") : Number.NaN;
+  const runs = fleetRuns({ machines });
+  const isEarly = (ran: FleetRun) => startOf(ran) < oldest;
+
+  const runBy = pairs(
+    changes,
+    runs.filter((ran) => !isEarly(ran))
+  );
+
+  const paired = new Set(runBy.values());
 
   const all = changes.map<Happening>((change) => ({
     change,
@@ -106,9 +150,8 @@ export const timeline = ({ changes, hasOlder, machines }: Told) => {
 
   for (const ran of runs) {
     const { id, startedAt } = ran.run;
-    const waits = Date.parse(startedAt) < oldest;
 
-    if (!paired.has(ran) && !waits) {
+    if (!paired.has(ran) && (show !== "all" || !isEarly(ran))) {
       all.push({
         at: startedAt,
         change: null,

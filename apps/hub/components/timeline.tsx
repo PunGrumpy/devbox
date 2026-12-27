@@ -369,7 +369,14 @@ export const ActivityList = ({
   }
 
   const changes = rows ?? [];
-  const all = timeline({ changes, machines, hasOlder: next !== null });
+
+  const all = timeline({
+    changes,
+    machines,
+    show,
+    hasOlder: next !== null,
+  });
+
   const found = happeningsFound(all, show, query);
 
   const trouble =

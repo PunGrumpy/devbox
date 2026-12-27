@@ -19,14 +19,35 @@ const run = (id: string, over: Partial<Run> = {}) =>
     ...over,
   }) satisfies Run;
 
+const NODE = {
+  agents: [],
+  apps: [],
+  host: "192.0.2.8",
+  jump: null,
+  name: "node-8",
+  port: 22,
+  skills: [],
+  tools: [],
+  user: "dev",
+};
+
+const installOf = (name: string) =>
+  change(1, { about: { name }, action: "install" });
+
 const told = (
   changes: readonly Change[],
   runs: Run[],
-  { hasOlder = false }: { hasOlder?: boolean } = {}
+  {
+    hasOlder = false,
+    show = "all",
+  }: { hasOlder?: boolean; show?: ActivityShow } = {}
 ) =>
-  timeline({ changes, hasOlder, machines: [machine("edge-7", { runs })] }).map(
-    ({ change: asked, ran }) => [asked?.id ?? null, ran?.run.id ?? null]
-  );
+  timeline({
+    changes,
+    hasOlder,
+    show,
+    machines: [machine("edge-7", { runs })],
+  }).map(({ change: asked, ran }) => [asked?.id ?? null, ran?.run.id ?? null]);
 
 describe("what happened, as one list", () => {
   test("puts a run on the row of the change that started it", () => {
@@ -102,6 +123,56 @@ describe("what happened, as one list", () => {
     ]);
   });
 
+  test("gives a run from before the oldest change to none of these, since an older one may have asked", () => {
+    const changes = [change(5, { at: "2026-12-02T09:01:00.000Z" })];
+
+    expect(told(changes, [run("a")], { hasOlder: true })).toEqual([[5, null]]);
+    expect(told(changes, [run("a")])).toEqual([[5, "a"]]);
+  });
+
+  test("holds no run back from the tabs that look for one", () => {
+    const changes = [change(5, { action: "reboot" })];
+    const runs = [run("old", { startedAt: "2026-12-01T09:00:00.000Z" })];
+
+    for (const show of ["failed", "setup"] as const) {
+      expect(told(changes, runs, { hasOlder: true, show })).toEqual([
+        [5, null],
+        [null, "old"],
+      ]);
+    }
+  });
+
+  test.each([-60, -31, 0, 31, 60])(
+    "keeps two people's runs apart on a machine whose clock is %i seconds off",
+    (seconds) => {
+      const startedAt = (time: string) =>
+        new Date(Date.parse(time) + seconds * 1000).toISOString();
+
+      const pairs = told(
+        [
+          change(2, { at: "2026-12-02T09:01:00.000Z" }),
+          change(1, { at: "2026-12-02T09:00:00.000Z" }),
+        ],
+        [
+          run("second", { startedAt: startedAt("2026-12-02T09:01:00.000Z") }),
+          run("first", { startedAt: startedAt("2026-12-02T09:00:00.000Z") }),
+        ]
+      );
+
+      expect(pairs).toEqual([
+        [2, "second"],
+        [1, "first"],
+      ]);
+    }
+  );
+
+  test("pairs an install only with the change that names the same machine", () => {
+    const runs = [run("a", { install: NODE, what: "install" })];
+
+    expect(told([installOf("node-8")], runs)).toEqual([[1, "a"]]);
+    expect(told([installOf("node-9")], runs)).toHaveLength(2);
+  });
+
   test("keeps a run whose start is not a time, last", () => {
     expect(told([change(1)], [run("a", { startedAt: "soon" })])).toEqual([
       [1, null],
@@ -124,6 +195,7 @@ const ALL = timeline({
     change(1, { outcome: "started" }),
   ],
   hasOlder: false,
+  show: "all",
   machines: fleet([
     run("a", { status: "failed", tail: ["error: no space left on device"] }),
     run("b", { startedAt: "2026-12-01T09:00:00.000Z", what: "tunnel" }),
@@ -158,12 +230,14 @@ test("a run nobody here asked for reads as a change does", () => {
   const [alone] = timeline({
     changes: [],
     hasOlder: false,
+    show: "all",
     machines: fleet([run("a", { what: "apply" })]),
   });
 
   const [asked] = timeline({
     changes: [change(1, { action: "apply" })],
     hasOlder: false,
+    show: "all",
     machines: [],
   });
 
