@@ -8,6 +8,7 @@ import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
 import { migrate } from "./migrate.ts";
+import { places } from "./places.ts";
 import { proxy } from "./proxy.ts";
 import { record } from "./record.ts";
 import { redaction } from "./redaction.ts";
@@ -40,6 +41,7 @@ const SEARCHES = new Map<string, Look>([
   ["proxy", searching(proxy)],
   ["setting-up", searching(settingUp)],
   ["migrate", searching(migrate)],
+  ["places", searching(places)],
   ["record", searching(record)],
 ]);
 

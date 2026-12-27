@@ -10,6 +10,7 @@ import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
 import { migrate } from "./search/migrate.ts";
+import { places } from "./search/places.ts";
 import { proxy } from "./search/proxy.ts";
 import { record } from "./search/record.ts";
 import { redaction } from "./search/redaction.ts";
@@ -129,6 +130,10 @@ describe("whatever happens in between", () => {
     expect(
       await foundBy(migrate, [22, 33, 44, 56, 75, 88, 94, 108, 309])
     ).toEqual([]);
+  });
+
+  test("a notice goes once to each place that wants it, and a place is what its owner saved last", async () => {
+    expect(await foundBy(places, [8, 20, 21, 24])).toEqual([]);
   });
 
   test("the record holds each change the hub said it wrote down, and no other", async () => {
