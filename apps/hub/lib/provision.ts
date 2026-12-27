@@ -206,7 +206,11 @@ export const STEP_TITLES = [
   "What this hub may ask root there to do",
 ] as const;
 
-/** Each root op a hub can ask for, as the page offers it. */
+/**
+ * The root ops a new machine can allow from its first boot, as the page offers them. It downloads
+ * the released devboxd, whose `enroll` refuses the whole list over a name it does not know, so
+ * `backup-database` stays out until a release does it.
+ */
 export const OPS = [
   {
     label: "Restart a service",
@@ -262,11 +266,6 @@ export const OPS = [
     label: "Make databases",
     op: "database",
     why: "Updates them, and connects projects to them.",
-  },
-  {
-    label: "Back up and restore databases",
-    op: "backup-database",
-    why: "Restores into a new one, never over one.",
   },
   {
     label: "Remove databases",
