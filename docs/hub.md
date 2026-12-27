@@ -1,34 +1,27 @@
 # Run the hub on a machine
 
-The hub shows every machine on one page. This page starts it on one of your machines, signs you in with GitHub, and lets an agent read it. To run it with no machine of your own, see [Run the hub on Cloudflare Workers](cloudflare.md#run-the-hub-on-cloudflare-workers).
+The hub shows every machine on one page. This page starts it on one of your machines, signs people in, and lets agents and scripts use it.
+
+> [!IMPORTANT]
+> A hub on a machine deploys no projects, runs no databases and makes no codes for `devboxd`. For those, [run the hub on Cloudflare](cloudflare.md#run-the-hub-on-cloudflare-workers).
 
 ## See your machines
 
-`devbox machines` lists every machine on your tailnet and every T3 environment linked here. For each it shows where the machine is, whether T3 Code answers there, and whether agents here have a link to it. Phones and TVs are left out. `--json` prints the same list on stdout for scripts and agents.
+`devbox machines` lists every machine on your tailnet and every T3 environment linked here: where it is, whether T3 Code answers there, and whether agents here have a link to it. `--json` prints the same for scripts and agents. Without Tailscale it lists only this machine and its links.
 
-It reads `tailscale status --json`, or `tailscale.exe` under WSL, and asks each online machine for T3's `/.well-known/t3/environment` on port 3773 (`--t3-port`). Links come from `t3 environment list --json`, run for the T3 Code that `devbox up` set up here if there is one. A look-up never downloads T3 Code. `--t3` picks the `t3` binary, which is otherwise `t3` on PATH or the T3 server that is running. Without Tailscale it lists only this machine and its links.
-
-Each machine has a `kind`: `mac`, `windows`, `wsl`, `vm`, `computer` or `remote`. Tailscale tells a peer only a machine's name and system, so `vm` shows only for the machine the command runs on, from `systemd-detect-virt`. `wsl` is a Windows machine whose T3 Code says it runs on Linux, and `remote` is a linked machine that is not on the tailnet.
-
-On the hub, **Machines** lists every machine. **Home** puts devices known only through Tailscale under **Tailscale only** and leaves them out of its counts. A machine the hub remembers stays on Home when it goes offline. Windows and WSL can report separately. The hub does not merge devices by similar names.
-
-`devbox hub` serves the same data as JSON at `/api/machines`, and the page in [`apps/hub`](../apps/hub) at `/`. It checks every minute and keeps the last 24 hours in memory, and a month of each machine's usage hour by hour. A request never starts a check. To open the page from your other devices, listen on the Tailscale address:
-
-```sh
-devbox hub --host "$(tailscale ip -4)"
-```
-
-Everything under `/api/` needs a login, and the page's static files, which hold no data, do not. The only login is [GitHub](#sign-in-with-github), for the accounts you name and the people [you let in](#let-other-people-in). No token, cookie or bearer gets around it. A hub without its GitHub settings still starts and serves the page, but nobody can sign in until they are set.
-
-The hub refuses any request but a GET that comes from a page on another site. Keep the hub on `127.0.0.1` or a Tailscale address all the same.
-
-To keep the hub running without a terminal, pass `--hub` to `devbox up`:
+To see them on a page, keep the hub running on one machine. Add the flags you set that machine up with:
 
 ```sh
 devbox up --host "$(tailscale ip -4)" --hub
 ```
 
-It writes a `devbox-hub.service` unit beside the one for T3, builds the page in `apps/hub` when it has changed since the last build, and listens on port 3780. The hub listens on `--host` only when that names one address, and on `127.0.0.1` otherwise. A later `devbox up` without `--hub` stops the hub and removes the unit. The unit reads `~/.config/devbox/hub/env` when it exists, which is where `DEVBOX_HUB_NOTIFY` goes. Without systemd, run `devbox hub` yourself.
+It builds the page and listens on port 3780 as `devbox-hub.service`, on `--host` when that names one address and on `127.0.0.1` otherwise. Its settings are in `~/.config/devbox/hub/env`, and it needs [GitHub's](#sign-in-with-github) before anyone can sign in. A later `devbox up` without `--hub` stops and removes it. Without systemd, run `devbox hub --host "$(tailscale ip -4)"` yourself.
+
+Keep the hub on `127.0.0.1` or a Tailscale address, though everything under `/api/` needs a sign-in.
+
+**Machines** lists every machine. **Home** puts devices known only through Tailscale under **Tailscale only** and leaves them out of its counts.
+
+The hub checks every minute. It keeps the last 24 hours, and a month of each machine's usage hour by hour, in `~/.local/state/devbox/hub.json`. The time it was down shows as unknown.
 
 ## Sign in with GitHub
 
@@ -166,69 +159,73 @@ The hub shows the last 90 days, keeps 10,000 rows at most, and has no request th
 
 ## Let an agent read the hub
 
-A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it, what a service logged, and which projects run where. With a read token it can change nothing. A [deploy token](#let-an-agent-deploy) lets it deploy too. The hub answers at `/mcp` only once you give it one of the two, or an agent [a token of its own](#give-an-agent-a-token-of-its-own). Until then `/mcp` answers 404. **Integrations**, **MCP** on the hub page gives the command in step 3 with the hub's own address.
+A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what a service logged, and which projects run where. Give each agent [a token of its own](#give-an-agent-a-token-of-its-own). That needs no change to the hub's settings.
 
-1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and it opens nothing.
-2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add `HUB_READ_TOKEN=<token>` to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, set it as a secret with `npx wrangler secret put HUB_READ_TOKEN`.
-3. Put the token in `DEVBOX_HUB_READ_TOKEN` in the environment the agent starts with, and add the hub to the agent. For Claude Code, with single quotes, so your shell leaves the variable for Claude Code to read:
+The hub also takes one read token for all agents, from its settings:
+
+1. Make a token with `openssl rand -base64 32`. The hub takes none shorter than 32 characters.
+2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add it to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, run `npx wrangler secret put HUB_READ_TOKEN`.
+3. Put the token in `DEVBOX_HUB_READ_TOKEN` in the environment the agent starts with, and add the hub to the agent. **Integrations**, **MCP** on the hub page gives this command with the hub's own address:
 
 ```sh
 claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_READ_TOKEN}'
 ```
 
-Claude Code saves the variable's name, not the token, so the token is in neither its settings nor your shell's history. For a hub machine, use its own address, such as `http://edge-7.tail1234.ts.net:3780/mcp`.
+Keep the single quotes. Claude Code then saves the variable's name and not the token.
 
 | Tool | What it reads |
 | --- | --- |
-| `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU and memory, its fullest disk with where that disk is mounted and how many disks it has, and its agents and apps |
-| `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
-| `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
-| `list_projects` | Every project: its machine, where its releases come from, its domains, whether it answers, since when and why not, the names of its secrets and never a value, the live and the kept release, and its last 5 releases |
-| `read_project_log` | The last lines of a project's deploy log or its app's own, 100 unless the agent asks for another number up to 200, and how its newest release stands |
+| `list_machines` | Every machine in brief: its state, system, load, CPU, memory, fullest disk, agents and apps |
+| `get_machine` | One machine: its disks, updates, services with the failed ones first, what it chose and has installed, its last 5 runs, its outages and the ops it allows |
+| `read_journal` | The last lines of one service's journal, 100 unless the agent asks for up to 500 |
+| `list_projects` | Every project: its machine, source, domains, whether it answers and why not, the names of its secrets, and its last 5 releases |
+| `read_project_log` | The last lines of a project's deploy log or its app's own, 100 unless the agent asks for up to 200 |
 
-`get_machine` gives the facts behind **Needs attention**, not the page's list. Services, updates, journals and projects come from [devboxd](daemon.md#install-the-daemon-as-root) through the Worker, so a hub on a machine has none of them. `read_journal` takes the same path as the page's journal: the hub signs the read, and a machine whose `--ops` leaves out `journal` refuses it. `read_project_log` does the same with `project-log`. No tool of the read token reaches any other op.
+Services, updates, journals and projects come from [devboxd](daemon.md), so a hub on a machine has none of them. A machine whose `--ops` leaves out `journal` or `project-log` refuses that read.
 
-Whoever holds the token can read every machine's services, and every journal and project log a machine allows, so keep it as you keep a password. A log holds whatever its service wrote. devboxd hides what it can tell is a secret and may miss one, and the rest may be text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them. The token opens `/mcp` and nothing under `/api/`, and a GitHub session does not open `/mcp`. To take the token back, set a new one and restart the hub. On the Worker, a new secret is enough.
+> [!WARNING]
+> Whoever holds the token reads every journal and project log a machine allows, so keep it as you keep a password. A log can hold a secret devboxd could not tell, and text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them.
+
+To take the token back, set a new one, and restart the hub on a hub machine.
 
 ## Let an agent deploy
 
-A second token, the deploy token, opens all the read token opens and two tools more. Give it only to an agent that may change what visitors of your projects get. Make it as you made the read token, give it to the hub as `HUB_DEPLOY_TOKEN` in the same place, and give it to the agent in place of the read token. It works with no read token set. The two must differ: when they are the same, the hub says so, without the token, and that token only reads.
+`HUB_DEPLOY_TOKEN` opens all the read token opens, and lets an agent deploy every project. Set it in the same place, to another value than the read token, and give it to the agent in place of that one. [A token of its own](#give-an-agent-a-token-of-its-own) is safer, since it names the projects.
+
+> [!WARNING]
+> Give `HUB_DEPLOY_TOKEN` only to an agent that may change what your visitors get, and never to one that works on code you do not trust.
 
 | Tool | What it does |
 | --- | --- |
-| `deploy_project` | Deploys the newest version of a project a person has set up: the newest commit of its branch, or its image as the registry has it now |
+| `deploy_project` | Deploys the newest commit of a project's branch, or its image as the registry has it now |
 | `roll_back_project` | Goes back to the release before the live one, which the machine keeps, so it needs no build |
 
-Each takes a machine and a project and nothing else, and answers with the release's id before it is live. The agent then reads the deploy log with `read_project_log` until the release's outcome is `deployed` or `failed`. When it failed, the agent reads why, fixes the code, pushes and deploys again. Visitors stay on the release before it all the while. The release says `agent over MCP` asked for it.
+Each answers before the release is live. The agent reads the deploy log with `read_project_log` until the outcome is `deployed` or `failed`. Visitors stay on the release before it all the while. The machine's `--ops` must name `deploy`, and `project-log` too for `roll_back_project` and that log.
 
-An agent cannot set up, change or remove a project, or choose its source, its branch, its image or its domains, and no tool writes a secret or gives its value. Only a person signed in to the hub can do those. Whoever can push to a project's branch does choose the code it runs, so an agent that can push there and holds the deploy token puts its own code live. A machine lets either tool through only when its `--ops` names `deploy`, and `roll_back_project` needs `project-log` too, since it asks the machine which release it keeps.
+An agent cannot set up, change or remove a project, or write a secret or read its value. But whoever can push to a project's branch chooses the code it runs, so an agent that can push there and deploy puts its own code live.
 
 ## Give an agent a token of its own
 
-`HUB_DEPLOY_TOKEN` deploys every project, and whoever holds it looks the same in the record. A token of an agent's own has a name and deploys only the projects you name. An owner makes it, with no change to the hub's settings and no restart.
+An owner makes it on the page, and it works at once.
 
-1. Open **Settings**, **Agent access** on the page and choose **New token**.
-2. Name the agent, and choose the projects it may deploy. With none it only reads.
+1. Open **Settings**, **Agent access** and choose **New token**.
+2. Name the agent, and choose the projects it may deploy, 50 at most. With none it only reads.
 3. Copy the token. The page shows it once, with the command that adds the hub to Claude Code.
 
-**Change** gives a token other projects and **Remove** ends it. A project the hub no longer has stays on a token until an owner takes it out there, and the token may deploy a new one of the same name on that machine. Anyone who may open the page sees each token's name and its projects.
+It reads all the [read token](#let-an-agent-read-the-hub) does, on every machine, so give it to nobody who may not see that. It [deploys and rolls back](#let-an-agent-deploy) only the projects you chose. The record and each release name the agent. **Change** gives a token other projects and **Remove** ends it, at the agent's next request. A lost token cannot be read back, so remove it and make another.
 
-The page sends these requests. They need its session, and an owner's for all but the first.
+A removed project stays on a token until an owner takes it out there, and the token may deploy a new one of the same name on that machine.
 
 | Request | What it does |
 | --- | --- |
 | `GET /api/agent-tokens` | Lists each token's id, its name and what it may deploy, and never the token |
-| `POST /api/agent-tokens` with `{"name": "Codex on edge-7", "deploys": [{"machine": "edge-7", "project": "web"}]}` | Makes a token. The answer's `token` is the only time the hub shows it |
+| `POST /api/agent-tokens` with `{"name": "Codex on edge-7", "deploys": [{"machine": "edge-7", "project": "web"}]}` | Makes a token, and shows it in the answer's `token` |
 | `PUT /api/agent-tokens/<id>` with `{"deploys": []}` | Changes what it may deploy |
 | `DELETE /api/agent-tokens/<id>` | Removes it |
 
-The agent uses it in place of the read token, in the same `claude mcp add` command. It reads all the read token does, on every machine, so give it to nobody who may not see that. It deploys and rolls back only what `deploys` names, 50 projects at most, and with none it only reads. The hub looks the token up on every request, so a change or a removal counts at the next one. A deploy the machine took already goes on.
-
-The hub refuses any other deploy before it asks the machine, and writes the refusal down. The record names the agent by its token, and a release says `agent Codex on edge-7` asked for it. The hub keeps a SHA-256 of each token, so a lost one cannot be read back: remove it and make another.
-
 ## Ask what a repo says
 
-Before a project is made, the hub can read a public GitHub repo for you. `GET /api/repo?url=https://github.com/example/web` needs a sign-in and answers with what a deploy depends on.
+`GET /api/repo?url=https://github.com/example/web` reads a public GitHub repo, as **New project** does. Add `&branch=` for another branch than the default.
 
 ```json
 {
@@ -239,25 +236,23 @@ Before a project is made, the hub can read a public GitHub repo for you. `GET /a
 }
 ```
 
-`branch` is the repo's default branch, or the one you name with `&branch=`. `port` is the first one the last stage of the root's `Dockerfile` exposes, or null. `env` holds the names in `.env.example`, or in `.env.sample`, and never a value.
-
-The hub reads only the GitHub that signs you in, and only what is public. It answers 404 for a private repo, 400 for any other host, 429 when GitHub asks it to wait, and 502 when GitHub does not answer. A project can be made without any of this.
+`port` is the first one the last stage of the root's `Dockerfile` exposes, or null. `env` holds the names in `.env.example`, or in `.env.sample`, and never a value. It answers 404 for a private repo, 400 for any other host, 429 when GitHub asks the hub to wait, and 502 when GitHub does not answer.
 
 ## Ask for a project's changes
 
-The hub takes these from a signed-in person, and signs each for devboxd on the machine. A machine takes only what its `--ops` names. As with journals, only the Worker reaches devboxd.
+A hub on Cloudflare takes these from a signed-in person and signs each for devboxd. A machine takes only what its [`--ops`](daemon.md#root-ops-a-hub-can-ask-for) names.
 
 | Request | What it does | Answer |
 | --- | --- | --- |
 | `GET /api/projects` | Lists every machine's projects, each with its `machine` and whether that is `online` | 200 `{"generatedAt", "projects": [...]}` |
 | `POST /api/machines/<name>/project` | Sets a project up or changes it, and deploys it | 202 `{"project", "release"}` |
 | `DELETE /api/machines/<name>/project?project=<name>` | Removes a project, which can take a minute | 200 `{"removed"}` |
-| `POST /api/machines/<name>/deploy` | Deploys the newest version, or goes back to the kept `release` | 202 `{"project", "release"}` |
-| `POST /api/machines/<name>/project-secret` | Writes a secret, or removes it, for the next deploy | 200 `{"project", "name"}` |
-| `POST /api/machines/<name>/backup-project` | Starts a [backup](projects.md#back-up-its-data) of a project's folders | 202 `{"backingUp"}` |
-| `GET /api/machines/<name>/project-log?project=<name>&log=<deploy or app>&lines=<1 to 200>` | Reads the last lines of a log, of the release `&release=<id>` names, or else of the newest one for `deploy` and the live one for `app` | 200 `{"project", "release", "log", "lines", "cut"}` |
+| `POST /api/machines/<name>/deploy` with `{"project": "web"}` | Deploys the newest version. Add `"release": "3"` to go back to the kept one | 202 `{"project", "release"}` |
+| `POST /api/machines/<name>/project-secret` with `{"project": "web", "name": "TOKEN", "sealed": "<sealed value>"}` | Writes a secret for the next deploy, or removes it with `null` as `sealed` | 200 `{"project", "name"}` |
+| `POST /api/machines/<name>/backup-project` with `{"project": "web"}` | Starts a [backup](projects.md#back-up-its-data) of a project's folders. 409 while one runs, or when nobody set backups up | 202 `{"backingUp"}` |
+| `GET /api/machines/<name>/project-log?project=<name>&log=<deploy or app>&lines=<1 to 200>` | Reads a log's last lines, of the release `&release=<id>` names, or else of the newest one for `deploy` and the live one for `app` | 200 `{"project", "release", "log", "lines", "cut"}` |
 
-A project's body names all of it, and `source` is `{"kind": "repo", "url", "branch", "follow"}` or `{"kind": "image", "image"}`:
+A project's body names [all its fields](projects.md#set-up-a-project). `source` can also be `{"kind": "image", "image": "ghcr.io/example/web:1"}`:
 
 ```json
 {
@@ -276,13 +271,7 @@ A project's body names all of it, and `source` is `{"kind": "repo", "url", "bran
 }
 ```
 
-The machine reports each project with what it was last set to, in `spec`, so a change starts from there.
-
-A deploy's body is `{"project": "web"}`, or `{"project": "web", "release": "3"}` to go back. The release records the GitHub login of who asked, which the hub knows from the session. A body that names anything else, such as who asks, gets 400 before anything is signed.
-
-A secret's body is `{"project": "web", "name": "TOKEN", "sealed": "<sealed value>"}`, with `null` as `sealed` to remove it. `seal` in [`seal.ts`](../packages/machine/src/seal.ts) seals a value to the project's `sealTo`, and the hub refuses a body that holds one in the clear.
-
-A backup's body is `{"project": "web"}`. The answer comes once it has started, and the project's `backup` then says whether it still runs and how the last one went. It is 409 while one runs, for a project with no folders, and on a machine where nobody set backups up, which reports `backup` as `null`.
+The machine reports each project with what it was last set to, in `spec`, so a change starts from there. `seal` in [`seal.ts`](../packages/machine/src/seal.ts) seals a secret to the project's `sealTo`, and the hub refuses a value in the clear.
 
 ## Ask for a database
 
@@ -294,32 +283,11 @@ These work as a project's requests do. `host.databases` in `GET /api/machines` s
 | `POST /api/machines/<name>/backup-database` | [Dumps](databases.md#back-it-up) one now, or [restores](databases.md#bring-it-back) a dump into a new one | 202 `{"database"}` |
 | `DELETE /api/machines/<name>/database?database=<name>` | [Removes](databases.md#remove-it) one, and leaves its volume | 200 `{"removed"}` |
 
-## What the hub keeps
+## Ask for a machine's service
 
-The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down, or its computer slept, shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one.
-
-A machine's page says beside its state how long it has been up since it booted, as in `Up 12d`, which its spoke reads from `/proc/stat` on Linux and `sysctl kern.boottime` on macOS.
-
-A machine's page charts its load, CPU, memory, disk or network over the last 24 hours, 7 days or 30 days, whichever you pick. Disk is the fullest disk the machine reports, and the list beside the chart names every one of them with how full each is. The chart draws each bucket's mean as a line and a band up to its peak. The day is cut in half hours from the checks. For the week and the month the hub keeps one row an hour per machine and reading, the mean and the peak of that hour's checks, for 30 days, and the page asks for them at `/api/month` only while one of those spans shows. A week is cut in two hours and a month in six, and a machine the hub has kept fewer hours of shows those at the right. The hour a check falls in is worked out again from the saved checks, so a hub that restarts mid-hour neither loses nor counts twice what it took, and the hours it was down are empty.
-
-The month outlives a hub that was down for longer than a day, and a `hub.json` from before the hub kept one starts one at the hour it is in.
-
-Whether a machine was up and its latency are kept for 24 hours only, as the page charts them for no longer.
-
-A machine's latency is how long the hub took to get its spoke's answer, which includes the time the spoke takes to read the machine, so a machine without T3 Code has one too. On a hub on Cloudflare, it is the time the spoke measured from its report to the Worker's answer. A machine on a devbox too old to say charts T3 Code's answer time instead. The history keeps CPU in whole percents and network in whole kilobytes a second, received and sent together.
-
-Ctrl K, Command K on a Mac, or a slash opens a search over machine names, addresses, systems and states. Enter opens the first result. The machine whose name you typed comes first, or else one whose name starts with what you typed.
-
-The page gives up on an action the hub never answers, and always later than the hub gives up on a machine: after 25 seconds, 90 seconds to pair, read a journal, restart a unit, install security updates or save a Cloudflare login, and 10 minutes to publish or unpublish. What you asked for may still have happened, so the page then says where to look. A publish that waits for others to finish first can take longer than that.
-
-The hub keeps each machine's outages for 30 days, in `outages` in `/api/machines`. An outage begins when the hub says the machine went offline, once that has held for two checks, and ends when it says the machine is back. One still going has `until: null`. `watched` says since when the hub has watched each machine, so the page can tell a day before then from a day with no outage. A machine's page lists its newest 20. Ended outages outlive a hub that was down for longer than a day, and forgetting a machine on a hub on Cloudflare drops its outages too.
-
-## Build the page
-
-The page is a Next.js app that builds to static files, so the hub needs no Node server. Build it once on the machine that runs the hub, and again after an update:
-
-```sh
-bun install --frozen-lockfile --filter hub && bun run --cwd apps/hub build
-```
-
-`devbox hub` then serves `apps/hub/out` from this checkout. `--ui <dir>` serves another build, which a compiled `devbox` binary needs. Without a build, `/` answers 404 with this command and the JSON still works.
+| Request | What it does |
+| --- | --- |
+| `POST /api/machines/<name>/restart-unit` with `{"unit": "<name>.service"}` | [Restarts](daemon.md#what-a-restart-does) a service |
+| `GET /api/machines/<name>/journal?unit=<name>.service&lines=<1 to 500>` | Reads its journal |
+| `POST /api/machines/<name>/updates` | Installs security updates |
+| `POST /api/machines/<name>/reboot` | Reboots the machine |

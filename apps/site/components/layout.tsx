@@ -1,5 +1,7 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { Mark } from "@/components/icons";
+
 export const Container = ({
   children,
   className = "",
@@ -54,23 +56,7 @@ export const Card = ({
 
 export const Wordmark = () => (
   <span className="text-fg inline-flex items-center gap-2 text-lg font-semibold">
-    <svg
-      aria-hidden="true"
-      className="size-[18px]"
-      fill="none"
-      viewBox="0 0 18 18"
-    >
-      <rect
-        height="12"
-        rx="3"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        width="15"
-        x="1.5"
-        y="3"
-      />
-      <circle cx="6" cy="9" fill="currentColor" r="1.75" />
-    </svg>
+    <Mark className="size-[18px]" />
     devbox
   </span>
 );

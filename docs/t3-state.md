@@ -21,28 +21,25 @@ Every command takes `--db <path>` to work on a copy instead of the live database
 
 ## What every write does
 
-- A command is a dry run unless you pass `--apply`. With `--apply` it asks `(y/N)` first. `--yes` skips the question. Without a terminal, `--apply` needs `--yes`.
-- A write on the live database stops while T3 Code runs, also when T3 Code starts while the question waits or the files are copied. It stops too when anything changed the database since the command read it. It finds T3 Code through `server-runtime.json`, then through the process list on Linux and macOS. Dry runs and `doctor` open the database read-only, so they are safe while T3 Code runs.
-- It checks that the tables and columns it touches exist and that `orchestration_v2_events` is empty. Once T3 Code keeps an event log, edits to its projections stop lasting.
-- It backs up the database first with `VACUUM INTO`, to `~/.t3/backups/statev2-<stamp>.sqlite` or to `$T3_BACKUP_DIR`. Only you can read it. The copy is in a folder that ends in `.partial` until it is whole, so a run that was killed leaves no half backup under the name of a good one. Delete a `.partial` folder when you see one.
-- It writes in one transaction. Then it checks the row counts and that `PRAGMA quick_check` reads the same as before. On a mismatch it prints the command that restores the backup.
+- A command is a dry run unless you pass `--apply`. With `--apply` it asks first. `--yes` skips the question, and without a terminal it is needed.
+- A write on the live database stops while T3 Code runs, or when anything changed the database meanwhile. Dry runs and `doctor` only read, so they are safe while T3 Code runs.
+- It stops when the database is not one it knows, such as one whose event log T3 Code has begun to use.
+- It backs up the database first, to `~/.t3/backups/statev2-<stamp>.sqlite`. A folder there that ends in `.partial` is half a backup, so delete it.
+- It writes all or nothing, and then checks the database. On a mismatch it prints the command that restores the backup.
 
 ## Claude transcripts and memory
 
-Claude Code keeps them in `<home>/projects/<slug>`. The slug is the resolved folder with every character that is not a letter or digit turned into `-`. Claude Code cuts one longer than 200 characters and adds a hash of the path. When a root moves, the files stay under the old slug, so `rename-root --apply` copies them to the new one.
+Claude Code keeps them in `<home>/projects/<slug>`, where the slug is made from the project's path. When a root moves, `rename-root --apply` copies the files of the root and of every Claude session folder under it to the new slug, in every Claude home T3 Code's settings name. Sessions of other agents are not copied.
 
-- The Claude homes come from `$T3_HOME/userdata/settings.json`, one for each provider instance with the `claudeAgent` driver. T3 Code has an instance named `claudeAgent` whether that file names it or not, so its home counts too. An instance without a `homePath` uses `~/.claude`, or `--claude-home` when you pass it. `doctor` warns when `CLAUDE_CONFIG_DIR` points somewhere else.
-- Files never move from one home to another. The root and every Claude session folder under it are copied. Sessions of other agents are not.
-- Slugs come from the real path on this machine, so a symlinked parent gives the slug Claude writes. When the old root now leads to the new one, because you moved the folder and left a symlink, the slug it had before the symlink is copied too.
-- The copy is additive. It never changes or deletes a source file. It skips symlinks and counts them.
-- When a file is already there, no line of it is lost. If the arriving file starts with every line of the one already there, it replaces that one. That is what a transcript looks like after a rename, a few more turns and a rename back. A transcript that is already the longer of the two stays.
-- When the talk went on in both folders, each transcript has lines the other lacks, and Claude Code can go on from only one. `rename-root` then changes neither file, names the thread and both files, and stops with 1 before it writes to the database. Move the one you do not want out of its folder and run the command again.
-- Any other file that differs, such as a memory file you edited or cut shorter, stays as it is in the new folder and is listed as a conflict at the end. So is a file that a symlink stands in the way of.
-- The copy runs after the question and before the database transaction. If the copy fails, the database stays as it was, and running the command again finishes the job.
-- `--db` on a copy is a rehearsal, so no files are copied and a note says so. A `--db` path that names the live database is not a copy.
+- The copy never changes or deletes a source file, and never moves one from one home to another.
+- When a transcript is already there, the longer one stays.
+- When each of two transcripts has lines the other lacks, `rename-root` changes neither, names the thread and both files, and stops before it writes to the database. Move the one you do not want out of its folder and run the command again.
+- Any other file that differs, such as a memory file you edited, stays as it is in the new folder and is listed as a conflict at the end.
+- If the copy fails, the database stays as it was, and running the command again finishes the job.
+- `--db` on a copy copies no files.
 
 ## Environment
 
-`T3_HOME` replaces `~/.t3` for the live database, the runtime file, the settings, and the backups. `T3_BACKUP_DIR` replaces the backup folder. `NO_COLOR` turns color off.
+`T3_HOME` replaces `~/.t3`, and `T3_BACKUP_DIR` the backup folder. `NO_COLOR` turns color off.
 
-Output goes to stderr in the style of the Vercel CLI, so a pipe gets only data. `doctor --json` prints one document on stdout. A wrong command line exits with 2, and any other failure exits with 1.
+`doctor --json` prints one document on stdout, and all other output goes to stderr. A wrong command line exits with 2, and any other failure exits with 1.
