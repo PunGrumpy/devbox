@@ -16,8 +16,7 @@ import {
   signRequest,
 } from "@devbox/machine/signed.ts";
 import type { Fields, RootOp } from "@devbox/machine/signed.ts";
-import { DateTime, Effect, Schema } from "effect";
-import type { FileSystem } from "effect";
+import { Context, DateTime, Effect, FileSystem, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { withDocker } from "./docker.ts";
@@ -71,12 +70,57 @@ export const serverWith = () => {
 /** A machine `serverWith` made. */
 export type Server = ReturnType<typeof serverWith>;
 
-/** A second goes by, and what waited for it runs. */
-export const aSecond = Effect.andThen(
-  Effect.promise(async () => {
-    await Bun.sleep(1);
-  }),
-  TestClock.adjust(1000)
+const Disk = Context.Reference("devbox/test/Disk", {
+  defaultValue: () => ({ asked: 0 }),
+});
+
+const onDisk = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Disk, (disk) =>
+    Effect.suspend(() => {
+      disk.asked += 1;
+
+      return Effect.ensuring(
+        effect,
+        Effect.sync(() => {
+          disk.asked -= 1;
+        })
+      );
+    })
+  );
+
+const watchedDisk = Layer.effect(
+  FileSystem.FileSystem,
+  Effect.map(FileSystem.FileSystem, (fs) => ({
+    ...fs,
+    chmod: (...asked) => onDisk(fs.chmod(...asked)),
+    chown: (...asked) => onDisk(fs.chown(...asked)),
+    copyFile: (...asked) => onDisk(fs.copyFile(...asked)),
+    exists: (...asked) => onDisk(fs.exists(...asked)),
+    makeDirectory: (...asked) => onDisk(fs.makeDirectory(...asked)),
+    readDirectory: (...asked) => onDisk(fs.readDirectory(...asked)),
+    readFile: (...asked) => onDisk(fs.readFile(...asked)),
+    readFileString: (...asked) => onDisk(fs.readFileString(...asked)),
+    realPath: (...asked) => onDisk(fs.realPath(...asked)),
+    remove: (...asked) => onDisk(fs.remove(...asked)),
+    rename: (...asked) => onDisk(fs.rename(...asked)),
+    stat: (...asked) => onDisk(fs.stat(...asked)),
+    writeFileString: (...asked) => onDisk(fs.writeFileString(...asked)),
+  }))
+);
+
+const aMoment = Effect.promise(async () => {
+  await Bun.sleep(1);
+});
+
+/**
+ * A second goes by, and what waited for it runs. It starts once devboxd waits for nothing on the
+ * disk, so a slow one does not make devboxd late by the clock it goes by.
+ */
+export const aSecond = Effect.flatMap(Disk, (disk) =>
+  aMoment.pipe(
+    Effect.repeat({ until: () => disk.asked === 0 }),
+    Effect.andThen(TestClock.adjust(1000))
+  )
 );
 
 const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
@@ -139,7 +183,7 @@ const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
 
   const settled = (name = "web") =>
     Effect.gen(function* () {
-      for (let round = 0; round < 4000; round += 1) {
+      for (let round = 0; round < 400; round += 1) {
         yield* aSecond;
         const now = yield* project(name);
 
@@ -183,7 +227,12 @@ export const daemon = async <A, E>(
         ...hubOf(answer, projects.list),
         changed: projects.changed,
       });
-    }).pipe(Effect.scoped, Effect.provide(TestClock.layer()))
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(watchedDisk),
+      Effect.provideService(Disk, { asked: 0 }),
+      Effect.provide(TestClock.layer())
+    )
   );
 
   return { value, err };

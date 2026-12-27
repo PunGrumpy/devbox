@@ -430,21 +430,11 @@ const LOCKED_OUT = {
   stdout: "",
 };
 
-const restedPastLock = (hub: Hub, refusals: () => number) =>
-  Effect.gen(function* () {
-    for (let seen = refusals(); ; seen = refusals()) {
-      while (refusals() === seen) {
-        yield* aSecond;
-        const { backup } = yield* hub.project("web");
-
-        if (backup?.running !== true) {
-          return backup;
-        }
-      }
-
-      yield* TestClock.adjust(LOCK_LOOK_MS);
-    }
-  });
+const locksHeld = Effect.forEach(
+  Array.from({ length: LOCK_WAIT_MS / LOCK_LOOK_MS + 2 }),
+  () => Effect.andThen(TestClock.adjust(LOCK_LOOK_MS), aSecond),
+  { discard: true }
+);
 
 describe("a repository another machine is using", () => {
   test("is waited for, and the backup is then made", async () => {
@@ -506,34 +496,34 @@ describe("a repository another machine is using", () => {
     const server = backedServer();
     setUpBackups(server);
     const { respond } = server.m;
-    let refusals = 0;
-
-    const lockedOut = () => {
-      refusals += 1;
-
-      return LOCKED_OUT;
-    };
 
     const { err, value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
         yield* settledWith(server, hub, KEEPING);
+        let tries = 0;
 
-        server.inJail = (argv) =>
-          argv[0] === "restic" ? Effect.sync(lockedOut) : undefined;
+        server.inJail = (argv) => {
+          if (argv[0] !== "restic") {
+            return;
+          }
+
+          tries += 1;
+
+          return Effect.succeed(LOCKED_OUT);
+        };
 
         yield* askBackup(hub);
-        const held = yield* restedPastLock(hub, () => refusals);
-        const tries = refusals;
+        yield* locksHeld;
+        const held = yield* rested(hub);
         server.inJail = () => {};
 
         server.m.respond = (argv, env) =>
-          argv[1] === "forget" ? lockedOut() : respond(argv, env);
+          argv[1] === "forget" ? LOCKED_OUT : respond(argv, env);
 
         yield* askBackup(hub);
+        yield* locksHeld;
 
-        const unpruned = yield* restedPastLock(hub, () => refusals);
-
-        return { held, tries, unpruned };
+        return { held, tries, unpruned: yield* rested(hub) };
       })
     );
 
