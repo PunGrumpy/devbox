@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -360,6 +361,17 @@ export const ActivityList = ({
 
   const [query, setQuery] = useState("");
 
+  const all = useMemo(
+    () =>
+      timeline({
+        changes: rows ?? [],
+        hasOlder: next !== null,
+        machines,
+        show,
+      }),
+    [machines, next, rows, show]
+  );
+
   if (rows === null && why === null) {
     return (
       <div aria-busy="true" className="contents" inert>
@@ -367,15 +379,6 @@ export const ActivityList = ({
       </div>
     );
   }
-
-  const changes = rows ?? [];
-
-  const all = timeline({
-    changes,
-    machines,
-    show,
-    hasOlder: next !== null,
-  });
 
   const found = happeningsFound(all, show, query);
 
@@ -450,7 +453,7 @@ export const ActivityList = ({
       {show === "setup" ? <Silent machines={machines} /> : null}
       {rows === null ? null : (
         <OlderRows
-          count={changes.length}
+          count={rows.length}
           narrowed={show !== "all" || query.trim() !== ""}
           next={next}
           older={older}

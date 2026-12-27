@@ -396,4 +396,32 @@ describe("the tabs of the Activity page", () => {
     expect(cellsShown()).toHaveLength(2);
     expect(document.activeElement?.getAttribute("type")).toBe("search");
   });
+
+  test("typing a search does not match changes to runs again, and a new list does", async () => {
+    let reads = 0;
+    const counted = machine("edge-7");
+
+    Object.defineProperty(counted, "runs", {
+      get: () => {
+        reads += 1;
+
+        return [run("run-1")];
+      },
+    });
+
+    const machines = [counted];
+
+    await show({ rows }, { machines });
+    const first = reads;
+
+    await search("upd");
+    await search("update");
+
+    expect(first).toBeGreaterThan(0);
+    expect(reads).toBe(first);
+
+    await show({ rows: [...rows, change(1)] }, { machines });
+
+    expect(reads).toBeGreaterThan(first);
+  });
 });
