@@ -265,10 +265,10 @@ const pause = async () => {
 
 const posted = () => sent.filter((each) => each.startsWith("POST"));
 
-let visits = 0;
+let person = "";
 
 beforeEach(() => {
-  visits += 1;
+  person = crypto.randomUUID();
   jest.useFakeTimers();
 });
 
@@ -1056,7 +1056,7 @@ const comeTo = async (key: string, hash: string, on = EDGE) => {
     root?.unmount();
   });
   document.body.replaceChildren();
-  visit(`${visits} ${key}`);
+  visit(`${person} ${key}`);
   await mount(hash, on);
 };
 
