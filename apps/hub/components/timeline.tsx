@@ -250,12 +250,22 @@ const Row = ({ each, machines, now, open, projects }: RowProps) => {
 const NOTE = "text-muted max-w-(--measure) text-sm";
 
 interface OlderProps extends Pick<RecordState, "next" | "older"> {
+  /** How many changes the page has read. */
   count: number;
   narrowed: boolean;
   onOlder: () => void;
+  /** How many rows show, with the runs nobody here asked for and without what a search leaves out. */
+  shown: number;
 }
 
-const OlderRows = ({ count, narrowed, next, older, onOlder }: OlderProps) => {
+const OlderRows = ({
+  count,
+  narrowed,
+  next,
+  older,
+  onOlder,
+  shown,
+}: OlderProps) => {
   const note = useRef<HTMLParagraphElement>(null);
   const pressed = useRef(false);
 
@@ -297,7 +307,7 @@ const OlderRows = ({ count, narrowed, next, older, onOlder }: OlderProps) => {
         Kept for 90 days, 10,000 changes at most. What a machine does by itself,
         such as a deploy after a push, is not here.
       </p>
-      <output className="sr-only">{`${changeCount(count)} shown`}</output>
+      <output className="sr-only">{`${changeCount(shown)} shown`}</output>
     </>
   );
 };
@@ -458,6 +468,7 @@ export const ActivityList = ({
           next={next}
           older={older}
           onOlder={onOlder}
+          shown={found.length}
         />
       )}
     </>

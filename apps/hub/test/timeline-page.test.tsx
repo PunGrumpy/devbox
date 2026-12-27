@@ -186,6 +186,20 @@ describe("the Activity page", () => {
     expect(document.querySelector("tbody .bg-destructive")).not.toBeNull();
   });
 
+  test("says how many rows show, not how many changes it read", async () => {
+    await show({ rows: [change(2, { machine: "edge-8" }), change(1)] });
+
+    expect(document.querySelector("output")?.textContent).toBe(
+      "2 changes shown"
+    );
+
+    await search("edge-8");
+
+    expect(document.querySelector("output")?.textContent).toBe(
+      "1 change shown"
+    );
+  });
+
   test("offers older rows while the hub has them, and says that the search leaves them out", async () => {
     await show({ next: 1 });
 

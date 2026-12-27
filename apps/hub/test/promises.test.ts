@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { foundBy, seedsFrom } from "../../../packages/cli/test/search/search";
+import { activity } from "./search/activity";
 import { addMachine } from "./search/add-machine";
 import { answers } from "./search/answers";
 import { command } from "./search/command";
@@ -38,6 +39,49 @@ describe("whatever order things happen in", () => {
     ).toBeNull();
 
     expect(await foundBy(answers, [...seedsFrom(30), 92, 173])).toEqual([]);
+  });
+
+  test("a change shows how its own run went, never how another one's did", async () => {
+    const clock = (ahead: number) =>
+      ({ ahead, do: "clock", machine: "edge-7" }) as const;
+
+    const update = (after: number) =>
+      ({
+        action: "update",
+        after,
+        do: "ask",
+        machine: "edge-7",
+        works: true,
+      }) as const;
+
+    const later = { do: "wait", ms: 40_000 } as const;
+    const newest = { at: 0, do: "answer", works: true } as const;
+
+    expect(
+      await activity.broken([update(0), update(3000), newest])
+    ).toBeNull();
+
+    expect(
+      await activity.broken([
+        update(1000),
+        { do: "leave" },
+        newest,
+        update(2000),
+      ])
+    ).toBeNull();
+
+    expect(
+      await activity.broken([
+        clock(90_000),
+        update(2000),
+        update(4000),
+        later,
+        update(2000),
+        update(4000),
+      ])
+    ).toBeNull();
+
+    expect(await foundBy(activity, [...seedsFrom(30), 168, 981])).toEqual([]);
   });
 
   test("Setup keeps what the person ticked and lets go of each run it sent", async () => {

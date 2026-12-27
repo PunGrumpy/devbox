@@ -1,6 +1,7 @@
 import { runSearch } from "../../../../packages/cli/test/search/runner";
 import { searching } from "../../../../packages/cli/test/search/search";
 import type { Look } from "../../../../packages/cli/test/search/search";
+import { activity } from "./activity";
 import { addMachine } from "./add-machine";
 import { answers } from "./answers";
 import { command } from "./command";
@@ -20,6 +21,7 @@ const SEARCHES = new Map<string, Look>([
   ["log", searching(log)],
   ["command", searching(command)],
   ["views", searching(views)],
+  ["activity", searching(activity)],
   ["answers", searching(answers)],
   ["databases", searching(databases)],
   ["projects", searching(projects)],
