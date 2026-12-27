@@ -254,12 +254,11 @@ const General = ({ settings: { address, runsOn } }: HubPartProps) => (
   </SettingCard>
 );
 
-const PeoplePart = ({ settings: { runsOn }, user }: HubPartProps) => (
+const PeoplePart = ({ user }: HubPartProps) => (
   <People
     note={
       <>
-        Whoever the settings name is always an owner.{" "}
-        {howToSet(runsOn, "HUB_GITHUB_USERS")}{" "}
+        The hub always keeps one owner.{" "}
         <Docs page="hub.md#let-other-people-in">What each role may do</Docs>
       </>
     }

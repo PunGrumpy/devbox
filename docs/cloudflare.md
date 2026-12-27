@@ -26,7 +26,7 @@ No machine has to stay up to be this hub, and it is the one that deploys [projec
    | `HUB_STORE_KEY` | The key that seals what the hub keeps for you: `openssl rand -base64 32 \| npx wrangler secret put HUB_STORE_KEY` |
    | `HUB_URL` | The Worker's address, such as `https://hub.example.com` |
    | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From the OAuth app |
-   | `HUB_GITHUB_USERS` | The numeric ids of the GitHub accounts that own the hub |
+   | `HUB_GITHUB_USERS` | The numeric ids of the hub's [first owners](hub.md#sign-in-with-github). A hub that has an owner needs it no more |
 
 4. Open the Worker's address, sign in, and select **New machine**. For a server that runs projects, go on with [Run the daemon as root](daemon.md#install-the-daemon-as-root). For a machine you code on, go on [below](#join-a-machine-you-code-on).
 

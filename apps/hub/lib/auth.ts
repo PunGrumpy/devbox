@@ -147,7 +147,7 @@ export const githubSettings = (origin: string) =>
     },
     {
       about:
-        "The numeric ids of the GitHub accounts to let in, separated by commas.",
+        "The numeric ids of the GitHub accounts that own the hub first, separated by commas.",
       name: "HUB_GITHUB_USERS",
       value: "",
     },

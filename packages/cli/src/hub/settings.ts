@@ -50,7 +50,6 @@ export const settingsOf = (
   return {
     address: Result.isSuccess(signIn) ? signIn.success.origin : null,
     notices: noticesOf(hooked),
-    people: Result.isSuccess(signIn) ? [...signIn.success.users] : [],
     problems: {
       notices: Result.isFailure(hooked) ? [hooked.failure] : [],
       tokens: warnings,
