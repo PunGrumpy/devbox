@@ -1,17 +1,18 @@
 import { setSystemTime, spyOn } from "bun:test";
 import path from "node:path";
 
-import { Option, Result, Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { agentTokensIn } from "../../src/hub/agent-tokens.ts";
 import { CODE_MS, enroll, take } from "../../src/hub/enroll.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
-import { gateOf, githubSignInOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
+import { gateOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
 import type { Gate } from "../../src/hub/github.ts";
 import { assetsIn } from "../../src/hub/hub.ts";
+import { LOOK_INVITE_PATH } from "../../src/hub/invite-ask.ts";
 import type { Received, Reply } from "../../src/hub/login.ts";
 import { MCP_PATH } from "../../src/hub/mcp.ts";
-import { peopleIn } from "../../src/hub/people.ts";
+import { membersIn } from "../../src/hub/people.ts";
 import type { People } from "../../src/hub/people.ts";
 import type { Sql } from "../../src/hub/record.ts";
 import type { Role } from "../../src/hub/roles.ts";
@@ -36,7 +37,7 @@ import {
 import type { Hub } from "../support/hubs.ts";
 import { readJson } from "../support/json.ts";
 import { memoryKv } from "../support/kv.ts";
-import { memorySql } from "../support/record.ts";
+import { databaseOver, memorySql } from "../support/record.ts";
 import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -231,6 +232,8 @@ type Step =
     }
   | {
       readonly do: "restart";
+      /** What the settings named while an older hub ran in between, which drops those people. */
+      readonly older: (typeof LISTS)[number] | null;
       readonly list: (typeof LISTS)[number];
       readonly secret: (typeof CLIENT_SECRETS)[number];
     }
@@ -357,6 +360,7 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => readonly Step[]>> =
     restart: (random) => [
       {
         do: "restart",
+        older: random.chance(0.3) ? random.pick(LISTS) : null,
         list: random.pick(LISTS),
         secret: random.chance(0.8)
           ? CLIENT_SECRET
@@ -396,7 +400,11 @@ const NEVER_SAID = [
 
 const HUB_TROUBLE: ReadonlySet<number> = new Set([502, 503]);
 
-const OPEN: ReadonlySet<string> = new Set(["/api/login", "/api/logout"]);
+const OPEN: ReadonlySet<string> = new Set([
+  "/api/login",
+  "/api/logout",
+  LOOK_INVITE_PATH,
+]);
 
 const TAKE = "/api/enroll/take";
 const SPOKE = "/api/spoke";
@@ -474,14 +482,10 @@ const started = (
   list: readonly number[],
   secret: string
 ) => {
-  const signIn = Result.getSuccess(
-    githubSignInOf({
-      ...githubSettings(ORIGIN, list, GITHUB),
-      GITHUB_CLIENT_SECRET: secret,
-    })
-  );
-
-  const people = peopleIn(sql, signIn);
+  const { people, signIn } = membersIn(databaseOver(sql), {
+    ...githubSettings(ORIGIN, list, GITHUB),
+    GITHUB_CLIENT_SECRET: secret,
+  });
 
   const tokens = tokensOf(
     { HUB_READ_TOKEN: READ_TOKEN, HUB_DEPLOY_TOKEN: DEPLOY_TOKEN },
@@ -489,10 +493,9 @@ const started = (
   );
 
   return {
-    list,
     people,
     secret,
-    gate: gateOf(signIn, people.roleOf),
+    gate: gateOf(signIn, people),
     hubs: {
       "devbox hub": machineHub(tokens, asked, asset, people),
       "the hub on Cloudflare": workerHub(kv, tokens, asked, people),
@@ -506,6 +509,7 @@ interface World {
   readonly kv: Kv;
   readonly asked: string[];
   readonly sql: Sql;
+  readonly lowered: Set<number>;
   readonly roles: Map<number, Role>;
   readonly coming: Coming[];
   readonly sessions: Session[];
@@ -514,7 +518,6 @@ interface World {
   joinToken: string;
   readonly agents: Readonly<Record<"web" | "api", string>>;
   now: number;
-  list: readonly number[];
   secret: string;
   gate: Gate;
   hubs: Readonly<Record<Ask["hub"], Hub>>;
@@ -544,7 +547,8 @@ const newWorld = () => {
     sql,
     asked,
     ...started({ asked, kv, sql }, LISTS[0], CLIENT_SECRET),
-    roles: new Map(),
+    lowered: new Set(),
+    roles: new Map(LISTS[0].map((id) => [id, "owner"])),
     coming: [],
     sessions: [],
     code: enroll(kv, KNOWN_MACHINE, START).code,
@@ -555,8 +559,7 @@ const newWorld = () => {
   } satisfies World;
 };
 
-const roleOf = (world: World, id: number) =>
-  world.list.includes(id) ? "owner" : world.roles.get(id);
+const roleOf = (world: World, id: number) => world.roles.get(id);
 
 const holds = (world: World, { at, id, secret }: Session) =>
   roleOf(world, id) !== undefined &&
@@ -873,7 +876,7 @@ const ask = async (world: World, step: Ask) => {
     "too long": null,
   }[step.body];
 
-  const saved = () => JSON.stringify([world.kv.list(""), world.people.added()]);
+  const saved = () => JSON.stringify([world.kv.list(""), world.people.all()]);
 
   const before = saved();
   world.asked.length = 0;
@@ -1001,7 +1004,10 @@ const comeBack = async (
       why: "gave a session to somebody who may not have one",
       broken: got && !may,
     },
-    { why: "gave no session to an account on the list", broken: !got && must },
+    {
+      why: "gave no session to an account that may use the hub",
+      broken: !got && must,
+    },
     {
       why: "sent the browser to another site after GitHub",
       broken:
@@ -1018,16 +1024,67 @@ const comeBack = async (
   ]);
 };
 
+const isOwned = ({ roles }: Pick<World, "roles">) =>
+  [...roles.values()].includes("owner");
+
+const restart = (
+  world: World,
+  { list, older, secret }: Extract<Step, { readonly do: "restart" }>
+) => {
+  for (const id of older ?? []) {
+    world.sql("DELETE FROM people WHERE id = ?", String(id));
+    world.roles.delete(id);
+  }
+
+  Object.assign(world, started(world, list, secret));
+
+  for (const id of list) {
+    if (!world.lowered.has(id)) {
+      world.roles.set(id, "owner");
+    }
+  }
+
+  if (!isOwned(world)) {
+    for (const id of list) {
+      world.lowered.delete(id);
+      world.roles.set(id, "owner");
+    }
+  }
+};
+
 const giveRole = (
-  { list, people, roles }: World,
+  { lowered, people, roles }: World,
   { role, to }: Extract<Step, { readonly do: "give a role" }>
 ) => {
   const id = String(to);
-  people.remove(id);
-  roles.delete(to);
+  const was = roles.get(to);
 
-  if (role !== null && !list.includes(to)) {
+  const staysOwner =
+    was === "owner" &&
+    role !== "owner" &&
+    ![...roles].some(([other, held]) => other !== to && held === "owner");
+
+  if (role === null) {
+    people.remove(id);
+  } else if (was === undefined) {
     people.add({ id, role, login: `user-${id}` }, START);
+  } else {
+    people.change(id, role);
+  }
+
+  if (staysOwner) {
+    return;
+  }
+
+  if (role === "owner") {
+    lowered.delete(to);
+  } else if (was === "owner") {
+    lowered.add(to);
+  }
+
+  if (role === null) {
+    roles.delete(to);
+  } else {
     roles.set(to, role);
   }
 };
@@ -1047,11 +1104,7 @@ const play = async (world: World, step: Step) => {
     }
 
     case "restart": {
-      Object.assign(world, started(world, step.list, step.secret));
-
-      for (const named of step.list) {
-        world.roles.delete(named);
-      }
+      restart(world, step);
 
       return null;
     }
@@ -1119,7 +1172,7 @@ const playAll = async (steps: readonly Step[]) => {
 let last: Promise<string | null> = Promise.resolve(null);
 
 /**
- * Only an account on the list, or one given a role, gets a session, and only in the browser that
+ * Only an account the hub gives a role gets a session, and only in the browser that
  * began the sign-in. It asks a machine only for what the account's role is for at that moment, and
  * only an owner's saves anything. A session opens /api/ for 7 days, while its account may use the
  * hub and the client secret is the one it was made with, and nothing else on the hub. The read token

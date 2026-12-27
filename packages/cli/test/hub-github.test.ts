@@ -24,6 +24,8 @@ import { route } from "../src/hub/hub.ts";
 import type { HubSnapshot, Reply } from "../src/hub/hub.ts";
 import type { Received } from "../src/hub/login.ts";
 import { emptyMonth } from "../src/hub/month.ts";
+import { membersIn } from "../src/hub/people.ts";
+import type { Sql } from "../src/hub/record.ts";
 import {
   CLIENT_ID,
   CLIENT_SECRET,
@@ -38,6 +40,7 @@ import {
 import type { Send } from "./support/github.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
+import { databaseOver, memorySql } from "./support/record.ts";
 import { NOTHING_SET } from "./support/settings.ts";
 
 const ORIGIN = "https://hub.example.com";
@@ -274,12 +277,25 @@ describe("signing in with GitHub", () => {
     expect(cookie).not.toContain("session");
   });
 
-  test("an id taken off the list is out on the next start", async () => {
-    const { cookie } = await signInAs(READY, OWNER_ID);
-    const without = gateWith({ ...SETTINGS, HUB_GITHUB_USERS: "17" });
+  test("a hub that has an owner needs no setting to name one", async () => {
+    const sql = memorySql();
+    const { cookie } = await signInAs(gateWith(SETTINGS, sql), OWNER_ID);
+    const { HUB_GITHUB_USERS: _, ...unnamed } = SETTINGS;
 
-    expect(await statusOf(without, { cookie })).toBe(401);
-    expect(await userOf(without, cookie)).toBeNull();
+    expect(await statusOf(gateWith(unnamed, sql), { cookie })).toBe(200);
+    expect(await wayOf(gateWith(unnamed))).toEqual({
+      signIn: "not-set-up",
+      user: null,
+    });
+  });
+
+  test("a session is no session on a hub that signs in with another GitHub", async () => {
+    const { cookie } = await signInAs(READY, OWNER_ID);
+    const elsewhere = "https://github.example.com";
+    const moved = githubSettings(ORIGIN, [OWNER_ID], elsewhere);
+
+    expect(await statusOf(READY, { cookie })).toBe(200);
+    expect(await statusOf(gateWith(moved), { cookie })).toBe(401);
   });
 
   test("a new client secret ends every session made with the old one", async () => {
@@ -647,6 +663,9 @@ describe("a hub with no GitHub sign-in settings", () => {
   });
 });
 
+const troubleOf = (settings: GitHubSettings, sql: Sql = memorySql()) =>
+  Option.getOrNull(membersIn(databaseOver(sql), settings).trouble);
+
 const failureOf = (settings: GitHubSettings) => {
   const signIn = githubSignInOf(settings);
 
@@ -676,29 +695,54 @@ describe("GitHub settings", () => {
 
     expect(
       Result.isSuccess(signIn) && {
-        users: [...signIn.success.users],
         hosts: signIn.success.hosts,
       }
     ).toEqual({
-      users: ["17", String(OWNER_ID)],
       hosts: { web: "https://github.com", api: "https://api.github.com" },
     });
   });
 
-  test("an empty or missing allowlist is not set up, and says why", () => {
+  test("a hub with no owner says why nobody can sign in, and one with an owner says nothing", () => {
     for (const settings of [
       without("HUB_GITHUB_USERS"),
       { ...SETTINGS, HUB_GITHUB_USERS: "" },
       { ...SETTINGS, HUB_GITHUB_USERS: " , " },
+      { ...SETTINGS, HUB_GITHUB_USERS: "octocat" },
+      { ...SETTINGS, HUB_GITHUB_USERS: `${OWNER_ID}, octocat` },
     ]) {
-      expect(failureOf(settings)).toContain("HUB_GITHUB_USERS");
+      const why = troubleOf(settings);
+
+      expect(why).toStartWith(
+        "Nobody can sign in to the hub page until GitHub sign-in is set up:"
+      );
+      expect(why).toContain("HUB_GITHUB_USERS");
     }
+
+    const sql = memorySql();
+
+    expect(troubleOf(SETTINGS, sql)).toBeNull();
+    expect(troubleOf(without("HUB_GITHUB_USERS"), sql)).toBeNull();
   });
 
-  test("an allowlist takes numeric ids only", () => {
-    expect(failureOf({ ...SETTINGS, HUB_GITHUB_USERS: "octocat" })).toContain(
-      "numeric"
+  test("ids it cannot read shut nobody out of a hub that has an owner", () => {
+    const sql = memorySql();
+    const wrong = { ...SETTINGS, HUB_GITHUB_USERS: "octocat" };
+    membersIn(databaseOver(sql), SETTINGS);
+
+    expect(troubleOf(wrong, sql)).toBe(
+      "HUB_GITHUB_USERS takes numeric GitHub user ids, separated by commas, so the hub made nobody in it an owner"
     );
+    expect(membersIn(databaseOver(sql), wrong).people.isOwned()).toEqual(
+      Option.some(true)
+    );
+  });
+
+  test("a hub that cannot read who may use it says so at its start", () => {
+    const why = troubleOf(SETTINGS, () => {
+      throw new Error("unable to open database file");
+    });
+
+    expect(why).toContain("could not read who may use it");
   });
 
   test("each missing setting means nobody can sign in, and the reason never holds the secret", () => {
@@ -752,14 +796,6 @@ describe("GitHub settings", () => {
     ]) {
       expect(hostsOf(web ?? "", api ?? "")).toBeUndefined();
     }
-  });
-
-  test("an allowlist names the accounts, never any GitHub account", () => {
-    expect(
-      Option.map(Result.getSuccess(githubSignInOf(SETTINGS)), ({ users }) => [
-        ...users,
-      ])
-    ).toEqual(Option.some(["17", String(OWNER_ID)]));
   });
 });
 

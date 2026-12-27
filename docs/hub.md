@@ -32,12 +32,12 @@ It writes a `devbox-hub.service` unit beside the one for T3, builds the page in 
 
 ## Sign in with GitHub
 
-The page signs in with GitHub alone, through [Better Auth](https://www.better-auth.com). The accounts you name here are owners of the hub, and you name them by numeric user id, which stays with the account when its login changes. To let other people in, [add them](#let-other-people-in) once you are signed in. The hub is never open to any GitHub account.
+The page signs in with GitHub alone, through [Better Auth](https://www.better-auth.com). The hub keeps who may use it in its own list, and the accounts you name here are its first owners. You name them by numeric user id, which stays with the account when its login changes. From then on you [let people in, change them and take them out](#let-other-people-in) on the page. The hub is never open to any GitHub account.
 
 1. On GitHub, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App**. Set **Homepage URL** to the address you open the hub at, and **Authorization callback URL** to that address followed by `/api/auth/callback/github`: `https://hub.example.com/api/auth/callback/github` for the Worker, or `http://edge-7.tail1234.ts.net:3780/api/auth/callback/github` for a hub machine. An OAuth app takes one callback URL, so each hub needs its own app.
 2. Select **Generate a new client secret**.
-3. Find the id of each account that is to own the hub, with `gh api user --jq .id` while signed in as it, or `gh api users/<login> --jq .id`.
-4. Give the hub four settings. On a hub machine, add them to `~/.config/devbox/hub/env`, run `chmod 600` on that file so only you can read it, and restart `devbox-hub.service`. On the Worker, set each one as a secret, as in [Run the hub on Cloudflare Workers](cloudflare.md#run-the-hub-on-cloudflare-workers).
+3. Find the id of each account that is to own the hub first, with `gh api user --jq .id` while signed in as it, or `gh api users/<login> --jq .id`.
+4. Give the hub these settings. On a hub machine, add them to `~/.config/devbox/hub/env`, run `chmod 600` on that file so only you can read it, and restart `devbox-hub.service`. On the Worker, set each one as a secret, as in [Run the hub on Cloudflare Workers](cloudflare.md#run-the-hub-on-cloudflare-workers).
 
 ```sh
 HUB_URL=https://hub.example.com
@@ -46,27 +46,33 @@ GITHUB_CLIENT_SECRET=<client secret>
 HUB_GITHUB_USERS=1234567,7654321
 ```
 
-`HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_USERS` lists the ids, separated by commas. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`. Whoever answers at `HUB_GITHUB_API_URL` says which account signed in, so name only a GitHub you trust as you trust github.com.
+`HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`. Whoever answers at `HUB_GITHUB_API_URL` says which account signed in, so name only a GitHub you trust as you trust github.com.
 
-When a setting is missing or wrong, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too.
+`HUB_GITHUB_USERS` lists the ids, separated by commas. When the hub starts, it makes each one an owner in its own list. What an owner changes on the page holds from then on:
 
-The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET`, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
+- An owner who is taken out, or given a smaller role, stays so when the hub restarts, whether or not the setting names them. The hub writes that down, so an older version of the hub run in between does not bring them back.
+- Taking an id out of the setting takes nobody out of the hub. Do that on the page.
+- A hub that has an owner needs no `HUB_GITHUB_USERS`, so you can remove it once you have signed in. An id you add to it later becomes an owner at the next start, unless it was an owner before and lost that on the page.
+- A hub whose list holds no owner makes every id in the setting an owner again, so the setting is also the way back in if that list is lost.
+
+When a setting is missing or wrong, or the hub has no owner and `HUB_GITHUB_USERS` names none, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too. A hub that has an owner only logs a wrong `HUB_GITHUB_USERS`, and people go on signing in.
+
+The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub, and that no open [invite](#invite-somebody-by-a-link) is for, comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET` and the address of its GitHub, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
 
 Treat `GITHUB_CLIENT_SECRET` as the key to the hub. Anyone who holds it can make a session for any account that may use the hub without GitHub, and so do everything the page can. Keep it where only the hub reads it.
 
-To sign everyone out, select **Generate a new client secret** on the OAuth app, give the hub the new `GITHUB_CLIENT_SECRET`, and restart it. Every session made with the old secret ends. To take an owner out, remove their id from `HUB_GITHUB_USERS` and restart the hub. The hub checks who may use it on every request, so that account is out as soon as the hub restarts, unless it was also [added as a person](#let-other-people-in).
+To sign everyone out, select **Generate a new client secret** on the OAuth app, give the hub the new `GITHUB_CLIENT_SECRET`, and restart it. Every session made with the old secret ends. To shut out one account, [take it out on the page](#let-other-people-in). The hub checks who may use it on every request, so that account is out at its next one.
 
-`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", "role": "owner", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account may no longer use the hub.
+`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", "role": "owner", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. `guest` names a GitHub account that is signed in and has no role on the hub, and is null otherwise. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account may no longer use the hub.
 
 ## See how the hub is set up
 
-**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which accounts the settings make owners, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. Under **Integrations**, an owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. Under **Integrations**, an owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
 
 ```json
 {
   "address": "https://hub.example.com",
   "notices": { "host": "ntfy.sh", "programs": true, "signed": false },
-  "people": ["1234567", "7654321"],
   "problems": { "notices": [], "tokens": [] },
   "runsOn": "cloudflare",
   "tokens": { "deploy": false, "read": true }
@@ -87,14 +93,43 @@ An owner adds a person by their GitHub login and gives them a role. The hub asks
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/people` | Lists the people. `isFixed` marks an owner that `HUB_GITHUB_USERS` names, by id alone |
+| `GET /api/people` | Lists the people. `login` is `null` for an owner from `HUB_GITHUB_USERS` until GitHub has said it |
 | `POST /api/people` with `{"login": "octocat", "role": "member"}` | Adds a person |
 | `PUT /api/people/<id>` with `{"role": "viewer"}` | Changes what a person may do |
 | `DELETE /api/people/<id>` | Takes a person out |
 
-The hub reads the role on every request, so a change counts at the person's next one. An account in `HUB_GITHUB_USERS` is always an owner, and no request lowers or removes it, so nobody can lock you out. To take one out, remove its id there and restart the hub. A request the role does not allow answers 403 before the hub asks a machine or changes anything.
+The settings know an owner by id alone, so the hub asks GitHub for the login when somebody opens the list, and shows the id while GitHub does not say it within 2 seconds.
+
+The hub reads the role on every request, so a change counts at the person's next one. A hub always keeps an owner: taking out the last one, or giving them a smaller role, answers 409, also when two owners do it to each other at once. A request the role does not allow answers 403 before the hub asks a machine or changes anything.
 
 A machine trusts the hub, not the person, so a role is only as safe as the hub. What root allowed on the machine with `--ops` holds for every role. Taking a person out does not undo what they already took: a one-time code works until its 10 minutes are up, and a device they paired with T3 Code stays paired until you remove it there. The tokens for [agents](#let-an-agent-read-the-hub) have no role: each may do what it is for. One an owner made goes on working when that owner is taken out, so remove those too.
+
+## Invite somebody by a link
+
+An owner can also make a link that lets one person in. The page for it is still to come, so for now these are requests. Making, listing and withdrawing need an owner's session. The hub sends no email: whoever makes the link passes it on.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/invites` | Lists the open invites: `id`, `for`, `role` and `expiresAt`, and never the link |
+| `POST /api/invites` with `{"for": "friend@example.com", "role": "member"}` | Makes an invite. `for` is a GitHub login or an email, and the answer's `link` is the only time the hub gives it |
+| `DELETE /api/invites/<id>` | Withdraws one |
+| `POST /api/invites/look` with `{"token": "<token>"}` | Says what a link is for. Needs no session |
+| `POST /api/invites/take` with `{"token": "<token>"}` | Takes one, for the GitHub account that is signed in. Answers with its `role` |
+
+- A link works once, for 3 days. Making an invite for the same login or email again replaces the link before it.
+- An invite that names a login is for that account only, by its numeric id. One that names an email is a note of who it is for: whoever opens the link first takes it, and the record names the account that did. An invite to be an owner has to name a login.
+- When an owner is taken out or given a smaller role, the invites they made are deleted, so none works again if they come back. Taking a person out also ends an invite made for their account, but not one for an email whose link they hold.
+- An invite the hub finds past its 3 days is deleted, so a clock that goes back does not open it again.
+- Somebody who has a role already keeps it, and the invite stays open.
+- The hub holds 50 open invites at most.
+
+The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random bytes, and the hub keeps only its SHA-256. A browser sends no server the part after `#` and leaves it out of the referrer, so the page reads the token there and posts it. The GitHub sign-in comes back to an address without it, so the page has to keep the token in the tab meanwhile.
+
+A look answers with `login`, `role`, `expiresAt` and `by`, and changes and records nothing. `login` is the account the invite is for. It is `null` when the invite names an email, which the hub does not show to whoever holds the link. `by` is the login of the owner who made it, or `null` while the hub does not know it.
+
+**While an invite for an email is open, anybody with a GitHub account can sign in to the hub as a guest**, whether they hold the link or not, since the hub cannot tell whose email it is. An invite for a login lets only that account in as a guest. A guest can ask `GET /api/login` who they are, look at an invite, take it and sign out. Every other request answers 401. With no invite open that an account may take, its sign-in is refused, so a hub that has invited nobody keeps no session of a stranger. A person who was taken out is a guest too, until their session ends.
+
+An invite that is used, withdrawn, replaced, expired or unknown answers 404 in the same words. One for another account answers 403. The record holds each invite made, withdrawn and taken. Everybody with a role reads it, so of an email it holds the first letter and the domain, as in `f…@example.com`, and of a request it refused no name. It does not hold a look, or a try with a token that opens nothing, and the hub does not count those: nobody can guess 32 random bytes, and a try costs one read.
 
 ## See who asked for what
 
@@ -123,7 +158,7 @@ The hub writes down each change someone asks for: when, who, what, on which mach
 - **`about`** names a project, a database, a service, a secret or what else the change was for. It never holds a secret's value, a project's source, a one-time code or a pairing link.
 - **`outcome`** is `under-way` until the hub has an answer, `done`, `started` when the machine took it and works on it, `refused` when the person's [role](#let-other-people-in), the agent's token or the machine does not allow it, `failed`, or `unknown` when no clear answer came or the hub stopped meanwhile. The machine may have done an `unknown` one.
 
-The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own. An agent with a token of its own counts as one person, and so does whoever holds `HUB_DEPLOY_TOKEN`. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
+The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own. An agent with a token of its own counts as one person, and so does whoever holds `HUB_DEPLOY_TOKEN`. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. While the hub cannot read them, nobody can use the page. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
 
 ## Let an agent read the hub
 
