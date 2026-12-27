@@ -67,6 +67,14 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      # The CLI's own packages are all that install.sh puts on a machine. The macOS job runs every
+      # test of the CLI with those alone, but a change to the page skips it.
+      - if: matrix.name == 'Test'
+        name: Run the CLI's tests of the page's code without the page's packages
+        run: |
+          bun install --frozen-lockfile --production --filter devbox
+          cd packages/cli
+          bun test $(grep --files-with-matches --extended-regexp 'from "(\.\./)+apps/' test/*.test.ts)
       - run: bun install --frozen-lockfile
       # Without them the tests that back up with the real tools are skipped.
       - if: matrix.name == 'Test'
