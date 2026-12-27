@@ -28,7 +28,12 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
-import { devboxd, devboxdOnTestClock, runWith } from "./support/run.ts";
+import {
+  devboxd,
+  devboxdKilledAt,
+  devboxdOnTestClock,
+  runWith,
+} from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
 const OTHER_HUB = "https://other.example.com";
@@ -684,6 +689,50 @@ describe("devboxd uninstall", () => {
 
     expect(second.code).toBe(0);
     expect(second.err).toContain("devboxd is uninstalled from this machine");
+  });
+
+  test("killed at any step, leaves the binary that finishes it, and never a token once that is gone", async () => {
+    const steps = Array.from({ length: 12 }, (_, i) => i + 1);
+
+    const runs = await Promise.all(
+      steps.map(async (at) => {
+        const { m, places } = await enrolled([`--trust=${KEY}`]);
+        const killed = await devboxdKilledAt(m, uninstallArgs(places), {}, at);
+        const left = leftOf(places);
+
+        if (existsSync(places.binary)) {
+          await devboxd(m, uninstallArgs(places));
+        }
+
+        return { killed: killed.code, at, left, after: leftOf(places) };
+      })
+    );
+
+    expect(runs.filter(({ killed }) => killed === null).length).toBeGreaterThan(
+      7
+    );
+    expect(runs.filter(({ after }) => after.length > 0)).toEqual([]);
+  });
+
+  test("while an enroll waits for its hub, refuses and removes nothing", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`]);
+    const { answer } = m;
+    const tried: ReturnType<typeof devboxd>[] = [];
+
+    m.answer = (url, request) => {
+      tried.push(devboxd(m, uninstallArgs(places)));
+
+      return answer(url, request);
+    };
+
+    const again = await devboxd(m, enrollArgs(places), {
+      DEVBOX_JOIN: `${CODE}-2`,
+    });
+
+    expect(again.code).toBe(0);
+    expect((await Promise.all(tried)).map(({ code }) => code)).toEqual([1]);
+    expect(m.units.get(UNIT)).toEqual({ active: true, enabled: true });
+    expect(existsSync(places.token)).toBe(true);
   });
 
   test("after an enroll whose unit did not start, leaves none of its paths", async () => {
