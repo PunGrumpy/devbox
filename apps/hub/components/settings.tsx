@@ -146,11 +146,13 @@ const Shortcuts = ({ offers, search }: ShortcutsProps) => (
           <Keys keys={[search]} /> or <Keys keys={["/"]} />
         </Pressed>
       </Setting>
-      <Setting about="A machine or a project." name="New">
-        <Pressed>
-          <Keys keys={[NEW_KEY.toUpperCase()]} />
-        </Pressed>
-      </Setting>
+      {offers.has("add-machine") ? (
+        <Setting about="A machine or a project." name="New">
+          <Pressed>
+            <Keys keys={[NEW_KEY.toUpperCase()]} />
+          </Pressed>
+        </Setting>
+      ) : null}
       <Setting about="With a mouse, on a wide window." name="Fold the sidebar">
         <Pressed>
           <Keys keys={["["]} />

@@ -5,6 +5,8 @@ import { isSettingUp } from "@/lib/drift";
 import { allowedOps } from "@/lib/host";
 import { t3Answers } from "@/lib/machines";
 import type { Cloudflare, Machine, Snapshot } from "@/lib/machines";
+import { may } from "@/lib/roles";
+import type { Ask } from "@/lib/roles";
 import type { SkillRef } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
 import {
@@ -216,6 +218,10 @@ export const leaveCommand = (key: string, hubUrl: string | null) =>
  * that answers, and has nothing to do for one that does not trust it.
  */
 export const removalOf = (machine: Machine, enroll: boolean) => {
+  if (!may(machine.role, ASK_OF.remove)) {
+    return null;
+  }
+
   if (machine.spoke === "trusted") {
     return machine.tunnel === null
       ? ("remove" satisfies Removal)
@@ -271,6 +277,18 @@ export interface Reach {
   readonly latest: string | null;
 }
 
+const ASK_OF = {
+  forget: "forget",
+  pair: "pair",
+  publish: "tunnel",
+  reboot: "reboot",
+  remove: "leave",
+  "take-down": "take-down",
+  unpublish: "untunnel",
+  update: "update",
+  updates: "updates",
+} as const satisfies Record<MachineAction, Ask>;
+
 /** The `Reach` a snapshot of the hub gives every row of the page. */
 export const reachOf = ({
   cloudflare,
@@ -319,7 +337,7 @@ export const eligibleActions = (
     list.push("reboot");
   }
 
-  return list;
+  return list.filter((action) => may(machine.role, ASK_OF[action]));
 };
 
 const updateAccepted: ReplyHandler = (name, reply) => ({

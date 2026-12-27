@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Machine } from "@/lib/machines";
-import { anchorOf, mark, NO_OFFERS, search, suggest } from "@/lib/search";
+import {
+  anchorOf,
+  mark,
+  NO_OFFERS,
+  offersOf,
+  search,
+  suggest,
+} from "@/lib/search";
 import type { Offers } from "@/lib/search";
 
 import { project } from "./support/projects";
@@ -332,6 +339,39 @@ const keysWith = (offers: Offers) =>
     ...search({ machines: fleet }, "hetzner", NOW, offers).groups,
     ...suggest({ machines: fleet }, NOW, offers).groups,
   ].flatMap(({ hits }) => hits.map(({ key }) => key));
+
+describe("what a hub offers", () => {
+  const all = { deploys: true, enrolls: true };
+
+  test("is everything to an owner, and to a person whose role the hub does not say", () => {
+    const everything = [
+      "add-machine",
+      "new-database",
+      "new-project",
+      "projects",
+      "provision",
+    ];
+
+    for (const role of ["owner", undefined] as const) {
+      expect([...offersOf(all, role)].map(String).toSorted()).toEqual(
+        everything
+      );
+    }
+  });
+
+  test("is its pages alone to a viewer and a member, who make nothing", () => {
+    expect([...offersOf(all, "viewer")]).toEqual(["projects"]);
+    expect([...offersOf(all, "member")]).toEqual(["projects"]);
+    expect(keysWith(offersOf(all, "member"))).not.toContain("#/new");
+    expect(keysWith(offersOf(all, "owner"))).toContain("#/new");
+  });
+
+  test("leaves out what a hub that does neither cannot do", () => {
+    expect([...offersOf({ deploys: false, enrolls: false }, "owner")]).toEqual([
+      "add-machine",
+    ]);
+  });
+});
 
 describe("projects in search", () => {
   const searched = {

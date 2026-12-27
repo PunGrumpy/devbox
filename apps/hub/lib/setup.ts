@@ -3,6 +3,7 @@ import { countOf, driftOf, isSettingUp } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import { sameSpec, toggled } from "@/lib/recipe";
 import type { AppId, Spec, Tick } from "@/lib/recipe";
+import { may } from "@/lib/roles";
 
 type Request =
   | { readonly phase: "idle" }
@@ -333,6 +334,10 @@ const lacksSomething = (machine: Machine, state: SetupState) => {
  * machine lacks something it chose, the same ticks can go again.
  */
 export const canApply = (machine: Machine, state: SetupState) => {
+  if (!may(machine.role, "apply")) {
+    return false;
+  }
+
   const chosen = chosenSpec(machine);
   const ticks = ticksOf(state, chosen);
   const { request } = state;

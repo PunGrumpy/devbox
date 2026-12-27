@@ -142,6 +142,7 @@ interface SkillsProps {
   framed?: boolean;
   on: readonly SkillRef[];
   onToggle: (ref: SkillRef) => void;
+  readOnly?: boolean;
   /** The refs the form started with, whose rows come first and stay while they are unticked. */
   started: readonly SkillRef[];
 }
@@ -158,27 +159,35 @@ export const Skills = ({
   framed = false,
   on,
   onToggle,
+  readOnly = false,
   started,
 }: SkillsProps) => {
   const [found, setFound] = useState<readonly SkillRef[]>([]);
-  const groups = skillGroups(started, fleet, [...found, ...on]);
+
+  const groups = readOnly
+    ? skillGroups(on, [], [])
+    : skillGroups(started, fleet, [...found, ...on]);
 
   return (
-    <fieldset className="@container">
+    <fieldset className="@container" disabled={readOnly}>
       <legend className={framed ? "sr-only" : "text-muted mb-2 text-sm"}>
         Skills
       </legend>
       <div className={`${PANEL} divide-line divide-y`}>
-        <SkillSearch
-          on={on}
-          onAdd={(ref) => {
-            setFound((was) => [...was, ref]);
-            onToggle(ref);
-          }}
-        />
+        {readOnly ? null : (
+          <SkillSearch
+            on={on}
+            onAdd={(ref) => {
+              setFound((was) => [...was, ref]);
+              onToggle(ref);
+            }}
+          />
+        )}
         {groups.length === 0 ? (
           <p className="text-muted px-4 py-3 text-sm">
-            No machine has chosen a skill yet. Find one above.
+            {readOnly
+              ? "No skill is chosen here."
+              : "No machine has chosen a skill yet. Find one above."}
           </p>
         ) : (
           <ul className="divide-line divide-y">

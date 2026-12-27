@@ -31,6 +31,14 @@ const step = async (run: () => void) => {
   });
 };
 
+const EVERYTHING = [
+  "add-machine",
+  "new-database",
+  "new-project",
+  "projects",
+  "provision",
+] as const satisfies readonly Offer[];
+
 const show = async (offers: readonly Offer[]) => {
   const host = document.createElement("div");
 
@@ -96,14 +104,22 @@ const choose = async (name: string) => {
 const button = () => document.querySelector("button");
 
 test("C opens the menu, with only what this hub can make", async () => {
-  await show([]);
+  await show(["add-machine"]);
   await press("c");
 
   expect(names()).toEqual(["Add a machine"]);
 });
 
+test("there is no menu for a role that makes nothing, and C does nothing", async () => {
+  await show(["projects"]);
+  await press("c");
+
+  expect(button()).toBeNull();
+  expect(choices()).toEqual([]);
+});
+
 test("a hub that can do it all offers a project, a database, a machine from a file and one you have", async () => {
-  await show(["projects", "provision"]);
+  await show(EVERYTHING);
   await press("c");
 
   expect(names()).toEqual([
@@ -115,7 +131,7 @@ test("a hub that can do it all offers a project, a database, a machine from a fi
 });
 
 test("C puts the focus in the menu, so the arrows and Escape work from there", async () => {
-  await show(["projects", "provision"]);
+  await show(EVERYTHING);
   await press("c");
 
   expect(
@@ -124,7 +140,7 @@ test("C puts the focus in the menu, so the arrows and Escape work from there", a
 });
 
 test("C opens nothing behind a page that something else covers", async () => {
-  await show([]);
+  await show(["add-machine"]);
   await step(() => {
     button()?.parentElement?.setAttribute("inert", "");
   });
@@ -134,7 +150,7 @@ test("C opens nothing behind a page that something else covers", async () => {
 });
 
 test("a C typed into a field opens nothing", async () => {
-  await show([]);
+  await show(["add-machine"]);
   await press("c", document.querySelector("input"));
 
   expect(choices()).toEqual([]);
@@ -145,7 +161,7 @@ test.each([
   ["New database", "#/databases/new"],
   ["New machine", "#/new"],
 ])("%s leads to its page", async (name, address) => {
-  await show(["projects", "provision"]);
+  await show(EVERYTHING);
   await press("c");
   await choose(name);
 
@@ -153,7 +169,7 @@ test.each([
 });
 
 test("Add a machine opens its dialog, which gives the focus back to the button", async () => {
-  await show([]);
+  await show(["add-machine"]);
   await step(() => {
     button()?.focus();
   });

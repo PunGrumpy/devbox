@@ -45,6 +45,7 @@ import { ProjectBody, ProjectHead } from "@/components/project-frame";
 import { When } from "@/components/project-releases";
 import { Steps } from "@/components/steps";
 import { Notice } from "@/components/tab-parts";
+import { listed } from "@/lib/count";
 import { requestDatabaseRemoval } from "@/lib/database-ops";
 import {
   DATABASE_STEP_WORDS,
@@ -68,12 +69,11 @@ import type { DatabaseStep, FleetDatabase } from "@/lib/databases";
 import type { StepState } from "@/lib/deploy";
 import {
   dumpTime,
-  listed,
   opsToName,
   restoreAgain,
   restoreText,
 } from "@/lib/from-dump";
-import { allowedOps } from "@/lib/host";
+import { allowedOps, canDump, unmetOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
@@ -623,14 +623,15 @@ const Withheld = ({ hub, machine, tab }: WithheldProps) => {
     return null;
   }
 
-  const allowed = allowedOps(machine);
-
   const ops = opsToName(
     databasesOn(machine) ?? [],
-    OPS_ON[tab].filter((op) => !allowed.has(op))
+    unmetOps(machine, OPS_ON[tab])
   );
 
-  return ops.length === 0 ? null : (
+  const isQuiet =
+    tab === "overview" && withheldOf(machine, ops)?.why === "role";
+
+  return ops.length === 0 || isQuiet ? null : (
     <Notice>
       <OpsNote hub={hub} machine={machine} ops={ops} />
     </Notice>
@@ -810,7 +811,8 @@ export const DatabasePage = ({
       <TabPanel base={base} current={tab} tab="backups">
         <Withheld hub={hub} machine={machine} tab="backups" />
         <DatabaseBackups
-          allowed={canRestore}
+          canDump={machine !== null && canDump(machine)}
+          canRestore={canRestore}
           database={database}
           machines={machines}
           now={now}

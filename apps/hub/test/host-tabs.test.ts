@@ -4,6 +4,7 @@ import { exactTime } from "@/lib/activity";
 import {
   allowedOps,
   BUSIEST,
+  canDump,
   canReadJournal,
   canRestart,
   disksOf,
@@ -19,6 +20,7 @@ import {
   sortProcesses,
   STALE_AFTER_MS,
   staleNote,
+  unmetOps,
   updatesOf,
   updatesQuestion,
   withheldOf,
@@ -388,6 +390,46 @@ describe("why the hub would refuse an op", () => {
     ).toBe(
       "edge-7 does not allow restart-unit or journal, so the hub cannot ask for it."
     );
+  });
+
+  test("is the person's role, before anything about the machine, in words for each op", () => {
+    const viewed = { ...MACHINE, role: "viewer", state: "offline" } as const;
+    const withheld = withheldOf(viewed, ["restart-unit", "journal"]);
+
+    expect(withheld?.why).toBe("role");
+    expect(withheld === null ? "" : withheldSentence("edge-7", withheld)).toBe(
+      "Restarting a service and reading a journal take the role of member, and yours is viewer. An owner of this hub can change it."
+    );
+    expect(allowedOps({ ...MACHINE, role: "member" }).has("reboot")).toBe(
+      false
+    );
+    expect(allowedOps({ ...MACHINE, role: "member" }).has("journal")).toBe(
+      true
+    );
+  });
+
+  test("lets a member back a database up and not restore one", () => {
+    const backed: Machine = {
+      ...MACHINE,
+      host: { ...HOST, ops: ["backup-database"] },
+      role: "member",
+    };
+
+    expect(canDump(backed)).toBe(true);
+    expect(allowedOps(backed).has("backup-database")).toBe(false);
+    expect(canDump({ ...backed, role: "viewer" })).toBe(false);
+  });
+
+  test("explains to a person only the ops their role reaches, or all where it reaches none", () => {
+    const wanted = ["journal", "reboot"] as const;
+    const bare = { ...MACHINE, host: { ...HOST, ops: [] } };
+
+    expect(unmetOps({ ...bare, role: "member" }, wanted)).toEqual(["journal"]);
+    expect(unmetOps({ ...MACHINE, role: "member" }, wanted)).toEqual([]);
+    expect(unmetOps({ ...MACHINE, role: "viewer" }, wanted)).toEqual([
+      "journal",
+      "reboot",
+    ]);
   });
 
   test("names the ops enroll keeps and the ones it adds, in the page's order", () => {

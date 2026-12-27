@@ -27,6 +27,7 @@ import {
 import { ProjectForm } from "@/components/project-form";
 import { ProjectHead } from "@/components/project-frame";
 import { FleetReleases } from "@/components/releases";
+import { RoleNote } from "@/components/role";
 import {
   DomainsSkeleton,
   ProjectFormSkeleton,
@@ -40,6 +41,7 @@ import { allowedOps } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { ago } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
+import { useMay } from "@/lib/my-role";
 import { actsOn } from "@/lib/project-acts";
 import {
   PROJECT_LIST_TABS,
@@ -206,6 +208,7 @@ const ProjectList = ({
   troubles,
 }: ListProps) => {
   const [query, setQuery] = useState("");
+  const may = useMay();
   const rows = projectRows(projects, machines);
   const counts = projectCounts(rows, troubles);
   const shown = projectsFound(projectsUnder(rows, state, troubles), query);
@@ -215,9 +218,11 @@ const ProjectList = ({
       <EmptyCard>
         No projects yet. A project is an image, or a repo with a Dockerfile,
         that runs on one of your machines.{" "}
-        <PageLink className={TEXT_LINK} href={NEW_PROJECT}>
-          Set one up
-        </PageLink>
+        {may("project") ? (
+          <PageLink className={TEXT_LINK} href={NEW_PROJECT}>
+            Set one up
+          </PageLink>
+        ) : null}
       </EmptyCard>
     );
   }
@@ -297,6 +302,7 @@ type Asked = Omit<ProjectsProps, "onRetry" | "state"> & {
 
 const Answered = ({ hub, now, projects, route, snapshot }: Asked) => {
   const { machines, projectTroubles: troubles } = snapshot;
+  const may = useMay();
 
   switch (route.kind) {
     case "domains": {
@@ -318,6 +324,10 @@ const Answered = ({ hub, now, projects, route, snapshot }: Asked) => {
     }
 
     case "project-form": {
+      if (!may("project")) {
+        return <RoleNote ask="project" what="Setting up a project" />;
+      }
+
       const { of } = route;
 
       const project =

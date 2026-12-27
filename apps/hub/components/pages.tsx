@@ -20,6 +20,7 @@ import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
 import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Look } from "@/lib/look";
+import { useMay } from "@/lib/my-role";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
@@ -130,25 +131,33 @@ const Note = ({ children }: { children: string }) => (
   </p>
 );
 
-export const NoMachines = () => (
-  <Panel title="Machines">
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <p className="text-muted min-w-0 flex-[1_1_16rem] text-sm">
-        No machines yet. Add one, and its agents, apps and runs show here.
-      </p>
-      <button
-        className={`${PILL} cursor-pointer`}
-        onClick={() => {
-          openDialog(ADD_MACHINE);
-        }}
-        type="button"
-      >
-        <PlusIcon />
-        Add a machine
-      </button>
-    </div>
-  </Panel>
-);
+export const NoMachines = () => {
+  const may = useMay();
+
+  return (
+    <Panel title="Machines">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <p className="text-muted min-w-0 flex-[1_1_16rem] text-sm">
+          {may("enroll")
+            ? "No machines yet. Add one, and its agents, apps and runs show here."
+            : "No machines yet. Once an owner of this hub adds one, its agents, apps and runs show here."}
+        </p>
+        {may("enroll") ? (
+          <button
+            className={`${PILL} cursor-pointer`}
+            onClick={() => {
+              openDialog(ADD_MACHINE);
+            }}
+            type="button"
+          >
+            <PlusIcon />
+            Add a machine
+          </button>
+        ) : null}
+      </div>
+    </Panel>
+  );
+};
 
 interface OverviewProps {
   items: readonly Item[];
