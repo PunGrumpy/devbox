@@ -64,14 +64,9 @@ export const SettingWords = ({ names }: { names: readonly number[] }) => (
   <div className={`${CARD} divide-line flex flex-col divide-y`}>
     {names.map((letters) => (
       <div className={ROW} key={letters}>
-        <div className="min-w-0 flex-[1_1_12rem]">
-          <p className="font-heading">
-            <Word letters={letters} />
-          </p>
-          <p className="text-xs leading-normal">
-            <Word letters={letters * 3} />
-          </p>
-        </div>
+        <span className="flex-[1_1_12rem]">
+          <Word letters={letters} />
+        </span>
         <Word letters={9} />
       </div>
     ))}
