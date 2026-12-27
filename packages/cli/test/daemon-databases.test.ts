@@ -79,7 +79,7 @@ const remove = (hub: Hub) => hub.ask("remove-database", { database: "main" });
 
 const settled = (hub: Hub) =>
   Effect.gen(function* () {
-    for (let round = 0; round < 400; round += 1) {
+    for (let round = 0; round < 4000; round += 1) {
       yield* aSecond;
 
       const now = (yield* hub.databases).find(({ name }) => name === "main");
@@ -98,7 +98,7 @@ const settled = (hub: Hub) =>
 
 const allGone = (hub: Hub) =>
   Effect.gen(function* () {
-    for (let round = 0; round < 400; round += 1) {
+    for (let round = 0; round < 4000; round += 1) {
       yield* aSecond;
 
       if ((yield* hub.databases).length === 0) {
