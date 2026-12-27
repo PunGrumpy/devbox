@@ -314,6 +314,10 @@ describe("connecting a service", () => {
       "https://me:made-up@hooks.slack.com/services/1",
       "Take the login out of the address.",
     ],
+    [
+      `https://hooks.slack.com/${"x".repeat(2025)}`,
+      "An address takes up to 2,048 characters. This one has 2,049.",
+    ],
   ])("asks the hub nothing for the address %p", async (typed, why) => {
     await show("slack");
     await type("Webhook address", typed);

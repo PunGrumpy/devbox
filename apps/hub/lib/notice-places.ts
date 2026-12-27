@@ -123,9 +123,16 @@ const WRONG_HOST: Readonly<Record<NoticeService, string | null>> = {
   webhook: null,
 };
 
+const MAX_ADDRESS = 2048;
+
 /** What is wrong with an address for `service`, before the hub is asked, or null. */
 export const addressProblem = (typed: string, service: NoticeService) => {
-  const url = URL.parse(typed.trim());
+  const address = typed.trim();
+  const url = URL.parse(address);
+
+  if (address.length > MAX_ADDRESS) {
+    return `An address takes up to ${countText(MAX_ADDRESS)} characters. This one has ${countText(address.length)}.`;
+  }
 
   if (url === null || !["http:", "https:"].includes(url.protocol)) {
     return "An address starts with https:// or http://.";
