@@ -47,6 +47,8 @@ export const Step = ({
 
 interface InputProps {
   first?: boolean;
+  /** Set where nothing is lost when an error pushes what follows down, so no room is kept for it. */
+  gives?: boolean;
   /** What to know about the field, in the line under it while nothing is wrong. */
   hint?: ReactNode;
   id: string;
@@ -69,6 +71,7 @@ interface InputProps {
  */
 export const Input = ({
   first = false,
+  gives = false,
   hint,
   id,
   label,
@@ -113,7 +116,9 @@ export const Input = ({
       ) : (
         <textarea className={`${FIELD} resize-y`} rows={lines} {...field} />
       )}
-      <div className="grid grid-cols-1 text-xs *:[grid-area:1/1]">
+      <div
+        className={`grid grid-cols-1 text-xs *:[grid-area:1/1] ${gives && hint === undefined && !invalid ? "hidden" : ""}`}
+      >
         <p className="text-fg min-h-4" id={`${id}-note`}>
           {invalid ? problem : null}
         </p>

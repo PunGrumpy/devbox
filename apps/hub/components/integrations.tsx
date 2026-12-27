@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { PropsWithChildren } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 
 import { CloudflareCard, Tunnels } from "@/components/cloudflare";
 import { Command } from "@/components/command";
@@ -88,7 +88,27 @@ const Waiting = ({ children }: PropsWithChildren) => (
   </div>
 );
 
+const WithoutPlaces = ({
+  access,
+  why,
+}: {
+  access: ReactNode;
+  why: string | null;
+}) =>
+  why === null ? (
+    <Waiting>
+      <PlaceWords />
+    </Waiting>
+  ) : (
+    <>
+      <NotSaid why={why} />
+      {access}
+    </>
+  );
+
 export interface IntegrationPageProps {
+  /** Whether the hub has what it takes to keep an address. */
+  canSave?: boolean;
   cloudflare: Cloudflare | null;
   id: IntegrationId;
   /** Where the hub sends its notices, or null while it has not said. */
@@ -102,6 +122,7 @@ export interface IntegrationPageProps {
 }
 
 const SetUp = ({
+  canSave = true,
   cloudflare,
   id,
   places = null,
@@ -129,19 +150,11 @@ const SetUp = ({
     case "slack":
     case "webhook": {
       return places === null ? (
-        <>
-          {access}
-          {why === null ? (
-            <Waiting>
-              <PlaceWords />
-            </Waiting>
-          ) : (
-            <NotSaid why={why} />
-          )}
-        </>
+        <WithoutPlaces access={access} why={why} />
       ) : (
         <NoticePlaces
           access={access}
+          canSave={canSave}
           places={places}
           service={id}
           settings={settings}
@@ -328,7 +341,7 @@ interface IntegrationsPartProps {
 const All = ({
   snapshot: { cloudflare, generatedAt },
 }: Pick<IntegrationsPartProps, "snapshot">) => {
-  const { rows: places, why } = useNoticePlaces(generatedAt);
+  const { places, why } = useNoticePlaces(generatedAt);
   const { agents, asked } = useAgents();
   const { answer } = useHubSettings();
   const settings = answer.kind === "read" ? answer.settings : null;
@@ -350,7 +363,7 @@ const NoticeService = ({
   id,
   snapshot: { cloudflare, generatedAt },
 }: Pick<IntegrationsPartProps, "snapshot"> & { id: IntegrationId }) => {
-  const { rows: places, why } = useNoticePlaces(generatedAt);
+  const { canSave, places, why } = useNoticePlaces(generatedAt);
   const { answer } = useHubSettings();
 
   const isTold =
@@ -359,6 +372,7 @@ const NoticeService = ({
 
   return (
     <IntegrationPage
+      canSave={canSave}
       cloudflare={cloudflare}
       id={id}
       places={isTold ? places : null}

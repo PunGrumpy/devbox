@@ -8,7 +8,7 @@ import type { Snapshot } from "@/lib/machines";
 import { noticePlacesStore } from "@/lib/notice-places-store";
 import type { Project } from "@/lib/projects";
 
-/** Where the hub sends its notices, read again each time it has checked its machines, since that is when it sends any. */
+/** Where the hub sends its notices, and whether it can save another address. Read again each time it has checked its machines, since that is when it sends any. */
 export const useNoticePlaces = (generatedAt: string) => {
   const read = useRef(generatedAt);
 
@@ -19,11 +19,17 @@ export const useNoticePlaces = (generatedAt: string) => {
     }
   }, [generatedAt]);
 
-  return useSyncExternalStore(
+  const { rows, why } = useSyncExternalStore(
     noticePlacesStore.subscribe,
     noticePlacesStore.getState,
     noticePlacesStore.getServerState
   );
+
+  return {
+    canSave: rows?.canSave ?? true,
+    places: rows?.places ?? null,
+    why,
+  };
 };
 
 /** Everything on the hub that needs a look. */
@@ -33,14 +39,14 @@ export const useLooks = (
   projects: readonly Project[] | null,
   now: number
 ) => {
-  const { rows } = useNoticePlaces(generatedAt);
+  const { places } = useNoticePlaces(generatedAt);
 
   return looksOf({
     items,
     machines,
     now,
     troubles,
-    places: rows ?? [],
+    places: places ?? [],
     projects: projects ?? [],
   });
 };

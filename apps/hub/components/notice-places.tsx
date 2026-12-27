@@ -16,9 +16,12 @@ import {
   PRIMARY,
   Section,
   SMALL_ACTION,
+  SMALL_PRIMARY,
+  SMALL_QUIET,
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { Refusal, SeverityMark } from "@/components/mark";
+import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
 import { Setting, SettingCard } from "@/components/setting";
 import { howToSet } from "@/lib/hub-settings";
@@ -130,31 +133,34 @@ const KindPicker = ({ busy, kinds, onToggle }: KindPickerProps) => (
   </fieldset>
 );
 
-const AddressHint = ({
-  isNew,
-  service,
-}: {
-  isNew: boolean;
+interface AddressHintProps {
+  keeps: boolean;
   service: NoticeService;
-}) => {
+}
+
+const AddressHint = ({ keeps, service }: AddressHintProps) => {
   const { how, href, link } = HINTS[service];
 
   return (
-    <span>
-      {isNew ? how : "Leave it empty to keep the address it has."}{" "}
-      <a
-        className={UNDERLINED_LINK}
-        href={href}
-        rel="noreferrer"
-        target="_blank"
-      >
-        {link}
-      </a>
-    </span>
+    <>
+      <span>
+        {keeps ? "Leave it empty to keep the address it has." : how}{" "}
+        <a
+          className={UNDERLINED_LINK}
+          href={href}
+          rel="noreferrer"
+          target="_blank"
+        >
+          {link}
+        </a>
+      </span>
+      <span>The hub keeps the address, and no page shows it again.</span>
+    </>
   );
 };
 
 interface PlaceFormProps {
+  canSave: boolean;
   onClose: (() => void) | null;
   onSaved: (
     saved: Extract<Saved, { kind: "no-key" | "saved" }>
@@ -173,6 +179,46 @@ type Phase =
       readonly kind: "refused";
       readonly why: string;
     };
+
+interface AddressFieldProps extends Pick<PlaceFormProps, "place" | "service"> {
+  id: string;
+  onChange: (typed: string) => void;
+  phase: Phase;
+  problem: string | null;
+  value: string;
+}
+
+const AddressField = ({
+  id,
+  onChange,
+  phase,
+  place,
+  problem,
+  service,
+  value,
+}: AddressFieldProps) => {
+  const refused = phase.kind === "refused" && phase.address ? phase.why : null;
+
+  return (
+    <Input
+      gives
+      hint={
+        <AddressHint
+          keeps={place !== null && troubleOf(place) === null}
+          service={service}
+        />
+      }
+      id={id}
+      label={place === null ? "Webhook address" : "New address"}
+      onChange={onChange}
+      placeholder={HINTS[service].placeholder}
+      problem={refused ?? problem ?? undefined}
+      secret
+      shown={refused !== null || phase.kind === "tried"}
+      value={value}
+    />
+  );
+};
 
 const problemsOf = (
   { address, name }: { readonly address: string; readonly name: string },
@@ -208,6 +254,7 @@ const noteOf = (
 
 // WARNING: an address is in this component's state alone. It must reach no store, page address or log.
 const PlaceForm = ({
+  canSave,
   onClose,
   onSaved,
   onSignedOut,
@@ -233,7 +280,6 @@ const PlaceForm = ({
   const sending = phase.kind === "sending";
   const problems = problemsOf({ address, name }, { others, place, service });
   const isAimed = address.trim() !== "";
-  const refused = phase.kind === "refused" && phase.address ? phase.why : null;
 
   const idOf = (part: "address" | "name") => `${id}-${part}`;
 
@@ -306,21 +352,22 @@ const PlaceForm = ({
       ref={ref}
     >
       <div className="flex flex-col gap-4 p-4">
+        {canSave ? (
+          <AddressField
+            id={idOf("address")}
+            onChange={(typed) => {
+              setAddress(typed);
+              setPhase({ kind: "idle" });
+            }}
+            phase={phase}
+            place={place}
+            problem={problems.address}
+            service={service}
+            value={address}
+          />
+        ) : null}
         <Input
-          hint={<AddressHint isNew={isNew} service={service} />}
-          id={idOf("address")}
-          label={isNew ? "Webhook address" : "New address"}
-          onChange={(typed) => {
-            setAddress(typed);
-            setPhase({ kind: "idle" });
-          }}
-          placeholder={HINTS[service].placeholder}
-          problem={refused ?? problems.address ?? undefined}
-          secret
-          shown={refused !== null || phase.kind === "tried"}
-          value={address}
-        />
-        <Input
+          gives
           id={idOf("name")}
           label="Name"
           onChange={(typed) => {
@@ -385,12 +432,12 @@ const openIn = (form: RefObject<HTMLFormElement | null>, open: () => void) => {
   form.current?.querySelector("input")?.focus();
 };
 
-const NoStoreKey = ({ onAgain }: { onAgain: () => void }) => (
+const NoStoreKey = ({ onAgain }: { onAgain: () => Promise<void> }) => (
   <div className={`${CARD} ${ARRIVE}`} role="alert">
     <div className="flex flex-col gap-3 p-4 text-sm">
       <p>
-        This hub has no key to seal an address with yet, so it kept nothing. Run
-        this once in the hub’s checkout, then put the address in again.
+        This hub has no key to seal an address with yet, so it cannot keep one.
+        Run this once in the hub’s checkout.
       </p>
       <Command text={STORE_KEY_COMMAND} />
       <p className="text-muted">
@@ -398,14 +445,13 @@ const NoStoreKey = ({ onAgain }: { onAgain: () => void }) => (
       </p>
     </div>
     <CardFoot>
-      <button className={ACTION} onClick={onAgain} type="button">
-        Try again
-      </button>
+      <Refresh label="Check again" onRefresh={onAgain} />
     </CardFoot>
   </div>
 );
 
 interface PlaceProps {
+  canSave: boolean;
   now: number;
   onSaid: (said: Said | null) => void;
   onSettled: (outcome: Outcome, about: string) => Promise<void>;
@@ -422,11 +468,11 @@ const LastSend = ({
   place: { last },
 }: Pick<PlaceProps, "now" | "place">) => {
   if (last === null) {
-    return "Nothing was sent there yet.";
+    return "No notice has gone there yet.";
   }
 
   return last.trouble === null ? (
-    `The last one arrived ${ago(last.at, now)}.`
+    `The last notice arrived ${ago(last.at, now)}.`
   ) : (
     <span className="text-fg flex items-start gap-2">
       <SeverityMark severity="warning" />
@@ -461,7 +507,7 @@ const RemovePlace = ({
         aria-busy={sending}
         aria-expanded={phase === "asking"}
         aria-label={`Remove ${place.name}`}
-        className={SMALL_ACTION}
+        className={`${SMALL_QUIET} -mr-3 ml-auto [&>.busy-label]:justify-items-end`}
         disabled={sending}
         onClick={() => {
           setPhase((was) => (was === "idle" ? "asking" : "idle"));
@@ -529,13 +575,13 @@ const TestPlace = ({
       ref={button}
       type="button"
     >
-      <BusyLabel busy={sending} idle="Test" working="Sending…" />
+      <BusyLabel busy={sending} idle="Send test" working="Sending…" />
     </button>
   );
 };
 
 const Place = (props: PlaceProps) => {
-  const { now, onSaved, onSignedOut, place, places, said } = props;
+  const { canSave, now, onSaved, onSignedOut, place, places, said } = props;
   const may = useMay();
   const change = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -548,6 +594,7 @@ const Place = (props: PlaceProps) => {
     return (
       <li>
         <PlaceForm
+          canSave={canSave}
           onClose={() => {
             setChanging(false);
           }}
@@ -565,42 +612,50 @@ const Place = (props: PlaceProps) => {
     );
   }
 
-  return (
-    <Setting
-      about={
-        <span className="flex flex-col gap-1">
-          <span className="wrap-anywhere">{`${place.host}, added by ${place.addedBy}. ${hearsText(place.kinds)}`}</span>
-          <span aria-live="polite">
-            {said === null ? (
-              <LastSend now={now} place={place} />
-            ) : (
-              <SaidLine said={said} />
-            )}
-          </span>
-        </span>
+  const replaces = canSave && troubleOf(place) !== null;
+
+  const changeButton = (
+    <button
+      aria-label={
+        replaces
+          ? `Replace the address of ${place.name}`
+          : `Change ${place.name}`
       }
-      name={place.name}
+      className={replaces ? SMALL_PRIMARY : SMALL_ACTION}
+      onClick={() => {
+        openIn(form, () => {
+          setChanging(true);
+        });
+      }}
+      ref={change}
+      type="button"
     >
+      {replaces ? "Replace address" : "Change"}
+    </button>
+  );
+
+  return (
+    <li className="flex flex-col gap-3 p-4 text-sm">
+      <div className="text-muted flex flex-col gap-1 text-xs leading-normal wrap-anywhere">
+        <p className="font-heading text-fg text-sm">{place.name}</p>
+        <p>{`${place.host}, added by ${place.addedBy}. ${hearsText(place.kinds)}`}</p>
+        <div aria-live="polite">
+          {said === null ? (
+            <LastSend now={now} place={place} />
+          ) : (
+            <SaidLine said={said} />
+          )}
+        </div>
+      </div>
       {may("change-notice-place") ? (
-        <>
+        <div className="flex flex-wrap items-center gap-2">
+          {replaces ? changeButton : null}
           <TestPlace {...props} />
-          <button
-            aria-label={`Change ${place.name}`}
-            className={SMALL_ACTION}
-            onClick={() => {
-              openIn(form, () => {
-                setChanging(true);
-              });
-            }}
-            ref={change}
-            type="button"
-          >
-            Change
-          </button>
+          {replaces ? null : changeButton}
           <RemovePlace {...props} />
-        </>
+        </div>
       ) : null}
-    </Setting>
+    </li>
   );
 };
 
@@ -625,8 +680,10 @@ const FromSettings = ({ settings }: { settings: HubSettings }) => (
 );
 
 export interface NoticePlacesProps {
-  /** What the hub sends, reads and keeps, which stands above the form that connects it. */
+  /** What the hub sends, reads and keeps, which stands under the form that connects it. */
   access: ReactNode;
+  /** Whether the hub has what it takes to keep an address. */
+  canSave: boolean;
   /** Every place the hub sends notices, of any service. */
   places: readonly NoticePlace[];
   service: NoticeService;
@@ -643,6 +700,7 @@ const brokenFirst = (places: readonly NoticePlace[]) =>
 /** Where the hub sends its notices on one service, and a form for another place there. */
 export const NoticePlaces = ({
   access,
+  canSave,
   places,
   service,
   settings,
@@ -665,11 +723,12 @@ export const NoticePlaces = ({
       : null;
 
   const isConnected = own.length > 0 || fromSettings !== null;
-  const isOpen = (adding || !isConnected) && !lacksKey;
+  const isKeyless = lacksKey || !canSave;
+  const isOpen = (adding || !isConnected) && !isKeyless;
 
   useFocusBack(start, adding);
   useFocusBack(page, isOpen);
-  useFocusBack(page, lacksKey);
+  useFocusBack(page, isKeyless);
 
   const onSettled = async (outcome: Outcome, about: string) => {
     if (!outcome.ok && outcome.signedOut) {
@@ -684,7 +743,9 @@ export const NoticePlaces = ({
     await noticePlacesStore.refresh();
 
     if (
-      noticePlacesStore.getState().rows?.some(({ id }) => id === about) !== true
+      noticePlacesStore
+        .getState()
+        .rows?.places.some(({ id }) => id === about) !== true
     ) {
       page.current?.focus({ preventScroll: true });
     }
@@ -709,19 +770,18 @@ export const NoticePlaces = ({
     }
   };
 
+  const checkKey = async () => {
+    await noticePlacesStore.refresh();
+    setLacksKey(false);
+  };
+
   const add = () => {
     if (!may("add-notice-place")) {
       return <RoleNote ask="add-notice-place" what={`Connecting ${name}`} />;
     }
 
-    if (lacksKey) {
-      return (
-        <NoStoreKey
-          onAgain={() => {
-            setLacksKey(false);
-          }}
-        />
-      );
+    if (isKeyless) {
+      return <NoStoreKey onAgain={checkKey} />;
     }
 
     if (places.length >= MAX_PLACES) {
@@ -734,6 +794,7 @@ export const NoticePlaces = ({
 
     return isOpen ? (
       <PlaceForm
+        canSave
         onClose={
           isConnected
             ? () => {
@@ -778,6 +839,7 @@ export const NoticePlaces = ({
           <SettingCard>
             {own.map((place) => (
               <Place
+                canSave={canSave}
                 key={place.id}
                 now={now}
                 onSaid={setSaid}
@@ -796,8 +858,8 @@ export const NoticePlaces = ({
           </SettingCard>
         </Section>
       ) : null}
-      {access}
       {add()}
+      {access}
     </section>
   );
 };

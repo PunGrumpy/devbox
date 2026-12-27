@@ -224,7 +224,10 @@ export const noticePlacesRoute = async (
   if (id === undefined) {
     return request.method === "POST"
       ? await save(request, places, null)
-      : Response.json({ places });
+      : Response.json({
+          canSave: !NO_KEY.test(request.headers.get("cookie") ?? ""),
+          places,
+        });
   }
 
   const found = places.find((each) => each.id === id);

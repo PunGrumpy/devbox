@@ -22,7 +22,7 @@ The hub on Cloudflare also says when it cannot save what it checks: `The hub can
 
 An owner can also add places to the hub itself, with no setting to change and no restart. The settings above stay as they are, and both are sent to, the settings' webhook first.
 
-On the hub page, open **Integrations** and pick **Slack**, **Discord**, **ntfy** or **Other webhook**. The field says where that service gives you an address. Paste it, choose what the place hears about, and press **Send a test and save**: the hub saves the address only once the test has arrived. The same page then shows how the last notice went, with **Test**, **Change** and **Remove**. A place the last notice did not reach stands first on **Integrations** and under **Needs a look**, with the reason. The settings' webhook is listed under the service it goes to, as one the page cannot change.
+On the hub page, open **Integrations** and pick **Slack**, **Discord**, **ntfy** or **Other webhook**. The field says where that service gives you an address. Paste it, choose what the place hears about, and press **Send a test and save**: the hub saves the address only once the test has arrived. The same page then shows when the last notice arrived, with **Send test**, **Change** and **Remove**. When it did not arrive, the page says why and offers **Replace address** first. A place the last notice did not reach stands first on **Integrations** and under **Needs a look**, with the reason. The settings' webhook is listed under the service it goes to, as one the page cannot change.
 
 The page uses these requests, which need an owner's session, all but the first.
 

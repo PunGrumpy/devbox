@@ -41,7 +41,10 @@ const placeSchema = z.object({
 /** Somewhere the hub sends its notices. The hub never gives its address back. */
 export type NoticePlace = z.infer<typeof placeSchema>;
 
-const listSchema = z.object({ places: z.array(placeSchema) });
+const listSchema = z.object({
+  canSave: z.boolean().default(true),
+  places: z.array(placeSchema),
+});
 
 export const MAX_PLACES = 20;
 
@@ -279,7 +282,7 @@ export const requestNoticePlaces = async (request: FetchLike = fetch) =>
     (status, _, body) => {
       const list = listSchema.safeParse(jsonIn(body));
 
-      return status === HTTP_OK && list.success ? list.data.places : null;
+      return status === HTTP_OK && list.success ? list.data : null;
     },
     "The hub did not say where it sends notices."
   );

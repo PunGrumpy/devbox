@@ -66,7 +66,7 @@ const One = ({ id }: { id: IntegrationId }) => {
           <p className="text-muted text-sm">{about}</p>
         </div>
       </div>
-      <AccessCard id={id} />
+      {isNoticeService(id) ? null : <AccessCard id={id} />}
       <SetUp id={id} />
     </div>
   );

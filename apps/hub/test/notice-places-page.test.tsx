@@ -36,7 +36,12 @@ interface Reply {
   readonly status: number;
 }
 
+interface Ability {
+  readonly canSave?: boolean;
+}
+
 let places: readonly NoticePlace[] = [];
+let ability: Ability = { canSave: true };
 let notices: { host: string; programs: boolean; signed: boolean } | null = null;
 let reply: Reply | Promise<Reply> = { body: null, status: 200 };
 let sent: string[] = [];
@@ -53,7 +58,7 @@ GlobalRegistrator.register({
               JSON.stringify(
                 pathname === "/api/settings"
                   ? { ...SETTINGS, notices }
-                  : { places }
+                  : { ...ability, places }
               )
             );
           }
@@ -104,6 +109,7 @@ const show = async (id: IntegrationId, role: Role = "owner") => {
 
 beforeEach(() => {
   places = [];
+  ability = { canSave: true };
   notices = null;
   reply = { body: null, status: 200 };
   sent = [];
@@ -196,12 +202,18 @@ const ALL_BUT_PROGRAMS = [
 const added = placeOf("1", { name: "Slack" });
 
 describe("connecting a service", () => {
-  test("says what the hub sends, reads and keeps before the form, and where to make an address", async () => {
+  test("starts with the form, says what is kept before the button, and what the hub does under it", async () => {
     await show("slack");
 
-    expect(text().indexOf("Reads")).toBeLessThan(
-      text().indexOf("Webhook address")
-    );
+    const said = [
+      "Webhook address",
+      "The hub keeps the address, and no page shows it again.",
+      "Send a test and save",
+      "Reads",
+    ].map((words) => text().indexOf(words));
+
+    expect(said).not.toContain(-1);
+    expect(said).toEqual(said.toSorted((one, other) => one - other));
     expect(text()).toContain("Add an incoming webhook to a channel");
     expect(
       document.querySelector('form a[href^="https://docs.slack.dev/"]')
@@ -326,9 +338,32 @@ describe("connecting a service", () => {
       "openssl rand -base64 32 | npx wrangler secret put HUB_STORE_KEY"
     );
 
-    await press("Try again");
+    await press("Check again");
 
     expect(field("Webhook address").value).toBe("");
+  });
+
+  test("shows that command from the start when the hub says it cannot save, until it can", async () => {
+    ability = { canSave: false };
+    await show("slack");
+
+    expect(document.querySelector("form")).toBeNull();
+    expect(document.querySelector("pre")?.textContent).toContain(
+      "npx wrangler secret put HUB_STORE_KEY"
+    );
+
+    ability = { canSave: true };
+    await press("Check again");
+
+    expect(document.querySelector("pre")).toBeNull();
+    expect(field("Webhook address").value).toBe("");
+  });
+
+  test("offers the form on a hub too old to say whether it can save", async () => {
+    ability = {};
+    await show("slack");
+
+    expect(document.querySelector("form")).not.toBeNull();
   });
 
   test("keeps the form for a 503 that is not about the key", async () => {
@@ -389,8 +424,8 @@ describe("a place the hub sends notices", () => {
 
     expect(rows()[0]).toContain(`${GONE} That was `);
     expect(rows()[1]).toContain("Hears about machines and projects.");
-    expect(rows()[1]).toContain("The last one arrived ");
-    expect(rows()[2]).toContain("Nothing was sent there yet.");
+    expect(rows()[1]).toContain("The last notice arrived ");
+    expect(rows()[2]).toContain("No notice has gone there yet.");
   });
 
   test("Test says that it arrived, and shows the hub's reason when it did not", async () => {
@@ -441,6 +476,36 @@ describe("a place the hub sends notices", () => {
       `PUT /api/notice-places/1 ${JSON.stringify({ kinds: ["machines", "projects", "programs"], name: "Ops chat" })}`,
     ]);
     expect(rows()[0]).toStartWith("Ops chat");
+  });
+
+  test("a broken place offers another address first, and Remove last", async () => {
+    places = [brokenPlace("1", GONE)];
+    await show("slack");
+
+    expect(
+      [...document.querySelectorAll("li button")].map((each) =>
+        each.getAttribute("aria-label")
+      )
+    ).toEqual([
+      "Replace the address of Team chat",
+      "Send a test to Team chat",
+      "Remove Team chat",
+    ]);
+
+    await press("Replace the address of Team chat");
+
+    expect(document.activeElement).toBe(field("New address"));
+    expect(text()).toContain("Add an incoming webhook to a channel");
+  });
+
+  test("offers no other address on a hub that cannot save one, but still its name and kinds", async () => {
+    ability = { canSave: false };
+    places = [brokenPlace("1", "Put its address in again.")];
+    await show("slack");
+    await press("Change Team chat");
+
+    expect(document.querySelector("input[type=password]")).toBeNull();
+    expect(field("Name").value).toBe("Team chat");
   });
 
   test("Remove says which kinds would then reach nobody, and takes one more press", async () => {
