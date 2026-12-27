@@ -49,7 +49,8 @@ type Asking =
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
  * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
  * forgotten once another deploy starts or the machine keeps another release, since the answer would
- * be to another question. `giveUp` forgets a question that left the page unanswered.
+ * be to another question. A refusal ends there too: an answer that was lost reads as one, and the
+ * release then shows that the machine took it. `giveUp` forgets a question that left the page unanswered.
  */
 export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -60,6 +61,10 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
     (next !== null || asking.release !== kept)
   ) {
     setAsking(null);
+  }
+
+  if (asking?.phase === "refused" && next !== null) {
+    setAsking({ id: next, phase: "taken" });
   }
 
   const live = useRef(true);

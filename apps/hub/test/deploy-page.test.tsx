@@ -258,6 +258,34 @@ describe("Deploy", () => {
     expect(button("Deploy")?.disabled).toBe(false);
   });
 
+  test("takes back that it did not start once the page shows the deploy, and gives the focus back at its end", async () => {
+    answers = {
+      deploy: {
+        body: { error: "edge-7 did not start the deploy." },
+        status: 502,
+      },
+      now: DEPLOYING,
+    };
+    await mount(allowing("deploy", "project-log"));
+    await press("Deploy");
+
+    expect(said()).toContain("did not start the deploy");
+
+    await becomes(DEPLOYING);
+
+    expect(said()).toContain("Deploying release 4");
+    expect(said()).not.toContain("did not start the deploy");
+
+    await step(loseFocus);
+    await becomes({
+      ...SHOP,
+      deployment: { kept: "3", live: "4", next: null },
+      releases: [release("4"), ...SHOP.releases],
+    });
+
+    expect(document.activeElement).toBe(button("Deploy") ?? null);
+  });
+
   test("shows how far it is even where the page may not read what it says", async () => {
     await mount(allowing("deploy"));
     await press("Deploy");
