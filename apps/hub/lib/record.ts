@@ -50,7 +50,7 @@ export const OUTCOME_LABEL = {
   failed: "Failed",
   refused: "Refused",
   started: "Started",
-  "under-way": "Under way",
+  "under-way": "On its way",
   unknown: "Not known",
 } satisfies Record<Outcome, string>;
 

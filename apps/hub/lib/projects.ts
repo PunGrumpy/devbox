@@ -329,7 +329,7 @@ export const roleOf = (
   const { deployment } = project;
 
   if (id === deployment.next) {
-    return "On its way";
+    return "Deploying";
   }
 
   if (id === deployment.live) {
