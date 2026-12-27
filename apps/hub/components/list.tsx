@@ -18,6 +18,7 @@ import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { fadesAcross, setFades } from "@/lib/fade";
+import { quoted } from "@/lib/search";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
 export const TEXT_LINK =
@@ -104,7 +105,7 @@ export const NoneShown = ({
       children
     ) : (
       <>
-        {`No ${searched} holds “${query.trim()}”.`}
+        {`No ${searched} holds “${quoted(query)}”.`}
         <button
           className={TEXT_LINK}
           onClick={() => {

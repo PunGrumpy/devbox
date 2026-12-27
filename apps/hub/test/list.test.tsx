@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   FlushHead,
   FlushTable,
+  NoneShown,
   TabRow,
   Toolbar,
   ToolSearch,
@@ -22,6 +23,26 @@ const TABS = [
     label: "Offline",
   },
 ] satisfies Tab[];
+
+describe("a list that holds nothing searched for", () => {
+  test("breaks a word wider than the page and keeps the way out in view", () => {
+    const html = renderToStaticMarkup(
+      <NoneShown
+        onClear={() => null}
+        query={"x".repeat(5000)}
+        searched="machine’s name"
+      />
+    );
+
+    expect(elementsOf(html, "div")[0]?.attributes.get("class")).toContain(
+      "wrap-anywhere"
+    );
+    expect(elementsOf(html, "button").map(({ text }) => text)).toEqual([
+      "Clear the search",
+    ]);
+    expect(html.length).toBeLessThan(1000);
+  });
+});
 
 describe("a tab row", () => {
   test("of filters is a named nav of links, the current one marked, each with its count", () => {

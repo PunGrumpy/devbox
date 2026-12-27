@@ -27,6 +27,17 @@ export interface Part {
   text: string;
 }
 
+const QUOTED = 60;
+
+/** What the person looked for as a sentence quotes it, cut where a paste would fill the page. */
+export const quoted = (query: string) => {
+  const letters = [...query.trim().slice(0, 4 * QUOTED)];
+
+  return letters.length > QUOTED
+    ? `${letters.slice(0, QUOTED).join("")}…`
+    : letters.join("");
+};
+
 const wordsOf = (query: string) =>
   query
     .toLowerCase()

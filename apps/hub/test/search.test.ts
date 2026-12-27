@@ -6,6 +6,7 @@ import {
   mark,
   NO_OFFERS,
   offersOf,
+  quoted,
   search,
   suggest,
 } from "@/lib/search";
@@ -57,6 +58,22 @@ const pageKeys = (query: string) =>
   search({ machines: fleet }, query, NOW)
     .groups.filter(({ label }) => label === "Pages")
     .flatMap(({ hits }) => hits.map(({ key }) => key));
+
+describe("a search as a sentence quotes it", () => {
+  test("stands as typed while it is short", () => {
+    expect(quoted("  edge 7 ")).toBe("edge 7");
+  });
+
+  test("is cut where a paste would push what follows off the page", () => {
+    expect(quoted("x".repeat(200_000))).toBe(`${"x".repeat(60)}…`);
+  });
+
+  test("is never cut through a letter", () => {
+    expect(quoted("\uD83D\uDE00".repeat(61))).toBe(
+      `${"\uD83D\uDE00".repeat(60)}…`
+    );
+  });
+});
 
 describe("mark", () => {
   test("splits text around what the query matched, whatever the case", () => {
