@@ -96,6 +96,7 @@ import type { ProjectTrouble } from "./project-troubles.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { askerOf, RECORD_PATH, recordAsk, recordIn } from "./record.ts";
 import type { AskingAgent } from "./record.ts";
+import { REPO_PATH, repoAsk } from "./repo.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
@@ -292,6 +293,10 @@ const overTailscale = (
 const lookingUp = (request: HubRequest, pathname: string) => {
   if (pathname === SKILLS_PATH) {
     return skillsAsk(request);
+  }
+
+  if (pathname === REPO_PATH) {
+    return repoAsk(request);
   }
 
   if (isPeople(pathname)) {
@@ -838,6 +843,7 @@ export const hub = Command.make(
             record,
             people,
             agentTokens,
+            github: signIn,
             names: snapshot.machines.map((m) => m.name),
             by: askerOf(gated.caller),
           };

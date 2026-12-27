@@ -317,6 +317,7 @@ export class Hub {
           this.#end(socket, 1000, "This machine left the hub.");
         }
       },
+      github: signIn,
       tunnels: Semaphore.makeUnsafe(1),
       record: recordIn(sql),
       people,

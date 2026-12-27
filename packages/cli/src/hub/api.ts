@@ -36,6 +36,7 @@ import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import { enroll, joined, MachineName, take, isFirstDial } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
+import type { GitHubSignIn } from "./github.ts";
 import {
   bearerOf,
   crossSite,
@@ -66,6 +67,8 @@ import {
 import type { Asker, AskingAgent, RecordAsk, RecordBook } from "./record.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
+import { readRepo, REPO_PATH, repoAsk } from "./repo.ts";
+import type { RepoAsk } from "./repo.ts";
 import { dropSent, forget, served, servedMonth } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
@@ -126,6 +129,7 @@ export type Routed =
   | { readonly skills: string }
   | { readonly ask: "people" }
   | { readonly ask: "agent-tokens" }
+  | RepoAsk
   | RecordAsk;
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
@@ -352,6 +356,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
     return recordAsk(request);
   }
 
+  if (pathname === REPO_PATH) {
+    return repoAsk(request);
+  }
+
   if (pathname === SKILLS_PATH) {
     const asked = skillsAsk(request);
 
@@ -478,6 +486,7 @@ export interface Edge {
   readonly tunnels: Semaphore.Semaphore;
   readonly record: RecordBook;
   readonly people: People;
+  readonly github: Option.Option<GitHubSignIn>;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
 }
@@ -750,6 +759,10 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     if ("ask" in routed) {
       if (routed.ask === "agent-tokens") {
         return answerAgentTokens(routed, edge.tokens.agents);
+      }
+
+      if (routed.ask === "repo") {
+        return yield* readRepo(routed, edge.github);
       }
 
       return routed.ask === "people"

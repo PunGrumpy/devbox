@@ -130,6 +130,7 @@ const slowestHere = async (
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
+    github: Option.none(),
     agentTokens: noAgentTokens(),
     by: askerOf(SIGNED_IN),
   };

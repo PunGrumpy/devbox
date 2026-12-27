@@ -653,6 +653,7 @@ const world = async () => {
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
+    github: Option.none(),
     now: () => now,
   };
 
@@ -885,6 +886,7 @@ const world = async () => {
           tunnels: edge.tunnels,
           record: edge.record,
           people: edge.people,
+          github: edge.github,
           agentTokens: edge.tokens.agents,
           by: Option.some({ kind: "agent", held: Option.none() }),
           names: NAMES,

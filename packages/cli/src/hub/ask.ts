@@ -17,6 +17,7 @@ import {
 import type { AgentTokens, AgentTokensAsk } from "./agent-tokens.ts";
 import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
+import type { GitHubSignIn } from "./github.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import { answerPeople, changeToPeople, isPeopleChange } from "./people.ts";
@@ -29,6 +30,8 @@ import {
   recordReply,
 } from "./record.ts";
 import type { Asker, RecordAsk, RecordBook } from "./record.ts";
+import { readRepo } from "./repo.ts";
+import type { RepoAsk } from "./repo.ts";
 import type { HubSecrets } from "./secrets.ts";
 import { searchSkills } from "./skills.ts";
 import type { SkillsAsk } from "./skills.ts";
@@ -48,6 +51,7 @@ export interface AskContext {
   readonly record: RecordBook;
   readonly people: People;
   readonly agentTokens: AgentTokens;
+  readonly github: Option.Option<GitHubSignIn>;
   /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
 }
@@ -135,11 +139,12 @@ export type Ask =
   | PeopleAsk
   | AgentTokensAsk
   | SkillsAsk
+  | RepoAsk
   | RecordAsk;
 
 type Doing = Exclude<
   Ask,
-  SkillsAsk | RecordAsk | { readonly ask: "people" | "agent-tokens" }
+  SkillsAsk | RepoAsk | RecordAsk | { readonly ask: "people" | "agent-tokens" }
 >;
 
 const askedBy = (asked: Doing, { agentTokens, people }: AskContext) => {
@@ -175,6 +180,10 @@ const doing = (asked: Doing, context: AskContext) => {
 export const answer = (asked: Ask, context: AskContext) => {
   if (asked.ask === "skills") {
     return searchSkills(asked.q);
+  }
+
+  if (asked.ask === "repo") {
+    return readRepo(asked, context.github);
   }
 
   if (asked.ask === "record") {

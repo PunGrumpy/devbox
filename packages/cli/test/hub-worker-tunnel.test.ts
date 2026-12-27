@@ -179,6 +179,7 @@ const hubOf = ({
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
+    github: Option.none(),
     now: () => NOW,
   };
 

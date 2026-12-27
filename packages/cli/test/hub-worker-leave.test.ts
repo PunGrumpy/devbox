@@ -170,6 +170,7 @@ const hubWithEdge7 = async () => {
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
+    github: Option.none(),
     now: () => NOW,
   };
 

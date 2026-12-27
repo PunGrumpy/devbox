@@ -4,13 +4,14 @@ import type { Project, ProjectSpec } from "@devbox/machine/project.ts";
 import { handOut, newChallenges } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
-import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+import { Effect, Layer, Option, Result, Schema, Semaphore } from "effect";
 import { constUndefined, constVoid } from "effect/Function";
 
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import { enroll, take } from "../../src/hub/enroll.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
+import { githubSignInOf } from "../../src/hub/github.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Caller, Reply } from "../../src/hub/login.ts";
 import type { McpTokens } from "../../src/hub/mcp.ts";
@@ -23,6 +24,7 @@ import type { Line } from "../../src/hub/relay.ts";
 import { keepHost, tick } from "../../src/hub/sample.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { SIGNED_IN } from "./callers.ts";
+import { githubSettings } from "./github.ts";
 import {
   KNOWN_MACHINE,
   received,
@@ -157,6 +159,14 @@ interface Playing {
   readonly request?: Http["Service"]["request"];
 }
 
+const SIGN_IN = Result.getSuccess(
+  githubSignInOf({
+    ...githubSettings("https://hub.example.com"),
+    HUB_GITHUB_API_URL: "",
+    HUB_GITHUB_URL: "",
+  })
+);
+
 const INVENTORY = {
   root: true,
   disks: [],
@@ -254,6 +264,7 @@ export const workerOver = ({
         tokens,
         people,
         record,
+        github: SIGN_IN,
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
@@ -335,6 +346,7 @@ export const machineOver = ({
             people,
             record,
             agentTokens: tokens.agents,
+            github: SIGN_IN,
             secrets: SIGNER,
             spokePort: 3782,
             t3Port: 3773,
