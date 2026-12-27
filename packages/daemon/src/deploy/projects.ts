@@ -358,6 +358,10 @@ export const projectsHere = (places: ProjectPlaces) =>
 
           const kept = found.success;
 
+          if (kept.record.leaving) {
+            return Result.succeed(kept);
+          }
+
           if (kept.record.deployment.next !== null) {
             return refused(409, DEPLOY_RUNNING);
           }

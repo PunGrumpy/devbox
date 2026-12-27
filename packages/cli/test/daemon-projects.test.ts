@@ -13,6 +13,7 @@ import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
 import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
 import { sendTo } from "@devbox/daemon/deploy/visitors.ts";
+import { TIMED_OUT } from "@devbox/machine/host.ts";
 import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
@@ -24,7 +25,7 @@ import {
   ProjectLog,
   REMOVE_UNFINISHED,
 } from "@devbox/machine/project.ts";
-import type { ProjectSpec } from "@devbox/machine/project.ts";
+import type { Project, ProjectSpec } from "@devbox/machine/project.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Result } from "effect";
 
@@ -39,6 +40,8 @@ import {
   aSecond,
   daemon,
   deployed,
+  goBy,
+  heldPull,
   runningOn,
   errorIn,
 } from "./support/projects.ts";
@@ -59,6 +62,9 @@ const wait = (ms: number) =>
   Effect.promise(async () => {
     await Bun.sleep(ms);
   });
+
+const checksOf = ({ watch }: Project) =>
+  watch?.days.reduce((sum, { checks }) => sum + checks, 0) ?? 0;
 
 const removedFrom = async (server: Server) => {
   const { value } = await daemon(server, (hub) =>
@@ -593,6 +599,69 @@ describe("a devboxd that stops", () => {
     ]);
     expect(runningOn(server.docker)).toEqual(["devbox-proxy", "devbox-web-2"]);
   });
+
+  test("takes the name it pulled an image as off once docker answers again", async () => {
+    const server = serverWith();
+    const { docker, m } = server;
+    const image = "ghcr.io/example/web:1";
+    docker.registry.set(image, `ghcr.io/example/web@sha256:${"d".repeat(64)}`);
+    const { respond } = m;
+    let isHung = false;
+
+    m.respond = (argv, env) => {
+      isHung ||= argv[2] === "rm" && argv.at(-1) === image;
+
+      return isHung && ["image", "version", "info"].includes(argv[1] ?? "")
+        ? { code: TIMED_OUT, stderr: "", stdout: "" }
+        : respond(argv, env);
+    };
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(fromImage(image));
+        yield* goBy(5);
+        const before = docker.images.has(image);
+        m.respond = respond;
+        yield* hub.settled();
+        yield* goBy(60);
+
+        return before;
+      })
+    );
+
+    expect(value).toBe(true);
+    expect([...docker.images.keys()]).not.toContain(image);
+  });
+
+  test("leaves no list of what it pulled once the last project goes", async () => {
+    const server = serverWith();
+    const { docker, m } = server;
+    const image = "ghcr.io/example/web:1";
+    const pulled = path.join(server.state, "pulled");
+    docker.registry.set(image, `ghcr.io/example/web@sha256:${"d".repeat(64)}`);
+    const { respond } = m;
+
+    m.respond = (argv, env) =>
+      argv[2] === "rm" && argv.at(-1) === image
+        ? { code: TIMED_OUT, stderr: "", stdout: "" }
+        : respond(argv, env);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(fromImage(image));
+        yield* hub.settled();
+        const before = existsSync(pulled);
+        m.respond = respond;
+        yield* hub.ask("remove-project", { project: "web" });
+
+        return before;
+      })
+    );
+
+    expect(value).toBe(true);
+    expect(existsSync(pulled)).toBe(false);
+    expect([...docker.images.keys()]).toEqual([]);
+  });
 });
 
 describe("a live release whose image is gone", () => {
@@ -678,6 +747,7 @@ describe("two projects on one machine", () => {
     const isOldGone = () => !docker.images.has("devbox/web:1");
 
     let isPulledFirst = false;
+    let isPulling = false;
 
     m.respondLater = (argv, env) => {
       const isOthers = argv.some((word) => word.includes("/other/"));
@@ -687,11 +757,11 @@ describe("two projects on one machine", () => {
       }
 
       isPulledFirst = !isOldGone();
+      isPulling = true;
       const ran = m.respond(argv, env) ?? ok();
 
       return wait(1).pipe(
-        Effect.repeat({ times: 500, until: isOldGone }),
-        Effect.andThen(wait(20)),
+        Effect.repeat({ until: () => !isPulling }),
         Effect.as(ran)
       );
     };
@@ -708,14 +778,63 @@ describe("two projects on one machine", () => {
           name: "other",
           domains: ["other.example.com"],
         });
+        const web = yield* hub.settled();
+        const before = checksOf(web);
+        yield* goBy(300);
+        const during = checksOf(yield* hub.project()) - before;
+        const wasPulling = isPulling;
+        isPulling = false;
+        const other = yield* hub.settled("other");
+        yield* goBy(60);
 
-        return [yield* hub.settled(), yield* hub.settled("other")];
+        return { during, wasPulling, both: [web, other] };
       })
     );
 
     expect(isPulledFirst).toBe(true);
+    expect(value.wasPulling).toBe(true);
+    expect(value.during).toBeGreaterThan(3);
     expect(isOldGone()).toBe(true);
-    expect(value.map(({ deployment }) => deployment.live)).toEqual(["3", "1"]);
+    expect(value.both.map(({ deployment }) => deployment.live)).toEqual([
+      "3",
+      "1",
+    ]);
+  });
+
+  test("do not wait for each other's pulls, so one is watched and deployed while the other's goes on", async () => {
+    const server = serverWith();
+    const image = "ghcr.io/example/other:1";
+    server.docker.registry.set(
+      image,
+      `ghcr.io/example/other@sha256:${"d".repeat(64)}`
+    );
+    const release = heldPull(server, image);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(WEB);
+        const before = checksOf(yield* hub.settled());
+        yield* hub.settle({
+          ...fromImage(image),
+          name: "other",
+          domains: ["other.example.com"],
+        });
+        yield* goBy(300);
+        const during = checksOf(yield* hub.project()) - before;
+        push(server.docker, "b");
+        yield* hub.deploy();
+        const web = yield* hub.settled();
+        const other = yield* hub.project("other");
+        release();
+
+        return { during, other, web, after: yield* hub.settled("other") };
+      })
+    );
+
+    expect(value.during).toBeGreaterThan(3);
+    expect(value.web.deployment.live).toBe("2");
+    expect(value.other.deployment.next).toBe("1");
+    expect(value.after.deployment.live).toBe("1");
   });
 
   test("keep their own visitors when the switch of one did not take and the other then moves", async () => {
@@ -914,6 +1033,36 @@ describe("a removal that was cut off", () => {
     expect(existsSync(path.join(server.state, "projects/web.json"))).toBe(
       false
     );
+  });
+
+  test("is not written down again when a hub asks once more", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const file = path.join(server.state, "projects/web.json");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        const ask = hub.ask("remove-project", { project: "web" });
+        server.docker.isStuck = true;
+        const first = yield* ask;
+        const { ino } = statSync(file);
+        const second = yield* ask;
+        const isSame = statSync(file).ino === ino;
+        server.docker.isStuck = false;
+        yield* goBy(60);
+
+        return {
+          isSame,
+          said: [first, second].map(({ text }) => errorIn(text)),
+        };
+      })
+    );
+
+    expect(value).toEqual({
+      isSame: true,
+      said: [REMOVE_UNFINISHED, REMOVE_UNFINISHED],
+    });
+    expect(existsSync(file)).toBe(false);
   });
 });
 

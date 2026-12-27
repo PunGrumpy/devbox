@@ -2,17 +2,18 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 
 import {
-  forgetPartialArgs,
+  fileUnderArgs,
+  forgetTheseArgs,
   partialTag,
-  setAsideArgs,
   snapshotsArgs,
 } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
+  forgetOld,
   fsFailed,
   mustHaveRun,
+  isLockedOut,
   onceUnlocked,
-  restic,
 } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
 import { lastRun, recordRun } from "@devbox/machine/backup.ts";
@@ -193,46 +194,23 @@ export const backingUp = <R>(
 
 const SOME_UNREAD = 3;
 
-const setAside = (repository: Repository, { stdout }: Ran) =>
-  Effect.gen(function* () {
-    const id = /^snapshot (?<id>[0-9a-f]+) saved$/mu.exec(stdout)?.groups?.id;
+const SAVED = /^snapshot (?<id>[0-9a-f]+) saved$/mu;
 
-    if (id !== undefined) {
-      yield* restic(repository, setAsideArgs(repository.tag, id));
-      yield* restic(repository, forgetPartialArgs(repository));
-    }
-  });
+const FILE_WAIT_MS = 60_000;
 
-/**
- * Fails unless `ran`, a backup restic made with `argv`, went well. One that could not read every file
- * still leaves a snapshot, which is set aside first, so it is never the latest.
- */
-export const mustHaveReadAll = (
-  repository: Repository,
-  argv: readonly string[],
-  ran: Ran
-) =>
-  Effect.gen(function* () {
-    if (ran.code === SOME_UNREAD) {
-      yield* setAside(repository, ran);
+const MOST_PARTIAL = 3;
 
-      return yield* new BackupFailed({
-        message: `restic could not read every file, so what it read is apart, under the tag ${partialTag(repository.tag)}`,
-        hint: ran.stderr,
-      });
-    }
-
-    yield* mustHaveRun(argv, ran);
-  });
+const PARTIAL_MS = 30 * DAY_MS;
 
 const Snapshot = Schema.Struct({
   id: Schema.String,
   short_id: Schema.String,
   time: Schema.String,
   tags: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+  original: Schema.optionalKey(Schema.String),
 });
 
-/** A snapshot, as restic lists it. */
+/** A snapshot, as restic lists it. `original` is the id it had before it got other tags. */
 export type Snapshot = typeof Snapshot.Type;
 
 const Listed = Schema.fromJsonString(Schema.NullOr(Schema.Array(Snapshot)));
@@ -257,6 +235,144 @@ export const snapshotsIn = (repository: Repository) =>
     );
 
     return listed ?? [];
+  });
+
+const dropPartial = (repository: Repository) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const now = yield* Clock.currentTimeMillis;
+
+    const partial = yield* snapshotsIn({
+      ...repository,
+      tag: partialTag(repository.tag),
+    });
+
+    const old = partial
+      .toSorted((a, b) => Date.parse(b.time) - Date.parse(a.time))
+      .filter(
+        ({ time }, newer) =>
+          newer >= MOST_PARTIAL || now - Date.parse(time) > PARTIAL_MS
+      );
+
+    if (old.length === 0) {
+      return;
+    }
+
+    const argv = forgetTheseArgs(old.map(({ id }) => id));
+
+    const ran = yield* onceUnlocked(
+      repository,
+      host.run(argv, { env: repository.env }),
+      FILE_WAIT_MS
+    );
+
+    if (!isLockedOut(ran)) {
+      yield* mustHaveRun(argv, ran);
+    }
+  });
+
+/**
+ * Prunes the repository after a backup, as `forgetOld` does, and first forgets the snapshots of it
+ * that did not end well but for the newest few of the last month, so what they alone hold goes too.
+ */
+export const forgetAll = (repository: Repository, within?: string) =>
+  Effect.andThen(dropPartial(repository), forgetOld(repository, within));
+
+const fileUnder = (
+  repository: Repository,
+  tag: string,
+  id: string,
+  waitMs?: number
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const argv = fileUnderArgs(tag, id);
+
+    const ran = yield* onceUnlocked(
+      repository,
+      host.run(argv, { env: repository.env }),
+      waitMs
+    );
+
+    if (isLockedOut(ran)) {
+      return false;
+    }
+
+    yield* mustHaveRun(argv, ran);
+    const filed = yield* snapshotsIn({ ...repository, tag });
+
+    if (!filed.some(({ original }) => original?.startsWith(id) === true)) {
+      return yield* new BackupFailed({
+        message: `restic could not give the snapshot ${id} the tag ${tag}`,
+        hint: ran.stderr.trim() || undefined,
+      });
+    }
+
+    return true;
+  });
+
+/** A restic that backs up: its command for a repository, and what runs it. */
+export interface Upload<R> {
+  readonly argvTo: (repository: Repository) => readonly string[];
+  readonly run: (
+    argv: readonly string[]
+  ) => Effect.Effect<Ran, BackupFailed, R>;
+}
+
+const made = <R>(
+  repository: Repository,
+  { argvTo, run }: Upload<R>,
+  tag: string
+) =>
+  Effect.gen(function* () {
+    const apart = partialTag(repository.tag);
+    const argv = argvTo({ ...repository, tag });
+    const ran = yield* onceUnlocked(repository, run(argv));
+    const id = SAVED.exec(ran.stdout)?.groups?.id;
+
+    if (ran.code === SOME_UNREAD) {
+      const isApart =
+        tag === apart ||
+        (id !== undefined && (yield* fileUnder(repository, apart, id)));
+
+      yield* Effect.ignore(dropPartial(repository));
+
+      return yield* new BackupFailed({
+        message: isApart
+          ? `restic could not read every file, so what it read is apart, under the tag ${apart}`
+          : `restic could not read every file, and what it read is the latest under the tag ${tag}, since another machine uses the repository`,
+        hint: ran.stderr.trim() || undefined,
+      });
+    }
+
+    yield* mustHaveRun(argv, ran);
+
+    if (id === undefined) {
+      return yield* new BackupFailed({
+        message: "restic did not say which snapshot it made",
+      });
+    }
+
+    return id;
+  });
+
+/**
+ * Backs up to `repository` with `upload`, under `tag`, and fails unless restic read every file. The
+ * snapshot begins apart from the others and gets `tag` once it is whole, so one that is not is never
+ * the latest. A new tag needs the repository to itself and a snapshot does not, so while another
+ * machine uploads to it, restic makes the snapshot again, under `tag`, from what is there by then.
+ */
+export const backUpWhole = <R>(
+  repository: Repository,
+  upload: Upload<R>,
+  tag = repository.tag
+) =>
+  Effect.gen(function* () {
+    const id = yield* made(repository, upload, partialTag(repository.tag));
+
+    if (!(yield* fileUnder(repository, tag, id, FILE_WAIT_MS))) {
+      yield* made(repository, upload, tag);
+    }
   });
 
 /** Has the backups of what `begun` stands for go on from here, whatever the repository holds. */

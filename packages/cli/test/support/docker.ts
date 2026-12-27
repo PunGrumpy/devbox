@@ -117,6 +117,10 @@ const loadedFrom = (dir: string) => {
     }
 
     for (const domain of (groups.domains ?? "").split(", ")) {
+      if (sites.has(domain)) {
+        return null;
+      }
+
       sites.set(domain, groups.to ?? "");
     }
   }

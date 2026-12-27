@@ -6,6 +6,7 @@ import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
+import { databases, restores } from "./search/databases.ts";
 import { disks } from "./search/disks.ts";
 import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
@@ -13,6 +14,7 @@ import { hub } from "./search/hub.ts";
 import { joining } from "./search/joining.ts";
 import { migrate } from "./search/migrate.ts";
 import { places } from "./search/places.ts";
+import { projects } from "./search/projects.ts";
 import { proxy } from "./search/proxy.ts";
 import { record } from "./search/record.ts";
 import { redaction } from "./search/redaction.ts";
@@ -124,6 +126,68 @@ describe("whatever happens in between", () => {
     expect(
       await foundBy(workspace, [10, 25, 36, 37, 58, 101, 311, 344, 714])
     ).toEqual([]);
+  });
+
+  test("a project serves its last healthy version, each deploy and removal ends, and nothing it made stays behind, wherever devboxd is killed", async () => {
+    expect(await foundBy(projects, [145, 572, 765, 5680])).toEqual([]);
+  });
+
+  test("an image devboxd was killed after it pulled goes, also when its tag moved before devboxd was back", async () => {
+    expect(
+      await projects.broken([
+        {
+          do: "goes wrong",
+          how: { do: "dies at", word: "pull", after: true, goesOn: false },
+        },
+        {
+          do: "settle",
+          name: "web",
+          source: "image",
+          domain: 0,
+          data: false,
+        },
+        { do: "push", behaviour: "well" },
+      ])
+    ).toBeNull();
+  });
+
+  test("a database keeps its rows and its login, and leaves no image of a version it does not run", async () => {
+    expect(await foundBy(databases, [26, 68, 71])).toEqual([]);
+  });
+
+  test("an update of a database ends in time when the clock goes back a day meanwhile", async () => {
+    expect(
+      await databases.broken([
+        { do: "push", behaviour: "never-ready" },
+        { do: "update", database: "main" },
+        { do: "wait", ms: 30_000 },
+        {
+          do: "goes wrong",
+          how: { do: "clock is set", ms: -24 * 60 * 60_000 },
+        },
+      ])
+    ).toBeNull();
+  });
+
+  test("a restore brings back a whole backup or says why not, and leaves the database it came from alone", async () => {
+    expect(await foundBy(restores, [29, 77, 239, 265])).toEqual([]);
+  });
+
+  test("the files of a restore devboxd was killed in go, also when the repository is down by then", async () => {
+    expect(
+      await restores.broken([
+        { do: "write", database: "main", project: "web" },
+        { do: "dump", database: "main" },
+        { do: "wait", ms: 30_000 },
+        {
+          do: "goes wrong",
+          how: { do: "dies at", word: "restore", after: true, goesOn: false },
+        },
+        { do: "restore", from: "main", database: "copy" },
+        { do: "repository is down", down: true },
+        { do: "wait", ms: 70_000 },
+      ])
+    ).toBeNull();
   });
 
   test("a client reads what T3 Code wrote as it writes it, and whichever side goes, the other is told", async () => {
