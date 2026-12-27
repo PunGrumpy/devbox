@@ -25,6 +25,7 @@ interface Waiting {
   readonly before: number;
   readonly fail: (cause: Error) => void;
   readonly give: (reply: Reply) => void;
+  readonly order: number;
   readonly reply: Reply;
   readonly until: number;
 }
@@ -73,6 +74,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
   let unreadable = false;
   let visitFrom = 0;
   let refused: readonly Refused[] = [];
+  const heard = new Map<string, number>();
   let told: ReadonlyMap<string, string> = new Map();
 
   const settle = (one: Waiting) => {
@@ -89,7 +91,11 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
       onTaken(asked);
     } else if (isChange(asked)) {
       refused = [...refused, { before, why: errorIn(reply) }];
-    } else if (reply.status === HTTP_OK) {
+    } else if (
+      reply.status === HTTP_OK &&
+      one.order > (heard.get(asked.path) ?? 0)
+    ) {
+      heard.set(asked.path, one.order);
       told = new Map([...told, [asked.path, reply.body]]);
     }
 
@@ -155,6 +161,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
         reply,
         fail: reject,
         give: resolve,
+        order: asks,
         until: Date.now() + (POLLED.has(asked.path) ? READ_MS : CHANGE_MS),
       } satisfies Waiting;
 

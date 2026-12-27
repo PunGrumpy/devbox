@@ -375,6 +375,14 @@ export const createModelHub = () => {
     const base =
       before ??
       project(spec.name, {
+        backup:
+          spec.data.length === 0
+            ? null
+            : { last: { last: "never" }, running: false },
+        data: spec.data.map((path) => ({
+          volume: `${spec.name}-data`,
+          path,
+        })),
         deployment: { kept: null, live: null, next: null },
         domains: spec.domains.map((name) => ({ certificate: "waiting", name })),
         releases: [],
