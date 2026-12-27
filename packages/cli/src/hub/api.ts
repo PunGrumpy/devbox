@@ -43,17 +43,20 @@ import { reachesOf } from "./mcp-tools.ts";
 import { answerMcp, isMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
+import { answerPeople, changeToPeople, isPeople, peopleAsk } from "./people.ts";
+import type { People, PeopleAsk, PeopleChange } from "./people.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import {
+  askedOf,
+  askedOfHub,
   askerOf,
   changeAtCloudflare,
-  changeOn,
   RECORD_PATH,
   recordAsk,
   recorded,
   recordReply,
 } from "./record.ts";
-import type { Change, RecordAsk, RecordBook } from "./record.ts";
+import type { RecordAsk, RecordBook } from "./record.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { dropSent, forget, served, servedMonth } from "./sample.ts";
@@ -100,8 +103,8 @@ export interface Tunneling {
 
 /**
  * The reply, the machine whose socket to accept, what to ask a machine over its socket, a change
- * to the Cloudflare login or to what the hub publishes, what to search skills.sh for, what to read
- * of the record, how to make a machine's one-time code, or the reply to a machine that joined under
+ * to the Cloudflare login, to what the hub publishes or to who may use it, what to search skills.sh
+ * for, what to read of the people or the record, how to make a machine's one-time code, or the reply to a machine that joined under
  * a new name with the name it left, for the hub to forget.
  */
 export type Routed =
@@ -113,7 +116,9 @@ export type Routed =
   | { readonly forget: string }
   | { readonly joined: Reply; readonly leaves: string }
   | { readonly enrolled: () => Reply; readonly name: string }
+  | { readonly people: PeopleChange }
   | { readonly skills: string }
+  | { readonly ask: "people" }
   | RecordAsk;
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
@@ -311,7 +316,19 @@ const cloudflareRoute = (request: HubRequest, hub: EdgeHub) => {
   return { cloudflare: asked } satisfies Routed;
 };
 
+const peopleRoute = (request: HubRequest) => {
+  const asked: Reply | PeopleAsk = peopleAsk(request);
+
+  return "status" in asked || asked.ask === "people"
+    ? asked
+    : ({ people: asked } satisfies Routed);
+};
+
 const lookingUp = (request: HubRequest, pathname: string) => {
+  if (isPeople(pathname)) {
+    return peopleRoute(request);
+  }
+
   if (pathname === RECORD_PATH) {
     return recordAsk(request);
   }
@@ -442,6 +459,7 @@ export interface Edge {
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
   readonly tunnels: Semaphore.Semaphore;
   readonly record: RecordBook;
+  readonly people: People;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
 }
@@ -526,7 +544,7 @@ const mcpReaches = (edge: Edge) => {
         edge.record,
         {
           by: Option.some({ kind: "agent" }),
-          change: changeOn(relayed.name, action, fields),
+          asked: askedOf(relayed.name, action, fields),
           now: edge.now,
         },
         Effect.promise(
@@ -544,29 +562,34 @@ type Doing = Extract<
   | { readonly enrolled: () => Reply }
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling }
+  | { readonly people: PeopleChange }
 >;
 
-const DOING = ["relay", "forget", "enrolled", "cloudflare", "tunnel"];
+const DOING = ["relay", "forget", "enrolled", "cloudflare", "tunnel", "people"];
 
 const isDoing = (routed: Routed): routed is Doing =>
   DOING.some((key) => key in routed);
 
-const changeOf = (doing: Doing) => {
+const askedBy = (doing: Doing, people: People) => {
   if ("relay" in doing) {
     const { action, fields, name } = doing.relay;
 
-    return changeOn(name, action, fields);
+    return askedOf(name, action, fields);
   }
 
   if ("tunnel" in doing) {
-    return changeOn(doing.tunnel.name, doing.tunnel.action, {});
+    return askedOf(doing.tunnel.name, doing.tunnel.action, {});
   }
 
   if ("cloudflare" in doing) {
-    return Option.some<Change>(changeAtCloudflare(doing.cloudflare));
+    return askedOfHub(changeAtCloudflare(doing.cloudflare));
   }
 
-  return Option.some<Change>(
+  if ("people" in doing) {
+    return askedOfHub(changeToPeople(doing.people, people));
+  }
+
+  return askedOfHub(
     "forget" in doing
       ? { action: "forget", machine: doing.forget, about: {} }
       : { action: "enroll", machine: doing.name, about: {} }
@@ -618,6 +641,10 @@ const doing = (asked: Doing, edge: Edge) => {
     return answerCloudflare(asked.cloudflare, edge.tunnels);
   }
 
+  if ("people" in asked) {
+    return answerPeople(asked.people, edge.people, edge.now());
+  }
+
   if ("enrolled" in asked) {
     return Effect.sync(asked.enrolled);
   }
@@ -658,7 +685,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
         edge.record,
         {
           by: askerOf(request.caller),
-          change: changeOf(routed),
+          asked: askedBy(routed, edge.people),
           now: edge.now,
         },
         doing(routed, edge)
@@ -676,7 +703,9 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     if ("ask" in routed) {
-      return yield* recordReply(edge.record, routed.before, edge.now());
+      return routed.ask === "people"
+        ? yield* answerPeople(routed, edge.people, edge.now())
+        : yield* recordReply(edge.record, routed.before, edge.now());
     }
 
     const answered: Reply | { readonly accept: string } = routed;

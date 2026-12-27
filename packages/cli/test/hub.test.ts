@@ -11,8 +11,8 @@ import type {
 } from "@devbox/machine/snapshot.ts";
 import { Effect, Option, Schema } from "effect";
 
+import { databaseFile } from "../src/hub/database-file.ts";
 import { HISTORY_LIMIT, nextHistory } from "../src/hub/history.ts";
-import { recordFile } from "../src/hub/record-file.ts";
 import { forgetIn, readIn, restore, serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
@@ -248,7 +248,7 @@ describe("devbox hub", () => {
         },
       ],
     });
-    expect(existsSync(recordFile(m.home))).toBe(true);
+    expect(existsSync(databaseFile(m.home))).toBe(true);
   });
 
   test("requests read the last snapshot and never probe", async () => {

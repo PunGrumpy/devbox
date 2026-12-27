@@ -10,7 +10,10 @@ import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
+import { admitMachine } from "../../src/hub/act.ts";
 import { answerRequest } from "../../src/hub/api.ts";
+import { answer } from "../../src/hub/ask.ts";
+import type { AskContext } from "../../src/hub/ask.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Asset, HubMachine, HubSnapshot } from "../../src/hub/hub.ts";
@@ -19,11 +22,14 @@ import { reachesOf } from "../../src/hub/mcp-tools.ts";
 import { answerMcp, isMcp } from "../../src/hub/mcp.ts";
 import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
+import { askerOf } from "../../src/hub/record.ts";
 import { Calls, signerOf } from "../../src/hub/relay.ts";
 import type { Line } from "../../src/hub/relay.ts";
 import type { Attachment } from "../../src/hub/sample.ts";
+import { HubStore } from "../../src/hub/store.ts";
 import { keyFrom } from "../search/keys.ts";
 import { readJson } from "./json.ts";
+import { nobody } from "./people.ts";
 import { emptyRecord } from "./record.ts";
 import { NOTHING_SET } from "./settings.ts";
 
@@ -117,12 +123,14 @@ export const snapshotAt = (now: number) =>
     tunnels: [],
   }) satisfies HubSnapshot;
 
-const noHttp = Layer.succeed(Http, {
+const NO_HTTP = {
   request: () => Effect.succeed(Option.none()),
   fetchText: () => Effect.succeed(Option.none()),
   post: () => Effect.succeed(Option.none()),
   dial: () => Effect.die("a hub dials nothing for a request"),
-});
+} satisfies Http["Service"];
+
+const noHttp = Layer.succeed(Http, NO_HTTP);
 
 const Does = Schema.Struct({ do: Schema.String });
 
@@ -174,7 +182,12 @@ export interface Answered {
 export type Hub = (request: HubRequest) => Promise<Answered>;
 
 /** The hub on Cloudflare over `kv`. Each action it signs for the machine goes in `asked`. */
-export const workerHub = (kv: Kv, tokens: McpTokens, asked: string[]) => {
+export const workerHub = (
+  kv: Kv,
+  tokens: McpTokens,
+  asked: string[],
+  people = nobody()
+) => {
   const calls = new Calls();
   const challenges = newChallenges();
 
@@ -203,6 +216,7 @@ export const workerHub = (kv: Kv, tokens: McpTokens, asked: string[]) => {
       answerRequest(request, {
         kv,
         calls,
+        people,
         tokens,
         settings: NOTHING_SET,
         signer: SIGNER,
@@ -227,31 +241,76 @@ export const workerHub = (kv: Kv, tokens: McpTokens, asked: string[]) => {
   }) satisfies Hub;
 };
 
-/** `devbox hub` with the page's files from `asset`. Each action it would sign goes in `asked`. */
+const noStore = Layer.succeed(HubStore, {
+  get: () => Effect.succeed(Option.none()),
+  put: () => Effect.void,
+  remove: () => Effect.succeed(true),
+});
+
+const overHttp = (asked: string[]) => {
+  const challenges = newChallenges();
+
+  return Layer.succeed(Http, {
+    ...NO_HTTP,
+    fetchText: () =>
+      Effect.sync(() =>
+        Option.some({
+          body: JSON.stringify({ nonce: handOut(challenges, Date.now()) }),
+          ms: 1,
+        })
+      ),
+    post: (_url: string, { body }: { readonly body: string }) =>
+      Effect.sync(() => {
+        const action = readJson(Does, body).do;
+        asked.push(action);
+
+        return Option.some({ status: 200, body: said(action) });
+      }),
+  });
+};
+
+/** `devbox hub` with the page's files from `asset`. Each action it signs for the machine goes in `asked`. */
 export const machineHub = (
   tokens: McpTokens,
   asked: string[],
-  asset: (pathname: string) => Asset | undefined
+  asset: (pathname: string) => Asset | undefined,
+  people = nobody()
 ) => {
-  const ask = (action: string) => {
-    asked.push(action);
-
-    return { status: 202, headers: {}, body: said(action) } satisfies Reply;
-  };
+  const record = emptyRecord();
+  const tunnels = Semaphore.makeUnsafe(1);
+  const services = Layer.merge(overHttp(asked), noStore);
 
   return (async (request) => {
     const now = Date.now();
     const snapshot = snapshotAt(now);
 
+    const context: AskContext = {
+      people,
+      record,
+      tunnels,
+      by: isMcp(request)
+        ? Option.some({ kind: "agent" })
+        : askerOf(request.caller),
+      names: [KNOWN_MACHINE],
+      secrets: SIGNER,
+      spokePort: 3782,
+      t3Port: 3773,
+    };
+
     if (isMcp(request)) {
+      const reaches = reachesOf(
+        Effect.succeed(snapshot),
+        (name, action, fields) => {
+          const admitted = admitMachine({ name, action }, snapshot);
+
+          return "status" in admitted
+            ? Effect.succeed(admitted)
+            : answer({ ...admitted, fields }, context);
+        }
+      );
+
       const reply = await Effect.runPromise(
-        answerMcp(
-          request,
-          tokens,
-          reachesOf(Effect.succeed(snapshot), (_, action) =>
-            Effect.sync(() => ask(action))
-          )
-        )
+        answerMcp(request, tokens, reaches).pipe(Effect.provide(services))
       );
 
       return { reply, accepted: null };
@@ -263,10 +322,14 @@ export const machineHub = (
       asset
     );
 
-    return {
-      accepted: null,
-      reply: "status" in routed ? routed : ask(routed.ask),
-    };
+    const reply =
+      "status" in routed
+        ? routed
+        : await Effect.runPromise(
+            answer(routed, context).pipe(Effect.provide(services))
+          );
+
+    return { reply, accepted: null };
   }) satisfies Hub;
 };
 

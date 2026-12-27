@@ -12,7 +12,7 @@ import path from "node:path";
 import { notAllowed } from "@devbox/machine/signed.ts";
 import { Schema } from "effect";
 
-import { recordFile, sqlIn } from "../src/hub/record-file.ts";
+import { databaseFile, sqlIn } from "../src/hub/database-file.ts";
 import {
   MAX_RECORD_ROWS,
   RECORD_MS,
@@ -37,7 +37,14 @@ const HUBS = [
 const EDGE = "/api/machines/edge-7";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const PERSON = { kind: "person", id: "4242", login: "user-4242" } as const;
-const REBOOT = { action: "reboot", machine: "edge-7", about: {} };
+
+const OWNER = { ...PERSON, role: "owner" } as const;
+
+const REBOOT = {
+  action: "reboot",
+  machine: "edge-7",
+  about: {},
+} as const;
 
 const NEW_MACHINE = {
   name: "edge-9",
@@ -157,7 +164,7 @@ describe.each(HUBS)("the record of who asked for what, on %s", (_hub, over) => {
   test("tells a change the machine refused from one it never answered", async () => {
     const refused = playing(saying(403, { error: notAllowed("reboot") }));
     await refused.ask("POST", `${EDGE}/reboot`);
-    expect(await refused.rows()).toMatchObject([{ outcome: "failed" }]);
+    expect(await refused.rows()).toMatchObject([{ outcome: "refused" }]);
 
     const dropped = playing(() => null);
     await dropped.ask("POST", `${EDGE}/reboot`);
@@ -277,7 +284,7 @@ const askedTimes = (times: number, now = NOW, sql: Sql = memorySql()) => {
   const record = recordIn(sql);
 
   for (let i = 0; i < times; i += 1) {
-    record.begin(PERSON, REBOOT, now);
+    record.begin(OWNER, REBOOT, now);
   }
 
   return record;
@@ -312,7 +319,7 @@ describe("how much the record keeps", () => {
     const later = NOW + RECORD_MS + 1;
     expect(record.read(null, later)).toEqual([]);
 
-    record.begin(PERSON, REBOOT, later);
+    record.begin(OWNER, REBOOT, later);
     expect(sql("SELECT id FROM record")).toEqual([{ id: 2 }]);
   });
 
@@ -321,15 +328,15 @@ describe("how much the record keeps", () => {
     const record = askedTimes(1, NOW, sql);
     sql("UPDATE sqlite_sequence SET seq = ?", MAX_RECORD_ROWS);
 
-    expect(record.begin(PERSON, REBOOT, NOW)).toBe(MAX_RECORD_ROWS + 1);
+    expect(record.begin(OWNER, REBOOT, NOW)).toBe(MAX_RECORD_ROWS + 1);
     expect(sql("SELECT id FROM record")).toEqual([{ id: MAX_RECORD_ROWS + 1 }]);
   });
 });
 
 describe("the record of a hub on a machine", () => {
   test("outlives the hub, in a file only its owner reads", () => {
-    const file = recordFile(home());
-    recordIn(sqlIn(file)).begin(PERSON, REBOOT, NOW);
+    const file = databaseFile(home());
+    recordIn(sqlIn(file)).begin(OWNER, REBOOT, NOW);
 
     expect(recordIn(sqlIn(file)).read(null, NOW)).toMatchObject([
       { by: PERSON, action: "reboot", outcome: "unknown" },
@@ -338,14 +345,14 @@ describe("the record of a hub on a machine", () => {
   });
 
   test("takes rows again once its file can be opened", () => {
-    const file = recordFile(home());
+    const file = databaseFile(home());
     const folder = path.dirname(file);
     mkdirSync(path.dirname(folder), { recursive: true });
     writeFileSync(folder, "in the way");
     const record = recordIn(sqlIn(file));
-    expect(() => record.begin(PERSON, REBOOT, NOW)).toThrow();
+    expect(() => record.begin(OWNER, REBOOT, NOW)).toThrow();
 
     rmSync(folder);
-    expect(record.begin(PERSON, REBOOT, NOW)).toBe(1);
+    expect(record.begin(OWNER, REBOOT, NOW)).toBe(1);
   });
 });

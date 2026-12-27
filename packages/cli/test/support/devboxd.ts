@@ -15,6 +15,7 @@ import { route } from "../../src/hub/hub.ts";
 import type { Caller, Reply } from "../../src/hub/login.ts";
 import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
+import type { People } from "../../src/hub/people.ts";
 import { askerOf } from "../../src/hub/record.ts";
 import type { RecordBook } from "../../src/hub/record.ts";
 import { Calls } from "../../src/hub/relay.ts";
@@ -31,6 +32,7 @@ import {
 } from "./hubs.ts";
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
+import { nobody } from "./people.ts";
 import { emptyRecord } from "./record.ts";
 import { NOTHING_SET } from "./settings.ts";
 import { NO_TOKENS } from "./tokens.ts";
@@ -150,6 +152,9 @@ interface Playing {
   readonly tokens?: McpTokens;
   readonly projects?: Readonly<Record<string, readonly Project[]>>;
   readonly record?: RecordBook;
+  readonly people?: People;
+  /** Answers what the hub asks of GitHub's API, which nothing answers otherwise. */
+  readonly request?: Http["Service"]["request"];
 }
 
 const INVENTORY = {
@@ -190,7 +195,9 @@ const requestOf = (
 export const workerOver = ({
   kv = memoryKv(),
   projects = {},
+  people = nobody(),
   record = emptyRecord(),
+  request = NO_HTTP.request,
   says = saying(500, {}),
   tokens = NO_TOKENS,
 }: Playing = {}) => {
@@ -245,6 +252,7 @@ export const workerOver = ({
         kv,
         calls,
         tokens,
+        people,
         record,
         settings: NOTHING_SET,
         signer: SIGNER,
@@ -254,7 +262,7 @@ export const workerOver = ({
         close: constVoid,
         tunnels: Semaphore.makeUnsafe(1),
         now: Date.now,
-      }).pipe(Effect.provide(Layer.succeed(Http, NO_HTTP)))
+      }).pipe(Effect.provide(Layer.succeed(Http, { ...NO_HTTP, request })))
     );
 
     if ("accept" in answered) {
@@ -282,7 +290,9 @@ const noStore = Layer.succeed(HubStore, {
 
 /** `devbox hub` with a machine that answers each signed request over HTTP with `says`. */
 export const machineOver = ({
+  people = nobody(),
   record = emptyRecord(),
+  request = NO_HTTP.request,
   says = saying(500, {}),
 }: Playing = {}) => {
   const asked: Asked[] = [];
@@ -291,6 +301,7 @@ export const machineOver = ({
 
   const http = {
     ...NO_HTTP,
+    request,
     fetchText: () =>
       Effect.sync(() =>
         Option.some({
@@ -320,6 +331,7 @@ export const machineOver = ({
       ? routed
       : await Effect.runPromise(
           answer(routed, {
+            people,
             record,
             secrets: SIGNER,
             spokePort: 3782,

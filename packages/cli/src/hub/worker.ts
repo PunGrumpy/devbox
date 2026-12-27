@@ -20,7 +20,9 @@ import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
 import { hookOf, notify } from "./notify.ts";
+import { peopleIn } from "./people.ts";
 import { recordIn } from "./record.ts";
+import type { Sql } from "./record.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
   Attachment,
@@ -99,14 +101,14 @@ export interface HubEnv {
   readonly HUB_T3_REGISTRY?: string;
 }
 
-const gateFor = (env: HubEnv) => {
+const signInFor = (env: HubEnv) => {
   const signIn = githubSignInOf(env);
 
   if (Result.isFailure(signIn)) {
     console.warn(signIn.failure);
   }
 
-  return gateOf(Result.getSuccess(signIn));
+  return Result.getSuccess(signIn);
 };
 
 const tokensFor = (env: HubEnv) => {
@@ -271,7 +273,7 @@ const sent = async (env: HubEnv, notices: readonly Notice[]) => {
 
 /**
  * The one hub: the machines' sockets, their enrollment, the samples taken each minute, its
- * Cloudflare login, what it publishes and the record of who asked for what.
+ * Cloudflare login, what it publishes, who may use it and the record of who asked for what.
  */
 export class Hub {
   readonly #state: HubState;
@@ -287,8 +289,14 @@ export class Hub {
     this.#state = state;
     this.#now = now;
     this.#env = env;
-    this.#gate = gateFor(env);
     this.#kv = kvOf(state);
+
+    const sql: Sql = (statement, ...values) =>
+      state.storage.sql.exec(statement, ...values).toArray();
+
+    const signIn = signInFor(env);
+    const people = peopleIn(sql, signIn);
+    this.#gate = gateOf(signIn, people.roleOf);
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       sealer: sealerOf(env.HUB_STORE_KEY),
@@ -304,9 +312,8 @@ export class Hub {
         }
       },
       tunnels: Semaphore.makeUnsafe(1),
-      record: recordIn((statement, ...values) =>
-        state.storage.sql.exec(statement, ...values).toArray()
-      ),
+      record: recordIn(sql),
+      people,
       now,
     };
     this.#toldUnsaved = this.#read(() => unsavedAt(this.#kv), null);

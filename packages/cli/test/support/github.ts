@@ -9,7 +9,9 @@ import {
   SIGN_IN_PATH,
 } from "../../src/hub/github.ts";
 import type { GitHubSettings } from "../../src/hub/github.ts";
+import { peopleIn } from "../../src/hub/people.ts";
 import { readJson } from "./json.ts";
+import { memorySql } from "./record.ts";
 
 /** The made-up GitHub user id every hub in the tests allows, unless a test says otherwise. */
 export const OWNER_ID = 4242;
@@ -169,8 +171,11 @@ export const githubSettings = (
 });
 
 /** What signs people in to a hub with `settings`, which must be ones a hub starts with. */
-export const gateWith = (settings: GitHubSettings) =>
-  gateOf(Result.getSuccess(githubSignInOf(settings)));
+export const gateWith = (settings: GitHubSettings) => {
+  const signIn = Result.getSuccess(githubSignInOf(settings));
+
+  return gateOf(signIn, peopleIn(memorySql(), signIn).roleOf);
+};
 
 /** Sends a request to a hub, by path, and gives its response without following a redirect. */
 export type Send = (
