@@ -113,19 +113,23 @@ An owner can also make a link that lets one person in. The page for it is still 
 | `GET /api/invites` | Lists the open invites: `id`, `for`, `role` and `expiresAt`, and never the link |
 | `POST /api/invites` with `{"for": "friend@example.com", "role": "member"}` | Makes an invite. `for` is a GitHub login or an email, and the answer's `link` is the only time the hub gives it |
 | `DELETE /api/invites/<id>` | Withdraws one |
+| `POST /api/invites/look` with `{"token": "<token>"}` | Says what a link is for. Needs no session |
 | `POST /api/invites/take` with `{"token": "<token>"}` | Takes one, for the GitHub account that is signed in. Answers with its `role` |
 
 - A link works once, for 3 days. Making an invite for the same login or email again replaces the link before it.
 - An invite that names a login is for that account only, by its numeric id. One that names an email is a note of who it is for: whoever opens the link first takes it, and the record names the account that did. An invite to be an owner has to name a login.
-- A link stops working when its maker is no longer an owner. Taking a person out also ends an invite made for their account, but not one for an email whose link they hold.
+- When an owner is taken out or given a smaller role, the invites they made are deleted, so none works again if they come back. Taking a person out also ends an invite made for their account, but not one for an email whose link they hold.
+- An invite the hub finds past its 3 days is deleted, so a clock that goes back does not open it again.
 - Somebody who has a role already keeps it, and the invite stays open.
 - The hub holds 50 open invites at most.
 
 The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random bytes, and the hub keeps only its SHA-256. A browser sends no server the part after `#` and leaves it out of the referrer, so the page reads the token there and posts it. The GitHub sign-in comes back to an address without it, so the page has to keep the token in the tab meanwhile.
 
-While an invite is open that an account without a role may take, that account can sign in as a guest. A guest can ask `GET /api/login` who they are, take an invite and sign out. Every other request answers 401. With no such invite open the sign-in is refused, so a hub that has invited nobody keeps no session of a stranger. A person who was taken out is a guest too, until their session ends.
+A look answers with `login`, `role`, `expiresAt` and `by`, and changes and records nothing. `login` is the account the invite is for. It is `null` when the invite names an email, which the hub does not show to whoever holds the link. `by` is the login of the owner who made it, or `null` while the hub does not know it.
 
-An invite that is used, withdrawn, replaced, expired or unknown answers 404 in the same words. One for another account answers 403. The record holds each invite made, withdrawn and taken. It does not hold a try with a token that opens nothing, and the hub does not count those tries: nobody can guess 32 random bytes, and a try costs one read.
+**While an invite for an email is open, anybody with a GitHub account can sign in to the hub as a guest**, whether they hold the link or not, since the hub cannot tell whose email it is. An invite for a login lets only that account in as a guest. A guest can ask `GET /api/login` who they are, look at an invite, take it and sign out. Every other request answers 401. With no invite open that an account may take, its sign-in is refused, so a hub that has invited nobody keeps no session of a stranger. A person who was taken out is a guest too, until their session ends.
+
+An invite that is used, withdrawn, replaced, expired or unknown answers 404 in the same words. One for another account answers 403. The record holds each invite made, withdrawn and taken. Everybody with a role reads it, so of an email it holds the first letter and the domain, as in `f…@example.com`, and of a request it refused no name. It does not hold a look, or a try with a token that opens nothing, and the hub does not count those: nobody can guess 32 random bytes, and a try costs one read.
 
 ## See who asked for what
 
