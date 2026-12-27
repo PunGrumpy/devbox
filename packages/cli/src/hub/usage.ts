@@ -141,6 +141,27 @@ const placed = (disk: Watched, before: Known[string]) => {
     : [];
 };
 
+const nowNamed = (before: Known[string], watched: readonly Watched[]) => {
+  const { disk: told, ...rest } = before;
+
+  const same = watched.flatMap((disk) =>
+    disk.size === told?.size ? [diskKey(disk)] : []
+  );
+
+  const [key] = same;
+
+  if (
+    told === undefined ||
+    key === undefined ||
+    same.includes("disk") ||
+    Object.keys(rest).some((each) => mountIn(each) !== null)
+  ) {
+    return before;
+  }
+
+  return same.length === 1 ? { ...rest, [key]: told } : rest;
+};
+
 /**
  * A reading that rises a level is said once it has held there, and said again when it is back to
  * ok. A level already said holds until the reading is 5 points under where it starts, so a
@@ -154,7 +175,8 @@ const placed = (disk: Watched, before: Known[string]) => {
  * hour, so a share that comes and goes is not said each time, nor is another disk at its place that
  * is as full. A disk that reports no size for a sample keeps what was said about it. While a machine
  * that had several disks names none, the one in its vitals is the one of that size, and where none
- * or several are, nothing is said of it.
+ * or several are, nothing is said of it. When a machine first names its disks, what was said of the
+ * one in its vitals goes to the disk of that size, which is not the root where the home has its own.
  */
 export const nextUsage = (
   previous: Usage | undefined,
@@ -165,7 +187,8 @@ export const nextUsage = (
 
   for (const machine of snapshot.machines) {
     const { name, vitals } = machine;
-    const before = own(previous, name) ?? {};
+    const watched = watchedDisks(machine);
+    const before = nowNamed(own(previous, name) ?? {}, watched);
 
     if (vitals === null) {
       usage[name] = Object.fromEntries(
@@ -222,7 +245,6 @@ export const nextUsage = (
       follow(reading, reading, percents[reading]);
     }
 
-    const watched = watchedDisks(machine);
     const disks = watched.flatMap((disk) => placed(disk, before));
     const isNamed = disks.length > 1 || watched[0]?.mount !== disks[0]?.mount;
 

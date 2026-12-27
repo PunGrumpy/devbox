@@ -78,6 +78,7 @@ interface Played {
   readonly size: number;
   read: number | null;
   known: boolean;
+  named: boolean;
   run: number[];
   level: number;
   missed: number;
@@ -111,6 +112,7 @@ export const disks: Search<Step> = {
         over: false,
         read: null,
         known: false,
+        named: false,
         run: [],
         level: 0,
         missed: 0,
@@ -189,12 +191,13 @@ export const disks: Search<Step> = {
       namesNone =
         !sent &&
         played.some(
-          ({ at, known }) => at > 0 && known && DISKS[at]?.fs !== "iso9660"
+          ({ at, named }) => at > 0 && named && DISKS[at]?.fs !== "iso9660"
         );
 
       for (const disk of played) {
         if (isWhole) {
           disk.read = disk.mounted ? percentOf(disk) : null;
+          disk.named ||= disk.mounted;
         } else if (isUp && disk.at === home) {
           disk.read = namesNone && !disk.known ? null : percentOf(disk);
         }
@@ -217,6 +220,7 @@ export const disks: Search<Step> = {
         if (disk.missed > KEPT_CHECKS) {
           disk.level = 0;
           disk.known = false;
+          disk.named = false;
         }
 
         return notice === undefined
@@ -352,7 +356,7 @@ export const disks: Search<Step> = {
         }
 
         case "inventory": {
-          sends = !sent || !sends;
+          sends = !sends;
 
           return null;
         }
