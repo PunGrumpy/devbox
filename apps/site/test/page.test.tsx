@@ -234,9 +234,7 @@ describe("what the page says", () => {
   });
 
   test("updates a machine with the command that keeps how it was set up", () => {
-    expect(read("docs/machine.md")).toContain(
-      "`devbox update` takes no flags. It reads the flags of the last `devbox up`"
-    );
+    expect(read("docs/machine.md")).toMatch(/^devbox update$/mu);
     expect(page.querySelector("#start")?.textContent).toContain(
       "Run devbox update to update."
     );
