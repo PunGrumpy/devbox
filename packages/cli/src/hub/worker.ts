@@ -36,7 +36,7 @@ import type { NoticePlaces } from "./notice-places.ts";
 import { hookOf, notify } from "./notify.ts";
 import { membersIn } from "./people.ts";
 import { recordIn } from "./record.ts";
-import type { Sql } from "./record.ts";
+import type { HubDatabase } from "./record.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
   Attachment,
@@ -320,10 +320,14 @@ export class Hub {
     this.#env = env;
     this.#kv = kvOf(state);
 
-    const sql: Sql = (statement, ...values) =>
-      state.storage.sql.exec(statement, ...values).toArray();
+    const database: HubDatabase = {
+      sql: (statement, ...values) =>
+        state.storage.sql.exec(statement, ...values).toArray(),
+      atomically: (write) => state.storage.transactionSync(write),
+    };
 
-    const { people, signIn, trouble } = membersIn(sql, env);
+    const { sql } = database;
+    const { people, signIn, trouble } = membersIn(database, env);
 
     if (Option.isSome(trouble)) {
       console.warn(trouble.value);

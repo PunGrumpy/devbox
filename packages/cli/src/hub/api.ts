@@ -42,8 +42,7 @@ import {
   invitesAsk,
   isInvites,
   isInvitesAsk,
-  TAKE_INVITE_PATH,
-  takeInviteAsk,
+  LINK_ASKS,
 } from "./invite-ask.ts";
 import type { InvitesAsk } from "./invite-ask.ts";
 import {
@@ -487,8 +486,10 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
     return request.method === "GET" ? spoke(request, hub) : onlyGet;
   }
 
-  if (pathname === TAKE_INVITE_PATH) {
-    return takeInviteAsk(request);
+  const linkAsk = LINK_ASKS.get(pathname);
+
+  if (linkAsk !== undefined) {
+    return linkAsk(request);
   }
 
   if (!signedIn(request)) {
@@ -501,7 +502,7 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
 /**
  * The reply to a request to the hub on Cloudflare. How the page signs in, a one-time code and a
  * spoke's socket need no login, so machines join and report whether or not GitHub sign-in is set
- * up. Taking an invite needs a GitHub account, and everything else one the hub gives a role. Nothing
+ * up. `LINK_ASKS` says what an invite's link needs, and everything else a GitHub user with a role. Nothing
  * that changes something is taken from a page on another site.
  */
 export const route = (request: HubRequest, hub: EdgeHub) => {

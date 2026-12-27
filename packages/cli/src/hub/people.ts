@@ -12,7 +12,7 @@ import { INVITES_TABLE, invitesIn } from "./invites.ts";
 import type { Invites } from "./invites.ts";
 import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import type { Asker, Change, Sql } from "./record.ts";
+import type { Asker, Change, HubDatabase, Sql } from "./record.ts";
 import { Role } from "./roles.ts";
 
 export const PEOPLE_PATH = "/api/people";
@@ -137,7 +137,7 @@ const TABLE = `CREATE TABLE IF NOT EXISTS people (
   PRIMARY KEY (github, id)
 )`;
 
-const NAMED_BEFORE = `CREATE TABLE IF NOT EXISTS people_named_before (
+const LOWERED = `CREATE TABLE IF NOT EXISTS people_lowered (
   github TEXT NOT NULL,
   id TEXT NOT NULL,
   PRIMARY KEY (github, id)
@@ -182,8 +182,20 @@ export interface People extends Members {
   readonly all: () => readonly Person[];
   /** Adds `person` and says whether they were new. */
   readonly add: (person: Named & Pick<Person, "role">, now: number) => boolean;
-  /** Fails with the reply that says why, as for the last owner, who stays one. */
+  /**
+   * Fails with the reply that says why, as for the last owner, who stays one. The invites of somebody
+   * who is an owner no longer go too.
+   */
   readonly change: (id: string, role: Role) => Result.Result<Person, Reply>;
+  /**
+   * Adds `person` with the role of the invite `token` opens, which it uses up. Both or neither. None
+   * when no invite is theirs to take, or they have a role already.
+   */
+  readonly comeIn: (
+    token: string,
+    person: Named,
+    now: number
+  ) => Option.Option<Role>;
   /** Fails as `change` does. An open invite for them alone goes too, so it is no way back in. */
   readonly remove: (id: string) => Result.Result<Person, Reply>;
   /** Asks GitHub which account `login` names. */
@@ -241,11 +253,12 @@ const LEARN_AT_ONCE = 5;
 
 /**
  * An id means somebody only on the GitHub it came from, so each GitHub has people of its own. Each id
- * in `named` becomes an owner once, and the hub remembers that it did, so one an owner removes or
- * lowers stays so. A hub with no owner takes them all again, or nobody could get back in.
+ * in `named` is made an owner, but for one that an owner removed or lowered. That is written down by
+ * itself and not read from who is missing, since an older hub drops everybody in `named` at its
+ * start. A hub left with no owner takes them all, or nobody could get back in.
  */
 export const peopleIn = (
-  sql: Sql,
+  { atomically, sql }: HubDatabase,
   signIn: Option.Option<GitHubSignIn>,
   named: ReadonlySet<string>
 ) => {
@@ -262,40 +275,46 @@ export const peopleIn = (
       github
     ).length > 0;
 
+  const own = (id: string) => {
+    sql(
+      "INSERT INTO people (github, id, login, role, added) VALUES (?, ?, '', 'owner', 0) ON CONFLICT (github, id) DO UPDATE SET role = 'owner' WHERE role <> 'owner'",
+      github,
+      id
+    );
+    sql("DELETE FROM people_lowered WHERE github = ? AND id = ?", github, id);
+  };
+
   const bringIn = () => {
-    const before = new Set(
-      owned()
-        ? ids(
-            sql("SELECT id FROM people_named_before WHERE github = ?", github)
-          ).map(({ id }) => id)
-        : []
+    const lowered = new Set(
+      ids(sql("SELECT id FROM people_lowered WHERE github = ?", github)).map(
+        ({ id }) => id
+      )
     );
 
     for (const id of named) {
-      if (!before.has(id)) {
-        sql(
-          "INSERT INTO people (github, id, login, role, added) VALUES (?, ?, '', 'owner', 0) ON CONFLICT (github, id) DO UPDATE SET role = 'owner'",
-          github,
-          id
-        );
-        sql(
-          "INSERT INTO people_named_before (github, id) VALUES (?, ?) ON CONFLICT DO NOTHING",
-          github,
-          id
-        );
+      if (!lowered.has(id)) {
+        own(id);
+      }
+    }
+
+    if (!owned()) {
+      for (const id of named) {
+        own(id);
       }
     }
   };
 
   const ready = () => {
     if (!isReady) {
-      sql(TABLE);
-      sql(NAMED_BEFORE);
-      sql(INVITES_TABLE);
+      atomically(() => {
+        sql(TABLE);
+        sql(LOWERED);
+        sql(INVITES_TABLE);
 
-      if (Option.isSome(signIn)) {
-        bringIn();
-      }
+        if (Option.isSome(signIn)) {
+          bringIn();
+        }
+      });
 
       isReady = true;
     }
@@ -323,8 +342,47 @@ export const peopleIn = (
   const find = (id: string) =>
     Option.flatten(Option.liftThrowable(() => get(id))());
 
-  const changed = (id: string, rows: readonly Person[]) =>
-    Result.fromOption(Option.fromUndefinedOr(rows.at(0)), () =>
+  const isOwner = (id: string) =>
+    Option.exists(get(id), ({ role }) => role === "owner");
+
+  const writing = <A>(id: string, write: () => A) => {
+    ready();
+
+    return atomically(() => {
+      const was = isOwner(id);
+      const made = write();
+      const is = isOwner(id);
+
+      if (was !== is) {
+        sql(
+          is
+            ? "DELETE FROM people_lowered WHERE github = ? AND id = ?"
+            : "INSERT OR IGNORE INTO people_lowered (github, id) VALUES (?, ?)",
+          github,
+          id
+        );
+        invites.dropBy(id);
+      }
+
+      return made;
+    });
+  };
+
+  const adding = (
+    { id, login, role }: Named & Pick<Person, "role">,
+    now: number
+  ) =>
+    asking(
+      `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
+      github,
+      id,
+      login,
+      role,
+      now
+    ).length > 0;
+
+  const changed = (id: string, write: () => readonly Person[]) =>
+    Result.fromOption(Option.fromUndefinedOr(writing(id, write).at(0)), () =>
       Option.isSome(get(id)) ? LAST_OWNER : NOBODY
     );
 
@@ -367,18 +425,19 @@ export const peopleIn = (
       return owned();
     }),
     roleOf: (id) => Option.map(find(id), ({ role }) => role),
-    add: ({ id, login, role }, now) =>
-      asking(
-        `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
-        github,
-        id,
-        login,
-        role,
-        now
-      ).length > 0,
+    add: (person, now) => writing(person.id, () => adding(person, now)),
+    comeIn: (token, person, now) =>
+      writing(person.id, () =>
+        Option.isSome(get(person.id))
+          ? Option.none()
+          : Option.map(invites.take(token, person.id, now), ({ role }) => {
+              adding({ ...person, role }, now);
+
+              return role;
+            })
+      ),
     change: (id, role) =>
-      changed(
-        id,
+      changed(id, () =>
         asking(
           `UPDATE people SET role = ? WHERE github = ? AND id = ? AND (? = 'owner' OR ${LEAVES_AN_OWNER}) RETURNING ${COLUMNS}`,
           role,
@@ -387,18 +446,20 @@ export const peopleIn = (
           role
         )
       ),
-    remove: (id) => {
-      invites.dropFor(id);
-
-      return changed(
-        id,
-        asking(
+    remove: (id) =>
+      changed(id, () => {
+        const gone = asking(
           `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
           github,
           id
-        )
-      );
-    },
+        );
+
+        if (gone.length > 0) {
+          invites.dropFor(id);
+        }
+
+        return gone;
+      }),
     lookUp: (login) =>
       Option.match(signIn, {
         onNone: () => Effect.succeed(notSaid(login)),
@@ -419,13 +480,13 @@ export const peopleIn = (
 };
 
 /** GitHub sign-in as `settings` has it, who may use the hub, and what to log about the two. */
-export const membersIn = (sql: Sql, settings: GitHubSettings) => {
+export const membersIn = (database: HubDatabase, settings: GitHubSettings) => {
   const read = githubSignInOf(settings);
   const named = ownersNamedIn(settings);
   const signIn = Result.getSuccess(read);
 
   const people = peopleIn(
-    sql,
+    database,
     signIn,
     Result.getOrElse(named, () => new Set<string>())
   );
@@ -475,7 +536,7 @@ export interface Asking {
 
 const NO_LONGER = refuse(
   403,
-  "You are no longer an owner of this hub, so it added nobody."
+  "You are no longer an owner of this hub, so it changed nothing."
 );
 
 /** The id of whoever asks, when they are an owner still. */
@@ -514,9 +575,13 @@ const adding = (
 
 const changing = (
   asked: Exclude<PeopleChange, { readonly ask: "add-person" }>,
-  people: People
-) =>
-  Result.match(
+  { by, people }: Asking
+) => {
+  if (Option.isNone(stillOwner(by, people))) {
+    return NO_LONGER;
+  }
+
+  return Result.match(
     asked.ask === "change-role"
       ? people.change(asked.id, asked.role)
       : people.remove(asked.id),
@@ -525,10 +590,12 @@ const changing = (
       onSuccess: (person) => json(200, person),
     }
   );
+};
 
 /**
- * `recorded` checks the role a change needs before this. GitHub can take its time to say who a login
- * is, so whoever adds somebody must still be an owner once it has.
+ * `recorded` checks the role a change needs before this, by what it was when the request came in. So
+ * whoever asks must still be an owner where the change is written, also once GitHub has said who a
+ * login is.
  */
 export const answerPeople = (asked: PeopleAsk, asking: Asking) =>
   Effect.suspend(() => {
@@ -538,5 +605,5 @@ export const answerPeople = (asked: PeopleAsk, asking: Asking) =>
 
     return asked.ask === "add-person"
       ? adding(asked, asking)
-      : Effect.succeed(changing(asked, asking.people));
+      : Effect.succeed(changing(asked, asking));
   }).pipe(Effect.catchDefect(() => Effect.succeed(NOT_SAVED)));

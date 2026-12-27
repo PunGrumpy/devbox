@@ -5,7 +5,7 @@ import { enroll, take } from "../src/hub/enroll.ts";
 import { CALLBACK_PATH, gateOf, SIGN_IN_PATH } from "../src/hub/github.ts";
 import type { Gate } from "../src/hub/github.ts";
 import { assetsIn } from "../src/hub/hub.ts";
-import { TAKE_INVITE_PATH } from "../src/hub/invite-ask.ts";
+import { LOOK_INVITE_PATH, TAKE_INVITE_PATH } from "../src/hub/invite-ask.ts";
 import type { Received } from "../src/hub/login.ts";
 import { LISTED_TOOLS } from "../src/hub/mcp-tools.ts";
 import { MCP_PATH } from "../src/hub/mcp.ts";
@@ -26,7 +26,7 @@ import {
 } from "./support/hubs.ts";
 import type { Hub } from "./support/hubs.ts";
 import { memoryKv } from "./support/kv.ts";
-import { memorySql } from "./support/record.ts";
+import { databaseOver, memorySql } from "./support/record.ts";
 import { BOTH_TOKENS, DEPLOY_TOKEN, READ_TOKEN } from "./support/tokens.ts";
 
 const ORIGIN = "https://hub.example.com";
@@ -109,6 +109,7 @@ const OPEN_ON_BOTH = [
   CALLBACK_PATH,
   "/api/login",
   "/api/logout",
+  LOOK_INVITE_PATH,
   MCP_PATH,
 ];
 
@@ -158,7 +159,7 @@ const cookie = await signedInAt(GATE, OTHER_ID);
 
 const guestGate = async () => {
   const { people, signIn } = membersIn(
-    memorySql(),
+    databaseOver(memorySql()),
     githubSettings(ORIGIN, [OWNER_ID])
   );
 

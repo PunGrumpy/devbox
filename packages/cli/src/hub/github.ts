@@ -275,9 +275,9 @@ const userInfoOf = async (hosts: GitHubHosts, accessToken: string) => {
   };
 };
 
-const sessionKey = (clientSecret: string) =>
+const sessionKey = ({ clientSecret, hosts }: GitHubSignIn) =>
   createHmac("sha256", clientSecret)
-    .update("devbox hub github session")
+    .update(`devbox hub github session ${hosts.web}`)
     .digest("base64url");
 
 /** What the gate asks of the people the hub keeps. */
@@ -298,7 +298,7 @@ const authFor = (signIn: GitHubSignIn, members: Members) =>
     appName: "devbox hub",
     baseURL: signIn.origin,
     basePath: "/api/auth",
-    secret: sessionKey(signIn.clientSecret),
+    secret: sessionKey(signIn),
     telemetry: { enabled: false },
     rateLimit: { enabled: false },
     plugins: [

@@ -8,13 +8,16 @@ import type { GitHubUser, HubRequest, Reply } from "./login.ts";
 import { Login, NOT_SAVED, stillOwner } from "./people.ts";
 import type { People } from "./people.ts";
 import { askedOfHub, recorded, writtenDown } from "./record.ts";
-import type { Asker, RecordBook } from "./record.ts";
+import type { Asker, Change, RecordBook } from "./record.ts";
 import { Role } from "./roles.ts";
 
 export const INVITES_PATH = "/api/invites";
 
 /** Where somebody signed in to GitHub, who may not use the hub, takes an invite. */
 export const TAKE_INVITE_PATH = "/api/invites/take";
+
+/** Where anybody who holds a link asks what it is for, with no session. */
+export const LOOK_INVITE_PATH = "/api/invites/look";
 
 const ONE_PATH = /^\/api\/invites\/(?<id>[^/]+)$/u;
 
@@ -44,12 +47,13 @@ const Making = Schema.fromJsonString(
   Schema.Struct({ for: Schema.Union([Login, Email]), role: Role })
 );
 
-const Taking = Schema.fromJsonString(Schema.Struct({ token: Schema.String }));
+const Held = Schema.fromJsonString(Schema.Struct({ token: Schema.String }));
 
 export type InvitesAsk =
   | { readonly ask: "invites" }
   | { readonly ask: "add-invite"; readonly for: string; readonly role: Role }
   | { readonly ask: "remove-invite"; readonly id: string }
+  | { readonly ask: "look-invite"; readonly token: string }
   | {
       readonly ask: "take-invite";
       readonly token: string;
@@ -60,6 +64,7 @@ const ASKS: ReadonlySet<string> = new Set<InvitesAsk["ask"]>([
   "invites",
   "add-invite",
   "remove-invite",
+  "look-invite",
   "take-invite",
 ]);
 
@@ -118,8 +123,21 @@ export const invitesAsk = (request: HubRequest) => {
   });
 };
 
-/** What a request for `TAKE_INVITE_PATH` asks, which needs a GitHub account and no role. */
-export const takeInviteAsk = (request: HubRequest) => {
+const POST_ONLY = refuse(405, "Use POST.", { allow: "POST" });
+
+const tokenSent = (request: HubRequest) =>
+  sentIn(request, Held, 'Send {"token": "<the end of the link>"}.');
+
+const lookInviteAsk = (request: HubRequest) =>
+  request.method === "POST"
+    ? Result.match(tokenSent(request), {
+        onFailure: (refused) => refused,
+        onSuccess: ({ token }) =>
+          ({ token, ask: "look-invite" }) satisfies InvitesAsk,
+      })
+    : POST_ONLY;
+
+const takeInviteAsk = (request: HubRequest) => {
   const { caller, method } = request;
 
   if (caller.kind !== "guest" && caller.kind !== "signed-in") {
@@ -127,22 +145,31 @@ export const takeInviteAsk = (request: HubRequest) => {
   }
 
   if (method !== "POST") {
-    return refuse(405, "Use POST.", { allow: "POST" });
+    return POST_ONLY;
   }
 
-  return Result.match(
-    sentIn(request, Taking, 'Send {"token": "<the end of the link>"}.'),
-    {
-      onFailure: (refused) => refused,
-      onSuccess: ({ token }) =>
-        ({
-          token,
-          ask: "take-invite",
-          user: caller.user,
-        }) satisfies InvitesAsk,
-    }
-  );
+  return Result.match(tokenSent(request), {
+    onFailure: (refused) => refused,
+    onSuccess: ({ token }) =>
+      ({
+        token,
+        ask: "take-invite",
+        user: caller.user,
+      }) satisfies InvitesAsk,
+  });
 };
+
+/**
+ * What a request asks about an invite whose link somebody holds, by path. A look needs no session, and
+ * taking one needs a GitHub account and no role.
+ */
+export const LINK_ASKS: ReadonlyMap<
+  string,
+  (request: HubRequest) => InvitesAsk | Reply
+> = new Map<string, (request: HubRequest) => InvitesAsk | Reply>([
+  [LOOK_INVITE_PATH, lookInviteAsk],
+  [TAKE_INVITE_PATH, takeInviteAsk],
+]);
 
 const GONE = refuse(
   404,
@@ -156,13 +183,17 @@ const FOR_ANOTHER = refuse(
 
 const NO_LONGER = refuse(
   403,
-  "You are no longer an owner of this hub, so it invited nobody."
+  "You are no longer an owner of this hub, so it changed no invite."
 );
 
 const TOO_MANY = refuse(
   409,
   `This hub has ${MAX_INVITES} open invites, the most it keeps. Withdraw one first.`
 );
+
+const ENDS = /^(?<first>.)[^@]*@/u;
+
+const forRecord = (invited: string) => invited.replace(ENDS, "$<first>…@");
 
 const shown = ({ expires, id, invited, role }: Invite) => ({
   id,
@@ -230,24 +261,35 @@ const making = (
     );
   });
 
-const taken = (
-  { token, user: { id, login } }: Taken,
-  people: People,
-  now: number
-) =>
-  Option.match(people.invites.take(token, id, now), {
-    onNone: () => GONE,
-    onSome: ({ role }) => {
-      people.add({ id, login, role }, now);
-
-      return json(200, { role });
-    },
-  });
-
 type Taken = Extract<InvitesAsk, { readonly ask: "take-invite" }>;
 
-const taking = (asked: Taken, { now, people, record }: InvitesAsking) => {
-  const { token, user } = asked;
+type Looked = Extract<InvitesAsk, { readonly ask: "look-invite" }>;
+
+const openedBy = (token: string, { now, people }: InvitesAsking) =>
+  Option.flatMap(Schema.decodeUnknownOption(Token)(token), (sent) =>
+    people.invites.heldBy(sent, now())
+  );
+
+const looking = ({ token }: Looked, asking: InvitesAsking) =>
+  Option.match(openedBy(token, asking), {
+    onNone: () => GONE,
+    onSome: ({ account, expires, invited, maker, role }) =>
+      json(200, {
+        role,
+        login: account === null ? null : invited,
+        expiresAt: new Date(expires).toISOString(),
+        by: Option.match(asking.people.find(maker), {
+          onNone: () => null,
+          onSome: ({ login }) => login,
+        }),
+      }),
+  });
+
+const saving = (run: () => Reply) =>
+  Effect.sync(run).pipe(Effect.catchDefect(() => Effect.succeed(NOT_SAVED)));
+
+const taking = ({ token, user }: Taken, asking: InvitesAsking) => {
+  const { now, people, record } = asking;
   const held = people.find(user.id);
 
   if (Option.isSome(held)) {
@@ -259,10 +301,7 @@ const taking = (asked: Taken, { now, people, record }: InvitesAsking) => {
     );
   }
 
-  const invite = Option.flatMap(
-    Schema.decodeUnknownOption(Token)(token),
-    (sent) => people.invites.heldBy(sent, now())
-  );
+  const invite = openedBy(token, asking);
 
   if (Option.isNone(invite)) {
     return Effect.succeed(GONE);
@@ -282,66 +321,101 @@ const taking = (asked: Taken, { now, people, record }: InvitesAsking) => {
       change: {
         action: "take-invite",
         machine: null,
-        about: { role, invite: invited },
+        about: { role, invite: forRecord(invited) },
       },
     },
-    Effect.sync(() => taken(asked, people, now()))
+    saving(() =>
+      Option.match(people.comeIn(token, user, now()), {
+        onNone: () => GONE,
+        onSome: (given) => json(200, { role: given }),
+      })
+    )
   );
 };
 
-const nameOf = (id: string, people: People, now: number) =>
-  Option.match(
-    Option.flatten(Option.liftThrowable(() => people.invites.find(id, now))()),
-    { onNone: () => id, onSome: ({ invited }) => invited }
+type Owning = Exclude<InvitesAsk, Looked | Taken>;
+
+type Changing = Exclude<Owning, { readonly ask: "invites" }>;
+
+const aboutOf = (asked: Changing, { by, now, people }: InvitesAsking) => {
+  const role: Change["about"] =
+    asked.ask === "add-invite" ? { role: asked.role } : {};
+
+  const owner = Option.filter(
+    by,
+    (asker) => asker.kind === "person" && asker.role === "owner"
   );
 
-const owning = (asked: Exclude<InvitesAsk, Taken>, asking: InvitesAsking) => {
+  if (Option.isNone(stillOwner(owner, people))) {
+    return role;
+  }
+
+  const invited =
+    asked.ask === "add-invite"
+      ? asked.for
+      : Option.match(people.invites.find(asked.id, now()), {
+          onNone: () => asked.id,
+          onSome: (invite) => invite.invited,
+        });
+
+  return { ...role, invite: forRecord(invited) };
+};
+
+const withdrawing = (id: string, { by, now, people }: InvitesAsking) =>
+  Option.isNone(stillOwner(by, people))
+    ? NO_LONGER
+    : Option.match(people.invites.withdraw(id, now()), {
+        onNone: () => NO_INVITE,
+        onSome: (invite) => json(200, shown(invite)),
+      });
+
+const owning = (asked: Owning, asking: InvitesAsking) => {
   const { by, now, people, record } = asking;
 
   if (asked.ask === "invites") {
     return recorded(
       record,
       { by, now, asked: { least: "owner", change: Option.none() } },
-      Effect.sync(() =>
-        json(200, { invites: people.invites.all(now()).map(shown) })
-      )
+      saving(() => json(200, { invites: people.invites.all(now()).map(shown) }))
     );
   }
-
-  if (asked.ask === "add-invite") {
-    const about = { invite: asked.for, role: asked.role };
-
-    return recorded(
-      record,
-      {
-        by,
-        now,
-        asked: askedOfHub({ about, action: asked.ask, machine: null }),
-      },
-      making(asked, asking)
-    );
-  }
-
-  const about = { invite: nameOf(asked.id, people, now()) };
 
   return recorded(
     record,
-    { by, now, asked: askedOfHub({ about, action: asked.ask, machine: null }) },
-    Effect.sync(() =>
-      Option.match(people.invites.withdraw(asked.id, now()), {
-        onNone: () => NO_INVITE,
-        onSome: (invite) => json(200, shown(invite)),
-      })
-    )
+    {
+      by,
+      now,
+      asked: askedOfHub({
+        about: aboutOf(asked, asking),
+        action: asked.ask,
+        machine: null,
+      }),
+    },
+    asked.ask === "add-invite"
+      ? making(asked, asking).pipe(
+          Effect.catchDefect(() => Effect.succeed(NOT_SAVED))
+        )
+      : saving(() => withdrawing(asked.id, asking))
   );
 };
 
+const answering = (asked: InvitesAsk, asking: InvitesAsking) => {
+  if (asked.ask === "look-invite") {
+    return Effect.succeed(looking(asked, asking));
+  }
+
+  return asked.ask === "take-invite"
+    ? taking(asked, asking)
+    : owning(asked, asking);
+};
+
 /**
- * Checks what each ask needs and writes each change to the record. A try with a token that opens
- * nothing is not written down, since anybody with a GitHub account may be asking. Nor are tries
- * counted: a token is 32 random bytes, and a try costs the hub one read.
+ * Checks what each ask needs and writes each change to the record. Everybody with a role reads the
+ * record, so it holds the first letter and the domain of an email, and no name out of a request it
+ * refused. A look, and a try with a token that opens nothing, are not written down, since anybody may
+ * be asking. Nor are they counted: a token is 32 random bytes, and a try costs the hub one read.
  */
 export const answerInvites = (asked: InvitesAsk, asking: InvitesAsking) =>
-  Effect.suspend(() =>
-    asked.ask === "take-invite" ? taking(asked, asking) : owning(asked, asking)
-  ).pipe(Effect.catchDefect(() => Effect.succeed(NOT_SAVED)));
+  Effect.suspend(() => answering(asked, asking)).pipe(
+    Effect.catchDefect(() => Effect.succeed(NOT_SAVED))
+  );
