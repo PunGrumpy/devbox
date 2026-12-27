@@ -33,6 +33,7 @@ import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
+import { writeRoot } from "./support/proc.ts";
 import {
   devbox,
   devboxInTrouble,
@@ -567,6 +568,82 @@ describe("the secrets a forwarded request carries", () => {
   });
 });
 
+const holding = (m: FakeMachine, socket: string, held: boolean) => {
+  writeRoot(
+    m,
+    "proc/net/unix",
+    [
+      "Num       RefCount Protocol Flags    Type St Inode Path",
+      "0000000000000000: 00000003 00000000 00000000 0001 03 41235 /run/other.sock",
+      ...(held
+        ? [
+            `0000000000000000: 00000003 00000000 00000000 0001 03 41234 ${socket}`,
+          ]
+        : []),
+      `0000000000000000: 00000002 00000000 00010000 0001 01  7895 ${socket}`,
+      "",
+    ].join("\n")
+  );
+};
+
+describe("while another agent holds devboxd's socket", () => {
+  test("devbox workspace run by hand says so and exits, and never connects", async () => {
+    const m = setUpMachine();
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+    writeRoot(m, "proc/self/cgroup", "0::/user.slice/t3code.service\n");
+    holding(m, socket, true);
+
+    const ran = await devbox(
+      { HOME: m.home },
+      ["workspace", "--socket", socket],
+      {
+        machine: m,
+      }
+    );
+
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain("another workspace agent holds devboxd's socket");
+    expect(devboxd.connections).toEqual([]);
+  });
+
+  test("the unit's own agent takes the socket over at once", async () => {
+    const m = setUpMachine();
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+    writeRoot(
+      m,
+      "proc/self/cgroup",
+      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/devbox-workspace.service\n"
+    );
+    holding(m, socket, true);
+
+    await withAgent(m, socket, () =>
+      Effect.asVoid(waitFor(() => devboxd.connections[0]))
+    );
+  });
+
+  test("one run by hand that loses the socket to the unit's does not take it back", async () => {
+    const m = setUpMachine();
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+    holding(m, socket, false);
+
+    await withAgent(m, socket, () =>
+      Effect.gen(function* () {
+        const mine = yield* waitFor(() => devboxd.connections[0]);
+        holding(m, socket, true);
+        mine.close();
+        yield* settle;
+        yield* TestClock.adjust(HALF_MS);
+        yield* settle;
+
+        expect(devboxd.connections).toHaveLength(1);
+      })
+    );
+  });
+});
+
 describe("when the connection to devboxd drops", () => {
   test("an apply whose connection drops before it answers still starts its run, and the next half shows it", async () => {
     const m = setUpMachine();
@@ -703,6 +780,7 @@ describe("when the connection to devboxd drops", () => {
 
     await withAgent(m, socket, () =>
       Effect.gen(function* () {
+        yield* settle;
         yield* TestClock.adjust(1000);
         yield* settle;
         const devboxd = devboxdAt(socket);

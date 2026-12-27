@@ -192,6 +192,42 @@ const answerOf = (actions: ReadonlyMap<string, Action>, text: string) =>
     return Option.some(answered(asked.id, replied));
   });
 
+/** Why `devbox workspace` stopped, or its `adopt` or `release` changed nothing or stopped partway. */
+export class WorkspaceFailed extends Schema.TaggedError<WorkspaceFailed>()(
+  "WorkspaceFailed",
+  {
+    message: Schema.String,
+    hint: Schema.optional(Schema.String),
+  }
+) {}
+
+const isTheUnit = Effect.gen(function* () {
+  const host = yield* Host;
+  const fs = yield* FileSystem.FileSystem;
+
+  const groups = yield* fs
+    .readFileString(path.join(host.rootDir, "proc", "self", "cgroup"))
+    .pipe(Effect.orElseSucceed(() => ""));
+
+  return groups.split("\n").some((line) => line.endsWith(`/${WORKSPACE_UNIT}`));
+});
+
+const CONNECTED = /^\S+: \S+ \S+ \S+ \S+ 03 +\d+ (?<path>.+)$/u;
+
+const isHeld = (socket: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const fs = yield* FileSystem.FileSystem;
+
+    const sockets = yield* fs
+      .readFileString(path.join(host.rootDir, "proc", "net", "unix"))
+      .pipe(Effect.orElseSucceed(() => ""));
+
+    return sockets
+      .split("\n")
+      .some((line) => CONNECTED.exec(line)?.groups?.path === socket);
+  });
+
 /** What `devbox workspace` runs: the half it reads, and the socket devboxd listens on. */
 export interface AgentOptions extends HalfOptions {
   readonly socket: string;
@@ -202,6 +238,10 @@ export interface AgentOptions extends HalfOptions {
  * and each minute after, and an answer to each request devboxd forwards, which keeps going when the
  * connection drops before it is sent. A connection that cannot be made or drops is made again after
  * 1 s, then 2, 4, 8 and at most 15, and after 1 s again once one lasted a minute.
+ *
+ * devboxd gives its socket to whoever connects last, so one that `WORKSPACE_UNIT` did not start
+ * stops with `WorkspaceFailed` when `/proc/net/unix` shows that another holds it. The unit's own
+ * never looks: its restart takes the socket over at once, from whoever has it.
  */
 export const agent = (options: AgentOptions) =>
   Effect.gen(function* () {
@@ -282,10 +322,18 @@ export const agent = (options: AgentOptions) =>
       }
     }).pipe(Effect.scoped, Effect.option);
 
+    const byUnit = yield* isTheUnit;
     let attempt = 0;
 
     return yield* Effect.forever(
       Effect.gen(function* () {
+        if (!byUnit && (yield* isHeld(options.socket))) {
+          return yield* new WorkspaceFailed({
+            message: `another workspace agent holds devboxd's socket at ${options.socket}, so this one leaves it alone`,
+            hint: `${WORKSPACE_UNIT} runs the agent here, and it needs no second one`,
+          });
+        }
+
         const lasted = yield* session;
 
         if (Option.exists(lasted, (ms) => ms >= HALF_MS)) {
@@ -302,15 +350,6 @@ export const agent = (options: AgentOptions) =>
       })
     );
   }).pipe(Effect.scoped);
-
-/** Why `devbox workspace adopt` or `release` changed nothing, or stopped partway. */
-export class WorkspaceFailed extends Schema.TaggedError<WorkspaceFailed>()(
-  "WorkspaceFailed",
-  {
-    message: Schema.String,
-    hint: Schema.optional(Schema.String),
-  }
-) {}
 
 const Recorded = Schema.fromJsonString(
   Schema.Struct({
