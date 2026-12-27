@@ -2,10 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   askerName,
-  changeDays,
   changeDetail,
   changeRoute,
-  changesFound,
   changeTitle,
   recordSchema,
 } from "@/lib/record";
@@ -38,7 +36,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(29);
+    expect(RECORDED).toHaveLength(33);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -180,35 +178,6 @@ describe("where a change leads", () => {
   ])("%o leads nowhere", (over) => {
     expect(leadsTo(over)).toBeNull();
   });
-});
-
-const ROWS = [
-  change(3, {
-    about: { project: "shop" },
-    action: "deploy",
-    outcome: "refused",
-  }),
-  change(2, { by: { kind: "agent" }, machine: "core-4" }),
-  change(1, { at: "2026-11-20T09:00:00.000Z" }),
-];
-
-const idsOf = (query: string) => changesFound(ROWS, query).map(({ id }) => id);
-
-describe("the record's search", () => {
-  test("looks at what was asked, who asked, where and how it ended", () => {
-    expect(idsOf("  SHOP ")).toEqual([3]);
-    expect(idsOf("agent")).toEqual([2]);
-    expect(idsOf("core-4")).toEqual([2]);
-    expect(idsOf("refused")).toEqual([3]);
-    expect(idsOf("")).toEqual([3, 2, 1]);
-    expect(idsOf("nothing like it")).toEqual([]);
-  });
-});
-
-test("the record is cut into days", () => {
-  const now = Date.parse("2026-12-02T10:00:00.000Z");
-
-  expect(changeDays(ROWS, now).map(({ rows }) => rows.length)).toEqual([2, 1]);
 });
 
 test("an outcome this page does not know reads as not known", () => {

@@ -236,6 +236,144 @@ describe("the sources file", () => {
   });
 });
 
+const settingsAt = (m: ReturnType<typeof makeMachine>, text: string) => {
+  write(path.join(m.home, ".t3/userdata/settings.json"), text);
+};
+
+const claudes = (...homePaths: readonly string[]) =>
+  JSON.stringify({
+    providerInstances: Object.fromEntries(
+      homePaths.map((homePath, i) => [
+        `claude-${i}`,
+        { driver: "claudeAgent", config: { homePath } },
+      ])
+    ),
+  });
+
+const homeWith = (m: ReturnType<typeof makeMachine>, name: string) => {
+  const dir = path.join(m.home, name);
+  write(path.join(dir, "projects/p/session.jsonl"), "{}\n");
+  makeSqlite(path.join(dir, "store.db"), 2);
+  makeSqlite(path.join(dir, "plugins/cache/x/index.db"), 1);
+
+  return dir;
+};
+
+const pathsOf = (m: ReturnType<typeof makeMachine>) =>
+  resticCalls(m).findLast((argv) => argv[1] === "backup") ?? [];
+
+const listed = async (m: ReturnType<typeof makeMachine>) => {
+  const { out } = await backup(m, "sources");
+
+  return out
+    .trim()
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .filter(([, dir = ""]) => dir.includes("/.claude-"));
+};
+
+const withHomes = () => {
+  const { m } = fixture();
+  sourcesFile(m.home, DEFAULT_SOURCES);
+  settingsAt(m, claudes("~/.claude-a", ""));
+
+  return {
+    m,
+    own: homeWith(m, ".claude"),
+    a: homeWith(m, ".claude-a"),
+    b: homeWith(m, ".claude-b"),
+  };
+};
+
+describe("the Claude homes T3 Code uses", () => {
+  test("are backed up beside the default one, and restored where they were", async () => {
+    const { a, b, m, own } = withHomes();
+    expect(await backup(m, "run")).toMatchObject({ code: 0 });
+    expect(pathsOf(m)).toContain(own);
+    expect(pathsOf(m)).toContain(a);
+    expect(pathsOf(m)).not.toContain(b);
+
+    const target = path.join(m.base, "restored");
+    expect(await backup(m, "restore", target)).toMatchObject({ code: 0 });
+    expect(rows(path.join(target, own, "store.db"))).toEqual({ n: 2 });
+    expect(rows(path.join(target, a, "store.db"))).toEqual({ n: 2 });
+  });
+
+  test("count from the next run on when T3 Code gets one later, and the first keeps its name", async () => {
+    const { a, b, m } = withHomes();
+    await backup(m, "run");
+    const [first] = await listed(m);
+
+    settingsAt(m, claudes("~/.claude-b", "~/.claude-a", ""));
+    await backup(m, "run");
+    expect(pathsOf(m)).toContain(a);
+    expect(pathsOf(m)).toContain(b);
+    expect(await listed(m)).toContainEqual(first ?? []);
+  });
+
+  test("are left alone when a source holds them, also behind a link", async () => {
+    const { a, m } = withHomes();
+    symlinkSync(a, path.join(m.home, "linked"));
+    sourcesFile(m.home, "mine ~/linked\n");
+    settingsAt(m, claudes("~/.claude-a", `${m.home}/linked/`));
+
+    expect(await listed(m)).toEqual([["mine", a]]);
+  });
+
+  test("leave out the plugins Claude Code can download again", async () => {
+    const { a, m } = withHomes();
+    await backup(m, "run");
+
+    expect(snapshotNames(m)).toContain(".claude-a/store.db");
+    expect(snapshotNames(m)).not.toContain(
+      ".claude-a/plugins/cache/x/index.db"
+    );
+
+    const file = path.join(stateDir(m), "claude-excludes");
+    expect(pathsOf(m)).toContain(file);
+    expect(readFileSync(file, "utf-8")).toBe(
+      `${a}/plugins/cache\n${a}/plugins/.trash\n`
+    );
+  });
+
+  test("never bring in the whole home directory, or a path T3 Code would read from elsewhere", async () => {
+    const { m } = withHomes();
+    settingsAt(m, claudes("~", "/", "relative/home"));
+    await backup(m, "run");
+    expect(pathsOf(m)).not.toContain(m.home);
+    expect(pathsOf(m)).not.toContain("/");
+    expect(await listed(m)).toEqual([]);
+  });
+
+  test("fail the run when the settings cannot be read, once the rest is backed up", async () => {
+    const { m, own } = withHomes();
+    settingsAt(m, "{ not json");
+    const ran = await backup(m, "run");
+    expect(ran.code).toBe(1);
+    expect(ran.err).toContain("settings.json cannot be read");
+    expect(pathsOf(m)).toContain(own);
+  });
+
+  test("are told by the restored settings on a machine that has none yet", async () => {
+    const { a, m } = withHomes();
+    await backup(m, "run");
+    const settings = path.join(m.home, ".t3/userdata/settings.json");
+    const text = readFileSync(settings, "utf-8");
+    rmSync(settings);
+    rmSync(path.join(stateDir(m), "sqlite/.manifest.json"));
+
+    const target = path.join(m.base, "restored");
+    onRestore(m, () => {
+      write(path.join(target, settings), text);
+    });
+
+    const ran = await backup(m, "restore", target);
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(`-> ${a}`);
+    expect(rows(path.join(target, a, "store.db"))).toEqual({ n: 2 });
+  });
+});
+
 describe("config files", () => {
   test("defaults are written when missing, the env file is private, and nothing is overwritten", async () => {
     const m = makeMachine();
@@ -394,6 +532,8 @@ describe("devbox backup run", () => {
         "--exclude-caches",
         "--exclude-file",
         path.join(stateDir(m), "sqlite-excludes"),
+        "--exclude-file",
+        path.join(stateDir(m), "claude-excludes"),
         "--exclude-file",
         path.join(m.home, ".config/devbox/backup/excludes"),
         `${m.home}/.codex`,

@@ -4,7 +4,7 @@ import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { isSshRepo, WANTS_KEY } from "@devbox/machine/project.ts";
 import type { ProjectData, ProjectSource } from "@devbox/machine/project.ts";
-import { Effect, FileSystem, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema, Semaphore } from "effect";
 
 import { redactLines } from "../redact.ts";
 import { containerOf, PROXY } from "./proxy.ts";
@@ -251,6 +251,12 @@ export const newestOf = (source: ProjectSource, env: GitEnv, log: string) =>
       brought: digest === undefined || wasHere ? null : source.image,
     } satisfies Newest;
   });
+
+/**
+ * Held while an image is on the machine under a name it was pulled as. Docker takes every name an
+ * image has in a repo along with its digest, so a removal would take the one another pull reads.
+ */
+export const naming = Semaphore.makeUnsafe(1);
 
 /** Takes the tag `newestOf` brought off the machine, once a release has the image under its own. */
 export const dropTag = (tag: string) =>
@@ -694,6 +700,8 @@ export const removeImage = (
     );
 
     if (of !== null && DIGEST.test(of)) {
-      yield* docker(["image", "rm", of], STOP_MS).pipe(Effect.ignore);
+      yield* naming.withPermit(
+        docker(["image", "rm", of], STOP_MS).pipe(Effect.ignore)
+      );
     }
   });

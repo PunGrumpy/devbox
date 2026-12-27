@@ -5,7 +5,7 @@ import { Option, Result, Schema } from "effect";
 
 import { sameMachine } from "./act.ts";
 import { MachineName } from "./enroll.ts";
-import { json, refuse } from "./login.ts";
+import { json, refuse, sentIn } from "./login.ts";
 import type { HubRequest } from "./login.ts";
 import type { Change, Sql } from "./record.ts";
 
@@ -68,24 +68,9 @@ const Adding = Schema.fromJsonString(
 
 const Changing = Schema.fromJsonString(Schema.Struct({ deploys: Deploys }));
 
-const STRICT = { onExcessProperty: "error" } as const;
-
 const NO_TOKEN = refuse(404, "No agent's token on this hub has that id.");
 
 const DEPLOYS = '"deploys": [{"machine": "<name>", "project": "<name>"}]';
-
-const sentIn = <A, E>(
-  { body }: HubRequest,
-  schema: Schema.Codec<A, E>,
-  wanted: string
-) =>
-  body === null
-    ? Result.fail(
-        refuse(413, "The hub does not read that much.", { connection: "close" })
-      )
-    : Result.fromOption(Schema.decodeUnknownOption(schema)(body, STRICT), () =>
-        refuse(400, wanted)
-      );
 
 const listAsk = (request: HubRequest) => {
   if (request.method === "GET") {

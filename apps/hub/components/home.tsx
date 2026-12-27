@@ -52,11 +52,11 @@ const LEVEL_TEXT = {
   warning: "text-severity-warning",
 } satisfies Record<Level, string>;
 
-const readingsOf = ({ state, vitals }: Machine) =>
-  vitals === null || state === "offline"
+const readingsOf = (machine: Machine) =>
+  machine.vitals === null || machine.state === "offline"
     ? []
     : READINGS.flatMap(([key, label]) => {
-        const meter = usageOf(vitals, key)?.meter;
+        const meter = usageOf(machine, key)?.meter;
 
         return meter === undefined ? [] : [{ key, label, meter }];
       });
@@ -339,14 +339,7 @@ const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
           ...machines,
         ];
 
-        return (
-          <Band
-            all={looks.length > held.length ? looks.length : 0}
-            key={key}
-            rows={held}
-            title={title}
-          />
-        );
+        return <Band all={looks.length} key={key} rows={held} title={title} />;
       })}
     </div>
   );

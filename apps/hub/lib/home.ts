@@ -2,6 +2,7 @@ import { newestRun, runStatus, runTitle } from "@/lib/activity";
 import { machineAgents, waitingCount } from "@/lib/agents";
 import { saidOf, worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
+import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import { countWords } from "@/lib/host";
 import { formatGb, meter, shareOf, workedAt } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
@@ -96,26 +97,21 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
 
 const BANDS = [
   { key: "look", title: "Needs a look" },
-  { key: "offline", title: "Offline" },
   { key: "fine", title: "Nothing needs a look" },
 ] as const;
 
-const bandOf = ({ item, row }: Card) => {
-  if (row.machine.state === "offline") {
-    return "offline";
-  }
-
-  return item === null ? "fine" : "look";
-};
+const isOffline = ({ row }: Card) => row.machine.state === "offline";
 
 /**
- * Home's rows in the bands that hold any: the machines that answer and need a look, then those
- * that are offline, then the rest, each band in the order `homeFleet` gives. A project that needs a
- * look keeps the first band there with no machine in it.
+ * Home's rows in the bands that hold any: the machines that need a look, with those that are
+ * offline after the ones that answer, then the rest, each in the order `homeFleet` gives. A project
+ * that needs a look keeps the first band there with no machine in it.
  */
 export const homeBands = (cards: readonly Card[], others = false) =>
   BANDS.flatMap(({ key, title }) => {
-    const held = cards.filter((card) => bandOf(card) === key);
+    const held = cards
+      .filter(({ item }) => (item === null) === (key === "fine"))
+      .toSorted((a, b) => Number(isOffline(a)) - Number(isOffline(b)));
 
     return held.length === 0 && !(others && key === "look")
       ? []
@@ -282,16 +278,47 @@ const agentsFigure = (machines: readonly Machine[]) => {
 
 const FULLEST = { disk: "Fullest disk", memory: "Fullest memory" } as const;
 
+const fullestOf = (machine: Machine, key: keyof typeof FULLEST) => {
+  const { name, state, vitals } = machine;
+
+  if (state === "offline") {
+    return [];
+  }
+
+  if (key === "memory") {
+    return vitals === null
+      ? []
+      : [
+          {
+            name,
+            mount: null,
+            share: shareOf(vitals.memory),
+            total: vitals.memory.total,
+          },
+        ];
+  }
+
+  const disks = storageOf(machine)?.disks ?? [];
+  const fullest = fullestDisk(disks);
+
+  return fullest === null
+    ? []
+    : [
+        {
+          name,
+          mount: mountNamed(disks, fullest),
+          share: shareOf(fullest),
+          total: fullest.total,
+        },
+      ];
+};
+
 const fullestFigure = (
   machines: readonly Machine[],
   key: keyof typeof FULLEST
 ) => {
   const [fullest] = machines
-    .flatMap(({ name, state, vitals }) =>
-      vitals === null || state === "offline"
-        ? []
-        : [{ name, share: shareOf(vitals[key]), total: vitals[key].total }]
-    )
+    .flatMap((machine) => fullestOf(machine, key))
     .toSorted((a, b) => b.share - a.share);
 
   if (fullest === undefined) {
@@ -305,7 +332,10 @@ const fullestFigure = (
       fill,
       level,
       label: FULLEST[key],
-      note: fullest.name,
+      note:
+        fullest.mount === null
+          ? fullest.name
+          : `${fullest.name} · ${fullest.mount}`,
       reading: key,
       to: { kind: "machine", name: fullest.name, tab: "overview" },
       unit: `of ${formatGb(fullest.total)} GiB`,
@@ -316,7 +346,9 @@ const fullestFigure = (
 
 /**
  * What Home says of the fleet before its rows: how many machines are online, what the agents are
- * at, and which machine's memory and disk are closest to full. A figure nothing reports is left out.
+ * at, and which machine's memory and disk are closest to full. The disk is the fullest disk of any
+ * machine, named by where it is mounted on a machine that has more than one. A figure nothing
+ * reports is left out.
  */
 export const homeFigures = (machines: readonly Machine[]) => [
   onlineFigure(machines),

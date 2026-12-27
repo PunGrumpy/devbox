@@ -32,6 +32,13 @@ const ASKED: readonly Asked[] = [
   ["remove-agent-token", null, "done", { agent: "Codex" }],
   ["remove-project", "edge-7", "refused", { project: "shop" }],
   ["updates", "core-4", "failed"],
+  [
+    "add-notice-place",
+    null,
+    "done",
+    { kinds: "machines,projects", place: "Team chat" },
+  ],
+  ["test-notice-place", null, "done", { place: "Team chat" }],
   ["add-person", null, "done", { person: "example-dev", role: "member" }],
   ["change-role", null, "done", { person: "example-dev", role: "owner" }],
   ["remove-person", null, "done", { person: "example-guest" }],
@@ -118,6 +125,33 @@ const PEOPLE = [
 
 const started = Math.floor(performance.timeOrigin);
 
+// WARNING: these are the starts of the runs in `fake-hub.ts`, so that a run and its change show as one row.
+const SETUPS = [
+  { by: PEOPLE[0], machine: "build-2", minutes: 42 },
+  { by: PEOPLE[1], machine: "edge-7", minutes: 3 * 60 },
+  { by: PEOPLE[3], machine: "build-2", minutes: 26 * 60 },
+] as const;
+
+const SECOND = 1000;
+
+const setups = SETUPS.map(
+  ({ by, machine, minutes }) =>
+    ({
+      by,
+      machine,
+      about: { agents: "claude", apps: "t3", tools: "node,python,uv,go,rust" },
+      action: "apply",
+      at: new Date(started - minutes * MINUTE - SECOND).toISOString(),
+      id: 0,
+      outcome: "started",
+    }) satisfies Change
+);
+
+const withSetups = (changes: readonly Change[]) =>
+  [...changes, ...setups]
+    .toSorted((a, b) => b.at.localeCompare(a.at))
+    .map((each, index, all) => ({ ...each, id: all.length - index }));
+
 const changesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => {
     const [action, machine, outcome, about = {}] = ASKED[
@@ -175,11 +209,11 @@ const worst = (change: Change) =>
   }) satisfies Change;
 
 const HELD = {
-  demo: () => changesOf(230),
+  demo: () => withSetups(changesOf(230)),
   empty: () => [],
   many: () => changesOf(1000),
   one: () => changesOf(1),
-  worst: () => changesOf(40).map(worst),
+  worst: () => withSetups(changesOf(40)).map(worst),
 } satisfies Record<Dataset, () => readonly Change[]>;
 
 export const recordRoute = (request: Request, url: URL, dataset: Dataset) => {

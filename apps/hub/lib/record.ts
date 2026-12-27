@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { inDays, picksText } from "@/lib/activity";
+import { picksText } from "@/lib/activity";
 import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
 import { machineNamed } from "@/lib/machines";
@@ -54,14 +54,6 @@ export const OUTCOME_LABEL = {
   unknown: "Not known",
 } satisfies Record<Outcome, string>;
 
-export const RECORD_HEADS = [
-  "When",
-  "Who",
-  "What",
-  "Machine",
-  "Outcome",
-] as const;
-
 type About = Change["about"];
 
 const ROLE = new Map([
@@ -100,13 +92,17 @@ const personIn = ({ person }: About) => person ?? "someone";
 
 const agentIn = ({ agent }: About) => agent ?? "an agent";
 
+const placeIn = ({ place }: About) => place ?? "a place";
+
 const WHAT = new Map<string, (about: About) => string>([
   ["add-agent-token", (about) => `Make a token for ${agentIn(about)}`],
+  ["add-notice-place", (about) => `Send notices to ${placeIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
   ["apply", () => "Change agents, apps, tools and skills"],
   ["backup-database", onDatabase],
   ["backup-project", (about) => `Back up ${projectIn(about)}`],
   ["change-agent-token", (about) => `Change what ${agentIn(about)} may deploy`],
+  ["change-notice-place", (about) => `Change the notices of ${placeIn(about)}`],
   ["change-role", (about) => `Make ${personIn(about)} ${roleIn(about)}`],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["database", onDatabase],
@@ -137,6 +133,7 @@ const WHAT = new Map<string, (about: About) => string>([
     "remove-database",
     ({ database }) => `Remove database ${database ?? "with no name"}`,
   ],
+  ["remove-notice-place", (about) => `Stop notices to ${placeIn(about)}`],
   ["remove-person", (about) => `Remove ${personIn(about)} from the hub`],
   [
     "remove-project",
@@ -144,18 +141,23 @@ const WHAT = new Map<string, (about: About) => string>([
   ],
   ["restart-unit", ({ unit }) => `Restart ${unit ?? "a service"}`],
   ["take-down", () => "Take its tunnel down"],
+  ["test-notice-place", (about) => `Send a test to ${placeIn(about)}`],
   ["tunnel", () => "Publish T3 Code on the internet"],
   ["untunnel", () => "Take T3 Code off the internet"],
   ["update", () => "Update devbox"],
   ["updates", () => "Install system updates"],
 ]);
 
+/** What `action` asks for, as an order, or null for one this page does not know. */
+export const titleOfAction = (action: string, about: About) =>
+  WHAT.get(action)?.(about) ?? null;
+
 /**
  * What was asked for, as an order, since not all of it was done. An action this page does not know,
  * from a newer hub, is quoted as it came.
  */
 export const changeTitle = ({ about, action }: Change) =>
-  WHAT.get(action)?.(about) ?? `Asked for “${action}”`;
+  titleOfAction(action, about) ?? `Asked for “${action}”`;
 
 const idsIn = (list = "none") =>
   list === "none" || list === "" ? [] : list.split(",");
@@ -185,6 +187,10 @@ export const changeDetail = ({ about, action }: Change) => {
     return deploysText(about.deploys);
   }
 
+  if (about.kinds !== undefined) {
+    return `About ${listed(about.kinds.split(","))}`;
+  }
+
   return about.dump === undefined ? null : `Backup ${about.dump}`;
 };
 
@@ -204,8 +210,10 @@ export interface Known {
 
 const HUB_PAGES = new Map<string, Route>([
   ["add-agent-token", { kind: "settings", section: "agents" }],
+  ["add-notice-place", { kind: "settings", section: "notices" }],
   ["add-person", { kind: "settings", section: "people" }],
   ["change-agent-token", { kind: "settings", section: "agents" }],
+  ["change-notice-place", { kind: "settings", section: "notices" }],
   ["change-role", { kind: "settings", section: "people" }],
   ["connect-cloudflare", { integration: "cloudflare", kind: "integrations" }],
   [
@@ -213,7 +221,9 @@ const HUB_PAGES = new Map<string, Route>([
     { integration: "cloudflare", kind: "integrations" },
   ],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
+  ["remove-notice-place", { kind: "settings", section: "notices" }],
   ["remove-person", { kind: "settings", section: "people" }],
+  ["test-notice-place", { kind: "settings", section: "notices" }],
 ]);
 
 const RUNS: ReadonlySet<string> = new Set([
@@ -223,6 +233,9 @@ const RUNS: ReadonlySet<string> = new Set([
   "untunnel",
   "update",
 ]);
+
+/** Whether a machine sets itself up, or another one, for `action`, and says how that went. */
+export const isRunAction = (action: string) => RUNS.has(action);
 
 const onMachine = (
   { about, action }: Change,
@@ -257,7 +270,7 @@ const onMachine = (
     } satisfies Route;
   }
 
-  return RUNS.has(action)
+  return isRunAction(action)
     ? ({ name, kind: "machine", tab: "activity" } satisfies Route)
     : null;
 };
@@ -271,23 +284,6 @@ export const changeRoute = (change: Change, { machines, projects }: Known) => {
     ? (HUB_PAGES.get(change.action) ?? null)
     : onMachine(change, machine, projects);
 };
-
-export const changesFound = (rows: readonly Change[], query: string) => {
-  const wanted = query.trim().toLocaleLowerCase("en");
-
-  return rows.filter((change) =>
-    [
-      changeTitle(change),
-      changeDetail(change) ?? "",
-      askerName(change),
-      change.machine ?? "",
-      OUTCOME_LABEL[change.outcome],
-    ].some((text) => text.toLocaleLowerCase("en").includes(wanted))
-  );
-};
-
-export const changeDays = (rows: readonly Change[], now: number) =>
-  inDays(rows, ({ at }) => at, now);
 
 export const changeCount = (count: number) =>
   `${count} ${count === 1 ? "change" : "changes"}`;

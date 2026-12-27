@@ -400,10 +400,11 @@ export const backupsOf = <R>(
       );
 
     const standing = (name: string) =>
-      Effect.map(lastRun(last(name)), (ended) => ({
-        last: ended,
-        running: running.has(name),
-      }));
+      Effect.gen(function* () {
+        const isRunning = running.has(name);
+
+        return { last: yield* lastRun(last(name)), running: isRunning };
+      });
 
     return {
       nightly,

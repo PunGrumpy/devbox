@@ -9,6 +9,7 @@ import {
   tabAfter,
 } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
+import { ACTIVITY_SHOWS } from "@/lib/timeline";
 
 const fakeWindow = (hash = "") => {
   const listeners = new Map<string, Set<() => void>>();
@@ -254,9 +255,9 @@ describe("route", () => {
       { kind: "releases" },
       { kind: "releases", state: "failed" },
       { kind: "topology" },
-      { kind: "activity", status: "all" },
-      { kind: "activity", status: "failed" },
-      { kind: "record" },
+      { kind: "activity", show: "all" },
+      { kind: "activity", show: "setup" },
+      { kind: "activity", show: "failed" },
     ] as const) {
       expect(parseRoute(hrefOf(route))).toEqual(route);
     }
@@ -386,36 +387,47 @@ describe("route", () => {
 });
 
 describe("the Activity page's address", () => {
-  test("holds no filter when it shows every run", () => {
-    expect(hrefOf({ kind: "activity", status: "all" })).toBe("#/activity");
-    expect(parseRoute("#/activity")).toEqual({
-      kind: "activity",
-      status: "all",
-    });
+  test("holds no filter when it shows everything", () => {
+    expect(hrefOf({ kind: "activity", show: "all" })).toBe("#/activity");
+    expect(parseRoute("#/activity")).toEqual({ kind: "activity", show: "all" });
   });
 
-  test("holds the status it shows, and reads back the same", () => {
-    expect(hrefOf({ kind: "activity", status: "failed" })).toBe(
-      "#/activity?status=failed"
-    );
+  test("holds what it shows, and reads back the same", () => {
+    expect(
+      ACTIVITY_SHOWS.map((show) => hrefOf({ kind: "activity", show }))
+    ).toEqual([
+      "#/activity",
+      "#/activity?show=setup",
+      "#/activity?show=failed",
+    ]);
 
-    for (const status of ["all", "running", "failed", "ok"] as const) {
-      const route = { kind: "activity", status } as const;
+    for (const show of ACTIVITY_SHOWS) {
+      const route = { kind: "activity", show } as const;
 
       expect(parseRoute(hrefOf(route))).toEqual(route);
     }
   });
 
-  test("a status it does not know, or none, shows every status", () => {
+  test("a filter it does not know, or none, shows everything", () => {
     for (const hash of [
+      "#/activity?show=paused",
+      "#/activity?show=",
+      "#/activity?show=FAILED",
       "#/activity?status=paused",
-      "#/activity?status=",
-      "#/activity?status=FAILED",
       "#/activity?",
       "#/activity?state=failed",
     ]) {
-      expect(parseRoute(hash)).toEqual({ kind: "activity", status: "all" });
+      expect(parseRoute(hash)).toEqual({ kind: "activity", show: "all" });
     }
+  });
+
+  test.each([
+    ["#/activity/record", "all"],
+    ["#/activity?status=failed", "failed"],
+    ["#/activity?status=ok", "setup"],
+    ["#/activity?status=running", "setup"],
+  ] as const)("the former address %s shows %s", (hash, show) => {
+    expect(parseRoute(hash)).toEqual({ show, kind: "activity" });
   });
 
   test("an old address that names a machine opens that machine's Activity tab, whatever its status", () => {
@@ -435,7 +447,7 @@ describe("the Activity page's address", () => {
   test("an empty machine shows every machine", () => {
     expect(parseRoute("#/activity?machine=&status=ok")).toEqual({
       kind: "activity",
-      status: "ok",
+      show: "setup",
     });
   });
 

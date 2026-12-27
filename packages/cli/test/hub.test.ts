@@ -434,6 +434,44 @@ describe("history", () => {
     });
   });
 
+  test("keeps the fullest disk its devboxd reports, not the one its spoke reports", () => {
+    const taken = sample(T0, { a: "online" }, {}, { a: usage(0.2, 30, 18) });
+
+    const next = nextHistory(undefined, {
+      ...taken,
+      machines: taken.machines.map((machine) => ({
+        ...machine,
+        host: {
+          disks: [
+            {
+              mount: "/",
+              device: "/dev/sda1",
+              fs: "ext4",
+              total: 100,
+              used: 18,
+            },
+            {
+              mount: "/home/example",
+              device: "/dev/sdb1",
+              fs: "ext4",
+              total: 100,
+              used: 95,
+            },
+            {
+              mount: "/media/image",
+              device: "/dev/sr0",
+              fs: "iso9660",
+              total: 100,
+              used: 100,
+            },
+          ],
+        },
+      })),
+    });
+
+    expect(next.vitals.a?.disk).toEqual([95]);
+  });
+
   test("a disk or memory with no size reads as no usage, not zero", () => {
     const next = nextHistory(
       undefined,
