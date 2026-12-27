@@ -14,6 +14,7 @@ import { ProviderWay } from "@/components/provision";
 import { RoleNote } from "@/components/role";
 import { NoServerWay, ServerWay } from "@/components/server-way";
 import { hubProblem } from "@/lib/blueprint";
+import type { HostedBoxId } from "@/lib/hosted-boxes";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { NEW_MACHINE_WAYS, WAYS, waysOf } from "@/lib/new-machine";
@@ -80,6 +81,8 @@ const NO_KEY =
   "Set the HUB_KEY secret on the Worker first. A new machine has to know the key to trust.";
 
 export interface NewMachineProps {
+  /** The hosted box its address names, for the provider way. */
+  box?: HostedBoxId;
   enroll: boolean;
   hubKey: string | null;
   machines: readonly Machine[];
@@ -87,7 +90,7 @@ export interface NewMachineProps {
   way?: NewMachineWay;
 }
 
-const Body = ({ enroll, hubKey, machines, way }: NewMachineProps) => {
+const Body = ({ box, enroll, hubKey, machines, way }: NewMachineProps) => {
   const url = useSyncExternalStore(subscribeNever, originNow, originOnServer);
   const ways = waysOf(enroll);
   const [first] = ways;
@@ -109,6 +112,7 @@ const Body = ({ enroll, hubKey, machines, way }: NewMachineProps) => {
     ),
     provider: (
       <ProviderWay
+        box={box ?? null}
         cannot={
           enroll
             ? why

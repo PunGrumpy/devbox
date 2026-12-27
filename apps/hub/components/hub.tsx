@@ -690,6 +690,7 @@ export const HubPage = ({
     if (route.kind === "provision") {
       return (
         <NewMachine
+          box={route.box}
           enroll={snapshot.enroll}
           hubKey={snapshot.key}
           machines={machines}
