@@ -115,8 +115,7 @@ describe("the page before the hub has answered", () => {
       ],
     ],
     ["#/agents", ["Agent", "Status", "Project", "Machine"]],
-    ["#/activity", ["When", "State", "What", "Machine", "Took"]],
-    ["#/activity/record", ["When", "Who", "What", "Machine", "Outcome"]],
+    ["#/activity", ["When", "What", "Who", "Machine", "Outcome"]],
     [
       "#/machines/edge-7/services",
       ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],
@@ -161,7 +160,7 @@ describe("the page before the hub has answered", () => {
     ["#/new/provider", SUMMARY],
     ["#/projects/edge-7/shop", "What visitors get"],
     ["#/projects/edge-7/shop/settings", "Folders it keeps"],
-    ["#/projects/new", "Where visitors reach it"],
+    ["#/projects/new", "Repo"],
     ["#/settings", SETTINGS_ABOUT.profile],
     ["#/settings/people", SETTINGS_ABOUT.people],
   ])(

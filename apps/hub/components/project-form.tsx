@@ -1,11 +1,15 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import type { RefObject } from "react";
+import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
-import { ActionRow, Input, Step } from "@/components/form";
+import { ActionRow, ARRIVE, Input } from "@/components/form";
 import {
+  ACTION,
   BusyLabel,
+  CARD,
   Choice,
   EmptyCard,
   PRIMARY,
@@ -13,31 +17,33 @@ import {
 } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { MachineSelect } from "@/components/machine-select";
-import { SeverityMark } from "@/components/mark";
+import { Refusal, SeverityMark } from "@/components/mark";
+import { useDraft } from "@/components/project-draft";
+import { FactField, FactRow, FactRows } from "@/components/project-facts";
+import { useSend } from "@/components/project-send";
+import type { Sending } from "@/components/project-send";
+import { RepoStatus } from "@/components/repo-look";
+import type { Look } from "@/components/repo-look";
+import { SecretEditor, useRows } from "@/components/secret-editor";
+import type { Rows } from "@/components/secret-editor";
 import { Notice } from "@/components/tab-parts";
 import { withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { requestProject } from "@/lib/project-ops";
 import {
   draftOf,
-  EMPTY_SPEC,
   FOLLOWS,
   HTTPS,
-  SOURCES,
   SPEC_PLACES,
-  SPEC_STEPS,
   specOf,
-  specProblems,
 } from "@/lib/project-spec";
-import type { SpecDraft } from "@/lib/project-spec";
-import { hasRelease, isProject, secretsFile } from "@/lib/projects";
+import type { SpecDraft, SpecPlace } from "@/lib/project-spec";
+import { secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
-import { projectsStore } from "@/lib/projects-store";
-import { isSshRepo } from "@/lib/repo";
-import { router } from "@/lib/route";
-import { markSignedOut } from "@/lib/store";
+import { namesRepo, sshOf } from "@/lib/repo";
+import { canSeal } from "@/lib/seal";
+import { FEW_SECRETS } from "@/lib/secret-rows";
 
 const DOCS =
   "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#get-a-machine-ready";
@@ -45,252 +51,19 @@ const DOCS =
 const takesProjects = (machine: Machine) =>
   withheldOf(machine, ["project"]) === null;
 
-type Sending =
-  | { readonly phase: "failed"; readonly message: string }
-  | { readonly phase: "idle" }
-  | { readonly phase: "sending" }
-  | { readonly phase: "taken"; readonly release: string };
+const takesSecrets = (machine: Machine | null) =>
+  canSeal() &&
+  machine !== null &&
+  withheldOf(machine, ["project-secret"]) === null;
 
-interface FieldsProps {
-  change: (over: Partial<SpecDraft>) => void;
-  draft: SpecDraft;
-  idOf: (place: string) => string;
-  problems: ReadonlyMap<string, string>;
-  tried: boolean;
-}
+const takesAll = (machine: Machine, rows: Rows) =>
+  takesProjects(machine) && (!rows.holds || takesSecrets(machine));
 
-const repoNote = ({ branch, follow, url }: SpecDraft) => {
-  if (isSshRepo(url.trim())) {
-    return "A private repo needs a deploy key before its first deploy. The project's page then shows the key, and where to add it. Its submodules stay empty.";
-  }
-
-  return follow === "push"
-    ? `Each push to ${branch.trim() || "the branch"} goes live once it passes its check, so whoever can push puts code on your domains.`
-    : "It needs a Dockerfile at its root. For a private one, use its ssh address, such as git@github.com:example/web.git.";
-};
-
-const Source = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
-  <>
-    <div className="flex">
-      <Choice
-        className="text-sm"
-        label="Source"
-        onChoose={(source) => {
-          change({ source });
-        }}
-        options={SOURCES}
-        value={draft.source}
-      />
-    </div>
-    {draft.source === "image" ? (
-      <Input
-        id={idOf("image")}
-        label="Image"
-        onChange={(image) => {
-          change({ image });
-        }}
-        placeholder="ghcr.io/example/web:1"
-        problem={problems.get("image")}
-        shown={tried || draft.image.trim() !== ""}
-        value={draft.image}
-      />
-    ) : (
-      <div className="grid grid-cols-1 gap-x-3 gap-y-1 @lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Input
-          id={idOf("url")}
-          label="Repo"
-          onChange={(url) => {
-            change({ url });
-          }}
-          placeholder="https://github.com/example/web"
-          problem={problems.get("url")}
-          shown={tried || draft.url.trim() !== ""}
-          value={draft.url}
-        />
-        <Input
-          id={idOf("branch")}
-          label="Branch"
-          onChange={(branch) => {
-            change({ branch });
-          }}
-          placeholder="main"
-          problem={problems.get("branch")}
-          shown={tried || draft.branch.trim() !== ""}
-          value={draft.branch}
-        />
-      </div>
-    )}
-    {draft.source === "image" ? null : (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="text-muted text-sm">Deploys</span>
-        <Choice
-          className="text-sm"
-          label="Deploys"
-          onChoose={(follow) => {
-            change({ follow });
-          }}
-          options={FOLLOWS}
-          value={draft.follow}
-        />
-      </div>
-    )}
-    <p
-      className={`text-muted text-xs leading-normal wrap-anywhere ${draft.source === "image" ? "-mt-2" : ""}`}
-    >
-      {draft.source === "image"
-        ? "It has to be public. Deploy takes it as its registry has it then."
-        : repoNote(draft)}
-    </p>
-  </>
-);
-
-const Up = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
-  <>
-    <div className="grid grid-cols-1 gap-x-3 gap-y-1 @lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <Input
-        id={idOf("port")}
-        label="Port its container listens on"
-        onChange={(port) => {
-          change({ port });
-        }}
-        placeholder="3000"
-        problem={problems.get("port")}
-        shown={tried || draft.port.trim() !== ""}
-        value={draft.port}
-      />
-      <Input
-        id={idOf("health")}
-        label="Path that answers once it is up"
-        onChange={(health) => {
-          change({ health });
-        }}
-        placeholder="/healthz"
-        problem={problems.get("health")}
-        shown={tried || draft.health.trim() !== ""}
-        value={draft.health}
-      />
-    </div>
-    <p className="text-muted -mt-2 text-xs leading-normal">
-      The container gets the port in PORT. A release has 60 seconds to answer
-      there, or it gets no visitors.
-    </p>
-  </>
-);
-
-const Reach = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
-  <>
-    <Input
-      id={idOf("domains")}
-      label="Domains, one on each line"
-      lines={3}
-      onChange={(domains) => {
-        change({ domains });
-      }}
-      placeholder="app.example.com"
-      problem={problems.get("domains")}
-      shown={tried || draft.domains.trim() !== ""}
-      value={draft.domains}
-    />
-    <div className="flex">
-      <Choice
-        className="text-sm"
-        label="HTTPS"
-        onChoose={(https) => {
-          change({ https });
-        }}
-        options={HTTPS}
-        value={draft.https}
-      />
-    </div>
-    <p className="text-muted text-xs leading-normal">
-      {draft.https === "on"
-        ? "Point each at the machine first, with ports 80 and 443 open. It gets a certificate for each, and renews it."
-        : "For a machine behind another proxy, which has the certificates."}
-    </p>
-  </>
-);
-
-const Kept = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
-  <>
-    <Input
-      id={idOf("data")}
-      label="Folders in the container, one on each line, if any"
-      lines={2}
-      onChange={(data) => {
-        change({ data });
-      }}
-      placeholder="/app/data"
-      problem={problems.get("data")}
-      shown={tried || draft.data.trim() !== ""}
-      value={draft.data}
-    />
-    <p className="text-muted -mt-2 text-xs leading-normal">
-      Each release starts with new files, except in these. Two releases share
-      them for a moment during a deploy, so keep a database under Databases and
-      not here.
-    </p>
-  </>
-);
-
-interface WhereProps extends FieldsProps {
-  hub: DaemonHub | null;
-  machine: Machine | null;
-  machines: readonly Machine[];
-  onMachine: (name: string) => void;
-  there: boolean;
-}
-
-const Where = ({
-  change,
-  draft,
-  hub,
-  idOf,
-  machine,
-  machines,
-  onMachine,
-  problems,
-  there,
-  tried,
-}: WhereProps) => (
-  <>
-    {there ? (
-      <p className="text-sm wrap-anywhere">
-        {`${draft.name} on ${machine?.name ?? "a machine this hub does not list"}`}
-      </p>
-    ) : (
-      <>
-        <div className="flex">
-          <MachineSelect
-            machines={machines}
-            onChoose={onMachine}
-            value={machine?.name ?? ""}
-          />
-        </div>
-        <Input
-          id={idOf("name")}
-          label="Name"
-          onChange={(name) => {
-            change({ name });
-          }}
-          placeholder="web"
-          problem={problems.get("name")}
-          shown={tried || draft.name.trim() !== ""}
-          value={draft.name}
-        />
-      </>
-    )}
-    {machine === null || takesProjects(machine) ? null : (
-      <Notice>
-        <OpsNote hub={hub} machine={machine} ops={["project"]} />
-      </Notice>
-    )}
-  </>
-);
+const LINK = `${UNDERLINED_LINK} cursor-pointer`;
 
 interface NoteProps {
-  machine: string;
-  name: string;
   held: boolean;
+  machine: string;
   project: Project | null;
   sending: Sending;
 }
@@ -303,34 +76,49 @@ const changeNote = ({ deployment: { live }, releases }: Project) => {
     : "A change is a release of its own. Visitors keep what they have until it passes its check.";
 };
 
-const Note = ({ held, machine, name, project, sending }: NoteProps) => {
-  if (sending.phase === "failed") {
-    return (
-      <span className="text-fg flex items-start gap-2" role="alert">
-        <SeverityMark severity="urgent" />
-        <span className="min-w-0 wrap-anywhere">{sending.message}</span>
-      </span>
-    );
-  }
+const Note = ({ held, machine, project, sending }: NoteProps) => {
+  switch (sending.phase) {
+    case "failed": {
+      return (
+        <span className="text-fg flex items-start gap-2" role="alert">
+          <SeverityMark severity="urgent" />
+          <span className="min-w-0 wrap-anywhere">{sending.message}</span>
+        </span>
+      );
+    }
 
-  if (sending.phase === "taken") {
-    return (
-      <output className="wrap-anywhere">
-        {`${machine} took it as release ${sending.release}. Projects shows it once ${machine} reports it.`}
-      </output>
-    );
+    case "taken": {
+      return (
+        <output className="wrap-anywhere">
+          {`${machine} took it as release ${sending.release}. Projects shows it once ${machine} reports it.`}
+        </output>
+      );
+    }
+
+    case "writing": {
+      return (
+        <output className="wrap-anywhere">
+          {`${machine} has it. Writing its secrets…`}
+        </output>
+      );
+    }
+
+    case "idle":
+    case "sending": {
+      break;
+    }
+
+    default: {
+      return sending satisfies never;
+    }
   }
 
   if (held) {
     return "A deploy is on its way. A change can start once it ends.";
   }
 
-  return (
-    <span className="wrap-anywhere">
-      {project === null
-        ? `Add its secrets on its page after this. One it needs to start goes in ${secretsFile({ name: name === "" ? "<name>" : name })} on the machine first.`
-        : changeNote(project)}
-    </span>
+  return project === null ? null : (
+    <span className="wrap-anywhere">{changeNote(project)}</span>
   );
 };
 
@@ -343,9 +131,6 @@ interface ProjectFormProps {
   project: Project | null;
   projects: readonly Project[];
 }
-
-const TAKEN_NAME =
-  "That machine has a project of this name already. Change that one, or pick another name.";
 
 const settingOf = (project: Pick<Project, "spec">) =>
   JSON.stringify(draftOf(project));
@@ -377,176 +162,555 @@ const Moved = ({ name, onAgain }: { name: string; onAgain: () => void }) => (
   </Notice>
 );
 
+interface PartProps {
+  change: (over: Partial<SpecDraft>) => void;
+  draft: SpecDraft;
+  idOf: (place: SpecPlace) => string;
+  isNew: boolean;
+  problems: ReadonlyMap<string, string>;
+}
+
+interface SourceProps extends PartProps {
+  look: Look;
+  onSource: (source: SpecDraft["source"]) => void;
+  opened: boolean;
+  tried: boolean;
+  typedUrl: string;
+}
+
+const Source = ({
+  change,
+  draft,
+  idOf,
+  isNew,
+  look,
+  onSource,
+  opened,
+  problems,
+  tried,
+  typedUrl,
+}: SourceProps) => {
+  const other = draft.source === "repo" ? "image" : "repo";
+
+  const swap =
+    isNew && opened && draft.source === "repo" ? null : (
+      <button
+        className={LINK}
+        onClick={() => {
+          onSource(other);
+        }}
+        type="button"
+      >
+        {`Use ${other === "image" ? "an image" : "a repo"} instead`}
+      </button>
+    );
+
+  return draft.source === "image" ? (
+    <Input
+      hint={<p>It has to be public. {swap}</p>}
+      id={idOf("image")}
+      label="Image"
+      onChange={(image) => {
+        change({ image });
+      }}
+      placeholder="ghcr.io/example/web:1"
+      problem={problems.get("image")}
+      shown={tried || draft.image.trim() !== ""}
+      value={draft.image}
+    />
+  ) : (
+    <Input
+      hint={
+        <>
+          <output className="block">
+            {isNew ? (
+              <RepoStatus
+                look={look}
+                onPrivate={() => {
+                  change({ url: sshOf(draft.url) });
+                  document
+                    .querySelector<HTMLElement>(`#${CSS.escape(idOf("url"))}`)
+                    ?.focus();
+                }}
+                url={draft.url}
+              />
+            ) : (
+              "It needs a Dockerfile at its root."
+            )}
+          </output>
+          {swap === null ? null : <p>{swap}</p>}
+        </>
+      }
+      id={idOf("url")}
+      label="Repo"
+      onChange={(url) => {
+        change({ url });
+      }}
+      placeholder="https://github.com/example/web"
+      problem={problems.get("url")}
+      shown={
+        tried || namesRepo(draft.url) || (opened && typedUrl.trim() !== "")
+      }
+      value={typedUrl}
+    />
+  );
+};
+
+interface DomainProps extends PartProps {
+  machine: string;
+  tried: boolean;
+}
+
+const Domain = ({
+  change,
+  draft,
+  idOf,
+  isNew,
+  machine,
+  problems,
+  tried,
+}: DomainProps) => (
+  <Input
+    hint={`Point its DNS at ${machine} first.`}
+    id={idOf("domains")}
+    label={isNew ? "Domain" : "Domains, one on each line"}
+    lines={isNew ? undefined : 2}
+    onChange={(domains) => {
+      change({ domains });
+    }}
+    placeholder="app.example.com"
+    problem={problems.get("domains")}
+    shown={tried}
+    value={draft.domains}
+  />
+);
+
+interface FactsProps extends PartProps {
+  chosen: string;
+  hub: DaemonHub | null;
+  machine: Machine | null;
+  machines: readonly Machine[];
+  onMachine: (name: string) => void;
+  guessed: boolean;
+}
+
+const Facts = ({
+  change,
+  chosen,
+  draft,
+  guessed,
+  hub,
+  idOf,
+  isNew,
+  machine,
+  machines,
+  onMachine,
+  problems,
+}: FactsProps) => {
+  const fieldOf = (
+    place: Exclude<SpecPlace, "data" | "domains" | "image" | "url">
+  ) => ({
+    id: idOf(place),
+    onChange: (value: string) => {
+      change({ [place]: value });
+    },
+    open: !isNew,
+    problem: problems.get(place),
+    value: draft[place],
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FactRows>
+        {isNew ? (
+          <FactField {...fieldOf("name")} label="Name" placeholder="web" />
+        ) : (
+          <FactRow label={<span className="text-muted">Name</span>}>
+            <span className="min-w-0 font-mono wrap-anywhere">
+              {draft.name}
+            </span>
+          </FactRow>
+        )}
+        {draft.source === "image" ? null : (
+          <FactField {...fieldOf("branch")} label="Branch" placeholder="main" />
+        )}
+        <FactField
+          {...fieldOf("port")}
+          label="Port"
+          note={guessed ? "A guess. Your app gets it in PORT." : undefined}
+          placeholder="3000"
+        />
+        <FactField
+          {...fieldOf("health")}
+          label="Checked at"
+          note="Has to answer within 60 seconds."
+          placeholder="/"
+        />
+        <FactRow label={<span className="text-muted">Machine</span>}>
+          {isNew ? (
+            <MachineSelect
+              machines={machines}
+              onChoose={onMachine}
+              value={machine?.name ?? ""}
+            />
+          ) : (
+            <span className="min-w-0 wrap-anywhere">
+              {machine?.name ?? "Not on this hub"}
+            </span>
+          )}
+        </FactRow>
+      </FactRows>
+      {machine === null ? (
+        <p className="text-sm leading-normal">
+          <Refusal>
+            {isNew
+              ? `${chosen} is not on this hub now. Pick another machine.`
+              : `${chosen} is not on this hub now, so no change can reach it.`}
+          </Refusal>
+        </p>
+      ) : null}
+      {machine === null || takesProjects(machine) ? null : (
+        <Notice>
+          <OpsNote hub={hub} machine={machine} ops={["project"]} />
+        </Notice>
+      )}
+    </div>
+  );
+};
+
+interface NamedProps {
+  busy: boolean;
+  hub: DaemonHub | null;
+  machine: Machine | null;
+  name: string;
+  named: readonly string[];
+  rows: Rows;
+}
+
+const NewSecrets = ({ busy, hub, machine, name, named, rows }: NamedProps) => {
+  const left = named.slice(FEW_SECRETS);
+  const takes = takesSecrets(machine);
+
+  if (takes || rows.holds) {
+    const there = new Set(rows.rows.map((row) => row.name));
+    const hidden = left.filter((each) => !there.has(each));
+
+    return rows.rows.length === 0 ? null : (
+      <section className="flex flex-col gap-2">
+        <h2 className="text-muted text-sm">Secrets</h2>
+        <div className={CARD}>
+          <SecretEditor busy={busy} rows={rows} />
+        </div>
+        {takes || machine === null ? null : (
+          <>
+            <p className="text-sm leading-normal">
+              <Refusal>
+                {`${machine.name} cannot take these now. Take them off, or pick a machine that can.`}
+              </Refusal>
+            </p>
+            <OpsNote hub={hub} machine={machine} ops={["project-secret"]} />
+          </>
+        )}
+        <p className="text-muted text-xs leading-normal">
+          Empty ones are left out.{" "}
+          {hidden.length === 0 ? null : (
+            <button
+              className={LINK}
+              onClick={() => {
+                rows.more(hidden);
+              }}
+              type="button"
+            >
+              {`Show ${hidden.length} more the repo names`}
+            </button>
+          )}
+        </p>
+      </section>
+    );
+  }
+
+  const first = named.slice(0, FEW_SECRETS).join(", ");
+  const more = left.length === 0 ? "" : ` and ${left.length} more`;
+
+  return named.length === 0 ? null : (
+    <p className="text-muted text-sm leading-normal wrap-anywhere">
+      {`Its example env file names ${first}${more}. Write what it needs in `}
+      <code className="text-fg font-mono text-xs">{secretsFile({ name })}</code>
+      {` on ${machine?.name ?? "the machine"} first.`}
+    </p>
+  );
+};
+
+interface MoreProps extends PartProps {
+  onSecrets: (() => void) | null;
+}
+
+const More = ({
+  change,
+  draft,
+  idOf,
+  isNew,
+  onSecrets,
+  problems,
+}: MoreProps) => (
+  <details
+    className="border-line border-t pt-3"
+    open={!isNew || problems.has("data") || undefined}
+  >
+    <summary className="text-muted hover:text-fg w-fit cursor-pointer py-2 text-sm">
+      More settings
+    </summary>
+    <div className="flex flex-col gap-6 pt-3">
+      {draft.source === "image" ? null : (
+        <div className="flex flex-col gap-2">
+          <span className="text-muted text-sm">Deploys</span>
+          <div className="flex">
+            <Choice
+              className="text-sm"
+              label="Deploys"
+              onChoose={(follow) => {
+                change({ follow });
+              }}
+              options={FOLLOWS}
+              value={draft.follow}
+            />
+          </div>
+          <p className="text-muted text-xs leading-normal wrap-anywhere">
+            {draft.follow === "push"
+              ? `Whoever can push to ${draft.branch.trim() || "the branch"} puts code on your domain.`
+              : "A push changes nothing until you deploy."}
+          </p>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <span className="text-muted text-sm">Certificate</span>
+        <div className="flex">
+          <Choice
+            className="text-sm"
+            label="Certificate"
+            onChoose={(https) => {
+              change({ https });
+            }}
+            options={HTTPS}
+            value={draft.https}
+          />
+        </div>
+        <p className="text-muted text-xs leading-normal">
+          {draft.https === "on"
+            ? "The machine gets one and renews it. It needs ports 80 and 443 open."
+            : "For a machine behind another proxy, which has the certificates."}
+        </p>
+      </div>
+      <Input
+        hint="A release starts with new files, except in these. Keep a database under Databases."
+        id={idOf("data")}
+        label="Folders to keep, one on each line"
+        lines={2}
+        onChange={(data) => {
+          change({ data });
+        }}
+        placeholder="/app/data"
+        problem={problems.get("data")}
+        shown
+        value={draft.data}
+      />
+      {onSecrets === null ? null : (
+        <button
+          className={`${ACTION} self-start`}
+          onClick={onSecrets}
+          type="button"
+        >
+          Add secrets
+        </button>
+      )}
+    </div>
+  </details>
+);
+
+interface SendProps extends Omit<NoteProps, "held"> {
+  act: RefObject<HTMLButtonElement | null>;
+  blocked: boolean;
+  busy: boolean;
+}
+
+const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
+  const held = !busy && project !== null && project.deployment.next !== null;
+
+  return (
+    <ActionRow note={<Note {...rest} held={held} project={project} />}>
+      <button
+        aria-busy={busy}
+        className={PRIMARY}
+        disabled={blocked || held}
+        ref={act}
+        type="submit"
+      >
+        <BusyLabel
+          busy={busy}
+          idle={project === null ? "Deploy" : "Change and deploy"}
+          working="Asking…"
+        />
+      </button>
+    </ActionRow>
+  );
+};
+
 const startsOn = (machines: readonly Machine[], on = "") =>
   (machineNamed(machines, on) ?? machines.find(takesProjects) ?? machines.at(0))
     ?.name ?? "";
 
 const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   const base = useId();
+  const isNew = project === null;
 
   const [chosen, setChosen] = useState(
     project?.machine ?? startsOn(machines, on)
   );
 
-  const [draft, setDraft] = useState<SpecDraft>(
-    project === null ? EMPTY_SPEC : draftOf(project)
-  );
-
+  const rows = useRows();
   const { keep, moved } = useMoved(project);
   const act = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
-  const [sending, setSending] = useState<Sending>({ phase: "idle" });
+  const { busy, resting, send, sending } = useSend(keep);
+
+  const {
+    draft,
+    edit,
+    holdName,
+    look,
+    open,
+    opened,
+    problems,
+    said,
+    startFrom,
+    typedUrl,
+  } = useDraft({
+    machine: chosen,
+    offer: rows.offer,
+    project,
+    projects,
+    resting,
+  });
+
   const machine = machines.find(({ name }) => name === chosen) ?? null;
-  const problems = specProblems(draft);
   const spec = specOf(draft);
+  const idOf = (place: SpecPlace) => `${base}-${place}`;
 
-  if (
-    project === null &&
-    !problems.has("name") &&
-    projects.some((each) =>
-      isProject(each, { machine: chosen, name: spec.name })
-    )
-  ) {
-    problems.set("name", TAKEN_NAME);
-  }
-
-  const idOf = (place: string) => `${base}-${place}`;
-
-  const change = (over: Partial<SpecDraft>) => {
-    setDraft((before) => ({ ...before, ...over }));
-  };
-
-  const send = async () => {
-    setSending({ phase: "sending" });
-
-    const here = window.location.hash;
-    const named = { machine: chosen, name: spec.name };
-
-    const outcome = await requestProject(chosen, spec);
-
-    if (!outcome.ok) {
-      if (outcome.signedOut) {
-        markSignedOut();
-      }
-
-      setSending({ message: outcome.message, phase: "failed" });
-
-      return;
-    }
-
-    const release = outcome.value;
-
-    keep({ spec });
-
-    const shown = await projectsStore.until(hasRelease(named, release));
-
-    if (window.location.hash !== here) {
-      return;
-    }
-
-    if (shown) {
-      router.navigate({ kind: "project", ...named, tab: "overview" });
-    } else {
-      setSending({ phase: "taken", release });
-    }
+  const goTo = (place: SpecPlace) => {
+    document.querySelector<HTMLElement>(`#${CSS.escape(idOf(place))}`)?.focus();
   };
 
   const submit = () => {
-    if (sending.phase === "sending") {
+    if (!resting || look.reading) {
+      return;
+    }
+
+    if (!opened && !problems.has(draft.source === "image" ? "image" : "url")) {
+      open();
+
       return;
     }
 
     const first = SPEC_PLACES.find((place) => problems.has(place));
 
-    if (first === undefined) {
-      void send();
+    if (first !== undefined) {
+      flushSync(() => {
+        setTried(true);
+      });
+      goTo(first);
 
       return;
     }
 
-    setTried(true);
-    document.querySelector<HTMLElement>(`#${CSS.escape(idOf(first))}`)?.focus();
+    const secrets = opened ? rows.filled() : null;
+
+    if (secrets !== null) {
+      holdName();
+      void send(chosen, spec, secrets);
+    }
   };
 
-  const fields = { change, draft, idOf, problems, tried };
-
-  const parts = [
-    <Where
-      {...fields}
-      hub={hub}
-      key="where"
-      machine={machine}
-      machines={machines}
-      onMachine={setChosen}
-      there={project !== null}
-    />,
-    <Source {...fields} key="source" />,
-    <Up {...fields} key="up" />,
-    <Reach {...fields} key="reach" />,
-    <Kept {...fields} key="kept" />,
-  ];
-
-  const busy = sending.phase === "sending";
-  const held = !busy && project !== null && project.deployment.next !== null;
+  const part = { change: edit, draft, idOf, isNew, problems };
 
   useFocusBack(act, moved);
 
   return (
     <form
-      className="@container flex max-w-(--measure) flex-col gap-8"
+      className="@container flex max-w-(--measure) flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
-      <ol className="flex flex-col gap-8">
-        {parts.map((part, index) => (
-          <Step
-            heading="h2"
-            key={part.key}
-            number={index + 1}
-            title={SPEC_STEPS[index] ?? ""}
-          >
-            {part}
-          </Step>
-        ))}
-      </ol>
-      {moved && project !== null ? (
-        <Moved
-          name={project.name}
-          onAgain={() => {
-            setDraft(draftOf(project));
-            keep(project);
-          }}
-        />
-      ) : null}
-      <ActionRow
-        note={
-          <Note
-            held={held}
+      <Source
+        {...part}
+        look={look}
+        onSource={(source) => {
+          flushSync(() => {
+            edit({ source });
+          });
+          goTo(source === "image" ? "image" : "url");
+        }}
+        opened={opened}
+        tried={tried}
+        typedUrl={typedUrl}
+      />
+      {opened ? (
+        <div className={`flex flex-col gap-6 ${isNew ? ARRIVE : ""}`}>
+          <Domain {...part} machine={chosen} tried={tried} />
+          <Facts
+            {...part}
+            chosen={chosen}
+            guessed={isNew && (said === null || said.port === null)}
+            hub={hub}
+            machine={machine}
+            machines={machines}
+            onMachine={setChosen}
+          />
+          {isNew ? (
+            <NewSecrets
+              busy={busy}
+              hub={hub}
+              machine={machine}
+              name={spec.name}
+              named={said?.env ?? []}
+              rows={rows}
+            />
+          ) : null}
+          <More
+            {...part}
+            onSecrets={
+              isNew && rows.rows.length === 0 && takesSecrets(machine)
+                ? () => {
+                    rows.add();
+                  }
+                : null
+            }
+          />
+          {moved && project !== null ? (
+            <Moved
+              name={project.name}
+              onAgain={() => {
+                startFrom(project);
+                keep(project);
+              }}
+            />
+          ) : null}
+          <Send
+            act={act}
+            blocked={
+              moved ||
+              look.reading ||
+              machine === null ||
+              !takesAll(machine, rows)
+            }
+            busy={busy}
             machine={chosen}
-            name={spec.name}
             project={project}
             sending={sending}
           />
-        }
-      >
-        <button
-          aria-busy={busy}
-          className={PRIMARY}
-          disabled={
-            held || moved || machine === null || !takesProjects(machine)
-          }
-          ref={act}
-          type="submit"
-        >
-          <BusyLabel
-            busy={busy}
-            idle={project === null ? "Set up and deploy" : "Change and deploy"}
-            working="Asking…"
-          />
-        </button>
-      </ActionRow>
+        </div>
+      ) : null}
     </form>
   );
 };

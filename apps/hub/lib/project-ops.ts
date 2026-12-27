@@ -176,6 +176,61 @@ export const requestSecret = async (
   );
 };
 
+/** A secret's name with the value to write. */
+export interface SecretValue {
+  readonly name: string;
+  readonly value: string;
+}
+
+interface Lost {
+  readonly name: string;
+  readonly why: string;
+}
+
+/**
+ * Writes `secrets` one after another, since each is a request of its own. One the machine does not
+ * take leaves the others to be tried, unless the person was signed out, when none would be. The
+ * answer has each one that may not be there, with why.
+ */
+export const requestSecrets = async (
+  project: ProjectName & Pick<Project, "sealTo">,
+  secrets: readonly SecretValue[],
+  request: FetchLike = fetch
+) => {
+  const from = async (
+    [secret, ...rest]: readonly SecretValue[],
+    lost: readonly Lost[]
+  ): Promise<{
+    readonly lost: readonly Lost[];
+    readonly signedOut: boolean;
+  }> => {
+    if (secret === undefined) {
+      return { lost, signedOut: false };
+    }
+
+    const { name, value } = secret;
+    const outcome = await requestSecret(project, name, value, request);
+
+    if (outcome.ok) {
+      return await from(rest, lost);
+    }
+
+    const why = outcome.message;
+
+    return outcome.signedOut
+      ? {
+          lost: [
+            ...lost,
+            ...[secret, ...rest].map((each) => ({ name: each.name, why })),
+          ],
+          signedOut: true,
+        }
+      : await from(rest, [...lost, { name, why }]);
+  };
+
+  return await from(secrets, []);
+};
+
 /** Asks for a backup of the folders a project keeps, now. */
 export const requestBackup = async (
   { machine, name }: ProjectName,

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubPage } from "@/components/hub";
-import { fleetRuns, runDays } from "@/lib/activity";
+import { fleetRuns, inDays } from "@/lib/activity";
 import { attention, saidOf, worstOf } from "@/lib/attention";
 import { snapshotSchema } from "@/lib/machines";
 import type { Snapshot } from "@/lib/machines";
@@ -266,7 +266,8 @@ const factOf = (random: Random) =>
 const ADDRESSES = [
   "",
   "#/activity",
-  "#/activity?status=failed",
+  "#/activity?show=failed",
+  "#/activity?show=setup",
   "#/agents",
   "#/agents?machine=edge-7&status=waiting",
   "#/integrations/cloudflare",
@@ -482,7 +483,10 @@ const brokenLists = (snapshot: Snapshot) => {
   }
 
   const runs = fleetRuns(snapshot);
-  const kept = runDays(runs, NOW).flatMap((day) => day.runs);
+
+  const kept = inDays(runs, ({ run }) => run.startedAt, NOW).flatMap(
+    (day) => day.rows
+  );
 
   if (kept.length !== runs.length) {
     return "a run is in no day of Activity";

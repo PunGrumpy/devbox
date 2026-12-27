@@ -10,7 +10,6 @@ import {
 } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
-import { FleetActivity } from "@/components/activity";
 import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
 import { Databases } from "@/components/databases";
@@ -39,13 +38,14 @@ import { Clipped } from "@/components/popover";
 import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
-import { HubRecord } from "@/components/record";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
+import { HubActivity } from "@/components/timeline";
 import { Topology } from "@/components/topology";
+import { UnwrittenSecrets } from "@/components/unwritten";
 import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
@@ -627,9 +627,7 @@ export const HubPage = ({
     if (
       machines.length === 0 &&
       (isDatabases(route) ||
-        ["activity", "agents", "backups", "look", "topology"].includes(
-          route.kind
-        ))
+        ["agents", "backups", "look", "topology"].includes(route.kind))
     ) {
       return <NoMachines />;
     }
@@ -643,15 +641,12 @@ export const HubPage = ({
     }
 
     if (route.kind === "activity") {
-      return <FleetActivity filter={route} machines={machines} now={now} />;
-    }
-
-    if (route.kind === "record") {
       return (
-        <HubRecord
+        <HubActivity
           machines={machines}
           now={now}
           projects={projects.projects ?? []}
+          show={route.show}
         />
       );
     }
@@ -761,6 +756,7 @@ export const HubPage = ({
         />
       ) : null}
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
+        <UnwrittenSecrets />
         {strays.length === 0 ? null : <Strays tunnels={strays} />}
         {content}
         {status === "not-answering" ? (

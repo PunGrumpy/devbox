@@ -1,5 +1,3 @@
-import { RUN_FILTERS } from "@/lib/activity";
-import type { ActivityFilter } from "@/lib/activity";
 import { AGENT_STATUSES } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
 import { INTEGRATION_IDS } from "@/lib/integrations";
@@ -7,6 +5,8 @@ import type { IntegrationId } from "@/lib/integrations";
 import { STATES } from "@/lib/machines";
 import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
+import { ACTIVITY_SHOWS } from "@/lib/timeline";
+import type { ActivityShow } from "@/lib/timeline";
 
 const MACHINE_FILTERS = [...STATES, "look"] as const;
 
@@ -104,6 +104,12 @@ export const SETTINGS_LABEL = {
 
 const FORMER_BOXES: ReadonlySet<string> = new Set(["upstash", "instabox"]);
 
+const FORMER_SHOWS = new Map<string, ActivityShow>([
+  ["failed", "failed"],
+  ["ok", "setup"],
+  ["running", "setup"],
+]);
+
 const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
 
 /** A restore as an address holds it, each part left out where the person says it. */
@@ -120,7 +126,7 @@ export interface RestoreDraft {
 }
 
 export type Route =
-  | ({ kind: "activity" } & ActivityFilter)
+  | { kind: "activity"; show: ActivityShow }
   | {
       kind: "agents";
       machine: string | null;
@@ -180,7 +186,6 @@ export type Route =
       /** How the machine gets here, or the first way this hub offers when it is left out. */
       way?: NewMachineWay;
     }
-  | { kind: "record" }
   | {
       kind: "releases";
       /** The one state the page lists, or every release when it is left out. */
@@ -206,7 +211,6 @@ const MACHINES = "machines";
 const MACHINE = `${MACHINES}/`;
 const STATE = `${MACHINES}?state=`;
 const ACTIVITY = "activity";
-const RECORD = `${ACTIVITY}/record`;
 const AGENTS = "agents";
 const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
@@ -287,7 +291,10 @@ const activityOf = (query: string) => {
 
   return {
     kind: "activity",
-    status: RUN_FILTERS.find((each) => each === params.get("status")) ?? "all",
+    show:
+      ACTIVITY_SHOWS.find((each) => each === params.get("show")) ??
+      FORMER_SHOWS.get(params.get("status") ?? "") ??
+      "all",
   } satisfies Route;
 };
 
@@ -489,7 +496,7 @@ const PLAIN = new Map<string, Route>([
   ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
-  [RECORD, { kind: "record" }],
+  [`${ACTIVITY}/record`, { kind: "activity", show: "all" }],
   ["topology", { kind: "topology" }],
 ]);
 
@@ -644,7 +651,6 @@ const PLAIN_PATH = {
   domains: "domains",
   look: "look",
   overview: "",
-  record: RECORD,
   topology: "topology",
 } satisfies Partial<Record<Route["kind"], string>>;
 
@@ -665,9 +671,9 @@ const pathOf = (route: Route) => {
 
   switch (route.kind) {
     case "activity": {
-      return route.status === "all"
+      return route.show === "all"
         ? ACTIVITY
-        : `${ACTIVITY}?${new URLSearchParams({ status: route.status }).toString()}`;
+        : `${ACTIVITY}?${new URLSearchParams({ show: route.show }).toString()}`;
     }
 
     case "agents": {

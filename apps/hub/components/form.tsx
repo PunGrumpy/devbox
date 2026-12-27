@@ -46,7 +46,6 @@ export const Step = ({
 );
 
 interface InputProps {
-  first?: boolean;
   /** Set where nothing is lost when an error pushes what follows down, so no room is kept for it. */
   gives?: boolean;
   /** What to know about the field, in the line under it while nothing is wrong. */
@@ -70,7 +69,6 @@ interface InputProps {
  * below moves when one takes the place of the other.
  */
 export const Input = ({
-  first = false,
   gives = false,
   hint,
   id,
@@ -91,7 +89,6 @@ export const Input = ({
     "aria-describedby": invalid ? `${id}-note` : hintId,
     "aria-invalid": invalid,
     autoComplete: secret ? "new-password" : "off",
-    "data-autofocus": first ? "" : undefined,
     onChange: ({ target }: ChangeEvent<{ value: string }>) => {
       onChange(target.value);
     },

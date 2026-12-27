@@ -148,7 +148,7 @@ interface SkillsProps {
 }
 
 /**
- * The Skills section of Setup and of Add a machine: one panel with a field that finds skills, then
+ * The Skills section of Setup and of New machine: one panel with a field that finds skills, then
  * a row per repo, from the refs the form started with, the refs the fleet reports and the refs
  * found in the field. A found ref keeps its row while it is unticked, until the page reloads. Each
  * row has the owner's GitHub picture, in colour only while one of the repo's skills is ticked, how

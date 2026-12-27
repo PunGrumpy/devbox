@@ -420,7 +420,7 @@ const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
     case "project-form": {
       return (
         <div inert>
-          <ProjectFormSkeleton />
+          <ProjectFormSkeleton isNew={route.of === null} />
         </div>
       );
     }
