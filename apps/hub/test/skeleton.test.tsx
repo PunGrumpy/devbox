@@ -12,7 +12,6 @@ import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { opsSaid, SERVER_START, SUMMARY } from "@/lib/provision";
 import { RELEASE_HEADS } from "@/lib/releases";
-import { SETTINGS_ABOUT } from "@/lib/settings";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -70,6 +69,49 @@ describe("the page before the hub has answered", () => {
 
     expect(page.textContent).toBe("Asking the hub for its machines.");
     expect(page.querySelector("a, button, input")).toBeNull();
+  });
+
+  test("leads to every page from its sidebar already", async () => {
+    const page = await opened("#/machines");
+
+    const links = [...page.querySelectorAll(".side a")];
+
+    expect(links.map((link) => link.getAttribute("href"))).toContain(
+      "#/projects"
+    );
+    expect(links.every((link) => link.getAttribute("tabindex") === "-1")).toBe(
+      true
+    );
+  });
+
+  test("leads back from Settings to the page it was opened from", async () => {
+    const page = await opened("#/projects");
+
+    await act(async () => {
+      window.location.hash = "#/settings";
+      window.dispatchEvent(new Event("hashchange"));
+      await Promise.resolve();
+    });
+
+    const back = [...page.querySelectorAll(".side a")].find(
+      ({ textContent }) => textContent === "Back"
+    );
+
+    expect(back?.getAttribute("href")).toBe("#/projects");
+  });
+
+  test("takes the keys that lead to a page", async () => {
+    await opened("#/machines");
+
+    await act(async () => {
+      for (const key of ["g", "p"]) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      }
+
+      await Promise.resolve();
+    });
+
+    expect(window.location.hash).toBe("#/projects");
   });
 
   test.each(["shown", "folded"])(
@@ -161,8 +203,8 @@ describe("the page before the hub has answered", () => {
     ["#/projects/edge-7/shop", "What visitors get"],
     ["#/projects/edge-7/shop/settings", "Folders it keeps"],
     ["#/projects/new", "Repo"],
-    ["#/settings", SETTINGS_ABOUT.profile],
-    ["#/settings/people", SETTINGS_ABOUT.people],
+    ["#/settings", "Profile"],
+    ["#/settings/people", "People"],
   ])(
     "says at %s what the page says whatever the hub answers",
     async (address, words) => {

@@ -59,17 +59,14 @@ const CRUMBS = [
 
 const MENU = [
   {
-    about: "A repo or an image to deploy",
     icon: "projects",
     label: "New project",
   },
   {
-    about: "PostgreSQL on one of your machines",
     icon: "database",
     label: "New database",
   },
   {
-    about: "A server, a computer, or a new one",
     icon: "machines",
     label: "New machine",
     target: "new-machine",
@@ -98,17 +95,14 @@ const TopBar = () => (
       className="bg-page border-line rounded-panel wide:right-4 wide:top-12 absolute top-14 right-3 w-72 border p-1"
       {...during("menu")}
     >
-      {MENU.map(({ about, icon, label, ...rest }) => (
+      {MENU.map(({ icon, label, ...rest }) => (
         <span
           className="rounded-chip data-pressed:bg-fg/8 flex gap-3 px-3 py-2 text-sm"
           data-target={"target" in rest ? rest.target : undefined}
           key={label}
         >
           <Outline className="text-muted h-5 w-4 shrink-0" name={icon} />
-          <span>
-            {label}
-            <span className="text-muted block text-xs">{about}</span>
-          </span>
+          {label}
         </span>
       ))}
     </div>

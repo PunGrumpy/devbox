@@ -56,7 +56,7 @@ export const Switcher = ({ of, siblings }: SwitcherProps) => {
     >
       <SelectTrigger
         aria-label={`Switch to another ${of}`}
-        className="text-muted hover:text-fg hover:bg-fg/4 data-open:text-fg data-open:bg-fg/8 rounded-chip relative grid h-6 w-5 shrink-0 cursor-pointer place-items-center pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+        className="text-muted hover:text-fg hover:bg-fg/4 data-open:text-fg data-open:bg-fg/8 rounded-chip relative grid h-6 w-5 shrink-0 cursor-pointer place-items-center pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
       >
         <UpDownIcon className="size-3.5" />
       </SelectTrigger>

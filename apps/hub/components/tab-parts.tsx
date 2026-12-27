@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { Opener } from "@/components/frame";
+import { Opener, TAP } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
 
@@ -68,8 +68,7 @@ export const SEGMENT =
   "text-sm max-w-full overflow-x-auto overflow-y-hidden p-1 [&>*]:h-7 [&>*]:px-3 [&>*]:focus-visible:-outline-offset-2 @max-sm:[&>*]:px-2";
 
 /** A sort or a pick beside a toolbar's search. */
-export const TOOL_SELECT =
-  "shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full pr-3 pl-4 whitespace-nowrap not-data-disabled:cursor-pointer not-data-disabled:hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick)";
+export const TOOL_SELECT = `shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full pr-3 pl-4 whitespace-nowrap not-data-disabled:cursor-pointer not-data-disabled:hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 const TABLE = [
   "text-sm w-full border-collapse",

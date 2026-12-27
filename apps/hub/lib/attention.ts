@@ -499,6 +499,14 @@ export const attention = (snapshot: Snapshot, now: number) =>
     .flatMap<Item>((machine) => itemsOf(machine, snapshot, now))
     .toSorted(order);
 
+/** `held` with the most urgent first, and those as urgent as each other in the order they came. */
+export const worstFirst = <Held extends Pick<Item, "severity">>(
+  held: readonly Held[]
+) =>
+  held.toSorted(
+    (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
+  );
+
 /**
  * The most urgent item each machine has, by machine name: the first it raises at that severity,
  * which in the order `attention` gives is the newest.

@@ -7,6 +7,12 @@
       @slot;
     }
   }
+
+  @media (pointer: coarse) {
+    &:active {
+      @slot;
+    }
+  }
 }
 
 @theme static {

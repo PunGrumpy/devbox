@@ -42,16 +42,21 @@ export interface Watched {
   readonly percent: number | null;
 }
 
+const oncePerMount = (disks: Inventory["disks"]) => [
+  ...new Map(disks.map((disk) => [disk.mount, disk])).values(),
+];
+
 /**
  * Every disk of a machine the hub watches: all the ones its devboxd reports, or the one its spoke
  * reports where no devboxd has, or where devboxd reports none it can watch. A read only filesystem
- * is left out, since it is full from the moment it is mounted and nothing empties it.
+ * is left out, since it is full from the moment it is mounted and nothing empties it. Two devices
+ * mounted at one place are one disk, since only the last of them can be written to.
  */
 export const watchedDisks = ({
   host,
   vitals,
 }: Pick<DiskedMachine, "host" | "vitals">) => {
-  const reported = (host?.disks ?? [])
+  const reported = oncePerMount(host?.disks ?? [])
     .filter(({ fs }) => !NEVER_WRITTEN.has(fs))
     .map(
       ({ mount, total, used }) =>
@@ -100,11 +105,15 @@ export const measuredAgain = (
   disks: Inventory["disks"],
   vitals: Machine["vitals"]
 ) => {
-  const same = disks.filter(({ total }) => total === vitals?.disk.total);
+  const same = oncePerMount(
+    disks.filter(({ total }) => total === vitals?.disk.total)
+  );
 
   return vitals === null || same.length !== 1
     ? disks
     : disks.map((disk) =>
-        disk === same[0] ? { ...disk, used: vitals.disk.used } : disk
+        disk.mount === same[0]?.mount
+          ? { ...disk, used: vitals.disk.used }
+          : disk
       );
 };

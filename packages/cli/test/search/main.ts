@@ -1,22 +1,28 @@
 import { actions } from "./actions.ts";
+import { agents } from "./agents.ts";
 import { auth } from "./auth.ts";
 import { backup } from "./backup.ts";
 import { cloudflareLogin } from "./cloudflare-login.ts";
 import { cloudflare } from "./cloudflare.ts";
 import { daemon } from "./daemon.ts";
+import { disks } from "./disks.ts";
 import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
 import { joining } from "./joining.ts";
 import { migrate } from "./migrate.ts";
+import { places } from "./places.ts";
 import { proxy } from "./proxy.ts";
+import { record } from "./record.ts";
 import { redaction } from "./redaction.ts";
+import { repo } from "./repo.ts";
 import { runSearch } from "./runner.ts";
 import { runs } from "./runs.ts";
 import { searching } from "./search.ts";
 import type { Look } from "./search.ts";
 import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
+import { storage } from "./storage.ts";
 import { up } from "./up.ts";
 import { worker } from "./worker.ts";
 import { workspace } from "./workspace.ts";
@@ -41,6 +47,12 @@ const SEARCHES = new Map<string, Look>([
   ["proxy", searching(proxy)],
   ["setting-up", searching(settingUp)],
   ["migrate", searching(migrate)],
+  ["places", searching(places)],
+  ["agents", searching(agents)],
+  ["record", searching(record)],
+  ["disks", searching(disks)],
+  ["repo", searching(repo)],
+  ["storage", searching(storage)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

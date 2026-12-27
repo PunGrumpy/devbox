@@ -85,8 +85,7 @@ const choices = () => [
   ...document.querySelectorAll<HTMLElement>("[role=menuitem]"),
 ];
 
-const names = () =>
-  choices().map((item) => item.querySelector("span")?.firstChild?.textContent);
+const names = () => choices().map(({ textContent }) => textContent);
 
 const choose = async (name: string) => {
   const item = choices().find(({ textContent }) =>

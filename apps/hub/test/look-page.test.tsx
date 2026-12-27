@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HubPage } from "@/components/hub";
+import { SEVERITY_LABEL } from "@/lib/attention";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { parseRoute } from "@/lib/route";
@@ -52,6 +53,12 @@ const textsOf = (html: string, selector: string) =>
   elementsOf(html, selector).map(({ text }) => text);
 
 const OFFLINE = machine("edge-9", { state: "offline" });
+
+const LABELS = [
+  SEVERITY_LABEL.urgent,
+  SEVERITY_LABEL.warning,
+  SEVERITY_LABEL.info,
+];
 
 const TWICE = machine("lab-3", {
   spoke: "untrusted",
@@ -108,6 +115,34 @@ describe("Home", () => {
     expect(textsOf(html, "main li").join("")).toContain(
       "Release 2 failed at check."
     );
+  });
+
+  test("puts what needs you now over what can wait, whichever kind of thing it is", () => {
+    const waits = project("blog", {
+      deployKey: "ssh-ed25519 made-up",
+      deployment: { kept: null, live: null, next: null },
+      releases: [
+        release("1", {
+          outcome: "failed",
+          step: "build",
+          why: "git could not read it. Add the project's deploy key to the repo",
+        }),
+      ],
+      source: {
+        branch: "main",
+        kind: "repo",
+        url: "git@github.com:example/blog",
+      },
+    });
+
+    const html = at("#/", [waits], [machine("edge-7"), OFFLINE, TWICE]);
+
+    const said = textsOf(html, "main section:first-of-type li")
+      .map((row) => LABELS.findIndex((label) => row.includes(`${label}: `)))
+      .filter((rank) => rank !== -1);
+
+    expect(new Set(said).size).toBeGreaterThan(1);
+    expect(said).toEqual(said.toSorted((a, b) => a - b));
   });
 
   test("leads to the page of them all only when that holds more", () => {
