@@ -14,6 +14,9 @@ sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops databa
 
 `--ops` replaces the list from before, so name the others you allow too.
 
+> [!WARNING]
+> Not every devboxd backs databases up, and the ones released so far do not. When `enroll` says that `backup-database` is not an op devboxd does, leave it out of `--ops`. The rest of this page works there, but nothing dumps your databases, so make your own dumps.
+
 | Op | What it lets the hub do |
 | --- | --- |
 | `database` | Make a database, update one, and connect a project or disconnect it |
