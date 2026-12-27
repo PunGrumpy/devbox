@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -354,4 +360,27 @@ describe("devbox provision destroy", () => {
     expect(ran.code).toBe(0);
     expect(verbs(tofu)).not.toContain("apply");
   });
+
+  test.each(["apply", "destroy"])(
+    "%s stops at a state it cannot read, and does not say there is no machine",
+    async (verb) => {
+      const tofu = withTofu();
+      const { respond } = tofu.machine;
+      const file = written(tofu.machine);
+
+      tofu.machine.respond = (argv, env) =>
+        argv[1] === "state"
+          ? { code: 1, stdout: "", stderr: "Error: state is locked\n" }
+          : respond(argv, env);
+
+      mkdirSync(stateIn(tofu.machine), { recursive: true });
+      writeFileSync(path.join(stateIn(tofu.machine), "terraform.tfstate"), "{");
+      const ran = await run(tofu, [verb, file, "--yes"], { DEVBOX_JOIN: CODE });
+
+      expect(ran.code).toBe(1);
+      expect(ran.err).toContain("state is locked");
+      expect(ran.err).not.toContain("devbox made no");
+      expect(verbs(tofu)).not.toContain("plan");
+    }
+  );
 });
