@@ -46,6 +46,7 @@ import { HubSkeleton } from "@/components/skeleton";
 import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
 import { Topology } from "@/components/topology";
+import { UnwrittenSecrets } from "@/components/unwritten";
 import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
@@ -782,6 +783,7 @@ export const HubPage = ({
         />
       ) : null}
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
+        <UnwrittenSecrets />
         {strays.length === 0 ? null : <Strays tunnels={strays} />}
         {content}
         {status === "not-answering" ? (

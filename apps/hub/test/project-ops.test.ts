@@ -282,21 +282,43 @@ describe("several secrets", () => {
         SECRETS,
         answering(Response.json({ name: "ONE", project: "shop" }), heard)
       )
-    ).toBeNull();
+    ).toEqual({ lost: [], signedOut: false });
     expect(heard).toHaveLength(SECRETS.length);
   });
 
-  test("stop at the first one refused, and say which", async () => {
+  test("are all tried when one is refused, and each refused one is named", async () => {
+    let tried = 0;
+
+    const outcome = await requestSecrets(HOLDER, SECRETS, () => {
+      tried += 1;
+
+      return tried === 2
+        ? Response.json({ name: "TWO", project: "shop" })
+        : Response.json({ error: `No ${tried}.` }, { status: 502 });
+    });
+
+    expect(tried).toBe(SECRETS.length);
+    expect(outcome).toEqual({
+      lost: [
+        { name: "ONE", why: "No 1." },
+        { name: "THREE", why: "No 3." },
+      ],
+      signedOut: false,
+    });
+  });
+
+  test("are not sent on once the person is signed out, and all of those are named", async () => {
     const heard: [string, RequestInit?][] = [];
 
-    expect(
-      await requestSecrets(
-        HOLDER,
-        SECRETS,
-        answering(Response.json({ error: "No." }, { status: 502 }), heard)
-      )
-    ).toEqual({ message: "No.", name: "ONE", signedOut: false });
+    const { lost, signedOut } = await requestSecrets(
+      HOLDER,
+      SECRETS,
+      answering(Response.json({ error: "Sign in." }, { status: 401 }), heard)
+    );
+
     expect(heard).toHaveLength(1);
+    expect(signedOut).toBe(true);
+    expect(lost.map(({ name }) => name)).toEqual(["ONE", "TWO", "THREE"]);
   });
 });
 

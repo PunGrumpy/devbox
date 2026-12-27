@@ -182,29 +182,53 @@ export interface SecretValue {
   readonly value: string;
 }
 
+interface Lost {
+  readonly name: string;
+  readonly why: string;
+}
+
 /**
- * Writes `secrets` one after another, since each is a request of its own, and stops at the first the
- * machine does not take. The answer says which that was and why, or is null once it has them all.
+ * Writes `secrets` one after another, since each is a request of its own. One the machine does not
+ * take leaves the others to be tried, unless the person was signed out, when none would be. The
+ * answer has each one that may not be there, with why.
  */
 export const requestSecrets = async (
   project: ProjectName & Pick<Project, "sealTo">,
-  [secret, ...rest]: readonly SecretValue[],
+  secrets: readonly SecretValue[],
   request: FetchLike = fetch
-): Promise<{
-  readonly message: string;
-  readonly name: string;
-  readonly signedOut: boolean;
-} | null> => {
-  if (secret === undefined) {
-    return null;
-  }
+) => {
+  const from = async (
+    [secret, ...rest]: readonly SecretValue[],
+    lost: readonly Lost[]
+  ): Promise<{
+    readonly lost: readonly Lost[];
+    readonly signedOut: boolean;
+  }> => {
+    if (secret === undefined) {
+      return { lost, signedOut: false };
+    }
 
-  const { name, value } = secret;
-  const outcome = await requestSecret(project, name, value, request);
+    const { name, value } = secret;
+    const outcome = await requestSecret(project, name, value, request);
 
-  return outcome.ok
-    ? await requestSecrets(project, rest, request)
-    : { name, message: outcome.message, signedOut: outcome.signedOut };
+    if (outcome.ok) {
+      return await from(rest, lost);
+    }
+
+    const why = outcome.message;
+
+    return outcome.signedOut
+      ? {
+          lost: [
+            ...lost,
+            ...[secret, ...rest].map((each) => ({ name: each.name, why })),
+          ],
+          signedOut: true,
+        }
+      : await from(rest, [...lost, { name, why }]);
+  };
+
+  return await from(secrets, []);
 };
 
 /** Asks for a backup of the folders a project keeps, now. */

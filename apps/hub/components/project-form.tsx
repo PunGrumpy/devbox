@@ -17,8 +17,7 @@ import {
 } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { MachineSelect } from "@/components/machine-select";
-import { SeverityMark } from "@/components/mark";
-import { PageLink } from "@/components/page-link";
+import { Refusal, SeverityMark } from "@/components/mark";
 import { useDraft } from "@/components/project-draft";
 import { FactField, FactRow, FactRows } from "@/components/project-facts";
 import { useSend } from "@/components/project-send";
@@ -42,7 +41,6 @@ import type { SpecDraft, SpecPlace } from "@/lib/project-spec";
 import { secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { sshOf } from "@/lib/repo";
-import { hrefOf } from "@/lib/route";
 import { canSeal } from "@/lib/seal";
 import { FEW_SECRETS } from "@/lib/secret-rows";
 
@@ -56,6 +54,9 @@ const takesSecrets = (machine: Machine | null) =>
   canSeal() &&
   machine !== null &&
   withheldOf(machine, ["project-secret"]) === null;
+
+const takesAll = (machine: Machine, rows: Rows) =>
+  takesProjects(machine) && (!rows.holds || takesSecrets(machine));
 
 const LINK = `${UNDERLINED_LINK} cursor-pointer`;
 
@@ -76,29 +77,11 @@ const changeNote = ({ deployment: { live }, releases }: Project) => {
 
 const Note = ({ held, machine, project, sending }: NoteProps) => {
   switch (sending.phase) {
-    case "failed":
-    case "unwritten": {
+    case "failed": {
       return (
         <span className="text-fg flex items-start gap-2" role="alert">
           <SeverityMark severity="urgent" />
-          <span className="min-w-0 wrap-anywhere">
-            {sending.message}
-            {sending.phase === "unwritten" ? (
-              <>
-                {" "}
-                <PageLink
-                  className={UNDERLINED_LINK}
-                  href={hrefOf({
-                    ...sending.named,
-                    kind: "project",
-                    tab: "overview",
-                  })}
-                >
-                  {`Open ${sending.named.name}`}
-                </PageLink>
-              </>
-            ) : null}
-          </span>
+          <span className="min-w-0 wrap-anywhere">{sending.message}</span>
         </span>
       );
     }
@@ -381,16 +364,18 @@ const Facts = ({
 
 interface NamedProps {
   busy: boolean;
+  hub: DaemonHub | null;
   machine: Machine | null;
   name: string;
   named: readonly string[];
   rows: Rows;
 }
 
-const NewSecrets = ({ busy, machine, name, named, rows }: NamedProps) => {
+const NewSecrets = ({ busy, hub, machine, name, named, rows }: NamedProps) => {
   const left = named.slice(FEW_SECRETS);
+  const takes = takesSecrets(machine);
 
-  if (takesSecrets(machine)) {
+  if (takes || rows.holds) {
     const there = new Set(rows.rows.map((row) => row.name));
     const hidden = left.filter((each) => !there.has(each));
 
@@ -400,6 +385,18 @@ const NewSecrets = ({ busy, machine, name, named, rows }: NamedProps) => {
         <div className={CARD}>
           <SecretEditor busy={busy} rows={rows} />
         </div>
+        {takes ? null : (
+          <>
+            <p className="text-sm leading-normal">
+              <Refusal>
+                {`${machine?.name ?? "This machine"} cannot take these now. Take them off, or pick a machine that can.`}
+              </Refusal>
+            </p>
+            {machine === null ? null : (
+              <OpsNote hub={hub} machine={machine} ops={["project-secret"]} />
+            )}
+          </>
+        )}
         <p className="text-muted text-xs leading-normal">
           Empty ones are left out.{" "}
           {hidden.length === 0 ? null : (
@@ -638,6 +635,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
           {isNew ? (
             <NewSecrets
               busy={busy}
+              hub={hub}
               machine={machine}
               name={spec.name}
               named={said?.env ?? []}
@@ -668,8 +666,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
             blocked={
               moved ||
               machine === null ||
-              !takesProjects(machine) ||
-              sending.phase === "unwritten"
+              !takesAll(machine, rows)
             }
             busy={busy}
             machine={chosen}

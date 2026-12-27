@@ -10,6 +10,7 @@ import type { Project, ProjectName } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { router } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
+import { unwrittenStore } from "@/lib/unwritten";
 
 /** How far a project is on its way to its machine. */
 export type Sending =
@@ -17,11 +18,6 @@ export type Sending =
   | { readonly phase: "idle" }
   | { readonly phase: "sending" }
   | { readonly phase: "taken"; readonly release: string }
-  | {
-      readonly phase: "unwritten";
-      readonly message: string;
-      readonly named: ProjectName;
-    }
   | { readonly phase: "writing" };
 
 const writeTo = async (
@@ -36,24 +32,35 @@ const writeTo = async (
     .projects?.find((each) => isProject(each, named));
 
   if (there === undefined) {
-    return `${named.machine} has not reported ${named.name} yet, so none of its secrets were written. Write them on its page.`;
+    unwrittenStore.add({
+      ...named,
+      secrets: secrets.map(({ name }) => name),
+      why: `${named.machine} has not reported ${named.name} yet.`,
+    });
+
+    return;
   }
 
-  const lost = await requestSecrets(there, secrets);
+  const { lost, signedOut } = await requestSecrets(there, secrets);
 
-  if (lost?.signedOut === true) {
+  if (lost.length > 0) {
+    unwrittenStore.add({
+      ...named,
+      secrets: lost.map(({ name }) => name),
+      why: [...new Set(lost.map(({ why }) => why))].join(" "),
+    });
+  }
+
+  if (signedOut) {
     markSignedOut();
   }
-
-  return lost === null
-    ? null
-    : `It deploys without ${lost.name}. ${lost.message}`;
 };
 
 /**
  * Sends a project to its machine, then the secrets typed with it, and goes on to its page. A machine
  * takes a secret only for a project it has, so they follow it, while it is still being built, and
- * they do so even where the person went to another page meanwhile.
+ * they do so even where the person went to another page meanwhile. Those it does not take go to the
+ * `unwrittenStore`.
  */
 export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
   const [sending, setSending] = useState<Sending>({ phase: "idle" });
@@ -88,13 +95,7 @@ export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
     if (secrets.length > 0) {
       setSending({ phase: "writing" });
 
-      const message = await writeTo(named, release, secrets);
-
-      if (message !== null) {
-        setSending({ message, named, phase: "unwritten" });
-
-        return;
-      }
+      await writeTo(named, release, secrets);
     }
 
     if (window.location.hash !== here) {

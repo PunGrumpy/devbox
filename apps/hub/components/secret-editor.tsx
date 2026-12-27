@@ -26,7 +26,7 @@ const openField = (field: HTMLInputElement) => {
  * The rows of new secrets. A value lives in its field alone and never in React's state, so it is gone
  * with the field once it is written: `typedIn` reads it there, and one pasted waits in `coming` only
  * until its field is on the page. `offer` puts in an empty row for each name, in place of the rows it
- * offered before that nobody filled in, and `more` adds to those. `filled` gives the secrets that have a value, or null once it has
+ * offered before that nobody filled in, and `more` adds to those. `holds` says whether any has a value, and `filled` gives the secrets that have a value, or null once it has
  * put the focus on one a machine would refuse.
  */
 export const useRows = () => {
@@ -36,6 +36,7 @@ export const useRows = () => {
   const coming = useRef(new Map<number, string>());
   const wanted = useRef<number | null>(null);
   const offered = useRef<ReadonlySet<string>>(new Set());
+  const [full, setFull] = useState<ReadonlySet<number>>(new Set());
 
   const rowOf = ({ name, value }: Entry) => {
     last.current += 1;
@@ -114,7 +115,9 @@ export const useRows = () => {
     },
     filled: () => {
       const checked = checkedRows(
-        rows.filter(({ id }) => typedIn(id) !== ""),
+        rows.filter(
+          ({ id, problems }) => typedIn(id) !== "" || problems.value !== null
+        ),
         typedIn
       );
 
@@ -155,6 +158,17 @@ export const useRows = () => {
         ),
       ]);
     },
+    note: (id: number, isFull: boolean) => {
+      setFull((before) => {
+        if (before.has(id) === isFull) {
+          return before;
+        }
+
+        return new Set(
+          isFull ? [...before, id] : [...before].filter((each) => each !== id)
+        );
+      });
+    },
     paste: (entries: readonly Entry[]) => {
       const pasted = new Set(entries.map(({ name }) => name));
 
@@ -163,9 +177,20 @@ export const useRows = () => {
           !pasted.has(name) && !(name === "" && typedIn(id) === "")
       );
 
-      setRows([...kept, ...entries.map(rowOf)]);
+      const added = entries.map(rowOf);
+
+      setRows([...kept, ...added]);
+      setFull(
+        new Set([
+          ...full,
+          ...added.flatMap(({ id }) => (coming.current.has(id) ? [id] : [])),
+        ])
+      );
     },
     set: setRows,
+    holds: rows.some(
+      ({ id, problems }) => full.has(id) || problems.value !== null
+    ),
     focus,
     rows,
     typedIn,
@@ -293,7 +318,9 @@ const Fields = ({ busy, first, row, rows, shown }: FieldsProps) => {
         busy={busy}
         first={first}
         label="Value"
-        onChange={() => {
+        onChange={(typed) => {
+          rows.note(id, typed !== "");
+
           if (problems.value !== null) {
             rows.change(id, { problems: { ...problems, value: null } });
           }
