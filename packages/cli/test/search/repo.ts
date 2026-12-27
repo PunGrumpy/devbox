@@ -33,7 +33,8 @@ const VALUES = [
   `"${VALUE}"`,
   `'${VALUE}' # ${VALUE}='`,
   `"${VALUE}\\"${VALUE}="`,
-  `${VALUE}'s="`,
+  `${VALUE}'s=`,
+  `-----BEGIN KEY-----...`,
   `# "${VALUE}`,
   `-----BEGIN KEY-----\n${VALUE}==\n${VALUE}=\n-----END KEY-----`,
 ] as const;
