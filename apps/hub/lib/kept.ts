@@ -13,7 +13,7 @@ const entryKey = () =>
  * is written to the disk. A browser that does not name its history entries keeps nothing. Never keep
  * a secret in it.
  */
-export const createKept = <Value>(placeOf = entryKey, most = MOST) => {
+export const createMemory = <Value>(placeOf = entryKey, most = MOST) => {
   const held = new Map<string, Value>();
 
   const at = (name: string) => {
@@ -45,25 +45,20 @@ export const createKept = <Value>(placeOf = entryKey, most = MOST) => {
   };
 };
 
-type Kept<Value> = ReturnType<typeof createKept<Value>>;
+/** Makes a hook like `useState` whose value a page finds again under `name` on the way back. */
+export const createKept = <Value>() => {
+  const memory = createMemory<Value>();
 
-/** State that `kept` holds under `name`, which starts as `start` on a page nobody left. */
-export const useKept = <Value>(
-  kept: Kept<Value>,
-  name: string,
-  start: Value
-) => {
-  const [value, setValue] = useState(() => kept.read(name) ?? start);
+  return (name: string, start: Value) => {
+    const [value, setValue] = useState(() => memory.read(name) ?? start);
 
-  useEffect(() => {
-    kept.keep(name, value);
-  });
+    useEffect(() => {
+      memory.keep(name, value);
+    });
 
-  return [value, setValue] as const;
+    return [value, setValue] as const;
+  };
 };
 
-const words = createKept<string>();
-
 /** What is typed in a page's search, or in a field of a form that holds no secret. */
-export const useKeptWords = (name: string, start = "") =>
-  useKept(words, name, start);
+export const useKeptWords = createKept<string>();

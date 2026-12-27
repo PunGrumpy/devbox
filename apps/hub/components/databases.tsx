@@ -142,7 +142,7 @@ interface ListProps {
 }
 
 const DatabaseList = ({ machines, now }: ListProps) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
   const databases = databasesIn(machines);
   const shown = databasesFound(databases, query);
 

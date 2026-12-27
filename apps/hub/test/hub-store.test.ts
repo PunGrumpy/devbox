@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, jest, test } from "bun:test";
 import { setImmediate as settled } from "node:timers/promises";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -13,6 +13,10 @@ GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 const MOVING_MS = 5;
@@ -82,35 +86,47 @@ describe("the hub's machines", () => {
   });
 
   test("are asked for less and less often while the hub does not answer, whatever a database does", async () => {
+    jest.useFakeTimers();
+
     const hub = hubShowing(GOING);
     let down = false;
     let asked = 0;
-    const store = createHubStore(
-      async () => {
-        asked += 1;
 
-        return down ? Response.error() : await hub.request();
-      },
-      { againMs: 40, movingMs: 1 }
-    );
+    const store = createHubStore(async () => {
+      asked += 1;
+
+      return down ? Response.error() : await hub.request();
+    });
+
+    const pass: (seconds: number) => Promise<null> = async (seconds) => {
+      if (seconds === 0) {
+        return null;
+      }
+
+      jest.advanceTimersByTime(1000);
+      await settled();
+
+      return await pass(seconds - 1);
+    };
+
+    const askedInAMinute = async () => {
+      asked = 0;
+      await pass(60);
+
+      return asked;
+    };
+
     const leave = store.subscribe(() => {});
 
-    await Bun.sleep(20);
+    await settled();
     down = true;
     await store.refreshAfterChange();
-    asked = 0;
-    await Bun.sleep(200);
-
-    expect(asked).toBeGreaterThanOrEqual(1);
-    expect(asked).toBeLessThanOrEqual(3);
+    expect(await askedInAMinute()).toBeLessThan(9);
 
     down = false;
     await store.refreshAfterChange();
-    asked = 0;
-    await Bun.sleep(200);
+    expect(await askedInAMinute()).toBeGreaterThan(25);
     leave();
-
-    expect(asked).toBeGreaterThan(3);
   });
 
   test("are asked until they show something, or a few times", async () => {

@@ -97,7 +97,7 @@ interface FleetDomainsProps {
  * there, how its certificate stands, and a way to open it.
  */
 export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
   const rows = domainRows(projects, snapshot);
   const found = domainsFound(rows, query);
 

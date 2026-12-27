@@ -45,7 +45,7 @@ export const RestoreForm = ({
     (each) => each.machine === machine
   );
 
-  const [typedName, setName] = useState(() => freeName(from.name, there));
+  const [typed, setTyped] = useState(() => freeName(from.name, there));
   const versions = versionsFrom(from.version);
 
   const [version, setVersion] = useState<DatabaseVersion>(
@@ -53,7 +53,7 @@ export const RestoreForm = ({
   );
 
   const isSending = busy !== null;
-  const name = nameIn(typedName);
+  const name = nameIn(typed);
   const problem = isSending ? null : nameProblem(name, there);
 
   const send = async () => {
@@ -91,11 +91,11 @@ export const RestoreForm = ({
       <Input
         id={id}
         label="Name of the new database"
-        onChange={setName}
+        onChange={setTyped}
         placeholder={`${from.name}-restored`}
         problem={problem ?? undefined}
         shown
-        value={typedName}
+        value={typed}
       />
       {versions.length < 2 ? null : (
         <div className="flex flex-wrap items-center gap-3">

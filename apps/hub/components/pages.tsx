@@ -227,7 +227,7 @@ export const MachineList = ({
   sort,
   state,
 }: MachineListProps) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
   const heading = useId();
   const counts = filterCounts(rows, marks);
   const shown = rowsIn(rows, { filter: state, marks, query });

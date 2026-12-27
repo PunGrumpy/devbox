@@ -353,7 +353,7 @@ export const ActivityList = ({
     openTails.getOpen
   );
 
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
 
   const all = useMemo(
     () =>

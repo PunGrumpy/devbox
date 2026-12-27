@@ -46,7 +46,7 @@ import {
 } from "@/lib/from-dump";
 import { allowedOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
-import { createKept, useKept, useKeptWords } from "@/lib/kept";
+import { createKept, useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { router } from "@/lib/route";
@@ -57,9 +57,9 @@ const NO_PROJECT = "";
 
 type Start = "dump" | "empty";
 
-const starts = createKept<Start>();
+const useKeptStart = createKept<Start>();
 
-const versions = createKept<DatabaseVersion>();
+const useKeptVersion = createKept<DatabaseVersion>();
 
 const STARTS = [
   { key: "empty", label: "Empty" },
@@ -155,6 +155,9 @@ const firstOn = (
   machines.find(({ name }) => name === asked) ??
   machines.find((machine) => takes(machine, start)) ??
   machines.at(0);
+
+const firstNameOn = (...on: Parameters<typeof firstOn>) =>
+  firstOn(...on)?.name ?? "";
 
 interface WhoProps {
   draft: EnvDraft;
@@ -311,29 +314,26 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const old = useId();
   const { act, busy, forget, refused } = useAct();
 
-  const [start, setStart] = useKept<Start>(
-    starts,
+  const [start, setStart] = useKeptStart(
     "start",
     route.restore === undefined ? "empty" : "dump"
   );
 
   const [on, setOn] = useKeptWords(
     "machine",
-    firstOn(machines, route.machine, start)?.name ?? ""
+    firstNameOn(machines, route.machine, start)
   );
 
-  const [typedName, setName] = useKeptWords("name");
+  const [typedName, setName] = useKeptWords("name", "");
   const name = nameIn(typedName);
   const [tried, setTried] = useState(false);
-  const [version, setVersion] = useKept<DatabaseVersion>(
-    versions,
-    "version",
-    USUAL_VERSION
-  );
+  const [version, setVersion] = useKeptVersion("version", USUAL_VERSION);
+
   const [chosen, setChosen] = useKeptWords(
     "project",
     route.project ?? NO_PROJECT
   );
+
   const [draft, setDraft] = useState<EnvDraft>(EMPTY_ENV);
 
   const machine = machines.find((each) => each.name === on) ?? null;

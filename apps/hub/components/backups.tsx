@@ -193,7 +193,7 @@ export const FleetBackups = ({
   projects,
   snapshot,
 }: FleetBackupsProps) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
 
   const found = backupsFound(
     backupRows(projects.projects ?? [], snapshot),

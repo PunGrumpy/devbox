@@ -114,7 +114,7 @@ export const FleetReleases = ({
   projects,
   state,
 }: FleetReleasesProps) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
   const rows = releaseRows(projects);
   const counts = releaseCounts(rows);
   const found = releasesFound(releasesUnder(rows, state), query);

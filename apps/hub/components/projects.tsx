@@ -208,7 +208,7 @@ const ProjectList = ({
   state,
   troubles,
 }: ListProps) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
   const may = useMay();
   const rows = projectRows(projects, machines);
   const counts = projectCounts(rows, troubles);

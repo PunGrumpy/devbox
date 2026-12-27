@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { createKept } from "@/lib/kept";
+import { createMemory } from "@/lib/kept";
 
 import { livePage } from "./support/live-page";
 import { step } from "./support/step";
@@ -79,7 +79,7 @@ describe("what a page keeps for the way back", () => {
 
   test("is let go, oldest first, once there is more than it holds", () => {
     let place = "a";
-    const kept = createKept<string>(() => place, 2);
+    const kept = createMemory<string>(() => place, 2);
 
     for (const next of ["a", "b", "c"]) {
       place = next;

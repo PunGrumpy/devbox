@@ -125,7 +125,7 @@ export const FleetAgents = ({
   machines,
   status,
 }: FleetAgentsProps) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
   const view = fleetAgentsView({ machines }, machine);
   const all = view.groups.flatMap(({ agents }) => agents);
 

@@ -121,6 +121,11 @@ const press = async (name: string) => {
   await settle();
 };
 
+const restore = () =>
+  document.querySelector<HTMLButtonElement>(
+    '[aria-label^="Restore the dump of"]'
+  );
+
 const field = (label: string) =>
   [...document.querySelectorAll("input")].find(
     ({ id }) =>
@@ -463,11 +468,6 @@ describe("a database's page", () => {
       "#/databases/edge-7/main/backups",
       databaseMachine("edge-7", [database("main")])
     );
-
-    const restore = () =>
-      document.querySelector<HTMLButtonElement>(
-        '[aria-label^="Restore the dump of"]'
-      );
 
     await step(() => {
       restore()?.focus();

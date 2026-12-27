@@ -293,7 +293,7 @@ const ConnectionMap = ({
 };
 
 export const Topology = ({ machines }: { machines: readonly Machine[] }) => {
-  const [query, setQuery] = useKeptWords("search");
+  const [query, setQuery] = useKeptWords("search", "");
   const figure = useRef<HTMLElement>(null);
   const focused = useRef<HTMLAnchorElement | null>(null);
 
