@@ -8,12 +8,18 @@ import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
 import { SortArrow } from "@/components/icons";
-import { FlushTable } from "@/components/list";
+import { AnswerRow, FlushTable, MenuCell, MenuHead } from "@/components/list";
+import {
+  MachineRowMenu,
+  MachineRowNotice,
+  useMachineControls,
+} from "@/components/machine-card";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped, MetricPeek } from "@/components/popover";
 import { MiniDays } from "@/components/strip";
 import { Fill } from "@/components/vitals";
+import type { Reach } from "@/lib/actions";
 import { appsWithT3Of } from "@/lib/apps";
 import { saidOf } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
@@ -225,25 +231,53 @@ const NameCell = ({
 
 interface MachineRowProps extends Omit<NameCellProps, "machine"> {
   age: string | null;
+  cloudflare: Reach["cloudflare"];
+  latest: Reach["latest"];
   row: Row;
 }
 
-const MachineRowView = ({ age, row, ...name }: MachineRowProps) => (
-  <tr
-    className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
-    id={anchorOf(row.machine.name)}
-  >
-    {COLUMNS.map(({ key }) =>
-      key === "name" ? (
-        <NameCell key={key} machine={row.machine} {...name} />
-      ) : (
-        <td className={`tabular-nums ${COLUMN_HIDES[key]}`} key={key}>
-          {CELLS[key]({ age, row })}
-        </td>
-      )
-    )}
-  </tr>
-);
+const MachineRowView = ({
+  age,
+  cloudflare,
+  latest,
+  row,
+  ...name
+}: MachineRowProps) => {
+  const { machine } = row;
+  const controls = useMachineControls(machine, latest, cloudflare);
+  const phase = controls.action.state?.phase;
+
+  return (
+    <>
+      <tr
+        className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
+        id={anchorOf(machine.name)}
+      >
+        {COLUMNS.map(({ key }) =>
+          key === "name" ? (
+            <NameCell key={key} machine={machine} {...name} />
+          ) : (
+            <td className={`tabular-nums ${COLUMN_HIDES[key]}`} key={key}>
+              {CELLS[key]({ age, row })}
+            </td>
+          )
+        )}
+        <MenuCell>
+          <MachineRowMenu
+            controls={controls}
+            machine={machine}
+            tabIndex={name.tabIndex}
+          />
+        </MenuCell>
+      </tr>
+      {phase === "done" || phase === "sending" ? (
+        <AnswerRow columns={COLUMNS.length + 1}>
+          <MachineRowNotice controls={controls} />
+        </AnswerRow>
+      ) : null}
+    </>
+  );
+};
 
 const MachineRow = memo(MachineRowView);
 
@@ -317,6 +351,7 @@ interface MachineTableProps {
   marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (key: SortKey) => void;
+  reach: Reach;
   rows: readonly Row[];
   sort: Sort;
 }
@@ -332,6 +367,7 @@ export const MachineTable = ({
   marks,
   now,
   onSort,
+  reach,
   rows,
   sort,
 }: MachineTableProps) => {
@@ -443,6 +479,7 @@ export const MachineTable = ({
                 </th>
               );
             })}
+            <MenuHead />
           </tr>
         </thead>
         <tbody data-rests ref={body}>
@@ -454,8 +491,10 @@ export const MachineTable = ({
             return (
               <MachineRow
                 age={row.held ?? lastSeen(machine, now)}
+                cloudflare={reach.cloudflare}
                 key={machine.name}
                 label={machineLabel(machine, mark)}
+                latest={reach.latest}
                 marked={marked}
                 onBlur={leave}
                 onFocusOf={setCurrent}

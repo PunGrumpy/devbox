@@ -41,6 +41,7 @@ import { NewMachine } from "@/components/provision";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Topology } from "@/components/topology";
+import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
@@ -531,6 +532,7 @@ export const HubPage = ({
   };
 
   const panel = {
+    reach: reachOf(snapshot),
     onSort: setSort,
     marks,
     now,
@@ -550,7 +552,7 @@ export const HubPage = ({
     }
 
     if (route.kind === "look") {
-      return <NeedsALook looks={looks} now={now} />;
+      return <NeedsALook {...panel} looks={looks} />;
     }
 
     if (route.kind === "activity") {
@@ -610,9 +612,9 @@ export const HubPage = ({
 
     return (
       <Overview
+        {...panel}
         looks={looks}
         items={items}
-        now={now}
         rows={rows}
         tailscale={snapshot.tailscale}
       />

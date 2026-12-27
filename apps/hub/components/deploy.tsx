@@ -27,6 +27,7 @@ import { followDeploy } from "@/lib/follow-deploy";
 import type { DeployRead } from "@/lib/follow-deploy";
 import { EMPTY_LOG } from "@/lib/install";
 import { ago } from "@/lib/machines";
+import { ACT_WORDS } from "@/lib/project-acts";
 import { requestDeploy } from "@/lib/project-ops";
 import { hasRelease, releaseNamed, visitorsGet } from "@/lib/projects";
 import type { DeployStep, Project, ProjectName, Release } from "@/lib/projects";
@@ -34,7 +35,11 @@ import { projectsStore } from "@/lib/projects-store";
 import { markSignedOut } from "@/lib/store";
 
 type Asking =
-  | { readonly phase: "confirming"; readonly release: string | null }
+  | {
+      readonly back: boolean;
+      readonly phase: "confirming";
+      readonly release: string | null;
+    }
   | { readonly back: boolean; readonly phase: "sending" }
   | { readonly message: string; readonly phase: "refused" }
   | { readonly id: string; readonly phase: "taken" };
@@ -42,10 +47,11 @@ type Asking =
 /**
  * Deploys `project` or takes it back to the release its machine kept, one request at a time. A
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
- * on its way. A rollback it asks about is forgotten once another deploy starts or the machine keeps
- * another release, since the answer would be to another question.
+ * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
+ * forgotten once another deploy starts or the machine keeps another release, since the answer would
+ * be to another question.
  */
-export const useDeploy = (project: Project) => {
+export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
   const { kept, next } = project.deployment;
 
@@ -78,6 +84,10 @@ export const useDeploy = (project: Project) => {
     const outcome = await requestDeploy(project, release);
 
     if (outcome.ok) {
+      if (live.current) {
+        onTaken?.();
+      }
+
       await projectsStore.until(hasRelease(project, outcome.value));
     }
 
@@ -103,8 +113,8 @@ export const useDeploy = (project: Project) => {
     cancel: () => {
       setAsking(null);
     },
-    confirm: () => {
-      setAsking({ phase: "confirming", release: kept });
+    confirm: (back: boolean) => {
+      setAsking({ back, phase: "confirming", release: kept });
     },
     send: (release: string | null) => {
       void send(release);
@@ -145,7 +155,7 @@ const RollBack = ({
   project,
 }: RollBackProps) => {
   const anchor = useAnchor();
-  const confirming = asking?.phase === "confirming";
+  const confirming = asking?.phase === "confirming" && asking.back;
   const busy = asking?.phase === "sending" && asking.back;
 
   useFocusBack(anchor.ref, confirming || busy);
@@ -157,15 +167,25 @@ const RollBack = ({
         aria-describedby={note}
         className={ACTION}
         disabled={held}
-        onClick={confirming ? cancel : confirm}
+        onClick={() => {
+          if (confirming) {
+            cancel();
+          } else {
+            confirm(true);
+          }
+        }}
         ref={anchor.attach}
         type="button"
       >
-        <BusyLabel busy={busy} idle="Roll back" working="Asking…" />
+        <BusyLabel
+          busy={busy}
+          idle={ACT_WORDS["roll-back"].idle}
+          working={ACT_WORDS["roll-back"].busy}
+        />
       </button>
       <Ask
         anchor={anchor.element}
-        confirmLabel="Roll back"
+        confirmLabel={ACT_WORDS["roll-back"].idle}
         message={rollbackQuestion(project, (at) => ago(at, now))}
         onCancel={cancel}
         onConfirm={() => {
@@ -226,7 +246,11 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
         ref={deploy}
         type="button"
       >
-        <BusyLabel busy={busy} idle="Deploy" working="Asking…" />
+        <BusyLabel
+          busy={busy}
+          idle={ACT_WORDS.deploy.idle}
+          working={ACT_WORDS.deploy.busy}
+        />
       </button>
     </CardFoot>
   );

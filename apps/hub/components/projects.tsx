@@ -4,8 +4,10 @@ import type { PropsWithChildren } from "react";
 import { SystemMark } from "@/components/brand";
 import { EmptyCard } from "@/components/frame";
 import {
+  AnswerRow,
   FlushHead,
   FlushTable,
+  MenuCell,
   NoneShown,
   TabRow,
   TEXT_LINK,
@@ -15,6 +17,11 @@ import {
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { ProjectPage, Unlisted } from "@/components/project";
+import {
+  ProjectMenu,
+  Refused,
+  useProjectActs,
+} from "@/components/project-acts";
 import { ProjectForm } from "@/components/project-form";
 import { ProjectHead } from "@/components/project-frame";
 import {
@@ -24,9 +31,11 @@ import {
 } from "@/components/skeleton-projects";
 import { StandingText } from "@/components/standing";
 import { exactTime } from "@/lib/activity";
+import { allowedOps } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { ago } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
+import { actsOn } from "@/lib/project-acts";
 import {
   PROJECT_LIST_TABS,
   projectCounts,
@@ -129,30 +138,50 @@ interface RowProps {
   row: ProjectRow;
 }
 
-const Row = ({ now, row: { machine, project, standing } }: RowProps) => (
-  <tr className="hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
-    <td>
-      <Name project={project} />
-    </td>
-    <td>
-      <StandingText project={project} standing={standing} />
-    </td>
-    <td>
-      <Live now={now} project={project} />
-    </td>
-    <td>
-      <span className="flex items-center gap-2">
-        {machine === null ? null : <SystemMark machine={machine} />}
-        <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
-          {project.machine}
-        </Clipped>
-      </span>
-    </td>
-    <td className="w-full">
-      <Domains domains={project.domains} />
-    </td>
-  </tr>
-);
+const Row = ({ now, row: { machine, project, standing } }: RowProps) => {
+  const control = useProjectActs(project);
+
+  return (
+    <>
+      <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
+        <td>
+          <Name project={project} />
+        </td>
+        <td>
+          <StandingText project={project} standing={standing} />
+        </td>
+        <td>
+          <Live now={now} project={project} />
+        </td>
+        <td>
+          <span className="flex items-center gap-2">
+            {machine === null ? null : <SystemMark machine={machine} />}
+            <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
+              {project.machine}
+            </Clipped>
+          </span>
+        </td>
+        <td className="w-full">
+          <Domains domains={project.domains} />
+        </td>
+        <MenuCell>
+          <ProjectMenu
+            acts={actsOn(project, machine)}
+            canChange={machine !== null && allowedOps(machine).has("project")}
+            control={control}
+            now={now}
+            project={project}
+          />
+        </MenuCell>
+      </tr>
+      {control.refused === null ? null : (
+        <AnswerRow columns={PROJECT_HEADS.length + 1}>
+          <Refused control={control} />
+        </AnswerRow>
+      )}
+    </>
+  );
+};
 
 const NEW_PROJECT = hrefOf({ kind: "project-form", of: null });
 
@@ -237,7 +266,7 @@ const ProjectList = ({
         </NoneShown>
       ) : (
         <FlushTable label={state === null ? "Projects" : FILTER_TITLE[state]}>
-          <FlushHead heads={PROJECT_HEADS} />
+          <FlushHead heads={PROJECT_HEADS} menu />
           <tbody>
             {shown.map((row) => (
               <Row

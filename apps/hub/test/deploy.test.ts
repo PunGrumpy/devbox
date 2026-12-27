@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  deployQuestion,
   deployTakes,
   deployTitle,
   failedText,
@@ -147,5 +148,31 @@ describe("what a press does", () => {
     ).toBe(
       "Send the visitors of shop back to release 2? Release 3 is kept in its place."
     );
+  });
+});
+
+describe("the question before a deploy that starts from a row", () => {
+  test("says what it takes, and what visitors keep until it passes", () => {
+    expect(deployQuestion(project("shop"))).toBe(
+      "Deploy the newest commit of main for shop? Visitors keep release 1 until the new one passes its check."
+    );
+  });
+
+  test("promises visitors nothing when they get nothing now", () => {
+    const none = { deployment: { kept: null, live: null, next: null } };
+
+    for (const over of [{ running: false }, none]) {
+      expect(deployQuestion(project("shop", over))).toBe(
+        "Deploy the newest commit of main for shop?"
+      );
+    }
+  });
+
+  test("names the image of a project that has no repo", () => {
+    expect(
+      deployQuestion(
+        project("shop", { source: { image: "example/shop:1", kind: "image" } })
+      )
+    ).toContain("the image of shop as its registry has it now");
   });
 });

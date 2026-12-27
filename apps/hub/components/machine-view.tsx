@@ -155,7 +155,7 @@ export const MachineActions = ({
   stuck,
 }: MachineActionsProps) => (
   <>
-    <ActionMenu actions={actions} control={action} />
+    <ActionMenu actions={actions} control={action} keepMounted />
     <OpenT3 away={stuck} url={machine.t3?.url ?? null} />
   </>
 );

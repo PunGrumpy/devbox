@@ -1,0 +1,76 @@
+# Design the hub page
+
+This page holds the rules the hub page is built by. Read it before you add a page, a row or a button. The values are in [`globals.css`](../apps/hub/app/globals.css), and [`scale.test.ts`](../apps/hub/test/scale.test.ts) fails on one that is not.
+
+## What a row can do
+
+The hub is for people who run servers. A page that says something is wrong and leaves them to find out where to mend it has done half its work.
+
+- **A row that says something is wrong has one button, and that button mends it best.** A deploy that failed offers Deploy. A project that is down offers Roll back, then Deploy when its machine keeps no other release. A backup that failed offers Back up now.
+- **When the hub cannot do it, the button leads to where a person can.** A repo that waits for its key offers Add its key. A machine that does not allow the act offers Let the hub act, which leads to the command root runs there. A row whose own link already leads there has no button.
+- **A row that names a machine or a project ends in a menu of what else can be done to it.** The menu leaves out the act the row has a button for. It is not there when it would be empty. In a table wider than the window it stays at the edge while the other columns scroll.
+- **An act has one name.** It is the same on the project's page, in a menu, on a button and in the question. The names of a project's acts are in `ACT_WORDS`, and of a machine's in `HUB_ACTIONS`.
+- **From a row, an act that changes what visitors get or stops a machine asks first.** The question says what happens and to whom, and its button repeats the act's name. A backup changes neither, so it runs at once. So does Deploy on the project's own page, which already says what it takes.
+- **The answer stands under the row that asked.** A refusal gives the machine's own reason. A deploy that was taken leads to its project, where its steps show.
+- **What the machine does not allow is not offered.** Read `allowedOps`, never the machine's name or kind.
+
+`MENDS` in [`project-acts.ts`](../apps/hub/lib/project-acts.ts) says which act mends which trouble. A new trouble does not compile until it has a line there.
+
+## Parts
+
+Use the part before you draw one.
+
+| For | Use | From |
+| --- | --- | --- |
+| The one thing to do next in a card | `PRIMARY` | `frame.tsx` |
+| Anything else a card can do | `ACTION` | `frame.tsx` |
+| The button in a row, or one that leads away | `SMALL_ACTION`, `SMALL_ACTION_LINK` | `frame.tsx` |
+| Everything else a row can do | `MachineRowMenu`, `ProjectMenu` | `machine-card.tsx`, `project-acts.tsx` |
+| A menu of your own | `MoreMenu` | `more-menu.tsx` |
+| The question before an act | `Ask` | `actions.tsx` |
+| A button that waits for its answer | `BusyLabel` | `frame.tsx` |
+| Rows under a title and a count | `Band`, with `ROW_GRID` for each row | `band.tsx`, `frame.tsx` |
+| A table flush to the page | `FlushTable`, `FlushHead`, `MenuCell`, `AnswerRow` | `list.tsx` |
+| How bad something is | `SeverityMark` | `mark.tsx` |
+| Text that may not fit | `Clipped` | `popover.tsx` |
+| Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |
+
+A card has at most one `PRIMARY`. A row has none, since a list of filled buttons says that everything comes first.
+
+## Colour
+
+Five colours draw the page: `page`, `surface`, `line`, `fg` and `muted`. Two say a state and nothing else: `destructive` for what failed or needs the person now, and `severity-warning` for what wants a look. A colour never says a state alone. A word or a mark says it too.
+
+Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. Nothing has a gradient or a shadow under it, and no part has a colour of its own.
+
+## Type and space
+
+- Text is 14 px. What a row says of itself is 12 px in `muted`. A page's name is 32 px.
+- Numbers that change or line up are `tabular-nums`. What a person would type or paste is in the mono font.
+- Space is 4, 8, 12, 16, 24, 32, 48, 64, 96 or 128 px.
+- Corners are 24 px for a card, 12 for a panel, 8 for a row that is pressed and 6 for a chip. A button is round.
+- What a finger presses reaches 8 px past what is drawn.
+
+## Motion
+
+| What                      | How long                     |
+| ------------------------- | ---------------------------- |
+| Hover                     | At once, and 100 ms to leave |
+| A menu or a question      | 120 ms to come, 100 to go    |
+| A chevron                 | 150 ms                       |
+| Something new on the page | 200 ms                       |
+| The phone's menu          | 320 ms                       |
+| The sidebar               | 360 ms                       |
+
+Things fade. Only what comes from an edge of the window slides, and a chevron turns. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
+
+## Words
+
+- Say what is wrong, then what it means for visitors, then what to do: "Release 3 failed at check. Visitors still get release 2, as before."
+- Name the machine or the project. Never "the server" or "this resource".
+- Use the [twelve words](README.md#words) of these docs, and no others for the same things.
+- A button is a verb: Deploy, Roll back, Reboot. A button that leads to a page says so: View services.
+
+## Before you call it done
+
+Run the page on its made-up hub (`bun run fake-hub` in `apps/hub`), which has machines that allow nothing, are offline or are not trusted. Look at it at 1440 and at 390 px, in both themes, with the `worst` dataset. Then do every act with the keyboard alone, and check that focus comes back to where it started.

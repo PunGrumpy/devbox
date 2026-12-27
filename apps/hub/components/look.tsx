@@ -1,16 +1,36 @@
+import type { ReactNode } from "react";
+
 import { ItemAct } from "@/components/attention";
 import { Band } from "@/components/band";
 import { SystemMark } from "@/components/brand";
-import { EmptyCard, SMALL_ACTION, WHOLE_LINK } from "@/components/frame";
+import {
+  EmptyCard,
+  ROW_GRID,
+  SMALL_ACTION,
+  WHOLE_LINK,
+} from "@/components/frame";
 import { Outline } from "@/components/icons";
+import {
+  MachineRowMenu,
+  MachineRowNotice,
+  useMachineControls,
+} from "@/components/machine-card";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import {
+  Mending,
+  ProjectMenu,
+  Refused,
+  useProjectActs,
+} from "@/components/project-acts";
+import type { Reach } from "@/lib/actions";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import { idOf, LOOK_BANDS } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import { ago } from "@/lib/machines";
-import { hrefOf } from "@/lib/route";
+import type { Project } from "@/lib/projects";
+import { hrefOf, router } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
 
 const saysOf = (look: Look) => {
@@ -47,7 +67,7 @@ const Subject = ({ look }: { look: Look }) => {
       : [look.project.name, `Project on ${look.project.machine}`];
 
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 items-center gap-3 @max-4xl:pr-10">
       {look.kind === "machine" ? (
         <SystemMark className="size-5 shrink-0" machine={look.machine} />
       ) : (
@@ -65,12 +85,22 @@ const Subject = ({ look }: { look: Look }) => {
   );
 };
 
-/** One thing that needs a look: what it is about, what is wrong, and since when. */
-export const LookRow = ({ look, now }: { look: Look; now: number }) => {
+const MENU_CELL =
+  "relative z-1 flex @max-4xl:absolute @max-4xl:top-3 @max-4xl:right-3";
+
+interface ShellProps {
+  act: ReactNode;
+  look: Look;
+  menu: ReactNode;
+  notice?: ReactNode;
+  now: number;
+}
+
+const Shell = ({ act, look, menu, notice, now }: ShellProps) => {
   const { detail, href, sentence } = saysOf(look);
 
   return (
-    <li className="hover:bg-fg/4 rounded-panel relative grid min-w-0 items-start gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
+    <li className={`hover:bg-fg/4 relative items-start ${ROW_GRID}`}>
       <Subject look={look} />
       <div className="flex min-w-0 gap-2 wrap-anywhere">
         <SeverityMark severity={look.severity} />
@@ -84,34 +114,131 @@ export const LookRow = ({ look, now }: { look: Look; now: number }) => {
           {detail === null ? null : (
             <p className="text-muted max-w-(--measure) text-xs">{detail}</p>
           )}
-          {look.kind === "machine" ? (
-            <ItemAct
-              cells={{
-                act: "relative z-1 mt-2 flex empty:hidden",
-                button: SMALL_ACTION,
-                note: "relative z-1 empty:hidden [&>*]:mt-2",
-              }}
-              item={look.item}
-              machine={look.machine}
-            />
-          ) : null}
+          {act}
         </div>
       </div>
-      {look.at === null ? null : (
-        <time
-          className="text-muted text-xs leading-5.25 whitespace-nowrap tabular-nums @max-4xl:pl-4.5"
-          dateTime={look.at}
-        >
-          {ago(look.at, now)}
-        </time>
-      )}
+      <time
+        className="text-muted text-xs leading-5.25 whitespace-nowrap tabular-nums empty:hidden @max-4xl:pl-4.5 @4xl:col-start-3"
+        dateTime={look.at ?? undefined}
+      >
+        {look.at === null ? null : ago(look.at, now)}
+      </time>
+      <span className={`${MENU_CELL} @4xl:col-start-4`}>{menu}</span>
+      <div className="relative z-1 col-span-full empty:hidden">{notice}</div>
     </li>
+  );
+};
+
+type Of<Kind extends Look["kind"]> = Extract<Look, { readonly kind: Kind }>;
+
+const ACT = "relative z-1 mt-2 flex empty:hidden";
+
+const MachineLook = ({
+  look,
+  now,
+  reach: { cloudflare, latest },
+}: LookRowProps & { look: Of<"machine"> }) => {
+  const { item, machine } = look;
+  const controls = useMachineControls(machine, latest, cloudflare);
+
+  return (
+    <Shell
+      act={
+        <ItemAct
+          cells={{
+            act: ACT,
+            button: SMALL_ACTION,
+            note: "relative z-1 empty:hidden [&>*]:mt-2",
+          }}
+          item={item}
+          machine={machine}
+        />
+      }
+      look={look}
+      menu={
+        <MachineRowMenu
+          controls={controls}
+          machine={machine}
+          shown={saidOf(item).action.kind === "update" ? "update" : null}
+        />
+      }
+      notice={<MachineRowNotice controls={controls} />}
+      now={now}
+    />
+  );
+};
+
+const KnownLook = ({
+  known,
+  look,
+  now,
+}: {
+  known: Project;
+  look: Of<"project">;
+  now: number;
+}) => {
+  const { acts, canChange, mend } = look;
+  const { machine, name } = known;
+  const to = { kind: "project", machine, name } as const;
+
+  const control = useProjectActs(known, () => {
+    router.navigate(to);
+  });
+
+  return (
+    <Shell
+      act={
+        <>
+          <div className={ACT}>
+            <Mending control={control} mend={mend} now={now} project={known} />
+          </div>
+          <div className="relative z-1 mt-2 empty:hidden">
+            <Refused control={control} />
+          </div>
+        </>
+      }
+      look={look}
+      menu={
+        <ProjectMenu
+          acts={acts}
+          canChange={canChange}
+          control={control}
+          now={now}
+          project={known}
+          shown={acts.find((act) => act === mend)}
+        />
+      }
+      now={now}
+    />
+  );
+};
+
+interface LookRowProps {
+  look: Look;
+  now: number;
+  reach: Reach;
+}
+
+/**
+ * One thing that needs a look: what it is about, what is wrong, since when, the one act that mends
+ * it best, and a menu of everything else that can be done to what it names.
+ */
+export const LookRow = ({ look, now, reach }: LookRowProps) => {
+  if (look.kind === "machine") {
+    return <MachineLook look={look} now={now} reach={reach} />;
+  }
+
+  return look.known === null ? (
+    <Shell act={null} look={look} menu={null} now={now} />
+  ) : (
+    <KnownLook known={look.known} look={look} now={now} />
   );
 };
 
 interface NeedsALookProps {
   looks: readonly Look[];
   now: number;
+  reach: Reach;
 }
 
 /**
@@ -119,7 +246,7 @@ interface NeedsALookProps {
  * is down or did not deploy, by how soon it wants the person. Home says one thing for each machine;
  * this page says them all, and is where a link about any of them can lead.
  */
-export const NeedsALook = ({ looks, now }: NeedsALookProps) =>
+export const NeedsALook = ({ looks, now, reach }: NeedsALookProps) =>
   looks.length === 0 ? (
     <EmptyCard>
       Nothing needs a look. A deploy that fails, a machine that goes offline and
@@ -134,7 +261,7 @@ export const NeedsALook = ({ looks, now }: NeedsALookProps) =>
           <Band
             key={severity}
             rows={held.map((look) => (
-              <LookRow key={idOf(look)} look={look} now={now} />
+              <LookRow key={idOf(look)} look={look} now={now} reach={reach} />
             ))}
             title={title}
           />

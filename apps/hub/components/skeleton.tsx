@@ -9,6 +9,7 @@ import {
   COLUMN,
   PANEL,
   PILL,
+  ROW_GRID,
   SHEET,
 } from "@/components/frame";
 import { MenuIcon } from "@/components/icons";
@@ -202,8 +203,11 @@ const Bar = ({ route }: { route: Route }) => (
 
 const FIGURES = ["Machines", "Agents", "Fullest memory", "Fullest disk"];
 
-const LOOK_ROW =
-  "grid min-w-0 items-start gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]";
+const LOOK_ROW = `items-start ${ROW_GRID}`;
+
+const MenuWord = () => (
+  <Skeleton className="size-[1.8rem] rounded-full @max-4xl:hidden" />
+);
 
 const Looks = () => (
   <div className="@container flex flex-col gap-1">
@@ -236,6 +240,7 @@ const Looks = () => (
           <span className="text-xs leading-5.25">
             <Word letters={6} />
           </span>
+          <MenuWord />
         </span>
       ))}
     </div>
@@ -262,10 +267,7 @@ const Home = () => (
       </span>
       <div className="flex flex-col">
         {FEW.map((name) => (
-          <span
-            className="grid min-w-0 items-center gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
-            key={name}
-          >
+          <span className={`items-center ${ROW_GRID}`} key={name}>
             <span className="flex min-w-0 items-center gap-3">
               <Skeleton className="size-5" />
               <span className="flex min-w-0 flex-col">
@@ -290,6 +292,7 @@ const Home = () => (
               ))}
               <Word letters={8} />
             </span>
+            <MenuWord />
           </span>
         ))}
       </div>
@@ -386,7 +389,7 @@ const Machines = ({ state }: { state: string | null }) => (
       <PillWord icon>Name</PillWord>
     </Toolbar>
     <FlushTable label="Machines">
-      <TableWords columns={MACHINE_COLUMNS} names={FEW} />
+      <TableWords columns={MACHINE_COLUMNS} menu names={FEW} />
     </FlushTable>
   </>
 );
