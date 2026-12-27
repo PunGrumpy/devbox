@@ -770,6 +770,7 @@ describe("GitHub settings", () => {
         "Nobody can sign in to the hub page until GitHub sign-in is set up:"
       );
       expect(why).not.toContain(CLIENT_SECRET);
+      expect(troubleOf(settings)).toBe(why ?? null);
     }
   });
 
