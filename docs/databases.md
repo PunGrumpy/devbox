@@ -75,7 +75,7 @@ devboxd dumps every database each night to the encrypted [restic](https://restic
 
 `{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Add `"dump": "1a2b3c4d"` to go back to an older one of `dumps`. Each project comes back as it was in its newest dump by then, which is an older one where its own could not be made. Nothing that runs is changed.
 
-`last` says how it goes, as for one you make. When it is `settled`, look at the data, then connect your project to the new one. The project finds what it had, and gets a new password. When a restore fails, an update tries it again with the same dump.
+`last` says how it goes, as for one you make. When it is `settled`, look at the data, then connect your project to the new one. The project finds what it had, and gets a new password. `from` keeps saying which dump the new one was made from, and the projects it left out. When a restore fails, an update tries it again with the same dump.
 
 - **The new name** has to be one that is not used, and has no volume left from a removed database.
 - **The version** is the dump's or a newer one.

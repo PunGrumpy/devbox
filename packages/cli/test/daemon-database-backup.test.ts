@@ -429,6 +429,10 @@ describe("a database made from a dump", () => {
       ["settled", true],
       ["settled", true],
     ]);
+    expect(value.map(({ from }) => from)).toEqual([
+      { database: "main", dump: "00000002", without: [] },
+      { database: "main", dump: "00000001", without: [] },
+    ]);
     expect(rowsOf(server, "newest")).toBe("second");
     expect(rowsOf(server, "older")).toBe("first");
     expect(rowsOf(server, "main")).toBe("third");
@@ -584,7 +588,10 @@ describe("a database made from a dump", () => {
         const whole = yield* settled(hub, "whole");
         yield* restore(hub, "others", { without: "web" });
 
-        return [whole.last, (yield* settled(hub, "others")).last];
+        const others = yield* settled(hub, "others");
+        expect(others.from?.without).toEqual(["web"]);
+
+        return [whole.last, others.last];
       })
     );
 
