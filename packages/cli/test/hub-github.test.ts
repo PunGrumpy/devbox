@@ -289,6 +289,15 @@ describe("signing in with GitHub", () => {
     });
   });
 
+  test("a session is no session on a hub that signs in with another GitHub", async () => {
+    const { cookie } = await signInAs(READY, OWNER_ID);
+    const elsewhere = "https://github.example.com";
+    const moved = githubSettings(ORIGIN, [OWNER_ID], elsewhere);
+
+    expect(await statusOf(READY, { cookie })).toBe(200);
+    expect(await statusOf(gateWith(moved), { cookie })).toBe(401);
+  });
+
   test("a new client secret ends every session made with the old one", async () => {
     const { cookie } = await signInAs(READY, OWNER_ID);
 
