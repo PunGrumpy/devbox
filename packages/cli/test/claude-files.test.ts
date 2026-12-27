@@ -10,6 +10,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -1071,6 +1072,24 @@ test("a memory file cut shorter since the last rename is not taken for the longe
   expect(back.err.lastIndexOf(memory(s.from))).toBeGreaterThan(
     back.err.indexOf("> Success!")
   );
+});
+
+test("a memory file cut shorter in the folder the project goes back to stays cut", async () => {
+  const s = session();
+
+  const memory = (root: string) =>
+    path.join(path.dirname(s.transcript(root)), "memory/MEMORY.md");
+
+  putFiles(path.dirname(memory(s.from)), { "MEMORY.md": "keep\nforget\n" });
+  await s.rename(s.to);
+  writeFileSync(memory(s.from), "keep\n");
+  const later = new Date(statSync(memory(s.to)).mtimeMs + 1000);
+  utimesSync(memory(s.from), later, later);
+  const back = await s.rename(s.from);
+
+  expect(back.code).toBe(0);
+  expect(readFileSync(memory(s.from), "utf-8")).toBe("keep\n");
+  expect(back.err).toContain("1 file already existed with other content");
 });
 
 const stranded = () => {

@@ -276,6 +276,9 @@ const startsWithLines = (longer: Buffer, shorter: Buffer) => {
   return isWholeLines && longer.subarray(0, end).equals(shorter);
 };
 
+const mtimeOf = ({ mtime }: FileSystem.File.Info) =>
+  Option.match(mtime, { onNone: () => 0, onSome: (at) => at.getTime() });
+
 const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
   Effect.gen(function* () {
     const source = yield* fs.lstat(file.src);
@@ -312,7 +315,9 @@ const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
       return result("there");
     }
 
-    if (startsWithLines(arriving, there)) {
+    const isCut = !isTranscript && mtimeOf(existing.value) > mtimeOf(source);
+
+    if (!isCut && startsWithLines(arriving, there)) {
       return result("grown");
     }
 
