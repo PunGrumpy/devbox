@@ -65,8 +65,17 @@ const LOG_READ_BYTES = 256 * 1024;
 
 const LINES_BEFORE = 300;
 
-/** How often devboxd looks where the branch of each project that follows one is. */
-export const FOLLOW_MS = 60_000;
+/** How long the branch of a project that follows one goes unread, at the least and at the most. */
+export const FOLLOW_MS = { least: 20_000, most: 60_000 };
+
+const READ_EVERY_MS = 1200;
+
+/**
+ * How long devboxd rests between two rounds of reading the branches of `followed` projects: the fewer
+ * there are, the sooner it sees a push. Each read costs the machine a git and the repo's host a visit.
+ */
+export const restOf = (followed: number) =>
+  Math.min(Math.max(followed * READ_EVERY_MS, FOLLOW_MS.least), FOLLOW_MS.most);
 
 const FOLLOWED_AT_ONCE = 4;
 
@@ -613,9 +622,15 @@ export const projectsHere = (places: ProjectPlaces) =>
         );
       }).pipe(Effect.ignore);
 
+    const followed = Effect.sync(
+      () =>
+        [...kepts.values()].filter(({ record }) => followedOf(record) !== null)
+          .length
+    );
+
     const following = Effect.forever(
       Effect.andThen(
-        Effect.sleep(FOLLOW_MS),
+        Effect.flatMap(followed, (many) => Effect.sleep(restOf(many))),
         Effect.suspend(() =>
           Effect.forEach([...kepts.values()], pull, {
             concurrency: FOLLOWED_AT_ONCE,

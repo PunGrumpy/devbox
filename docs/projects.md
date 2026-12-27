@@ -56,7 +56,7 @@ The key is for this project alone, and its private half never leaves the machine
 
 ### Deploy each push
 
-Under **More settings**, set **Deploys** to **On each push**. In the API that is `follow`. The machine then asks the repo once a minute where the branch is, and deploys a commit it has not deployed. The repo needs no webhook.
+Under **More settings**, set **Deploys** to **On each push**. In the API that is `follow`. The machine then asks the repo every 20 seconds where the branch is, and deploys a commit it has not deployed. A machine with more than 16 such projects asks less often, down to once a minute. The repo needs no webhook.
 
 - A commit that failed is not tried again by itself. Push a fix, or ask for a deploy.
 - A rollback stays until the next commit.

@@ -10,6 +10,7 @@ import {
 import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
+import { FOLLOW_MS, restOf } from "@devbox/daemon/deploy/projects.ts";
 import {
   DOMAIN_TAKEN,
   NO_PROJECT,
@@ -28,6 +29,7 @@ import {
   daemon,
   deployed,
   errorIn,
+  goBy,
   push,
   serverWith,
   URL,
@@ -141,6 +143,37 @@ const followedAfter = async (first: ProjectSpec, second: ProjectSpec) => {
 };
 
 describe("a project that follows its branch", () => {
+  test("starts on a push within 25 seconds", async () => {
+    const server = serverWith();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(FOLLOWING);
+        yield* hub.settled();
+        yield* goBy(20);
+        push(server.docker, "b");
+        yield* goBy(25);
+
+        return yield* hub.project();
+      })
+    );
+
+    expect(value.releases[0]).toMatchObject({
+      askedBy: "a push",
+      of: commitOf("b"),
+    });
+  });
+
+  test("is read less often the more there are, 50 times a minute for all together at the most", () => {
+    const readsAMinute = [1, 16, 30, 50].map(
+      (followed) => (followed * 60_000) / restOf(followed)
+    );
+
+    expect(restOf(1)).toBe(FOLLOW_MS.least);
+    expect(restOf(500)).toBe(FOLLOW_MS.most);
+    expect(Math.max(...readsAMinute)).toBeLessThanOrEqual(50);
+  });
+
   test("deploys a new commit once, and tries one that failed no more", async () => {
     const server = serverWith();
 
