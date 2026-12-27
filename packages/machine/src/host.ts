@@ -100,6 +100,7 @@ const exitedAWhile = async (exited: Promise<number>) => {
   await delay(READ_AFTER_EXIT_MS, undefined, { ref: false });
 };
 
+/** The code of a command `run` stopped at its `timeoutMs`, whatever it exited with: `docker exec` exits with 0 then. */
 export const TIMED_OUT = 124;
 
 /** A filesystem's size and what is used of it, in bytes. */
@@ -299,7 +300,6 @@ export class Host extends Context.Service<
     run: (argv, options = {}) =>
       Effect.promise(async () => {
         try {
-          const started = performance.now();
           const output = options.inherit === true ? "inherit" : "pipe";
 
           const child = Bun.spawn([...argv], {
@@ -311,12 +311,27 @@ export class Host extends Context.Service<
                 : new Blob([options.stdin]),
             stdout: output,
             stderr: output,
-            timeout: options.timeoutMs,
           });
 
           const kill = () => {
             child.kill();
           };
+
+          let isLate = false;
+
+          const clock =
+            options.timeoutMs === undefined
+              ? undefined
+              : setTimeout(() => {
+                  isLate = true;
+                  kill();
+                }, options.timeoutMs);
+
+          const ended = child.exited.then((code) => {
+            clearTimeout(clock);
+
+            return isLate ? TIMED_OUT : code;
+          });
 
           const stop = exitedAWhile(child.exited);
 
@@ -325,14 +340,10 @@ export class Host extends Context.Service<
           const [stdout, stderr, code] = await Promise.all([
             child.stdout ? readUpTo(child.stdout, limit, kill, stop) : "",
             child.stderr ? readUpTo(child.stderr, limit, kill, stop) : "",
-            child.exited,
+            ended,
           ]);
 
-          return {
-            code: timedOut(options.timeoutMs, started, code) ? TIMED_OUT : code,
-            stdout,
-            stderr,
-          } satisfies Ran;
+          return { code, stdout, stderr } satisfies Ran;
         } catch (error) {
           return { code: 127, stdout: "", stderr: String(error) } satisfies Ran;
         }
@@ -635,9 +646,6 @@ export const procsOf = (listed: string) =>
       } satisfies Proc,
     ];
   });
-
-const timedOut = (limit: number | undefined, started: number, code: number) =>
-  limit !== undefined && code !== 0 && performance.now() - started >= limit;
 
 const kill = (pid: number, name: NodeJS.Signals | 0) => {
   try {

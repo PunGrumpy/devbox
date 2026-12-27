@@ -423,8 +423,12 @@ const deployProject = (ask: DeployAsk, { projects }: Runs) =>
 
 const removeProject = (
   { project }: { readonly project: string },
-  { projects }: Runs
-) => answered(projects.remove(project), () => `removed ${project}`);
+  { databases, projects }: Runs
+) =>
+  answered(
+    databases.unlessConnected(project, projects.remove(project)),
+    () => `removed ${project}`
+  );
 
 const projectLog = (read: ProjectLogRead, { projects }: Runs) =>
   answered(projects.log(read), ({ lines }) => `read ${lines.length} lines`);
@@ -441,12 +445,29 @@ const backUpProject = (
   { projects }: Runs
 ) => answered(projects.backUp(project), () => `started a backup of ${project}`);
 
+const settledBy = (ask: DatabaseAsk) => {
+  switch (ask.act) {
+    case "connect": {
+      return `connected ${ask.project} to ${ask.database}, which has its address in ${ask.env}`;
+    }
+
+    case "disconnect": {
+      return `disconnected ${ask.project} from ${ask.database}`;
+    }
+
+    case "make":
+    case "update": {
+      return `${ask.database} is on its way to the newest image of its version`;
+    }
+
+    default: {
+      return ask satisfies never;
+    }
+  }
+};
+
 const settleDatabase = (ask: DatabaseAsk, { databases }: Runs) =>
-  answered(
-    databases.settle(ask),
-    ({ database }) =>
-      `${database} is on its way to the newest image of its version`
-  );
+  answered(databases.settle(ask), () => settledBy(ask));
 
 const removeDatabase = (
   { database }: { readonly database: string },

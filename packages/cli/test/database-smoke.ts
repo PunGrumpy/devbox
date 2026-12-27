@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -9,9 +9,14 @@ import {
   databaseVolumeOf,
   serverOf,
 } from "@devbox/daemon/databases/docker.ts";
+import { loginOf } from "@devbox/daemon/databases/logins.ts";
+import { networkOf } from "@devbox/daemon/deploy/docker.ts";
+import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
+import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
 import { VOLUME_OF_ANOTHER } from "@devbox/machine/database.ts";
 import type { Database, DatabaseAsk } from "@devbox/machine/database.ts";
 import { Host } from "@devbox/machine/host.ts";
+import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Result } from "effect";
@@ -20,6 +25,9 @@ import { check } from "./support/local-worker.ts";
 
 const NAME = "smoke";
 const WITHIN_MS = 300_000;
+const FIRST = "db-smoke-first";
+const SECOND = "db-smoke-second";
+const PROJECTS = [FIRST, SECOND];
 
 const MAKE = {
   act: "make",
@@ -28,6 +36,8 @@ const MAKE = {
   version: "18",
   by: "database smoke",
 } satisfies DatabaseAsk;
+
+const base = await mkdtemp(path.join(tmpdir(), "devbox-database-smoke-"));
 
 const docker = async (...args: readonly string[]) => {
   const child = Bun.spawn(["docker", ...args], {
@@ -161,6 +171,235 @@ const goesOn = (databases: Databases) =>
     );
   });
 
+const addressOf = async (project: string) => {
+  const env = await readFile(
+    path.join(base, "etc/projects", `${project}.env`),
+    "utf-8"
+  );
+
+  return env.trim().replace("DATABASE_URL=", "");
+};
+
+const query = async (from: string, address: string, statement: string) => {
+  const { said: image } = await docker(
+    "image",
+    "ls",
+    "--format",
+    "{{.Repository}}:{{.Tag}}",
+    `devbox-db/${NAME}`
+  );
+
+  return await docker(
+    "run",
+    "--rm",
+    "--network",
+    networkOf(from),
+    "--env",
+    `DATABASE_URL=${address}`,
+    "--env",
+    "PGCONNECT_TIMEOUT=5",
+    image,
+    "sh",
+    "-c",
+    'psql "$DATABASE_URL" --tuples-only --no-align --quiet --command "$1"',
+    "sh",
+    statement
+  );
+};
+
+const connect = (project: string) =>
+  ({
+    project,
+    act: "connect",
+    database: NAME,
+    env: "DATABASE_URL",
+    replace: false,
+    by: MAKE.by,
+  }) satisfies DatabaseAsk;
+
+const disconnect = (project: string) =>
+  ({
+    project,
+    act: "disconnect",
+    database: NAME,
+    by: MAKE.by,
+  }) satisfies DatabaseAsk;
+
+const usesItsOwn = async () => {
+  const first = await addressOf(FIRST);
+
+  const made = await query(
+    FIRST,
+    first,
+    "create table mine (x int); insert into mine values (7); select x from mine"
+  );
+
+  check(made.said === "7", "a connected project uses its database", made.why);
+
+  await docker("network", "create", networkOf(SECOND));
+  const outside = await query(SECOND, first, "select 1");
+
+  check(
+    outside.why.includes("could not translate host name"),
+    "a project that is not connected does not find it",
+    JSON.stringify(outside)
+  );
+};
+
+const opensNoOther = async () => {
+  const second = await addressOf(SECOND);
+
+  const others = await Promise.all(
+    [loginOf(FIRST), "postgres", "template1"].map(
+      async (name) =>
+        await query(
+          SECOND,
+          `${second.slice(0, second.lastIndexOf("/"))}/${name}`,
+          "select 1"
+        )
+    )
+  );
+
+  check(
+    others.every(({ why }) => why.includes("permission denied")),
+    "a project opens no database but its own",
+    JSON.stringify(others)
+  );
+
+  const ran = await query(SECOND, second, "copy (select 1) to program 'id'");
+
+  check(
+    ran.why.includes("permission denied"),
+    "a project's login runs no program",
+    JSON.stringify(ran)
+  );
+};
+
+const connects = (databases: Databases) =>
+  Effect.gen(function* () {
+    yield* taken(databases, connect(FIRST));
+    yield* Effect.promise(usesItsOwn);
+    yield* taken(databases, connect(SECOND));
+    yield* Effect.promise(async () => {
+      await opensNoOther();
+      await docker("rm", "--force", serverOf(NAME));
+    });
+  });
+
+const holdsOpen = async (project: string, statements: string) => {
+  const address = await addressOf(project);
+
+  const session = Bun.spawn(
+    [
+      "docker",
+      "exec",
+      serverOf(NAME),
+      "psql",
+      address.replace(serverOf(NAME), "127.0.0.1"),
+      "--command",
+      `${statements}select pg_sleep(60)`,
+    ],
+    { stdout: "ignore", stderr: "ignore" }
+  );
+
+  const sleeps = `from pg_stat_activity where usename = '${loginOf(project)}' and wait_event = 'PgSleep'`;
+  await sql(
+    `do $$ begin for i in 1..100 loop perform pg_sleep(0.1), pg_stat_clear_snapshot(); exit when exists (select ${sleeps}); end loop; end $$`
+  );
+  const held = await sql(`select count(*) ${sleeps}`);
+  check(held.said === "1", "a project holds a session open", held.why);
+
+  return session;
+};
+
+const staysConnected = (databases: Databases) =>
+  Effect.gen(function* () {
+    yield* ended(databases);
+    const first = yield* Effect.promise(async () => await addressOf(FIRST));
+
+    const session = yield* Effect.promise(async () => {
+      const again = await query(FIRST, first, "select x from mine");
+
+      check(
+        again.said === "7",
+        "it reaches a new container of the same database",
+        again.why
+      );
+
+      return await holdsOpen(FIRST, "");
+    });
+
+    const disconnectedAt = performance.now();
+    yield* taken(databases, disconnect(FIRST));
+
+    yield* Effect.promise(async () => {
+      const closed = await session.exited;
+      const tookMs = performance.now() - disconnectedAt;
+
+      check(
+        closed !== 0 && tookMs < 30_000,
+        "disconnected, its open session ends",
+        `${closed} after ${tookMs} ms`
+      );
+
+      const [off, shut] = await Promise.all([
+        query(FIRST, first, "select 1"),
+        query(SECOND, first, "select 1"),
+      ]);
+
+      check(
+        off.why.includes("could not translate host name") &&
+          shut.why.includes("FATAL"),
+        "it finds the database no more, and its login is shut",
+        JSON.stringify({ off, shut })
+      );
+    });
+
+    yield* taken(databases, connect(FIRST));
+
+    yield* Effect.promise(async () => {
+      const back = await addressOf(FIRST);
+      const second = await addressOf(SECOND);
+      const again = await query(FIRST, back, "select x from mine");
+
+      check(
+        again.said === "7" && back !== first,
+        "connected again, it has a new password and finds what it stored",
+        again.why
+      );
+
+      const { said, why } = await docker("logs", serverOf(NAME));
+
+      const isIn = [first, back, second]
+        .map((address) => new URL(address).password)
+        .some((password) => `${said}${why}`.includes(password));
+
+      check(!isIn, "no password is in PostgreSQL's log", "one is");
+    });
+
+    yield* taken(databases, disconnect(FIRST));
+
+    const holding = yield* Effect.promise(
+      async () =>
+        await holdsOpen(
+          SECOND,
+          `begin; alter role ${loginOf(SECOND)} password 'mine'; `
+        )
+    );
+
+    yield* taken(databases, disconnect(SECOND));
+
+    yield* Effect.promise(async () => {
+      await holding.exited;
+
+      const { said } = await sql(
+        `select rolcanlogin from pg_roles where rolname = '${loginOf(SECOND)}'`
+      );
+
+      check(said === "f", "one that held its own login is shut out too", said);
+    });
+  });
+
 const comesBack = (databases: Databases) =>
   Effect.gen(function* () {
     const gone = yield* databases.remove(NAME);
@@ -205,17 +444,22 @@ const comesBack = (databases: Databases) =>
     yield* databases.remove(NAME);
   });
 
-const base = await mkdtemp(path.join(tmpdir(), "devbox-database-smoke-"));
-
 const daemon = async <E>(
   use: (databases: Databases) => Effect.Effect<void, E>
 ) => {
   await Effect.runPromise(
-    databasesHere({ state: path.join(base, "state") }).pipe(
+    projectsHere({
+      etc: path.join(base, "etc"),
+      state: path.join(base, "state"),
+      ports: VISITOR_PORTS,
+    }).pipe(
+      Effect.flatMap((projects) =>
+        databasesHere({ state: path.join(base, "state") }, projects)
+      ),
       Effect.flatMap(use),
       Effect.scoped,
       Effect.provide(
-        Layer.mergeAll(Output.layer, Host.layer).pipe(
+        Layer.mergeAll(Output.layer, Host.layer, Http.layer).pipe(
           Layer.provideMerge(BunServices.layer)
         )
       )
@@ -223,27 +467,75 @@ const daemon = async <E>(
   );
 };
 
-const mine = await docker("volume", "inspect", databaseVolumeOf(NAME));
+const writeProject = async (project: string) => {
+  const dir = path.join(base, "state/projects");
+  await mkdir(dir, { recursive: true });
+  const at = new Date().toISOString();
+
+  const release = {
+    id: "1",
+    spec: {
+      name: project,
+      source: { kind: "image", image: "example/none:1" },
+      port: 3000,
+      health: "/",
+      domains: [`${project}.example.com`],
+      https: false,
+      data: [],
+    },
+    of: null,
+    back: null,
+    askedAt: at,
+    askedBy: MAKE.by,
+    endedAt: at,
+    outcome: "failed",
+    step: "build",
+    why: "the smoke deploys nothing",
+  };
+
+  const record = {
+    name: project,
+    releases: [release],
+    deployment: { live: null, kept: null, next: null },
+    leaving: false,
+    passed: null,
+  };
+
+  await writeFile(path.join(dir, `${project}.json`), JSON.stringify(record));
+};
+
+const held = await Promise.all([
+  docker("volume", "inspect", databaseVolumeOf(NAME)),
+  ...PROJECTS.map(
+    async (project) => await docker("network", "inspect", networkOf(project))
+  ),
+]);
+
+const isHeld = held.some(({ code }) => code === 0);
 const answers = await docker("version");
 
-if (mine.code === 0 || answers.code !== 0) {
+if (isHeld || answers.code !== 0) {
   console.error(
-    mine.code === 0
-      ? `${databaseVolumeOf(NAME)} is here already, and the database smoke would remove it`
+    isHeld
+      ? `${databaseVolumeOf(NAME)} or a network of ${PROJECTS.join(" or ")} is here already, and the database smoke would remove it`
       : "the database smoke needs a docker that answers"
   );
   process.exit(1);
 }
 
 try {
+  await Promise.all(PROJECTS.map(writeProject));
   await daemon(cutOffFirstStart);
   await daemon((databases) =>
-    Effect.andThen(goesOn(databases), comesBack(databases))
+    Effect.andThen(goesOn(databases), connects(databases))
+  );
+  await daemon((databases) =>
+    Effect.andThen(staysConnected(databases), comesBack(databases))
   );
   console.log("database smoke passed");
 } finally {
   await docker("container", "rm", "--force", serverOf(NAME));
   await docker("volume", "rm", databaseVolumeOf(NAME));
-  await docker("network", "rm", DATABASES_NETWORK);
+  await docker("network", "rm", DATABASES_NETWORK, ...PROJECTS.map(networkOf));
   await rm(base, { recursive: true, force: true });
 }

@@ -1,10 +1,13 @@
 import {
+  DATABASE_CONNECTED,
   DATABASE_REMOVE_UNFINISHED,
   DATABASE_SETTLING,
   DATABASE_TAKEN,
   DATABASE_UNWRITTEN,
+  ENV_CONNECTED,
   NO_DATABASE,
   NO_DOCKER_FOR_DATABASES,
+  PROJECT_CONNECTED,
   VOLUME_OF_ANOTHER,
 } from "@devbox/machine/database.ts";
 import type { Database, DatabaseAsk } from "@devbox/machine/database.ts";
@@ -17,19 +20,26 @@ import { dockerAnswers } from "../deploy/docker.ts";
 import { nowIso } from "../deploy/files.ts";
 import { refused } from "../deploy/projects.ts";
 import type { Asking } from "../deploy/projects.ts";
+import { connect, disconnect } from "./connections.ts";
+import type { ProjectEnvs } from "./connections.ts";
 import { kindOf, volumeKind } from "./docker.ts";
 import { readDatabases, writeDatabase } from "./files.ts";
 import type { DatabasePlaces } from "./files.ts";
 import { keep, keptOf, takeOff } from "./keeper.ts";
 import type { Kept, Shared } from "./keeper.ts";
-import { askedNewest, madeOf, reported } from "./record.ts";
+import { askedNewest, connectionOf, madeOf, reported } from "./record.ts";
 import type { DatabaseRecord } from "./record.ts";
 
 /** The databases devboxd runs, and all a hub may ask of them. */
 export interface Databases {
-  /** Makes a database, or brings one to the newest image of its version. */
+  /** Makes a database, brings one to the newest image of its version, or has a project reach it or not. */
   readonly settle: (ask: DatabaseAsk) => Asking<{ readonly database: string }>;
   readonly remove: (database: string) => Asking<{ readonly removed: string }>;
+  /** Does `removing`, which takes `project` off the machine, unless a database is connected to it, and lets nobody connect one meanwhile. */
+  readonly unlessConnected: <A>(
+    project: string,
+    removing: Asking<A>
+  ) => Asking<A>;
   readonly list: Effect.Effect<readonly Database[]>;
   /** Ends once `list` may say something it did not say when this last ended. */
   readonly changed: Effect.Effect<void>;
@@ -43,15 +53,16 @@ const noDatabases = Effect.succeed(NOWHERE);
 export const NO_DATABASES: Databases = {
   settle: () => noDatabases,
   remove: () => noDatabases,
+  unlessConnected: (_project, removing) => removing,
   list: Effect.succeed([]),
   changed: Effect.never,
 };
 
 /**
  * The databases under `places`, taken up as they are written down, each kept by a fiber of its own
- * that lives as long as the scope does.
+ * that lives as long as the scope does. `envs` is where a connected project gets its address.
  */
-export const databasesHere = (places: DatabasePlaces) =>
+export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
   Effect.gen(function* () {
     const context = yield* Effect.context<
       FileSystem.FileSystem | Host | Output
@@ -66,6 +77,7 @@ export const databasesHere = (places: DatabasePlaces) =>
       changes: yield* Queue.sliding<true>(1),
     };
 
+    const connecting = Semaphore.makeUnsafe(1);
     const kepts = new Map<string, Kept>();
 
     const drop = (kept: Kept) => {
@@ -132,7 +144,10 @@ export const databasesHere = (places: DatabasePlaces) =>
           : refused(409, VOLUME_OF_ANOTHER);
       });
 
-    const update = ({ by, database }: DatabaseAsk) =>
+    const update = ({
+      by,
+      database,
+    }: Extract<DatabaseAsk, { act: "update" }>) =>
       Effect.gen(function* () {
         const kept = kepts.get(database);
 
@@ -151,13 +166,68 @@ export const databasesHere = (places: DatabasePlaces) =>
           : yield* take(record);
       });
 
+    const connection = (
+      ask: Extract<DatabaseAsk, { act: "connect" | "disconnect" }>
+    ) =>
+      connecting.withPermit(
+        Effect.gen(function* () {
+          const kept = kepts.get(ask.database);
+
+          if (kept === undefined) {
+            return refused(404, NO_DATABASE);
+          }
+
+          if (ask.act === "disconnect") {
+            return yield* disconnect(kept, envs, ask);
+          }
+
+          const isHeld = [...kepts.values()].some(
+            (other) =>
+              other !== kept &&
+              connectionOf(other.record, ask.project)?.env === ask.env
+          );
+
+          return isHeld
+            ? refused(409, ENV_CONNECTED)
+            : yield* connect(kept, envs, ask);
+        })
+      );
+
+    const took = (ask: DatabaseAsk) => {
+      switch (ask.act) {
+        case "make": {
+          return shared.writing.withPermit(make(ask));
+        }
+
+        case "update": {
+          return shared.writing.withPermit(update(ask));
+        }
+
+        case "connect":
+        case "disconnect": {
+          return connection(ask);
+        }
+
+        default: {
+          return ask satisfies never;
+        }
+      }
+    };
+
     const settle = (ask: DatabaseAsk) =>
       Effect.flatMap(dockerAnswers, (answers) =>
-        answers
-          ? shared.writing.withPermit(
-              ask.act === "make" ? make(ask) : update(ask)
-            )
-          : noDatabases
+        answers ? took(ask) : noDatabases
+      );
+
+    const unlessConnected = <A>(project: string, removing: Asking<A>) =>
+      connecting.withPermit(
+        Effect.suspend(() =>
+          [...kepts.values()].some(
+            ({ record }) => connectionOf(record, project) !== undefined
+          )
+            ? Effect.succeed(refused(409, PROJECT_CONNECTED))
+            : removing
+        )
       );
 
     const leaving = (database: string) =>
@@ -171,6 +241,10 @@ export const databasesHere = (places: DatabasePlaces) =>
 
           if (kept.record.last.outcome === "settling") {
             return refused(409, DATABASE_SETTLING);
+          }
+
+          if (kept.record.projects.length > 0) {
+            return refused(409, DATABASE_CONNECTED);
           }
 
           const record = { ...kept.record, leaving: true };
@@ -238,5 +312,6 @@ export const databasesHere = (places: DatabasePlaces) =>
         )
       ),
       changed: Effect.asVoid(Queue.take(shared.changes)),
+      unlessConnected,
     } satisfies Databases;
   });

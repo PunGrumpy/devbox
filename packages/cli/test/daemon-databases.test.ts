@@ -10,7 +10,6 @@ import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import {
-  databaseImageOf,
   databaseVolumeOf,
   DATABASES_NETWORK,
   serverOf,
@@ -28,73 +27,23 @@ import {
 } from "@devbox/machine/database.ts";
 import { Effect } from "effect";
 
-import { mountpointIn } from "./support/docker.ts";
-import type { Behaviour } from "./support/docker.ts";
 import {
-  aSecond,
-  daemon,
-  errorIn,
-  runningOn,
-  serverWith,
-} from "./support/projects.ts";
+  digestOf,
+  machine,
+  made,
+  make,
+  ownOf,
+  publish,
+  refusal,
+  remove,
+  settled,
+  TAG,
+  update,
+  updated,
+} from "./support/databases.ts";
+import { mountpointIn } from "./support/docker.ts";
+import { aSecond, daemon, runningOn } from "./support/projects.ts";
 import type { Hub, Server } from "./support/projects.ts";
-
-const TAG = "postgres:18-trixie";
-
-const digestOf = (version: string) =>
-  `postgres@sha256:${version.repeat(64).slice(0, 64)}`;
-
-const ownOf = (version: string, database = "main") =>
-  databaseImageOf(database, digestOf(version));
-
-const publish = (
-  { docker }: Server,
-  version: string,
-  behaviour: Behaviour = "well"
-) => {
-  docker.registry.set(TAG, digestOf(version));
-  docker.behaviours.set(digestOf(version), behaviour);
-};
-
-const machine = (behaviour: Behaviour = "well") => {
-  const server = serverWith();
-  publish(server, "a", behaviour);
-
-  return server;
-};
-
-const make = (hub: Hub, version = "18", database = "main") =>
-  hub.ask("database", {
-    database,
-    version,
-    act: "make",
-    engine: "postgresql",
-    by: "octocat",
-  });
-
-const update = (hub: Hub) =>
-  hub.ask("database", { act: "update", database: "main", by: "octocat" });
-
-const remove = (hub: Hub) => hub.ask("remove-database", { database: "main" });
-
-const settled = (hub: Hub) =>
-  Effect.gen(function* () {
-    for (let round = 0; round < 4000; round += 1) {
-      yield* aSecond;
-
-      const now = (yield* hub.databases).find(({ name }) => name === "main");
-
-      if (now === undefined) {
-        throw new Error("the machine reports no database main");
-      }
-
-      if (now.last.outcome !== "settling" && round > 3) {
-        return now;
-      }
-    }
-
-    throw new Error("main was still on its way");
-  });
 
 const allGone = (hub: Hub) =>
   Effect.gen(function* () {
@@ -109,23 +58,11 @@ const allGone = (hub: Hub) =>
     throw new Error("the machine still reports a database");
   });
 
-const made = (hub: Hub) => Effect.andThen(make(hub), settled(hub));
-
-const updated = (hub: Hub) => Effect.andThen(update(hub), settled(hub));
-
 const dataIn = ({ m }: Server) =>
   path.join(mountpointIn(m.base, databaseVolumeOf("main")), "a-row");
 
 const serverIn = ({ docker }: Server) =>
   docker.containers.get(serverOf("main"));
-
-const refusal = ({
-  status,
-  text,
-}: {
-  readonly status: number;
-  readonly text: string;
-}) => [status, errorIn(text)];
 
 const filesIn = ({ state }: Server) =>
   existsSync(path.join(state, "databases"))
