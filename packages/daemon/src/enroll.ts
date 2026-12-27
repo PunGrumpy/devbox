@@ -493,12 +493,13 @@ const settle = (given: Given, named: Option.Option<string>) =>
   });
 
 /**
- * `devboxd enroll`: joins a hub with the code in `DEVBOX_JOIN`, writes `daemon.json`, and installs `devboxd.service`,
- * which runs `devboxd run` as root. Run again with the same settings, it changes nothing. A state
- * directory it makes, only root can open, and one that was already there keeps its mode. The action
- * log's directory it makes, or sets back, as a directory only root opens, before it trades a code or
- * writes a setting, so an enroll that cannot keep the log changes nothing devboxd reads. A `--trust`,
- * `--ops` or `--name` it is not given stays as `daemon.json` has it for the same hub. Until devboxd runs with the settings, no other enroll and no leave changes them.
+ * `devboxd enroll`: joins a hub with the code in `DEVBOX_JOIN`, writes `daemon.json`, and installs
+ * `devboxd.service`, which runs `devboxd run` as root. Run again with the same settings, it changes
+ * nothing. A state directory it makes, only root can open, and one that was already there keeps its
+ * mode. The action log's directory it makes, or sets back, as a directory only root opens, before
+ * it trades a code or writes a setting, so an enroll that cannot keep the log changes nothing
+ * devboxd reads. A `--trust`, `--ops` or `--name` it is not given stays as `daemon.json` has it for
+ * the same hub. Until devboxd runs with the settings, no other enroll and no leave changes them.
  *
  * With `--workspace`, it takes the machine over from that user's spoke: everything that can refuse
  * does so before the code is traded, and only then does the user's devbox start the workspace agent
