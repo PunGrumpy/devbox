@@ -120,6 +120,14 @@ describe("a private repo its machine cannot read yet", () => {
     expect(isMoving(asked)).toBe(false);
   });
 
+  test("is one whose backup runs, until it ends", () => {
+    const saving = (running: boolean) =>
+      project("shop", { backup: { last: { last: "never" }, running } });
+
+    expect(isMoving(saving(true))).toBe(true);
+    expect(isMoving(saving(false))).toBe(false);
+  });
+
   test("nor is a deploy on a machine that is away, which can say nothing of it", () => {
     const deployment = { kept: null, live: "1", next: "2" };
 
