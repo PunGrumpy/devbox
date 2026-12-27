@@ -626,6 +626,7 @@ export const HubPage = ({
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
+    looks: looks.length,
     urgent: urgentCount(looks),
     signedInAs: user,
     machines,

@@ -117,24 +117,30 @@ const sidebar = readFileSync(
   "utf-8"
 );
 
-describe("the count of agents that wait, in the sidebar", () => {
-  test("reads 4.5:1 on its red wash, over the page and over the current row, in both themes", () => {
-    const drawn =
-      /bg-destructive\/(?<wash>\d+) text-(?<ink>[a-z]+) text-tiny/u.exec(
-        sidebar
-      )?.groups;
+describe("a count in the sidebar", () => {
+  test.each(["calm", "urgent"])(
+    "reads 4.5:1 on its %s wash, over the page and over the current row, in both themes",
+    (tone) => {
+      const drawn = new RegExp(
+        `${tone}: "bg-(?<wash>[a-z]+)/(?<share>\\d+) text-(?<ink>[a-z]+) text-tiny"`,
+        "u"
+      ).exec(sidebar)?.groups;
 
-    const alpha = Math.round((Number(drawn?.wash) / 100) * 255).toString(16);
+      const alpha = Math.round((Number(drawn?.share) / 100) * 255).toString(16);
 
-    for (const theme of THEMES) {
-      const page = GROUNDS.page(theme);
+      for (const theme of THEMES) {
+        const page = GROUNDS.page(theme);
 
-      for (const row of [page, over(washOf(theme), page)]) {
-        const behind = over(`${themes("destructive")[theme]}${alpha}`, row);
-        const ink = rgbOf(themes(drawn?.ink ?? "")[theme]);
+        for (const row of [page, over(washOf(theme), page)]) {
+          const behind = over(
+            `${themes(drawn?.wash ?? "")[theme]}${alpha}`,
+            row
+          );
+          const ink = rgbOf(themes(drawn?.ink ?? "")[theme]);
 
-        expect(contrast(ink, behind)).toBeGreaterThanOrEqual(TEXT);
+          expect(contrast(ink, behind)).toBeGreaterThanOrEqual(TEXT);
+        }
       }
     }
-  });
+  );
 });
