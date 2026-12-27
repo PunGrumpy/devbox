@@ -28,7 +28,7 @@ A change to a command, a flag, a setting, a request or a label on the hub page c
 
 `bun run search <name>` looks for a sequence of events that breaks one of devbox's promises: requests that arrive together, a process killed between two steps, a clock that goes back, a write that fails. The names are `signed`, `runs`, `daemon`, `up`, `fields`, `redaction`, `backup`, `cloudflare`, `cloudflare-login`, `auth`, `history`, `hub`, `worker`, `actions`, `workspace`, `proxy`, `setting-up` and `migrate`. It tries 10,000 seeds, for up to 30 minutes, on the fake machine the tests use, and prints each way it broke with the seed and the fewest steps that show it. `--from <seed> --seeds 1` runs one seed again. CI does not run it: `bun run test` tries a few fixed seeds of each.
 
-`bun run --cwd apps/hub search <name>` does the same for the hub page. The names are `add-machine`, `store`, `setup`, `log`, `command` and `views`.
+`bun run --cwd apps/hub search <name>` does the same for the hub page. The names are `activity`, `add-machine`, `answers`, `command`, `databases`, `fleet`, `log`, `notice-places`, `people`, `projects`, `roles`, `setup`, `store` and `views`.
 
 ### Check the models
 
