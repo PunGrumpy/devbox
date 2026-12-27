@@ -187,6 +187,23 @@ The agent uses it in place of the read token, in the same `claude mcp add` comma
 
 The hub refuses any other deploy before it asks the machine, and writes the refusal down. The record names the agent by its token, and a release says `agent Codex on edge-7` asked for it. The hub keeps a SHA-256 of each token, so a lost one cannot be read back: remove it and make another.
 
+## Ask what a repo says
+
+Before a project is made, the hub can read a public GitHub repo for you. `GET /api/repo?url=https://github.com/example/web` needs a sign-in and answers with what a deploy depends on.
+
+```json
+{
+  "branch": "main",
+  "dockerfile": true,
+  "port": 3000,
+  "env": ["DATABASE_URL"]
+}
+```
+
+`branch` is the repo's default branch, or the one you name with `&branch=`. `port` is the first one the last stage of the root's `Dockerfile` exposes, or null. `env` holds the names in `.env.example`, or in `.env.sample`, and never a value.
+
+The hub reads only the GitHub that signs you in, and only what is public. It answers 404 for a private repo, 400 for any other host, 429 when GitHub asks it to wait, and 502 when GitHub does not answer. A project can be made without any of this.
+
 ## Ask for a project's changes
 
 The hub takes these from a signed-in person, and signs each for devboxd on the machine. A machine takes only what its `--ops` names. As with journals, only the Worker reaches devboxd.

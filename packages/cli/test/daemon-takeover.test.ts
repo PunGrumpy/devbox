@@ -63,6 +63,7 @@ const hubOnCloudflare = () => {
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
+    github: Option.none(),
     now: Date.now,
   };
 

@@ -194,9 +194,8 @@ const okText = async (response: Response) =>
 const ASK_MS = 10_000;
 
 /**
- * GitHub's answer to a GET of `path` in its API, or none when it gives none in time. The hub asks as
- * its OAuth app, which reads what is public and nothing more, and may ask more often than a caller
- * without a name.
+ * GitHub's answer to a GET of `path`, or none in time. It asks as the OAuth app, which reads only
+ * what is public and may ask more often than a caller without a name.
  */
 export const askGitHub = (
   { clientId, clientSecret, hosts }: GitHubSignIn,
