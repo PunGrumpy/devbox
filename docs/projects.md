@@ -40,6 +40,12 @@ Then load it with `sudo systemctl reload t3os-firewall`. An update of t3os can b
 
 ## Set up a project
 
+On the hub, open **New project** and paste the address of a repo. For a public repo on GitHub, the hub reads its branch, whether it has a Dockerfile, the port in it, and the names in its `.env.example` or `.env.sample`. The page shows what it found, and each part can be changed there. Add a domain and press **Deploy**. For any other repo you check the rest yourself. The page starts with `main`, port 3000 and `/`.
+
+A value you type under **Secrets** goes to the machine right after the project does, [sealed to it](#give-it-secrets), while the first release is still being built. One that starts sooner than that comes up without it, so deploy again. The page offers this over HTTPS, on a machine that allows `project-secret`.
+
+A project is made of these:
+
 | Field | What it is |
 | --- | --- |
 | `name` | 1 to 32 lowercase letters, digits and `-` |

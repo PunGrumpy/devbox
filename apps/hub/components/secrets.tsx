@@ -22,6 +22,7 @@ import { projectsStore } from "@/lib/projects-store";
 import { canSeal } from "@/lib/seal";
 import { checkedRows, problemIn } from "@/lib/secret-rows";
 import { markSignedOut } from "@/lib/store";
+import { unwrittenStore } from "@/lib/unwritten";
 
 const DOCS =
   "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#give-it-secrets";
@@ -51,6 +52,10 @@ const useSecrets = (project: Project) => {
     const outcome = await requestSecret(project, name, value);
 
     if (outcome.ok) {
+      if (value !== null) {
+        unwrittenStore.wrote(project, name);
+      }
+
       return true;
     }
 
