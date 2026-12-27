@@ -203,7 +203,7 @@ export const linkRoute = async (
     return Response.json({
       expiresAt,
       role,
-      by: isEmail(invited) ? null : "made-up-owner",
+      by: dataset === "worst" ? null : "made-up-owner",
       login: isEmail(invited) ? null : invited,
     });
   }

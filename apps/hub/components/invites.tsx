@@ -126,9 +126,7 @@ export const InviteForm = ({
       onMade(outcome.value);
     }
 
-    if (!outcome.ok || outcome.value.copied) {
-      input.current?.focus();
-    }
+    input.current?.focus();
   };
 
   const edited = () => {

@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 import {
   leaveQuestion,
@@ -10,6 +12,12 @@ import {
 } from "@/lib/people";
 import type { Person } from "@/lib/people";
 import { createPeopleStore } from "@/lib/people-store";
+
+GlobalRegistrator.register({ url: "https://hub.example.com/" });
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
 
 const OCTOCAT: Person = {
   id: "5151",

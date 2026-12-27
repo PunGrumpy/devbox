@@ -69,6 +69,7 @@ test("asks again while it is shown and when the page comes back into view, and n
   expect(list.asked()).toBe(3);
 
   list.stop();
+  expect(jest.getTimerCount()).toBe(0);
   lookAgain();
   await list.poll();
   expect(list.asked()).toBe(3);
