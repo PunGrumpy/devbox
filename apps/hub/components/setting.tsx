@@ -56,7 +56,7 @@ export const Setting = ({
         )}
       </div>
     </div>
-    <div className="text-muted flex max-w-full min-w-0 items-center gap-2 wrap-anywhere tabular-nums">
+    <div className="text-muted flex max-w-full min-w-0 flex-wrap items-center gap-2 wrap-anywhere tabular-nums">
       {children}
     </div>
     {more === undefined ? null : <div className="w-full">{more}</div>}
