@@ -736,12 +736,17 @@ describe("a release that keeps exiting", () => {
         yield* hub.settled();
         server.docker.containers.delete("devbox-web-1");
 
-        return yield* hub.settled();
+        yield* Effect.repeat(aSecond, {
+          until: () => runningOn(server.docker).includes("devbox-web-1"),
+        });
+
+        return yield* Effect.repeat(Effect.andThen(aSecond, hub.project()), {
+          until: ({ running }) => running,
+        });
       })
     );
 
-    expect(value.running).toBe(true);
-    expect(runningOn(server.docker)).toContain("devbox-web-1");
+    expect(value).toMatchObject({ running: true, deployment: { live: "1" } });
   });
 });
 
