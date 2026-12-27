@@ -52,6 +52,7 @@
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
     "./spoke.ts": "./src/spoke.ts",
+    "./together.ts": "./src/together.ts",
     "./workspace.ts": "./src/workspace.ts"
   },
   "scripts": {

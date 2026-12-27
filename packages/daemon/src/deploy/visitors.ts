@@ -7,10 +7,10 @@ import { settleFile } from "../unit.ts";
 import {
   docker,
   DockerError,
-  exists,
   networkOf,
   settleNetwork,
   settleProjectNetwork,
+  unlessGone,
 } from "./docker.ts";
 import type { ProjectPlaces } from "./files.ts";
 import {
@@ -36,17 +36,17 @@ const unwritten = (file: string) =>
   );
 
 const proxyHere = Effect.gen(function* () {
-  if (!(yield* exists(["container", "inspect", PROXY]))) {
-    return null;
-  }
-
-  const printed = yield* docker([
+  const printed = yield* unlessGone([
     "container",
     "inspect",
     "--format",
     "{{.State.Status}}{{range $name, $net := .NetworkSettings.Networks}} {{$name}}{{end}}",
     PROXY,
   ]);
+
+  if (printed === null) {
+    return null;
+  }
 
   const [status, ...networks] = printed.split(" ");
 
@@ -147,22 +147,28 @@ const reload = docker(
 );
 
 /**
- * The release of `project` that visitors reach now, or null when they reach none, as when `PROXY` was
- * made again and has yet to join the project's network.
+ * The release of a project that visitors reach now, or null when they reach none, as when `PROXY` was
+ * made again and has yet to join the project's network. One look answers for any project.
  */
-export const proxiedNow = (project: string) =>
-  Effect.gen(function* () {
-    const proxy = yield* proxyHere;
+export const proxiedHere = Effect.gen(function* () {
+  const proxy = yield* proxyHere;
 
-    if (
-      proxy?.running !== true ||
-      !proxy.networks.includes(networkOf(project))
-    ) {
-      return null;
-    }
+  if (proxy?.running !== true) {
+    return () => Effect.succeed(null);
+  }
 
-    return proxiedIn(yield* loaded, project);
-  });
+  const config = yield* Effect.result(loaded);
+
+  return (project: string) =>
+    proxy.networks.includes(networkOf(project))
+      ? Effect.map(Effect.fromResult(config), (text) =>
+          proxiedIn(text, project)
+        )
+      : Effect.succeed(null);
+});
+
+const proxiedNow = (project: string) =>
+  Effect.flatMap(proxiedHere, (of) => of(project));
 
 /** The release of `project` that its site file sends visitors to, or null when it has none. */
 export const filedNow = ({ state }: ProjectPlaces, project: string) =>

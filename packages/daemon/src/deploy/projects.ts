@@ -43,7 +43,7 @@ import {
   writeSecret,
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
-import { keep, keptOf, takeOff } from "./keeper.ts";
+import { keep, keptOf, seenHere, takeOff } from "./keeper.ts";
 import type { Kept, Shared } from "./keeper.ts";
 import { deployKeyOf, gitEnvOf, sealKeyHere } from "./keys.ts";
 import {
@@ -222,6 +222,7 @@ export const projectsHere = (places: ProjectPlaces) =>
     const scope = yield* Effect.scope;
 
     const shared: Shared = {
+      seen: yield* seenHere,
       writing: Semaphore.makeUnsafe(1),
       moving: Semaphore.makeUnsafe(1),
       changes: yield* Queue.sliding<true>(1),

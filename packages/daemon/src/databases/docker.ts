@@ -55,7 +55,7 @@ export const kindOf = ({ engine, version }: Kind) => `${engine}-${version}`;
 
 /** The server of a database, as docker has it now, and the image it runs. */
 export const serverNow = (database: string) =>
-  Effect.map(labelled(DATABASE_LABEL, database), ([container]) =>
+  Effect.map(labelled(`${DATABASE_LABEL}=${database}`), ([container]) =>
     container === undefined
       ? null
       : { ...container, image: container.labels[IMAGE_LABEL] ?? "" }
