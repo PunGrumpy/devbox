@@ -88,6 +88,7 @@ export const createHubStore = (
   let now = 0;
   let generation = 0;
   let inFlight: Promise<HubState> | null = null;
+  let leaving: Promise<boolean> | null = null;
   let poll: ReturnType<typeof setInterval> | undefined;
   let clock: ReturnType<typeof setInterval> | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -188,7 +189,7 @@ export const createHubStore = (
     return await until(shows, tries - 1);
   };
 
-  const signOut = async () => {
+  const leave = async () => {
     if (await requestLogout(request)) {
       markSignedOut();
 
@@ -198,6 +199,14 @@ export const createHubStore = (
     const { status } = await refreshAfterChange();
 
     return status === "signed-out";
+  };
+
+  const signOut = async () => {
+    leaving ??= leave().finally(() => {
+      leaving = null;
+    });
+
+    return await leaving;
   };
 
   const refreshWhenVisible = () => {
