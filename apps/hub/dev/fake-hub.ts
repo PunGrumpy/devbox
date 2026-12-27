@@ -14,6 +14,7 @@ import type { Dataset } from "./datasets";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
+import { repoReply } from "./repo";
 
 const enrollSchema = z.object({ name: z.string().min(1) });
 
@@ -1818,6 +1819,12 @@ const skillsRoute = async (url: URL) => {
   });
 };
 
+const repoRoute = async (url: URL, dataset: Dataset) => {
+  await later(SLOW_MS);
+
+  return repoReply(url, dataset);
+};
+
 const CALLBACK = "/api/auth/callback/github";
 
 const authRoute = async (request: Request, path: readonly string[]) => {
@@ -1892,6 +1899,15 @@ const withDatabases = (dataset: Dataset, shown: Snapshot) => ({
   ),
 });
 
+const READS = new Map<
+  string,
+  (url: URL, dataset: Dataset) => Promise<Response> | Response
+>([
+  ["repo", repoRoute],
+  ["settings", () => Response.json(SETTINGS)],
+  ["skills", skillsRoute],
+]);
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -1938,12 +1954,10 @@ const route = async (request: Request) => {
     return await cloudflareRoute(request);
   }
 
-  if (head === "skills") {
-    return await skillsRoute(url);
-  }
+  const read = READS.get(head);
 
-  if (head === "settings") {
-    return Response.json(SETTINGS);
+  if (read !== undefined) {
+    return await read(url, dataset);
   }
 
   if (head === "record") {
