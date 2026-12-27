@@ -61,6 +61,7 @@ const SNAPSHOT = {
  */
 export const livePage = (width: number) => {
   let root: Root | null = null;
+  let at = { address: "", route: parseRoute("") };
 
   beforeAll(() => {
     GlobalRegistrator.register({
@@ -114,6 +115,12 @@ export const livePage = (width: number) => {
 
     const shown = root;
 
+    if (at.address !== address) {
+      at = { address, route: parseRoute(address) };
+    }
+
+    const { route } = at;
+
     await step(() => {
       shown.render(
         <RoleContext value={role ?? null}>
@@ -123,7 +130,7 @@ export const livePage = (width: number) => {
                 ? NO_PROJECTS
                 : { phase: "ready", projects: [] }
             }
-            route={parseRoute(address)}
+            route={route}
             snapshot={{
               ...SNAPSHOT,
               machines: machines.map((each) =>

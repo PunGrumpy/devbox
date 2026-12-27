@@ -1,9 +1,8 @@
-import { useId, useLayoutEffect } from "react";
+import { useId } from "react";
 import type { PropsWithChildren } from "react";
 
 import { PANEL, PILL } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
-import { focusPage, isFocusLost } from "@/lib/page-focus";
 
 interface NoSuchProps extends PropsWithChildren {
   /** The list the thing would be in, and what the way to it is called. */
@@ -13,17 +12,10 @@ interface NoSuchProps extends PropsWithChildren {
 
 /**
  * What an address that names nothing the hub knows shows, with the way back to the list. The top bar
- * names no page here, so the page's title is its own. It can take the place of a page that was open
- * when its machine left, so it takes the focus that went with that page.
+ * names no page here, so the page's title is its own.
  */
 export const NoSuch = ({ children, list, title }: NoSuchProps) => {
   const id = useId();
-
-  useLayoutEffect(() => {
-    if (isFocusLost()) {
-      focusPage();
-    }
-  }, []);
 
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">

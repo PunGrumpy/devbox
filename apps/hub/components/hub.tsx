@@ -71,6 +71,7 @@ import type { Machine, Made, Snapshot } from "@/lib/machines";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
+import { keepFocus } from "@/lib/page-focus";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
@@ -456,10 +457,17 @@ const Shell = ({ children }: PropsWithChildren) => {
     sidePreference.getServer
   );
 
+  const shell = useRef<HTMLDivElement>(null);
+
   useFocusOnFold(side);
 
+  useEffect(
+    () => (shell.current === null ? undefined : keepFocus(shell.current)),
+    []
+  );
+
   return (
-    <div className="group/shell shell min-h-dvh" data-side={side}>
+    <div className="group/shell shell min-h-dvh" data-side={side} ref={shell}>
       {children}
     </div>
   );

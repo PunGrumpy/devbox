@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { Panel, PILL } from "@/components/frame";
 import { Fleet } from "@/components/home";
@@ -21,7 +21,6 @@ import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
 import type { Look } from "@/lib/look";
 import { useMay } from "@/lib/my-role";
-import { focusPage } from "@/lib/page-focus";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
@@ -68,33 +67,18 @@ interface RefreshProps {
   onRefresh: () => Promise<void>;
 }
 
-/**
- * Asks the hub again, in words, where the page says the hub stopped answering. The answer takes the
- * button away with what it stands in, so the page takes the focus it had.
- */
+/** Asks the hub again, in words, where the page says the hub stopped answering. */
 export const Refresh = ({
   label,
   onRefresh,
 }: RefreshProps & { label: string }) => {
   const { pending, start } = useRefresh(onRefresh);
-  const button = useRef<HTMLButtonElement>(null);
-
-  useLayoutEffect(() => {
-    const mine = button.current;
-
-    return () => {
-      if (mine !== null && document.activeElement === mine) {
-        focusPage();
-      }
-    };
-  }, []);
 
   return (
     <button
       aria-busy={pending}
       className={`${PILL} cursor-pointer`}
       onClick={start}
-      ref={button}
       type="button"
     >
       <Turning pending={pending} />
