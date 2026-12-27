@@ -11,7 +11,9 @@ import {
 } from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
+import { recordRoute } from "./record";
 
 const enrollSchema = z.object({ name: z.string().min(1) });
 
@@ -1856,11 +1858,16 @@ const loginRoute = (request: Request) => {
     return refuse(HTTP_METHOD_NOT_ALLOWED, "Sign in with GitHub.");
   }
 
+  const role = roleIn(request);
+
   return Response.json(
     SET_UP
       ? {
           signIn: "ready",
-          user: signedIn ? userOf(datasetOf(request), USER) : null,
+          user:
+            signedIn && role !== null
+              ? { ...userOf(datasetOf(request), USER), role }
+              : null,
         }
       : { signIn: "not-set-up", user: null }
   );
@@ -1909,8 +1916,18 @@ const route = async (request: Request) => {
     return new Response(null, { status: 204 });
   }
 
-  if (!signedIn) {
+  if (!signedIn || roleIn(request) === null) {
     return refuse(HTTP_UNAUTHORIZED, "Sign in with GitHub first.");
+  }
+
+  const refused = await notAllowed(request, parts);
+
+  if (refused !== null) {
+    return refused;
+  }
+
+  if (head === "people") {
+    return await peopleRoute(request, asked[0]);
   }
 
   if (head === "enroll" && request.method === "POST") {
@@ -1927,6 +1944,12 @@ const route = async (request: Request) => {
 
   if (head === "settings") {
     return Response.json(SETTINGS);
+  }
+
+  if (head === "record") {
+    await later(SLOW_MS / 2);
+
+    return recordRoute(request, url, dataset);
   }
 
   if (head === "month") {

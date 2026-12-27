@@ -9,6 +9,7 @@ import { eligibleActions } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { LatencyDay } from "@/lib/readings";
+import { may } from "@/lib/roles";
 import { router } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import type { Uptime } from "@/lib/uptime";
@@ -64,7 +65,7 @@ const LEADS = [
  */
 export const MachineRowMenu = ({
   controls: { action, actions },
-  machine: { host, name, t3 },
+  machine: { host, name, role, t3 },
   shown = null,
   tabIndex,
 }: RowMenuProps) => {
@@ -86,13 +87,19 @@ export const MachineRowMenu = ({
                 },
               },
             ]),
-        ...(host === undefined ? [] : LEADS).map(({ label, tab }) => ({
-          label,
-          key: tab,
-          onSelect: () => {
-            router.navigate({ name, tab, kind: "machine" });
-          },
-        })),
+        ...LEADS.flatMap(({ label, tab }) =>
+          host === undefined || (tab === "logs" && !may(role, "journal"))
+            ? []
+            : [
+                {
+                  label,
+                  key: tab,
+                  onSelect: () => {
+                    router.navigate({ name, tab, kind: "machine" });
+                  },
+                },
+              ]
+        ),
       ]}
       tabIndex={tabIndex}
     />

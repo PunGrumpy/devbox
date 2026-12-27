@@ -19,7 +19,7 @@ import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationPage, Integrations } from "@/components/integrations";
-import { LoginGate, useSignInWay } from "@/components/login";
+import { LoginGate } from "@/components/login";
 import { NeedsALook } from "@/components/look";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
@@ -40,6 +40,7 @@ import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { NewMachine } from "@/components/provision";
+import { HubRecord } from "@/components/record";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
@@ -48,6 +49,7 @@ import { Topology } from "@/components/topology";
 import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
+import type { SignedIn } from "@/lib/auth";
 import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { isDatabase } from "@/lib/databases";
@@ -66,6 +68,9 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Made, Snapshot } from "@/lib/machines";
+import { getServerMe, meStore } from "@/lib/me-store";
+import { RoleContext, useMay } from "@/lib/my-role";
+import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
   getServerProjects,
@@ -74,10 +79,11 @@ import {
 } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
 import { latencyReadouts } from "@/lib/readout";
+import { recordStore } from "@/lib/record-store";
+import type { Role } from "@/lib/roles";
 import { hasActions, hrefOf, isDatabases, router } from "@/lib/route";
-import type { Route } from "@/lib/route";
-import { anchorOf } from "@/lib/search";
-import type { Offer } from "@/lib/search";
+import type { DatabasesRoute, Route } from "@/lib/route";
+import { anchorOf, offersOf } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
 import { siblingsOf } from "@/lib/siblings";
 import type { Fleet } from "@/lib/siblings";
@@ -129,7 +135,13 @@ const dayOf = (snapshot: Snapshot, { name }: Machine, rows: readonly Row[]) => {
 };
 
 const onRefresh = async () => {
-  await Promise.all([refresh(), projectsStore.refresh()]);
+  await Promise.all([
+    refresh(),
+    projectsStore.refresh(),
+    recordStore.refresh(),
+    peopleStore.refresh(),
+    meStore.refresh(),
+  ]);
 };
 
 const onAskProjects = () => {
@@ -389,22 +401,28 @@ const Stale = ({ checked }: { checked: string }) => (
   </output>
 );
 
-const Strays = ({ tunnels }: { tunnels: readonly Made[] }) => (
-  <output className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
-    <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
-      <SeverityMark severity="warning" />
-      <p className="min-w-0 wrap-anywhere">
-        {`${tunnels.map(hostnameIn).join(", ")} may still answer on the internet.`}
-      </p>
-    </div>
-    <PageLink
-      className={QUIET_LINK}
-      href={hrefOf({ integration: "cloudflare", kind: "integrations" })}
-    >
-      Take it down
-    </PageLink>
-  </output>
-);
+const Strays = ({ tunnels }: { tunnels: readonly Made[] }) => {
+  const may = useMay();
+
+  return (
+    <output className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]">
+      <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-4">
+        <SeverityMark severity="warning" />
+        <p className="min-w-0 wrap-anywhere">
+          {`${tunnels.map(hostnameIn).join(", ")} may still answer on the internet.`}
+        </p>
+      </div>
+      {may("take-down") ? (
+        <PageLink
+          className={QUIET_LINK}
+          href={hrefOf({ integration: "cloudflare", kind: "integrations" })}
+        >
+          Take it down
+        </PageLink>
+      ) : null}
+    </output>
+  );
+};
 
 type MachineRoute = Extract<Route, { kind: "machine" }>;
 
@@ -459,20 +477,27 @@ const PROJECTS_PAGES: ReadonlySet<Route["kind"]> = new Set([
 const isProjects = (route: Route): route is ProjectsRoute =>
   PROJECTS_PAGES.has(route.kind);
 
-const useOffers = (deploys: boolean, provisions: boolean) =>
-  useMemo(() => {
-    const has = new Set<Offer>();
+interface DeployedProps {
+  now: number;
+  route: DatabasesRoute | ProjectsRoute;
+  snapshot: Snapshot;
+  state: ProjectsState;
+}
 
-    if (provisions) {
-      has.add("provision");
-    }
+const Deployed = ({ now, route, snapshot, state }: DeployedProps) => {
+  const shared = {
+    hub: daemonHubOf(snapshot.enroll, snapshot.key),
+    onRetry: onAskProjects,
+    now,
+    state,
+  };
 
-    if (deploys) {
-      has.add("projects");
-    }
-
-    return has;
-  }, [deploys, provisions]);
+  return isDatabases(route) ? (
+    <Databases {...shared} machines={snapshot.machines} route={route} />
+  ) : (
+    <Projects {...shared} route={route} snapshot={snapshot} />
+  );
+};
 
 const useLeaving = () => {
   const [refusals, setRefusals] = useState(0);
@@ -528,6 +553,7 @@ interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
   projects?: ProjectsState;
   route: Route;
+  user?: SignedIn | null;
 }
 
 /** The signed-in hub at one address: the sidebar, the top bar, and the page the route names. */
@@ -536,6 +562,7 @@ export const HubPage = ({
   route,
   snapshot,
   status,
+  user = null,
 }: HubPageProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
@@ -547,7 +574,6 @@ export const HubPage = ({
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const { leave, notice, refusals } = useLeaving();
-  const asked = useSignInWay();
   const { generatedAt, machines } = snapshot;
 
   const rows = useMemo(
@@ -596,13 +622,16 @@ export const HubPage = ({
     troubles: snapshot.projectTroubles,
   });
 
-  const offers = useOffers(deploys, snapshot.enroll);
+  const offers = useMemo(
+    () => offersOf({ deploys, enrolls: snapshot.enroll }, user?.role),
+    [deploys, snapshot.enroll, user?.role]
+  );
 
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
     urgent: urgentCount(looks),
-    signedInAs: asked.way.signIn === "ready" ? asked.way.user : null,
+    signedInAs: user,
     machines,
     offers,
     onRefresh,
@@ -641,6 +670,16 @@ export const HubPage = ({
       return <FleetActivity filter={route} machines={machines} now={now} />;
     }
 
+    if (route.kind === "record") {
+      return (
+        <HubRecord
+          machines={machines}
+          now={now}
+          projects={projects.projects ?? []}
+        />
+      );
+    }
+
     if (route.kind === "agents") {
       return (
         <FleetAgents
@@ -655,25 +694,10 @@ export const HubPage = ({
       return <IntegrationsPart id={route.integration} snapshot={snapshot} />;
     }
 
-    if (isDatabases(route)) {
+    if (isDatabases(route) || isProjects(route)) {
       return (
-        <Databases
-          hub={daemonHubOf(snapshot.enroll, snapshot.key)}
-          machines={machines}
+        <Deployed
           now={now}
-          onRetry={onAskProjects}
-          route={route}
-          state={projects}
-        />
-      );
-    }
-
-    if (isProjects(route)) {
-      return (
-        <Projects
-          hub={daemonHubOf(snapshot.enroll, snapshot.key)}
-          now={now}
-          onRetry={onAskProjects}
           route={route}
           snapshot={snapshot}
           state={projects}
@@ -713,7 +737,7 @@ export const HubPage = ({
           onSignOut={onSignOut}
           search={shortcut}
           section={route.section}
-          user={nav.signedInAs}
+          user={user}
         />
       );
     }
@@ -822,27 +846,45 @@ export const HubPage = ({
             />,
             page()
           )}
-      <AddMachine
-        enroll={snapshot.enroll}
-        hubKey={snapshot.key}
-        machines={machines}
-      />
+      {offers.has("add-machine") ? (
+        <AddMachine
+          enroll={snapshot.enroll}
+          hubKey={snapshot.key}
+          machines={machines}
+        />
+      ) : null}
     </Shell>
   );
 };
 
 interface HubContentProps extends PageProps {
   projects: ProjectsState;
+  user: SignedIn | null;
 }
 
-const HubContent = (page: HubContentProps) => {
+const withRole = (snapshot: Snapshot, role: Role | undefined) =>
+  role === undefined
+    ? snapshot
+    : ({
+        ...snapshot,
+        machines: snapshot.machines.map((machine) => ({ ...machine, role })),
+      } satisfies Snapshot);
+
+const HubContent = ({ snapshot, user, ...page }: HubContentProps) => {
+  const role = user?.role;
+  const shown = useMemo(() => withRole(snapshot, role), [role, snapshot]);
+
   const route = useSyncExternalStore(
     router.subscribe,
     router.getRoute,
     router.getServerRoute
   );
 
-  return <HubPage {...page} route={route} />;
+  return (
+    <RoleContext value={role ?? null}>
+      <HubPage {...page} route={route} snapshot={shown} user={user} />
+    </RoleContext>
+  );
 };
 
 const NotAnswering = () => (
@@ -870,6 +912,12 @@ export const Hub = () => {
     getServerProjects
   );
 
+  const { asked, user } = useSyncExternalStore(
+    status === "signed-out" ? subscribeNothing : meStore.subscribe,
+    meStore.getState,
+    getServerMe
+  );
+
   useEffect(followTheme, []);
 
   useEffect(() => {
@@ -893,5 +941,14 @@ export const Hub = () => {
     return status === "not-answering" ? <NotAnswering /> : <HubSkeleton />;
   }
 
-  return <HubContent projects={projects} snapshot={snapshot} status={status} />;
+  return asked ? (
+    <HubContent
+      projects={projects}
+      snapshot={snapshot}
+      status={status}
+      user={user}
+    />
+  ) : (
+    <HubSkeleton />
+  );
 };

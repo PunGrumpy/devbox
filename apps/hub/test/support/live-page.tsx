@@ -5,6 +5,9 @@ import type { Root } from "react-dom/client";
 
 import { HubPage } from "@/components/hub";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
+import { RoleContext } from "@/lib/my-role";
+import { NO_PROJECTS } from "@/lib/projects-store";
+import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
 import type { HubStatus } from "@/lib/store";
 
@@ -52,7 +55,8 @@ const SNAPSHOT = {
 
 /**
  * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7, or
- * with `machines` and their `outages`, or as `status` says the hub stands.
+ * with `machines` and their `outages`, or as `status` says the hub stands. With a `role` the hub
+ * deploys projects too, and has none.
  * Every request it makes is answered 503 inside the window, so nothing leaves the test.
  */
 export const livePage = (width: number) => {
@@ -97,7 +101,8 @@ export const livePage = (width: number) => {
     address: string,
     machines: readonly Machine[] = SNAPSHOT.machines,
     outages: readonly Outage[] = [],
-    status: HubStatus = "signed-in"
+    status: HubStatus = "signed-in",
+    role?: Role
   ) => {
     if (root === null) {
       const { createRoot } = await import("react-dom/client");
@@ -111,15 +116,29 @@ export const livePage = (width: number) => {
 
     await step(() => {
       shown.render(
-        <HubPage
-          route={parseRoute(address)}
-          snapshot={{
-            ...SNAPSHOT,
-            machines: [...machines],
-            outages: [...outages],
-          }}
-          status={status}
-        />
+        <RoleContext value={role ?? null}>
+          <HubPage
+            projects={
+              role === undefined
+                ? NO_PROJECTS
+                : { phase: "ready", projects: [] }
+            }
+            route={parseRoute(address)}
+            snapshot={{
+              ...SNAPSHOT,
+              machines: machines.map((each) =>
+                role === undefined ? each : { ...each, role }
+              ),
+              outages: [...outages],
+            }}
+            status={status}
+            user={
+              role === undefined
+                ? null
+                : { id: "4242", image: null, login: "octocat", name: "", role }
+            }
+          />
+        </RoleContext>
       );
     });
   };

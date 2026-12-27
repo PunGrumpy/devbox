@@ -45,7 +45,7 @@ import { StandingText } from "@/components/standing";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
 import { databasesIn, databasesOf, databasesOn } from "@/lib/databases";
-import { allowedOps } from "@/lib/host";
+import { allowedOps, unmetOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import { isStale } from "@/lib/look";
 import type { Machine, Snapshot } from "@/lib/machines";
@@ -279,16 +279,17 @@ const Withheld = ({ hub, machine, project, tab }: HeldProps) => {
     );
   }
 
-  const allowed = allowedOps(machine);
-
   const wanted: readonly RootOp[] =
     tab === "data" && databasesOn(machine) !== null
       ? [...OPS_ON.data, "database"]
       : OPS_ON[tab];
 
-  const ops = wanted.filter((op) => !allowed.has(op));
+  const ops = unmetOps(machine, wanted);
 
-  return ops.length === 0 ? null : (
+  const isQuiet =
+    tab === "overview" && withheldOf(machine, ops)?.why === "role";
+
+  return ops.length === 0 || isQuiet ? null : (
     <Notice>
       <OpsNote hub={hub} machine={machine} ops={ops} />
     </Notice>

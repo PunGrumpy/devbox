@@ -18,6 +18,7 @@ import {
 import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { RoleNote } from "@/components/role";
 import {
   DATABASE_HEADS,
   databaseNamed,
@@ -30,6 +31,7 @@ import type { FleetDatabase } from "@/lib/databases";
 import type { DaemonHub } from "@/lib/host";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { useMay } from "@/lib/my-role";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import type { DatabasesRoute } from "@/lib/route";
@@ -100,32 +102,38 @@ const Row = ({ database, machine, now }: RowProps) => (
   </tr>
 );
 
-const NoneYet = ({ machines }: { machines: readonly Machine[] }) => (
-  <EmptyCard>
-    {machines.some((machine) => databasesOn(machine) !== null) ? (
-      <>
-        No databases yet. One is PostgreSQL on one of your machines, for the
-        projects there.{" "}
-        <PageLink
-          className={TEXT_LINK}
-          href={hrefOf({ kind: "database-form" })}
-        >
-          Make one
-        </PageLink>
-        , or{" "}
-        <PageLink
-          className={TEXT_LINK}
-          href={hrefOf({ kind: "database-form", restore: { from: "" } })}
-        >
-          bring one back from a dump
-        </PageLink>
-        .
-      </>
-    ) : (
-      "No machine here makes databases yet. One needs a newer devboxd than any that reports to this hub."
-    )}
-  </EmptyCard>
+const WaysToMake = () => (
+  <>
+    <PageLink className={TEXT_LINK} href={hrefOf({ kind: "database-form" })}>
+      Make one
+    </PageLink>
+    , or{" "}
+    <PageLink
+      className={TEXT_LINK}
+      href={hrefOf({ kind: "database-form", restore: { from: "" } })}
+    >
+      bring one back from a dump
+    </PageLink>
+    .
+  </>
 );
+
+const NoneYet = ({ machines }: { machines: readonly Machine[] }) => {
+  const may = useMay();
+
+  return (
+    <EmptyCard>
+      {machines.some((machine) => databasesOn(machine) !== null) ? (
+        <>
+          No databases yet. One is PostgreSQL on one of your machines, for the
+          projects there. {may("database") ? <WaysToMake /> : null}
+        </>
+      ) : (
+        "No machine here makes databases yet. One needs a newer devboxd than any that reports to this hub."
+      )}
+    </EmptyCard>
+  );
+};
 
 interface ListProps {
   machines: readonly Machine[];
@@ -188,6 +196,38 @@ interface DatabasesProps extends ListProps {
   state: ProjectsState;
 }
 
+const NoSuchDatabase = ({
+  machine,
+  name,
+}: Pick<FleetDatabase, "machine" | "name">) => {
+  const may = useMay();
+
+  return (
+    <NoSuch
+      list={{ href: hrefOf({ kind: "databases" }), label: "See all databases" }}
+      title="No such database"
+    >
+      {`The hub knows no database named ${name} on ${machine}. If it ran there once, its dumps may still be in the repository`}
+      {may("database") ? (
+        <>
+          :{" "}
+          <PageLink
+            className={UNDERLINED_LINK}
+            href={hrefOf({
+              machine,
+              kind: "database-form",
+              restore: { from: name },
+            })}
+          >
+            bring it back from a dump
+          </PageLink>
+        </>
+      ) : null}
+      .
+    </NoSuch>
+  );
+};
+
 const Page = ({
   hub,
   machines,
@@ -195,12 +235,14 @@ const Page = ({
   route,
   state: { projects },
 }: Omit<DatabasesProps, "onRetry">) => {
+  const may = useMay();
+
   if (route.kind === "databases") {
     return <DatabaseList machines={machines} now={now} />;
   }
 
   if (route.kind === "database-form") {
-    return (
+    return may("database") ? (
       <DatabaseForm
         hub={hub}
         key={hrefOf(route)}
@@ -208,29 +250,15 @@ const Page = ({
         projects={projects}
         route={route}
       />
+    ) : (
+      <RoleNote ask="database" what="Making a database" />
     );
   }
 
   const database = databaseNamed(machines, route);
 
   return database === null ? (
-    <NoSuch
-      list={{ href: hrefOf({ kind: "databases" }), label: "See all databases" }}
-      title="No such database"
-    >
-      {`The hub knows no database named ${route.name} on ${route.machine}. If it ran there once, its dumps may still be in the repository: `}
-      <PageLink
-        className={UNDERLINED_LINK}
-        href={hrefOf({
-          kind: "database-form",
-          machine: route.machine,
-          restore: { from: route.name },
-        })}
-      >
-        bring it back from a dump
-      </PageLink>
-      .
-    </NoSuch>
+    <NoSuchDatabase machine={route.machine} name={route.name} />
   ) : (
     <DatabasePage
       database={database}

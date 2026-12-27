@@ -6,9 +6,15 @@ import { ACTION, BusyLabel, EmptyCard } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
+import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
 import { Notice, TabSection, TOOL_SELECT } from "@/components/tab-parts";
-import { allowedOps, canReadJournal, JOURNAL_LINES } from "@/lib/host";
+import {
+  allowedOps,
+  canReadJournal,
+  JOURNAL_LINES,
+  mayReadJournal,
+} from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { EMPTY_LOG } from "@/lib/install";
 import type { Host, Machine } from "@/lib/machines";
@@ -91,18 +97,23 @@ interface JournalProps {
   unit: string | undefined;
 }
 
-const unitsOf = (host: Host, chosen: string | null) => {
+const unitsOf = (host: Host, machine: Machine, chosen: string | null) => {
   const listed = serviceRows(
     host.services,
     { filter: "all", query: "", sort: "need" },
     { cores: null, memory: null },
     0
-  ).flatMap(({ unit }) => (canReadJournal(unit) ? [unit] : []));
+  ).flatMap(({ unit }) => (mayReadJournal(machine, unit) ? [unit] : []));
 
   return chosen === null || listed.includes(chosen)
     ? listed
     : [chosen, ...listed];
 };
+
+const optionsOf = (units: readonly string[], chosen: string | null) => [
+  ...(chosen === null ? [{ label: "Pick a service", value: "" }] : []),
+  ...units.map((value) => ({ label: value, value })),
+];
 
 const Answer = ({
   machine,
@@ -134,6 +145,44 @@ const Answer = ({
     </>
   );
 
+const Refused = ({ children }: { children: string }) => (
+  <p
+    className="text-fg flex items-start gap-3 text-sm leading-normal"
+    role="alert"
+  >
+    <SeverityMark severity="urgent" />
+    <span className="min-w-0 flex-1">{children}</span>
+  </p>
+);
+
+const NothingRead = ({
+  chosen,
+  unit,
+}: {
+  chosen: string | null;
+  unit: string | undefined;
+}) => {
+  if (chosen !== null) {
+    return (
+      <RoleNote
+        ask="journal"
+        fields={{ unit: chosen }}
+        what={`Reading the journal of ${chosen}`}
+      >
+        T3 Code writes its pairing link there.
+      </RoleNote>
+    );
+  }
+
+  return (
+    <EmptyCard>
+      {unit === undefined
+        ? "Pick a service above to read its journal, or press Logs on a row of the Services tab."
+        : `The hub reads the journal of a unit whose name ends in .service, of letters, digits and @ _ . : -, and ${unit} is not one.`}
+    </EmptyCard>
+  );
+};
+
 /**
  * The Logs tab: the journal of one unit, read through the machine's devboxd. The unit is in the
  * address, so a row's Logs link on the Services tab, or the note after Install security updates,
@@ -147,11 +196,14 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
   const [turn, setTurn] = useState(0);
   const allowed = allowedOps(machine).has("journal");
   const chosen = unit !== undefined && canReadJournal(unit) ? unit : null;
-  const units = unitsOf(host, chosen);
+  const units = unitsOf(host, machine, chosen);
+
+  const readable =
+    chosen !== null && mayReadJournal(machine, chosen) ? chosen : null;
 
   const { last, reading } = useJournal(
     machine.name,
-    allowed ? chosen : null,
+    allowed ? readable : null,
     lines,
     turn
   );
@@ -188,12 +240,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
             label="Service"
             labelShown={false}
             onChoose={choose}
-            options={[
-              ...(chosen === null
-                ? [{ label: "Pick a service", value: "" }]
-                : []),
-              ...units.map((value) => ({ label: value, value })),
-            ]}
+            options={optionsOf(units, chosen)}
             value={chosen ?? ""}
           />
           <Select
@@ -209,7 +256,7 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
             }))}
             value={String(lines)}
           />
-          {chosen === null ? null : (
+          {readable === null ? null : (
             <button
               aria-busy={reading}
               className={ACTION}
@@ -228,22 +275,8 @@ export const Journal = ({ host, hub = null, machine, unit }: JournalProps) => {
       meta={chosen ?? undefined}
       title="Logs"
     >
-      {chosen === null ? (
-        <EmptyCard>
-          {unit === undefined
-            ? "Pick a service above to read its journal, or press Logs on a row of the Services tab."
-            : `The hub reads the journal of a unit whose name ends in .service, of letters, digits and @ _ . : -, and ${unit} is not one.`}
-        </EmptyCard>
-      ) : null}
-      {last?.phase === "refused" ? (
-        <p
-          className="text-fg flex items-start gap-3 text-sm leading-normal"
-          role="alert"
-        >
-          <SeverityMark severity="urgent" />
-          <span className="min-w-0 flex-1">{last.message}</span>
-        </p>
-      ) : null}
+      {readable === null ? <NothingRead chosen={chosen} unit={unit} /> : null}
+      {last?.phase === "refused" ? <Refused>{last.message}</Refused> : null}
       {reading && last === null ? (
         <p aria-live="polite" className="text-muted text-sm">
           {`Reading the journal of ${chosen ?? ""}…`}

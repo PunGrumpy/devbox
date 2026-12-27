@@ -4,7 +4,9 @@ import { useEffect, useReducer } from "react";
 
 import { ACTION } from "@/components/frame";
 import { LogView } from "@/components/log-view";
+import { RoleText } from "@/components/role";
 import { requestLog } from "@/lib/install";
+import { useMay } from "@/lib/my-role";
 import { delayOf, FOLLOW_START, followReducer } from "@/lib/run-log";
 import type { Follow } from "@/lib/run-log";
 import { markSignedOut } from "@/lib/store";
@@ -75,7 +77,7 @@ export const RunLogView = ({
   );
 };
 
-export const RunLog = ({ machine, run, tail }: RunLogProps) => {
+const FollowedLog = ({ machine, run, tail }: RunLogProps) => {
   const [follow, dispatch] = useReducer(followReducer, FOLLOW_START);
   const { log, phase } = follow;
 
@@ -123,5 +125,28 @@ export const RunLog = ({ machine, run, tail }: RunLogProps) => {
       }}
       tail={tail}
     />
+  );
+};
+
+export const RunLog = (run: RunLogProps) => {
+  const may = useMay();
+
+  return may("log") ? (
+    <FollowedLog {...run} />
+  ) : (
+    <div className="flex flex-col gap-2">
+      {run.tail.length === 0 ? null : (
+        <LogView
+          className="max-h-56"
+          empty="Nothing was read."
+          label="Last lines of the run"
+          log={{ ...FOLLOW_START.log, lines: run.tail }}
+          numbered={false}
+        />
+      )}
+      <p className="text-muted text-xs">
+        <RoleText ask="log" what="Reading the whole log" />
+      </p>
+    </div>
   );
 };

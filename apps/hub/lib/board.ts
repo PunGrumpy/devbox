@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FetchLike } from "@/lib/auth";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { leastFor, may, roleSentence } from "@/lib/roles";
 import { LATE_READ, noAnswer, unreadable, WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
@@ -70,7 +71,11 @@ const failed = (message: string) =>
  * Why the page does not ask a machine for its Board, in one sentence, or null when it asks. A
  * machine that reports no choice, from an older devbox, is asked, and the hub's answer says the rest.
  */
-export const boardSilence = ({ chosen, name, spoke, state }: Machine) => {
+export const boardSilence = ({ chosen, name, role, spoke, state }: Machine) => {
+  if (role !== undefined && !may(role, "board")) {
+    return roleSentence("Reading a Board", leastFor("board"), role);
+  }
+
   if (state === "offline") {
     return `${name} is offline, so its Board cannot be read.`;
   }
@@ -84,7 +89,7 @@ export const boardSilence = ({ chosen, name, spoke, state }: Machine) => {
   }
 
   if (chosen !== null && !chosen.apps.includes("board")) {
-    return `${name} does not run Board. Tick it under Workspace to give its agents a board to post on.`;
+    return `${name} does not run Board. ${may(role, "apply") ? "Tick it" : "An owner can tick it"} under Workspace to give its agents a board to post on.`;
   }
 
   return null;

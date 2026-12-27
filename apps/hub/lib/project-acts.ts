@@ -82,10 +82,12 @@ export const mendOf = (
     return act ?? null;
   }
 
-  return withheldOf(
+  const withheld = withheldOf(
     machine,
     wanted.map((each) => OP_OF[each])
-  ) === null
+  );
+
+  return withheld === null || withheld.why === "role"
     ? null
     : ("allow" as const);
 };

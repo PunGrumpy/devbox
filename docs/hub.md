@@ -77,7 +77,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## Let other people in
 
-An owner adds a person by their GitHub login and gives them a role. The hub asks GitHub for the login's numeric id and keeps that, so a login that changes hands lets nobody in. There is no page for this yet, so these requests need the session of an owner signed in to the page.
+An owner adds a person by their GitHub login and gives them a role. The hub asks GitHub for the login's numeric id and keeps that, so a login that changes hands lets nobody in. The People page, under Settings, does this, and shows everyone else who may use the hub. The page follows the role: it leaves out what yours does not reach, and says so where you would look for it. These requests need the session of an owner signed in to the page, too.
 
 | Role | May |
 | --- | --- |
@@ -98,7 +98,7 @@ A machine trusts the hub, not the person, so a role is only as safe as the hub. 
 
 ## See who asked for what
 
-The hub writes down each change someone asks for: when, who, what, on which machine, and how it ended. It writes the row before it asks the machine, and when it cannot, it answers 503 and asks nothing. So a change is never made that the record does not hold. Reads, such as a journal, are not in it, and nor is what a machine does by itself, such as a deploy after a push.
+The hub writes down each change someone asks for: when, who, what, on which machine, and how it ended. It writes the row before it asks the machine, and when it cannot, it answers 503 and asks nothing. So a change is never made that the record does not hold. Reads, such as a journal, are not in it, and nor is what a machine does by itself, such as a deploy after a push. The Record page, under Activity, shows every row.
 
 `GET /api/record` needs a sign-in and gives the newest 100 rows. When `next` is not null, `GET /api/record?before=<next>` gives the ones before them.
 

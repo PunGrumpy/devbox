@@ -1,6 +1,7 @@
 "use client";
 
 import { useReducer } from "react";
+import type { PropsWithChildren } from "react";
 
 import { RunOn, UntrustedNote } from "@/components/actions";
 import { IconTile } from "@/components/brand";
@@ -14,6 +15,7 @@ import {
 } from "@/components/frame";
 import { Logo } from "@/components/logo";
 import { ChosenMark } from "@/components/mark";
+import { RoleNote } from "@/components/role";
 import { RunLog } from "@/components/run-log";
 import { Skills } from "@/components/skills";
 import { HUB_ACTIONS, requestApply } from "@/lib/actions";
@@ -22,6 +24,7 @@ import type { Drift } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { Spec, Tick } from "@/lib/recipe";
+import { may } from "@/lib/roles";
 import {
   applyLabel,
   applyRequestOf,
@@ -194,6 +197,81 @@ const TOOL_TILES = TOOLS.map(({ id, name }) => ({
   tick: { id, kind: "tools" } satisfies Tick,
 }));
 
+interface ApplyPanelProps extends PropsWithChildren {
+  machine: Machine;
+  state: ReturnType<typeof useApply>["state"];
+  ticks: Spec;
+}
+
+const ApplyPanel = ({ children, machine, state, ticks }: ApplyPanelProps) => {
+  const status = setupStatus(machine, state);
+  const drift = shownDrift(machine, state);
+  const said = drift === null ? null : driftSentences(machine, drift);
+
+  return (
+    <Panel
+      foot={
+        <CardFoot
+          note={
+            <p>
+              {removalSentence(machine, ticks)}
+              {machine.spoke === "trusted"
+                ? null
+                : ` Apply is off because ${machine.name} does not trust this hub yet.`}
+              {children}
+            </p>
+          }
+        >
+          <button
+            aria-busy={state.request.phase === "sending"}
+            aria-disabled={!canApply(machine, state)}
+            className={`${PRIMARY} aria-disabled:hover:bg-fg aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-40`}
+            type="submit"
+          >
+            <BusyLabel
+              busy={state.request.phase === "sending"}
+              idle={applyLabel(machine, state)}
+              working={HUB_ACTIONS.apply.busyLabel}
+            />
+          </button>
+        </CardFoot>
+      }
+      flush
+      title="Apply"
+    >
+      <div className="flex flex-col gap-3 p-4 [&:not(:has(>:not(:empty)))]:hidden">
+        {isT3Locked(machine) ? (
+          <p className="text-fg max-w-(--measure) text-sm">
+            {machine.name} runs a devbox from before T3 Code was one of its
+            apps. <UpdateIt name={machine.name} />, then T3 Code can be unticked
+            here.
+          </p>
+        ) : null}
+        {said === null || said.missing === null ? null : (
+          <p className="text-fg max-w-(--measure) text-sm">{said.missing}</p>
+        )}
+        {said === null || said.extra === null ? null : (
+          <p className="text-muted max-w-(--measure) text-sm">{said.extra}</p>
+        )}
+        <p
+          aria-live="polite"
+          className={`text-sm empty:hidden ${status?.ok === false ? "text-fg" : "text-muted"}`}
+        >
+          {status?.text}
+        </p>
+        {state.request.phase === "running" ? (
+          <RunLog
+            key={state.request.run}
+            machine={machine.name}
+            run={state.request.run}
+            tail={[]}
+          />
+        ) : null}
+      </div>
+    </Panel>
+  );
+};
+
 interface SetupSectionProps {
   /** The skills the fleet's machines report, which Skills offers. */
   fleet: readonly SkillRef[];
@@ -244,13 +322,13 @@ export const SetupSection = ({
     );
   }
 
-  const status = setupStatus(machine, state);
   const drift = shownDrift(machine, state);
-  const said = drift === null ? null : driftSentences(machine, drift);
   const spec = shownTicks(machine, ticks);
 
+  const isRead = !may(machine.role, "apply");
+
   const tiles = {
-    lockedOf: (tick: Tick) => isLockedTick(machine, tick),
+    lockedOf: (tick: Tick) => isRead || isLockedTick(machine, tick),
     noteFor: (tick: Tick) => noteOf(machine, drift, tick),
     onTick: (tick: Tick) => {
       dispatch({ tick, type: "tick" });
@@ -269,6 +347,9 @@ export const SetupSection = ({
         }
       }}
     >
+      {isRead ? (
+        <RoleNote ask="apply" what={`Changing what ${machine.name} has`} />
+      ) : null}
       <TilePanel {...tiles} items={AGENT_TILES} kind="agents" title="Agents" />
       <TilePanel {...tiles} items={APP_TILES} kind="apps" title="Apps" />
       <TilePanel {...tiles} items={TOOL_TILES} kind="tools" title="Tools" />
@@ -281,6 +362,7 @@ export const SetupSection = ({
             onToggle={(id) => {
               dispatch({ tick: { id, kind: "skills" }, type: "tick" });
             }}
+            readOnly={isRead}
             started={state.started}
           />
         ) : (
@@ -293,66 +375,11 @@ export const SetupSection = ({
           </EmptyCard>
         )}
       </Frame>
-      <Panel
-        foot={
-          <CardFoot
-            note={
-              <p>
-                {removalSentence(machine, ticks)}
-                {machine.spoke === "trusted"
-                  ? null
-                  : ` Apply is off because ${machine.name} does not trust this hub yet.`}
-                {trust}
-              </p>
-            }
-          >
-            <button
-              aria-busy={state.request.phase === "sending"}
-              aria-disabled={!canApply(machine, state)}
-              className={`${PRIMARY} aria-disabled:hover:bg-fg aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-40`}
-              type="submit"
-            >
-              <BusyLabel
-                busy={state.request.phase === "sending"}
-                idle={applyLabel(machine, state)}
-                working={HUB_ACTIONS.apply.busyLabel}
-              />
-            </button>
-          </CardFoot>
-        }
-        flush
-        title="Apply"
-      >
-        <div className="flex flex-col gap-3 p-4 [&:not(:has(>:not(:empty)))]:hidden">
-          {isT3Locked(machine) ? (
-            <p className="text-fg max-w-(--measure) text-sm">
-              {machine.name} runs a devbox from before T3 Code was one of its
-              apps. <UpdateIt name={machine.name} />, then T3 Code can be
-              unticked here.
-            </p>
-          ) : null}
-          {said === null || said.missing === null ? null : (
-            <p className="text-fg max-w-(--measure) text-sm">{said.missing}</p>
-          )}
-          {said === null || said.extra === null ? null : (
-            <p className="text-muted max-w-(--measure) text-sm">{said.extra}</p>
-          )}
-          <p
-            aria-live="polite"
-            className={`text-sm empty:hidden ${status?.ok === false ? "text-fg" : "text-muted"}`}
-          >
-            {status?.text}
-          </p>
-          {state.request.phase === "running" ? (
-            <RunLog
-              key={state.request.run}
-              machine={machine.name}
-              run={state.request.run}
-              tail={[]}
-            />
-          ) : null}
-        </div>
-      </Panel>
+      {isRead ? null : (
+        <ApplyPanel machine={machine} state={state} ticks={ticks}>
+          {trust}
+        </ApplyPanel>
+      )}
     </form>
   );
 };

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Machine } from "@/lib/machines";
-import { anchorOf, mark, NO_OFFERS, search, suggest } from "@/lib/search";
+import {
+  anchorOf,
+  mark,
+  NO_OFFERS,
+  offersOf,
+  search,
+  suggest,
+} from "@/lib/search";
 import type { Offers } from "@/lib/search";
 
 import { project } from "./support/projects";
@@ -174,6 +181,8 @@ describe("search", () => {
   test("finds a page by a plain word for what it holds, not only by its name", () => {
     expect(names("runs")).toEqual(["Activity"]);
     expect(names("log")).toEqual(["Activity", "Topology", "Settings"]);
+    expect(names("who asked")).toEqual(["Record"]);
+    expect(names("audit")).toEqual(["Record"]);
     expect(names("failed run")).toEqual(["Activity"]);
     expect(names("json")).toEqual(["Integrations"]);
     expect(names("sandbox")).toEqual(["Integrations"]);
@@ -236,7 +245,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search({ machines: fleet }, "e", NOW);
 
-    expect(count).toBe(16);
+    expect(count).toBe(17);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -256,13 +265,14 @@ describe("search", () => {
       "6:#/machines?state=online",
       "7:#/machines?state=offline",
       "8:#/agents",
-      "9:#/integrations",
-      "10:#/settings",
-      "11:#/settings/appearance",
-      "12:#/settings/general",
-      "13:#/settings/people",
-      "14:#/settings/agents",
-      "15:#/settings/notices",
+      "9:#/activity/record",
+      "10:#/integrations",
+      "11:#/settings",
+      "12:#/settings/appearance",
+      "13:#/settings/general",
+      "14:#/settings/people",
+      "15:#/settings/agents",
+      "16:#/settings/notices",
     ]);
   });
 
@@ -309,11 +319,12 @@ describe("what search offers before anything is typed", () => {
       "#/backups",
       "#/agents",
       "#/activity",
+      "#/activity/record",
       "#/topology",
       "#/integrations",
       "#/settings",
     ]);
-    expect(count).toBe(12);
+    expect(count).toBe(13);
   });
 
   test("with no machine is the pages alone", () => {
@@ -328,6 +339,39 @@ const keysWith = (offers: Offers) =>
     ...search({ machines: fleet }, "hetzner", NOW, offers).groups,
     ...suggest({ machines: fleet }, NOW, offers).groups,
   ].flatMap(({ hits }) => hits.map(({ key }) => key));
+
+describe("what a hub offers", () => {
+  const all = { deploys: true, enrolls: true };
+
+  test("is everything to an owner, and to a person whose role the hub does not say", () => {
+    const everything = [
+      "add-machine",
+      "new-database",
+      "new-project",
+      "projects",
+      "provision",
+    ];
+
+    for (const role of ["owner", undefined] as const) {
+      expect([...offersOf(all, role)].map(String).toSorted()).toEqual(
+        everything
+      );
+    }
+  });
+
+  test("is its pages alone to a viewer and a member, who make nothing", () => {
+    expect([...offersOf(all, "viewer")]).toEqual(["projects"]);
+    expect([...offersOf(all, "member")]).toEqual(["projects"]);
+    expect(keysWith(offersOf(all, "member"))).not.toContain("#/new");
+    expect(keysWith(offersOf(all, "owner"))).toContain("#/new");
+  });
+
+  test("leaves out what a hub that does neither cannot do", () => {
+    expect([...offersOf({ deploys: false, enrolls: false }, "owner")]).toEqual([
+      "add-machine",
+    ]);
+  });
+});
 
 describe("projects in search", () => {
   const searched = {

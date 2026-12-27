@@ -121,7 +121,7 @@ describe("the rows of the sidebar", () => {
     expect(await onFocus("Home")).toBe(inSide('a[href="#/"]'));
 
     await step(() => {
-      inSide('a[href="#/activity"]')?.focus();
+      inSide('a[href="#/activity/record"]')?.focus();
     });
     expect(await onFocus("ArrowDown")).toBe(inSide('a[href="#/machines"]'));
   });

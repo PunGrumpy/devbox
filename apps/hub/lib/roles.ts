@@ -1,0 +1,93 @@
+/** What a person may do on this hub. Each role may do all that the one before it may. */
+export const ROLES = ["viewer", "member", "owner"] as const;
+
+export type Role = (typeof ROLES)[number];
+
+interface Fields {
+  readonly act?: "dump";
+  readonly unit?: string;
+}
+
+const T3_UNITS: ReadonlySet<string> = new Set([
+  "devbox.service",
+  "t3code.service",
+]);
+
+const USER_MANAGER = /^user@.*\.service$/u;
+
+const holdsT3Log = (unit = "") => T3_UNITS.has(unit) || USER_MANAGER.test(unit);
+
+const member = () => "member" as const;
+
+const owner = () => "owner" as const;
+
+// WARNING: the hub decides, in packages/cli/src/hub/roles.ts, and roles.test.ts holds this to it.
+const LEAST = {
+  "add-person": owner,
+  apply: owner,
+  "backup-database": ({ act }) => (act === "dump" ? "member" : "owner"),
+  "backup-project": member,
+  board: member,
+  "change-role": owner,
+  "connect-cloudflare": owner,
+  database: owner,
+  deploy: member,
+  "disconnect-cloudflare": owner,
+  enroll: owner,
+  forget: owner,
+  install: owner,
+  journal: ({ unit }) => (holdsT3Log(unit) ? "owner" : "member"),
+  leave: owner,
+  log: member,
+  pair: owner,
+  project: owner,
+  "project-log": member,
+  "project-secret": owner,
+  reboot: owner,
+  "remove-database": owner,
+  "remove-person": owner,
+  "remove-project": owner,
+  "restart-unit": member,
+  "take-down": owner,
+  tunnel: owner,
+  untunnel: owner,
+  update: owner,
+  updates: owner,
+} as const satisfies Record<string, (fields: Fields) => Role>;
+
+export type Ask = keyof typeof LEAST;
+
+export const leastFor = (ask: Ask, fields: Fields = {}) => LEAST[ask](fields);
+
+/** Where the hub did not say the role, the page offers everything and the hub decides. */
+export const may = (
+  role: Role | null | undefined,
+  ask: Ask,
+  fields: Fields = {}
+) =>
+  role === null ||
+  role === undefined ||
+  ROLES.indexOf(role) >= ROLES.indexOf(leastFor(ask, fields));
+
+/** Why a person with `role` may not have `what`, such as `Reading a journal`. */
+export const roleSentence = (
+  what: string,
+  least: Role,
+  role: Role,
+  verb: "take" | "takes" = "takes"
+) =>
+  `${what} ${verb} the role of ${least}, and yours is ${role}. An owner of this hub can change it.`;
+
+export const ROLE_LABEL = {
+  member: "Member",
+  owner: "Owner",
+  viewer: "Viewer",
+} satisfies Record<Role, string>;
+
+export const ROLE_ABOUT = {
+  member:
+    "Also reads logs and Boards, deploys and rolls back, backs up now, and restarts a service.",
+  owner: "Does everything this page does, and lets people in.",
+  viewer:
+    "Sees machines, projects, databases, the record and who may use the hub.",
+} satisfies Record<Role, string>;

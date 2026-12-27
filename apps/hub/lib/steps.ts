@@ -135,6 +135,16 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
       return formSteps(route.of);
     }
 
+    case "record": {
+      return [
+        {
+          href: hrefOf({ kind: "activity", status: "all" }),
+          label: "Activity",
+        },
+        { href: null, label: "Record", title: true },
+      ] satisfies Step[];
+    }
+
     case "provision": {
       return [
         MACHINES_STEP,

@@ -2,7 +2,7 @@ import { eligibleActions } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
-import { allowedOps, canReadJournal, countWords, glanceOf } from "@/lib/host";
+import { allowedOps, mayReadJournal, countWords, glanceOf } from "@/lib/host";
 import { lastSeenAt, span, vitalsMeters, workedAt } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -190,7 +190,7 @@ const agents = (machine: Machine) =>
 
 const readsJournal = (machine: Machine, unit: string) =>
   allowedOps(machine).has("journal") &&
-  canReadJournal(unit) &&
+  mayReadJournal(machine, unit) &&
   machine.host?.services.some((service) => service.unit === unit) === true;
 
 const restarting = (machine: Machine, looping: Snapshot["looping"]) =>

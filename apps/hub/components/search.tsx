@@ -197,6 +197,7 @@ const PAGE_ICON = {
   "project-form": "projects",
   projects: "projects",
   provision: "machines",
+  record: "record",
   releases: "releases",
   settings: "settings",
   topology: "network",

@@ -42,6 +42,7 @@ import {
 import { LinkOutIcon, Solid } from "@/components/icons";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { RoleNote } from "@/components/role";
 import { requestEnroll } from "@/lib/actions";
 import {
   applyCommand,
@@ -56,6 +57,7 @@ import {
 } from "@/lib/blueprint";
 import type { JoinedHub, ProviderKind } from "@/lib/blueprint";
 import type { Machine } from "@/lib/machines";
+import { useMay } from "@/lib/my-role";
 import {
   editable,
   OPS,
@@ -820,22 +822,30 @@ const Body = ({ enroll, hubKey, machines }: NewMachineProps) => {
  * New machine: the steps that write a blueprint, the file as it stands beside them, and the
  * commands that make the machine from it on the person's own computer.
  */
-export const NewMachine = (props: NewMachineProps) => (
-  <div className="@container flex flex-col gap-6">
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <p className="text-muted max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
-        {SUMMARY}
-      </p>
-      <a
-        className={PILL}
-        href={`${DOCS}/provision.md`}
-        rel="noreferrer"
-        target="_blank"
-      >
-        Docs
-        <LinkOutIcon />
-      </a>
+export const NewMachine = (props: NewMachineProps) => {
+  const may = useMay();
+
+  return (
+    <div className="@container flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="text-muted max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
+          {SUMMARY}
+        </p>
+        <a
+          className={PILL}
+          href={`${DOCS}/provision.md`}
+          rel="noreferrer"
+          target="_blank"
+        >
+          Docs
+          <LinkOutIcon />
+        </a>
+      </div>
+      {may("enroll") ? (
+        <Body {...props} />
+      ) : (
+        <RoleNote ask="enroll" what="Making a machine" />
+      )}
     </div>
-    <Body {...props} />
-  </div>
-);
+  );
+};

@@ -60,6 +60,7 @@ import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
 import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
+import { RECORD_HEADS } from "@/lib/record";
 import { hasActions, isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
 import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
 import { SETTINGS_ABOUT } from "@/lib/settings";
@@ -361,6 +362,24 @@ const RUN_COLUMNS = RUN_HEADS.map((head) => ({
   head,
 })) satisfies readonly Column[];
 
+const RECORD_CELLS = {
+  Machine: () => <Marked letters={7} />,
+  Outcome: () => (
+    <span className="pl-4">
+      <Word letters={6} />
+    </span>
+  ),
+  What: (name) => <Word letters={name + 10} />,
+  When: () => <Word letters={12} />,
+  Who: () => <Marked letters={9} />,
+} satisfies Record<(typeof RECORD_HEADS)[number], Column["cell"]>;
+
+const RECORD_COLUMNS = RECORD_HEADS.map((head) => ({
+  cell: RECORD_CELLS[head],
+  className: head === "Outcome" ? "w-full" : "",
+  head,
+})) satisfies readonly Column[];
+
 const Machines = ({ state }: { state: string | null }) => (
   <>
     <TabWords counted current={state ?? "all"} tabs={MACHINE_LIST_TABS} />
@@ -414,6 +433,28 @@ const Activity = ({ status }: { status: string }) => (
         lead={
           <tr>
             <th className="bg-fg/4 h-8 text-sm" colSpan={RUN_HEADS.length}>
+              <Word letters={12} />
+            </th>
+          </tr>
+        }
+        names={FEW}
+        rowClassName="[&>td]:h-11.25"
+      />
+    </FlushTable>
+  </>
+);
+
+export const RecordSkeleton = () => (
+  <>
+    <Toolbar>
+      <SearchBox>Search the record</SearchBox>
+    </Toolbar>
+    <FlushTable label="Record">
+      <TableWords
+        columns={RECORD_COLUMNS}
+        lead={
+          <tr>
+            <th className="bg-fg/4 h-8 text-sm" colSpan={RECORD_HEADS.length}>
               <Word letters={12} />
             </th>
           </tr>
@@ -684,7 +725,7 @@ const SETTING_ROWS = {
   appearance: [5, 7],
   general: [7, 8, 9],
   notices: [7, 6, 8],
-  people: [9, 14],
+  people: [7, 9, 8],
   profile: [9, 12],
   shortcuts: [6, 3, 16, 19],
 } satisfies Record<SettingsSection, readonly number[]>;
@@ -787,6 +828,10 @@ const Content = ({ route }: { route: Route }) => {
 
     case "provision": {
       return <NewMachine />;
+    }
+
+    case "record": {
+      return <RecordSkeleton />;
     }
 
     case "releases": {

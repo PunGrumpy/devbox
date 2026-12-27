@@ -256,6 +256,7 @@ describe("route", () => {
       { kind: "topology" },
       { kind: "activity", status: "all" },
       { kind: "activity", status: "failed" },
+      { kind: "record" },
     ] as const) {
       expect(parseRoute(hrefOf(route))).toEqual(route);
     }

@@ -714,6 +714,30 @@ describe("when the hub says why it did not publish or unpublish", () => {
   });
 });
 
+const NOT_YOURS =
+  "This takes the role of owner, and yours is member. An owner of this hub can change it.";
+
+describe("when a role changed while the page was open", () => {
+  test.each([
+    "apply",
+    "connect",
+    "disconnect",
+    "forget",
+    "pair",
+    "publish",
+    "reboot",
+    "remove",
+    "take-down",
+    "unpublish",
+    "update",
+    "updates",
+  ] as const)("a 403 to %s shows the hub's own sentence", (action) => {
+    expect(
+      describeActionReply(action, "edge-7", 403, { error: NOT_YOURS })
+    ).toMatchObject({ message: NOT_YOURS, ok: false });
+  });
+});
+
 const failingRequest: FetchLike = () => {
   throw new Error("offline");
 };
@@ -1269,12 +1293,19 @@ describe("requestEnroll", () => {
 
     const offline = await requestEnroll("edge-7", failingRequest);
 
+    const notYours = await requestEnroll(
+      "edge-7",
+      recorder(() => Response.json({ error: NOT_YOURS }, { status: 403 }))
+        .request
+    );
+
     expect(refused).toEqual({
       message:
         "That is not a machine name. Use letters, digits, dots and dashes.",
       ok: false,
       signedOut: false,
     });
+    expect(notYours).toMatchObject({ message: NOT_YOURS, ok: false });
     expect(signedOut).toMatchObject({ ok: false, signedOut: true });
     expect(offline).toMatchObject({
       message: "The hub is not answering.",
