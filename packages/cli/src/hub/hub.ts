@@ -86,6 +86,17 @@ import {
 import type { McpTokens } from "./mcp.ts";
 import { emptyMonth, MONTH_PATH, monthReply } from "./month.ts";
 import type { Month } from "./month.ts";
+import {
+  isNoticePlaces,
+  MAX_NOTICE_PLACES_BYTES,
+  noticePlacesAsk,
+} from "./notice-place-ask.ts";
+import {
+  noticePlacesIn,
+  NOT_READ,
+  PLAIN,
+  tellPlaces,
+} from "./notice-places.ts";
 import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
@@ -212,6 +223,10 @@ const bodyLimitOf = (method: string, pathname: string) => {
     return MAX_AGENT_TOKENS_BYTES;
   }
 
+  if (isNoticePlaces(pathname)) {
+    return MAX_NOTICE_PLACES_BYTES;
+  }
+
   const asked = machineAction(pathname, method)?.action;
 
   return asked !== undefined && WITH_BODY.has(asked)
@@ -305,6 +320,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
 
   if (isAgentTokens(pathname)) {
     return agentTokensAsk(request);
+  }
+
+  if (isNoticePlaces(pathname)) {
+    return noticePlacesAsk(request);
   }
 
   return pathname === RECORD_PATH
@@ -685,6 +704,7 @@ export const hub = Command.make(
       const people = peopleIn(sql, signIn);
       const gate = gateOf(signIn, people.roleOf);
       const agentTokens = agentTokensIn(sql);
+      const noticePlaces = noticePlacesIn(sql, Option.some(PLAIN));
 
       const tokens: McpTokens = {
         ...(yield* mcpTokens(env)),
@@ -723,6 +743,13 @@ export const hub = Command.make(
           sendFailed = failed;
         });
 
+      const tell = (notices: readonly Notice[]) =>
+        Effect.gen(function* () {
+          if (!(yield* tellPlaces(noticePlaces, notices))) {
+            yield* out.warn(NOT_READ);
+          }
+        });
+
       const sample = (count: number) =>
         Effect.gen(function* () {
           const observed = yield* takeSnapshot({
@@ -759,6 +786,10 @@ export const hub = Command.make(
 
           if (Option.isSome(hook) && notices.length > 0) {
             yield* Effect.forkScoped(send(hook.value, notices));
+          }
+
+          if (notices.length > 0) {
+            yield* Effect.forkScoped(tell(notices));
           }
 
           const machines = [...snapshot.machines, ...missing];
@@ -843,6 +874,7 @@ export const hub = Command.make(
             record,
             people,
             agentTokens,
+            noticePlaces,
             github: signIn,
             names: snapshot.machines.map((m) => m.name),
             by: askerOf(gated.caller),

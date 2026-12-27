@@ -86,38 +86,49 @@ const BACKOFF = Schedule.exponential("1 second");
 
 const SEND_MS = 10_000;
 
-const sendOne = (hook: Hook, notice: Notice) =>
+interface Message {
+  readonly text: string;
+  /** Null to leave it unsigned. */
+  readonly signing: { readonly key: Uint8Array; readonly id: string } | null;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+/** Sends a message once, or fails with the status that refused it, which is null when nothing answered. */
+export const post = (url: URL, { headers, signing, text }: Message) =>
   Effect.gen(function* () {
     const http = yield* Http;
-    const message = webhookBody(hook.url, sentence(notice));
-    const id = idOf(notice);
+    const message = webhookBody(url, text);
 
-    const attempt = Effect.gen(function* () {
-      const signature =
-        hook.key === null ? {} : yield* signed(hook.key, id, message.body);
+    const signature =
+      signing === null
+        ? {}
+        : yield* signed(signing.key, signing.id, message.body);
 
-      const all = KINDS_NAMED.has(notice.kind)
-        ? { ...signature, "devbox-kind": notice.kind }
-        : signature;
+    const all = { ...signature, ...headers };
 
-      const headers = Object.keys(all).length === 0 ? {} : { headers: all };
-
-      const sent = yield* http.post(
-        hook.url.href,
-        { ...message, ...headers },
-        SEND_MS
-      );
-
-      if (Option.isNone(okBody(sent))) {
-        return yield* Effect.fail("not sent");
-      }
-    });
-
-    return yield* attempt.pipe(
-      Effect.retry({ schedule: BACKOFF, times: TRIES_AFTER_THE_FIRST }),
-      Effect.match({ onFailure: () => false, onSuccess: () => true })
+    const answered = yield* http.post(
+      url.href,
+      Object.keys(all).length === 0 ? message : { ...message, headers: all },
+      SEND_MS
     );
+
+    if (Option.isNone(okBody(answered))) {
+      return yield* Effect.fail(
+        Option.getOrNull(Option.map(answered, ({ status }) => status))
+      );
+    }
   });
+
+/** Sends a notice, up to three times, and fails as `post` does. */
+export const sendOne = (
+  { key, url }: Pick<Hook, "key" | "url">,
+  notice: Notice
+) =>
+  post(url, {
+    headers: KINDS_NAMED.has(notice.kind) ? { "devbox-kind": notice.kind } : {},
+    signing: key === null ? null : { key, id: idOf(notice) },
+    text: sentence(notice),
+  }).pipe(Effect.retry({ schedule: BACKOFF, times: TRIES_AFTER_THE_FIRST }));
 
 /**
  * Sends each notice, trying one that fails twice more. Says whether every notice went. Notices
@@ -127,7 +138,7 @@ export const notify = (hook: Hook, notices: readonly Notice[]) =>
   Effect.map(
     Effect.forEach(
       notices.filter((n) => hook.programs || n.kind !== "program"),
-      (notice) => sendOne(hook, notice),
+      (notice) => Effect.isSuccess(sendOne(hook, notice)),
       { concurrency: "unbounded" }
     ),
     (sent) => sent.every(Boolean)

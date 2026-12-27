@@ -51,6 +51,14 @@ import { reachesOf } from "./mcp-tools.ts";
 import { answerMcp, isMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
+import {
+  answerNoticePlaces,
+  changeToNoticePlaces,
+  isNoticePlaces,
+  noticePlacesAsk,
+} from "./notice-place-ask.ts";
+import type { NoticePlaceChange, NoticePlacesAsk } from "./notice-place-ask.ts";
+import type { NoticePlaces } from "./notice-places.ts";
 import { answerPeople, changeToPeople, isPeople, peopleAsk } from "./people.ts";
 import type { People, PeopleAsk, PeopleChange } from "./people.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
@@ -58,6 +66,7 @@ import {
   askedOf,
   askedOfHub,
   askerOf,
+  loginOf,
   changeAtCloudflare,
   RECORD_PATH,
   recordAsk,
@@ -126,9 +135,11 @@ export type Routed =
   | { readonly enrolled: () => Reply; readonly name: string }
   | { readonly people: PeopleChange }
   | { readonly agentTokens: AgentTokenChange }
+  | { readonly noticePlaces: NoticePlaceChange }
   | { readonly skills: string }
   | { readonly ask: "people" }
   | { readonly ask: "agent-tokens" }
+  | { readonly ask: "notice-places" }
   | RepoAsk
   | RecordAsk;
 
@@ -343,6 +354,14 @@ const agentTokensRoute = (request: HubRequest) => {
     : ({ agentTokens: asked } satisfies Routed);
 };
 
+const noticePlacesRoute = (request: HubRequest) => {
+  const asked: Reply | NoticePlacesAsk = noticePlacesAsk(request);
+
+  return "status" in asked || asked.ask === "notice-places"
+    ? asked
+    : ({ noticePlaces: asked } satisfies Routed);
+};
+
 const lookingUp = (request: HubRequest, pathname: string) => {
   if (isPeople(pathname)) {
     return peopleRoute(request);
@@ -350,6 +369,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
 
   if (isAgentTokens(pathname)) {
     return agentTokensRoute(request);
+  }
+
+  if (isNoticePlaces(pathname)) {
+    return noticePlacesRoute(request);
   }
 
   if (pathname === RECORD_PATH) {
@@ -486,6 +509,7 @@ export interface Edge {
   readonly tunnels: Semaphore.Semaphore;
   readonly record: RecordBook;
   readonly people: People;
+  readonly noticePlaces: NoticePlaces;
   readonly github: Option.Option<GitHubSignIn>;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
@@ -591,6 +615,7 @@ type Doing = Extract<
   | { readonly tunnel: Tunneling }
   | { readonly people: PeopleChange }
   | { readonly agentTokens: AgentTokenChange }
+  | { readonly noticePlaces: NoticePlaceChange }
 >;
 
 const DOING = [
@@ -601,12 +626,13 @@ const DOING = [
   "tunnel",
   "people",
   "agentTokens",
+  "noticePlaces",
 ];
 
 const isDoing = (routed: Routed): routed is Doing =>
   DOING.some((key) => key in routed);
 
-const askedBy = (doing: Doing, { people, tokens }: Edge) => {
+const askedBy = (doing: Doing, { noticePlaces, people, tokens }: Edge) => {
   if ("relay" in doing) {
     const { action, fields, name } = doing.relay;
 
@@ -627,6 +653,10 @@ const askedBy = (doing: Doing, { people, tokens }: Edge) => {
 
   if ("agentTokens" in doing) {
     return askedOfHub(changeToAgentTokens(doing.agentTokens, tokens.agents));
+  }
+
+  if ("noticePlaces" in doing) {
+    return askedOfHub(changeToNoticePlaces(doing.noticePlaces, noticePlaces));
   }
 
   return askedOfHub(
@@ -668,6 +698,11 @@ const relaying = (relayed: Relayed, edge: Edge) =>
     }
   );
 
+const askingOf = (
+  { noticePlaces: places, now }: Edge,
+  by: Option.Option<Asker>
+) => ({ places, by: loginOf(by), now: now() });
+
 const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   if ("relay" in asked) {
     return relaying(asked.relay, edge);
@@ -693,6 +728,10 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
     return Effect.sync(() =>
       answerAgentTokens(asked.agentTokens, edge.tokens.agents)
     );
+  }
+
+  if ("noticePlaces" in asked) {
+    return answerNoticePlaces(asked.noticePlaces, askingOf(edge, by));
   }
 
   if ("enrolled" in asked) {
@@ -759,6 +798,10 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     if ("ask" in routed) {
       if (routed.ask === "agent-tokens") {
         return answerAgentTokens(routed, edge.tokens.agents);
+      }
+
+      if (routed.ask === "notice-places") {
+        return yield* answerNoticePlaces(routed, askingOf(edge, by));
       }
 
       if (routed.ask === "repo") {

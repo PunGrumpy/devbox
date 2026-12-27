@@ -18,6 +18,7 @@ import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { nobody } from "./support/people.ts";
+import { noNoticePlaces } from "./support/places.ts";
 import { writeRoot } from "./support/proc.ts";
 import { emptyRecord } from "./support/record.ts";
 import { devboxd, devboxdKilledAt, devboxOnTestClock } from "./support/run.ts";
@@ -64,6 +65,7 @@ const hubOnCloudflare = () => {
     record: emptyRecord(),
     people: nobody(),
     github: Option.none(),
+    noticePlaces: noNoticePlaces(),
     now: Date.now,
   };
 

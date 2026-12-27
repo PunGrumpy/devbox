@@ -18,6 +18,37 @@ The hub on Cloudflare also hears about your [projects](projects.md#know-when-it-
 
 The hub on Cloudflare also says when it cannot save what it checks: `The hub cannot save its checks. The page still shows which machines are up, but their history has stopped, and no other notice comes until it can save again.` It keeps checking and keeps answering the page, so machines still read as up or down, but their bars, charts and outages stand still, and no notice about a machine goes out until a check saves again. This is said once, and again only after a day of checks has gone through since. A change that begins and ends while saving fails is never said. These notices carry a `devbox-kind: unsaved` header. Without a webhook, only the Worker's log says so.
 
+## Send notices to more places
+
+An owner can also add places to the hub itself, with no setting to change and no restart. The settings above stay as they are, and both are sent to, the settings' webhook first. These requests need an owner's session, all but the first.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/notice-places` | Lists each place, and never its address |
+| `POST /api/notice-places` with `{"name": "Team chat", "address": "https://hooks.slack.com/services/...", "kinds": ["machines", "projects"]}` | Sends a test there, and saves the place once it arrives |
+| `PUT /api/notice-places/<id>` with `{"name", "kinds"}` | Changes its name and what it hears about. With an `address`, sends a test to that one first |
+| `POST /api/notice-places/<id>/test` | Sends a test, and gives the place back with how it went |
+| `DELETE /api/notice-places/<id>` | Removes it |
+
+A place hears only about the `kinds` it has: `machines`, `projects`, `backups`, `usage` for disk, memory and load, `services` for ones that keep restarting, and `programs` in Rex terminals. Every place hears that the hub cannot save its checks. A hub keeps 20 places at most.
+
+```json
+{
+  "id": "1",
+  "name": "Team chat",
+  "service": "slack",
+  "host": "hooks.slack.com",
+  "kinds": ["machines", "projects"],
+  "addedBy": "octocat",
+  "addedAt": "2026-12-27T09:00:00.000Z",
+  "last": { "at": "2026-12-27T10:12:00.000Z", "trouble": null }
+}
+```
+
+`service` is `slack`, `discord`, `ntfy` or `webhook`. `last` is the latest send, and `trouble` says in a sentence why it did not arrive. A place is added, or gets another address, only once a test has arrived there. When it does not, the request answers 422 and saves nothing. `POST /api/notice-places/<id>/test` answers 200 either way, and saves how it went.
+
+An address lets anyone who has it post there, so the hub gives none back. The hub on Cloudflare seals each with `HUB_STORE_KEY`, and takes none until that is set. When the key changes, each place says its address has to be put in again. A hub on a machine keeps them in `~/.local/state/devbox/hub.sqlite`, which only its owner reads. These notices are not signed.
+
 ## Check that a notice came from the hub
 
 Set `DEVBOX_HUB_NOTIFY_SECRET` beside `DEVBOX_HUB_NOTIFY` and every notice is signed the way [Standard Webhooks](https://www.standardwebhooks.com) signs, so any of its libraries can check it. The secret is base64, with or without the `whsec_` prefix those libraries write. Make one with `echo "whsec_$(openssl rand -base64 32)"`. The body stays what it was. Three headers come with it:

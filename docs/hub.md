@@ -60,7 +60,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## See how the hub is set up
 
-**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which accounts the settings make owners, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which accounts the settings make owners, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. An owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
 
 ```json
 {
@@ -81,9 +81,9 @@ An owner adds a person by their GitHub login and gives them a role. The hub asks
 
 | Role | May |
 | --- | --- |
-| `viewer` | See the machines, projects, databases, the record, who may use the hub and which agents have a [token](#give-an-agent-a-token-of-its-own) |
+| `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go and which agents have a [token](#give-an-agent-a-token-of-its-own) |
 | `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
-| `owner` | Also everything else: add and remove machines, set up projects and databases, write secrets, restore, reboot, update, pair, publish, connect Cloudflare, let people in and give agents tokens |
+| `owner` | Also everything else: add and remove machines, set up projects and databases, write secrets, restore, reboot, update, pair, publish, connect Cloudflare, let people in, give agents tokens and choose where notices go |
 
 | Request | What it does |
 | --- | --- |
