@@ -148,7 +148,8 @@ const reload = docker(
 
 /**
  * The release of a project that visitors reach now, or null when they reach none, as when `PROXY` was
- * made again and has yet to join the project's network. One look answers for any project.
+ * made again and has yet to join the project's network. One look answers for any project, and one that
+ * failed fails for each as it asks.
  */
 export const proxiedHere = Effect.gen(function* () {
   const proxy = yield* proxyHere;
@@ -165,7 +166,7 @@ export const proxiedHere = Effect.gen(function* () {
           proxiedIn(text, project)
         )
       : Effect.succeed(null);
-});
+}).pipe(Effect.catch((error) => Effect.succeed(() => Effect.fail(error))));
 
 const proxiedNow = (project: string) =>
   Effect.flatMap(proxiedHere, (of) => of(project));

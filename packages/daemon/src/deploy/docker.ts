@@ -569,33 +569,38 @@ export const settleNetwork = (network: string, args: readonly string[] = []) =>
 export const settleProjectNetwork = (project: string) =>
   settleNetwork(networkOf(project), ["--label", `${PROJECT_LABEL}=${project}`]);
 
-/** The volumes on the machine that hold folders of a project's, by folder, for any project. */
-export const volumesHere = Effect.map(
-  docker([
-    "volume",
-    "ls",
-    "--filter",
-    `label=${PROJECT_LABEL}`,
-    "--format",
-    `{{.Name}}\t{{.Label "${PROJECT_LABEL}"}}\t{{.Label "${DATA_LABEL}"}}`,
-  ]),
-  (printed) => {
-    const volumes = printed.split("\n").map((line) => line.split("\t"));
+const volumesLabelled = (label: string) =>
+  Effect.map(
+    docker([
+      "volume",
+      "ls",
+      "--filter",
+      `label=${label}`,
+      "--format",
+      `{{.Name}}\t{{.Label "${PROJECT_LABEL}"}}\t{{.Label "${DATA_LABEL}"}}`,
+    ]),
+    (printed) => {
+      const volumes = printed.split("\n").map((line) => line.split("\t"));
 
-    return (project: string) =>
-      volumes
-        .flatMap(([volume = "", of, at = ""]) =>
-          of === project && at !== ""
-            ? [{ path: at, volume } satisfies ProjectData]
-            : []
-        )
-        .toSorted((a, b) => a.path.localeCompare(b.path));
-  }
-);
+      return (project: string) =>
+        volumes
+          .flatMap(([volume = "", of, at = ""]) =>
+            of === project && at !== ""
+              ? [{ path: at, volume } satisfies ProjectData]
+              : []
+          )
+          .toSorted((a, b) => a.path.localeCompare(b.path));
+    }
+  );
+
+/** `volumesOf` for any project, from one look at them all. */
+export const volumesHere = volumesLabelled(PROJECT_LABEL);
 
 /** The volumes on the machine that hold folders of `project`'s, by folder. */
 export const volumesOf = (project: string) =>
-  Effect.map(volumesHere, (of) => of(project));
+  Effect.map(volumesLabelled(`${PROJECT_LABEL}=${project}`), (of) =>
+    of(project)
+  );
 
 /** The folder on the machine that docker keeps `volume` in. */
 export const mountpointOf = (volume: string) =>

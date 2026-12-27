@@ -4,7 +4,7 @@ import type { ProjectData, ProjectSpec } from "@devbox/machine/project.ts";
 import { moment } from "@devbox/machine/signed.ts";
 import { Effect, Option, Queue, Semaphore } from "effect";
 
-import { together } from "../together.ts";
+import { orApart, together } from "../together.ts";
 import {
   build,
   builtHere,
@@ -23,6 +23,7 @@ import {
   start,
   unlessNaming,
   volumesHere,
+  volumesOf,
   whileNaming,
 } from "./docker.ts";
 import type { Container } from "./docker.ts";
@@ -74,19 +75,23 @@ interface Passed {
   readonly startedAt: string;
 }
 
-const everything = Effect.gen(function* () {
-  return {
-    containers: yield* containersHere,
-    volumes: yield* volumesHere,
-    proxied: yield* proxiedHere,
-    built: yield* builtHere,
-  };
-});
-
 /** What docker and Caddy have for every project, read once for all that ask at the same time. */
 export const seenHere = Effect.gen(function* () {
+  const containers = yield* orApart(containersHere, containersOf);
+  const volumes = yield* orApart(volumesHere, volumesOf);
+  const built = yield* orApart(builtHere, builtOf);
+
+  const everything = Effect.gen(function* () {
+    return {
+      containers: yield* containers,
+      volumes: yield* volumes,
+      proxied: yield* proxiedHere,
+      built: yield* built,
+    };
+  });
+
   return {
-    containers: yield* together(containersHere),
+    containers: yield* together(containers),
     everything: yield* together(everything),
   };
 });
@@ -192,7 +197,7 @@ const look = (kept: Kept) =>
     const { live } = kept.record.deployment;
     const { name } = kept;
     const seen = yield* kept.shared.seen.everything;
-    const containers = seen.containers(name);
+    const containers = yield* seen.containers(name);
     const up = containers.filter((each) => each.running || each.restarting);
     const { passed } = kept;
 
@@ -207,7 +212,7 @@ const look = (kept: Kept) =>
     kept.isLiveUp = up.some(
       ({ release, running }) => running && release === live
     );
-    kept.data = seen.volumes(name);
+    kept.data = yield* seen.volumes(name);
 
     if (kept.isLiveUp !== wasLiveUp) {
       yield* Queue.offer(kept.shared.changes, true);
@@ -218,7 +223,7 @@ const look = (kept: Kept) =>
     return {
       containers,
       seen: {
-        built: seen.built(name),
+        built: yield* seen.built(name),
         running: up.map(({ release }) => release),
         passed: stillPassed ? passed.release : null,
         isFiled: (yield* filedNow(kept.places, name)) === proxied,
@@ -359,7 +364,9 @@ const metBy = (kept: Kept, live: string) =>
   Effect.gen(function* () {
     const spec = yield* specOf(kept, live);
 
-    const container = (yield* kept.shared.seen.containers)(kept.name).find(
+    const containers = yield* kept.shared.seen.containers;
+
+    const container = (yield* containers(kept.name)).find(
       ({ release }) => release === live
     );
 
