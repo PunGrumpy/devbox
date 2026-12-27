@@ -54,7 +54,7 @@ export interface FakeDocker {
   readonly volumes: Map<string, ReadonlyMap<string, string>>;
   /** The deploy keys a git host lets read its private repos, each as its public half. */
   readonly letIn: Set<string>;
-  /** Who may log in to each database's volume, and with which password, null once it is shut out. */
+  /** Who may log in to each database's volume, and what PostgreSQL checks the password by, null once it is shut out. */
   readonly logins: Map<string, Map<string, string | null>>;
   /** Whether PostgreSQL refuses what devboxd tells it. */
   sqlFails: boolean;
@@ -297,6 +297,12 @@ export const withDocker = (m: FakeMachine, state: string) => {
 
     if (members === undefined) {
       return failed(`Error response from daemon: network ${network} not found`);
+    }
+
+    if (docker.containers.get(member)?.restarting === true) {
+      return failed(
+        `Error response from daemon: Container ${member} is restarting, wait until the container is running`
+      );
     }
 
     if (verb === "connect") {

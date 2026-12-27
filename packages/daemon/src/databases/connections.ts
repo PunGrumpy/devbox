@@ -14,13 +14,13 @@ import type {
   DisconnectAsk,
 } from "@devbox/machine/database.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { NO_PROJECT } from "@devbox/machine/project.ts";
-import { Effect, Option, Redacted, Result } from "effect";
+import { NO_PROJECT, SECRET_UNWRITTEN } from "@devbox/machine/project.ts";
+import { Effect, Option, Queue, Redacted, Result } from "effect";
 
 import { DockerError } from "../deploy/docker.ts";
 import { refused } from "../deploy/projects.ts";
 import type { OwnEnv, Projects, Refused } from "../deploy/projects.ts";
-import { joinProjects, serverNow } from "./docker.ts";
+import { joinProjects, serverNow, takeDown } from "./docker.ts";
 import { writeDatabase } from "./files.ts";
 import { change } from "./keeper.ts";
 import type { Kept } from "./keeper.ts";
@@ -54,8 +54,9 @@ const begin = (
 ) =>
   kept.shared.writing.withPermit(
     Effect.gen(function* () {
-      const before = connectionOf(kept.record, project);
-      const next = Result.flatMap(quiet(kept.record), () => decide(before));
+      const next = Result.flatMap(quiet(kept.record), () =>
+        decide(connectionOf(kept.record, project))
+      );
 
       if (Result.isFailure(next)) {
         return Result.fail(next.failure);
@@ -73,16 +74,25 @@ const begin = (
 
       kept.record = record;
 
-      return Result.succeed(before ?? next.success);
+      return Result.succeed(next.success);
     })
   );
+
+const unlessUnwritten = <A>(set: Result.Result<A, Refused>) =>
+  Result.isFailure(set) && set.failure.error === SECRET_UNWRITTEN
+    ? Effect.fail(
+        new DockerError({
+          message: "devboxd could not write the project's env file",
+        })
+      )
+    : Effect.succeed(set);
 
 const finish = <R>(
   kept: Kept,
   project: string,
   work: Effect.Effect<Result.Result<string, Refused>, DockerError, R>
 ) =>
-  kept.busy.withPermit(work).pipe(
+  kept.busy.withPermit(Effect.flatMap(work, unlessUnwritten)).pipe(
     Effect.map(Result.map(() => ({ database: kept.name }))),
     Effect.catch(({ message }) =>
       Effect.gen(function* () {
@@ -103,17 +113,25 @@ const envOf = (kept: Kept, project: string, name: string) =>
     isOwn: isAddressOf(kept.name, project),
   }) satisfies OwnEnv;
 
+const LEFT_ALONE = new Set([ENV_TAKEN, NO_PROJECT]);
+
+const clearEnv = (envs: ProjectEnvs, own: OwnEnv) =>
+  Effect.map(envs.setEnv(own, null), (set) =>
+    Result.isFailure(set) && LEFT_ALONE.has(set.failure.error)
+      ? Result.succeed(own.project)
+      : set
+  );
+
 const networksOf = (kept: Kept) =>
   Effect.map(serverNow(kept.name), (server) =>
-    server === null
-      ? null
-      : { isUp: server.running, on: Object.keys(server.addresses) }
+    server?.running === true ? Object.keys(server.addresses) : null
   );
 
 /**
  * Connects a project to a database: a login of its own there with a new password, the project's
  * network, and last the address in the project's env file, which its next container gets. One that
- * was cut off is written down as not connected, and the same ask goes on with it.
+ * was cut off is written down as not connected, and the same ask goes on with it, also under another
+ * name, once the name from before is out of the env file.
  */
 export const connect = (
   kept: Kept,
@@ -123,8 +141,9 @@ export const connect = (
   Effect.gen(function* () {
     const own = envOf(kept, project, env);
     const target = replace ? { ...own, isOwn: () => true } : own;
+    const before = connectionOf(kept.record, project);
 
-    if (connectionOf(kept.record, project)?.connected === true) {
+    if (before?.connected === true) {
       return refused(409, ALREADY_CONNECTED);
     }
 
@@ -134,14 +153,22 @@ export const connect = (
       return Result.fail(free.failure);
     }
 
-    const before = yield* begin(kept, project, () =>
+    if (before !== undefined && before.env !== env) {
+      const cleared = yield* clearEnv(envs, envOf(kept, project, before.env));
+
+      if (Result.isFailure(cleared)) {
+        return Result.fail(cleared.failure);
+      }
+    }
+
+    const begun = yield* begin(kept, project, () =>
       kept.isLiveUp
         ? Result.succeed({ env, project, connected: false })
         : refused(409, DATABASE_DOWN)
     );
 
-    if (Result.isFailure(before)) {
-      return Result.fail(before.failure);
+    if (Result.isFailure(begun)) {
+      return Result.fail(begun.failure);
     }
 
     return yield* finish(
@@ -150,20 +177,16 @@ export const connect = (
       Effect.gen(function* () {
         const networks = yield* networksOf(kept);
 
-        if (networks?.isUp !== true) {
+        if (networks === null) {
           return yield* new DockerError({ message: DATABASE_DOWN });
         }
 
         const password = yield* newPassword;
         yield* letIn(kept.name, project, password);
-        yield* joinProjects(kept.name, networks.on, [
+        yield* joinProjects(kept.name, networks, [
           ...reachedBy(kept.record),
           project,
         ]);
-
-        if (before.success.env !== env) {
-          yield* envs.setEnv(envOf(kept, project, before.success.env), null);
-        }
 
         const set = yield* envs.setEnv(
           target,
@@ -181,12 +204,12 @@ export const connect = (
     );
   });
 
-const LEFT_ALONE = new Set([ENV_TAKEN, NO_PROJECT]);
-
 /**
  * Disconnects a project from a database: it is off the project's network and the login is shut at
  * once, and then the address leaves the project's env file, unless someone wrote another value there.
- * What the project stored stays. A database that does not run is left with a login nothing reaches.
+ * What the project stored stays. The container of a database that does not run is taken down, since
+ * docker takes one that keeps exiting off no network, and the one `keep` starts joins only the
+ * projects that are left. The login stays as it was then, and nothing reaches it.
  */
 export const disconnect = (
   kept: Kept,
@@ -194,14 +217,14 @@ export const disconnect = (
   { project }: DisconnectAsk
 ) =>
   Effect.gen(function* () {
-    const before = yield* begin(kept, project, (connection) =>
+    const begun = yield* begin(kept, project, (connection) =>
       connection === undefined
         ? refused(404, NOT_CONNECTED)
         : Result.succeed({ ...connection, connected: false })
     );
 
-    if (Result.isFailure(before)) {
-      return Result.fail(before.failure);
+    if (Result.isFailure(begun)) {
+      return Result.fail(begun.failure);
     }
 
     return yield* finish(
@@ -210,26 +233,24 @@ export const disconnect = (
       Effect.gen(function* () {
         const networks = yield* networksOf(kept);
 
-        if (networks !== null) {
-          yield* joinProjects(kept.name, networks.on, reachedBy(kept.record));
-        }
-
-        if (networks?.isUp === true) {
+        if (networks === null) {
+          yield* takeDown(kept.name);
+          yield* Queue.offer(kept.nudge, true);
+        } else {
+          yield* joinProjects(kept.name, networks, reachedBy(kept.record));
           yield* shutOut(kept.name, project);
         }
 
-        const set = yield* envs.setEnv(
-          envOf(kept, project, before.success.env),
-          null
+        const cleared = yield* clearEnv(
+          envs,
+          envOf(kept, project, begun.success.env)
         );
 
-        if (Result.isFailure(set) && !LEFT_ALONE.has(set.failure.error)) {
-          return set;
+        if (Result.isSuccess(cleared)) {
+          yield* change(kept, (record) => without(record, project));
         }
 
-        yield* change(kept, (record) => without(record, project));
-
-        return Result.succeed(project);
+        return cleared;
       })
     );
   });

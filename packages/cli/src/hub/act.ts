@@ -14,6 +14,7 @@ import {
   DATABASE_UNWRITTEN,
   databaseAskOf,
   databaseNamed,
+  ENV_CONNECTED,
   ENV_TAKEN,
   NO_DATABASE,
   NO_DOCKER_FOR_DATABASES,
@@ -1380,6 +1381,13 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: () =>
       "That project already has a value of that name. Choose another name, or say that this may replace it.",
+  },
+  {
+    status: CONFLICT,
+    is: saying(ENV_CONNECTED),
+    reply: CONFLICT,
+    say: () =>
+      "Another database gives that project its address under that name. Disconnect that one first, or choose another name.",
   },
   {
     status: NOT_FOUND,

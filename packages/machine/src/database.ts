@@ -115,6 +115,10 @@ export const ALREADY_CONNECTED =
 /** What devboxd answers, with 409, to a connection under a name the project's env file already sets. */
 export const ENV_TAKEN = "that project already has a value of that name";
 
+/** What devboxd answers, with 409, to a connection under a name another database's address is under. */
+export const ENV_CONNECTED =
+  "another database gives that project its address under that name";
+
 /** What devboxd answers, with 404, to a disconnection of a project that is not connected. */
 export const NOT_CONNECTED = "that project is not connected to that database";
 

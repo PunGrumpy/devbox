@@ -3,6 +3,8 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -22,6 +24,7 @@ import {
   DATABASE_DOWN,
   DATABASE_REFUSED,
   DATABASE_SETTLING,
+  ENV_CONNECTED,
   ENV_TAKEN,
   NO_DATABASE,
   NOT_CONNECTED,
@@ -33,6 +36,7 @@ import type { Fields } from "@devbox/machine/signed.ts";
 import { Effect } from "effect";
 
 import {
+  letsIn,
   machine,
   made,
   make,
@@ -95,7 +99,7 @@ const reaches = (server: Server, project = "web", env = "DATABASE_URL") => {
   return (
     docker.networks.get(networkOf(project))?.has(hostname) === true &&
     docker.containers.get(hostname)?.running === true &&
-    docker.logins.get(hostname)?.get(username) === password &&
+    letsIn(docker.logins.get(hostname)?.get(username), password) &&
     pathname === `/${username}`
   );
 };
@@ -167,7 +171,15 @@ describe("a project a hub connects to a database", () => {
 
     expect(password.length).toBeGreaterThan(40);
 
-    for (const said of [JSON.stringify([server.m.calls, value]), log, err]) {
+    const psqlRead = [...server.m.stdin.values()].join("\n");
+    expect(psqlRead).toContain("password 'SCRAM-SHA-256$");
+
+    for (const said of [
+      JSON.stringify([server.m.calls, value]),
+      psqlRead,
+      log,
+      err,
+    ]) {
       expect(said).not.toContain(password);
     }
 
@@ -321,6 +333,41 @@ describe("a project a hub connects to a database", () => {
   });
 });
 
+describe("a project two databases are connected to", () => {
+  test("has an address of each, and never one of them in place of the other", async () => {
+    const server = machine();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* connected(hub);
+        yield* make(hub, "18", "logs");
+        yield* someTime;
+        const first = addressIn(server);
+
+        const held = yield* connect(hub, {
+          database: "logs",
+          replace: "yes",
+        });
+
+        const other = yield* connect(hub, {
+          database: "logs",
+          env: "LOGS_URL",
+        });
+
+        return { held, other, isKept: addressIn(server) === first };
+      })
+    );
+
+    expect(refusal(value.held)).toEqual([409, ENV_CONNECTED]);
+    expect(value.other.status).toBe(200);
+    expect(value.isKept).toBe(true);
+    expect([reaches(server), reaches(server, "web", "LOGS_URL")]).toEqual([
+      true,
+      true,
+    ]);
+  });
+});
+
 describe("a connection that was cut off", () => {
   test("is shown as not connected, and the same ask goes on with it", async () => {
     const server = machine();
@@ -348,6 +395,30 @@ describe("a connection that was cut off", () => {
     expect(value.finished.status).toBe(200);
     expect(reaches(server)).toBe(true);
     expect(err).toContain("could not write to the log");
+  });
+
+  test("leaves no address under the name it was first asked for, also when it is cut off again", async () => {
+    const server = machine();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* both(hub);
+        server.docker.sqlFails = true;
+        yield* connect(hub, { env: "FIRST_URL" });
+        writeEnv(
+          server,
+          `FIRST_URL=postgresql://${loginOf("web")}:old@${serverOf("main")}:5432/${loginOf("web")}\n`
+        );
+        yield* connect(hub, { env: "SECOND_URL" });
+        const between = envIn(server);
+        server.docker.sqlFails = false;
+        yield* disconnect(hub);
+
+        return between;
+      })
+    );
+
+    expect([value, envIn(server)]).toEqual(["", ""]);
   });
 
   test("can be taken back instead, which leaves nothing of it", async () => {
@@ -419,6 +490,58 @@ describe("a project a hub disconnects from a database", () => {
 
     expect(envIn(server)).toBe("DATABASE_URL=postgresql://elsewhere/web\n");
     expect(networksOf(server)).toEqual([DATABASES_NETWORK]);
+  });
+
+  test("is let go also while docker starts the database over and over, and the next container is not on its network", async () => {
+    const server = machine();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* connected(hub);
+        const crashing = server.docker.containers.get(serverOf("main"));
+        Object.assign(crashing ?? {}, { running: false, restarting: true });
+        const gone = yield* disconnect(hub);
+        yield* someTime;
+
+        return { gone, crashing };
+      })
+    );
+
+    const next = server.docker.containers.get(serverOf("main"));
+
+    expect(value.gone.status).toBe(200);
+    expect(next?.running).toBe(true);
+    expect(next).not.toBe(value.crashing);
+    expect(networksOf(server)).toEqual([DATABASES_NETWORK]);
+  });
+
+  test("is said to be half done when its env file cannot be written, and the same ask finishes it", async () => {
+    const server = machine();
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* connected(hub);
+        const written = envIn(server);
+        const file = envFileOf(server);
+        renameSync(file, `${file}.away`);
+        mkdirSync(file);
+        const half = yield* disconnect(hub);
+        const between = (yield* main(hub))?.projects;
+        rmdirSync(file);
+        writeEnv(server, written);
+        const whole = yield* disconnect(hub);
+
+        return { between, half, whole };
+      })
+    );
+
+    expect(refusal(value.half)).toEqual([502, CONNECT_UNFINISHED]);
+    expect(value.between).toEqual([
+      { project: "web", env: "DATABASE_URL", connected: false },
+    ]);
+    expect(value.whole.status).toBe(200);
+    expect(envIn(server)).toBe("");
+    expect(err).toContain("could not write the project's env file");
   });
 
   test("is let go also while the database does not run, so both can be removed", async () => {

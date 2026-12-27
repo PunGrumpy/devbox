@@ -286,7 +286,9 @@ const connects = (databases: Databases) =>
     });
   });
 
-const openSession = async (address: string) => {
+const holdsOpen = async (project: string, statements: string) => {
+  const address = await addressOf(project);
+
   const session = Bun.spawn(
     [
       "docker",
@@ -295,16 +297,17 @@ const openSession = async (address: string) => {
       "psql",
       address.replace(serverOf(NAME), "127.0.0.1"),
       "--command",
-      "select pg_sleep(60)",
+      `${statements}select pg_sleep(60)`,
     ],
     { stdout: "ignore", stderr: "ignore" }
   );
 
-  const waited = await sql(
-    `do $$ begin for i in 1..100 loop perform pg_sleep(0.1), pg_stat_clear_snapshot(); exit when exists (select from pg_stat_activity where usename = '${loginOf(FIRST)}'); end loop; end $$`
+  const sleeps = `from pg_stat_activity where usename = '${loginOf(project)}' and wait_event = 'PgSleep'`;
+  await sql(
+    `do $$ begin for i in 1..100 loop perform pg_sleep(0.1), pg_stat_clear_snapshot(); exit when exists (select ${sleeps}); end loop; end $$`
   );
-
-  check(waited.code === 0, "a project holds a session open", waited.why);
+  const held = await sql(`select count(*) ${sleeps}`);
+  check(held.said === "1", "a project holds a session open", held.why);
 
   return session;
 };
@@ -323,7 +326,7 @@ const staysConnected = (databases: Databases) =>
         again.why
       );
 
-      return await openSession(first);
+      return await holdsOpen(FIRST, "");
     });
 
     const disconnectedAt = performance.now();
@@ -375,7 +378,26 @@ const staysConnected = (databases: Databases) =>
     });
 
     yield* taken(databases, disconnect(FIRST));
+
+    const holding = yield* Effect.promise(
+      async () =>
+        await holdsOpen(
+          SECOND,
+          `begin; alter role ${loginOf(SECOND)} password 'mine'; `
+        )
+    );
+
     yield* taken(databases, disconnect(SECOND));
+
+    yield* Effect.promise(async () => {
+      await holding.exited;
+
+      const { said } = await sql(
+        `select rolcanlogin from pg_roles where rolname = '${loginOf(SECOND)}'`
+      );
+
+      check(said === "f", "one that held its own login is shut out too", said);
+    });
   });
 
 const comesBack = (databases: Databases) =>

@@ -33,13 +33,16 @@ A first start that fails leaves nothing of use, so the next try begins with an e
 
 - **Another name.** Add `"env": "MAIN_URL"`.
 - **A name the project already sets** is refused, and nothing changes. Add `"replace": true` to write over it. devboxd keeps no copy of the old value.
-- **Several projects** can use one database server. None can open the data of another.
+- **Several projects** can use one database server. None can open the data of another, and each may have 40 sessions open at once.
+- **Several databases** can serve one project, each under a name of its own. A name that holds the address of one is refused for another, also with `replace`.
 
 `host.databases` lists a database's `projects`. One with `connected: false` was cut off halfway, or is on its way. Ask for the same again to finish it.
 
 ## Disconnect it
 
 `{"act": "disconnect", "database": "main", "project": "web"}` works at once: devboxd takes the database off the project's network, ends its open sessions and shuts its login. It then takes the address out of the env file, unless someone wrote another value there. **What the project stored stays**, and it finds it again when you connect it again, with a new password.
+
+When the database does not run, or keeps exiting, devboxd takes its container down and starts a new one, which is on the networks of the other projects only.
 
 A project or a database that is connected is not removed. Disconnect them first.
 
@@ -65,7 +68,7 @@ A database that never worked leaves no volume.
 
 - **Only the projects connected to it.** It has no port on the machine. Every database starts on one network, `devbox--databases`, which has no way out and lets none of them reach another. A connected one also joins the network of each of its projects, and from there it can reach the internet, as the project can.
 - **A project's login** owns its own database, is no superuser, and opens no other.
-- **The hub never sees a password.** The owner's stays where only root reads it. A project's is in its env file, as its secrets are, and in the containers that got it.
+- **The hub never sees a password.** The owner's stays where only root reads it. A project's is in its env file, as its secrets are, and in the containers that got it. PostgreSQL gets only what it needs to check one.
 - **On the machine**, root gets in with `sudo docker exec --interactive --tty devbox--db-main psql --username postgres`.
 
 The server runs with `no-new-privileges` and five of root's capabilities, the ones its image needs to take its files and leave root.

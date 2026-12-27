@@ -4,6 +4,7 @@ import {
   DATABASE_SETTLING,
   DATABASE_TAKEN,
   DATABASE_UNWRITTEN,
+  ENV_CONNECTED,
   NO_DATABASE,
   NO_DOCKER_FOR_DATABASES,
   PROJECT_CONNECTED,
@@ -176,9 +177,19 @@ export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
             return refused(404, NO_DATABASE);
           }
 
-          return yield* ask.act === "connect"
-            ? connect(kept, envs, ask)
-            : disconnect(kept, envs, ask);
+          if (ask.act === "disconnect") {
+            return yield* disconnect(kept, envs, ask);
+          }
+
+          const isHeld = [...kepts.values()].some(
+            (other) =>
+              other !== kept &&
+              connectionOf(other.record, ask.project)?.env === ask.env
+          );
+
+          return isHeld
+            ? refused(409, ENV_CONNECTED)
+            : yield* connect(kept, envs, ask);
         })
       );
 

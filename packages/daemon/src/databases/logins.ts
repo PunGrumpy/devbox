@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 
 import { Host } from "@devbox/machine/host.ts";
 import { Effect } from "effect";
@@ -7,6 +7,11 @@ import { DockerError, reasonOf } from "../deploy/docker.ts";
 import { serverOf } from "./docker.ts";
 
 const SQL_MS = 15_000;
+
+/** The most sessions one project may have open in a database, which leaves room for the others. */
+export const MOST_SESSIONS = 40;
+
+const ROUNDS = 4096;
 
 /**
  * The login a project has in a database's server, and the one database there it owns. The prefix
@@ -33,12 +38,28 @@ export const isAddressOf =
     value.startsWith(beforePassword(project)) &&
     value.includes(afterPassword(database, project));
 
-/** A password nobody has yet, of letters an address and SQL take as they are. */
+/** A password nobody has yet, of letters an address takes as they are. */
 export const newPassword = Effect.sync(() =>
   randomBytes(32).toString("base64url")
 );
 
-// WARNING: the statements hold a password, so they go in on stdin, where no list of processes shows them, and neither PostgreSQL's log nor psql's errors may repeat one that failed.
+const keyed = (key: Buffer, text: string) =>
+  createHmac("sha256", key).update(text).digest();
+
+// WARNING: PostgreSQL gets this and never the password, since its log repeats the statement a server process died in, whatever that session set.
+const verifierOf = (password: string) => {
+  const salt = randomBytes(16);
+  const salted = pbkdf2Sync(password, salt, ROUNDS, 32, "sha256");
+
+  const stored = createHash("sha256")
+    .update(keyed(salted, "Client Key"))
+    .digest("base64");
+
+  const server = keyed(salted, "Server Key").toString("base64");
+
+  return `SCRAM-SHA-256$${ROUNDS}:${salt.toString("base64")}$${stored}:${server}`;
+};
+
 const asOwner = (database: string, statements: readonly string[]) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -64,9 +85,8 @@ const asOwner = (database: string, statements: readonly string[]) =>
       {
         timeoutMs: SQL_MS,
         stdin: [
-          "set log_min_error_statement = panic;",
-          "set log_statement = none;",
-          "set log_min_duration_statement = -1;",
+          "set lock_timeout = '5s';",
+          "set statement_timeout = '10s';",
           ...statements,
           "",
         ].join("\n"),
@@ -77,6 +97,9 @@ const asOwner = (database: string, statements: readonly string[]) =>
       return yield* new DockerError({ message: reasonOf(ran) });
     }
   });
+
+const endSessions = (login: string) =>
+  `select pg_terminate_backend(pid, 2000) from pg_stat_activity where usename = '${login}';`;
 
 /**
  * Lets `project` log in to `database` with `password` and no other, and has a database there that
@@ -89,18 +112,23 @@ export const letIn = (database: string, project: string, password: string) => {
   return asOwner(database, [
     "revoke connect on database postgres, template1 from public;",
     `select 'create role ${login}' where not exists (select from pg_roles where rolname = '${login}') \\gexec`,
-    `alter role ${login} with login nosuperuser nocreatedb nocreaterole noreplication nobypassrls password '${password}';`,
+    endSessions(login),
+    `alter role ${login} with login nosuperuser nocreatedb nocreaterole noreplication nobypassrls connection limit ${MOST_SESSIONS} password '${verifierOf(password)}';`,
     `select 'create database ${login} owner ${login}' where not exists (select from pg_database where datname = '${login}') \\gexec`,
     `revoke all on database ${login} from public;`,
   ]);
 };
 
-/** Ends what `project` has open in `database`, and lets it log in no more. Its data stays. */
+/**
+ * Ends what `project` has open in `database`, and lets it log in no more. Its data stays. Its sessions
+ * end before the login is shut too, since one that is changing its own login keeps devboxd from it.
+ */
 export const shutOut = (database: string, project: string) => {
   const login = loginOf(project);
 
   return asOwner(database, [
+    endSessions(login),
     `select 'alter role ${login} with nologin password null' where exists (select from pg_roles where rolname = '${login}') \\gexec`,
-    `select format('select pg_terminate_backend(%s)', pid) from pg_stat_activity where usename = '${login}' \\gexec`,
+    endSessions(login),
   ]);
 };
