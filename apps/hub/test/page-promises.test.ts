@@ -47,6 +47,20 @@ describe("a page that connects a notice service", () => {
     ).toBeNull();
   });
 
+  test("says why one test was refused, also once another arrived", async () => {
+    expect(
+      await noticePlaces.broken([
+        SLACK,
+        SLOW,
+        press("Send a test to Team chat"),
+        { do: "role", role: "viewer" },
+        press("Send a test to On call"),
+        answer(1),
+        answer(0),
+      ])
+    ).toBeNull();
+  });
+
   test("changes only what the person changed", async () => {
     expect(
       await noticePlaces.broken([

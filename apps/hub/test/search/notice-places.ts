@@ -4,7 +4,7 @@ import { hearsText } from "@/lib/notice-places";
 import type { NoticePlace } from "@/lib/notice-places";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
-import { brokenPlace, placeOf } from "../support/places";
+import { placeOf } from "../support/places";
 import type { ModelHub } from "./model-hub";
 import { pageSearch } from "./page";
 import type { PageStep, Seen } from "./page";
@@ -26,13 +26,20 @@ const changeFirst =
 const SOMEBODY = {
   adds: (hub: ModelHub) => {
     const { places } = hub.held();
-    const id = `9${places.length}`;
+    const id = `${1 + Math.max(0, ...places.map((each) => Number(each.id)))}`;
 
     hub.change({
       places: [...places, placeOf(id, { name: `Another team ${id}` })],
     });
   },
-  "breaks one": changeFirst({ last: brokenPlace("1", "It is gone.").last }),
+  "breaks one": (hub: ModelHub) => {
+    changeFirst({
+      last: {
+        at: new Date(Date.now() + 1).toISOString(),
+        trouble: "It is gone.",
+      },
+    })(hub);
+  },
   "changes what one hears": changeFirst({ kinds: ["backups"] }),
   "removes one": (hub: ModelHub) => {
     hub.change({ places: hub.held().places.slice(1) });
@@ -128,6 +135,14 @@ const plan = (random: Random) =>
       { at: 1, do: "answer", lost: false },
     ],
     [
+      { do: "hub", now: "slow" },
+      { do: "press", name: "Send a test to Team chat" },
+      { do: "role", role: "viewer" },
+      { do: "press", name: "Send a test to On call" },
+      { at: 1, do: "answer", lost: false },
+      { at: 0, do: "answer", lost: false },
+    ],
+    [
       { do: "press", name: "Remove Team chat" },
       { do: "press", name: "Remove" },
     ],
@@ -209,6 +224,7 @@ export const noticePlaces = pageSearch({
   atRest: wrongPlaces,
   drops: /Signed out|is no longer on this hub|Removed /u,
   hides: /This hub has no key/u,
+  keepsRefusals: /Cancel/u,
   somebody: SOMEBODY,
   steps: (random) => [
     { do: "go", to: SLACK },
