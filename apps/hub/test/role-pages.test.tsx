@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { ROOT_OPS } from "@/lib/host";
-import type { Host, Run } from "@/lib/machines";
+import type { Host, Machine, Run } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 
 import { databaseMachine } from "./support/databases";
@@ -45,7 +45,12 @@ const names = () =>
     (each) => each.getAttribute("aria-label") ?? each.textContent
   );
 
-const CHOSEN = { agents: ["claude"], apps: ["t3"], skills: [], tools: ["go"] };
+const CHOSEN = {
+  agents: ["claude"],
+  apps: ["t3"],
+  skills: [],
+  tools: ["go"],
+} satisfies Machine["chosen"];
 
 const shown = async (address: string, role: Role) => {
   await leave();
@@ -159,9 +164,13 @@ describe("a machine's page", () => {
   test("lets an owner alone change what it has", async () => {
     await shown("#/machines/edge-7/workspace", "member");
     expect(text()).toContain(`Changing what edge-7 has ${TAKES_OWNER}`);
+    expect(text()).not.toContain("Adding edge-7 again");
+
+    await shown("#/machines/edge-7/workspace", "owner");
+    expect(text()).toContain("Adding edge-7 again");
 
     await shown("#/machines/edge-7/services", "member");
-    expect(text()).toContain("An owner can tick it under Workspace");
+    expect(text()).toContain("T3 Code is not on edge-7.An owner can");
   });
 
   test("offers no reboot, update or removal below an owner", async () => {
