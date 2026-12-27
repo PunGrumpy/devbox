@@ -403,7 +403,12 @@ const ServerPart = () => (
   <div className={`${CARD} max-w-(--measure)`}>
     <div className="flex flex-col gap-4 p-4">
       <LineOf>Name</LineOf>
-      <p className="text-muted text-sm">{opsSaid(SERVER_START.draft.ops)}</p>
+      <div className="flex items-start gap-x-4">
+        <p className="text-muted min-w-0 flex-1 text-sm text-pretty">
+          {opsSaid(SERVER_START.draft.ops)}
+        </p>
+        <span className="h-8 w-20 shrink-0" />
+      </div>
     </div>
     <CardFoot note="Its code works once, for ten minutes.">
       <span className="h-7" />
