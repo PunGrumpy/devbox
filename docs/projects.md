@@ -220,6 +220,8 @@ The hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends) when a pro
 > [!NOTE]
 > The check never leaves the machine, so it says nothing of your domain, its DNS or its certificate.
 
+The hub's page shows each live project by its site's own icon, so your site's log may show whoever has the page open asking for `/favicon.ico`, then `/favicon.svg` if there is none, with no referrer.
+
 ## Let an agent deploy
 
 An agent can ship a fix by itself: deploy, read the log, fix the code, push, deploy again. A deploy that fails reaches no visitor.
