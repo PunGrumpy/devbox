@@ -62,12 +62,66 @@ const startOf = ({
   port: String(said?.port ?? from.port),
 });
 
-const useKeptDraft = createKept<Partial<SpecDraft>>();
+interface KeptDraft {
+  readonly from: SpecDraft | null;
+  readonly machine: string;
+  readonly typed: Partial<SpecDraft>;
+}
 
-const NOTHING_TYPED: Partial<SpecDraft> = {};
+const useKeptDraft = createKept<KeptDraft>();
 
 const draftOfWhat = (project: ProjectName | null) =>
   project === null ? "new" : `${project.machine}/${project.name}`;
+
+/**
+ * What the person typed over a project's setting, or over none for a new one, found again on the way
+ * back together with the setting it began from. `moved` says that the project has been set to
+ * something else since, so sending the draft would undo that. `took` is for once the hub has it.
+ */
+export const useTyping = (project: Project | null, startsOn: () => string) => {
+  const now = project === null ? EMPTY_SPEC : draftOf(project);
+  const setting = JSON.stringify(now);
+  const [began, setBegan] = useState<SpecDraft>(now);
+  const [settled, setSettled] = useState<readonly SpecDraft[]>([]);
+
+  const [{ from: keptFrom, machine, typed }, setKept, letGo] = useKeptDraft(
+    draftOfWhat(project),
+    { from: null, machine: project?.machine ?? startsOn(), typed: {} }
+  );
+
+  const from = keptFrom ?? began;
+
+  return {
+    onChoose: (next: string) => {
+      setKept((before) => ({ ...before, machine: next }));
+    },
+    edit: (over: Partial<SpecDraft>) => {
+      setKept((before) => ({
+        ...before,
+        from: before.from ?? began,
+        typed: { ...before.typed, ...over },
+      }));
+    },
+    onAgain: () => {
+      setBegan(now);
+      setSettled([]);
+      setKept((before) => ({ ...before, from: null, typed: {} }));
+    },
+    took: (sent: Pick<Project, "spec">) => {
+      setSettled((before) => [...before, draftOf(sent)]);
+      letGo();
+    },
+    moved: [from, ...settled].every((each) => JSON.stringify(each) !== setting),
+    from,
+    machine,
+    typed,
+  };
+};
+
+type Typing = ReturnType<typeof useTyping>;
+
+const isUnderWay = (project: Project | null, { image = "" }: Typing["typed"]) =>
+  project !== null || image.trim() !== "";
 
 interface Drafting {
   readonly machine: string;
@@ -77,6 +131,7 @@ interface Drafting {
   readonly projects: readonly Project[];
   /** Whether nothing is being sent, since a project just sent is there by its own name. */
   readonly resting: boolean;
+  readonly typing: Typing;
 }
 
 /**
@@ -91,18 +146,13 @@ export const useDraft = ({
   project,
   projects,
   resting,
+  typing: { edit, from, typed },
 }: Drafting) => {
   const isNew = project === null;
 
-  const [from, setFrom] = useState<SpecDraft>(
-    isNew ? EMPTY_SPEC : draftOf(project)
-  );
-
-  const [typed, setTyped] = useKeptDraft(draftOfWhat(project), NOTHING_TYPED);
-
   const [read, setRead] = useState<Read | null>(null);
   const [named, setNamed] = useState<Named | null>(null);
-  const [opened, setOpened] = useState(!isNew);
+  const [opened, setOpened] = useState(() => isUnderWay(project, typed));
   const source = typed.source ?? from.source;
   const typedUrl = typed.url ?? from.url;
   const { branch: shownBranch, url } = addressIn(typedUrl);
@@ -147,7 +197,7 @@ export const useDraft = ({
 
   return {
     edit: (over: Partial<SpecDraft>) => {
-      setTyped((before) => ({ ...before, ...over }));
+      edit(over);
 
       if (over.image !== undefined && over.image.trim() !== "") {
         setOpened(true);
@@ -158,10 +208,6 @@ export const useDraft = ({
     },
     open: () => {
       setOpened(true);
-    },
-    startFrom: (now: Project) => {
-      setFrom(draftOf(now));
-      setTyped({});
     },
     draft,
     look,

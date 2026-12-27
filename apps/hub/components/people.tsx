@@ -70,7 +70,7 @@ interface AddPersonProps {
 const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [typed, setTyped] = useKeptWords("login", "");
+  const [typed, setTyped, letGo] = useKeptWords("login", "");
   const [role, setRole] = useKeptRole("login", "viewer");
   const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
   const sending = phase === "sending";
@@ -87,6 +87,11 @@ const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
 
     setPhase("sending");
     const outcome = await requestAdd(login, role);
+
+    if (outcome.ok) {
+      letGo();
+    }
+
     await onSettled(outcome, null);
     setPhase("idle");
 

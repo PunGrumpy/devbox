@@ -15,10 +15,13 @@ import {
 } from "./support/databases";
 import { project } from "./support/projects";
 import { step } from "./support/step";
+import { endVisits, visit } from "./support/visit";
 
 const HUB = { key: "pub-key-123", url: "https://hub.example.com" };
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 const sent: string[] = [];
+
+let takes = false;
 
 GlobalRegistrator.register({
   settings: {
@@ -32,10 +35,13 @@ GlobalRegistrator.register({
             sent.push(`${request.method} ${pathname}${search} ${said}`.trim());
           }
 
-          return new window.Response(JSON.stringify({ error: "Not now." }), {
-            headers: { "content-type": "application/json" },
-            status: 409,
-          });
+          return new window.Response(
+            JSON.stringify(takes ? {} : { error: "Not now." }),
+            {
+              headers: { "content-type": "application/json" },
+              status: takes ? 202 : 409,
+            }
+          );
         },
       },
     },
@@ -162,7 +168,9 @@ afterEach(async () => {
     root?.unmount();
   });
   document.body.replaceChildren();
+  endVisits();
   sent.length = 0;
+  takes = false;
 });
 
 afterAll(async () => {
@@ -480,5 +488,61 @@ describe("a database's page", () => {
 
     expect(restore()).not.toBeNull();
     expect(document.activeElement).toBe(restore());
+  });
+});
+
+const comeTo = async (key: string, hash: string) => {
+  await step(() => {
+    root?.unmount();
+  });
+  document.body.replaceChildren();
+  visit(key);
+  await mount(hash, databaseMachine("edge-7", []));
+};
+
+const FOR_SHOP = "#/databases/new?machine=edge-7&project=shop";
+const VARIABLE = "Name it gets the address under";
+
+describe("a database's form that was left, on the way back", () => {
+  test("has all that was typed, the variable's name and the restore too", async () => {
+    await comeTo("form", FOR_SHOP);
+    await type("Name", "orders");
+    await type(VARIABLE, "ORDERS_URL");
+    await press("Start from a dump");
+    await type("Name the old database had", "main");
+    await type("Name of the new database", "main-again");
+    await comeTo("list", "#/databases");
+    await comeTo("form", FOR_SHOP);
+
+    expect(field("Name the old database had")?.value).toBe("main");
+    expect(field("Name of the new database")?.value).toBe("main-again");
+
+    await press("Empty");
+
+    expect(field("Name")?.value).toBe("orders");
+    expect(field(VARIABLE)?.value).toBe("ORDERS_URL");
+  });
+
+  test("has none of it when a field held a login", async () => {
+    await comeTo("login", FOR_SHOP);
+    await type(VARIABLE, "ORDERS_URL");
+    await type("Name", "postgres://made-up:word@db.example.com/shop");
+    await comeTo("list", "#/databases");
+    await comeTo("login", FOR_SHOP);
+
+    expect(field("Name")?.value).toBe("");
+    expect(field(VARIABLE)?.value).toBe("DATABASE_URL");
+  });
+
+  test("is empty once the machine took the database", async () => {
+    takes = true;
+    await comeTo("sent", "#/databases/new?machine=edge-7");
+    await type("Name", "orders");
+    await press("Make it");
+    await comeTo("list", "#/databases");
+    await comeTo("sent", "#/databases/new?machine=edge-7");
+
+    expect(sent).toHaveLength(1);
+    expect(field("Name")?.value).toBe("");
   });
 });

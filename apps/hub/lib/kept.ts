@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const MOST = 200;
 
@@ -56,17 +56,20 @@ export const createMemory = <Value>(placeOf = entryKey, most = MOST) => {
   };
 
   return {
+    drop: (key: string) => {
+      held.delete(key);
+    },
     keep: (name: string, value: Value) => {
       const key = at(name);
 
       if (key === null || held.get(key) === value) {
-        return;
+        return key;
       }
 
       held.delete(key);
 
       if (holdsLogin(JSON.stringify(value))) {
-        return;
+        return key;
       }
 
       held.set(key, value);
@@ -74,6 +77,8 @@ export const createMemory = <Value>(placeOf = entryKey, most = MOST) => {
       for (const old of [...held.keys()].slice(0, -most)) {
         held.delete(old);
       }
+
+      return key;
     },
     read: (name: string) => {
       const key = at(name);
@@ -83,18 +88,49 @@ export const createMemory = <Value>(placeOf = entryKey, most = MOST) => {
   };
 };
 
-/** Makes a hook like `useState` whose value a page finds again under `name` on the way back. */
+type Memory<Value> = ReturnType<typeof createMemory<Value>>;
+
+/**
+ * Keeps `value` in `memory` under `name` for as long as the page shows it. What it gives back lets
+ * go of it, for a form whose hub took what it says: that holds after the page has gone elsewhere,
+ * and until the value is another.
+ */
+export const useKeep = <Value>(
+  memory: Memory<Value>,
+  name: string,
+  value: Value
+) => {
+  const last = useRef<{
+    readonly isGone: boolean;
+    readonly key: string | null;
+    readonly value: Value;
+  } | null>(null);
+
+  useEffect(() => {
+    if (last.current?.isGone !== true || last.current.value !== value) {
+      last.current = { isGone: false, key: memory.keep(name, value), value };
+    }
+  });
+
+  return () => {
+    if (last.current !== null && last.current.key !== null) {
+      memory.drop(last.current.key);
+      last.current = { ...last.current, isGone: true };
+    }
+  };
+};
+
+/**
+ * Makes a hook like `useState` whose value a page finds again under `name` on the way back. The
+ * third thing it gives lets go of the value, as `useKeep` does.
+ */
 export const createKept = <Value>() => {
   const memory = createMemory<Value>();
 
   return (name: string, start: Value) => {
     const [value, setValue] = useState(() => memory.read(name) ?? start);
 
-    useEffect(() => {
-      memory.keep(name, value);
-    });
-
-    return [value, setValue] as const;
+    return [value, setValue, useKeep(memory, name, value)] as const;
   };
 };
 
