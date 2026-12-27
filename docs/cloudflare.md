@@ -51,7 +51,7 @@ To sign in to a Preview, give Previews secrets of their own with `npx wrangler p
 
 1. Select **New machine**, **A machine I code on** on the Worker's page.
 2. Type the machine's name, choose what it gets, and select **Make a command**.
-3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, add the flags you set it up with, and tick every agent, app, tool and skill it should keep, T3 Code too. The command names all four lists, and [each replaces the whole one](agents.md):
+3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, tick every agent, app, tool and skill it should keep, T3 Code too. The command names all four lists, and it [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out. The other flags stay as they are:
 
 ```sh
 devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <code>
@@ -117,7 +117,7 @@ Then the machine runs `devbox up` with `--tunnel` and `--public-url`. A publish 
 > [!IMPORTANT]
 > A tunnel can outlast its machine on the hub, such as when a publish stopped halfway or the machine is offline. The page lists every address the hub made under **Integrations**, **Cloudflare**. **Unpublish at Cloudflare only** takes one down without asking the machine.
 
-After that, the machine keeps trying a tunnel that is gone, until you publish it again or run `devbox up` on it with your flags, without `--tunnel` and `--public-url`.
+After that, the machine keeps trying a tunnel that is gone, until you publish it again or run `devbox up --public-url none` on it.
 
 ### Requests
 

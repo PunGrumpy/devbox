@@ -8,7 +8,7 @@ import {
   ActionNotice,
   Ask,
   useAnchor,
-  useFocusBack,
+  useFocusNext,
   useMachineAction,
 } from "@/components/actions";
 import {
@@ -32,6 +32,7 @@ import { TOKEN_NOTE } from "@/lib/integrations";
 import { hostnameIn } from "@/lib/machines";
 import type { Cloudflare, Made } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
+import { catchFocus } from "@/lib/page-focus";
 import { markSignedOut, refreshAfterChange } from "@/lib/store";
 
 interface Notice {
@@ -141,7 +142,7 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
     }
 
     if (!outcome.ok) {
-      input.current?.focus();
+      catchFocus(input.current);
     }
 
     await settle(outcome, onNotice, false);
@@ -235,7 +236,7 @@ const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
   const confirming = phase === "confirming";
   const sending = phase === "sending";
 
-  useFocusBack(ref, phase !== "idle");
+  useFocusNext(ref, phase !== "idle");
 
   const handleCancel = () => {
     setPhase("idle");
@@ -333,8 +334,8 @@ export const CloudflareCard = ({
   const may = useMay();
   const card = useRef<HTMLDivElement>(null);
 
-  useFocusBack(card, cloudflare !== null);
-  useFocusBack(card, cloudflare === null);
+  useFocusNext(card, cloudflare !== null);
+  useFocusNext(card, cloudflare === null);
 
   const said =
     notice === null ? null : (

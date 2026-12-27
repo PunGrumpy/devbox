@@ -18,6 +18,7 @@ import {
   PROXY,
   PROXY_IMAGE,
   PROXY_NETWORK,
+  filedIn,
   proxiedIn,
   siteOf,
 } from "./proxy.ts";
@@ -161,6 +162,18 @@ export const proxiedNow = (project: string) =>
     }
 
     return proxiedIn(yield* loaded, project);
+  });
+
+/** The release of `project` that its site file sends visitors to, or null when it has none. */
+export const filedNow = ({ state }: ProjectPlaces, project: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const site = yield* fs
+      .readFileString(siteFile(state, project))
+      .pipe(Effect.orElseSucceed(() => ""));
+
+    return filedIn(site, project);
   });
 
 const settleSite = (file: string, site: Option.Option<string>) =>

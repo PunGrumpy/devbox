@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { countText, listed } from "@/lib/count";
 import { jsonIn, settle } from "@/lib/ops";
@@ -170,7 +171,7 @@ export const addressProblem = (typed: string, service: NoticeService) => {
   return serviceAt(url.host) === service ? null : WRONG_HOST[service];
 };
 
-const NAME = /^\S(?:[^\p{Cc}]{0,58}\S)?$/u;
+const NAME = /^(?!\s)[^\p{Cc}]{1,60}(?<!\s)$/u;
 
 export const nameProblem = (
   typed: string,
@@ -180,6 +181,10 @@ export const nameProblem = (
 
   if (!NAME.test(name)) {
     return "A name takes up to 60 characters.";
+  }
+
+  if (name.includes("/") || /^https?:/iu.test(name)) {
+    return "Everyone who uses this hub sees the name, so it is no address and holds no /.";
   }
 
   return others.some((each) => each.name.toLowerCase() === name.toLowerCase())
@@ -309,7 +314,7 @@ const savedIn = (
   return place === null ? null : ({ kind: "saved", place } satisfies Saved);
 };
 
-export const requestNoticePlaces = async (request: FetchLike = fetch) =>
+export const requestNoticePlaces = async (request: FetchLike = askOnce) =>
   await settle(
     request(PATH, {
       cache: "no-store",
@@ -327,7 +332,7 @@ export const requestNoticePlaces = async (request: FetchLike = fetch) =>
 export const requestPlace = async (
   place: NoticePlace | null,
   wanted: Wanted,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle<Saved>(
     place === null
@@ -340,7 +345,7 @@ export const requestPlace = async (
 
 export const requestTest = async (
   place: NoticePlace,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(`${pathOf(place)}/test`, send("POST")),
@@ -351,7 +356,7 @@ export const requestTest = async (
 
 export const requestRemoval = async (
   place: NoticePlace,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(pathOf(place), send("DELETE")),

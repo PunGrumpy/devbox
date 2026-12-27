@@ -125,7 +125,7 @@ describe("the page's copy of the blueprint's rules", () => {
     const ran = Bun.spawn(
       [
         process.execPath,
-        path.join(import.meta.dir, "support", "provision.mjs"),
+        path.join(import.meta.dir, "hub-side", "provision.ts"),
       ],
       { stdin: Response.json({ ...TAKEN, ...REFUSED }) }
     );

@@ -19,6 +19,7 @@ import {
   commitOf,
   daemon,
   deployed,
+  goBy,
   push,
   serverWith,
   WEB,
@@ -26,9 +27,6 @@ import {
 import type { Hub, Server } from "./support/projects.ts";
 
 const SILENT = "nothing answered on port 3000";
-
-const goBy = (seconds: number) =>
-  Effect.repeat(aSecond, { times: seconds - 1 });
 
 const behaves = ({ docker }: Server, how: "well" | "answers-500") => {
   docker.behaviours.set(commitOf("a"), how);

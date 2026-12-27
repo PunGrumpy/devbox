@@ -13,24 +13,16 @@ import {
   AgentInstallFailed,
   agentBin,
   agentName,
-  agentsBefore,
-  chooseAgents,
   installAgent,
   isAgentId,
   loginHint,
   presentAgents,
-  readSavedAgents,
   recordChosenAgents,
   removeDroppedAgents,
   skillsAgentsOf,
 } from "@devbox/machine/agents.ts";
 import type { AppId } from "@devbox/machine/app-list.ts";
-import {
-  AppFailed,
-  appsBefore,
-  chooseApps,
-  readSavedApps,
-} from "@devbox/machine/apps.ts";
+import { AppFailed, appsBefore } from "@devbox/machine/apps.ts";
 import type { KeptT3 } from "@devbox/machine/apps.ts";
 import { backupPaths } from "@devbox/machine/backup.ts";
 import { planBoard } from "@devbox/machine/board.ts";
@@ -69,21 +61,12 @@ import {
 } from "@devbox/machine/settings.ts";
 import { refText } from "@devbox/machine/skill-refs.ts";
 import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
-import {
-  chooseSkills,
-  hadEverySkill,
-  readSavedSkills,
-  recordChosenSkills,
-  skillsBefore,
-} from "@devbox/machine/skills.ts";
+import { recordChosenSkills } from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
-  chooseTools,
   miseGlobalConfig,
-  readSavedTools,
   TOOL_REGISTRY,
-  toolsBefore,
   toolsOnDisk,
 } from "@devbox/machine/tools.ts";
 import type { ToolIds } from "@devbox/machine/tools.ts";
@@ -107,6 +90,7 @@ import {
   STOPPED,
 } from "@devbox/machine/unit-scope.ts";
 import type { Installed, Scope } from "@devbox/machine/unit-scope.ts";
+import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import {
   codeRevision,
   workspaceStartedFile,
@@ -119,13 +103,16 @@ import { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { resticRepositoryOf } from "../backup/config.ts";
+import { mayTakeOff, sparingSessions } from "./agree.ts";
+import { chooseLists } from "./choose.ts";
 import { ensureApps, OWED_APPS, recordChosenApps } from "./ensure-apps.ts";
+import { isHubsRun, sinceLastRun } from "./last-flags.ts";
+import type { AskedFlags } from "./last-flags.ts";
 import {
   BackupFact,
   Change,
   dropInPath,
   machineInfoPath,
-  plan,
   profilePath,
   SCOPES,
   ServeState,
@@ -357,7 +344,8 @@ const gather = (
   ctx: Context,
   npm: string,
   saved: Facts["agents"]["saved"],
-  carried: boolean
+  carried: boolean,
+  was: { readonly baseDir: string; readonly listsMoved: boolean }
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -470,25 +458,34 @@ const gather = (
           enabled.stdout.trim() === "enabled"
       );
 
+    const baseDirs = new Set([config.baseDir, was.baseDir]);
+
     const detachedServes = Effect.map(host.processes, (processes) =>
       processes.filter(
         (p) =>
           ctx.self.every((part, i) => p.argv[i] === part) &&
           p.argv[ctx.self.length] === "serve" &&
           p.argv.some(
-            (arg, i) => arg === config.baseDir && p.argv[i - 1] === "--base-dir"
+            (arg, i) => baseDirs.has(arg) && p.argv[i - 1] === "--base-dir"
           )
       )
     );
 
-    const unitServes = [...already.units.system, ...already.units.user].some(
+    const units = [...already.units.system, ...already.units.user];
+
+    const unitServes = units.some(
       ({ unit, active }) => unit === UNIT && active
     );
 
+    const detached = (yield* detachedServes).map((p) => p.pid);
+
+    const live =
+      detached.length > 0 ||
+      unitServes ||
+      units.some(({ unit, active }) => unit === T3_UNIT && active);
+
     const strays =
-      Supervisor.$is("Detached")(supervisor) || unitServes
-        ? []
-        : (yield* detachedServes).map((p) => p.pid);
+      Supervisor.$is("Detached")(supervisor) || unitServes ? [] : detached;
 
     const devboxServe = (supervised: Supervisor) =>
       Supervisor.$match(supervised, {
@@ -643,6 +640,7 @@ const gather = (
     return {
       revision,
       board,
+      live,
       sudo,
       files,
       git,
@@ -661,7 +659,9 @@ const gather = (
       tunnel,
       agents,
       restartOwed: owed.has(OWED_T3),
-      t3: { installed, latest },
+      baseDirMoved: was.baseDir !== config.baseDir,
+      listsMoved: was.listsMoved,
+      t3: { installed, latest, waits: false },
       linger: lingering,
     } satisfies Facts;
   });
@@ -810,13 +810,18 @@ const apply = (
       Effect.gen(function* () {
         const argv = systemctl(scope, ["disable", "--now", unit]);
         const ran = yield* host.run(argv);
-        const now = yield* host.run(systemctl(scope, ["is-active", unit]));
 
-        if (ran.code !== 0 && RUNS.has(now.stdout.trim())) {
-          return yield* new UpFailed({
-            message: `${argv.join(" ")} exited with ${ran.code}, and ${unit} still runs`,
-            hint: ran.stderr.trim() || undefined,
-          });
+        if (ran.code !== 0) {
+          const now = yield* host.run(systemctl(scope, ["is-active", unit]));
+          const boot = yield* host.run(systemctl(scope, ["is-enabled", unit]));
+          const runs = RUNS.has(now.stdout.trim());
+
+          if (runs || boot.stdout.trim() === "enabled") {
+            return yield* new UpFailed({
+              message: `${argv.join(" ")} exited with ${ran.code}, and ${unit} still ${runs ? "runs" : "starts at boot"}`,
+              hint: ran.stderr.trim() || undefined,
+            });
+          }
         }
 
         yield* privileged
@@ -1365,33 +1370,132 @@ const mustHoldTokenOf = (hub: string, home: string) =>
     }
   });
 
-export const up = Command.make("up", upFlags, (flags) =>
+const joinOrBeJoined = (
+  hub: string,
+  code: Option.Option<string>,
+  home: string
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (Option.isNone(code)) {
+      return yield* mustHoldTokenOf(hub, home);
+    }
+
+    const joined = yield* joinHub(hub, code.value, hubJoinFile(home));
+
+    yield* Option.match(joined, {
+      onNone: () => out.log(`this code already joined the hub at ${hub}`),
+      onSome: (name) => out.check(true, `joined the hub at ${hub} as ${name}`),
+    });
+  });
+
+const noteChoices = (
+  { agents, apps, skills }: Effect.Success<ReturnType<typeof chooseLists>>,
+  kept: readonly string[],
+  dataFlag: string
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (kept.length > 0) {
+      yield* out.note(
+        `kept from the last devbox up: ${kept.join(" ")}. Name a flag to change it`
+      );
+    }
+
+    if (agents.from === "default") {
+      yield* out.note(
+        `no terminal to ask which agent CLIs to install, so using the defaults. Run \`devbox up${dataFlag} --agents pick\` on a terminal to choose`
+      );
+    }
+
+    if (apps.keptT3 !== null) {
+      yield* out.note(
+        `${KEPT_T3[apps.keptT3]}, so this run kept it and saved it in the apps. \`devbox up --remove t3\` takes it off`
+      );
+    }
+
+    yield* noteKeptSkills(skills);
+  });
+
+const listsDir = (
+  was: Option.Option<{ readonly data: string }>,
+  data: string
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    if (Option.isNone(was)) {
+      return data;
+    }
+
+    const isThere = yield* fs
+      .exists(was.value.data)
+      .pipe(Effect.orElseSucceed(() => false));
+
+    return isThere ? was.value.data : data;
+  });
+
+const noteStopYourself = (supervisor: Supervisor, ended: readonly string[]) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (Supervisor.$is("Detached")(supervisor) && ended.length > 0) {
+      yield* out.note(
+        `no systemd here, so stop the ${ended.join(" and the ")} you started yourself`
+      );
+    }
+  });
+
+const noteStillAnswering = (
+  given: AskedFlags,
+  config: MachineConfig,
+  carried: boolean
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+    const leaves = Option.exists(given.hubUrl, Option.isNone);
+
+    if (carried && (leaves || Option.contains(given.spoke, false))) {
+      yield* out.note(
+        "devboxd carries this machine and goes on answering its hub. `sudo devboxd uninstall` takes it off"
+      );
+    } else if (leaves && config.spoke) {
+      yield* out.note(
+        `devbox spoke still answers on port ${SPOKE_PORT}${config.trust.length > 0 ? ", and the hubs whose keys it trusts can still change this machine" : ""}. \`--no-spoke\` removes it`
+      );
+    }
+  });
+
+export const up = Command.make("up", upFlags, (given) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
     const host = yield* Host;
     const out = yield* Output;
     const fs = yield* FileSystem.FileSystem;
     const carried = yield* carriesThisUser;
-    yield* noJoinWhen(carried, flags.join);
+    yield* noJoinWhen(carried, given.join);
 
-    const served = yield* serveConfig(flags, home);
-    const saved = yield* readSavedAgents(served.data);
-    const agents = yield* chooseAgents(flags.agents, saved);
-    const savedApps = yield* readSavedApps(served.data);
+    const byHub = yield* isHubsRun(home);
 
-    const apps = yield* chooseApps(
-      flags.apps,
-      savedApps,
-      flags.rex,
-      served.data
+    const { ended, flags, kept, was } = sinceLastRun(
+      given,
+      byHub ? Option.none() : yield* lastSetUp(home),
+      { home, hostname: host.hostname }
     );
 
-    const savedTools = yield* readSavedTools(served.data);
-    const tools = yield* chooseTools(flags.tools, savedTools);
-    const savedSkills = yield* readSavedSkills(served.data);
-    const hadAllSkills = yield* hadEverySkill(served.data);
+    const served = yield* serveConfig(flags, home);
 
-    const skills = yield* chooseSkills(flags.skills, savedSkills, hadAllSkills);
+    const setUpBefore = yield* fs
+      .exists(machineFile(home))
+      .pipe(Effect.orElseSucceed(() => false));
+
+    const listsIn = yield* listsDir(was, served.data);
+
+    const lists = yield* chooseLists(flags, given.remove, listsIn, setUpBefore);
+
+    const { agents, apps, had, savedApps, skills, tools } = lists;
 
     const asked = yield* machineConfig(
       flags,
@@ -1404,13 +1508,6 @@ export const up = Command.make("up", upFlags, (flags) =>
     );
 
     const config = keptFor(carried, asked);
-
-    const setUpBefore = yield* fs
-      .exists(machineFile(home))
-      .pipe(Effect.orElseSucceed(() => false));
-
-    const toolsHad = toolsBefore(savedTools, setUpBefore);
-
     const toolsReady = yield* toolsOnDisk(served.data, home);
 
     const ctx: Context = {
@@ -1439,23 +1536,18 @@ export const up = Command.make("up", upFlags, (flags) =>
       ["skills", chosen({ ...skills, ids: skills.refs.map(refText) })],
     ]);
 
-    if (agents.from === "default") {
-      const dataFlag = config.data === home ? "" : ` --data ${config.data}`;
-
-      yield* out.note(
-        `no terminal to ask which agent CLIs to install, so using the defaults. Run \`devbox up${dataFlag} --agents pick\` on a terminal to choose`
-      );
-    }
-
-    if (apps.keptT3 !== null) {
-      yield* out.note(
-        `${KEPT_T3[apps.keptT3]}, so this run kept it and saved it in the apps. A later devbox up whose --apps leaves out t3 removes it`
-      );
-    }
-
-    yield* noteKeptSkills(skills);
+    yield* noteChoices(
+      lists,
+      kept,
+      config.data === home ? "" : ` --data ${config.data}`
+    );
 
     yield* keepTheAgent(carried, asked);
+    yield* noteStillAnswering(given, config, carried);
+
+    if (!byHub) {
+      yield* mayTakeOff(lists.losses);
+    }
 
     const token = tunnelTokenFile(home);
 
@@ -1471,19 +1563,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     }
 
     if (Option.isSome(config.hubUrl)) {
-      const hub = config.hubUrl.value;
-
-      if (Option.isSome(flags.join)) {
-        const joined = yield* joinHub(hub, flags.join.value, hubJoinFile(home));
-
-        yield* Option.match(joined, {
-          onNone: () => out.log(`this code already joined the hub at ${hub}`),
-          onSome: (name) =>
-            out.check(true, `joined the hub at ${hub} as ${name}`),
-        });
-      } else {
-        yield* mustHoldTokenOf(hub, home);
-      }
+      yield* joinOrBeJoined(config.hubUrl.value, flags.join, home);
     }
 
     const appsHad = yield* recordChosenApps(
@@ -1491,17 +1571,19 @@ export const up = Command.make("up", upFlags, (flags) =>
       { chosen: apps.ids, before: appsBefore(savedApps, flags.rex) }
     );
 
-    const agentsHad = agentsBefore(saved, setUpBefore);
-    const skillsHad = skillsBefore(savedSkills, hadAllSkills);
-
-    yield* recordBeforeInstalling(config, {
-      agents: agentsHad,
-      tools: toolsHad,
-      skills: skillsHad,
-    });
+    yield* recordBeforeInstalling(config, had);
 
     const npm = yield* resolveNpm(config, home);
-    const facts = yield* gather(config, ctx, npm, saved, carried);
+
+    const servedFrom = Option.match(was, {
+      onNone: () => config.baseDir,
+      onSome: ({ baseDir }) => baseDir,
+    });
+
+    const facts = yield* gather(config, ctx, npm, lists.savedAgents, carried, {
+      baseDir: servedFrom,
+      listsMoved: listsIn !== config.data,
+    });
 
     if (
       !T3Runner.$is("Off")(facts.runner) &&
@@ -1526,7 +1608,19 @@ export const up = Command.make("up", upFlags, (flags) =>
         Off: () => "none, T3 Code is not one of --apps here",
       })}`
     );
-    const { changes, skips } = plan(config, ctx, facts);
+
+    const { changes, skips } = yield* sparingSessions(
+      config,
+      ctx,
+      facts,
+      servedFrom,
+      {
+        restart: byHub || given.restart,
+        remove: byHub || lists.t3Goes,
+      }
+    );
+
+    yield* noteStopYourself(facts.supervisor, ended);
 
     for (const skip of skips) {
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
@@ -1641,7 +1735,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     const toolRemovals = yield* removeDroppedTools(
       config,
       home,
-      { chosen: tools.ids, before: toolsHad },
+      { chosen: tools.ids, before: had.tools },
       nodeNeeds(yield* npmIsMise(config.data), apps.ids),
       started
     );
@@ -1658,7 +1752,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       skillsAgentsOf(agents.ids),
       {
         chosen: skills.refs,
-        before: skillsHad,
+        before: had.skills,
       },
       started
     );
@@ -1672,7 +1766,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,
-      before: agentsHad,
+      before: had.agents,
     });
 
     const appChanges = yield* ensureApps(apps.ids, appsHad, {

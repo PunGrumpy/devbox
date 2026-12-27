@@ -2,8 +2,10 @@ import {
   afterAll,
   afterEach,
   beforeAll,
+  beforeEach,
   describe,
   expect,
+  setSystemTime,
   test,
 } from "bun:test";
 
@@ -322,11 +324,11 @@ const play = (...events: SheetEvent[]) => {
   return at;
 };
 
-const fromNow = (ms: number) => new Date(Date.now() + ms).toISOString();
+const NOW = Date.parse("2026-12-03T10:15:00Z");
 
 const MINTED = {
   code: "made-up-code",
-  expiresAt: fromNow(581_000 + 500),
+  expiresAt: new Date(NOW + 581_000).toISOString(),
   name: "edge-7",
   url: "https://hub.example.com",
 };
@@ -366,6 +368,14 @@ const statusOf = (html: string) => {
 };
 
 describe("A machine I code on, by its command", () => {
+  beforeEach(() => {
+    setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    setSystemTime();
+  });
+
   test("a command with a code says how long the code still works, in steady digits", () => {
     const html = pasted(play(...MINT));
 

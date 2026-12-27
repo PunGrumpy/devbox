@@ -27,7 +27,7 @@ import {
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { memorySql } from "./support/record.ts";
+import { fillingSql, memorySql } from "./support/record.ts";
 import { runWith } from "./support/run.ts";
 
 const PLACES = "/api/notice-places";
@@ -250,6 +250,35 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
     expect(await listed()).toMatchObject([{ ...TEAM, service: "ntfy" }]);
   });
 
+  test("a new address leaves the trouble of the old one behind", async () => {
+    const { add, answering, send, trouble } = playing();
+    await add();
+    answering(410);
+    await send("POST", `${PLACES}/1/test`);
+    expect(await trouble()).not.toBeNull();
+
+    answering(200);
+    await send("PUT", `${PLACES}/1`, { ...TEAM, address: NTFY });
+
+    expect(await trouble()).toBeNull();
+  });
+
+  test("a name saved before it might not be an address still shows", async () => {
+    const sql = memorySql();
+    const { add, listed, send } = playing(sql);
+    await add();
+    sql("UPDATE notice_places SET name = 'Ops/nights'");
+
+    const kept = await send("PUT", `${PLACES}/1`, {
+      ...TEAM,
+      name: "Ops/nights",
+    });
+
+    expect(await listed()).toMatchObject([{ name: "Ops/nights" }]);
+    expect(kept.status).toBe(400);
+    expect(String(kept.body)).toContain("It is no address and holds no /");
+  });
+
   test("two have no name in common", async () => {
     const { add, posted, status } = playing();
     await add();
@@ -276,6 +305,15 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
 
     expect([first.status, again.status]).toEqual([200, 404]);
     expect(await listed()).toEqual([]);
+  });
+
+  test("the id of a removed one is not used again", async () => {
+    const { add, listed, send } = playing();
+    await add();
+    await send("DELETE", `${PLACES}/1`);
+    await add();
+
+    expect(await listed()).toMatchObject([{ id: "2" }]);
   });
 
   test("only an owner adds, changes, tests or removes one", async () => {
@@ -342,6 +380,15 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
     [{ ...TEAM, address: SLACK, kinds: ["weather"] }],
     [{ ...TEAM, address: SLACK, name: " " }],
     [{ ...TEAM, address: SLACK, name: "a\nb" }],
+    [{ ...TEAM, address: SLACK, name: "\u0000Phone" }],
+    [{ ...TEAM, address: SLACK, name: "Phone\u007F" }],
+    [{ ...TEAM, address: SLACK, name: "x".repeat(61) }],
+    [{ ...TEAM, address: SLACK, name: SLACK }],
+    [{ ...TEAM, address: SLACK, name: "ntfy.sh/made-up-topic" }],
+    [{ ...TEAM, address: SLACK, name: "https:ntfy.sh" }],
+    [{ ...TEAM, address: SLACK, name: "https:u:p@ntfy.sh" }],
+    [{ ...TEAM, address: SLACK, name: "HTTPS:" }],
+    [{ ...TEAM, address: SLACK, name: "http: my box" }],
     [{ ...TEAM, address: SLACK, more: true }],
     [TEAM],
   ])("refuses %j and sends nothing", async (body) => {
@@ -642,6 +689,27 @@ test("no more than five places are sent to at once", async () => {
   );
 
   expect(sent.value).toEqual([5, 24]);
+});
+
+test("a full disk keeps a notice from none of the places", async () => {
+  const machine = makeMachine();
+  const { fill, sql } = fillingSql();
+  const places = noticePlacesIn(sql, Option.some(PLAIN));
+  const names = Array.from({ length: 8 }, (_, at) => `Place ${at}`);
+
+  for (const name of names) {
+    places.add(
+      { name, kinds: ["machines"] },
+      { at: NOW - 1, sealed: NTFY, url: new URL(NTFY) },
+      { by: "user-4242", now: NOW - 1 }
+    );
+  }
+
+  fill(true);
+  const { value } = await telling(machine, places, [OFFLINE]);
+
+  expect(value).toBe(true);
+  expect(machine.posts).toHaveLength(names.length);
 });
 
 const REPORT = JSON.stringify({

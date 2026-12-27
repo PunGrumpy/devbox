@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { span } from "@/lib/machines";
 import { jsonIn, settle } from "@/lib/ops";
@@ -81,7 +82,7 @@ export const isInvited = (
       each.for.toLowerCase() === invited.toLowerCase() && !ranOut(each, now)
   );
 
-export const requestInvites = async (request: FetchLike = fetch) =>
+export const requestInvites = async (request: FetchLike = askOnce) =>
   await settle(
     request(INVITES_PATH, {
       cache: "no-store",
@@ -99,7 +100,7 @@ export const requestInvites = async (request: FetchLike = fetch) =>
 export const requestInvite = async (
   invited: string,
   role: Role,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(INVITES_PATH, {
@@ -120,7 +121,7 @@ export const requestInvite = async (
 
 export const requestWithdrawal = async (
   { for: invited, id }: Pick<Invite, "for" | "id">,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(`${INVITES_PATH}/${encodeURIComponent(id)}`, {
@@ -164,7 +165,7 @@ export type Looked =
 /** Asks the hub what the invite behind a link says. It needs no session. */
 export const requestLook = async (
   token: string,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   const outcome = await settle<Looked>(
     request(`${INVITES_PATH}/look`, withToken(token)),
@@ -201,7 +202,7 @@ const TAKEN = new Map([
  */
 export const requestTake = async (
   token: string,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   const outcome = await settle(
     request(`${INVITES_PATH}/take`, withToken(token)),

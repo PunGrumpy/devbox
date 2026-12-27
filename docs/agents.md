@@ -2,7 +2,7 @@
 
 `devbox up` installs the agent CLIs, the languages and the skills you choose. Each list works the same way:
 
-- A flag such as `--agents claude,codex` replaces the whole saved list. The next `devbox up` removes what you dropped.
+- A flag such as `--agents claude,codex` names the whole list. When it leaves out what the machine has, `devbox up` [asks first](machine.md#what-stays-when-you-run-it-again). `--remove codex` takes one off and keeps the rest.
 - `pick` asks, with the saved list ticked. `none` installs none.
 - Without the flag, a run keeps the saved list and asks nothing.
 - devbox removes only what it installed. What you installed yourself stays, except an app on [a machine from an older devbox](apps.md).

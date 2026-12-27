@@ -17,8 +17,9 @@ import { SubjectMark } from "@/components/subject-mark";
 import { Tip } from "@/components/tip";
 import { chordTo, isField, keyOf } from "@/lib/chords";
 import { fold, unfold } from "@/lib/morph";
+import { focusPage, isFocusLost } from "@/lib/page-focus";
 import type { Route } from "@/lib/route";
-import { NO_OFFERS, search, suggest } from "@/lib/search";
+import { NO_OFFERS, quoted, search, suggest } from "@/lib/search";
 import type { Offers, Part, Searched } from "@/lib/search";
 
 const Marked = ({ parts }: { parts: readonly Part[] }) =>
@@ -156,7 +157,7 @@ const usePalette = (
 const PLACES = {
   dialog: {
     list: "search-results border-line h-72 overflow-y-auto overscroll-contain border-t px-2 pb-2",
-    none: "border-line text-sm grid h-72 place-items-center border-t px-4 text-center",
+    none: "border-line text-sm grid h-72 place-items-center border-t px-4 text-center wrap-anywhere",
     row: "h-11",
     title: "text-sm",
   },
@@ -229,7 +230,7 @@ const Results = ({
       <output className={none ? `text-muted ${classes.none}` : undefined}>
         {none ? (
           <span>
-            No results for “<span className="text-fg">{query}</span>”
+            No results for “<span className="text-fg">{quoted(query)}</span>”
           </span>
         ) : null}
       </output>
@@ -320,8 +321,9 @@ export const Search = ({
 
     if (animate && button) {
       const foldThenShut = async () => {
-        await fold(panel, button);
-        shut();
+        if (await fold(panel, button)) {
+          shut();
+        }
       };
 
       void foldThenShut();
@@ -420,6 +422,10 @@ export const Search = ({
             if (shown === "moving") {
               trigger.current.focus({ preventScroll: true });
             }
+          }
+
+          if (isFocusLost()) {
+            focusPage();
           }
         }}
         ref={dialog}

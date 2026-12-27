@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Ref } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { Command } from "@/components/command";
 import { ARRIVE, FIELD } from "@/components/form";
 import {
@@ -31,6 +31,7 @@ import type { Invite } from "@/lib/invites";
 import { createKept, useKeptWords } from "@/lib/kept";
 import { linkOf, madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
+import { catchFocus } from "@/lib/page-focus";
 import { ROLE_ABOUT, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { getNow } from "@/lib/store";
@@ -105,6 +106,8 @@ interface InviteFormProps {
   refusal: string | null;
 }
 
+const FORM = "Invite somebody";
+
 /** The first row of the list: who to invite, what they may do, and the press that copies their link. */
 export const InviteForm = ({
   invites,
@@ -157,7 +160,7 @@ export const InviteForm = ({
       onMade(outcome.value);
     }
 
-    input.current?.focus();
+    catchFocus(input.current);
   };
 
   const edited = () => {
@@ -182,7 +185,7 @@ export const InviteForm = ({
   return (
     <li>
       <form
-        aria-label="Invite somebody"
+        aria-label={FORM}
         className="flex flex-col gap-2 px-4 py-3"
         onSubmit={(event) => {
           event.preventDefault();
@@ -336,21 +339,27 @@ export const InviteRow = ({
 
   const isOver = ranOut(invite, now);
 
-  useFocusBack(withdrawal.ref, asking === "withdraw" || doing === "withdraw");
-  useFocusBack(
+  useFocusNext(withdrawal.ref, asking === "withdraw" || doing === "withdraw");
+  useFocusNext(
     renewal.ref,
     asking === "renew" || doing === "renew" || made !== null
   );
 
   useEffect(() => {
     if (made !== null && doing === "renew") {
-      copy.current?.focus({ preventScroll: true });
+      catchFocus(copy.current);
     }
   }, [doing, made]);
 
   useEffect(() => {
-    if (made !== null && isUncopied) {
+    if (made === null || !isUncopied) {
+      return;
+    }
+
+    if (document.activeElement?.closest(`[aria-label="${FORM}"]`)) {
       copy.current?.focus({ preventScroll: true });
+    } else {
+      catchFocus(copy.current);
     }
   }, [isUncopied, made]);
 

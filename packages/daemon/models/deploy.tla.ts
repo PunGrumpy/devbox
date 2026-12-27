@@ -17,6 +17,7 @@ let next: string | null = null;
 let built: string[] = [];
 let running: string[] = [];
 let proxied: string | null = null;
+let filed: string | null = null;
 
 let passed: string | null = null;
 let decided: Decided | null = null;
@@ -50,8 +51,8 @@ const goesWrong = () => {
  * This file is every order in which one project's deploys, failures and daemon crashes can fall,
  * over the real `src/deploy/steps.ts`. `bun run verify` checks it. Looking at the machine and acting
  * on what was seen are two steps, since a crash, an exit or a new request can fall between them. At
- * most two things go wrong, and three deploys are asked for. Left out: a build's own steps, and two
- * projects on one machine.
+ * most two things go wrong, and three deploys are asked for. Of the other projects on the machine it
+ * has only that their reloads read this one's site file too. Left out: a build's own steps.
  */
 export const ask = (release: Release) => {
   const asked = asks === 0 ? null : askedFor({ live, kept, next }, release);
@@ -81,7 +82,7 @@ export const look = () => {
 
   const step = stepOf(
     { live, kept, next },
-    { built, running, proxied, passed }
+    { built, running, proxied, passed, isFiled: filed === proxied }
   );
 
   if (step === null) {
@@ -133,6 +134,7 @@ export const actWell = () => {
   quiet += 1;
 
   if (step === "switch") {
+    filed = release;
     proxied = release;
   } else if (release !== null) {
     change(step, release);
@@ -173,6 +175,23 @@ export const crash = () => {
   passed = null;
   decided = null;
   goesWrong();
+};
+
+/** The daemon stops once it wrote the site file and before the proxy read it. */
+export const crashBeforeReload = () => {
+  if (troubles === 0 || decided?.do !== "switch") {
+    return;
+  }
+
+  filed = decided.release;
+  passed = null;
+  decided = null;
+  goesWrong();
+};
+
+/** Another project's visitors are sent somewhere, and the proxy reads every site file for it. */
+export const anotherReloads = () => {
+  proxied = filed;
 };
 
 /** A release exits on its own, live or not. */
@@ -216,17 +235,24 @@ export const comesToRest = () => quiet <= MOST_STEPS;
 
 /** With nothing left to do, visitors reach the live release, and it alone runs. */
 export const restsAsRecorded = () => {
-  const seen = { built, running, proxied, passed };
+  const seen = {
+    built,
+    running,
+    proxied,
+    passed,
+    isFiled: filed === proxied,
+  };
 
   if (decided !== null || stepOf({ live, kept, next }, seen) !== null) {
     return true;
   }
 
   const alone = live === null ? [] : [live];
+  const reached = [proxied, filed];
 
   return (
     next === null &&
-    proxied === live &&
+    reached.every((release) => release === live) &&
     running.length === alone.length &&
     alone.every((release) => running.includes(release))
   );

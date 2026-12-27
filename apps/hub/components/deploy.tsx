@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import {
   ACTION,
   BusyLabel,
@@ -53,8 +58,9 @@ type Asking =
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
  * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
  * forgotten once another deploy starts or the machine keeps another release, since the answer would
- * be to another question, and so is why a deploy was refused once a newer one has ended. `giveUp`
- * forgets a question that left the page unanswered.
+ * be to another question. A refusal ends there too: an answer that was lost reads as one, and the
+ * release then shows that the machine took it, on its way or already ended. `giveUp` forgets a
+ * question that left the page unanswered.
  */
 export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -69,11 +75,9 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
 
   const newest = project.releases.at(0)?.id ?? null;
 
-  if (
-    asking?.phase === "refused" &&
-    next === null &&
-    asking.newest !== newest
-  ) {
+  if (asking?.phase === "refused" && next !== null) {
+    setAsking({ id: next, phase: "taken" });
+  } else if (asking?.phase === "refused" && asking.newest !== newest) {
     setAsking(null);
   }
 
@@ -178,7 +182,7 @@ const RollBack = ({
   const confirming = asking?.phase === "confirming" && asking.back;
   const busy = asking?.phase === "sending" && asking.back;
 
-  useFocusBack(anchor.ref, confirming || busy);
+  useFocusNext(anchor.ref, confirming || busy);
 
   return (
     <>
@@ -221,14 +225,13 @@ const RollBack = ({
 /** Deploy and Roll back, under what they change, with why they wait while a deploy is on its way. */
 export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
   const note = useId();
-  const deploy = useRef<HTMLButtonElement>(null);
   const { asking, send } = control;
   const { kept, next } = project.deployment;
   const held = next !== null || asking?.phase === "sending";
   const busy = asking?.phase === "sending" && !asking.back;
   const mine = asking?.phase === "taken" && asking.id === next;
 
-  useFocusBack(deploy, busy || mine);
+  useFocusBack(busy || mine);
 
   return (
     <CardFoot
@@ -263,7 +266,6 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
         onClick={() => {
           send(null);
         }}
-        ref={deploy}
         type="button"
       >
         <BusyLabel

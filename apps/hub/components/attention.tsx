@@ -5,7 +5,7 @@ import { useRef } from "react";
 import {
   ActionButton,
   ActionNotice,
-  useFocusBack,
+  useFocusNext,
   useMachineAction,
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
@@ -58,7 +58,7 @@ export const UpdateView = ({
   const taken = control.state?.phase === "done" && control.state.ok;
   const next = useRef<HTMLElement>(null);
 
-  useFocusBack(next, !taken);
+  useFocusNext(next, !taken);
 
   return (
     <>

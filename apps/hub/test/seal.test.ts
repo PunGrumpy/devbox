@@ -30,7 +30,7 @@ interface Asked {
 
 const machine = async (asked: Asked) => {
   const ran = Bun.spawn(
-    [process.execPath, path.join(import.meta.dir, "support", "seal.mjs")],
+    [process.execPath, path.join(import.meta.dir, "hub-side", "seal.ts")],
     { stdin: Response.json(asked) }
   );
 

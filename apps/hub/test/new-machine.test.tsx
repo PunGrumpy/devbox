@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   jest,
+  setSystemTime,
   test,
 } from "bun:test";
 
@@ -159,6 +160,7 @@ afterEach(async () => {
   root = null;
   document.body.replaceChildren();
   jest.useRealTimers();
+  setSystemTime();
 });
 
 afterAll(async () => {
@@ -232,6 +234,7 @@ describe("a server someone has", () => {
   });
 
   test("gets the whole daemon.sh command, with the code in the environment alone", async () => {
+    setSystemTime(new Date("2026-12-02T10:00:00Z"));
     answer = codeFor("edge-7");
     await show();
     await type("edge-7");
@@ -240,7 +243,7 @@ describe("a server someone has", () => {
     expect(asked).toEqual(['/api/enroll {"name":"edge-7"}']);
     expect(command()).toBe(JOIN);
     expect(text()).toContain("Waiting for edge-7 to connect. Keep this open.");
-    expect(text()).toMatch(/works for (?:10:00|9:5\d) more/u);
+    expect(text()).toContain("works for 10:00 more");
 
     await submit();
 

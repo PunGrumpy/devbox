@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, start, waitForSpoke } from "./support/run.ts";
+import { devbox, start, statusOf, waitForSpoke } from "./support/run.ts";
 
 interface MachineRecord {
   name: string;
@@ -187,11 +187,11 @@ const startSpokeFixture = async () => {
 describe("devbox spoke", () => {
   let fixture: Awaited<ReturnType<typeof startSpokeFixture>> | undefined;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     fixture = await startSpokeFixture();
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     if (fixture !== undefined) {
       await fixture.spoke.stop();
     }
@@ -262,10 +262,9 @@ describe("devbox spoke", () => {
 
   test("a second request while that update runs starts nothing", async () => {
     const { m, base } = env();
-    const response = await post(base);
-    expect(response.status).toBe(409);
+    expect(await statusOf(post(base))).toBe(202);
+    expect(await statusOf(post(base))).toBe(409);
     expect(updates(m)).toHaveLength(1);
-    m.processes = [];
   });
 
   test("hands out a new challenge to anyone who asks, without a login", async () => {
@@ -289,7 +288,7 @@ describe("devbox spoke", () => {
     expect(await replayed.json()).toEqual({
       error: "this spoke did not hand out that nonce, or already took it",
     });
-    expect(updates(m)).toHaveLength(2);
+    expect(updates(m)).toHaveLength(1);
   });
 
   test("a hub's challenge outlives a flood of others, so its request is still taken", async () => {
@@ -313,14 +312,14 @@ describe("devbox spoke", () => {
     );
 
     expect(response.status).toBe(403);
-    expect(updates(m)).toHaveLength(2);
+    expect(updates(m)).toEqual([]);
   });
 
   test("a request from a hub it does not trust is refused", async () => {
     const { m, base } = env();
     const response = await post(base, await signedFor(base, strangerKey));
     expect(response.status).toBe(403);
-    expect(updates(m)).toHaveLength(2);
+    expect(updates(m)).toEqual([]);
   });
 
   test("a request from the past is refused", async () => {
@@ -355,7 +354,7 @@ describe("devbox spoke", () => {
     const status = await promise;
 
     expect(status).toBe(413);
-    expect(updates(m)).toHaveLength(2);
+    expect(updates(m)).toEqual([]);
   });
 
   test("a pairing request runs devbox pair here and answers with the link, which it never logs", async () => {
@@ -381,7 +380,7 @@ describe("devbox spoke", () => {
     expect(spoke.err()).toContain("asked for a pairing link");
     expect(spoke.err()).not.toContain(PAIRING_TOKEN);
     expect(spoke.out()).not.toContain(PAIRING_TOKEN);
-    expect(updates(m)).toHaveLength(2);
+    expect(updates(m)).toEqual([]);
   });
 
   test("a request for something the spoke cannot do is refused, though signed", async () => {

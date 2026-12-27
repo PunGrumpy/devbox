@@ -147,10 +147,10 @@ describe("devbox up --tunnel", () => {
     expect(again.err).toContain("No changes.");
   });
 
-  test("without --tunnel it stops cloudflared and removes its unit, and leaves the token alone", async () => {
+  test("--no-tunnel stops cloudflared and removes its unit, and leaves the token alone", async () => {
     const { m } = machine();
     await up(m, "--tunnel");
-    const second = await up(m);
+    const second = await up(m, "--no-tunnel");
     expect(second.code).toBe(0);
     expect(second.err).toContain(
       "removed cloudflared-t3.service, because --tunnel is off"
@@ -163,6 +163,23 @@ describe("devbox up --tunnel", () => {
     expect(readFileSync(tokenPath(m), "utf-8")).toBe(TOKEN);
     const third = await up(m);
     expect(third.err).toContain("No changes.");
+  });
+
+  test("--public-url none takes the tunnel down with the address, and it stays down", async () => {
+    const { m } = machine();
+    await up(m, "--tunnel", "--public-url", "https://t3.example.com");
+    await up(m);
+    expect(existsSync(unitPath(m))).toBe(true);
+
+    const off = await up(m, "--public-url", "none");
+    expect(off.code).toBe(0);
+    expect(off.err).toContain("removed cloudflared-t3.service");
+    expect(m.units.get("user:cloudflared-t3.service")?.active).toBe(false);
+    expect(recordedUp(m)).not.toContain("--tunnel");
+    expect(recordedUp(m)).not.toContain("--public-url");
+
+    await up(m);
+    expect(existsSync(unitPath(m))).toBe(false);
   });
 
   test("a link to cloudflared that leads nowhere, as after a rebuild, is made again", async () => {
@@ -229,5 +246,11 @@ describe("devbox up --tunnel", () => {
     const r = await up(m, "--tunnel", "--supervisor", "detached");
     expect(r.code).toBe(0);
     expect(r.err).toContain("no systemd here, run `cloudflared tunnel run");
+
+    const off = await up(m, "--public-url", "none");
+    expect(off.code).toBe(0);
+    expect(off.err).toContain(
+      "no systemd here, so stop the tunnel you started yourself"
+    );
   });
 });

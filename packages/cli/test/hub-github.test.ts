@@ -36,6 +36,7 @@ import {
   SIGN_IN_SECRETS,
   STRANGER_ID,
   walkSignIn,
+  Started,
 } from "./support/github.ts";
 import type { Send } from "./support/github.ts";
 import { readJson } from "./support/json.ts";
@@ -242,6 +243,15 @@ describe("signing in with GitHub", () => {
     expect(state).toContain("oauth_state=");
     expect(state).toContain("HttpOnly");
     expect(state).toContain("SameSite=Lax");
+  });
+
+  test("GitHub is asked with a challenge, so a code someone else reads is worth nothing", async () => {
+    const { started } = await signInAs(READY, OWNER_ID);
+    const { url } = readJson(Started, await textOf(started));
+    const { searchParams } = new URL(url);
+
+    expect(searchParams.get("code_challenge")).toMatch(/^[\w-]{43}$/u);
+    expect(searchParams.get("code_challenge_method")).toBe("S256");
   });
 
   test("the session outlives a restart of the hub", async () => {
@@ -760,6 +770,7 @@ describe("GitHub settings", () => {
         "Nobody can sign in to the hub page until GitHub sign-in is set up:"
       );
       expect(why).not.toContain(CLIENT_SECRET);
+      expect(troubleOf(settings)).toBe(why ?? null);
     }
   });
 

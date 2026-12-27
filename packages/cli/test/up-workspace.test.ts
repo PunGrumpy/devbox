@@ -16,7 +16,7 @@ import { Option, Schema } from "effect";
 import { makeMachine, ok, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, runWith, withT3 } from "./support/run.ts";
+import { devbox, devboxInTrouble, runWith, withT3 } from "./support/run.ts";
 
 const KEY = "eN47Xx9wEgNy7CJFc9o3REKX-XBSbhtNPy5WCk-LSD8";
 const HUB = "https://hub.example.com";
@@ -144,6 +144,18 @@ const parents = (
   }
 };
 
+const adopted = async (m: FakeMachine) => {
+  const { code } = await devboxInTrouble(m, env(m), [
+    "workspace",
+    "adopt",
+    "--hub",
+    HUB,
+    `--trust=${KEY}`,
+  ]);
+
+  return code;
+};
+
 describe("devbox up on a machine devboxd carries for this user", () => {
   for (const scope of ["user", "system"] as const) {
     test(`writes and starts the workspace agent in ${scope} units, removes the spoke, and records the flags without it`, async () => {
@@ -179,6 +191,15 @@ describe("devbox up on a machine devboxd carries for this user", () => {
       expect(recorded(m)).not.toContain("--hub-url");
     });
   }
+
+  test("--no-spoke says that devboxd still answers its hub, since up cannot stop it", async () => {
+    const { m } = await carriedSpoke("user");
+    const r = await up(m, "--no-spoke", ...QUIET);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "devboxd carries this machine and goes on answering its hub. `sudo devboxd uninstall` takes it off"
+    );
+  });
 
   test("the agent's half lists its unit among the units devbox keeps running", async () => {
     const { m } = await carriedSpoke("user", { systemd: true });
@@ -258,13 +279,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
     const before = whatUpTouches(m);
     const from = m.calls.length;
 
-    const adopted = await devbox(
-      env(m),
-      ["workspace", "adopt", "--hub", HUB, `--trust=${KEY}`],
-      { machine: m }
-    );
-
-    expect(adopted.code).toBe(0);
+    expect(await adopted(m)).toBe(0);
     expect(restarted(m, from)).toEqual([]);
     expect(whatUpTouches(m)).toEqual(before);
   });
@@ -272,13 +287,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
   test("an up after adopt restarts nothing", async () => {
     const { m } = await carriedSpoke("user");
 
-    const adopted = await devbox(
-      env(m),
-      ["workspace", "adopt", "--hub", HUB, `--trust=${KEY}`],
-      { machine: m }
-    );
-
-    expect(adopted.code).toBe(0);
+    expect(await adopted(m)).toBe(0);
     const before = whatUpTouches(m);
     const from = m.calls.length;
     const again = await up(m, ...recorded(m));

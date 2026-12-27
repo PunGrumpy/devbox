@@ -130,6 +130,12 @@ describe("the state of the New machine page", () => {
     }
   );
 
+  test("the end of an earlier code leaves the one shown", () => {
+    expect(
+      after(...MINTED, { code: "made-up-earlier", type: "expired" }).phase
+    ).toEqual({ kind: "minted", minted });
+  });
+
   test("another machine reporting is not the one it waits for", () => {
     expect(
       after(...MINTED, { machines: [machine("core-4")], type: "listed" }).phase

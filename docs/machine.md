@@ -14,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | 
 
 To update, run `devbox update`. It keeps the flags and apps you chose.
 
-Bun's installer needs `unzip`. Without it and without passwordless sudo, `install.sh` stops and prints the command for an admin to run.
+It needs `git`, and Bun's installer needs `unzip`. Without one of them and without passwordless sudo, `install.sh` stops and prints the command for an admin to run.
 
 > [!WARNING]
 > With `--apps t3`, T3 Code can listen on every interface of the machine. On one the internet reaches, [keep it on the tailnet](remote-access.md#keep-t3-on-the-tailnet-only).
@@ -27,7 +27,7 @@ Then [set your Git name and email](#your-git-name-and-email), and [sign in to ea
 devbox up --name edge-7 --agents claude,codex --apps t3 --tools node,python
 ```
 
-`devbox up` changes only what differs, and says what it changed. A second run prints `No changes`. `--agents`, `--apps`, `--tools` and `--skills` are saved, and each replaces its whole list. For every other flag, a run keeps only what you pass.
+`devbox up` changes only what differs, and says what it changed. A second run prints `No changes`. The defaults below are for a first run. After that, a flag you leave out [keeps what it was](#what-stays-when-you-run-it-again).
 
 What the machine gets:
 
@@ -39,6 +39,7 @@ What the machine gets:
 | `--skills` | none | The [skills](agents.md#skills): `pick`, `none`, or a list of `owner/repo` and `owner/repo@skill` |
 | `--name` | the hostname | The name T3 Code shows |
 | `--data` | `$HOME` | The directory that survives a rebuild. T3 Code, mise, Rust, Claude Code and agent skills keep their data here |
+| `--remove` | none | Agents, apps, tools and skills to take off, such as `herdr,go`. The rest of each list stays |
 | `--no-setup` | setup runs | Skips the [setup](#what-devbox-serve-does) that installs tools and skills |
 
 How a hub reaches it:
@@ -46,7 +47,7 @@ How a hub reaches it:
 | Flag | Default | What it sets |
 | --- | --- | --- |
 | `--spoke` | off | Keeps [`devbox spoke`](manage-machines.md#vitals-updates-and-pairing) running on port 3782, which reports to a hub |
-| `--trust` | none | With `--spoke`, the key of a hub that may [change this machine](manage-machines.md#vitals-updates-and-pairing). Repeatable. Write it as `--trust=<key>`, since a key can start with `-` |
+| `--trust` | none | With `--spoke`, the key of a hub that may [change this machine](manage-machines.md#vitals-updates-and-pairing). Repeatable, and it adds to the keys trusted before. Write it as `--trust=<key>`, since a key can start with `-` |
 | `--hub-url` | none | With `--spoke`, the [hub on Cloudflare](cloudflare.md#join-a-machine-you-code-on) to report to |
 | `--join` | none | The one-time code from that hub. `DEVBOX_JOIN` holds it as well, and keeps it out of the process list |
 | `--hub` | off | Keeps [`devbox hub`](hub.md#see-your-machines) running on this machine |
@@ -63,8 +64,20 @@ How T3 Code runs:
 | `--workspace` | `<data>` | The working directory for agent sessions |
 | `--channel` | `nightly` | The npm dist-tag T3 Code installs and updates from |
 | `--supervisor` | `auto` | What keeps T3 Code running: `system`, `user` or `detached`. See [Units](#units) |
+| `--restart` | off | Restarts T3 Code without asking when the run has to, which ends the agent sessions open in it |
 
 `--rex` is from before `--apps` and means `--apps rex` on a machine that has saved no apps.
+
+## What stays when you run it again
+
+A line you paste changes what it names and nothing else:
+
+- A flag you leave out keeps what the last `devbox up` set, and the run says which. Turn one off by name: `--no-hub`, `--no-spoke`, `--no-tunnel`, `--setup`, `--public-url none` or `--hub-url none`. `--public-url none` turns the tunnel off too.
+- The lists come along to a new `--data`.
+- `--agents`, `--apps`, `--tools` and `--skills` each name a whole list. When one leaves out something the machine has, `devbox up` says what would go and asks.
+- When a run has to restart T3 Code while agent sessions are open, it asks. A new T3 Code version alone waits for `devbox update` or `--restart`.
+
+Without a terminal, `devbox up` stops there with exit code 2 and prints what to add: `--remove` with the names to take off, or `--restart`. A run you start from the hub's page does not ask, since you chose there.
 
 ## What `devbox up` does
 
@@ -136,7 +149,7 @@ It does not upgrade the operating system's packages. When devbox cannot start af
 [t3os](https://github.com/pingdotgg/t3os) is Ubuntu 26.04 with the settings, screens and tools agents need. devbox runs on it, and never installs or updates it. On the machine, tell an agent to run `t3os update` and follow it. Three things differ from a plain Ubuntu:
 
 - **The channel.** t3os installs the stable T3 Code, and `devbox up` installs `nightly` unless you say otherwise. Pass `--channel latest` to stay on stable.
-- **The browser's sandbox.** If you lay t3os over a machine devbox had set up, run `devbox up` again with your flags, so Chrome gets its sandbox back.
+- **The browser's sandbox.** If you lay t3os over a machine devbox had set up, run `devbox up` again, so Chrome gets its sandbox back.
 - **The firewall.** The internet reaches only SSH. To serve a project's domains from the machine, [open ports 80 and 443](projects.md#open-the-ports-on-t3os).
 
 ## T3's own service

@@ -174,7 +174,7 @@ describe("T3 Code as one of --apps", () => {
     });
 
     rmSync(configFile(m, "apps.json"));
-    const r = await up(m, ["--apps", "none"]);
+    const r = await up(m, ["--apps", "none", "--remove", "t3"]);
     expect(r.code).toBe(0);
     expect(r.err).not.toContain(KEPT_DEFAULT);
     expect(r.err).toContain(SESSIONS);
@@ -225,7 +225,7 @@ describe("T3 Code as one of --apps", () => {
   }
 
   for (const [what, args, apps] of [
-    ["--apps none", ["--apps", "none"], ["rex"]],
+    ["--apps none", ["--apps", "none", "--remove", "rex"], ["rex"]],
     ["--apps rex", ["--apps", "rex"], []],
     ["no flag and a saved list", [], ["rex"]],
   ] as const) {
@@ -369,7 +369,15 @@ describe("T3 Code unticked", () => {
     const settings = path.join(m.home, ".t3/userdata/settings.json");
     expect(existsSync(settings)).toBe(true);
 
-    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    const r = await up(m, [
+      "--apps",
+      "none",
+      "--name",
+      "edge-7",
+      "--remove",
+      "t3",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       `${SESSIONS}: removed t3code.service with \`t3 service uninstall\`, uninstalled t3 0.2.0`
@@ -415,7 +423,7 @@ describe("T3 Code unticked", () => {
 
     m.respond = () => {};
 
-    const r = await up(m, ["--apps", "none"]);
+    const r = await up(m, ["--apps", "none", "--remove", "t3"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       `removed ${dropIn}, because t3code.service is not here`
@@ -432,7 +440,7 @@ describe("T3 Code unticked", () => {
     const unit = path.join(m.etc, "systemd/system/devbox.service");
     expect(existsSync(unit)).toBe(true);
 
-    const r = await up(m, ["--apps", "none"]);
+    const r = await up(m, ["--apps", "none", "--remove", "t3"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       `${SESSIONS}: removed devbox.service, uninstalled t3 0.2.0`
@@ -447,7 +455,15 @@ describe("T3 Code unticked", () => {
     await up(m, ["--apps", "t3", "--supervisor", "detached"]);
     expect(m.processes.some((p) => p.argv.includes("serve"))).toBe(true);
 
-    const r = await up(m, ["--apps", "none", "--supervisor", "detached"]);
+    const r = await up(m, [
+      "--apps",
+      "none",
+      "--supervisor",
+      "detached",
+      "--remove",
+      "t3",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       `${SESSIONS}: stopped \`devbox serve\`, uninstalled t3 0.2.0`
@@ -464,7 +480,7 @@ describe("T3 Code unticked", () => {
         ? { code: 1, stdout: "", stderr: "t3: busy" }
         : undefined;
 
-    const stuck = await up(m, ["--apps", "none"]);
+    const stuck = await up(m, ["--apps", "none", "--remove", "t3"]);
     expect(stuck.code).toBe(0);
     expect(stuck.err).toContain(
       "T3 Code is not removed. The next devbox up tries again"
@@ -487,11 +503,28 @@ describe("T3 Code unticked", () => {
 
   test("on a machine that kept T3 Code from before, the next run whose --apps leaves it out removes it", async () => {
     const m = await legacyMachine(["rex"], "listed");
-    const kept = await up(m, ["--apps", "none", "--name", "edge-7"]);
+
+    const kept = await up(m, [
+      "--apps",
+      "none",
+      "--name",
+      "edge-7",
+      "--remove",
+      "rex",
+    ]);
+
     expect(kept.err).toContain(KEPT);
     expect(t3Running(m)).toBe(true);
 
-    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+    const r = await up(m, [
+      "--apps",
+      "none",
+      "--name",
+      "edge-7",
+      "--remove",
+      "t3",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).not.toContain(KEPT);
     expect(r.err).toContain(SESSIONS);

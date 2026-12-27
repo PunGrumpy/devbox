@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -165,6 +165,10 @@ const github = (answer: ReturnType<typeof account>) => {
 const IS_FRIEND = account(200, { ...FRIEND, id: 7, type: "User" });
 
 describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   const playing = (answer = IS_FRIEND, sql: Sql = memorySql()) => {
     const people = keptIn(sql);
     const { heard, request } = github(answer);
@@ -442,11 +446,29 @@ describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
     ["a page that is no answer", account(200, "<!doctype html>")],
     ["no such account", account(404, { message: "Not Found" })],
     ["nothing", Effect.succeed(Option.none())],
-    ["nothing in time", Effect.never],
   ])("shows an owner by id when GitHub says %s", async (_said, answer) => {
     const { read } = playing(answer);
 
     expect(await read(Listed, PEOPLE)).toEqual({ people: [OWNER] });
+  });
+
+  test("shows an owner by id when GitHub says nothing in time", async () => {
+    const asked = Promise.withResolvers<null>();
+
+    const { read } = playing(
+      Effect.suspend(() => {
+        asked.resolve(null);
+
+        return Effect.never;
+      })
+    );
+
+    jest.useFakeTimers();
+    const listed = read(Listed, PEOPLE);
+    await asked.promise;
+    jest.advanceTimersByTime(2000);
+
+    expect(await listed).toEqual({ people: [OWNER] });
   });
 
   test.each([

@@ -92,11 +92,13 @@ export const LogView = ({
               value={find}
             />
             <button
+              aria-disabled={all.length === 0}
               aria-label={copied ? "Copied" : "Copy every line"}
-              className="text-muted hover:text-fg grid size-8 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) disabled:pointer-events-none disabled:opacity-50"
-              disabled={all.length === 0}
+              className="text-muted hover:text-fg grid size-8 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) aria-disabled:pointer-events-none aria-disabled:opacity-50"
               onClick={() => {
-                void copy();
+                if (all.length > 0) {
+                  void copy();
+                }
               }}
               type="button"
             >

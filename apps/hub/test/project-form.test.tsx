@@ -1,4 +1,12 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "bun:test";
 import { createECDH } from "node:crypto";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -9,9 +17,10 @@ import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { RepoSaid } from "@/lib/repo-look";
 
+import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 import { endVisits, visit } from "./support/visit";
 
 const SHOP = project("shop", {
@@ -191,14 +200,6 @@ const Page = ({ on }: { on: readonly Machine[] }) => {
 
 let root: Root | null = null;
 
-const ANSWERED_MS = 20;
-
-const settle = async () => {
-  await act(async () => {
-    await Bun.sleep(ANSWERED_MS);
-  });
-};
-
 const report = async (...on: readonly Machine[]) => {
   await step(() => {
     root?.render(<Page on={on} />);
@@ -224,9 +225,17 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();
+};
+
+const becomes = async (next: Project) => {
+  listed = [next];
+  await act(async () => {
+    await projectsStore.refresh();
+  });
 };
 
 const field = (label: string) =>
@@ -257,18 +266,26 @@ const DOMAIN = "Domain";
 const DOMAINS = "Domains, one on each line";
 
 const pause = async () => {
-  await act(async () => {
-    await Bun.sleep(LOOK_PAUSE_MS);
+  await step(() => {
+    jest.advanceTimersByTime(LOOK_PAUSE_MS);
   });
   await settle();
 };
 
 const posted = () => sent.filter((each) => each.startsWith("POST"));
 
+let person = "";
+
+beforeEach(() => {
+  person = crypto.randomUUID();
+  jest.useFakeTimers();
+});
+
 afterEach(async () => {
   await step(() => {
     root?.unmount();
   });
+  jest.useRealTimers();
   document.body.replaceChildren();
   endVisits();
   listed = [SHOP];
@@ -973,6 +990,45 @@ describe("changing a project", () => {
     expect(document.activeElement).toBe(button("Change and deploy") ?? null);
   });
 
+  test("knows its own change when the answer to it was lost", async () => {
+    refuse = { error: "It did not answer in time.", status: 504 };
+    await mount("#/projects/edge-7/shop/change", EDGE);
+    await write("Checked at", "/up");
+    await press("Change and deploy");
+
+    listed = [{ ...SHOP, spec: { ...SHOP.spec, health: "/up" } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+
+    expect(said()).not.toContain("was changed since");
+    expect(button("Change and deploy")?.disabled).toBe(false);
+  });
+
+  test("moves nobody to its button when a deploy that ran before they came ends", async () => {
+    listed = [BLOG];
+    await mount("#/projects/edge-7/blog/change", EDGE);
+    await becomes({ ...BLOG, deployment: { ...BLOG.deployment, next: null } });
+
+    expect(button("Change and deploy")?.disabled).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("gives the keyboard back to its button once the deploy that took it ends", async () => {
+    const free = { ...BLOG, deployment: { ...BLOG.deployment, next: null } };
+
+    listed = [free];
+    await mount("#/projects/edge-7/blog/change", EDGE);
+    await step(() => {
+      button("Change and deploy")?.focus();
+    });
+    await becomes(BLOG);
+    await step(loseFocus);
+    await becomes(free);
+
+    expect(document.activeElement).toBe(button("Change and deploy") ?? null);
+  });
+
   test("goes on when all that changed is how the project does", async () => {
     await mount("#/projects/edge-7/shop/change", EDGE);
 
@@ -1015,6 +1071,17 @@ describe("removing a project", () => {
     expect(said()).toContain("No projects yet.");
   });
 
+  test("leaves for the list too when someone else was first", async () => {
+    refuse = { error: "edge-7 has no project named shop.", status: 404 };
+    await mount("#/projects/edge-7/shop", EDGE);
+    await press("Remove");
+    listed = [];
+    await press("Remove");
+
+    expect(window.location.hash).toBe("#/projects");
+    expect(said()).toContain("No projects yet.");
+  });
+
   test("says why it was refused, and stays", async () => {
     refuse = { error: REFUSED, status: 409 };
     await mount("#/projects/edge-7/shop", EDGE);
@@ -1048,7 +1115,7 @@ const comeTo = async (key: string, hash: string, on = EDGE) => {
     root?.unmount();
   });
   document.body.replaceChildren();
-  visit(key);
+  visit(`${person} ${key}`);
   await mount(hash, on);
 };
 
@@ -1164,6 +1231,23 @@ describe("a form that was left, on the way back", () => {
     await comeTo("refused", "#/projects/new");
 
     expect(field(REPO)?.value).toBe("https://github.com/example/blog");
+  });
+
+  test("still knows its own change when the answer to it was lost", async () => {
+    refuse = { error: "It did not answer in time.", status: 504 };
+    await comeTo("sent", "#/projects/edge-7/shop/change");
+    await write("Checked at", "/up");
+    await press("Change and deploy");
+    await comeTo("list", "#/projects");
+
+    listed = [{ ...SHOP, spec: { ...SHOP.spec, health: "/up" } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+    await comeTo("sent", "#/projects/edge-7/shop/change");
+
+    expect(field("Checked at")?.value).toBe("/up");
+    expect(said()).not.toContain("was changed since");
   });
 
   test("says that secrets are to be typed again, only when there were some", async () => {

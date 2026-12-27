@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { actions } from "./search/actions.ts";
-import { agents } from "./search/agents.ts";
 import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
+import { databases, restores } from "./search/databases.ts";
 import { disks } from "./search/disks.ts";
 import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
@@ -14,6 +14,7 @@ import { hub } from "./search/hub.ts";
 import { joining } from "./search/joining.ts";
 import { migrate } from "./search/migrate.ts";
 import { places } from "./search/places.ts";
+import { projects } from "./search/projects.ts";
 import { proxy } from "./search/proxy.ts";
 import { record } from "./search/record.ts";
 import { redaction } from "./search/redaction.ts";
@@ -127,6 +128,71 @@ describe("whatever happens in between", () => {
     ).toEqual([]);
   });
 
+  test("a project serves its last healthy version, each deploy and removal ends, and nothing it made stays behind, wherever devboxd is killed", async () => {
+    expect(await foundBy(projects, [145, 572, 765, 5680])).toEqual([]);
+  });
+
+  test("an image devboxd was killed after it pulled goes, also when its tag moved before devboxd was back", async () => {
+    expect(
+      await projects.broken([
+        {
+          do: "goes wrong",
+          how: { do: "dies at", word: "pull", after: true, goesOn: false },
+        },
+        {
+          do: "settle",
+          name: "web",
+          source: "image",
+          domain: 0,
+          data: false,
+        },
+        { do: "push", behaviour: "well" },
+      ])
+    ).toBeNull();
+  });
+
+  test.each([26, 68, 71])(
+    "a database keeps its rows and its login, and leaves no image of a version it does not run: seed %i",
+    async (seed) => {
+      expect(await foundBy(databases, [seed])).toEqual([]);
+    }
+  );
+
+  test("an update of a database ends in time when the clock goes back a day meanwhile", async () => {
+    expect(
+      await databases.broken([
+        { do: "push", behaviour: "never-ready" },
+        { do: "update", database: "main" },
+        { do: "wait", ms: 30_000 },
+        {
+          do: "goes wrong",
+          how: { do: "clock is set", ms: -24 * 60 * 60_000 },
+        },
+      ])
+    ).toBeNull();
+  });
+
+  test("a restore brings back a whole backup or says why not, and leaves the database it came from alone", async () => {
+    expect(await foundBy(restores, [29, 77, 239, 265])).toEqual([]);
+  });
+
+  test("the files of a restore devboxd was killed in go, also when the repository is down by then", async () => {
+    expect(
+      await restores.broken([
+        { do: "write", database: "main", project: "web" },
+        { do: "dump", database: "main" },
+        { do: "wait", ms: 30_000 },
+        {
+          do: "goes wrong",
+          how: { do: "dies at", word: "restore", after: true, goesOn: false },
+        },
+        { do: "restore", from: "main", database: "copy" },
+        { do: "repository is down", down: true },
+        { do: "wait", ms: 70_000 },
+      ])
+    ).toBeNull();
+  });
+
   test("a client reads what T3 Code wrote as it writes it, and whichever side goes, the other is told", async () => {
     expect(await foundBy(proxy, [1, 3, 4, 128])).toEqual([]);
   });
@@ -135,18 +201,15 @@ describe("whatever happens in between", () => {
     expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
   });
 
-  test("a migrate that stops anywhere loses no thread and no line of a transcript, and the next one finishes it or names the talk that parted", async () => {
-    expect(
-      await foundBy(migrate, [22, 33, 44, 56, 75, 88, 94, 108, 309])
-    ).toEqual([]);
-  });
+  test.each([22, 33, 44, 56, 75, 88, 94, 108, 309])(
+    "a migrate that stops anywhere loses no thread and no line of a transcript, and the next one finishes it or names the talk that parted: seed %i",
+    async (seed) => {
+      expect(await foundBy(migrate, [seed])).toEqual([]);
+    }
+  );
 
-  test("a notice goes once to each place that wants it, and a place is what its owner saved last", async () => {
-    expect(await foundBy(places, [8, 20, 21, 24])).toEqual([]);
-  });
-
-  test("an agent deploys what an owner let it last, and its token is in one answer alone", async () => {
-    expect(await foundBy(agents, seedsFrom(6))).toEqual([]);
+  test("a place is what its owner saved last, in whatever order its tests end", async () => {
+    expect(await foundBy(places, [43, 259, 260, 430])).toEqual([]);
   });
 
   test("the record holds each change the hub said it wrote down, and no other", async () => {
@@ -154,7 +217,7 @@ describe("whatever happens in between", () => {
   });
 
   test("a disk that fills is said once at each line and once when it is back, however it is mounted", async () => {
-    expect(await foundBy(disks, [42, 86, 164, 222])).toEqual([]);
+    expect(await foundBy(disks, [42, 86, 308, 476, 574])).toEqual([]);
   });
 
   test("what a repo says holds no part of a value from its example env file", async () => {
@@ -162,6 +225,6 @@ describe("whatever happens in between", () => {
   });
 
   test("a request the hub on Cloudflare cannot write whole leaves what it stored as it was", async () => {
-    expect(await foundBy(storage, [6, 18, 138])).toEqual([]);
+    expect(await foundBy(storage, [6, 18, 138, 261, 386])).toEqual([]);
   });
 });

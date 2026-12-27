@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { useFocusBack } from "@/components/actions";
+import { useFocusNext } from "@/components/actions";
 import {
   ActButton,
   DocsLink,
@@ -105,7 +105,7 @@ const DumpRow = ({
   const acts = useAct();
   const restore = useRef<HTMLButtonElement>(null);
 
-  useFocusBack(restore, open);
+  useFocusNext(restore, open);
 
   const close = () => {
     setOpen(false);

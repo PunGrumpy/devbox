@@ -10,7 +10,7 @@ import { exitCodeOf, Output } from "@devbox/machine/output.ts";
 import { pair } from "@devbox/machine/pair.ts";
 import { T3Process } from "@devbox/machine/t3-process.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { CliConfig, CliOutput, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
@@ -105,15 +105,46 @@ export const MainLayer = Layer.mergeAll(
   T3Process.layer.pipe(Layer.provide(Locations.layer))
 ).pipe(Layer.provideMerge(BunServices.layer));
 
+class FolderGone extends Schema.TaggedError<FolderGone>()("FolderGone", {}) {
+  override get message() {
+    return "the folder this shell is in is gone";
+  }
+  get hint() {
+    return "run `cd`, then this command again";
+  }
+}
+
+const inAFolder = Effect.try({
+  try: () => process.cwd(),
+  catch: () => new FolderGone(),
+});
+
+const unwritten = (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") {
+    process.stderr.write(
+      `Error: the output could not be written: ${error.message}\n`
+    );
+  }
+
+  process.exit(1);
+};
+
 if (import.meta.main) {
+  process.stdout.on("error", unwritten);
+
   BunRuntime.runMain(
-    runCli(process.argv.slice(2)).pipe(
+    exitCodeOf(inAFolder).pipe(
+      Effect.provide(Output.layer),
+      Effect.flatMap((code) =>
+        code === 0
+          ? Effect.provide(runCli(process.argv.slice(2)), MainLayer)
+          : Effect.succeed(code)
+      ),
       Effect.flatMap((code) =>
         Effect.sync(() => {
           process.exitCode = code;
         })
-      ),
-      Effect.provide(MainLayer)
+      )
     )
   );
 }

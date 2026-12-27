@@ -24,7 +24,7 @@ let said: z.infer<typeof saidSchema> | null = null;
 beforeAll(async () => {
   const ran = Bun.spawn([
     process.execPath,
-    path.join(import.meta.dir, "support", "invites.mjs"),
+    path.join(import.meta.dir, "hub-side", "invites.ts"),
   ]);
 
   said = saidSchema.parse(await new Response(ran.stdout).json());

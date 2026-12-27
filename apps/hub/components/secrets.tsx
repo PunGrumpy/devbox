@@ -2,7 +2,12 @@
 
 import { useRef, useState } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import {
   ACTION,
   BusyLabel,
@@ -165,7 +170,7 @@ const SecretLine = ({ control, machine, name }: SecretLineProps) => {
     setConfirming(false);
   }
 
-  useFocusBack(anchor.ref, confirming || removing);
+  useFocusNext(anchor.ref, confirming || removing);
 
   const cancel = () => {
     setConfirming(false);
@@ -332,7 +337,7 @@ const Readable = ({ project }: Pick<WritableProps, "project">) => (
 
 const Writable = ({ allowed, onDeploy, project }: WritableProps) => {
   const control = useSecrets(project);
-  const act = useRef<HTMLButtonElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
   const { reset, rows, save, saving } = control;
   const open = rows.rows.length > 0;
   const busy = saving.phase === "sending";
@@ -342,9 +347,8 @@ const Writable = ({ allowed, onDeploy, project }: WritableProps) => {
 
   const offered = written && !open && onDeploy !== null;
 
-  useFocusBack(act, busy);
-  useFocusBack(act, offered);
-  useFocusBack(act, open);
+  useFocusBack(busy);
+  useFocusNext(add, open || busy);
 
   if (!allowed && !open) {
     return <Readable project={project} />;
@@ -366,7 +370,7 @@ const Writable = ({ allowed, onDeploy, project }: WritableProps) => {
                 rows.add();
               }
             }}
-            ref={open || offered ? undefined : act}
+            ref={add}
             type="button"
           >
             {open ? "Cancel" : "Add secrets"}
@@ -377,19 +381,13 @@ const Writable = ({ allowed, onDeploy, project }: WritableProps) => {
               className={PRIMARY}
               disabled={busy || !allowed}
               onClick={save}
-              ref={act}
               type="button"
             >
               <BusyLabel busy={busy} idle="Save" working="Saving…" />
             </button>
           ) : null}
           {offered ? (
-            <button
-              className={PRIMARY}
-              onClick={onDeploy}
-              ref={act}
-              type="button"
-            >
+            <button className={PRIMARY} onClick={onDeploy} type="button">
               Deploy
             </button>
           ) : null}

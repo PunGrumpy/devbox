@@ -47,6 +47,7 @@ test.each([
   ["https://github.com/example/web", "https://github.com/example/web", null],
   [" https://github.com/example/web/ ", "https://github.com/example/web", null],
   ["github.com/example/web.git", "https://github.com/example/web.git", null],
+  ["HTTPS://github.com/example/web", "https://github.com/example/web", null],
   [
     "https://github.com/example/web/tree/feat/new?tab=readme-ov-file#run",
     "https://github.com/example/web",

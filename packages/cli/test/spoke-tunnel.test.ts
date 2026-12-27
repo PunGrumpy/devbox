@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -15,6 +23,7 @@ import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, ok, SELF } from "./support/host.ts";
+import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
@@ -152,7 +161,7 @@ const startedOne = (m: Machine) => {
 };
 
 const finish = async (m: Machine, flags: readonly string[]) => {
-  const r = await up(m, ...flags);
+  const r = await inHubsRun(m, async () => await up(m, ...flags));
   expect(r.code).toBe(0);
 
   return r;
@@ -170,26 +179,46 @@ const startTunnelFixture = async () => {
   return { m, before, spoke, base };
 };
 
+type Fixture = Awaited<ReturnType<typeof startTunnelFixture>>;
+
+const published = async ({ m, base }: Fixture) => {
+  const response = await ask(base, "tunnel", { token: TOKEN, url: URL });
+  expect(response.status).toBe(202);
+  const flags = startedOne(m);
+
+  return { flags, done: await finish(m, flags) };
+};
+
+const takenDown = async ({ m, base }: Fixture) => {
+  const response = await ask(base, "untunnel");
+  expect(response.status).toBe(202);
+  const flags = startedOne(m);
+
+  return { flags, done: await finish(m, flags) };
+};
+
+let fixture: Fixture | null = null;
+
+const env = () => {
+  if (fixture === null) {
+    throw new Error("tunnel fixture not initialized");
+  }
+
+  return fixture;
+};
+
+const begin = async () => {
+  fixture = await startTunnelFixture();
+};
+
+const end = async () => {
+  await fixture?.spoke.stop();
+  fixture = null;
+};
+
 describe("a tunnel request", () => {
-  let fixture: Awaited<ReturnType<typeof startTunnelFixture>> | undefined;
-
-  beforeAll(async () => {
-    fixture = await startTunnelFixture();
-  });
-
-  afterAll(async () => {
-    if (fixture !== undefined) {
-      await fixture.spoke.stop();
-    }
-  });
-
-  const env = () => {
-    if (fixture === undefined) {
-      throw new Error("tunnel fixture not initialized");
-    }
-
-    return fixture;
-  };
+  beforeEach(begin);
+  afterEach(end);
 
   test("saves the token for this user alone and runs devbox up with the tunnel at the address", async () => {
     const { m, before, base } = env();
@@ -220,20 +249,18 @@ describe("a tunnel request", () => {
   });
 
   test("asked twice, it saves the same token and runs the same devbox up, which changes nothing", async () => {
-    const { m, base } = env();
-    const response = await ask(base, "tunnel", { token: TOKEN, url: URL });
-    expect(response.status).toBe(202);
-    const flags = startedOne(m);
+    await published(env());
+    const { done, flags } = await published(env());
     expect(
       flags.filter((arg) => arg === "--tunnel" || arg === "--public-url")
     ).toEqual(["--tunnel", "--public-url"]);
-    const done = await finish(m, flags);
     expect(done.err).toContain("No changes.");
-    endRun(m, 0, `${done.out}${done.err}`);
+    expect(readFileSync(tokenPath(env().m), "utf-8")).toBe(TOKEN);
   });
 
   test("asked while an update runs, it changes nothing", async () => {
     const { m, base } = env();
+    await published(env());
     const updateResponse = await ask(base, "update");
     expect(updateResponse.status).toBe(202);
     writeFileSync(tokenPath(m), "the token cloudflared runs with");
@@ -242,12 +269,14 @@ describe("a tunnel request", () => {
     expect(readFileSync(tokenPath(m), "utf-8")).toBe(
       "the token cloudflared runs with"
     );
-    started(m);
-    writeFileSync(tokenPath(m), TOKEN);
   });
 
   test("the token is in no log, no reply, no machine.json, no run's record and on no command line", async () => {
     const { m, spoke, base } = env();
+    await published(env());
+    const { done } = await published(env());
+    endRun(m, 0, `${done.out}${done.err}`);
+
     expect(spoke.err()).toContain(
       `the hub asked to publish this machine at ${URL}`
     );
@@ -273,31 +302,27 @@ describe("a tunnel request", () => {
   });
 
   test("an untunnel deletes the token and runs devbox up without the tunnel or its address", async () => {
-    const { m, spoke, base } = env();
-    const response = await ask(base, "untunnel");
-    expect(response.status).toBe(202);
+    const { m, spoke } = env();
+    await published(env());
+    const { done, flags } = await takenDown(env());
+
     expect(existsSync(tokenPath(m))).toBe(false);
-    const flags = startedOne(m);
     expect(flags).not.toContain("--tunnel");
     expect(flags).not.toContain("--public-url");
     expect(flags).toContain("--spoke");
     expect(spoke.err()).toContain(
       "the hub asked to take this machine off the internet"
     );
-
-    const r = await finish(m, flags);
-    expect(r.err).toContain(
+    expect(done.err).toContain(
       "removed cloudflared-t3.service, because --tunnel is off"
     );
     expect(JSON.parse(machineJson(m))).not.toHaveProperty("url");
   });
 
   test("an untunnel asked twice runs a devbox up that changes nothing", async () => {
-    const { m, base } = env();
-    const response = await ask(base, "untunnel");
-    expect(response.status).toBe(202);
-    const flags = startedOne(m);
-    const done = await finish(m, flags);
+    await published(env());
+    await takenDown(env());
+    const { done } = await takenDown(env());
     expect(done.err).toContain("No changes.");
   });
 
@@ -328,6 +353,11 @@ describe("a tunnel request", () => {
     expect(response.status).toBe(403);
     expect(existsSync(tokenPath(m))).toBe(false);
   });
+});
+
+describe("a tunnel request with a token or an address it cannot take", () => {
+  beforeAll(begin);
+  afterAll(end);
 
   test.each([
     [{ url: URL }, "token"],

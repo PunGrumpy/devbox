@@ -11,7 +11,7 @@ import {
 import type { Dispatch, ReactNode, Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { useFocusBack } from "@/components/actions";
+import { useFocusNext } from "@/components/actions";
 import { Command } from "@/components/command";
 import { ARRIVE, Countdown, Expiry, Input } from "@/components/form";
 import {
@@ -243,7 +243,7 @@ const Arrived = ({
   const install =
     machine !== null && docker === "missing" ? dockerInstall(machine) : null;
 
-  useFocusBack(next, install !== null);
+  useFocusNext(next, install !== null);
 
   return (
     <div className={CARD}>
@@ -375,7 +375,7 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
       ? joinCommand(hub, { ...phase.minted, ops: draft.ops })
       : null;
 
-  useFocusBack(top, phase.kind !== "arrived");
+  useFocusNext(top, phase.kind !== "arrived");
 
   useEffect(() => {
     dispatch({ machines, type: "listed" });

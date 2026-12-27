@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { countText } from "@/lib/count";
 import { jsonIn, settle } from "@/lib/ops";
@@ -55,7 +56,7 @@ const send = (method: string, body?: Partial<Omit<AgentToken, "id">>) =>
 const pathOf = ({ id }: Pick<AgentToken, "id">) =>
   `${PATH}/${encodeURIComponent(id)}`;
 
-export const requestAgentTokens = async (request: FetchLike = fetch) =>
+export const requestAgentTokens = async (request: FetchLike = askOnce) =>
   await settle(
     request(PATH, {
       cache: "no-store",
@@ -75,7 +76,7 @@ const UNSEEN =
 export const requestMake = async (
   name: string,
   deploys: readonly Deploy[],
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(PATH, send("POST", { deploys: [...deploys], name })),
@@ -91,7 +92,7 @@ export const requestMake = async (
 export const requestDeploys = async (
   token: AgentToken,
   deploys: readonly Deploy[],
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(pathOf(token), send("PUT", { deploys: [...deploys] })),
@@ -102,7 +103,7 @@ export const requestDeploys = async (
 
 export const requestRemoval = async (
   token: AgentToken,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(pathOf(token), send("DELETE")),

@@ -4,7 +4,12 @@ import { useId, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import { Command } from "@/components/command";
 import { ActionRow, ARRIVE, Input, Tick } from "@/components/form";
 import {
@@ -56,6 +61,7 @@ import type {
   Saved,
 } from "@/lib/notice-places";
 import { noticePlacesStore } from "@/lib/notice-places-store";
+import { catchFocus } from "@/lib/page-focus";
 import { router } from "@/lib/route";
 import { getNow, getServerNow, markSignedOut, subscribe } from "@/lib/store";
 
@@ -305,6 +311,8 @@ const PlaceForm = ({
   const problems = problemsOf({ address, name }, { others, place, service });
   const isAimed = address.trim() !== "";
 
+  useFocusBack(sending);
+
   const idOf = (part: "address" | "name") => `${id}-${part}`;
 
   const goTo = (part: "address" | "name") => {
@@ -532,7 +540,7 @@ const RemovePlace = ({
   const { attach, element, ref } = useAnchor();
   const sending = phase === "sending";
 
-  useFocusBack(ref, phase !== "idle");
+  useFocusNext(ref, phase !== "idle");
 
   const remove = async () => {
     setPhase("sending");
@@ -589,11 +597,10 @@ const TestPlace = ({
   onSettled,
   place,
 }: Pick<PlaceProps, "onSaid" | "onSettled" | "place">) => {
-  const button = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const sending = phase === "sending";
 
-  useFocusBack(button, sending);
+  useFocusBack(sending);
 
   const test = async () => {
     setPhase("sending");
@@ -624,7 +631,6 @@ const TestPlace = ({
       onClick={() => {
         void test();
       }}
-      ref={button}
       type="button"
     >
       <BusyLabel busy={sending} idle="Send test" working="Sending…" />
@@ -655,7 +661,7 @@ const Place = (props: PlaceProps) => {
   const [draft, setDraft] = useState(NO_DRAFT);
   const isChanging = changing && may("change-notice-place");
 
-  useFocusBack(change, isChanging);
+  useFocusNext(change, isChanging);
 
   if (isChanging) {
     return (
@@ -836,9 +842,9 @@ export const NoticePlaces = ({
   const isKeyless = lacksKey || !canSave;
   const isOpen = (adding || !isConnected) && !isKeyless;
 
-  useFocusBack(start, adding);
-  useFocusBack(page, isOpen);
-  useFocusBack(page, isKeyless);
+  useFocusNext(start, adding);
+  useFocusNext(page, isOpen);
+  useFocusNext(page, isKeyless);
 
   const note = (place: NoticePlace, said: Said | null) => {
     setNotes((was) => ({
@@ -864,7 +870,7 @@ export const NoticePlaces = ({
         .getState()
         .rows?.places.some(({ id }) => id === about.id) !== true
     ) {
-      page.current?.focus({ preventScroll: true });
+      catchFocus(page.current);
     }
   };
 

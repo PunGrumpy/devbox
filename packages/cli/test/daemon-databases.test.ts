@@ -15,6 +15,7 @@ import {
   serverOf,
 } from "@devbox/daemon/databases/docker.ts";
 import { MAX_STARTS } from "@devbox/daemon/databases/keeper.ts";
+import { databaseBackupFiles } from "@devbox/daemon/deploy/backup-files.ts";
 import {
   DATABASE_NAME_REFUSED,
   DATABASE_REFUSED,
@@ -25,8 +26,10 @@ import {
   NO_DOCKER_FOR_DATABASES,
   VOLUME_OF_ANOTHER,
 } from "@devbox/machine/database.ts";
-import { Effect } from "effect";
+import { TIMED_OUT } from "@devbox/machine/host.ts";
+import { Effect, Fiber } from "effect";
 
+import { write } from "./support/backup.ts";
 import {
   digestOf,
   machine,
@@ -42,7 +45,15 @@ import {
   updated,
 } from "./support/databases.ts";
 import { mountpointIn } from "./support/docker.ts";
-import { aSecond, daemon, runningOn } from "./support/projects.ts";
+import {
+  aSecond,
+  daemon,
+  goBy,
+  heldAt,
+  heldPull,
+  runningOn,
+  WEB,
+} from "./support/projects.ts";
 import type { Hub, Server } from "./support/projects.ts";
 
 const allGone = (hub: Hub) =>
@@ -408,6 +419,77 @@ describe("a database a hub updates", () => {
   });
 });
 
+describe("the name an image of a database was pulled as", () => {
+  test("goes at the next look, or with the last database, when docker did not take it off at once", async () => {
+    const left = await Promise.all(
+      [() => goBy(60), remove].map(async (then) => {
+        const server = machine();
+        const { docker, m, state } = server;
+        const pulled = path.join(state, "pulled");
+        const { respond } = m;
+
+        m.respond = (argv, env) =>
+          argv[2] === "rm" && argv.at(-1) === TAG
+            ? { code: TIMED_OUT, stderr: "", stdout: "" }
+            : respond(argv, env);
+
+        const { value } = await daemon(server, (hub) =>
+          Effect.gen(function* () {
+            yield* made(hub);
+            const before = existsSync(pulled) && docker.images.has(TAG);
+            m.respond = respond;
+            yield* then(hub);
+
+            return before;
+          })
+        );
+
+        return [value, existsSync(pulled), docker.images.has(TAG)];
+      })
+    );
+
+    expect(left).toEqual([
+      [true, false, false],
+      [true, false, false],
+    ]);
+  });
+});
+
+describe("a database beside a project", () => {
+  test("starts again when its container is gone, also while the project's image is pulled", async () => {
+    const server = machine();
+    const image = "ghcr.io/example/web:1";
+    server.docker.registry.set(
+      image,
+      `ghcr.io/example/web@sha256:${"d".repeat(64)}`
+    );
+    const release = heldPull(server, image);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* made(hub);
+        yield* hub.settle({ ...WEB, source: { image, kind: "image" } });
+        yield* goBy(60);
+        server.docker.containers.clear();
+        yield* goBy(60);
+        const running = runningOn(server.docker);
+        const { deployment } = yield* hub.project();
+        release();
+
+        return { deployment, running };
+      })
+    );
+
+    expect(value.running).toEqual([serverOf("main")]);
+    expect(value.deployment.next).toBe("1");
+  });
+});
+
+const isRemoval = (argv: readonly string[]) =>
+  argv.includes("rm") && argv.at(-1) === serverOf("main");
+
+const looksForDocker = (argv: readonly string[]) => argv[1] === "version";
+
 describe("a database a hub removes", () => {
   test("takes its image off the machine, and leaves it to another database that runs it", async () => {
     const server = machine();
@@ -466,6 +548,66 @@ describe("a database a hub removes", () => {
     expect(value.status).toBe(200);
     expect([...server.docker.volumes]).toEqual([]);
     expect([...server.docker.containers]).toEqual([]);
+  });
+
+  test("is written down once when two ask, and both hear that it went", async () => {
+    const server = machine();
+    const file = path.join(server.state, "databases/main.json");
+
+    const { calls } = server.m;
+
+    const release = heldAt(server, isRemoval);
+
+    const askedUntil = (
+      hub: Hub,
+      isThere: (argv: readonly string[]) => boolean
+    ) =>
+      Effect.gen(function* () {
+        const before = calls.length;
+        const asking = yield* Effect.forkChild(remove(hub));
+        yield* Effect.repeat(aSecond, {
+          until: () => calls.slice(before).some(isThere),
+        });
+
+        return asking;
+      });
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* made(hub);
+        const first = yield* askedUntil(hub, isRemoval);
+        const { ino } = statSync(file);
+        const second = yield* askedUntil(hub, looksForDocker);
+        yield* aSecond;
+        const isSame = statSync(file).ino === ino;
+        release();
+
+        const said = [yield* Fiber.join(first), yield* Fiber.join(second)];
+
+        return { isSame, said: said.map(({ text }) => text) };
+      })
+    );
+
+    expect(value).toEqual({
+      isSame: true,
+      said: ['{"removed":"main"}', '{"removed":"main"}'],
+    });
+    expect(filesIn(server)).toEqual([]);
+  });
+
+  test("takes with it what a restore that was cut off had brought", async () => {
+    const server = machine();
+    const { restore } = databaseBackupFiles(server, "main");
+
+    await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* made(hub);
+        write(path.join(restore, "project_web.dump"), "half of it");
+        yield* remove(hub);
+      })
+    );
+
+    expect(existsSync(restore)).toBe(false);
   });
 
   test("goes on being removed by the next devboxd when docker stopped halfway", async () => {

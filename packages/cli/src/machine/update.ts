@@ -24,6 +24,48 @@ const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 const PULL_MS = 5 * 60 * 1000;
 
+const Manifest = Schema.fromJsonString(
+  Schema.Struct({
+    engines: Schema.Struct({ bun: Schema.String }),
+  })
+);
+
+const fetchFor = (git: readonly string[]) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+
+    const fetched = yield* host.run([...git, "fetch", "-q"], {
+      timeoutMs: PULL_MS,
+    });
+
+    if (fetched.code !== 0) {
+      return fetched;
+    }
+
+    const manifest = yield* host.run([
+      ...git,
+      "show",
+      "@{upstream}:packages/cli/package.json",
+    ]);
+
+    const needs = Option.map(
+      Schema.decodeUnknownOption(Manifest)(manifest.stdout),
+      ({ engines }) => engines.bun
+    );
+
+    if (
+      Option.isSome(needs) &&
+      !Bun.semver.satisfies(Bun.version, needs.value)
+    ) {
+      return yield* new UpdateFailed({
+        message: `the new devbox needs Bun ${needs.value}, and this is Bun ${Bun.version}. Nothing changed`,
+        hint: "run `bun upgrade`, then `devbox update` again",
+      });
+    }
+
+    return fetched;
+  });
+
 const updateDevbox = Effect.gen(function* () {
   const { home } = yield* Locations;
   const host = yield* Host;
@@ -49,13 +91,15 @@ const updateDevbox = Effect.gen(function* () {
     return;
   }
 
+  const git = ["git", "-C", checkout];
+  const fetched = yield* fetchFor(git);
   const owed = (yield* readOwed(home)).has(OWED_DEPENDENCIES);
   yield* owe(home, OWED_DEPENDENCIES).pipe(Effect.ignore);
 
-  const pulled = yield* host.run(
-    ["git", "-C", checkout, "pull", "-q", "--ff-only"],
-    { timeoutMs: PULL_MS }
-  );
+  const pulled =
+    fetched.code === 0
+      ? yield* host.run([...git, "merge", "-q", "--ff-only", "@{upstream}"])
+      : fetched;
 
   const after = Result.getOrElse(yield* headOf(checkout), () => "a new commit");
   const moved = after !== before.success;
@@ -86,6 +130,7 @@ const updateDevbox = Effect.gen(function* () {
       "--production",
       "--filter",
       "devbox",
+      "--omit=peer",
       "--silent",
     ],
     { cwd: checkout, inherit: true }
@@ -94,7 +139,7 @@ const updateDevbox = Effect.gen(function* () {
   if (installed.code !== 0) {
     return yield* new UpdateFailed({
       message: `devbox's dependencies did not install after the update to ${after}`,
-      hint: `run \`bun install --frozen-lockfile --production --filter devbox\` in ${checkout} to see why`,
+      hint: `run \`bun install --frozen-lockfile --production --filter devbox --omit=peer\` in ${checkout} to see why`,
     });
   }
 
@@ -162,7 +207,7 @@ export const update = Command.make("update", {}, () =>
 
     const { up: flags } = yield* recorded;
 
-    const up = yield* host.run([...host.self, "up", ...flags], {
+    const up = yield* host.run([...host.self, "up", ...flags, "--restart"], {
       inherit: true,
     });
 
@@ -174,6 +219,6 @@ export const update = Command.make("update", {}, () =>
   })
 ).pipe(
   Command.withDescription(
-    "Update devbox itself, mise, its unpinned tools, and everything `devbox up` installs, with the flags of the last `devbox up`"
+    "Update devbox itself, mise, its unpinned tools, and everything `devbox up` installs, with the flags of the last `devbox up`. A new T3 Code restarts, which ends the agent sessions open in it"
   )
 );

@@ -1588,6 +1588,26 @@ describe("a signed action over a machine's socket", () => {
     expect(r.status).toBe(502);
   });
 
+  test("a machine that hands out no challenge is sent nothing to do, and the page gets 502", async () => {
+    const calls = new Calls();
+
+    const edge7 = spokeLine(calls, (down) => ({
+      id: down.id,
+      status: 200,
+      body: "{}",
+    }));
+
+    const r = await relay(
+      calls,
+      () => [edge7.line],
+      relayedFrom(askUpdate(memoryKv(), "edge-7", [trusting("edge-7")])),
+      () => NOW
+    );
+
+    expect(r.status).toBe(502);
+    expect(edge7.down.map(({ ask }) => ask)).toEqual(["challenge"]);
+  });
+
   test("a socket that closes before it answers gives the page 502, and one that is gone 409", async () => {
     const kv = memoryKv();
     const calls = new Calls();

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Ask, useFocusBack } from "@/components/actions";
+import { Ask, useFocusNext } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
 import {
   BusyLabel,
@@ -86,7 +86,7 @@ const useRestart = (name: string) => {
     };
   }, []);
 
-  useFocusBack(
+  useFocusNext(
     anchor,
     restart?.phase === "asking" || restart?.phase === "sending"
   );

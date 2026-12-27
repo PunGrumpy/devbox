@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { late, noAnswer, unreadable, WAIT_MS } from "@/lib/wait";
 
@@ -113,7 +114,7 @@ export const settle = async <Value>(
 export const requestRestart = async (
   name: string,
   unit: string,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(opPath(name, "restart-unit"), {
@@ -133,7 +134,7 @@ export const requestJournal = async (
   name: string,
   unit: string,
   lines: number,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(

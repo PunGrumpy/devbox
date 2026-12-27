@@ -27,13 +27,15 @@ export interface FakeProcess {
   readonly stime: number;
   /** When it started, in ticks after boot. */
   readonly start: number;
+  /** The process it runs under, 1 when left out. */
+  readonly parent?: number;
   /** Resident KiB, or null for a kernel thread, whose status has no VmRSS. */
   readonly rssKib: number | null;
 }
 
 /** `/proc/<pid>/stat` as Linux writes it. */
 export const statLine = (p: FakeProcess) =>
-  `${p.pid} (${p.name}) S 1 ${p.pid} ${p.pid} 0 -1 4194560 52012 1234567 120 3456 ${p.utime} ${p.stime} 0 0 20 0 1 0 ${p.start} 172412928 3069 18446744073709551615 1 1 0 0 0 0 671173123 4096 1260 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n`;
+  `${p.pid} (${p.name}) S ${p.parent ?? 1} ${p.pid} ${p.pid} 0 -1 4194560 52012 1234567 120 3456 ${p.utime} ${p.stime} 0 0 20 0 1 0 ${p.start} 172412928 3069 18446744073709551615 1 1 0 0 0 0 671173123 4096 1260 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n`;
 
 /** `/proc/<pid>/status` as Linux writes it. */
 export const statusText = (p: FakeProcess) =>

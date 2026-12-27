@@ -208,7 +208,13 @@ describe("devbox up --skills", () => {
     await up(m, ["--skills", "grilling,emil"]);
     const before = m.calls.length;
 
-    const r = await up(m, ["--skills", "mattpocock/skills@grilling"]);
+    const r = await up(m, [
+      "--skills",
+      "mattpocock/skills@grilling",
+      "--remove",
+      "emilkowalski/skills@emil-design-eng,emilkowalski/skills@review-animations",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "removed emilkowalski/skills@emil-design-eng and emilkowalski/skills@review-animations from your agents"
@@ -239,7 +245,12 @@ describe("devbox up --skills", () => {
 
     m.respond = () => {};
 
-    await up(m, ["--skills", "none"]);
+    await up(m, [
+      "--skills",
+      "none",
+      "--remove",
+      "acme/skills@one,mattpocock/skills@grilling",
+    ]);
 
     expect([...m.skills]).toEqual([]);
   });
@@ -249,7 +260,7 @@ describe("devbox up --skills", () => {
     await up(m, ["--skills", "acme/skills,grilling"]);
     const before = m.calls.length;
 
-    const r = await up(m, ["--skills", "grilling"]);
+    const r = await up(m, ["--skills", "grilling", "--remove", "acme/skills"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain("removed acme/skills from your agents");
     expect(skillCalls(m, "remove", before)).toEqual([removed(["acme/skills"])]);
@@ -261,7 +272,13 @@ describe("devbox up --skills", () => {
     await up(m, ["--skills", "acme/skills"]);
     const before = m.calls.length;
 
-    const r = await up(m, ["--skills", "acme/skills@two"]);
+    const r = await up(m, [
+      "--skills",
+      "acme/skills@two",
+      "--remove",
+      "acme/skills",
+    ]);
+
     expect(r.code).toBe(0);
     expect(skillCalls(m, "remove", before)).toEqual([removed(["acme/skills"])]);
     expect(skillCalls(m, "add", before)).toEqual([
@@ -279,12 +296,26 @@ describe("devbox up --skills", () => {
     await up(m, ["--skills", "acme/skills@one"]);
     await devbox(
       { HOME: m.home, PATH: "/usr/bin:/bin" },
-      ["up", "--agents", "none", "--skills", "acme/skills@two"],
+      [
+        "up",
+        "--agents",
+        "none",
+        "--skills",
+        "acme/skills@two",
+        "--remove",
+        "claude,codex,acme/skills@one",
+      ],
       { machine: m }
     );
     expect([...m.skills]).toEqual([]);
 
-    const r = await up(m, ["--skills", "acme/skills@one"]);
+    const r = await up(m, [
+      "--skills",
+      "acme/skills@one",
+      "--remove",
+      "acme/skills@two",
+    ]);
+
     expect(r.err).toContain("skills: added acme/skills@one");
     expect([...m.skills]).toEqual(["one"]);
   });
@@ -295,7 +326,13 @@ describe("devbox up --skills", () => {
     const note = configFile(m, "skills-added");
     chmodSync(note, 0o444);
 
-    const r = await up(m, ["--skills", "acme/skills@two"]);
+    const r = await up(m, [
+      "--skills",
+      "acme/skills@two",
+      "--remove",
+      "acme/skills",
+    ]);
+
     expect(r.err).toContain(
       "acme/skills is not removed. The next devbox up tries again"
     );
@@ -326,7 +363,13 @@ describe("devbox up --skills", () => {
         ? { code: 1, stdout: "", stderr: "skills: lock held" }
         : undefined;
 
-    const failed = await up(m, ["--skills", "acme/skills@one"]);
+    const failed = await up(m, [
+      "--skills",
+      "acme/skills@one",
+      "--remove",
+      "acme/skills@two",
+    ]);
+
     expect(failed.code).toBe(0);
     expect(failed.err).toContain(
       "acme/skills@two is not removed. The next devbox up tries again"
@@ -394,7 +437,14 @@ describe("devbox up --skills", () => {
     expect([...m.skills].toSorted()).toEqual(EVERY_SKILL.toSorted());
 
     const later = m.calls.length;
-    const dropped = await up(m, ["--skills", "pungrumpy"]);
+
+    const dropped = await up(m, [
+      "--skills",
+      "pungrumpy",
+      "--remove",
+      "mattpocock/skills@grilling,vercel-labs/agent-skills@writing-guidelines,shadcn/improve@improve,vercel/turborepo@turborepo,millionco/react-doctor@react-doctor,millionco/react-doctor@improve-react,millionco/react-doctor@improve-threejs,millionco/react-doctor@performance,millionco/react-doctor@deslop,t3dotgg/tstack@babysit-pr,t3dotgg/tstack@catch-up,t3dotgg/tstack@council,t3dotgg/tstack@file-pr,t3dotgg/tstack@full-send,t3dotgg/tstack@full-stop,t3dotgg/tstack@leaving-pr-comments,t3dotgg/tstack@modernize,t3dotgg/tstack@sol-loop,t3dotgg/tstack@takeover,rauchg/skills@ui-recording-timeline,emilkowalski/skills@emil-design-eng,emilkowalski/skills@review-animations,benjitaylor/skills@stageshow,gustavo-fior/craft@craft-design-engineering",
+    ]);
+
     expect(dropped.code).toBe(0);
     expect(skillCalls(m, "remove", later)).toHaveLength(
       OLD_SKILL_IDS.length - 1
@@ -406,7 +456,13 @@ describe("devbox up --skills", () => {
     const m = await setUpByOldDevbox();
     const before = m.calls.length;
 
-    const r = await up(m, ["--skills", "none"]);
+    const r = await up(m, [
+      "--skills",
+      "none",
+      "--remove",
+      "mattpocock/skills@grilling,vercel-labs/agent-skills@writing-guidelines,shadcn/improve@improve,vercel/turborepo@turborepo,millionco/react-doctor@react-doctor,millionco/react-doctor@improve-react,millionco/react-doctor@improve-threejs,millionco/react-doctor@performance,millionco/react-doctor@deslop,t3dotgg/tstack@babysit-pr,t3dotgg/tstack@catch-up,t3dotgg/tstack@council,t3dotgg/tstack@file-pr,t3dotgg/tstack@full-send,t3dotgg/tstack@full-stop,t3dotgg/tstack@leaving-pr-comments,t3dotgg/tstack@modernize,t3dotgg/tstack@sol-loop,t3dotgg/tstack@takeover,rauchg/skills@ui-recording-timeline,emilkowalski/skills@emil-design-eng,emilkowalski/skills@review-animations,benjitaylor/skills@stageshow,gustavo-fior/craft@craft-design-engineering,PunGrumpy/agents@cli-builder,PunGrumpy/agents@dx-design,PunGrumpy/agents@rust-best-practices,PunGrumpy/agents@style-transfer,PunGrumpy/agents@system-design,PunGrumpy/agents@testing-patterns",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).toContain("none (flag)");
     expect(r.err).not.toContain("Agent skills are a choice now");
@@ -422,7 +478,12 @@ describe("devbox up --skills", () => {
   test("pick offers the refs this machine chose now or dropped before, ticks the current ones, and saves the answer", async () => {
     const m = withAcme(makeMachine({ userBus: true }));
     await up(m, ["--skills", "acme/skills"]);
-    await up(m, ["--skills", "mattpocock/skills@grilling"]);
+    await up(m, [
+      "--skills",
+      "mattpocock/skills@grilling",
+      "--remove",
+      "acme/skills",
+    ]);
 
     const r = await up(m, ["--skills", "pick"], [["acme/skills"]]);
     expect(r.code).toBe(0);
@@ -515,7 +576,14 @@ describe("devbox up --skills", () => {
     await up(m, ["--skills", "grilling"]);
     const before = m.calls.length;
 
-    const r = await up(m, ["--skills", "emil", "--no-setup"]);
+    const r = await up(m, [
+      "--skills",
+      "emil",
+      "--no-setup",
+      "--remove",
+      "mattpocock/skills@grilling",
+    ]);
+
     expect(r.code).toBe(0);
     expect(skillCalls(m, "add", before)).toEqual([]);
     expect(skillCalls(m, "remove", before)).toEqual([]);
@@ -621,7 +689,13 @@ describe("a machine whose skills an older devbox saved as ids", () => {
     writeAsOldDevbox(m, ["grilling", "pungrumpy"]);
     const before = m.calls.length;
 
-    const r = await up(m, ["--skills", "grilling"]);
+    const r = await up(m, [
+      "--skills",
+      "grilling",
+      "--remove",
+      "PunGrumpy/agents@cli-builder,PunGrumpy/agents@dx-design,PunGrumpy/agents@rust-best-practices,PunGrumpy/agents@style-transfer,PunGrumpy/agents@system-design,PunGrumpy/agents@testing-patterns",
+    ]);
+
     expect(r.code).toBe(0);
     expect(skillCalls(m, "remove", before)).toEqual([
       removed(skillsOf("pungrumpy")),

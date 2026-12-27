@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -16,17 +16,13 @@ import { machine } from "./support/live-page";
 import { project } from "./support/projects";
 
 const ICO = "https://shop.example.com/favicon.ico";
-const SVG = "https://shop.example.com/favicon.svg";
+const BARE_ICO = "https://bare.example.com/favicon.ico";
+const BARE_SVG = "https://bare.example.com/favicon.svg";
 
 const drawn = (shown: Project) =>
   renderToStaticMarkup(<ProjectMark project={shown} />);
 
 describe("a project's mark", () => {
-  afterEach(() => {
-    noteSiteIcon(ICO, "there");
-    noteSiteIcon(SVG, "there");
-  });
-
   test("shows its letter until its site's icon has come, then the icon alone", () => {
     const waiting = drawn(project("shop"));
 
@@ -42,15 +38,15 @@ describe("a project's mark", () => {
   });
 
   test("tries the next place an icon may be, then keeps to its letter", () => {
-    noteSiteIcon(ICO, "missing");
+    noteSiteIcon(BARE_ICO, "missing");
 
-    expect(drawn(project("shop"))).toContain(`src="${SVG}"`);
+    expect(drawn(project("bare"))).toContain(`src="${BARE_SVG}"`);
 
-    noteSiteIcon(SVG, "missing");
+    noteSiteIcon(BARE_SVG, "missing");
 
-    const none = drawn(project("shop"));
+    const none = drawn(project("bare"));
 
-    expect(none).toContain('data-monogram="S"');
+    expect(none).toContain('data-monogram="B"');
     expect(none).not.toContain("<img");
   });
 

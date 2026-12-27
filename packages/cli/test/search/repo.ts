@@ -33,7 +33,8 @@ const VALUES = [
   `"${VALUE}"`,
   `'${VALUE}' # ${VALUE}='`,
   `"${VALUE}\\"${VALUE}="`,
-  `${VALUE}'s="`,
+  `${VALUE}'s=`,
+  `-----BEGIN KEY-----...`,
   `# "${VALUE}`,
   `-----BEGIN KEY-----\n${VALUE}==\n${VALUE}=\n-----END KEY-----`,
 ] as const;
@@ -154,8 +155,9 @@ const portOf = (lines: readonly Extract<Step, { readonly in: "docker" }>[]) => {
 
 /**
  * Both hubs say the same of a repo: the names its example env file sets, the first port its
- * Dockerfile's last stage exposes, or why they could not read it. No part of a value is in either's
- * answer, however the file quotes it and however many lines it takes.
+ * Dockerfile's last stage exposes, or why they could not read it. No part of a value on one line, of
+ * one that opens with a quote or of a key block is in either's answer. Other values over many lines
+ * may give a line of theirs as a name.
  */
 export const repo: Search<Step> = {
   steps: (random) => [

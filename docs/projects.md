@@ -237,6 +237,7 @@ Docker gives a machine about 30 networks by default, and each project uses one.
 | `/var/lib/devbox/keys` | Each private repo's deploy key, and the git hosts' own keys, in a directory only root opens |
 | `/var/lib/devbox/seal.json` | The key that opens secrets sealed for this machine, `0600` |
 | `/var/lib/devbox/backup` | When each project's last backup ended, and restic's cache |
+| `/var/lib/devbox/pulled` | There only while an image is pulled, or until a name it was pulled as is off the machine: those names |
 | `/var/lib/devbox/build` | A private repo while it builds, and nothing after |
 | `/var/lib/devbox/watch/<project>.json` | What the checks found in the last 30 days |
 | `/var/lib/devbox/proxy` | Caddy's configuration, a file for each project |

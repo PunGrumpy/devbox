@@ -11,7 +11,7 @@ import type { Project } from "@/lib/projects";
 
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 
 const SHOP = project("shop", {
   backup: { last: { last: "never" }, running: false },
@@ -193,14 +193,6 @@ const Page = ({ on }: { on: readonly Machine[] }) => {
 
 let root: Root | null = null;
 
-const ANSWERED_MS = 20;
-
-const settle = async () => {
-  await act(async () => {
-    await Bun.sleep(ANSWERED_MS);
-  });
-};
-
 const mount = async (hash: string, ...on: readonly Machine[]) => {
   window.location.hash = hash;
   const host = document.createElement("div");
@@ -226,6 +218,7 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();
@@ -492,7 +485,7 @@ describe("a project's secrets", () => {
     await press("Save");
     await settle();
 
-    expect(document.activeElement).toBe(button("Deploy") ?? null);
+    expect(document.activeElement).toBe(button("Add secrets") ?? null);
 
     await press("Deploy");
 

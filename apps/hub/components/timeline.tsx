@@ -34,6 +34,7 @@ import {
 import type { FleetRun } from "@/lib/activity";
 import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
+import { catchFocus } from "@/lib/page-focus";
 import {
   askerName,
   changeCount,
@@ -264,7 +265,7 @@ const OlderRows = ({
   useEffect(() => {
     if (next === null && pressed.current) {
       pressed.current = false;
-      note.current?.focus({ preventScroll: true });
+      catchFocus(note.current);
     }
   }, [next]);
 

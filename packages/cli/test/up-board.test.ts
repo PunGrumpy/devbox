@@ -77,10 +77,17 @@ const refusedForPort = (r: { code: number; err: string }) => {
   expect(r.err).not.toContain("started Board");
 };
 
-const upForClaude = async (m: FakeMachine, apps: string) =>
+const upForClaude = async (m: FakeMachine, apps: string, remove?: string) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", "--agents", "claude", "--apps", apps],
+    [
+      "up",
+      "--agents",
+      "claude",
+      "--apps",
+      apps,
+      ...(remove === undefined ? [] : ["--remove", remove]),
+    ],
     { machine: m }
   );
 
@@ -152,7 +159,7 @@ describe("Board", () => {
     await up(m, ["--apps", "t3,board"]);
     expect(t3DropIn(m)).toContain(`Environment=BOARD_URL=${BOARD_URL}`);
 
-    await up(m, ["--apps", "t3"]);
+    await up(m, ["--apps", "t3", "--remove", "board"]);
     expect(t3DropIn(m)).not.toContain("BOARD_URL");
   });
 
@@ -340,7 +347,15 @@ describe("Board", () => {
     const before = t3DropIn(m);
     const from = m.calls.length;
 
-    const r = await up(m, ["--apps", "t3,board", "--tools", "none"]);
+    const r = await up(m, [
+      "--apps",
+      "t3,board",
+      "--tools",
+      "none",
+      "--remove",
+      "go,rust",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "Board needs Node.js 22.18 or later, and there is no node on PATH: add the node tool: devbox up --tools node"
@@ -407,7 +422,7 @@ describe("Board", () => {
     m.respond = killedAt((argv) => argv[2] === "daemon-reload");
     await up(m, []).catch(() => null);
     m.respond = killedAt((argv) => argv[2] === "disable");
-    await up(m, ["--apps", "t3"]).catch(() => null);
+    await up(m, ["--apps", "t3", "--remove", "board"]).catch(() => null);
     m.respond = () => {};
 
     const before = m.calls.length;
@@ -552,7 +567,7 @@ describe("Board", () => {
     expect(m.skills.has("board")).toBe(true);
     m.respond = () => {};
 
-    await upForClaude(m, "t3");
+    await upForClaude(m, "t3", "board");
     expect(m.skills.has("board")).toBe(false);
   });
 
@@ -569,7 +584,7 @@ describe("Board", () => {
       return { code: 1, stdout: "", stderr: "skills: lock held" };
     };
 
-    const stopped = await upForClaude(m, "t3");
+    const stopped = await upForClaude(m, "t3", "board");
     expect(stopped.err).toContain("skills: lock held");
     expect(m.skills.has("board")).toBe(false);
     m.respond = () => {};
@@ -586,7 +601,7 @@ describe("Board", () => {
     mkdirSync(messages, { recursive: true });
     writeFileSync(path.join(messages, "board.db"), "my messages");
 
-    const r = await upForClaude(m, "t3");
+    const r = await upForClaude(m, "t3", "board");
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(false);
     expect(
@@ -631,7 +646,7 @@ describe("Board", () => {
 
     await up(m, ["--apps", "board"]);
     expect(existsSync(unitPath(m))).toBe(true);
-    await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "none", "--remove", "board"]);
 
     expect(existsSync(unitPath(m))).toBe(false);
     expect(existsSync(path.join(pkg, "package.json"))).toBe(true);
@@ -640,7 +655,7 @@ describe("Board", () => {
   test("unticked where it ran as a system unit, its unit comes off through sudo", async () => {
     const m = makeMachine({ systemd: true, sudo: true });
     await up(m, ["--apps", "t3,board"]);
-    const r = await up(m, ["--apps", "t3"]);
+    const r = await up(m, ["--apps", "t3", "--remove", "board"]);
     expect(r.code).toBe(0);
     expect(existsSync(systemUnitPath(m))).toBe(false);
     expect(m.units.get("system:devbox-board.service")).toEqual({
@@ -661,7 +676,16 @@ describe("Board", () => {
   test("unticked with no systemd, its package comes off and there is no unit to stop", async () => {
     const m = makeMachine();
     await up(m, ["--apps", "t3,board", "--supervisor", "detached"]);
-    const r = await up(m, ["--apps", "t3", "--supervisor", "detached"]);
+
+    const r = await up(m, [
+      "--apps",
+      "t3",
+      "--supervisor",
+      "detached",
+      "--remove",
+      "board",
+    ]);
+
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(false);
     expect(r.err).not.toContain("devbox-board.service");
@@ -675,7 +699,7 @@ describe("Board", () => {
         ? { code: 1, stdout: "", stderr: "npm error EACCES" }
         : undefined;
 
-    const failed = await up(m, ["--apps", "t3,herdr"]);
+    const failed = await up(m, ["--apps", "t3,herdr", "--remove", "board"]);
     expect(failed.code).toBe(0);
     expect(failed.err).toContain(
       "Board is not removed. The next devbox up tries again"
@@ -716,7 +740,7 @@ describe("Board", () => {
     await up(m, ["--apps", "t3,board"]);
     rmSync(path.join(m.home, ".config/devbox/installed-apps.json"));
 
-    const r = await up(m, ["--apps", "t3"]);
+    const r = await up(m, ["--apps", "t3", "--remove", "board"]);
     expect(r.code).toBe(0);
     expect(existsSync(vb(m))).toBe(false);
   });
@@ -725,7 +749,7 @@ describe("Board", () => {
     const m = makeMachine({ userBus: true });
 
     await upForClaude(m, "t3,board");
-    await upForClaude(m, "t3");
+    await upForClaude(m, "t3", "board");
     const before = m.calls.length;
     const r = await upForClaude(m, "t3,board");
     expect(r.code).toBe(0);
