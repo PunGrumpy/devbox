@@ -20,6 +20,7 @@ import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationsPart } from "@/components/integrations";
 import { LoginGate } from "@/components/login";
 import { NeedsALook } from "@/components/look";
+import { useLooks } from "@/components/looks";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
@@ -57,7 +58,7 @@ import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
-import { looksOf, urgentCount } from "@/lib/look";
+import { urgentCount } from "@/lib/look";
 import {
   ago,
   hostnameIn,
@@ -595,13 +596,7 @@ export const HubPage = ({
 
   const deploys = projects.phase !== "absent";
 
-  const looks = looksOf({
-    items,
-    machines,
-    now,
-    projects: projects.projects ?? [],
-    troubles: snapshot.projectTroubles,
-  });
+  const looks = useLooks(snapshot, items, projects.projects, now);
 
   const offers = useMemo(
     () => offersOf({ deploys, enrolls: snapshot.enroll }, user?.role),

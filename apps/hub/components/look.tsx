@@ -26,14 +26,24 @@ import {
 import { SubjectMark } from "@/components/subject-mark";
 import type { Reach } from "@/lib/actions";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import { INTEGRATIONS } from "@/lib/integrations";
 import { databaseTabFor, idOf, LOOK_BANDS, tabFor } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import { ago } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { hrefOf, router } from "@/lib/route";
+import type { Subject as Named } from "@/lib/subject";
 import { whatItIs } from "@/lib/summary";
 
 const saysOf = (look: Look) => {
+  if (look.kind === "notice-place") {
+    return {
+      detail: look.detail,
+      href: hrefOf({ integration: look.place.service, kind: "integrations" }),
+      sentence: look.sentence,
+    };
+  }
+
   if (look.kind === "database") {
     const { machine, name } = look.database;
 
@@ -81,6 +91,13 @@ const saysOf = (look: Look) => {
 };
 
 const namesOf = (look: Look) => {
+  if (look.kind === "notice-place") {
+    return [
+      look.place.name,
+      `Notices on ${INTEGRATIONS[look.place.service].name}`,
+    ];
+  }
+
   if (look.kind === "machine") {
     return [look.machine.name, whatItIs(look.machine, { provider: false })];
   }
@@ -90,10 +107,15 @@ const namesOf = (look: Look) => {
     : [look.project.name, `Project on ${look.project.machine}`];
 };
 
-const subjectOf = (look: Look) =>
-  look.kind === "project"
+const subjectOf = (look: Look) => {
+  if (look.kind === "notice-place") {
+    return { id: look.place.service, kind: "integration" } satisfies Named;
+  }
+
+  return look.kind === "project"
     ? { kind: look.kind, project: look.known ?? look.project }
     : look;
+};
 
 const Subject = ({ look }: { look: Look }) => {
   const [name, about] = namesOf(look);
@@ -276,7 +298,7 @@ export const LookRow = ({ look, now, reach }: LookRowProps) => {
     return <DatabaseRow look={look} now={now} />;
   }
 
-  return look.known === null ? (
+  return look.kind === "notice-place" || look.known === null ? (
     <Shell act={null} look={look} menu={null} now={now} />
   ) : (
     <KnownLook known={look.known} look={look} now={now} />
@@ -291,7 +313,7 @@ interface NeedsALookProps {
 
 /**
  * Everything on the hub that needs a look, one row each: what a machine raises, and a project or a
- * database that is down or failed, by how soon it wants the person. Home says one thing for each machine;
+ * database that is down or failed, or a place notices do not reach, by how soon it wants the person. Home says one thing for each machine;
  * this page says them all, and is where a link about any of them can lead.
  */
 export const NeedsALook = ({ looks, now, reach }: NeedsALookProps) =>
