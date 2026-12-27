@@ -2,20 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 
-import { BrandMark, IconTile, IntegrationMark } from "@/components/brand";
+import { BrandMark } from "@/components/brand";
 import { Step } from "@/components/form";
-import {
-  CARD,
-  Card,
-  CardFoot,
-  COLUMN,
-  INTEGRATION_ABOUT,
-  INTEGRATION_ROW,
-  INTEGRATION_WORDS,
-  PANEL,
-  ROW_GRID,
-  SHEET,
-} from "@/components/frame";
+import { CARD, COLUMN, PANEL, ROW_GRID, SHEET } from "@/components/frame";
 import {
   ChevronIcon,
   HubLogo,
@@ -28,6 +17,7 @@ import { FlushTable, Toolbar } from "@/components/list";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
+import { IntegrationsSkeleton } from "@/components/skeleton-integrations";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   LineOf,
@@ -55,14 +45,6 @@ import { HUB_TILE } from "@/components/topology";
 import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
-import {
-  HOSTED_BOXES,
-  INTEGRATION_GROUPS,
-  INTEGRATIONS,
-  MCP_STEPS,
-  TOKEN_NOTE,
-} from "@/lib/integrations";
-import type { IntegrationId } from "@/lib/integrations";
 import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
 import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
@@ -340,96 +322,6 @@ export const RecordSkeleton = () => (
   </>
 );
 
-const Steps = ({ children }: { children?: string }) => (
-  <Card className="gap-3">
-    {children === undefined ? null : (
-      <p className="text-muted text-sm">{children}</p>
-    )}
-    <span className="edge rounded-panel flex h-8.5 items-center overflow-hidden px-4 text-xs">
-      <Word letters={36} />
-    </span>
-  </Card>
-);
-
-const SetUp = ({ id }: { id: IntegrationId }) => {
-  switch (id) {
-    case "cloudflare": {
-      return (
-        <div className={CARD}>
-          <div className="p-4">
-            <span className="edge rounded-panel block h-9.5" />
-          </div>
-          <CardFoot note={<p>{TOKEN_NOTE}</p>} />
-        </div>
-      );
-    }
-
-    case "instabox":
-    case "upstash": {
-      return <Steps>{HOSTED_BOXES[id].steps}</Steps>;
-    }
-
-    case "machine-list": {
-      return <Steps />;
-    }
-
-    case "mcp": {
-      return <Steps>{MCP_STEPS}</Steps>;
-    }
-
-    default: {
-      return id satisfies never;
-    }
-  }
-};
-
-const Tile = ({ id }: { id: IntegrationId }) => (
-  <IconTile>
-    <IntegrationMark className="text-muted size-5" id={id} />
-  </IconTile>
-);
-
-const Integration = ({ id }: { id: IntegrationId }) => {
-  const { about, name } = INTEGRATIONS[id];
-
-  return (
-    <div className={`${COLUMN} gap-6 pt-8`}>
-      <div className="flex items-center gap-3">
-        <Tile id={id} />
-        <div className="min-w-0 flex-1">
-          <p className="font-heading text-lg">{name}</p>
-          <p className="text-muted text-sm">{about}</p>
-        </div>
-      </div>
-      <SetUp id={id} />
-    </div>
-  );
-};
-
-const Integrations = () => (
-  <div className={`${COLUMN} gap-8 pt-8`}>
-    <p className="font-heading text-lg">Integrations</p>
-    {INTEGRATION_GROUPS.map(({ ids, title }) => (
-      <div key={title}>
-        <p className="text-muted mb-2 text-sm">{title}</p>
-        <div className={`${CARD} divide-line flex flex-col divide-y`}>
-          {ids.map((id) => (
-            <div className={INTEGRATION_ROW} key={id}>
-              <Tile id={id} />
-              <div className={INTEGRATION_WORDS}>
-                <p className="font-heading text-sm">{INTEGRATIONS[id].name}</p>
-                <p className={`text-muted text-sm ${INTEGRATION_ABOUT}`}>
-                  {INTEGRATIONS[id].about}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    ))}
-  </div>
-);
-
 const KEYS_LINE = "Public SSH keys, one on each line";
 
 const PROVISION_LINES = [
@@ -586,11 +478,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "integrations": {
-      return route.integration === undefined ? (
-        <Integrations />
-      ) : (
-        <Integration id={route.integration} />
-      );
+      return <IntegrationsSkeleton id={route.integration} />;
     }
 
     case "look": {

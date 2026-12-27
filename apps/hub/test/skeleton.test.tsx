@@ -152,7 +152,8 @@ describe("the page before the hub has answered", () => {
 
   test.each([
     ["#/", "Fullest memory"],
-    ["#/integrations", INTEGRATIONS.cloudflare.about],
+    ["#/integrations", INTEGRATIONS.upstash.about],
+    ["#/integrations/slack", INTEGRATIONS.slack.access?.sends ?? ""],
     ["#/integrations/cloudflare", TOKEN_NOTE],
     ["#/topology", "Hub connections"],
     ["#/machines/edge-7", "Usage"],

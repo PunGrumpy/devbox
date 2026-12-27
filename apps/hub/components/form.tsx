@@ -57,6 +57,8 @@ interface InputProps {
   onChange: (value: string) => void;
   placeholder: string;
   problem: string | undefined;
+  /** Set where what is typed must not be read over a shoulder. */
+  secret?: boolean;
   shown: boolean;
   value: string;
 }
@@ -75,6 +77,7 @@ export const Input = ({
   onChange,
   placeholder,
   problem,
+  secret = false,
   shown,
   value,
 }: InputProps) => {
@@ -84,7 +87,7 @@ export const Input = ({
   const field = {
     "aria-describedby": invalid ? `${id}-note` : hintId,
     "aria-invalid": invalid,
-    autoComplete: "off",
+    autoComplete: secret ? "new-password" : "off",
     "data-autofocus": first ? "" : undefined,
     onChange: ({ target }: ChangeEvent<{ value: string }>) => {
       onChange(target.value);
@@ -101,7 +104,12 @@ export const Input = ({
         {label}
       </label>
       {lines === undefined ? (
-        <input className={FIELD} list={list} {...field} />
+        <input
+          className={FIELD}
+          list={list}
+          type={secret ? "password" : "text"}
+          {...field}
+        />
       ) : (
         <textarea className={`${FIELD} resize-y`} rows={lines} {...field} />
       )}

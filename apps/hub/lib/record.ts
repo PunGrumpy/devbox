@@ -214,10 +214,10 @@ export interface Known {
 
 const HUB_PAGES = new Map<string, Route>([
   ["add-agent-token", { kind: "settings", section: "agents" }],
-  ["add-notice-place", { kind: "settings", section: "notices" }],
+  ["add-notice-place", { kind: "integrations" }],
   ["add-person", { kind: "settings", section: "people" }],
   ["change-agent-token", { kind: "settings", section: "agents" }],
-  ["change-notice-place", { kind: "settings", section: "notices" }],
+  ["change-notice-place", { kind: "integrations" }],
   ["change-role", { kind: "settings", section: "people" }],
   ["connect-cloudflare", { integration: "cloudflare", kind: "integrations" }],
   [
@@ -225,9 +225,9 @@ const HUB_PAGES = new Map<string, Route>([
     { integration: "cloudflare", kind: "integrations" },
   ],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
-  ["remove-notice-place", { kind: "settings", section: "notices" }],
+  ["remove-notice-place", { kind: "integrations" }],
   ["remove-person", { kind: "settings", section: "people" }],
-  ["test-notice-place", { kind: "settings", section: "notices" }],
+  ["test-notice-place", { kind: "integrations" }],
 ]);
 
 const RUNS: ReadonlySet<string> = new Set([
