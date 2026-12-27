@@ -18,14 +18,13 @@ const ROOT = path.join(import.meta.dir, "../../..");
 const WORKFLOWS = path.join(ROOT, ".github/workflows");
 
 const Step = Schema.Struct({
-  name: Schema.optional(Schema.String),
   run: Schema.optional(Schema.String),
   uses: Schema.optional(Schema.String),
 });
 
 const Job = Schema.Struct({
   if: Schema.optional(Schema.String),
-  name: Schema.String,
+  name: Schema.optional(Schema.String),
   needs: Schema.optional(Schema.Array(Schema.String)),
   steps: Schema.Array(Step),
   strategy: Schema.optional(
@@ -42,56 +41,65 @@ const Workflow = Schema.Struct({ jobs: Schema.Record(Schema.String, Job) });
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf-8");
 
 const jobsOf = (file: string) =>
-  Object.values(
+  Object.entries(
     Schema.decodeUnknownSync(Workflow)(
       Bun.YAML.parse(read(`.github/workflows/${file}`))
     ).jobs
+  ).flatMap(([id, job]) =>
+    (job.strategy?.matrix.include ?? [{ name: job.name ?? id }]).map(
+      ({ name }) => ({ ...job, id, name })
+    )
   );
 
 const ci = jobsOf("ci.yml");
 
-const commandOf = (job: string, start: string) =>
-  ci
-    .find(({ name }) => name === job)
-    ?.steps.find(({ name }) => name?.startsWith(start) === true)?.run ?? "";
+const commandWith = (jobs: typeof ci, part: string) =>
+  jobs
+    .flatMap(({ steps }) => steps)
+    .find(({ run }) => run?.includes(part) === true)?.run ??
+  `echo 'no step has ${part}' >&2; exit 99`;
 
-const REQUIRED_ON_MAIN = [
-  "Build",
-  "CLI / macos-latest",
-  "Changeset",
-  "Check",
-  "Daemon / ubuntu-latest",
-  "Deploy / ubuntu-latest",
-  "Server / ubuntu-latest",
-  "Test",
-  "Typecheck",
-  "Verify",
-  "Worker / ubuntu-latest",
+const partsOf = (condition = "") =>
+  condition
+    .replace(/^\$\{\{(?<inside>.*)\}\}$/u, "$<inside>")
+    .split("&&")
+    .map((each) => each.trim())
+    .filter((each) => each !== "")
+    .toSorted();
+
+const UNLESS_SCOPE_SAID_NO = [
+  "!cancelled()",
+  "needs.scope.outputs.machine != 'false'",
 ];
 
-describe("the checks a pull request needs", () => {
-  test("each have a job, under the name main asks for", () => {
-    const names = new Set(
-      ci.flatMap(({ name, strategy }) =>
-        strategy === undefined
-          ? [name]
-          : strategy.matrix.include.map((each) => each.name)
-      )
-    );
+const REQUIRED_ON_MAIN = {
+  Build: [],
+  "CLI / macos-latest": UNLESS_SCOPE_SAID_NO,
+  Changeset: ["github.event_name == 'pull_request'"],
+  Check: [],
+  "Daemon / ubuntu-latest": UNLESS_SCOPE_SAID_NO,
+  "Deploy / ubuntu-latest": UNLESS_SCOPE_SAID_NO,
+  "Server / ubuntu-latest": UNLESS_SCOPE_SAID_NO,
+  Test: [],
+  Typecheck: [],
+  Verify: [],
+  "Worker / ubuntu-latest": [],
+} satisfies Record<string, readonly string[]>;
 
-    expect(REQUIRED_ON_MAIN.filter((each) => !names.has(each))).toEqual([]);
-  });
+describe("a check main requires, which counts as passed when it is skipped", () => {
+  test.each(Object.entries(REQUIRED_ON_MAIN))(
+    "%s has a job, and nothing else skips it",
+    (required, conditions) => {
+      const jobs = ci.filter(({ name }) => name === required);
 
-  test("are never skipped because the job before them failed or said nothing", () => {
-    const after = ci.filter(({ needs }) => needs !== undefined);
-
-    expect(after.length).toBeGreaterThan(0);
-
-    for (const job of after) {
-      expect(job.if).toMatch(
-        /^\$\{\{ !cancelled\(\) && needs\.scope\.outputs\.machine != 'false' \}\}$/u
-      );
+      expect(jobs.map((job) => partsOf(job.if))).toEqual([[...conditions]]);
     }
+  );
+
+  test("is narrowed only for a pull request into main", () => {
+    const scope = ci.find(({ id }) => id === "scope");
+
+    expect(partsOf(scope?.if)).toEqual(["github.base_ref == 'main'"]);
   });
 });
 
@@ -171,7 +179,7 @@ const scopeOf = (...files: readonly string[]) => {
   const output = path.join(outputs, "output");
   writeFileSync(output, "");
 
-  const ran = bash(commandOf("Scope", "See"), { GITHUB_OUTPUT: output });
+  const ran = bash(commandWith(ci, "machine=false"), { GITHUB_OUTPUT: output });
 
   return ran.success ? readFileSync(output, "utf-8") : ran.stderr.toString();
 };
@@ -204,6 +212,12 @@ const ON_A_MACHINE = [
 const scopes = new Map<string, string>();
 const besidePage = new Map<string, string>();
 let changeset: ReturnType<typeof bash>;
+let changesetWithoutBase: ReturnType<typeof bash>;
+
+const checkChangeset = commandWith(ci, "release.ts changeset").replace(
+  "packages/daemon/src/release.ts",
+  `'${path.join(ROOT, "packages/daemon/src/release.ts")}'`
+);
 
 beforeAll(() => {
   git("init", "--quiet");
@@ -222,12 +236,9 @@ beforeAll(() => {
     [".changeset/quiet-owls-sing.md"],
     ["packages/daemon/src/main.ts"]
   );
-  changeset = bash(
-    commandOf("Changeset", "Check").replace(
-      "packages/daemon/src/release.ts",
-      `'${path.join(ROOT, "packages/daemon/src/release.ts")}'`
-    )
-  );
+  changeset = bash(checkChangeset);
+  git("checkout", "--quiet", "--detach", "start");
+  changesetWithoutBase = bash(checkChangeset);
 }, 60_000);
 
 afterAll(() => {
@@ -252,4 +263,128 @@ describe("the jobs that install and drive a machine", () => {
 test("a changeset main got since does not count as the pull request's own", () => {
   expect(changeset.stderr.toString()).toContain("adds no changeset");
   expect(changeset.exitCode).toBe(1);
+});
+
+test("a changeset check with no base to compare with fails", () => {
+  expect(changesetWithoutBase.exitCode).toBe(128);
+});
+
+const publish = jobsOf("release.yml").filter(({ steps }) =>
+  steps.some(({ run }) => run?.includes("gh release create") === true)
+);
+
+const stepWith = (part: string) =>
+  publish[0]?.steps.findIndex(({ run }) => run?.includes(part) === true) ?? -1;
+
+describe("the job that publishes a release", () => {
+  test("waits for the tests, the build and the arm64 run", () => {
+    expect(publish).toHaveLength(1);
+    expect(publish[0]?.needs?.toSorted()).toEqual([
+      "arm64",
+      "build",
+      "due",
+      "test",
+    ]);
+  });
+
+  test("runs from main alone, for a release that is due, and not in a dry run", () => {
+    expect(partsOf(publish[0]?.if)).toEqual([
+      "!inputs.dry_run",
+      "github.ref == 'refs/heads/main'",
+      "needs.due.outputs.due == 'true'",
+    ]);
+  });
+
+  test("runs no code of this repo beside a token that can write to it", () => {
+    const steps = publish.flatMap((job) => job.steps);
+
+    expect(
+      steps.flatMap(({ uses }) => uses ?? []).map((each) => each.split("@")[0])
+    ).toEqual(["actions/download-artifact"]);
+    expect(steps.filter(({ run }) => /\bbunx?\b/u.test(run ?? ""))).toEqual([]);
+  });
+
+  test("checks the binaries and the tags before it publishes", () => {
+    expect(stepWith("sha256sum")).toBeGreaterThan(-1);
+    expect(stepWith("sha256sum")).toBeLessThan(stepWith("gh release create"));
+    expect(stepWith("matching-refs")).toBeGreaterThan(-1);
+    expect(stepWith("matching-refs")).toBeLessThan(
+      stepWith("gh release create")
+    );
+  });
+});
+
+const sha256 = (text: string) =>
+  new Bun.CryptoHasher("sha256").update(text).digest("hex");
+
+const sumsOf = (x64: string) =>
+  `${sha256(x64)}  devboxd-linux-x64\n${sha256("arm64")}  devboxd-linux-arm64\n`;
+
+const NOT_ON_LINUX = process.platform !== "linux";
+
+describe.skipIf(NOT_ON_LINUX)("what publish does before it publishes", () => {
+  const bin = path.join(outputs, "bin");
+  const release = path.join(outputs, "release");
+  const ran = new Map<string, number>();
+
+  const checkSums = (x64: string, sums: string, hash: string) => {
+    writeFileSync(path.join(release, "devboxd-linux-x64"), x64);
+    writeFileSync(path.join(release, "SHA256SUMS"), sums);
+
+    return bash(`cd '${release}'\n${commandWith(publish, "sha256sum")}`, {
+      SUMS: hash,
+    }).exitCode;
+  };
+
+  const checkTags = (gh: string) => {
+    writeFileSync(path.join(bin, "gh"), `#!/bin/sh\n${gh}\n`, { mode: 0o755 });
+
+    return bash(commandWith(publish, "matching-refs"), {
+      GITHUB_REPOSITORY: "made/up",
+      PATH: `${bin}:${process.env.PATH}`,
+      TAG: "devboxd-v0.10.0",
+    }).exitCode;
+  };
+
+  beforeAll(() => {
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(release, { recursive: true });
+    writeFileSync(path.join(release, "devboxd-linux-arm64"), "arm64");
+
+    const built = sumsOf("x64");
+
+    ran.set("as built", checkSums("x64", built, sha256(built)));
+    ran.set("binary changed", checkSums("other", built, sha256(built)));
+    ran.set(
+      "binary and sums changed",
+      checkSums("other", sumsOf("other"), sha256(built))
+    );
+    ran.set("no hash", checkSums("x64", built, ""));
+    ran.set("first tag", checkTags("true"));
+    ran.set(
+      "older tags",
+      checkTags("echo devboxd-v0.2.0; echo devboxd-v0.9.1")
+    );
+    ran.set("same tag", checkTags("echo devboxd-v0.9.1; echo devboxd-v0.10.0"));
+    ran.set(
+      "newer tag",
+      checkTags("echo devboxd-v0.9.1; echo devboxd-v0.11.0")
+    );
+    ran.set("no answer", checkTags("exit 4"));
+  }, 60_000);
+
+  test.each(["as built", "first tag", "older tags"])("passes: %s", (each) => {
+    expect(ran.get(each)).toBe(0);
+  });
+
+  test.each([
+    "binary changed",
+    "binary and sums changed",
+    "no hash",
+    "same tag",
+    "newer tag",
+    "no answer",
+  ])("stops: %s", (each) => {
+    expect(ran.get(each)).toBeGreaterThan(0);
+  });
 });
