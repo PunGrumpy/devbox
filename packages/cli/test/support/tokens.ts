@@ -9,7 +9,6 @@ export const DEPLOY_TOKEN = "made-up-deploy-token-0123456789-abcdef";
 
 export const noAgentTokens = () => agentTokensIn(memorySql());
 
-/** What opens `/mcp` on a hub with these settings, and with `agents` for the tokens made on it. */
 export const tokensOf = (settings: McpSettings, agents = noAgentTokens()) =>
   ({ ...mcpTokensOf(settings).tokens, agents }) satisfies McpTokens;
 

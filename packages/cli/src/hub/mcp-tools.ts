@@ -77,7 +77,6 @@ export interface Reaches<R> {
 /** The only actions a request over MCP can become. */
 export type McpAction = Extract<Action, "journal" | "project-log" | "deploy">;
 
-/** What `agent` can reach on a hub that asks a machine for an action with `ask`. */
 export const reachesOf = <R>(
   snapshot: Reading<R>["snapshot"],
   { held }: AskingAgent,

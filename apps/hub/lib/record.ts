@@ -188,7 +188,7 @@ export const changeDetail = ({ about, action }: Change) => {
   return about.dump === undefined ? null : `Backup ${about.dump}`;
 };
 
-/** An agent has a name when it asked with a token of its own, and a person a login when the hub has it. */
+/** An agent has no name when it asked with a token the hub's settings hold. */
 export const askerName = ({ by }: Change) => {
   if (by.kind === "agent") {
     return by.name ?? "An agent";

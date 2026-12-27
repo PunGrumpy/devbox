@@ -20,10 +20,8 @@ interface Opener {
   readonly opens: (bearer: string) => boolean;
 }
 
-/** The hub's `HUB_READ_TOKEN` and its `HUB_DEPLOY_TOKEN`, each none unless it is set and valid. */
 type SetTokens = Readonly<Record<Token, Option.Option<Opener>>>;
 
-/** What opens `/mcp`: the tokens the settings hold, and those an owner made for agents. */
 export interface McpTokens extends SetTokens {
   readonly agents: AgentTokens;
 }
@@ -129,7 +127,7 @@ const heldBy = (
   });
 };
 
-/** Whether a request carries a token that opens `/mcp`, which a hub asks before it reads a body for `/mcp`. */
+/** A hub asks this before it reads a body for `/mcp`. */
 export const opensMcp = (
   request: Pick<Received, "headers">,
   tokens: McpTokens

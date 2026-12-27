@@ -122,7 +122,7 @@ describe("an integration's page", () => {
       "Make the agent a token of its own, or set HUB_READ_TOKEN on the hub."
     );
     expect(steps).toContain(
-      "Put it in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with"
+      "Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with"
     );
   });
 });

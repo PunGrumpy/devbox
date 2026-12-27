@@ -40,10 +40,7 @@ const Row = Schema.Struct({
   deploys: Schema.fromJsonString(Deploys),
 });
 
-/**
- * An agent's own token, without the secret. It reads what the read token does, and deploys and rolls
- * back only the projects in `deploys`.
- */
+/** Reads what the read token does, and deploys and rolls back only the projects in `deploys`. */
 export type AgentToken = typeof Row.Type;
 
 export type AgentTokenChange =
@@ -51,7 +48,6 @@ export type AgentTokenChange =
   | ({ readonly ask: "change-agent-token" } & Omit<AgentToken, "name">)
   | { readonly ask: "remove-agent-token"; readonly id: string };
 
-/** Every signed-in person may read the list, whatever their role. */
 export type AgentTokensAsk =
   | AgentTokenChange
   | { readonly ask: "agent-tokens" };
@@ -152,7 +148,7 @@ const oneAsk = (request: HubRequest, raw: string) => {
   );
 };
 
-/** What a signed-in request asks of a path `isAgentTokens` takes, or the reply that refuses it. */
+/** Only for a path `isAgentTokens` takes. */
 export const agentTokensAsk = (request: HubRequest) => {
   const { pathname } = new URL(request.url, "http://hub");
   const id = ONE_PATH.exec(pathname)?.groups?.id;
@@ -174,14 +170,13 @@ const COLUMNS = "CAST(id AS TEXT) AS id, name, deploys";
 const digestOf = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-/** The tokens an owner made for agents. The hub keeps a SHA-256 of each and never the token. */
 export interface AgentTokens {
-  /** Whether there are any, or nothing when the hub cannot read them. */
+  /** Nothing when the hub cannot read them. */
   readonly areThere: () => Option.Option<boolean>;
   readonly heldBy: (bearer: string) => Option.Option<AgentToken>;
   readonly find: (id: string) => Option.Option<AgentToken>;
   readonly all: () => readonly AgentToken[];
-  /** Makes a token, which only this answer holds, or nothing when the name is taken. */
+  /** The only answer that holds the token, or nothing when the name is taken. */
   readonly add: (
     made: Omit<AgentToken, "id">
   ) => Option.Option<AgentToken & { readonly token: string }>;
@@ -261,7 +256,6 @@ const nameIn = (asked: AgentTokenChange, tokens: AgentTokens) =>
         onSome: ({ name }) => name,
       });
 
-/** The change as the record keeps it, with each project as `<machine>/<project>`. */
 export const changeToAgentTokens = (
   asked: AgentTokenChange,
   tokens: AgentTokens
@@ -311,7 +305,7 @@ const changing = (asked: AgentTokenChange, tokens: AgentTokens) => {
   );
 };
 
-/** `recorded` checks the role a change needs before this. */
+/** Checks no role: anyone signed in may read the list, and `recorded` checks a change before this. */
 export const answerAgentTokens = (asked: AgentTokensAsk, tokens: AgentTokens) =>
   Option.getOrElse(
     Option.liftThrowable(() =>
@@ -332,7 +326,7 @@ export const mayDeploy = (
     (each) => each.project === project && sameMachine(each.machine, machine)
   );
 
-/** Who a release says asked for it. A machine takes 64 letters, digits, spaces and `._-` there. */
+/** A machine takes at most 64 letters, digits, spaces and `._-` here. */
 export const releasedBy = (held: Option.Option<AgentToken>) =>
   Option.match(held, {
     onNone: () => AGENT,

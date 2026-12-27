@@ -37,13 +37,12 @@ type By =
   | { readonly kind: "agent" }
   | { readonly kind: "agent"; readonly id: string; readonly name: string };
 
-/** An agent that asks over MCP, by its own token or, with none `held`, by one the settings hold. */
 export interface AskingAgent {
   readonly kind: "agent";
+  /** None when it asked with a token the settings hold. */
   readonly held: Option.Option<AgentToken>;
 }
 
-/** Who asked for a change: a person signed in to the page, or an agent. */
 export type Asker =
   | (Extract<By, { readonly kind: "person" }> & { readonly role: Role })
   | AskingAgent;
@@ -364,9 +363,8 @@ const refusalOf = (asker: Asker, { change, least }: Asked) => {
 };
 
 /**
- * A token the settings hold says what it may ask for before this, so only a person's role and what an
- * agent's own token may deploy are checked here. A change runs only once the record says who asked.
- * An end that cannot be written reads as `unknown`.
+ * A token the settings hold is not checked here, since its tools are all it can ask for. A change
+ * runs only once the record says who asked. An end that cannot be written reads as `unknown`.
  */
 export const recorded = <E, R>(
   book: RecordBook,
