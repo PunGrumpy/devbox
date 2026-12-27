@@ -12,7 +12,8 @@
 # 3. Install the x64 binary as a root service on this runner, check it, and uninstall it.
 # 4. Install the release that is out now, and move it to the new binary, as a machine in use does.
 # 5. Run the arm64 binary on an arm64 runner.
-# 6. Ask again whether the release is due, since hours can lie between a run and its second try.
+# 6. Check that no tag of this version or a newer one has come since, as hours can lie between a run
+#    and its second try.
 # 7. Create the tag and the release, with every asset and the changelog's notes, in one step.
 #
 # A dry run, `gh workflow run release.yml -f dry_run=true`, builds and checks whatever version
@@ -56,6 +57,7 @@ jobs:
       due: ${{ steps.due.outputs.due }}
       version: ${{ steps.due.outputs.version }}
       tag: ${{ steps.due.outputs.tag }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -76,6 +78,14 @@ jobs:
         env:
           REASON: ${{ steps.due.outputs.reason }}
         run: echo "::notice::Nothing to release. $REASON"
+      - name: Read the release notes from CHANGELOG.md
+        id: notes
+        if: ${{ steps.due.outputs.due == 'true' }}
+        env:
+          VERSION: ${{ steps.due.outputs.version }}
+        run: |
+          notes=$(bun packages/daemon/src/release.ts notes "$VERSION")
+          printf 'notes<<END_OF_NOTES\n%s\nEND_OF_NOTES\n' "$notes" >> "$GITHUB_OUTPUT"
 
   test:
     name: Test / devboxd
@@ -167,20 +177,10 @@ jobs:
     if: ${{ needs.due.outputs.due == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # No code of this repo runs here, beside a token that can write to it.
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-          no-cache: true
-      # gh would put these binaries under a tag that is there already, whatever commit it names.
-      - name: Check the release is still due
-        run: bun packages/daemon/src/release.ts due | tee /dev/stderr | grep --quiet '^due=true$'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: devboxd-${{ needs.due.outputs.version }}
@@ -194,17 +194,28 @@ jobs:
         run: |
           echo "$SUMS  SHA256SUMS" | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS
-      - name: Write the release notes from CHANGELOG.md
+      # A second try of this job alone keeps the answer the first job gave, so it is asked here. gh
+      # would also put these binaries under a tag that is there already, whatever commit it names.
+      - name: Check that no release has come since
         env:
-          VERSION: ${{ needs.due.outputs.version }}
-        run: bun packages/daemon/src/release.ts notes "$VERSION" > NOTES.md
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.due.outputs.tag }}
+        run: |
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/devboxd-v" \
+            --jq '.[].ref | ltrimstr("refs/tags/")')
+          newest=$(printf '%s\n' "$tags" "$TAG" | sort --version-sort | tail -n 1)
+          if [ "$newest" != "$TAG" ] || grep --quiet --line-regexp --fixed-strings "$TAG" <<<"$tags"; then
+            echo "::error::$newest is out, so $TAG is not published."
+            exit 1
+          fi
       # gh creates a draft, uploads every asset, then publishes it, so daemon.sh never finds a
       # latest release that is missing a file.
       - name: Create the tag and the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.due.outputs.tag }}
+          NOTES: ${{ needs.due.outputs.notes }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --latest --title "$TAG" --notes-file NOTES.md \
+            --latest --title "$TAG" --notes "$NOTES" \
             release/devboxd-linux-x64 release/devboxd-linux-arm64 release/SHA256SUMS
