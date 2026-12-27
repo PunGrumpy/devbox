@@ -10,7 +10,9 @@ Run this as the user your agents will run as:
 curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up
 ```
 
-`install.sh` installs Bun when it is missing, clones this repo into `$DEVBOX_HOME` (default `~/.devbox`), puts `devbox` in `~/.local/bin`, and runs `devbox` with its arguments. Run it again to update. `DEVBOX_REPO` clones from somewhere else.
+`install.sh` installs Bun when it is missing, clones this repo into `$DEVBOX_HOME` (default `~/.devbox`), puts `devbox` in `~/.local/bin`, and runs `devbox` with its arguments. `DEVBOX_REPO` clones from somewhere else.
+
+To update, run `devbox update`. It keeps the flags and apps you chose.
 
 Bun's installer needs `unzip`. Without it and without passwordless sudo, `install.sh` stops and prints the command for an admin to run.
 
@@ -25,7 +27,7 @@ Then [set your Git name and email](#your-git-name-and-email), and [sign in to ea
 devbox up --name edge-7 --agents claude,codex --apps t3 --tools node,python
 ```
 
-`devbox up` changes only what differs, and says what it changed. A second run prints `No changes`. `--agents`, `--apps`, `--tools` and `--skills` are saved. For every other flag, a run keeps only what you pass.
+`devbox up` changes only what differs, and says what it changed. A second run prints `No changes`. `--agents`, `--apps`, `--tools` and `--skills` are saved, and each replaces its whole list. For every other flag, a run keeps only what you pass.
 
 What the machine gets:
 
@@ -100,6 +102,8 @@ git config --global user.name "Mona Lisa"
 git config --global user.email mona@example.com
 ```
 
+A machine an older devbox set up may still commit in its author's name, unsigned. Check yours with `git config --global --list`.
+
 When `--data` is not `$HOME`, `~/.gitconfig` can be lost in a rebuild. Save the settings under `--data` instead, and the next `devbox up` links `~/.config/git` to them:
 
 ```sh
@@ -110,7 +114,7 @@ git config --file /persist/.config/git/config user.email mona@example.com
 
 ## Your own agent rules
 
-Write the rules Claude Code follows on every project in `<data>/.config/devbox/AGENTS.md`. devbox links `CLAUDE.md` to it in every Claude home: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider in T3 Code's settings. An edit then reaches every home at once. devbox leaves a `CLAUDE.md` of your own alone, with a note.
+Write the rules Claude Code follows on every project in `<data>/.config/devbox/AGENTS.md`. devbox links `CLAUDE.md` to it in every Claude home: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider in T3 Code's settings. An edit then reaches every home at once. devbox leaves a `CLAUDE.md` of your own alone, with a note. On a machine an older devbox set up, `CLAUDE.md` may still link to its author's rules. Write your own file, or delete the links.
 
 ## Update a machine
 

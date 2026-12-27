@@ -16,6 +16,9 @@ devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
 
 You rarely type that yourself. **New machine**, **A machine I code on** writes the whole command, with the hub's key and what the machine gets. On a hub on Cloudflare the command also carries [a one-time code](cloudflare.md#join-a-machine-you-code-on). `devbox up` keeps only the flags you pass, so on a machine you set up before, add the flags you used then.
 
+> [!WARNING]
+> The command names all four lists, and [each replaces the whole one](agents.md). On a machine you set up before, tick everything it should keep, T3 Code too. Without T3 Code ticked, every agent session there ends.
+
 > [!IMPORTANT]
 > A trusted hub can install software on the machine, make it ssh to a host the hub names to install devbox there, and add any GitHub skill, which an agent then follows with full access. Trust only a hub you run, on machines whose ssh keys you would let it use that way.
 
@@ -54,6 +57,8 @@ When the machine is offline or takes nothing from this hub, a hub on Cloudflare 
 ```sh
 devbox leave --trust=<hub key> --hub-url https://hub.example.com
 ```
+
+A public address the hub made for it stays up until you [take it down at Cloudflare](cloudflare.md#publish-a-machine-from-the-hub).
 
 On a hub on a machine, leave out `--hub-url`.
 

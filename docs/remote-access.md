@@ -13,7 +13,7 @@ Pick one way for each machine:
 By default T3 Code can listen on every interface, a cloud's private network too. To make it reachable only over [Tailscale](https://tailscale.com), add this to the flags you set the machine up with, once Tailscale is up:
 
 ```sh
-devbox up --apps t3 --host "$(tailscale ip -4)"
+devbox up --host "$(tailscale ip -4)"
 ```
 
 Under [T3's own service](machine.md#t3s-own-service), `--host` sets only where the hub and the spoke listen. T3 Code listens on loopback there, and on every interface after `t3 up --lan`.

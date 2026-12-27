@@ -37,7 +37,7 @@ Run this on Linux, as the user your agents will run as:
 curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up --apps t3
 ```
 
-It installs Claude Code, Codex, Go, Rust and T3 Code. Sign in to each agent with your own account. Leave out `--apps t3` for a machine without T3 Code, and run the command again to update.
+It installs Claude Code, Codex, Go, Rust and T3 Code. Sign in to each agent with your own account. Leave out `--apps t3` for a machine without T3 Code. To update, run `devbox update`. It keeps the flags and apps you chose.
 
 [Set up a machine](./docs/machine.md) lists every flag. For Upstash Box and instabox, use the [start scripts](./docs/hosted-boxes.md). To see such machines on a page without Cloudflare, [run the hub on one of them](./docs/hub.md).
 

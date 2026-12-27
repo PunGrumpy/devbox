@@ -5,7 +5,7 @@
 - A flag such as `--agents claude,codex` replaces the whole saved list. The next `devbox up` removes what you dropped.
 - `pick` asks, with the saved list ticked. `none` installs none.
 - Without the flag, a run keeps the saved list and asks nothing.
-- devbox removes only what it installed. What you installed yourself stays.
+- devbox removes only what it installed. What you installed yourself stays, except an app on [a machine from an older devbox](apps.md).
 - An install or a removal that fails prints a line and does not fail `devbox up`. The next run tries again.
 
 You can also change them [from the hub](manage-machines.md#change-what-a-machine-has).
