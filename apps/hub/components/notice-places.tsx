@@ -99,9 +99,12 @@ interface Said {
   readonly message: string;
 }
 
-type Outcome = Awaited<
-  ReturnType<typeof requestPlace | typeof requestRemoval | typeof requestTest>
->;
+type Outcome = Awaited<ReturnType<typeof requestRemoval | typeof requestTest>>;
+
+interface News {
+  readonly message: string;
+  readonly service: NoticeService;
+}
 
 const toggled = (kinds: readonly NoticeKind[], kind: NoticeKind) =>
   kinds.includes(kind)
@@ -162,6 +165,7 @@ const AddressHint = ({ keeps, service }: AddressHintProps) => {
 interface PlaceFormProps {
   canSave: boolean;
   onClose: (() => void) | null;
+  onRefused?: () => Promise<void>;
   onSaved: (
     saved: Extract<Saved, { kind: "no-key" | "saved" }>
   ) => Promise<void>;
@@ -256,6 +260,7 @@ const noteOf = (
 const PlaceForm = ({
   canSave,
   onClose,
+  onRefused,
   onSaved,
   onSignedOut,
   others,
@@ -317,6 +322,8 @@ const PlaceForm = ({
 
       if (outcome.signedOut) {
         onSignedOut();
+      } else {
+        await onRefused?.();
       }
 
       return;
@@ -455,8 +462,13 @@ const NoStoreKey = ({ onAgain }: { onAgain: () => Promise<void> }) => (
 interface PlaceProps {
   canSave: boolean;
   now: number;
+  onRefused: (place: NoticePlace) => Promise<void>;
   onSaid: (said: Said | null) => void;
-  onSettled: (outcome: Outcome, about: string) => Promise<void>;
+  onSettled: (
+    outcome: Outcome,
+    about: NoticePlace,
+    removed: string | null
+  ) => Promise<void>;
   onSaved: PlaceFormProps["onSaved"];
   onSignedOut: () => void;
   place: NoticePlace;
@@ -499,7 +511,14 @@ const RemovePlace = ({
 
   const remove = async () => {
     setPhase("sending");
-    await onSettled(await requestRemoval(place), place.id);
+
+    const outcome = await requestRemoval(place);
+
+    await onSettled(
+      outcome,
+      place,
+      outcome.ok ? `Removed ${place.name}.` : null
+    );
     setPhase("idle");
   };
 
@@ -558,7 +577,7 @@ const TestPlace = ({
     const outcome = await requestTest(place);
 
     setPhase("idle");
-    await onSettled(outcome, place.id);
+    await onSettled(outcome, place, null);
 
     if (outcome.ok && troubleOf(outcome.value) === null) {
       onSaid({ about: place.id, isFine: true, message: "The test arrived." });
@@ -583,7 +602,9 @@ const TestPlace = ({
 };
 
 const Place = (props: PlaceProps) => {
-  const { canSave, now, onSaved, onSignedOut, place, places, said } = props;
+  const { canSave, now, onRefused, onSaved, onSignedOut, place, places, said } =
+    props;
+
   const may = useMay();
   const change = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -599,6 +620,9 @@ const Place = (props: PlaceProps) => {
           canSave={canSave}
           onClose={() => {
             setChanging(false);
+          }}
+          onRefused={async () => {
+            await onRefused(place);
           }}
           onSaved={async (saved) => {
             await onSaved(saved);
@@ -668,6 +692,31 @@ const SaidLine = ({ said: { isFine, message } }: { said: Said }) =>
     <Refusal>{message}</Refusal>
   );
 
+interface NewsLineProps {
+  gone: NoticePlace | null;
+  news: News | null;
+}
+
+const NewsLine = ({ gone, news }: NewsLineProps) => (
+  <div
+    aria-live="polite"
+    className={gone === null ? "sr-only" : "text-sm wrap-anywhere"}
+  >
+    {gone === null
+      ? news?.message
+      : `${gone.name} is no longer on this hub. It was removed while this page was open.`}
+  </div>
+);
+
+const goneFrom = (
+  places: readonly NoticePlace[],
+  asked: NoticePlace | null,
+  service: NoticeService
+) =>
+  asked?.service === service && places.every(({ id }) => id !== asked.id)
+    ? asked
+    : null;
+
 const FromSettings = ({ settings }: { settings: HubSettings }) => (
   <Setting
     about={
@@ -715,6 +764,8 @@ export const NoticePlaces = ({
   const [adding, setAdding] = useState(false);
   const [lacksKey, setLacksKey] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
+  const [news, setNews] = useState<News | null>(null);
+  const [asked, setAsked] = useState<NoticePlace | null>(null);
   const { name } = INTEGRATIONS[service];
   const own = brokenFirst(places.filter((each) => each.service === service));
   const host = settings?.notices?.host;
@@ -732,25 +783,43 @@ export const NoticePlaces = ({
   useFocusBack(page, isOpen);
   useFocusBack(page, isKeyless);
 
-  const onSettled = async (outcome: Outcome, about: string) => {
+  const refreshAfter = async (about: NoticePlace) => {
+    await noticePlacesStore.refresh();
+
+    if (
+      noticePlacesStore
+        .getState()
+        .rows?.places.some(({ id }) => id === about.id) !== true
+    ) {
+      page.current?.focus({ preventScroll: true });
+    }
+  };
+
+  const onRefused = async (about: NoticePlace) => {
+    setNews(null);
+    setAsked(about);
+    await refreshAfter(about);
+  };
+
+  const onSettled: PlaceProps["onSettled"] = async (
+    outcome,
+    about,
+    removed
+  ) => {
     if (!outcome.ok && outcome.signedOut) {
       markSignedOut();
 
       return;
     }
 
+    setAsked(removed === null ? about : null);
+    setNews(removed === null ? null : { message: removed, service });
     setSaid(
-      outcome.ok ? null : { about, isFine: false, message: outcome.message }
+      outcome.ok
+        ? null
+        : { about: about.id, isFine: false, message: outcome.message }
     );
-    await noticePlacesStore.refresh();
-
-    if (
-      noticePlacesStore
-        .getState()
-        .rows?.places.some(({ id }) => id === about) !== true
-    ) {
-      page.current?.focus({ preventScroll: true });
-    }
+    await refreshAfter(about);
   };
 
   const onSaved: PlaceFormProps["onSaved"] = async (saved) => {
@@ -761,8 +830,14 @@ export const NoticePlaces = ({
     }
 
     setSaid(null);
+    setNews(null);
+    setAsked(null);
     await noticePlacesStore.refresh();
     setAdding(false);
+    setNews({
+      message: `Saved ${saved.place.name}.`,
+      service: saved.place.service,
+    });
 
     if (saved.place.service !== service) {
       router.navigate({
@@ -836,6 +911,10 @@ export const NoticePlaces = ({
       ref={page}
       tabIndex={-1}
     >
+      <NewsLine
+        gone={goneFrom(places, asked, service)}
+        news={news?.service === service ? news : null}
+      />
       {isConnected ? (
         <Section title="Connected">
           <SettingCard>
@@ -844,6 +923,7 @@ export const NoticePlaces = ({
                 canSave={canSave}
                 key={place.id}
                 now={now}
+                onRefused={onRefused}
                 onSaid={setSaid}
                 onSaved={onSaved}
                 onSettled={onSettled}
