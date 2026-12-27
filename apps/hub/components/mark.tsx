@@ -79,6 +79,7 @@ export const StatusMark = ({ tone }: { tone: Tone }) => (
 const RUN = new Map<string, Look>([
   ["failed", "failed"],
   ["running", "working"],
+  ["under-way", "working"],
 ]);
 
 /**

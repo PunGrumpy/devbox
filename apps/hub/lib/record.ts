@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { inDays, picksText } from "@/lib/activity";
+import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -8,7 +9,14 @@ import { isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
 
-const OUTCOMES = ["done", "started", "refused", "failed", "unknown"] as const;
+const OUTCOMES = [
+  "done",
+  "started",
+  "under-way",
+  "refused",
+  "failed",
+  "unknown",
+] as const;
 
 export type Outcome = (typeof OUTCOMES)[number];
 
@@ -18,7 +26,11 @@ const changeSchema = z.object({
   at: z.string(),
   by: z.discriminatedUnion("kind", [
     z.object({ id: z.string(), kind: z.literal("person"), login: z.string() }),
-    z.object({ kind: z.literal("agent") }),
+    z.object({
+      id: z.string().optional(),
+      kind: z.literal("agent"),
+      name: z.string().optional(),
+    }),
   ]),
   id: z.number(),
   machine: z.string().nullable(),
@@ -38,6 +50,7 @@ export const OUTCOME_LABEL = {
   failed: "Failed",
   refused: "Refused",
   started: "Started",
+  "under-way": "Under way",
   unknown: "Not known",
 } satisfies Record<Outcome, string>;
 
@@ -85,11 +98,15 @@ const projectIn = ({ project }: About) => project ?? "a project";
 
 const personIn = ({ person }: About) => person ?? "someone";
 
+const agentIn = ({ agent }: About) => agent ?? "an agent";
+
 const WHAT = new Map<string, (about: About) => string>([
+  ["add-agent-token", (about) => `Make a token for ${agentIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
   ["apply", () => "Change agents, apps, tools and skills"],
   ["backup-database", onDatabase],
   ["backup-project", (about) => `Back up ${projectIn(about)}`],
+  ["change-agent-token", (about) => `Change what ${agentIn(about)} may deploy`],
   ["change-role", (about) => `Make ${personIn(about)} ${roleIn(about)}`],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["database", onDatabase],
@@ -115,6 +132,7 @@ const WHAT = new Map<string, (about: About) => string>([
         : `Set ${about.name ?? "a secret"} of ${projectIn(about)}`,
   ],
   ["reboot", () => "Reboot"],
+  ["remove-agent-token", (about) => `Remove the token of ${agentIn(about)}`],
   [
     "remove-database",
     ({ database }) => `Remove database ${database ?? "with no name"}`,
@@ -142,6 +160,16 @@ export const changeTitle = ({ about, action }: Change) =>
 const idsIn = (list = "none") =>
   list === "none" || list === "" ? [] : list.split(",");
 
+const deploysText = (list: string) => {
+  const deploys = idsIn(list).map((each) => {
+    const [machine = "", project = ""] = each.split("/");
+
+    return `${project} on ${machine}`;
+  });
+
+  return `May deploy ${deploys.length === 0 ? "nothing" : listed(deploys)}`;
+};
+
 /** What a change was for beyond its title, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
   if (action === "apply") {
@@ -153,13 +181,17 @@ export const changeDetail = ({ about, action }: Change) => {
     });
   }
 
+  if (about.deploys !== undefined) {
+    return deploysText(about.deploys);
+  }
+
   return about.dump === undefined ? null : `Backup ${about.dump}`;
 };
 
-/** Who asked, by their GitHub login, or by the id of an account the hub has no login of. */
+/** An agent has a name when it asked with a token of its own, and a person a login when the hub has it. */
 export const askerName = ({ by }: Change) => {
   if (by.kind === "agent") {
-    return "An agent";
+    return by.name ?? "An agent";
   }
 
   return by.login === "" ? `Account ${by.id}` : by.login;
@@ -171,13 +203,16 @@ export interface Known {
 }
 
 const HUB_PAGES = new Map<string, Route>([
+  ["add-agent-token", { kind: "settings", section: "agents" }],
   ["add-person", { kind: "settings", section: "people" }],
+  ["change-agent-token", { kind: "settings", section: "agents" }],
   ["change-role", { kind: "settings", section: "people" }],
   ["connect-cloudflare", { integration: "cloudflare", kind: "integrations" }],
   [
     "disconnect-cloudflare",
     { integration: "cloudflare", kind: "integrations" },
   ],
+  ["remove-agent-token", { kind: "settings", section: "agents" }],
   ["remove-person", { kind: "settings", section: "people" }],
 ]);
 
