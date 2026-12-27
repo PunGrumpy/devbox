@@ -286,9 +286,14 @@ export interface Members {
   readonly roleOf: (id: string) => Option.Option<Role>;
   /** Whether the hub has an owner. Nothing when it cannot read who may use it. */
   readonly isOwned: () => Option.Option<boolean>;
+  /** Whether an invite is open that a GitHub user id may take. */
+  readonly isInvited: (id: string) => boolean;
 }
 
-const authFor = (signIn: GitHubSignIn, { roleOf }: Members) =>
+const mayComeIn = ({ isInvited, roleOf }: Members, id: string) =>
+  Option.isSome(roleOf(id)) || isInvited(id);
+
+const authFor = (signIn: GitHubSignIn, members: Members) =>
   betterAuth({
     appName: "devbox hub",
     baseURL: signIn.origin,
@@ -332,7 +337,7 @@ const authFor = (signIn: GitHubSignIn, { roleOf }: Members) =>
 
         return source.oauth?.providerId === "github" &&
           Option.isSome(subject) &&
-          Option.isSome(roleOf(subject.value.id))
+          mayComeIn(members, subject.value.id)
           ? undefined
           : {
               error: "not_allowed",
@@ -439,7 +444,7 @@ const notSetUpGate = (async (request) =>
 
 const callerOf = async (
   auth: ReturnType<typeof authFor>,
-  { roleOf }: Members,
+  { isOwned, roleOf }: Members,
   cookie: string | undefined
 ) => {
   const signedOut: Caller = { kind: "signed-out" };
@@ -460,7 +465,7 @@ const callerOf = async (
 
   const role = roleOf(githubId);
 
-  if (Option.isNone(role)) {
+  if (Option.isNone(role) && Option.isNone(isOwned())) {
     return signedOut;
   }
 
@@ -473,7 +478,11 @@ const callerOf = async (
     name,
   };
 
-  return { kind: "signed-in", role: role.value, user } satisfies Caller;
+  return Option.match(role, {
+    onNone: () => ({ kind: "guest", user }) satisfies Caller,
+    onSome: (held) =>
+      ({ kind: "signed-in", role: held, user }) satisfies Caller,
+  });
 };
 
 /**
@@ -484,7 +493,8 @@ const callerOf = async (
  * state cookie is `Lax`, because it has to come back on the navigation from GitHub's site. Better Auth
  * takes two accounts with one email for one person, so the hub gives each account an email made of its
  * id, and never asks GitHub for the real one. `members` is asked on every request, so a change to
- * what an account may do counts at its next one.
+ * what an account may do counts at its next one. An account with no role signs in only while an
+ * invite is open that it may take, and is then a guest.
  */
 export const gateOf = (
   signIn: Option.Option<GitHubSignIn>,

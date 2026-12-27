@@ -13,11 +13,13 @@ export interface GitHubUser {
 
 /**
  * Who a request is from, which only the gate says. Nobody can sign in while the hub has no valid
- * GitHub sign-in settings.
+ * GitHub sign-in settings. A guest is signed in to GitHub and has no role on the hub, so all they may
+ * do is take an invite.
  */
 export type Caller =
   | { readonly kind: "not-set-up" }
   | { readonly kind: "signed-out" }
+  | { readonly kind: "guest"; readonly user: GitHubUser }
   | {
       readonly kind: "signed-in";
       readonly user: GitHubUser;
@@ -102,12 +104,16 @@ export const signedIn = (request: HubRequest) =>
 /** What a human is told while the hub has no valid GitHub sign-in settings. */
 export const NOT_SET_UP = "GitHub sign-in is not set up on this hub.";
 
-/** The reply to a human route for a caller who is not signed in. */
-export const signedOut = (request: HubRequest) =>
-  refuse(
-    401,
-    request.caller.kind === "not-set-up" ? NOT_SET_UP : "Sign in with GitHub."
-  );
+const NOT_SIGNED_IN = {
+  "not-set-up": NOT_SET_UP,
+  "signed-out": "Sign in with GitHub.",
+  guest: "This GitHub account may not use this hub.",
+  "signed-in": "Sign in with GitHub.",
+} satisfies Readonly<Record<Caller["kind"], string>>;
+
+/** The reply to a human route for a caller who may not use the hub. */
+export const signedOut = ({ caller }: Pick<HubRequest, "caller">) =>
+  refuse(401, NOT_SIGNED_IN[caller.kind]);
 
 /**
  * A browser names the page that sent a request in `Origin`. A request that changes something is
@@ -144,11 +150,12 @@ const signInWay = ({ caller }: HubRequest) =>
       caller.kind === "signed-in"
         ? { ...caller.user, role: caller.role }
         : null,
+    guest: caller.kind === "guest" ? { ...caller.user } : null,
   });
 
 /**
  * `/api/login`, which needs no login: whether this hub can sign anyone in, and who the request is
- * signed in as.
+ * signed in as. `guest` is a GitHub account the hub gives no role.
  */
 export const loginRoute = (request: HubRequest) =>
   request.method === "GET"

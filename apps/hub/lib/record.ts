@@ -98,12 +98,15 @@ const projectIn = ({ project }: About) => project ?? "a project";
 
 const personIn = ({ person }: About) => person ?? "someone";
 
+const inviteIn = ({ invite }: About) => invite ?? "someone";
+
 const agentIn = ({ agent }: About) => agent ?? "an agent";
 
 const placeIn = ({ place }: About) => place ?? "a place";
 
 const WHAT = new Map<string, (about: About) => string>([
   ["add-agent-token", (about) => `Make a token for ${agentIn(about)}`],
+  ["add-invite", (about) => `Invite ${inviteIn(about)} as ${roleIn(about)}`],
   ["add-notice-place", (about) => `Send notices to ${placeIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
   ["apply", () => "Change agents, apps, tools and skills"],
@@ -141,6 +144,7 @@ const WHAT = new Map<string, (about: About) => string>([
     "remove-database",
     ({ database }) => `Remove database ${database ?? "with no name"}`,
   ],
+  ["remove-invite", (about) => `Withdraw the invite for ${inviteIn(about)}`],
   ["remove-notice-place", (about) => `Stop notices to ${placeIn(about)}`],
   ["remove-person", (about) => `Remove ${personIn(about)} from the hub`],
   [
@@ -149,6 +153,10 @@ const WHAT = new Map<string, (about: About) => string>([
   ],
   ["restart-unit", ({ unit }) => `Restart ${unit ?? "a service"}`],
   ["take-down", () => "Take its tunnel down"],
+  [
+    "take-invite",
+    (about) => `Take the invite for ${inviteIn(about)}, as ${roleIn(about)}`,
+  ],
   ["test-notice-place", (about) => `Send a test to ${placeIn(about)}`],
   ["tunnel", () => "Publish T3 Code on the internet"],
   ["untunnel", () => "Take T3 Code off the internet"],
@@ -214,6 +222,7 @@ export interface Known {
 
 const HUB_PAGES = new Map<string, Route>([
   ["add-agent-token", { kind: "settings", section: "agents" }],
+  ["add-invite", { kind: "settings", section: "people" }],
   ["add-notice-place", { kind: "settings", section: "notices" }],
   ["add-person", { kind: "settings", section: "people" }],
   ["change-agent-token", { kind: "settings", section: "agents" }],
@@ -225,8 +234,10 @@ const HUB_PAGES = new Map<string, Route>([
     { integration: "cloudflare", kind: "integrations" },
   ],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
+  ["remove-invite", { kind: "settings", section: "people" }],
   ["remove-notice-place", { kind: "settings", section: "notices" }],
   ["remove-person", { kind: "settings", section: "people" }],
+  ["take-invite", { kind: "settings", section: "people" }],
   ["test-notice-place", { kind: "settings", section: "notices" }],
 ]);
 

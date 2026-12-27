@@ -2,12 +2,14 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 
 import { SPOKE_ACTIONS, TUNNELS } from "../src/hub/act.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
-import { CALLBACK_PATH, SIGN_IN_PATH } from "../src/hub/github.ts";
+import { CALLBACK_PATH, gateOf, SIGN_IN_PATH } from "../src/hub/github.ts";
 import type { Gate } from "../src/hub/github.ts";
 import { assetsIn } from "../src/hub/hub.ts";
+import { TAKE_INVITE_PATH } from "../src/hub/invite-ask.ts";
 import type { Received } from "../src/hub/login.ts";
 import { LISTED_TOOLS } from "../src/hub/mcp-tools.ts";
 import { MCP_PATH } from "../src/hub/mcp.ts";
+import { membersIn } from "../src/hub/people.ts";
 import {
   CLIENT_SECRET,
   gateWith,
@@ -24,6 +26,7 @@ import {
 } from "./support/hubs.ts";
 import type { Hub } from "./support/hubs.ts";
 import { memoryKv } from "./support/kv.ts";
+import { memorySql } from "./support/record.ts";
 import { BOTH_TOKENS, DEPLOY_TOKEN, READ_TOKEN } from "./support/tokens.ts";
 
 const ORIGIN = "https://hub.example.com";
@@ -153,6 +156,39 @@ const flipped = (cookie: string) =>
 
 const cookie = await signedInAt(GATE, OTHER_ID);
 
+const guestGate = async () => {
+  const { people, signIn } = membersIn(
+    memorySql(),
+    githubSettings(ORIGIN, [OWNER_ID])
+  );
+
+  people.invites.make(
+    {
+      account: null,
+      invited: "friend@example.com",
+      maker: String(OWNER_ID),
+      role: "owner",
+    },
+    Date.now()
+  );
+
+  const gate = gateOf(signIn, people);
+
+  return {
+    gate,
+    headers: { cookie: await signedInAt(gate, OTHER_ID) },
+  } satisfies Credential;
+};
+
+const GUEST = await guestGate();
+
+const REMOVED: Credential = {
+  gate: gateWith(githubSettings(ORIGIN, [OWNER_ID])),
+  headers: { cookie },
+};
+
+const GUESTS: ReadonlySet<Credential> = new Set([GUEST, REMOVED]);
+
 const SESSION: Credential = { gate: GATE, headers: { cookie } };
 
 const BAD = {
@@ -162,10 +198,7 @@ const BAD = {
     headers: { cookie },
     laterMs: 7 * DAY_MS + 60_000,
   },
-  "the session of an account taken off the list": {
-    gate: gateWith(githubSettings(ORIGIN, [OWNER_ID])),
-    headers: { cookie },
-  },
+  "the session of an account the hub no longer knows": REMOVED,
   "a session made with another client secret": {
     gate: gateWith({
       ...SETTINGS,
@@ -177,6 +210,7 @@ const BAD = {
     gate: GATE,
     headers: { cookie: flipped(cookie) },
   },
+  "the session of a guest, whom the hub gives no role": GUEST,
   "a session on a hub with no GitHub sign-in": {
     gate: gateWith({}),
     headers: { cookie },
@@ -221,9 +255,14 @@ for (const form of FORMS) {
         const { asked, forms, kept } = hubs();
         const answers = await answersTo(forms[form], bad);
 
+        const open: ReadonlySet<string> = new Set([
+          ...OPEN[form],
+          ...(GUESTS.has(bad) ? [TAKE_INVITE_PATH] : []),
+        ]);
+
         const wrong = answers.filter(
           ({ path, status }) =>
-            !OPEN[form].includes(path) &&
+            !open.has(path) &&
             status !== (path.startsWith("/api/auth/") ? 404 : 401)
         );
 
@@ -235,6 +274,31 @@ for (const form of FORMS) {
         expect(kept()).toBe(true);
       });
     }
+
+    test("lets a guest say who they are, ask to take an invite and sign out", async () => {
+      const { forms } = hubs();
+
+      const asks = [
+        ["GET", "/api/login", ""],
+        ["POST", TAKE_INVITE_PATH, '{"token":"made-up"}'],
+        ["POST", "/api/logout", ""],
+      ] as const;
+
+      const answers = await Promise.all(
+        asks.map(
+          async ([method, path, body]) =>
+            await answerOf(
+              GUEST.gate,
+              forms[form],
+              received(method, path, { ...GUEST.headers, origin: ORIGIN }, body)
+            )
+        )
+      );
+
+      expect(answers.map(({ status }) => status)).toEqual([200, 404, 200]);
+      expect(answers[0]?.said).toContain('"guest":{');
+      expect(answers[1]?.said).toContain("This invite cannot be used.");
+    });
 
     test("answers a session, so a refusal above is about who asks", async () => {
       const { forms } = hubs();

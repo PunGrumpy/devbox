@@ -8,6 +8,8 @@ import {
   signInTrouble,
 } from "./github.ts";
 import type { GitHubSettings, GitHubSignIn, Members } from "./github.ts";
+import { INVITES_TABLE, invitesIn } from "./invites.ts";
+import type { Invites } from "./invites.ts";
 import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import type { Asker, Change, Sql } from "./record.ts";
@@ -22,7 +24,8 @@ export const isPeople = (pathname: string) =>
 
 export const MAX_PEOPLE_BYTES = 1024;
 
-const Login = Schema.String.pipe(
+/** A login GitHub could give. */
+export const Login = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[A-Za-z0-9][\w-]{0,99}$/u))
 );
 
@@ -174,13 +177,14 @@ const NOT_FOUND = 404;
  * named by id, until GitHub says it.
  */
 export interface People extends Members {
+  readonly invites: Invites;
   readonly find: (id: string) => Option.Option<Person>;
   readonly all: () => readonly Person[];
   /** Adds `person` and says whether they were new. */
   readonly add: (person: Named & Pick<Person, "role">, now: number) => boolean;
   /** Fails with the reply that says why, as for the last owner, who stays one. */
   readonly change: (id: string, role: Role) => Result.Result<Person, Reply>;
-  /** Fails as `change` does. */
+  /** Fails as `change` does. An open invite for them alone goes too, so it is no way back in. */
   readonly remove: (id: string) => Result.Result<Person, Reply>;
   /** Asks GitHub which account `login` names. */
   readonly lookUp: (
@@ -287,6 +291,7 @@ export const peopleIn = (
     if (!isReady) {
       sql(TABLE);
       sql(NAMED_BEFORE);
+      sql(INVITES_TABLE);
 
       if (Option.isSome(signIn)) {
         bringIn();
@@ -296,11 +301,15 @@ export const peopleIn = (
     }
   };
 
-  const asking = (...asked: Parameters<Sql>) => {
+  const reading = (...asked: Parameters<Sql>) => {
     ready();
 
-    return persons(sql(...asked));
+    return sql(...asked);
   };
+
+  const asking = (...asked: Parameters<Sql>) => persons(reading(...asked));
+
+  const invites = invitesIn(reading, github);
 
   const get = (id: string) =>
     Option.fromUndefinedOr(
@@ -346,6 +355,12 @@ export const peopleIn = (
   return {
     all,
     find,
+    invites,
+    isInvited: (id) =>
+      Option.getOrElse(
+        Option.liftThrowable(() => invites.isInvited(id, Date.now()))(),
+        () => false
+      ),
     isOwned: Option.liftThrowable(() => {
       ready();
 
@@ -372,15 +387,18 @@ export const peopleIn = (
           role
         )
       ),
-    remove: (id) =>
-      changed(
+    remove: (id) => {
+      invites.dropFor(id);
+
+      return changed(
         id,
         asking(
           `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
           github,
           id
         )
-      ),
+      );
+    },
     lookUp: (login) =>
       Option.match(signIn, {
         onNone: () => Effect.succeed(notSaid(login)),
@@ -441,7 +459,7 @@ export const changeToPeople = (asked: PeopleChange, people: People) => {
   return change;
 };
 
-const NOT_SAVED = refuse(
+export const NOT_SAVED = refuse(
   503,
   "The hub could not read or save who may use it. Its disk may be full."
 );
@@ -460,13 +478,14 @@ const NO_LONGER = refuse(
   "You are no longer an owner of this hub, so it added nobody."
 );
 
-const isStillOwner = (by: Asking["by"], people: People) => {
+/** The id of whoever asks, when they are an owner still. */
+export const stillOwner = (by: Asking["by"], people: People) => {
   const owners = people.all().filter(({ role }) => role === "owner");
 
-  return Option.exists(
-    by,
-    (asker) =>
-      asker.kind === "person" && owners.some(({ id }) => id === asker.id)
+  return Option.flatMap(by, (asker) =>
+    asker.kind === "person" && owners.some(({ id }) => id === asker.id)
+      ? Option.some(asker.id)
+      : Option.none()
   );
 };
 
@@ -479,7 +498,7 @@ const adding = (
       return found.failure;
     }
 
-    if (!isStillOwner(by, people)) {
+    if (Option.isNone(stillOwner(by, people))) {
       return NO_LONGER;
     }
 

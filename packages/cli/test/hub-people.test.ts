@@ -516,7 +516,7 @@ describe("who may sign in", () => {
     expect(await caller()).toMatchObject({ role: "viewer" });
 
     people.remove(id);
-    expect(await caller()).toEqual({ kind: "signed-out" });
+    expect(await caller()).toMatchObject({ kind: "guest", user: { id } });
   });
 
   test("nobody, when the people cannot be read, until they can be", async () => {

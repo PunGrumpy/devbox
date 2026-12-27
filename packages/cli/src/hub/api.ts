@@ -38,6 +38,15 @@ import { enroll, joined, MachineName, take, isFirstDial } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import type { GitHubSignIn } from "./github.ts";
 import {
+  answerInvites,
+  invitesAsk,
+  isInvites,
+  isInvitesAsk,
+  TAKE_INVITE_PATH,
+  takeInviteAsk,
+} from "./invite-ask.ts";
+import type { InvitesAsk } from "./invite-ask.ts";
+import {
   bearerOf,
   crossSite,
   json,
@@ -140,6 +149,7 @@ export type Routed =
   | { readonly ask: "people" }
   | { readonly ask: "agent-tokens" }
   | { readonly ask: "notice-places" }
+  | InvitesAsk
   | RepoAsk
   | RecordAsk;
 
@@ -367,6 +377,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
     return peopleRoute(request);
   }
 
+  if (isInvites(pathname)) {
+    return invitesAsk(request);
+  }
+
   if (isAgentTokens(pathname)) {
     return agentTokensRoute(request);
   }
@@ -473,6 +487,10 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
     return request.method === "GET" ? spoke(request, hub) : onlyGet;
   }
 
+  if (pathname === TAKE_INVITE_PATH) {
+    return takeInviteAsk(request);
+  }
+
   if (!signedIn(request)) {
     return signedOut(request);
   }
@@ -483,8 +501,8 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
 /**
  * The reply to a request to the hub on Cloudflare. How the page signs in, a one-time code and a
  * spoke's socket need no login, so machines join and report whether or not GitHub sign-in is set
- * up. Everything else needs a signed-in GitHub user, and nothing that changes something is taken
- * from a page on another site.
+ * up. Taking an invite needs a GitHub account, and everything else one the hub gives a role. Nothing
+ * that changes something is taken from a page on another site.
  */
 export const route = (request: HubRequest, hub: EdgeHub) => {
   const routed: Routed = routeOf(request, hub);
@@ -796,6 +814,10 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     if ("ask" in routed) {
+      if (isInvitesAsk(routed)) {
+        return yield* answerInvites(routed, { ...edge, by });
+      }
+
       if (routed.ask === "agent-tokens") {
         return answerAgentTokens(routed, edge.tokens.agents);
       }

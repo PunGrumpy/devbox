@@ -20,6 +20,7 @@ import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
+import { isInvites, MAX_INVITES_BYTES } from "./invite-ask.ts";
 import { askLatestT3 } from "./latest.ts";
 import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
@@ -147,6 +148,10 @@ const limitOf = (request: HubAsked) => {
 
   if (isNoticePlaces(pathname)) {
     return MAX_NOTICE_PLACES_BYTES;
+  }
+
+  if (isInvites(pathname)) {
+    return MAX_INVITES_BYTES;
   }
 
   return pathname === CLOUDFLARE_PATH ? MAX_CLOUDFLARE_BYTES : MAX_BODY_BYTES;

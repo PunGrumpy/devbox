@@ -66,6 +66,13 @@ import { nextKept } from "./fold.ts";
 import { gateOf, MAX_SIGN_IN_BYTES, SIGN_IN_PATH } from "./github.ts";
 import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
+import {
+  invitesAsk,
+  isInvites,
+  MAX_INVITES_BYTES,
+  TAKE_INVITE_PATH,
+  takeInviteAsk,
+} from "./invite-ask.ts";
 import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
@@ -214,6 +221,10 @@ const bodyLimitOf = (method: string, pathname: string) => {
     return MAX_PEOPLE_BYTES;
   }
 
+  if (isInvites(pathname)) {
+    return MAX_INVITES_BYTES;
+  }
+
   if (isAgentTokens(pathname)) {
     return MAX_AGENT_TOKENS_BYTES;
   }
@@ -313,6 +324,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
     return peopleAsk(request);
   }
 
+  if (isInvites(pathname)) {
+    return invitesAsk(request);
+  }
+
   if (isAgentTokens(pathname)) {
     return agentTokensAsk(request);
   }
@@ -344,6 +359,10 @@ const replyOrAsk = (
 
   if (pathname === LOGIN_PATH) {
     return loginRoute(request);
+  }
+
+  if (pathname === TAKE_INVITE_PATH) {
+    return takeInviteAsk(request);
   }
 
   const wanted = machineAction(pathname, method);
@@ -416,8 +435,8 @@ const replyOrAsk = (
 
 /**
  * The reply to a request, or what to ask a machine's spoke when only it can answer. Every path
- * under /api/ but `GET /api/login` needs a signed-in GitHub user, and nothing that changes
- * something is taken from a page on another site.
+ * under /api/ but `GET /api/login` and the one that takes an invite needs a GitHub user the hub gives
+ * a role, and nothing that changes something is taken from a page on another site.
  */
 export const route = (
   request: HubRequest,
