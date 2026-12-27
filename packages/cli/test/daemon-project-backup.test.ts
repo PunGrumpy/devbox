@@ -483,15 +483,17 @@ describe("a repository another machine is using", () => {
   test("is waited for too when it is asked what it holds, before the first backup here", async () => {
     const server = backedServer();
     const { respond } = server.m;
-    let tries = 0;
+    let refused = 0;
 
     server.repo.exists = true;
     server.m.respond = (argv, env) => {
-      tries += argv[1] === "snapshots" ? 1 : 0;
+      if (argv[1] !== "snapshots" || refused === 2) {
+        return respond(argv, env);
+      }
 
-      return argv[1] === "snapshots" && tries < 3
-        ? LOCKED_OUT
-        : respond(argv, env);
+      refused += 1;
+
+      return LOCKED_OUT;
     };
 
     const { value } = await daemon(server, (hub) =>
@@ -508,7 +510,7 @@ describe("a repository another machine is using", () => {
     );
 
     expect(value?.last.last).toBe("ok");
-    expect(tries).toBe(3);
+    expect(refused).toBe(2);
   });
 
   test("fails the backup only after half an hour, and not one that merely could not prune", async () => {
@@ -579,6 +581,80 @@ describe("a repository another machine is using", () => {
     expect(value?.last.last).toBe("ok");
     expect(tagsOf(server)).toEqual(["project-web.partial", "project-web"]);
     expect(tries).toBe(60_000 / LOCK_LOOK_MS + 1);
+  });
+
+  test("still has a backup that missed a file set apart, when it was made again under the project's own tag", async () => {
+    const server = backedServer();
+    setUpBackups(server);
+    const { respond } = server.m;
+    let isLocked = true;
+
+    server.m.respond = (argv, env) =>
+      isLocked && argv[1] === "tag" ? LOCKED_OUT : respond(argv, env);
+
+    server.inJail = (argv) => {
+      if (argv.includes("project-web") && argv[1] === "backup") {
+        isLocked = false;
+
+        return Effect.succeed({
+          code: 3,
+          stderr: "open a.txt: permission denied",
+          stdout: respond(argv)?.stdout ?? "",
+        });
+      }
+    };
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* settledWith(server, hub, KEEPING);
+
+        return yield* backedUp(hub);
+      })
+    );
+
+    expect(value?.last.last).toBe("failed");
+    expect(server.repo.kept.map(({ tag }) => tag)).toEqual([
+      "project-web.partial",
+      "project-web.partial",
+    ]);
+  });
+});
+
+const untagged = async (server: BackedServer) => {
+  setUpBackups(server);
+
+  const { err, value } = await daemon(server, (hub) =>
+    Effect.andThen(settledWith(server, hub, KEEPING), backedUp(hub))
+  );
+
+  return { err, last: value?.last.last };
+};
+
+describe("a backup restic could not tag", () => {
+  test("is a failed one when restic says nothing of it, and the log says which tag is missing", async () => {
+    const server = backedServer();
+    server.repo.keepsTags = true;
+    const { err, last } = await untagged(server);
+
+    expect(last).toBe("failed");
+    expect(err).toContain(
+      "restic could not give the snapshot 00000001 the tag project-web"
+    );
+  });
+
+  test("is a failed one with what restic said of it", async () => {
+    const server = backedServer();
+    const { respond } = server.m;
+
+    server.m.respond = (argv, env) =>
+      argv[1] === "tag"
+        ? { code: 1, stderr: "Fatal: the storage took no write", stdout: "" }
+        : respond(argv, env);
+
+    const { err, last } = await untagged(server);
+
+    expect(last).toBe("failed");
+    expect(err).toContain("the storage took no write");
   });
 });
 

@@ -4,7 +4,6 @@ import { backupArgs, Source } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
   ensureRepository,
-  forgetOld,
   fsFailed,
   restoreInto,
   verifyLatest,
@@ -24,6 +23,7 @@ import {
   alone,
   backingUp,
   backUpWhole,
+  forgetAll,
   backupsOf,
   hiding,
   mustBeginHere,
@@ -168,7 +168,7 @@ const backUp = (places: BackupPlaces, project: string, byHand: boolean) =>
       Effect.ensuring(Effect.ignore(clear))
     );
 
-    yield* forgetOld(repository);
+    yield* forgetAll(repository);
   });
 
 /**

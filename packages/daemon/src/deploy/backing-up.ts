@@ -3,17 +3,17 @@ import path from "node:path";
 
 import {
   fileUnderArgs,
-  forgetPartialArgs,
+  forgetTheseArgs,
   partialTag,
   snapshotsArgs,
 } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
+  forgetOld,
   fsFailed,
   mustHaveRun,
   isLockedOut,
   onceUnlocked,
-  restic,
 } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
 import { lastRun, recordRun } from "@devbox/machine/backup.ts";
@@ -198,6 +198,119 @@ const SAVED = /^snapshot (?<id>[0-9a-f]+) saved$/mu;
 
 const FILE_WAIT_MS = 60_000;
 
+const MOST_PARTIAL = 3;
+
+const PARTIAL_MS = 30 * DAY_MS;
+
+const Snapshot = Schema.Struct({
+  id: Schema.String,
+  short_id: Schema.String,
+  time: Schema.String,
+  tags: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+  original: Schema.optionalKey(Schema.String),
+});
+
+/** A snapshot, as restic lists it. `original` is the id it had before it got other tags. */
+export type Snapshot = typeof Snapshot.Type;
+
+const Listed = Schema.fromJsonString(Schema.NullOr(Schema.Array(Snapshot)));
+
+/** The snapshots in a repository that are of this backup, the oldest first. */
+export const snapshotsIn = (repository: Repository) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const argv = snapshotsArgs(repository);
+
+    const ran = yield* onceUnlocked(
+      repository,
+      host.run(argv, { env: repository.env })
+    );
+
+    yield* mustHaveRun(argv, ran);
+
+    const listed = yield* Schema.decodeUnknownEffect(Listed)(ran.stdout).pipe(
+      Effect.mapError(
+        () => new BackupFailed({ message: "restic listed no snapshots" })
+      )
+    );
+
+    return listed ?? [];
+  });
+
+const dropPartial = (repository: Repository) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const now = yield* Clock.currentTimeMillis;
+
+    const partial = yield* snapshotsIn({
+      ...repository,
+      tag: partialTag(repository.tag),
+    });
+
+    const old = partial
+      .toSorted((a, b) => Date.parse(b.time) - Date.parse(a.time))
+      .filter(
+        ({ time }, newer) =>
+          newer >= MOST_PARTIAL || now - Date.parse(time) > PARTIAL_MS
+      );
+
+    if (old.length === 0) {
+      return;
+    }
+
+    const argv = forgetTheseArgs(old.map(({ id }) => id));
+
+    const ran = yield* onceUnlocked(
+      repository,
+      host.run(argv, { env: repository.env }),
+      FILE_WAIT_MS
+    );
+
+    if (!isLockedOut(ran)) {
+      yield* mustHaveRun(argv, ran);
+    }
+  });
+
+/**
+ * Prunes the repository after a backup, as `forgetOld` does, and first forgets the snapshots of it
+ * that did not end well but for the newest few of the last month, so what they alone hold goes too.
+ */
+export const forgetAll = (repository: Repository, within?: string) =>
+  Effect.andThen(dropPartial(repository), forgetOld(repository, within));
+
+const fileUnder = (
+  repository: Repository,
+  tag: string,
+  id: string,
+  waitMs?: number
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const argv = fileUnderArgs(tag, id);
+
+    const ran = yield* onceUnlocked(
+      repository,
+      host.run(argv, { env: repository.env }),
+      waitMs
+    );
+
+    if (isLockedOut(ran)) {
+      return false;
+    }
+
+    yield* mustHaveRun(argv, ran);
+    const filed = yield* snapshotsIn({ ...repository, tag });
+
+    if (!filed.some(({ original }) => original?.startsWith(id) === true)) {
+      return yield* new BackupFailed({
+        message: `restic could not give the snapshot ${id} the tag ${tag}`,
+        hint: ran.stderr.trim() || undefined,
+      });
+    }
+
+    return true;
+  });
+
 /** A restic that backs up: its command for a repository, and what runs it. */
 export interface Upload<R> {
   readonly argvTo: (repository: Repository) => readonly string[];
@@ -218,14 +331,16 @@ const made = <R>(
     const id = SAVED.exec(ran.stdout)?.groups?.id;
 
     if (ran.code === SOME_UNREAD) {
-      if (tag !== apart && id !== undefined) {
-        yield* restic(repository, fileUnderArgs(apart, id));
-      }
+      const isApart =
+        tag === apart ||
+        (id !== undefined && (yield* fileUnder(repository, apart, id)));
 
-      yield* restic(repository, forgetPartialArgs(repository));
+      yield* Effect.ignore(dropPartial(repository));
 
       return yield* new BackupFailed({
-        message: `restic could not read every file, so what it read is apart, under the tag ${apart}`,
+        message: isApart
+          ? `restic could not read every file, so what it read is apart, under the tag ${apart}`
+          : `restic could not read every file, and what it read is the latest under the tag ${tag}, since another machine uses the repository`,
         hint: ran.stderr.trim() || undefined,
       });
     }
@@ -253,53 +368,11 @@ export const backUpWhole = <R>(
   tag = repository.tag
 ) =>
   Effect.gen(function* () {
-    const host = yield* Host;
     const id = yield* made(repository, upload, partialTag(repository.tag));
-    const argv = fileUnderArgs(tag, id);
 
-    const filed = yield* onceUnlocked(
-      repository,
-      host.run(argv, { env: repository.env }),
-      FILE_WAIT_MS
-    );
-
-    yield* isLockedOut(filed)
-      ? made(repository, upload, tag)
-      : mustHaveRun(argv, filed);
-  });
-
-const Snapshot = Schema.Struct({
-  id: Schema.String,
-  short_id: Schema.String,
-  time: Schema.String,
-  tags: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
-});
-
-/** A snapshot, as restic lists it. */
-export type Snapshot = typeof Snapshot.Type;
-
-const Listed = Schema.fromJsonString(Schema.NullOr(Schema.Array(Snapshot)));
-
-/** The snapshots in a repository that are of this backup, the oldest first. */
-export const snapshotsIn = (repository: Repository) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-    const argv = snapshotsArgs(repository);
-
-    const ran = yield* onceUnlocked(
-      repository,
-      host.run(argv, { env: repository.env })
-    );
-
-    yield* mustHaveRun(argv, ran);
-
-    const listed = yield* Schema.decodeUnknownEffect(Listed)(ran.stdout).pipe(
-      Effect.mapError(
-        () => new BackupFailed({ message: "restic listed no snapshots" })
-      )
-    );
-
-    return listed ?? [];
+    if (!(yield* fileUnder(repository, tag, id, FILE_WAIT_MS))) {
+      yield* made(repository, upload, tag);
+    }
   });
 
 /** Has the backups of what `begun` stands for go on from here, whatever the repository holds. */

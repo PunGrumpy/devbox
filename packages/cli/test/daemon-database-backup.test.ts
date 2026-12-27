@@ -379,6 +379,51 @@ describe("a dump a hub asks for", () => {
     expect(rowsOf(server, "copy")).toBe("first");
   });
 
+  test("that restic said it tagged and did not is a failed one, with the tag it misses in the log", async () => {
+    const server = backed();
+    server.repo.keepsTags = true;
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.andThen(inUse(server, hub), dumped(hub))
+    );
+
+    expect(value).toMatchObject({ dumps: [], last: { last: "failed" } });
+    expect(err).toContain("the tag database-main,project_web");
+  });
+
+  test("leaves the newest three of those set aside to the next good one, and none that is over a month old", async () => {
+    const left = await Promise.all(
+      [
+        ["1970-01-01", "1969-12-31", "1969-12-30", "1969-12-29", "1969-12-28"],
+        ["1970-01-01", "1969-12-10", "1969-11-20"],
+      ].map(async (days) => {
+        const server = backed();
+        server.repo.snapshots.push(
+          ...days.map((day, at) => ({
+            files: new Map(),
+            host: "box-1.example.internal",
+            id: `0000000${at}`,
+            isWhole: false,
+            tags: ["database-main.partial"],
+            time: `${day}T00:00:00Z`,
+          }))
+        );
+        await daemon(server, (hub) =>
+          Effect.andThen(inUse(server, hub), dumped(hub))
+        );
+
+        return server.repo.snapshots.flatMap(({ tags, time }) =>
+          tags.includes("database-main.partial") ? [time.slice(0, 10)] : []
+        );
+      })
+    );
+
+    expect(left).toEqual([
+      ["1970-01-01", "1969-12-31", "1969-12-30"],
+      ["1970-01-01", "1969-12-10"],
+    ]);
+  });
+
   test("never takes the place of the night's within two days", async () => {
     const server = backed();
     await daemon(server, (hub) =>

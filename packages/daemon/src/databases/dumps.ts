@@ -4,7 +4,6 @@ import { backupArgs, restoreArgs } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
   ensureRepository,
-  forgetOld,
   fsFailed,
   mustHaveRun,
   newFolder,
@@ -27,6 +26,7 @@ import {
   backingUp,
   backUpWhole,
   beginHere,
+  forgetAll,
   hiding,
   mustBeginHere,
   snapshotsIn,
@@ -316,7 +316,7 @@ const dumpNow = <R>(
       spoiling(owned.login, dumpOne(owned))
     );
 
-    const pruned = yield* Effect.result(forgetOld(repository, KEEP_ALL_WITHIN));
+    const pruned = yield* Effect.result(forgetAll(repository, KEEP_ALL_WITHIN));
     yield* writeDumps(repository, dumps);
     yield* allOf(
       failures.flat(),

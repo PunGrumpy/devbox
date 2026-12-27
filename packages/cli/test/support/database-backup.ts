@@ -25,6 +25,8 @@ interface Snapshot {
   /** When restic says it was made. */
   readonly time: string;
   readonly tags: readonly string[];
+  /** The id it had before it got other tags. */
+  readonly original?: string;
   /** Whether restic could read all it was to back up. */
   readonly isWhole: boolean;
   /** What it holds, by its path under the folder of the machine it is of. */
@@ -36,6 +38,8 @@ export interface Bucket {
   isMade: boolean;
   /** Whether another machine uploads to it, so that none has it to itself. */
   isShared: boolean;
+  /** Whether it takes no new tag, which restic does not fail for. */
+  keepsTags: boolean;
   /** What restic says when it fails, or null while it works. */
   fails: string | null;
   /** Whether restic cannot read all it is to back up, and keeps what it read. */
@@ -53,6 +57,7 @@ export const bucket = () => {
     fails: null,
     isMade: false,
     isShared: false,
+    keepsTags: false,
     now: () => "1970-01-01T00:00:00Z",
     readsSome: false,
     spoils: new Set(),
@@ -71,7 +76,7 @@ const flagIn = (args: readonly string[], flag: string) =>
 const retag = (repo: Bucket, id: string | undefined, tag: string) => {
   for (const [at, snapshot] of repo.snapshots.entries()) {
     if (snapshot.id === id) {
-      repo.snapshots[at] = { ...snapshot, tags: tag.split(",") };
+      repo.snapshots[at] = { ...snapshot, original: id, tags: tag.split(",") };
     }
   }
 };
@@ -121,6 +126,49 @@ const filesUnder = (folder: string) =>
     (entry) => (entry.isFile() ? [path.join(entry.parentPath, entry.name)] : [])
   );
 
+const forget = (repo: Bucket, ids: readonly string[]) => {
+  for (const each of ids) {
+    const at = repo.snapshots.findIndex(({ id }) => id === each);
+    repo.snapshots.splice(at, 1);
+  }
+};
+
+const taken = (repo: Bucket, base: string, args: readonly string[]) => {
+  const read = foldersIn(args).flatMap(filesUnder);
+
+  if (read.some((file) => repo.spoils.has(path.basename(file, ".dump")))) {
+    return failed("Fatal: unable to save snapshot");
+  }
+
+  const files = new Map(
+    read.map(
+      (file) => [file.slice(base.length), readFileSync(file, "utf-8")] as const
+    )
+  );
+
+  const last = Number(repo.snapshots.at(-1)?.id ?? 0);
+  const id = String(last + 1).padStart(8, "0");
+
+  const time = args.includes("--time")
+    ? `${flagIn(args, "--time").replace(" ", "T")}Z`
+    : repo.now();
+
+  repo.snapshots.push({
+    files,
+    id,
+    time,
+    host: flagIn(args, "--host"),
+    isWhole: !repo.readsSome,
+    tags: flagIn(args, "--tag").split(","),
+  });
+
+  return {
+    code: repo.readsSome ? 3 : 0,
+    stderr: "",
+    stdout: `snapshot ${id} saved\n`,
+  };
+};
+
 const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   const [verb] = args;
 
@@ -146,56 +194,33 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   );
 
   if (verb === "backup") {
-    const read = foldersIn(args).flatMap(filesUnder);
-
-    if (read.some((file) => repo.spoils.has(path.basename(file, ".dump")))) {
-      return failed("Fatal: unable to save snapshot");
-    }
-
-    const files = new Map(
-      read.map(
-        (file) =>
-          [file.slice(base.length), readFileSync(file, "utf-8")] as const
-      )
-    );
-
-    const id = String(repo.snapshots.length + 1).padStart(8, "0");
-
-    const time = args.includes("--time")
-      ? `${flagIn(args, "--time").replace(" ", "T")}Z`
-      : repo.now();
-
-    repo.snapshots.push({
-      files,
-      host,
-      id,
-      time,
-      isWhole: !repo.readsSome,
-      tags: tag.split(","),
-    });
-
-    return {
-      code: repo.readsSome ? 3 : 0,
-      stderr: "",
-      stdout: `snapshot ${id} saved\n`,
-    };
+    return taken(repo, base, args);
   }
 
   if (repo.isShared && (verb === "tag" || verb === "forget")) {
     return failed("unable to create lock: repository is already locked", 11);
   }
 
+  if (verb === "tag" && repo.keepsTags) {
+    return ok("no snapshots were modified\n");
+  }
+
   if (verb === "tag") {
     retag(repo, args.at(-1), flagIn(args, "--set"));
+  }
+
+  if (verb === "forget" && !args.includes("--tag")) {
+    forget(repo, args.slice(1));
   }
 
   if (verb === "snapshots") {
     return ok(
       JSON.stringify(
-        own.map(({ id, tags, time }) => ({
+        own.map(({ id, original, tags, time }) => ({
           id,
           tags,
           time,
+          original,
           short_id: id,
         }))
       )

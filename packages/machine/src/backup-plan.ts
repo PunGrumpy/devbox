@@ -169,9 +169,11 @@ export const forgetArgs = ({ host, tag }: Filed, within?: string) => [
  */
 export const partialTag = (tag: string) => `${tag}.partial`;
 
-const MOST_PARTIAL = "3";
-
-/** Files a snapshot under `tag`, or each of the tags a comma parts in it, and under no other. */
+/**
+ * Files a snapshot under `tag`, or each of the tags a comma parts in it, and under no other. Restic
+ * ends well also where it could not write that, and the snapshot that has the tag is a new one, whose
+ * `original` is the id of `snapshot`.
+ */
 export const fileUnderArgs = (tag: string, snapshot: string) => [
   "restic",
   "tag",
@@ -180,18 +182,11 @@ export const fileUnderArgs = (tag: string, snapshot: string) => [
   snapshot,
 ];
 
-/** Forgets all but the newest few snapshots that did not end well. */
-export const forgetPartialArgs = ({ host, tag }: Filed) => [
+/** Forgets the snapshots with these ids. What they alone held goes with the next `forgetArgs`. */
+export const forgetTheseArgs = (snapshots: readonly string[]) => [
   "restic",
   "forget",
-  "--host",
-  host,
-  "--tag",
-  partialTag(tag),
-  "--group-by",
-  "host,tags",
-  "--keep-last",
-  MOST_PARTIAL,
+  ...snapshots,
 ];
 
 export const snapshotsArgs = ({ host, tag }: Filed) => [

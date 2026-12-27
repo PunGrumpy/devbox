@@ -46,13 +46,24 @@ export const envFile = (home: string, text: string) => {
   write(path.join(home, ".config/devbox/backup/env"), text);
 };
 
+interface Kept {
+  readonly id: string;
+  /** The folder it is of. */
+  readonly stage: string;
+  readonly tag: string;
+  readonly time: string;
+  readonly original?: string;
+}
+
 export interface FakeRepo {
   exists: boolean;
   failCheck: boolean;
   /** The folder the latest snapshot is of, among those filed under a tag of their own. */
   stage?: string;
-  /** The folder each snapshot is of that is filed apart, by its id. */
-  readonly apart: Map<string, string>;
+  /** Whether it takes no new tag, which restic does not fail for. */
+  keepsTags: boolean;
+  /** What the daemon keeps there. */
+  kept: Kept[];
 }
 
 const copyInto = (source: string | undefined, dest: string) => {
@@ -104,6 +115,44 @@ const restore = (repo: FakeRepo, args: readonly string[]) => {
   return ok();
 };
 
+const tagIn = (args: readonly string[]) =>
+  args[args.indexOf("--tag") + 1] ?? "";
+
+const kept = (repo: FakeRepo, args: readonly string[]) => {
+  const stage = args.at(-1) ?? "";
+  const tag = tagIn(args);
+  const made = Number.parseInt(repo.kept.at(-1)?.id ?? "0", 16) + 1;
+  const id = made.toString(16).padStart(8, "0");
+
+  if (!tag.endsWith(".partial")) {
+    repo.stage = stage;
+  }
+
+  repo.kept.push({
+    id,
+    stage,
+    tag,
+    time: new Date(made).toISOString(),
+  });
+
+  return ok(`snapshot ${id} saved\n`);
+};
+
+const retagged = (repo: FakeRepo, args: readonly string[]) => {
+  const at = repo.kept.findIndex(({ id }) => id === args.at(-1));
+  const found = repo.kept[at];
+
+  if (found === undefined || repo.keepsTags) {
+    return ok("no snapshots were modified\n");
+  }
+
+  const tag = args[args.indexOf("--set") + 1] ?? "";
+  repo.kept[at] = { ...found, tag, original: found.id };
+  repo.stage = found.stage;
+
+  return ok("modified 1 snapshots\n");
+};
+
 const restic = (repo: FakeRepo, args: readonly string[]) => {
   if (args[0] === "cat") {
     return repo.exists
@@ -121,24 +170,31 @@ const restic = (repo: FakeRepo, args: readonly string[]) => {
   }
 
   if (args[0] === "snapshots") {
-    return ok("[]\n");
+    const own = repo.kept.filter(({ tag }) => tag === tagIn(args));
+
+    return ok(
+      JSON.stringify(
+        own.map(({ id, original, tag, time }) => ({
+          id,
+          original,
+          time,
+          short_id: id,
+          tags: [tag],
+        }))
+      )
+    );
   }
 
   if (args[0] === "backup") {
-    const stage = args.at(-1) ?? "";
-
-    if (args[args.indexOf("--tag") + 1]?.endsWith(".partial") !== true) {
-      repo.stage = stage;
-    }
-
-    const id = (repo.apart.size + 1).toString(16).padStart(8, "0");
-    repo.apart.set(id, stage);
-
-    return ok(`snapshot ${id} saved\n`);
+    return kept(repo, args);
   }
 
   if (args[0] === "tag") {
-    repo.stage = repo.apart.get(args.at(-1) ?? "") ?? repo.stage;
+    return retagged(repo, args);
+  }
+
+  if (args[0] === "forget" && !args.includes("--tag")) {
+    repo.kept = repo.kept.filter(({ id }) => !args.includes(id));
 
     return ok();
   }
@@ -152,9 +208,10 @@ const restic = (repo: FakeRepo, args: readonly string[]) => {
 
 export const withBackupTools = (m: FakeMachine, given?: FakeRepo) => {
   const repo = given ?? {
-    apart: new Map(),
     exists: false,
     failCheck: false,
+    keepsTags: false,
+    kept: [],
   };
 
   m.binaries.add("restic");
