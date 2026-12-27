@@ -83,6 +83,7 @@ describe("the sidebar", () => {
       "Home",
       "Needs a look",
       "Activity",
+      "Record",
       "Machines",
       "Agents",
       "Backups",
@@ -110,6 +111,7 @@ describe("the sidebar", () => {
       "#/",
       "#/look",
       "#/activity",
+      "#/activity/record",
       "#/projects",
       "#/databases",
       "#/releases",
@@ -457,6 +459,15 @@ describe("the crumb in the top bar", () => {
     expect(elementsOf(html, "h1")).toEqual([]);
     expect(here(html)).toEqual(["Integrations"]);
     expect(links(html)).toEqual(["#/"]);
+  });
+
+  test("on the record names it after Activity, which it links to, and is the one title", () => {
+    const html = crumb({ kind: "record" });
+
+    expect(steps(html)).toEqual(["devbox", "Activity", "Record"]);
+    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual(["Record"]);
+    expect(here(html)).toEqual(["Record"]);
+    expect(links(html)).toEqual(["#/", "#/activity"]);
   });
 
   test("on an integration names it after Integrations, which links to them all, and adds no title", () => {

@@ -16,6 +16,7 @@ const PAGES = {
   s: { kind: "settings", section: "profile" },
   t: { kind: "topology" },
   v: { kind: "activity", status: "all" },
+  w: { kind: "record" },
 } satisfies Record<string, Route>;
 
 const LEAD = "g";

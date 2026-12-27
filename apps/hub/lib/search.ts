@@ -234,6 +234,12 @@ const PAGES: readonly Page[] = [
     to: { kind: "activity", status: "all" },
   },
   {
+    excerpt: "Who asked for which change on this hub, and how it ended.",
+    keywords: ["who", "asked", "audit", "history", "changes", "people"],
+    title: "Record",
+    to: { kind: "record" },
+  },
+  {
     excerpt: "Every machine on one map, and how each reaches the hub.",
     keywords: ["network", "map", "graph", "links"],
     title: "Topology",

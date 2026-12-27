@@ -12,6 +12,7 @@ import {
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
+import { recordRoute } from "./record";
 
 const enrollSchema = z.object({ name: z.string().min(1) });
 
@@ -1927,6 +1928,12 @@ const route = async (request: Request) => {
 
   if (head === "settings") {
     return Response.json(SETTINGS);
+  }
+
+  if (head === "record") {
+    await later(SLOW_MS / 2);
+
+    return recordRoute(request, url, dataset);
   }
 
   if (head === "month") {
