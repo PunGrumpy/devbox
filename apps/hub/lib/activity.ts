@@ -38,8 +38,8 @@ type Picks = Pick<
 >;
 
 /**
- * What a machine was given, such as `Claude Code, Codex · VS Code`. Skills read as they were written
- * down, a ref or an id from before refs.
+ * Such as `Claude Code, Codex · VS Code`. A skill reads as written down: a ref, or an id from before
+ * refs.
  */
 export const picksText = ({ agents, apps, skills, tools }: Picks) => {
   const chosen = [
@@ -52,7 +52,6 @@ export const picksText = ({ agents, apps, skills, tools }: Picks) => {
   return chosen.length === 0 ? "Only devbox itself" : chosen.join(" · ");
 };
 
-/** What an install put on the new machine, or null for any other run. */
 export const runDetail = ({ install }: Run) =>
   install === null || install === undefined ? null : picksText(install);
 
@@ -260,10 +259,8 @@ interface Day<Row> {
 }
 
 /**
- * Rows, newest first, cut into the days `timeOf` says they are from in the person's own time zone:
- * Today, Yesterday, then a date. A day's key stays the same as its label moves from Today to
- * Yesterday. A time after `now`, from a clock that runs ahead, counts as now, and a row whose time
- * does not read as one sits under When unknown.
+ * Cuts `rows`, which come newest first, into days. A day's key stays the same as its label moves from
+ * Today to Yesterday. A time after `now`, from a clock that runs ahead, counts as now.
  */
 export const inDays = <Row>(
   rows: readonly Row[],
@@ -292,12 +289,10 @@ export const inDays = <Row>(
   return days;
 };
 
-/** A day of runs, as `inDays` cuts them. */
 export interface RunDay extends Omit<Day<FleetRun>, "rows"> {
   readonly runs: readonly FleetRun[];
 }
 
-/** Runs, newest first, cut into the days they started on. */
 export const runDays = (runs: readonly FleetRun[], now: number) =>
   inDays(runs, ({ run }) => run.startedAt, now).map(
     ({ key, label, rows }) => ({ key, label, runs: rows }) satisfies RunDay
@@ -351,22 +346,14 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
-/**
- * A time on a 24-hour clock in the person's own time zone, such as `21:20`, as the day its row sits
- * under says the date. A time after `now` reads as now, and null stands for one that does not read
- * as a time.
- */
+/** Such as `21:20`. A time after `now`, from a clock that runs ahead, reads as now. */
 export const clockOf = (iso: string, now: number) => {
   const at = Date.parse(iso);
 
   return Number.isNaN(at) ? null : CLOCK.format(Math.min(at, now));
 };
 
-/** When a run started, as `clockOf` says it. */
-export const runClock = ({ startedAt }: Run, now: number) =>
-  clockOf(startedAt, now);
-
-/** How many runs a day holds, as its row says after its name, such as `7 runs`. */
+/** Such as `7 runs`. */
 export const runCount = ({ runs }: RunDay) =>
   `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
 

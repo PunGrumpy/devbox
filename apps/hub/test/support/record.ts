@@ -1,6 +1,5 @@
 import type { Change } from "@/lib/record";
 
-/** A change `made-up-user` asked edge-7 for, changed by `over`. */
 export const change = (id: number, over: Partial<Change> = {}) =>
   ({
     id,

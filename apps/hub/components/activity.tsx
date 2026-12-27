@@ -232,7 +232,6 @@ const NONE = {
 
 const EVERY_RUN = hrefOf({ kind: "activity", status: "all" });
 
-/** When a row of a table cut into days was: the clock, then how long ago. */
 export const RowTime = ({ at, now }: { at: string; now: number }) => {
   const clock = clockOf(at, now);
 
@@ -360,13 +359,12 @@ const FleetRow = ({ machine, name, now, open, run }: FleetRowProps) => {
 };
 
 interface DayHeadProps {
-  /** How many the day holds, in words, such as `7 runs`. */
+  /** Such as `7 runs`. */
   count: string;
   columns: number;
   label: string;
 }
 
-/** The row over a day's rows, which names the day. */
 export const DayHead = ({ columns, count, label }: DayHeadProps) => (
   <tr>
     <th

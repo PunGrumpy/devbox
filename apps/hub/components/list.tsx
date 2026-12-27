@@ -32,7 +32,6 @@ const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
 interface RowNameProps {
   /** What the row says of itself under its name. */
   about?: ReactNode;
-  /** Where the row leads, or null for a row that leads nowhere. */
   href: string | null;
   /** Set where names are long and tell rows apart by their ends, as domains do. */
   isLong?: boolean;

@@ -10,7 +10,6 @@ import type { Route } from "@/lib/route";
 
 const OUTCOMES = ["done", "started", "refused", "failed", "unknown"] as const;
 
-/** How a change ended, as far as the hub knows. */
 export type Outcome = (typeof OUTCOMES)[number];
 
 const changeSchema = z.object({
@@ -32,10 +31,8 @@ export const recordSchema = z.object({
   rows: z.array(changeSchema),
 });
 
-/** One change someone asked the hub for. */
 export type Change = z.infer<typeof changeSchema>;
 
-/** What each way a change can end is called. */
 export const OUTCOME_LABEL = {
   done: "Done",
   failed: "Failed",
@@ -44,7 +41,6 @@ export const OUTCOME_LABEL = {
   unknown: "Not known",
 } satisfies Record<Outcome, string>;
 
-/** The columns of the record's table. */
 export const RECORD_HEADS = [
   "When",
   "Who",
@@ -169,7 +165,6 @@ export const askerName = ({ by }: Change) => {
   return by.login === "" ? `Account ${by.id}` : by.login;
 };
 
-/** What the hub knows now, which says whether what a change was for is still there. */
 export interface Known {
   readonly machines: readonly Machine[];
   readonly projects: readonly Project[];
@@ -232,10 +227,7 @@ const onMachine = (
     : null;
 };
 
-/**
- * Where to see what a change was for: the project, the database, the machine's runs or the hub's own
- * page. Null for what is not there now, or has no page to show it.
- */
+/** Where to see what a change was for, or null when it is gone or has no page. */
 export const changeRoute = (change: Change, { machines, projects }: Known) => {
   const machine =
     change.machine === null ? null : machineNamed(machines, change.machine);
@@ -245,10 +237,6 @@ export const changeRoute = (change: Change, { machines, projects }: Known) => {
     : onMachine(change, machine, projects);
 };
 
-/**
- * The changes whose title, detail, asker, machine or outcome holds `query`, whatever its case and the
- * spaces around it. An empty query finds every change.
- */
 export const changesFound = (rows: readonly Change[], query: string) => {
   const wanted = query.trim().toLocaleLowerCase("en");
 
@@ -263,10 +251,8 @@ export const changesFound = (rows: readonly Change[], query: string) => {
   );
 };
 
-/** Changes, newest first, cut into the days they were asked for on. */
 export const changeDays = (rows: readonly Change[], now: number) =>
   inDays(rows, ({ at }) => at, now);
 
-/** How many changes, in words, such as `7 changes`. */
 export const changeCount = (count: number) =>
   `${count} ${count === 1 ? "change" : "changes"}`;

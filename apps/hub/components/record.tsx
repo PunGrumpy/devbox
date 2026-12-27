@@ -186,18 +186,12 @@ const OlderRows = ({ count, next, older, onOlder, searching }: OlderProps) => {
 
 interface RecordListProps extends Known {
   now: number;
-  /** Asks for the rows before the ones that show. */
   onOlder: () => void;
-  /** Asks for the newest rows again. */
   onRetry: () => void;
   record: RecordState;
 }
 
-/**
- * Who asked this hub for what, newest first and cut into days, from the hub's `/api/record`. A row
- * leads to what the change was for while that is still there. The hub gives a page of rows at a
- * time, so the search looks through the ones that show, and says so while there are older ones.
- */
+/** The hub gives a page of rows at a time, so the search looks only through the ones that show. */
 export const RecordList = ({
   machines,
   now,
@@ -296,7 +290,6 @@ const onRetry = () => {
   void recordStore.refresh();
 };
 
-/** The record of the hub this page is from. */
 export const HubRecord = (
   known: Pick<RecordListProps, "machines" | "now" | "projects">
 ) => {

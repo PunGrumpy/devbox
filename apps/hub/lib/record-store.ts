@@ -4,19 +4,17 @@ import { recordSchema } from "@/lib/record";
 import type { Change } from "@/lib/record";
 import { markSignedOut } from "@/lib/store";
 
-/** How the last ask for older rows stands. */
 export type Older =
   | { readonly kind: "asking" | "idle" }
   | { readonly kind: "failed"; readonly why: string };
 
-/** What the page has of the hub's record. */
 export interface RecordState {
-  /** The row to ask for the ones before, or null when the hub has none before these. */
+  /** The `before` id of the next page, or null when there is none. */
   readonly next: number | null;
   readonly older: Older;
-  /** Newest first, with none left out between them, or null before the first answer. */
+  /** Newest first with no gaps, or null before the first answer. */
   readonly rows: readonly Change[] | null;
-  /** Why the newest rows could not be read, or null. */
+  /** Why the last refresh failed, or null. */
   readonly why: string | null;
 }
 
@@ -63,9 +61,8 @@ const joined = (held: RecordState, page: Page) => {
 };
 
 /**
- * The hub's record as a store React can follow. While someone looks at it, it asks for the newest
- * rows every 15 seconds and puts them over the older ones that `more` read. Where more came in
- * between than one page holds, the two do not meet, and it starts over from the newest.
+ * Each refresh puts the newest rows over the older ones that `more` read. When more came in than one
+ * page holds, the two do not meet, and it starts over from the newest.
  */
 export const createRecordStore = (
   request: FetchLike,

@@ -172,7 +172,6 @@ const HELD = {
   worst: () => changesOf(40).map(worst),
 } satisfies Record<Dataset, () => readonly Change[]>;
 
-/** Answers `/api/record` as the hub does: a page of rows, and the id to ask for the ones before. */
 export const recordRoute = (request: Request, url: URL, dataset: Dataset) => {
   if (request.method !== "GET") {
     return Response.json(

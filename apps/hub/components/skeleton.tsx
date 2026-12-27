@@ -444,7 +444,6 @@ const Activity = ({ status }: { status: string }) => (
   </>
 );
 
-/** The record while the hub has not said it, which its page shows too. */
 export const RecordSkeleton = () => (
   <>
     <Toolbar>
