@@ -2240,6 +2240,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       attachments: () => [],
       linesOf: () => [],
       close: () => {},
+      atomically: (write) => write(),
       tunnels: Semaphore.makeUnsafe(1),
       record: emptyRecord(),
       people: nobody(),

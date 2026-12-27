@@ -258,7 +258,8 @@ const hasLeft = (reading: Reading, run: readonly number[], level: number) => {
 const levelTold = (reading: Reading, { to }: UsageNotice) =>
   ({ ok: 0, warning: 1, high: RULES[reading].lines.length })[to];
 
-const usageSaid = (
+/** What the hub should have said of a reading, and the level that leaves said. */
+export const usageSaid = (
   reading: Reading,
   run: readonly number[],
   before: number,

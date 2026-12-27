@@ -324,6 +324,7 @@ const workerHub = ({
     close: (name) => {
       throw new Error(`the hub closed ${name}`);
     },
+    atomically: (write) => write(),
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),

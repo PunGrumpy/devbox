@@ -291,8 +291,8 @@ export interface RecordBook {
   ) => readonly ReturnType<typeof shown>[];
 }
 
-/** The record in `sql`, which makes its table when it is first used. */
-export const recordIn = (sql: Sql) => {
+/** The record in `database`, which makes its table when it is first used. */
+export const recordIn = ({ atomically, sql }: HubDatabase) => {
   let isMade = false;
   const open = new Set<number>();
 
@@ -309,19 +309,23 @@ export const recordIn = (sql: Sql) => {
       ready();
       const { login, person } = keptAs(by);
 
-      const [added] = sql(
-        "INSERT INTO record (at, person, login, action, machine, about) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-        now,
-        person,
-        login,
-        action,
-        machine,
-        JSON.stringify(about)
-      );
+      const id = atomically(() => {
+        const [added] = sql(
+          "INSERT INTO record (at, person, login, action, machine, about) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+          now,
+          person,
+          login,
+          action,
+          machine,
+          JSON.stringify(about)
+        );
 
-      const { id } = Schema.decodeUnknownSync(Added)(added);
-      sql("DELETE FROM record WHERE at < ?", now - RECORD_MS);
-      sql(TRIM, MAX_RECORD_ROWS);
+        sql("DELETE FROM record WHERE at < ?", now - RECORD_MS);
+        sql(TRIM, MAX_RECORD_ROWS);
+
+        return Schema.decodeUnknownSync(Added)(added).id;
+      });
+
       open.add(id);
 
       return id;
