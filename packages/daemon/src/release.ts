@@ -90,9 +90,19 @@ export const notesFor = (changelog: string, version: string) => {
     .trim();
 };
 
+const VERSION_IN_TAG = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
+
+const isNewer = (tag: string, version: string) => {
+  const out = tag.slice(TAG_PREFIX.length);
+
+  return VERSION_IN_TAG.test(out) && Bun.semver.order(out, version) === 1;
+};
+
 /**
- * Whether `version` waits to be released: the changelog has notes for it and no tag names it yet.
- * Once its tag exists the answer is no, so running a release twice publishes once.
+ * Whether `version` waits to be released: the changelog has notes for it, and no tag names it or a
+ * newer one. Once its tag exists the answer is no, so running a release twice publishes once. A
+ * run of an older version that is started again after a newer one is out would make it the latest,
+ * which is the one every machine downloads.
  */
 export const releaseDue = (
   changelog: string,
@@ -103,6 +113,15 @@ export const releaseDue = (
 
   if (tags.includes(tag)) {
     return { due: false, reason: `${tag} exists, so ${version} is out.` };
+  }
+
+  const newer = tags.find((each) => isNewer(each, version));
+
+  if (newer !== undefined) {
+    return {
+      due: false,
+      reason: `${newer} is out, and ${version} is older.`,
+    };
   }
 
   if (notesFor(changelog, version) === null) {
@@ -187,7 +206,11 @@ const build = async (out: string) => {
   );
 
   writeFileSync(path.join(out, "SHA256SUMS"), sums.join(""));
-  output({ tag: TAG, version: VERSION });
+  output({
+    sums: new Bun.CryptoHasher("sha256").update(sums.join("")).digest("hex"),
+    tag: TAG,
+    version: VERSION,
+  });
 };
 
 const due = async () => {
