@@ -35,7 +35,7 @@ const TOOLS = [
 ];
 
 const devboxdOf = (version: string) =>
-  `#!/bin/sh\n[ "$1" != --version ] || { echo ${version}; exit 0; }\necho "${version} $*" >>"$ROOT/enrolls"\n`;
+  `#!/bin/sh\npwd >>"$ROOT/folders"\n[ "$1" != --version ] || { echo ${version}; exit 0; }\necho "${version} $*" >>"$ROOT/enrolls"\n`;
 
 const machine = () => {
   const root = realpathSync(
@@ -116,6 +116,7 @@ const machine = () => {
       existsSync(calls) ? readFileSync(calls, "utf-8").trim().split("\n") : [],
     enrolls: () =>
       existsSync(at("enrolls")) ? readFileSync(at("enrolls"), "utf-8") : "",
+    folders: () => readFileSync(at("folders"), "utf-8").trim().split("\n"),
     left: () => [
       ...readdirSync(at("tmp")),
       ...(existsSync(path.dirname(binary))
@@ -127,6 +128,7 @@ const machine = () => {
       { code = CODE, text }: { code?: string; text?: string } = {}
     ) => {
       const ran = Bun.spawnSync(["/bin/sh", "-s", "--", ...args], {
+        cwd: root,
         stdin: Buffer.from(text ?? script),
         stdout: "pipe",
         stderr: "pipe",
@@ -166,6 +168,14 @@ const REFUSED = [
   { args: [...HUB, "--join", CODE], code: "", says: "not --join" },
   { args: [...HUB, "--binary"], code: CODE, says: "--binary needs a value" },
 ] as const;
+
+const ownBuild = () => {
+  const m = machine();
+  writeFileSync(m.at("mine"), devboxdOf("v3"));
+  const { code } = m.run([...HUB, "--binary", "mine"]);
+
+  return { code, enrolls: m.enrolls(), folders: m.folders() };
+};
 
 const fresh = () => {
   const m = machine();
@@ -273,6 +283,7 @@ const runs = () => ({
   fresh: fresh(),
   killedBefore: killedBefore(),
   linked: linked(),
+  ownBuild: ownBuild(),
   refused: refused(),
   signalled: signalled(),
   spoiled: spoiled(),
@@ -297,6 +308,14 @@ describe("daemon.sh", () => {
     );
     expect(m.left()).toEqual(["devboxd"]);
     expect(ran.err).not.toContain(CODE);
+  });
+
+  test("installs a build of your own from the folder you are in, and runs none in that folder", () => {
+    expect(on.ownBuild).toEqual({
+      code: 0,
+      enrolls: "v3 enroll --hub https://hub.example.com\n",
+      folders: ["/", "/"],
+    });
   });
 
   test("with a wrong sum, a failed download, a build that does not run or a full disk, says so and leaves the devboxd that runs as it was", () => {

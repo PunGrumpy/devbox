@@ -190,10 +190,8 @@ const build = async (out: string) => {
       async (asset) =>
         await run([
           "bun",
+          "run",
           "build",
-          "src/main.ts",
-          "--compile",
-          "--minify",
           `--target=${asset.replace("devboxd", "bun")}`,
           "--outfile",
           path.join(out, asset),
