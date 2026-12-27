@@ -951,6 +951,17 @@ const untilHostOf: (
   return await untilHostOf(cookie, name, rounds - 1);
 };
 
+const Recorded = Schema.Struct({
+  rows: Schema.Array(
+    Schema.Struct({
+      action: Schema.String,
+      by: Schema.Struct({ kind: Schema.String }),
+      machine: Schema.NullOr(Schema.String),
+      outcome: Schema.String,
+    })
+  ),
+});
+
 const checkDaemonRefuses = async (cookie: string) => {
   const rebooted = await post("/api/machines/smoke-daemon/reboot", {}, cookie);
 
@@ -960,6 +971,21 @@ const checkDaemonRefuses = async (cookie: string) => {
     rebooted.status === 403 && rebootSaid.includes("does not allow reboot"),
     "a reboot, which smoke-daemon's daemon.json leaves out, comes back from devboxd through the Worker as 403",
     `${rebooted.status} ${rebootSaid}`
+  );
+
+  const rows = await textOf(
+    fetch(`${BASE}/api/record`, { headers: { cookie } })
+  );
+
+  const [newest] = readJson(Recorded, rows).rows;
+
+  check(
+    newest?.action === "reboot" &&
+      newest.machine === "smoke-daemon" &&
+      newest.outcome === "failed" &&
+      newest.by.kind === "person",
+    "the Durable Object's own SQLite says who asked for that reboot, and that it did not happen",
+    rows
   );
 
   const read = await fetch(

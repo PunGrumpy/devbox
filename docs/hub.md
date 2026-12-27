@@ -75,6 +75,35 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 `problems` says why the hub cannot use a token or the webhook it was given, in the words of its log.
 
+## See who asked for what
+
+The hub writes down each change someone asks for: when, who, what, on which machine, and how it ended. It writes the row before it asks the machine, and when it cannot, it answers 503 and asks nothing. So a change is never made that the record does not hold. Reads, such as a journal, are not in it, and nor is what a machine does by itself, such as a deploy after a push.
+
+`GET /api/record` needs a sign-in and gives the newest 100 rows. When `next` is not null, `GET /api/record?before=<next>` gives the ones before them.
+
+```json
+{
+  "rows": [
+    {
+      "id": 42,
+      "at": "2026-11-30T12:00:30.000Z",
+      "by": { "kind": "person", "id": "1234567", "login": "octocat" },
+      "action": "deploy",
+      "machine": "edge-7",
+      "about": { "project": "web" },
+      "outcome": "started"
+    }
+  ],
+  "next": null
+}
+```
+
+- **`by`** is a person, or `{"kind": "agent"}` for whoever holds the deploy token.
+- **`about`** names a project, a database, a service, a secret or what else the change was for. It never holds a secret's value, a project's source, a one-time code or a pairing link.
+- **`outcome`** is `done`, `started` when the machine took it and works on it, `failed`, or `unknown` when no clear answer came or the hub stopped meanwhile. The machine may have done an `unknown` one.
+
+The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. On the Worker they are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/record.sqlite`, which only you can read. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
+
 ## Let an agent read the hub
 
 A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it, what a service logged, and which projects run where. With a read token it can change nothing. A [deploy token](#let-an-agent-deploy) lets it deploy too. The hub answers at `/mcp` only once you give it one of the two, each a credential of its own. Until then `/mcp` answers 404. **Integrations**, **MCP** on the hub page gives the command in step 3 with the hub's own address.

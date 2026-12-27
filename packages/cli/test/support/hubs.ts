@@ -24,6 +24,7 @@ import type { Line } from "../../src/hub/relay.ts";
 import type { Attachment } from "../../src/hub/sample.ts";
 import { keyFrom } from "../search/keys.ts";
 import { readJson } from "./json.ts";
+import { emptyRecord } from "./record.ts";
 import { NOTHING_SET } from "./settings.ts";
 
 /** The one machine these hubs know, which trusts them. */
@@ -212,6 +213,7 @@ export const workerHub = (kv: Kv, tokens: McpTokens, asked: string[]) => {
           asked.push("close");
         },
         tunnels: Semaphore.makeUnsafe(1),
+        record: emptyRecord(),
         now: Date.now,
       }).pipe(Effect.provide(noHttp))
     );

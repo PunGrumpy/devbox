@@ -18,6 +18,7 @@ import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { writeRoot } from "./support/proc.ts";
+import { emptyRecord } from "./support/record.ts";
 import { devboxd, devboxdKilledAt, devboxOnTestClock } from "./support/run.ts";
 import { NOTHING_SET } from "./support/settings.ts";
 import { NO_TOKENS } from "./support/tokens.ts";
@@ -59,6 +60,7 @@ const hubOnCloudflare = () => {
       closed.push(name);
     },
     tunnels: Semaphore.makeUnsafe(1),
+    record: emptyRecord(),
     now: Date.now,
   };
 

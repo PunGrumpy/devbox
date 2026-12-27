@@ -9,7 +9,7 @@ import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import { constVoid } from "effect/Function";
 
 import type { SpokeAction } from "../src/hub/act.ts";
-import { answerRequest, heard, route } from "../src/hub/api.ts";
+import { answerRequest, heard, joining, route } from "../src/hub/api.ts";
 import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
 import { enroll, stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
@@ -33,6 +33,7 @@ import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
+import { emptyRecord } from "./support/record.ts";
 import { NOTHING_SET } from "./support/settings.ts";
 import { NO_TOKENS } from "./support/tokens.ts";
 
@@ -141,6 +142,10 @@ const request = (
   }) satisfies HubRequest;
 
 const replyOf = (routed: Routed) => {
+  if ("enrolled" in routed) {
+    return routed.enrolled();
+  }
+
   if (!("status" in routed)) {
     throw new Error(`expected a reply, got ${JSON.stringify(routed)}`);
   }
@@ -2048,7 +2053,7 @@ describe("an install from the hub on Cloudflare", () => {
     const r = await relay(
       calls,
       () => [edge7.line],
-      relayedFrom(askInstall(kv, INSTALL)),
+      joining(relayedFrom(askInstall(kv, INSTALL)), kv, NOW),
       () => NOW
     );
 
@@ -2234,6 +2239,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       linesOf: () => [],
       close: () => {},
       tunnels: Semaphore.makeUnsafe(1),
+      record: emptyRecord(),
       now: () => NOW,
     };
 

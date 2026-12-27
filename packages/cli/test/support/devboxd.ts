@@ -10,10 +10,13 @@ import { constUndefined, constVoid } from "effect/Function";
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import { enroll, take } from "../../src/hub/enroll.ts";
+import type { Kv } from "../../src/hub/enroll.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Caller, Reply } from "../../src/hub/login.ts";
 import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
+import { askerOf } from "../../src/hub/record.ts";
+import type { RecordBook } from "../../src/hub/record.ts";
 import { Calls } from "../../src/hub/relay.ts";
 import type { Line } from "../../src/hub/relay.ts";
 import { keepHost, tick } from "../../src/hub/sample.ts";
@@ -28,6 +31,7 @@ import {
 } from "./hubs.ts";
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
+import { emptyRecord } from "./record.ts";
 import { NOTHING_SET } from "./settings.ts";
 import { NO_TOKENS } from "./tokens.ts";
 
@@ -141,9 +145,11 @@ interface Asking {
 }
 
 interface Playing {
+  readonly kv?: Kv;
   readonly says?: Says;
   readonly tokens?: McpTokens;
   readonly projects?: Readonly<Record<string, readonly Project[]>>;
+  readonly record?: RecordBook;
 }
 
 const INVENTORY = {
@@ -182,13 +188,14 @@ const requestOf = (
  * machine there other than the known one reported once and is offline since.
  */
 export const workerOver = ({
+  kv = memoryKv(),
   projects = {},
+  record = emptyRecord(),
   says = saying(500, {}),
   tokens = NO_TOKENS,
 }: Playing = {}) => {
   const asked: Asked[] = [];
   const hear = hearing(says, asked);
-  const kv = memoryKv();
   const calls = new Calls();
   const challenges = newChallenges();
   const now = Date.now();
@@ -238,6 +245,7 @@ export const workerOver = ({
         kv,
         calls,
         tokens,
+        record,
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
@@ -273,7 +281,10 @@ const noStore = Layer.succeed(HubStore, {
 });
 
 /** `devbox hub` with a machine that answers each signed request over HTTP with `says`. */
-export const machineOver = ({ says = saying(500, {}) }: Playing = {}) => {
+export const machineOver = ({
+  record = emptyRecord(),
+  says = saying(500, {}),
+}: Playing = {}) => {
   const asked: Asked[] = [];
   const hear = hearing(says, asked);
   const challenges = newChallenges();
@@ -309,10 +320,12 @@ export const machineOver = ({ says = saying(500, {}) }: Playing = {}) => {
       ? routed
       : await Effect.runPromise(
           answer(routed, {
+            record,
             secrets: SIGNER,
             spokePort: 3782,
             t3Port: 3773,
             tunnels: Semaphore.makeUnsafe(1),
+            by: askerOf(asking?.caller ?? SIGNED_IN),
             names: [KNOWN_MACHINE],
           }).pipe(
             Effect.provide(Layer.merge(Layer.succeed(Http, http), noStore))

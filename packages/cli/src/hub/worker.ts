@@ -20,6 +20,7 @@ import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
 import { hookOf, notify } from "./notify.ts";
+import { recordIn } from "./record.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
   Attachment,
@@ -59,6 +60,12 @@ export interface HubState extends Pick<
       readonly list: (options: {
         readonly prefix: string;
       }) => Iterable<[string, Stored]>;
+    };
+    readonly sql: {
+      readonly exec: (
+        statement: string,
+        ...values: readonly (string | number | null)[]
+      ) => { readonly toArray: () => object[] };
     };
     readonly getAlarm: () => Promise<number | null>;
     readonly setAlarm: (at: number) => Promise<void>;
@@ -264,7 +271,7 @@ const sent = async (env: HubEnv, notices: readonly Notice[]) => {
 
 /**
  * The one hub: the machines' sockets, their enrollment, the samples taken each minute, its
- * Cloudflare login and what it publishes.
+ * Cloudflare login, what it publishes and the record of who asked for what.
  */
 export class Hub {
   readonly #state: HubState;
@@ -297,6 +304,9 @@ export class Hub {
         }
       },
       tunnels: Semaphore.makeUnsafe(1),
+      record: recordIn((statement, ...values) =>
+        state.storage.sql.exec(statement, ...values).toArray()
+      ),
       now,
     };
     this.#toldUnsaved = this.#read(() => unsavedAt(this.#kv), null);

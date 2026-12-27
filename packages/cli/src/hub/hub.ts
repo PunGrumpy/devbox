@@ -85,6 +85,9 @@ import type { Outage, Watched } from "./outages.ts";
 import { projectTroublesOf } from "./project-troubles.ts";
 import type { ProjectTrouble } from "./project-troubles.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
+import { recordFile, sqlIn } from "./record-file.ts";
+import { askerOf, RECORD_PATH, recordAsk, recordIn } from "./record.ts";
+import type { Asker } from "./record.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
@@ -262,6 +265,16 @@ const overTailscale = (
   return admitted;
 };
 
+const lookingUp = (request: HubRequest, pathname: string) => {
+  if (pathname === SKILLS_PATH) {
+    return skillsAsk(request);
+  }
+
+  return pathname === RECORD_PATH
+    ? recordAsk(request)
+    : refuse(404, "Nothing is here.");
+};
+
 const replyOrAsk = (
   request: HubRequest,
   hub: HubState,
@@ -335,12 +348,8 @@ const replyOrAsk = (
     return settingsReply(method, hub.settings);
   }
 
-  if (pathname === SKILLS_PATH) {
-    return skillsAsk(request);
-  }
-
   if (pathname !== "/api/machines") {
-    return refuse(404, "Nothing is here.");
+    return lookingUp(request, pathname);
   }
 
   if (method !== "GET") {
@@ -633,6 +642,7 @@ export const hub = Command.make(
       const gate = gateOf(yield* githubSignIn(env));
       const tokens = yield* mcpTokens(env);
       const settings = settingsOf(env, "machine");
+      const record = recordIn(sqlIn(recordFile(home)));
 
       const savedText = yield* store.get("hub");
 
@@ -786,7 +796,11 @@ export const hub = Command.make(
             spokePort,
             t3Port,
             tunnels,
+            record,
             names: snapshot.machines.map((m) => m.name),
+            by: isMcp(gated)
+              ? Option.some<Asker>({ kind: "agent" })
+              : askerOf(gated.caller),
           };
 
           if (isMcp(gated)) {
