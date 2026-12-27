@@ -609,7 +609,7 @@ type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
 
 export type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
 
-const newNode = (name: string) =>
+const newNode = (name: string, ops: readonly string[] = ALL_OPS) =>
   [
     name,
     {
@@ -619,7 +619,7 @@ const newNode = (name: string) =>
       devbox: DAEMON,
       here: false,
       host: host({
-        ops: ALL_OPS,
+        ops,
         os: { id: "ubuntu", name: "Ubuntu", version: "26.04" },
         receivedAt: started - MINUTE,
         root: true,
@@ -824,7 +824,8 @@ const machines = new Map<string, FakeMachine>([
       },
     },
   ],
-  ...["node-9", "node-10", "node-11"].map(newNode),
+  ...["node-9", "node-10", "node-11"].map((name) => newNode(name)),
+  newNode("node-12", ["database", "remove-database"]),
   [
     "box-6",
     {

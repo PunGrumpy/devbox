@@ -212,7 +212,7 @@ describe("making a database", () => {
     expect(button("Make it")?.disabled).toBe(true);
     expect(said()).toMatch(/--ops [a-z,-]*deploy/u);
     expect(said()).toMatch(/--ops [a-z,-]*restart-unit/u);
-    expect(said()).toMatch(/--ops [a-z,-]*backup-database/u);
+    expect(said()).not.toContain("backup-database");
   });
 });
 
@@ -262,6 +262,23 @@ describe("starting from a dump", () => {
 
     expect(button("Restore")?.disabled).toBe(true);
     expect(said()).toMatch(/--ops [a-z,-]*backup-database/u);
+    expect(said()).toContain("not an op devboxd does");
+  });
+
+  test("gives no command and promises no update where devboxd is too old", async () => {
+    await mount(
+      "#/databases/new?from=main",
+      databaseMachine(
+        "edge-7",
+        [withoutBackup(database("shop-db"))],
+        ["database", "remove-database"]
+      )
+    );
+
+    expect(button("Restore")?.disabled).toBe(true);
+    expect(said()).toContain("A restore needs a newer one than that.");
+    expect(said()).not.toContain("--ops");
+    expect(said()).not.toContain("Update devboxd");
   });
 
   test("asks nothing of a machine that has no backups set up", async () => {
@@ -376,7 +393,7 @@ describe("a database's page", () => {
   });
 
   test.each([
-    ["too old", withoutBackup(database("shop-db")), "Update devboxd"],
+    ["too old", withoutBackup(database("shop-db")), "Backups need a newer one"],
     [
       "not set up",
       database("shop-db", { backup: null }),
@@ -389,6 +406,7 @@ describe("a database's page", () => {
     );
 
     expect(said()).toContain(words);
+    expect(said()).not.toContain("Update devboxd");
     expect(button("Back up now")).toBeUndefined();
   });
 

@@ -89,6 +89,19 @@ export const backupsOn = (there: readonly Pick<FleetDatabase, "backup">[]) => {
   return there.length === 0 ? ("unknown" as const) : ("old" as const);
 };
 
+/**
+ * The ops among `ops` to name in a `devboxd enroll` for a machine that runs `there`. A devboxd from
+ * before it backed databases up refuses the whole command over `backup-database`, so that one is
+ * named only where the machine reports backups.
+ */
+export const opsToName = (
+  there: readonly Pick<FleetDatabase, "backup">[],
+  ops: readonly RootOp[]
+) =>
+  there.some(({ backup }) => backup !== undefined)
+    ? ops
+    : ops.filter((op) => op !== "backup-database");
+
 /** Whether a machine may find a dump: one that runs no database is asked, since nothing says it cannot. */
 export const mayHaveBackups = (
   there: readonly Pick<FleetDatabase, "backup">[]

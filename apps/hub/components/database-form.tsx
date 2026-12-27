@@ -36,7 +36,13 @@ import {
   USUAL_VERSION,
 } from "@/lib/databases";
 import type { DatabaseVersion, EnvDraft, EnvStand } from "@/lib/databases";
-import { isNotSetUp, mayHaveBackups, restoreText } from "@/lib/from-dump";
+import {
+  backupsOn,
+  isNotSetUp,
+  mayHaveBackups,
+  opsToName,
+  restoreText,
+} from "@/lib/from-dump";
 import { allowedOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
@@ -84,26 +90,52 @@ interface UnableProps {
 }
 
 const Unable = ({ hub, machine, start }: UnableProps) => {
-  if (databasesOn(machine) === null) {
+  const there = databasesOn(machine);
+
+  if (there === null) {
     return (
       <Notice>
         <p className="text-sm wrap-anywhere">
-          {`The devboxd on ${machine.name} is from before it made databases. Update devboxd there first. `}
-          <DocsLink to="daemon.md">devboxd in the docs</DocsLink>
+          {`The devboxd on ${machine.name} is from before it made databases. `}
+          {start === "dump" ? (
+            "A restore needs a newer one than that."
+          ) : (
+            <>
+              Update devboxd there first.{" "}
+              <DocsLink to="daemon.md">devboxd in the docs</DocsLink>
+            </>
+          )}
         </p>
       </Notice>
     );
   }
 
   const allowed = allowedOps(machine);
+  const stand = backupsOn(there);
 
-  return allowed.has(OP_OF[start]) ? null : (
+  if (allowed.has(OP_OF[start]) || (start === "dump" && stand === "old")) {
+    return null;
+  }
+
+  const missing = DATABASE_OPS.filter((op) => !allowed.has(op));
+  const isAsking = withheldOf(machine, missing)?.why === "not-allowed";
+
+  return (
     <Notice>
-      <OpsNote
-        hub={hub}
-        machine={machine}
-        ops={DATABASE_OPS.filter((op) => !allowed.has(op))}
-      />
+      <div className="flex flex-col gap-3">
+        <OpsNote
+          hub={hub}
+          machine={machine}
+          ops={start === "dump" ? missing : opsToName(there, missing)}
+        />
+        {start === "dump" && stand === "unknown" && isAsking ? (
+          <p className="text-sm leading-normal wrap-anywhere">
+            If enroll says that backup-database is not an op devboxd does, the
+            devboxd there is from before it backed databases up. A restore needs
+            a newer one than that.
+          </p>
+        ) : null}
+      </div>
     </Notice>
   );
 };
@@ -489,7 +521,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
             />
           ) : (
             <>
-              {takes(machine, "dump") ? (
+              {takes(machine, "dump") || backupsOn(here) === "old" ? (
                 <BackupsStand machine={on} there={here} />
               ) : null}
               <FromDumpFields

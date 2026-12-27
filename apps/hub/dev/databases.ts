@@ -352,7 +352,7 @@ const backedUp = (machine: string, database: Database) => {
   ) satisfies Database;
 };
 
-const EMPTY_MACHINES = new Set(["node-9", "node-10"]);
+const EMPTY_MACHINES = new Set(["node-9", "node-10", "node-12"]);
 
 /** The databases of the demo's machine `machine`, as they are now, or undefined where it has none to report. */
 export const databasesOf = (machine: string) => {

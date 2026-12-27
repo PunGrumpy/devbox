@@ -6,6 +6,7 @@ import {
   dumpTime,
   freeName,
   isNotSetUp,
+  opsToName,
   restoreAgain,
   restorePlan,
 } from "@/lib/from-dump";
@@ -179,6 +180,18 @@ test("a machine with no database cannot say whether it has backups set up", () =
   expect(backupsOn(on(database("shop-db")))).toBe("ready");
   expect(backupsOn(on(database("shop-db", { backup: null })))).toBe("none");
   expect(backupsOn(on(withoutBackup(database("shop-db"))))).toBe("old");
+});
+
+test("a command names the op for backups only where the machine reports them", () => {
+  const ops = ["database", "backup-database"] as const;
+
+  expect(opsToName(on(database("shop-db", { backup: null })), ops)).toEqual(
+    ops
+  );
+  expect(opsToName(on(withoutBackup(database("shop-db"))), ops)).toEqual([
+    "database",
+  ]);
+  expect(opsToName(on(), ops)).toEqual(["database"]);
 });
 
 test("a refusal over backups that nobody set up is told by the hub's own words", async () => {

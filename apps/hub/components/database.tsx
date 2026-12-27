@@ -51,6 +51,7 @@ import {
   databaseFailure,
   databaseNamed,
   databasesIn,
+  databasesOn,
   databaseStanding,
   databaseSteps,
   databaseTitle,
@@ -65,7 +66,13 @@ import {
 } from "@/lib/databases";
 import type { DatabaseStep, FleetDatabase } from "@/lib/databases";
 import type { StepState } from "@/lib/deploy";
-import { dumpTime, listed, restoreAgain, restoreText } from "@/lib/from-dump";
+import {
+  dumpTime,
+  listed,
+  opsToName,
+  restoreAgain,
+  restoreText,
+} from "@/lib/from-dump";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
@@ -617,7 +624,11 @@ const Withheld = ({ hub, machine, tab }: WithheldProps) => {
   }
 
   const allowed = allowedOps(machine);
-  const ops = OPS_ON[tab].filter((op) => !allowed.has(op));
+
+  const ops = opsToName(
+    databasesOn(machine) ?? [],
+    OPS_ON[tab].filter((op) => !allowed.has(op))
+  );
 
   return ops.length === 0 ? null : (
     <Notice>

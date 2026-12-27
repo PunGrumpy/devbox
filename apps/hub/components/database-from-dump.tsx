@@ -86,7 +86,8 @@ interface StandProps {
 
 /**
  * What the hub knows of the backups on `machine` before it asks for one: none are set up, or, where
- * it runs no database, what root does there first.
+ * it runs no database, what root does there first. One whose devboxd is too old to back any up is
+ * told so without a way to a newer one, which may not be out.
  */
 export const BackupsStand = ({ machine, there }: StandProps) => {
   const stand = backupsOn(there);
@@ -104,12 +105,9 @@ export const BackupsStand = ({ machine, there }: StandProps) => {
             <DocsLink to="projects.md#set-it-up">Set it up</DocsLink>
           </>
         ) : null}
-        {stand === "old" ? (
-          <>
-            {`The devboxd on ${machine} is from before it backed databases up. Update devboxd there first. `}
-            <DocsLink to="daemon.md">devboxd in the docs</DocsLink>
-          </>
-        ) : null}
+        {stand === "old"
+          ? `The devboxd on ${machine} is from before it backed databases up. A restore needs a newer one than that.`
+          : null}
         {stand === "unknown" ? (
           <>
             {`${machine} runs no database, so the hub cannot tell whether it has backups set up. On a new machine, root first writes the backup settings and password of the old one there, with RESTIC_HOST set to the old machine’s name. `}
