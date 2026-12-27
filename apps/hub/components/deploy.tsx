@@ -50,6 +50,7 @@ type Asking =
       readonly message: string;
       readonly newest: string | null;
       readonly phase: "refused";
+      readonly started: "maybe" | "no";
     }
   | { readonly id: string; readonly phase: "taken" };
 
@@ -58,9 +59,10 @@ type Asking =
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
  * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
  * forgotten once another deploy starts or the machine keeps another release, since the answer would
- * be to another question. A refusal ends there too: an answer that was lost reads as one, and the
- * release then shows that the machine took it, on its way or already ended. `giveUp` forgets a
- * question that left the page unanswered.
+ * be to another question. A refusal ends once a newer release has ended, and one whose answer was
+ * lost as soon as a deploy starts, which shows that the machine took it. One the hub refused stays
+ * beside a deploy that somebody else started. `giveUp` forgets a question that left the page
+ * unanswered.
  */
 export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -75,10 +77,12 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
 
   const newest = project.releases.at(0)?.id ?? null;
 
-  if (asking?.phase === "refused" && next !== null) {
-    setAsking({ id: next, phase: "taken" });
-  } else if (asking?.phase === "refused" && asking.newest !== newest) {
-    setAsking(null);
+  if (asking?.phase === "refused") {
+    if (next === null && asking.newest !== newest) {
+      setAsking(null);
+    } else if (next !== null && asking.started === "maybe") {
+      setAsking({ id: next, phase: "taken" });
+    }
   }
 
   const live = useRef(true);
@@ -122,7 +126,9 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
       setAsking(null);
       markSignedOut();
     } else {
-      setAsking({ message: outcome.message, phase: "refused", newest });
+      const { message, started } = outcome;
+
+      setAsking({ phase: "refused", message, newest, started });
       void projectsStore.refresh();
     }
   };

@@ -321,6 +321,16 @@ describe("the pages of projects", () => {
     ).toBeNull();
   });
 
+  test("say why a deploy was refused while somebody else's goes", async () => {
+    expect(
+      await projects.broken([
+        go("#/projects/edge-7/shop"),
+        somebody("deploys shop"),
+        press("Deploy"),
+      ])
+    ).toBeNull();
+  });
+
   test("keep a secret that was typed while the machine is away", async () => {
     expect(
       await projects.broken([

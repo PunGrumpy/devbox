@@ -10,6 +10,8 @@ import { WAIT_MS } from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
+const HTTP_REFUSED = 400;
+const HTTP_BROKEN = 500;
 
 /** The most lines of a project's log one read takes, as MAX_PROJECT_LINES in packages/machine/src/project.ts. */
 export const LOG_LINES = 200;
@@ -31,18 +33,24 @@ const takenIn = (status: number, body: string) =>
     ? (takenSchema.safeParse(jsonIn(body)).data?.release ?? null)
     : null;
 
+const isRefusal = (status: number | null) =>
+  status !== null && status >= HTTP_REFUSED && status < HTTP_BROKEN;
+
 const SEND_JSON = { "content-type": "application/json" };
 
 /**
  * Asks for a deploy of a project: its newest version, or with `release` the one its machine kept.
- * The answer is the release's id, which comes before the release is live.
+ * The answer is the release's id, which comes before the release is live. `started` says whether
+ * the machine may have started it after all: not when the hub refused, but when an answer was lost.
  */
 export const requestDeploy = async (
   { machine, name }: ProjectName,
   release: string | null,
   request: FetchLike = askOnce
-) =>
-  await settle(
+) => {
+  let answered: number | null = null;
+
+  const outcome = await settle(
     request(opPath(machine, "deploy"), {
       body: JSON.stringify(
         release === null ? { project: name } : { project: name, release }
@@ -52,10 +60,22 @@ export const requestDeploy = async (
       method: "POST",
       signal: AbortSignal.timeout(WAIT_MS.deploy),
     }),
-    (status, _, body) => takenIn(status, body),
+    (status, _, body) => {
+      answered = status;
+
+      return takenIn(status, body);
+    },
     `${machine} did not start the deploy.`,
     `${machine} may have started the deploy. The project's releases show whether it did.`
   );
+
+  return outcome.ok
+    ? outcome
+    : {
+        ...outcome,
+        started: isRefusal(answered) ? ("no" as const) : ("maybe" as const),
+      };
+};
 
 /** Which of a project's logs to read: of one deploy, or what its container says. */
 export interface LogAsked {

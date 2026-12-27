@@ -269,6 +269,21 @@ describe("Deploy", () => {
     expect(said()).not.toContain(error);
   });
 
+  test("still says why yours was refused while somebody else's deploy goes", async () => {
+    const error = "edge-7 is already deploying that project.";
+
+    answers = {
+      deploy: { body: { error }, status: 409 },
+      now: DEPLOYING,
+    };
+    await mount(allowing("deploy", "project-log"));
+    await press("Deploy");
+    await becomes(DEPLOYING);
+
+    expect(said()).toContain("Deploying release 4");
+    expect(said()).toContain(error);
+  });
+
   test("takes back that it did not start once the page shows the deploy, and gives the focus back at its end", async () => {
     answers = {
       deploy: {
