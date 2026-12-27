@@ -4,6 +4,7 @@ import { ROOT_OPS } from "@/lib/host";
 import type { Host, Run } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 
+import { databaseMachine } from "./support/databases";
 import { livePage, machine } from "./support/live-page";
 import { step } from "./support/step";
 
@@ -85,6 +86,31 @@ describe("a page that makes something", () => {
 
     expect(names().includes("Set one up")).toBe(isLed);
     expect(names().includes("New")).toBe(isLed);
+  });
+
+  test.each([
+    ["#/databases", "Make one"],
+    ["#/databases/edge-7/gone", "bring it back from a dump"],
+  ])("is led to from %s for an owner alone", async (address, link) => {
+    await leave();
+    await show(
+      address,
+      [databaseMachine("edge-7", [])],
+      [],
+      "signed-in",
+      "member"
+    );
+    expect(names()).not.toContain(link);
+
+    await leave();
+    await show(
+      address,
+      [databaseMachine("edge-7", [])],
+      [],
+      "signed-in",
+      "owner"
+    );
+    expect(names()).toContain(link);
   });
 
   test("has no way in on a hub without machines but for an owner", async () => {
