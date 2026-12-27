@@ -19,6 +19,8 @@ export type HubAction =
   | "add-person"
   | "change-role"
   | "remove-person"
+  | "add-invite"
+  | "remove-invite"
   | "add-agent-token"
   | "change-agent-token"
   | "remove-agent-token"
@@ -70,6 +72,8 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   "add-person": owner,
   "change-role": owner,
   "remove-person": owner,
+  "add-invite": owner,
+  "remove-invite": owner,
   "add-agent-token": owner,
   "change-agent-token": owner,
   "remove-agent-token": owner,

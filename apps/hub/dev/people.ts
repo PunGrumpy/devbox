@@ -26,16 +26,16 @@ const YOU = {
 } as const satisfies Record<Dataset, readonly [id: string, login: string]>;
 
 const added = (id: string, login: string, role: Role) =>
-  ({ id, login, role, isFixed: false }) satisfies Person;
+  ({ id, login, role }) satisfies Person;
 
-const fixed = (id: string) =>
-  ({ id, isFixed: true, login: null, role: "owner" }) satisfies Person;
+const unnamed = (id: string) =>
+  ({ id, login: null, role: "owner" }) satisfies Person;
 
 const others = new Map<Dataset, readonly Person[]>([
   [
     "demo",
     [
-      fixed("6262"),
+      unnamed("6262"),
       added("5151", "example-dev", "member"),
       added("7373", "sample-reader", "viewer"),
     ],
@@ -53,7 +53,7 @@ const others = new Map<Dataset, readonly Person[]>([
   [
     "worst",
     [
-      fixed("18446744073709551615"),
+      unnamed("18446744073709551615"),
       added("99887766554433", "a".repeat(39), "member"),
       added("8", "j", "viewer"),
       added(
@@ -68,31 +68,22 @@ const others = new Map<Dataset, readonly Person[]>([
 const yours = new Map<string, Role | null>();
 
 /**
- * What the person may do. The `devbox-role` cookie makes them one an owner added, with that role,
- * until the page changes it. Without it they are an owner the settings name, and null is nobody.
+ * What the person may do, as the `devbox-role` cookie says until the page changes it. Without it they
+ * are an owner, and null is nobody.
  */
 export const roleIn = (request: Request) => {
   const asked = COOKIE.exec(request.headers.get("cookie") ?? "")?.groups?.role;
   const role = ROLES.find((each) => each === asked);
   const changed = yours.get(`${datasetOf(request)}/${asked}`);
 
-  return role === undefined || changed === undefined
-    ? (role ?? "owner")
-    : changed;
+  return changed === undefined ? (role ?? "owner") : changed;
 };
-
-const isAdded = (request: Request) =>
-  COOKIE.test(request.headers.get("cookie") ?? "");
 
 const youIn = (request: Request) => {
   const [id, login] = YOU[datasetOf(request)];
   const role = roleIn(request);
 
-  if (role === null) {
-    return [];
-  }
-
-  return isAdded(request) ? [added(id, login, role)] : [fixed(id)];
+  return role === null ? [] : [added(id, login, role)];
 };
 
 const change = (request: Request, person: Person, role: Role | null) => {
@@ -182,21 +173,26 @@ export const peopleRoute = async (request: Request, id: string | undefined) => {
     return refuse(HTTP_NOT_FOUND, "Nobody on this hub has that id.");
   }
 
-  if (person.isFixed) {
+  const role =
+    request.method === "DELETE"
+      ? null
+      : changingSchema.parse(await request.json()).role;
+
+  if (
+    role !== "owner" &&
+    !people.some((each) => each.role === "owner" && each.id !== person.id)
+  ) {
     return refuse(
       HTTP_CONFLICT,
-      "The hub's HUB_GITHUB_USERS setting names this account, so it is always an owner. Change the setting instead."
+      "This is the only owner of this hub. Make somebody else an owner first."
     );
   }
 
-  if (request.method === "DELETE") {
-    change(request, person, null);
+  change(request, person, role);
 
+  if (role === null) {
     return Response.json(person);
   }
-
-  const { role } = changingSchema.parse(await request.json());
-  change(request, person, role);
 
   return Response.json({ ...person, role });
 };

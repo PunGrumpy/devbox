@@ -16,3 +16,13 @@ export const SIGNED_OUT = { kind: "signed-out" } as const satisfies Caller;
 
 /** A request to a hub with no valid GitHub sign-in settings. */
 export const NOT_SET_UP = { kind: "not-set-up" } as const satisfies Caller;
+
+/** Somebody signed in to GitHub whom the hub gives no role. */
+export const guestOf = (user: {
+  readonly id: string;
+  readonly login: string;
+}) =>
+  ({
+    kind: "guest",
+    user: { ...user, name: "Made Up", image: null },
+  }) satisfies Caller;

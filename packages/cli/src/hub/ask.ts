@@ -18,6 +18,8 @@ import type { AgentTokens, AgentTokensAsk } from "./agent-tokens.ts";
 import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import type { GitHubSignIn } from "./github.ts";
+import { answerInvites, isInvitesAsk } from "./invite-ask.ts";
+import type { InvitesAsk } from "./invite-ask.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import {
@@ -146,6 +148,7 @@ export type Ask =
     }
   | CloudflareAsk
   | PeopleAsk
+  | InvitesAsk
   | AgentTokensAsk
   | NoticePlacesAsk
   | SkillsAsk
@@ -154,6 +157,7 @@ export type Ask =
 
 type Doing = Exclude<
   Ask,
+  | InvitesAsk
   | SkillsAsk
   | RepoAsk
   | RecordAsk
@@ -222,6 +226,10 @@ export const answer = (asked: Ask, context: AskContext) => {
 
   if (asked.ask === "people") {
     return answerPeople(asked, { ...context, now: Date.now() });
+  }
+
+  if (isInvitesAsk(asked)) {
+    return answerInvites(asked, { ...context, now: Date.now });
   }
 
   if (asked.ask === "agent-tokens") {

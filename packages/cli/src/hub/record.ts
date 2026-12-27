@@ -16,6 +16,13 @@ export type Sql = (
   ...values: readonly (string | number | null)[]
 ) => readonly object[];
 
+/** The hub's SQLite. */
+export interface HubDatabase {
+  readonly sql: Sql;
+  /** Runs `write`, keeping every statement it ran or, when it throws, none of them. */
+  readonly atomically: <A>(write: () => A) => A;
+}
+
 /** Where the page asks for the record. */
 export const RECORD_PATH = "/api/record";
 
@@ -47,12 +54,19 @@ export type Asker =
   | (Extract<By, { readonly kind: "person" }> & { readonly role: Role })
   | AskingAgent;
 
-/** One change someone asked for, as far as it is written down. */
-export interface Change {
-  readonly action: Action | HubAction;
+type Doer = Extract<By, { readonly kind: "person" }> | AskingAgent;
+
+/** One change as the record holds it. `take-invite` is what somebody with no role yet does. */
+export interface Written {
+  readonly action: Action | HubAction | "take-invite";
   /** The machine it is for, or null when it is for the hub itself. */
   readonly machine: string | null;
   readonly about: About;
+}
+
+/** One change someone asked for, which takes a role. */
+export interface Change extends Written {
+  readonly action: Action | HubAction;
 }
 
 /** The least role that may ask for something, and the change it makes, if any. */
@@ -225,7 +239,7 @@ const outcomeOf = (status: number | null, isOpen: boolean) => {
 
 const AGENT_ID = "agent:";
 
-const keptAs = (by: Asker) => {
+const keptAs = (by: Doer) => {
   if (by.kind === "person") {
     return { person: by.id, login: by.login };
   }
@@ -261,7 +275,7 @@ const shown = (
 /** The hub's record of who asked for what, in its own SQLite. */
 export interface RecordBook {
   /** Writes down that `by` asked for `change` at `now`, and gives the id of the row. */
-  readonly begin: (by: Asker, change: Change, now: number) => number;
+  readonly begin: (by: Doer, change: Written, now: number) => number;
   /** Writes down the status the hub answered the change with, or null when it ended with none. */
   readonly end: (id: number, status: number | null) => void;
   /**
@@ -369,9 +383,41 @@ const refusalOf = (asker: Asker, { change, least }: Asked) => {
   );
 };
 
+/** Runs `run` only once the record says who asked. An end that cannot be written reads as `unknown`. */
+export const writtenDown = <E, R>(
+  book: RecordBook,
+  {
+    by,
+    change,
+    now,
+  }: {
+    readonly by: Doer;
+    readonly change: Written;
+    readonly now: () => number;
+  },
+  run: Effect.Effect<Reply, E, R>
+) =>
+  Effect.gen(function* () {
+    const row = yield* Effect.option(
+      Effect.try(() => book.begin(by, change, now()))
+    );
+
+    if (Option.isNone(row)) {
+      return NOT_WRITTEN;
+    }
+
+    return yield* Effect.onExit(run, (exit) =>
+      Effect.ignore(
+        Effect.try(() => {
+          book.end(row.value, Exit.isSuccess(exit) ? exit.value.status : null);
+        })
+      )
+    );
+  });
+
 /**
  * A token the settings hold is not checked here, since its tools are all it can ask for. A change
- * runs only once the record says who asked. An end that cannot be written reads as `unknown`.
+ * goes through `writtenDown`.
  */
 export const recorded = <E, R>(
   book: RecordBook,
@@ -411,20 +457,10 @@ export const recorded = <E, R>(
       return yield* run;
     }
 
-    const row = yield* Effect.option(
-      Effect.try(() => book.begin(asker, change.value, now()))
-    );
-
-    if (Option.isNone(row)) {
-      return NOT_WRITTEN;
-    }
-
-    return yield* Effect.onExit(run, (exit) =>
-      Effect.ignore(
-        Effect.try(() => {
-          book.end(row.value, Exit.isSuccess(exit) ? exit.value.status : null);
-        })
-      )
+    return yield* writtenDown(
+      book,
+      { now, by: asker, change: change.value },
+      run
     );
   });
 
