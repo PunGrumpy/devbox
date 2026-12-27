@@ -15,13 +15,24 @@ import {
 import type { Column } from "@/components/skeleton-parts";
 import { TabSection } from "@/components/tab-parts";
 import { BACKUP_HEADS } from "@/lib/backups";
+import { DATABASE_FORM_STEPS, DATABASE_HEADS } from "@/lib/databases";
 import { DOMAIN_HEADS } from "@/lib/domains";
 import { SPEC_STEPS } from "@/lib/project-spec";
 import { PROJECT_LIST_TABS } from "@/lib/project-table";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { RELEASE_HEADS, RELEASE_LIST_TABS } from "@/lib/releases";
-import { PROJECT_TAB_LABEL, PROJECT_TABS } from "@/lib/route";
-import type { ProjectFilter, ProjectTab, ReleaseFilter } from "@/lib/route";
+import {
+  DATABASE_TAB_LABEL,
+  DATABASE_TABS,
+  PROJECT_TAB_LABEL,
+  PROJECT_TABS,
+} from "@/lib/route";
+import type {
+  DatabaseTab,
+  ProjectFilter,
+  ProjectTab,
+  ReleaseFilter,
+} from "@/lib/route";
 import { FEW } from "@/lib/skeleton";
 
 const CELLS = {
@@ -127,6 +138,27 @@ const BACKUP_COLUMNS = columnsOf(BACKUP_HEADS, {
   ),
   State: () => <MarkedWords />,
 });
+
+const DATABASE_COLUMNS = columnsOf(DATABASE_HEADS, {
+  Database: (name) => <Word letters={name} />,
+  "Last backup": () => <Word letters={6} />,
+  Machine: CELLS.Machine,
+  Projects: () => <Word letters={5} />,
+  State: () => <MarkedWords />,
+  Version: () => <Word letters={13} />,
+});
+
+/** The list of databases before the hub has answered. */
+export const DatabasesSkeleton = () => (
+  <>
+    <Toolbar>
+      <SearchBox>Search databases</SearchBox>
+    </Toolbar>
+    <FlushTable label="Databases">
+      <TableWords columns={DATABASE_COLUMNS} names={FEW} />
+    </FlushTable>
+  </>
+);
 
 /** The list of releases before the hub has answered. */
 export const ReleasesSkeleton = ({ state }: { state?: ReleaseFilter }) => (
@@ -281,6 +313,56 @@ const Overview = () => (
   </ProjectBody>
 );
 
+const DATABASE_FACTS = [
+  { label: "Runs on", letters: 9 },
+  { label: "Version", letters: 13 },
+  { label: "Image", letters: 18 },
+  { label: "Volume", letters: 18 },
+] as const;
+
+const PanelWords = ({ title }: { title: string }) => (
+  <div>
+    <Head>{title}</Head>
+    <div className={CARD}>
+      <p className="p-4 text-sm">
+        <Word letters={36} />
+      </p>
+      <CardFoot note={<Word letters={28} />}>
+        <Skeleton className="h-9 w-24 rounded-full" />
+      </CardFoot>
+    </div>
+  </div>
+);
+
+const DATABASE_WORDS = {
+  backups: () => (
+    <div>
+      <Head>Dumps</Head>
+      <RowWords />
+    </div>
+  ),
+  overview: () => (
+    <ProjectBody
+      facts={
+        <div className="flex flex-col gap-x-8 gap-y-3 text-sm @lg:flex-row @lg:flex-wrap @4xl:flex-col @4xl:flex-nowrap">
+          {DATABASE_FACTS.map((fact) => (
+            <FactWords key={fact.label} {...fact} />
+          ))}
+        </div>
+      }
+    >
+      <PanelWords title="What runs" />
+      <PanelWords title="Projects" />
+    </ProjectBody>
+  ),
+  settings: () => (
+    <>
+      <PanelWords title="Update" />
+      <PanelWords title="Remove this database" />
+    </>
+  ),
+} satisfies Record<DatabaseTab, () => ReactNode>;
+
 const TAB_WORDS = {
   data: () => (
     <div>
@@ -343,6 +425,46 @@ export const ProjectSkeleton = ({ head, tab }: ProjectSkeletonProps) => {
   );
 };
 
+const DATABASE_TAB_WORDS = DATABASE_TABS.map((key) => ({
+  key,
+  label: DATABASE_TAB_LABEL[key],
+}));
+
+/** One database's page before the hub has answered. Its address says its name and its tab. */
+export const DatabaseSkeleton = ({
+  name,
+  tab,
+}: {
+  name: string;
+  tab: DatabaseTab;
+}) => {
+  const Content = DATABASE_WORDS[tab];
+
+  return (
+    <>
+      <div className="side:gap-3 flex flex-col gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="font-heading side:text-2xl text-lg">
+              <Word>{name}</Word>
+            </p>
+            <Skeleton className="h-6 w-20 rounded-full" />
+          </div>
+          <p className="mt-2 text-sm leading-normal">
+            <Word letters={24} />
+          </p>
+        </div>
+        <div className="[--page-y:0rem]">
+          <TabWords current={tab} tabs={DATABASE_TAB_WORDS} />
+        </div>
+      </div>
+      <div className="flex flex-col gap-6 pt-2">
+        <Content />
+      </div>
+    </>
+  );
+};
+
 const DOMAINS_LINE = "Domains, one on each line";
 const DATA_LINE = "Folders in the container, one on each line, if any";
 
@@ -354,10 +476,14 @@ const FORM_LINES = [
   [DATA_LINE],
 ] as const;
 
-/** The form that sets a project up before the hub has answered. */
-export const ProjectFormSkeleton = () => (
+interface FormWordsProps {
+  lines: readonly (readonly string[])[];
+  titles: readonly string[];
+}
+
+const FormWords = ({ lines, titles }: FormWordsProps) => (
   <div className="flex max-w-(--measure) flex-col gap-8">
-    {SPEC_STEPS.map((title, index) => (
+    {titles.map((title, index) => (
       <div
         className="grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3"
         key={title}
@@ -368,7 +494,7 @@ export const ProjectFormSkeleton = () => (
             <Word>{title}</Word>
           </p>
           <div className="grid grid-cols-1 gap-x-3 gap-y-1 @lg:auto-cols-fr @lg:grid-flow-col">
-            {FORM_LINES[index]?.map((label) => (
+            {lines[index]?.map((label) => (
               <LineOf
                 key={label}
                 tall={label === DOMAINS_LINE || label === DATA_LINE}
@@ -381,4 +507,14 @@ export const ProjectFormSkeleton = () => (
       </div>
     ))}
   </div>
+);
+
+/** The form that sets a project up before the hub has answered. */
+export const ProjectFormSkeleton = () => (
+  <FormWords lines={FORM_LINES} titles={SPEC_STEPS} />
+);
+
+/** The form that makes a database before the hub has answered. */
+export const DatabaseFormSkeleton = () => (
+  <FormWords lines={[["Name"], []]} titles={DATABASE_FORM_STEPS} />
 );

@@ -52,6 +52,12 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
         to: { kind: "projects" },
       },
       {
+        icon: "database",
+        label: "Databases",
+        offer: "projects",
+        to: { kind: "databases" },
+      },
+      {
         icon: "releases",
         label: "Releases",
         offer: "projects",
@@ -136,6 +142,8 @@ export const areasFor = (offers: Offers) =>
   });
 
 const HELD_BY = new Map<Route["kind"], Route["kind"]>([
+  ["database", "databases"],
+  ["database-form", "databases"],
   ["machine", "machines"],
   ["project", "projects"],
   ["project-form", "projects"],

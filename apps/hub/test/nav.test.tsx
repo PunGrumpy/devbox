@@ -111,6 +111,7 @@ describe("the sidebar", () => {
       "#/look",
       "#/activity",
       "#/projects",
+      "#/databases",
       "#/releases",
       "#/domains",
       "#/machines",

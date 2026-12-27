@@ -39,17 +39,34 @@ const Kept = ({ data }: Pick<Project, "data">) => (
   </div>
 );
 
+const noteOf = (deploying: boolean, databases: readonly string[]) => {
+  if (deploying) {
+    return "A deploy is on its way. It can go once that ends.";
+  }
+
+  return databases.length === 0
+    ? "It can take a minute."
+    : `It is connected to ${databases.join(", ")}. Disconnect it first, under Data.`;
+};
+
+interface RemoveProjectProps {
+  /** The databases it is connected to, which hold it back. */
+  databases: readonly string[];
+  project: Project;
+}
+
 /**
  * Taking a project off its machine, in a panel at the foot of its page. It asks first, since its
- * visitors get nothing from then on, and it waits while a deploy is on its way. The folders the
+ * visitors get nothing from then on, and it waits while a deploy is on its way or a database is connected. The folders the
  * project kept stay, so the panel has the command that deletes each.
  */
-export const RemoveProject = ({ project }: { project: Project }) => {
+export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
   const note = useId();
   const anchor = useAnchor();
   const [removing, setRemoving] = useState<Removing>({ phase: "idle" });
   const { machine, name } = project;
   const deploying = project.deployment.next !== null;
+  const held = deploying || databases.length > 0;
   const confirming = removing.phase === "confirming";
   const sending = removing.phase === "sending";
 
@@ -101,10 +118,8 @@ export const RemoveProject = ({ project }: { project: Project }) => {
                 </span>
               </span>
             ) : (
-              <span id={note}>
-                {deploying
-                  ? "A deploy is on its way. It can go once that ends."
-                  : "It can take a minute."}
+              <span className="wrap-anywhere" id={note}>
+                {noteOf(deploying, databases)}
               </span>
             )
           }
@@ -113,7 +128,7 @@ export const RemoveProject = ({ project }: { project: Project }) => {
             aria-busy={sending}
             aria-describedby={note}
             className={ACTION}
-            disabled={sending || deploying}
+            disabled={sending || held}
             onClick={
               confirming
                 ? cancel
@@ -134,7 +149,7 @@ export const RemoveProject = ({ project }: { project: Project }) => {
             onConfirm={() => {
               void remove();
             }}
-            open={confirming && !deploying}
+            open={confirming && !held}
             sending={sending}
           />
         </CardFoot>

@@ -35,6 +35,9 @@ import {
 import type { Column } from "@/components/skeleton-parts";
 import {
   BackupsSkeleton,
+  DatabaseFormSkeleton,
+  DatabaseSkeleton,
+  DatabasesSkeleton,
   DomainsSkeleton,
   ProjectFormSkeleton,
   ProjectSkeleton,
@@ -57,8 +60,8 @@ import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
 import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { hasActions, router, SETTINGS_LABEL } from "@/lib/route";
-import type { Route, SettingsSection } from "@/lib/route";
+import { hasActions, isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
+import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
 import { SETTINGS_ABOUT } from "@/lib/settings";
 import { FEW } from "@/lib/skeleton";
 import type { Step } from "@/lib/steps";
@@ -700,7 +703,23 @@ const SettingsPart = ({ section }: { section: SettingsSection }) => (
   </div>
 );
 
+const DatabasesPart = ({ route }: { route: DatabasesRoute }) => {
+  if (route.kind === "database") {
+    return <DatabaseSkeleton {...route} />;
+  }
+
+  return route.kind === "databases" ? (
+    <DatabasesSkeleton />
+  ) : (
+    <DatabaseFormSkeleton />
+  );
+};
+
 const Content = ({ route }: { route: Route }) => {
+  if (isDatabases(route)) {
+    return <DatabasesPart route={route} />;
+  }
+
   switch (route.kind) {
     case "activity": {
       return <Activity status={route.status} />;

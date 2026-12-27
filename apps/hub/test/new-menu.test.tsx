@@ -102,11 +102,16 @@ test("C opens the menu, with only what this hub can make", async () => {
   expect(names()).toEqual(["Add a machine"]);
 });
 
-test("a hub that can do it all offers a project, a machine from a file and one you have", async () => {
+test("a hub that can do it all offers a project, a database, a machine from a file and one you have", async () => {
   await show(["projects", "provision"]);
   await press("c");
 
-  expect(names()).toEqual(["New project", "New machine", "Add a machine"]);
+  expect(names()).toEqual([
+    "New project",
+    "New database",
+    "New machine",
+    "Add a machine",
+  ]);
 });
 
 test("C puts the focus in the menu, so the arrows and Escape work from there", async () => {
@@ -137,6 +142,7 @@ test("a C typed into a field opens nothing", async () => {
 
 test.each([
   ["New project", "#/projects/new"],
+  ["New database", "#/databases/new"],
   ["New machine", "#/new"],
 ])("%s leads to its page", async (name, address) => {
   await show(["projects", "provision"]);

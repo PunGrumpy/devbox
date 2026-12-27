@@ -312,8 +312,8 @@ interface FleetProps {
 }
 
 const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
-  const projects = looks.filter(({ kind }) => kind === "project");
-  const bands = homeBands(homeFleet(rows, items), projects.length > 0);
+  const others = looks.filter(({ kind }) => kind !== "machine");
+  const bands = homeBands(homeFleet(rows, items), others.length > 0);
 
   return (
     <div className="@container flex flex-col gap-6">
@@ -333,7 +333,7 @@ const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
         }
 
         const held = [
-          ...projects.map((look) => (
+          ...others.map((look) => (
             <LookRow key={idOf(look)} look={look} now={now} reach={reach} />
           )),
           ...machines,

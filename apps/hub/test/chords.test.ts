@@ -48,6 +48,13 @@ describe("G then a key", () => {
     expect(
       press([
         ["g", 0],
+        ["e", 400],
+      ])
+    ).toEqual({ kind: "databases" });
+
+    expect(
+      press([
+        ["g", 0],
         ["l", 400],
       ])
     ).toEqual({ kind: "look" });

@@ -64,6 +64,18 @@ export const PROJECT_TAB_LABEL = {
   settings: "Settings",
 } satisfies Record<ProjectTab, string>;
 
+/** The tabs of a database's page, in the order they show. */
+export const DATABASE_TABS = ["overview", "backups", "settings"] as const;
+
+export type DatabaseTab = (typeof DATABASE_TABS)[number];
+
+/** What each tab of a database's page is called. */
+export const DATABASE_TAB_LABEL = {
+  backups: "Backups",
+  overview: "Overview",
+  settings: "Settings",
+} satisfies Record<DatabaseTab, string>;
+
 /** The parts of Settings, in the order its list shows them: first the person's own, then the hub's. */
 export const SETTINGS_SECTIONS = [
   "profile",
@@ -99,6 +111,15 @@ export type Route =
       status?: AgentStatus;
     }
   | { kind: "backups" }
+  | { kind: "database"; machine: string; name: string; tab: DatabaseTab }
+  | {
+      kind: "database-form";
+      /** The machine it opens on, or the first that can when it is left out. */
+      machine?: string;
+      /** The project on that machine it opens on, or none yet when it is left out. */
+      project?: string;
+    }
+  | { kind: "databases" }
   | { kind: "domains" }
   | {
       kind: "integrations";
@@ -142,6 +163,18 @@ export type Route =
   | { kind: "settings"; section: SettingsSection }
   | { kind: "topology" };
 
+/** A page about databases. */
+export type DatabasesRoute = Extract<
+  Route,
+  { kind: "database" | "database-form" | "databases" }
+>;
+
+/** Whether `route` is a page about databases. */
+export const isDatabases = (route: Route): route is DatabasesRoute =>
+  route.kind === "database" ||
+  route.kind === "database-form" ||
+  route.kind === "databases";
+
 const OVERVIEW: Route = { kind: "overview" };
 const MACHINES = "machines";
 const MACHINE = `${MACHINES}/`;
@@ -156,6 +189,8 @@ const PROJECTS = "projects";
 const PROJECT = `${PROJECTS}/`;
 const PROJECTS_STATE = `${PROJECTS}?`;
 const CHANGE = "change";
+const DATABASES = "databases";
+const DATABASE = `${DATABASES}/`;
 const RELEASES = "releases";
 const SETTINGS = "settings";
 const SETTINGS_PART = `${SETTINGS}/`;
@@ -293,6 +328,48 @@ const projectOf = (text: string) => {
   return route;
 };
 
+const databaseFormOf = (query: string) => {
+  const params = new URLSearchParams(query);
+  const machine = params.get("machine") ?? "";
+  const project = params.get("project") ?? "";
+
+  const route: Extract<Route, { kind: "database-form" }> = {
+    kind: "database-form",
+  };
+
+  if (machine !== "") {
+    route.machine = machine;
+
+    if (project !== "") {
+      route.project = project;
+    }
+  }
+
+  return route;
+};
+
+const databaseOf = (text: string) => {
+  const ask = text.indexOf("?");
+  const path = ask === -1 ? text : text.slice(0, ask);
+
+  if (path === PROVISION) {
+    return databaseFormOf(ask === -1 ? "" : text.slice(ask + 1));
+  }
+
+  const [machine = "", name = "", after = ""] = path.split("/").map(decoded);
+
+  return (
+    machine === "" || name === ""
+      ? { kind: "databases" }
+      : {
+          machine,
+          name,
+          kind: "database",
+          tab: DATABASE_TABS.find((each) => each === after) ?? "overview",
+        }
+  ) satisfies Route;
+};
+
 const projectsOf = (query: string) => {
   const named = new URLSearchParams(query).get("state");
   const state = PROJECT_FILTERS.find((each) => each === named);
@@ -347,6 +424,10 @@ const parsePath = (path: string) => {
     return projectOf(path.slice(PROJECT.length));
   }
 
+  if (isUnder(path, DATABASES, DATABASE)) {
+    return databaseOf(path.slice(DATABASE.length));
+  }
+
   if (path.startsWith(PROJECTS_STATE)) {
     return projectsOf(path.slice(PROJECTS.length));
   }
@@ -399,11 +480,30 @@ const agentsPath = ({
   return query === "" ? AGENTS : `${AGENTS}?${query}`;
 };
 
+const databaseFormPath = ({
+  machine,
+  project,
+}: Extract<Route, { kind: "database-form" }>) => {
+  const params = new URLSearchParams();
+
+  if (machine !== undefined) {
+    params.set("machine", machine);
+
+    if (project !== undefined) {
+      params.set("project", project);
+    }
+  }
+
+  const form = `${DATABASE}${PROVISION}`;
+
+  return params.size === 0 ? form : `${form}?${params.toString()}`;
+};
+
 const projectPath = ({ machine, name }: { machine: string; name: string }) =>
   `${PROJECT}${encodeURIComponent(machine)}/${encodeURIComponent(name)}`;
 
 const tabPath = (
-  tab: MachineTab | ProjectTab,
+  tab: DatabaseTab | MachineTab | ProjectTab,
   logs: Readonly<Record<string, string | undefined>>
 ) => {
   if (tab === "overview") {
@@ -421,6 +521,7 @@ const tabPath = (
 
 const PLAIN_PATH = {
   backups: "backups",
+  databases: DATABASES,
   domains: "domains",
   look: "look",
   overview: "",
@@ -452,6 +553,14 @@ const pathOf = (route: Route) => {
 
     case "agents": {
       return agentsPath(route);
+    }
+
+    case "database": {
+      return `${DATABASE}${encodeURIComponent(route.machine)}/${encodeURIComponent(route.name)}${tabPath(route.tab, {})}`;
+    }
+
+    case "database-form": {
+      return databaseFormPath(route);
     }
 
     case "machine": {
@@ -540,7 +649,7 @@ const CHANGES = ["popstate", "hashchange"] as const;
 /**
  * The page's address as a store React can follow. `navigate` adds a history entry, or with
  * `replace` takes the place of the current one; either way subscribers hear the change. `tidy`
- * replaces an address that names the machine or the project the page shows some other way, such as a
+ * replaces an address that names the machine, the project or the database the page shows some other way, such as a
  * tab the page does not know, with its own. `getOutside` is where Settings was opened from, which its
  * way back leads to.
  */
@@ -592,7 +701,7 @@ export const createRouter = (place: () => Place) => {
     },
     tidy: (shown: Route) => {
       if (
-        (shown.kind === "machine" || shown.kind === "project") &&
+        ["database", "machine", "project"].includes(shown.kind) &&
         place().location.hash !== hrefOf(shown)
       ) {
         navigate(shown, { replace: true });

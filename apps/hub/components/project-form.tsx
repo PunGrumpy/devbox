@@ -225,8 +225,8 @@ const Kept = ({ change, draft, idOf, problems, tried }: FieldsProps) => (
     />
     <p className="text-muted -mt-2 text-xs leading-normal">
       Each release starts with new files, except in these. Two releases share
-      them for a moment during a deploy, so a database server is better run
-      elsewhere.
+      them for a moment during a deploy, so keep a database under Databases and
+      not here.
     </p>
   </>
 );

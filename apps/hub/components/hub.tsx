@@ -15,6 +15,7 @@ import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
 import { BrandMark } from "@/components/brand";
+import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationPage, Integrations } from "@/components/integrations";
@@ -49,8 +50,10 @@ import { offerToAgents } from "@/lib/agent";
 import { attention, worstOf } from "@/lib/attention";
 import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
+import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
+import type { IntegrationId } from "@/lib/integrations";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { looksOf, urgentCount } from "@/lib/look";
 import {
@@ -71,7 +74,7 @@ import {
 } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
 import { latencyReadouts } from "@/lib/readout";
-import { hasActions, hrefOf, router } from "@/lib/route";
+import { hasActions, hrefOf, isDatabases, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import type { Offer } from "@/lib/search";
@@ -301,6 +304,10 @@ const isSamePage = (left: Route, route: Route) => {
     return isProject(left, route);
   }
 
+  if (left.kind === "database" && route.kind === "database") {
+    return isDatabase(left, route);
+  }
+
   return (
     left.kind === "machine" &&
     route.kind === "machine" &&
@@ -487,6 +494,36 @@ const useLeaving = () => {
   };
 };
 
+const IntegrationsPart = ({
+  id,
+  snapshot: { cloudflare, tunnels },
+}: {
+  id: IntegrationId | undefined;
+  snapshot: Snapshot;
+}) =>
+  id === undefined ? (
+    <Integrations cloudflare={cloudflare} />
+  ) : (
+    <IntegrationPage
+      cloudflare={cloudflare}
+      id={id}
+      key={id}
+      tunnels={tunnels}
+    />
+  );
+
+const useTitle = (route: Route, viewing: Machine | null) => {
+  const title = `${stepsOf(route, viewing).at(-1)?.label} · ${HUB_TITLE}`;
+
+  useEffect(() => {
+    document.title = title;
+
+    return () => {
+      document.title = HUB_TITLE;
+    };
+  }, [title]);
+};
+
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
   projects?: ProjectsState;
@@ -536,15 +573,7 @@ export const HubPage = ({
   usePlaceOnRoute(route);
   useChords();
 
-  const title = `${stepsOf(route, viewing).at(-1)?.label} · ${HUB_TITLE}`;
-
-  useEffect(() => {
-    document.title = title;
-
-    return () => {
-      document.title = HUB_TITLE;
-    };
-  }, [title]);
+  useTitle(route, viewing);
 
   useLayoutEffect(() => {
     router.tidy(route);
@@ -592,7 +621,10 @@ export const HubPage = ({
   const page = () => {
     if (
       machines.length === 0 &&
-      ["activity", "agents", "backups", "look", "topology"].includes(route.kind)
+      (isDatabases(route) ||
+        ["activity", "agents", "backups", "look", "topology"].includes(
+          route.kind
+        ))
     ) {
       return <NoMachines />;
     }
@@ -620,14 +652,18 @@ export const HubPage = ({
     }
 
     if (route.kind === "integrations") {
-      return route.integration === undefined ? (
-        <Integrations cloudflare={snapshot.cloudflare} />
-      ) : (
-        <IntegrationPage
-          cloudflare={snapshot.cloudflare}
-          id={route.integration}
-          key={route.integration}
-          tunnels={snapshot.tunnels}
+      return <IntegrationsPart id={route.integration} snapshot={snapshot} />;
+    }
+
+    if (isDatabases(route)) {
+      return (
+        <Databases
+          hub={daemonHubOf(snapshot.enroll, snapshot.key)}
+          machines={machines}
+          now={now}
+          onRetry={onAskProjects}
+          route={route}
+          state={projects}
         />
       );
     }
