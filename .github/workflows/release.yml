@@ -20,8 +20,9 @@
 # Publishing runs from main alone.
 #
 # RECOVERY: nothing is public until step 7, so a run that fails before it leaves nothing behind.
-# Run it again from the Actions tab. A release that is out cannot be changed, and GitHub never
-# takes its tag again, also once it is deleted. One that is wrong is fixed by the next version.
+# Run it again from the Actions tab. The repo's setting makes each new release immutable: it cannot
+# be changed, and GitHub never takes its tag again, also once it is deleted. One that is wrong is
+# fixed by the next version. devboxd-v0.1.0 and devboxd-v0.2.0 are not immutable.
 
 name: Release devboxd
 
