@@ -486,7 +486,7 @@ export interface Asking {
 
 const NO_LONGER = refuse(
   403,
-  "You are no longer an owner of this hub, so it added nobody."
+  "You are no longer an owner of this hub, so it changed nothing."
 );
 
 const isStillOwner = (by: Asking["by"], people: People) => {
@@ -524,9 +524,13 @@ const adding = (
 
 const changing = (
   asked: Exclude<PeopleChange, { readonly ask: "add-person" }>,
-  people: People
-) =>
-  Result.match(
+  { by, people }: Asking
+) => {
+  if (!isStillOwner(by, people)) {
+    return NO_LONGER;
+  }
+
+  return Result.match(
     asked.ask === "change-role"
       ? people.change(asked.id, asked.role)
       : people.remove(asked.id),
@@ -535,10 +539,12 @@ const changing = (
       onSuccess: (person) => json(200, person),
     }
   );
+};
 
 /**
- * `recorded` checks the role a change needs before this. GitHub can take its time to say who a login
- * is, so whoever adds somebody must still be an owner once it has.
+ * `recorded` checks the role a change needs before this, by what it was when the request came in. So
+ * whoever asks must still be an owner where the change is written, also once GitHub has said who a
+ * login is.
  */
 export const answerPeople = (asked: PeopleAsk, asking: Asking) =>
   Effect.suspend(() => {
@@ -548,5 +554,5 @@ export const answerPeople = (asked: PeopleAsk, asking: Asking) =>
 
     return asked.ask === "add-person"
       ? adding(asked, asking)
-      : Effect.succeed(changing(asked, asking.people));
+      : Effect.succeed(changing(asked, asking));
   }).pipe(Effect.catchDefect(() => Effect.succeed(NOT_SAVED)));

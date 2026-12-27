@@ -351,6 +351,40 @@ describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
     expect(people.all().filter(({ id }) => id !== OWNER.id)).toEqual([]);
   });
 
+  test.each([
+    [
+      "taken out",
+      (people: People) => {
+        people.remove(FRIEND.id);
+      },
+    ],
+    [
+      "lowered",
+      (people: People) => {
+        people.change(FRIEND.id, "member");
+      },
+    ],
+  ])(
+    "an owner %s once their request is let in changes nobody",
+    async (_how, lower) => {
+      const { people, sendAs } = playing();
+      people.add({ ...FRIEND, role: "owner" }, 0);
+      people.add({ id: "8", login: "another", role: "viewer" }, 0);
+      lower(people);
+      const before = people.all();
+      const raise = { role: "owner" };
+
+      const replies = await Promise.all([
+        sendAs(ownerAs(FRIEND), "PUT", `${PEOPLE}/8`, raise),
+        sendAs(ownerAs(FRIEND), "PUT", `${PEOPLE}/7`, raise),
+        sendAs(ownerAs(FRIEND), "DELETE", `${PEOPLE}/8`),
+      ]);
+
+      expect(replies.map(({ status }) => status)).toEqual([403, 403, 403]);
+      expect(people.all()).toEqual(before);
+    }
+  );
+
   test("nobody lowers or removes the last owner, and any other owner may go", async () => {
     const { people, send, status } = playing();
     const url = `${PEOPLE}/${OWNER.id}`;
@@ -375,16 +409,15 @@ describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
   ] as const)(
     "two owners who %s each other at once leave one",
     async (_what, method, body) => {
-      const { people, status } = playing();
+      const { people, send, sendAs } = playing();
       people.add({ ...FRIEND, role: "owner" }, 0);
 
-      const statuses = await Promise.all(
-        [OWNER.id, FRIEND.id].map(
-          async (id) => await status("owner", method, `${PEOPLE}/${id}`, body)
-        )
-      );
+      const replies = await Promise.all([
+        send("owner", method, `${PEOPLE}/${FRIEND.id}`, body),
+        sendAs(ownerAs(FRIEND), method, `${PEOPLE}/${OWNER.id}`, body),
+      ]);
 
-      expect(new Set(statuses)).toEqual(new Set([200, 409]));
+      expect(replies.map(({ status }) => status)).toEqual([200, 403]);
       expect(people.all().filter(({ role }) => role === "owner")).toHaveLength(
         1
       );
