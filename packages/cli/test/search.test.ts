@@ -119,9 +119,7 @@ describe("whatever happens in between", () => {
   });
 
   test("a project serves its last healthy version, each deploy and removal ends, and nothing it made stays behind, wherever devboxd is killed", async () => {
-    expect(
-      await foundBy(projects, [5072, 10_009, 10_185, 200_178, 200_784])
-    ).toEqual([]);
+    expect(await foundBy(projects, [145, 572, 765, 5680])).toEqual([]);
   });
 
   test("an image devboxd was killed after it pulled goes, also when its tag moved before devboxd was back", async () => {
@@ -144,11 +142,25 @@ describe("whatever happens in between", () => {
   });
 
   test("a database keeps its rows and its login, and leaves no image of a version it does not run", async () => {
-    expect(await foundBy(databases, [60, 66])).toEqual([]);
+    expect(await foundBy(databases, [26, 68, 71])).toEqual([]);
+  });
+
+  test("an update of a database ends in time when the clock goes back a day meanwhile", async () => {
+    expect(
+      await databases.broken([
+        { do: "push", behaviour: "never-ready" },
+        { do: "update", database: "main" },
+        { do: "wait", ms: 30_000 },
+        {
+          do: "goes wrong",
+          how: { do: "clock is set", ms: -24 * 60 * 60_000 },
+        },
+      ])
+    ).toBeNull();
   });
 
   test("a restore brings back a whole backup or says why not, and leaves the database it came from alone", async () => {
-    expect(await foundBy(restores, [8, 145])).toEqual([]);
+    expect(await foundBy(restores, [29, 77, 239, 265])).toEqual([]);
   });
 
   test("the files of a restore devboxd was killed in go, also when the repository is down by then", async () => {

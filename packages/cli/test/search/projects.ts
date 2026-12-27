@@ -15,7 +15,7 @@ import { Schema } from "effect";
 
 import type { Behaviour } from "../support/docker.ts";
 import { serverWith, WEB } from "../support/projects.ts";
-import { living, troubleAt } from "./living.ts";
+import { living, looksAt, troubleAt } from "./living.ts";
 import type { Trouble } from "./living.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -275,6 +275,8 @@ const world = () => {
   };
 
   const box = living(server, START, (argv, { code }) => {
+    looks.ran(argv);
+
     if (argv[0] === "ssh-keygen") {
       const file = argv.at(-1) ?? "";
       docker.letIn.add(readFileSync(`${file}.pub`, "utf-8").trim());
@@ -290,6 +292,23 @@ const world = () => {
 
     ranBefore = new Set([...docker.containers.keys()].filter(runs));
   });
+
+  const looks = looksAt("devbox.project", box);
+
+  const isBuilding = ({ deployment, name, releases }: ProjectRecord) =>
+    deployment.next === null
+      ? !docker.images.has(`devbox/${name}:${deployment.live}`)
+      : releases[0].step === "build";
+
+  const checkLooks = () => {
+    for (const record of records()) {
+      const isLate = looks.isLate(record.name);
+      must(
+        !isLate || record.leaving || isBuilding(record),
+        "devboxd left a project alone while it waited for something else"
+      );
+    }
+  };
 
   const publish = (behaviour: Behaviour) => {
     versions += 1;
@@ -449,10 +468,13 @@ const world = () => {
     );
   };
 
-  const isBusy = () =>
-    records().some(
+  const isBusy = () => {
+    checkLooks();
+
+    return records().some(
       ({ deployment, leaving }) => leaving || deployment.next !== null
     );
+  };
 
   const by = "octocat";
 
@@ -557,6 +579,7 @@ const world = () => {
     play: async (step: Step) => {
       isFaulty ||= FAULTS.has(step.do) && !isClock(step);
       await act(step);
+      checkLooks();
 
       return broke;
     },
@@ -576,7 +599,8 @@ const world = () => {
 
 /**
  * Whatever is asked of a machine's projects and goes wrong meanwhile, visitors reach a version that
- * answered, the live one runs on until the next takes its place, and once things stop going wrong
+ * answered, the live one runs on until the next takes its place, none waits for what is done for
+ * another, and once things stop going wrong
  * the machine is as the records say, with nothing left behind.
  */
 export const projects: Search<Step> = {

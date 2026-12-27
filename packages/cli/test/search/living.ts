@@ -66,12 +66,15 @@ interface World {
   isFull: boolean;
   slowMs: number;
   slowFor: number;
+  pullMs: number;
+  keepsTags: boolean;
 }
 
 /**
  * What goes wrong on a machine, whatever is asked of it. devboxd dies after so many `things` it does,
  * or before or after the next command with `word` in it, `rename` being the end of a write. Where
- * docker `goesOn`, it does what devboxd had it do all the same.
+ * docker `goesOn`, it does what devboxd had it do all the same. While restic keeps tags, it gives no
+ * snapshot another one and ends well.
  */
 export type Trouble =
   | {
@@ -91,11 +94,15 @@ export type Trouble =
       readonly ms: number;
       readonly times: number;
     }
+  | { readonly do: "a pull is long"; readonly ms: number }
+  | { readonly do: "restic keeps tags"; readonly keeps: boolean }
   | { readonly do: "docker is down"; readonly down: boolean }
   | { readonly do: "disk is full"; readonly full: boolean }
   | { readonly do: "clock is set"; readonly ms: number };
 
-const HOUR_MS = 60 * 60_000;
+const MINUTE_MS = 60_000;
+
+const HOUR_MS = 60 * MINUTE_MS;
 
 const KINDS = [
   "dies in",
@@ -106,6 +113,8 @@ const KINDS = [
   "dies",
   "docker is slow",
   "docker is slow",
+  "a pull is long",
+  "restic keeps tags",
   "docker is down",
   "disk is full",
   "clock is set",
@@ -131,6 +140,14 @@ export const troubleAt = (words: readonly [string, ...string[]]) => {
         do: "docker is slow",
         ms: random.pick([2000, 16_000, 40_000, 70_000]),
         times: 1 + random.int(12),
+      }),
+      "a pull is long": (random) => ({
+        do: "a pull is long",
+        ms: random.pick([10 * MINUTE_MS, 25 * MINUTE_MS]),
+      }),
+      "restic keeps tags": (random) => ({
+        do: "restic keeps tags",
+        keeps: random.chance(0.6),
       }),
       "docker is down": (random) => ({
         do: "docker is down",
@@ -181,6 +198,10 @@ const isJailed = (argv: Argv) => argv.includes(`--unit=${JAIL_UNIT}`);
 const isDocker = (argv: Argv) =>
   argv[0] === "docker" || (argv[0] === "/bin/sh" && argv.includes("docker"));
 
+const isPull = (argv: Argv) => isDocker(argv) && argv.includes("pull");
+
+const isTag = (argv: Argv) => argv[0] === "restic" && argv[1] === "tag";
+
 const isSlow = (argv: Argv) =>
   isDocker(argv) || isJailed(argv) || argv[0] === "restic";
 
@@ -188,7 +209,9 @@ const isSlow = (argv: Argv) =>
  * devboxd's projects and databases on the fake machine, on a clock of its own. It may die between any
  * two things it does to the machine, and starts again once time passes or someone asks it something.
  * What docker is slow at and outlasts its limit is given up on and done all the same, late. `ran`
- * hears of each command as it ends.
+ * hears of each command as it ends. `calmFor` is how long devboxd has run with a docker that answers
+ * at once, but for a pull. A long pull ends with the devboxd that asked for it, as docker gives up one
+ * whose client went.
  */
 export const living = (
   { docker, etc, m, state }: Server,
@@ -204,12 +227,15 @@ export const living = (
     diesIn: null,
     goesOn: false,
     isFull: false,
+    keepsTags: false,
+    pullMs: 0,
     slowFor: 0,
     slowMs: 0,
   };
 
   let inFlight = 0;
   let did = 0;
+  let calmFrom = 0;
 
   const quiet: (left?: number) => Promise<void> = async (
     left = TURNS_BEFORE_QUIET
@@ -418,6 +444,7 @@ export const living = (
       const { slowMs: ms } = world;
       const limit = options?.timeoutMs ?? Number.POSITIVE_INFINITY;
       world.slowFor -= 1;
+      calmFrom = clocks.steady() + ms;
 
       const waited = waits(Math.min(ms, limit), (left) => {
         if ((world.goesOn && isDocker(argv)) || isJailed(argv)) {
@@ -456,6 +483,26 @@ export const living = (
                 stdout: "",
                 stderr: `Unit ${JAIL_UNIT} was already loaded`,
               });
+            }
+
+            if (world.keepsTags && isTag(argv)) {
+              return counted(
+                Effect.succeed({
+                  code: 0,
+                  stderr: "",
+                  stdout: "no snapshots were modified\n",
+                })
+              );
+            }
+
+            if (world.pullMs > 0 && isPull(argv)) {
+              const { pullMs } = world;
+              world.pullMs = 0;
+
+              return Effect.andThen(
+                waits(pullMs, constVoid),
+                Effect.suspend(() => now(argv, options))
+              );
             }
 
             return world.slowFor > 0 && isSlow(argv)
@@ -555,6 +602,7 @@ export const living = (
 
   const start = async () => {
     one = begin();
+    calmFrom = Math.max(calmFrom, clocks.steady());
     life = await one.up;
     await settle();
   };
@@ -624,8 +672,19 @@ export const living = (
         break;
       }
 
+      case "a pull is long": {
+        world.pullMs = trouble.ms;
+        break;
+      }
+
+      case "restic keeps tags": {
+        world.keepsTags = trouble.keeps;
+        break;
+      }
+
       case "docker is down": {
         docker.answers = !trouble.down;
+        calmFrom = Math.max(calmFrom, clocks.steady());
         break;
       }
 
@@ -659,15 +718,21 @@ export const living = (
   const heals = async (isBusy: () => boolean) => {
     docker.answers = true;
     world.isFull = false;
+    world.keepsTags = false;
+    world.pullMs = 0;
     world.slowFor = 0;
+    calmFrom = Math.max(calmFrom, clocks.steady());
     world.diesIn = null;
     world.diesAt = null;
     await passUntil(() => !isBusy());
     await pass(LOOKS_MS);
   };
 
+  const calmFor = () => (docker.answers ? clocks.steady() - calmFrom : 0);
+
   return {
     ask,
+    calmFor,
     clocks,
     err,
     goesWrong,
@@ -677,5 +742,34 @@ export const living = (
     passUntil,
     start,
     stop,
+  };
+};
+
+const MOST_UNSEEN_MS = 5 * MINUTE_MS;
+
+/**
+ * Whether devboxd leaves something it keeps alone for longer than any step but a pull takes. `ran` is
+ * given each command, which looks at a thing where it names `label` and the thing.
+ */
+export const looksAt = (
+  label: string,
+  { calmFor, clocks }: Pick<ReturnType<typeof living>, "calmFor" | "clocks">
+) => {
+  const seen = new Map<string, number>();
+
+  return {
+    ran: (argv: Argv) => {
+      const found = argv.find((word) => word.startsWith(`label=${label}=`));
+
+      if (found !== undefined) {
+        seen.set(found.slice(`label=${label}=`.length), clocks.steady());
+      }
+    },
+    isLate: (name: string) => {
+      const at = seen.get(name) ?? clocks.steady();
+      seen.set(name, at);
+
+      return Math.min(calmFor(), clocks.steady() - at) > MOST_UNSEEN_MS;
+    },
   };
 };

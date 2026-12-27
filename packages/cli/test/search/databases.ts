@@ -29,7 +29,7 @@ import {
   setUpBackups,
 } from "../support/project-backup.ts";
 import { devboxd } from "../support/run.ts";
-import { living, troubleAt } from "./living.ts";
+import { living, looksAt, troubleAt } from "./living.ts";
 import type { Trouble } from "./living.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -233,6 +233,14 @@ const filesUnder: (dir: string) => readonly string[] = (dir) =>
       )
     : [];
 
+const LONG_STEPS = new Set(["find", "pull", "restore"]);
+
+interface Told {
+  readonly holds: boolean;
+  readonly count: number;
+  readonly text: string;
+}
+
 const passwordIn = (address: string | undefined) =>
   /^postgresql:\/\/[^:]+:(?<password>[^@]+)@/u.exec(address ?? "")?.groups
     ?.password;
@@ -301,11 +309,59 @@ const world = () => {
     );
   };
 
-  const box = living(server, START, () => {
+  const box = living(server, START, (argv) => {
+    looks.ran(argv);
     checkRows();
     checkSnapshots();
     notePasswords();
   });
+
+  const looks = looksAt("devbox.database", box);
+  const told = new Map<string, Told>();
+
+  const checkLooks = () => {
+    for (const { last, leaving, name } of records()) {
+      const isLate = looks.isLate(name);
+      must(
+        !isLate || leaving || LONG_STEPS.has(last.step ?? ""),
+        "devboxd left a database alone while it waited for something else"
+      );
+    }
+  };
+
+  const checkTold = (kind: "databases" | "projects", name: string) => {
+    const tag = `${kind.slice(0, -1)}-${name}`;
+    const file = path.join(state, "backup", kind, name, "last.json");
+    const text = existsSync(file) ? readFileSync(file, "utf-8") : "";
+    const holds = kind === "projects" || (written.get(name)?.size ?? 0) > 0;
+
+    const count = repo.snapshots.filter(({ tags }) =>
+      tags.includes(tag)
+    ).length;
+
+    const before = told.get(tag);
+
+    must(
+      before?.holds !== true ||
+        text === before.text ||
+        !text.includes('"ok"') ||
+        count > before.count,
+      "a backup said it worked and is not there to restore"
+    );
+    told.set(tag, { count, holds, text });
+  };
+
+  const checkMeanwhile = () => {
+    checkLooks();
+
+    for (const name of PROJECTS) {
+      checkTold("projects", name);
+    }
+
+    for (const name of DATABASES) {
+      checkTold("databases", name);
+    }
+  };
 
   repo.now = () => new Date(box.clocks.wall()).toISOString();
 
@@ -616,18 +672,21 @@ const world = () => {
     }
   };
 
-  const isBusy = () =>
-    records().some(
+  const isBusy = () => {
+    checkMeanwhile();
+
+    return records().some(
       ({ last, leaving }) => leaving || last.outcome === "settling"
     );
+  };
 
   const heal = async () => {
     docker.dumpStops = false;
     repo.fails = null;
     repo.readsSome = false;
-    box.clocks.set(TWO_DAYS_MS);
     await act({ do: "push", behaviour: "well" });
     await box.heals(isBusy);
+    box.clocks.set(TWO_DAYS_MS);
   };
 
   const wentAt = async (kind: string, name: string) =>
@@ -740,6 +799,7 @@ const world = () => {
     play: async (step: Step) => {
       isFaulty ||= FAULTS.has(step.do) && !isClock(step);
       await act(step);
+      checkMeanwhile();
 
       return broke;
     },
@@ -791,8 +851,9 @@ export const databases: Search<Step> = {
 };
 
 /**
- * However a backup or a restore is cut off, no backup that missed a file is ever the latest, a restore
- * brings only what was stored and changes nothing of where it came from, and the next of each works.
+ * However a backup or a restore is cut off, no backup that missed a file is ever the latest, one that
+ * says it worked is there to restore, a restore brings only what was stored and changes nothing of
+ * where it came from, and the next of each works.
  */
 export const restores: Search<Step> = {
   broken,
