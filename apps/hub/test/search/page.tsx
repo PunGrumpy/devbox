@@ -161,7 +161,7 @@ const createPage = async (somebody: Somebody, seals: boolean) => {
       document.activeElement === pressed &&
       pressed.closest("[aria-busy=true]") === null;
 
-    const isSame = before.sent === now.sent && before.told === now.told;
+    const isSame = before.asks === now.asks && before.told === now.told;
 
     return isIdle && isSame && looksLike(before.picture)
       ? "a button that can be pressed does nothing"
@@ -283,7 +283,7 @@ const questions = () =>
 
 const photo = ({ line, typed }: Page) => ({
   ...line.at(),
-  asks: questions(),
+  questions: questions(),
   hash: window.location.hash,
   role: meStore.getState().user?.role ?? "owner",
   still: stillIn(typed),
@@ -413,7 +413,7 @@ const createHearer = ({ drops, hides }: Aside, keeps: RegExp | null) => {
 };
 
 const asksByItself = (step: PageStep, before: Photo, now: Photo) =>
-  step.do !== "press" && step.do !== "go" && now.asks > before.asks
+  step.do !== "press" && step.do !== "go" && now.questions > before.questions
     ? "a question opened that nobody asked for"
     : null;
 

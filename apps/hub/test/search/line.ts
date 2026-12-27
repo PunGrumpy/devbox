@@ -64,6 +64,7 @@ const gaveUp = () =>
  * leaves a page and asks for the same again on another visit means to, so `twice` tells of one visit.
  */
 export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
+  let asks = 0;
   let now: LineState = "quick";
   let waiting: readonly Waiting[] = [];
   let sent: readonly Asked[] = [];
@@ -114,6 +115,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
       refused: refused.length,
       sent: sent.length,
       waiting: waiting.length,
+      asks,
       taken,
       told,
       twice,
@@ -127,6 +129,8 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
     request: async (requested: Requested) => {
       const asked = askedFor(requested);
       const before = sent.length;
+
+      asks += 1;
 
       if (isChange(asked)) {
         twice ||= waiting.some(
