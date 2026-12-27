@@ -28,12 +28,45 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
+const { unwrittenStore } = await import("@/lib/unwritten");
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
 describe("the sign-in gate", () => {
+  test("says which secrets a new project went without when the session ended", async () => {
+    answer = Promise.withResolvers();
+    answer.resolve(200);
+    unwrittenStore.add({
+      machine: "edge-7",
+      name: "blog",
+      secrets: ["DATABASE_URL"],
+      why: "Your session ended. Sign in again.",
+    });
+
+    const root = createRoot(document.body);
+
+    await settledStep(() => {
+      root.render(<LoginGate />);
+    });
+
+    expect(document.querySelector('[role="alert"]')?.textContent).toStartWith(
+      "blog deploys without DATABASE_URL. Your session ended. Sign in again. Its Settings tab takes them once you are in."
+    );
+    expect(document.querySelector("a")).toBeNull();
+
+    await settledStep(() => {
+      unwrittenStore.drop({ machine: "edge-7", name: "blog" });
+    });
+
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+
+    await settledStep(() => {
+      root.unmount();
+    });
+  });
+
   test.each([
     ["ready", 200],
     ["failing", 500],

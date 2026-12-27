@@ -805,6 +805,48 @@ describe("a new project's secrets", () => {
     expect(posted()).toHaveLength(3);
   });
 
+  test("are no longer said to be missing once the project's own page has written them", async () => {
+    refuseSecret = true;
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await giveValue("made-up-value");
+    await press("Deploy");
+
+    expect(said()).toContain("blog deploys without DATABASE_URL.");
+
+    refuseSecret = false;
+    await step(() => {
+      router.navigate({
+        kind: "project",
+        machine: "edge-7",
+        name: "blog",
+        tab: "settings",
+      });
+    });
+    await press("Add secrets");
+    await write("Name", "DATABASE_URL");
+    await giveValue("made-up-value");
+    await press("Save");
+
+    expect(said()).not.toContain("deploys without");
+  });
+
+  test("are said when the machine took the project without saying so in time", async () => {
+    refuse = {
+      error: "edge-7 did not answer in time, and may have acted on it.",
+      status: 504,
+    };
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await giveValue("made-up-value");
+    listed = [BLOG, SHOP];
+    await press("Deploy");
+
+    expect(said()).toContain(
+      "blog deploys without DATABASE_URL. edge-7 did not say in time that it took blog, so they were not sent."
+    );
+  });
+
   test("stay while the machine cannot take them, and hold the deploy", async () => {
     await mount("#/projects/new", HOLDS);
     await fill();

@@ -10,8 +10,15 @@ import { unwrittenStore } from "@/lib/unwritten";
 
 const names = new Intl.ListFormat("en", { type: "conjunction" });
 
+interface UnwrittenSecretsProps {
+  /** Set where the person has to sign in before any page of the hub opens. */
+  signedOut?: boolean;
+}
+
 /** Every new project that deploys without secrets typed for it, on whatever page the person is by then. */
-export const UnwrittenSecrets = () => {
+export const UnwrittenSecrets = ({
+  signedOut = false,
+}: UnwrittenSecretsProps) => {
   const unwritten = useSyncExternalStore(
     unwrittenStore.subscribe,
     unwrittenStore.getState,
@@ -28,14 +35,17 @@ export const UnwrittenSecrets = () => {
         <SeverityMark severity="urgent" />
         <p className="min-w-0 wrap-anywhere">
           {`${name} deploys without ${names.format(secrets)}. ${why}`}
+          {signedOut ? " Its Settings tab takes them once you are in." : null}
         </p>
       </div>
-      <PageLink
-        className={QUIET_LINK}
-        href={hrefOf({ machine, name, kind: "project", tab: "settings" })}
-      >
-        Write them again
-      </PageLink>
+      {signedOut ? null : (
+        <PageLink
+          className={QUIET_LINK}
+          href={hrefOf({ machine, name, kind: "project", tab: "settings" })}
+        >
+          Write them again
+        </PageLink>
+      )}
       <button
         className={`${QUIET_LINK} cursor-pointer`}
         onClick={() => {

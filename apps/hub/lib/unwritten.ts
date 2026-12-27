@@ -36,6 +36,19 @@ export const createUnwrittenStore = () => {
     },
     getServerState: () => NONE,
     getState: () => state,
+    wrote: (project: ProjectName, name: string) => {
+      set(
+        state.flatMap((each) => {
+          const secrets = each.secrets.filter((secret) => secret !== name);
+
+          if (!isOf(each, project)) {
+            return [each];
+          }
+
+          return secrets.length === 0 ? [] : [{ ...each, secrets }];
+        })
+      );
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
 
