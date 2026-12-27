@@ -41,6 +41,7 @@ const machine = () => {
   const root = realpathSync(
     mkdtempSync(path.join(tmpdir(), "devboxd-install-"))
   );
+
   const at = (...parts: readonly string[]) => path.join(root, ...parts);
   const calls = at("calls");
   const binary = at("usr/local/bin/devboxd");
