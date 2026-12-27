@@ -217,9 +217,31 @@ export const joinHub = (hub: string, code: string, file: string) =>
 
 const REPORT_MS = 60_000;
 
+const REPORT_LIMIT_MS = 5 * 60_000;
+
+/**
+ * The longest frame a machine reads from its hub. A signed request is at most `MAX_BODY_BYTES`, and
+ * a character of it takes six at most where the frame carries it.
+ */
+export const MOST_DOWN_CHARS = 32 * 1024;
+
+/** The longest id of a frame a machine answers, which `MAX_LOG_BYTES` leaves room for. */
+export const MOST_ID_CHARS = 200;
+
+/** The most requests a machine answers at once. It answers one more with 503. */
+export const MOST_ANSWERS = 64;
+
+const MOST_WAITING = 1000;
+
+const BUSY = JSON.stringify({
+  error: "this machine is at work on as many requests as it takes at once",
+});
+
 const MOST_UNANSWERED_PINGS = 2;
 
 const SILENT: Ended = { kind: "closed", code: 1006, reason: "" };
+
+const FLOODED: Ended = { kind: "closed", code: 1008, reason: "" };
 
 /** The longest a spoke waits before it dials again. */
 export const MOST_WAIT_MS = 5 * 60_000;
@@ -279,15 +301,21 @@ export interface Dialing<RReport, RAnswer> {
   readonly connected?: (now: boolean) => Effect.Effect<void, never, RReport>;
 }
 
+interface Answering {
+  readonly scope: Scope.Scope;
+  going: number;
+}
+
 const session = <RReport, RAnswer>(
   options: Dialing<RReport, RAnswer>,
   token: string,
   say: (line: string) => Effect.Effect<void>,
-  answers: Scope.Scope
+  answering: Answering
 ) =>
   Effect.gen(function* () {
     const http = yield* Http;
     const events = yield* Queue.unbounded<Event>();
+    let waiting = 0;
     const url = `${options.hub.replace(/^http/u, "ws")}/api/spoke`;
     let unansweredPings: number | undefined;
 
@@ -304,7 +332,12 @@ const session = <RReport, RAnswer>(
               unansweredPings = 0;
             }
 
-            Queue.offerUnsafe(events, { kind: "frame", text });
+            if (waiting === MOST_WAITING) {
+              Queue.offerUnsafe(events, { kind: "ended", end: FLOODED });
+            } else if (text.length <= MOST_DOWN_CHARS) {
+              waiting += 1;
+              Queue.offerUnsafe(events, { kind: "frame", text });
+            }
           },
           ponged: () => {
             unansweredPings = 0;
@@ -329,7 +362,20 @@ const session = <RReport, RAnswer>(
     let unanswered: readonly number[] = [];
     let hubMs: number | null = null;
 
-    const report = Effect.gen(function* () {
+    const made = <A>(making: Effect.Effect<A, never, RReport>) =>
+      making.pipe(
+        Effect.timeoutOption(REPORT_LIMIT_MS),
+        Effect.catchDefect(() => Effect.succeedNone),
+        Effect.tap((frame) =>
+          Option.isSome(frame)
+            ? Effect.void
+            : say(
+                `${options.who}: could not read all of this machine for its report, so it tries again in a minute`
+              )
+        )
+      );
+
+    const reportNow = Effect.gen(function* () {
       const frame = yield* options.report(hubMs);
       const { steady } = yield* moment;
       unanswered = [
@@ -337,11 +383,36 @@ const session = <RReport, RAnswer>(
         steady,
       ];
       yield* send(frame);
+    });
+
+    const report = Effect.gen(function* () {
+      yield* made(reportNow);
 
       if (options.afterReport !== undefined) {
-        yield* send(yield* options.afterReport);
+        const frame = yield* made(options.afterReport);
+
+        if (Option.isSome(frame)) {
+          yield* send(frame.value);
+        }
       }
     });
+
+    const answer = (down: Down) =>
+      Effect.suspend(() => {
+        if (answering.going === MOST_ANSWERS) {
+          return Effect.succeed<Up>({ id: down.id, status: 503, body: BUSY });
+        }
+
+        answering.going += 1;
+
+        return options.answer(down).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              answering.going -= 1;
+            })
+          )
+        );
+      });
 
     const ping = Effect.suspend(() => {
       if (unansweredPings === MOST_UNANSWERED_PINGS) {
@@ -373,6 +444,7 @@ const session = <RReport, RAnswer>(
 
     for (;;) {
       const event = yield* Queue.take(events);
+      waiting -= event.kind === "frame" ? 1 : 0;
 
       if (event.kind === "ended") {
         const { steady } = yield* moment;
@@ -392,10 +464,11 @@ const session = <RReport, RAnswer>(
           ping.pipe(
             Effect.andThen(report),
             Effect.andThen(
-              Effect.all([reporting, ...pushing], {
-                concurrency: "unbounded",
-                discard: true,
-              })
+              Effect.forEach(
+                [reporting, ...pushing],
+                (each) => Effect.forkScoped(each),
+                { discard: true }
+              )
             )
           )
         );
@@ -410,10 +483,10 @@ const session = <RReport, RAnswer>(
       } else {
         const down = Schema.decodeUnknownOption(Down)(event.text);
 
-        if (Option.isSome(down)) {
-          yield* options.answer(down.value).pipe(
+        if (Option.isSome(down) && down.value.id.length <= MOST_ID_CHARS) {
+          yield* answer(down.value).pipe(
             Effect.flatMap((up) => send(JSON.stringify(up))),
-            Effect.forkIn(answers)
+            Effect.forkIn(answering.scope)
           );
         }
       }
@@ -480,8 +553,9 @@ const afterDial = (
  * the last one it answered on that socket, timed from when it was sent. The hub answers in the
  * order the reports came, so an answer is for the oldest one still without, and one without for a
  * minute is given up on. After the first report, what `pushed` gives goes out as it comes, until
- * the socket drops. It also pings the hub each minute, just before it makes the report, which the
- * hub's server answers whatever the hub's version. Once it has answered on a socket, two pings in a
+ * the socket drops. A report that cannot be made, or takes minutes, stops none after it. It also
+ * pings the hub each minute, just before it makes the report, which the hub's server answers
+ * whatever the hub's version. Once it has answered on a socket, two pings in a
  * row with nothing back mean the network lost that socket, which then counts as dropped. A dropped
  * socket is dialed again, sooner at first and later each time it fails, while the requests that
  * came over it go on to their end. A line is said only when it differs from the last.
@@ -489,7 +563,7 @@ const afterDial = (
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {
     const out = yield* Output;
-    const answers = yield* Effect.scope;
+    const answering: Answering = { scope: yield* Effect.scope, going: 0 };
     let said: string | undefined;
     let attempt = 0;
 
@@ -514,7 +588,7 @@ export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
 
         const outcome: Outcome = Option.isNone(token)
           ? { kind: "no token" }
-          : yield* session(options, token.value, say, answers);
+          : yield* session(options, token.value, say, answering);
 
         yield* options.connected?.(false) ?? Effect.void;
 
