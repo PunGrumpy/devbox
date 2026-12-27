@@ -2,7 +2,15 @@ import { z } from "zod";
 
 import type { Machine } from "@/lib/machines";
 
+import {
+  DATABASE_OPS,
+  databaseOp,
+  databasesIn,
+  databasesOf,
+  isConnected,
+} from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
+import type { Dataset } from "./datasets";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 
 const enrollSchema = z.object({ name: z.string().min(1) });
@@ -586,6 +594,7 @@ const ALL_OPS = [
   "updates",
   "reboot",
   ...PROJECT_OPS,
+  ...DATABASE_OPS,
 ];
 
 const REPORTED_MS = 20 * SECOND;
@@ -1250,6 +1259,10 @@ const snapshot = () => {
       shown.host = { ...machine.host, receivedAt: iso(now - REPORTED_MS) };
     }
 
+    if (shown.host !== undefined) {
+      shown.host = { ...shown.host, databases: databasesOf(machine.name) };
+    }
+
     return shown;
   });
 
@@ -1543,8 +1556,16 @@ const reboot = (machine: FakeMachine) => {
 
 const ROOT_OPS = new Set(ALL_OPS);
 
+const REMOVES = new Map([
+  ["database", "remove-database"],
+  ["project", "remove-project"],
+]);
+
 const opOf = (request: Request, what: string) =>
-  what === "project" && request.method === "DELETE" ? "remove-project" : what;
+  request.method === "DELETE" ? (REMOVES.get(what) ?? what) : what;
+
+const CONNECTED =
+  "That project is connected to a database. Disconnect it first, then remove the project.";
 
 const rootOp = async (
   request: Request,
@@ -1574,6 +1595,17 @@ const rootOp = async (
       HTTP_FORBIDDEN,
       `${name} does not allow ${op}. Root on ${name} allows it with devboxd enroll --ops.`
     );
+  }
+
+  if (DATABASE_OPS.includes(op)) {
+    return await databaseOp(request, url, name);
+  }
+
+  if (
+    op === "remove-project" &&
+    isConnected(name, url.searchParams.get("project") ?? "")
+  ) {
+    return refuse(HTTP_CONFLICT, CONNECTED);
   }
 
   if (PROJECT_OPS.includes(op)) {
@@ -1796,6 +1828,25 @@ const loginRoute = (request: Request) => {
   );
 };
 
+const withDatabases = (dataset: Dataset, shown: Snapshot) => ({
+  ...shown,
+  machines: shown.machines.map((machine) =>
+    machine.host?.databases === undefined
+      ? machine
+      : {
+          ...machine,
+          host: {
+            ...machine.host,
+            databases: databasesIn(
+              dataset,
+              machine.name,
+              machine.host.databases
+            ),
+          },
+        }
+  ),
+});
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -1851,7 +1902,7 @@ const route = async (request: Request) => {
   if (head === "machines") {
     return rest.length === 0
       ? Response.json({
-          ...snapshotIn(dataset, snapshot()),
+          ...withDatabases(dataset, snapshotIn(dataset, snapshot())),
           projectTroubles: troublesIn(dataset),
         })
       : await machineRoute(request, url, rest);
