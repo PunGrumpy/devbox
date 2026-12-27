@@ -645,6 +645,24 @@ const TestPlace = ({
 const isOlder = ({ at }: Said, { last }: NoticePlace) =>
   at !== undefined && last !== null && Date.parse(at) < Date.parse(last.at);
 
+const useClosable = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [draft, setDraft] = useState(NO_DRAFT);
+
+  return {
+    draft,
+    isOpen,
+    setDraft,
+    close: () => {
+      setIsOpen(false);
+      setDraft(NO_DRAFT);
+    },
+    open: () => {
+      setIsOpen(true);
+    },
+  };
+};
+
 const Place = (props: PlaceProps) => {
   const {
     canSave,
@@ -661,9 +679,8 @@ const Place = (props: PlaceProps) => {
   const may = useMay();
   const change = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const [changing, setChanging] = useState(false);
-  const [draft, setDraft] = useState(NO_DRAFT);
-  const isChanging = changing && may("change-notice-place");
+  const { close, draft, isOpen, open, setDraft } = useClosable();
+  const isChanging = isOpen && may("change-notice-place");
 
   useFocusNext(change, isChanging);
 
@@ -673,9 +690,7 @@ const Place = (props: PlaceProps) => {
         <PlaceForm
           canSave={canSave}
           draft={draft}
-          onClose={() => {
-            setChanging(false);
-          }}
+          onClose={close}
           onDraft={setDraft}
           onRefused={async () => {
             await onRefused(place);
@@ -684,7 +699,7 @@ const Place = (props: PlaceProps) => {
             await onSaved(saved);
 
             if (saved.kind === "saved") {
-              setChanging(false);
+              close();
             }
           }}
           onSignedOut={onSignedOut}
@@ -710,8 +725,7 @@ const Place = (props: PlaceProps) => {
       onClick={() => {
         openIn(form, () => {
           onOpened(place);
-          setDraft(NO_DRAFT);
-          setChanging(true);
+          open();
         });
       }}
       ref={change}
@@ -828,8 +842,7 @@ export const NoticePlaces = ({
   const page = useRef<HTMLElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const start = useRef<HTMLButtonElement>(null);
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState(NO_DRAFT);
+  const { close, draft, isOpen: adding, open, setDraft } = useClosable();
   const [lacksKey, setLacksKey] = useState(false);
   const [notes, setNotes] = useState(NO_NOTES);
   const { asked, news } = notes;
@@ -942,8 +955,7 @@ export const NoticePlaces = ({
     await onSaved(saved);
 
     if (saved.kind === "saved") {
-      setAdding(false);
-      setDraft(NO_DRAFT);
+      close();
     }
   };
 
@@ -973,13 +985,7 @@ export const NoticePlaces = ({
       <PlaceForm
         canSave
         draft={draft}
-        onClose={
-          isConnected
-            ? () => {
-                setAdding(false);
-              }
-            : null
-        }
+        onClose={isConnected ? close : null}
         onDraft={setDraft}
         onSaved={onAdded}
         onSignedOut={markSignedOut}
@@ -993,10 +999,7 @@ export const NoticePlaces = ({
         <button
           className={ACTION}
           onClick={() => {
-            openIn(form, () => {
-              setDraft(NO_DRAFT);
-              setAdding(true);
-            });
+            openIn(form, open);
           }}
           ref={start}
           type="button"

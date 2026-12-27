@@ -317,6 +317,20 @@ describe("connecting a service", () => {
     expect(document.activeElement).toBe(field("Webhook address"));
   });
 
+  test("forgets a typed address at Cancel", async () => {
+    places = [placeOf("1")];
+    await show("slack");
+    await press("Add another");
+    await type("Webhook address", ADDRESS);
+    await press("Cancel");
+    leftAfter = [];
+    await press("Remove Team chat");
+    await agree();
+
+    expect(rows()).toEqual([]);
+    expect(field("Webhook address").value).toBe("");
+  });
+
   test("says why the hub refused a name or a place too many at the form's foot", async () => {
     await show("slack");
     await type("Webhook address", ADDRESS);
