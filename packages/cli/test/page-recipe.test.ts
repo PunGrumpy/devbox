@@ -47,7 +47,7 @@ const README = await Bun.file(
 const flagAfter = (command: string, flag: string) =>
   command.split(" ")[command.split(" ").indexOf(flag) + 1] ?? "";
 
-describe("the hub page's Add a machine", () => {
+describe("the hub page's New machine", () => {
   test("offers the agents devbox up installs", () => {
     expect(PAGE_AGENTS.map((agent) => agent.id)).toEqual(
       AGENTS.map((agent) => agent.id)

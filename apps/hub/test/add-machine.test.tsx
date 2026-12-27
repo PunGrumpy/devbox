@@ -72,7 +72,7 @@ const sheet = (
     <AddMachineSheet enroll={enroll} hubKey={hubKey} machines={machines} />
   );
 
-describe("Add a machine", () => {
+describe("A machine I code on", () => {
   test("a hub on Cloudflare makes a join code before it shows a command, with the first machine waiting filled in", () => {
     const html = sheet(true);
 
@@ -166,7 +166,7 @@ const installed = (phase: Sheet["phase"]) =>
 const arrived = (at: Sheet) =>
   renderToStaticMarkup(<ArrivalStep dispatch={nothingDispatched} sheet={at} />);
 
-describe("Add a machine from one of yours", () => {
+describe("A machine I code on, from one of yours", () => {
   test("when a machine can install, the way is a choice that starts on the command, with ssh one click away", () => {
     const html = sheet(false, KEY, [waiting, installer]);
 
@@ -365,7 +365,7 @@ const statusOf = (html: string) => {
     .join(" ");
 };
 
-describe("Add a machine by its command", () => {
+describe("A machine I code on, by its command", () => {
   test("a command with a code says how long the code still works, in steady digits", () => {
     const html = pasted(play(...MINT));
 
