@@ -17,7 +17,7 @@ import {
 import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { carriedUserFile } from "@devbox/machine/workspace.ts";
 import type { AdoptCheck } from "@devbox/machine/workspace.ts";
-import { Config, Effect, FileSystem, Option, Redacted } from "effect";
+import { Config, Effect, FileSystem, Option, Redacted, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
 import { accountOf } from "./account.ts";
@@ -26,11 +26,13 @@ import { adoptCheck, handOver } from "./enroll-check.ts";
 import type { Adopting } from "./enroll-check.ts";
 import { heldJoin, isFrom, settleJoin } from "./join.ts";
 import type { Held } from "./join.ts";
+import { sameOrigin } from "./leave.ts";
 import {
   aloneWithSettings,
   isUnloaded,
   markLoaded,
   markUnloaded,
+  settingsBefore,
   settingsText,
   settleWorkspaceFile,
   workspaceFileIn,
@@ -69,14 +71,16 @@ const codeFromEnv = Effect.gen(function* () {
 
 const OPS = [...ROOT_OPS, WORKSPACE_ENTRY];
 
+const NONE = "none";
+
 /**
- * The ops a comma list names, each once, or why it is refused: a name that is neither in `ROOT_OPS`
- * nor the workspace's entry, said with the names it takes.
+ * The ops a comma list names, each once, and none for `none`, or why it is refused: a name that is
+ * neither in `ROOT_OPS` nor the workspace's entry, said with the names it takes.
  */
 export const opsOf = (list: string) => {
   const names = [
     ...new Set(
-      list
+      (list.trim() === NONE ? "" : list)
         .split(",")
         .map((name) => name.trim())
         .filter((name) => name !== "")
@@ -92,13 +96,29 @@ export const opsOf = (list: string) => {
     : Effect.fail(
         new ServiceError({
           message: `--ops names ${JSON.stringify(unknown)}, which is not an op devboxd does`,
-          hint: `name any of ${OPS.join(", ")}, with a comma between`,
+          hint: `name any of ${OPS.join(", ")}, with a comma between, or ${NONE} alone`,
         })
       );
 };
 
 /** What `--workspace` takes to give up the workspace `daemon.json` names. */
-export const NO_WORKSPACE_USER = "none";
+export const NO_WORKSPACE_USER = NONE;
+
+const NamedKey = Schema.Union([PublicKey, Schema.Literal(NONE)]);
+
+const keysOf = (named: readonly string[]) =>
+  Effect.gen(function* () {
+    if (named.includes(NONE) && named.length > 1) {
+      return yield* new ServiceError({
+        message: `--trust ${NONE} trusts no hub key, and this run names one too`,
+        hint: `give --trust ${NONE} alone, or only the keys`,
+      });
+    }
+
+    return named.length === 0
+      ? Option.none<readonly string[]>()
+      : Option.some(named.filter((key) => key !== NONE));
+  });
 
 interface Naming {
   readonly etc: string;
@@ -172,6 +192,74 @@ interface Asked {
   readonly state: string;
 }
 
+interface Given extends Omit<Asked, "trust" | "allowed"> {
+  readonly trust: Option.Option<readonly string[]>;
+  readonly allowed: Option.Option<readonly string[]>;
+}
+
+const lostOf = (before: DaemonConfig, asked: Asked) => {
+  const keys = before.trust.filter((key) => !asked.trust.includes(key));
+  const ops = before.ops.filter((op) => !asked.allowed.includes(op));
+
+  return [
+    ...keys.map((key) => `trusted the hub key ${key}`),
+    ...(ops.length === 0 ? [] : [`allowed ${ops.join(", ")}`]),
+    ...(before.name === undefined || Option.isSome(asked.name)
+      ? []
+      : [`named this machine ${before.name}`]),
+  ];
+};
+
+/**
+ * What a run asks for once `daemon.json` fills in the flags it was not given. Only the same hub's
+ * settings do: what one hub may do here was never given to another. Says what stays and what goes,
+ * so nobody loses a key or an op without a word.
+ */
+const settledWith = (given: Given, held: Option.Option<DaemonConfig>) => {
+  const before = Option.filter(held, ({ hubUrl }) =>
+    sameOrigin(hubUrl, given.hub)
+  );
+
+  const orHeld = <A>(
+    flag: Option.Option<A>,
+    from: (config: DaemonConfig) => A
+  ) => Option.orElse(flag, () => Option.map(before, from));
+
+  const asked: Asked = {
+    ...given,
+    trust: Option.getOrElse(
+      orHeld(given.trust, ({ trust }) => trust),
+      () => []
+    ),
+    allowed: Option.getOrElse(
+      orHeld(given.allowed, ({ ops }) => ops),
+      () => []
+    ),
+    name: Option.orElse(given.name, () =>
+      Option.flatMapNullishOr(before, ({ name }) => name)
+    ),
+  };
+
+  const kept = [
+    ...(Option.isSome(given.trust)
+      ? []
+      : asked.trust.map((key) => `--trust=${key}`)),
+    ...(Option.isSome(given.allowed) || asked.allowed.length === 0
+      ? []
+      : [`--ops ${asked.allowed.join(",")}`]),
+    ...(Option.isSome(given.name)
+      ? []
+      : Option.toArray(Option.map(asked.name, (name) => `--name ${name}`))),
+  ];
+
+  const lost = Option.match(held, {
+    onNone: () => [],
+    onSome: (config) => lostOf(config, asked),
+  });
+
+  return { asked, kept, lost };
+};
+
 const commandAgain = (asked: Asked, user: string) =>
   [
     Option.isSome(asked.code)
@@ -179,7 +267,7 @@ const commandAgain = (asked: Asked, user: string) =>
       : `sudo devboxd enroll --hub ${asked.hub}`,
     ...asked.trust.map((key) => `--trust=${key}`),
     `--workspace ${user}`,
-    ...(asked.allowed.length === 0 ? [] : [`--ops ${asked.allowed.join(",")}`]),
+    `--ops ${asked.allowed.length === 0 ? NONE : asked.allowed.join(",")}`,
     ...Option.toArray(Option.map(asked.name, (name) => `--name ${name}`)),
     ...(asked.etc === DEFAULT_ETC ? [] : [`--etc ${shellQuote(asked.etc)}`]),
     ...(asked.state === DEFAULT_STATE
@@ -321,8 +409,13 @@ const settleSettings = (
     return did;
   });
 
-const settle = (asked: Asked, named: Option.Option<string>) =>
+const settle = (given: Given, named: Option.Option<string>) =>
   Effect.gen(function* () {
+    const { asked, kept, lost } = settledWith(
+      given,
+      yield* settingsBefore(given.etc)
+    );
+
     const { hub, trust, allowed, name, code, etc, state } = asked;
     const fs = yield* FileSystem.FileSystem;
     const host = yield* Host;
@@ -366,6 +459,18 @@ const settle = (asked: Asked, named: Option.Option<string>) =>
       )
     );
 
+    if (kept.length > 0) {
+      yield* out.log(
+        `kept from ${daemonConfigFile(etc)}, since this run does not say otherwise: ${kept.join(" ")}`
+      );
+    }
+
+    if (lost.length > 0) {
+      yield* out.warn(
+        `${daemonConfigFile(etc)} ${lost.join(", ")}, and no longer does`
+      );
+    }
+
     const workspace: Workspace | null =
       carrying === null ? null : { user: carrying.account.name };
 
@@ -384,7 +489,7 @@ const settle = (asked: Asked, named: Option.Option<string>) =>
       leftOver
     );
 
-    return { carrying, did, seen };
+    return { asked, carrying, did, seen };
   });
 
 /**
@@ -392,8 +497,8 @@ const settle = (asked: Asked, named: Option.Option<string>) =>
  * which runs `devboxd run` as root. Run again with the same settings, it changes nothing. A state
  * directory it makes, only root can open, and one that was already there keeps its mode. The action
  * log's directory it makes, or sets back, as a directory only root opens, before it trades a code or
- * writes a setting, so an enroll that cannot keep the log changes nothing devboxd reads. Until
- * devboxd runs with the settings, no other enroll and no leave changes them.
+ * writes a setting, so an enroll that cannot keep the log changes nothing devboxd reads. A `--trust`,
+ * `--ops` or `--name` it is not given stays as `daemon.json` has it for the same hub. Until devboxd runs with the settings, no other enroll and no leave changes them.
  *
  * With `--workspace`, it takes the machine over from that user's spoke: everything that can refuse
  * does so before the code is traded, and only then does the user's devbox start the workspace agent
@@ -411,16 +516,16 @@ export const enroll = Command.make(
     ),
     trust: Flag.String("trust").pipe(
       Flag.withDescription(
-        "a hub key, printed by `devbox hub key`, to take signed requests from (repeatable)"
+        `a hub key, printed by \`devbox hub key\`, to take signed requests from (repeatable), or ${NONE}. Without it, the keys daemon.json trusts for this hub stay`
       ),
-      Flag.withSchema(PublicKey),
+      Flag.withSchema(NamedKey),
       Flag.atLeast(0)
     ),
     ops: Flag.String("ops").pipe(
       Flag.withDescription(
-        `the ops a trusted hub may ask root to do here, with a comma between, from ${ROOT_OPS.join(", ")} (default none)`
+        `the ops a trusted hub may ask root to do here, with a comma between, from ${ROOT_OPS.join(", ")}, or ${NONE}. Without it, the ops daemon.json allows this hub stay`
       ),
-      Flag.withDefault("")
+      Flag.optional
     ),
     workspace: Flag.String("workspace").pipe(
       Flag.withDescription(
@@ -430,24 +535,31 @@ export const enroll = Command.make(
       Flag.optional
     ),
     name: Flag.String("name").pipe(
-      Flag.withDescription("the name to report, the hostname when not given"),
+      Flag.withDescription(
+        "the name to report. Without it, the one daemon.json holds for this hub stays, and the hostname is reported when it holds none"
+      ),
       Flag.withSchema(Name),
       Flag.optional
     ),
     etc: etcFlag,
     state: stateFlag,
   },
-  ({ hub, trust, ops, workspace: named, name, etc, state }) =>
+  ({ hub, trust: keys, ops, workspace: named, name, etc, state }) =>
     Effect.gen(function* () {
-      const allowed = yield* opsOf(ops);
+      const trust = yield* keysOf(keys);
+
+      const allowed = yield* Option.match(ops, {
+        onNone: () => Effect.succeed(Option.none<readonly string[]>()),
+        onSome: (list) => Effect.asSome(opsOf(list)),
+      });
+
       yield* asRootWithSystemd("enroll");
       const host = yield* Host;
       const out = yield* Output;
       const code = yield* codeFromEnv;
-      const asked: Asked = { hub, trust, allowed, name, code, etc, state };
 
-      const { carrying, did, seen } = yield* aloneWithSettings(
-        settle(asked, named)
+      const { asked, carrying, did, seen } = yield* aloneWithSettings(
+        settle({ hub, trust, allowed, name, code, etc, state }, named)
       );
 
       if (carrying === null) {

@@ -110,6 +110,9 @@ const written = (places: Places) =>
     readFileSync(file, "utf-8")
   );
 
+const settingsOf = (places: Places) =>
+  readJson(DaemonConfig, readFileSync(places.settings, "utf-8"));
+
 const enrolled = async (more: readonly string[] = []) => {
   const machine = rootMachine();
 
@@ -235,7 +238,7 @@ describe("devboxd enroll", () => {
 
     expect(code).toBe(1);
     expect(err).toBe(
-      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, project, remove-project, deploy, project-log, project-secret, backup-project, database, backup-database, remove-database, workspace, with a comma between\n'
+      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, project, remove-project, deploy, project-log, project-secret, backup-project, database, backup-database, remove-database, workspace, with a comma between, or none alone\n'
     );
     expect(m.requests).toEqual([]);
     expect(existsSync(places.state)).toBe(false);
@@ -314,6 +317,123 @@ describe("devboxd enroll", () => {
     ).toEqual([KEY]);
   });
 
+  test("run again without --trust, --ops or --name, keeps what daemon.json holds for this hub, says so, and restarts nothing", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      `--trust=${OTHER}`,
+      "--ops",
+      "project,journal",
+      "--name",
+      "edge-7",
+    ]);
+
+    const before = written(places);
+    m.calls.length = 0;
+
+    const again = await devboxd(m, enrollArgs(places));
+
+    expect(again.code).toBe(0);
+    expect(written(places)).toEqual(before);
+    expect(again.err).toContain(
+      `kept from ${places.settings}, since this run does not say otherwise: --trust=${KEY} --trust=${OTHER} --ops project,journal --name edge-7`
+    );
+    expect(systemctlCalls(m)).not.toContain("restart devboxd.service");
+  });
+
+  test("run again with other flags, takes each it is given, and says which key and ops this machine loses", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "project,journal",
+    ]);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, `--trust=${OTHER}`, "--ops", "journal,reboot")
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({
+      trust: [OTHER],
+      ops: ["journal", "reboot"],
+    });
+    expect(again.err).toContain(
+      `${places.settings} trusted the hub key ${KEY}, allowed project, and no longer does`
+    );
+  });
+
+  test("with --trust none and --ops none, trusts no key and allows no op, and refuses none beside a key", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+    const before = written(places);
+
+    const both = await devboxd(
+      m,
+      enrollArgs(places, "--trust=none", `--trust=${KEY}`)
+    );
+
+    expect(both.code).toBe(1);
+    expect(written(places)).toEqual(before);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, "--trust=none", "--ops=none")
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [], ops: [] });
+  });
+
+  test("for another hub, gives it no key, op or name the last hub had, and says so", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "project,reboot",
+      "--name",
+      "edge-7",
+    ]);
+
+    m.answer = () => ({
+      status: 200,
+      body: JSON.stringify({ name: "edge-7", token: `${TOKEN}-2` }),
+    });
+
+    const moved = await devboxd(
+      m,
+      [...enrollArgs(places), "--hub", OTHER_HUB].toSpliced(1, 2),
+      { DEVBOX_JOIN: `${CODE}-2` }
+    );
+
+    expect(moved.code).toBe(0);
+    expect(settingsOf(places)).toEqual({
+      hubUrl: OTHER_HUB,
+      trust: [],
+      workspace: null,
+      ops: [],
+    });
+    expect(moved.err).toContain(
+      `${places.settings} trusted the hub key ${KEY}, allowed project, reboot, named this machine edge-7, and no longer does`
+    );
+  });
+
+  test.each(["", '{ "hubUrl": "https://hub.example.com", "trust": [', "{}"])(
+    "over a daemon.json that holds %j, refuses, spends no code, and leaves it as it was",
+    async (text) => {
+      const { m, places } = await enrolled([`--trust=${KEY}`]);
+      writeFileSync(places.settings, text);
+
+      const again = await devboxd(m, enrollArgs(places), {
+        DEVBOX_JOIN: `${CODE}-2`,
+      });
+
+      expect(again.code).toBe(1);
+      expect(again.err).toContain(
+        "so this run cannot tell which keys and ops to keep"
+      );
+      expect(m.requests).toHaveLength(1);
+      expect(readFileSync(places.settings, "utf-8")).toBe(text);
+    }
+  );
+
   test("run again over a unit an older devboxd wrote, which counted a clean stop as failed, writes the new one and restarts", async () => {
     const { m, places } = await enrolled();
     writeFileSync(
@@ -345,7 +465,7 @@ describe("devboxd enroll", () => {
     symlinkSync(elsewhere, places.log);
     m.calls.length = 0;
 
-    const refused = await devboxd(m, enrollArgs(places));
+    const refused = await devboxd(m, enrollArgs(places, "--trust=none"));
 
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("cannot keep devboxd's action log");
@@ -353,7 +473,7 @@ describe("devboxd enroll", () => {
     expect(systemctlCalls(m)).toEqual([]);
 
     unlinkSync(places.log);
-    const again = await devboxd(m, enrollArgs(places));
+    const again = await devboxd(m, enrollArgs(places, "--trust=none"));
 
     expect(again.code).toBe(0);
     expect(
