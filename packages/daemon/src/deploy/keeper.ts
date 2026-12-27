@@ -10,6 +10,7 @@ import {
   dockerAnswers,
   DockerError,
   dropTag,
+  naming,
   keepRunning,
   newestOf,
   remove,
@@ -211,31 +212,35 @@ const buildIt = (kept: Kept, release: string) =>
     yield* say(places, name, release, "");
     const env = yield* gitEnvOf(places, name, source);
 
-    const { brought, of } =
-      known === null
-        ? yield* newestOf(source, env, log)
-        : { brought: null, of: known };
+    const building = Effect.gen(function* () {
+      const { brought, of } =
+        known === null
+          ? yield* newestOf(source, env, log)
+          : { brought: null, of: known };
 
-    if (known === null) {
-      yield* change(kept, (record) => builtFrom(record, release, of));
-    }
+      if (known === null) {
+        yield* change(kept, (record) => builtFrom(record, release, of));
+      }
 
-    yield* say(places, name, release, `Building ${of}\n`);
-    yield* build(
-      {
-        env,
-        of,
-        release,
-        source,
-        dir: buildDir(places, name),
-        project: name,
-      },
-      log
-    );
+      yield* say(places, name, release, `Building ${of}\n`);
+      yield* build(
+        {
+          env,
+          of,
+          release,
+          source,
+          dir: buildDir(places, name),
+          project: name,
+        },
+        log
+      );
 
-    if (brought !== null) {
-      yield* dropTag(brought);
-    }
+      if (brought !== null) {
+        yield* dropTag(brought);
+      }
+    });
+
+    yield* source.kind === "image" ? naming.withPermit(building) : building;
   });
 
 const exitedOf = (container: Container | undefined) =>
