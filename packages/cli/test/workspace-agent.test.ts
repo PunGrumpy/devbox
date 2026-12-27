@@ -33,7 +33,13 @@ import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, runWith, waitFor, withT3 } from "./support/run.ts";
+import {
+  devbox,
+  devboxInTrouble,
+  runWith,
+  waitFor,
+  withT3,
+} from "./support/run.ts";
 
 const hubKey = dashedHubKey();
 const KEY = publicKeyOf(hubKey);
@@ -740,11 +746,10 @@ const upAs = async (m: FakeMachine, ...args: readonly string[]) =>
   );
 
 const workspaceAs = async (m: FakeMachine, ...args: readonly string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["workspace", ...args],
-    { machine: m }
-  );
+  await devboxInTrouble(m, { HOME: m.home, PATH: "/usr/bin:/bin" }, [
+    "workspace",
+    ...args,
+  ]);
 
 const adopting = [`--hub`, HUB, `--trust=${KEY}`];
 
