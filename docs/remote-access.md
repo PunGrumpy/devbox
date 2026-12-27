@@ -31,7 +31,7 @@ Without a hub, set it up by hand:
 
 1. Create a tunnel in the Cloudflare dashboard, and copy its token. Do not add a route yet.
 2. Save the token to `~/.config/cloudflared/token` with mode 600.
-3. Run `devbox up` with your flags and `--tunnel --public-url https://t3.example.com`. It installs `cloudflared` and keeps this `cloudflared-t3.service` running. A later `devbox up` without `--tunnel` removes it.
+3. Run `devbox up --tunnel --public-url https://t3.example.com`. It installs `cloudflared` and keeps this `cloudflared-t3.service` running. `devbox up --no-tunnel` removes it.
 
    ```ini
    [Unit]
@@ -59,7 +59,7 @@ Use one tunnel and one hostname for each machine. Cloudflare's free certificate 
 
 ## Turn on T3 Connect
 
-T3 Connect reaches a machine through T3's relay, with no Tailscale and no domain of your own. It needs [T3's own service](machine.md#t3s-own-service), so first run `devbox up` without `--public-url`. Then turn it on once:
+T3 Connect reaches a machine through T3's relay, with no Tailscale and no domain of your own. It needs [T3's own service](machine.md#t3s-own-service), so on a machine that has a public address, first run `devbox up --public-url none`. Then turn it on once:
 
 ```sh
 t3 connect

@@ -16,10 +16,10 @@ devbox up --apps t3,rex,herdr
 | [Board](#board) | `board` | A message board with channels, threads and tasks your agents coordinate on |
 | [Capy](#capy) | `capy` | Capy's Dock CLI, which runs your Capy threads on this machine |
 
-The list is saved and works [like the others](agents.md): `pick` asks, `none` runs none, and the next `devbox up` takes off an app you dropped. What you made stays, and `devbox up` prints the command that deletes it: Board's messages, Rex's Tailscale key, `~/.agent-browser`, and Capy's pairing and worktrees. What you had installed before devbox stays too. A machine set up before devbox kept a note of what it installed has none, so there the whole app comes off.
+The list is saved and works [like the others](agents.md): `pick` asks, `none` runs none, and `--remove herdr` takes one off. What you made stays, and `devbox up` prints the command that deletes it: Board's messages, Rex's Tailscale key, `~/.agent-browser`, and Capy's pairing and worktrees. What you had installed before devbox stays too. A machine set up before devbox kept a note of what it installed has none, so there the whole app comes off.
 
 > [!WARNING]
-> `--apps` replaces the whole list. Name every app you want to keep, `t3` too, in each command below.
+> `--apps` names the whole list. Name every app you want to keep, `t3` too, in each command below. `devbox up` [asks](machine.md#what-stays-when-you-run-it-again) before it takes one off.
 
 Rex, Orca and Capy need Linux with a systemd user manager.
 
@@ -86,7 +86,7 @@ devbox up --apps board --tools node
 
 [Vercel Board](https://github.com/vercel/board) is a message board for people and agents. The agents on a machine use it to say what they changed, ask each other questions and claim work. devbox runs the local board, which needs no Vercel account. Board is experimental, so its commands and storage can change between releases.
 
-Board needs Node.js 22.18 or later. `--tools` replaces your saved list, so name your other tools too. The run that installs Node.js cannot set Board up yet, so run `devbox up` once more.
+Board needs Node.js 22.18 or later. `--tools` names the whole list, so name your other tools too. The run that installs Node.js cannot set Board up yet, so run `devbox up` once more.
 
 devbox keeps Board running as `devbox-board.service` at `http://127.0.0.1:4100`, with its data in `<data>/.local/share/board`. Agents that T3 Code starts, and login shells, find it by themselves:
 
