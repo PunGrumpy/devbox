@@ -430,11 +430,21 @@ const LOCKED_OUT = {
   stdout: "",
 };
 
-const locksHeld = Effect.forEach(
-  Array.from({ length: LOCK_WAIT_MS / LOCK_LOOK_MS + 2 }),
-  () => Effect.andThen(TestClock.adjust(LOCK_LOOK_MS), aSecond),
-  { discard: true }
-);
+const restedPastLock = (hub: Hub, refusals: () => number) =>
+  Effect.gen(function* () {
+    for (let seen = refusals(); ; seen = refusals()) {
+      while (refusals() === seen) {
+        yield* aSecond;
+        const { backup } = yield* hub.project("web");
+
+        if (backup?.running !== true) {
+          return backup;
+        }
+      }
+
+      yield* TestClock.adjust(LOCK_LOOK_MS);
+    }
+  });
 
 describe("a repository another machine is using", () => {
   test("is waited for, and the backup is then made", async () => {
@@ -496,27 +506,38 @@ describe("a repository another machine is using", () => {
     const server = backedServer();
     setUpBackups(server);
     const { respond } = server.m;
+    let refusals = 0;
+
+    const lockedOut = () => {
+      refusals += 1;
+
+      return LOCKED_OUT;
+    };
 
     const { err, value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
         yield* settledWith(server, hub, KEEPING);
+
         server.inJail = (argv) =>
-          argv[0] === "restic" ? Effect.succeed(LOCKED_OUT) : undefined;
+          argv[0] === "restic" ? Effect.sync(lockedOut) : undefined;
+
         yield* askBackup(hub);
-        yield* locksHeld;
-        const held = yield* rested(hub);
+        const held = yield* restedPastLock(hub, () => refusals);
+        const tries = refusals;
         server.inJail = () => {};
 
         server.m.respond = (argv, env) =>
-          argv[1] === "forget" ? LOCKED_OUT : respond(argv, env);
+          argv[1] === "forget" ? lockedOut() : respond(argv, env);
 
         yield* askBackup(hub);
-        yield* locksHeld;
 
-        return { held, unpruned: yield* rested(hub) };
+        const unpruned = yield* restedPastLock(hub, () => refusals);
+
+        return { held, tries, unpruned };
       })
     );
 
+    expect(value.tries).toBe(LOCK_WAIT_MS / LOCK_LOOK_MS + 1);
     expect(value.held?.last.last).toBe("failed");
     expect(value.unpruned?.last.last).toBe("ok");
     expect(err).toContain("old backups go after the next one");
