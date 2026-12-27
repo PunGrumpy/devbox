@@ -66,7 +66,7 @@ const SPARK = { height: 10, max: 100, min: 0, width: 32 };
 const Spark = ({ values }: { values: Series }) => (
   <svg
     aria-hidden="true"
-    className="hidden h-2.5 w-8 shrink-0 overflow-visible @4xl:block"
+    className="hidden h-2.5 w-8 shrink-0 overflow-visible @min-[68rem]:block"
     fill="none"
     viewBox={`0 0 ${SPARK.width} ${SPARK.height}`}
   >
