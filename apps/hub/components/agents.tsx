@@ -89,7 +89,7 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
         <span className="flex items-center gap-2">
           {machine === undefined ? null : <SystemMark machine={machine} />}
           <PageLink
-            className="text-fg hover:text-muted transition-[color] duration-(--speed-quick) ease-out"
+            className="text-fg hover:text-muted relative transition-[color] duration-(--speed-quick) ease-out pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
             href={hrefOf({
               kind: "machine",
               name: agent.machine,

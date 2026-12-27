@@ -386,7 +386,7 @@ export const Fleet = ({ items, looks, now, reach, rows }: FleetProps) => {
           className="border-line border-t pt-3 text-sm"
           open={reporting.length === 0}
         >
-          <summary className="text-muted hover:text-fg cursor-pointer py-2">
+          <summary className="text-muted hover:text-fg cursor-pointer py-2 pointer-coarse:py-3">
             Tailscale only
             <span className="ml-2 text-xs tabular-nums">{peers.length}</span>
           </summary>
