@@ -244,6 +244,20 @@ const oldBun = () => {
   return { ...b.run(), calls: b.calls() };
 };
 
+const oldBunSetUp = () => {
+  const b = box();
+  b.run();
+  const before = git(b.dir, "rev-parse", "HEAD");
+  commit(b.repo, "newer", "99.0.0");
+  const calls = b.calls().length;
+  const refused = b.run();
+  const ranNothing = b.calls().length === calls;
+  const same = git(b.dir, "rev-parse", "HEAD") === before;
+  commit(b.repo, "older again");
+
+  return { refused, ranNothing, same, next: b.run() };
+};
+
 const inAProject = () => {
   const b = box();
   const project = path.join(b.at, "project");
@@ -302,6 +316,7 @@ const scenes = () => ({
   lostExecuteBit: lostExecuteBit(),
   failedDependencies: failedDependencies(),
   oldBun: oldBun(),
+  oldBunSetUp: oldBunSetUp(),
   cutShort: cutShort(),
   inAProject: inAProject(),
 });
@@ -392,9 +407,17 @@ describe("install.sh run again", () => {
   test("a Bun older than devbox needs is named with how to update it", () => {
     const r = on.oldBun;
     expect(r.code).toBe(1);
-    expect(r.err).toContain("devbox needs Bun 99.0.0 or newer");
+    expect(r.err).toContain("devbox needs Bun >=99.0.0");
     expect(r.err).toContain("Run `bun upgrade`, then this again");
     expect(r.calls).toEqual([]);
+  });
+
+  test("on a machine that is set up, a Bun too old for the new code leaves the old code there", () => {
+    const { next, ranNothing, refused, same } = on.oldBunSetUp;
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("devbox needs Bun >=99.0.0");
+    expect({ ranNothing, same }).toEqual({ ranNothing: true, same: true });
+    expect(next).toEqual(DONE);
   });
 
   test("in a project's folder, devbox takes no settings and runs no code from it", () => {

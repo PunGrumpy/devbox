@@ -36,12 +36,29 @@ get_bun() {
   have bun || stop "Bun's installer ended, but there is no bun in $BUN_INSTALL/bin."
 }
 
+# Stops when this machine's Bun is older than the CLI's package.json, on stdin, says devbox runs on.
+# The flags keep the .env and bunfig.toml of the folder somebody is in out of it, as in main.
+must_run() {
+  needs=$("$bun" --no-env-file --config=/dev/null -e '
+    const { engines } = JSON.parse((await Bun.stdin.text()) || "{}");
+    if (engines?.bun && !Bun.semver.satisfies(Bun.version, engines.bun)) console.log(engines.bun);
+  ') || stop "$bun does not run. Install Bun again, from https://bun.sh."
+  [ -z "$needs" ] ||
+    stop "devbox needs Bun $needs, and $bun is $("$bun" --version). Run \`bun upgrade\`, then this again."
+}
+
 get_code() {
   if [ -e "$dir/.git" ]; then
     if [ -n "${DEVBOX_REPO:-}" ] && [ "$(git -C "$dir" remote get-url origin 2>/dev/null)" != "$DEVBOX_REPO" ]; then
       say "$dir came from another repository than DEVBOX_REPO, and still follows that one"
     fi
-    git -C "$dir" pull -q --ff-only >&2 ||
+    # What a pull does, with a look at the new code between its two halves.
+    fetched=
+    if git -C "$dir" fetch -q >&2; then
+      fetched=yes
+      { git -C "$dir" show '@{upstream}:packages/cli/package.json' 2>/dev/null || true; } | must_run || exit 1
+    fi
+    { [ -n "$fetched" ] && git -C "$dir" merge -q --ff-only '@{upstream}' >&2; } ||
       say "could not update $dir, so it stays on $(git -C "$dir" rev-parse --short HEAD 2>/dev/null || echo "what it has")"
   else
     mkdir -p "$(dirname "$dir")"
@@ -74,19 +91,11 @@ main() {
   export PATH="$BUN_INSTALL/bin:$PATH"
 
   have bun || get_bun
+  bun=$(command -v bun)
   need git "download devbox"
   get_code
   dir=$(cd "$dir" && pwd)
-  bun=$(command -v bun)
-
-  # Bun reads .env and bunfig.toml from the folder somebody is in, and devbox is often run in a
-  # project's. These flags keep that project's settings and preloads out of devbox.
-  wants=$("$bun" --no-env-file --config=/dev/null -e '
-    const wants = require(process.argv[1]).devEngines?.packageManager?.version;
-    if (wants && Bun.semver.order(Bun.version, wants) < 0) console.log(wants);
-  ' "$dir/packages/cli/package.json") || stop "$bun does not run. Install Bun again, from https://bun.sh."
-  [ -z "$wants" ] ||
-    stop "devbox needs Bun $wants or newer, and $bun is $("$bun" --version). Run \`bun upgrade\`, then this again."
+  must_run <"$dir/packages/cli/package.json"
 
   # Only the CLI. The hub page's own dependencies are much larger, and `devbox up --hub` installs them.
   # Next.js is one of them, and a peer of the CLI's too, so --omit=peer keeps it off.
@@ -95,6 +104,8 @@ main() {
 
   cli=$dir/packages/cli/src/cli.ts
   command=$HOME/.local/bin/devbox
+  # Bun reads .env and bunfig.toml from the folder somebody is in, and devbox is often run in a
+  # project's. These flags keep that project's settings and preloads out of devbox.
   wrapper="#!/bin/sh
 exec $(quoted "$bun") --no-env-file --config=/dev/null $(quoted "$cli") \"\$@\""
   if [ ! -x "$command" ] || [ "$(cat "$command" 2>/dev/null)" != "$wrapper" ]; then

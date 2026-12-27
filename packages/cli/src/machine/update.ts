@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
 import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
@@ -28,30 +26,44 @@ const PULL_MS = 5 * 60 * 1000;
 
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
-    devEngines: Schema.Struct({
-      packageManager: Schema.Struct({ version: Schema.String }),
-    }),
+    engines: Schema.Struct({ bun: Schema.String }),
   })
 );
 
-const mustRunOn = (checkout: string) =>
+const fetchFor = (git: readonly string[]) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
+    const host = yield* Host;
 
-    const wants = yield* fs
-      .readFileString(path.join(checkout, "packages/cli/package.json"))
-      .pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Manifest)),
-        Effect.map((found) => found.devEngines.packageManager.version),
-        Effect.orElseSucceed(() => Bun.version)
-      );
+    const fetched = yield* host.run([...git, "fetch", "-q"], {
+      timeoutMs: PULL_MS,
+    });
 
-    if (Bun.semver.order(Bun.version, wants) < 0) {
+    if (fetched.code !== 0) {
+      return fetched;
+    }
+
+    const manifest = yield* host.run([
+      ...git,
+      "show",
+      "@{upstream}:packages/cli/package.json",
+    ]);
+
+    const needs = Option.map(
+      Schema.decodeUnknownOption(Manifest)(manifest.stdout),
+      ({ engines }) => engines.bun
+    );
+
+    if (
+      Option.isSome(needs) &&
+      !Bun.semver.satisfies(Bun.version, needs.value)
+    ) {
       return yield* new UpdateFailed({
-        message: `the new devbox needs Bun ${wants} or newer, and this is Bun ${Bun.version}`,
+        message: `the new devbox needs Bun ${needs.value}, and this is Bun ${Bun.version}. Nothing changed`,
         hint: "run `bun upgrade`, then `devbox update` again",
       });
     }
+
+    return fetched;
   });
 
 const updateDevbox = Effect.gen(function* () {
@@ -79,13 +91,15 @@ const updateDevbox = Effect.gen(function* () {
     return;
   }
 
+  const git = ["git", "-C", checkout];
+  const fetched = yield* fetchFor(git);
   const owed = (yield* readOwed(home)).has(OWED_DEPENDENCIES);
   yield* owe(home, OWED_DEPENDENCIES).pipe(Effect.ignore);
 
-  const pulled = yield* host.run(
-    ["git", "-C", checkout, "pull", "-q", "--ff-only"],
-    { timeoutMs: PULL_MS }
-  );
+  const pulled =
+    fetched.code === 0
+      ? yield* host.run([...git, "merge", "-q", "--ff-only", "@{upstream}"])
+      : fetched;
 
   const after = Result.getOrElse(yield* headOf(checkout), () => "a new commit");
   const moved = after !== before.success;
@@ -107,8 +121,6 @@ const updateDevbox = Effect.gen(function* () {
 
     return;
   }
-
-  yield* mustRunOn(checkout);
 
   const installed = yield* host.run(
     [
