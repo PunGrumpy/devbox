@@ -95,6 +95,7 @@ import {
   NO_UNATTENDED,
   NO_WORKSPACE,
   NOT_IN_TIME,
+  NO_SUCH_RUN,
   NOT_RECORDED,
   NOT_TRUSTED,
   notAllowed,
@@ -1164,6 +1165,12 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: FORBIDDEN,
     say: (name) =>
       `${name} does not trust this hub's key. Root on ${name} trusts it with devboxd enroll --trust.`,
+  },
+  {
+    status: NOT_FOUND,
+    is: saying(NO_SUCH_RUN),
+    reply: NOT_FOUND,
+    say: (name) => `${name} no longer keeps the log of that run.`,
   },
   {
     status: NOT_FOUND,
