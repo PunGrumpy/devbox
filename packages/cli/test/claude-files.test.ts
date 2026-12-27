@@ -1055,6 +1055,49 @@ describe("a transcript that is in both folders", () => {
   });
 });
 
+test("each folder with turns the new one lacks is named, also when two of them lead to it", async () => {
+  const w = makeWorld();
+
+  const [spelled, before, to] = ["a/one", "b/one", "two"].map((at) =>
+    path.join(w.home, at)
+  );
+
+  if (spelled === undefined || before === undefined || to === undefined) {
+    throw new Error("three folders make this world");
+  }
+
+  mkdirSync(path.dirname(before), { recursive: true });
+  mkdirSync(to);
+  symlinkSync(path.dirname(before), path.dirname(spelled));
+  symlinkSync(to, before);
+  addProject(w, "p1", "proj", spelled, [{ cwd: spelled }]);
+
+  const transcripts = [spelled, before, to].map((root) => {
+    const folder = path.join(w.homes.a, "projects", slug(root));
+    putFiles(folder, { "s1.jsonl": `only in ${root}\n` });
+
+    return path.join(folder, "s1.jsonl");
+  });
+
+  const r = await runIn(
+    w,
+    "rename-root",
+    "--project",
+    "p1",
+    "--to",
+    to,
+    "--apply",
+    "--yes"
+  );
+
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("2 transcripts went on in both folders, so");
+
+  for (const transcript of transcripts) {
+    expect(r.err.slice(r.err.indexOf("Error:"))).toContain(transcript);
+  }
+});
+
 test("a memory file cut shorter since the last rename is not taken for the longer one", async () => {
   const s = session();
 
