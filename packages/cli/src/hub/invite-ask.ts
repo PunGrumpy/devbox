@@ -16,6 +16,9 @@ export const INVITES_PATH = "/api/invites";
 /** Where somebody signed in to GitHub, who may not use the hub, takes an invite. */
 export const TAKE_INVITE_PATH = "/api/invites/take";
 
+/** Where anybody who holds a link asks what it is for, with no session. */
+export const LOOK_INVITE_PATH = "/api/invites/look";
+
 const ONE_PATH = /^\/api\/invites\/(?<id>[^/]+)$/u;
 
 export const isInvites = (pathname: string) =>
@@ -50,6 +53,7 @@ export type InvitesAsk =
   | { readonly ask: "invites" }
   | { readonly ask: "add-invite"; readonly for: string; readonly role: Role }
   | { readonly ask: "remove-invite"; readonly id: string }
+  | { readonly ask: "look-invite"; readonly token: string }
   | {
       readonly ask: "take-invite";
       readonly token: string;
@@ -60,6 +64,7 @@ const ASKS: ReadonlySet<string> = new Set<InvitesAsk["ask"]>([
   "invites",
   "add-invite",
   "remove-invite",
+  "look-invite",
   "take-invite",
 ]);
 
@@ -123,6 +128,15 @@ const POST_ONLY = refuse(405, "Use POST.", { allow: "POST" });
 const tokenSent = (request: HubRequest) =>
   sentIn(request, Held, 'Send {"token": "<the end of the link>"}.');
 
+const lookInviteAsk = (request: HubRequest) =>
+  request.method === "POST"
+    ? Result.match(tokenSent(request), {
+        onFailure: (refused) => refused,
+        onSuccess: ({ token }) =>
+          ({ token, ask: "look-invite" }) satisfies InvitesAsk,
+      })
+    : POST_ONLY;
+
 const takeInviteAsk = (request: HubRequest) => {
   const { caller, method } = request;
 
@@ -146,13 +160,14 @@ const takeInviteAsk = (request: HubRequest) => {
 };
 
 /**
- * What a request asks about an invite whose link somebody holds, by path. Taking
- * one needs a GitHub account and no role.
+ * What a request asks about an invite whose link somebody holds, by path. A look needs no session, and
+ * taking one needs a GitHub account and no role.
  */
 export const LINK_ASKS: ReadonlyMap<
   string,
   (request: HubRequest) => InvitesAsk | Reply
 > = new Map<string, (request: HubRequest) => InvitesAsk | Reply>([
+  [LOOK_INVITE_PATH, lookInviteAsk],
   [TAKE_INVITE_PATH, takeInviteAsk],
 ]);
 
@@ -248,10 +263,27 @@ const making = (
 
 type Taken = Extract<InvitesAsk, { readonly ask: "take-invite" }>;
 
+type Looked = Extract<InvitesAsk, { readonly ask: "look-invite" }>;
+
 const openedBy = (token: string, { now, people }: InvitesAsking) =>
   Option.flatMap(Schema.decodeUnknownOption(Token)(token), (sent) =>
     people.invites.heldBy(sent, now())
   );
+
+const looking = ({ token }: Looked, asking: InvitesAsking) =>
+  Option.match(openedBy(token, asking), {
+    onNone: () => GONE,
+    onSome: ({ account, expires, invited, maker, role }) =>
+      json(200, {
+        role,
+        login: account === null ? null : invited,
+        expiresAt: new Date(expires).toISOString(),
+        by: Option.match(asking.people.find(maker), {
+          onNone: () => null,
+          onSome: ({ login }) => login,
+        }),
+      }),
+  });
 
 const saving = (run: () => Reply) =>
   Effect.sync(run).pipe(Effect.catchDefect(() => Effect.succeed(NOT_SAVED)));
@@ -301,7 +333,7 @@ const taking = ({ token, user }: Taken, asking: InvitesAsking) => {
   );
 };
 
-type Owning = Exclude<InvitesAsk, Taken>;
+type Owning = Exclude<InvitesAsk, Looked | Taken>;
 
 type Changing = Exclude<Owning, { readonly ask: "invites" }>;
 
@@ -367,13 +399,23 @@ const owning = (asked: Owning, asking: InvitesAsking) => {
   );
 };
 
+const answering = (asked: InvitesAsk, asking: InvitesAsking) => {
+  if (asked.ask === "look-invite") {
+    return Effect.succeed(looking(asked, asking));
+  }
+
+  return asked.ask === "take-invite"
+    ? taking(asked, asking)
+    : owning(asked, asking);
+};
+
 /**
  * Checks what each ask needs and writes each change to the record. Everybody with a role reads the
  * record, so it holds the first letter and the domain of an email, and no name out of a request it
- * refused. A try with a token that opens nothing is not written down, since anybody may be asking.
- * Nor is it counted: a token is 32 random bytes, and a try costs the hub one read.
+ * refused. A look, and a try with a token that opens nothing, are not written down, since anybody may
+ * be asking. Nor are they counted: a token is 32 random bytes, and a try costs the hub one read.
  */
 export const answerInvites = (asked: InvitesAsk, asking: InvitesAsking) =>
-  Effect.suspend(() => asked.ask === "take-invite" ? taking(asked, asking) : owning(asked, asking)).pipe(
+  Effect.suspend(() => answering(asked, asking)).pipe(
     Effect.catchDefect(() => Effect.succeed(NOT_SAVED))
   );

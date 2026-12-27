@@ -9,6 +9,7 @@ import type { Kv } from "../../src/hub/enroll.ts";
 import { gateOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
 import type { Gate } from "../../src/hub/github.ts";
 import { assetsIn } from "../../src/hub/hub.ts";
+import { LOOK_INVITE_PATH } from "../../src/hub/invite-ask.ts";
 import type { Received, Reply } from "../../src/hub/login.ts";
 import { MCP_PATH } from "../../src/hub/mcp.ts";
 import { membersIn } from "../../src/hub/people.ts";
@@ -399,7 +400,11 @@ const NEVER_SAID = [
 
 const HUB_TROUBLE: ReadonlySet<number> = new Set([502, 503]);
 
-const OPEN: ReadonlySet<string> = new Set(["/api/login", "/api/logout"]);
+const OPEN: ReadonlySet<string> = new Set([
+  "/api/login",
+  "/api/logout",
+  LOOK_INVITE_PATH,
+]);
 
 const TAKE = "/api/enroll/take";
 const SPOKE = "/api/spoke";

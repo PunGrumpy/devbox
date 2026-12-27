@@ -38,6 +38,7 @@ const HUBS = [
 const INVITES = "/api/invites";
 const TAKE = "/api/invites/take";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const LOOK = "/api/invites/look";
 const EMAIL = "friend@example.com";
 const EMAIL_IN_RECORD = "f…@example.com";
 
@@ -53,6 +54,13 @@ const Invited = Schema.Struct({
   role: Schema.String,
   expiresAt: Schema.String,
   link: Schema.String,
+});
+
+const Looked = Schema.Struct({
+  login: Schema.NullOr(Schema.String),
+  role: Schema.String,
+  expiresAt: Schema.String,
+  by: Schema.NullOr(Schema.String),
 });
 
 const Listed = Schema.Struct({ invites: Schema.Array(Schema.Json) });
@@ -475,8 +483,114 @@ describe.each(HUBS)("invites on %s", (_hub, over) => {
     }
   );
 
+  test("shows whoever holds a link what it is for, and changes nothing", async () => {
+    const { invite, people, rows, send, sql, take } = playing();
+    people.add({ ...FRIEND, role: "owner" }, 0);
+
+    const reply = await send(FRIEND_OWNS, "POST", INVITES, {
+      for: EMAIL,
+      role: "member",
+    });
+
+    const made = readJson(Invited, String(reply.body));
+    const token = tokenIn(made.link);
+
+    const before = JSON.stringify([
+      sql("SELECT * FROM invites"),
+      await rows(),
+      people.all(),
+    ]);
+
+    const looks = await Promise.all(
+      [SIGNED_OUT, FRIEND_ASKS, SIGNED_IN].map(
+        async (caller) => await send(caller, "POST", LOOK, { token })
+      )
+    );
+
+    for (const { body, status } of looks) {
+      expect(status).toBe(200);
+      expect(String(body)).not.toContain("example.com");
+      expect(readJson(Looked, String(body))).toEqual({
+        login: null,
+        role: "member",
+        expiresAt: made.expiresAt,
+        by: FRIEND.login,
+      });
+    }
+
+    expect(
+      JSON.stringify([sql("SELECT * FROM invites"), await rows(), people.all()])
+    ).toBe(before);
+    expect(await take(STRANGER_ASKS, token)).toMatchObject({ status: 200 });
+
+    people.remove(FRIEND.id);
+    const own = await invite(FRIEND.login, "owner");
+    const looked = await send(SIGNED_OUT, "POST", LOOK, { token: own.token });
+
+    expect(readJson(Looked, String(looked.body))).toMatchObject({
+      login: FRIEND.login,
+      by: null,
+    });
+  });
+
+  test("says the same of every dead link, looked at or taken", async () => {
+    const { invite, listed, send, status, take } = playing();
+    const used = await invite("used@example.com");
+    const withdrawn = await invite("withdrawn@example.com");
+    const replaced = await invite("replaced@example.com");
+    await invite("replaced@example.com");
+    const expired = await invite("expired@example.com");
+    await take(FRIEND_ASKS, used.token);
+    await status(SIGNED_IN, "DELETE", `${INVITES}/${withdrawn.id}`);
+    setSystemTime(new Date(Date.now() + 3 * DAY_MS));
+
+    const dead = [
+      used.token,
+      withdrawn.token,
+      replaced.token,
+      expired.token,
+      "A".repeat(43),
+      "x",
+      "",
+    ];
+
+    const replies = await Promise.all([
+      ...dead.map(
+        async (token) => await send(SIGNED_OUT, "POST", LOOK, { token })
+      ),
+      take(STRANGER_ASKS, expired.token),
+    ]);
+
+    const said = replies.map(
+      (reply) => `${reply.status} ${String(reply.body)}`
+    );
+
+    expect(new Set(said).size).toBe(1);
+    expect(said[0]).toStartWith("404 ");
+    expect(await listed()).toEqual([]);
+  });
+
+  test("takes a look from no page on another site, and only as a POST of a token", async () => {
+    const { ask } = over({ people: peopleOver(memorySql()) });
+    const body = JSON.stringify({ token: "x" });
+    const headers = { origin: "https://evil.example.com" };
+
+    const replies = await Promise.all([
+      ask("POST", LOOK, { body, headers, caller: SIGNED_OUT }),
+      ask("GET", `${LOOK}?token=x`, { caller: SIGNED_OUT }),
+      ask("POST", LOOK, { body: "{}", caller: SIGNED_OUT }),
+    ]);
+
+    expect(replies.map(({ status }) => status)).toEqual([403, 405, 400]);
+  });
+
   test.each([
     ["listed", async ({ listed }: Played) => await listed()],
+    [
+      "looked at",
+      async ({ send }: Played, token: string) =>
+        await send(SIGNED_OUT, "POST", LOOK, { token }),
+    ],
     [
       "tried",
       async ({ take }: Played, token: string) =>
@@ -829,4 +943,17 @@ test("on the Worker a stranger signs in by an invite, takes it and sees the mach
     status: 200,
   });
   expect(hub.stored()).not.toContain(token);
+});
+
+test("the Worker reads 1024 bytes about an invite and no more, from anybody", async () => {
+  const hub = durableObject();
+  const token = JSON.stringify({ token: "x" });
+
+  const answers = await Promise.all(
+    [1024, 1025].map(
+      async (bytes) => await hub.send("POST", LOOK, {}, token.padEnd(bytes))
+    )
+  );
+
+  expect(answers.map(({ status }) => status)).toEqual([404, 413]);
 });

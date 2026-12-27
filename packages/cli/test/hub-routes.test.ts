@@ -5,7 +5,7 @@ import { enroll, take } from "../src/hub/enroll.ts";
 import { CALLBACK_PATH, gateOf, SIGN_IN_PATH } from "../src/hub/github.ts";
 import type { Gate } from "../src/hub/github.ts";
 import { assetsIn } from "../src/hub/hub.ts";
-import { TAKE_INVITE_PATH } from "../src/hub/invite-ask.ts";
+import { LOOK_INVITE_PATH, TAKE_INVITE_PATH } from "../src/hub/invite-ask.ts";
 import type { Received } from "../src/hub/login.ts";
 import { LISTED_TOOLS } from "../src/hub/mcp-tools.ts";
 import { MCP_PATH } from "../src/hub/mcp.ts";
@@ -109,6 +109,7 @@ const OPEN_ON_BOTH = [
   CALLBACK_PATH,
   "/api/login",
   "/api/logout",
+  LOOK_INVITE_PATH,
   MCP_PATH,
 ];
 
