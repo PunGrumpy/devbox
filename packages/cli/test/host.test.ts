@@ -139,18 +139,21 @@ describe("Host.run", () => {
 });
 
 describe("Host.diskOf", () => {
-  test("gives a share's bytes from a stat of its own, as it gives a local disk's", async () => {
-    const [local, share] = await Promise.all([
-      disk("/", "ext4"),
-      disk("/", "nfs4"),
-    ]);
+  test.if(existsSync("/proc/mounts"))(
+    "gives a share's bytes from a stat of its own, as it gives a local disk's, where /proc/mounts names its type",
+    async () => {
+      const [local, share] = await Promise.all([
+        disk("/", "ext4"),
+        disk("/", "nfs4"),
+      ]);
 
-    const { total, used } = Option.getOrThrow(local);
-    expect(Option.getOrThrow(share).total).toBe(total);
-    expect(Math.abs(Option.getOrThrow(share).used - used)).toBeLessThan(
-      total / 100
-    );
-  });
+      const { total, used } = Option.getOrThrow(local);
+      expect(Option.getOrThrow(share).total).toBe(total);
+      expect(Math.abs(Option.getOrThrow(share).used - used)).toBeLessThan(
+        total / 100
+      );
+    }
+  );
 
   test("gives none for a mount that is not there, whatever its name holds", async () => {
     expect(
