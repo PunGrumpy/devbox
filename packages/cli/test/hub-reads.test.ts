@@ -5,12 +5,20 @@ import type { Inventory } from "@devbox/machine/inventory.ts";
 import { Schema } from "effect";
 
 import {
+  enroll,
+  joinsOnce,
+  revoke,
+  stillJoined,
+  take as joinWith,
+} from "../src/hub/enroll.ts";
+import {
   durableObject,
   eachMinute,
   ORIGIN,
   pageCookie,
 } from "./support/durable-object.ts";
 import { readJson } from "./support/json.ts";
+import { memoryKv } from "./support/kv.ts";
 
 const MINUTE = 60_000;
 const T0 = Date.parse("2026-11-30T12:00:30.000Z");
@@ -186,6 +194,23 @@ describe("the rows the hub on Cloudflare reads", () => {
 });
 
 describe("a hub that remembers who holds a join token", () => {
+  test("knows none holds one once it is deleted, and who does once it is written", () => {
+    const { kv } = joinsOnce(memoryKv());
+    const machine = [{ name: "edge-7" }];
+
+    const joins = () => {
+      joinWith(kv, enroll(kv, "edge-7", T0).code, T0);
+
+      return stillJoined(kv, machine);
+    };
+
+    expect(stillJoined(kv, machine)).toEqual([]);
+    expect(joins()).toEqual(machine);
+    revoke(kv, "edge-7");
+    expect(stillJoined(kv, machine)).toEqual([]);
+    expect(joins()).toEqual(machine);
+  });
+
   test("keeps nothing more of a machine it forgot, whose socket is still open", async () => {
     const hub = hubAt();
     const { end } = await hub.joinAs("edge-7");
