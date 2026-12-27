@@ -346,13 +346,19 @@ describe("what the hub says about a machine with more than one disk", () => {
     ).toEqual([[1, "The disk on edge-7 is 85% full"]]);
   });
 
-  test("the vitals measure one of two devices at one place, and leave the other as it was", () => {
-    const device = { device: "/dev/a", fs: "ext4", mount: "/", used: 10 };
-    const under = { ...device, total: 50 };
-    const over = { ...device, device: "/dev/b", total: TOTAL };
+  test("the vitals measure both of two devices at one place", () => {
+    const under = {
+      device: "/dev/a",
+      fs: "ext4",
+      mount: "/",
+      total: TOTAL,
+      used: 96,
+    };
+
+    const over = { ...under, device: "/dev/b" };
 
     expect(measuredAgain([under, over], vitalsOf({ disk: 40 }))).toEqual([
-      under,
+      { ...under, used: 40 },
       { ...over, used: 40 },
     ]);
   });

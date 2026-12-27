@@ -128,6 +128,8 @@ export const measuredAgain = (
   return vitals === null || same.length !== 1
     ? disks
     : disks.map((disk) =>
-        disk === same[0] ? { ...disk, used: vitals.disk.used } : disk
+        disk.mount === same[0]?.mount
+          ? { ...disk, used: vitals.disk.used }
+          : disk
       );
 };
