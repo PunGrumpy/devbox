@@ -971,6 +971,21 @@ describe("changing a project", () => {
     expect(document.activeElement).toBe(button("Change and deploy") ?? null);
   });
 
+  test("knows its own change when the answer to it was lost", async () => {
+    refuse = { error: "It did not answer in time.", status: 504 };
+    await mount("#/projects/edge-7/shop/change", EDGE);
+    await write("Checked at", "/up");
+    await press("Change and deploy");
+
+    listed = [{ ...SHOP, spec: { ...SHOP.spec, health: "/up" } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+
+    expect(said()).not.toContain("was changed since");
+    expect(button("Change and deploy")?.disabled).toBe(false);
+  });
+
   test("gives the keyboard back once the deploy it waited for ends", async () => {
     listed = [BLOG];
     await mount("#/projects/edge-7/blog/change", EDGE);

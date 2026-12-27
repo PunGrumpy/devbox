@@ -69,7 +69,7 @@ const holds = (named: ProjectName) =>
  * `unwrittenStore`, and so do all of them when the machine did not say in time that it took the
  * project, and has it after all.
  */
-export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
+export const useSend = (onSend: (sent: Pick<Project, "spec">) => void) => {
   const [sending, setSending] = useState<Sending>({ phase: "idle" });
   const turn = useRef(0);
 
@@ -90,6 +90,7 @@ export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
     spec: ProjectSpec,
     secrets: readonly SecretValue[]
   ) => {
+    onSend({ spec });
     setSending({ phase: "sending" });
     turn.current += 1;
 
@@ -111,8 +112,6 @@ export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
     }
 
     const release = outcome.value;
-
-    onTaken({ spec });
 
     const shown = await projectsStore.until(hasRelease(named, release));
 
