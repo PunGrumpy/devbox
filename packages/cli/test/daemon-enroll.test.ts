@@ -412,6 +412,19 @@ describe("devboxd enroll", () => {
     expect(settingsOf(places)).toMatchObject({ trust: [], ops: [] });
   });
 
+  test("with an empty --ops, as the page's join command gives when it allows none, takes away the ones it had", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, `--trust=${KEY}`, "--ops=")
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [KEY], ops: [] });
+    expect(again.err).toContain("allowed reboot, and no longer does");
+  });
+
   test("for another hub, gives it no key, op or name the last hub had, and says so", async () => {
     const { m, places } = await enrolled([
       `--trust=${KEY}`,

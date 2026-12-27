@@ -346,7 +346,7 @@ describe("what root runs to let this hub ask", () => {
     expect(commands()).toEqual([
       `sudo devboxd enroll --hub https://hub.example.com --trust=${KEY} --name edge-7 --ops journal,updates`,
     ]);
-    expect(text()).toContain("add any other --trust, --etc or --state");
+    expect(text()).toContain("add any other --trust root gave it before");
   });
 
   test("trusts this hub's key on a machine that does not, and keeps the ops it allows", async () => {
