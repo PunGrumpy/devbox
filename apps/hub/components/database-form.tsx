@@ -252,7 +252,7 @@ const EmptyFields = ({
     <Input
       hint={
         <p>
-          {`If one of this name and version was removed from ${machine}, this opens its data again. On a machine set up anew it starts empty, and no project there is backed up while the repository has its older dumps. `}
+          {`If one of this name and version was removed from ${machine}, its data stays there until root deletes it, and this opens it again. On a machine set up anew it starts empty, and no project there is backed up while the repository has its older dumps. `}
           <button className={TEXT_LINK} onClick={onFromDump} type="button">
             Start from a dump
           </button>{" "}

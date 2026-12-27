@@ -41,7 +41,9 @@ const noteOf = (here: readonly FleetDatabase[], left: number, on: string) => {
     return `${on} has no database yet.`;
   }
 
-  return left === 0 ? "It has no other database here to connect to now." : null;
+  return left === 0
+    ? "It has no other database here to connect to now."
+    : "It gets a database, a user and a password of its own.";
 };
 
 /**
