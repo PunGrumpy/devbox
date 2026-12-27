@@ -24,7 +24,7 @@ const ADDRESS =
 
 const NOT_A_REPO = refuse(
   400,
-  "Send ?url=https://<git host>/<owner>/<repo>, and &branch=<name> for a branch that is not its default one."
+  "The hub reads a repo at an address like https://github.com/owner/repo, and a branch by its name. Fill in the rest by hand."
 );
 
 const NO_GITHUB = refuse(
