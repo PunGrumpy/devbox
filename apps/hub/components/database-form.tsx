@@ -51,6 +51,7 @@ import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { router } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { nameIn } from "@/lib/typed-name";
 
 const NO_PROJECT = "";
 
@@ -323,7 +324,8 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
     firstOn(machines, route.machine, start)?.name ?? ""
   );
 
-  const [name, setName] = useKeptWords("name");
+  const [typedName, setName] = useKeptWords("name");
+  const name = nameIn(typedName);
   const [tried, setTried] = useState(false);
   const [version, setVersion] = useKept<DatabaseVersion>(
     versions,
@@ -516,7 +518,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
             <EmptyFields
               id={field}
               machine={on}
-              name={name}
+              name={typedName}
               onFromDump={() => {
                 flushSync(() => {
                   choose("dump");

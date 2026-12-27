@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { Project } from "@/lib/projects";
 import type { RepoAddress } from "@/lib/repo";
+import { nameIn } from "@/lib/typed-name";
 
 // WARNING: a machine refuses a project by its own copy of these rules in packages/machine/src/project.ts; test/project-spec.test.ts holds the two to the same samples.
 const NAME = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/u);
@@ -195,14 +196,26 @@ const listIn = (text: string) =>
 const folderOf = (typed: string) =>
   typed.length > 1 ? typed.replace(/\/$/u, "") : typed;
 
-/** What a machine is sent for `draft`, whether it takes it or not. */
+const domainOf = (typed: string) =>
+  typed
+    .toLowerCase()
+    .replace(/^https?:\/\//u, "")
+    .replace(/\/$/u, "");
+
+const pathOf = (typed: string) =>
+  typed === "" || typed.startsWith("/") ? typed : `/${typed}`;
+
+/**
+ * What a machine is sent for `draft`, whether it takes it or not. A name, a domain and a path are
+ * read as they are often typed or pasted: `My App`, `https://app.example.com/` and `healthz`.
+ */
 export const specOf = (draft: SpecDraft) =>
   ({
     data: listIn(draft.data).map(folderOf),
-    domains: listIn(draft.domains).map((domain) => domain.toLowerCase()),
-    health: draft.health.trim(),
+    domains: listIn(draft.domains).map(domainOf),
+    health: pathOf(draft.health.trim()),
     https: draft.https === "on",
-    name: draft.name.trim(),
+    name: nameIn(draft.name),
     port: /^\d+$/u.test(draft.port.trim()) ? Number(draft.port) : 0,
     source:
       draft.source === "image"

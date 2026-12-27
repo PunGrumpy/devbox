@@ -167,8 +167,8 @@ describe("a project as the person types it", () => {
     const problems = specProblems({
       ...DRAFT,
       domains: "",
-      health: "healthz",
-      name: "My shop",
+      health: "/healthz?deep=1",
+      name: "My shop!",
       port: "3000a",
       url: "",
     });
@@ -207,6 +207,27 @@ describe("a project as the person types it", () => {
       data: ["/app/data", "/srv/uploads"],
       source: { follow: true, url: "git@github.com:example/shop.git" },
     });
+  });
+
+  test("takes a name, a domain and a path as they are often typed or pasted", () => {
+    const draft = {
+      ...DRAFT,
+      domains: "https://App.Example.com/ http://www.example.com",
+      health: "healthz",
+      name: " My  App ",
+    } satisfies SpecDraft;
+
+    expect(specProblems(draft).size).toBe(0);
+    expect(specOf(draft)).toMatchObject({
+      domains: ["app.example.com", "www.example.com"],
+      health: "/healthz",
+      name: "my-app",
+    });
+    expect(
+      specProblems({ ...DRAFT, domains: "https://example.com/shop" }).has(
+        "domains"
+      )
+    ).toBe(true);
   });
 
   test("says what a folder is when one is not", () => {
