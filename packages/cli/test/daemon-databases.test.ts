@@ -485,6 +485,11 @@ describe("a database beside a project", () => {
   });
 });
 
+const isRemoval = (argv: readonly string[]) =>
+  argv.includes("rm") && argv.at(-1) === serverOf("main");
+
+const looksForDocker = (argv: readonly string[]) => argv[1] === "version";
+
 describe("a database a hub removes", () => {
   test("takes its image off the machine, and leaves it to another database that runs it", async () => {
     const server = machine();
@@ -549,20 +554,31 @@ describe("a database a hub removes", () => {
     const server = machine();
     const file = path.join(server.state, "databases/main.json");
 
-    const release = heldAt(
-      server,
-      (argv) => argv.includes("rm") && argv.at(-1) === serverOf("main")
-    );
+    const { calls } = server.m;
+
+    const release = heldAt(server, isRemoval);
+
+    const askedUntil = (
+      hub: Hub,
+      isThere: (argv: readonly string[]) => boolean
+    ) =>
+      Effect.gen(function* () {
+        const before = calls.length;
+        const asking = yield* Effect.forkChild(remove(hub));
+        yield* Effect.repeat(aSecond, {
+          until: () => calls.slice(before).some(isThere),
+        });
+
+        return asking;
+      });
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
         yield* made(hub);
-        const ask = Effect.forkChild(remove(hub));
-        const first = yield* ask;
-        yield* goBy(30);
+        const first = yield* askedUntil(hub, isRemoval);
         const { ino } = statSync(file);
-        const second = yield* ask;
-        yield* goBy(30);
+        const second = yield* askedUntil(hub, looksForDocker);
+        yield* aSecond;
         const isSame = statSync(file).ino === ino;
         release();
 
