@@ -609,6 +609,42 @@ type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
 
 export type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
 
+const newNode = (name: string) =>
+  [
+    name,
+    {
+      name,
+      apps: [],
+      chosen: null,
+      devbox: DAEMON,
+      here: false,
+      host: host({
+        ops: ALL_OPS,
+        os: { id: "ubuntu", name: "Ubuntu", version: "26.04" },
+        receivedAt: started - MINUTE,
+        root: true,
+        rootUsed: 24,
+        usage: false,
+      }),
+      installed: null,
+      kind: "vm",
+      latencyMs: 16,
+      rex: null,
+      runs: [],
+      spoke: "trusted",
+      state: "online",
+      t3: null,
+      tailscale: tailscale(`tailscale-ip-${name}`),
+      tunnel: null,
+      units: [unit("devbox-spoke.service")],
+      vitals: {
+        ...vitals(0.1, 6, 24, 3.2),
+        bootedAt: iso(started - 26 * 60 * MINUTE),
+        cores: 4,
+      },
+    },
+  ] satisfies [string, FakeMachine];
+
 const machines = new Map<string, FakeMachine>([
   [
     "edge-7",
@@ -788,6 +824,7 @@ const machines = new Map<string, FakeMachine>([
       },
     },
   ],
+  ...["node-9", "node-10", "node-11"].map(newNode),
   [
     "box-6",
     {

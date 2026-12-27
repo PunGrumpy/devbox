@@ -73,6 +73,7 @@ const made = (name: string, over: Partial<Database> = {}) =>
       running: false,
     },
     engine: "postgresql",
+    from: null,
     image: imageOf("18"),
     last: settledAt(200),
     name,
@@ -91,7 +92,7 @@ const connection = (project: string, env: string, connected = true) => ({
 
 const older = (
   database: Database,
-  unknown: readonly ("backup" | "projects")[]
+  unknown: readonly ("backup" | "from" | "projects")[]
 ) => {
   const reported = { ...database };
 
@@ -104,6 +105,15 @@ const older = (
 
 const DOCKER_WHY =
   "docker could not start the container: driver failed programming external connectivity: address already in use";
+
+const from = (
+  database: string,
+  before: number,
+  without: readonly string[] = []
+) => ({ database, dump: hash(`${database}-${before}`), without: [...without] });
+
+const noDumpWhy = (database: string) =>
+  `the repository has no dump of ${database}`;
 
 const UNREAD_WHY =
   "devboxd could not read the dumps of docs, so leave them out to get the others: the archive is damaged";
@@ -137,6 +147,7 @@ const machines = new Map<string, Map<string, Database>>(
       }),
       made("api-restored", {
         backup: NEVER,
+        from: from("api-db", 33),
         image: null,
         last: failedAt(2, "restore", UNREAD_WHY),
         running: false,
@@ -168,6 +179,17 @@ const machines = new Map<string, Map<string, Database>>(
         projects: [connection("sandbox", "REPORTS_URL", false)],
       }),
       made("scratch", { backup: NEVER, last: settledAt(1) }),
+      made("orders", {
+        backup: NEVER,
+        from: { database: "oders", dump: "latest", without: [] },
+        image: null,
+        last: failedAt(3, "restore", noDumpWhy("oders")),
+        running: false,
+      }),
+      made("shop-before", {
+        from: from("shop-db", 57, ["docs"]),
+        last: settledAt(50),
+      }),
       made("search", {
         backup: NEVER,
         image: null,
@@ -179,14 +201,49 @@ const machines = new Map<string, Map<string, Database>>(
       made("inbox-db", { projects: [connection("inbox", "DATABASE_URL")] }),
     ],
     "node-8": [
-      older(made("status-db"), ["backup"]),
-      older(made("metrics"), ["backup", "projects"]),
+      older(made("status-db"), ["backup", "from"]),
+      older(made("metrics"), ["backup", "from", "projects"]),
+    ],
+    "node-11": [
+      older(made("stock"), ["from"]),
+      older(
+        made("stock-restored", {
+          backup: NEVER,
+          image: null,
+          last: failedAt(4, "restore", UNREAD_WHY),
+          running: false,
+        }),
+        ["from"]
+      ),
     ],
   } satisfies Record<string, readonly Database[]>).map(([machine, each]) => [
     machine,
     new Map(each.map((database) => [database.name, database])),
   ])
 );
+
+interface Kept {
+  readonly unread?: string;
+  readonly version: string;
+}
+
+const LOST = {
+  main: { version: "18" },
+  orders: { version: "19" },
+  wiki: { unread: "docs", version: "18" },
+} satisfies Record<string, Kept>;
+
+const REPOSITORIES = new Map<string, ReadonlyMap<string, Kept>>([
+  [
+    "edge-7",
+    new Map<string, Kept>([
+      ...Object.entries(LOST),
+      ["api-db", { unread: "docs", version: "18" }],
+    ]),
+  ],
+  ["node-9", new Map<string, Kept>(Object.entries(LOST))],
+  ["node-11", new Map<string, Kept>()],
+]);
 
 interface Job {
   readonly at: number;
@@ -295,6 +352,8 @@ const backedUp = (machine: string, database: Database) => {
   ) satisfies Database;
 };
 
+const EMPTY_MACHINES = new Set(["node-9", "node-10"]);
+
 /** The databases of the demo's machine `machine`, as they are now, or undefined where it has none to report. */
 export const databasesOf = (machine: string) => {
   const held = machines.get(machine);
@@ -303,7 +362,11 @@ export const databasesOf = (machine: string) => {
     held?.set(database.name, backedUp(machine, moved(machine, database)));
   }
 
-  return held === undefined ? undefined : [...held.values()];
+  if (held === undefined) {
+    return EMPTY_MACHINES.has(machine) ? [] : undefined;
+  }
+
+  return [...held.values()];
 };
 
 const LONG_DATABASE = "customer-onboarding-eu-west-1-db";
@@ -477,30 +540,79 @@ const make = (
         }
       );
 
-const unreadOf = (from: string, without: readonly string[]) =>
-  from === FAILS_TO_DUMP && !without.includes("docs");
+const restoreWhy = (
+  machine: string,
+  source: Database | undefined,
+  { dump: id, from: named, version: to, without = [] }: AskedTo<"restore">
+) => {
+  const kept =
+    REPOSITORIES.get(machine)?.get(demoDatabase(named)) ??
+    (source === undefined ? undefined : { version: source.version });
+
+  if (kept === undefined) {
+    return noDumpWhy(named);
+  }
+
+  const isKnown =
+    id === "latest" ||
+    source === undefined ||
+    (source.backup?.dumps ?? []).some((each) => each.id === id);
+
+  if (!isKnown) {
+    return `${id} is no dump of ${named}`;
+  }
+
+  if (Number(kept.version) > Number(to)) {
+    return `devboxd could not read the dumps of shop: its dump is of version ${kept.version}, and a database of version ${to} cannot take it`;
+  }
+
+  return kept.unread === undefined || without.includes(kept.unread)
+    ? null
+    : UNREAD_WHY;
+};
 
 const restore = (
   machine: string,
   held: Map<string, Database>,
-  { database, from, version: to, without = [] }: AskedTo<"restore">
+  asked: AskedTo<"restore">
 ) => {
+  const { database, dump: id, from: named, version: to, without = [] } = asked;
+
   if (held.has(database)) {
     return refuse(HTTP_CONFLICT, TAKEN(machine));
   }
 
-  if ((held.get(demoDatabase(from))?.backup ?? null) === null) {
+  const isSetUp =
+    held.size === 0
+      ? REPOSITORIES.has(machine)
+      : [...held.values()].some(({ backup }) => (backup ?? null) !== null);
+
+  if (!isSetUp) {
     return refuse(HTTP_CONFLICT, NO_BACKUPS(machine));
   }
+
+  const source = held.get(demoDatabase(named));
+  const why = restoreWhy(machine, source, asked);
+
+  const found =
+    id === "latest" && why !== noDumpWhy(named)
+      ? (source?.backup?.dumps.at(0)?.id ?? hash(`${named}-9`))
+      : id;
 
   return begin(
     machine,
     held,
-    made(database, { backup: NEVER, image: null, running: false, version: to }),
+    made(database, {
+      backup: NEVER,
+      from: { database: named, dump: found, without: [...without] },
+      image: null,
+      running: false,
+      version: to,
+    }),
     {
-      failsAt: unreadOf(from, without) ? "restore" : null,
+      failsAt: why === null ? null : "restore",
       steps: DATABASE_STEPS.filter((step) => isFirst(step, true)),
-      why: UNREAD_WHY,
+      why: why ?? "",
     }
   );
 };
@@ -526,7 +638,7 @@ const update = (
     steps: isNew
       ? DATABASE_STEPS.filter((step) => isFirst(step, again))
       : ["find", "check", "settle"],
-    why: again ? UNREAD_WHY : CHECK_WHY,
+    why: again ? (database.last.why ?? UNREAD_WHY) : CHECK_WHY,
   });
 };
 
