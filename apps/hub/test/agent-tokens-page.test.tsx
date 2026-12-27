@@ -38,6 +38,7 @@ let projects = [project("web"), project("api")];
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
 let lowered = false;
+let held: Promise<null> | null = null;
 
 const answerTo = ({ method, url }: { method: string; url: string }) => {
   const { pathname } = new URL(url);
@@ -91,6 +92,10 @@ GlobalRegistrator.register({
             );
           }
 
+          if (request.method !== "GET") {
+            await held;
+          }
+
           const { body, status } = answerTo(request);
 
           return new window.Response(JSON.stringify(body), { status });
@@ -138,6 +143,7 @@ beforeEach(() => {
   tokens = TOKENS;
   projects = [project("web"), project("api")];
   refusal = null;
+  held = null;
   changes = [];
 });
 
@@ -162,6 +168,7 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await settledStep(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settledStep();
@@ -197,6 +204,21 @@ const type = async (typed: string, field = document.querySelector("input")) => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
+};
+
+const sendAndWait = async (name: string) => {
+  const { promise, resolve } = Promise.withResolvers<null>();
+
+  held = promise;
+  await settledStep(() => {
+    button(name)?.focus();
+    document.querySelector("form")?.requestSubmit();
+  });
+  await settledStep(loseFocus);
+  await settledStep(() => {
+    resolve(null);
+  });
+  await settledStep();
 };
 
 const send = async () => {
@@ -306,15 +328,13 @@ describe("making a token", () => {
     await show("owner");
     await press("New token");
     await type("Reader");
-    await settledStep(loseFocus);
-    await send();
+    await sendAndWait("Make token");
 
     expect(document.activeElement).toBe(button("Make token") ?? null);
 
     await press("Cancel");
     await press("Change what Reader may deploy");
-    await settledStep(loseFocus);
-    await send();
+    await sendAndWait("Save");
 
     expect(document.activeElement).toBe(button("Save") ?? null);
   });

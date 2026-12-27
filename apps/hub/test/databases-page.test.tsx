@@ -17,6 +17,7 @@ const sent: string[] = [];
 let reported: readonly Machine[] | null = null;
 
 let takes = false;
+let held: Promise<null> | null = null;
 
 GlobalRegistrator.register({
   settings: {
@@ -28,6 +29,7 @@ GlobalRegistrator.register({
             const said = await request.text();
 
             sent.push(`${request.method} ${pathname}${search} ${said}`.trim());
+            await held;
           }
 
           if (reported !== null && request.url.endsWith("/api/machines")) {
@@ -137,6 +139,7 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();
@@ -184,6 +187,7 @@ afterEach(async () => {
   });
   document.body.replaceChildren();
   reported = null;
+  held = null;
   endVisits();
   sent.length = 0;
   takes = false;
@@ -468,10 +472,15 @@ describe("a database's page", () => {
       databaseMachine("edge-7", [database("shop-db")])
     );
     await press("Restore");
-    await step(loseFocus);
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
     await step(() => {
+      document.querySelector<HTMLElement>("[type=submit]")?.focus();
       document.querySelector("form")?.requestSubmit();
     });
+    await step(loseFocus);
+    resolve(null);
     await settle();
 
     expect(sent).toHaveLength(1);

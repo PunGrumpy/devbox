@@ -8,7 +8,7 @@ import {
   ActionNotice,
   Ask,
   useAnchor,
-  useFocusBack,
+  useFocusNext,
   useMachineAction,
 } from "@/components/actions";
 import {
@@ -235,7 +235,7 @@ const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
   const confirming = phase === "confirming";
   const sending = phase === "sending";
 
-  useFocusBack(ref, phase !== "idle");
+  useFocusNext(ref, phase !== "idle");
 
   const handleCancel = () => {
     setPhase("idle");
@@ -333,8 +333,8 @@ export const CloudflareCard = ({
   const may = useMay();
   const card = useRef<HTMLDivElement>(null);
 
-  useFocusBack(card, cloudflare !== null);
-  useFocusBack(card, cloudflare === null);
+  useFocusNext(card, cloudflare !== null);
+  useFocusNext(card, cloudflare === null);
 
   const said =
     notice === null ? null : (

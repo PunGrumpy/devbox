@@ -9,6 +9,7 @@ import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { RepoSaid } from "@/lib/repo-look";
 
+import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 import { step } from "./support/step";
@@ -224,9 +225,17 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();
+};
+
+const becomes = async (next: Project) => {
+  listed = [next];
+  await act(async () => {
+    await projectsStore.refresh();
+  });
 };
 
 const field = (label: string) =>
@@ -988,14 +997,26 @@ describe("changing a project", () => {
     expect(button("Change and deploy")?.disabled).toBe(false);
   });
 
-  test("gives the keyboard back once the deploy it waited for ends", async () => {
+  test("moves nobody to its button when a deploy that ran before they came ends", async () => {
     listed = [BLOG];
     await mount("#/projects/edge-7/blog/change", EDGE);
+    await becomes({ ...BLOG, deployment: { ...BLOG.deployment, next: null } });
 
-    listed = [{ ...BLOG, deployment: { ...BLOG.deployment, next: null } }];
-    await act(async () => {
-      await projectsStore.refresh();
+    expect(button("Change and deploy")?.disabled).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("gives the keyboard back to its button once the deploy that took it ends", async () => {
+    const free = { ...BLOG, deployment: { ...BLOG.deployment, next: null } };
+
+    listed = [free];
+    await mount("#/projects/edge-7/blog/change", EDGE);
+    await step(() => {
+      button("Change and deploy")?.focus();
     });
+    await becomes(BLOG);
+    await step(loseFocus);
+    await becomes(free);
 
     expect(document.activeElement).toBe(button("Change and deploy") ?? null);
   });

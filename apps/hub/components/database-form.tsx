@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
@@ -313,9 +313,7 @@ interface SendRowProps {
 }
 
 const SendRow = ({ idle, isOff, isSending, note, refused }: SendRowProps) => {
-  const button = useRef<HTMLButtonElement>(null);
-
-  useFocusBack(button, isSending);
+  useFocusBack(isSending);
 
   return (
     <ActionRow
@@ -334,7 +332,6 @@ const SendRow = ({ idle, isOff, isSending, note, refused }: SendRowProps) => {
         aria-busy={isSending}
         className={PRIMARY}
         disabled={isSending || isOff}
-        ref={button}
         type="submit"
       >
         <BusyLabel busy={isSending} idle={idle} working="Asking…" />

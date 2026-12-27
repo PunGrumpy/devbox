@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import { useDeploy } from "@/components/deploy";
 import { BusyLabel, SMALL_ACTION, SMALL_ACTION_LINK } from "@/components/frame";
 import { useBackup } from "@/components/kept-data";
@@ -117,7 +122,8 @@ const MendButton = ({ act, control, now, project }: MendButtonProps) => {
   const isAsking = asking === act;
   const { busy: working, idle } = ACT_WORDS[act];
 
-  useFocusBack(ref, isAsking || busy !== null);
+  useFocusBack(busy !== null);
+  useFocusNext(ref, act !== "back-up" && (isAsking || busy !== null));
 
   return (
     <>
@@ -242,7 +248,7 @@ export const ProjectMenu = ({
   const owns = acts.filter((act) => act !== shown);
   const isAsking = asking !== null && owns.some((act) => act === asking);
 
-  useFocusBack(ref, isAsking || (busy !== null && busy !== shown));
+  useFocusNext(ref, isAsking || (busy !== null && busy !== shown));
 
   return (
     <>

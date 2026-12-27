@@ -1,13 +1,13 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { useRef } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import { EMPTY_LOG } from "@/lib/install";
 import type { Machine, Run } from "@/lib/machines";
 
+import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { settledStep } from "./support/step";
 
@@ -216,24 +216,58 @@ test("Apply sends one change however often it is pressed, and keeps the keyboard
 });
 
 const Asked = ({ busy, isOff }: { busy: boolean; isOff: boolean }) => {
-  const button = useRef<HTMLButtonElement>(null);
-
-  useFocusBack(button, busy);
+  useFocusBack(busy);
 
   return (
     <main id="content" tabIndex={-1}>
-      <button disabled={busy || isOff} ref={button} type="button">
+      <button disabled={busy || isOff} type="button">
         Restore
       </button>
     </main>
   );
 };
 
-test("a button its answer leaves disabled gives the keyboard to the page", async () => {
+const waits = async () => {
+  await settledStep(() => {
+    document.querySelector("button")?.focus();
+  });
   await show(<Asked busy isOff={false} />);
+  await settledStep(loseFocus);
+};
+
+test("a button its answer leaves disabled gives the keyboard to the page", async () => {
+  await show(<Asked busy={false} isOff={false} />);
+  await waits();
   await show(<Asked busy={false} isOff />);
 
   expect(document.activeElement?.id).toBe("content");
+});
+
+test("a button that waits from the start takes the keyboard from nobody", async () => {
+  await show(<Asked busy isOff={false} />);
+  await show(<Asked busy={false} isOff={false} />);
+
+  expect(document.activeElement).toBe(document.body);
+});
+
+test("a button takes the keyboard back once its wait ends", async () => {
+  await show(<Asked busy={false} isOff={false} />);
+  await waits();
+  await show(<Asked busy={false} isOff={false} />);
+
+  expect(document.activeElement).toBe(document.querySelector("button"));
+});
+
+test("a button leaves the keyboard alone once somebody let go of it", async () => {
+  await show(<Asked busy={false} isOff={false} />);
+  await settledStep(() => {
+    document.querySelector("button")?.focus();
+  });
+  await settledStep(loseFocus);
+  await show(<Asked busy isOff={false} />);
+  await show(<Asked busy={false} isOff={false} />);
+
+  expect(document.activeElement).toBe(document.body);
 });
 
 const logOf = (lines: readonly string[]) => (

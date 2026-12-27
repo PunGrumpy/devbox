@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { useFocusBack } from "@/components/actions";
+import { useFocusNext } from "@/components/actions";
 import { FIELD, SentAs } from "@/components/form";
 import { CARD, QUIET_LINK } from "@/components/frame";
 import { Clipped } from "@/components/popover";
@@ -83,7 +83,7 @@ export const FactField = ({
   const hasNote = [note, problem, sent].some((each) => each !== undefined);
   const typing = open || changing || invalid;
 
-  useFocusBack(change, typing);
+  useFocusNext(change, typing);
 
   const done = () => {
     if (!invalid) {

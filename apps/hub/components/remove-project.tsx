@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { Command } from "@/components/command";
 import { ACTION, BusyLabel, CardFoot, Panel } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
@@ -70,7 +70,7 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
   const confirming = removing.phase === "confirming";
   const sending = removing.phase === "sending";
 
-  useFocusBack(anchor.ref, confirming || sending);
+  useFocusNext(anchor.ref, confirming || sending);
 
   const cancel = () => {
     setRemoving({ phase: "idle" });

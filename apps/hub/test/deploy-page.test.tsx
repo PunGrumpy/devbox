@@ -178,6 +178,7 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();

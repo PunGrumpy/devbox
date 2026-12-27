@@ -18,7 +18,7 @@ import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { setAlarm } from "@/lib/alarm";
-import { focusPage, isFocusLost } from "@/lib/page-focus";
+import { followFocus, giveFocusBack } from "@/lib/page-focus";
 import { markSignedOut } from "@/lib/store";
 
 /**
@@ -133,29 +133,36 @@ export const useMachineAction = (name: string, zone: string | null = null) => {
 export type MachineActionControl = ReturnType<typeof useMachineAction>;
 
 /**
- * Gives focus back to `button` when it can take it again. A button that waits for the hub is
- * disabled meanwhile, and a question that is answered goes away with focus in it, so the browser
- * drops focus to the page; this puts it back where the person left it, unless they have moved on
- * to something else. When the button itself goes away with its answer, `button` is what held it. The
- * page takes focus when the answer leaves the button disabled.
+ * Like {@link useFocusBack}, for a question or a form that goes away with focus in it, or a button
+ * that goes with its answer: `next` takes focus in its place. That may be anything that left at the
+ * same moment, so `next` must do no harm when the next Space presses it.
  */
-export const useFocusBack = (
-  button: RefObject<HTMLElement | null>,
+export const useFocusNext = (
+  next: RefObject<HTMLElement | null>,
   away: boolean
 ) => {
   const wasAway = useRef(away);
 
-  useEffect(() => {
-    if (wasAway.current && !away && isFocusLost()) {
-      button.current?.focus({ preventScroll: true });
+  useEffect(followFocus, []);
 
-      if (isFocusLost()) {
-        focusPage();
-      }
+  useEffect(() => {
+    if (wasAway.current && !away) {
+      giveFocusBack(next.current);
     }
 
     wasAway.current = away;
-  }, [away, button]);
+  }, [away, next]);
+};
+
+const NOTHING = { current: null };
+
+/**
+ * Gives focus back once a wait ends. A button that waits for the hub is disabled meanwhile, and the
+ * browser drops focus to nothing; this puts it back where the person had it, and nowhere else. A
+ * button that focus reaches unasked is pressed by the Space they scroll with.
+ */
+export const useFocusBack = (away: boolean) => {
+  useFocusNext(NOTHING, away);
 };
 
 /**
@@ -334,7 +341,7 @@ export const ActionButton = ({
     state?.phase === "sending" ||
     (state?.phase === "confirming" && !confirming);
 
-  useFocusBack(ref, confirming || sending);
+  useFocusNext(ref, confirming || sending);
 
   return (
     <>
@@ -394,7 +401,7 @@ export const ActionMenu = ({
   const sending = state?.phase === "sending";
   const busy = sending || state?.phase === "confirming";
 
-  useFocusBack(ref, busy);
+  useFocusNext(ref, busy);
 
   return (
     <>

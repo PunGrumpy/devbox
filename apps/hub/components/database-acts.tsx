@@ -3,7 +3,12 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import {
   ACTION,
   BusyLabel,
@@ -163,7 +168,8 @@ export const ActButton = ({
     setAsking(false);
   }
 
-  useFocusBack(ref, asking || busy);
+  useFocusBack(busy);
+  useFocusNext(ref, question !== null && (asking || busy));
 
   return (
     <>

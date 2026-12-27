@@ -3,7 +3,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { ACTION, Badge, BusyLabel } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { InviteForm, InviteRow } from "@/components/invites";
@@ -64,7 +64,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
   const { attach, element, ref } = useAnchor();
   const name = personName(person);
 
-  useFocusBack(ref, asking !== null || sending);
+  useFocusNext(ref, asking !== null || sending);
 
   const change = async (to: Role) => {
     setAsking(null);

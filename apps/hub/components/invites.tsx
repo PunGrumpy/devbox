@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Ref } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { Command } from "@/components/command";
 import { ARRIVE, FIELD } from "@/components/form";
 import {
@@ -331,8 +331,8 @@ export const InviteRow = ({
 
   const isOver = ranOut(invite, now);
 
-  useFocusBack(withdrawal.ref, asking === "withdraw" || doing === "withdraw");
-  useFocusBack(
+  useFocusNext(withdrawal.ref, asking === "withdraw" || doing === "withdraw");
+  useFocusNext(
     renewal.ref,
     asking === "renew" || doing === "renew" || made !== null
   );

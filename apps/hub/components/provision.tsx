@@ -15,7 +15,7 @@ import {
 import type { Dispatch, RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { useFocusBack } from "@/components/actions";
+import { useFocusNext } from "@/components/actions";
 import { BrandMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import { CopyLabel, useCopied } from "@/components/copy";
@@ -497,8 +497,8 @@ const Make = ({ file, phase }: { file: string; phase: Phase }) => {
   const copy = useRef<HTMLButtonElement>(null);
   const make = useRef<HTMLButtonElement>(null);
 
-  useFocusBack(copy, phase.kind === "minting");
-  useFocusBack(make, phase.kind === "minted");
+  useFocusNext(copy, phase.kind === "minting");
+  useFocusNext(make, phase.kind === "minted");
 
   return (
     <>

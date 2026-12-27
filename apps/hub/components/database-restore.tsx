@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { useFocusBack } from "@/components/actions";
 import { RefusedOr, useAct } from "@/components/database-acts";
@@ -55,9 +55,8 @@ export const RestoreForm = ({
   );
 
   const isSending = busy !== null;
-  const button = useRef<HTMLButtonElement>(null);
 
-  useFocusBack(button, isSending);
+  useFocusBack(isSending);
 
   const name = nameIn(typed);
   const problem = isSending ? null : nameProblem(name, there);
@@ -144,7 +143,6 @@ export const RestoreForm = ({
           aria-busy={isSending}
           className={PRIMARY}
           disabled={isSending || problem !== null}
-          ref={button}
           type="submit"
         >
           <BusyLabel busy={isSending} idle="Restore" working="Asking…" />

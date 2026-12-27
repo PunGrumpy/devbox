@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { useFocusBack } from "@/components/actions";
@@ -84,19 +84,11 @@ export const useGitHub = (refused: string | null = null) => {
     refused === null ? { phase: "idle" } : { message: refused, phase: "failed" }
   );
 
-  const pressed = useRef<HTMLElement | null>(null);
-
   const go = () => {
-    if (state.phase !== "going") {
-      const had = document.activeElement;
-
-      pressed.current = had instanceof HTMLElement ? had : null;
-    }
-
     setState({ phase: "going" });
   };
 
-  useFocusBack(pressed, state.phase === "going");
+  useFocusBack(state.phase === "going");
 
   const leave = async () => {
     go();

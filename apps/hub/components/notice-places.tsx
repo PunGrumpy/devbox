@@ -4,7 +4,12 @@ import { useId, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import { Command } from "@/components/command";
 import { ActionRow, ARRIVE, Input, Tick } from "@/components/form";
 import {
@@ -287,9 +292,8 @@ const PlaceForm = ({
   const hearsNothing = kinds.length === 0 && newerKinds.length === 0;
   const problems = problemsOf({ address, name }, { others, place, service });
   const isAimed = address.trim() !== "";
-  const button = useRef<HTMLButtonElement>(null);
 
-  useFocusBack(button, sending);
+  useFocusBack(sending);
 
   const idOf = (part: "address" | "name") => `${id}-${part}`;
 
@@ -426,7 +430,6 @@ const PlaceForm = ({
           aria-busy={sending}
           className={PRIMARY}
           disabled={sending || hearsNothing}
-          ref={button}
           type="submit"
         >
           <BusyLabel
@@ -511,7 +514,7 @@ const RemovePlace = ({
   const { attach, element, ref } = useAnchor();
   const sending = phase === "sending";
 
-  useFocusBack(ref, phase !== "idle");
+  useFocusNext(ref, phase !== "idle");
 
   const remove = async () => {
     setPhase("sending");
@@ -568,11 +571,10 @@ const TestPlace = ({
   onSettled,
   place,
 }: Pick<PlaceProps, "onSaid" | "onSettled" | "place">) => {
-  const button = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const sending = phase === "sending";
 
-  useFocusBack(button, sending);
+  useFocusBack(sending);
 
   const test = async () => {
     setPhase("sending");
@@ -597,7 +599,6 @@ const TestPlace = ({
       onClick={() => {
         void test();
       }}
-      ref={button}
       type="button"
     >
       <BusyLabel busy={sending} idle="Send test" working="Sending…" />
@@ -615,7 +616,7 @@ const Place = (props: PlaceProps) => {
   const [changing, setChanging] = useState(false);
   const isChanging = changing && may("change-notice-place");
 
-  useFocusBack(change, isChanging);
+  useFocusNext(change, isChanging);
 
   if (isChanging) {
     return (
@@ -783,9 +784,9 @@ export const NoticePlaces = ({
   const isKeyless = lacksKey || !canSave;
   const isOpen = (adding || !isConnected) && !isKeyless;
 
-  useFocusBack(start, adding);
-  useFocusBack(page, isOpen);
-  useFocusBack(page, isKeyless);
+  useFocusNext(start, adding);
+  useFocusNext(page, isOpen);
+  useFocusNext(page, isKeyless);
 
   const refreshAfter = async (about: NoticePlace) => {
     await noticePlacesStore.refresh();

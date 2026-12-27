@@ -7,12 +7,65 @@ export const focusPage = () => {
 
 /** Whether the browser dropped focus to nothing, as it does when what has it goes or is disabled. */
 export const isFocusLost = () =>
-  document.activeElement === null || document.activeElement === document.body;
+  document.activeElement === null ||
+  document.activeElement === document.body ||
+  document.activeElement.matches(":disabled");
 
 const SETTLED_MS = 100;
 
 const isGone = (element: Element) =>
   !element.isConnected || element.closest("[hidden]") !== null;
+
+const isOff = (element: Element) =>
+  isGone(element) || element.matches(":disabled, [inert] *");
+
+let watched: Document | null = null;
+let held: Element | null = null;
+
+const onFocus = ({ target }: FocusEvent) => {
+  held = target instanceof Element ? target : null;
+};
+
+const onLeave = ({ target }: FocusEvent) => {
+  queueMicrotask(() => {
+    if (held === target && isFocusLost() && held !== null && !isOff(held)) {
+      held = null;
+    }
+  });
+};
+
+/** Follows where the person has focus from now on, once for each document. */
+export const followFocus = () => {
+  if (watched === document) {
+    return;
+  }
+
+  watched = document;
+  held = isFocusLost() ? null : document.activeElement;
+  document.addEventListener("focusin", onFocus);
+  document.addEventListener("focusout", onLeave);
+};
+
+/**
+ * Gives focus back to what the browser took it from, as it does when it disables a button, or to
+ * `next` when that is gone. The page takes it when that is still disabled. Does nothing when the
+ * person never had focus on anything, has it elsewhere, or let go of it with a click beside it.
+ */
+export const giveFocusBack = (next: HTMLElement | null) => {
+  if (!isFocusLost() || held === null) {
+    return;
+  }
+
+  const back = isGone(held) ? next : held;
+
+  if (back instanceof HTMLElement) {
+    back.focus({ preventScroll: true });
+
+    if (isFocusLost()) {
+      focusPage();
+    }
+  }
+};
 
 /**
  * Gives focus to the page when what had it leaves, as a row does with its machine, or is hidden, as
@@ -20,28 +73,27 @@ const isGone = (element: Element) =>
  * Returns how to stop.
  */
 export const keepFocus = () => {
-  let last: EventTarget | null = null;
+  let seen: Element | null = null;
   let soon: ReturnType<typeof setTimeout> | undefined;
 
-  const onFocus = ({ target }: FocusEvent) => {
-    last = target;
-  };
+  followFocus();
 
   const watch = new MutationObserver(() => {
-    if (!(last instanceof Element && isGone(last))) {
+    if (held === null || held === seen || !isGone(held)) {
       return;
     }
 
-    last = null;
+    seen = held;
     clearTimeout(soon);
     soon = setTimeout(() => {
+      seen = null;
+
       if (isFocusLost()) {
         focusPage();
       }
     }, SETTLED_MS);
   });
 
-  document.addEventListener("focusin", onFocus);
   watch.observe(document.body, {
     attributeFilter: ["hidden"],
     childList: true,
@@ -51,6 +103,5 @@ export const keepFocus = () => {
   return () => {
     clearTimeout(soon);
     watch.disconnect();
-    document.removeEventListener("focusin", onFocus);
   };
 };

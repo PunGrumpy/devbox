@@ -8,7 +8,12 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import { Command } from "@/components/command";
 import { DeployPicker } from "@/components/deploy-picker";
 import { ActionRow, ARRIVE, Input } from "@/components/form";
@@ -99,9 +104,8 @@ const MakeToken = ({
   const [chosen, setChosen] = useState(NO_DEPLOYS);
   const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
   const sending = phase === "sending";
-  const button = useRef<HTMLButtonElement>(null);
 
-  useFocusBack(button, sending);
+  useFocusBack(sending);
 
   const make = async () => {
     const name = agentNameIn(typed);
@@ -182,7 +186,6 @@ const MakeToken = ({
           aria-busy={sending}
           className={PRIMARY}
           disabled={sending || typed.trim() === ""}
-          ref={button}
           type="submit"
         >
           <BusyLabel busy={sending} idle="Make token" working="Making…" />
@@ -298,9 +301,8 @@ const EditToken = ({
   const [chosen, setChosen] = useState(had);
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const sending = phase === "sending";
-  const button = useRef<HTMLButtonElement>(null);
 
-  useFocusBack(button, sending);
+  useFocusBack(sending);
 
   const save = async () => {
     setPhase("sending");
@@ -358,7 +360,6 @@ const EditToken = ({
             aria-busy={sending}
             className={PRIMARY}
             disabled={sending}
-            ref={button}
             type="submit"
           >
             <BusyLabel busy={sending} idle="Save" working="Saving…" />
@@ -377,7 +378,7 @@ const RemoveToken = ({
   const { attach, element, ref } = useAnchor();
   const sending = phase === "sending";
 
-  useFocusBack(ref, phase !== "idle");
+  useFocusNext(ref, phase !== "idle");
 
   const remove = async () => {
     setPhase("sending");
@@ -424,7 +425,7 @@ const TokenRow = ({ onSettled, projects, said, token }: TokenProps) => {
   const change = useRef<HTMLButtonElement>(null);
   const isEdited = had !== null && mayChange("change-agent-token");
 
-  useFocusBack(change, isEdited);
+  useFocusNext(change, isEdited);
 
   if (isEdited) {
     return (
@@ -542,7 +543,7 @@ export const AgentTokens = () => {
   const start = useRef<HTMLButtonElement>(null);
   const isMaking = making && mayChange("add-agent-token");
 
-  useFocusBack(start, isMaking || made !== null);
+  useFocusNext(start, isMaking || made !== null);
 
   const settle = async (outcome: Outcome, about: string | null) => {
     if (!outcome.ok && outcome.signedOut) {
