@@ -272,7 +272,7 @@ describe("a project a hub connects to a database", () => {
   });
 
   test("is refused when there is no such project or database, it is connected, or the database is not up", async () => {
-    const server = machine();
+    const server = machine("never-ready");
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
@@ -280,6 +280,7 @@ describe("a project a hub connects to a database", () => {
         yield* make(hub);
         yield* hub.settle(WEB);
         const settling = yield* connect(hub);
+        publish(server, "a");
         yield* settled(hub);
         const noProject = yield* connect(hub, { project: "api" });
         const none = yield* disconnect(hub);

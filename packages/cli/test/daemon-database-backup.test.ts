@@ -378,12 +378,14 @@ describe("a dump a hub asks for", () => {
 
   test("is refused of a database the machine does not hold, one on its way, and one that is down", async () => {
     const server = backed();
+    publish(server, "a", "never-ready");
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
         const unknown = yield* dump(hub);
         yield* make(hub);
         const early = yield* dump(hub);
+        publish(server, "a");
         yield* settled(hub);
         const container = server.docker.containers.get(serverOf("main"));
 
