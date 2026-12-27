@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
-import { backupArgs, MANIFEST } from "@devbox/machine/backup-plan.ts";
+import {
+  backupArgs,
+  excludeLine,
+  MANIFEST,
+} from "@devbox/machine/backup-plan.ts";
 import type { Source } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
@@ -23,7 +27,6 @@ import {
   parseEnv,
   recordRun,
 } from "@devbox/machine/backup.ts";
-import { MachineFile, machineFile } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output, plural } from "@devbox/machine/output.ts";
@@ -38,6 +41,7 @@ import {
   Schema,
 } from "effect";
 
+import { claudeCaches, claudeSources, foldersOf } from "./claude.ts";
 import { ensureConfig } from "./config.ts";
 import { excludedBy } from "./exclude.ts";
 import { entriesFromStage, parseSources, RESTIC_TAG } from "./model.ts";
@@ -80,26 +84,6 @@ const prepareConfig = Effect.gen(function* () {
   return { home, paths: backupPaths(home) };
 });
 
-const dataDir = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
-    const text = yield* fs
-      .readFileString(machineFile(home))
-      .pipe(Effect.option);
-
-    return Option.match(
-      Option.flatMap(
-        text,
-        Schema.decodeUnknownOption(Schema.fromJsonString(MachineFile))
-      ),
-      {
-        onNone: () => home,
-        onSome: (machine) => machine.data,
-      }
-    );
-  });
-
 const session = (needed: readonly string[]) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -125,6 +109,7 @@ const session = (needed: readonly string[]) =>
       });
     }
 
+    const { data } = yield* foldersOf(home);
     yield* tools(needed);
     yield* fs
       .makeDirectory(paths.state, { recursive: true })
@@ -135,7 +120,7 @@ const session = (needed: readonly string[]) =>
     const env = {
       ...values,
       RESTIC_HOST: host,
-      DEVBOX_DATA: yield* dataDir(home),
+      DEVBOX_DATA: data,
     };
 
     return {
@@ -313,7 +298,8 @@ const readSources = Effect.gen(function* () {
     .readFileString(paths.sources)
     .pipe(Effect.mapError(fsFailed));
 
-  const { sources, issues } = parseSources(text, home, yield* dataDir(home));
+  const { data } = yield* foldersOf(home);
+  const { sources, issues } = parseSources(text, home, data);
 
   if (issues.length > 0) {
     return yield* new BackupFailed({
@@ -327,7 +313,25 @@ const readSources = Effect.gen(function* () {
   return sources;
 });
 
-export const loadSources = Effect.flatMap(readSources, resolveSources);
+/**
+ * The sources that exist: those the sources file lists, and each Claude home T3 Code uses that is in
+ * none of them. The homes are looked up each time, since T3 Code gets a new one long after the
+ * sources file was written.
+ */
+export const loadSources = Effect.gen(function* () {
+  const { home } = yield* Locations;
+  const sources = yield* Effect.flatMap(readSources, resolveSources);
+  const { homes, unread } = yield* claudeSources(home);
+  const found = yield* resolveSources(homes);
+
+  for (const claude of found) {
+    if (!sources.some((source) => isUnderRoot(claude.path, source.path))) {
+      sources.push(claude);
+    }
+  }
+
+  return { sources, unread, caches: claudeCaches(found) };
+});
 
 const neverEnded = (cause: Cause.Cause<BackupFailed | BackupRefused>) =>
   Cause.hasInterrupts(cause) ||
@@ -371,7 +375,7 @@ const backUp = Effect.gen(function* () {
   yield* withLock(
     paths.lock,
     Effect.gen(function* () {
-      const sources = yield* loadSources;
+      const { caches, sources, unread } = yield* loadSources;
 
       if (sources.length === 0) {
         return yield* new BackupFailed({
@@ -394,7 +398,7 @@ const backUp = Effect.gen(function* () {
       );
 
       const excluded: Excluded = (file) =>
-        isUnderRoot(file, own) || named(file);
+        isUnderRoot(file, own) || caches.includes(file) || named(file);
 
       const plan = yield* discover(paths.stage, sources, excluded);
       yield* stageSnapshots(plan, {
@@ -402,13 +406,33 @@ const backUp = Effect.gen(function* () {
         excludes: paths.generatedExcludes,
         keepsOwners: false,
       });
+
+      const cacheExcludes = path.join(paths.state, "claude-excludes");
+      yield* fs
+        .writeFileString(
+          cacheExcludes,
+          caches.map((dir) => `${excludeLine(dir)}\n`).join("")
+        )
+        .pipe(Effect.mapError(fsFailed));
       yield* out.log(`sqlite snapshots: ${plan.snapshots.length}`);
       yield* ensureRepository(repository);
       yield* restic(
         repository,
-        backupArgs(plan, repository, [paths.generatedExcludes, paths.excludes])
+        backupArgs(plan, repository, [
+          paths.generatedExcludes,
+          cacheExcludes,
+          paths.excludes,
+        ])
       );
       yield* forgetOld(repository);
+
+      if (Option.isSome(unread)) {
+        return yield* new BackupFailed({
+          message: `${unread.value} cannot be read, so Claude homes it names may be missing from this backup`,
+          hint: "the rest was backed up. Fix that file, then run again",
+        });
+      }
+
       yield* out.success(
         `backed up ${plural(plan.sources.length, "source")} and ${plural(plan.snapshots.length, "sqlite snapshot")}`
       );
@@ -440,7 +464,10 @@ const unlisted = (target: AbsolutePath, stage: AbsolutePath) =>
     yield* out.note(
       `${MANIFEST} is missing from the snapshot, so the sources file maps the names`
     );
-    const sources = yield* readSources;
+    const { home } = yield* Locations;
+    const listed = yield* readSources;
+    const { homes } = yield* claudeSources(home, target);
+    const sources = [...listed, ...homes];
     const directories = new Set<string>();
 
     for (const source of sources) {
@@ -475,7 +502,7 @@ export const restoreBackup = (targetDir: string, snapshot: string) =>
     const out = yield* Output;
     const fs = yield* FileSystem.FileSystem;
     yield* mustNameSnapshot(snapshot);
-    const { paths, repository } = yield* session(["restic"]);
+    const { home, paths, repository } = yield* session(["restic"]);
 
     const { entries, target } = yield* restoreInto(repository, {
       snapshot,
@@ -486,7 +513,16 @@ export const restoreBackup = (targetDir: string, snapshot: string) =>
     });
 
     const sources = yield* readSources.pipe(Effect.orElseSucceed(() => []));
-    const roots = new Set([...entries, ...sources].map((item) => item.path));
+
+    const homes = yield* claudeSources(home, target).pipe(
+      Effect.map((claude) => claude.homes),
+      Effect.orElseSucceed(() => [])
+    );
+
+    const roots = new Set(
+      [...entries, ...sources, ...homes].map((item) => item.path)
+    );
+
     yield* out.log("Stop the agents, then move what you need into place:");
 
     for (const root of roots) {
@@ -509,7 +545,15 @@ export const listSources = Effect.gen(function* () {
   const out = yield* Output;
   yield* prepareConfig;
 
-  for (const source of yield* loadSources) {
+  const { sources, unread } = yield* loadSources;
+
+  for (const source of sources) {
     yield* out.stdout(`${source.name}\t${source.path}\n`);
+  }
+
+  if (Option.isSome(unread)) {
+    yield* out.warn(
+      `${unread.value} cannot be read, so Claude homes it names may be missing`
+    );
   }
 });

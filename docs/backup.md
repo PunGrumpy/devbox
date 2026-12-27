@@ -9,6 +9,15 @@ devbox backup restore <target-dir> [--snapshot <id>]   # restore everything into
 devbox backup sources  # list the sources that exist on this machine
 ```
 
+It backs up what agents remember, not your work. Repositories, worktrees, `~/.config` and `~/.ssh` are not in it, so a change you have not pushed is lost with the machine. To add a folder, give it a line in `~/.config/devbox/backup/sources`:
+
+```text
+code       ~/Developments
+worktrees  $DATA/.t3/worktrees
+```
+
+The `excludes` file already leaves `node_modules` and `.cache` out of these. Add `.venv`, `.next` and `dist` if you have them. `~/.ssh` holds private keys. Make new ones on a new machine instead.
+
 ## Set it up
 
 1. In the Cloudflare dashboard, open R2 and create a bucket, for example `agent-backup`.
@@ -41,6 +50,7 @@ The repository is useless without the password. If the only copy sits on the mac
 ## What a run does
 
 - Reads `sources`: one `<name> <path>` per line, `~` allowed. Add an agent by adding a line. A path that does not exist is skipped with a note. A line that is not `<name> <path>` stops the run.
+- Adds every Claude home that T3 Code's settings name, such as `~/.claude-work`, unless a source already holds it. It looks them up at each run, so an account you add later is in the next backup. Their `plugins/cache` and `plugins/.trash` stay out. To leave a home out, add its path to `excludes`. When the settings cannot be read, it backs up the rest and then fails, so the hub tells you.
 - Finds every SQLite file under a source by its first 16 bytes, not by its extension. Gemini uses `.db` and Codex uses `.sqlite`, and a file with those names may not be a database. It skips files and folders that `excludes` names, and its own `~/.local/state/devbox/backup`, so a source may hold that folder, as `home ~` does.
 - Snapshots each one with `sqlite3 .backup` into `~/.local/state/devbox/backup/sqlite/<name>/`, checks it with `pragma quick_check`, and leaves the live file and its `-wal`, `-shm` and `-journal` out of restic. Any `*.sqlite-wal`, `*.sqlite-shm`, `*.db-wal` and `*.db-shm` file in a source is left out too. Copying a live WAL database can capture a torn state.
 - Writes `.manifest.json` next to the snapshots. It lists each snapshot's source name, source path and path inside the source, so a restore does not depend on the current `sources` file.
