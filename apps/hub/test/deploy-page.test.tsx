@@ -284,6 +284,32 @@ describe("Deploy", () => {
     expect(said()).toContain(error);
   });
 
+  test("still says why yours was refused where the page had missed an earlier release", async () => {
+    const error = "This takes the role of member.";
+
+    answers = {
+      deploy: { body: { error }, status: 403 },
+      now: {
+        ...SHOP,
+        deployment: { kept: "3", live: "4", next: null },
+        releases: [release("4"), ...SHOP.releases],
+      },
+    };
+    await mount(allowing("deploy", "project-log"));
+    taken = true;
+    await press("Deploy");
+
+    expect(said()).toContain(error);
+
+    await becomes({
+      ...SHOP,
+      deployment: { kept: "4", live: "5", next: null },
+      releases: [release("5"), release("4"), ...SHOP.releases],
+    });
+
+    expect(said()).not.toContain(error);
+  });
+
   test("takes back that it did not start once the page shows the deploy, and gives the focus back at its end", async () => {
     answers = {
       deploy: {
