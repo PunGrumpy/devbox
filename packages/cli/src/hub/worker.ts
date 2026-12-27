@@ -16,7 +16,7 @@ import {
 import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
-import { stillJoined } from "./enroll.ts";
+import { joinsOnce, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
@@ -308,6 +308,7 @@ export class Hub {
   readonly #state: HubState;
   readonly #env: HubEnv;
   readonly #kv: Kv;
+  readonly #atomically: HubDatabase["atomically"];
   readonly #calls = new Calls();
   readonly #edge: Edge;
   readonly #gate: Gate;
@@ -318,12 +319,22 @@ export class Hub {
     this.#state = state;
     this.#now = now;
     this.#env = env;
-    this.#kv = kvOf(state);
+    const { kv, reread } = joinsOnce(kvOf(state));
+    this.#kv = kv;
+    this.#atomically = (write) => {
+      try {
+        return state.storage.transactionSync(write);
+      } catch (error) {
+        reread();
+
+        throw error;
+      }
+    };
 
     const database: HubDatabase = {
       sql: (statement, ...values) =>
         state.storage.sql.exec(statement, ...values).toArray(),
-      atomically: (write) => state.storage.transactionSync(write),
+      atomically: this.#atomically,
     };
 
     const { sql } = database;
@@ -507,7 +518,7 @@ export class Hub {
 
   #checked(now: number) {
     try {
-      const notices = this.#state.storage.transactionSync(() =>
+      const notices = this.#atomically(() =>
         tick(this.#kv, this.#attachments(), now)
       );
 
