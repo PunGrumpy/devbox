@@ -177,6 +177,7 @@ const hubOf = ({
     attachments: () => [reporting(joinedAs), reporting("edge-8", false)],
     linesOf: (name) => (name === "edge-8" ? [] : [line]),
     close: () => {},
+    atomically: (write) => write(),
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),

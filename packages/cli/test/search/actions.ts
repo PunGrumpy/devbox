@@ -651,6 +651,7 @@ const world = async () => {
     close: (name) => {
       hangUp(name, 1000);
     },
+    atomically: (write) => write(),
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
