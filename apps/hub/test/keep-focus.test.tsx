@@ -37,6 +37,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { AddMachineSheet } = await import("@/components/add-machine");
+const { Refresh } = await import("@/components/pages");
 const { SetupSection, useApply } = await import("@/components/setup");
 
 let root: Root | null = null;
@@ -209,4 +210,27 @@ test("Apply sends one change however often it is pressed, and keeps the keyboard
   expect(document.body.textContent).not.toContain("setting itself up");
   expect(applies()).toHaveLength(1);
   expect(heldBy(button)).toBe(true);
+});
+
+test("Try again leaves the keyboard on the page when the answer takes it away", async () => {
+  const again = (
+    <Refresh
+      label="Try again"
+      onRefresh={async () => {
+        await Promise.resolve();
+      }}
+    />
+  );
+
+  await show(
+    <main id="content" tabIndex={-1}>
+      {again}
+    </main>
+  );
+  await settledStep(() => {
+    document.querySelector("button")?.focus();
+  });
+  await show(<main id="content" tabIndex={-1} />);
+
+  expect(document.activeElement?.id).toBe("content");
 });

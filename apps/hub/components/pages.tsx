@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Panel, PILL } from "@/components/frame";
 import { Fleet } from "@/components/home";
@@ -67,18 +67,35 @@ interface RefreshProps {
   onRefresh: () => Promise<void>;
 }
 
-/** Asks the hub again, in words, where the page says the hub stopped answering. */
+/**
+ * Asks the hub again, in words, where the page says the hub stopped answering. The answer takes the
+ * button away with what it stands in, so the page takes the focus it had.
+ */
 export const Refresh = ({
   label,
   onRefresh,
 }: RefreshProps & { label: string }) => {
   const { pending, start } = useRefresh(onRefresh);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const mine = button.current;
+
+    return () => {
+      if (mine !== null && document.activeElement === mine) {
+        document
+          .querySelector<HTMLElement>("#content")
+          ?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
 
   return (
     <button
       aria-busy={pending}
       className={`${PILL} cursor-pointer`}
       onClick={start}
+      ref={button}
       type="button"
     >
       <Turning pending={pending} />
