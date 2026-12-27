@@ -19,9 +19,12 @@ export const DOMAIN_HEADS = [
 
 /** One address on the internet that the hub knows of. */
 export interface DomainRow {
+  /** How its certificate stands, or that its machine is away. */
   readonly certificate: string;
   /** Where the address opens, or null while nothing answers there. */
   readonly href: string | null;
+  /** Whether its machine is away, so the hub knows nothing newer. */
+  readonly isAway: boolean;
   /** Whether something about it wants a look. */
   readonly isOpen: boolean;
   readonly leadsTo: string;
@@ -41,11 +44,12 @@ const ofProjects = (projects: readonly Project[]) =>
       (domain) =>
         ({
           machine,
-          certificate: certificateText(domain),
+          certificate: online ? certificateText(domain) : "Offline",
           href:
             answers && project.deployment.live !== null
               ? addressOf(domain)
               : null,
+          isAway: !online,
           isOpen: online && !isSettled(domain),
           leadsTo: name,
           name: domain.name,
@@ -66,6 +70,7 @@ const ofTunnels = (
     return {
       certificate: isStray ? "May still answer" : "At Cloudflare",
       href: made.url,
+      isAway: false,
       isOpen: isStray,
       leadsTo: "T3 Code",
       machine: known?.name ?? made.name,

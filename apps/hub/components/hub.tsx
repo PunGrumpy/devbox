@@ -646,7 +646,14 @@ export const HubPage = ({
     }
 
     if (route.kind === "backups") {
-      return <FleetBackups now={now} projects={projects} snapshot={snapshot} />;
+      return (
+        <FleetBackups
+          now={now}
+          onRetry={onAskProjects}
+          projects={projects}
+          snapshot={snapshot}
+        />
+      );
     }
 
     if (route.kind === "provision") {

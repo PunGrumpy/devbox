@@ -159,11 +159,15 @@ describe("search", () => {
       "Settings",
       "Appearance",
       "Shortcuts",
+      "General",
       "People",
       "Agent access",
       "Notices",
     ]);
     expect(names("theme")).toEqual(["Appearance"]);
+    expect(names("general")).toEqual(["General"]);
+    expect(names("profile")).toEqual(["Settings"]);
+    expect(names("sign out")).toEqual(["Settings"]);
     expect(names("topo")).toEqual(["Topology"]);
   });
 
@@ -232,7 +236,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search({ machines: fleet }, "e", NOW);
 
-    expect(count).toBe(15);
+    expect(count).toBe(16);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -255,9 +259,10 @@ describe("search", () => {
       "9:#/integrations",
       "10:#/settings",
       "11:#/settings/appearance",
-      "12:#/settings/people",
-      "13:#/settings/agents",
-      "14:#/settings/notices",
+      "12:#/settings/general",
+      "13:#/settings/people",
+      "14:#/settings/agents",
+      "15:#/settings/notices",
     ]);
   });
 

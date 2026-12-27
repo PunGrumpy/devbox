@@ -11,7 +11,9 @@ interface SettingCardProps extends PropsWithChildren {
 /** Settings that belong together: a `Setting` on each row, and what is true of them all at the foot. */
 export const SettingCard = ({ children, note }: SettingCardProps) => (
   <div className={CARD}>
-    <ul className="divide-line flex flex-col divide-y">{children}</ul>
+    <ul className="*:border-line flex flex-col *:not-first:border-t">
+      {children}
+    </ul>
     {note === undefined ? null : <CardFoot note={note} />}
   </div>
 );
@@ -27,7 +29,7 @@ interface SettingProps {
   /** What stands before the name, such as a person's picture. */
   mark?: ReactNode;
   name: ReactNode;
-  /** Set for one that does nothing on a phone, where the page has no sidebar. */
+  /** Set for one of the sidebar, which folds only on a wide window with a mouse. */
   wideOnly?: boolean;
 }
 
@@ -39,7 +41,9 @@ export const Setting = ({
   name,
   wideOnly = false,
 }: SettingProps) => (
-  <li className={`${ROW} ${wideOnly ? "max-side:hidden" : ""}`}>
+  <li
+    className={`${ROW} ${wideOnly ? "max-side:hidden not-pointer-fine:hidden" : ""}`}
+  >
     <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-3">
       {mark}
       <div className="min-w-0">

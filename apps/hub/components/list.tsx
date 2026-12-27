@@ -527,3 +527,16 @@ export const FlushHead = ({
     </tr>
   </thead>
 );
+
+/** What the hub did not say, in the place of it or over what it last said, and a way to ask again. */
+export const Retry = ({
+  children,
+  onRetry,
+}: PropsWithChildren<{ onRetry: () => void }>) => (
+  <EmptyCard>
+    {children}
+    <button className={TEXT_LINK} onClick={onRetry} type="button">
+      Try again
+    </button>
+  </EmptyCard>
+);

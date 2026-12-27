@@ -239,7 +239,16 @@ const PAGES: readonly Page[] = [
   },
   {
     excerpt: "The GitHub account this browser is signed in as, and sign out.",
-    keywords: ["account", "user", "github", "logout", "preferences"],
+    keywords: [
+      "account",
+      "profile",
+      "user",
+      "github",
+      "logout",
+      "sign",
+      "out",
+      "preferences",
+    ],
     title: "Settings",
     to: { kind: "settings", section: "profile" },
   },
@@ -254,6 +263,12 @@ const PAGES: readonly Page[] = [
     keywords: ["settings", "keyboard", "keys", "hotkeys", "help"],
     title: "Shortcuts",
     to: { kind: "settings", section: "shortcuts" },
+  },
+  {
+    excerpt: "Where this hub runs, and its address.",
+    keywords: ["settings", "hub", "address", "url", "worker"],
+    title: "General",
+    to: { kind: "settings", section: "general" },
   },
   {
     excerpt: "Which GitHub accounts may sign in to this hub.",

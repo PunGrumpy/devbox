@@ -16,6 +16,7 @@ import {
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { Away } from "@/components/standing";
 import { DOMAIN_HEADS, domainRows, domainsFound } from "@/lib/domains";
 import type { DomainRow } from "@/lib/domains";
 import { machineNamed } from "@/lib/machines";
@@ -25,7 +26,7 @@ import { hrefOf } from "@/lib/route";
 
 const Row = ({
   machine,
-  row: { certificate, href, isOpen, leadsTo, name, to, ...row },
+  row: { certificate, href, isAway, isOpen, leadsTo, name, to, ...row },
 }: {
   machine: Machine | null;
   row: DomainRow;
@@ -41,7 +42,11 @@ const Row = ({
       <span
         className={`flex items-center gap-2 ${isOpen ? "text-fg" : "text-muted"}`}
       >
-        <SeverityMark severity={isOpen ? "warning" : "info"} />
+        {isAway ? (
+          <Away />
+        ) : (
+          <SeverityMark severity={isOpen ? "warning" : "info"} />
+        )}
         {certificate}
       </span>
     </td>

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { PropsWithChildren } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { FleetDomains } from "@/components/domains";
@@ -10,6 +9,7 @@ import {
   FlushTable,
   MenuCell,
   NoneShown,
+  Retry,
   RowName,
   TabRow,
   TEXT_LINK,
@@ -277,18 +277,6 @@ const ProjectList = ({
     </>
   );
 };
-
-const Retry = ({
-  children,
-  onRetry,
-}: PropsWithChildren<{ onRetry: () => void }>) => (
-  <EmptyCard>
-    {children}
-    <button className={TEXT_LINK} onClick={onRetry} type="button">
-      Try again
-    </button>
-  </EmptyCard>
-);
 
 const PROJECTS_PAGES = [
   "domains",
