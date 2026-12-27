@@ -13,12 +13,11 @@ const HTTP_CREATED = 201;
 
 const personSchema = z.object({
   id: z.string(),
-  isFixed: z.boolean(),
   login: z.string().nullable(),
   role: z.enum(ROLES),
 });
 
-/** `isFixed` is an owner the hub's settings name, by id alone. */
+/** `login` is null for an owner the hub knows by id alone, until GitHub says it. */
 export type Person = z.infer<typeof personSchema>;
 
 const listSchema = z.object({ people: z.array(personSchema) });

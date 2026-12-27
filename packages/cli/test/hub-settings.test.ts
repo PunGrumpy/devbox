@@ -19,7 +19,6 @@ const EVERYTHING = {
   GITHUB_CLIENT_ID: CLIENT_ID,
   GITHUB_CLIENT_SECRET: CLIENT_SECRET,
   HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
-  HUB_GITHUB_USERS: "4242, 5151",
   HUB_READ_TOKEN: READ_TOKEN,
   HUB_URL: "https://hub.example.com/anywhere",
 } satisfies HubEnvironment;
@@ -27,11 +26,10 @@ const EVERYTHING = {
 const said = (env: HubEnvironment) => settingsOf(env, "cloudflare");
 
 describe("how a hub says it is set up", () => {
-  test("names who may sign in, which tokens are set and where notices go", () => {
+  test("names its address, which tokens are set and where notices go", () => {
     expect(said(EVERYTHING)).toMatchObject({
       address: "https://hub.example.com",
       notices: { host: "hooks.example.com", programs: true, signed: true },
-      people: ["4242", "5151"],
       problems: { notices: [], tokens: [] },
       runsOn: "cloudflare",
       tokens: { deploy: true, read: true },
@@ -42,7 +40,6 @@ describe("how a hub says it is set up", () => {
     expect(said({})).toMatchObject({
       address: null,
       notices: null,
-      people: [],
       problems: { notices: [], tokens: [] },
       tokens: { deploy: false, read: false },
     });
