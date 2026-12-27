@@ -16,6 +16,7 @@ import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationsPart } from "@/components/integrations";
+import { Invited } from "@/components/invited";
 import { LoginGate } from "@/components/login";
 import { NeedsALook } from "@/components/look";
 import { useLooks } from "@/components/looks";
@@ -56,6 +57,7 @@ import type { Chord } from "@/lib/chords";
 import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
+import { inviteLink } from "@/lib/invite-link";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { urgentCount } from "@/lib/look";
 import {
@@ -885,6 +887,12 @@ export const Hub = () => {
     getServerMe
   );
 
+  const invite = useSyncExternalStore(
+    inviteLink.subscribe,
+    inviteLink.getState,
+    inviteLink.getServerState
+  );
+
   useEffect(followTheme, []);
 
   useEffect(() => {
@@ -899,6 +907,10 @@ export const Hub = () => {
       offered.abort();
     };
   }, []);
+
+  if (invite !== null) {
+    return <Invited held={invite} key={invite.token} />;
+  }
 
   if (status === "signed-out") {
     return <LoginGate />;

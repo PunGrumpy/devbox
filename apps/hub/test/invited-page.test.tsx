@@ -1,0 +1,296 @@
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { Root } from "react-dom/client";
+
+import { settledStep } from "./support/step";
+
+declare global {
+  interface Window {
+    readonly happyDOM: { readonly setURL: (url: string) => void };
+  }
+}
+
+const TOKEN = "t".repeat(43);
+
+const account = (login: string) => ({ login, id: "1", image: null, name: "" });
+
+const LOOK = {
+  expiresAt: "2026-07-31T00:00:00.000Z",
+  for: "octocat",
+  role: "member",
+};
+
+const GITHUB = "https://github.example.com/login/oauth/authorize?state=s";
+
+let guest: ReturnType<typeof account> | null = null;
+let user: (ReturnType<typeof account> & { readonly role: string }) | null =
+  null;
+let look: { readonly body: unknown; readonly status: number };
+let asked: string[] = [];
+
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ request, window }) => {
+          const { pathname, search } = new URL(request.url);
+          asked.push(`${request.method} ${pathname}${search}`);
+
+          const reply = (body: unknown, status = 200) =>
+            new window.Response(JSON.stringify(body), { status });
+
+          await Promise.resolve();
+
+          switch (pathname) {
+            case "/api/login": {
+              return reply({ guest, user, signIn: "ready" });
+            }
+
+            case "/api/invites/look": {
+              return reply(look.body, look.status);
+            }
+
+            case "/api/invites/take": {
+              guest = null;
+
+              return reply({ role: "member" });
+            }
+
+            case "/api/auth/sign-in/social": {
+              return reply({ url: GITHUB });
+            }
+
+            case "/api/logout": {
+              guest = null;
+              user = null;
+
+              return reply({});
+            }
+
+            default: {
+              return reply({}, 401);
+            }
+          }
+        },
+      },
+    },
+    navigation: { disableMainFrameNavigation: true },
+  },
+  url: "https://hub.example.com/",
+});
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { createRoot } = await import("react-dom/client");
+const { Hub } = await import("@/components/hub");
+const { inviteLink } = await import("@/lib/invite-link");
+
+let root: Root | null = null;
+
+const open = async (address = `/#/invite/${TOKEN}`) => {
+  window.happyDOM.setURL(new URL(address, "https://hub.example.com").href);
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const shown = root;
+
+  await settledStep(() => {
+    shown.render(<Hub />);
+  });
+  await settledStep();
+  await settledStep();
+};
+
+const close = async () => {
+  await settledStep(() => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.replaceChildren();
+};
+
+beforeEach(() => {
+  guest = null;
+  user = null;
+  look = { body: LOOK, status: 200 };
+  asked = [];
+});
+
+afterEach(async () => {
+  await close();
+  inviteLink.drop();
+});
+
+afterAll(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+const text = () => document.body.textContent;
+
+const buttons = () =>
+  [...document.querySelectorAll("button")].map(
+    ({ textContent }) => textContent
+  );
+
+const press = async (name: string) => {
+  await settledStep(() => {
+    [...document.querySelectorAll("button")]
+      .find(({ textContent }) => textContent === name)
+      ?.click();
+  });
+  await settledStep();
+};
+
+const took = () => asked.includes("POST /api/invites/take");
+
+describe("a link opened signed out", () => {
+  test("says who may do what on which hub, with one button", async () => {
+    await open();
+
+    expect(text()).toContain("You are invited to hub.example.com");
+    expect(text()).toContain("As a Member you see its machines");
+    expect(text()).toContain("Sign in as octocat.");
+    expect(buttons()).toEqual(["Sign in with GitHub"]);
+  });
+
+  test("names no account for an email's invite", async () => {
+    look = { body: { ...LOOK, for: "friend@example.com" }, status: 200 };
+    await open();
+
+    expect(text()).not.toContain("Sign in as");
+    expect(text()).not.toContain("friend@example.com");
+  });
+
+  test("the token leaves the address and reaches no request's address", async () => {
+    await open();
+
+    expect(window.location.href).toBe("https://hub.example.com/#/");
+
+    await press("Sign in with GitHub");
+
+    expect(window.location.href).toBe(GITHUB);
+    expect(asked.join(" ")).not.toContain(TOKEN);
+    expect(took()).toBe(false);
+  });
+
+  test("after GitHub it is taken by itself, and the tab forgets it", async () => {
+    await open();
+    await press("Sign in with GitHub");
+    await close();
+    guest = account("octocat");
+    await open("/");
+
+    expect(took()).toBe(true);
+    expect(sessionStorage.length).toBe(0);
+    expect(text()).not.toContain("invite");
+  });
+
+  test("says when GitHub came back as an account it is not for", async () => {
+    await open();
+    await press("Sign in with GitHub");
+    await close();
+    await open("/?error=not_allowed");
+
+    expect(document.querySelector("[role=alert]")?.textContent).toBe(
+      "GitHub signed you in as another account. This invite is for octocat."
+    );
+    expect(window.location.search).toBe("");
+
+    await press("Sign in with GitHub");
+
+    expect(window.location.search).toContain("prompt=select_account");
+  });
+});
+
+describe("a link opened by somebody signed in", () => {
+  test("waits for a press before it is taken", async () => {
+    guest = account("octocat");
+    await open();
+
+    expect(took()).toBe(false);
+
+    await press("Accept the invite");
+
+    expect(took()).toBe(true);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  test("as another account says which it is for, and signs this one out to switch", async () => {
+    guest = account("hubot");
+    await open();
+
+    expect(text()).toContain("This invite is for octocat");
+    expect(text()).toContain("You are signed in as hubot.");
+    expect(buttons()).toEqual(["Use another account"]);
+
+    await press("Use another account");
+
+    expect(
+      asked.filter((each) => each.startsWith("POST /api/")).slice(1)
+    ).toEqual(["POST /api/logout", "POST /api/auth/sign-in/social"]);
+    expect(window.location.href).toBe(
+      `${GITHUB}&prompt=select_account&login=octocat`
+    );
+  });
+
+  test("somebody who has a role hears so, and the way to the hub is theirs", async () => {
+    user = { ...account("octocat"), role: "viewer" };
+    await open();
+
+    expect(text()).toContain("You may use this hub already");
+    expect(text()).toContain("with the role of Viewer.");
+    expect(took()).toBe(false);
+
+    await press("Open the hub");
+
+    expect(sessionStorage.length).toBe(0);
+  });
+});
+
+describe("a link that opens nothing", () => {
+  test("says one plain thing", async () => {
+    look = { body: { error: "Gone." }, status: 404 };
+    await open();
+
+    expect(document.querySelector("h1")?.textContent).toBe(
+      "This invite cannot be used"
+    );
+    expect(buttons()).toEqual(["Open the hub"]);
+  });
+
+  test("a hub that does not answer is asked again, and the invite is kept", async () => {
+    look = { body: { error: "Its disk may be full." }, status: 503 };
+    await open();
+
+    expect(text()).toContain("Its disk may be full.");
+    expect(sessionStorage.length).toBe(1);
+
+    look = { body: LOOK, status: 200 };
+    await press("Try again");
+
+    expect(text()).toContain("You are invited to hub.example.com");
+  });
+});
+
+describe("a guest with no link", () => {
+  test("hears that they may not use the hub, and can sign out", async () => {
+    guest = account("hubot");
+    await open("/");
+
+    expect(text()).toContain("hubot may not use this hub");
+    expect(buttons()).toEqual(["Use another account", "Sign out"]);
+
+    await press("Sign out");
+
+    expect(asked).toContain("POST /api/logout");
+    expect(buttons()).toEqual(["Sign in with GitHub"]);
+  });
+});

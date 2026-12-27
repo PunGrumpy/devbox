@@ -83,7 +83,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## Let other people in
 
-An owner adds a person by their GitHub login and gives them a role. The hub asks GitHub for the login's numeric id and keeps that, so a login that changes hands lets nobody in. The People page, under Settings, does this, and shows everyone else who may use the hub. The page follows the role: it leaves out what yours does not reach, and says so where you would look for it. These requests need the session of an owner signed in to the page, too.
+The People page, under Settings, shows who may use the hub and what each of them may do. There an owner [invites somebody by a link](#invite-somebody-by-a-link), changes a role and takes a person out. A request can also add a person by their GitHub login, without a link. The hub keeps the numeric id GitHub gives for a login, so a login that changes hands lets nobody in. The page follows the role: it leaves out what yours does not reach, and says so where you would look for it. These requests need the session of an owner signed in to the page, too.
 
 | Role | May |
 | --- | --- |
@@ -106,7 +106,11 @@ A machine trusts the hub, not the person, so a role is only as safe as the hub. 
 
 ## Invite somebody by a link
 
-An owner can also make a link that lets one person in. The page for it is still to come, so for now these are requests. Making, listing and withdrawing need an owner's session. The hub sends no email: whoever makes the link passes it on.
+An owner lets somebody in with a link. On the People page, under Settings, type their GitHub login or their email, choose a role and press **Copy invite link**. The hub sends no email, so you pass the link on yourself. The page shows it until you press **Done** or load the page again. After that nobody can read it, and **New link** on their row makes another in its place. The row also says how long the invite is open, and **Withdraw** ends it.
+
+Whoever opens the link sees what they may do on this hub and signs in with GitHub. The page then takes the invite and opens the hub. Somebody signed in as another account than the one it names can switch there.
+
+The page asks for these. Making, listing and withdrawing need an owner's session.
 
 | Request | What it does |
 | --- | --- |
@@ -121,7 +125,7 @@ An owner can also make a link that lets one person in. The page for it is still 
 - Somebody who has a role already keeps it, and the invite stays open.
 - The hub holds 50 open invites at most.
 
-The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random bytes, and the hub keeps only its SHA-256. A browser sends no server the part after `#` and leaves it out of the referrer, so the page reads the token there and posts it. The GitHub sign-in comes back to an address without it, so the page has to keep the token in the tab meanwhile.
+The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random bytes, and the hub keeps only its SHA-256. A browser sends no server the part after `#` and leaves it out of the referrer, so the page reads the token there and posts it. The page also takes it off the address at once. The GitHub sign-in comes back to an address without it, so the page keeps the token in the tab until the invite is used or cannot be.
 
 While an invite is open that an account without a role may take, that account can sign in as a guest. A guest can ask `GET /api/login` who they are, take an invite and sign out. Every other request answers 401. With no such invite open the sign-in is refused, so a hub that has invited nobody keeps no session of a stranger. A person who was taken out is a guest too, until their session ends.
 
