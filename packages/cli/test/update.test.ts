@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Ran } from "@devbox/machine/host.ts";
 
 import { makeMachine, SELF } from "./support/host.ts";
+import { manifestWanting } from "./support/manifest.ts";
 import { devbox, devboxInTrouble } from "./support/run.ts";
 
 const ok = { code: 0, stdout: "", stderr: "" } satisfies Ran;
@@ -240,16 +241,13 @@ describe("devbox update", () => {
   test("stops on a Bun older than the new code needs, and the next run goes on where it stopped", async () => {
     const { m } = boxWith();
     const checkout = path.join(m.base, "devbox");
-    const workspace = path.join(checkout, "package.json");
+    const manifest = path.join(checkout, "packages/cli/package.json");
 
     const wants = (version: string) => {
-      writeFileSync(
-        workspace,
-        JSON.stringify({ devEngines: { packageManager: { version } } })
-      );
+      writeFileSync(manifest, manifestWanting(version));
     };
 
-    mkdirSync(checkout);
+    mkdirSync(path.dirname(manifest), { recursive: true });
     wants("99.0.0");
     m.self = ["/opt/bun", path.join(checkout, "packages/cli/src/cli.ts")];
     behind(m);

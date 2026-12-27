@@ -82,9 +82,9 @@ main() {
   # Bun reads .env and bunfig.toml from the folder somebody is in, and devbox is often run in a
   # project's. These flags keep that project's settings and preloads out of devbox.
   wants=$("$bun" --no-env-file --config=/dev/null -e '
-    const wants = require(process.argv[1]).devEngines.packageManager.version;
-    if (Bun.semver.order(Bun.version, wants) < 0) console.log(wants);
-  ' "$dir/package.json") || stop "$bun does not run. Install Bun again, from https://bun.sh."
+    const wants = require(process.argv[1]).devEngines?.packageManager?.version;
+    if (wants && Bun.semver.order(Bun.version, wants) < 0) console.log(wants);
+  ' "$dir/packages/cli/package.json") || stop "$bun does not run. Install Bun again, from https://bun.sh."
   [ -z "$wants" ] ||
     stop "devbox needs Bun $wants or newer, and $bun is $("$bun" --version). Run \`bun upgrade\`, then this again."
 

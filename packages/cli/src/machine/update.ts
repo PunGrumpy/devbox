@@ -26,7 +26,7 @@ const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 const PULL_MS = 5 * 60 * 1000;
 
-const Workspace = Schema.fromJsonString(
+const Manifest = Schema.fromJsonString(
   Schema.Struct({
     devEngines: Schema.Struct({
       packageManager: Schema.Struct({ version: Schema.String }),
@@ -39,9 +39,9 @@ const mustRunOn = (checkout: string) =>
     const fs = yield* FileSystem.FileSystem;
 
     const wants = yield* fs
-      .readFileString(path.join(checkout, "package.json"))
+      .readFileString(path.join(checkout, "packages/cli/package.json"))
       .pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Workspace)),
+        Effect.flatMap(Schema.decodeUnknownEffect(Manifest)),
         Effect.map((found) => found.devEngines.packageManager.version),
         Effect.orElseSucceed(() => Bun.version)
       );

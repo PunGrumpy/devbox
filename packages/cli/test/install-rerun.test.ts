@@ -15,6 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { manifestWanting } from "./support/manifest.ts";
+
 const ROOT = path.join(import.meta.dir, "..", "..", "..");
 const INSTALL = path.join(ROOT, "install.sh");
 const base = mkdtempSync(path.join(tmpdir(), "devbox-install-"));
@@ -53,13 +55,10 @@ const put = (file: string, text: string, mode = 0o644) => {
   chmodSync(file, mode);
 };
 
-const commit = (repo: string, note: string, wants = "1.4.4") => {
+const commit = (repo: string, note: string, wants = Bun.version) => {
   put(path.join(repo, "note"), note);
   put(path.join(repo, "packages/cli/src/cli.ts"), "");
-  put(
-    path.join(repo, "package.json"),
-    JSON.stringify({ devEngines: { packageManager: { version: wants } } })
-  );
+  put(path.join(repo, "packages/cli/package.json"), manifestWanting(wants));
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", note);
 };
