@@ -23,11 +23,13 @@ const owner = () => "owner" as const;
 
 // WARNING: the hub decides, in packages/cli/src/hub/roles.ts, and roles.test.ts holds this to it.
 const LEAST = {
+  "add-agent-token": owner,
   "add-person": owner,
   apply: owner,
   "backup-database": ({ act }) => (act === "dump" ? "member" : "owner"),
   "backup-project": member,
   board: member,
+  "change-agent-token": owner,
   "change-role": owner,
   "connect-cloudflare": owner,
   database: owner,
@@ -44,6 +46,7 @@ const LEAST = {
   "project-log": member,
   "project-secret": owner,
   reboot: owner,
+  "remove-agent-token": owner,
   "remove-database": owner,
   "remove-person": owner,
   "remove-project": owner,

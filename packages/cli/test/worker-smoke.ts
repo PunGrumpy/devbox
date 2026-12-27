@@ -775,6 +775,56 @@ const driveMcp = async (cookie: string) => {
   );
 };
 
+const Made = Schema.Struct({ id: Schema.String, token: Schema.String });
+
+const driveAgentToken = async (cookie: string) => {
+  const deploys = [{ machine: "edge-7", project: "web" }];
+
+  const reply = await postJson(
+    BASE,
+    "/api/agent-tokens",
+    { deploys, name: "smoke agent" },
+    cookie
+  );
+
+  const { id, token } = readJson(Made, await reply.text());
+  const bearer = { authorization: `Bearer ${token}` };
+  const held = await askMcp("tools/list", {}, bearer);
+
+  check(
+    reply.status === 201 && held.body.includes('"name":"deploy_project"'),
+    "an agent's token, made and kept in the Durable Object's own SQLite, opens /mcp",
+    `${reply.status} ${held.status} ${held.body}`
+  );
+
+  const one = `${BASE}/api/agent-tokens/${id}`;
+
+  const changed = await fetch(one, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ deploys: [] }),
+  });
+
+  const reads = await askMcp("tools/list", {}, bearer);
+
+  check(
+    changed.status === 200 && !reads.body.includes("deploy_project"),
+    "a change to an agent's token holds at its next request",
+    `${changed.status} ${reads.body}`
+  );
+
+  const removed = await fetch(one, { method: "DELETE", headers: { cookie } });
+  const gone = await askMcp("tools/list", {}, bearer);
+
+  check(
+    removed.status === 200 && gone.status === 401,
+    "an agent's token opens nothing once it is removed",
+    `${removed.status} ${gone.status}`
+  );
+
+  return token;
+};
+
 const driveSpoke = async (cookie: string, home: string) => {
   const enroll = await fetch(`${BASE}/api/enroll`, {
     method: "POST",
@@ -1300,6 +1350,7 @@ try {
   check(worker.ready, "wrangler dev starts the Worker");
   await drive();
   await driveMcp(await signedInCookie(BASE));
+  const agentToken = await driveAgentToken(await signedInCookie(BASE));
   await driveSpoke(await signedInCookie(BASE), home);
   await driveDaemon(await signedInCookie(BASE), daemonDir);
   await driveFakeDevboxd(await signedInCookie(BASE));
@@ -1321,8 +1372,10 @@ try {
     "wrangler dev never says the client secret, the session key or an access token"
   );
   check(
-    ![READ_TOKEN, DEPLOY_TOKEN].some((token) => worker.said().includes(token)),
-    "wrangler dev never says the read token or the deploy token"
+    ![READ_TOKEN, DEPLOY_TOKEN, agentToken].some((token) =>
+      worker.said().includes(token)
+    ),
+    "wrangler dev never says the read token, the deploy token or an agent's"
   );
   console.log("smoke passed");
 } finally {

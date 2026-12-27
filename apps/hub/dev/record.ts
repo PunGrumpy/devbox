@@ -20,7 +20,16 @@ type Asked = readonly [
 const ASKED: readonly Asked[] = [
   ["deploy", "edge-7", "started", { project: "shop" }],
   ["restart-unit", "edge-7", "done", { unit: "caddy.service" }],
+  ["deploy", "edge-7", "under-way", { project: "docs" }],
   ["reboot", "build-2", "unknown"],
+  [
+    "add-agent-token",
+    null,
+    "done",
+    { agent: "Codex", deploys: "edge-7/shop,edge-7/docs" },
+  ],
+  ["change-agent-token", null, "done", { agent: "Codex", deploys: "none" }],
+  ["remove-agent-token", null, "done", { agent: "Codex" }],
   ["remove-project", "edge-7", "refused", { project: "shop" }],
   ["updates", "core-4", "failed"],
   ["add-person", null, "done", { person: "example-dev", role: "member" }],
@@ -100,6 +109,7 @@ const ASKED: readonly Asked[] = [
 
 const PEOPLE = [
   { id: "4242", kind: "person", login: "made-up-user" },
+  { id: "1", kind: "agent", name: "Codex" },
   { kind: "agent" },
   { id: "5151", kind: "person", login: "example-dev" },
   { id: "4242", kind: "person", login: "made-up-user" },

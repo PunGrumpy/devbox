@@ -885,7 +885,8 @@ const world = async () => {
           tunnels: edge.tunnels,
           record: edge.record,
           people: edge.people,
-          by: Option.some({ kind: "agent" }),
+          agentTokens: edge.tokens.agents,
+          by: Option.some({ kind: "agent", held: Option.none() }),
           names: NAMES,
         }
       ).pipe(

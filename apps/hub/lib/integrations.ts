@@ -104,7 +104,7 @@ export const TOKEN_NOTE =
 
 /** What to do before {@link mcpCommand} works. */
 export const MCP_STEPS =
-  "Set HUB_READ_TOKEN on the hub first. Until then, /mcp answers 404. Put the same token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
+  "Make the agent a token of its own, or set HUB_READ_TOKEN on the hub. Until the hub has a token, /mcp answers 404. Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
 
 /** The command that gives Claude Code this hub's MCP, which leaves the token's variable for Claude Code to read. */
 export const mcpCommand = (origin: string) =>

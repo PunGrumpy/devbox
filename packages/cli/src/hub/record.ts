@@ -1,7 +1,9 @@
 import type { Fields } from "@devbox/machine/signed.ts";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Exit, Option, Schema } from "effect";
 
 import type { Action } from "./act.ts";
+import { mayDeploy } from "./agent-tokens.ts";
+import type { AgentToken } from "./agent-tokens.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { json, refuse } from "./login.ts";
 import type { Caller, Reply } from "./login.ts";
@@ -32,12 +34,18 @@ type About = typeof About.Type;
 
 type By =
   | { readonly kind: "person"; readonly id: string; readonly login: string }
-  | { readonly kind: "agent" };
+  | { readonly kind: "agent" }
+  | { readonly kind: "agent"; readonly id: string; readonly name: string };
 
-/** Who asked for a change: a person signed in to the page, or an agent with the deploy token. */
+export interface AskingAgent {
+  readonly kind: "agent";
+  /** None when it asked with a token the settings hold. */
+  readonly held: Option.Option<AgentToken>;
+}
+
 export type Asker =
   | (Extract<By, { readonly kind: "person" }> & { readonly role: Role })
-  | Extract<By, { readonly kind: "agent" }>;
+  | AskingAgent;
 
 /** One change someone asked for, as far as it is written down. */
 export interface Change {
@@ -188,7 +196,11 @@ const LEAST_REFUSED = 300;
 const NOT_ALLOWED = 403;
 const NO_ANSWER: ReadonlySet<number> = new Set([502, 504]);
 
-const outcomeOf = (status: number | null) => {
+const outcomeOf = (status: number | null, isOpen: boolean) => {
+  if (isOpen) {
+    return "under-way";
+  }
+
   if (status === null || NO_ANSWER.has(status)) {
     return "unknown";
   }
@@ -204,31 +216,53 @@ const outcomeOf = (status: number | null) => {
   return status === ACCEPTED ? "started" : "done";
 };
 
-const shown = ({ at, person, login, status, ...row }: typeof Row.Type) => {
-  const by: By =
-    person === null
-      ? { kind: "agent" }
-      : { kind: "person", id: person, login: login ?? "" };
+const AGENT_ID = "agent:";
 
-  return {
-    ...row,
-    by,
-    at: new Date(at).toISOString(),
-    outcome: outcomeOf(status),
-  };
+const keptAs = (by: Asker) => {
+  if (by.kind === "person") {
+    return { person: by.id, login: by.login };
+  }
+
+  return Option.match(by.held, {
+    onNone: () => ({ person: null, login: null }),
+    onSome: ({ id, name }) => ({ person: `${AGENT_ID}${id}`, login: name }),
+  });
 };
+
+const byIn = (person: string | null, login: string) => {
+  let by: By = { kind: "agent" };
+
+  if (person?.startsWith(AGENT_ID) === true) {
+    by = { kind: "agent", id: person.slice(AGENT_ID.length), name: login };
+  } else if (person !== null) {
+    by = { login, kind: "person", id: person };
+  }
+
+  return by;
+};
+
+const shown = (
+  { at, person, login, status, ...row }: typeof Row.Type,
+  isOpen: boolean
+) => ({
+  ...row,
+  by: byIn(person, login ?? ""),
+  at: new Date(at).toISOString(),
+  outcome: outcomeOf(status, isOpen),
+});
 
 /** The hub's record of who asked for what, in its own SQLite. */
 export interface RecordBook {
   /** Writes down that `by` asked for `change` at `now`, and gives the id of the row. */
   readonly begin: (by: Asker, change: Change, now: number) => number;
-  /** Writes down the status the hub answered the change with. */
-  readonly end: (id: number, status: number) => void;
+  /** Writes down the status the hub answered the change with, or null when it ended with none. */
+  readonly end: (id: number, status: number | null) => void;
   /**
    * The newest rows, at most `RECORD_PAGE`, of those older than the row `before` when it names one.
-   * Each says how it ended. `started` is a change the machine took and works on. `refused` is one the
-   * person or the hub may not make. `unknown` is one no clear answer came to, or that was under way
-   * when the hub stopped, so it may have been done.
+   * Each says how it ended. `under-way` is a change the hub has no answer to yet. `started` is one the
+   * machine took and works on. `refused` is one the person, the agent or the hub may not make.
+   * `unknown` is one no clear answer came to, or that was under way when the hub stopped, so it may
+   * have been done.
    */
   readonly read: (
     before: number | null,
@@ -239,6 +273,7 @@ export interface RecordBook {
 /** The record in `sql`, which makes its table when it is first used. */
 export const recordIn = (sql: Sql) => {
   let isMade = false;
+  const open = new Set<number>();
 
   const ready = () => {
     if (!isMade) {
@@ -251,12 +286,13 @@ export const recordIn = (sql: Sql) => {
   return {
     begin: (by, { about, action, machine }, now) => {
       ready();
+      const { login, person } = keptAs(by);
 
       const [added] = sql(
         "INSERT INTO record (at, person, login, action, machine, about) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
         now,
-        by.kind === "person" ? by.id : null,
-        by.kind === "person" ? by.login : null,
+        person,
+        login,
         action,
         machine,
         JSON.stringify(about)
@@ -265,10 +301,12 @@ export const recordIn = (sql: Sql) => {
       const { id } = Schema.decodeUnknownSync(Added)(added);
       sql("DELETE FROM record WHERE at < ?", now - RECORD_MS);
       sql(TRIM, MAX_RECORD_ROWS);
+      open.add(id);
 
       return id;
     },
     end: (id, status) => {
+      open.delete(id);
       sql("UPDATE record SET status = ? WHERE id = ?", status, id);
     },
     read: (before, now) => {
@@ -279,7 +317,11 @@ export const recordIn = (sql: Sql) => {
         before ?? Number.MAX_SAFE_INTEGER,
         now - RECORD_MS,
         RECORD_PAGE
-      ).map((row) => shown(Schema.decodeUnknownSync(Row)(row)));
+      ).map((each) => {
+        const row = Schema.decodeUnknownSync(Row)(each);
+
+        return shown(row, open.has(row.id));
+      });
     },
   } satisfies RecordBook;
 };
@@ -299,14 +341,35 @@ const notAllowed = (role: Role, least: Role) =>
     `This takes the role of ${least}, and yours is ${role}. An owner of this hub can change it.`
   );
 
+const refusalOf = (asker: Asker, { change, least }: Asked) => {
+  if (asker.kind === "person") {
+    return reaches(asker.role, least)
+      ? Option.none()
+      : Option.some(notAllowed(asker.role, least));
+  }
+
+  return Option.flatMap(
+    Option.all({ change, held: asker.held }),
+    ({ change: { about, action, machine }, held }) =>
+      action === "deploy" && mayDeploy(held, machine, about.project)
+        ? Option.none()
+        : Option.some(
+            refuse(
+              403,
+              `The token of ${held.name} may not deploy ${about.project ?? "that"} on ${machine ?? "this hub"}. An owner of this hub can let it.`
+            )
+          )
+  );
+};
+
 /**
- * An agent's token says what it may ask for before this, so only a person's role is checked here. A
- * change runs only once the record says who asked. An end that cannot be written reads as `unknown`.
+ * A token the settings hold is not checked here, since its tools are all it can ask for. A change
+ * runs only once the record says who asked. An end that cannot be written reads as `unknown`.
  */
 export const recorded = <E, R>(
   book: RecordBook,
   {
-    asked: { change, least },
+    asked,
     by,
     now,
   }: {
@@ -322,8 +385,10 @@ export const recorded = <E, R>(
     }
 
     const asker = by.value;
+    const { change } = asked;
+    const refusal = refusalOf(asker, asked);
 
-    if (asker.kind === "person" && !reaches(asker.role, least)) {
+    if (Option.isSome(refusal)) {
       yield* Effect.ignore(
         Effect.try(() => {
           Option.map(change, (made) => {
@@ -332,7 +397,7 @@ export const recorded = <E, R>(
         })
       );
 
-      return notAllowed(asker.role, least);
+      return refusal.value;
     }
 
     if (Option.isNone(change)) {
@@ -347,15 +412,13 @@ export const recorded = <E, R>(
       return NOT_WRITTEN;
     }
 
-    const reply = yield* run;
-
-    yield* Effect.ignore(
-      Effect.try(() => {
-        book.end(row.value, reply.status);
-      })
+    return yield* Effect.onExit(run, (exit) =>
+      Effect.ignore(
+        Effect.try(() => {
+          book.end(row.value, Exit.isSuccess(exit) ? exit.value.status : null);
+        })
+      )
     );
-
-    return reply;
   });
 
 /** A signed-in request to read the record, from the rows before `before` when it names one. */

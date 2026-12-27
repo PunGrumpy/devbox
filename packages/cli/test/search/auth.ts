@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { Option, Result, Schema } from "effect";
 
+import { agentTokensIn } from "../../src/hub/agent-tokens.ts";
 import { CODE_MS, enroll, take } from "../../src/hub/enroll.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
 import { gateOf, githubSignInOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
@@ -36,7 +37,7 @@ import type { Hub } from "../support/hubs.ts";
 import { readJson } from "../support/json.ts";
 import { memoryKv } from "../support/kv.ts";
 import { memorySql } from "../support/record.ts";
-import { BOTH_TOKENS, DEPLOY_TOKEN, READ_TOKEN } from "../support/tokens.ts";
+import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
 
@@ -114,6 +115,8 @@ const BEARERS = [
   "code",
   "client secret",
   "part of read",
+  "agent of web",
+  "agent of api",
 ] as const;
 
 const QUERIES = ["", "", "?unit=nginx.service&lines=5&q=design"] as const;
@@ -419,8 +422,10 @@ const PATHS_ON_A_MACHINE: ReadonlySet<string> = new Set(
 const routesOf = (hub: Ask["hub"]) =>
   hub === "devbox hub" ? PATHS_ON_A_MACHINE : PATHS;
 
-const saysSecret = (text: string) =>
-  NEVER_SAID.some((secret) => text.includes(secret));
+const saysSecret = (text: string, agents: World["agents"]) =>
+  [...NEVER_SAID, ...Object.values(agents)].some((secret) =>
+    text.includes(secret)
+  );
 
 const WayIn = Schema.Struct({
   user: Schema.NullOr(
@@ -478,14 +483,19 @@ const started = (
 
   const people = peopleIn(sql, signIn);
 
+  const tokens = tokensOf(
+    { HUB_READ_TOKEN: READ_TOKEN, HUB_DEPLOY_TOKEN: DEPLOY_TOKEN },
+    agentTokensIn(sql)
+  );
+
   return {
     list,
     people,
     secret,
     gate: gateOf(signIn, people.roleOf),
     hubs: {
-      "devbox hub": machineHub(BOTH_TOKENS, asked, asset, people),
-      "the hub on Cloudflare": workerHub(kv, BOTH_TOKENS, asked, people),
+      "devbox hub": machineHub(tokens, asked, asset, people),
+      "the hub on Cloudflare": workerHub(kv, tokens, asked, people),
     },
   } satisfies Partial<World>;
 };
@@ -502,6 +512,7 @@ interface World {
   readonly code: string;
   codeLeft: "yes" | "no" | "maybe";
   joinToken: string;
+  readonly agents: Readonly<Record<"web" | "api", string>>;
   now: number;
   list: readonly number[];
   secret: string;
@@ -514,6 +525,15 @@ const newWorld = () => {
   const kv = memoryKv();
   const asked: string[] = [];
   const sql = memorySql();
+  const made = agentTokensIn(sql);
+
+  const agentOf = (project: "web" | "api") =>
+    Option.getOrThrow(
+      made.add({
+        name: project,
+        deploys: [{ project, machine: KNOWN_MACHINE }],
+      })
+    ).token;
 
   const { token } = Option.getOrThrow(
     take(kv, enroll(kv, KNOWN_MACHINE, START).code, START)
@@ -530,6 +550,7 @@ const newWorld = () => {
     code: enroll(kv, KNOWN_MACHINE, START).code,
     codeLeft: "yes",
     joinToken: token,
+    agents: { web: agentOf("web"), api: agentOf("api") },
     now: START,
   } satisfies World;
 };
@@ -640,6 +661,8 @@ const bearerOf = (world: World, { bearer }: Ask) =>
     code: world.code,
     "client secret": world.secret,
     "part of read": READ_TOKEN.slice(0, -1),
+    "agent of web": world.agents.web,
+    "agent of api": world.agents.api,
   })[bearer];
 
 const headersFor = (world: World, step: Ask, who: Who) => {
@@ -700,6 +723,8 @@ const firstOf = (rules: readonly Rule[]) =>
 const MAY_ASK: ReadonlyMap<Ask["bearer"], readonly string[]> = new Map([
   ["read", ["journal", "project-log"]],
   ["deploy", ["journal", "project-log", "deploy"]],
+  ["agent of web", ["journal", "project-log", "deploy"]],
+  ["agent of api", ["journal", "project-log"]],
 ]);
 
 const rightsOf = (world: World, step: Ask, who: Who) => {
@@ -741,10 +766,11 @@ interface Seen {
   readonly rights: ReturnType<typeof rightsOf>;
   readonly answer: Awaited<ReturnType<typeof answerTo>>;
   readonly asked: readonly string[];
+  readonly agents: World["agents"];
   readonly saved: boolean;
 }
 
-const clipped = ({ answer, asked, rights, saved, who }: Seen) => {
+const clipped = ({ agents, answer, asked, rights, saved, who }: Seen) => {
   const { dials, foreign, joins, open, over, pathname, roles, user } = rights;
   const { accepted, body, headers, status } = answer;
   const shut = pathname.startsWith("/api/") && !open;
@@ -754,7 +780,10 @@ const clipped = ({ answer, asked, rights, saved, who }: Seen) => {
       why: "answered 500",
       broken: status >= 500 && !HUB_TROUBLE.has(status),
     },
-    { why: "said a secret", broken: saysSecret(`${headers}\n${body}`) },
+    {
+      why: "said a secret",
+      broken: saysSecret(`${headers}\n${body}`, agents),
+    },
     {
       why: "opened a socket for no machine",
       broken: accepted !== null && !dials,
@@ -860,6 +889,7 @@ const ask = async (world: World, step: Ask) => {
     who,
     rights,
     answer,
+    agents: world.agents,
     asked: world.asked,
     saved: saved() !== before,
   };
@@ -1076,7 +1106,7 @@ const playAll = async (steps: readonly Step[]) => {
 
     const logged = JSON.stringify(spies.map((spy) => spy.mock.calls));
 
-    return why ?? (saysSecret(logged) ? "logged a secret" : null);
+    return why ?? (saysSecret(logged, world.agents) ? "logged a secret" : null);
   } finally {
     for (const spy of spies) {
       spy.mockRestore();

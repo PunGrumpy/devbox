@@ -21,6 +21,13 @@ import {
   machineAction,
 } from "./act.ts";
 import {
+  agentTokensAsk,
+  answerAgentTokens,
+  changeToAgentTokens,
+  isAgentTokens,
+} from "./agent-tokens.ts";
+import type { AgentTokenChange, AgentTokensAsk } from "./agent-tokens.ts";
+import {
   answerCloudflare,
   cloudflareAsk,
   isCloudflare,
@@ -56,7 +63,7 @@ import {
   recorded,
   recordReply,
 } from "./record.ts";
-import type { Asker, RecordAsk, RecordBook } from "./record.ts";
+import type { Asker, AskingAgent, RecordAsk, RecordBook } from "./record.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { dropSent, forget, served, servedMonth } from "./sample.ts";
@@ -115,8 +122,10 @@ export type Routed =
   | { readonly joined: Reply; readonly leaves: string }
   | { readonly enrolled: () => Reply; readonly name: string }
   | { readonly people: PeopleChange }
+  | { readonly agentTokens: AgentTokenChange }
   | { readonly skills: string }
   | { readonly ask: "people" }
+  | { readonly ask: "agent-tokens" }
   | RecordAsk;
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
@@ -322,9 +331,21 @@ const peopleRoute = (request: HubRequest) => {
     : ({ people: asked } satisfies Routed);
 };
 
+const agentTokensRoute = (request: HubRequest) => {
+  const asked: Reply | AgentTokensAsk = agentTokensAsk(request);
+
+  return "status" in asked || asked.ask === "agent-tokens"
+    ? asked
+    : ({ agentTokens: asked } satisfies Routed);
+};
+
 const lookingUp = (request: HubRequest, pathname: string) => {
   if (isPeople(pathname)) {
     return peopleRoute(request);
+  }
+
+  if (isAgentTokens(pathname)) {
+    return agentTokensRoute(request);
   }
 
   if (pathname === RECORD_PATH) {
@@ -444,7 +465,6 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
 export interface Edge {
   readonly signer: Signer | null;
   readonly sealer: Option.Option<Sealer>;
-  /** The `HUB_READ_TOKEN` and `HUB_DEPLOY_TOKEN` secrets, which open `/mcp`. */
   readonly tokens: McpTokens;
   /** How the hub is set up, which the page shows and which holds no secret. */
   readonly settings: HubSettings;
@@ -512,12 +532,12 @@ const forgetHere = (edge: Edge, name: string) => {
   edge.close(name);
 };
 
-const mcpReaches = (edge: Edge) => {
+const mcpReaches = (edge: Edge, agent: AskingAgent) => {
   const snapshot = Effect.map(savedNow, (saved) =>
     served(edge.kv, edge.attachments(), edge.now(), edge.signer, saved)
   );
 
-  return reachesOf(snapshot, (name, action, fields) =>
+  return reachesOf(snapshot, agent, (name, action, fields) =>
     Effect.gen(function* () {
       const { signer } = edge;
 
@@ -541,7 +561,7 @@ const mcpReaches = (edge: Edge) => {
       return yield* recorded(
         edge.record,
         {
-          by: Option.some({ kind: "agent" }),
+          by: Option.some(agent),
           asked: askedOf(relayed.name, action, fields),
           now: edge.now,
         },
@@ -561,14 +581,23 @@ type Doing = Extract<
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling }
   | { readonly people: PeopleChange }
+  | { readonly agentTokens: AgentTokenChange }
 >;
 
-const DOING = ["relay", "forget", "enrolled", "cloudflare", "tunnel", "people"];
+const DOING = [
+  "relay",
+  "forget",
+  "enrolled",
+  "cloudflare",
+  "tunnel",
+  "people",
+  "agentTokens",
+];
 
 const isDoing = (routed: Routed): routed is Doing =>
   DOING.some((key) => key in routed);
 
-const askedBy = (doing: Doing, people: People) => {
+const askedBy = (doing: Doing, { people, tokens }: Edge) => {
   if ("relay" in doing) {
     const { action, fields, name } = doing.relay;
 
@@ -585,6 +614,10 @@ const askedBy = (doing: Doing, people: People) => {
 
   if ("people" in doing) {
     return askedOfHub(changeToPeople(doing.people, people));
+  }
+
+  if ("agentTokens" in doing) {
+    return askedOfHub(changeToAgentTokens(doing.agentTokens, tokens.agents));
   }
 
   return askedOfHub(
@@ -647,6 +680,12 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
     });
   }
 
+  if ("agentTokens" in asked) {
+    return Effect.sync(() =>
+      answerAgentTokens(asked.agentTokens, edge.tokens.agents)
+    );
+  }
+
   if ("enrolled" in asked) {
     return Effect.sync(asked.enrolled);
   }
@@ -669,7 +708,9 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
 export const answerRequest = (request: HubRequest, edge: Edge) =>
   Effect.gen(function* () {
     if (isMcp(request)) {
-      return yield* answerMcp(request, edge.tokens, mcpReaches(edge));
+      return yield* answerMcp(request, edge.tokens, (agent) =>
+        mcpReaches(edge, agent)
+      );
     }
 
     const routed = route(request, {
@@ -689,7 +730,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
         edge.record,
         {
           by,
-          asked: askedBy(routed, edge.people),
+          asked: askedBy(routed, edge),
           now: edge.now,
         },
         doing(routed, edge, by)
@@ -707,6 +748,10 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     if ("ask" in routed) {
+      if (routed.ask === "agent-tokens") {
+        return answerAgentTokens(routed, edge.tokens.agents);
+      }
+
       return routed.ask === "people"
         ? yield* answerPeople(routed, {
             by,

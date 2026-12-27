@@ -8,6 +8,11 @@ import type {
 import { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
+import {
+  agentTokensIn,
+  isAgentTokens,
+  MAX_AGENT_TOKENS_BYTES,
+} from "./agent-tokens.ts";
 import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
@@ -136,9 +141,13 @@ const limitOf = (request: HubAsked) => {
     return MAX_MCP_BYTES;
   }
 
-  return new URL(request.url).pathname === CLOUDFLARE_PATH
-    ? MAX_CLOUDFLARE_BYTES
-    : MAX_BODY_BYTES;
+  const { pathname } = new URL(request.url);
+
+  if (isAgentTokens(pathname)) {
+    return MAX_AGENT_TOKENS_BYTES;
+  }
+
+  return pathname === CLOUDFLARE_PATH ? MAX_CLOUDFLARE_BYTES : MAX_BODY_BYTES;
 };
 
 const bodyOf = async (request: HubAsked) => {
@@ -297,7 +306,7 @@ export class Hub {
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       sealer: sealerOf(env.HUB_STORE_KEY),
-      tokens: tokensFor(env),
+      tokens: { ...tokensFor(env), agents: agentTokensIn(sql) },
       settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
       attachments: () => this.#attachments(),
