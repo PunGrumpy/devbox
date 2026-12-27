@@ -847,6 +847,20 @@ describe("a new project's secrets", () => {
     );
   });
 
+  test("ask for another machine when the chosen one leaves the hub", async () => {
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await giveValue("made-up-value");
+    await report(allowing("node-8", "project", "project-secret"));
+
+    expect(button("Deploy")?.disabled).toBe(true);
+    expect(said()).toContain(
+      "edge-7 is not on this hub now. Pick another machine."
+    );
+    expect(said()).not.toContain("cannot take these now");
+    expect(valueField()?.value).toBe("made-up-value");
+  });
+
   test("stay while the machine cannot take them, and hold the deploy", async () => {
     await mount("#/projects/new", HOLDS);
     await fill();

@@ -283,6 +283,7 @@ const Domain = ({
 );
 
 interface FactsProps extends PartProps {
+  chosen: string;
   hub: DaemonHub | null;
   machine: Machine | null;
   machines: readonly Machine[];
@@ -292,6 +293,7 @@ interface FactsProps extends PartProps {
 
 const Facts = ({
   change,
+  chosen,
   draft,
   guessed,
   hub,
@@ -355,6 +357,15 @@ const Facts = ({
           )}
         </FactRow>
       </FactRows>
+      {machine === null ? (
+        <p className="text-sm leading-normal">
+          <Refusal>
+            {isNew
+              ? `${chosen} is not on this hub now. Pick another machine.`
+              : `${chosen} is not on this hub now, so no change can reach it.`}
+          </Refusal>
+        </p>
+      ) : null}
       {machine === null || takesProjects(machine) ? null : (
         <Notice>
           <OpsNote hub={hub} machine={machine} ops={["project"]} />
@@ -387,16 +398,14 @@ const NewSecrets = ({ busy, hub, machine, name, named, rows }: NamedProps) => {
         <div className={CARD}>
           <SecretEditor busy={busy} rows={rows} />
         </div>
-        {takes ? null : (
+        {takes || machine === null ? null : (
           <>
             <p className="text-sm leading-normal">
               <Refusal>
-                {`${machine?.name ?? "This machine"} cannot take these now. Take them off, or pick a machine that can.`}
+                {`${machine.name} cannot take these now. Take them off, or pick a machine that can.`}
               </Refusal>
             </p>
-            {machine === null ? null : (
-              <OpsNote hub={hub} machine={machine} ops={["project-secret"]} />
-            )}
+            <OpsNote hub={hub} machine={machine} ops={["project-secret"]} />
           </>
         )}
         <p className="text-muted text-xs leading-normal">
@@ -645,6 +654,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
           <Domain {...part} machine={chosen} tried={tried} />
           <Facts
             {...part}
+            chosen={chosen}
             guessed={isNew && (said === null || said.port === null)}
             hub={hub}
             machine={machine}
