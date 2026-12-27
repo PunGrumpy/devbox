@@ -15,6 +15,7 @@ import type {
   HubSnapshot,
   Reply,
 } from "../src/hub/hub.ts";
+import { LOOK_INVITE_PATH } from "../src/hub/invite-ask.ts";
 import type { Caller } from "../src/hub/login.ts";
 import { emptyMonth } from "../src/hub/month.ts";
 import { freePort } from "../src/machine/proxy.ts";
@@ -494,6 +495,19 @@ describe("devbox hub, signed in through GitHub", () => {
 
     expect(await cutOff.promise).toBe(413);
     expect(await statusOf(fetch(`${base}/api/login`))).toBe(200);
+  });
+
+  test("reads 1024 bytes about an invite and no more, from anybody", async () => {
+    const token = JSON.stringify({ token: "x" });
+
+    const statuses = await Promise.all(
+      [1024, 1025].map(
+        async (bytes) =>
+          await statusOf(post(LOOK_INVITE_PATH, token.padEnd(bytes)))
+      )
+    );
+
+    expect(statuses).toEqual([404, 413]);
   });
 
   test("a request for an address that is no URL gets 400 and leaves the hub up", async () => {

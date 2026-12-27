@@ -291,7 +291,6 @@ const aboutOf = (person: Person, you: SignedIn | null) => {
   return [
     you === null || you.name === "" ? null : login,
     login === undefined ? null : `GitHub id ${person.id}`,
-    person.isFixed ? "Named in the hub’s settings" : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");
@@ -326,21 +325,20 @@ const PersonRow = ({ onSettled, person, said, you }: PersonRowProps) => {
         </span>
       }
     >
-      {person.isFixed || !mayChange("change-role") ? (
-        ROLE_LABEL[person.role]
-      ) : (
+      {mayChange("change-role") ? (
         <PersonActs
           isYou={you !== null}
           onSettled={onSettled}
           person={person}
         />
+      ) : (
+        ROLE_LABEL[person.role]
       )}
     </Setting>
   );
 };
 
 interface PeopleProps {
-  /** Where the owners that the hub's settings name are changed. */
   note: ReactNode;
   user: SignedIn | null;
 }

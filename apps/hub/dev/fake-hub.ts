@@ -63,7 +63,6 @@ const USER = {
 const SETTINGS = {
   address: "https://hub.example.com",
   notices: { host: "ntfy.example.com", programs: true, signed: false },
-  people: [USER.id, "5151", "6262"],
   problems: {
     notices: [],
     tokens: [
