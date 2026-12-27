@@ -1,7 +1,8 @@
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
 import type { ProjectData, ProjectSpec } from "@devbox/machine/project.ts";
-import { Clock, Effect, Option, Queue, Semaphore } from "effect";
+import { moment } from "@devbox/machine/signed.ts";
+import { Effect, Option, Queue, Semaphore } from "effect";
 
 import {
   build,
@@ -294,9 +295,9 @@ const checkIt = (kept: Kept, release: string) =>
     const spec = yield* specOf(kept, release);
     let last = silent(spec);
 
-    const until = (yield* Clock.currentTimeMillis) + CHECK_MS;
+    const until = (yield* moment).steady + CHECK_MS;
 
-    while ((yield* Clock.currentTimeMillis) < until) {
+    while ((yield* moment).steady < until) {
       const container = (yield* containersOf(kept.name)).find(
         (each) => each.release === release
       );

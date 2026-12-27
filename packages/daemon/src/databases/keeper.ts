@@ -1,5 +1,6 @@
 import { Output } from "@devbox/machine/output.ts";
-import { Clock, Effect, Option, Queue, Semaphore } from "effect";
+import { moment } from "@devbox/machine/signed.ts";
+import { Effect, Option, Queue, Semaphore } from "effect";
 
 import { DockerError, naming, reasonOf, saidIn } from "../deploy/docker.ts";
 import type { Labelled } from "../deploy/docker.ts";
@@ -233,9 +234,9 @@ const startIt = (kept: Kept, image: string, wipes: boolean) =>
 
 const checkIt = (kept: Kept, image: string) =>
   Effect.gen(function* () {
-    const until = (yield* Clock.currentTimeMillis) + READY_MS;
+    const until = (yield* moment).steady + READY_MS;
 
-    while ((yield* Clock.currentTimeMillis) < until) {
+    while ((yield* moment).steady < until) {
       const server = yield* serverNow(kept.name);
 
       if (server?.running !== true) {
