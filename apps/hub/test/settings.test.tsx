@@ -40,13 +40,18 @@ let settings: HubSettings | null = SETTINGS;
 
 const asked: string[] = [];
 
+let slow: { path: string; until: Promise<null> } | null = null;
+
 GlobalRegistrator.register({
   settings: {
     fetch: {
       interceptor: {
         beforeAsyncRequest: async ({ request, window }) => {
           asked.push(new URL(request.url).pathname);
-          await Promise.resolve();
+
+          await (slow?.path === new URL(request.url).pathname
+            ? slow.until
+            : Promise.resolve());
 
           return settings === null
             ? new window.Response(null, { status: 503 })
@@ -68,6 +73,7 @@ let signedOut = 0;
 beforeEach(() => {
   signedOut = 0;
   asked.length = 0;
+  slow = null;
   settings = SETTINGS;
 });
 
@@ -204,6 +210,25 @@ describe("how the hub is set up", () => {
     expect(said[1]).toEndWith("Set");
     expect(said[1]).not.toEndWith("Not set");
     expect(said[2]).toEndWith("Not set");
+  });
+
+  test("Agent access asks for its two answers at once, and shows neither before the other", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    slow = { path: "/api/agent-tokens", until: promise };
+
+    const page = await opened("agents");
+
+    expect(asked.toSorted()).toContain("/api/agent-tokens");
+    expect(asked.toSorted()).toContain("/api/settings");
+    expect(rows(page)).toEqual([]);
+
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(rows(page).length).toBeGreaterThan(0);
   });
 
   test("Notices names the host they go to, and leads to Integrations to add more", async () => {

@@ -23,12 +23,14 @@ import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
 import { TabSection } from "@/components/tab-parts";
 import { Keys } from "@/components/tip";
+import { agentTokensStore } from "@/lib/agent-tokens-store";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo, NEW_KEY } from "@/lib/chords";
 import { howToSet } from "@/lib/hub-settings";
 import type { HubSettings } from "@/lib/hub-settings";
 import { DOCS } from "@/lib/integrations";
 import { areasFor } from "@/lib/nav";
+import { peopleStore } from "@/lib/people-store";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offers } from "@/lib/search";
@@ -360,6 +362,27 @@ const isHubSection = (section: SettingsSection): section is HubSection =>
 
 const HUB_ROWS = [7, 11, 9];
 
+const LISTS = { agents: agentTokensStore, people: peopleStore };
+
+const NO_LIST = {
+  getState: () => ({ rows: [], why: null }),
+  subscribe: () => () => null,
+};
+
+/** Asks for the list a part shows beside the hub's settings, and says whether it has come. */
+const useListCame = (section: HubSection) => {
+  const { getState, subscribe } =
+    section === "agents" || section === "people" ? LISTS[section] : NO_LIST;
+
+  const came = () => {
+    const { rows, why } = getState();
+
+    return rows !== null || why !== null;
+  };
+
+  return useSyncExternalStore(subscribe, came, () => false);
+};
+
 interface HubOwnProps {
   section: HubSection;
   user: SignedIn | null;
@@ -367,10 +390,7 @@ interface HubOwnProps {
 
 const HubOwn = ({ section, user }: HubOwnProps) => {
   const { answer, askAgain } = useHubSettings();
-
-  if (answer.kind === "asked") {
-    return <SettingWords names={HUB_ROWS} />;
-  }
+  const listCame = useListCame(section);
 
   if (answer.kind === "failed") {
     return (
@@ -381,6 +401,10 @@ const HubOwn = ({ section, user }: HubOwnProps) => {
         <Refresh label="Try again" onRefresh={askAgain} />
       </div>
     );
+  }
+
+  if (answer.kind === "asked" || !listCame) {
+    return <SettingWords names={HUB_ROWS} />;
   }
 
   const Part = HUB_PARTS[section];
