@@ -9,12 +9,18 @@ import {
   readFileSync,
   statSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 
-import { actionLogFile } from "@devbox/daemon/action-log.ts";
-import { answerer } from "@devbox/daemon/answer.ts";
+import {
+  actionLogFile,
+  appendToActionLog,
+  MOST_LOG_FILE_BYTES,
+  OLD_LOGS,
+} from "@devbox/daemon/action-log.ts";
+import { answerer, MOST_LOGGED_A_MINUTE } from "@devbox/daemon/answer.ts";
 import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
 import { MAX_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
@@ -884,6 +890,96 @@ describe("devboxd's answer cut off while its op runs", () => {
     expect(changesOf(m)).toEqual([
       ["systemctl", "try-restart", "--", "nginx.service"],
     ]);
+  });
+});
+
+describe("devboxd's action log, under a hub that asks without end", () => {
+  test("takes so many requests a minute from a key, and more once it has passed, and always a leave", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+
+    const answer = answerer({
+      trust: [TRUSTED, publicKeyOf(OTHER_KEY)],
+      ops: [],
+      log: actionLogFile(m.base),
+      untrust: () => Effect.succeed(Option.some([])),
+    });
+
+    const refused = { action: "reboot" } as const satisfies Signing;
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.now());
+
+        for (let i = 0; i < MOST_LOGGED_A_MINUTE; i += 1) {
+          yield* askFor(answer, refused);
+        }
+
+        const over = yield* askFor(answer, refused);
+        const lines = logOf(m).length;
+        const other = yield* askFor(answer, { ...refused, key: OTHER_KEY });
+        yield* TestClock.adjust("1 minute");
+        const later = yield* askFor(answer, refused);
+
+        for (let i = 0; i < MOST_LOGGED_A_MINUTE; i += 1) {
+          yield* askFor(answer, refused);
+        }
+
+        const left = yield* askFor(answer, { action: "leave" });
+
+        return { over, lines, other, later, left };
+      }).pipe(Effect.provide(TestClock.layer()))
+    );
+
+    expect(value.over.status).toBe(429);
+    expect(value.lines).toBe(MOST_LOGGED_A_MINUTE);
+    expect(value.other.status).toBe(403);
+    expect(value.later.status).toBe(403);
+    expect(value.left.status).toBe(200);
+  });
+
+  test("puts a full log aside, keeps the newest few, and loses no line of what is written at once", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const file = actionLogFile(m.base);
+    const line = `${"x".repeat(1024 * 1024 - 1)}\n`;
+    const count = (MOST_LOG_FILE_BYTES / line.length) * 2 + 1;
+
+    await runWith(
+      m,
+      Effect.forEach(
+        Array.from({ length: count }),
+        () => appendToActionLog(file, line),
+        { concurrency: "unbounded" }
+      )
+    );
+
+    const sizes = readdirSync(path.dirname(file))
+      .toSorted()
+      .map((name) => [
+        name,
+        statSync(path.join(path.dirname(file), name)).size,
+      ]);
+
+    expect(sizes).toEqual([
+      ["actions.log", line.length],
+      ["actions.log.1", MOST_LOG_FILE_BYTES],
+      ["actions.log.2", MOST_LOG_FILE_BYTES],
+    ]);
+
+    for (let nth = 1; nth <= OLD_LOGS; nth += 1) {
+      writeFileSync(`${file}.${nth}`, `old ${nth}`);
+    }
+
+    truncateSync(file, MOST_LOG_FILE_BYTES);
+    await runWith(m, appendToActionLog(file, "new\n"));
+
+    expect(readFileSync(file, "utf-8")).toBe("new\n");
+    expect(
+      Array.from({ length: OLD_LOGS - 1 }, (_, i) =>
+        readFileSync(`${file}.${i + 2}`, "utf-8")
+      )
+    ).toEqual(["old 1", "old 2", "old 3"]);
+    expect(existsSync(`${file}.${OLD_LOGS + 1}`)).toBe(false);
   });
 });
 

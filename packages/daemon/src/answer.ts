@@ -37,6 +37,32 @@ export const NOT_SIGNED = "the request is not signed";
 
 const TOO_LONG = "a signed request is not that long";
 
+/** The most requests that go in the action log devboxd takes from one key in a minute. */
+export const MOST_LOGGED_A_MINUTE = 120;
+
+/** What devboxd answers, with 429, to one more of them. */
+export const TOO_MANY = `this hub asked for more than ${MOST_LOGGED_A_MINUTE} things in a minute, so devboxd did nothing`;
+
+const MINUTE_MS = 60_000;
+
+const minuteOf = () => {
+  const asked = new Map<string, { from: number; count: number }>();
+
+  return (key: string, now: number) => {
+    const last = asked.get(key);
+
+    const minute =
+      last === undefined || now - last.from >= MINUTE_MS
+        ? { from: now, count: 0 }
+        : last;
+
+    minute.count += 1;
+    asked.set(key, minute);
+
+    return minute.count > MOST_LOGGED_A_MINUTE;
+  };
+};
+
 interface Said {
   readonly status: number;
   readonly text: string;
@@ -123,6 +149,9 @@ export const agentWaitMs = (op: string) =>
   AGENT_WAIT_MS.get(op) ?? AGENT_WAIT_DEFAULT_MS;
 
 const isRead = (op: string) => WORKSPACE_READS.some((read) => read === op);
+
+const isLimited = (op: string) =>
+  op !== "leave" && op !== "project-log" && !isRead(op);
 
 const SECRET_FIELDS = new Set(["token", "join"]);
 
@@ -230,7 +259,9 @@ interface Verified {
  * even when the socket that asked drops meanwhile. Each line of the log, readable by root alone in
  * a directory only root opens, both checked before every write as `appendToActionLog` says, says
  * when, the op, the fingerprint of the key that signed for it, and what happened, and for the
- * workspace as whom, its parameters without a token or a join code, and the run's id.
+ * workspace as whom, its parameters without a token or a join code, and the run's id. A key that
+ * asks for more than `MOST_LOGGED_A_MINUTE` such things gets 429, logged not at all, and can still
+ * leave.
  */
 export const answerer = ({
   ops,
@@ -243,6 +274,7 @@ export const answerer = ({
   let challenges: Challenges = newChallenges();
   let { trust } = allowing;
   const leaving = Semaphore.makeUnsafe(1);
+  const isPastMinute = minuteOf();
 
   const forRoot = (asked: Verified, op: RootOp) =>
     Effect.gen(function* () {
@@ -414,13 +446,18 @@ export const answerer = ({
         return said(401, NOT_SIGNED);
       }
 
-      const verdict = verifyRequest(down, trust, yield* moment, challenges);
+      const now = yield* moment;
+      const verdict = verifyRequest(down, trust, now, challenges);
 
       if (!verdict.ok) {
         return said(verdict.why === NOT_TRUSTED ? 403 : 401, verdict.why);
       }
 
       ({ challenges } = verdict);
+
+      if (isLimited(verdict.do) && isPastMinute(verdict.key, now.steady)) {
+        return said(429, TOO_MANY);
+      }
 
       const asked = {
         id: down.id,
