@@ -27,7 +27,7 @@ import {
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { memorySql } from "./support/record.ts";
+import { fillingSql, memorySql } from "./support/record.ts";
 import { runWith } from "./support/run.ts";
 
 const PLACES = "/api/notice-places";
@@ -305,6 +305,15 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
 
     expect([first.status, again.status]).toEqual([200, 404]);
     expect(await listed()).toEqual([]);
+  });
+
+  test("the id of a removed one is not used again", async () => {
+    const { add, listed, send } = playing();
+    await add();
+    await send("DELETE", `${PLACES}/1`);
+    await add();
+
+    expect(await listed()).toMatchObject([{ id: "2" }]);
   });
 
   test("only an owner adds, changes, tests or removes one", async () => {
@@ -680,6 +689,27 @@ test("no more than five places are sent to at once", async () => {
   );
 
   expect(sent.value).toEqual([5, 24]);
+});
+
+test("a full disk keeps a notice from none of the places", async () => {
+  const machine = makeMachine();
+  const { fill, sql } = fillingSql();
+  const places = noticePlacesIn(sql, Option.some(PLAIN));
+  const names = Array.from({ length: 8 }, (_, at) => `Place ${at}`);
+
+  for (const name of names) {
+    places.add(
+      { name, kinds: ["machines"] },
+      { at: NOW - 1, sealed: NTFY, url: new URL(NTFY) },
+      { by: "user-4242", now: NOW - 1 }
+    );
+  }
+
+  fill(true);
+  const { value } = await telling(machine, places, [OFFLINE]);
+
+  expect(value).toBe(true);
+  expect(machine.posts).toHaveLength(names.length);
 });
 
 const REPORT = JSON.stringify({
