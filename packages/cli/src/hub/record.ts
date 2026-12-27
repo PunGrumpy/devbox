@@ -158,6 +158,13 @@ export const askerOf = (caller: Caller) =>
       })
     : Option.none<Asker>();
 
+/** The login to write beside what someone made. */
+export const loginOf = (by: Option.Option<Asker>) =>
+  Option.match(by, {
+    onNone: () => "",
+    onSome: (asker) => (asker.kind === "person" ? asker.login : ""),
+  });
+
 const TABLE = `CREATE TABLE IF NOT EXISTS record (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,

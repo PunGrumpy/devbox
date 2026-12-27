@@ -53,7 +53,8 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
     name: "Machine list",
   },
   mcp: {
-    about: "Lets a coding agent ask this hub about your machines. Read only.",
+    about:
+      "Lets a coding agent read this hub, and deploy the projects its token allows.",
     action: "Set up",
     doc: `${DOCS}/hub.md#let-an-agent-read-the-hub`,
     glyph: "agents",
@@ -102,9 +103,10 @@ export const HOSTED_BOXES = {
 export const TOKEN_NOTE =
   "Make an API token with Cloudflare Tunnel Edit, Zone Read, DNS Edit and Zone WAF Edit, for one zone.";
 
-/** What to do before {@link mcpCommand} works. */
-export const MCP_STEPS =
-  "Make the agent a token of its own, or set HUB_READ_TOKEN on the hub. Until the hub has a token, /mcp answers 404. Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
+export const MCP_ADD =
+  "Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
+
+export const MCP_STEPS = `Make the agent a token of its own, or set HUB_READ_TOKEN on the hub. Until the hub has a token, /mcp answers 404. ${MCP_ADD}`;
 
 /** The command that gives Claude Code this hub's MCP, which leaves the token's variable for Claude Code to read. */
 export const mcpCommand = (origin: string) =>

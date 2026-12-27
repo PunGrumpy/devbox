@@ -361,6 +361,46 @@ describe("the figures over Home's rows", () => {
     });
   });
 
+  test("name the disk too, on a machine that has more than one", () => {
+    const fleet = [
+      machine("edge-7", {
+        vitals: using(40, 18),
+        host: {
+          disks: [
+            {
+              device: "/dev/sda1",
+              fs: "ext4",
+              mount: "/",
+              total: 100 * GIB,
+              used: 18 * GIB,
+            },
+            {
+              device: "/dev/sdb1",
+              fs: "ext4",
+              mount: "/home/example",
+              total: 100 * GIB,
+              used: 95 * GIB,
+            },
+          ],
+          ops: [],
+          ports: [],
+          processes: [],
+          receivedAt: "2026-12-02T09:59:00Z",
+          root: true,
+          services: [],
+          swap: null,
+          updates: null,
+        },
+      }),
+    ];
+
+    expect(figureOf(fleet, "Fullest disk")).toMatchObject({
+      level: "high",
+      note: "edge-7 · /home/example",
+      value: "95%",
+    });
+  });
+
   test("pass over the last readings of a machine that is offline", () => {
     const fleet = [
       machine("edge-7", { vitals: using(40, 40) }),

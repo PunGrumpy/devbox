@@ -92,8 +92,8 @@ export const pull = (database: string, image: string) =>
 
 /**
  * The digest of the newest image of `engine` at `version`, once it is on the machine for `database`.
- * The engine's own tag goes again where it was not there before. No two may run at once, nor beside
- * a `pull`, since one would take away the tag the other reads.
+ * The engine's own tag goes again where it was not there before. It runs
+ * while `naming` is held, and so does `pull`.
  */
 export const findNewest = (database: string, { engine, version }: Kind) => {
   const tag = IMAGES[engine][version];

@@ -1,17 +1,7 @@
 import type { Item } from "@/lib/attention";
 import { providerBrand, systemBrand } from "@/lib/brands";
 import { countText } from "@/lib/count";
-import { disksOf, swapOf } from "@/lib/host";
-import {
-  ago,
-  formatGb,
-  meter,
-  osLabel,
-  shareOf,
-  sizeOf,
-  span,
-  workedAt,
-} from "@/lib/machines";
+import { ago, formatGb, osLabel, span, workedAt } from "@/lib/machines";
 import type { Cloudflare, Machine, MachineKind, Vitals } from "@/lib/machines";
 
 /** One fact about a machine, under Machine on its Overview. */
@@ -237,36 +227,4 @@ export const troubledUnits = (
           },
         ]
   );
-};
-
-interface StorageDisk {
-  readonly meter: ReturnType<typeof meter>;
-  readonly mount: string;
-}
-
-/**
- * Every disk a machine has: what devboxd read, the root first, or else the disk that holds the home
- * directory from the spoke's report. With them the swap devboxd read, undefined without devboxd.
- * Null for a machine that sent neither.
- */
-export const storageOf = ({
-  host,
-  vitals,
-}: Pick<Machine, "host" | "vitals">) => {
-  let disks: StorageDisk[] = [];
-
-  if (host !== undefined && host.disks.length > 0) {
-    disks = disksOf(host);
-  } else if (vitals !== null) {
-    disks = [
-      {
-        meter: meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
-        mount: "Home directory",
-      },
-    ];
-  }
-
-  return disks.length === 0
-    ? null
-    : { disks, swap: host === undefined ? undefined : swapOf(host) };
 };

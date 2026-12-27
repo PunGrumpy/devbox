@@ -1,6 +1,7 @@
-import { Http } from "@devbox/machine/http.ts";
+import type { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema } from "effect";
 
+import { askGitHub } from "./github.ts";
 import type { GitHubSignIn } from "./github.ts";
 import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
@@ -137,7 +138,6 @@ const Account = Schema.fromJsonString(
   Schema.Struct({ id: Schema.Int, login: Schema.String, type: Schema.String })
 );
 
-const LOOK_UP_MS = 10_000;
 const NOT_FOUND = 404;
 
 /** Who may use the hub: the accounts its settings name, and those an owner added on the page. */
@@ -164,25 +164,11 @@ const notSaid = (login: string) =>
     refuse(503, `GitHub did not say who ${login} is. Try again in a moment.`)
   );
 
-const lookUpAt = (
-  { clientId, clientSecret, hosts }: GitHubSignIn,
-  login: string
-) =>
+const lookUpAt = (signIn: GitHubSignIn, login: string) =>
   Effect.gen(function* () {
-    const http = yield* Http;
-    const app = Buffer.from(`${clientId}:${clientSecret}`);
-
-    const answered = yield* http.request(
-      `${hosts.api}/users/${encodeURIComponent(login)}`,
-      {
-        method: "GET",
-        headers: {
-          accept: "application/vnd.github+json",
-          authorization: `Basic ${app.toString("base64")}`,
-          "user-agent": "devbox-hub",
-        },
-      },
-      LOOK_UP_MS
+    const answered = yield* askGitHub(
+      signIn,
+      `/users/${encodeURIComponent(login)}`
     );
 
     if (Option.isNone(answered)) {

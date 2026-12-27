@@ -60,7 +60,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## See how the hub is set up
 
-**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which accounts the settings make owners, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which accounts the settings make owners, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. An owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
 
 ```json
 {
@@ -81,9 +81,9 @@ An owner adds a person by their GitHub login and gives them a role. The hub asks
 
 | Role | May |
 | --- | --- |
-| `viewer` | See the machines, projects, databases, the record, who may use the hub and which agents have a [token](#give-an-agent-a-token-of-its-own) |
+| `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go and which agents have a [token](#give-an-agent-a-token-of-its-own) |
 | `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
-| `owner` | Also everything else: add and remove machines, set up projects and databases, write secrets, restore, reboot, update, pair, publish, connect Cloudflare, let people in and give agents tokens |
+| `owner` | Also everything else: add and remove machines, set up projects and databases, write secrets, restore, reboot, update, pair, publish, connect Cloudflare, let people in, give agents tokens and choose where notices go |
 
 | Request | What it does |
 | --- | --- |
@@ -141,7 +141,7 @@ Claude Code saves the variable's name, not the token, so the token is in neither
 
 | Tool | What it reads |
 | --- | --- |
-| `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
+| `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU and memory, its fullest disk with where that disk is mounted and how many disks it has, and its agents and apps |
 | `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
 | `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
 | `list_projects` | Every project: its machine, where its releases come from, its domains, whether it answers, since when and why not, the names of its secrets and never a value, the live and the kept release, and its last 5 releases |
@@ -166,7 +166,15 @@ An agent cannot set up, change or remove a project, or choose its source, its br
 
 ## Give an agent a token of its own
 
-`HUB_DEPLOY_TOKEN` deploys every project, and whoever holds it looks the same in the record. A token of an agent's own has a name and deploys only the projects you name. An owner makes it, with no change to the hub's settings and no restart. There is no page for this yet, so these requests need the session of an owner signed in to the page.
+`HUB_DEPLOY_TOKEN` deploys every project, and whoever holds it looks the same in the record. A token of an agent's own has a name and deploys only the projects you name. An owner makes it, with no change to the hub's settings and no restart.
+
+1. Open **Settings**, **Agent access** on the page and choose **New token**.
+2. Name the agent, and choose the projects it may deploy. With none it only reads.
+3. Copy the token. The page shows it once, with the command that adds the hub to Claude Code.
+
+**Change** gives a token other projects and **Remove** ends it. A project the hub no longer has stays on a token until an owner takes it out there, and the token may deploy a new one of the same name on that machine. Anyone who may open the page sees each token's name and its projects.
+
+The page sends these requests. They need its session, and an owner's for all but the first.
 
 | Request | What it does |
 | --- | --- |
@@ -178,6 +186,23 @@ An agent cannot set up, change or remove a project, or choose its source, its br
 The agent uses it in place of the read token, in the same `claude mcp add` command. It reads all the read token does, on every machine, so give it to nobody who may not see that. It deploys and rolls back only what `deploys` names, 50 projects at most, and with none it only reads. The hub looks the token up on every request, so a change or a removal counts at the next one. A deploy the machine took already goes on.
 
 The hub refuses any other deploy before it asks the machine, and writes the refusal down. The record names the agent by its token, and a release says `agent Codex on edge-7` asked for it. The hub keeps a SHA-256 of each token, so a lost one cannot be read back: remove it and make another.
+
+## Ask what a repo says
+
+Before a project is made, the hub can read a public GitHub repo for you. `GET /api/repo?url=https://github.com/example/web` needs a sign-in and answers with what a deploy depends on.
+
+```json
+{
+  "branch": "main",
+  "dockerfile": true,
+  "port": 3000,
+  "env": ["DATABASE_URL"]
+}
+```
+
+`branch` is the repo's default branch, or the one you name with `&branch=`. `port` is the first one the last stage of the root's `Dockerfile` exposes, or null. `env` holds the names in `.env.example`, or in `.env.sample`, and never a value.
+
+The hub reads only the GitHub that signs you in, and only what is public. It answers 404 for a private repo, 400 for any other host, 429 when GitHub asks it to wait, and 502 when GitHub does not answer. A project can be made without any of this.
 
 ## Ask for a project's changes
 
@@ -236,7 +261,7 @@ The hub saves its history to `~/.local/state/devbox/hub.json` after every check 
 
 A machine's page says beside its state how long it has been up since it booted, as in `Up 12d`, which its spoke reads from `/proc/stat` on Linux and `sysctl kern.boottime` on macOS.
 
-A machine's page charts its load, CPU, memory, disk or network over the last 24 hours, 7 days or 30 days, whichever you pick, with each bucket's mean as a line and a band up to its peak. The day is cut in half hours from the checks. For the week and the month the hub keeps one row an hour per machine and reading, the mean and the peak of that hour's checks, for 30 days, and the page asks for them at `/api/month` only while one of those spans shows. A week is cut in two hours and a month in six, and a machine the hub has kept fewer hours of shows those at the right. The hour a check falls in is worked out again from the saved checks, so a hub that restarts mid-hour neither loses nor counts twice what it took, and the hours it was down are empty.
+A machine's page charts its load, CPU, memory, disk or network over the last 24 hours, 7 days or 30 days, whichever you pick. Disk is the fullest disk the machine reports, and the list beside the chart names every one of them with how full each is. The chart draws each bucket's mean as a line and a band up to its peak. The day is cut in half hours from the checks. For the week and the month the hub keeps one row an hour per machine and reading, the mean and the peak of that hour's checks, for 30 days, and the page asks for them at `/api/month` only while one of those spans shows. A week is cut in two hours and a month in six, and a machine the hub has kept fewer hours of shows those at the right. The hour a check falls in is worked out again from the saved checks, so a hub that restarts mid-hour neither loses nor counts twice what it took, and the hours it was down are empty.
 
 The month outlives a hub that was down for longer than a day, and a `hub.json` from before the hub kept one starts one at the hour it is in.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -27,9 +27,11 @@ import {
   PILL,
   PRIMARY,
   Section,
+  UNDERLINED_LINK,
   WHOLE_LINK,
 } from "@/components/frame";
 import { LinkOutIcon } from "@/components/icons";
+import { McpCommand } from "@/components/mcp-command";
 import { PageLink } from "@/components/page-link";
 import { RoleText } from "@/components/role";
 import { Select } from "@/components/select";
@@ -46,7 +48,6 @@ import {
   INTEGRATION_GROUPS,
   INTEGRATIONS,
   MCP_STEPS,
-  mcpCommand,
   TOKEN_NOTE,
 } from "@/lib/integrations";
 import type { IntegrationId } from "@/lib/integrations";
@@ -379,24 +380,21 @@ const CloudflareCard = ({ cloudflare }: { cloudflare: Cloudflare | null }) => {
   );
 };
 
-const subscribeNever = () => () => null;
-const originNow = () => window.location.origin;
-const originOnServer = () => "";
-
-const McpCard = () => {
-  const origin = useSyncExternalStore(
-    subscribeNever,
-    originNow,
-    originOnServer
-  );
-
-  return (
-    <Card className="gap-3">
-      <p className="text-muted text-sm">{MCP_STEPS}</p>
-      <Command text={mcpCommand(origin)} />
-    </Card>
-  );
-};
+const McpCard = () => (
+  <Card className="gap-3">
+    <p className="text-muted text-sm">{MCP_STEPS}</p>
+    <McpCommand />
+    <p className="text-muted text-sm">
+      <PageLink
+        className={UNDERLINED_LINK}
+        href={hrefOf({ kind: "settings", section: "agents" })}
+      >
+        Agent access
+      </PageLink>{" "}
+      lists each agent’s token and what it may deploy.
+    </p>
+  </Card>
+);
 
 const HostedBox = ({ id }: { id: keyof typeof HOSTED_BOXES }) => (
   <Card className="gap-3">

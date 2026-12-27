@@ -31,6 +31,7 @@ import { HubStore } from "../../src/hub/store.ts";
 import { keyFrom } from "../search/keys.ts";
 import { readJson } from "./json.ts";
 import { nobody } from "./people.ts";
+import { noNoticePlaces } from "./places.ts";
 import { emptyRecord } from "./record.ts";
 import { NOTHING_SET } from "./settings.ts";
 
@@ -221,6 +222,8 @@ export const workerHub = (
         people,
         tokens,
         record,
+        github: Option.none(),
+        noticePlaces: noNoticePlaces(),
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
@@ -291,6 +294,8 @@ export const machineHub = (
       record,
       tunnels,
       agentTokens: tokens.agents,
+      github: Option.none(),
+      noticePlaces: noNoticePlaces(),
       by: askerOf(request.caller),
       names: [KNOWN_MACHINE],
       secrets: SIGNER,

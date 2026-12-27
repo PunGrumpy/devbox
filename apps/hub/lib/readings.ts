@@ -1,5 +1,6 @@
 import { niceMax } from "@/lib/chart";
 import { msText } from "@/lib/count";
+import { fullestDisk, storageOf } from "@/lib/disks";
 import { cpuText } from "@/lib/gauge";
 import { formatMemory, sortPorts } from "@/lib/host";
 import type { latencyBands, latencyPercentiles } from "@/lib/latency";
@@ -15,7 +16,6 @@ import type { MonthAnswer } from "@/lib/month";
 import { clockTime, dayTime } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
 import type { MachineTab } from "@/lib/route";
-import { storageOf } from "@/lib/summary";
 import { LONG_SPANS, noUsageIn, spanUsage } from "@/lib/usage";
 import type { LongSpan, MachineUsage, SpanKey, UsageBucket } from "@/lib/usage";
 
@@ -131,10 +131,13 @@ const nowOf = ({ state, vitals, ...machine }: Machine) => {
     return now;
   }
 
-  const root = storageOf({ vitals, ...machine })?.disks.at(0)?.meter;
+  const fullest = fullestDisk(storageOf({ vitals, ...machine })?.disks ?? []);
 
-  if (root !== undefined) {
-    now.set("disk", { level: root.level, text: root.percent });
+  if (fullest !== null) {
+    now.set("disk", {
+      level: fullest.meter.level,
+      text: fullest.meter.percent,
+    });
   }
 
   if (vitals === null) {
@@ -142,7 +145,9 @@ const nowOf = ({ state, vitals, ...machine }: Machine) => {
   }
 
   for (const { key, level, percent } of vitalsMeters(vitals)) {
-    now.set(key, { level, text: percent });
+    if (key !== "disk") {
+      now.set(key, { level, text: percent });
+    }
   }
 
   if (vitals.network !== null) {
@@ -213,7 +218,8 @@ const silenceOf = (
  * span. A reading is there when the machine says it now, or said it in the day or the span, so the
  * row of them holds still while the hub is asked for its month. Disk also stays while the machine
  * is offline, for the disks it last reported, and Latency beside any other, to say why it has no
- * line. With none, `note` says why.
+ * line. With none, `note` says why. What Disk says now is the fullest disk the machine reports,
+ * and the list beside the chart names every one of them.
  */
 export const readingsOf = (input: ReadingsInput) => {
   const { latency, machine, span, usage } = input;

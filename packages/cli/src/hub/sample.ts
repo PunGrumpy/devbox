@@ -9,6 +9,7 @@ import { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { DateTime, Option, Schema } from "effect";
 
 import { backupTroublesOf } from "./backups.ts";
+import { measuredAgain } from "./disks.ts";
 import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { nextKept } from "./fold.ts";
@@ -171,7 +172,7 @@ export const tick = (
     before,
     {
       ...snapshot,
-      machines: snapshot.machines.map((m) => ({ ...m, ...hostIn(kv, m.name) })),
+      machines: snapshot.machines.map((m) => ({ ...m, ...hostIn(kv, m) })),
     },
     roster
   );
@@ -213,10 +214,15 @@ const hostOf = (kv: Kv, name: string) =>
       }) satisfies ServedHost
   );
 
-const hostIn = (kv: Kv, name: string) =>
+const hostIn = (
+  kv: Kv,
+  { name, vitals }: Pick<HubMachine, "name" | "vitals">
+) =>
   Option.match(hostOf(kv, name), {
     onNone: () => ({}),
-    onSome: (host) => ({ host }),
+    onSome: (host) => ({
+      host: { ...host, disks: measuredAgain(host.disks, vitals) },
+    }),
   });
 
 const halfKey = (name: string) => `${HALF}${name.toLowerCase()}`;
@@ -500,7 +506,7 @@ export const served = (
     machines: snapshot.machines.map((m) => ({
       ...m,
       tunnel: tunnelOf(saved.tunnels, m.name),
-      ...hostIn(kv, m.name),
+      ...hostIn(kv, m),
       ...servedHalfOf(kv, m),
     })),
     history,

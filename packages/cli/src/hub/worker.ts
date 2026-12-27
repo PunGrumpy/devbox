@@ -24,6 +24,14 @@ import { askLatestT3 } from "./latest.ts";
 import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
+import { isNoticePlaces, MAX_NOTICE_PLACES_BYTES } from "./notice-place-ask.ts";
+import {
+  noticePlacesIn,
+  NOT_READ,
+  tellPlaces,
+  vaultOf,
+} from "./notice-places.ts";
+import type { NoticePlaces } from "./notice-places.ts";
 import { hookOf, notify } from "./notify.ts";
 import { peopleIn } from "./people.ts";
 import { recordIn } from "./record.ts";
@@ -145,6 +153,10 @@ const limitOf = (request: HubAsked) => {
 
   if (isAgentTokens(pathname)) {
     return MAX_AGENT_TOKENS_BYTES;
+  }
+
+  if (isNoticePlaces(pathname)) {
+    return MAX_NOTICE_PLACES_BYTES;
   }
 
   return pathname === CLOUDFLARE_PATH ? MAX_CLOUDFLARE_BYTES : MAX_BODY_BYTES;
@@ -280,6 +292,22 @@ const sent = async (env: HubEnv, notices: readonly Notice[]) => {
   }
 };
 
+const tell = async (
+  env: HubEnv,
+  places: NoticePlaces,
+  notices: readonly Notice[]
+) => {
+  await sent(env, notices);
+
+  const isRead = await Effect.runPromise(
+    tellPlaces(places, notices).pipe(Effect.provide(Http.layer))
+  );
+
+  if (!isRead) {
+    console.warn(NOT_READ);
+  }
+};
+
 /** The one hub, which holds all that the hub on Cloudflare keeps. */
 export class Hub {
   readonly #state: HubState;
@@ -302,10 +330,11 @@ export class Hub {
 
     const signIn = signInFor(env);
     const people = peopleIn(sql, signIn);
+    const sealer = sealerOf(env.HUB_STORE_KEY);
     this.#gate = gateOf(signIn, people.roleOf);
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
-      sealer: sealerOf(env.HUB_STORE_KEY),
+      noticePlaces: noticePlacesIn(sql, vaultOf(sealer)),
       tokens: { ...tokensFor(env), agents: agentTokensIn(sql) },
       settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
@@ -317,9 +346,11 @@ export class Hub {
           this.#end(socket, 1000, "This machine left the hub.");
         }
       },
+      github: signIn,
       tunnels: Semaphore.makeUnsafe(1),
       record: recordIn(sql),
       people,
+      sealer,
       now,
     };
     this.#toldUnsaved = this.#read(() => unsavedAt(this.#kv), null);
@@ -525,7 +556,7 @@ export class Hub {
     const notices = this.#checked(now);
 
     if (notices.length > 0) {
-      this.#state.waitUntil(sent(this.#env, notices));
+      this.#state.waitUntil(tell(this.#env, this.#edge.noticePlaces, notices));
     }
 
     try {

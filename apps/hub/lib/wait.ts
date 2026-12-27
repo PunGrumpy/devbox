@@ -8,6 +8,7 @@ const TUNNEL_MS = 10 * 60_000;
  * holds them to that.
  */
 export const WAIT_MS = {
+  "agent-tokens": SHORT_MS,
   apply: SHORT_MS,
   "backup-database": LONG_MS,
   "backup-project": LONG_MS,
