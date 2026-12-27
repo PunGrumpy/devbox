@@ -1,0 +1,144 @@
+import { z } from "zod";
+
+import type { Answered, Requested } from "./browser";
+import type { Asked, ModelHub, Reply } from "./model-hub";
+
+const SECOND = 1000;
+const READ_MS = 10 * SECOND;
+const CHANGE_MS = 25 * SECOND;
+const HTTP_OK = 200;
+const HTTP_REFUSED = 300;
+
+const BUSY: Reply = { body: '{"error":"The hub restarts."}', status: 503 };
+
+export type LineState = "down" | "quick" | "slow";
+
+interface Waiting {
+  readonly asked: Asked;
+  readonly fail: (cause: Error) => void;
+  readonly give: (reply: Reply) => void;
+  readonly reply: Reply;
+  readonly until: number;
+}
+
+const isChange = ({ method }: Asked) => method !== "GET";
+
+const POLLED: ReadonlySet<string> = new Set([
+  "/api/login",
+  "/api/machines",
+  "/api/projects",
+  "/api/record",
+]);
+
+const wordsOf = ({ body, method, path, query }: Asked) =>
+  JSON.stringify([method, path, query.toString(), body]);
+
+const askedFor = ({ body, method, url }: Requested) => {
+  const { pathname, searchParams } = new URL(url);
+
+  return {
+    body: body === "" ? null : z.json().parse(JSON.parse(body)),
+    path: pathname,
+    query: searchParams,
+    method,
+  } satisfies Asked;
+};
+
+const gaveUp = () =>
+  Object.assign(new Error("It took too long."), { name: "TimeoutError" });
+
+/**
+ * The way to the model hub. It can be slow, lose an answer after the hub acted on what was asked,
+ * or be down. The page gives up on what nobody answers, as its own waits have it do.
+ */
+export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
+  let now: LineState = "quick";
+  let waiting: readonly Waiting[] = [];
+  let sent: readonly Asked[] = [];
+  let taken = 0;
+  let twice = false;
+  let told: ReadonlyMap<string, string> = new Map();
+
+  const leave = (one: Waiting) => {
+    waiting = waiting.filter((each) => each !== one);
+  };
+
+  const answer = (one: Waiting) => {
+    const { asked, reply } = one;
+
+    leave(one);
+
+    if (isChange(asked) && reply.status < HTTP_REFUSED) {
+      taken += 1;
+      onTaken(asked);
+    } else if (!isChange(asked) && reply.status === HTTP_OK) {
+      told = new Map([...told, [asked.path, reply.body]]);
+    }
+
+    one.give(reply);
+  };
+
+  return {
+    answer: (at: number, lost: boolean) => {
+      const one = waiting[at];
+
+      if (one !== undefined && lost) {
+        leave(one);
+        one.fail(new TypeError("fetch failed"));
+      } else if (one !== undefined) {
+        answer(one);
+      }
+    },
+    answerAll: () => {
+      for (const one of waiting) {
+        answer(one);
+      }
+    },
+    at: () => ({
+      sent: sent.length,
+      waiting: waiting.length,
+      taken,
+      told,
+      twice,
+    }),
+    giveUp: () => {
+      for (const one of waiting.filter(({ until }) => until <= Date.now())) {
+        leave(one);
+        one.fail(gaveUp());
+      }
+    },
+    request: async (requested: Requested) => {
+      const asked = askedFor(requested);
+
+      if (isChange(asked)) {
+        twice ||= waiting.some(
+          (each) => wordsOf(each.asked) === wordsOf(asked)
+        );
+        sent = [...sent, asked];
+      }
+
+      const { promise, reject, resolve } =
+        Promise.withResolvers<Awaited<Answered>>();
+
+      const one = {
+        asked,
+        fail: reject,
+        give: resolve,
+        reply: now === "down" ? BUSY : hub.answer(asked),
+        until: Date.now() + (POLLED.has(asked.path) ? READ_MS : CHANGE_MS),
+      } satisfies Waiting;
+
+      waiting = [...waiting, one];
+
+      if (now !== "slow") {
+        answer(one);
+      }
+
+      return await promise;
+    },
+    sentSince: (before: number) => sent.slice(before),
+    set: (next: LineState) => {
+      now = next;
+    },
+  };
+};
