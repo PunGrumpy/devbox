@@ -321,6 +321,21 @@ describe("the pages of projects", () => {
     ).toBeNull();
   });
 
+  test("start from what the hub has now, not from what a form still waited for", async () => {
+    expect(
+      await projects.broken([
+        go("#/projects/edge-7/shop/change"),
+        type("Port", "8080"),
+        SLOW,
+        press("Change and deploy"),
+        wait(1),
+        somebody("removes shop"),
+        wait(1),
+      ])
+    ).toBeNull();
+    expect(await projects.broken([SETTINGS])).toBeNull();
+  });
+
   test("say why a deploy was refused while somebody else's goes", async () => {
     expect(
       await projects.broken([

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { requestProject, requestSecrets } from "@/lib/project-ops";
 import type { SecretValue } from "@/lib/project-ops";
@@ -17,7 +17,12 @@ export type Sending =
   | { readonly phase: "failed"; readonly message: string }
   | { readonly phase: "idle" }
   | { readonly phase: "sending" }
-  | { readonly phase: "taken"; readonly release: string }
+  | {
+      readonly isHere: () => boolean;
+      readonly named: ProjectName;
+      readonly phase: "taken";
+      readonly release: string;
+    }
   | { readonly phase: "writing" };
 
 const writeTo = async (
@@ -64,24 +69,18 @@ const isThere = (named: ProjectName) => (projects: readonly Project[]) =>
 const holds = (named: ProjectName) =>
   isThere(named)(projectsStore.getState().projects ?? []);
 
-const lists = (named: ProjectName, release: string) =>
-  hasRelease(named, release)(projectsStore.getState().projects ?? []);
+const goOnceListed = ({
+  isHere,
+  named,
+  release,
+}: Extract<Sending, { phase: "taken" }>) => {
+  const isListed = hasRelease(named, release);
 
-const untilListed = async (
-  named: ProjectName,
-  release: string,
-  isHere: () => boolean
-) => {
-  const { promise, resolve } = Promise.withResolvers<null>();
-
-  const stop = projectsStore.subscribe(() => {
-    if (!isHere() || lists(named, release)) {
-      resolve(null);
+  return projectsStore.subscribe(() => {
+    if (isListed(projectsStore.getState().projects ?? []) && isHere()) {
+      router.navigate({ kind: "project", ...named, tab: "overview" });
     }
   });
-
-  await promise;
-  stop();
 };
 
 interface Heard {
@@ -99,6 +98,11 @@ interface Heard {
 export const useSend = ({ onSend, onTaken }: Heard) => {
   const [sending, setSending] = useState<Sending>({ phase: "idle" });
   const turn = useRef(0);
+
+  useEffect(
+    () => (sending.phase === "taken" ? goOnceListed(sending) : undefined),
+    [sending]
+  );
 
   const watch = async (named: ProjectName, secrets: readonly SecretValue[]) => {
     const mine = turn.current;
@@ -151,12 +155,9 @@ export const useSend = ({ onSend, onTaken }: Heard) => {
       await writeTo(named, release, secrets);
     }
 
-    if (!shown && isHere()) {
-      setSending({ phase: "taken", release });
-      await untilListed(named, release, isHere);
-    }
-
-    if (isHere()) {
+    if (!shown) {
+      setSending({ phase: "taken", isHere, named, release });
+    } else if (isHere()) {
       router.navigate({ kind: "project", ...named, tab: "overview" });
     }
   };
