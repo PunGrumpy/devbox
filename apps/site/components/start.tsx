@@ -1,30 +1,78 @@
 import { CopyCommand } from "@/components/copy";
 import { ArrowIcon } from "@/components/icons";
-import { Section } from "@/components/layout";
-import { INSTALL, STEPS, doc } from "@/lib/content";
+import { Card, Section } from "@/components/layout";
+import { INSTALL, PROJECT_STEPS, REPO, doc } from "@/lib/content";
+
+const CARD = "flex min-w-0 flex-col gap-4 p-6 md:p-8";
+
+const LINK =
+  "text-fg decoration-line hover:decoration-fg rounded-chip underline underline-offset-4 transition-colors duration-200";
+
+const BOXES = [
+  { name: "Upstash Box", script: "scripts/upstash-start.sh" },
+  { name: "instabox", script: "scripts/instabox-setup.sh" },
+] as const;
 
 export const Start = () => (
-  <Section id="start" title="Set up your first machine.">
-    <CopyCommand command={INSTALL} />
-    <p className="text-muted mt-4 text-base">
-      It installs Bun if it is missing, clones devbox into ~/.devbox and runs
-      devbox up. Run it again to update.
-    </p>
-    <ol className="wide:grid-cols-4 mt-12 grid gap-6 md:grid-cols-2">
-      {STEPS.map(({ body, page }, index) => (
-        <li className="flex gap-3 text-base" key={page}>
-          <span className="text-muted tabular-nums">{index + 1}</span>
+  <Section id="start" title="Start with what you need.">
+    <ul className="wide:grid-cols-2 grid gap-3 md:gap-6">
+      <Card className={CARD}>
+        <h3 className="font-heading text-lg">Put a project live</h3>
+        <ol className="flex flex-col gap-1">
+          {PROJECT_STEPS.map(({ body, page }, index) => (
+            <li key={page}>
+              <a
+                className="hover:text-muted rounded-chip flex min-h-11 gap-3 py-2 text-base transition-colors duration-200"
+                href={doc(page)}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span aria-hidden="true" className="text-muted tabular-nums">
+                  {index + 1}
+                </span>
+                <span>
+                  {body}
+                  <ArrowIcon className="-mr-4 ml-1 inline size-3" />
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </Card>
+      <Card className={CARD}>
+        <h3 className="font-heading text-lg">Set up a machine for agents</h3>
+        <CopyCommand command={INSTALL} />
+        <p className="text-muted text-base">
+          Run it on Linux. You get Claude Code, Codex, Go and Rust unless you{" "}
           <a
-            className="text-fg hover:text-muted rounded-chip transition-colors duration-200"
-            href={doc(page)}
+            className={LINK}
+            href={doc("machine.md")}
             rel="noreferrer"
             target="_blank"
           >
-            {body}
-            <ArrowIcon className="ml-1 inline size-3.5" />
+            name others
           </a>
-        </li>
+          . Run it again to update.
+        </p>
+      </Card>
+    </ul>
+    <p className="text-muted mt-6 text-base">
+      Any Linux machine with systemd will do: a VPS, or the computer under your
+      desk. There are start scripts for{" "}
+      {BOXES.map(({ name, script }, index) => (
+        <span key={name}>
+          {index === 0 ? "" : " and "}
+          <a
+            className={LINK}
+            href={`${REPO}/blob/main/${script}`}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {name}
+          </a>
+        </span>
       ))}
-    </ol>
+      .
+    </p>
   </Section>
 );
