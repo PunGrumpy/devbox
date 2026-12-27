@@ -4,6 +4,7 @@ import { backup } from "./backup.ts";
 import { cloudflareLogin } from "./cloudflare-login.ts";
 import { cloudflare } from "./cloudflare.ts";
 import { daemon } from "./daemon.ts";
+import { disks } from "./disks.ts";
 import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
@@ -44,6 +45,7 @@ const SEARCHES = new Map<string, Look>([
   ["migrate", searching(migrate)],
   ["places", searching(places)],
   ["record", searching(record)],
+  ["disks", searching(disks)],
   ["repo", searching(repo)],
 ]);
 

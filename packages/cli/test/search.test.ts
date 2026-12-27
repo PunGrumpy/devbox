@@ -6,6 +6,7 @@ import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
+import { disks } from "./search/disks.ts";
 import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
@@ -139,6 +140,10 @@ describe("whatever happens in between", () => {
 
   test("the record holds each change the hub said it wrote down, and no other", async () => {
     expect(await foundBy(record, [8, 9, 10, 313])).toEqual([]);
+  });
+
+  test("a disk that fills is said once at each line and once when it is back, however it is mounted", async () => {
+    expect(await foundBy(disks, [42, 86, 164, 222])).toEqual([]);
   });
 
   test("what a repo says holds no part of a value from its example env file", async () => {
