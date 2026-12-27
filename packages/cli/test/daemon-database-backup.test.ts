@@ -424,6 +424,26 @@ describe("a dump a hub asks for", () => {
     ]);
   });
 
+  test("from a clock that was ahead is named in the log while it is the newest", async () => {
+    const server = backed();
+    server.repo.snapshots.push({
+      files: new Map(),
+      host: "box-1.example.internal",
+      id: "0000000f",
+      isWhole: true,
+      tags: ["database-main", "project_web"],
+      time: "2030-01-01T00:00:00Z",
+    });
+
+    const { err } = await daemon(server, (hub) =>
+      Effect.andThen(inUse(server, hub), dumped(hub))
+    );
+
+    expect(err).toContain(
+      "the dump 0000000f says it is of 2030-01-01T00:00:00.000Z"
+    );
+  });
+
   test("never takes the place of the night's within two days", async () => {
     const server = backed();
     await daemon(server, (hub) =>

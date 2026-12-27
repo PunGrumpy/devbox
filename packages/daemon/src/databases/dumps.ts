@@ -124,6 +124,14 @@ const Dumps = Schema.fromJsonString(Schema.Array(DatabaseDump));
 const writeDumps = (repository: Repository, file: string) =>
   Effect.gen(function* () {
     const moments = momentsIn(heldIn(yield* snapshotsIn(repository)));
+    const [newest] = moments;
+
+    if (newest !== undefined && newest.at > (yield* nowIso)) {
+      const out = yield* Output;
+      yield* out.warn(
+        `the dump ${newest.id} says it is of ${newest.at}, which is still to come, so until then a restore of the latest brings that one back`
+      );
+    }
 
     yield* writeWhole(
       file,
