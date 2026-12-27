@@ -11,6 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -26,7 +27,6 @@ import {
   whyOf,
 } from "@devbox/daemon/deploy/backup-files.ts";
 import { LOCK_LOOK_MS, LOCK_WAIT_MS } from "@devbox/machine/backup-run.ts";
-import { recordRun } from "@devbox/machine/backup.ts";
 import {
   BACKUP_RUNNING,
   NO_BACKUP,
@@ -35,7 +35,7 @@ import {
 } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import { workedAt } from "@devbox/machine/vitals.ts";
-import { Deferred, Effect, FileSystem } from "effect";
+import { Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 
 import { makeSqlite, write } from "./support/backup.ts";
@@ -443,54 +443,6 @@ const locksHeld = Effect.forEach(
   { discard: true }
 );
 
-test("a backup that ends while its last one is read still reads as running, never as ended the way that one did", async () => {
-  const m = makeMachine();
-  const last = path.join(m.base, "last.json");
-  const places = { etc: m.base, home: m.home, state: m.base };
-
-  const { value } = await runWith(
-    m,
-    Effect.gen(function* () {
-      yield* recordRun(last, true, "2026-11-30T03:00:00.000Z");
-      const fs = yield* FileSystem.FileSystem;
-      const isRead = yield* Deferred.make<null>();
-      const isOver = yield* Deferred.make<null>();
-      let changes = 0;
-
-      const backups = yield* backupsOf(
-        places,
-        {
-          last: () => last,
-          what: "project",
-          backUp: () => Effect.asVoid(Deferred.await(isRead)),
-        },
-        Effect.suspend(() => {
-          changes += 1;
-
-          return changes === 2
-            ? Effect.asVoid(Deferred.succeed(isOver, null))
-            : Effect.void;
-        })
-      );
-
-      yield* backups.start("web");
-
-      return yield* backups.standing("web").pipe(
-        Effect.provideService(FileSystem.FileSystem, {
-          ...fs,
-          readFileString: (file) =>
-            fs.readFileString(file).pipe(
-              Effect.tap(() => Deferred.succeed(isRead, null)),
-              Effect.tap(() => Deferred.await(isOver))
-            ),
-        })
-      );
-    }).pipe(Effect.scoped)
-  );
-
-  expect(value).toMatchObject({ last: { last: "ok" }, running: true });
-});
-
 describe("a repository another machine is using", () => {
   test("is waited for, and the backup is then made", async () => {
     const server = backedServer();
@@ -792,6 +744,65 @@ describe("a volume, whose content a container chose", () => {
     expect(value?.last.last).toBe("failed");
     expect(err).toContain("devboxd backs up from no path like");
     expect(server.jails).toEqual([]);
+  });
+});
+
+describe("how a backup stands", () => {
+  const m = makeMachine();
+  const last = path.join(m.base, "last.json");
+
+  beforeAll(() => {
+    Bun.spawnSync(["mkfifo", last]);
+  });
+
+  test("is not the result of the one before when it ends while devboxd reads that", async () => {
+    const { value } = await runWith(
+      m,
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ends = yield* Deferred.make<boolean>();
+          const ended = yield* Deferred.make<boolean>();
+          let changes = 0;
+
+          const backups = yield* backupsOf(
+            { etc: m.base, state: m.base },
+            {
+              what: "project",
+              last: () => last,
+              backUp: () => Effect.asVoid(Deferred.await(ends)),
+            },
+            Effect.suspend(() => {
+              changes += 1;
+
+              return changes === 2
+                ? Deferred.succeed(ended, true)
+                : Effect.void;
+            })
+          );
+
+          yield* backups.start("web");
+          const standing = yield* Effect.forkChild(backups.standing("web"));
+
+          const reading = yield* Effect.promise(
+            async () => await open(last, "w")
+          );
+
+          yield* Deferred.succeed(ends, true);
+          yield* Deferred.await(ended);
+
+          yield* Effect.promise(async () => {
+            await reading.write(
+              '{"last":"ok","at":"2026-12-26T20:30:00.000Z"}'
+            );
+            await reading.close();
+          });
+
+          return yield* Fiber.join(standing);
+        })
+      )
+    );
+
+    expect(value).toMatchObject({ last: { last: "ok" }, running: true });
   });
 });
 
