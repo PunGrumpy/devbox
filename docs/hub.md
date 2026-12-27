@@ -141,7 +141,7 @@ Claude Code saves the variable's name, not the token, so the token is in neither
 
 | Tool | What it reads |
 | --- | --- |
-| `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU, memory and disk, and its agents and apps |
+| `list_machines` | Every machine in brief: its state, when an offline one was last seen, its system, its load, CPU and memory, its fullest disk with where that disk is mounted and how many disks it has, and its agents and apps |
 | `get_machine` | One machine: its disks, updates, system services with the failed ones first, units that keep restarting, the programs in its Rex terminals, what it chose and has installed, its last 5 runs, its recent outages and the ops it allows. It shows 80 services at most, and says how many there are |
 | `read_journal` | The last lines of one system service's journal, 100 unless the agent asks for another number up to 500 |
 | `list_projects` | Every project: its machine, where its releases come from, its domains, whether it answers, since when and why not, the names of its secrets and never a value, the live and the kept release, and its last 5 releases |
@@ -261,7 +261,7 @@ The hub saves its history to `~/.local/state/devbox/hub.json` after every check 
 
 A machine's page says beside its state how long it has been up since it booted, as in `Up 12d`, which its spoke reads from `/proc/stat` on Linux and `sysctl kern.boottime` on macOS.
 
-A machine's page charts its load, CPU, memory, disk or network over the last 24 hours, 7 days or 30 days, whichever you pick, with each bucket's mean as a line and a band up to its peak. The day is cut in half hours from the checks. For the week and the month the hub keeps one row an hour per machine and reading, the mean and the peak of that hour's checks, for 30 days, and the page asks for them at `/api/month` only while one of those spans shows. A week is cut in two hours and a month in six, and a machine the hub has kept fewer hours of shows those at the right. The hour a check falls in is worked out again from the saved checks, so a hub that restarts mid-hour neither loses nor counts twice what it took, and the hours it was down are empty.
+A machine's page charts its load, CPU, memory, disk or network over the last 24 hours, 7 days or 30 days, whichever you pick. Disk is the fullest disk the machine reports, and the list beside the chart names every one of them with how full each is. The chart draws each bucket's mean as a line and a band up to its peak. The day is cut in half hours from the checks. For the week and the month the hub keeps one row an hour per machine and reading, the mean and the peak of that hour's checks, for 30 days, and the page asks for them at `/api/month` only while one of those spans shows. A week is cut in two hours and a month in six, and a machine the hub has kept fewer hours of shows those at the right. The hour a check falls in is worked out again from the saved checks, so a hub that restarts mid-hour neither loses nor counts twice what it took, and the hours it was down are empty.
 
 The month outlives a hub that was down for longer than a day, and a `hub.json` from before the hub kept one starts one at the hour it is in.
 

@@ -129,16 +129,19 @@ const MEANING = {
 
 /**
  * What one reading means beyond its percent: memory and disk in gigabytes, load for each core, CPU
- * across all cores, and the levels at which the page marks it.
+ * across all cores, and the levels at which the page marks it. `mount` names the disk, on a machine
+ * that has more than one.
  */
 export const vitalReadout = (
   { key, label, level, percent, value }: Meter,
-  vitals: Vitals
+  vitals: Vitals,
+  mount: string | null = null
 ) => {
   const word = LEVEL_WORD[level];
+  const named = mount === null ? label : `${label} ${mount}`;
 
   return {
-    head: [label, percent, ...(word === null ? [] : [word])].join(", "),
+    head: [named, percent, ...(word === null ? [] : [word])].join(", "),
     lines: [MEANING[key](value, vitals), levelRule(key)],
   } satisfies Readout;
 };

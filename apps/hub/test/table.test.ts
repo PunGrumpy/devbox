@@ -20,6 +20,14 @@ import { percentText } from "@/lib/uptime";
 
 const GIB = 1024 ** 3;
 
+const mounted = (mount: string, percent: number, fs = "ext4") => ({
+  fs,
+  mount,
+  device: `/dev/${mount}`,
+  total: 200 * GIB,
+  used: (percent / 100) * 200 * GIB,
+});
+
 const machine = (name: string, over: Partial<Machine> = {}) =>
   ({
     apps: [],
@@ -374,24 +382,50 @@ describe("a machine's row", () => {
   test("says memory and disk as used over total in GiB, and CPU as its percent", () => {
     const reported = vitals(0.2, 4.6, 29, 86);
 
-    expect(usageOf(reported, "memory")).toMatchObject({
+    expect(usageOf({ vitals: reported }, "memory")).toMatchObject({
       total: "/ 16 GiB",
       used: "4.6",
     });
-    expect(usageOf(reported, "disk")).toMatchObject({
+    expect(usageOf({ vitals: reported }, "disk")).toMatchObject({
       total: "/ 100 GiB",
       used: "29",
     });
-    expect(usageOf(reported, "cpu")).toMatchObject({
+    expect(usageOf({ vitals: reported }, "cpu")).toMatchObject({
       total: null,
       used: "86%",
     });
-    expect(usageOf(vitals(0.2, 4, 29), "cpu")).toBeNull();
+    expect(usageOf({ vitals: vitals(0.2, 4, 29) }, "cpu")).toBeNull();
+  });
+
+  test("says the fullest disk its devboxd reports, and names it", () => {
+    const host = {
+      ops: [],
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T09:59:00Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates: null,
+      disks: [
+        mounted("/", 18),
+        mounted("/home/example", 95),
+        mounted("/media/image", 100, "iso9660"),
+      ],
+    };
+
+    expect(usageOf({ host, vitals: vitals(0.2, 4, 18) }, "disk")).toMatchObject(
+      {
+        mount: "/home/example",
+        total: "/ 200 GiB",
+        used: "190",
+      }
+    );
   });
 
   test("colours its bar by the page's level rule", () => {
     const levels = [10, 85, 97].map(
-      (disk) => usageOf(vitals(0.2, 4, disk), "disk")?.meter.level
+      (disk) => usageOf({ vitals: vitals(0.2, 4, disk) }, "disk")?.meter.level
     );
 
     expect(levels).toEqual(["ok", "warning", "high"]);

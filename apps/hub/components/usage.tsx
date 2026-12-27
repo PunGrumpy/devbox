@@ -14,6 +14,7 @@ import { Choice, QUIET_LINK, Section, Unknown } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Fill } from "@/components/vitals";
+import { storageOf } from "@/lib/disks";
 import { LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { MONTH_POLL_MS, requestMonth } from "@/lib/month";
@@ -22,7 +23,6 @@ import { behindOf, readingsOf } from "@/lib/readings";
 import type { LatencyDay, Reading, ReadingKey } from "@/lib/readings";
 import { hrefOf } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
-import { storageOf } from "@/lib/summary";
 import { SPANS } from "@/lib/usage";
 import type { MachineUsage, SpanKey } from "@/lib/usage";
 import { spanPreference, usagePreference } from "@/lib/view";
@@ -75,6 +75,12 @@ const LevelWord = ({ level }: { level: Level }) =>
 
 type Storage = NonNullable<ReturnType<typeof storageOf>>;
 
+const LEVEL_TEXT = {
+  high: "text-destructive",
+  ok: "",
+  warning: "text-severity-warning",
+} satisfies Record<Level, string>;
+
 const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
   <>
     <h3 className="font-heading mb-1 text-sm">Disks</h3>
@@ -83,13 +89,13 @@ const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
         ...disks,
         ...(swap === undefined || swap === null
           ? []
-          : [{ meter: swap, mount: "Swap" }]),
-      ].map(({ meter, mount }) => (
+          : [{ label: "Swap", meter: swap }]),
+      ].map(({ label, meter }) => (
         <li
           className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-x-4 text-sm @md:grid-cols-[minmax(0,1fr)_auto_6rem_2.5rem] @3xl:grid-cols-[minmax(0,1fr)_auto_2.5rem]"
-          key={mount}
+          key={label}
         >
-          <Clipped>{mount}</Clipped>
+          <Clipped>{label}</Clipped>
           <span className="text-muted tabular-nums">{meter.value}</span>
           <span
             aria-hidden="true"
@@ -102,7 +108,7 @@ const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
             />
           </span>
           <span
-            className={`text-right tabular-nums ${meter.level === "high" ? "text-destructive" : ""}`}
+            className={`text-right tabular-nums ${LEVEL_TEXT[meter.level]}`}
           >
             {meter.percent}
             <LevelWord level={meter.level} />
