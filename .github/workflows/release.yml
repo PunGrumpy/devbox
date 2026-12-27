@@ -17,8 +17,8 @@
 # Publishing runs from main alone.
 #
 # RECOVERY: nothing is public until step 6, so a run that fails before it leaves nothing behind.
-# Run it again from the Actions tab. A run that fails in step 6 after the release exists says so:
-# delete that release and its tag, then run it again. Once the tag exists, a run finds nothing due.
+# Run it again from the Actions tab. A release that is out cannot be changed, and GitHub never
+# takes its tag again, also once it is deleted. One that is wrong is fixed by the next version.
 
 name: Release devboxd
 
