@@ -343,27 +343,21 @@ export const SERVER_START: Provision = {
 };
 
 const RUNS = [
-  {
-    lead: "project",
-    ops: [
-      "remove-project",
-      "deploy",
-      "project-log",
-      "project-secret",
-      "backup-project",
-    ],
-    what: "projects",
-  },
-  { lead: "database", ops: ["remove-database"], what: "databases" },
-] as const satisfies readonly {
-  lead: RootOp;
-  ops: readonly RootOp[];
-  what: string;
-}[];
+  { lead: "project", ops: ["deploy", "project-log", "backup-project"] },
+  { lead: "database", ops: [] },
+] as const satisfies readonly { lead: RootOp; ops: readonly RootOp[] }[];
+
+const NOUNS = {
+  database: "databases",
+  project: "projects",
+  "remove-database": "databases",
+  "remove-project": "projects",
+} as const;
 
 /**
- * What a hub that may ask for `ops` can do on a server, in a line or two. What comes with running
- * projects or databases goes unnamed beside it.
+ * What a hub that may ask for `ops` can do on a server, in a few plain sentences. A deploy, a log
+ * and a backup come with running projects and go unnamed beside it. What takes something away, or
+ * writes a secret, is always said.
  */
 export const opsSaid = (ops: readonly RootOp[]) => {
   if (ops.length === 0) {
@@ -371,27 +365,43 @@ export const opsSaid = (ops: readonly RootOp[]) => {
   }
 
   const has = new Set(ops);
-  const runs = RUNS.filter(({ lead }) => has.has(lead));
 
-  const covered = new Set<RootOp>(
-    runs.flatMap(({ lead, ops: rest }) => [lead, ...rest])
-  );
+  const verb = (word: string, over: readonly (keyof typeof NOUNS)[]) => {
+    const nouns = over.flatMap((op) => (has.has(op) ? [NOUNS[op]] : []));
+
+    return nouns.length === 0 ? [] : [`${word} ${inWords(nouns)}`];
+  };
+
+  const unsaid = new Set<RootOp>([
+    "project-secret",
+    "remove-database",
+    "remove-project",
+    ...RUNS.flatMap(({ lead, ops: rest }) =>
+      has.has(lead) ? [lead, ...rest] : []
+    ),
+  ]);
 
   const does = [
-    ...(runs.length === 0
-      ? []
-      : [`run ${inWords(runs.map(({ what }) => what))}`]),
+    ...verb("run", ["project", "database"]),
     ...OPS.flatMap(({ label, op }) =>
-      has.has(op) && !covered.has(op)
-        ? [op === "reboot" ? "reboot it" : label.toLowerCase()]
-        : []
+      has.has(op) && !unsaid.has(op) ? [label.toLowerCase()] : []
     ),
   ];
 
-  return [
-    `On this server the hub may ${inWords(does)}.`,
-    ...(has.has("project")
-      ? ["That includes running code it chooses, in Docker."]
-      : []),
-  ].join(" ");
+  const also = [
+    ...verb("remove", ["remove-project", "remove-database"]),
+    ...(has.has("project-secret") ? ["set a project's secrets"] : []),
+  ];
+
+  const runsCode = has.has("project")
+    ? " That includes running code it chooses, in Docker."
+    : "";
+
+  if (does.length === 0) {
+    return `On this server the hub may ${inWords(also)}.`;
+  }
+
+  const more = also.length === 0 ? "" : ` It may also ${inWords(also)}.`;
+
+  return `On this server the hub may ${inWords(does)}.${runsCode}${more}`;
 };
