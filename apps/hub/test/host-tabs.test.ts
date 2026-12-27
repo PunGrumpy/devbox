@@ -10,6 +10,7 @@ import {
   disksOf,
   enrollAgain,
   enrollCommand,
+  joinCommand,
   glanceOf,
   isStale,
   nextProcessSort,
@@ -541,6 +542,42 @@ describe("the devboxd enroll the page offers to copy", () => {
     for (const command of offered) {
       expect(command).toContain(" --hub http");
       expect(command).toContain(` --trust=${KEY}`);
+    }
+  });
+});
+
+describe("the command that joins a server", () => {
+  const KEY = "k".repeat(43);
+  const HUB = { key: KEY, url: "https://hub.example.com" };
+
+  const JOIN = {
+    code: "made-up-code",
+    name: "edge-7",
+    ops: ["journal"],
+  } as const;
+
+  test("has the code in the environment, never in an argument", () => {
+    const [environment = "", args = ""] =
+      joinCommand(HUB, JOIN)?.split(" sudo ") ?? [];
+
+    expect(environment).toEndWith("| DEVBOX_JOIN=made-up-code");
+    expect(args).toBe(
+      `--preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com --trust=${KEY} --name edge-7 --ops journal`
+    );
+  });
+
+  test("names no ops when none are allowed, as enroll then allows none", () => {
+    expect(joinCommand(HUB, { ...JOIN, ops: [] })).toEndWith(" --name edge-7");
+  });
+
+  test("is not made from a part that could break out of its word", () => {
+    for (const bad of ["a b", "a;b", "$(a)", "a'b", ""]) {
+      expect(joinCommand(HUB, { ...JOIN, code: bad })).toBeNull();
+      expect(joinCommand(HUB, { ...JOIN, name: bad })).toBeNull();
+      expect(joinCommand({ ...HUB, key: bad }, JOIN)).toBeNull();
+      expect(
+        joinCommand({ ...HUB, url: `https://hub.example.com/${bad} ` }, JOIN)
+      ).toBeNull();
     }
   });
 });

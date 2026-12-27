@@ -199,12 +199,22 @@ export const daemonHubOf = (enroll: boolean, key: string | null) =>
 const HUB_KEY = /^[A-Za-z0-9_-]{43}$/u;
 
 const HUB_URL =
-  /^(?:https:\/\/[A-Za-z0-9.-]+|http:\/\/localhost)(?::\d{1,5})?$/u;
+  /^(?:https:\/\/[A-Za-z0-9.-]+|http:\/\/(?:127\.0\.0\.1|localhost))(?::\d{1,5})?$/u;
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
 
+const CODE = /^[A-Za-z0-9_-]+$/u;
+
 const fits = (hub: DaemonHub, name: string) =>
   HUB_KEY.test(hub.key) && HUB_URL.test(hub.url) && NAME.test(name);
+
+const enrollFlags = (hub: DaemonHub, name: string, ops: readonly RootOp[]) =>
+  [
+    `--hub ${hub.url}`,
+    `--trust=${hub.key}`,
+    `--name ${name}`,
+    ...(ops.length === 0 ? [] : [`--ops ${ops.join(",")}`]),
+  ].join(" ");
 
 /**
  * The whole `devboxd enroll` root runs on `name` to let this hub ask for `ops`, or null when the
@@ -219,7 +229,23 @@ export const enrollCommand = (
 ) =>
   hub === null || ops.length === 0 || !fits(hub, name)
     ? null
-    : `sudo devboxd enroll --hub ${hub.url} --trust=${hub.key} --name ${name} --ops ${ops.join(",")}`;
+    : `sudo devboxd enroll ${enrollFlags(hub, name, ops)}`;
+
+const DAEMON_SCRIPT =
+  "https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh";
+
+/**
+ * The whole command that installs devboxd on a server and joins it to `hub` as `name`, or null when
+ * something in it could break out of its word. The code goes in the environment, where no process
+ * list and no sudo log shows it: `daemon.sh` and `enroll` both refuse one in an argument.
+ */
+export const joinCommand = (
+  hub: DaemonHub,
+  { code, name, ops }: { code: string; name: string; ops: readonly RootOp[] }
+) =>
+  fits(hub, name) && CODE.test(code)
+    ? `curl -fsSL ${DAEMON_SCRIPT} | DEVBOX_JOIN=${code} sudo --preserve-env=DEVBOX_JOIN sh -s -- ${enrollFlags(hub, name, ops)}`
+    : null;
 
 /** What the page says under {@link enrollCommand}: what it cannot know, and so leaves out. */
 export const ENROLL_CAVEAT =
