@@ -295,7 +295,7 @@ describe("the form", () => {
 
     expect(asked).toEqual(["/api/enroll"]);
     expect(words()).toContain("devbox provision apply edge-7.json");
-    expect(words()).toContain("Waiting for edge-7 to report");
+    expect(words()).toContain("Waiting for edge-7 to connect");
     expect(words()).not.toContain(CODE);
     expect(document.activeElement?.textContent).toContain("Copy code");
 
@@ -305,7 +305,7 @@ describe("the form", () => {
 
     await show([machine("edge-7")]);
 
-    expect(words()).toContain("edge-7 reported.");
+    expect(words()).toContain("edge-7 is connected.");
     expect(words()).not.toContain(CODE);
     expect(document.querySelector("fieldset")?.disabled).toBe(true);
 

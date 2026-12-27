@@ -465,7 +465,7 @@ const codeNote = (phase: Phase) => {
     case "expired": {
       return (
         <span className="min-w-0 wrap-anywhere">
-          {`The code expired. If ${phase.name} joined in time, it shows below once it reports.`}
+          {`The code expired. If ${phase.name} joined in time, it shows below once it connects.`}
         </span>
       );
     }
@@ -550,7 +550,7 @@ const Arrival = ({ onAgain, phase }: { onAgain: () => void; phase: Phase }) => (
           <span className="flex items-start gap-2">
             <RunMark status="running" />
             <span className="min-w-0 wrap-anywhere">
-              {`Waiting for ${phase.minted.name} to report…`}
+              {`Waiting for ${phase.minted.name} to connect…`}
             </span>
           </span>
           <span className="text-muted">
@@ -562,7 +562,7 @@ const Arrival = ({ onAgain, phase }: { onAgain: () => void; phase: Phase }) => (
         <span className={`flex items-center gap-2 text-sm ${ARRIVE}`}>
           <Solid className="size-4 shrink-0" name="online" />
           <span className="min-w-0 wrap-anywhere">
-            {`${phase.name} reported. Its dotfiles may still be on their way.`}
+            {`${phase.name} is connected. Its dotfiles may still be on their way.`}
           </span>
         </span>
       ) : null}
@@ -715,7 +715,7 @@ const Wizard = ({ hub, machines }: WizardProps) => {
         <Step
           heading="h2"
           number={parts.length + 3}
-          title="It reports to this hub"
+          title="It connects to this hub"
         >
           <Arrival onAgain={again} phase={phase} />
         </Step>

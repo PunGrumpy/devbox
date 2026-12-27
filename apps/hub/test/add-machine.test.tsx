@@ -235,7 +235,7 @@ describe("Add a machine from one of yours", () => {
 
     const arrival = arrived(installed(at));
 
-    expect(arrival).toContain("Waiting for edge-7 to report…");
+    expect(arrival).toContain("Waiting for edge-7 to connect…");
     expect(arrival).not.toContain("Open edge-7");
   });
 
@@ -257,7 +257,7 @@ describe("Add a machine from one of yours", () => {
     );
 
     expect(arrival).toContain(
-      "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
+      "A machine named edge-7 is connected to this hub already, so this page cannot tell the new one from it."
     );
     expect(arrival).toContain("Open edge-7");
   });
@@ -306,7 +306,7 @@ describe("Add a machine from one of yours", () => {
   test("once the new machine reports, the dialog leads to it", () => {
     const arrival = arrived(installed({ job: JOB, kind: "joined", log: LOG }));
 
-    expect(arrival).toContain("edge-7 reported");
+    expect(arrival).toContain("edge-7 is connected");
     expect(arrival).toContain('href="#/machines/edge-7"');
     expect(arrival).toContain("Open edge-7");
   });
@@ -383,7 +383,7 @@ describe("Add a machine by its command", () => {
     );
 
     expect(statusOf(html)).toBe(
-      "Waiting for edge-7 to report… Keep this open."
+      "Waiting for edge-7 to connect… Keep this open."
     );
     expect(html).toContain("motion-safe:animate-[working");
     expect(html).toContain(`--join=${MINTED.code}`);
@@ -395,7 +395,7 @@ describe("Add a machine by its command", () => {
   test("a hub on a machine waits the same way, with no code and no clock", () => {
     const html = pasted(play({ machines: [], type: "copied" }), false);
 
-    expect(statusOf(html)).toContain("Waiting for edge-7 to report…");
+    expect(statusOf(html)).toContain("Waiting for edge-7 to connect…");
     expect(html).not.toContain("works for");
   });
 
@@ -411,7 +411,7 @@ describe("Add a machine by its command", () => {
       )
     );
 
-    expect(statusOf(html)).toBe("edge-7 reported");
+    expect(statusOf(html)).toBe("edge-7 is connected");
     expect(html).toContain('href="#/machines/edge-7"');
     expect(html).toContain("Open edge-7");
     expect(html).toContain("Add another machine");
@@ -430,7 +430,7 @@ describe("Add a machine by its command", () => {
     );
 
     expect(statusOf(html)).toBe(
-      "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
+      "A machine named edge-7 is connected to this hub already, so this page cannot tell the new one from it."
     );
     expect(html).toContain("Open edge-7");
     expect(html).not.toContain('type="submit"');

@@ -180,7 +180,7 @@ const Expired = ({ phase }: { phase: Phase }) =>
     <p aria-live="polite" className={`text-fg text-sm ${ARRIVE}`} role="alert">
       {phase.watch === null
         ? "This command expired. Each code works once, for ten minutes."
-        : `This command expired. Each code works once, for ten minutes. If ${phase.watch.name} ran it in time, it shows here once it reports.`}
+        : `This command expired. Each code works once, for ten minutes. If ${phase.watch.name} ran it in time, it shows here once it connects.`}
     </p>
   ) : null;
 
@@ -358,7 +358,7 @@ const Waiting = ({ name }: { name: string }) => (
   <div className={`flex flex-col gap-1 ${ARRIVE}`}>
     <p className="text-fg flex items-start gap-2 text-sm">
       <RunMark status="running" />
-      {`Waiting for ${name} to report…`}
+      {`Waiting for ${name} to connect…`}
     </p>
     <p className="text-muted text-sm">Keep this open.</p>
   </div>
@@ -378,18 +378,18 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
   const leads = arrival.kind === "arrived" || arrival.kind === "unsure";
 
   return (
-    <Step number={2} title="It reports to this hub">
+    <Step number={2} title="It connects to this hub">
       <output aria-live="polite" className="block">
         {arrival.kind === "waiting" ? <Waiting name={arrival.name} /> : null}
         {arrival.kind === "unsure" ? (
           <span
             className={`text-fg block text-sm ${ARRIVE}`}
-          >{`A machine named ${arrival.name} already reports to this hub, so this page cannot tell its next report from the last.`}</span>
+          >{`A machine named ${arrival.name} is connected to this hub already, so this page cannot tell the new one from it.`}</span>
         ) : null}
         {arrival.kind === "arrived" ? (
           <span className={`text-fg flex items-center gap-2 text-sm ${ARRIVE}`}>
             <Solid className="size-4 shrink-0" name="online" />
-            {`${arrival.name} reported`}
+            {`${arrival.name} is connected`}
           </span>
         ) : null}
       </output>
