@@ -162,7 +162,7 @@ export const update = Command.make("update", {}, () =>
 
     const { up: flags } = yield* recorded;
 
-    const up = yield* host.run([...host.self, "up", ...flags], {
+    const up = yield* host.run([...host.self, "up", ...flags, "--restart"], {
       inherit: true,
     });
 
@@ -174,6 +174,6 @@ export const update = Command.make("update", {}, () =>
   })
 ).pipe(
   Command.withDescription(
-    "Update devbox itself, mise, its unpinned tools, and everything `devbox up` installs, with the flags of the last `devbox up`"
+    "Update devbox itself, mise, its unpinned tools, and everything `devbox up` installs, with the flags of the last `devbox up`. A new T3 Code restarts, which ends the agent sessions open in it"
   )
 );

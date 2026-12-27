@@ -147,10 +147,10 @@ describe("devbox up --tunnel", () => {
     expect(again.err).toContain("No changes.");
   });
 
-  test("without --tunnel it stops cloudflared and removes its unit, and leaves the token alone", async () => {
+  test("--no-tunnel stops cloudflared and removes its unit, and leaves the token alone", async () => {
     const { m } = machine();
     await up(m, "--tunnel");
-    const second = await up(m);
+    const second = await up(m, "--no-tunnel");
     expect(second.code).toBe(0);
     expect(second.err).toContain(
       "removed cloudflared-t3.service, because --tunnel is off"

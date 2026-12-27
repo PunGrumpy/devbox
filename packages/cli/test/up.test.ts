@@ -324,7 +324,7 @@ describe("--host", () => {
     expect(m.processes.map((p) => p.argv.slice(-2))).toEqual([
       ["--host", TAILNET],
     ]);
-    const back = await up(m, "--supervisor", "detached");
+    const back = await up(m, "--host", "0.0.0.0");
     expect(back.err).toContain("because its flags changed");
     expect(m.processes[0]?.argv).not.toContain("--host");
   });
@@ -841,7 +841,7 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
         ? { code: 1, stdout: "", stderr: "Connection timed out" }
         : undefined;
 
-    const stuck = await up(m);
+    const stuck = await up(m, "--no-spoke");
     expect(stuck.code).toBe(1);
     expect(stuck.err).toContain("devbox-spoke.service still runs");
     expect(stuck.err).toContain("Connection timed out");
@@ -965,7 +965,7 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     m.respond = killedAt((argv) => argv.at(-1) === "https://mise.run");
     await up(m).catch(() => null);
     m.respond = killedAt((argv) => argv[1] === "service");
-    await up(m, "--apps", "none").catch(() => null);
+    await up(m, "--remove", "t3").catch(() => null);
     m.respond = () => {};
 
     const next = await up(m, "--apps", "t3");

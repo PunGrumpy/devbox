@@ -38,10 +38,17 @@ const up = async (
     { machine: m, pick }
   );
 
-const upForClaude = async (m: FakeMachine, apps: string) =>
+const upForClaude = async (m: FakeMachine, apps: string, remove?: string) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", "--agents", "claude", "--apps", apps],
+    [
+      "up",
+      "--agents",
+      "claude",
+      "--apps",
+      apps,
+      ...(remove === undefined ? [] : ["--remove", remove]),
+    ],
     { machine: m }
   );
 
@@ -141,7 +148,7 @@ describe("devbox up --apps", () => {
     expect(fetched(m, HERDR)).toBe(true);
     expect(fetched(m, REX)).toBe(false);
 
-    const flagged = await up(m, ["--rex", "--apps", "t3"]);
+    const flagged = await up(m, ["--rex", "--apps", "t3", "--remove", "herdr"]);
     expect(flagged.code).toBe(0);
     expect(savedApps(m)).toEqual(["t3"]);
     expect(fetched(m, REX)).toBe(false);
@@ -162,7 +169,16 @@ describe("devbox up --apps", () => {
     expect(replayed.err).toContain("t3, rex (saved)");
 
     const before = m.calls.length;
-    const off = await up(m, ["--apps", "t3", "--name", "edge-7"]);
+
+    const off = await up(m, [
+      "--apps",
+      "t3",
+      "--name",
+      "edge-7",
+      "--remove",
+      "rex",
+    ]);
+
     expect(off.code).toBe(0);
     expect(savedApps(m)).toEqual(["t3"]);
     expect(
@@ -195,7 +211,15 @@ describe("devbox up --apps", () => {
     writeFileSync(key, "made-up-key");
     await up(m, ["--apps", "t3,rex", "--name", "edge-7"]);
 
-    const r = await up(m, ["--apps", "t3", "--name", "edge-7"]);
+    const r = await up(m, [
+      "--apps",
+      "t3",
+      "--name",
+      "edge-7",
+      "--remove",
+      "rex",
+    ]);
+
     expect(r.code).toBe(0);
     expect(m.rex.server).toBeNull();
     expect(readFileSync(key, "utf-8")).toBe("made-up-key");
@@ -283,7 +307,7 @@ describe("devbox up --apps", () => {
   test("unticked, herdr comes off and the other apps stay", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "t3,herdr,orca"]);
-    const r = await up(m, ["--apps", "t3,orca"]);
+    const r = await up(m, ["--apps", "t3,orca", "--remove", "herdr"]);
     expect(r.code).toBe(0);
     expect(existsSync(herdr(m))).toBe(false);
     expect(r.err).toContain(`removed herdr from ${path.dirname(herdr(m))}`);
@@ -302,7 +326,7 @@ describe("herdr", () => {
     writeFileSync(herdr(m), "mine");
 
     await up(m, ["--apps", "herdr"]);
-    await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "none", "--remove", "herdr"]);
 
     expect(readFileSync(herdr(m), "utf-8")).toBe("mine");
   });
@@ -323,7 +347,15 @@ describe("what the person had before devbox set an app up stays once the app is 
     m.units.set("user:rex.socket", { active: true, enabled: true });
 
     await up(m, ["--apps", "rex", "--name", "edge-7"]);
-    const r = await up(m, ["--apps", "none", "--name", "edge-7"]);
+
+    const r = await up(m, [
+      "--apps",
+      "none",
+      "--name",
+      "edge-7",
+      "--remove",
+      "rex",
+    ]);
 
     expect(r.err).not.toContain("✖");
     expect(readFileSync(bin, "utf-8")).toBe("mine");
@@ -343,7 +375,7 @@ describe("what the person had before devbox set an app up stays once the app is 
 
     await up(m, ["--apps", "rex", "--name", "edge-7"]);
     expect(m.units.get("user:rex.socket")?.enabled).toBe(true);
-    await up(m, ["--apps", "none", "--name", "edge-7"]);
+    await up(m, ["--apps", "none", "--name", "edge-7", "--remove", "rex"]);
 
     expect(readFileSync(bin, "utf-8")).toBe("mine");
     expect(m.rex.server).toBeNull();
@@ -357,7 +389,7 @@ describe("what the person had before devbox set an app up stays once the app is 
 
     await up(m, ["--apps", "agent-browser"]);
     await up(m, []);
-    await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "none", "--remove", "agent-browser"]);
 
     expect(readFileSync(agentBrowser(m), "utf-8")).toBe("mine");
     expect(readFileSync(chrome(m), "utf-8")).toBe("mine");
@@ -375,7 +407,7 @@ describe("what the person had before devbox set an app up stays once the app is 
     m.units.set("user:capy-dock.service", { active: true, enabled: true });
 
     await up(m, ["--apps", "capy"]);
-    await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "none", "--remove", "capy"]);
 
     expect(existsSync(capy(m))).toBe(true);
     expect(existsSync(path.join(m.home, ".capy/dock-install/mine"))).toBe(true);
@@ -392,7 +424,7 @@ describe("what the person had before devbox set an app up stays once the app is 
     m.units.set("user:orca-serve.service", { active: true, enabled: true });
 
     await up(m, ["--apps", "orca"]);
-    await up(m, ["--apps", "none"]);
+    await up(m, ["--apps", "none", "--remove", "orca"]);
 
     expect(existsSync(orcaIde(m))).toBe(false);
     expect(existsSync(unit)).toBe(true);
@@ -407,7 +439,7 @@ describe("Orca", () => {
   test("unticked, its server stops, its unit goes and its directory is deleted", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "t3,orca"]);
-    const r = await up(m, ["--apps", "t3"]);
+    const r = await up(m, ["--apps", "t3", "--remove", "orca"]);
     expect(r.code).toBe(0);
     expect(m.units.get("user:orca-serve.service")).toEqual({
       active: false,
@@ -450,7 +482,7 @@ describe("Orca", () => {
 
     await killedUnpacking();
     expect(readdirSync(opt)).toHaveLength(1);
-    await up(m, ["--apps", "t3"]);
+    await up(m, ["--apps", "t3", "--remove", "orca"]);
     expect(readdirSync(opt)).toEqual([]);
 
     await killedUnpacking();
@@ -466,7 +498,7 @@ describe("Orca", () => {
         ? { code: 1, stdout: "", stderr: "orca: busy" }
         : undefined;
 
-    const stuck = await up(m, ["--apps", "t3"]);
+    const stuck = await up(m, ["--apps", "t3", "--remove", "orca"]);
     expect(stuck.code).toBe(0);
     expect(stuck.err).toContain(
       "Orca is not removed. The next devbox up tries again"
@@ -776,7 +808,7 @@ describe("agent-browser", () => {
     expect(m.skills.has("agent-browser")).toBe(true);
     m.respond = () => {};
 
-    await upForClaude(m, "t3");
+    await upForClaude(m, "t3", "agent-browser");
     expect(m.skills.has("agent-browser")).toBe(false);
   });
 
@@ -793,7 +825,7 @@ describe("agent-browser", () => {
       return { code: 1, stdout: "", stderr: "skills: lock held" };
     };
 
-    const stopped = await upForClaude(m, "t3");
+    const stopped = await upForClaude(m, "t3", "agent-browser");
     expect(stopped.err).toContain("skills: lock held");
     expect(m.skills.has("agent-browser")).toBe(false);
     m.respond = () => {};
@@ -810,7 +842,7 @@ describe("agent-browser", () => {
     const settings = path.join(m.home, ".agent-browser/config.json");
     writeFileSync(settings, "{}");
 
-    const r = await upForClaude(m, "t3");
+    const r = await upForClaude(m, "t3", "agent-browser");
     expect(r.code).toBe(0);
     expect(existsSync(agentBrowser(m))).toBe(false);
     expect(existsSync(chrome(m))).toBe(false);
@@ -1025,7 +1057,7 @@ describe("Capy Dock", () => {
     pairCapy(m);
     await up(m, ["--apps", "t3,capy"]);
 
-    const r = await up(m, ["--apps", "t3"]);
+    const r = await up(m, ["--apps", "t3", "--remove", "capy"]);
     expect(r.code).toBe(0);
     expect(m.calls).toContainEqual([capy(m), "dock", "service", "uninstall"]);
     expect(r.err).toContain("stopped Capy Dock and removed capy-dock.service");
@@ -1056,7 +1088,7 @@ describe("Capy Dock", () => {
         ? { code: 1, stdout: "", stderr: "capy: busy" }
         : undefined;
 
-    const stuck = await up(m, ["--apps", "t3"]);
+    const stuck = await up(m, ["--apps", "t3", "--remove", "capy"]);
     expect(stuck.code).toBe(0);
     expect(stuck.err).toContain(
       "Capy Dock is not removed. The next devbox up tries again"

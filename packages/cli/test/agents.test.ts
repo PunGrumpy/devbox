@@ -213,7 +213,7 @@ describe("--agents", () => {
     writeFileSync(settings, "model = 'mine'\n");
     const startsBefore = starts(m);
 
-    const r = await up(m, "--agents", "claude,devin");
+    const r = await up(m, "--agents", "claude,devin", "--remove", "codex");
     expect(r.code).toBe(0);
     expect(saved(m)).toEqual({ agents: ["claude", "devin"] });
     expect(existsSync(binOf(m, "codex"))).toBe(false);
@@ -223,7 +223,7 @@ describe("--agents", () => {
     expect(readFileSync(settings, "utf-8")).toBe("model = 'mine'\n");
     expect(starts(m)).toBe(startsBefore);
 
-    const dropped = await up(m, "--agents", "claude");
+    const dropped = await up(m, "--remove", "devin");
     expect(existsSync(binOf(m, "devin"))).toBe(false);
     expect(existsSync(binOf(m, "claude"))).toBe(true);
     expect(dropped.err).toContain("removed Devin");
@@ -240,7 +240,7 @@ describe("--agents", () => {
         ? { code: 1, stdout: "", stderr: "npm error EBUSY" }
         : undefined;
 
-    const failed = await up(m, "--agents", "claude");
+    const failed = await up(m, "--remove", "codex");
     expect(failed.code).toBe(0);
     expect(failed.err).toContain(
       "Codex is not removed. The next devbox up tries again"
@@ -275,7 +275,7 @@ describe("--agents", () => {
 
     m.respond = () => {};
 
-    await devbox(env, drop, { machine: m });
+    await devbox(env, [...drop, "--remove", "codex"], { machine: m });
 
     expect(existsSync(binOf(m, "codex"))).toBe(false);
   });
@@ -284,7 +284,7 @@ describe("--agents", () => {
     const m = makeMachine();
     m.binaries.add("opencode");
     await up(m, "--agents", "claude,opencode");
-    const r = await up(m, "--agents", "claude");
+    const r = await up(m, "--remove", "opencode");
     expect(r.code).toBe(0);
     expect(r.err).not.toContain("OpenCode");
     expect(m.binaries.has("opencode")).toBe(true);
@@ -296,7 +296,7 @@ describe("--agents", () => {
     writeFileSync(binOf(m, "claude"), "mine");
 
     await up(m, "--agents", "claude");
-    await up(m, "--agents", "none");
+    await up(m, "--remove", "claude");
 
     expect(readFileSync(binOf(m, "claude"), "utf-8")).toBe("mine");
   });
@@ -413,7 +413,7 @@ describe("the saved file", () => {
     const had = readFileSync(list, "utf-8");
     linkSync(list, opened);
 
-    await up(m, "--agents", "claude");
+    await up(m, "--remove", "codex");
     expect(readFileSync(opened, "utf-8")).toBe(had);
     expect(readJson(AgentsFileSchema, readFileSync(list, "utf-8"))).toEqual({
       agents: ["claude"],

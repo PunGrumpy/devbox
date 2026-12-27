@@ -13,24 +13,16 @@ import {
   AgentInstallFailed,
   agentBin,
   agentName,
-  agentsBefore,
-  chooseAgents,
   installAgent,
   isAgentId,
   loginHint,
   presentAgents,
-  readSavedAgents,
   recordChosenAgents,
   removeDroppedAgents,
   skillsAgentsOf,
 } from "@devbox/machine/agents.ts";
 import type { AppId } from "@devbox/machine/app-list.ts";
-import {
-  AppFailed,
-  appsBefore,
-  chooseApps,
-  readSavedApps,
-} from "@devbox/machine/apps.ts";
+import { AppFailed, appsBefore } from "@devbox/machine/apps.ts";
 import type { KeptT3 } from "@devbox/machine/apps.ts";
 import { backupPaths } from "@devbox/machine/backup.ts";
 import { planBoard } from "@devbox/machine/board.ts";
@@ -69,21 +61,12 @@ import {
 } from "@devbox/machine/settings.ts";
 import { refText } from "@devbox/machine/skill-refs.ts";
 import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
-import {
-  chooseSkills,
-  hadEverySkill,
-  readSavedSkills,
-  recordChosenSkills,
-  skillsBefore,
-} from "@devbox/machine/skills.ts";
+import { recordChosenSkills } from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
-  chooseTools,
   miseGlobalConfig,
-  readSavedTools,
   TOOL_REGISTRY,
-  toolsBefore,
   toolsOnDisk,
 } from "@devbox/machine/tools.ts";
 import type { ToolIds } from "@devbox/machine/tools.ts";
@@ -119,13 +102,15 @@ import { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { resticRepositoryOf } from "../backup/config.ts";
+import { mayTakeOff, sparingSessions } from "./agree.ts";
+import { chooseLists } from "./choose.ts";
 import { ensureApps, OWED_APPS, recordChosenApps } from "./ensure-apps.ts";
+import { isHubsRun, sinceLastRun } from "./last-flags.ts";
 import {
   BackupFact,
   Change,
   dropInPath,
   machineInfoPath,
-  plan,
   profilePath,
   SCOPES,
   ServeState,
@@ -481,14 +466,21 @@ const gather = (
       )
     );
 
-    const unitServes = [...already.units.system, ...already.units.user].some(
+    const units = [...already.units.system, ...already.units.user];
+
+    const unitServes = units.some(
       ({ unit, active }) => unit === UNIT && active
     );
 
+    const detached = (yield* detachedServes).map((p) => p.pid);
+
+    const live =
+      detached.length > 0 ||
+      unitServes ||
+      units.some(({ unit, active }) => unit === T3_UNIT && active);
+
     const strays =
-      Supervisor.$is("Detached")(supervisor) || unitServes
-        ? []
-        : (yield* detachedServes).map((p) => p.pid);
+      Supervisor.$is("Detached")(supervisor) || unitServes ? [] : detached;
 
     const devboxServe = (supervised: Supervisor) =>
       Supervisor.$match(supervised, {
@@ -643,6 +635,7 @@ const gather = (
     return {
       revision,
       board,
+      live,
       sudo,
       files,
       git,
@@ -661,7 +654,7 @@ const gather = (
       tunnel,
       agents,
       restartOwed: owed.has(OWED_T3),
-      t3: { installed, latest },
+      t3: { installed, latest, waits: false },
       linger: lingering,
     } satisfies Facts;
   });
@@ -1365,33 +1358,86 @@ const mustHoldTokenOf = (hub: string, home: string) =>
     }
   });
 
-export const up = Command.make("up", upFlags, (flags) =>
+const joinOrBeJoined = (
+  hub: string,
+  code: Option.Option<string>,
+  home: string
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (Option.isNone(code)) {
+      return yield* mustHoldTokenOf(hub, home);
+    }
+
+    const joined = yield* joinHub(hub, code.value, hubJoinFile(home));
+
+    yield* Option.match(joined, {
+      onNone: () => out.log(`this code already joined the hub at ${hub}`),
+      onSome: (name) => out.check(true, `joined the hub at ${hub} as ${name}`),
+    });
+  });
+
+const noteChoices = (
+  { agents, apps, skills }: Effect.Success<ReturnType<typeof chooseLists>>,
+  kept: readonly string[],
+  dataFlag: string
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (kept.length > 0) {
+      yield* out.note(
+        `kept from the last devbox up: ${kept.join(" ")}. Name a flag to change it`
+      );
+    }
+
+    if (agents.from === "default") {
+      yield* out.note(
+        `no terminal to ask which agent CLIs to install, so using the defaults. Run \`devbox up${dataFlag} --agents pick\` on a terminal to choose`
+      );
+    }
+
+    if (apps.keptT3 !== null) {
+      yield* out.note(
+        `${KEPT_T3[apps.keptT3]}, so this run kept it and saved it in the apps. \`devbox up --remove t3\` takes it off`
+      );
+    }
+
+    yield* noteKeptSkills(skills);
+  });
+
+export const up = Command.make("up", upFlags, (given) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
     const host = yield* Host;
     const out = yield* Output;
     const fs = yield* FileSystem.FileSystem;
     const carried = yield* carriesThisUser;
-    yield* noJoinWhen(carried, flags.join);
+    yield* noJoinWhen(carried, given.join);
 
-    const served = yield* serveConfig(flags, home);
-    const saved = yield* readSavedAgents(served.data);
-    const agents = yield* chooseAgents(flags.agents, saved);
-    const savedApps = yield* readSavedApps(served.data);
+    const byHub = yield* isHubsRun(home);
 
-    const apps = yield* chooseApps(
-      flags.apps,
-      savedApps,
-      flags.rex,
-      served.data
+    const { flags, kept } = sinceLastRun(
+      given,
+      byHub ? Option.none() : yield* lastSetUp(home),
+      { home, hostname: host.hostname }
     );
 
-    const savedTools = yield* readSavedTools(served.data);
-    const tools = yield* chooseTools(flags.tools, savedTools);
-    const savedSkills = yield* readSavedSkills(served.data);
-    const hadAllSkills = yield* hadEverySkill(served.data);
+    const served = yield* serveConfig(flags, home);
 
-    const skills = yield* chooseSkills(flags.skills, savedSkills, hadAllSkills);
+    const setUpBefore = yield* fs
+      .exists(machineFile(home))
+      .pipe(Effect.orElseSucceed(() => false));
+
+    const lists = yield* chooseLists(
+      flags,
+      given.remove,
+      served.data,
+      setUpBefore
+    );
+
+    const { agents, apps, had, savedApps, skills, tools } = lists;
 
     const asked = yield* machineConfig(
       flags,
@@ -1404,13 +1450,6 @@ export const up = Command.make("up", upFlags, (flags) =>
     );
 
     const config = keptFor(carried, asked);
-
-    const setUpBefore = yield* fs
-      .exists(machineFile(home))
-      .pipe(Effect.orElseSucceed(() => false));
-
-    const toolsHad = toolsBefore(savedTools, setUpBefore);
-
     const toolsReady = yield* toolsOnDisk(served.data, home);
 
     const ctx: Context = {
@@ -1439,23 +1478,17 @@ export const up = Command.make("up", upFlags, (flags) =>
       ["skills", chosen({ ...skills, ids: skills.refs.map(refText) })],
     ]);
 
-    if (agents.from === "default") {
-      const dataFlag = config.data === home ? "" : ` --data ${config.data}`;
-
-      yield* out.note(
-        `no terminal to ask which agent CLIs to install, so using the defaults. Run \`devbox up${dataFlag} --agents pick\` on a terminal to choose`
-      );
-    }
-
-    if (apps.keptT3 !== null) {
-      yield* out.note(
-        `${KEPT_T3[apps.keptT3]}, so this run kept it and saved it in the apps. A later devbox up whose --apps leaves out t3 removes it`
-      );
-    }
-
-    yield* noteKeptSkills(skills);
+    yield* noteChoices(
+      lists,
+      kept,
+      config.data === home ? "" : ` --data ${config.data}`
+    );
 
     yield* keepTheAgent(carried, asked);
+
+    if (!byHub) {
+      yield* mayTakeOff(lists.losses);
+    }
 
     const token = tunnelTokenFile(home);
 
@@ -1471,19 +1504,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     }
 
     if (Option.isSome(config.hubUrl)) {
-      const hub = config.hubUrl.value;
-
-      if (Option.isSome(flags.join)) {
-        const joined = yield* joinHub(hub, flags.join.value, hubJoinFile(home));
-
-        yield* Option.match(joined, {
-          onNone: () => out.log(`this code already joined the hub at ${hub}`),
-          onSome: (name) =>
-            out.check(true, `joined the hub at ${hub} as ${name}`),
-        });
-      } else {
-        yield* mustHoldTokenOf(hub, home);
-      }
+      yield* joinOrBeJoined(config.hubUrl.value, flags.join, home);
     }
 
     const appsHad = yield* recordChosenApps(
@@ -1491,17 +1512,10 @@ export const up = Command.make("up", upFlags, (flags) =>
       { chosen: apps.ids, before: appsBefore(savedApps, flags.rex) }
     );
 
-    const agentsHad = agentsBefore(saved, setUpBefore);
-    const skillsHad = skillsBefore(savedSkills, hadAllSkills);
-
-    yield* recordBeforeInstalling(config, {
-      agents: agentsHad,
-      tools: toolsHad,
-      skills: skillsHad,
-    });
+    yield* recordBeforeInstalling(config, had);
 
     const npm = yield* resolveNpm(config, home);
-    const facts = yield* gather(config, ctx, npm, saved, carried);
+    const facts = yield* gather(config, ctx, npm, lists.savedAgents, carried);
 
     if (
       !T3Runner.$is("Off")(facts.runner) &&
@@ -1526,7 +1540,11 @@ export const up = Command.make("up", upFlags, (flags) =>
         Off: () => "none, T3 Code is not one of --apps here",
       })}`
     );
-    const { changes, skips } = plan(config, ctx, facts);
+
+    const { changes, skips } = yield* sparingSessions(config, ctx, facts, {
+      restart: byHub || given.restart,
+      remove: byHub || lists.t3Goes,
+    });
 
     for (const skip of skips) {
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
@@ -1641,7 +1659,7 @@ export const up = Command.make("up", upFlags, (flags) =>
     const toolRemovals = yield* removeDroppedTools(
       config,
       home,
-      { chosen: tools.ids, before: toolsHad },
+      { chosen: tools.ids, before: had.tools },
       nodeNeeds(yield* npmIsMise(config.data), apps.ids),
       started
     );
@@ -1658,7 +1676,7 @@ export const up = Command.make("up", upFlags, (flags) =>
       skillsAgentsOf(agents.ids),
       {
         chosen: skills.refs,
-        before: skillsHad,
+        before: had.skills,
       },
       started
     );
@@ -1672,7 +1690,7 @@ export const up = Command.make("up", upFlags, (flags) =>
 
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,
-      before: agentsHad,
+      before: had.agents,
     });
 
     const appChanges = yield* ensureApps(apps.ids, appsHad, {

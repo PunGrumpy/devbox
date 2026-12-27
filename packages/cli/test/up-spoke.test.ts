@@ -148,19 +148,21 @@ describe("devbox up --spoke", () => {
     expect(again.err).toContain("No changes.");
   });
 
-  test("another key restarts the spoke with it", async () => {
+  test("another key restarts the spoke with it, beside the one it had", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, "--spoke", `--trust=${KEY_A}`);
     m.units.set("user:devbox-spoke.service", { active: true, enabled: true });
     const second = await up(m, "--spoke", `--trust=${KEY_B}`);
     expect(second.err).toContain("enabled devbox-spoke.service");
-    expect(readFileSync(unitPath(m), "utf-8")).not.toContain(KEY_A);
+    const unit = readFileSync(unitPath(m), "utf-8");
+    expect(unit).toContain(KEY_A);
+    expect(unit).toContain(KEY_B);
   });
 
-  test("without --spoke it stops the spoke and removes its unit", async () => {
+  test("--no-spoke stops the spoke and removes its unit", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, "--spoke");
-    const second = await up(m);
+    const second = await up(m, "--no-spoke");
     expect(second.code).toBe(0);
     expect(second.err).toContain("removed devbox-spoke.service");
     expect(existsSync(unitPath(m))).toBe(false);

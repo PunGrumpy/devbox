@@ -50,12 +50,19 @@ export const machineLayer = (machine: FakeMachine) =>
     Layer.succeed(Http, machine.http)
   );
 
-/** An `Output` that keeps what it is told, and answers the picker from `pick`. */
-export const capture = (pick?: readonly (readonly string[])[]) => {
+/**
+ * An `Output` that keeps what it is told, answers the picker from `pick`, and a yes or no question
+ * from `answers`. With either it is a terminal.
+ */
+export const capture = (
+  pick?: readonly (readonly string[])[],
+  answers?: readonly string[]
+) => {
   const out: string[] = [];
   const err: string[] = [];
   const asked: Asked[] = [];
   const scripted = [...(pick ?? [])];
+  const said = [...(answers ?? [])];
 
   const output = Output.make({
     stdout: (text) => {
@@ -66,8 +73,14 @@ export const capture = (pick?: readonly (readonly string[])[]) => {
     },
     paint: (_, text) => text,
     stdoutColor: false,
-    interactive: pick !== undefined,
-    readAnswer: Effect.die("no terminal in tests"),
+    interactive: pick !== undefined || answers !== undefined,
+    readAnswer: Effect.suspend(() => {
+      const answer = said.shift();
+
+      return answer === undefined
+        ? Effect.die("a question the test has no answer to")
+        : Effect.succeed(answer);
+    }),
     pickMany: (question, choices) =>
       Effect.sync(() => {
         asked.push({
@@ -87,7 +100,7 @@ export const capture = (pick?: readonly (readonly string[])[]) => {
 
 /**
  * Runs `devbox` with `args` to the end. `options.pick` is a terminal: it lists the titles to tick,
- * and each run of the picker consumes the next list.
+ * and each run of the picker consumes the next list. So is `options.answers`, one to a question.
  */
 export const devbox = async (
   env: Record<string, string>,
@@ -96,9 +109,10 @@ export const devbox = async (
     t3?: RunningServer;
     machine?: FakeMachine;
     pick?: readonly (readonly string[])[];
+    answers?: readonly string[];
   } = {}
 ) => {
-  const { out, err, asked, output } = capture(options.pick);
+  const { out, err, asked, output } = capture(options.pick, options.answers);
 
   const code = await Effect.runPromise(
     runCli(args).pipe(Effect.provide(layerFor(env, output, options)))

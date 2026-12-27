@@ -126,7 +126,11 @@ export interface Facts {
   readonly t3: {
     readonly installed: Option.Option<string>;
     readonly latest: Option.Option<string>;
+    /** Agent sessions are open, so a newer T3 Code waits rather than end them. */
+    readonly waits: boolean;
   };
+  /** Whether a T3 Code devbox can restart or take off runs now, whatever runs it. */
+  readonly live: boolean;
   readonly supervisor: Supervisor;
   readonly runner: T3Runner;
   readonly serve: ServeState;
@@ -696,7 +700,19 @@ const ranAs = (change: Change) => {
 };
 
 const releaseOf = (config: MachineConfig, facts: Facts) => {
-  const { installed, latest } = facts.t3;
+  const { installed, latest, waits } = facts.t3;
+
+  if (Option.isSome(installed) && Option.isSome(latest) && waits) {
+    return {
+      install: [],
+      skips: [
+        {
+          what: `T3 Code ${latest.value}`,
+          why: `installing it restarts T3 Code, which has agent sessions open, so ${installed.value} stays. \`devbox update\` or --restart installs it`,
+        },
+      ],
+    };
+  }
 
   if (Option.isSome(latest)) {
     return {
