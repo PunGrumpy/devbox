@@ -417,17 +417,12 @@ const Shell = ({ children }: PropsWithChildren) => {
     sidePreference.getServer
   );
 
-  const shell = useRef<HTMLDivElement>(null);
-
   useFocusOnFold(side);
 
-  useEffect(
-    () => (shell.current === null ? undefined : keepFocus(shell.current)),
-    []
-  );
+  useEffect(keepFocus, []);
 
   return (
-    <div className="group/shell shell min-h-dvh" data-side={side} ref={shell}>
+    <div className="group/shell shell min-h-dvh" data-side={side}>
       {children}
     </div>
   );

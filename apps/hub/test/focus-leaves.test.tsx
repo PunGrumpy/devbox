@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Rex } from "@/lib/machines";
 
+import { loseFocus } from "./support/focus";
 import { livePage, machine } from "./support/live-page";
 import { settledStep } from "./support/step";
 
@@ -34,7 +35,7 @@ const focusOn = async (selector: string, words: string) => {
 
 const focusedId = async () => {
   await settledStep();
-  await Bun.sleep(5);
+  await Bun.sleep(150);
 
   return document.activeElement?.id;
 };
@@ -60,6 +61,42 @@ test("the page takes the keyboard from Try again when the answer takes it away",
   await show("#/", undefined, undefined, "not-answering");
   await focusOn("button", "Try again");
   await show("#/");
+
+  expect(await focusedId()).toBe("content");
+});
+
+test("the page takes the keyboard from what a tab hides", async () => {
+  await show("#/machines/edge-7");
+
+  const panel = document.querySelector("main [role=tabpanel]");
+  const link = document.createElement("a");
+
+  link.href = "#/machines";
+  link.textContent = "View the log";
+  panel?.append(link);
+  await focusOn("main a", "View the log");
+  await settledStep(() => {
+    panel?.setAttribute("hidden", "");
+    loseFocus();
+  });
+
+  expect(await focusedId()).toBe("content");
+});
+
+test("the page takes the keyboard from a menu that stood outside it", async () => {
+  await show("#/");
+
+  const popup = document.createElement("div");
+
+  const choice = document.createElement("button");
+
+  choice.textContent = "New project";
+  popup.append(choice);
+  document.body.append(popup);
+  await focusOn("button", "New project");
+  await settledStep(() => {
+    popup.remove();
+  });
 
   expect(await focusedId()).toBe("content");
 });

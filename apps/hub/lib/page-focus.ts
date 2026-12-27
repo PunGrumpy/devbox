@@ -9,11 +9,17 @@ export const focusPage = () => {
 export const isFocusLost = () =>
   document.activeElement === null || document.activeElement === document.body;
 
+const SETTLED_MS = 100;
+
+const isGone = (element: Element) =>
+  !element.isConnected || element.closest("[hidden]") !== null;
+
 /**
- * Gives focus to the page when what had it inside `within` leaves, as a row does with its machine.
- * It waits a task, so whoever knows a better place puts focus there first. Returns how to stop.
+ * Gives focus to the page when what had it leaves, as a row does with its machine, or is hidden, as
+ * a tab's panel is. It waits a moment, so whoever knows a better place puts focus there first.
+ * Returns how to stop.
  */
-export const keepFocus = (within: HTMLElement) => {
+export const keepFocus = () => {
   let last: EventTarget | null = null;
   let soon: ReturnType<typeof setTimeout> | undefined;
 
@@ -22,7 +28,7 @@ export const keepFocus = (within: HTMLElement) => {
   };
 
   const watch = new MutationObserver(() => {
-    if (!(last instanceof Element) || last.isConnected) {
+    if (!(last instanceof Element && isGone(last))) {
       return;
     }
 
@@ -32,15 +38,19 @@ export const keepFocus = (within: HTMLElement) => {
       if (isFocusLost()) {
         focusPage();
       }
-    }, 0);
+    }, SETTLED_MS);
   });
 
-  within.addEventListener("focusin", onFocus);
-  watch.observe(within, { childList: true, subtree: true });
+  document.addEventListener("focusin", onFocus);
+  watch.observe(document.body, {
+    attributeFilter: ["hidden"],
+    childList: true,
+    subtree: true,
+  });
 
   return () => {
     clearTimeout(soon);
     watch.disconnect();
-    within.removeEventListener("focusin", onFocus);
+    document.removeEventListener("focusin", onFocus);
   };
 };
