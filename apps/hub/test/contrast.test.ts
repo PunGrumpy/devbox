@@ -136,6 +136,7 @@ describe("a count in the sidebar", () => {
             `${themes(drawn?.wash ?? "")[theme]}${alpha}`,
             row
           );
+
           const ink = rgbOf(themes(drawn?.ink ?? "")[theme]);
 
           expect(contrast(ink, behind)).toBeGreaterThanOrEqual(TEXT);
