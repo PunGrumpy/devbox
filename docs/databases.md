@@ -80,7 +80,7 @@ devboxd dumps every database each night to the encrypted [restic](https://restic
 - **The new name** has to be one that is not used, and has no volume left from a removed database.
 - **The version** is the dump's or a newer one.
 - **A project's own login reads its dump**, and not PostgreSQL's owner, since a dump holds functions the project wrote.
-- **A dump that cannot be read fails the whole restore**, and `why` names each project it happened to. To get the others, [remove](#remove-it) the new database and restore again with `"without": ["web"]`. Then [bring that one back by hand](#by-hand). Until you do, or say to go on without it, its dumps are left as they are and each night's backup fails. It happens to a project with an extension that only a superuser may create, or with a `CHECK` or an index whose function names a table without its schema, since `pg_restore` reads a dump with an empty `search_path`.
+- **A dump that cannot be read fails the whole restore**, and `why` names each project it happened to. To get the others, [remove](#remove-it) the new database and restore again with `"without": ["web"]`. Then [bring that one back by hand](#by-hand), and [say so](#by-hand) with `--accept web`. Until you do, its dumps are left as they are, and each night's backup counts as failed though the others are dumped. It happens to a project with an extension that only a superuser may create, or with a `CHECK` or an index whose function names a table without its schema, since `pg_restore` reads a dump with an empty `search_path`.
 
 On a new machine:
 
@@ -90,14 +90,15 @@ On a new machine:
 
 Its nightly dumps then go on from there. If you make an empty `main` first, devboxd dumps no project there that the repository already has dumps of, and says that this machine did not make them. So an empty one never takes the place of your data. The same holds on the old machine, once you delete the volume of a removed `main` and make it again.
 
-When you do want to go on with what is there now, run `sudo devboxd backup database run main` once.
+When a project does have what it should, or you want to go on without its old data, run `sudo devboxd backup database run main --accept web` once. It counts for the projects you name and no other.
 
 ### By hand
 
-Root on the machine can dump one, or leave a dump in a folder. Neither needs the hub:
+Root on the machine can dump one, say that a project has what it should, or leave a dump in a folder. None of it needs the hub:
 
 ```sh
 sudo devboxd backup database run main
+sudo devboxd backup database run main --accept web
 sudo devboxd backup database fetch main /root/main-dump
 ```
 
