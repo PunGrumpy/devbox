@@ -69,6 +69,17 @@ export const EnvField = ({
 }: EnvFieldProps) => (
   <>
     <Input
+      hint={
+        <p>
+          {`${machine} writes the address, with a password of its own, as `}
+          <code className="text-fg font-mono">{draft.env}</code>
+          {" in "}
+          <code className="text-fg font-mono">
+            {secretsFile({ name: project })}
+          </code>
+          . This hub never sees either.
+        </p>
+      }
       id={useId()}
       label="Name it gets the address under"
       onChange={(env) => {
@@ -91,17 +102,6 @@ export const EnvField = ({
         />
       </div>
     ) : null}
-    <p className="text-muted text-xs leading-normal wrap-anywhere">
-      {`${machine} writes the address, with a password of its own, as `}
-      <code className="text-fg font-mono">
-        {stand.kind === "invalid" ? "<name>" : draft.env}
-      </code>
-      {" in "}
-      <code className="text-fg font-mono">
-        {secretsFile({ name: project })}
-      </code>
-      . This hub never sees either.
-    </p>
   </>
 );
 

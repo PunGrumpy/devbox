@@ -199,6 +199,15 @@ const databaseSchema = z.object({
     .nullable()
     .optional(),
   engine: z.string(),
+  from: z
+    .object({
+      database: z.string(),
+      dump: z.string(),
+      without: z.array(z.string()),
+    })
+    .nullable()
+    .optional()
+    .catch(undefined),
   image: z.string().nullable(),
   last: z.object({
     askedAt: z.string(),
@@ -461,7 +470,8 @@ export type Host = z.infer<typeof hostSchema>;
 /**
  * A database as its machine reports it, as `Database` in packages/machine/src/database.ts shapes it.
  * `projects` is absent from a devboxd that connects none, and `backup` from one that makes none. It
- * is null where root has set no backups up.
+ * is null where root has set no backups up. `from` is the dump it was made from, null for one that
+ * began empty, and absent from a devboxd that does not say.
  */
 export type Database = z.infer<typeof databaseSchema>;
 

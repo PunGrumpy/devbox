@@ -4,7 +4,7 @@ import { SystemMark } from "@/components/brand";
 import { DatabasePage } from "@/components/database";
 import { DatabaseForm } from "@/components/database-form";
 import { DatabaseStandingText, LastBackup } from "@/components/database-parts";
-import { EmptyCard, Unknown } from "@/components/frame";
+import { EmptyCard, UNDERLINED_LINK, Unknown } from "@/components/frame";
 import {
   FlushHead,
   FlushTable,
@@ -112,6 +112,14 @@ const NoneYet = ({ machines }: { machines: readonly Machine[] }) => (
         >
           Make one
         </PageLink>
+        , or{" "}
+        <PageLink
+          className={TEXT_LINK}
+          href={hrefOf({ kind: "database-form", restore: { from: "" } })}
+        >
+          bring one back from a dump
+        </PageLink>
+        .
       </>
     ) : (
       "No machine here makes databases yet. One needs a newer devboxd than any that reports to this hub."
@@ -210,7 +218,18 @@ const Page = ({
       list={{ href: hrefOf({ kind: "databases" }), label: "See all databases" }}
       title="No such database"
     >
-      {`The hub knows no database named ${route.name} on ${route.machine}.`}
+      {`The hub knows no database named ${route.name} on ${route.machine}. If it ran there once, its dumps may still be in the repository: `}
+      <PageLink
+        className={UNDERLINED_LINK}
+        href={hrefOf({
+          kind: "database-form",
+          machine: route.machine,
+          restore: { from: route.name },
+        })}
+      >
+        bring it back from a dump
+      </PageLink>
+      .
     </NoSuch>
   ) : (
     <DatabasePage

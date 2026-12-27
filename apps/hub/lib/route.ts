@@ -102,6 +102,19 @@ export const SETTINGS_LABEL = {
 
 const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
 
+/** A restore as an address holds it, each part left out where the person says it. */
+export interface RestoreDraft {
+  /** The dump's id, or `latest`. */
+  dump?: string;
+  /** The name of the database the dump is of, empty where nothing said it. */
+  from: string;
+  /** The name of the new database. */
+  name?: string;
+  version?: string;
+  /** The projects to leave out. */
+  without?: readonly string[];
+}
+
 export type Route =
   | ({ kind: "activity" } & ActivityFilter)
   | {
@@ -118,6 +131,8 @@ export type Route =
       machine?: string;
       /** The project on that machine it opens on, or none yet when it is left out. */
       project?: string;
+      /** The restore it opens on, or an empty database when it is left out. */
+      restore?: RestoreDraft;
     }
   | { kind: "databases" }
   | { kind: "domains" }
@@ -328,8 +343,42 @@ const projectOf = (text: string) => {
   return route;
 };
 
+const restoreIn = (params: URLSearchParams) => {
+  const from = params.get("from");
+
+  if (from === null) {
+    return null;
+  }
+
+  const dump = params.get("dump") ?? "";
+  const name = params.get("name") ?? "";
+  const version = params.get("version") ?? "";
+  const without = (params.get("without") ?? "").split(",").filter(Boolean);
+
+  const restore: RestoreDraft = { from };
+
+  if (dump !== "") {
+    restore.dump = dump;
+  }
+
+  if (name !== "") {
+    restore.name = name;
+  }
+
+  if (version !== "") {
+    restore.version = version;
+  }
+
+  if (without.length > 0) {
+    restore.without = without;
+  }
+
+  return restore;
+};
+
 const databaseFormOf = (query: string) => {
   const params = new URLSearchParams(query);
+  const restore = restoreIn(params);
   const machine = params.get("machine") ?? "";
   const project = params.get("project") ?? "";
 
@@ -343,6 +392,10 @@ const databaseFormOf = (query: string) => {
     if (project !== "") {
       route.project = project;
     }
+  }
+
+  if (restore !== null) {
+    route.restore = restore;
   }
 
   return route;
@@ -483,6 +536,7 @@ const agentsPath = ({
 const databaseFormPath = ({
   machine,
   project,
+  restore,
 }: Extract<Route, { kind: "database-form" }>) => {
   const params = new URLSearchParams();
 
@@ -491,6 +545,18 @@ const databaseFormPath = ({
 
     if (project !== undefined) {
       params.set("project", project);
+    }
+  }
+
+  if (restore !== undefined) {
+    const { dump, from, name, version, without } = restore;
+    const said = { dump, name, version, without: without?.join(",") };
+    params.set("from", from);
+
+    for (const [key, value] of Object.entries(said)) {
+      if (value !== undefined && value !== "") {
+        params.set(key, value);
+      }
     }
   }
 

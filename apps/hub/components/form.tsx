@@ -47,6 +47,8 @@ export const Step = ({
 
 interface InputProps {
   first?: boolean;
+  /** What to know about the field, in the line under it while nothing is wrong. */
+  hint?: ReactNode;
   id: string;
   label: string;
   /** How many lines the field stands on, for one that takes several. */
@@ -59,9 +61,13 @@ interface InputProps {
   value: string;
 }
 
-/** A labelled field with a line under it for what is wrong with it, kept so nothing below moves. */
+/**
+ * A labelled field with room under it for its hint, or for what is wrong with it, kept so nothing
+ * below moves when one takes the place of the other.
+ */
 export const Input = ({
   first = false,
+  hint,
   id,
   label,
   lines,
@@ -73,9 +79,10 @@ export const Input = ({
   value,
 }: InputProps) => {
   const invalid = problem !== undefined && shown;
+  const hintId = hint === undefined ? undefined : `${id}-hint`;
 
   const field = {
-    "aria-describedby": invalid ? `${id}-note` : undefined,
+    "aria-describedby": invalid ? `${id}-note` : hintId,
     "aria-invalid": invalid,
     autoComplete: "off",
     "data-autofocus": first ? "" : undefined,
@@ -98,9 +105,19 @@ export const Input = ({
       ) : (
         <textarea className={`${FIELD} resize-y`} rows={lines} {...field} />
       )}
-      <p className="text-fg min-h-4 text-xs" id={`${id}-note`}>
-        {invalid ? problem : null}
-      </p>
+      <div className="grid grid-cols-1 text-xs *:[grid-area:1/1]">
+        <p className="text-fg min-h-4" id={`${id}-note`}>
+          {invalid ? problem : null}
+        </p>
+        {hint === undefined ? null : (
+          <div
+            className={`text-muted flex flex-col gap-1 leading-normal wrap-anywhere ${invalid ? "invisible" : ""}`}
+            id={hintId}
+          >
+            {hint}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -311,9 +311,29 @@ export const unreadIn = ({ outcome, why }: Database["last"]) =>
     ? (LEAVE_OUT.exec(why)?.groups?.named?.split(", ") ?? [])
     : [];
 
-/** Whether what `last` says is of one that was made from a dump. */
-export const isRestoring = (last: Database["last"]) =>
-  last.step === "restore" || unreadIn(last).length > 0;
+// WARNING: a machine words these too, in packages/daemon/src/databases/dumps.ts; test/databases.test.ts reads them there.
+const NO_DUMP =
+  /^(?:the repository has no dump of|[0-9a-f]{8,64} is no dump of) /u;
+
+/** Whether a restore failed because the machine found no dump by the name or the id it was given. */
+export const isDumpMissing = ({ outcome, why }: Database["last"]) =>
+  outcome === "failed" && why !== null && NO_DUMP.test(why);
+
+/**
+ * Whether `database` was made from a dump. A devboxd that does not say so shows it only while it
+ * reads the dump, or once that failed.
+ */
+export const isFromDump = ({ from, last }: Pick<Database, "from" | "last">) =>
+  from === undefined ? last.step === "restore" : from !== null;
+
+/** Whether `database` is a restore that failed at its dump, so that nothing came of it. */
+export const isFailedRestore = (
+  database: Pick<Database, "from" | "image" | "last">
+) =>
+  database.image === null &&
+  database.last.outcome === "failed" &&
+  database.last.step === "restore" &&
+  isFromDump(database);
 
 const FAILED_AT = {
   check: "It started, and did not take connections.",
@@ -382,7 +402,11 @@ export const isBackupFailed = ({ backup }: Pick<Database, "backup">) =>
   backup?.running !== true && backup?.last.last === "failed";
 
 /** What the form that makes a database asks, in order. */
-export const DATABASE_FORM_STEPS = ["Where it runs", "Who uses it"] as const;
+export const DATABASE_FORM_STEPS = [
+  "Where it runs",
+  "What it starts with",
+  "Who uses it",
+] as const;
 
 /** The columns of the list of databases. */
 export const DATABASE_HEADS = [

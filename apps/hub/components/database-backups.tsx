@@ -215,10 +215,7 @@ export const DatabaseBackups = (props: BackupsProps) => {
     <Panel title="Dumps">
       <p className="text-muted max-w-(--measure) text-sm leading-normal wrap-anywhere">
         {kind === "old" ? (
-          <>
-            {`The devboxd on ${database.machine} is from before it backed databases up, so this one has no backup. Update devboxd there first. `}
-            <DocsLink to="daemon.md">devboxd in the docs</DocsLink>
-          </>
+          `The devboxd on ${database.machine} is from before it backed databases up, so this one has no backup. Backups need a newer one than that.`
         ) : (
           <>
             {`${database.machine} backs no database up. Root sets backups up once, on the machine, and then each database is backed up every night. `}

@@ -2,7 +2,7 @@
 
 A machine can run PostgreSQL for you. devboxd makes the server, keeps it running, brings it to the newest release of its version, connects your projects to it, and dumps it each night.
 
-> The hub has a page for each, under Databases: make one there, connect a project to it, and restore a dump. What follows is the same over the API. A project can also use a database that runs somewhere else: write its address as [a secret](projects.md#give-it-secrets).
+> The hub has a page for each, under Databases: make one there, connect a project to it, and restore a dump, also of one whose machine is gone. What follows is the same over the API. A project can also use a database that runs somewhere else: write its address as [a secret](projects.md#give-it-secrets).
 
 ## Before you start
 
