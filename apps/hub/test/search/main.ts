@@ -12,6 +12,7 @@ import { noticePlaces } from "./notice-places";
 import { people } from "./people";
 import { projects } from "./projects";
 import { roles } from "./roles";
+import { server } from "./server";
 import { setup } from "./setup";
 import { store } from "./store";
 import { views } from "./views";
@@ -29,6 +30,7 @@ const SEARCHES = new Map<string, Look>([
   ["databases", searching(databases)],
   ["projects", searching(projects)],
   ["roles", searching(roles)],
+  ["server", searching(server)],
   ["people", searching(people)],
   ["notice-places", searching(noticePlaces)],
 ]);

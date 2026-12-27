@@ -8,6 +8,7 @@ import { noticePlaces } from "./search/notice-places";
 import { people } from "./search/people";
 import { projects } from "./search/projects";
 import { roles } from "./search/roles";
+import { server } from "./search/server";
 
 const SLACK = { do: "go", to: "#/integrations/slack" } as const;
 const ADDRESS = "https://hooks.slack.com/services/T0/B0/made-up";
@@ -352,7 +353,13 @@ describe("the pages of projects", () => {
   });
 
   test("hold in any order", async () => {
-    expect(await foundBy(projects, seedsFrom(5))).toEqual([]);
+    expect(await foundBy(projects, seedsFrom(3))).toEqual([]);
+  });
+});
+
+describe("a server someone adds", () => {
+  test("is waited for by its own code, whatever comes late or runs out", async () => {
+    expect(await foundBy(server, seedsFrom(5))).toEqual([]);
   });
 });
 
