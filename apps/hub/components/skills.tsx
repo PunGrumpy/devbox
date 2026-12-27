@@ -101,9 +101,13 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
           owner={group.owner}
         />
         <Clipped>
-          <span className="text-muted">{`${group.owner}/`}</span>
-          <span className="text-fg">
-            {group.repo.slice(group.owner.length + 1)}
+          <span className="flex">
+            <span className="text-muted truncate" data-part>
+              {`${group.owner}/`}
+            </span>
+            <span className="text-fg max-w-full shrink-0 truncate" data-part>
+              {group.repo.slice(group.owner.length + 1)}
+            </span>
           </span>
         </Clipped>
         {single.length > 1 ? (
