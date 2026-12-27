@@ -545,6 +545,20 @@ describe("a database's page", () => {
     expect(window.location.hash).toBe("#/databases");
   });
 
+  test("stays, and says why, when its removal is refused", async () => {
+    const page = "#/databases/edge-7/shop-db/settings";
+    const machine = databaseMachine("edge-7", [database("shop-db")]);
+
+    await mount(page, machine);
+    reported = [machine];
+    await press("Remove");
+    await press("Remove");
+
+    expect(sent).toHaveLength(1);
+    expect(window.location.hash).toBe(page);
+    expect(said()).toContain("Not now.");
+  });
+
   test("is not found on a machine that has none of that name, and can come back from a dump", async () => {
     await mount("#/databases/edge-7/nope", databaseMachine("edge-7", []));
 
