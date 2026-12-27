@@ -12,9 +12,9 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { NewMachineProps } from "@/components/new-machine";
 import { dockerInstall, dockerOn } from "@/lib/docker";
 import type { Machine } from "@/lib/machines";
-import type { NewMachineWay } from "@/lib/new-machine";
 import {
   OPS,
   opsSaid,
@@ -23,13 +23,17 @@ import {
   START,
 } from "@/lib/provision";
 import { hrefOf, parseRoute } from "@/lib/route";
+import { getHubState } from "@/lib/store";
 
 import { machine } from "./support/live-page";
 import { settledStep } from "./support/step";
 
 const KEY = "k".repeat(43);
 const CODE = "made-up-code";
-const APT = "sudo apt-get install -y docker.io docker-buildx";
+
+const APT =
+  "sudo apt-get update && sudo apt-get install -y docker.io docker-buildx";
+
 const DOCKER_PAGES = "https://docs.docker.com/engine/install/";
 
 let answer = { body: "{}", status: 503 };
@@ -88,17 +92,18 @@ const server = (
   {
     osId = "ubuntu",
     osVersion = "24.04",
+    ops = OPS.map(({ op }) => op),
     services = [SSH, DOCKER],
   }: {
     osId?: string;
     osVersion?: string | null;
+    ops?: NonNullable<Machine["host"]>["ops"];
     services?: NonNullable<Machine["host"]>["services"];
   } = {}
 ) =>
   machine(name, {
     host: {
       disks: [],
-      ops: OPS.map(({ op }) => op),
       os: { id: osId, name: "Made Up Linux", version: osVersion },
       ports: [],
       root: true,
@@ -106,6 +111,7 @@ const server = (
       receivedAt: "2026-12-02T10:00:00Z",
       swap: { total: 0, used: 0 },
       updates: null,
+      ops,
       services,
     },
   });
@@ -114,7 +120,7 @@ let root: Root | null = null;
 
 const show = async (
   machines: readonly Machine[] = [],
-  { enroll = true, way }: { enroll?: boolean; way?: NewMachineWay } = {}
+  { box, enroll = true, way }: Partial<NewMachineProps> = {}
 ) => {
   if (root === null) {
     const host = document.createElement("div");
@@ -131,6 +137,7 @@ const show = async (
         enroll={enroll}
         hubKey={KEY}
         machines={machines}
+        {...(box === undefined ? {} : { box })}
         {...(way === undefined ? {} : { way })}
       />
     );
@@ -166,6 +173,11 @@ const main = () =>
   [...document.querySelectorAll<HTMLElement>("button, a")].flatMap(
     ({ className, textContent }) =>
       className.split(" ").includes("bg-fg") ? [textContent] : []
+  );
+
+const links = (href: string) =>
+  [...document.querySelectorAll(`a[href="${href}"]`)].map(
+    ({ textContent }) => textContent
   );
 
 const nameField = () => {
@@ -209,7 +221,7 @@ describe("a server someone has", () => {
     ).toStartWith("A server I have");
     expect(document.querySelectorAll("form input")).toHaveLength(1);
     expect(text()).toContain(
-      "It needs Linux with systemd, sudo, git and Docker."
+      "It needs Linux with systemd, sudo, curl, git and Docker."
     );
     expect(text()).toContain(
       "That includes running code it chooses, in Docker."
@@ -275,7 +287,7 @@ describe("a server someone has", () => {
     });
 
     expect(command()).toBe(`${JOIN},reboot`);
-    expect(text()).toContain("reboot it");
+    expect(text()).toContain("install security updates and reboot.");
     expect(asked).toHaveLength(1);
   });
 
@@ -396,21 +408,87 @@ describe("a server someone has", () => {
     ).not.toBeNull();
   });
 
-  test("says what a new code does to a name the hub has, and waits for the new server alone", async () => {
-    const old = machine("edge-7", { spoke: "trusted" });
-
-    answer = codeFor("edge-7");
-    await show([old]);
+  test("says what a new code does to a name the hub has, once the machine that holds it is off", async () => {
+    await show([machine("edge-7", { state: "offline" })]);
     await type("Edge-7");
 
     expect(text()).toContain(
       "edge-7 is on this hub already. Once the command runs, what holds that name now is disconnected."
     );
+  });
 
+  test("a name that is connected says so, and leads to a project there", async () => {
+    await show([server("edge-7")]);
+    await type("Edge-7");
+
+    expect(text()).toContain("edge-7 is connected to this hub. New project.");
+    expect(text()).toContain("a new command for edge-7 disconnects it");
+    expect(links("#/projects/new?machine=edge-7")).toEqual(["New project"]);
+  });
+
+  test("a server that came while its name was being changed is found all the same", async () => {
+    answer = codeFor("edge-7");
+    await show();
+    await type("edge-7");
+    await submit();
+    await settledStep(() => {
+      document
+        .querySelector<HTMLElement>('[aria-label="Change the name"]')
+        ?.click();
+    });
+    await show([server("edge-7")]);
+
+    expect(text()).toContain("edge-7 is connected to this hub.");
+    expect(links("#/projects/new?machine=edge-7")).toEqual(["New project"]);
+  });
+
+  test("does not take what holds the name now for the new server", async () => {
+    const old = machine("edge-7");
+
+    answer = codeFor("Edge-7");
+    await show([old]);
+    await type("Edge-7");
     await submit();
     await show([{ ...old }]);
 
-    expect(text()).not.toContain("edge-7 is connected");
+    expect(text()).toContain(
+      "Edge-7 is connected already, so this page cannot tell the new server from it until the old one stops."
+    );
+    expect(command()).toContain(" --name Edge-7 ");
+  });
+
+  test("a server that takes no projects leads to its own page, and says nothing of Docker", async () => {
+    answer = codeFor("edge-7");
+    await show();
+    await type("edge-7");
+    await submit();
+    await show([server("edge-7", { ops: ["journal"], services: [SSH] })]);
+
+    expect(main()).toEqual(["Open the machine"]);
+    expect(links("#/machines/edge-7")).toEqual(["Open the machine"]);
+    expect(text()).not.toContain("Docker");
+  });
+
+  test("says so when it cannot tell whether Docker runs", async () => {
+    answer = codeFor("edge-7");
+    await show();
+    await type("edge-7");
+    await submit();
+    await show([server("edge-7", { services: [] })]);
+
+    expect(text()).toContain(
+      "A project needs git and Docker there. This page cannot tell whether Docker runs."
+    );
+    expect(main()).toEqual(["New project"]);
+  });
+
+  test("a session that ended signs the page out", async () => {
+    answer = { body: "{}", status: 401 };
+    await show();
+    await type("edge-7");
+    await submit();
+
+    expect(getHubState().status).toBe("signed-out");
   });
 
   test("says why when the hub makes no code", async () => {
@@ -460,10 +538,17 @@ describe("the ways of a hub", () => {
 
     expect(parseRoute("#/new")).toEqual({ kind: "provision" });
     expect(parseRoute("#/new/elsewhere")).toEqual({ kind: "provision" });
-    expect(parseRoute("#/integrations/upstash")).toEqual({
+    expect(parseRoute("#/new/server/instabox")).toEqual({
       kind: "provision",
-      way: "provider",
+      way: "server",
     });
+
+    for (const box of ["upstash", "instabox"] as const) {
+      const route = { box, kind: "provision", way: "provider" } as const;
+
+      expect(parseRoute(`#/integrations/${box}`)).toEqual(route);
+      expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
   });
 
   test("a provider's has the hosted boxes beside the blueprint", async () => {
@@ -475,6 +560,11 @@ describe("the ways of a hub", () => {
         .find(({ textContent }) => textContent === "instabox")
         ?.click();
     });
+
+    expect(location.hash).toBe("#/new/provider/instabox");
+    location.hash = "#/new";
+
+    await show([], { box: "instabox", way: "provider" });
 
     expect(text()).toContain("scripts/instabox-setup.sh");
   });
@@ -551,6 +641,22 @@ describe("what a hub may do on a server", () => {
     expect(opsSaid(["journal"])).not.toContain("Docker");
     expect(opsSaid(["project"])).toContain("Docker");
   });
+
+  test("names what it may remove and write, for what is ticked alone", () => {
+    expect(opsSaid(OPS_BUT_REBOOT)).toBe(
+      "On this server the hub may run projects and databases, restart a service, read the journal and install security updates. That includes running code it chooses, in Docker. It may also remove projects and databases and set a project's secrets."
+    );
+    expect(opsSaid(["project", "remove-project"])).toEndWith(
+      "It may also remove projects."
+    );
+    expect(opsSaid(["project", "project-secret"])).toEndWith(
+      "It may also set a project's secrets."
+    );
+    expect(opsSaid(["project"])).not.toContain("also");
+    expect(opsSaid(["remove-database"])).toBe(
+      "On this server the hub may remove databases."
+    );
+  });
 });
 
 describe("a name another machine holds", () => {
@@ -571,6 +677,21 @@ describe("a name another machine holds", () => {
     expect(
       provisionReducer(still, { machines: [server("e")], type: "listed" }).phase
     ).toEqual({ kind: "arrived", name: "e" });
+  });
+
+  test("never arrives while the devboxd that held it goes on, and does once that has stopped", () => {
+    const own = provisionReducer(
+      provisionReducer(START, { ask: 1, type: "minting" }),
+      { ask: 1, minted: { ...minted, held: "daemon" }, type: "minted" }
+    );
+
+    const list = (state: typeof own, machines: readonly Machine[]) =>
+      provisionReducer(state, { machines, type: "listed" });
+
+    const still = list(own, [server("e")]);
+
+    expect(still.phase.kind).toBe("minted");
+    expect(list(list(still, []), [server("e")]).phase.kind).toBe("arrived");
   });
 });
 
