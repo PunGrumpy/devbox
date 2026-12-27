@@ -274,24 +274,35 @@ const world = () => {
     return said;
   };
 
-  const box = living(server, START, (argv, { code }) => {
-    looks.ran(argv);
-
-    if (argv[0] === "ssh-keygen") {
-      const file = argv.at(-1) ?? "";
-      docker.letIn.add(readFileSync(`${file}.pub`, "utf-8").trim());
+  const seeSite = (file: string) => {
+    if (path.dirname(file) === path.join(state, "proxy", "sites")) {
+      looks.saw(path.basename(file, ".caddy"));
     }
+  };
 
-    if (argv[1] === "container" && argv[2] === "stop") {
-      checkStopped(argv.at(-1) ?? "");
-    }
+  const box = living(
+    server,
+    START,
+    (argv, { code }) => {
+      looks.ran(argv);
 
-    if (argv.includes("reload") && code === 0) {
-      checkVisitors();
-    }
+      if (argv[0] === "ssh-keygen") {
+        const file = argv.at(-1) ?? "";
+        docker.letIn.add(readFileSync(`${file}.pub`, "utf-8").trim());
+      }
 
-    ranBefore = new Set([...docker.containers.keys()].filter(runs));
-  });
+      if (argv[1] === "container" && argv[2] === "stop") {
+        checkStopped(argv.at(-1) ?? "");
+      }
+
+      if (argv.includes("reload") && code === 0) {
+        checkVisitors();
+      }
+
+      ranBefore = new Set([...docker.containers.keys()].filter(runs));
+    },
+    seeSite
+  );
 
   const looks = looksAt("devbox.project", box);
 
