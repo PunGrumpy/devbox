@@ -4,6 +4,10 @@
 
 ### Minor Changes
 
+- a536c9b: A project can be connected to a database. devboxd gives it a login and a database of its own on that server, joins the server to the project's network, and writes the address to the project's env file as `DATABASE_URL`, or under a name you choose. The hub never sees the password. A name the project already sets is written over only when the hub says so.
+
+  A disconnected project loses the database at once, and what it stored stays. A project or a database that is connected cannot be removed until you disconnect them. This is part of the op `database`, so a machine that allows it already also allows this.
+
 - 66f4dbe: devboxd backs up the folders a project keeps, each night, to an encrypted restic repository you name in `/etc/devbox/backup/env`. `devboxd backup run`, `verify` and `restore` do it by hand, and `backup-project` in `--ops` lets the hub start one. It needs `restic` and `sqlite3` on the machine.
 - 5ca2046: A project can come from a private repo, which the machine reads with a deploy key of the project's own. It can deploy each push by itself, without a webhook. Up to 5 of its folders can outlive a release, each in a docker volume. Its secrets can be written from the hub's page, sealed so that only the machine opens them, once `project-secret` is in `--ops`.
 - 3b7587a: About once a minute devboxd asks each project's live release for its health path. It tells the hub when a project stops answering and when it answers again, and keeps 30 days of what it found.
@@ -11,7 +15,7 @@
 
   An update that does not work starts the image from before again, on the same data. A removed database leaves its volume, and a new one of the same name and version opens it again.
 
-  A project cannot be connected to a database yet, and no backup is made of one.
+  No backup is made of a database yet.
 
 - e7e05be: devboxd runs projects. Give a machine a public repo with a Dockerfile, or an image, and devboxd builds it, checks that it answers, and moves its domains over to it with Caddy. A release that fails its check never gets a visitor, and the one before stays ready for a rollback. It needs docker on the machine, and `project`, `remove-project`, `deploy` and `project-log` in `--ops`.
 
@@ -37,6 +41,7 @@
 - c90c0f0: The workspace's side keeps reaching the hub when the machine's clock is set. Before, a clock set back an hour could hold what the agent sends for an hour, close the agent's connection for sending too soon, and show an agent that had stopped as one still sending.
 - 05cd3df: A connection that held for a minute is dialed again within a second when it drops, also when the machine's clock was set back while it was open. Before, devboxd could wait up to five minutes to dial the hub again, and the workspace's agent up to 15 s to dial devboxd.
 - d47ec88: devboxd goes on reporting when the machine's clock is set back. Before, a clock set back between a report and the hub's answer to it, as time sync does just after a boot, stopped the reports for as long as the socket stayed open, and the hub showed the machine as offline.
+- ff6ed27: A command devboxd stops because it took too long now counts as one that failed. `docker run` and `docker exec` exit with 0 when they are stopped, so devboxd took them for commands that had finished.
 
 ## 0.1.0
 
