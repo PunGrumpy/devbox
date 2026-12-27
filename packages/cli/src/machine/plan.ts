@@ -163,7 +163,11 @@ export interface Facts {
     /** `~/.local/bin/cloudflared` is there, and a link to it leads somewhere. */
     readonly cloudflared: boolean;
   };
-  /** T3 Code ran on another base dir until now, which T3's own unit names and devbox's part does not. */
+  /**
+   * T3 Code ran on another base dir until now, which T3's own unit names and devbox's part does not.
+   * The machine's record names the old one until T3 Code has left it, so a run that stops halfway
+   * leaves the next one what it needs to stop T3 Code there.
+   */
   readonly baseDirMoved: boolean;
   /** The saved lists came from the `--data` this run leaves, so the new one gets them too. */
   readonly listsMoved: boolean;
@@ -927,7 +931,13 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     write(pathsOf(config.data).skills, skillsJson(config.skills), false);
   }
 
-  write(machineFile(ctx.home), machineJson(config), false);
+  const recordOnce = (hasLeft: boolean) => {
+    if (hasLeft === (facts.baseDirMoved || facts.listsMoved)) {
+      write(machineFile(ctx.home), machineJson(config), false);
+    }
+  };
+
+  recordOnce(false);
 
   const runsT3 = !T3Runner.$is("Off")(facts.runner);
   const t3Settings = t3SettingsPath(config.baseDir);
@@ -1087,16 +1097,24 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     }),
   ];
 
+  const startOrReload = () => {
+    if (why !== undefined) {
+      changes.push(Change.Start({ why, stop }));
+    } else if (startsAlone) {
+      changes.push(Change.Reload({ unit: UNIT }));
+    }
+  };
+
   changes.push(...leaving);
 
-  if (!runsT3) {
+  if (runsT3) {
+    startOrReload();
+  } else {
     skips.push(...withoutT3(config));
     changes.push(...removalOf(ctx, facts, stop));
-  } else if (why !== undefined) {
-    changes.push(Change.Start({ why, stop }));
-  } else if (startsAlone) {
-    changes.push(Change.Reload({ unit: UNIT }));
   }
+
+  recordOnce(true);
 
   Supervisor.$match(facts.supervisor, {
     Detached: () => {

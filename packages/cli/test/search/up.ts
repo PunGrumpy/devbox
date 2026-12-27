@@ -73,6 +73,8 @@ type Runs = (typeof MACHINES)[number];
 
 type Supervisor = (typeof SUPERVISORS)[number];
 
+const BASE_DIRS = ["in data", "in data", "own"] as const;
+
 const RUNS_UNDER: Readonly<
   Record<Runs, readonly [Supervisor, ...Supervisor[]]>
 > = {
@@ -106,6 +108,10 @@ export interface Flags {
     readonly hub: string | null;
   } | null;
   readonly publicUrl: boolean;
+  /** Whether `--data` is another directory than the one the machine began with. */
+  readonly moved: boolean;
+  /** Null leaves `--base-dir` out, so T3 Code's data stays where it was or follows `--data`. */
+  readonly baseDir: (typeof BASE_DIRS)[number] | null;
 }
 
 export type Step =
@@ -155,6 +161,8 @@ const fewOf = (random: Random) =>
     hub: random.chance(0.3),
     spoke: random.chance(0.3) ? { trust: some(random, KEYS), hub: null } : null,
     publicUrl: false,
+    moved: false,
+    baseDir: null,
   }) satisfies Flags;
 
 const manyOf = (random: Random, named: boolean) =>
@@ -170,10 +178,25 @@ const manyOf = (random: Random, named: boolean) =>
     hub: random.chance(0.3),
     spoke: spokeOf(random),
     publicUrl: random.chance(0.2),
+    moved: false,
+    baseDir: null,
   }) satisfies Flags;
 
-const flagsOf = (random: Random, few: boolean, named: boolean) =>
-  few ? fewOf(random) : manyOf(random, named);
+const flagsOf = (
+  random: Random,
+  { few, moves }: { readonly few: boolean; readonly moves: boolean },
+  named: boolean
+) => {
+  const flags = few ? fewOf(random) : manyOf(random, named);
+
+  return moves
+    ? ({
+        ...flags,
+        moved: random.chance(0.5),
+        baseDir: random.pick([null, ...BASE_DIRS]),
+      } satisfies Flags)
+    : flags;
+};
 
 const troubleOf = (random: Random, few: boolean) => {
   if (random.chance(0.35)) {
@@ -283,12 +306,15 @@ const ownFiles: Readonly<Record<Own, Readonly<Record<string, string>>>> = {
 
 class Played {
   readonly m: FakeMachine;
-  readonly data: string;
+  readonly first: string;
+  readonly second: string;
+  readonly ownBaseDir: string;
+  data: string;
   readonly checkout: string;
   world: World;
   readonly startedFrom = new Map<string, string>();
   twoT3s = false;
-  servesToSetUp: boolean[] = [];
+  servesToSetUp: { setup: boolean; data: string; baseDir: string }[] = [];
   timesT3Ended = 0;
 
   constructor(world: World) {
@@ -306,16 +332,28 @@ class Played {
 
     const { m } = this;
     this.checkout = path.join(m.base, "devbox");
-    this.data = world.persist ? path.join(m.base, "persist") : m.home;
+    this.first = world.persist ? path.join(m.base, "persist") : m.home;
+    this.second = path.join(m.base, "second");
+    this.ownBaseDir = path.join(m.base, "t3-own");
+    this.data = this.first;
     m.self = ["/opt/bun", path.join(this.checkout, "packages/cli/src/cli.ts")];
     mkdirSync(path.join(this.checkout, "apps/hub/out"), { recursive: true });
     put(path.join(m.etc, "passwd"), "agent:x:1000:1000::/home:/usr/bin/zsh\n");
-    put(path.join(this.data, ".local/bin/mise"), "");
+
+    for (const data of [this.first, this.second]) {
+      put(path.join(data, ".local/bin/mise"), "");
+    }
 
     if (world.sessions) {
-      const database = path.join(this.data, ".t3/userdata/statev2.sqlite");
-      mkdirSync(path.dirname(database), { recursive: true });
-      writeFileSync(database, ONE_SESSION);
+      for (const baseDir of [
+        path.join(this.first, ".t3"),
+        path.join(this.second, ".t3"),
+        this.ownBaseDir,
+      ]) {
+        const database = path.join(baseDir, "userdata/statev2.sqlite");
+        mkdirSync(path.dirname(database), { recursive: true });
+        writeFileSync(database, ONE_SESSION);
+      }
     }
 
     put(path.join(m.home, ".capy/dock/credential.json"), "{}");
@@ -377,7 +415,17 @@ class Played {
     this.m.capyLatest = version;
   }
 
-  sourceOf(key: string) {
+  dataIn(text: string) {
+    return (
+      [this.first, this.second].find((data) =>
+        [`--data ${data} `, `${data}/.local/`].some((part) =>
+          text.includes(part)
+        )
+      ) ?? this.data
+    );
+  }
+
+  sourceOf(key: string, serves = "") {
     const [scope = "", unit = ""] = key.split(":");
 
     const file =
@@ -385,7 +433,12 @@ class Played {
         ? path.join(this.m.etc, "systemd/system", unit)
         : path.join(this.m.home, ".config/systemd/user", unit);
 
-    const modules = path.join(this.data, ".local/lib/node_modules");
+    const unitText =
+      serves ||
+      [file, path.join(`${file}.d`, "devbox.conf")].map(textOf).join("\n");
+
+    const data = this.dataIn(unitText);
+    const modules = path.join(data, ".local/lib/node_modules");
 
     const program = new Map([
       ["devbox.service", path.join(modules, "t3/package.json")],
@@ -402,7 +455,7 @@ class Played {
         "",
         "",
         textOf(path.join(modules, "t3/package.json")),
-        this.agentsHere().join(" "),
+        this.agentsIn(data).join(" "),
       ].join("\n");
     }
 
@@ -410,13 +463,13 @@ class Played {
       textOf(file),
       textOf(path.join(`${file}.d`, "devbox.conf")),
       program === undefined ? "" : textOf(program),
-      T3S.includes(key) ? this.agentsHere().join(" ") : "",
+      T3S.includes(key) ? this.agentsIn(data).join(" ") : "",
     ].join("\n");
   }
 
-  agentsHere() {
+  agentsIn(data: string) {
     return AGENTS.filter((agent) =>
-      existsSync(path.join(this.data, ".local/bin", agent))
+      existsSync(path.join(data, ".local/bin", agent))
     );
   }
 
@@ -460,8 +513,22 @@ class Played {
     }
 
     if (key.endsWith(":devbox.service")) {
-      this.servesToSetUp.push(!this.sourceOf(key).includes("--no-setup"));
+      this.setsUp(
+        /^ExecStart=(?<line>.*)$/mu
+          .exec(this.sourceOf(key))
+          ?.groups?.line?.split(" ") ?? []
+      );
     }
+  }
+
+  setsUp(argv: readonly string[]) {
+    const after = (flag: string) => argv[argv.indexOf(flag) + 1] ?? "";
+
+    this.servesToSetUp.push({
+      setup: !argv.includes("--no-setup"),
+      data: after("--data"),
+      baseDir: after("--base-dir"),
+    });
   }
 
   countT3s() {
@@ -507,9 +574,12 @@ class Played {
       spawnDetached: (argv, options) =>
         Effect.tap(host.spawnDetached(argv, options), (pid) =>
           Effect.sync(() => {
-            this.startedFrom.set(String(pid), this.sourceOf(DETACHED));
+            this.startedFrom.set(
+              String(pid),
+              this.sourceOf(DETACHED, argv.join(" "))
+            );
             this.countT3s();
-            this.servesToSetUp.push(!argv.includes("--no-setup"));
+            this.setsUp(argv);
           })
         ),
       stop: (pid) =>
@@ -522,14 +592,14 @@ class Played {
   }
 
   async serveSetsUp() {
-    const setups = this.servesToSetUp;
+    const last = this.servesToSetUp.at(-1);
     this.servesToSetUp = [];
 
-    if (setups.at(-1) !== true) {
+    if (last?.setup !== true) {
       return;
     }
 
-    const data = absolutePath(this.data);
+    const data = absolutePath(last.data);
 
     await runWith(
       this.m,
@@ -537,7 +607,7 @@ class Played {
         {
           data,
           port: 3773,
-          baseDir: absolutePath(path.join(data, ".t3")),
+          baseDir: absolutePath(last.baseDir),
           workspace: data,
           host: "0.0.0.0",
           publicUrl: Option.none(),
@@ -549,7 +619,17 @@ class Played {
   }
 
   async up(flags: Flags, code: number, trouble?: Trouble) {
-    const args = argsOf(flags, this.data, code);
+    this.data = flags.moved ? this.second : this.first;
+
+    const baseDir = {
+      "in data": path.join(this.data, ".t3"),
+      own: this.ownBaseDir,
+    };
+
+    const args = [
+      ...argsOf(flags, this.data, code),
+      ...(flags.baseDir === null ? [] : ["--base-dir", baseDir[flags.baseDir]]),
+    ];
 
     const tellWhatItAsks: (
       told: Readonly<Record<string, readonly string[]>>
@@ -562,6 +642,25 @@ class Played {
       const hint = /add (?<flag>--remove|--restart)(?: (?<ids>\S+)$)?/mu.exec(
         ran.err
       )?.groups;
+
+      const serves = /serves (?<baseDir>\S+), so it was not removed/u.exec(
+        ran.err
+      )?.groups?.baseDir;
+
+      if (serves !== undefined && !("uninstall" in told)) {
+        await runWith(
+          this.m,
+          this.m.host.run([
+            path.join(this.data, ".local/bin/t3"),
+            "service",
+            "uninstall",
+            "--base-dir",
+            serves,
+          ])
+        );
+
+        return await tellWhatItAsks({ ...told, uninstall: [] });
+      }
 
       const waits = / or --restart installs it$/mu.test(ran.err);
 
@@ -747,7 +846,10 @@ class Played {
     }
 
     this.serves().forEach(({ pid, argv }, i) => {
-      const stale = this.isStale(String(pid), this.sourceOf(DETACHED));
+      const stale = this.isStale(
+        String(pid),
+        this.sourceOf(DETACHED, argv.join(" "))
+      );
 
       seen.set(
         `detached T3 Code ${i + 1}`,
@@ -866,10 +968,10 @@ const argsOf = (flags: Flags, data: string, code: number) => {
 
 const mayDiffer = (at: string, flags: Flags) =>
   [
-    at.endsWith("/.t3/service.env"),
+    /\/(?:\.t3|t3-own)\/service\.env$/u.test(at),
     at.includes("/.config/devbox/hub-join") && !at.endsWith("/hub-join"),
     at.endsWith(".tmp"),
-    at.includes("/.t3/") && flags.apps?.includes("t3") !== true,
+    /\/(?:\.t3|t3-own)\//u.test(at) && flags.apps?.includes("t3") !== true,
     at.endsWith("/.config/devbox/skills.json"),
     at.endsWith("/.config/devbox/skills-added") && flags.agents?.length === 0,
     at.endsWith("/.config/devbox/hub-join") &&
@@ -882,19 +984,39 @@ const mayDiffer = (at: string, flags: Flags) =>
     /^skill |-skill$/u.test(at) && flags.agents?.length === 0,
   ].some(Boolean);
 
+const LISTS_IN_DATA =
+  /^\/home\/\.config\/devbox\/(?:(?:installed-|own-)?(?:agents|apps|tools|skills)\.json|skills-added|board-skill|agent-browser-skill)$/u;
+
+const staysBehind = (at: string, flags: Flags, returns: boolean) =>
+  [
+    at.startsWith("/second/") && !flags.moved,
+    at.startsWith("/persist/") && flags.moved,
+    (at.startsWith("/home/.local/") || LISTS_IN_DATA.test(at)) && flags.moved,
+    at.startsWith("/t3-own/") && flags.baseDir !== "own",
+    /^\/home\/(?:\.t3|\.claude|\.config\/mise)\//u.test(at) && flags.moved,
+    at.includes("/.t3/") && flags.baseDir === "own",
+    /\/(?:mise\/installs|\.claude\/skills)\//u.test(at) && returns,
+    at.startsWith("/home/.agents") && !flags.moved,
+  ].some(Boolean);
+
 const nodeMayStay = (flags: Flags) =>
   ["board", "agent-browser"].some((app) => flags.apps?.includes(app) === true);
 
 const differs = (
   got: ReadonlyMap<string, string>,
   want: ReadonlyMap<string, string>,
-  flags: Flags
+  flags: Flags,
+  returns: boolean
 ) => {
   const about = (at: string) =>
     nodeMayStay(flags) &&
     /(?:installs\/node|mise\/config\.toml|installed-tools\.json)$/u.test(at);
 
   for (const [at, text] of got) {
+    if (staysBehind(at, flags, returns)) {
+      continue;
+    }
+
     if (!about(at) && !want.has(at)) {
       return `left over: ${at.replace("/persist/", "/home/")}`;
     }
@@ -904,7 +1026,9 @@ const differs = (
     }
   }
 
-  const missing = [...want.keys()].find((at) => !got.has(at) && !about(at));
+  const missing = [...want.keys()].find(
+    (at) => !got.has(at) && !about(at) && !staysBehind(at, flags, returns)
+  );
 
   return missing === undefined ? null : `missing: ${missing}`;
 };
@@ -959,6 +1083,7 @@ const named = (flags: Flags, moved: boolean) =>
     ...flags,
     supervisor:
       moved && flags.supervisor === "auto" ? "system" : flags.supervisor,
+    baseDir: flags.baseDir ?? "in data",
     agents: flags.agents ?? [],
     apps: flags.apps ?? [],
     tools: flags.tools ?? [],
@@ -989,7 +1114,7 @@ const trusting = (flags: Flags, recorded: readonly string[]) =>
 const falls = async (
   played: Played,
   asked: Flags,
-  moved: boolean,
+  { moved, returns }: { readonly moved: boolean; readonly returns: boolean },
   code: number
 ) => {
   const flags = trusting(named(asked, moved), await played.recorded());
@@ -1015,7 +1140,7 @@ const falls = async (
     return `lost the person's own ${lost}`;
   }
 
-  const differ = differs(got.seen, want.seen, flags);
+  const differ = differs(got.seen, want.seen, flags, returns);
 
   if (differ !== null) {
     return differ;
@@ -1029,7 +1154,7 @@ const falls = async (
     }`.replaceAll(played.m.base, "");
   }
 
-  const after = differs(played.snapshot(flags), got.seen, flags);
+  const after = differs(played.snapshot(flags), got.seen, flags, returns);
 
   return after === null ? null : `a second run changed the machine, ${after}`;
 };
@@ -1040,6 +1165,11 @@ const falls = async (
  * nothing. Only one T3 Code runs at a time, what the person put there stays, and the spoke never
  * sends a hub the join token of another. A line somebody pastes, told nothing more, takes off
  * nothing the machine chose, turns off no flag, and ends no session that is open.
+ *
+ * A run that was killed while it moved T3 Code, with the next one going to a third place, may stop
+ * and name the `t3 service uninstall` to run. The search runs it, and `devbox up` again. A `--data`
+ * or `--base-dir` the machine left keeps what `staysBehind` names, and one it is back in also has
+ * the tools mise and the skills Claude Code had there the last time.
  *
  * `mayDiffer` leaves out what docs/apps.md and docs/agents.md say stays or depends on what the
  * machine chose before: T3 Code's own files once it is dropped, the network choice T3 keeps, the
@@ -1053,9 +1183,10 @@ export const up: Search<Step> = {
     const runs = random.pick(MACHINES);
 
     const few = random.chance(0.3);
+    const how = { few, moves: random.chance(0.4) };
 
     const goes = {
-      ...flagsOf(random, few, true),
+      ...flagsOf(random, how, true),
       supervisor: random.pick(RUNS_UNDER[runs]),
     } satisfies Flags;
 
@@ -1075,7 +1206,7 @@ export const up: Search<Step> = {
         {
           do: "up",
           flags:
-            i > 0 && random.chance(0.3) ? goes : flagsOf(random, few, false),
+            i > 0 && random.chance(0.3) ? goes : flagsOf(random, how, false),
           trouble: troubleOf(random, few),
         } as const,
         ...between(random),
@@ -1209,7 +1340,13 @@ export const up: Search<Step> = {
         (await falls(
           played,
           last.flags,
-          world.runs === "system" && played.hasUserUnits(),
+          {
+            moved: world.runs === "system" && played.hasUserUnits(),
+            returns: steps.some(
+              (step) =>
+                step.do === "up" && step.flags.moved !== last.flags.moved
+            ),
+          },
           code
         ))
       );

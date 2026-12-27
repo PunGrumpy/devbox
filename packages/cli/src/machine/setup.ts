@@ -53,7 +53,6 @@ import {
   normalizeTools,
   TOOL_REGISTRY,
   ToolRemovalFailed,
-  toolsOnDisk,
 } from "@devbox/machine/tools.ts";
 import type { ToolIds } from "@devbox/machine/tools.ts";
 import { Effect, FileSystem, Option } from "effect";
@@ -281,7 +280,7 @@ const removeTool = (
       });
     }
 
-    if (!(yield* toolsOnDisk(data, home)).includes(id)) {
+    if (!config.own.has(miseName(id))) {
       return 0;
     }
 

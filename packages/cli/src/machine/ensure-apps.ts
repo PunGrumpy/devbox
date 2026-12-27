@@ -5,8 +5,12 @@ import {
 } from "@devbox/machine/agent-browser.ts";
 import { appName } from "@devbox/machine/app-list.ts";
 import type { AppId } from "@devbox/machine/app-list.ts";
-import { APP_REGISTRY } from "@devbox/machine/apps.ts";
-import type { AppFailed, AppIds } from "@devbox/machine/apps.ts";
+import {
+  APP_REGISTRY,
+  AppFailed,
+  normalizeApps,
+} from "@devbox/machine/apps.ts";
+import type { AppIds } from "@devbox/machine/apps.ts";
 import {
   BOARD_UNIT,
   boardPackageJson,
@@ -21,6 +25,7 @@ import {
   removeCapy,
 } from "@devbox/machine/capy.ts";
 import {
+  bringInstalled,
   readInstalled,
   recordChosen,
   removeUnchosen,
@@ -46,15 +51,18 @@ interface Places {
   readonly data: string;
 }
 
-interface At extends Places {
-  readonly name: string;
+interface Leaving extends Places {
   readonly npm: string;
+  /** Why the plan could not remove T3 Code this run, when it tried and failed. */
+  readonly t3Stuck: Option.Option<AppFailed>;
+}
+
+interface At extends Leaving {
+  readonly name: string;
   readonly skillAgents: readonly string[];
   readonly tools: readonly ToolId[];
   readonly setup: boolean;
   readonly board: BoardPlan;
-  /** Why the plan could not remove T3 Code this run, when it tried and failed. */
-  readonly t3Stuck: Option.Option<AppFailed>;
 }
 
 type Step = Effect.Effect<
@@ -65,7 +73,7 @@ type Step = Effect.Effect<
 
 interface Setup {
   readonly ensure: (at: At, added: boolean) => Step;
-  readonly remove: (at: At, own: ReadonlySet<string>) => Step;
+  readonly remove: (at: Leaving, own: ReadonlySet<string>) => Step;
   readonly removable?: (at: Places) => readonly string[];
 }
 
@@ -120,14 +128,26 @@ export const OWED_APPS: Partial<Record<AppId, string>> = {
  * Notes the chosen apps as devbox's to take off later, before any is installed, and returns what the
  * machine had. herdr's installer puts it where a person who ran it has it, and one that is there
  * and devbox did not put there is theirs. What the person has of the other apps is noted apart,
- * since devbox may still add a unit or a skill to it that goes when the app is dropped.
+ * since devbox may still add a unit or a skill to it that goes when the app is dropped. Most apps
+ * are in the home, so what the last run noted under `from` comes along to a new `--data`. Only
+ * what an app has in `--data` itself is looked at again, or taken from what was noted there before.
  */
 export const recordChosenApps = (
   at: Places,
+  from: string,
   ids: { readonly chosen: AppIds; readonly before: AppIds }
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+
+    const moves = from !== at.data;
+    const own = yield* readOwn(from);
+    const ownThere = yield* readOwn(at.data);
+    const there = yield* readInstalled(APP_REGISTRY, at.data, []);
+
+    if (moves) {
+      yield* bringInstalled(APP_REGISTRY, from, at.data);
+    }
 
     const herdr = yield* fs
       .exists(herdrBin(at.home))
@@ -136,9 +156,25 @@ export const recordChosenApps = (
     const had = yield* readInstalled(APP_REGISTRY, at.data, ids.before);
     const added = ids.chosen.filter((id) => !had.includes(id));
 
+    const partsIn = (id: AppId, data: string) =>
+      SETUP[id].removable?.({ data, home: at.home }) ?? [];
+
+    const maybeOwn = (id: AppId) => {
+      const inHome = new Set(partsIn(id, from));
+      const ownInHome = had.includes(id) ? own.get(id) : undefined;
+      const ownInData = there.includes(id) ? ownThere.get(id) : undefined;
+      const isNew = { inHome: !had.includes(id), inData: !there.includes(id) };
+
+      return partsIn(id, at.data).filter((part) =>
+        inHome.has(part)
+          ? isNew.inHome || ownInHome?.includes(part) === true
+          : isNew.inData || ownInData?.includes(part) === true
+      );
+    };
+
     yield* recordOwn(
       at.data,
-      new Map(added.map((id) => [id, SETUP[id].removable?.(at) ?? []]))
+      new Map([...added, ...(moves ? had : [])].map((id) => [id, maybeOwn(id)]))
     );
 
     return yield* recordChosen(
@@ -149,29 +185,24 @@ export const recordChosenApps = (
     );
   });
 
-/**
- * Takes off each app the machine has and no longer chooses, then sets up each chosen one, after T3
- * Code answers. `had` is what the machine had before this run, as `recordChosen` read it. An app
- * that fails, either way, prints a failed check and the rest go on; the next run tries it again.
- * Returns how many things changed.
- */
-export const ensureApps = (chosen: AppIds, had: readonly AppId[], at: At) =>
-  Effect.gen(function* () {
-    const out = yield* Output;
+const failed = (id: AppId, verb: string) => (error: AppFailed | RexFailed) =>
+  Effect.flatMap(Output, (out) =>
+    out.check(
+      false,
+      `${appName(id)} is not ${verb}. The next devbox up tries again`,
+      error.hint === undefined
+        ? error.message
+        : `${error.message}: ${error.hint}`
+    )
+  );
 
-    const failed =
-      (id: AppId, verb: string) => (error: AppFailed | RexFailed) =>
-        out.check(
-          false,
-          `${appName(id)} is not ${verb}. The next devbox up tries again`,
-          error.hint === undefined
-            ? error.message
-            : `${error.message}: ${error.hint}`
-        );
-
-    const own = yield* readOwn(at.data);
-
-    let changes = yield* removeUnchosen(
+const removeUnchosenApps = (
+  chosen: AppIds,
+  had: readonly AppId[],
+  at: Leaving
+) =>
+  Effect.flatMap(readOwn(at.data), (own) =>
+    removeUnchosen(
       APP_REGISTRY,
       at.data,
       { chosen, before: had },
@@ -180,7 +211,62 @@ export const ensureApps = (chosen: AppIds, had: readonly AppId[], at: At) =>
           settle(at.home, OWED_APPS[id] ?? "")
         ),
       (id, error) => failed(id, "removed")(error)
+    )
+  );
+
+const IN_DATA = new Set<AppId>(["agent-browser", "board", "orca"]);
+
+/**
+ * Takes off each app a run drops while it leaves `at.data` for `to`, before it goes, since
+ * nothing knows later where the app was. One that is installed under `at.data` goes even when it is
+ * chosen, as Orca's unit runs the copy there, and is then set up in the new place. T3 Code is the
+ * plan's to stop. Fails when one is still there, so the machine stays where it was for the next
+ * run. Returns how many things changed.
+ */
+export const leaveApps = (
+  chosen: AppIds,
+  had: readonly AppId[],
+  at: Omit<Leaving, "t3Stuck">,
+  to: string
+) =>
+  Effect.gen(function* () {
+    if (at.data === to) {
+      return 0;
+    }
+
+    const staying = normalizeApps([
+      "t3",
+      ...chosen.filter((id) => !IN_DATA.has(id)),
+    ]);
+
+    const changes = yield* removeUnchosenApps(staying, had, {
+      ...at,
+      t3Stuck: Option.none(),
+    });
+
+    const left = (yield* readInstalled(APP_REGISTRY, at.data, had)).filter(
+      (id) => !staying.includes(id)
     );
+
+    if (left[0] !== undefined) {
+      return yield* new AppFailed({
+        id: left[0],
+        message: `${left.map(appName).join(" and ")} did not come off ${at.data}, so nothing moved from there`,
+      });
+    }
+
+    return changes;
+  });
+
+/**
+ * Takes off each app the machine has and no longer chooses, then sets up each chosen one, after T3
+ * Code answers. `had` is what the machine had before this run, as `recordChosen` read it. An app
+ * that fails, either way, prints a failed check and the rest go on; the next run tries it again.
+ * Returns how many things changed.
+ */
+export const ensureApps = (chosen: AppIds, had: readonly AppId[], at: At) =>
+  Effect.gen(function* () {
+    let changes = yield* removeUnchosenApps(chosen, had, at);
 
     yield* forgetOwn(
       at.data,

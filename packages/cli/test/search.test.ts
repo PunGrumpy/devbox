@@ -74,6 +74,13 @@ describe("whatever happens in between", () => {
     expect(await foundBy(up, seedsFrom(2))).toEqual([]);
   });
 
+  test.each([4, 16, 26, 109, 184, 204, 891])(
+    "so it does after a new --data or --base-dir, as in seed %i",
+    async (seed) => {
+      expect(await foundBy(up, [seed])).toEqual([]);
+    }
+  );
+
   test("no value a hub sends becomes another word, an option or a second command", async () => {
     expect(await foundBy(fields, seedsFrom(20))).toEqual([]);
   });
