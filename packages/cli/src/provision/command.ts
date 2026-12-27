@@ -38,7 +38,8 @@ const readBlueprint = (file: string) =>
       .readFileString(file)
       .pipe(
         Effect.mapError(
-          () => new UsageError({ message: `there is no blueprint at ${file}` })
+          () =>
+            new UsageError({ message: `cannot read a blueprint at ${file}` })
         )
       );
 

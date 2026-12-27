@@ -165,7 +165,7 @@ export const renameRoot = Command.make(
 
         if (isUnderRoot(to, from) || isUnderRoot(from, to)) {
           return yield* new UsageError({
-            message: `${to} is inside ${from}; the prefix rewrite would double paths`,
+            message: `${to} and ${from} are one inside the other, so some paths would be rewritten twice`,
             hint: "move the folder out first, or rename in two steps through a sibling path",
           });
         }
