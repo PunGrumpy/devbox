@@ -3,6 +3,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { databaseVolumeOf, serverOf } from "@devbox/daemon/databases/docker.ts";
+import { loginOf } from "@devbox/daemon/databases/logins.ts";
 import { SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
 import { databaseBackupFiles } from "@devbox/daemon/deploy/backup-files.ts";
 import {
@@ -173,13 +174,15 @@ describe("a dump a hub asks for", () => {
     expect(value.asked.text).toBe('{"database":"main"}');
     expect(value.during?.running).toBe(true);
     expect(value.after).toMatchObject({
-      dumps: [
-        { id: "00000002", at: "2026-01-01T00:00:02.000Z" },
-        { id: "00000001", at: "2026-01-01T00:00:01.000Z" },
-      ],
+      dumps: [{ id: "00000002" }, { id: "00000001" }],
       last: { last: "ok" },
       running: false,
     });
+
+    const [newest, first] = value.after?.dumps ?? [];
+    expect(Date.parse(newest?.at ?? "")).toBeGreaterThan(
+      Date.parse(first?.at ?? "")
+    );
   });
 
   test("holds what each project keeps, and leaves no copy of it on the machine", async () => {
@@ -298,7 +301,9 @@ describe("a dump a hub asks for", () => {
       dumps: [{ id: "00000003" }, { id: "00000002" }],
       last: { last: "failed" },
     });
-    expect(err).toContain("project_web: pg_dump: error: connection to server");
+    expect(err).toContain(
+      "devboxd could not dump web: pg_dump: error: connection to server"
+    );
     expect(value.copy).toBe("settled");
     expect(rowsOf(server, "copy", "web")).toBe("first");
     expect(rowsOf(server, "copy", "api")).toBe("second of the api");
@@ -313,7 +318,9 @@ describe("a dump a hub asks for", () => {
     );
 
     expect(value).toMatchObject({ dumps: [], last: { last: "failed" } });
-    expect(err).toContain("project_web: it was stopped before it ended");
+    expect(err).toContain(
+      "devboxd could not dump web: it was stopped before it ended"
+    );
     expect(server.repo.snapshots).toEqual([]);
   });
 
@@ -363,7 +370,9 @@ describe("a dump a hub asks for", () => {
     );
 
     expect(value?.last.last).toBe("failed");
-    expect(err).toContain("project_web: it may take 1 MiB, and the disk of");
+    expect(err).toContain(
+      "devboxd could not dump web: it may take 1 MiB, and the disk of"
+    );
     expect(server.m.calls.some((argv) => argv.includes("pg_dump"))).toBe(false);
   });
 
@@ -581,7 +590,7 @@ describe("a database made from a dump", () => {
 
     expect(value[0]?.outcome).toBe("failed");
     expect(value[0]?.why).toBe(
-      "project_web: pg_dump: error: connection to server was lost: restore without that project to get the others"
+      "devboxd could not read the dumps of web, so leave them out to get the others: pg_dump: error: connection to server was lost"
     );
     expect(value[1]?.outcome).toBe("settled");
     expect(rowsOf(server, "others", "api")).toBe("of the api");
@@ -609,7 +618,7 @@ describe("a database made from a dump", () => {
 
     expect(value.map(({ outcome }) => outcome)).toEqual(["failed", "failed"]);
     expect(value[0]?.why).toContain("it was stopped before it ended");
-    expect(value[1]?.why).toContain("project_web: it may take 1 MiB");
+    expect(value[1]?.why).toContain("it may take 1 MiB");
   });
 
   test("is of the machine's own dumps, whatever id is named", async () => {
@@ -656,7 +665,7 @@ describe("a database made from a dump", () => {
 
     expect(value[0]?.outcome).toBe("settled");
     expect(value[1]?.why).toBe(
-      "that dump is of version 19, and a database of version 18 cannot take it"
+      "devboxd could not read the dumps of web, so leave them out to get the others: its dump is of version 19, and a database of version 18 cannot take it"
     );
   });
 
@@ -755,6 +764,96 @@ describe("the dumps of each night", () => {
     );
   });
 
+  test("are each one moment to go back to, whoever was new or could not be dumped that night", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub, "web 1");
+        keeps(server, "shop 1", { project: "shop" });
+        yield* dumped(hub);
+        keeps(server, "web 2");
+        keeps(server, "api 2", { project: "api" });
+        server.docker.dumpFails.add("project_shop");
+        yield* dumped(hub);
+        server.docker.dumpFails.clear();
+        keeps(server, "web 3");
+        const { dumps } = (yield* dumped(hub)) ?? { dumps: [] };
+        yield* restore(hub, "second", { dump: dumps[1]?.id ?? "" });
+        yield* settled(hub, "second");
+
+        return dumps.length;
+      })
+    );
+
+    expect(value).toBe(3);
+    expect(
+      ["web", "api", "shop"].map((project) => rowsOf(server, "second", project))
+    ).toEqual(["web 2", "api 2", "shop 1"]);
+  });
+
+  test("name every project that could not be dumped before they say why", async () => {
+    const server = backed();
+    const projects = Array.from({ length: 9 }, (_, i) => `project-${i}`);
+
+    const { err } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* beforeSetUp(server, made(hub));
+
+        for (const project of projects) {
+          keeps(server, "rows", { project });
+          server.docker.dumpFails.add(loginOf(project));
+        }
+
+        yield* dumped(hub);
+      })
+    );
+
+    expect(err).toContain(`devboxd could not dump ${projects.join(", ")}: `);
+  });
+
+  test("leave alone those of a project a restore left out, until someone says to go on", async () => {
+    const old = backed();
+    await daemon(old, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(old, hub, "precious");
+        keeps(old, "of the api", { project: "api" });
+        yield* dumped(hub);
+      })
+    );
+    const server = dumpingServer(old.repo);
+    setUpBackups(server);
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* restore(hub, "main", { without: "web" });
+        yield* settled(hub);
+        keeps(server, "");
+
+        return yield* dumped(hub);
+      })
+    );
+
+    const loginsNow = () =>
+      server.repo.snapshots.map(({ tags }) => tags[1] ?? "").toSorted();
+
+    expect(value?.last.last).toBe("failed");
+    expect(err).toContain("the repository has backups of web");
+    expect(loginsNow().filter((login) => login === "project_web")).toHaveLength(
+      1
+    );
+    expect(
+      loginsNow().filter((login) => login === "project_api").length
+    ).toBeGreaterThan(1);
+
+    const ran = await cli(server, "run", "main");
+
+    expect(ran.err).toContain("backed up main");
+    expect(loginsNow().filter((login) => login === "project_web")).toHaveLength(
+      2
+    );
+  });
+
   test("of a new machine never take the place of the old one's, until its database is restored", async () => {
     const old = backed();
     await daemon(old, (hub) => Effect.andThen(inUse(old, hub), dumped(hub)));
@@ -763,12 +862,17 @@ describe("the dumps of each night", () => {
     setUpBackups(empty);
 
     const { err, value } = await daemon(empty, (hub) =>
-      Effect.andThen(beforeSetUp(empty, made(hub)), dumped(hub))
+      Effect.gen(function* () {
+        yield* beforeSetUp(empty, made(hub));
+        keeps(empty, "");
+
+        return yield* dumped(hub);
+      })
     );
 
     expect(value?.last.last).toBe("failed");
     expect(err).toContain(
-      "the repository has backups of main that this machine did not make: restore one if you want it, then run: sudo devboxd backup database run main"
+      "devboxd could not dump web: the repository has backups of web that this machine did not make, so restore one if you want it, then run: sudo devboxd backup database run main"
     );
     expect(old.repo.snapshots).toHaveLength(1);
 

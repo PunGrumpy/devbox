@@ -28,43 +28,35 @@ export const heldIn = (snapshots: readonly Snapshot[]) =>
   });
 
 /**
- * The moments a database can be brought back to, the newest first, from its dumps with the oldest
- * first. A backup dumps each project once, so the last dump before one comes round again ends one.
+ * The moments a database can be brought back to, the newest first. All that one backup dumped is of
+ * one moment, the one it began at.
  */
-export const momentsIn = (held: readonly Held[]) => {
-  const seen = new Set<string>();
-  const moments: DatabaseDump[] = [];
-
-  for (const [i, { at, login, shortId: id }] of held.entries()) {
-    seen.add(login);
-    const next = held[i + 1];
-
-    if (next === undefined || seen.has(next.login)) {
-      moments.push({ at, id });
-      seen.clear();
-    }
-  }
-
-  return moments.toReversed();
-};
+export const momentsIn = (held: readonly Held[]) =>
+  [
+    ...new Map(held.map(({ at, shortId: id }) => [at, { at, id }])).values(),
+  ].toSorted((a, b) => b.at.localeCompare(a.at)) satisfies DatabaseDump[];
 
 /**
  * The newest dump of each project that was there when `dump` was made, or none where that is not
  * one of them. A project that could not be dumped then comes with the last one it has.
  */
 export const heldAt = (held: readonly Held[], dump: string) => {
-  const last =
-    dump === "latest"
-      ? held.length - 1
-      : held.findIndex(({ id }) => id.startsWith(dump));
+  const inOrder = held.toSorted((a, b) => a.at.localeCompare(b.at));
 
-  return last === -1
+  const meant =
+    dump === "latest"
+      ? inOrder.at(-1)
+      : inOrder.find(({ id }) => id.startsWith(dump));
+
+  return meant === undefined
     ? Option.none()
     : Option.some({
-        id: held[last]?.id ?? dump,
+        id: meant.id,
         dumps: [
           ...new Map(
-            held.slice(0, last + 1).map((each) => [each.login, each])
+            inOrder.flatMap((each) =>
+              each.at <= meant.at ? [[each.login, each] as const] : []
+            )
           ).values(),
         ],
       });

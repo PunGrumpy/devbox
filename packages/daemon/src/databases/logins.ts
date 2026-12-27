@@ -13,12 +13,18 @@ export const MOST_SESSIONS = 40;
 
 const ROUNDS = 4096;
 
+const PREFIX = "project_";
+
 /**
  * The login a project has in a database's server, and the one database there it owns. The prefix
  * keeps a project named `postgres` from getting the owner's login.
  */
 export const loginOf = (project: string) =>
-  `project_${project.replaceAll("-", "_")}`;
+  `${PREFIX}${project.replaceAll("-", "_")}`;
+
+/** The project whose login `loginOf` gave as `login`. A project's name holds no `_`. */
+export const projectOf = (login: string) =>
+  login.slice(PREFIX.length).replaceAll("_", "-");
 
 const beforePassword = (project: string) => `postgresql://${loginOf(project)}:`;
 

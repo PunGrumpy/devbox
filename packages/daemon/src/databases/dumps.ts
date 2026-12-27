@@ -39,10 +39,18 @@ import {
 } from "../deploy/backup-files.ts";
 import type { BackupPlaces } from "../deploy/backup-files.ts";
 import { mountpointOf } from "../deploy/docker.ts";
+import { nowIso } from "../deploy/files.ts";
 import { dumpInto, readFrom } from "./archives.ts";
 import { databaseVolumeOf } from "./docker.ts";
 import type { Kind } from "./docker.ts";
-import { closeLogin, Login, loginOf, makeRoom, ownedIn } from "./logins.ts";
+import {
+  closeLogin,
+  Login,
+  loginOf,
+  makeRoom,
+  ownedIn,
+  projectOf,
+} from "./logins.ts";
 import type { Owned } from "./logins.ts";
 import type { Origin } from "./record.ts";
 import { heldAt, heldIn, momentsIn } from "./snapshots.ts";
@@ -145,19 +153,33 @@ export const dumpsOf = (places: BackupPlaces, database: string) =>
     );
   });
 
-const upload = (repository: Repository, login: string, stage: string) =>
+const ownOf = (repository: Repository, login: string) =>
+  ({
+    ...repository,
+    tag: `${repository.tag},${login}`,
+  }) satisfies Repository;
+
+const upload = (
+  repository: Repository,
+  login: string,
+  { began, stage }: { readonly began: string; readonly stage: string }
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
     const argv = backupArgs(
       { sources: [], stage: absolutePath(stage) },
-      { host: repository.host, tag: `${repository.tag},${login}` },
-      []
+      ownOf(repository, login),
+      [],
+      began
     );
 
     const ran = yield* onceUnlocked(
       repository,
-      host.run(argv, { env: repository.env, timeoutMs: UPLOAD_MS })
+      host.run(argv, {
+        env: { ...repository.env, TZ: "UTC" },
+        timeoutMs: UPLOAD_MS,
+      })
     );
 
     yield* mustHaveReadAll(repository, argv, ran);
@@ -168,10 +190,44 @@ export type WhileUp<R> = <A>(
   run: Effect.Effect<A, BackupFailed, FileSystem.FileSystem | Host>
 ) => Effect.Effect<A, BackupFailed, R>;
 
-const allOf = (failures: readonly string[], hint?: string) =>
-  failures.length === 0
+interface Spoiled {
+  readonly project: string;
+  readonly why: string;
+}
+
+const spoiledBy = (
+  login: string,
+  { hint, message }: { readonly message: string; readonly hint?: string }
+) =>
+  [
+    {
+      project: projectOf(login),
+      why: hint === undefined ? message : `${message}, so ${hint}`,
+    },
+  ] satisfies Spoiled[];
+
+const whysOf = (spoiled: readonly Spoiled[]) =>
+  spoiled
+    .map(({ project, why }) =>
+      spoiled.length === 1 ? why : `${project}: ${why}`
+    )
+    .join("; ");
+
+const allOf = (
+  spoiled: readonly Spoiled[],
+  said: (projects: string) => string
+) =>
+  spoiled.length === 0
     ? Effect.void
-    : Effect.fail(new BackupFailed({ hint, message: failures.join("; ") }));
+    : Effect.fail(
+        new BackupFailed({
+          message: `${said(spoiled.map(({ project }) => project).join(", "))}: ${whysOf(spoiled)}`,
+        })
+      );
+
+const beganAt = Effect.map(nowIso, (now) =>
+  now.slice(0, "2026-12-27T01:02:03".length).replace("T", " ")
+);
 
 const dumpNow = <R>(
   places: BackupPlaces,
@@ -191,11 +247,7 @@ const dumpNow = <R>(
     ]);
 
     yield* ensureRepository(repository);
-    yield* mustBeginHere(repository, begun, {
-      byHand,
-      name,
-      again: `devboxd backup database run ${name}`,
-    });
+    const began = yield* beganAt;
 
     const dumpOne = (owned: Owned) =>
       Effect.gen(function* () {
@@ -203,15 +255,26 @@ const dumpNow = <R>(
           .makeDirectory(stage, { recursive: true, mode: 0o700 })
           .pipe(Effect.mapError(fsFailed));
 
-        const made = yield* Effect.result(
-          whileUp(staged(dumped, owned, stage))
+        const { login } = owned;
+
+        const made = yield* mustBeginHere(
+          ownOf(repository, login),
+          path.join(begun, login),
+          {
+            byHand,
+            name: projectOf(login),
+            again: `devboxd backup database run ${name}`,
+          }
+        ).pipe(
+          Effect.andThen(whileUp(staged(dumped, owned, stage))),
+          Effect.result
         );
 
         if (Result.isFailure(made)) {
-          return [`${owned.login}: ${made.failure.message}`];
+          return spoiledBy(login, made.failure);
         }
 
-        yield* upload(repository, owned.login, stage);
+        yield* upload(repository, login, { began, stage });
 
         return [];
       }).pipe(
@@ -227,7 +290,10 @@ const dumpNow = <R>(
 
     yield* forgetOld(repository, KEEP_ALL_WITHIN);
     yield* writeDumps(repository, dumps);
-    yield* allOf(failures.flat());
+    yield* allOf(
+      failures.flat(),
+      (projects) => `devboxd could not dump ${projects}`
+    );
   });
 
 /**
@@ -235,8 +301,8 @@ const dumpNow = <R>(
  * records how that went. A dump holds what was there when it began, and blocks nobody who reads or
  * writes. Each project's is a snapshot of its own, so one that cannot be dumped makes the backup a
  * failed one, and takes nothing from the others or from what it had. `whileUp` is given each part that
- * needs the server.
- * It fails with `Held`, and refuses a repository with dumps of another machine, as `backUpProject` does.
+ * needs the server. It fails with `Held` as `backUpProject` does, and refuses the first dump here of a
+ * project the repository has dumps of, unless someone runs it `byHand`.
  */
 export const backUpDatabase = <R>(
   places: BackupPlaces,
@@ -251,15 +317,15 @@ export const backUpDatabase = <R>(
 
 /**
  * Forgets that backups of `database` were ever made here, once it is to begin with nothing in it. The
- * next one is then refused where the repository has dumps, as on a new machine, and never takes the
- * place of what they hold.
+ * next dump of a project the repository has dumps of is then refused, as on a new machine, and never
+ * takes the place of what they hold.
  */
 export const beginAgain = (places: BackupPlaces, database: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const { begun, last } = databaseBackupFiles(places, database);
     yield* fs.remove(last, { force: true });
-    yield* fs.remove(begun, { force: true });
+    yield* fs.remove(begun, { recursive: true, force: true });
   }).pipe(Effect.mapError(fsFailed));
 
 const repositoryOf = (places: BackupPlaces, database: string) =>
@@ -349,6 +415,7 @@ export const settledOrigin = (places: BackupPlaces, from: Origin) =>
  * Reads the dump `from` into `database`, whose server answers and holds nothing of anyone's yet. Each
  * project's own database is made again, so one that was cut off can be done again. No project gets in
  * until it is connected. One whose dump cannot be read fails the whole, once the others were tried.
+ * One that is left out keeps its dumps, since the next one of it here is refused as a new machine's is.
  */
 export const restoreInto = (
   places: BackupPlaces,
@@ -377,13 +444,13 @@ export const restoreInto = (
           into: restore,
         });
 
+        const { login } = held;
+
         if (Number(dump.version) > Number(version)) {
-          return yield* new BackupFailed({
-            message: `that dump is of version ${dump.version}, and a database of version ${version} cannot take it`,
+          return spoiledBy(login, {
+            message: `its dump is of version ${dump.version}, and a database of version ${version} cannot take it`,
           });
         }
-
-        const { login } = held;
 
         const read = yield* mustFit(volume, dump.bytes).pipe(
           Effect.andThen(makeRoom(database, login)),
@@ -392,15 +459,12 @@ export const restoreInto = (
           Effect.result
         );
 
-        return Result.isFailure(read)
-          ? [`${login}: ${read.failure.message}`]
-          : [];
+        return Result.isFailure(read) ? spoiledBy(login, read.failure) : [];
       });
 
-    const failures = yield* Effect.forEach(
-      dumps.filter(({ login }) => !left.has(login)),
-      restoreOne
-    ).pipe(
+    const wanted = dumps.filter(({ login }) => !left.has(login));
+
+    const failures = yield* Effect.forEach(wanted, restoreOne).pipe(
       Effect.ensuring(
         Effect.ignore(fs.remove(restore, { recursive: true, force: true }))
       )
@@ -408,11 +472,16 @@ export const restoreInto = (
 
     yield* allOf(
       failures.flat(),
-      "restore without that project to get the others"
+      (projects) =>
+        `devboxd could not read the dumps of ${projects}, so leave them out to get the others`
     );
 
     if (from.database === database) {
-      yield* beginHere(begun);
+      yield* Effect.forEach(
+        wanted,
+        ({ login }) => beginHere(path.join(begun, login)),
+        { discard: true }
+      );
     }
   }).pipe((run) => hiding(places, run));
 };

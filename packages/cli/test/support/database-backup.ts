@@ -22,6 +22,8 @@ import type { Hub, Server } from "./projects.ts";
 interface Snapshot {
   readonly id: string;
   readonly host: string;
+  /** When restic says it was made. */
+  readonly time: string;
   readonly tags: readonly string[];
   /** What it holds, by its path under the folder of the machine it is of. */
   readonly files: ReadonlyMap<string, string>;
@@ -54,8 +56,6 @@ const failed = (stderr: string, code = 1) =>
 
 const flagIn = (args: readonly string[], flag: string) =>
   args[args.indexOf(flag) + 1] ?? "";
-
-const EPOCH = Date.UTC(2026, 0, 1);
 
 const retag = (repo: Bucket, id: string | undefined, tag: string) => {
   for (const [at, snapshot] of repo.snapshots.entries()) {
@@ -103,7 +103,9 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   const tag = flagIn(args, "--tag");
 
   const own = repo.snapshots.filter(
-    (each) => each.host === host && each.tags.includes(tag)
+    (each) =>
+      each.host === host &&
+      tag.split(",").every((one) => each.tags.includes(one))
   );
 
   if (verb === "backup") {
@@ -118,7 +120,14 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
     );
 
     const id = String(repo.snapshots.length + 1).padStart(8, "0");
-    repo.snapshots.push({ files, host, id, tags: tag.split(",") });
+    const time = `${flagIn(args, "--time").replace(" ", "T")}Z`;
+    repo.snapshots.push({
+      files,
+      host,
+      id,
+      time,
+      tags: tag.split(","),
+    });
 
     if (repo.readsSome) {
       return { code: 3, stderr: "", stdout: `snapshot ${id} saved\n` };
@@ -132,13 +141,11 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   if (verb === "snapshots") {
     return ok(
       JSON.stringify(
-        own.map(({ id, tags }) => ({
+        own.map(({ id, tags, time }) => ({
           id,
           tags,
+          time,
           short_id: id,
-          time: new Date(EPOCH + Number(id) * 1000)
-            .toISOString()
-            .replace("Z", "123456+00:00"),
         }))
       )
     );

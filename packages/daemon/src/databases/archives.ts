@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
+import { Host } from "@devbox/machine/host.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { Effect } from "effect";
 
@@ -39,7 +39,7 @@ const piped = (
       { limitBytes: SAID_BYTES, timeoutMs: PIPE_MS }
     );
 
-    if (ran.code === TIMED_OUT || !String(ran[says]).endsWith(word)) {
+    if (ran.code !== 0 || !String(ran[says]).endsWith(word)) {
       return yield* new DockerError({ message: whyNot(ran) });
     }
   });

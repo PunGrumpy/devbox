@@ -41,7 +41,10 @@ export const backupFiles = (places: BackupPlaces, project: string) => {
   };
 };
 
-/** What devboxd writes for the backups of `database`, and the folder it puts one to restore in. */
+/**
+ * What devboxd writes for the backups of `database`, and the folder it puts one to restore in. `begun`
+ * is a folder with a file for each login whose backups began here.
+ */
 export const databaseBackupFiles = (places: BackupPlaces, database: string) => {
   const dir = path.join(backupDir(places), "databases", database);
   const work = path.join(dir, "work");

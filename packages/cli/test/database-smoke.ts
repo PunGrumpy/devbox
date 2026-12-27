@@ -571,7 +571,7 @@ const restores = (databases: Databases) =>
 
     check(
       whole.last.outcome === "failed" &&
-        whole.last.why?.startsWith(`${loginOf(SECOND)}: `) === true,
+        whole.last.why?.includes(`the dumps of ${SECOND},`) === true,
       "one that cannot be read whole is not called one that works",
       JSON.stringify(whole)
     );
