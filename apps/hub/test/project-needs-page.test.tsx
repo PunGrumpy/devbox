@@ -268,7 +268,7 @@ describe("a private repo without its key", () => {
     await mount(AT, EDGE);
 
     expect(said()).toContain("ssh-ed25519 made-up devbox-shop");
-    expect(said()).toContain("looks again each minute");
+    expect(said()).toContain("looks again every few minutes");
     expect(said()).not.toContain("Release 1 failed");
     expect(
       [...document.querySelectorAll("a")].map(({ href }) => href)

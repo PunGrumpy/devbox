@@ -26,6 +26,7 @@ import type {
   SecretAsk,
 } from "@devbox/machine/project.ts";
 import { unseal } from "@devbox/machine/seal.ts";
+import { moment } from "@devbox/machine/signed.ts";
 import { Effect, Option, Queue, Redacted, Result, Semaphore } from "effect";
 import type { FileSystem } from "effect";
 
@@ -82,6 +83,21 @@ export const restOf = (followed: number) =>
         Math.max(followed * READ_EVERY_MS, FOLLOW_MS.least),
         FOLLOW_MS.most
       );
+
+const UNREAD_MOST_MS = 4 * 60_000;
+
+/**
+ * How long a branch goes unread once `times` reads of it in a row failed: twice as long each time. A new
+ * release or key ends the wait, since either may be what lets the machine in.
+ */
+export const waitAfter = (times: number) =>
+  Math.min(FOLLOW_MS.least * 2 ** times, UNREAD_MOST_MS);
+
+interface Failing {
+  readonly releaseAndKey: string;
+  readonly times: number;
+  readonly until: number;
+}
 
 const FOLLOWED_AT_ONCE = 4;
 
@@ -591,6 +607,45 @@ export const projectsHere = (places: ProjectPlaces) =>
       )
     );
 
+    const failing = new WeakMap<Kept, Failing>();
+
+    const headAt = (
+      kept: Kept,
+      source: NonNullable<ReturnType<typeof followedOf>>
+    ) =>
+      Effect.gen(function* () {
+        const env = yield* gitEnvOf(places, kept.name, source);
+        const key = yield* deployKeyOf(places, kept.name, source);
+        const releaseAndKey = `${kept.record.releases[0].id} ${key}`;
+        const last = failing.get(kept);
+
+        const before =
+          last?.releaseAndKey === releaseAndKey ? last : { times: 0, until: 0 };
+
+        const { steady } = yield* moment;
+
+        if (steady < before.until) {
+          return null;
+        }
+
+        const head = yield* headOf(source, env).pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              const times = before.times + 1;
+              failing.set(kept, {
+                releaseAndKey,
+                times,
+                until: steady + waitAfter(times),
+              });
+            })
+          )
+        );
+
+        failing.delete(kept);
+
+        return head;
+      });
+
     const pull = (kept: Kept) =>
       Effect.gen(function* () {
         const source = followedOf(kept.record);
@@ -600,10 +655,11 @@ export const projectsHere = (places: ProjectPlaces) =>
           return;
         }
 
-        const head = yield* headOf(
-          source,
-          yield* gitEnvOf(places, kept.name, source)
-        );
+        const head = yield* headAt(kept, source);
+
+        if (head === null) {
+          return;
+        }
 
         yield* shared.writing.withPermit(
           Effect.gen(function* () {
