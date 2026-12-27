@@ -230,6 +230,24 @@ describe("how the hub is set up", () => {
     expect(rows(page).length).toBeGreaterThan(0);
   });
 
+  test("People waits for its list, and shows nothing before it", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    slow = { path: "/api/people", until: promise };
+
+    const page = await opened("people");
+
+    expect(asked).toContain("/api/people");
+    expect(page.querySelector("[role=alert], button")).toBeNull();
+
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(page.querySelector("[role=alert]")).not.toBeNull();
+  });
+
   test("Notices names the host they go to, and leads to Integrations to add more", async () => {
     expect(rows(await opened("notices"))[0]).toEndWith("hooks.example.com");
 

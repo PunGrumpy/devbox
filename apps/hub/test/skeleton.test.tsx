@@ -84,6 +84,22 @@ describe("the page before the hub has answered", () => {
     );
   });
 
+  test("leads back from Settings to the page it was opened from", async () => {
+    const page = await opened("#/projects");
+
+    await act(async () => {
+      window.location.hash = "#/settings";
+      window.dispatchEvent(new Event("hashchange"));
+      await Promise.resolve();
+    });
+
+    const back = [...page.querySelectorAll(".side a")].find(
+      ({ textContent }) => textContent === "Back"
+    );
+
+    expect(back?.getAttribute("href")).toBe("#/projects");
+  });
+
   test("takes the keys that lead to a page", async () => {
     await opened("#/machines");
 
