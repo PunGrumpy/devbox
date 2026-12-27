@@ -352,6 +352,11 @@ interface Aside {
   readonly hides: RegExp;
 }
 
+const unlessTyped = (words: Words | null, step: PageStep) =>
+  words === null || step.do !== "type"
+    ? words
+    : new Map([...words].filter(([label]) => label !== step.label));
+
 const createKeeper = ({ drops, hides }: Aside) => {
   let owed: Words | null = null;
 
@@ -369,7 +374,7 @@ const createKeeper = ({ drops, hides }: Aside) => {
     }
 
     if (hides.test(text)) {
-      owed = now.taken === before.taken ? due : null;
+      owed = now.taken === before.taken ? unlessTyped(due, step) : null;
 
       return null;
     }
