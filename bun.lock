@@ -38,6 +38,7 @@
         "@types/node": "26.6.6",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
+        "playwright-core": "1.65.1",
         "tailwindcss": "4.3.5",
         "tsrs": "7.1.0-beta.tsrs4",
         "typescript": "7.0.2",
@@ -84,7 +85,7 @@
     },
     "packages/daemon": {
       "name": "@devbox/daemon",
-      "version": "0.0.0",
+      "version": "0.2.0",
       "dependencies": {
         "@devbox/machine": "workspace:*",
         "@effect/platform-bun": "4.1.4",

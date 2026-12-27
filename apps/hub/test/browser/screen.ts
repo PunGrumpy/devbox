@@ -1,0 +1,342 @@
+/** Something on the screen to press or type in, and the name that finds it again. */
+export interface Target {
+  /** Whether it is a main action, drawn filled. */
+  readonly isMain: boolean;
+  /** Whether it is on the page itself, and not in the sidebar or the top bar. */
+  readonly isNear: boolean;
+  readonly key: string;
+  readonly kind: "field" | "press";
+}
+
+/** What one look at the page sees. */
+export interface Look {
+  readonly busy: readonly string[];
+  /** What is wrong with the page as it stands. */
+  readonly faults: readonly string[];
+  /** Where focus is, or null when it is on nothing. */
+  readonly focus: string | null;
+  /** Whether focus is in something that opened over the page. */
+  readonly isOver: boolean;
+  readonly place: string;
+  readonly targets: readonly Target[];
+}
+
+interface Shown {
+  readonly about: string;
+  readonly element: Element;
+  readonly key: string;
+  readonly name: string;
+}
+
+const PRESSED =
+  "a[href], button, [role=button], [role=menuitem], [role=menuitemradio], [role=option], [role=radio], [role=switch], [role=tab], summary";
+
+const FIELDS = "input:not([type=hidden]), select, textarea";
+
+const TYPED = "input:not([type=checkbox], [type=radio], [type=file]), textarea";
+
+const POPUPS = "[role=dialog], [role=menu], [role=listbox], dialog";
+const MAIN = ".bg-fg";
+const BUSY = "[aria-busy=true]";
+const UNREAD = "script, style, template, noscript";
+const TOO_SMALL = 3;
+const FEWEST_LETTERS = 10;
+
+const LEAK =
+  /.{0,30}(?:\bundefined\b|(?<!\/)\bnull\b|\bNaN\b|\[object|Invalid Date|\bInfinity\b).{0,20}/u;
+
+let shown: readonly Shown[] = [];
+
+const plain = (text: string) =>
+  text.replaceAll(/\d+/gu, "0").replaceAll(/\s+/gu, " ").trim().slice(0, 70);
+
+const isShown = (element: Element) => {
+  const { height, width } = element.getBoundingClientRect();
+
+  return (
+    height > TOO_SMALL &&
+    width > TOO_SMALL &&
+    element.closest("[inert], [aria-hidden=true]") === null &&
+    element.checkVisibility({
+      contentVisibilityAuto: true,
+      visibilityProperty: true,
+    })
+  );
+};
+
+const labelsOf = (element: Element) =>
+  element instanceof HTMLInputElement ||
+  element instanceof HTMLTextAreaElement ||
+  element instanceof HTMLSelectElement
+    ? [...(element.labels ?? [])].map(({ textContent }) => textContent)
+    : [];
+
+const nameOf = (element: Element) => {
+  const by = (element.getAttribute("aria-labelledby") ?? "")
+    .split(" ")
+    .map((id) => document.querySelector(`[id="${id}"]`)?.textContent ?? "");
+
+  return (
+    [
+      by.join(" "),
+      element.getAttribute("aria-label") ?? "",
+      labelsOf(element).join(" "),
+      element.matches(FIELDS) ? "" : element.textContent,
+      element.getAttribute("title") ?? "",
+    ]
+      .map((name) => name.trim())
+      .find((name) => name !== "") ?? ""
+  );
+};
+
+const roleOf = (element: Element) =>
+  element.getAttribute("role") ?? element.tagName.toLowerCase();
+
+const aboutOf = (element: Element) =>
+  `${roleOf(element)} ${plain(nameOf(element))}`;
+
+const isLeaving = (element: Element) =>
+  element instanceof HTMLAnchorElement &&
+  (element.origin !== location.origin || element.target === "_blank");
+
+const takeStock = () => {
+  const times = new Map<string, number>();
+
+  return [...document.querySelectorAll(`${PRESSED}, ${FIELDS}`)].flatMap(
+    (element) => {
+      if (!isShown(element)) {
+        return [];
+      }
+
+      const about = aboutOf(element);
+      const before = times.get(about) ?? 0;
+
+      times.set(about, before + 1);
+
+      return [
+        {
+          about,
+          element,
+          key: before === 0 ? about : `${about} #${before}`,
+          name: nameOf(element),
+        } satisfies Shown,
+      ];
+    }
+  );
+};
+
+const nameless = () =>
+  shown.flatMap(({ about, element, name }) =>
+    name === ""
+      ? [`no name: ${about}in ${plain(element.parentElement?.outerHTML ?? "")}`]
+      : []
+  );
+
+const sideways = () => {
+  const { clientWidth, scrollWidth } = document.documentElement;
+
+  if (scrollWidth <= clientWidth + 1) {
+    return [];
+  }
+
+  const widest = [...document.querySelectorAll("body *")].findLast(
+    (element) => {
+      const { left, width } = element.getBoundingClientRect();
+
+      return (
+        isShown(element) &&
+        left + Math.max(element.scrollWidth, width) > clientWidth + 1
+      );
+    }
+  );
+
+  return [
+    `sideways scroll: ${widest === undefined ? "nothing seen" : aboutOf(widest)}`,
+  ];
+};
+
+const readable = () =>
+  [...document.body.querySelectorAll("*")]
+    .flatMap((element) =>
+      element.matches(UNREAD) || !element.checkVisibility()
+        ? []
+        : [...element.childNodes].flatMap((node) =>
+            node instanceof Text ? [node.data.trim()] : []
+          )
+    )
+    .join("\n")
+    .trim();
+
+const unreadable = () => {
+  const words = readable();
+
+  const leak = LEAK.exec(
+    [words, document.title, ...shown.map(({ name }) => name)].join("\n")
+  );
+
+  return [
+    ...(document.querySelector("main") === null || words.length < FEWEST_LETTERS
+      ? ["blank page"]
+      : []),
+    ...(leak === null ? [] : [`leaked word: ${plain(leak[0])}`]),
+  ];
+};
+
+const middleOf = (element: Element) => {
+  const { height, left, top, width } = element.getBoundingClientRect();
+
+  return { x: left + width / 2, y: top + height / 2 };
+};
+
+const isCovered = (element: Element) => {
+  const { bottom, top } = element.getBoundingClientRect();
+
+  if (top < 0 || bottom > window.innerHeight) {
+    return false;
+  }
+
+  const { x, y } = middleOf(element);
+  const over = document.elementFromPoint(x, y);
+
+  return over !== null && !element.contains(over) && !over.contains(element);
+};
+
+const isCoveredInView = (element: Element) => {
+  if (!isCovered(element)) {
+    return false;
+  }
+
+  const { scrollX, scrollY } = window;
+
+  element.scrollIntoView({ behavior: "instant", block: "center" });
+
+  const isStill = isCovered(element);
+
+  window.scrollTo({ behavior: "instant", left: scrollX, top: scrollY });
+
+  return isStill;
+};
+
+const covered = () =>
+  document.querySelector(`${POPUPS}[open]`) === null
+    ? shown.flatMap(({ about, element }) =>
+        element.matches(MAIN) && isCoveredInView(element)
+          ? [`covered main action: ${about}`]
+          : []
+      )
+    : [];
+
+const focused = () =>
+  document.activeElement === document.body ? null : document.activeElement;
+
+const lostIn = (element: Element | null) =>
+  element !== null &&
+  (element.closest("[inert]") !== null ||
+    !element.checkVisibility({ visibilityProperty: true }))
+    ? [`focus on what is not shown: ${aboutOf(element)}`]
+    : [];
+
+/**
+ * Looks at the page. The same words name the same fault in two runs, so numbers are left out of
+ * them.
+ */
+export const look = () => {
+  shown = takeStock();
+
+  const focus = focused();
+  const heading = plain(document.querySelector("h1")?.textContent ?? "");
+
+  return {
+    busy: shown.flatMap(({ about, element }) =>
+      element.matches(BUSY) ? [about] : []
+    ),
+    faults: [
+      ...nameless(),
+      ...sideways(),
+      ...unreadable(),
+      ...covered(),
+      ...lostIn(focus),
+    ],
+    focus: focus === null ? null : aboutOf(focus),
+    isOver: focus !== null && focus.closest(POPUPS) !== null,
+    place: `${location.hash} | ${document.title} | ${heading}`,
+    targets: shown.flatMap(({ element, key }) =>
+      element.matches(":disabled, [aria-disabled=true]") || isLeaving(element)
+        ? []
+        : [
+            {
+              key,
+              isMain: element.matches(MAIN),
+              isNear: element.closest(`main, ${POPUPS}`) !== null,
+              kind: element.matches(TYPED) ? "field" : "press",
+            } satisfies Target,
+          ]
+    ),
+  } satisfies Look;
+};
+
+const seen = (key: string) =>
+  shown.find((each) => each.key === key && each.element.isConnected)?.element;
+
+const isOpen = (element: Element) => {
+  const { x, y } = middleOf(element);
+  const at = document.elementFromPoint(x, y);
+
+  return (
+    at !== null &&
+    (element.contains(at) || at.closest("label")?.control === element)
+  );
+};
+
+/** Brings a target into view and says where to press it, or null when it is gone or covered. */
+export const pointAt = (key: string) => {
+  const element = seen(key);
+
+  if (element === undefined) {
+    return null;
+  }
+
+  if (!isOpen(element)) {
+    element.scrollIntoView({ behavior: "instant", block: "center" });
+  }
+
+  return isOpen(element) ? middleOf(element) : null;
+};
+
+/** Pastes as a browser does, and says whether the page left the text for the field to take. */
+export const paste = (text: string) => {
+  const clipboardData = new DataTransfer();
+
+  clipboardData.setData("text/plain", text);
+
+  return (
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      })
+    ) ?? true
+  );
+};
+
+/** Whether the page has loaded what it shows at its address. */
+export const isReady = () =>
+  document.querySelector("main") !== null &&
+  document.querySelector(`main [inert], main${BUSY}`) === null;
+
+/** Whether nothing on the page says that it waits. */
+export const isFree = () => document.querySelector(BUSY) === null;
+
+/**
+ * Whether the target of that name has focus once it is pressed, or had it: a browser drops focus
+ * to the page when the press disables what has it.
+ */
+export const holds = (key: string) => {
+  const element = seen(key);
+
+  return (
+    element !== undefined &&
+    (focused() ?? (element.matches(":disabled") ? element : null)) === element
+  );
+};
