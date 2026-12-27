@@ -20,6 +20,11 @@ export interface Seen {
   /** The release the proxy sends visitors to, or null when it sends them to none. */
   readonly proxied: string | null;
   /**
+   * Whether the project's site file names `proxied` too. A daemon that stopped before the proxy read
+   * the file leaves them apart, and the next reload, for any project, would follow the file.
+   */
+  readonly isFiled: boolean;
+  /**
    * The release whose container passed its health check and has not started again since. Only the
    * daemon's memory holds this, so a daemon that restarts checks again.
    */
@@ -57,7 +62,8 @@ const isRunning = (release: string | null, { running }: Seen) =>
   release !== null && running.includes(release);
 
 const isServed = ({ live, next }: Deployment, seen: Seen) =>
-  seen.proxied === live || (seen.proxied === next && isRunning(next, seen));
+  seen.isFiled &&
+  (seen.proxied === live || (seen.proxied === next && isRunning(next, seen)));
 
 /**
  * The one thing to do now, or null when the machine is as `deployment` says. It reads the machine

@@ -41,7 +41,7 @@ import { atStep, builtFrom, nowFailed, nowLive, releaseOf } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
 import type { Step } from "./steps.ts";
-import { proxiedNow, sendTo } from "./visitors.ts";
+import { filedNow, proxiedNow, sendTo } from "./visitors.ts";
 import { checkedAt, isDue, settledAt } from "./watch.ts";
 import type { Checks } from "./watch.ts";
 
@@ -185,13 +185,16 @@ const look = (kept: Kept) =>
       yield* Queue.offer(kept.shared.changes, true);
     }
 
+    const proxied = yield* proxiedNow(kept.name);
+
     return {
       containers,
       seen: {
         built: yield* builtOf(kept.name),
         running: up.map(({ release }) => release),
         passed: stillPassed ? passed.release : null,
-        proxied: yield* proxiedNow(kept.name),
+        isFiled: (yield* filedNow(kept.places, kept.name)) === proxied,
+        proxied,
       },
     };
   });
