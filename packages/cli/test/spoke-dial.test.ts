@@ -1130,7 +1130,7 @@ describe("how a machine holds up against its hub", () => {
       }
     );
 
-    expect(statusesOn(m.sockets[0]).filter((s) => s === 200).length).toBe(
+    expect(statusesOn(m.sockets[0]).filter((s) => s === 200)).toHaveLength(
       MOST_ANSWERS + 1
     );
   });
