@@ -265,6 +265,25 @@ describe("Deploy", () => {
     expect(button("Deploy")?.disabled).toBe(false);
   });
 
+  test("says no more why one was refused once a newer one has ended", async () => {
+    const error = "The hub restarts.";
+
+    answers = { ...TAKEN, deploy: { body: { error }, status: 503 } };
+    await mount(allowing("deploy", "project-log"));
+    await press("Deploy");
+    await becomes(DEPLOYING);
+
+    expect(said()).toContain(error);
+
+    await becomes({
+      ...SHOP,
+      deployment: { kept: "3", live: "4", next: null },
+      releases: [release("4"), ...SHOP.releases],
+    });
+
+    expect(said()).not.toContain(error);
+  });
+
   test("shows how far it is even where the page may not read what it says", async () => {
     await mount(allowing("deploy"));
     await press("Deploy");

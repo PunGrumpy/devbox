@@ -41,7 +41,11 @@ type Asking =
       readonly release: string | null;
     }
   | { readonly back: boolean; readonly phase: "sending" }
-  | { readonly message: string; readonly phase: "refused" }
+  | {
+      readonly message: string;
+      readonly newest: string | null;
+      readonly phase: "refused";
+    }
   | { readonly id: string; readonly phase: "taken" };
 
 /**
@@ -49,7 +53,8 @@ type Asking =
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
  * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
  * forgotten once another deploy starts or the machine keeps another release, since the answer would
- * be to another question. `giveUp` forgets a question that left the page unanswered.
+ * be to another question, and so is why a deploy was refused once a newer one has ended. `giveUp`
+ * forgets a question that left the page unanswered.
  */
 export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -58,6 +63,16 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
   if (
     asking?.phase === "confirming" &&
     (next !== null || asking.release !== kept)
+  ) {
+    setAsking(null);
+  }
+
+  const newest = project.releases.at(0)?.id ?? null;
+
+  if (
+    asking?.phase === "refused" &&
+    next === null &&
+    asking.newest !== newest
   ) {
     setAsking(null);
   }
@@ -103,7 +118,7 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
       setAsking(null);
       markSignedOut();
     } else {
-      setAsking({ message: outcome.message, phase: "refused" });
+      setAsking({ message: outcome.message, phase: "refused", newest });
       void projectsStore.refresh();
     }
   };
@@ -299,15 +314,21 @@ export const DeployLog = ({
 }) => {
   const read = useDeployLog(project, id, following);
 
+  const empty = () => {
+    if (read === null) {
+      return "Reading what the deploy said.";
+    }
+
+    return read.trouble === null
+      ? "The deploy has said nothing yet."
+      : "This page could not read what the deploy said.";
+  };
+
   return (
     <>
       <LogView
         className="max-h-80"
-        empty={
-          read === null
-            ? "Reading what the deploy said."
-            : "The deploy has said nothing yet."
-        }
+        empty={empty()}
         label={`Deploy log of release ${id}`}
         log={{
           ...EMPTY_LOG,
