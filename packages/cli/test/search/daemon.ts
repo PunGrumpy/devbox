@@ -73,11 +73,14 @@ const FIELDS: Readonly<Record<Asks, Fields>> = {
   log: { run: RUN_ID },
 };
 
-/** What the flags of one `devboxd enroll` say, and the code it is given, if any. */
+/**
+ * What the flags of one `devboxd enroll` say, and the code it is given, if any. No keys is
+ * `--trust none`, and null is no `--trust` at all, and so for the ops.
+ */
 interface Flags {
   readonly hub: number;
-  readonly keys: readonly number[];
-  readonly ops: readonly string[];
+  readonly keys: readonly number[] | null;
+  readonly ops: readonly string[] | null;
   readonly coded: boolean;
 }
 
@@ -159,6 +162,19 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
   }),
 };
 
+/** The same step, whose enroll leaves out `--trust` or `--ops` now and then. */
+const sayingLess = (step: Step, random: Random): Step =>
+  step.do === "enroll"
+    ? {
+        ...step,
+        flags: {
+          ...step.flags,
+          keys: random.chance(0.3) ? null : step.flags.keys,
+          ops: random.chance(0.3) ? null : step.flags.ops,
+        },
+      }
+    : step;
+
 const KINDS = [
   "enroll",
   "enroll",
@@ -223,7 +239,9 @@ const without = (settings: Settings, key: string) =>
 
 interface Enrolling {
   readonly flags: Flags;
-  readonly settings: Settings;
+  readonly hub: string;
+  /** What `daemon.json` was meant to hold each time that changed while this one ran. */
+  readonly over: (Settings | null)[];
   readonly code: string | null;
   readonly began: number;
   readonly process: Launched<number>;
@@ -241,6 +259,25 @@ interface Devboxd {
   trusted: ReadonlySet<string>;
   readonly token: string | null;
 }
+
+const keysNamed = ({ keys }: Flags) => keys?.map((i) => KEYS[i] ?? "") ?? null;
+
+const kept = (named: readonly string[] | null, held: ReadonlySet<string>) =>
+  named === null ? held : new Set(named);
+
+const settingsFrom = ({ flags, hub, over }: Enrolling) =>
+  over.map((before) => {
+    const held = before?.hub === hub ? before : null;
+
+    return {
+      hub,
+      keys: kept(keysNamed(flags), held?.keys ?? new Set()),
+      ops: kept(flags.ops, held?.ops ?? new Set()),
+    } satisfies Settings;
+  });
+
+const flag = (name: string, said: readonly string[] | null) =>
+  said === null ? [] : [name, said.length === 0 ? "none" : said.join(",")];
 
 const RUNS = new Set(["journalctl", "systemd-run"]);
 
@@ -428,11 +465,13 @@ const world = () => {
   } = {}) => {
     const now = await onDisk();
 
-    const could = [meant, wrote?.settings ?? null].flatMap((each) =>
-      each === null
-        ? []
-        : [each, ...(dropped === null ? [] : [without(each, dropped.key)])]
-    );
+    const could = [
+      ...(meant === null ? [] : [meant]),
+      ...(wrote === null ? [] : settingsFrom(wrote)),
+    ].flatMap((each) => [
+      each,
+      ...(dropped === null ? [] : [without(each, dropped.key)]),
+    ]);
 
     if (!same(now, meant)) {
       const became = could.find((each) => same(each, now));
@@ -442,6 +481,7 @@ const world = () => {
       }
 
       meant = became;
+      enrolling?.over.push(became);
     }
 
     return now !== null && [...now.keys].some((key) => !allowed(key))
@@ -562,16 +602,19 @@ const world = () => {
     return why ?? (await probe(from + 1));
   };
 
-  const wrongEnrolled = ({ settings, began }: Enrolling) => {
-    const lost = [...settings.keys].filter(
-      (key) => meant?.keys.has(key) !== true && (goneAt.get(key) ?? 0) < began
+  const isLeftBy = (settings: Settings, began: number) =>
+    meant?.hub === settings.hub &&
+    sameSet(meant.ops, settings.ops) &&
+    [...settings.keys].every(
+      (key) => meant?.keys.has(key) === true || (goneAt.get(key) ?? 0) >= began
     );
 
-    if (
-      meant?.hub !== settings.hub ||
-      !sameSet(meant.ops, settings.ops) ||
-      lost.length > 0
-    ) {
+  const wrongEnrolled = (one: Enrolling) => {
+    const settings = settingsFrom(one).find((each) =>
+      isLeftBy(each, one.began)
+    );
+
+    if (meant === null || settings === undefined) {
       return "an enroll that ended well left other settings than it was given";
     }
 
@@ -616,10 +659,10 @@ const world = () => {
 
   const enroll = (flags: Flags, code: string | null, stop: Stop | null) => {
     const hub = HUBS[flags.hub] ?? HUBS[0];
-    const keys = flags.keys.map((i) => KEYS[i] ?? "");
+    const keys = keysNamed(flags);
     tick += 1;
 
-    for (const key of keys) {
+    for (const key of keys ?? []) {
       namedAt.set(key, tick);
     }
 
@@ -627,15 +670,17 @@ const world = () => {
       flags,
       code,
       began: tick,
-      settings: { hub, keys: new Set(keys), ops: new Set(flags.ops) },
+      hub,
+      over: [meant],
       process: launch(
         launching(stop),
         runDaemon([
           "enroll",
           "--hub",
           hub,
-          ...keys.map((key) => `--trust=${key}`),
-          ...(flags.ops.length === 0 ? [] : ["--ops", flags.ops.join(",")]),
+          ...(keys?.length === 0 ? ["--trust", "none"] : []),
+          ...(keys?.map((key) => `--trust=${key}`) ?? []),
+          ...flag("--ops", flags.ops),
           "--etc",
           etc,
           "--state",
@@ -957,12 +1002,13 @@ const world = () => {
 /**
  * devboxd does the ops daemon.json allows for the keys it trusts, each once its line is in the
  * action log, which holds no token and no code. A key that left is trusted in no daemon.json and by
- * no devboxd until an enroll run after it names it, the other keys stay, and an enroll that stopped
- * anywhere is finished by the same command.
+ * no devboxd until an enroll run after it names it, the other keys stay, an enroll keeps the keys and
+ * ops it does not name for the same hub alone, and one that stopped anywhere is finished by the same
+ * command.
  */
 export const daemon: Search<Step> = {
-  steps: (random) => [
-    {
+  steps: (random) => {
+    const first: Step = {
       do: "enroll",
       flags: {
         hub: 0,
@@ -971,11 +1017,14 @@ export const daemon: Search<Step> = {
         coded: true,
       },
       stop: null,
-    },
-    ...Array.from({ length: 3 + random.int(16) }, () =>
+    };
+
+    const rest = Array.from({ length: 3 + random.int(16) }, () =>
       STEPS[random.pick(KINDS)](random)
-    ),
-  ],
+    );
+
+    return [first, ...rest.map((step) => sayingLess(step, random))];
+  },
 
   broken: async (steps) => {
     const { play, end } = world();
