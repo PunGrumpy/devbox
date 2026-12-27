@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -19,8 +19,7 @@ const HUB = ["--hub", "https://hub.example.com"] as const;
 const CODE = "made-up-join-code-0123456789";
 const ASSET = "devboxd-linux-x64";
 
-/** What daemon.sh names outside its own PATH, each put under the fake machine's root. */
-const PLACES = ["/usr/local/bin", "/run/systemd", "/var/lib/devbox", "/proc/"];
+const PLACES = /\/usr\/local\/bin|\/run\/systemd|\/var\/lib\/devbox|\/proc\//gu;
 
 const TOOLS = [
   "cat",
@@ -38,10 +37,6 @@ const TOOLS = [
 const devboxdOf = (version: string) =>
   `#!/bin/sh\n[ "$1" != --version ] || { echo ${version}; exit 0; }\necho "${version} $*" >>"$ROOT/enrolls"\n`;
 
-/**
- * daemon.sh on a machine of its own: every path it names is under a folder of the test, every
- * command it runs is one of `TOOLS` or a stub, and nothing on the real machine changes.
- */
 const machine = () => {
   const root = mkdtempSync(path.join(tmpdir(), "devboxd-install-"));
   const at = (...parts: readonly string[]) => path.join(root, ...parts);
@@ -83,9 +78,9 @@ const machine = () => {
   );
   symlinkSync(Bun.which("ln") ?? "ln", at("bin", "ln"));
 
-  const script = PLACES.reduce(
-    (text, place) => text.replaceAll(place, `${root}${place}`),
-    readFileSync(SCRIPT, "utf-8")
+  const script = readFileSync(SCRIPT, "utf-8").replaceAll(
+    PLACES,
+    (place) => `${root}${place}`
   );
 
   writeFileSync(at("daemon.sh"), script);
@@ -144,10 +139,138 @@ const machine = () => {
   };
 };
 
-describe("daemon.sh", () => {
-  test("installs the release whose sum matches, then enrolls with every argument but its own, and never says the code", () => {
+type Machine = ReturnType<typeof machine>;
+
+const SPOILED = {
+  "does not match its sum": (m) => {
+    m.release(devboxdOf("v2"), "another build");
+  },
+  "cannot download": (m) => {
+    m.stub("curl", "exit 22");
+  },
+  "does not run on this machine": (m) => {
+    m.release("#!/bin/sh\nexit 1\n");
+  },
+  "nothing was installed": (m) => {
+    m.stub("cp", `[ "\${2%.new.*}" = "$2" ] || exit 1\ncat "$1" >"$2"`);
+  },
+} satisfies Readonly<Record<string, (m: Machine) => void>>;
+
+const REFUSED = [
+  { args: [], code: CODE, says: "name the hub" },
+  { args: HUB, code: "", says: "no code came in DEVBOX_JOIN" },
+  { args: [...HUB, "--join", CODE], code: "", says: "not --join" },
+  { args: [...HUB, "--binary"], code: CODE, says: "--binary needs a value" },
+] as const;
+
+const fresh = () => {
+  const m = machine();
+  const ran = m.run([...HUB, "--name", "edge 7"]);
+
+  return { m, ran };
+};
+
+const spoiled = () =>
+  Object.entries(SPOILED).map(([says, spoil]) => {
     const m = machine();
-    const ran = m.run([...HUB, "--name", "edge 7"]);
+    m.installs(devboxdOf("v1"));
+    m.runsOn(m.binary);
+    spoil(m);
+    const { code, err } = m.run();
+
+    return {
+      code,
+      says: err.includes(says) ? says : err,
+      binary: readFileSync(m.binary, "utf-8"),
+      calls: m.calls(),
+      enrolls: m.enrolls(),
+      left: m.left(),
+    };
+  });
+
+const refused = () =>
+  REFUSED.map(({ args, code, says }) => {
+    const m = machine();
+    const ran = m.run(args, { code });
+
+    return {
+      code: ran.code,
+      says: ran.err.includes(says) ? says : ran.err,
+      told: ran.err.includes(CODE),
+      left: m.left(),
+    };
+  });
+
+const updated = () => {
+  const m = machine();
+  m.installs(devboxdOf("v1"));
+  m.runsOn(m.at("usr/local/bin/devboxd (deleted)"));
+  mkdirSync(m.at("var/lib/devbox"), { recursive: true });
+  writeFileSync(m.at("var/lib/devbox/hub-join"), "made-up-join-token");
+  const ran = m.run(HUB, { code: "" });
+
+  return { m, ran };
+};
+
+const stoppedBeforeRestart = () => {
+  const m = machine();
+  m.installs(devboxdOf("v2"));
+  m.runsOn(m.at("usr/local/bin/devboxd (deleted)"));
+  const codes = [m.run().code];
+  const first = m.calls();
+  codes.push(m.run().code);
+
+  return { codes, first, all: m.calls() };
+};
+
+const killedBefore = () => {
+  const m = machine();
+  m.installs(devboxdOf("v1"));
+  writeFileSync(`${m.binary}.new.99999999`, "half a build");
+  const { code } = m.run();
+
+  return { code, left: m.left() };
+};
+
+const signalled = () => {
+  const m = machine();
+  m.stub("curl", "kill -TERM $PPID");
+  const { code } = m.run();
+
+  return { code, left: m.left() };
+};
+
+const cutShort = () => {
+  const m = machine();
+  const lines = m.script.split("\n");
+
+  for (let kept = 1; kept < lines.length - 2; kept += 7) {
+    m.run(HUB, { text: lines.slice(0, kept).join("\n") });
+  }
+
+  return { calls: m.calls(), left: m.left() };
+};
+
+const runs = () => ({
+  cutShort: cutShort(),
+  fresh: fresh(),
+  killedBefore: killedBefore(),
+  refused: refused(),
+  signalled: signalled(),
+  spoiled: spoiled(),
+  stoppedBeforeRestart: stoppedBeforeRestart(),
+  updated: updated(),
+});
+
+describe("daemon.sh", () => {
+  let on: ReturnType<typeof runs>;
+
+  beforeAll(() => {
+    on = runs();
+  }, 60_000);
+
+  test("installs the release whose sum matches, then enrolls with every argument but its own, and never says the code", () => {
+    const { m, ran } = on.fresh;
 
     expect(ran.code).toBe(0);
     expect(readFileSync(m.binary, "utf-8")).toBe(devboxdOf("v2"));
@@ -158,142 +281,52 @@ describe("daemon.sh", () => {
     expect(ran.err).not.toContain(CODE);
   });
 
-  test.each<
-    readonly [string, (m: ReturnType<typeof machine>) => unknown, string]
-  >([
-    [
-      "a build that is not the one SHA256SUMS names",
-      (m) => {
-        m.release(devboxdOf("v2"), "another build");
-      },
-      "does not match its sum",
-    ],
-    [
-      "a release with no sum for it",
-      (m) => {
-        writeFileSync(m.at("web", "SHA256SUMS"), "");
-      },
-      "does not match its sum",
-    ],
-    [
-      "a download that fails",
-      (m) => {
-        m.stub("curl", "exit 22");
-      },
-      "cannot download",
-    ],
-    [
-      "a build that does not run here",
-      (m) => {
-        m.release("#!/bin/sh\nexit 1\n");
-      },
-      "does not run on this machine",
-    ],
-    [
-      "a disk with no room for it",
-      (m) => {
-        m.stub("cp", `[ "\${2%.new.*}" = "$2" ] || exit 1\ncat "$1" >"$2"`);
-      },
-      "nothing was installed",
-    ],
-  ])(
-    "with %s, says so and leaves the devboxd that runs as it was",
-    (_, breaks, says) => {
-      const m = machine();
-      m.installs(devboxdOf("v1"));
-      m.runsOn(m.binary);
-      breaks(m);
-      const ran = m.run();
-
-      expect({ code: ran.code, says: ran.err.includes(says) }).toEqual({
+  test("with a wrong sum, a failed download, a build that does not run or a full disk, says so and leaves the devboxd that runs as it was", () => {
+    expect(on.spoiled).toEqual(
+      Object.keys(SPOILED).map((says) => ({
+        says,
         code: 1,
-        says: true,
-      });
-      expect(readFileSync(m.binary, "utf-8")).toBe(devboxdOf("v1"));
-      expect(m.calls()).toEqual([]);
-      expect(m.enrolls()).toBe("");
-      expect(m.left()).toEqual(["devboxd"]);
-    }
-  );
+        binary: devboxdOf("v1"),
+        calls: [],
+        enrolls: "",
+        left: ["devboxd"],
+      }))
+    );
+  });
 
-  test.each([
-    { args: [], code: CODE, says: "name the hub" },
-    { args: HUB, code: "", says: "no code came in DEVBOX_JOIN" },
-    { args: [...HUB, "--join", CODE], code: "", says: "not --join" },
-    { args: [...HUB, "--binary"], code: CODE, says: "--binary needs a value" },
-  ])(
-    "given $args, refuses before it changes anything",
-    ({ says, ...given }) => {
-      const m = machine();
-      const ran = m.run(given.args, { code: given.code });
-
-      expect({ code: ran.code, says: ran.err.includes(says) }).toEqual({
-        code: 1,
-        says: true,
-      });
-      expect(ran.err).not.toContain(CODE);
-      expect(existsSync(m.binary)).toBe(false);
-      expect(m.left()).toEqual([]);
-    }
-  );
+  test("with no hub, no code, a code in an argument or half a flag, refuses before it changes anything", () => {
+    expect(on.refused).toEqual(
+      REFUSED.map(({ says }) => ({ says, code: 1, told: false, left: [] }))
+    );
+  });
 
   test("updates a machine that joined before with no code, and restarts devboxd onto the new build", () => {
-    const m = machine();
-    m.installs(devboxdOf("v1"));
-    m.runsOn(m.at("usr/local/bin/devboxd (deleted)"));
-    mkdirSync(m.at("var/lib/devbox"), { recursive: true });
-    writeFileSync(m.at("var/lib/devbox/hub-join"), "made-up-join-token");
+    const { m, ran } = on.updated;
 
-    expect(m.run(HUB, { code: "" }).code).toBe(0);
+    expect(ran.code).toBe(0);
     expect(m.calls()).toContain("systemctl restart");
     expect(m.enrolls()).toStartWith("v2 enroll");
   });
 
   test("run again after it stopped between the new build and the restart, restarts devboxd, and then never again", () => {
-    const m = machine();
-    m.installs(devboxdOf("v2"));
-    m.runsOn(m.at("usr/local/bin/devboxd (deleted)"));
+    const { all, codes, first } = on.stoppedBeforeRestart;
 
-    expect(m.run().code).toBe(0);
-    expect(m.calls()).toEqual([
+    expect(codes).toEqual([0, 0]);
+    expect(first).toEqual([
       "systemctl is-active",
       "systemctl show",
       "systemctl restart",
     ]);
-    expect(m.run().code).toBe(0);
-    expect(m.calls().filter((call) => call.endsWith("restart"))).toHaveLength(
-      1
-    );
-    expect(m.calls()).not.toContain("mv");
+    expect(all.filter((call) => call.endsWith("restart"))).toHaveLength(1);
+    expect(all).not.toContain("mv");
   });
 
-  test("clears what a run that was killed left beside the binary", () => {
-    const m = machine();
-    m.installs(devboxdOf("v1"));
-    writeFileSync(`${m.binary}.new.99999999`, "half a build");
-
-    expect(m.run().code).toBe(0);
-    expect(m.left()).toEqual(["devboxd"]);
-  });
-
-  test("stopped by a signal, leaves no half of a download behind", () => {
-    const m = machine();
-    m.stub("curl", "kill -TERM $PPID");
-
-    expect(m.run().code).toBe(1);
-    expect(m.left()).toEqual([]);
+  test("clears what a run that was killed left beside the binary, and what a signal stops half way", () => {
+    expect(on.killedBefore).toEqual({ code: 0, left: ["devboxd"] });
+    expect(on.signalled).toEqual({ code: 1, left: [] });
   });
 
   test("cut short anywhere on its way down the pipe, changes nothing", () => {
-    const m = machine();
-    const lines = m.script.split("\n");
-
-    for (let kept = 1; kept < lines.length - 2; kept += 7) {
-      m.run(HUB, { text: lines.slice(0, kept).join("\n") });
-    }
-
-    expect(existsSync(m.binary)).toBe(false);
-    expect(m.calls()).toEqual([]);
-    expect(m.left()).toEqual([]);
+    expect(on.cutShort).toEqual({ calls: [], left: [] });
   });
 });

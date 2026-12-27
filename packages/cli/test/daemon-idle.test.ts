@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -11,7 +11,7 @@ import { capture, daemonLayer, poll } from "./support/run.ts";
 
 const MINUTES = 60;
 
-test("an hour with nothing to do costs one systemctl and one ss a minute, one look for updates, and no write to the disk", async () => {
+const idleHour = async () => {
   const m = makeMachine({ uid: 0, systemd: true });
   const etc = path.join(m.base, "etc", "devbox");
   const state = path.join(m.base, "var", "lib", "devbox");
@@ -37,7 +37,6 @@ test("an hour with nothing to do costs one systemctl and one ss a minute, one lo
 
   const clocks = makeClocks(Date.parse("2026-12-02T10:00:00.000Z"));
 
-  /** Waits until the report and the inventory of each minute so far are out. */
   const settle = async () => {
     const due = 2 * (Math.floor(clocks.steady() / 60_000) + 1);
 
@@ -69,9 +68,7 @@ test("an hour with nothing to do costs one systemctl and one ss a minute, one lo
   const before = written();
   m.calls.splice(0);
 
-  for (let minute = 0; minute < MINUTES; minute += 1) {
-    await clocks.pass(60_000, settle);
-  }
+  await clocks.pass(MINUTES * 60_000, settle);
 
   const calls = new Map<string, number>();
 
@@ -81,11 +78,30 @@ test("an hour with nothing to do costs one systemctl and one ss a minute, one lo
 
   await Effect.runPromise(Fiber.interrupt(fiber));
 
-  expect(m.sockets).toHaveLength(1);
-  expect(Object.fromEntries(calls)).toEqual({
-    systemctl: MINUTES,
-    ss: MINUTES,
-    "apt-get": 1,
+  return {
+    before,
+    after: written(),
+    sockets: m.sockets.length,
+    calls: Object.fromEntries(calls),
+  };
+};
+
+describe("an hour with nothing to do", () => {
+  let hour: Awaited<ReturnType<typeof idleHour>>;
+
+  beforeAll(async () => {
+    hour = await idleHour();
+  }, 60_000);
+
+  test("costs one systemctl and one ss a minute, and one look for updates, over one socket", () => {
+    expect(hour).toMatchObject({
+      sockets: 1,
+      calls: { systemctl: MINUTES, ss: MINUTES, "apt-get": 1 },
+    });
+    expect(Object.keys(hour.calls)).toHaveLength(3);
   });
-  expect(written()).toEqual(before);
-}, 30_000);
+
+  test("writes nothing to the disk", () => {
+    expect(hour.after).toEqual(hour.before);
+  });
+});

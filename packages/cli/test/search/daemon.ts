@@ -73,10 +73,7 @@ const FIELDS: Readonly<Record<Asks, Fields>> = {
   log: { run: RUN_ID },
 };
 
-/**
- * What the flags of one `devboxd enroll` say, and the code it is given, if any. No keys is
- * `--trust none`, and null is no `--trust` at all, and so for the ops.
- */
+/** What the flags of one `devboxd enroll` say, and the code it is given, if any. */
 interface Flags {
   readonly hub: number;
   readonly keys: readonly number[] | null;
@@ -162,17 +159,16 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
   }),
 };
 
-/** The same step, whose enroll leaves out `--trust` or `--ops` now and then. */
-const sayingLess = (step: Step, random: Random): Step =>
+const sayingLess = (step: Step, random: Random) =>
   step.do === "enroll"
-    ? {
+    ? ({
         ...step,
         flags: {
           ...step.flags,
           keys: random.chance(0.3) ? null : step.flags.keys,
           ops: random.chance(0.3) ? null : step.flags.ops,
         },
-      }
+      } satisfies Step)
     : step;
 
 const KINDS = [
@@ -240,8 +236,7 @@ const without = (settings: Settings, key: string) =>
 interface Enrolling {
   readonly flags: Flags;
   readonly hub: string;
-  /** What `daemon.json` was meant to hold each time that changed while this one ran. */
-  readonly over: (Settings | null)[];
+  readonly settingsMeant: (Settings | null)[];
   readonly code: string | null;
   readonly began: number;
   readonly process: Launched<number>;
@@ -265,8 +260,8 @@ const keysNamed = ({ keys }: Flags) => keys?.map((i) => KEYS[i] ?? "") ?? null;
 const kept = (named: readonly string[] | null, held: ReadonlySet<string>) =>
   named === null ? held : new Set(named);
 
-const settingsFrom = ({ flags, hub, over }: Enrolling) =>
-  over.map((before) => {
+const settingsFrom = ({ flags, hub, settingsMeant }: Enrolling) =>
+  settingsMeant.map((before) => {
     const held = before?.hub === hub ? before : null;
 
     return {
@@ -481,7 +476,7 @@ const world = () => {
       }
 
       meant = became;
-      enrolling?.over.push(became);
+      enrolling?.settingsMeant.push(became);
     }
 
     return now !== null && [...now.keys].some((key) => !allowed(key))
@@ -669,9 +664,9 @@ const world = () => {
     const one: Enrolling = {
       flags,
       code,
-      began: tick,
       hub,
-      over: [meant],
+      began: tick,
+      settingsMeant: [meant],
       process: launch(
         launching(stop),
         runDaemon([

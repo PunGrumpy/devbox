@@ -1,10 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
+import { beforeAll, describe, expect, test } from "bun:test";
 import net from "node:net";
 
 import { Http, MOST_UNSENT_BYTES } from "@devbox/machine/http.ts";
 import type { Ended, Listener } from "@devbox/machine/http.ts";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
 const fetchText = async (url: string) =>
@@ -166,6 +165,8 @@ const dialed = async (
 
 const ACCEPT = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
+const Listening = Schema.Struct({ port: Schema.Number });
+
 const hungHub = async ({ reads }: { readonly reads: boolean }) => {
   const cut = Promise.withResolvers<null>();
   const listening = Promise.withResolvers<number>();
@@ -179,7 +180,7 @@ const hungHub = async ({ reads }: { readonly reads: boolean }) => {
       const key = /Sec-WebSocket-Key: (?<key>\S+)/iu.exec(asked.toString())
         ?.groups?.key;
 
-      const accept = createHash("sha1")
+      const accept = new Bun.CryptoHasher("sha1")
         .update(`${key}${ACCEPT}`)
         .digest("base64");
 
@@ -196,8 +197,9 @@ const hungHub = async ({ reads }: { readonly reads: boolean }) => {
   });
 
   server.listen(0, "127.0.0.1", () => {
-    const at = server.address();
-    listening.resolve(typeof at === "object" && at !== null ? at.port : 0);
+    listening.resolve(
+      Schema.decodeUnknownSync(Listening)(server.address()).port
+    );
   });
 
   return {
@@ -210,7 +212,9 @@ const hungHub = async ({ reads }: { readonly reads: boolean }) => {
 };
 
 describe("Http.dial, to a hub that goes wrong", () => {
-  test("cuts a closed socket whose other side never closes it, so none is left open", async () => {
+  let closed: Ended;
+
+  beforeAll(async () => {
     const hub = await hungHub({ reads: true });
     const opened = Promise.withResolvers<null>();
     const ended = Promise.withResolvers<Ended>();
@@ -225,10 +229,14 @@ describe("Http.dial, to a hub that goes wrong", () => {
     await opened.promise;
     line.close();
     line.close();
-    expect((await ended.promise).kind).toBe("closed");
+    closed = await ended.promise;
     await hub.cut;
     hub.stop();
-  }, 15_000);
+  }, 60_000);
+
+  test("cuts a closed socket whose other side never closes it, so none is left open", () => {
+    expect(closed.kind).toBe("closed");
+  });
 
   test("drops a socket whose other side reads nothing of what it is sent", async () => {
     const hub = await hungHub({ reads: false });
@@ -248,7 +256,8 @@ describe("Http.dial, to a hub that goes wrong", () => {
       line.send("x".repeat(MOST_UNSENT_BYTES / 4));
     }
 
-    expect((await ended.promise).kind).toBe("closed");
+    const { kind } = await ended.promise;
+    expect(kind).toBe("closed");
     hub.stop();
   });
 

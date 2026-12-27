@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 
 import { hostFrameOf } from "@devbox/daemon/host/frame.ts";
 import { inventoryReader } from "@devbox/daemon/host/inventory.ts";
@@ -36,7 +36,7 @@ const nameOf = (random: Random) =>
 const escaped = (mount: string) =>
   mount.replaceAll(
     /[ \t\n\\]/gu,
-    (c) => `\\${c.charCodeAt(0).toString(8).padStart(3, "0")}`
+    (c) => `\\${Buffer.from(c).readUInt8().toString(8).padStart(3, "0")}`
   );
 
 const FAILURES: readonly [Ran, ...Ran[]] = [
@@ -119,14 +119,23 @@ const read = async (random: Random, processes: number, mounts: number) => {
 };
 
 describe("devboxd's readers", () => {
-  test("give what the machine holds, or say what they could not read, whatever names it holds and whichever tool fails", async () => {
-    for (const seed of seedsFrom(60)) {
-      const { value, running, places, broken } = await read(
-        seeded(seed),
-        12,
-        5
-      );
+  let large: Awaited<ReturnType<typeof read>>;
 
+  beforeAll(async () => {
+    large = await read(seeded(1), 5000, 200);
+  }, 60_000);
+
+  test("give what the machine holds, or say what they could not read, whatever names it holds and whichever tool fails", async () => {
+    const seeds = seedsFrom(60);
+
+    const all = await Promise.all(
+      seeds.map(async (seed) => ({
+        seed,
+        ...(await read(seeded(seed), 12, 5)),
+      }))
+    );
+
+    for (const { seed, value, running, places, broken } of all) {
       const failed = Object.entries({
         services: broken.systemctl,
         ports: broken.ss,
@@ -149,12 +158,12 @@ describe("devboxd's readers", () => {
     }
   });
 
-  test("read a machine with 5,000 processes and 200 disks into one frame the hub takes", async () => {
-    const { value } = await read(seeded(1), 5000, 200);
+  test("read a machine with 5,000 processes and 200 disks into one frame the hub takes", () => {
+    const { value } = large;
     const frame = hostFrameOf(value);
 
     expect(Buffer.byteLength(frame)).toBeLessThan(MAX_HOST_FRAME_BYTES);
     expect(Schema.decodeUnknownSync(HostFrame)(frame).host).toEqual(value);
     expect(value.unread ?? []).not.toContain("processes");
-  }, 30_000);
+  });
 });

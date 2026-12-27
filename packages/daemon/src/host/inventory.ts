@@ -23,9 +23,9 @@ const socketsHere = Effect.gen(function* () {
  * A reader of everything this machine holds beyond its report, which keeps what it needs between
  * rounds: the ticks of each process, the CPU each service used, and the last answer of the package
  * manager. Each part it cannot read is empty or null, with its name in `unread`, and the others are
- * read all the same. It reads
- * which service holds each socket straight after it lists them, so a process has little time to end
- * in between, and a service has no `ports` at all where `ss` does not answer.
+ * read all the same. It reads which service holds each socket straight after it lists them, so a
+ * process has little time to end in between, and a service has no `ports` at all where `ss` does
+ * not answer.
  */
 export const inventoryReader = () => {
   const processes = processesReader();
@@ -59,8 +59,8 @@ export const inventoryReader = () => {
     ];
 
     const inventory: Types.Mutable<Inventory> = {
-      disks: disks ?? [],
       swap,
+      disks: disks ?? [],
       ports: sockets === null ? [] : portsOf(sockets.listening),
       services:
         sockets === null

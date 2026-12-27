@@ -174,9 +174,9 @@ export const askUpdatesAgain = Effect.sync(() => {
 
 /**
  * A reader of what this machine's package manager, apt or dnf, has to install, which asks it at
- * most once in `UPDATES_EVERY_MS`, whatever the machine's clock is set to, or at the next read after `askUpdatesAgain`, and gives its last
- * answer in between, with when it asked. A machine with another package manager, or one that does
- * not answer, gives null.
+ * most once in `UPDATES_EVERY_MS`, whatever the machine's clock is set to, or at the next read
+ * after `askUpdatesAgain`, and gives its last answer in between, with when it asked. A machine with
+ * another package manager, or one that does not answer, gives null.
  *
  * dnf is asked from its cache alone (`-C`), one command after another, so the hourly look never
  * reaches the network and never holds dnf's lock while it refreshes metadata, which a person's own

@@ -210,11 +210,6 @@ const lostOf = (before: DaemonConfig, asked: Asked) => {
   ];
 };
 
-/**
- * What a run asks for once `daemon.json` fills in the flags it was not given. Only the same hub's
- * settings do: what one hub may do here was never given to another. Says what stays and what goes,
- * so nobody loses a key or an op without a word.
- */
 const settledWith = (given: Given, held: Option.Option<DaemonConfig>) => {
   const before = Option.filter(held, ({ hubUrl }) =>
     sameOrigin(hubUrl, given.hub)

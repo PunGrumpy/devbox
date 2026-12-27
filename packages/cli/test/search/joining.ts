@@ -26,12 +26,10 @@ const HUBS = ["https://hub.example.com", "https://other.example.com"] as const;
 const START = Date.parse("2026-12-02T10:00:00.000Z");
 const UNIT = `system:${DAEMON_UNIT}`;
 
-/** How the hub answers the trade of a code: it may take the code and be too late to say so. */
 const ANSWERS = ["in time", "too late", "never", "code ran out"] as const;
 
 type Answers = (typeof ANSWERS)[number];
 
-/** Where a command stops: it is killed before its step `at`, or its write `at` finds no room. */
 interface Stop {
   readonly how: "killed" | "no space";
   readonly at: number;
@@ -128,7 +126,7 @@ const world = () => {
   const binary = path.join(m.base, "usr", "local", "bin", "devboxd");
   const unit = path.join(m.etc, "systemd", "system", DAEMON_UNIT);
   const settings = path.join(etc, "daemon.json");
-  const token = path.join(state, "hub-join");
+  const joinFile = path.join(state, "hub-join");
   const places = ["--etc", etc, "--state", state];
   const clock: FakeClock = { ms: START };
   const codes = new Map<string, string>();
@@ -158,6 +156,21 @@ const world = () => {
 
   install();
 
+  const take = (hub: string, code: string, replaces = "") => {
+    const isGood = answers !== "code ran out" && codes.get(code) === hub;
+    codes.delete(code);
+
+    if (!isGood) {
+      return { status: 403, body: "" };
+    }
+
+    live.delete(replaces);
+    const token = secret("token");
+    live.set(token, hub);
+
+    return { status: 200, body: JSON.stringify({ name: "edge-7", token }) };
+  };
+
   m.answer = (url, { body }) => {
     const hub = url.replace(/\/api\/enroll\/take$/u, "");
     const { code, replaces } = readJson(Body, body ?? "{}");
@@ -171,27 +184,9 @@ const world = () => {
 
     turnedAway = answers !== "in time" || codes.get(code) !== hub;
 
-    if (answers === "never") {
-      return undefined;
-    }
+    const taken = answers === "never" ? null : take(hub, code, replaces);
 
-    if (answers === "code ran out" || codes.get(code) !== hub) {
-      codes.delete(code);
-
-      return { status: 403, body: "" };
-    }
-
-    codes.delete(code);
-    live.delete(replaces ?? "");
-    const given = secret("token");
-    live.set(given, hub);
-
-    return answers === "too late"
-      ? undefined
-      : {
-          status: 200,
-          body: JSON.stringify({ name: "edge-7", token: given }),
-        };
+    return taken === null || answers === "too late" ? undefined : taken;
   };
 
   const onDisk = async () =>
@@ -204,7 +199,7 @@ const world = () => {
       }).pipe(Effect.provide(daemonLayer(m, capture().output)))
     );
 
-  const now = () => JSON.stringify([textOf(settings), textOf(token)]);
+  const now = () => JSON.stringify([textOf(settings), textOf(joinFile)]);
 
   const boot = () => {
     runs = m.units.get(UNIT)?.active === true ? now() : null;
@@ -389,7 +384,7 @@ const world = () => {
     rmSync(state, { recursive: true, force: true });
     mkdirSync(state, { recursive: true, mode: 0o700 });
     mkdirSync(etc, { recursive: true });
-    writeFileSync(token, given, { mode: 0o600 });
+    writeFileSync(joinFile, given, { mode: 0o600 });
     writeFileSync(
       settings,
       JSON.stringify({
@@ -484,7 +479,6 @@ const world = () => {
     }
   };
 
-  /** Whatever came before, a person who follows the hints gets the machine joined, and off again. */
   const mended = async () => {
     const { read } = await onDisk();
 

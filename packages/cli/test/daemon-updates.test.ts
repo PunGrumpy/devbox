@@ -61,9 +61,10 @@ const DNF_SECURITY = [
 const ran = (code: number, stdout = "") =>
   ({ code, stdout, stderr: "" }) satisfies Ran;
 
+const nanos = (ms: number) => BigInt(ms) * 1_000_000n;
+
 const clockAt = (wall: number) => {
   const now = { wall, steady: 0 };
-  const nanos = (ms: number) => BigInt(ms) * 1_000_000n;
 
   const service: Clock.Clock = {
     currentTimeMillisUnsafe: () => now.wall,

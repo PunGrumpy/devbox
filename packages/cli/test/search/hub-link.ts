@@ -30,7 +30,6 @@ const MINUTE = 60_000;
 const TURNS_BEFORE_QUIET = 4;
 const OPEN_MS = 15_000;
 
-/** What a dial of the hub comes to. One that hangs is given up on by the socket itself. */
 const HUB_IS = [
   "up",
   "up",
@@ -43,7 +42,6 @@ const HUB_IS = [
 
 type HubIs = (typeof HUB_IS)[number];
 
-/** What becomes of a frame on its way to the machine. One that is held comes when it is let go. */
 const FATES = [
   "comes",
   "comes",
@@ -168,7 +166,6 @@ interface Socket {
 interface Handed {
   readonly nonce: string;
   readonly at: number;
-  /** Which start of devboxd handed it out. */
   readonly by: number;
 }
 
@@ -243,8 +240,10 @@ const world = () => {
     }
 
     socket.over = true;
+
     const lasted =
       socket.openedAt === null ? 0 : clocks.steady() - socket.openedAt;
+
     failures = lasted >= MINUTE ? 0 : failures;
     ended = { end, at: clocks.steady() };
   };
@@ -602,6 +601,41 @@ const world = () => {
     }
   };
 
+  const hubRestarts = async (ms: number) => {
+    const before = hub;
+    hub = "starting";
+    await drops(1012);
+    await passes(ms);
+    hub = before;
+  };
+
+  const freezes = (socket: Socket | undefined) => {
+    if (socket !== undefined && isLive(socket)) {
+      socket.frozenAt ??= clocks.steady();
+    }
+  };
+
+  const comeInTurn: (texts: readonly string[]) => Promise<void> = async ([
+    text,
+    ...rest
+  ]) => {
+    if (text !== undefined) {
+      await comes(text);
+      await comeInTurn(rest);
+    }
+  };
+
+  const devboxdRestarts = async () => {
+    await Effect.runPromise(Fiber.interrupt(fiber));
+
+    if (sockets.some((each) => !each.over)) {
+      breaks("a devboxd that stopped left its socket open");
+    }
+
+    fiber = start();
+    await settle();
+  };
+
   const doing = async (step: Step) => {
     switch (step.do) {
       case "hub is": {
@@ -611,11 +645,7 @@ const world = () => {
       }
 
       case "hub restarts": {
-        const before = hub;
-        hub = "starting";
-        await drops(1012);
-        await passes(step.for);
-        hub = before;
+        await hubRestarts(step.for);
 
         return;
       }
@@ -627,11 +657,7 @@ const world = () => {
       }
 
       case "socket freezes": {
-        const socket = sockets.at(-1);
-
-        if (socket !== undefined && isLive(socket)) {
-          socket.frozenAt ??= clocks.steady();
-        }
+        freezes(sockets.at(-1));
 
         return;
       }
@@ -663,10 +689,7 @@ const world = () => {
 
       case "held ones come": {
         const all = held.splice(0);
-
-        for (const text of step.backwards ? all.toReversed() : all) {
-          await comes(text);
-        }
+        await comeInTurn(step.backwards ? all.toReversed() : all);
 
         return;
       }
@@ -691,14 +714,7 @@ const world = () => {
       }
 
       case "devboxd restarts": {
-        await Effect.runPromise(Fiber.interrupt(fiber));
-
-        if (sockets.some((each) => !each.over)) {
-          breaks("a devboxd that stopped left its socket open");
-        }
-
-        fiber = start();
-        await settle();
+        await devboxdRestarts();
 
         return;
       }
@@ -722,7 +738,6 @@ const world = () => {
 
       return why;
     },
-    /** Once the hub is up again, the machine is back on the line, with nothing piled up. */
     healed: async () => {
       hub = "up";
       await passes(4 * MINUTE + 4 * slowest + 2 * MOST_WAIT_MS + OPEN_MS);

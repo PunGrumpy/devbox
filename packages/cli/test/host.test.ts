@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -89,7 +89,19 @@ const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
     }).pipe(Effect.provide(Host.layer))
   );
 
+const disk = async (mount: string, fs?: string) =>
+  await host((h) => h.diskOf(mount, fs));
+
 describe("Host.run", () => {
+  let stubborn: Awaited<ReturnType<typeof ranOnHost>>;
+
+  beforeAll(async () => {
+    stubborn = await ranOnHost(
+      ["/bin/sh", "-c", "trap '' TERM; echo here; exec sleep 30"],
+      { timeoutMs: 100 }
+    );
+  }, 60_000);
+
   test("stops reading at limitBytes a command that prints without end, kills it, and returns", async () => {
     const limit = 64 * 1024;
     const ran = await ranOnHost(["yes"], { limitBytes: limit });
@@ -119,22 +131,14 @@ describe("Host.run", () => {
     expect(ran.tookMs).toBeLessThan(3000);
   });
 
-  test("kills a command that is past its time and does not stop when asked", async () => {
-    const ran = await ranOnHost(
-      ["/bin/sh", "-c", "trap '' TERM; echo here; exec sleep 30"],
-      { timeoutMs: 100 }
-    );
-
-    expect(ran).toMatchObject({ code: TIMED_OUT, stdout: "here\n" });
-    expect(ran.tookMs).toBeGreaterThan(KILL_AFTER_MS);
-    expect(ran.tookMs).toBeLessThan(KILL_AFTER_MS + 4000);
-  }, 20_000);
+  test("kills a command that is past its time and does not stop when asked", () => {
+    expect(stubborn).toMatchObject({ code: TIMED_OUT, stdout: "here\n" });
+    expect(stubborn.tookMs).toBeGreaterThan(KILL_AFTER_MS);
+    expect(stubborn.tookMs).toBeLessThan(KILL_AFTER_MS + 4000);
+  });
 });
 
 describe("Host.diskOf", () => {
-  const disk = async (mount: string, fs?: string) =>
-    await host((h) => h.diskOf(mount, fs));
-
   test("gives a share's bytes from a stat of its own, as it gives a local disk's", async () => {
     const [local, share] = await Promise.all([
       disk("/", "ext4"),

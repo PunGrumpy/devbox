@@ -728,7 +728,7 @@ describe("devboxd uninstall", () => {
           await devboxd(m, uninstallArgs(places));
         }
 
-        return { killed: killed.code, at, left, after: leftOf(places) };
+        return { at, left, killed: killed.code, after: leftOf(places) };
       })
     );
 
@@ -754,7 +754,8 @@ describe("devboxd uninstall", () => {
     });
 
     expect(again.code).toBe(0);
-    expect((await Promise.all(tried)).map(({ code }) => code)).toEqual([1]);
+    const refused = await Promise.all(tried);
+    expect(refused.map(({ code }) => code)).toEqual([1]);
     expect(m.units.get(UNIT)).toEqual({ active: true, enabled: true });
     expect(existsSync(places.token)).toBe(true);
   });

@@ -25,19 +25,15 @@ export const OLD_LOGS = 4;
 
 const Errno = Schema.Struct({ code: Schema.String });
 
-const isMissing = (error: unknown) =>
-  Option.exists(
-    Schema.decodeUnknownOption(Errno)(error),
-    ({ code }) => code === "ENOENT"
-  );
-
 const putAside = async (log: string, nth = OLD_LOGS) => {
   const from = nth === 1 ? log : `${log}.${nth - 1}`;
 
   try {
     await rename(from, `${log}.${nth}`);
   } catch (error) {
-    if (!isMissing(error)) {
+    const errno = Schema.decodeUnknownOption(Errno)(error);
+
+    if (!Option.exists(errno, ({ code }) => code === "ENOENT")) {
       throw error;
     }
   }

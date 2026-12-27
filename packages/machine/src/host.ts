@@ -292,8 +292,9 @@ export class Host extends Context.Service<
     /**
      * The bytes of the filesystem of type `fs` mounted at `mount`, or none where it cannot be read.
      * One on a disk of this machine, or whose type nobody gives, is read on one of the runtime's
-     * threads, one at a time. Any other, such as a network share, is read by a `stat` of its own, so one that hangs holds no
-     * thread every other file read needs. An ask while one for the same mount is still out joins it.
+     * threads, one at a time. Any other, such as a network share, is read by a `stat` of its own,
+     * so one that hangs holds no thread every other file read needs. An ask while one for the same
+     * mount is still out joins it.
      */
     readonly diskOf: (
       mount: string,
@@ -651,22 +652,22 @@ const statedBy = async (mount: string) => {
     : bytesOf(Number(found.blocks), Number(found.free), Number(found.size));
 };
 
+const statfsAfter = async (before: Promise<unknown>, mount: string) => {
+  await before;
+  const { blocks, bfree, bsize } = await statfs(mount);
+
+  return bytesOf(blocks, bfree, bsize);
+};
+
 const diskReader = () => {
   const asking = new Map<string, Promise<Option.Option<DiskBytes>>>();
   let local: Promise<unknown> = Promise.resolve();
 
-  const statfsAfter = async (before: Promise<unknown>, mount: string) => {
-    await before;
-    const { blocks, bfree, bsize } = await statfs(mount);
-
-    return bytesOf(blocks, bfree, bsize);
-  };
-
-  const askLocal = (mount: string) => {
+  const askLocal = async (mount: string) => {
     const asked = statfsAfter(local, mount);
     local = asked.catch(() => null);
 
-    return asked;
+    return await asked;
   };
 
   const ask = async (mount: string, fs: string | undefined) => {

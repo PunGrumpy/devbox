@@ -560,10 +560,10 @@ const afterDial = (
  * minute is given up on. After the first report, what `pushed` gives goes out as it comes, until
  * the socket drops. A report that cannot be made, or takes minutes, stops none after it. It also
  * pings the hub each minute, just before it makes the report, which the hub's server answers
- * whatever the hub's version. Once it has answered on a socket, two pings in a
- * row with nothing back mean the network lost that socket, which then counts as dropped. A dropped
- * socket is dialed again, sooner at first and later each time it fails, while the requests that
- * came over it go on to their end. A line is said only when it differs from the last.
+ * whatever the hub's version. Once it has answered on a socket, two pings in a row with nothing
+ * back mean the network lost that socket, which then counts as dropped. A dropped socket is dialed
+ * again, sooner at first and later each time it fails, while the requests that came over it go on
+ * to their end. A line is said only when it differs from the last.
  */
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {
