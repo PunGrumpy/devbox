@@ -8,14 +8,16 @@
 #    no devboxd-v<version> tag exists. When none is due, the run ends here and says why.
 # 2. Build both binaries at that version, and SHA256SUMS.
 # 3. Install the x64 binary as a root service on this runner, check it, and uninstall it.
-# 4. Create the tag and the release, with every asset and the changelog's notes, in one step.
+# 4. Install the release that is out now, and move it to the new binary, as a machine in use does.
+# 5. Run the arm64 binary on an arm64 runner.
+# 6. Create the tag and the release, with every asset and the changelog's notes, in one step.
 #
 # A dry run, `gh workflow run release.yml -f dry_run=true`, builds and checks whatever version
 # package.json holds, from any branch, keeps the binaries as an artifact, and publishes nothing.
 # Publishing runs from main alone.
 #
-# RECOVERY: nothing is public until step 4, so a run that fails before it leaves nothing behind.
-# Run it again from the Actions tab. A run that fails in step 4 after the release exists says so:
+# RECOVERY: nothing is public until step 6, so a run that fails before it leaves nothing behind.
+# Run it again from the Actions tab. A run that fails in step 6 after the release exists says so:
 # delete that release and its tag, then run it again. Once the tag exists, a run finds nothing due.
 
 name: Release devboxd
@@ -91,6 +93,15 @@ jobs:
         run: cp release/devboxd-linux-x64 packages/daemon/dist/devboxd
       - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
         run: bun run smoke:daemon --require
+      - name: Download the release that is out now
+        if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern devboxd-linux-x64 --dir previous
+          chmod +x previous/devboxd-linux-x64
+      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
+        run: bun run smoke:daemon --require --from previous/devboxd-linux-x64
       - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
         uses: actions/upload-artifact@v4
         with:
@@ -98,9 +109,27 @@ jobs:
           path: release
           if-no-files-found: error
 
+  arm64:
+    name: Run / arm64
+    needs: [build]
+    if: ${{ needs.build.outputs.due == 'true' || inputs.dry_run }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: devboxd-${{ needs.build.outputs.version }}
+          path: release
+      - name: Check the arm64 binary says its version
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          chmod +x release/devboxd-linux-arm64
+          test "$(release/devboxd-linux-arm64 --version)" = "devboxd v$VERSION"
+
   publish:
     name: Publish / devboxd
-    needs: [build]
+    needs: [build, arm64]
     if: ${{ needs.build.outputs.due == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
