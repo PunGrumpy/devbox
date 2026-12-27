@@ -15,7 +15,7 @@ import {
   PRIMARY,
 } from "@/components/frame";
 import { Outline } from "@/components/icons";
-import { SeverityMark } from "@/components/mark";
+import { Refusal } from "@/components/mark";
 import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
@@ -35,7 +35,7 @@ import {
   requestRole,
 } from "@/lib/people";
 import type { Person } from "@/lib/people";
-import { getServerPeople, peopleStore } from "@/lib/people-store";
+import { peopleStore } from "@/lib/people-store";
 import { may, ROLE_ABOUT, ROLE_LABEL, ROLES } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { markSignedOut } from "@/lib/store";
@@ -57,13 +57,6 @@ interface Said {
 type Outcome = Awaited<
   ReturnType<typeof requestAdd | typeof requestLeave | typeof requestRole>
 >;
-
-const Refusal = ({ children }: { children: ReactNode }) => (
-  <span className="text-fg flex items-start gap-2" role="alert">
-    <SeverityMark severity="urgent" />
-    <span className="min-w-0 wrap-anywhere">{children}</span>
-  </span>
-);
 
 interface AddPersonProps {
   onEdit: () => void;
@@ -359,10 +352,10 @@ const refreshPeople = async () => {
 const LIST_WORDS = [7, 9, 8];
 
 export const People = ({ note, user }: PeopleProps) => {
-  const { people, why } = useSyncExternalStore(
+  const { rows: people, why } = useSyncExternalStore(
     peopleStore.subscribe,
     peopleStore.getState,
-    getServerPeople
+    peopleStore.getServerState
   );
 
   const [said, setSaid] = useState<Said | null>(null);
@@ -386,9 +379,7 @@ export const People = ({ note, user }: PeopleProps) => {
 
     await Promise.all([peopleStore.refresh(), meStore.refresh()]);
 
-    const isThere = peopleStore
-      .getState()
-      .people?.some(({ id }) => id === about);
+    const isThere = peopleStore.getState().rows?.some(({ id }) => id === about);
 
     const mayStill = may(meStore.getState().user?.role, "change-role");
 

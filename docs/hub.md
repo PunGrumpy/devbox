@@ -60,7 +60,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## See how the hub is set up
 
-**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which accounts the settings make owners, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which accounts the settings make owners, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
 
 ```json
 {
@@ -166,7 +166,15 @@ An agent cannot set up, change or remove a project, or choose its source, its br
 
 ## Give an agent a token of its own
 
-`HUB_DEPLOY_TOKEN` deploys every project, and whoever holds it looks the same in the record. A token of an agent's own has a name and deploys only the projects you name. An owner makes it, with no change to the hub's settings and no restart. There is no page for this yet, so these requests need the session of an owner signed in to the page.
+`HUB_DEPLOY_TOKEN` deploys every project, and whoever holds it looks the same in the record. A token of an agent's own has a name and deploys only the projects you name. An owner makes it, with no change to the hub's settings and no restart.
+
+1. Open **Settings**, **Agent access** on the page and choose **New token**.
+2. Name the agent, and choose the projects it may deploy. With none it only reads.
+3. Copy the token. The page shows it once, with the command that adds the hub to Claude Code.
+
+**Change** gives a token other projects and **Remove** ends it. A project the hub no longer has stays on a token until an owner takes it out there, and the token may deploy a new one of the same name on that machine. Anyone who may open the page sees each token's name and its projects.
+
+The page sends these requests. They need its session, and an owner's for all but the first.
 
 | Request | What it does |
 | --- | --- |
