@@ -137,6 +137,12 @@ describe("a signed-in request", () => {
     expect(r.headers["cache-control"]).toBe("no-store");
     expect(JSON.parse(String(r.body))).toEqual(SNAPSHOT);
   });
+
+  test("is answered with nothing between the values, which the page would only throw away", () => {
+    const text = String(reply(request("GET", "/api/machines")).body);
+
+    expect(text).toBe(`${JSON.stringify(JSON.parse(text))}\n`);
+  });
 });
 
 describe("a request with no signed-in caller: 401", () => {
