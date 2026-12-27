@@ -832,27 +832,37 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(r.err).not.toContain("setup:");
   });
 
-  test("a unit systemd did not stop keeps its file, and the next run removes it", async () => {
-    const m = makeMachine({ userBus: true });
-    await up(m, "--spoke");
-    const unit = userUnit(m, "devbox-spoke.service");
-    m.respond = (argv) =>
-      argv.join(" ") === "systemctl --user disable --now devbox-spoke.service"
-        ? { code: 1, stdout: "", stderr: "Connection timed out" }
-        : undefined;
+  test.each([
+    { active: true, still: "runs" },
+    { active: false, still: "starts at boot" },
+  ])(
+    "a unit that still $still after systemd refused keeps its file, and the next run removes it",
+    async ({ active, still }) => {
+      const m = makeMachine({ userBus: true });
+      await up(m, "--spoke");
+      m.units.set("user:devbox-spoke.service", { active, enabled: true });
+      const unit = userUnit(m, "devbox-spoke.service");
+      m.respond = (argv) =>
+        argv.join(" ") === "systemctl --user disable --now devbox-spoke.service"
+          ? { code: 1, stdout: "", stderr: "Connection timed out" }
+          : undefined;
 
-    const stuck = await up(m, "--no-spoke");
-    expect(stuck.code).toBe(1);
-    expect(stuck.err).toContain("devbox-spoke.service still runs");
-    expect(stuck.err).toContain("Connection timed out");
-    expect(existsSync(unit)).toBe(true);
-    m.respond = () => {};
+      const stuck = await up(m, "--no-spoke");
+      expect(stuck.code).toBe(1);
+      expect(stuck.err).toContain(`devbox-spoke.service still ${still}`);
+      expect(stuck.err).toContain("Connection timed out");
+      expect(existsSync(unit)).toBe(true);
+      m.respond = () => {};
 
-    const r = await up(m);
-    expect(r.code).toBe(0);
-    expect(existsSync(unit)).toBe(false);
-    expect(m.units.get("user:devbox-spoke.service")?.active).toBe(false);
-  });
+      const r = await up(m);
+      expect(r.code).toBe(0);
+      expect(existsSync(unit)).toBe(false);
+      expect(m.units.get("user:devbox-spoke.service")).toEqual({
+        active: false,
+        enabled: false,
+      });
+    }
+  );
 
   test("a box that ran devbox.service stops, disables and deletes it before T3's service starts", async () => {
     const m = makeMachine({ userBus: true, linger: true });
