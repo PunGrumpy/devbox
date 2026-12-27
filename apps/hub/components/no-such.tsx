@@ -3,6 +3,7 @@ import type { PropsWithChildren } from "react";
 
 import { PANEL, PILL } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
+import { focusPage, isFocusLost } from "@/lib/page-focus";
 
 interface NoSuchProps extends PropsWithChildren {
   /** The list the thing would be in, and what the way to it is called. */
@@ -19,10 +20,8 @@ export const NoSuch = ({ children, list, title }: NoSuchProps) => {
   const id = useId();
 
   useLayoutEffect(() => {
-    if (document.activeElement === document.body) {
-      document
-        .querySelector<HTMLElement>("#content")
-        ?.focus({ preventScroll: true });
+    if (isFocusLost()) {
+      focusPage();
     }
   }, []);
 

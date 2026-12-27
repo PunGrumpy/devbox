@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { useRef } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
@@ -36,6 +37,7 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
+const { useFocusBack } = await import("@/components/actions");
 const { AddMachineSheet } = await import("@/components/add-machine");
 const { NoSuchMachine, Refresh } = await import("@/components/pages");
 const { SetupSection, useApply } = await import("@/components/setup");
@@ -249,6 +251,27 @@ test("a page whose machine left leaves the keyboard on what stands in its place"
       <NoSuchMachine name="edge-7" />
     </main>
   );
+
+  expect(document.activeElement?.id).toBe("content");
+});
+
+const Asked = ({ busy, isOff }: { busy: boolean; isOff: boolean }) => {
+  const button = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(button, busy);
+
+  return (
+    <main id="content" tabIndex={-1}>
+      <button disabled={busy || isOff} ref={button} type="button">
+        Restore
+      </button>
+    </main>
+  );
+};
+
+test("a button its answer leaves disabled gives the keyboard to the page", async () => {
+  await show(<Asked busy isOff={false} />);
+  await show(<Asked busy={false} isOff />);
 
   expect(document.activeElement?.id).toBe("content");
 });

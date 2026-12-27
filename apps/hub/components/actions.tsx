@@ -18,6 +18,7 @@ import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { setAlarm } from "@/lib/alarm";
+import { focusPage, isFocusLost } from "@/lib/page-focus";
 import { markSignedOut } from "@/lib/store";
 
 /**
@@ -135,7 +136,8 @@ export type MachineActionControl = ReturnType<typeof useMachineAction>;
  * Gives focus back to `button` when it can take it again. A button that waits for the hub is
  * disabled meanwhile, and a question that is answered goes away with focus in it, so the browser
  * drops focus to the page; this puts it back where the person left it, unless they have moved on
- * to something else. When the button itself goes away with its answer, `button` is what held it.
+ * to something else. When the button itself goes away with its answer, `button` is what held it. The
+ * page takes focus when the answer leaves the button disabled.
  */
 export const useFocusBack = (
   button: RefObject<HTMLElement | null>,
@@ -144,12 +146,12 @@ export const useFocusBack = (
   const wasAway = useRef(away);
 
   useEffect(() => {
-    const lost =
-      document.activeElement === null ||
-      document.activeElement === document.body;
-
-    if (wasAway.current && !away && lost) {
+    if (wasAway.current && !away && isFocusLost()) {
       button.current?.focus({ preventScroll: true });
+
+      if (isFocusLost()) {
+        focusPage();
+      }
     }
 
     wasAway.current = away;

@@ -21,6 +21,7 @@ import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
 import type { Look } from "@/lib/look";
 import { useMay } from "@/lib/my-role";
+import { focusPage } from "@/lib/page-focus";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
 import { spinLeft } from "@/lib/spin";
@@ -83,9 +84,7 @@ export const Refresh = ({
 
     return () => {
       if (mine !== null && document.activeElement === mine) {
-        document
-          .querySelector<HTMLElement>("#content")
-          ?.focus({ preventScroll: true });
+        focusPage();
       }
     };
   }, []);
