@@ -4,81 +4,129 @@ The hub can run as a Cloudflare Worker, and either kind of hub can publish a mac
 
 ## Run the hub on Cloudflare Workers
 
-The hub can also run as a Cloudflare Worker with one Durable Object, so no machine has to stay up to be the hub. Workers Static Assets serve the page from `apps/hub/out`. Each machine's spoke dials out to the Worker and holds one WebSocket, so nothing on the tailnet has to be reachable from outside. `wrangler.jsonc` at the root of this checkout describes the Worker. Its Durable Object is SQLite-backed, where a key and its value hold 8 MB together. The hub keeps the clock hour it is in under one key, beside the machines it remembers and what it has announced. Each hour of checks that has finished gets a row of its own, in a ring of 24, and each day of the month a row in a ring of 31, so nothing has to be cleaned up and nothing grows without end. A fleet of 240 machines on a tailnet of 300 devices keeps its largest value under 700 kB, about a twelfth of the limit. One name with a character outside Latin-1 doubles that, since the storage then takes two bytes for each character. A check writes about 2 rows, and the next alarm and the table of devices about 5 more a minute.
+No machine has to stay up to be this hub, and it is the one that deploys [projects](projects.md) and runs [databases](databases.md). You need a Cloudflare account, a GitHub account, and a fork of this repo.
 
-A fleet that size needs Workers Paid, as it did before: the inventory and the workspace half each machine sends every minute are a row each, some 21 million a month for 240 machines, where the Paid plan includes 50 million and the Free plan allows 100,000 a day.
+1. In the Cloudflare dashboard, connect your fork to a new Worker, which Workers Builds then deploys on every push to `main`:
 
-Workers Builds deploys it on every merge to `main`. Set the project up once in the Cloudflare dashboard:
+   | Setting        | Value                                    |
+   | -------------- | ---------------------------------------- |
+   | Project name   | `devbox`, the `name` in `wrangler.jsonc` |
+   | Root directory | blank                                    |
+   | Build command  | `bun run build`                          |
+   | Deploy command | `npx wrangler deploy`                    |
 
-- Project name `devbox`, the `name` in `wrangler.jsonc`. Root directory blank, which is the root of the repo. `bun.lock` makes the build use Bun.
-- Build command `bun run build`. Deploy command `npx wrangler deploy`.
-- Build watch paths: `apps/hub/*`, `packages/*`, `wrangler.jsonc`, `package.json`, `bun.lock`.
-- Leave Cloudflare Access off. Spokes reach `/api/spoke` and `/api/enroll/take` without it.
+   Set the build watch paths to `apps/hub/*`, `packages/*`, `wrangler.jsonc`, `package.json` and `bun.lock`, so a push that changes nothing else deploys nothing. Leave Cloudflare Access off, since machines reach the Worker without it.
 
-Then set the Worker's secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put`:
+2. [Make a GitHub OAuth app](hub.md#sign-in-with-github) for the Worker's address.
+3. Give the Worker these secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put <NAME>`. Run these commands in a checkout of your fork, after `npx wrangler login`:
 
-- `HUB_KEY` is the Ed25519 private key the hub signs Update and Pair with, in PEM. To keep every spoke that trusts a hub machine's key, give it that machine's key file: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`. For a new key, run `openssl genpkey -algorithm ed25519 | npx wrangler secret put HUB_KEY`. The Worker never logs the key and never answers with it. `/api/machines` serves the public half in `key`. Without `HUB_KEY`, `key` is `null` and Update and Pair answer 503.
-- `HUB_STORE_KEY` seals the hub's Cloudflare login and the addresses of [places notices go](notices.md#send-notices-to-more-places) where the Worker keeps them, with AES-256-GCM under a key derived from this secret. Give it 32 or more random characters: `openssl rand -base64 32 | npx wrangler secret put HUB_STORE_KEY`. Without it, saving either answers 503. A new value cannot open what the old one sealed, so paste the API token and each address again after you change it. It is not `HUB_KEY`, so a new signing key keeps the login and a new store key keeps every spoke's trust.
-- `HUB_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` are how the page [signs in with GitHub](hub.md#sign-in-with-github). Without them the Worker still takes machines, but nobody can sign in to its page. `HUB_GITHUB_USERS` names the hub's first owners. The Worker keeps its people in its Durable Object, so it needs that secret no more once it has an owner, and removing an id from it takes nobody out. The callback URL is `https://hub.example.com/api/auth/callback/github` with the Worker's own address. A Preview needs its own OAuth app, since its address differs.
-- `HUB_READ_TOKEN` is optional, and lets an agent [read the hub over MCP](hub.md#let-an-agent-read-the-hub).
-- `HUB_DEPLOY_TOKEN` is optional, and lets an agent [deploy the projects you set up](hub.md#let-an-agent-deploy) too. Give it a value other than `HUB_READ_TOKEN`'s.
-- `DEVBOX_HUB_NOTIFY` is optional, the same [webhook](notices.md#what-the-hub-sends) as on a hub machine, and so is `DEVBOX_HUB_NOTIFY_SECRET`, which signs what it is sent. `DEVBOX_HUB_NOTIFY_REX=0` turns off the notices about programs in Rex terminals. The Worker keeps what it knows about them in its Durable Object between samples, as it does for machines.
+   | Secret | Value |
+   | --- | --- |
+   | `HUB_KEY` | The key the hub signs its requests with: `openssl genpkey -algorithm ed25519 \| npx wrangler secret put HUB_KEY` |
+   | `HUB_STORE_KEY` | The key that seals what the hub keeps for you: `openssl rand -base64 32 \| npx wrangler secret put HUB_STORE_KEY` |
+   | `HUB_URL` | The Worker's address, such as `https://hub.example.com` |
+   | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From the OAuth app |
+   | `HUB_GITHUB_USERS` | The numeric ids of the hub's [first owners](hub.md#sign-in-with-github). A hub that has an owner needs it no more |
 
-Workers Builds also builds every other branch as a Preview, with `npx wrangler preview`. A Preview gets its own Durable Object, so it never reads or writes production's machines, history or Cloudflare login. It gets none of production's secrets either. Until you give Previews their own, nobody can sign in to a Preview's page. Set them once for all new Previews with `npx wrangler preview base-config secret put <NAME>`, or for one branch with `npx wrangler preview secret put <NAME> --name <branch>`. Use values that differ from production's, above all a different `HUB_KEY`. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret the Preview holds. With production's `HUB_KEY` it could sign Update and Pair that every production spoke accepts.
+4. Open the Worker's address, sign in, and select **New machine**. For a server that runs projects, go on with [Run the daemon as root](daemon.md#install-the-daemon-as-root). For a machine you code on, go on [below](#join-a-machine-you-code-on).
 
-To join a machine, select **New machine**, **A machine I code on** on the Worker's page, type the machine's name, choose what it gets, and select **Make a command**. The page asks `POST /api/enroll {"name": "edge-7"}` for a one-time code and shows the command:
+These secrets are optional:
+
+| Secret | What it does |
+| --- | --- |
+| `HUB_READ_TOKEN` | Lets an agent [read the hub](hub.md#let-an-agent-read-the-hub) |
+| `HUB_DEPLOY_TOKEN` | Lets an agent [deploy every project](hub.md#let-an-agent-deploy) too |
+| `DEVBOX_HUB_NOTIFY`, `DEVBOX_HUB_NOTIFY_SECRET`, `DEVBOX_HUB_NOTIFY_REX` | Send [notices](notices.md#what-the-hub-sends) to a webhook |
+
+To move from a hub on a machine and keep the machines that trust it, give the Worker that hub's key: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`.
+
+A new `HUB_STORE_KEY` cannot open what the old one sealed, so paste the Cloudflare token and each [notice address](notices.md#send-notices-to-more-places) again after you change it.
+
+> [!WARNING]
+> Workers Builds also builds every other branch as a Preview, which has machines and history of its own and none of your secrets. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret you give it. Give Previews none of your real hub's values. With its `HUB_KEY`, a branch could sign requests your machines accept.
+
+To sign in to a Preview, give Previews secrets of their own with `npx wrangler preview base-config secret put <NAME>`, and an OAuth app of their own, since their address differs.
+
+### Join a machine you code on
+
+1. Select **New machine**, **A machine I code on** on the Worker's page.
+2. Type the machine's name, choose what it gets, and select **Make a command**.
+3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, add the flags you set it up with, and tick every agent, app, tool and skill it should keep, T3 Code too. The command names all four lists, and [each replaces the whole one](agents.md):
 
 ```sh
 devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <code>
 ```
 
-Run it on that machine with the flags you set it up with. The code works once, for ten minutes. `devbox up` trades it for a join token, which it keeps in `~/.config/devbox/hub-join`, readable by you alone. Run again with the same code, it keeps that token. The token goes only to the hub that gave it, so `--hub-url` with another hub needs a new code from that hub. The spoke then sends a report each minute over its socket. The Worker answers each report it keeps with `{"kind":"heard"}`, and the spoke sends how long that answer took in its next report, as `hubMs`, which the page shows as the machine's latency. An older spoke ignores the answer and sends no time. The spoke also pings the Worker each minute. When a socket that answered before answers nothing for two pings in a row, as after a network change, the spoke dials again, within three minutes or so. Making a code for the same name again and joining with it stops the token the machine held before. The Worker keeps every machine it has heard from until you remove it. One that sends no report for 150 seconds shows on the page as offline, with when the Worker last heard from it, and counts as offline in its history and its notices.
+`devbox up` trades the code for a join token, which it keeps in `~/.config/devbox/hub-join`. The machine then holds a WebSocket to the Worker and reports each minute, so nothing on your tailnet has to be reachable from outside. A new code for the same name stops the token the machine held before.
 
-A report lists every device on the machine's tailnet, so on a large tailnet it is longer than any other frame. The Worker reads one up to 256 KiB and keeps the devices it lists in one table of its own, which every machine's reports share. A device nobody has listed for 150 seconds leaves the page, as a machine that stops reporting does, and its state can be up to 30 seconds old, since the table keeps an entry that long before it takes a newer one. A machine running `devbox spoke` on a tailnet of more than about 95 devices shows no runs, because the spoke itself drops them to fit the frame it would send an older hub; devboxd sends its runs in a frame of its own and is not affected.
+### What the Worker keeps
 
-Update and Pair go over the machine's socket, with the same steps and checks as over HTTP. The hub asks for a challenge, the spoke answers with a nonce, and the hub sends the request signed with its key. The page gets 409 when the machine has no socket open or does not trust the hub's key, or when the spoke says a `devbox up` already runs or was never recorded, 502 when the spoke refuses for another reason or its socket closes first, and 504 when it does not answer in time. A machine that was sent the signed request and never answered may have acted on it, and the reply says so. A signed request is taken once, so a copy of it does nothing. Pressing again signs a new one, which the machine does again.
+The Worker's Durable Object keeps the machines it has heard from until you remove them, their history of the last 24 hours, and a month of their usage. A machine that sends no report for 150 seconds shows as offline.
 
-**Publish** and **Unpublish** work on the Worker as on a hub machine, with two differences. The Worker takes an API token only: paste one under **Integrations**, **Cloudflare** on its page. "Login with Cloudflare" waits for Cloudflare on the hub machine's loopback, so it works with `devbox hub` alone. And the tunnel sends `t3-<name>.<your domain>` to the T3 Code address the machine's spoke reports, since cloudflared runs on the machine and reaches T3 Code from there. On a tailnet that address is the machine's MagicDNS name, so the machine needs MagicDNS on. The Worker hands the tunnel to the spoke over its socket, signed like Update and Pair, and runs one publish or unpublish at a time.
+A spoke's report lists every device on its tailnet but phones, tablets and TVs: its name, addresses and system, and whether it is online. The Worker keeps that list. A device no machine has listed for 150 seconds leaves the page.
+
+A machine that runs `devbox spoke` on a tailnet of more than about 95 devices shows no runs, since its report is full. One that runs `devboxd` does.
+
+Each machine writes about two rows a minute. The Free plan allows 100,000 a day, so a fleet of dozens of machines needs Workers Paid.
 
 ## Sign the hub in to Cloudflare
 
-The hub can publish a machine through a Cloudflare Tunnel. It needs a Cloudflare login for that, either an API token or "Login with Cloudflare" through an OAuth client of your own. Either way the login lands in `~/.local/state/devbox/cloudflare.json`, readable by you alone, and a new login replaces the one before it. No token is ever printed or logged. When the login sees more than one account or zone, devbox names them and asks for `--account <id>` or `--zone <domain>`.
+The hub needs a Cloudflare login to publish a machine, and a domain on Cloudflare.
 
-The API token is the proven way. Make a token with Account › Cloudflare Tunnel › Edit, Zone › Zone › Read, Zone › DNS › Edit and Zone › Zone WAF › Edit, and paste it under **Integrations**, **Cloudflare** on the hub page. When the token sees more than one account or zone, the page asks which, and you paste the token again with your choice. The page keeps the token nowhere. At a terminal, give it on stdin only:
+1. Make an API token with these permissions: Account › Cloudflare Tunnel › Edit, Zone › Zone › Read, Zone › DNS › Edit and Zone › Zone WAF › Edit.
+2. Paste it under **Integrations**, **Cloudflare** on the hub page. When it sees more than one account or zone, choose one and paste the token again.
 
-```sh
-devbox hub cloudflare token < cloudflare-token
-```
+The hub checks the token with Cloudflare before it saves it, and never prints it. **Disconnect** forgets it. Machines that are public then stay public, and the hub cannot unpublish them until it has a login again.
 
-Both check the token with Cloudflare before they save it.
-
-The page sends `PUT /api/cloudflare` with `{"token": "...", "account": "<id>", "zone": "<domain>"}`, the last two only when the token sees more than one. Like every request that changes something, it needs a login and a page on the hub's own site. It answers 200 with `{"zone": "example.com", "kind": "token"}`, 409 with `{"error": ..., "accounts": [{"id", "name"}]}` or `"zones"` when it needs a choice, 502 with what Cloudflare said when it refuses the token, and 400 for any other body. It reads 2 KB of the body at most. `DELETE /api/cloudflare` forgets the login and answers 204. `/api/machines` names the zone and the kind of login in `cloudflare`, or `null`, as soon as either changes.
-
-The OAuth way follows Cloudflare's documentation and has not been run against a real Cloudflare account yet. To use it, create a client once in the Cloudflare dashboard under **Manage Account** > **OAuth clients**:
-
-- Grant types: `authorization_code` and `refresh_token`.
-- Token authentication method: `none`. The hub uses PKCE, so the client has no secret.
-- Redirect URL: `http://127.0.0.1:3783/callback`, exactly.
-- Scopes: `zone.read`, `dns.write`, `argotunnel.write`, `zone-waf.write` and `offline_access`.
-
-A new client is private, which is all the hub needs, since only members of your account sign in with it. Then, on the hub machine:
+On a hub machine you can use a terminal instead:
 
 ```sh
-devbox hub cloudflare login --client-id <client id>
+devbox hub cloudflare token < cloudflare-token   # --account <id> or --zone <domain> when it sees more than one
+devbox hub cloudflare status
+devbox hub cloudflare logout
 ```
 
-It prints an address. Open it in a browser on the hub machine and select **Authorize**. From another computer, forward the port first with `ssh -L 3783:127.0.0.1:3783 <hub machine>` and open the address there. The command listens on `127.0.0.1:3783` only, takes the one answer Cloudflare sends back, checks that its `state` matches, and trades the code for tokens with a PKCE verifier that never leaves the hub. It waits five minutes.
+The login is in `~/.local/state/devbox/cloudflare.json`, readable by you alone.
 
-The hub renews an OAuth login with its refresh token when it needs Cloudflare and the access token has less than five minutes left, and saves the new tokens. Two requests that need it at once renew it once. If Cloudflare refuses a renewal, for example after you revoke the hub under **Manage OAuth authorizations** in your profile, the publish fails with a 502 that says to sign in again.
+### Sign in with an OAuth client instead
 
-`devbox hub cloudflare status` says `token` or `oauth`, the zone and the account, and never a token. `devbox hub cloudflare logout`, or **Disconnect** on the page, deletes the file. Machines that are public stay public, but the hub can no longer publish or unpublish them until it has a login again.
+This works with a hub on a machine alone. It follows Cloudflare's documentation and has not been run against a real Cloudflare account, so prefer the API token.
+
+1. In the Cloudflare dashboard, under **Manage Account** > **OAuth clients**, create a client with the grant types `authorization_code` and `refresh_token`, the token authentication method `none`, the redirect URL `http://127.0.0.1:3783/callback`, and the scopes `zone.read`, `dns.write`, `argotunnel.write`, `zone-waf.write` and `offline_access`.
+2. On the hub machine, run `devbox hub cloudflare login --client-id <client id>`.
+3. Open the address it prints in a browser there within five minutes, and select **Authorize**. From another computer, forward the port first with `ssh -L 3783:127.0.0.1:3783 <hub machine>`.
+
+If you revoke the hub at Cloudflare, the next publish fails and says to sign in again.
 
 ## Publish a machine from the hub
 
-The hub can do the steps of [Reach T3 without Tailscale](remote-access.md#reach-t3-without-tailscale) for you, once it is [signed in to Cloudflare](#sign-the-hub-in-to-cloudflare).
+Publishing puts a machine's T3 Code on the internet at `https://t3-<name>.<your domain>`, so a phone without Tailscale reaches it. Its sign-in page becomes public, so do not do this on a machine that must stay private.
 
-Each machine gets one tunnel and one hostname, `t3-<name>.<zone>`, the name in lower case with anything but letters and digits turned into `-`. `POST /api/machines/<name>/tunnel` publishes a machine whose spoke trusts the hub, and answers 202 with `{"url": "https://t3-edge-7.example.com"}`. In this order, it adds the WAF rule that blocks `/mcp` and `/oauth/mcp` on the hostname, so the hostname never answers without it. When that rule is there but turned off at Cloudflare, publishing stops before anything is made and answers 409: turn the rule on, or delete it and publish again, and devbox makes a new one. Then it makes a tunnel named `devbox-<name>`, routes the hostname to `http://<Tailscale IP>:3773`, and adds a proxied CNAME. Last, it hands the tunnel's token to the spoke in a signed `do: "tunnel"` request. The spoke runs `devbox up --tunnel` again. Each step first looks for what an earlier run made, so a publish that stopped half way is asked again. A 502 names the step that failed and what Cloudflare said. When the spoke's answer to that last request is lost, the machine may be public, so the 502 says so and the page shows it as public until you unpublish it.
+On the machine's page, open the menu at the top and select **Publish**. The machine must [trust the hub](manage-machines.md#vitals-updates-and-pairing), and the hub must be [signed in to Cloudflare](#sign-the-hub-in-to-cloudflare). On a tailnet, a hub on Cloudflare also needs the machine's MagicDNS on.
 
-`DELETE /api/machines/<name>/tunnel` asks the spoke to stop the tunnel. Then it deletes the CNAME, the tunnel and the WAF rule, and answers 204. When one of those steps fails, the page goes on showing the machine as public, so **Unpublish** can finish it. The hub records what it made in `~/.local/state/devbox/tunnels.json`, which holds no token. It changes or deletes only what it made: a WAF rule whose `ref` is `devbox-t3-<name>`, a remotely managed tunnel named `devbox-<name>`, and a DNS record with its comment or one pointing at that tunnel. If the hostname already has a record that devbox did not make, it refuses with 409 and makes nothing. It also refuses two machines whose names give the same hostname, and a `DELETE` for one of them when the hostname is the other's. Two spellings that differ only in case are one machine, so a machine published as `edge-7` that joins again as `Edge-7` still shows as public and is unpublished like any other. One publish or unpublish runs at a time.
+The hub makes these at Cloudflare, in this order, so the hostname never answers without the rule:
 
-A tunnel can outlast what its machine's page can do: a publish stops half way, a machine is forgotten, offline or has another name, or its spoke does not take the unpublish. So `/api/machines` lists every hostname the hub made in `tunnels`, as `{"name": "edge-7", "url": "https://t3-edge-7.example.com"}`, from the start of a publish until the last piece is deleted. The page shows the same list under **Integrations**, **Cloudflare**, each with **Unpublish at Cloudflare only**, and that button is also on the page of a public machine that takes nothing from this hub. While a listed hostname has no public machine to its name, or the hub has no Cloudflare login, every page says that it may still answer. The button calls `DELETE /api/cloudflare/tunnels/<name>`, which deletes the CNAME, the tunnel and the WAF rule without asking the machine, and answers 204. It needs a Cloudflare login for the zone the hostname is in. A 502 names the step that failed, and the hostname stays listed, so asking again finishes it. The machine is not told: its `cloudflared` keeps trying a tunnel that is gone, until you publish the machine again or run `devbox up` on it with your flags, without `--tunnel` and `--public-url`.
+1. A WAF rule that blocks `/mcp` and `/oauth/mcp` on the hostname. When the rule is there but turned off, publishing stops. Turn it on, or delete it and publish again.
+2. A tunnel named `devbox-<name>`, with a route to the machine's T3 Code.
+3. A DNS record for the hostname. When it already has one that devbox did not make, publishing stops.
+
+Then the machine runs `devbox up` with `--tunnel` and `--public-url`. A publish that stopped halfway goes on when you ask again. When the machine did not answer in time, it may be public all the same, so unpublish it if it should not be.
+
+**Unpublish** stops the tunnel on the machine and deletes the three at Cloudflare. The hub changes or deletes only what it made. When a step fails, the page goes on showing the machine as public, so you can press it again.
+
+> [!IMPORTANT]
+> A tunnel can outlast its machine on the hub, such as when a publish stopped halfway or the machine is offline. The page lists every address the hub made under **Integrations**, **Cloudflare**. **Unpublish at Cloudflare only** takes one down without asking the machine.
+
+After that, the machine keeps trying a tunnel that is gone, until you publish it again or run `devbox up` on it with your flags, without `--tunnel` and `--public-url`.
+
+### Requests
+
+| Request | What it does | Answer |
+| --- | --- | --- |
+| `PUT /api/cloudflare` with `{"token", "account", "zone"}` | Saves a token. `account` and `zone` are for one that sees more than one | 200 `{"zone", "kind"}`, or 409 with the `accounts` or `zones` to choose from |
+| `DELETE /api/cloudflare` | Forgets the login | 204 |
+| `POST /api/machines/<name>/tunnel` | Publishes a machine | 202 `{"url"}` |
+| `DELETE /api/machines/<name>/tunnel` | Unpublishes it | 204 |
+| `DELETE /api/cloudflare/tunnels/<name>` | Deletes its address at Cloudflare, without asking the machine | 204 |
+
+A 502 names the step that failed and what Cloudflare said. `/api/machines` lists every hostname the hub made in `tunnels`, and the zone and kind of login in `cloudflare`.

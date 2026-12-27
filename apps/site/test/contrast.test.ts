@@ -6,14 +6,21 @@ const css = readFileSync(
   "utf-8"
 );
 
-const token = (name: string) => {
-  const found = new RegExp(`--color-${name}: (#[0-9a-f]{6});`, "u").exec(css);
+const THEMES = ["light", "dark"] as const;
 
-  if (found?.[1] === undefined) {
-    throw new Error(`--color-${name} is not a hex colour`);
+type Theme = (typeof THEMES)[number];
+
+const token = (name: string, theme: Theme) => {
+  const found = new RegExp(
+    `--${name}: light-dark\\((?<light>#[0-9a-f]{6}), (?<dark>#[0-9a-f]{6})\\);`,
+    "u"
+  ).exec(css)?.groups?.[theme];
+
+  if (found === undefined) {
+    throw new Error(`--${name} has no hex colour for each theme`);
   }
 
-  return found[1];
+  return found;
 };
 
 const channel = (hex: string, at: number) => {
@@ -35,16 +42,28 @@ const ratio = (a: string, b: string) => {
   return (high + 0.05) / (low + 0.05);
 };
 
-describe("text contrast", () => {
+describe.each([...THEMES])("contrast in the %s theme", (theme) => {
   for (const text of ["fg", "muted"] as const) {
     for (const ground of ["page", "surface"] as const) {
       test(`${text} on ${ground} reads at 4.5 to 1 or more`, () => {
-        expect(ratio(token(text), token(ground))).toBeGreaterThanOrEqual(4.5);
+        expect(
+          ratio(token(`color-${text}`, theme), token(`color-${ground}`, theme))
+        ).toBeGreaterThanOrEqual(4.5);
       });
     }
   }
 
-  test("page text on the white pill reads", () => {
-    expect(ratio(token("page"), token("fg"))).toBeGreaterThanOrEqual(4.5);
+  test("page text on the filled pill reads", () => {
+    expect(
+      ratio(token("color-page", theme), token("color-fg", theme))
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("a state's dot stands out from its card at 3 to 1 or more", () => {
+    for (const state of ["state-warn", "state-bad"]) {
+      expect(
+        ratio(token(state, theme), token("color-surface", theme))
+      ).toBeGreaterThanOrEqual(3);
+    }
   });
 });

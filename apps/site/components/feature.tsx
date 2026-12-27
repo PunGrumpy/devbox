@@ -22,13 +22,13 @@ interface FeatureProps {
   title: string;
 }
 
-/** A card that says one thing devbox does, over a picture of it that the card's edge crops. */
+/** A card that says one thing devbox does, over a picture of it. */
 export const Feature = ({ children, mock, title }: FeatureProps) => (
-  <Card className="flex flex-col overflow-hidden">
-    <div className="p-6 pb-0 md:p-8 md:pb-0">
+  <Card className="flex min-w-0 flex-col gap-6 p-6 md:p-8">
+    <div>
       <h3 className="font-heading text-lg">{title}</h3>
       <p className="text-muted mt-2 text-base">{children}</p>
     </div>
-    <div className="relative mt-6 min-h-32 flex-1 md:min-h-48">{mock}</div>
+    {mock}
   </Card>
 );

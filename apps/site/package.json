@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3800",
-    "build": "next build",
+    "build": "next build && bun lib/finish.ts",
     "typecheck": "next typegen && tsrs --noEmit",
     "test": "bun test"
   },
@@ -33,7 +33,7 @@
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "1.4.4",
+      "version": "1.5.0",
       "onFail": "warn"
     }
   }

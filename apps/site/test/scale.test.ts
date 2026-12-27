@@ -80,7 +80,7 @@ const spacingOf = (word: string) =>
 describe("the page's scale", () => {
   test("defines five colours and nothing else", () => {
     const colours = [
-      ...theme.matchAll(/--color-(?<colour>[a-z-]+):\s*#/gu),
+      ...theme.matchAll(/--color-(?<colour>[a-z-]+):\s*(?:#|light-dark\()/gu),
     ].map((match) => match.groups?.colour);
 
     expect(colours).toEqual(["page", "surface", "line", "fg", "muted"]);
@@ -100,7 +100,7 @@ describe("the page's scale", () => {
 
     for (const { name, text } of sources) {
       const literal = /#[\da-f]{3,8}\b|rgba?\(/iu.exec(
-        text.replace(/themeColor: "#[\da-f]+"/u, "")
+        text.replaceAll(/\{ color: "#[\da-f]+", media/gu, "")
       );
 
       expect({ literal: literal?.[0] ?? null, name }).toEqual({
