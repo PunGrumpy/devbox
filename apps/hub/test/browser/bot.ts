@@ -39,8 +39,14 @@ const lookAt = async (page: Page) =>
       return await page.evaluate(() => bot.look());
     });
 
+const reload = async (page: Page) => {
+  await page.reload().catch(async () => {
+    await page.waitForLoadState();
+  });
+};
+
 const freeOnFreshPage = async (page: Page, waits: readonly string[]) => {
-  await page.reload();
+  await reload(page);
   await ready(page);
   const { busy } = await lookAt(page);
 
@@ -201,7 +207,7 @@ const move = async (tabs: Tabs, stage: Stage, step: Move) => {
 
     case "reload": {
       return await tabs.samePlace(async () => {
-        await page.reload();
+        await reload(page);
       });
     }
 
@@ -213,7 +219,7 @@ const move = async (tabs: Tabs, stage: Stage, step: Move) => {
 
     case "sign-in": {
       await stage.signIn();
-      await page.reload();
+      await reload(page);
       await ready(page);
 
       return null;
