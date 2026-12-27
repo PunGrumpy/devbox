@@ -481,7 +481,11 @@ export const HUB_ACTIONS = {
           };
         },
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the request.")),
+      ],
       [HTTP_NOT_FOUND, () => OLD_HUB],
       [
         HTTP_OK,
@@ -513,7 +517,11 @@ export const HUB_ACTIONS = {
     method: "DELETE",
     path: () => "/api/cloudflare",
     replies: new Map<number, ReplyHandler>([
-      [HTTP_FORBIDDEN, () => fail("The hub refused the request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the request.")),
+      ],
       [HTTP_NO_CONTENT, () => ok("The hub forgot its Cloudflare login.")],
       [HTTP_NOT_FOUND, () => OLD_HUB],
     ]),
@@ -529,7 +537,11 @@ export const HUB_ACTIONS = {
     method: "DELETE",
     path: (name) => `/api/machines/${encodeURIComponent(name)}`,
     replies: new Map<number, ReplyHandler>([
-      [HTTP_FORBIDDEN, () => fail("The hub refused the request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the request.")),
+      ],
       [HTTP_NO_CONTENT, (name) => ok(`The hub forgot ${name}.`)],
     ]),
     sending: (name) => `Forgetting ${name}…`,
@@ -625,7 +637,11 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the publish request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the publish request.")),
+      ],
     ]),
     sending: (name) => `Asking ${name} to go public…`,
     ttlMs: null,
@@ -674,7 +690,11 @@ export const HUB_ACTIONS = {
             sentenceOf(reply.error, `${name} cannot leave this hub right now.`)
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(sentenceOf(reply.error, "The hub refused the request.")),
+      ],
       [HTTP_OK, (name) => ok(`${name} left this hub.`)],
     ]),
     sending: (name) => `Asking ${name} to leave this hub…`,
@@ -729,7 +749,13 @@ export const HUB_ACTIONS = {
             )
           ),
       ],
-      [HTTP_FORBIDDEN, () => fail("The hub refused the unpublish request.")],
+      [
+        HTTP_FORBIDDEN,
+        (_name, reply) =>
+          fail(
+            sentenceOf(reply.error, "The hub refused the unpublish request.")
+          ),
+      ],
       [HTTP_NO_CONTENT, (name) => ok(`Asked ${name} to leave the internet.`)],
     ]),
     sending: (name) => `Asking ${name} to leave the internet…`,
@@ -938,12 +964,18 @@ export const requestEnroll = async (
       );
     }
 
-    const enrolled = enrolledSchema.safeParse(
-      await response.json().catch(unreadable)
-    );
+    const answer: unknown = await response.json().catch(unreadable);
+    const enrolled = enrolledSchema.safeParse(answer);
 
     if (response.status !== HTTP_CREATED || !enrolled.success) {
-      return notEnrolled(`The hub answered with status ${response.status}.`);
+      const reply = replyBodySchema.safeParse(answer);
+
+      return notEnrolled(
+        sentenceOf(
+          reply.data?.error,
+          `The hub answered with status ${response.status}.`
+        )
+      );
     }
 
     return { ...enrolled.data, ok: true } satisfies EnrollOutcome;
