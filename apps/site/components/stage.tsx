@@ -85,8 +85,8 @@ const TopBar = () => (
           key={page}
           {...during(from, to)}
         >
-          <Mark className="text-muted size-4" />
-          <ArrowIcon className="text-muted size-3" />
+          <Mark className="text-muted size-4 max-[22rem]:hidden" />
+          <ArrowIcon className="text-muted size-3 max-[22rem]:hidden" />
           <span className="text-muted">{area}</span>
           <ArrowIcon className="text-muted size-3" />
           <span className="font-medium">{page}</span>

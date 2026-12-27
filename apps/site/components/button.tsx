@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from "react";
 
 const BASE =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium whitespace-nowrap transition-colors duration-200";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 text-center text-sm font-medium transition-colors duration-200";
 
 const LOOKS = {
   primary: "bg-fg text-page hover:bg-fg/85",

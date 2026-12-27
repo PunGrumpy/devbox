@@ -40,7 +40,7 @@
   --text-2xl: 2rem;
   --text-2xl--line-height: 2.25rem;
   --text-2xl--letter-spacing: -0.02em;
-  --text-3xl: 2.5rem;
+  --text-3xl: min(2.5rem, 18vw);
   --text-3xl--line-height: 2.75rem;
   --text-3xl--letter-spacing: -0.03em;
   --text-4xl: 4rem;

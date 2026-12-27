@@ -105,7 +105,7 @@ export const Security = () => (
       {POINTS.map(({ body, title }) => (
         <Card className="p-6 md:p-8" key={title}>
           <h3 className="font-heading text-lg">{title}</h3>
-          <p className="text-muted mt-2 text-base">{body}</p>
+          <p className="text-muted mt-2 text-base wrap-anywhere">{body}</p>
         </Card>
       ))}
     </ul>

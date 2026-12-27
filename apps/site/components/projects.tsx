@@ -86,7 +86,10 @@ const PushesMock = () => (
   <Panel>
     <ul className="divide-line divide-y">
       {RELEASES.map(({ by, commit, id, said }) => (
-        <li className="flex h-11 items-center gap-3 px-4" key={id}>
+        <li
+          className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
+          key={id}
+        >
           <span className="whitespace-nowrap tabular-nums">Release {id}</span>
           <span className="text-muted font-mono text-xs max-md:hidden">
             {commit}

@@ -13,7 +13,7 @@ type Styled = PropsWithChildren<{ className?: string }>;
 export const Panel = ({ children, className = "" }: Styled) => (
   <div
     aria-hidden="true"
-    className={`bg-surface border-line rounded-panel border text-sm ${className}`}
+    className={`bg-surface border-line rounded-panel overflow-hidden border text-sm ${className}`}
     data-mock
   >
     {children}
