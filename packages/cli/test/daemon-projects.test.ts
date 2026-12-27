@@ -632,6 +632,36 @@ describe("a devboxd that stops", () => {
     expect(value).toBe(true);
     expect([...docker.images.keys()]).not.toContain(image);
   });
+
+  test("leaves no list of what it pulled once the last project goes", async () => {
+    const server = serverWith();
+    const { docker, m } = server;
+    const image = "ghcr.io/example/web:1";
+    const pulled = path.join(server.state, "pulled");
+    docker.registry.set(image, `ghcr.io/example/web@sha256:${"d".repeat(64)}`);
+    const { respond } = m;
+
+    m.respond = (argv, env) =>
+      argv[2] === "rm" && argv.at(-1) === image
+        ? { code: TIMED_OUT, stderr: "", stdout: "" }
+        : respond(argv, env);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(fromImage(image));
+        yield* hub.settled();
+        const before = existsSync(pulled);
+        m.respond = respond;
+        yield* hub.ask("remove-project", { project: "web" });
+
+        return before;
+      })
+    );
+
+    expect(value).toBe(true);
+    expect(existsSync(pulled)).toBe(false);
+    expect([...docker.images.keys()]).toEqual([]);
+  });
 });
 
 describe("a live release whose image is gone", () => {

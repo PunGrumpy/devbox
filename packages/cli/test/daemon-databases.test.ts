@@ -26,6 +26,7 @@ import {
   NO_DOCKER_FOR_DATABASES,
   VOLUME_OF_ANOTHER,
 } from "@devbox/machine/database.ts";
+import { TIMED_OUT } from "@devbox/machine/host.ts";
 import { Effect, Fiber } from "effect";
 
 import { write } from "./support/backup.ts";
@@ -415,6 +416,42 @@ describe("a database a hub updates", () => {
       `its volume ${databaseVolumeOf("main")} is gone from this machine`
     );
     expect([...server.docker.volumes]).toEqual([]);
+  });
+});
+
+describe("the name an image of a database was pulled as", () => {
+  test("goes at the next look, or with the last database, when docker did not take it off at once", async () => {
+    const left = await Promise.all(
+      [() => goBy(60), remove].map(async (then) => {
+        const server = machine();
+        const { docker, m, state } = server;
+        const pulled = path.join(state, "pulled");
+        const { respond } = m;
+
+        m.respond = (argv, env) =>
+          argv[2] === "rm" && argv.at(-1) === TAG
+            ? { code: TIMED_OUT, stderr: "", stdout: "" }
+            : respond(argv, env);
+
+        const { value } = await daemon(server, (hub) =>
+          Effect.gen(function* () {
+            yield* made(hub);
+            const before = existsSync(pulled) && docker.images.has(TAG);
+            m.respond = respond;
+            yield* then(hub);
+
+            return before;
+          })
+        );
+
+        return [value, existsSync(pulled), docker.images.has(TAG)];
+      })
+    );
+
+    expect(left).toEqual([
+      [true, false, false],
+      [true, false, false],
+    ]);
   });
 });
 
