@@ -505,7 +505,8 @@ const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
  * that stopped working are always its word. It sends none for databases, so those are read from what
  * their machine reports: one that failed, does not run, or whose last backup failed. A device that is
  * only on the tailnet raises nothing here, as on Home, and what an offline machine runs is left to
- * that machine, since what the hub knows of it is old.
+ * that machine, since what the hub knows of it is old. With no machine at all there is no page to
+ * look at any of it on, so nothing does.
  */
 export const looksOf = ({
   items,
@@ -514,6 +515,10 @@ export const looksOf = ({
   projects,
   troubles,
 }: Heard) => {
+  if (machines.length === 0) {
+    return [];
+  }
+
   const reporting = new Map(
     machines.flatMap((machine) =>
       isTailscaleOnly(machine) ? [] : [[machine.name, machine] as const]

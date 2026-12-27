@@ -65,6 +65,15 @@ const TWICE = machine("lab-3", {
 });
 
 describe("the page of what needs a look", () => {
+  test("counts nothing while there is no machine to look at", () => {
+    const link = 'aside a[href="#/look"]';
+
+    expect(textsOf(at("#/", [FAILED], [machine("edge-7")]), link)).toEqual([
+      "Needs a look1 waiting",
+    ]);
+    expect(textsOf(at("#/", [FAILED], []), link)).toEqual(["Needs a look"]);
+  });
+
   test("names each thing by how soon it wants the person, and leads to it", () => {
     const html = at("#/look", [FAILED], [machine("edge-7"), OFFLINE]);
 
