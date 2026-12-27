@@ -87,6 +87,45 @@ describe("G then a key", () => {
     expect(location.hash).toBe("#/agents");
   });
 
+  test("opens nothing while a list is open, and that page once it is shut", async () => {
+    await show("#/");
+
+    const popup = document.createElement("div");
+    const list = document.createElement("div");
+    list.setAttribute("role", "listbox");
+    popup.append(list);
+    document.body.append(popup);
+
+    await press("g");
+    await press("a");
+
+    expect(location.hash).not.toBe("#/agents");
+
+    popup.hidden = true;
+
+    await press("g");
+    await press("a");
+    popup.remove();
+
+    expect(location.hash).toBe("#/agents");
+  });
+
+  test("leaves the page where it is when typed on the shut switcher", async () => {
+    await show("#/machines/edge-7", [machine("edge-7"), machine("node-9")]);
+
+    const switcher = document.querySelector(
+      '[aria-label="Switch to another machine"]'
+    );
+
+    if (switcher === null) {
+      throw new Error("the page has no switcher");
+    }
+
+    await press("n", switcher);
+
+    expect(location.hash).not.toContain("node-9");
+  });
+
   test("is named on the link it stands for", async () => {
     await show("#/");
 

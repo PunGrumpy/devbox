@@ -39,7 +39,13 @@ export const Switcher = ({ of, siblings }: SwitcherProps) => {
   return (
     <Select
       items={itemsOf(options)}
-      onValueChange={(next) => {
+      onValueChange={(next, details) => {
+        if (details.reason === "list-navigation") {
+          details.cancel();
+
+          return;
+        }
+
         const picked = siblings.find(({ key }) => key === next);
 
         if (picked !== undefined) {
