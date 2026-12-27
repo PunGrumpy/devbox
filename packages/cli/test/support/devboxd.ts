@@ -279,6 +279,7 @@ export const workerOver = ({
         attachments: () => [reporting(Date.now())],
         linesOf: (name) => (name === KNOWN_MACHINE ? [line] : []),
         close: constVoid,
+        atomically: (write) => write(),
         tunnels: Semaphore.makeUnsafe(1),
         now: Date.now,
       }).pipe(

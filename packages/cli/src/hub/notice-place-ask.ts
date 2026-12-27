@@ -29,7 +29,7 @@ const MAX_PLACES = 20;
 const MAX_ADDRESS = 2048;
 
 const Name = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^\S(?:[^\p{Cc}]{0,58}\S)?$/u))
+  Schema.check(Schema.isPattern(/^(?!\s)[^\p{Cc}]{1,60}(?<!\s)$/u))
 );
 
 const PlaceId = Schema.String.pipe(

@@ -602,6 +602,7 @@ const world = () => {
           forgotten.add(name);
         }
       },
+      atomically: (write) => write(),
       tunnels: Semaphore.makeUnsafe(1),
       record: emptyRecord(),
       people: nobody(),

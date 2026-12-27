@@ -25,7 +25,7 @@ import { machineOver, PROJECT, saying, workerOver } from "./support/devboxd.ts";
 import type { Says } from "./support/devboxd.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
-import { emptyRecord, memorySql } from "./support/record.ts";
+import { databaseOver, emptyRecord, memorySql } from "./support/record.ts";
 import "./support/tmp.ts";
 import { BOTH_TOKENS, DEPLOY_TOKEN } from "./support/tokens.ts";
 
@@ -88,7 +88,7 @@ const kept = (sql: Sql) => JSON.stringify(sql("SELECT * FROM record"));
 
 describe.each(HUBS)("the record of who asked for what, on %s", (_hub, over) => {
   const playing = (says: Says = DEPLOYING, sql: Sql = memorySql()) => {
-    const { ask, asked } = over({ says, record: recordIn(sql) });
+    const { ask, asked } = over({ says, record: recordIn(databaseOver(sql)) });
 
     const rows = async () => {
       const read = await ask("GET", "/api/record");
@@ -139,7 +139,7 @@ describe.each(HUBS)("the record of who asked for what, on %s", (_hub, over) => {
 
   test("says under way until the machine answers, and not once the hub restarts", async () => {
     const sql = memorySql();
-    const record = recordIn(sql);
+    const record = recordIn(databaseOver(sql));
     const seen: (string | undefined)[] = [];
 
     const { ask } = over({
@@ -147,7 +147,7 @@ describe.each(HUBS)("the record of who asked for what, on %s", (_hub, over) => {
       says: () => {
         seen.push(
           record.read(null, Date.now())[0]?.outcome,
-          recordIn(sql).read(null, Date.now())[0]?.outcome
+          recordIn(databaseOver(sql)).read(null, Date.now())[0]?.outcome
         );
 
         return DEPLOYING();
@@ -269,7 +269,7 @@ describe("what only the hub on Cloudflare is asked", () => {
 
   test("a machine's code and its removal are written down, without the code", async () => {
     const sql = memorySql();
-    const record = recordIn(sql);
+    const record = recordIn(databaseOver(sql));
     const { ask } = workerOver({ record });
 
     const made = await ask("POST", "/api/enroll", {
@@ -295,7 +295,7 @@ describe("what only the hub on Cloudflare is asked", () => {
     [`${EDGE}/install`, NEW_MACHINE],
   ])("makes no code for %s when the record takes no row", async (url, body) => {
     const kv = memoryKv();
-    const { ask } = workerOver({ kv, record: recordIn(failing) });
+    const { ask } = workerOver({ kv, record: recordIn(databaseOver(failing)) });
     const made = await ask("POST", url, { body: JSON.stringify(body) });
 
     expect(made.status).toBe(503);
@@ -304,7 +304,7 @@ describe("what only the hub on Cloudflare is asked", () => {
 });
 
 const askedTimes = (times: number, now = NOW, sql: Sql = memorySql()) => {
-  const record = recordIn(sql);
+  const record = recordIn(databaseOver(sql));
 
   for (let i = 0; i < times; i += 1) {
     record.begin(OWNER, REBOOT, now);
@@ -348,7 +348,7 @@ describe("how much the record keeps", () => {
 
   test("past its cap drops the oldest rows of whoever has the most, and gives no id twice", () => {
     const sql = memorySql();
-    const record = recordIn(sql);
+    const record = recordIn(databaseOver(sql));
     const busy = { ...OWNER, id: "7", login: "busy" };
     record.begin(OWNER, REBOOT, NOW);
     record.begin(busy, REBOOT, NOW);
@@ -375,9 +375,9 @@ describe("how much the record keeps", () => {
 describe("the record of a hub on a machine", () => {
   test("outlives the hub, in a file only its owner reads", () => {
     const file = databaseFile(home());
-    recordIn(databaseIn(file).sql).begin(OWNER, REBOOT, NOW);
+    recordIn(databaseIn(file)).begin(OWNER, REBOOT, NOW);
 
-    expect(recordIn(databaseIn(file).sql).read(null, NOW)).toMatchObject([
+    expect(recordIn(databaseIn(file)).read(null, NOW)).toMatchObject([
       { by: PERSON, action: "reboot", outcome: "unknown" },
     ]);
     expect(statSync(file).mode % 0o1000).toBe(0o600);
@@ -388,7 +388,7 @@ describe("the record of a hub on a machine", () => {
     const folder = path.dirname(file);
     mkdirSync(path.dirname(folder), { recursive: true });
     writeFileSync(folder, "in the way");
-    const record = recordIn(databaseIn(file).sql);
+    const record = recordIn(databaseIn(file));
     expect(() => record.begin(OWNER, REBOOT, NOW)).toThrow();
 
     rmSync(folder);
