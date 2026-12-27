@@ -73,7 +73,7 @@ With `"follow": true`, the machine asks the repo once a minute where the branch 
 
 A container's files are gone with it, except in the folders `data` names. Each is a docker volume that the project's next release gets too.
 
-The old and the new release both have the folders for a moment during a deploy, from the start of the new container until the old one stops, about a minute at most. SQLite and most file stores take that. A database server that wants its folder to itself does not, so run that one elsewhere.
+The old and the new release both have the folders for a moment during a deploy, from the start of the new container until the old one stops, about a minute at most. SQLite and most file stores take that. A database server that wants its folder to itself does not, so [run that one as a database](databases.md) instead.
 
 A volume stays when you take its folder out of `data`, and when you remove the project, so a project of the same name finds it again. Delete it on the machine once you are sure. The project lists the name of each:
 
@@ -241,7 +241,7 @@ Docker gives a machine about 30 networks by default, and each project uses one.
 
 | Path | What it holds |
 | --- | --- |
-| `/etc/devbox/projects/<project>.env` | The project's secrets |
+| `/etc/devbox/projects/<project>.env` | The project's secrets, and the address of each [database](databases.md#connect-a-project) it is connected to |
 | `/var/lib/devbox/projects/<project>.json` | The project and its last 20 releases, `0600` |
 | `/var/lib/devbox/projects/<project>/<release>.log` | What each deploy said, `0600` |
 | `/var/lib/devbox/keys` | Each private repo's deploy key, and the git hosts' own keys, in a directory only root opens |

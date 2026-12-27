@@ -10,7 +10,9 @@ import {
   dropTag,
   exists,
   labelled,
+  networkOf,
   settleNetwork,
+  settleProjectNetwork,
 } from "../deploy/docker.ts";
 
 // WARNING: each tag names the Debian release too. PostgreSQL sorts text by the rules of its system's C library, and one that moves to another under a volume can no longer find rows by its indexes.
@@ -255,6 +257,46 @@ export const startServer = (
       ],
       START_MS
     );
+  });
+
+const isProjects = (network: string) =>
+  network.startsWith("devbox-") && !network.startsWith("devbox--");
+
+/**
+ * Has a database's server, which is on the networks in `on`, on the network of each of `projects`
+ * and on no other project's.
+ */
+export const joinProjects = (
+  database: string,
+  on: readonly string[],
+  projects: readonly string[]
+) =>
+  Effect.gen(function* () {
+    const wanted = new Set(projects.map(networkOf));
+
+    for (const network of on) {
+      if (isProjects(network) && !wanted.has(network)) {
+        yield* docker([
+          "network",
+          "disconnect",
+          "--force",
+          network,
+          serverOf(database),
+        ]);
+      }
+    }
+
+    for (const project of projects) {
+      if (!on.includes(networkOf(project))) {
+        yield* settleProjectNetwork(project);
+        yield* docker([
+          "network",
+          "connect",
+          networkOf(project),
+          serverOf(database),
+        ]);
+      }
+    }
   });
 
 /** Has docker start a database's server again whenever it exits, and at each boot. */

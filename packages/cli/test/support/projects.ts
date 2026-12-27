@@ -219,7 +219,7 @@ export const daemon = async <A, E>(
         ports: VISITOR_PORTS,
       });
 
-      const databases = yield* databasesHere({ state });
+      const databases = yield* databasesHere({ state }, projects);
 
       const answer = answerer({
         ops,

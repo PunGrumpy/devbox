@@ -10,6 +10,7 @@ import {
   findNewest,
   isHere,
   isReady,
+  joinProjects,
   keepServer,
   kindOf,
   pull,
@@ -30,6 +31,7 @@ import {
   foundAt,
   nowFailed,
   nowSettled,
+  reachedBy,
   standingOf,
 } from "./record.ts";
 import type { DatabaseRecord } from "./record.ts";
@@ -107,7 +109,11 @@ export const keptOf = (
     return kept;
   });
 
-const change = (kept: Kept, to: (record: DatabaseRecord) => DatabaseRecord) =>
+/** Writes down what `to` makes of a database's record, and has the hub told. */
+export const change = (
+  kept: Kept,
+  to: (record: DatabaseRecord) => DatabaseRecord
+) =>
   kept.shared.writing.withPermit(
     Effect.gen(function* () {
       const record = to(kept.record);
@@ -115,6 +121,21 @@ const change = (kept: Kept, to: (record: DatabaseRecord) => DatabaseRecord) =>
       kept.record = record;
       yield* Queue.offer(kept.shared.changes, true);
     })
+  );
+
+const joined = (kept: Kept, server: Labelled) =>
+  joinProjects(
+    kept.name,
+    Object.keys(server.addresses),
+    reachedBy(kept.record)
+  ).pipe(
+    Effect.catch(({ message }) =>
+      Effect.flatMap(Output, (out) =>
+        out.log(
+          `devboxd: database ${kept.name} is not on the networks of all its projects: ${message}`
+        )
+      )
+    )
   );
 
 const look = (kept: Kept) =>
@@ -130,6 +151,10 @@ const look = (kept: Kept) =>
 
     if (kept.isLiveUp !== wasLiveUp) {
       yield* Queue.offer(kept.shared.changes, true);
+    }
+
+    if (server?.running === true) {
+      yield* joined(kept, server);
     }
 
     const needed = [live, next].filter((image) => image !== null);
@@ -371,7 +396,8 @@ const round = (kept: Kept) =>
  * `stepOf` gives, and looks again, so a devboxd that stopped anywhere goes on from there. A step that
  * fails while something asked is on its way gives that up, and the image from before starts again.
  * Any other that fails is said, and tried again in `LOOK_MS`. A live server that exits is docker's to
- * start again.
+ * start again. At each look the server also joins the networks of the projects that reach it, since a
+ * new container is on none.
  */
 export const keep = (kept: Kept) =>
   Effect.repeat(round(kept), { until: (went) => went === "gone" });

@@ -2,6 +2,10 @@ import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { BoardRead } from "@devbox/machine/board-read.ts";
 import {
+  ALREADY_CONNECTED,
+  CONNECT_UNFINISHED,
+  DATABASE_CONNECTED,
+  DATABASE_DOWN,
   DATABASE_NAME_REFUSED,
   DATABASE_REFUSED,
   DATABASE_REMOVE_UNFINISHED,
@@ -10,8 +14,13 @@ import {
   DATABASE_UNWRITTEN,
   databaseAskOf,
   databaseNamed,
+  ENV_CONNECTED,
+  ENV_TAKEN,
   NO_DATABASE,
   NO_DOCKER_FOR_DATABASES,
+  NOT_CONNECTED,
+  PROJECT_CONNECTED,
+  USUAL_ENV,
   RemovedDatabase,
   SettlingDatabase,
   VOLUME_OF_ANOTHER,
@@ -577,6 +586,18 @@ const DatabaseAsked = Schema.fromJsonString(
       act: Schema.Literal("update"),
       database: Schema.String,
     }),
+    Schema.Struct({
+      act: Schema.Literal("connect"),
+      database: Schema.String,
+      project: Schema.String,
+      env: Schema.optionalKey(Schema.String),
+      replace: Schema.optionalKey(Schema.Boolean),
+    }),
+    Schema.Struct({
+      act: Schema.Literal("disconnect"),
+      database: Schema.String,
+      project: Schema.String,
+    }),
   ])
 );
 
@@ -586,11 +607,22 @@ const databaseFieldsIn = (body: string, by: string) =>
       Result.fail(
         refuse(
           400,
-          'Send {"act": "make", "database": "<name>", "engine": "postgresql", "version": "18"}, or {"act": "update", "database": "<name>"}.'
+          'Send {"act": "make", "database": "<name>", "engine": "postgresql", "version": "18"}, {"act": "update", "database": "<name>"}, {"act": "connect", "database": "<name>", "project": "<name>"} or {"act": "disconnect", "database": "<name>", "project": "<name>"}. A connect may add "env", DATABASE_URL unless you name another, and "replace": true.'
         )
       ),
-    onSome: (asked) =>
-      orRefused(databaseAskOf({ ...asked, by }), (fields) => ({ ...fields })),
+    onSome: (asked) => {
+      const sent: Fields =
+        asked.act === "connect"
+          ? {
+              ...asked,
+              by,
+              env: asked.env ?? USUAL_ENV,
+              replace: asked.replace === true ? "yes" : "no",
+            }
+          : { ...asked, by };
+
+      return orRefused(databaseAskOf(sent), () => sent);
+    },
   });
 
 const removeDatabaseFields = (url: string) => {
@@ -1328,6 +1360,61 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: BAD_GATEWAY,
     say: (name) =>
       `${name} removed only part of that database. Remove it again to finish.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(DATABASE_DOWN),
+    reply: CONFLICT,
+    say: (name) =>
+      `That database does not run on ${name} now. Try again once it does.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(ALREADY_CONNECTED),
+    reply: CONFLICT,
+    say: () =>
+      "That project is already connected to that database. For a new password, disconnect it and connect it again.",
+  },
+  {
+    status: CONFLICT,
+    is: saying(ENV_TAKEN),
+    reply: CONFLICT,
+    say: () =>
+      "That project already has a value of that name. Choose another name, or say that this may replace it.",
+  },
+  {
+    status: CONFLICT,
+    is: saying(ENV_CONNECTED),
+    reply: CONFLICT,
+    say: () =>
+      "Another database gives that project its address under that name. Disconnect that one first, or choose another name.",
+  },
+  {
+    status: NOT_FOUND,
+    is: saying(NOT_CONNECTED),
+    reply: NOT_FOUND,
+    say: () => "That project is not connected to that database.",
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(CONNECT_UNFINISHED),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name} did only part of that. Try again to finish. The journal of devboxd there says what stopped it.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(DATABASE_CONNECTED),
+    reply: CONFLICT,
+    say: () =>
+      "A project is connected to that database. Disconnect it first, then remove the database.",
+  },
+  {
+    status: CONFLICT,
+    is: saying(PROJECT_CONNECTED),
+    reply: CONFLICT,
+    say: () =>
+      "That project is connected to a database. Disconnect it first, then remove the project.",
   },
   {
     status: SERVER_ERROR,

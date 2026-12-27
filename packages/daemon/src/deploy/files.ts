@@ -132,6 +132,23 @@ export const secretsOf = (places: ProjectPlaces, project: string) =>
     return wrong === null ? names : [];
   });
 
+/** Every value the env file of `project` gives `name`. */
+export const valuesOf = (
+  places: ProjectPlaces,
+  project: string,
+  name: string
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = envFile(places, project);
+    const text = (yield* fs.exists(file)) ? yield* readText(file) : "";
+
+    return text
+      .split("\n")
+      .filter((line) => nameIn(line) === name)
+      .map((line) => line.slice(line.indexOf("=") + 1));
+  });
+
 /**
  * Sets `name` in the env file of `project` to `value`, or takes it out where that is null. Every
  * other line stays as it is, and so does the file's mode, `0600` for a new one. It fails on a file

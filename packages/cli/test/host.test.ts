@@ -10,7 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Host, procsOf, runtimeDirOf } from "@devbox/machine/host.ts";
+import {
+  Host,
+  procsOf,
+  runtimeDirOf,
+  TIMED_OUT,
+} from "@devbox/machine/host.ts";
 import { bootedAtOfStat } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Schema } from "effect";
 
@@ -93,6 +98,16 @@ describe("Host.run", () => {
 
     expect(ran.stdout).toBe("started\n");
     expect(ran.code).toBe(0);
+    expect(ran.tookMs).toBeLessThan(3000);
+  });
+
+  test("says a command ran out of time, also when it exits with 0 once it is stopped", async () => {
+    const ran = await ranOnHost(
+      ["/bin/sh", "-c", "trap 'exit 0' TERM; sleep 10 & wait"],
+      { timeoutMs: 300 }
+    );
+
+    expect(ran.code).toBe(TIMED_OUT);
     expect(ran.tookMs).toBeLessThan(3000);
   });
 });

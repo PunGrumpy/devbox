@@ -54,6 +54,10 @@ export interface FakeDocker {
   readonly volumes: Map<string, ReadonlyMap<string, string>>;
   /** The deploy keys a git host lets read its private repos, each as its public half. */
   readonly letIn: Set<string>;
+  /** Who may log in to each database's volume, and what PostgreSQL checks the password by, null once it is shut out. */
+  readonly logins: Map<string, Map<string, string | null>>;
+  /** Whether PostgreSQL refuses what devboxd tells it. */
+  sqlFails: boolean;
   /** The domains Caddy holds a certificate for. */
   readonly certificates: Set<string>;
   /** What every container has written. */
@@ -132,6 +136,8 @@ export const withDocker = (m: FakeMachine, state: string) => {
     behaviours: new Map(),
     volumes: new Map(),
     letIn: new Set(),
+    logins: new Map(),
+    sqlFails: false,
     certificates: new Set(),
     said: "",
     sites: new Map(),
@@ -293,6 +299,12 @@ export const withDocker = (m: FakeMachine, state: string) => {
       return failed(`Error response from daemon: network ${network} not found`);
     }
 
+    if (docker.containers.get(member)?.restarting === true) {
+      return failed(
+        `Error response from daemon: Container ${member} is restarting, wait until the container is running`
+      );
+    }
+
     if (verb === "connect") {
       members.add(member);
     }
@@ -396,6 +408,39 @@ export const withDocker = (m: FakeMachine, state: string) => {
       : failed("", 2);
   };
 
+  const inPsql = (args: readonly string[], statements: string) => {
+    const name = args[args.indexOf("psql") - 1] ?? "";
+
+    if (docker.containers.get(name)?.running !== true) {
+      return failed(`Error response from daemon: ${name} is not running`);
+    }
+
+    if (docker.sqlFails) {
+      return failed("ERROR:  could not write to the log", 3);
+    }
+
+    const logins = docker.logins.get(name) ?? new Map<string, string | null>();
+    docker.logins.set(name, logins);
+
+    const entered =
+      /alter role (?<who>\w+) with login .*password '(?<password>[^']+)'/u.exec(
+        statements
+      )?.groups;
+
+    if (entered?.who !== undefined) {
+      logins.set(entered.who, entered.password ?? null);
+    }
+
+    const out = /alter role (?<who>\w+) with nologin/u.exec(statements)?.groups
+      ?.who;
+
+    if (out !== undefined && logins.has(out)) {
+      logins.set(out, null);
+    }
+
+    return ok();
+  };
+
   const inProxy = (args: readonly string[]) => {
     if (docker.containers.get(PROXY)?.running !== true) {
       return failed(`Error: No such container: ${PROXY}`);
@@ -466,6 +511,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
 
       if (verb === "rm") {
         docker.volumes.delete(name);
+        docker.logins.delete(name);
         rmSync(mountpointIn(m.base, name), { recursive: true });
 
         return ok(`${name}\n`);
@@ -500,8 +546,18 @@ export const withDocker = (m: FakeMachine, state: string) => {
     ["build", buildFrom],
     [
       "exec",
-      (args) =>
-        args[1] === "pg_isready" ? isReady(args[0] ?? "") : inProxy(args),
+      (args) => {
+        if (args.includes("psql")) {
+          return inPsql(
+            args,
+            m.stdin.get(["docker", "exec", ...args].join(" ")) ?? ""
+          );
+        }
+
+        return args[1] === "pg_isready"
+          ? isReady(args[0] ?? "")
+          : inProxy(args);
+      },
     ],
     ["version", () => ok("29.1.0\n")],
     ["pull", ([image = ""]) => pull(image)],

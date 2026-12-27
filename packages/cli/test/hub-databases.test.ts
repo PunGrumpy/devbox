@@ -1,14 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ALREADY_CONNECTED,
+  CONNECT_UNFINISHED,
+  DATABASE_CONNECTED,
+  DATABASE_DOWN,
   DATABASE_NAME_REFUSED,
   DATABASE_REFUSED,
   DATABASE_REMOVE_UNFINISHED,
   DATABASE_SETTLING,
   DATABASE_TAKEN,
   DATABASE_UNWRITTEN,
+  ENV_CONNECTED,
+  ENV_TAKEN,
   NO_DATABASE,
   NO_DOCKER_FOR_DATABASES,
+  NOT_CONNECTED,
+  PROJECT_CONNECTED,
   VOLUME_OF_ANOTHER,
 } from "@devbox/machine/database.ts";
 import { Schema } from "effect";
@@ -60,6 +68,44 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
     ]);
   });
 
+  test("is connected to a project under DATABASE_URL unless another name is asked for, and disconnected", async () => {
+    const { ask, asked } = hubOver({ says: TAKEN });
+    const WEB = { act: "connect", database: "main", project: "web" };
+
+    const sent = async (body: string) => {
+      const reply = await ask("POST", DATABASE, { body });
+
+      return reply.status;
+    };
+
+    const usual = await sent(JSON.stringify(WEB));
+
+    const named = await sent(
+      JSON.stringify({ ...WEB, env: "MAIN_URL", replace: true })
+    );
+
+    const undone = await sent(JSON.stringify({ ...WEB, act: "disconnect" }));
+
+    expect([usual, named, undone]).toEqual([202, 202, 202]);
+    expect(asked).toEqual([
+      {
+        do: "database",
+        ...WEB,
+        env: "DATABASE_URL",
+        replace: "no",
+        by: "user-4242",
+      },
+      {
+        do: "database",
+        ...WEB,
+        env: "MAIN_URL",
+        replace: "yes",
+        by: "user-4242",
+      },
+      { do: "database", ...WEB, act: "disconnect", by: "user-4242" },
+    ]);
+  });
+
   test("is removed by the name in the address, and answers 200 with it", async () => {
     const { ask, asked } = hubOver({ says: saying(200, { removed: "main" }) });
     const reply = await ask("DELETE", `${DATABASE}?database=main`);
@@ -80,6 +126,11 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
         { ...MAIN, act: "update" },
         { act: "make", database: "main" },
         { act: "drop", database: "main" },
+        { act: "connect", database: "main" },
+        { act: "connect", database: "main", project: "../web" },
+        { act: "connect", database: "main", project: "web", env: "A B" },
+        { act: "connect", database: "main", project: "web", replace: "yes" },
+        { act: "disconnect", database: "main", project: "web", env: "A" },
       ].map(
         async (body) =>
           await ask("POST", DATABASE, { body: JSON.stringify(body) })
@@ -105,13 +156,21 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
   });
 
   test.each([
-    [400, DATABASE_REFUSED, 400, "That is not a database"],
+    [400, DATABASE_REFUSED, 400, "That is not something to ask"],
     [400, DATABASE_NAME_REFUSED, 400, "A database's name is"],
     [404, NO_DATABASE, 404, "edge-7 has no database of that name."],
     [409, DATABASE_TAKEN, 409, "Choose another name."],
     [409, DATABASE_SETTLING, 409, "Try again once that ends."],
     [409, VOLUME_OF_ANOTHER, 409, "that version to get the data back."],
     [409, NO_DOCKER_FOR_DATABASES, 409, "so it runs no databases."],
+    [409, DATABASE_DOWN, 409, "does not run on edge-7 now."],
+    [409, ALREADY_CONNECTED, 409, "disconnect it and connect it again."],
+    [409, ENV_TAKEN, 409, "Choose another name"],
+    [409, ENV_CONNECTED, 409, "Disconnect that one first"],
+    [404, NOT_CONNECTED, 404, "is not connected to that database."],
+    [502, CONNECT_UNFINISHED, 502, "Try again to finish."],
+    [409, DATABASE_CONNECTED, 409, "then remove the database."],
+    [409, PROJECT_CONNECTED, 409, "then remove the project."],
     [502, DATABASE_REMOVE_UNFINISHED, 502, "Remove it again to finish."],
     [500, DATABASE_UNWRITTEN, 500, "Check that its disk is not full"],
   ])(
