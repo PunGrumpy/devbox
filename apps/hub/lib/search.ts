@@ -18,6 +18,7 @@ import { may } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import type { Subject } from "@/lib/subject";
 import { whatItIs } from "@/lib/summary";
 
 export interface Part {
@@ -401,7 +402,7 @@ const nameRank = (name: string, words: readonly string[]) => {
 interface Group {
   hits: {
     excerpt: Part[];
-    machine: Machine | null;
+    subject: Subject | null;
     title: Part[];
     to: Route;
   }[];
@@ -411,9 +412,9 @@ interface Group {
 
 const machineHit = (machine: Machine, query: string, now: number) => ({
   excerpt: mark(describe(machine, now), query),
+  subject: { machine, kind: "machine" } satisfies Subject,
   title: mark(machine.name, query),
   to: { kind: "machine", name: machine.name, tab: "overview" } satisfies Route,
-  machine,
 });
 
 const PROJECTS_KEY = "devbox-projects";
@@ -423,7 +424,7 @@ const projectHit = (project: Project, query: string) => ({
     `${visitorsGet(project)} ${sourceText(project)}, on ${project.machine}.`,
     query
   ),
-  machine: null,
+  subject: { project, kind: "project" } satisfies Subject,
   title: mark(project.name, query),
   to: {
     kind: "project",
@@ -460,7 +461,7 @@ const databaseHit = (database: FleetDatabase, query: string) => {
 
   return {
     excerpt: mark(`${says} ${engineText(database)}, on ${machine}.`, query),
-    machine: null,
+    subject: { database, kind: "database" } satisfies Subject,
     title: mark(name, query),
     to: { machine, name, kind: "database", tab: "overview" } satisfies Route,
   };
@@ -484,7 +485,7 @@ const pagesGroup = (pages: readonly Page[], query: string) =>
         {
           hits: pages.map(({ excerpt, title, to }) => ({
             excerpt: mark(excerpt, ""),
-            machine: null,
+            subject: null,
             title: mark(title, query),
             to,
           })),

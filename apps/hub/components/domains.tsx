@@ -17,6 +17,7 @@ import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Away } from "@/components/standing";
+import { SubjectMark } from "@/components/subject-mark";
 import { DOMAIN_HEADS, domainRows, domainsFound } from "@/lib/domains";
 import type { DomainRow } from "@/lib/domains";
 import { machineNamed } from "@/lib/machines";
@@ -26,7 +27,17 @@ import { hrefOf } from "@/lib/route";
 
 const Row = ({
   machine,
-  row: { certificate, href, isAway, isOpen, leadsTo, name, to, ...row },
+  row: {
+    certificate,
+    href,
+    isAway,
+    isOpen,
+    leadsTo,
+    name,
+    subject,
+    to,
+    ...row
+  },
 }: {
   machine: Machine | null;
   row: DomainRow;
@@ -36,7 +47,10 @@ const Row = ({
       <RowName href={hrefOf(to)} isLong name={name} />
     </td>
     <td className="text-muted">
-      <Clipped className="max-w-48">{leadsTo}</Clipped>
+      <span className="flex items-center gap-2">
+        <SubjectMark subject={subject} />
+        <Clipped className="max-w-48">{leadsTo}</Clipped>
+      </span>
     </td>
     <td>
       <span

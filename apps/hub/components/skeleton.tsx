@@ -50,6 +50,7 @@ import {
   NameWords,
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
+import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { HUB_TILE } from "@/components/topology";
 import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
@@ -140,6 +141,18 @@ const Side = ({ route }: SideProps) => (
   </aside>
 );
 
+const CrumbMark = ({ subject }: Pick<CrumbStep, "subject">) => {
+  if (subject === undefined) {
+    return null;
+  }
+
+  return subject.kind === "machine" || subject.kind === "database" ? (
+    <Skeleton className="size-4" />
+  ) : (
+    <SubjectMark subject={subject} />
+  );
+};
+
 const Crumb = ({ route }: { route: Route }) => {
   const steps = stepsOf(route, null);
   const deep = steps.length > 1;
@@ -152,7 +165,7 @@ const Crumb = ({ route }: { route: Route }) => {
         <HubLogo className="size-4" />
         <span className="max-side:hidden">devbox</span>
       </span>
-      {steps.map(({ brand, href, label }: CrumbStep, index) => (
+      {steps.map(({ href, label, subject }: CrumbStep, index) => (
         <span
           className={`flex min-w-0 items-center gap-2 ${href === null ? "text-fg" : "shrink-0 max-[22.5rem]:hidden"}`}
           key={label}
@@ -160,14 +173,7 @@ const Crumb = ({ route }: { route: Route }) => {
           <ChevronIcon
             className={`text-muted size-3 shrink-0 rotate-90 ${deep && index === 0 ? "max-side:hidden" : ""}`}
           />
-          {brand === null ? <Skeleton className="size-4" /> : null}
-          {brand ? (
-            <BrandMark
-              brand={brand}
-              className="size-4 shrink-0"
-              fallback="machine"
-            />
-          ) : null}
+          <CrumbMark subject={subject} />
           <span className="truncate">{label}</span>
         </span>
       ))}
@@ -606,7 +612,18 @@ const Content = ({ route }: { route: Route }) => {
     case "project": {
       return (
         <ProjectSkeleton
-          head={<NameWords>{route.name}</NameWords>}
+          head={
+            <NameWords
+              mark={
+                <ProjectMark
+                  className="size-5"
+                  project={{ name: route.name }}
+                />
+              }
+            >
+              {route.name}
+            </NameWords>
+          }
           tab={route.tab}
         />
       );

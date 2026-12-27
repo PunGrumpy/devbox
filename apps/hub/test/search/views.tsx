@@ -491,7 +491,11 @@ const brokenLists = (snapshot: Snapshot) => {
   return machines.every(({ name }) => {
     const [first] = search({ machines }, name, NOW).groups;
 
-    return first?.hits[0]?.machine?.name.toLowerCase() === name.toLowerCase();
+    const to = first?.hits[0]?.to;
+
+    return (
+      to?.kind === "machine" && to.name.toLowerCase() === name.toLowerCase()
+    );
   })
     ? null
     : "Enter does not open the machine whose name was typed";
