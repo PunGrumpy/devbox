@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { once } from "node:events";
 import {
   chmodSync,
@@ -1116,6 +1116,10 @@ for (const running of [byToken, byOAuth]) {
         headers: owner,
       });
 
+    beforeEach(async () => {
+      expect(await statusOf(tunnel("DELETE"))).toBe(204);
+    });
+
     test("the snapshot names the zone, and no machine has a tunnel yet", async () => {
       const { snapshot: seen } = await machines();
       expect(seen.cloudflare).toEqual({ zone: "example.com", kind });
@@ -1158,6 +1162,7 @@ for (const running of [byToken, byOAuth]) {
     });
 
     test("no secret reaches the snapshot, the hub's log, or tunnels.json", async () => {
+      expect(await statusOf(tunnel("POST"))).toBe(202);
       const { text } = await machines();
       const remembered = readFileSync(tunnelsFile(m.home), "utf-8");
 
@@ -1175,7 +1180,8 @@ for (const running of [byToken, byOAuth]) {
       }
     });
 
-    test("the hub keeps its login, tunnels and history under ~/.local/state/devbox, the login for the owner alone", () => {
+    test("the hub keeps its login, tunnels and history under ~/.local/state/devbox, the login for the owner alone", async () => {
+      expect(await statusOf(tunnel("POST"))).toBe(202);
       const dir = path.join(m.home, ".local", "state", "devbox");
 
       const plain = path.join(mkdtempSync(path.join(tmpdir(), "umask-")), "f");
@@ -1203,6 +1209,7 @@ for (const running of [byToken, byOAuth]) {
     });
 
     test("when the spoke does not take it: 502", async () => {
+      expect(await statusOf(tunnel("POST"))).toBe(202);
       const { answerPost } = m;
       m.answerPost = () => false;
       const response = await tunnel("DELETE");
@@ -1219,6 +1226,7 @@ for (const running of [byToken, byOAuth]) {
     });
 
     test("unpublishing: 204, the spoke is told, and the machine has no tunnel", async () => {
+      expect(await statusOf(tunnel("POST"))).toBe(202);
       const before = m.posts.length;
       const response = await tunnel("DELETE");
       expect(response.status).toBe(204);
@@ -1289,7 +1297,6 @@ for (const running of [byToken, byOAuth]) {
     });
 
     test("when the spoke's answer to a publish is lost, the machine may be public: it shows as public until it is unpublished", async () => {
-      expect(await statusOf(tunnel("DELETE"))).toBe(204);
       const { answerPost } = m;
       m.answerPost = () => false;
       const response = await tunnel("POST");
@@ -1509,6 +1516,17 @@ describe("devbox hub, connected to Cloudflare from its page", () => {
       .cloudflare;
   };
 
+  const save = async () =>
+    await sendJson("PUT", {
+      token: CLOUDFLARE_TOKEN,
+      account: ACCOUNT.id,
+      zone: "Example.ORG",
+    });
+
+  beforeEach(async () => {
+    expect(await statusOf(send("DELETE"))).toBe(204);
+  });
+
   test("with no login saved, the snapshot says so", async () => {
     expect(await loginNow()).toBeNull();
   });
@@ -1541,13 +1559,7 @@ describe("devbox hub, connected to Cloudflare from its page", () => {
   });
 
   test("with both named: 200, the login is saved, and the very next snapshot shows it", async () => {
-    const saved = await sendJson("PUT", {
-      token: CLOUDFLARE_TOKEN,
-      account: ACCOUNT.id,
-      zone: "Example.ORG",
-    });
-
-    expect(saved).toEqual({
+    expect(await save()).toEqual({
       status: 200,
       json: { zone: "example.org", kind: "token" },
     });
@@ -1560,6 +1572,7 @@ describe("devbox hub, connected to Cloudflare from its page", () => {
   });
 
   test("a token Cloudflare refuses: 502 with what Cloudflare said, and the saved login stays", async () => {
+    await save();
     cf.refuse = () => `Invalid API Token ${CLOUDFLARE_TOKEN}`;
 
     const refused = await sendJson("PUT", {
@@ -1579,6 +1592,7 @@ describe("devbox hub, connected to Cloudflare from its page", () => {
   });
 
   test("a body past two kilobytes is cut off, and the hub still answers", async () => {
+    await save();
     expect(
       await statusOf(send("PUT", JSON.stringify({ token: "x".repeat(4096) })))
     ).toBe(413);
@@ -1586,6 +1600,7 @@ describe("devbox hub, connected to Cloudflare from its page", () => {
   });
 
   test("DELETE: 204, the file is gone, the very next snapshot has no login, and again is 204", async () => {
+    await save();
     const deleted = await send("DELETE");
     expect(deleted.status).toBe(204);
     expect(deleted.json).toBeUndefined();
@@ -1594,8 +1609,12 @@ describe("devbox hub, connected to Cloudflare from its page", () => {
     expect(await statusOf(send("DELETE"))).toBe(204);
   });
 
-  test("the token is in no reply and never in the hub's log", () => {
-    expect(replies.length).toBeGreaterThan(5);
+  test("the token is in no reply and never in the hub's log", async () => {
+    await save();
+    await loginNow();
+    cf.refuse = () => `Invalid API Token ${CLOUDFLARE_TOKEN}`;
+    await save();
+    cf.refuse = constUndefined;
 
     for (const text of [...replies, hub.err(), hub.out()]) {
       expect(text).not.toContain(CLOUDFLARE_TOKEN);
