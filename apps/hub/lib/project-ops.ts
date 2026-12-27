@@ -176,6 +176,37 @@ export const requestSecret = async (
   );
 };
 
+/** A secret's name with the value to write. */
+export interface SecretValue {
+  readonly name: string;
+  readonly value: string;
+}
+
+/**
+ * Writes `secrets` one after another, since each is a request of its own, and stops at the first the
+ * machine does not take. The answer says which that was and why, or is null once it has them all.
+ */
+export const requestSecrets = async (
+  project: ProjectName & Pick<Project, "sealTo">,
+  [secret, ...rest]: readonly SecretValue[],
+  request: FetchLike = fetch
+): Promise<{
+  readonly message: string;
+  readonly name: string;
+  readonly signedOut: boolean;
+} | null> => {
+  if (secret === undefined) {
+    return null;
+  }
+
+  const { name, value } = secret;
+  const outcome = await requestSecret(project, name, value, request);
+
+  return outcome.ok
+    ? await requestSecrets(project, rest, request)
+    : { name, message: outcome.message, signedOut: outcome.signedOut };
+};
+
 /** Asks for a backup of the folders a project keeps, now. */
 export const requestBackup = async (
   { machine, name }: ProjectName,

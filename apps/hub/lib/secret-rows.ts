@@ -10,6 +10,9 @@ export interface Row {
   };
 }
 
+/** How many of the secrets a repo names the page offers at once. */
+export const FEW_SECRETS = 6;
+
 /**
  * The rows that hold anything, each with what is wrong with it now. A pasted value that a field cannot
  * hold leaves the field empty, so what was wrong with that one still is.

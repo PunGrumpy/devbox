@@ -9,6 +9,7 @@ import {
   requestProjectLog,
   requestRemoval,
   requestSecret,
+  requestSecrets,
 } from "@/lib/project-ops";
 import type { ProjectSpec } from "@/lib/project-spec";
 
@@ -263,6 +264,39 @@ describe("a project's secrets", () => {
       signedOut: false,
     });
     expect(heard).toEqual([]);
+  });
+});
+
+describe("several secrets", () => {
+  const SECRETS = ["ONE", "TWO", "THREE"].map((name) => ({
+    name,
+    value: "made-up-value",
+  }));
+
+  test("are written one after another", async () => {
+    const heard: [string, RequestInit?][] = [];
+
+    expect(
+      await requestSecrets(
+        HOLDER,
+        SECRETS,
+        answering(Response.json({ name: "ONE", project: "shop" }), heard)
+      )
+    ).toBeNull();
+    expect(heard).toHaveLength(SECRETS.length);
+  });
+
+  test("stop at the first one refused, and say which", async () => {
+    const heard: [string, RequestInit?][] = [];
+
+    expect(
+      await requestSecrets(
+        HOLDER,
+        SECRETS,
+        answering(Response.json({ error: "No." }, { status: 502 }), heard)
+      )
+    ).toEqual({ message: "No.", name: "ONE", signedOut: false });
+    expect(heard).toHaveLength(1);
   });
 });
 

@@ -8,6 +8,7 @@ import { QUIET_LINK, TAP } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
 import { entriesIn, nameProblem, valueProblem } from "@/lib/env-file";
 import type { Entry } from "@/lib/env-file";
+import { checkedRows, problemIn } from "@/lib/secret-rows";
 import type { Row } from "@/lib/secret-rows";
 
 const MANY_LINES = valueProblem("\n") ?? null;
@@ -24,7 +25,9 @@ const openField = (field: HTMLInputElement) => {
 /**
  * The rows of new secrets. A value lives in its field alone and never in React's state, so it is gone
  * with the field once it is written: `typedIn` reads it there, and one pasted waits in `coming` only
- * until its field is on the page.
+ * until its field is on the page. `offer` puts in an empty row for each name, in place of the rows it
+ * offered before that nobody filled in, and `more` adds to those. `filled` gives the secrets that have a value, or null once it has
+ * put the focus on one a machine would refuse.
  */
 export const useRows = () => {
   const [rows, setRows] = useState<readonly Row[]>([]);
@@ -32,6 +35,7 @@ export const useRows = () => {
   const fields = useRef(new Map<number, HTMLInputElement>());
   const coming = useRef(new Map<number, string>());
   const wanted = useRef<number | null>(null);
+  const offered = useRef<ReadonlySet<string>>(new Set());
 
   const rowOf = ({ name, value }: Entry) => {
     last.current += 1;
@@ -54,6 +58,12 @@ export const useRows = () => {
   };
 
   const typedIn = (id: number) => fields.current.get(id)?.value ?? "";
+
+  const focus = (id: number, place: "name" | "value") => {
+    const field = fields.current.get(id);
+
+    (place === "name" ? nameBeside(field) : field)?.focus();
+  };
 
   return {
     add: (name = "") => {
@@ -102,10 +112,48 @@ export const useRows = () => {
         ?.focus();
       setRows((before) => before.filter((each) => each.id !== id));
     },
-    focus: (id: number, place: "name" | "value") => {
-      const field = fields.current.get(id);
+    filled: () => {
+      const checked = checkedRows(
+        rows.filter(({ id }) => typedIn(id) !== ""),
+        typedIn
+      );
 
-      (place === "name" ? nameBeside(field) : field)?.focus();
+      const bad = checked.find((row) => problemIn(row) !== null);
+
+      if (bad === undefined) {
+        return checked.map(({ id, name }) => ({ name, value: typedIn(id) }));
+      }
+
+      const now = new Map(checked.map((row) => [row.id, row]));
+
+      setRows(rows.map((row) => now.get(row.id) ?? row));
+      focus(bad.id, problemIn(bad) ?? "name");
+
+      return null;
+    },
+    more: (names: readonly string[]) => {
+      const added = names.map((name) => rowOf({ name, value: "" }));
+
+      wanted.current = added[0]?.id ?? null;
+      offered.current = new Set([...offered.current, ...names]);
+      setRows((before) => [...before, ...added]);
+    },
+    offer: (names: readonly string[]) => {
+      const before = offered.current;
+
+      const kept = rows.filter(
+        ({ id, name }) => typedIn(id) !== "" || !before.has(name)
+      );
+
+      const there = new Set(kept.map(({ name }) => name));
+
+      offered.current = new Set(names);
+      setRows([
+        ...kept,
+        ...names.flatMap((name) =>
+          there.has(name) ? [] : [rowOf({ name, value: "" })]
+        ),
+      ]);
     },
     paste: (entries: readonly Entry[]) => {
       const pasted = new Set(entries.map(({ name }) => name));
@@ -118,12 +166,13 @@ export const useRows = () => {
       setRows([...kept, ...entries.map(rowOf)]);
     },
     set: setRows,
+    focus,
     rows,
     typedIn,
   };
 };
 
-type Rows = ReturnType<typeof useRows>;
+export type Rows = ReturnType<typeof useRows>;
 
 const ROUND = `text-muted hover:text-fg hover:bg-fg/8 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) disabled:cursor-default disabled:opacity-50 ${TAP}`;
 
