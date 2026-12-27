@@ -38,12 +38,6 @@
     "ultracite": "8.4.0",
     "wrangler": "4.169.1"
   },
-  "trustedDependencies": [],
-  "devEngines": {
-    "packageManager": {
-      "name": "bun",
-      "version": "1.4.4",
-      "onFail": "warn"
-    }
-  }
+  "packageManager": "bun@1.4.4",
+  "trustedDependencies": []
 }
