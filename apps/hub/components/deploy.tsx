@@ -34,12 +34,7 @@ import { EMPTY_LOG } from "@/lib/install";
 import { ago } from "@/lib/machines";
 import { ACT_WORDS } from "@/lib/project-acts";
 import { requestDeploy } from "@/lib/project-ops";
-import {
-  hasRelease,
-  isProject,
-  releaseNamed,
-  visitorsGet,
-} from "@/lib/projects";
+import { hasRelease, releaseNamed, visitorsGet } from "@/lib/projects";
 import type { Project, ProjectName, Release } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { markSignedOut } from "@/lib/store";
@@ -53,6 +48,7 @@ type Asking =
   | { readonly back: boolean; readonly phase: "sending" }
   | {
       readonly ended: string | null;
+      readonly isRead: () => boolean;
       readonly message: string;
       readonly phase: "refused";
       readonly started: "maybe" | "no";
@@ -69,11 +65,10 @@ const lastEnded = (releases: Project["releases"]) =>
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
  * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
  * forgotten once another deploy starts or the machine keeps another release, since the answer would
- * be to another question. A refusal ends once a release has ended after it, for which `ended` is the
- * last one that had by then, or null until the page has read which that is, and one whose answer was
- * lost as soon as a deploy starts, which shows that the machine took it. One the hub refused stays
- * beside a deploy that somebody else started. `giveUp` forgets a question that left the page
- * unanswered.
+ * be to another question. A refusal ends once a release ends that had not by the first read after it:
+ * `ended` is the last one that had, or null until then. One whose answer was lost ends as soon as a
+ * deploy starts, which shows that the machine took it. One the hub refused stays beside a deploy that
+ * somebody else started. `giveUp` forgets a question that left the page unanswered.
  */
 export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -91,7 +86,11 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
   if (asking?.phase === "refused") {
     if (next !== null && asking.started === "maybe") {
       setAsking({ id: next, phase: "taken" });
-    } else if (asking.ended !== null && asking.ended !== ended) {
+    } else if (asking.ended === null) {
+      if (asking.isRead()) {
+        setAsking({ ...asking, ended });
+      }
+    } else if (asking.ended !== ended) {
       setAsking(null);
     }
   }
@@ -142,22 +141,11 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
       setAsking({
         message,
         started,
-        ended: started === "no" ? null : ended,
+        ended: null,
+        isRead: projectsStore.mark(),
         phase: "refused",
       });
-      await projectsStore.refresh();
-
-      const now = projectsStore
-        .getState()
-        .projects?.find((each) => isProject(each, project));
-
-      if (now !== undefined) {
-        setAsking((was) =>
-          was?.phase === "refused" && was.ended === null
-            ? { ...was, ended: lastEnded(now.releases) }
-            : was
-        );
-      }
+      void projectsStore.refresh();
     }
   };
 

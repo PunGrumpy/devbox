@@ -66,9 +66,10 @@ interface Options {
 
 /**
  * The hub's projects as a store React can follow. It asks every 15 seconds, and every 2 while a
- * deploy or a backup is on its way, or one starts by itself once a repo has its key. A machine reports a change within about a second of it, so after asking one
- * for something, `until` asks once a second, up to ten times, and says whether the list came to
- * show it. A hub without projects is asked once and then only on `refresh`.
+ * deploy or a backup is on its way, or one starts by itself once a repo has its key. A machine
+ * reports a change within about a second of it, so after asking one for something, `until` asks once
+ * a second, up to ten times, and says whether the list came to show it. What `mark` gives says later
+ * whether the list was read since. A hub without projects is asked once and then only on `refresh`.
  */
 export const createProjectsStore = (
   request: FetchLike,
@@ -187,7 +188,13 @@ export const createProjectsStore = (
     };
   };
 
-  return { refresh, subscribe, until, getState: () => state };
+  return {
+    refresh,
+    subscribe,
+    until,
+    getState: () => state,
+    mark: turns.mark,
+  };
 };
 
 const ask: FetchLike = async (url, init) => await fetch(url, init);

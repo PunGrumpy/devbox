@@ -52,9 +52,14 @@ const TAKEN = {
 
 let answers: Answers = TAKEN;
 let taken = false;
+let isUnread = false;
 const sent: string[] = [];
 
 const answerTo = (path: string) => {
+  if (path === "/api/projects" && isUnread) {
+    return { body: { error: "The hub restarts." }, status: 503 };
+  }
+
   if (path === "/api/projects") {
     return { body: { projects: [taken ? answers.now : SHOP] }, status: 200 };
   }
@@ -183,6 +188,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   answers = TAKEN;
   taken = false;
+  isUnread = false;
   sent.length = 0;
 });
 
@@ -197,6 +203,18 @@ const becomes = async (now: Project) => {
     await projectsStore.refresh();
   });
 };
+
+const ENDED = {
+  ...SHOP,
+  deployment: { kept: "3", live: "4", next: null },
+  releases: [release("4"), ...SHOP.releases],
+} satisfies Project;
+
+const ENDED_AGAIN = {
+  ...SHOP,
+  deployment: { kept: "4", live: "5", next: null },
+  releases: [release("5"), ...ENDED.releases],
+} satisfies Project;
 
 describe("Deploy", () => {
   test("asks for the newest version, then shows the deploy its machine is at", async () => {
@@ -309,6 +327,27 @@ describe("Deploy", () => {
 
     expect(said()).not.toContain(error);
   });
+
+  test.each([
+    ["the hub refused", "This takes the role of member.", 403],
+    ["had no answer", "edge-7 did not start the deploy.", 502],
+  ])(
+    "still says why one that %s did not start, when the read after it fails and the next has an earlier release",
+    async (_, error, status) => {
+      answers = { deploy: { body: { error }, status }, now: ENDED };
+      await mount(allowing("deploy", "project-log"));
+      isUnread = true;
+      await press("Deploy");
+      isUnread = false;
+      await becomes(ENDED);
+
+      expect(said()).toContain(error);
+
+      await becomes(ENDED_AGAIN);
+
+      expect(said()).not.toContain(error);
+    }
+  );
 
   test("takes back that it did not start once the page shows the deploy, and gives the focus back at its end", async () => {
     answers = {
