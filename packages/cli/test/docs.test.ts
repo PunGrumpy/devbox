@@ -11,10 +11,13 @@ import { ROOT_OPS, WORKSPACE_ENTRY } from "@devbox/machine/signed.ts";
 import { TOOLS } from "@devbox/machine/tool-list.ts";
 import { Console, Effect } from "effect";
 
-import { machineAction } from "../src/hub/act.ts";
 import { Role } from "../src/hub/roles.ts";
+import { SIGNED_IN } from "./support/callers.ts";
 import { makeMachine } from "./support/host.ts";
+import { KNOWN_MACHINE, received, workerHub } from "./support/hubs.ts";
+import { memoryKv } from "./support/kv.ts";
 import { capture, daemonLayer, devbox } from "./support/run.ts";
+import { BOTH_TOKENS } from "./support/tokens.ts";
 
 const ROOT = path.join(import.meta.dir, "../../..");
 
@@ -60,16 +63,20 @@ const codeOf = (text: string) => {
 const rowsOf = (page: string, heading: string) => {
   const lines = read(page).split("\n");
 
-  const first = lines.findIndex((line) =>
-    new RegExp(`^\\| ${heading} +\\|`, "u").test(line)
-  );
+  const rows = lines.flatMap((line, index) => {
+    if (!new RegExp(`^\\| ${heading} +\\|`, "u").test(line)) {
+      return [];
+    }
 
-  expect(first, `${page} has a table of ${heading}`).toBeGreaterThan(-1);
+    const below = lines.slice(index + 2);
+    const end = below.findIndex((each) => !each.startsWith("|"));
 
-  const rows = lines.slice(first + 2);
-  const end = rows.findIndex((line) => !line.startsWith("|"));
+    return below.slice(0, end === -1 ? undefined : end);
+  });
 
-  return rows.slice(0, end === -1 ? undefined : end).map((line) =>
+  expect(rows, `${page} has a table of ${heading}`).not.toBeEmpty();
+
+  return rows.map((line) =>
     line
       .split("|")
       .slice(1, -1)
@@ -126,17 +133,28 @@ const subcommandsIn = (help: string) =>
     ...(help.split("SUBCOMMANDS\n")[1] ?? "").matchAll(/^ {2}(?<name>\S+)/gmu),
   ].map((match) => match.groups?.name ?? "");
 
+interface Named {
+  readonly named: readonly string[];
+  /** A word where a subcommand goes that is none. */
+  readonly unknown: string | null;
+}
+
 const commandIn: (
   program: Program,
   words: readonly string[],
   named?: readonly string[]
-) => Promise<readonly string[]> = async (program, words, named = []) => {
+) => Promise<Named> = async (program, words, named = []) => {
   const [word = "", ...rest] = words;
   const below = subcommandsIn(await helpOf(program, named));
 
-  return below.includes(word)
-    ? await commandIn(program, rest, [...named, word])
-    : named;
+  if (below.includes(word)) {
+    return await commandIn(program, rest, [...named, word]);
+  }
+
+  return {
+    named,
+    unknown: below.length > 0 && /^[a-z]/u.test(word) ? word : null,
+  };
 };
 
 const GLOBAL_FLAGS = new Set(["--help", "--version"]);
@@ -146,10 +164,10 @@ const takes = (help: string, flag: string) =>
   new RegExp(`^ +${flag.replace("--no-", "--(?:no-)?")}\\b`, "mu").test(help);
 
 const wrongWith = async (program: Program, words: readonly string[]) => {
-  const named = await commandIn(program, words);
+  const { named, unknown } = await commandIn(program, words);
 
-  if (named.length === 0 && /^[a-z]/u.test(words[0] ?? "")) {
-    return [`${program} has no ${words[0]}`];
+  if (unknown !== null) {
+    return [`${[program, ...named].join(" ")} has no ${unknown}`];
   }
 
   const help = await helpOf(program, named);
@@ -207,36 +225,43 @@ describe("a command in the docs is one devbox has", () => {
   });
 });
 
-test("Set up a machine names every flag of devbox up", async () => {
+test("the tables of Set up a machine have the flags of devbox up", async () => {
   const help = await helpOf("devbox", ["up"]);
 
   const flags = [
     ...(help.split("FLAGS\n")[1] ?? "").matchAll(/^ {2}(?<flag>--[a-z-]+)/gmu),
   ].map((match) => match.groups?.flag ?? "");
 
-  const said = codeOf(read("docs/machine.md")).join("\n");
+  const said = rowsOf("docs/machine.md", "Flag").map(([flag = ""]) =>
+    flag.replace("--no-", "--")
+  );
 
-  expect(flags.length).toBeGreaterThan(15);
-  expect(
-    flags.filter(
-      (flag) =>
-        !new RegExp(
-          `(?:${flag}|${flag.replace("--", "--no-")})(?![\\w-])`,
-          "u"
-        ).test(said)
-    )
-  ).toEqual([]);
+  expect(said.toSorted()).toEqual(
+    flags.filter((flag) => flag !== "--rex").toSorted()
+  );
 });
 
-const SETTING = /\b(?:DEVBOX|GITHUB|HUB|T3)_[A-Z\d_]+\b/gu;
+const NAME = /\b[A-Z][A-Z\d]*(?:_[A-Z\d]+)+\b/gu;
+const SETTING = /^(?:DEVBOX|HUB)_|^GITHUB_CLIENT_|^T3_|^RESTIC_HOST$/u;
+
+/** The names in a block of only `NAME=value` lines, which is a file devbox reads. */
+const inEnvFiles = (text: string) =>
+  [
+    ...text.matchAll(
+      /^ *```sh\n(?<lines>(?: *[A-Z][A-Z\d_]*=(?:<[^>]*>|[^\s<])*\n)+) *```$/gmu
+    ),
+  ]
+    .flatMap((match) => (match.groups?.lines ?? "").trim().split("\n"))
+    .map((line) => line.trim().split("=")[0] ?? "");
 
 describe("the settings", () => {
-  test("one the docs name is one the code reads", () => {
+  test("one the docs name is one the code has", () => {
     expect(
       foundIn((text) =>
-        (text.match(SETTING) ?? []).filter(
-          (name) => !new RegExp(`\\b${name}\\b`, "u").test(SOURCES)
-        )
+        [
+          ...(text.match(NAME) ?? []).filter((name) => SETTING.test(name)),
+          ...inEnvFiles(text),
+        ].filter((name) => !new RegExp(`\\b${name}\\b`, "u").test(SOURCES))
       )
     ).toEqual([]);
   });
@@ -247,7 +272,7 @@ describe("the settings", () => {
     const [env = ""] =
       worker.split("export interface HubEnv {")[1]?.split("\n}") ?? [];
 
-    const names = [...new Set(env.match(SETTING))];
+    const names = [...new Set(env.match(NAME))];
     const docs = PAGES.map(read).join("\n");
 
     expect(names.length).toBeGreaterThan(10);
@@ -258,37 +283,40 @@ describe("the settings", () => {
 });
 
 const NOT_OURS = new Set([
-  "Access Key ID",
-  "Add route",
-  "Authorization callback URL",
   "Authorize",
-  "Developer settings",
   "Generate a new client secret",
-  "Homepage URL",
-  "Manage API tokens",
-  "Manage Account",
-  "Manage OAuth authorizations",
-  "New OAuth App",
-  "OAuth Apps",
-  "OAuth clients",
-  "Object Read & Write",
-  "Secret Access Key",
-  "Settings → Init Command",
-  "Settings → Remote Orca Servers",
   "Variables and Secrets",
 ]);
 
-const LEADS_A_LINE = /^(?:- )?$/u;
+const LEADS_TO_A_LABEL =
+  /\b(?:choose|menu|open|pick|press|select|then|under)(?: the)? $/iu;
 
+const BETWEEN_LABELS = /^(?:,|, and|, or| and| or| >)? $/u;
+
+/** The bold words a person is told to press or open, in the sections about the hub page. */
 const labelsIn = (text: string) =>
-  text.split("\n").flatMap((line) => {
-    const [before = "", ...parts] = line.split("**");
-    const from = LEADS_A_LINE.test(before) ? 2 : 0;
+  text
+    .split(/^(?=#+ )/mu)
+    .filter((section) => /\b(?:hub|page)\b/iu.test(section))
+    .flatMap((section) => section.split("\n"))
+    .filter((line) => !/\bon GitHub\b|\bdashboard\b/iu.test(line))
+    .flatMap((line) => {
+      const parts = line.split("**");
+      let isLabel = false;
 
-    return parts.flatMap((part, index) =>
-      index < from || index % 2 === 1 || part.endsWith(".") ? [] : [part]
-    );
-  });
+      return parts.flatMap((part, index) => {
+        if (index % 2 === 1) {
+          return isLabel ? [part] : [];
+        }
+
+        isLabel =
+          LEADS_TO_A_LABEL.test(part) ||
+          (isLabel && BETWEEN_LABELS.test(part)) ||
+          /^ (?:tab|on the hub)\b/u.test(parts[index + 2] ?? "");
+
+        return [];
+      });
+    });
 
 const isShown = (label: string) => {
   const said = RegExp.escape(label);
@@ -299,7 +327,7 @@ const isShown = (label: string) => {
   ).test(SOURCES);
 };
 
-test("a label in bold is one the hub page shows", () => {
+test("a label the docs say to press or open is one the hub page shows", () => {
   expect(
     foundIn((text) =>
       labelsIn(text).filter((label) => !NOT_OURS.has(label) && !isShown(label))
@@ -307,29 +335,46 @@ test("a label in bold is one the hub page shows", () => {
   ).toEqual([]);
 });
 
-const ROUTE = /(?<method>GET|POST|PUT|DELETE) (?<route>\/api\/[\w<>/-]+)/gu;
+const ROUTE =
+  /(?<method>[A-Z]+) (?<route>\/api\/[^\s`?]+)(?<after>` answers 405)?/gu;
 
-test("a request in the docs is one the hub or the spoke takes", () => {
-  expect(
-    foundIn((text) =>
-      [...text.matchAll(ROUTE)].flatMap(([said, method = "", route = ""]) => {
-        const asked = machineAction(
-          route.replaceAll(/<[^<>]+>/gu, "x"),
-          method
-        );
+const NOT_THERE = "Nothing is here.";
 
-        const [fixed = ""] = route.split("/<");
+test("the hub on Cloudflare takes each request in the docs", async () => {
+  const hub = workerHub(memoryKv(), BOTH_TOKENS, []);
 
-        const isTaken =
-          asked === undefined
-            ? !/^\/api\/machines\/<[^<>]+>\//u.test(route) &&
-              new RegExp(`["\`]${fixed}["\`/]`, "u").test(SOURCES)
-            : asked.action !== undefined;
-
-        return isTaken ? [] : [said];
-      })
+  const requests = PAGES.flatMap((page) =>
+    [...read(page).matchAll(ROUTE)].flatMap(({ groups }) =>
+      groups?.after === undefined
+        ? [{ page, method: groups?.method ?? "", route: groups?.route ?? "" }]
+        : []
     )
-  ).toEqual([]);
+  );
+
+  const wrong = await Promise.all(
+    requests.map(async ({ method, page, route }) => {
+      const { reply } = await hub({
+        ...received(
+          method,
+          `https://hub.example.com${route.replaceAll(/<[^<>]+>/gu, KNOWN_MACHINE)}`
+        ),
+        caller: SIGNED_IN,
+      });
+
+      const isTaken =
+        reply.status === 405
+          ? Object.entries(reply.headers).some(
+              ([name, value]) =>
+                name === "allow" && value.split(", ").includes(method)
+            )
+          : !String(reply.body).includes(NOT_THERE);
+
+      return isTaken ? [] : [`${page}: ${method} ${route}`];
+    })
+  );
+
+  expect(requests.length).toBeGreaterThan(40);
+  expect(wrong.flat()).toEqual([]);
 });
 
 describe("a table in the docs has what the code has", () => {
