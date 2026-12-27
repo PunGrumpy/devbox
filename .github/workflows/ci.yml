@@ -124,6 +124,32 @@ jobs:
       - run: bun run build
       - run: ./dist/devbox --help
 
+  # Not a check main requires. Everything else runs the Bun that package.json names.
+  cli-oldest-bun:
+    name: CLI / oldest Bun
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.machine != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/cli
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Read the oldest Bun the CLI promises to run on
+        id: oldest
+        run: jq --raw-output '.engines.bun | "bun=" + ltrimstr(">=")' package.json >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.oldest.outputs.bun }}
+      - run: bun install --frozen-lockfile --production --filter devbox --omit=peer
+        working-directory: .
+      - run: bun src/cli.ts --help
+      # What sets a machine up and what stays running on it.
+      - run: bun test test/up test/spoke test/workspace
+
   worker:
     name: Worker / ubuntu-latest
     runs-on: ubuntu-latest
