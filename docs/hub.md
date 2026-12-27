@@ -9,7 +9,7 @@ The hub shows every machine on one page. This page starts it on one of your mach
 
 `devbox machines` lists every machine on your tailnet and every T3 environment linked here: where it is, whether T3 Code answers there, and whether agents here have a link to it. `--json` prints the same for scripts and agents. Without Tailscale it lists only this machine and its links.
 
-To see them on a page, keep the hub running on one machine. Add the flags you set that machine up with:
+To see them on a page, keep the hub running on one machine:
 
 ```sh
 devbox up --host "$(tailscale ip -4)" --hub
