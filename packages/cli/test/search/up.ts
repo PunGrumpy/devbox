@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +11,9 @@ import {
 import path from "node:path";
 
 import { hubJoinFile, tokenFor } from "@devbox/daemon/dial.ts";
+import { flagValue } from "@devbox/daemon/leave.ts";
+import { lastSetUp } from "@devbox/machine/config.ts";
+import { OWED_T3, readOwed } from "@devbox/machine/owed.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Effect, Option } from "effect";
@@ -77,6 +81,17 @@ const RUNS_UNDER: Readonly<
   none: ["auto", "detached"],
 };
 
+const PASTED = {
+  "--agents": AGENTS,
+  "--apps": APPS,
+  "--tools": TOOLS,
+  "--skills": SKILLS,
+} as const;
+
+type Pasted = keyof typeof PASTED;
+
+const PASTED_FLAGS = ["--agents", "--apps", "--tools", "--skills"] as const;
+
 /** The flags of one `devbox up`. A list that is null is left to what the machine saved. */
 export interface Flags {
   readonly agents: readonly string[] | null;
@@ -99,6 +114,8 @@ export type Step =
       readonly runs: Runs;
       /** Whether `--data` is a directory other than `$HOME`. */
       readonly persist: boolean;
+      /** Whether agent sessions are open in its T3 Code whenever that runs. */
+      readonly sessions: boolean;
     }
   | { readonly do: "own"; readonly what: Own }
   | {
@@ -107,6 +124,7 @@ export type Step =
       readonly trouble: Trouble | null;
     }
   | { readonly do: "elsewhere"; readonly hub: string }
+  | { readonly do: "paste"; readonly flag: Pasted; readonly names: string }
   | { readonly do: "release" }
   | { readonly do: "code" }
   | { readonly do: "reboot" }
@@ -198,6 +216,7 @@ const DETACHED = "detached";
 interface World {
   readonly runs: Runs;
   readonly persist: boolean;
+  readonly sessions: boolean;
   readonly own: readonly Own[];
   readonly releases: number;
   readonly codes: number;
@@ -207,11 +226,29 @@ interface World {
 const FIRST: World = {
   runs: "user",
   persist: false,
+  sessions: false,
   own: [],
   releases: 0,
   codes: 0,
   login: false,
 };
+
+const NO_FLAGS: readonly string[] = [];
+
+const ONE_SESSION = (() => {
+  const db = new Database(":memory:");
+  db.run(
+    "CREATE TABLE orchestration_v2_projection_provider_sessions (status TEXT)"
+  );
+  db.run(
+    "INSERT INTO orchestration_v2_projection_provider_sessions VALUES ('ready')"
+  );
+
+  const bytes = db.serialize();
+  db.close();
+
+  return bytes;
+})();
 
 const textOf = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : "";
@@ -252,6 +289,7 @@ class Played {
   readonly startedFrom = new Map<string, string>();
   twoT3s = false;
   servesToSetUp: boolean[] = [];
+  timesT3Ended = 0;
 
   constructor(world: World) {
     this.world = world;
@@ -273,6 +311,13 @@ class Played {
     mkdirSync(path.join(this.checkout, "apps/hub/out"), { recursive: true });
     put(path.join(m.etc, "passwd"), "agent:x:1000:1000::/home:/usr/bin/zsh\n");
     put(path.join(this.data, ".local/bin/mise"), "");
+
+    if (world.sessions) {
+      const database = path.join(this.data, ".t3/userdata/statev2.sqlite");
+      mkdirSync(path.dirname(database), { recursive: true });
+      writeFileSync(database, ONE_SESSION);
+    }
+
     put(path.join(m.home, ".capy/dock/credential.json"), "{}");
 
     for (const what of world.own) {
@@ -444,7 +489,14 @@ class Played {
                   ? `${scope}:${words.at(-1)}`
                   : "";
 
-              for (const key of this.running()) {
+              const running = this.running();
+
+              this.timesT3Ended += T3S.filter(
+                (key) =>
+                  before.has(key) && (key === restarted || !running.has(key))
+              ).length;
+
+              for (const key of running) {
                 if (!before.has(key) || key === restarted) {
                   this.started(key);
                 }
@@ -460,6 +512,12 @@ class Played {
             this.servesToSetUp.push(!argv.includes("--no-setup"));
           })
         ),
+      stop: (pid) =>
+        Effect.suspend(() => {
+          this.timesT3Ended += this.serves().some((p) => p.pid === pid) ? 1 : 0;
+
+          return host.stop(pid);
+        }),
     };
   }
 
@@ -491,7 +549,100 @@ class Played {
   }
 
   async up(flags: Flags, code: number, trouble?: Trouble) {
-    return await this.upWith(argsOf(flags, this.data, code), trouble);
+    const args = argsOf(flags, this.data, code);
+
+    const tellWhatItAsks: (
+      told: Readonly<Record<string, readonly string[]>>
+    ) => ReturnType<Played["upWith"]> = async (told) => {
+      const ran = await this.upWith(
+        [...args, ...Object.values(told).flat()],
+        trouble
+      );
+
+      const hint = /add (?<flag>--remove|--restart)(?: (?<ids>\S+)$)?/mu.exec(
+        ran.err
+      )?.groups;
+
+      const waits = / or --restart installs it$/mu.test(ran.err);
+
+      if (waits && trouble === undefined && !("--restart" in told)) {
+        return await tellWhatItAsks({ ...told, "--restart": ["--restart"] });
+      }
+
+      return ran.code !== 2 || hint?.flag === undefined || hint.flag in told
+        ? ran
+        : await tellWhatItAsks({
+            ...told,
+            [hint.flag]: [hint.flag, hint.ids].filter(
+              (word) => word !== undefined
+            ),
+          });
+    };
+
+    return await tellWhatItAsks({});
+  }
+
+  saved() {
+    return PASTED_FLAGS.flatMap((flag) => {
+      const name = flag.slice(2);
+
+      return [
+        ...textOf(
+          path.join(this.data, ".config/devbox", `${name}.json`)
+        ).matchAll(/"(?<id>[^"]+)"/gu),
+      ].flatMap(({ groups }) =>
+        groups?.id === undefined || groups.id === name
+          ? []
+          : [`${flag} ${groups.id}`]
+      );
+    });
+  }
+
+  async recorded() {
+    const { value } = await runWith(this.m, lastSetUp(this.m.home));
+
+    return Option.isSome(value) ? value.value.up : NO_FLAGS;
+  }
+
+  async paste(flag: Pasted, names: string) {
+    const { m } = this;
+    const had = this.saved();
+    const flags = await this.recorded();
+    const owed = await runWith(m, readOwed(m.home));
+    const running = this.running();
+    const ended = this.timesT3Ended;
+
+    const live =
+      this.serves().length > 0 || T3S.some((key) => running.has(key));
+
+    await this.upWith([
+      ...(flags.length === 0 ? ["--data", this.data, "--name", "edge-7"] : []),
+      flag,
+      names,
+    ]);
+
+    const has = this.saved();
+
+    const gone = had.find(
+      (each) => !has.includes(each) && !has.includes(each.split("@")[0] ?? each)
+    );
+
+    if (gone !== undefined) {
+      return `a pasted line took off ${gone}`;
+    }
+
+    const now = await this.recorded();
+    const lost = flags.find((each) => !now.includes(each));
+
+    if (lost !== undefined) {
+      return `a pasted line turned off ${lost.replaceAll(m.base, "")}`;
+    }
+
+    const mayEnd = !this.world.sessions || !live || owed.value.has(OWED_T3);
+
+    return !mayEnd && this.timesT3Ended > ended
+      ? "a pasted line ended open sessions"
+      : null;
   }
 
   async elsewhere(hub: string) {
@@ -702,11 +853,14 @@ const argsOf = (flags: Flags, data: string, code: number) => {
     ...list("--apps", flags.apps),
     ...list("--tools", flags.tools),
     ...list("--skills", flags.skills),
-    ...(flags.hub ? ["--hub"] : []),
-    ...(flags.spoke === null ? [] : ["--spoke"]),
+    flags.hub ? "--hub" : "--no-hub",
+    flags.spoke === null ? "--no-spoke" : "--spoke",
     ...(flags.spoke?.trust ?? []).map((key) => `--trust=${key}`),
-    ...(hub === undefined ? [] : ["--hub-url", hub, "--join", `code-${code}`]),
-    ...(flags.publicUrl ? ["--public-url", PUBLIC_URL] : []),
+    ...(hub === undefined
+      ? ["--hub-url", "none"]
+      : ["--hub-url", hub, "--join", `code-${code}`]),
+    "--public-url",
+    flags.publicUrl ? PUBLIC_URL : "none",
   ];
 };
 
@@ -811,13 +965,34 @@ const named = (flags: Flags, moved: boolean) =>
     skills: flags.skills ?? [],
   }) satisfies Flags;
 
+const trusting = (flags: Flags, recorded: readonly string[]) =>
+  ({
+    ...flags,
+    spoke:
+      flags.spoke === null
+        ? null
+        : {
+            ...flags.spoke,
+            trust: [
+              ...new Set([
+                ...recorded.flatMap((_, i) => {
+                  const key = flagValue(recorded, "--trust", i);
+
+                  return key === undefined ? [] : [key.value];
+                }),
+                ...flags.spoke.trust,
+              ]),
+            ],
+          },
+  }) satisfies Flags;
+
 const falls = async (
   played: Played,
   asked: Flags,
   moved: boolean,
   code: number
 ) => {
-  const flags = named(asked, moved);
+  const flags = trusting(named(asked, moved), await played.recorded());
   const want = await alone(played.world, flags);
 
   if ("why" in want) {
@@ -863,7 +1038,8 @@ const falls = async (
  * Whatever a machine went through, the next `devbox up` with nothing going wrong leaves it as that
  * run alone leaves a machine that has only what the person put there, and the run after it changes
  * nothing. Only one T3 Code runs at a time, what the person put there stays, and the spoke never
- * sends a hub the join token of another.
+ * sends a hub the join token of another. A line somebody pastes, told nothing more, takes off
+ * nothing the machine chose, turns off no flag, and ends no session that is open.
  *
  * `mayDiffer` leaves out what docs/apps.md and docs/agents.md say stays or depends on what the
  * machine chose before: T3 Code's own files once it is dropped, the network choice T3 keeps, the
@@ -892,6 +1068,7 @@ export const up: Search<Step> = {
         runs,
         do: "machine",
         persist: random.chance(0.3),
+        sessions: random.chance(0.4),
       },
       ...own,
       ...Array.from({ length: many }, (_, i) => [
@@ -919,7 +1096,19 @@ export const up: Search<Step> = {
       ? [{ do: "elsewhere", hub: random.pick(["one", "two"]) } as const]
       : [];
 
-    return [...plain, ...ownApps, ...elsewhere, end];
+    const flag = random.pick(PASTED_FLAGS);
+
+    const pasted = random.chance(0.4)
+      ? [
+          {
+            flag,
+            do: "paste",
+            names: some(random, [...PASTED[flag]]).join(",") || "none",
+          } as const,
+        ]
+      : [];
+
+    return [...plain, ...ownApps, ...elsewhere, ...pasted, end];
   },
 
   broken: async (steps) => {
@@ -935,6 +1124,7 @@ export const up: Search<Step> = {
       ...FIRST,
       runs: machine?.runs ?? FIRST.runs,
       persist: machine?.persist ?? FIRST.persist,
+      sessions: machine?.sessions ?? FIRST.sessions,
       own: steps.flatMap((step) => (step.do === "own" ? [step.what] : [])),
     } satisfies World;
 
@@ -965,6 +1155,10 @@ export const up: Search<Step> = {
           await played.elsewhere(step.hub);
 
           return await played.misdirects();
+        }
+
+        case "paste": {
+          return await played.paste(step.flag, step.names);
         }
 
         case "release": {

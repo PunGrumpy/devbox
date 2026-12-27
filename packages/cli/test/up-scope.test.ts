@@ -681,7 +681,7 @@ describe("--supervisor moves a machine to the scope it names, once", () => {
     await up(m, "--supervisor", "detached");
     expect(serves(m)).toHaveLength(1);
 
-    const r = await up(m);
+    const r = await up(m, "--supervisor", "auto");
     const again = await up(m);
 
     expect(r.err).toContain(

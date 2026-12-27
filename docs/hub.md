@@ -9,13 +9,13 @@ The hub shows every machine on one page. This page starts it on one of your mach
 
 `devbox machines` lists every machine on your tailnet and every T3 environment linked here: where it is, whether T3 Code answers there, and whether agents here have a link to it. `--json` prints the same for scripts and agents. Without Tailscale it lists only this machine and its links.
 
-To see them on a page, keep the hub running on one machine. Add the flags you set that machine up with:
+To see them on a page, keep the hub running on one machine:
 
 ```sh
 devbox up --host "$(tailscale ip -4)" --hub
 ```
 
-It builds the page and listens on port 3780 as `devbox-hub.service`, on `--host` when that names one address and on `127.0.0.1` otherwise. Its settings are in `~/.config/devbox/hub/env`, and it needs [GitHub's](#sign-in-with-github) before anyone can sign in. A later `devbox up` without `--hub` stops and removes it. Without systemd, run `devbox hub --host "$(tailscale ip -4)"` yourself.
+It builds the page and listens on port 3780 as `devbox-hub.service`, on `--host` when that names one address and on `127.0.0.1` otherwise. Its settings are in `~/.config/devbox/hub/env`, and it needs [GitHub's](#sign-in-with-github) before anyone can sign in. `devbox up --no-hub` stops and removes it. Without systemd, run `devbox hub --host "$(tailscale ip -4)"` yourself.
 
 Keep the hub on `127.0.0.1` or a Tailscale address, though everything under `/api/` needs a sign-in.
 

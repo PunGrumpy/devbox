@@ -265,7 +265,7 @@ describe("devbox up --tools", () => {
     );
 
     const before = m.calls.length;
-    await up(m, []);
+    await up(m, ["--setup"]);
     expect(miseUses(m, before)).not.toEqual([]);
 
     rmSync(installs(m, "rust"), { recursive: true });
@@ -283,7 +283,7 @@ describe("devbox up --tools", () => {
     await up(m, []);
     expect(existsSync(installs(m, "go"))).toBe(true);
 
-    const r = await up(m, ["--tools", "rust"]);
+    const r = await up(m, ["--tools", "rust", "--remove", "go"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain("removed Go with mise");
     expect(existsSync(installs(m, "go"))).toBe(false);
@@ -312,7 +312,7 @@ describe("devbox up --tools", () => {
 
     m.respond = () => {};
 
-    await up(m, ["--tools", "none"]);
+    await up(m, ["--tools", "none", "--remove", "go"]);
 
     expect(existsSync(installs(m, "go"))).toBe(false);
   });
@@ -325,7 +325,7 @@ describe("devbox up --tools", () => {
         ? { code: 1, stdout: "", stderr: "mise: locked" }
         : undefined;
 
-    const failed = await up(m, ["--tools", "rust"]);
+    const failed = await up(m, ["--tools", "rust", "--remove", "go"]);
     expect(failed.code).toBe(0);
     expect(failed.err).toContain(
       "Go is not removed. The next devbox up tries again"
@@ -345,14 +345,22 @@ describe("devbox up --tools", () => {
     await up(m, ["--tools", "node", "--apps", "board"]);
     expect(existsSync(installs(m, "node"))).toBe(true);
 
-    const kept = await up(m, ["--tools", "none", "--apps", "board"]);
+    const kept = await up(m, [
+      "--tools",
+      "none",
+      "--apps",
+      "board",
+      "--remove",
+      "node",
+    ]);
+
     expect(kept.code).toBe(0);
     expect(kept.err).toContain(
       "kept Node.js, no longer chosen: Board runs on it"
     );
     expect(existsSync(installs(m, "node"))).toBe(true);
 
-    const r = await up(m, ["--apps", "none"]);
+    const r = await up(m, ["--remove", "board"]);
     expect(r.err).toContain("removed Node.js with mise");
     expect(existsSync(installs(m, "node"))).toBe(false);
   });
@@ -362,7 +370,15 @@ describe("devbox up --tools", () => {
     await upWith(m, ["--agents", "codex", "--tools", "node"]);
     expect(existsSync(installs(m, "node"))).toBe(true);
 
-    const r = await upWith(m, ["--agents", "codex", "--tools", "none"]);
+    const r = await upWith(m, [
+      "--agents",
+      "codex",
+      "--tools",
+      "none",
+      "--remove",
+      "node",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).toContain(
       "kept Node.js, no longer chosen: devbox installs T3 Code and the agents with its npm"
@@ -376,7 +392,15 @@ describe("devbox up --tools", () => {
     await upWith(m, ["--agents", "codex", "--tools", "node"]);
     expect(existsSync(installs(m, "node"))).toBe(true);
 
-    const r = await upWith(m, ["--agents", "codex", "--tools", "none"]);
+    const r = await upWith(m, [
+      "--agents",
+      "codex",
+      "--tools",
+      "none",
+      "--remove",
+      "node",
+    ]);
+
     expect(r.code).toBe(0);
     expect(r.err).toContain("removed Node.js with mise");
     expect(existsSync(installs(m, "node"))).toBe(false);
@@ -385,7 +409,15 @@ describe("devbox up --tools", () => {
   test("--no-setup removes no tool", async () => {
     const m = withMise();
     await up(m, []);
-    const r = await up(m, ["--tools", "none", "--no-setup"]);
+
+    const r = await up(m, [
+      "--tools",
+      "none",
+      "--no-setup",
+      "--remove",
+      "go,rust",
+    ]);
+
     expect(r.code).toBe(0);
     expect(existsSync(installs(m, "go"))).toBe(true);
   });
@@ -456,10 +488,10 @@ describe("devbox up --tools", () => {
     expect(savedTools(m)).toEqual(["node"]);
   });
 
-  test("after --no-setup, the next run installs what was saved", async () => {
+  test("after --no-setup, a run with --setup installs what was saved", async () => {
     const m = withMise();
     await up(m, ["--tools", "node", "--no-setup"]);
-    const r = await up(m, []);
+    const r = await up(m, ["--setup"]);
     expect(r.code).toBe(0);
     expect([...m.mise]).toContain("node@lts");
     const third = await up(m, []);
@@ -546,7 +578,7 @@ describe("devbox up beside the user's own mise config in conf.d", () => {
     keepOwnConfig(m);
     await up(m, ["--tools", "go,uv"]);
 
-    const r = await up(m, ["--tools", "go"]);
+    const r = await up(m, ["--tools", "go", "--remove", "uv"]);
     expect(r.code).toBe(0);
     expect(r.err).not.toContain("removed uv");
     expect(readFileSync(userConfig(m), "utf-8")).toBe(OWN_CONFIG);
@@ -558,7 +590,7 @@ describe("devbox up beside the user's own mise config in conf.d", () => {
     await up(m, ["--tools", "go,rust"]);
     keepOwnConfig(m);
 
-    const r = await up(m, ["--tools", "rust"]);
+    const r = await up(m, ["--tools", "rust", "--remove", "go"]);
     expect(r.err).toContain("removed Go with mise");
     expect(existsSync(installs(m, "go"))).toBe(false);
     expect(readFileSync(userConfig(m), "utf-8")).toBe(OWN_CONFIG);

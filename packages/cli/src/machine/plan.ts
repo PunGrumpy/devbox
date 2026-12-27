@@ -126,7 +126,11 @@ export interface Facts {
   readonly t3: {
     readonly installed: Option.Option<string>;
     readonly latest: Option.Option<string>;
+    /** Agent sessions are open, so a newer T3 Code waits rather than end them. */
+    readonly waits: boolean;
   };
+  /** Whether a T3 Code devbox can restart or take off runs now, whatever runs it. */
+  readonly live: boolean;
   readonly supervisor: Supervisor;
   readonly runner: T3Runner;
   readonly serve: ServeState;
@@ -158,6 +162,10 @@ export interface Facts {
     /** `~/.local/bin/cloudflared` is there, and a link to it leads somewhere. */
     readonly cloudflared: boolean;
   };
+  /** T3 Code ran on another base dir until now, which T3's own unit names and devbox's part does not. */
+  readonly baseDirMoved: boolean;
+  /** The saved lists came from the `--data` this run leaves, so the new one gets them too. */
+  readonly listsMoved: boolean;
   readonly agents: {
     readonly saved: Option.Option<AgentIds>;
     readonly present: ReadonlyMap<AgentId, boolean>;
@@ -696,7 +704,19 @@ const ranAs = (change: Change) => {
 };
 
 const releaseOf = (config: MachineConfig, facts: Facts) => {
-  const { installed, latest } = facts.t3;
+  const { installed, latest, waits } = facts.t3;
+
+  if (Option.isSome(installed) && Option.isSome(latest) && waits) {
+    return {
+      install: [],
+      skips: [
+        {
+          what: `T3 Code ${latest.value}`,
+          why: `installing it restarts T3 Code, which has agent sessions open, so ${installed.value} stays. \`devbox update\` or --restart installs it`,
+        },
+      ],
+    };
+  }
 
   if (Option.isSome(latest)) {
     return {
@@ -874,23 +894,27 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     ),
     true
   );
-  write(machineFile(ctx.home), machineJson(config), false);
 
-  if (remembered(config.agents)) {
+  const moved = ({ from }: { readonly from: string }) =>
+    facts.listsMoved && from === "saved";
+
+  if (remembered(config.agents) || moved(config.agents)) {
     write(pathsOf(config.data).agents, agentsJson(config.agents.ids), false);
   }
 
-  if (rememberedApps(config.apps)) {
+  if (rememberedApps(config.apps) || moved(config.apps)) {
     write(pathsOf(config.data).apps, appsJson(config.apps.ids), false);
   }
 
-  if (rememberedTools(config.tools)) {
+  if (rememberedTools(config.tools) || moved(config.tools)) {
     write(pathsOf(config.data).tools, toolsJson(config.tools.ids), false);
   }
 
-  if (rememberedSkills(config.skills)) {
+  if (rememberedSkills(config.skills) || moved(config.skills)) {
     write(pathsOf(config.data).skills, skillsJson(config.skills), false);
   }
+
+  write(machineFile(ctx.home), machineJson(config), false);
 
   const runsT3 = !T3Runner.$is("Off")(facts.runner);
   const t3Settings = t3SettingsPath(config.baseDir);
@@ -926,7 +950,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         changes.push(Change.RemoveServe({ path: old }));
       }
 
-      return write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false);
+      return (
+        write(dropInPath(ctx), dropInFile(config, sandbox, appEnv), false) ||
+        facts.baseDirMoved
+      );
     },
     Off: () => false,
   });

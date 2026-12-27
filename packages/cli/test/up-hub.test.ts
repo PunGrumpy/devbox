@@ -115,10 +115,10 @@ describe("devbox up --hub", () => {
     });
   });
 
-  test("without --hub it stops the hub and removes its unit", async () => {
+  test("--no-hub stops the hub and removes its unit", async () => {
     const { m } = machineWithTempCheckout();
     await up(m, "--hub");
-    const second = await up(m);
+    const second = await up(m, "--no-hub");
     expect(second.code).toBe(0);
     expect(second.err).toContain("removed devbox-hub.service");
     expect(existsSync(unitPath(m))).toBe(false);

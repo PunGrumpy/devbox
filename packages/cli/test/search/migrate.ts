@@ -1404,8 +1404,15 @@ const rename = async (w: World, step: Rename) => {
     moveFolder(from, to, step.folder);
   }
 
-  const isRelinked = leadsTo(from) === leadsTo(to);
   const movedTo = (cwd: string) => `${to}${cwd.slice(from.length)}`;
+
+  const placesNow = cwds.flatMap((cwd) =>
+    inEachHome(cwd, (home) => w.claudeFolder(home, cwd)).filter(
+      ({ home, folder }) => folder !== w.claudeFolder(home, movedTo(cwd))
+    )
+  );
+
+  const isRelinked = leadsTo(from) === leadsTo(to);
 
   const hidden = cwds.flatMap((cwd) =>
     placesBeforeLinks(cwd).flatMap((place) =>
@@ -1417,12 +1424,14 @@ const rename = async (w: World, step: Rename) => {
     folder === null ? [] : [{ cwd, home, folder }]
   );
 
-  const carries = [...places, ...(isRelinked ? [...hidden, ...wrote] : [])].map(
-    ({ cwd, home, folder }) => ({
-      from: folder,
-      to: w.claudeFolder(home, movedTo(cwd)),
-    })
-  );
+  const carries = [
+    ...places,
+    ...placesNow,
+    ...(isRelinked ? [...hidden, ...wrote] : []),
+  ].map(({ cwd, home, folder }) => ({
+    from: folder,
+    to: w.claudeFolder(home, movedTo(cwd)),
+  }));
 
   const why = await command(w, step, {
     carries,

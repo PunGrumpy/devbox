@@ -12,6 +12,7 @@ import { Effect, Result, Schema } from "effect";
 import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
+import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
@@ -286,6 +287,9 @@ const startedUps = (m: FakeMachine) => {
   return runs;
 };
 
+const replay = async (m: FakeMachine, flags: readonly string[] = []) =>
+  await inHubsRun(m, async () => await up(m, ...flags));
+
 describe("an apply a trusted hub signed", () => {
   test("runs devbox up with the machine's own flags and the new choices, and the spoke then reports them", async () => {
     const m = await setUp();
@@ -348,7 +352,7 @@ describe("an apply a trusted hub signed", () => {
         "none",
       ]);
 
-      const done = await up(m, ...(flags ?? []));
+      const done = await replay(m, flags);
       expect(done.code).toBe(0);
       expect(
         m.calls.some((argv) => argv[0] === "curl" && argv.at(-1) === HERDR)
@@ -382,7 +386,7 @@ describe("an apply a trusted hub signed", () => {
       const [flags] = startedUps(m);
       expect(flags?.slice(-2)).toEqual(["--skills", "emil,grilling"]);
 
-      const done = await up(m, ...(flags ?? []));
+      const done = await replay(m, flags);
       expect(done.code).toBe(0);
       const chosen = await chosenOf(base);
       expect(chosen?.skills).toEqual(["emil", "grilling"]);
@@ -416,7 +420,7 @@ describe("an apply a trusted hub signed", () => {
         "acme/skills,mattpocock/skills@grilling",
       ]);
 
-      const done = await up(m, ...(flags ?? []));
+      const done = await replay(m, flags);
       expect(done.code).toBe(0);
       const chosen = await chosenOf(base);
       expect(chosen?.skills).toBeNull();
@@ -470,7 +474,7 @@ describe("an apply a trusted hub signed", () => {
       const [flags] = startedUps(m);
       expect(flags).not.toContain("--skills");
 
-      const done = await up(m, ...(flags ?? []));
+      const done = await replay(m, flags);
       expect(done.code).toBe(0);
       const chosen = await chosenOf(base);
       expect(chosen?.skills).toEqual(["tstack"]);
@@ -498,7 +502,7 @@ describe("an apply a trusted hub signed", () => {
 
       const [flags] = startedUps(m);
       m.env = { ...m.detached.at(-1)?.env };
-      const done = await up(m, ...(flags ?? []));
+      const done = await replay(m, flags);
       expect(done.code).toBe(0);
       expect(done.err).not.toContain("skipped Orca");
       expect(m.units.get("user:orca-serve.service")).toEqual({
@@ -584,7 +588,7 @@ describe("an apply a trusted hub signed", () => {
         "none",
       ]);
 
-      const done = await up(m, ...(flags ?? []));
+      const done = await replay(m, flags);
       expect(done.code).toBe(0);
       expect(done.err).toContain("removed T3 Code");
       expect(m.units.get("user:t3code.service")?.active).toBe(false);
@@ -638,7 +642,7 @@ describe("an apply a trusted hub signed", () => {
       expect(flags).toContain("--rex");
 
       const calls = m.calls.length;
-      const done = await up(m, ...(flags ?? []));
+      const done = await replay(m, flags);
       expect(done.code).toBe(0);
       expect(savedApps(m)).toEqual(["t3"]);
       expect(

@@ -72,7 +72,7 @@ jobs:
       - if: matrix.name == 'Test'
         name: Run the CLI's tests of the page's code without the page's packages
         run: |
-          bun install --frozen-lockfile --production --filter devbox
+          bun install --frozen-lockfile --production --filter devbox --omit=peer
           cd packages/cli
           bun test $(grep --files-with-matches --extended-regexp 'from "(\.\./)+apps/' test/*.test.ts)
       - run: bun install --frozen-lockfile
@@ -118,7 +118,7 @@ jobs:
         with:
           bun-version-file: package.json
       # What install.sh runs on a machine, so this also proves the CLI needs nothing more.
-      - run: bun install --frozen-lockfile --production --filter devbox
+      - run: bun install --frozen-lockfile --production --filter devbox --omit=peer
         working-directory: .
       - run: bun test
       - run: bun run build

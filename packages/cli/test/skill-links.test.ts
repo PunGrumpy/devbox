@@ -183,10 +183,19 @@ describe("the skills devbox added reach every Claude home", () => {
     const m = prepare(makeMachine({ userBus: true }));
     const skill = skillIn(m);
 
-    const up = async (refs: string) =>
+    const up = async (refs: string, ...more: readonly string[]) =>
       await devbox(
         { HOME: m.home, PATH: "/usr/bin:/bin" },
-        ["up", "--agents", "claude", "--tools", "none", "--skills", refs],
+        [
+          "up",
+          "--agents",
+          "claude",
+          "--tools",
+          "none",
+          "--skills",
+          refs,
+          ...more,
+        ],
         { machine: m }
       );
 
@@ -196,7 +205,7 @@ describe("the skills devbox added reach every Claude home", () => {
       skill(".claude", "two")
     );
 
-    const second = await up("acme/skills@one");
+    const second = await up("acme/skills@one", "--remove", "acme/skills@two");
     expect(second.code).toBe(0);
     expect(
       lstatSync(skill(".claude-pun", "two"), { throwIfNoEntry: false })

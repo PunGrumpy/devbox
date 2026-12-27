@@ -63,10 +63,10 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()(
   }
 ) {
   override get message() {
-    return `schema mismatch, missing ${this.missing.join(", ")}`;
+    return `this database is not one devbox knows: it has no ${this.missing.join(", no ")}`;
   }
   get hint() {
-    return "T3 Code changed its database; this tool needs an update before it touches it";
+    return "T3 Code may have changed its database. Run `devbox update`, then this again";
   }
 }
 
@@ -77,10 +77,10 @@ export class EventLogNotEmpty extends Schema.TaggedError<EventLogNotEmpty>()(
   }
 ) {
   override get message() {
-    return `${Tables.events} has ${this.rows} rows, projections may be rebuilt from it`;
+    return `${Tables.events} has ${this.rows} rows, and T3 Code may undo the change from them`;
   }
   get hint() {
-    return "this T3 Code version keeps an event log; editing projections is no longer durable";
+    return "devbox cannot change the database of a T3 Code that keeps an event log. Nothing was changed";
   }
 }
 

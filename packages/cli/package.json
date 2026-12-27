@@ -33,5 +33,8 @@
       "version": "1.5.0",
       "onFail": "error"
     }
+  },
+  "engines": {
+    "bun": ">=1.4.1"
   }
 }

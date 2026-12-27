@@ -34,7 +34,7 @@ devbox backup sources  # list the sources that exist on this machine
    ```
 
 6. Put a copy of the password in your password manager now. Without it no backup opens, and the copy here is lost with the machine.
-7. Run `devbox up` with your flags. It installs `restic` and `sqlite3` with apt when they are missing, and a timer that backs up every day at 03:30 Asia/Bangkok, up to 20 minutes late. The timer catches up after downtime. Without systemd, run `devbox backup run` from cron.
+7. Run `devbox up`. It installs `restic` and `sqlite3` with apt when they are missing, and a timer that backs up every day at 03:30 Asia/Bangkok, up to 20 minutes late. The timer catches up after downtime. Without systemd, run `devbox backup run` from cron.
 8. Run `devbox backup run`, then `devbox backup verify`. The first run creates the repository.
 
 ## Choose what it backs up
