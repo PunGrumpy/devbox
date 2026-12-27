@@ -13,7 +13,11 @@ import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
-import { settingsLockFile, workspaceFileIn } from "./settings.ts";
+import {
+  aloneWithSettings,
+  settingsLockFile,
+  workspaceFileIn,
+} from "./settings.ts";
 import {
   asRootWithSystemd,
   daemonLogDir,
@@ -47,7 +51,7 @@ export const disconnect = Command.make("disconnect", {}, () =>
 
     yield* (yield* stopUnit)
       ? out.success(
-          `stopped and disabled ${DAEMON_UNIT}, and kept its files. Run \`sudo devboxd enroll\` to start it again`
+          `stopped and disabled ${DAEMON_UNIT}, and kept its files. Run \`sudo systemctl enable --now ${DAEMON_UNIT}\` to start it again`
         )
       : out.log(`${DAEMON_UNIT} is not installed, so there is nothing to stop`);
   })
@@ -153,11 +157,48 @@ const removeIfEmpty = (dir: string) =>
     }
   });
 
+const removeAll = (etc: string, state: string) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const stopped = yield* stopUnit;
+    const unit = daemonUnitPath(host.etc);
+    const binary = host.self.length === 1 ? host.self : [];
+
+    const own = yield* ownFiles([
+      daemonConfigFile(etc),
+      workspaceFileIn(etc),
+      daemonJoinFile(state),
+      daemonTradedFile(state),
+      daemonUnloadedFile(state),
+    ]);
+
+    yield* Effect.forEach(
+      [...own, unit],
+      (file) => removeIfThere(file, { recursive: false }),
+      { discard: true }
+    );
+
+    if (stopped) {
+      yield* systemctl("daemon-reload");
+    }
+
+    yield* removeIfThere(daemonLogDir(host.rootDir), { recursive: true });
+    yield* Effect.forEach(new Set([etc, state]), removeIfEmpty, {
+      discard: true,
+    });
+    yield* Effect.forEach(
+      [...binary, settingsLockFile(host.rootDir)],
+      (file) => removeIfThere(file, { recursive: false }),
+      { discard: true }
+    );
+  });
+
 /**
- * `devboxd uninstall`: what `disconnect` does, then removes the unit, the log of root actions, the
- * compiled binary it runs from, and the files it wrote in its settings and state directories. Each
- * of those two directories goes only once it is empty, so one that holds other files stays as it
- * was. A devboxd run from a checkout keeps its checkout.
+ * `devboxd uninstall`: what `disconnect` does, then removes the files it wrote in its settings and
+ * state directories, the unit, the log of root actions, and the compiled binary it runs from. The
+ * binary goes last, so one that stopped half way can be run again to finish. Each of those two
+ * directories goes only once it is empty, so one that holds other files stays as it was. A devboxd
+ * run from a checkout keeps its checkout. It refuses while an enroll or a leave is at work.
  */
 export const uninstall = Command.make(
   "uninstall",
@@ -165,39 +206,8 @@ export const uninstall = Command.make(
   ({ etc, state }) =>
     Effect.gen(function* () {
       yield* asRootWithSystemd("uninstall");
-      const host = yield* Host;
+      yield* aloneWithSettings(removeAll(etc, state));
       const out = yield* Output;
-
-      const stopped = yield* stopUnit;
-      const binary = host.self.length === 1 ? host.self : [];
-
-      const own = yield* ownFiles([
-        daemonConfigFile(etc),
-        workspaceFileIn(etc),
-        daemonJoinFile(state),
-        daemonTradedFile(state),
-        daemonUnloadedFile(state),
-      ]);
-
-      yield* Effect.forEach(
-        [
-          daemonUnitPath(host.etc),
-          ...binary,
-          ...own,
-          settingsLockFile(host.rootDir),
-        ],
-        (file) => removeIfThere(file, { recursive: false }),
-        { discard: true }
-      );
-      yield* removeIfThere(daemonLogDir(host.rootDir), { recursive: true });
-      yield* Effect.forEach(new Set([etc, state]), removeIfEmpty, {
-        discard: true,
-      });
-
-      if (stopped) {
-        yield* systemctl("daemon-reload");
-      }
-
       yield* out.success("devboxd is uninstalled from this machine");
     })
 ).pipe(

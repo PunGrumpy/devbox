@@ -24,14 +24,14 @@ import {
 } from "../../lib/invites.ts";
 import type { Role } from "../../lib/roles.ts";
 
-const sql = memorySql();
+const database = databaseOver(memorySql());
 
 const { people } = membersIn(
-  databaseOver(sql),
+  database,
   githubSettings("https://hub.example.com")
 );
 
-const { ask } = machineOver({ people, record: recordIn(sql) });
+const { ask } = machineOver({ people, record: recordIn(database) });
 
 const bodySchema = z.string().default("");
 

@@ -65,6 +65,27 @@ const settingsIn = (etc: string) =>
   });
 
 /**
+ * The settings an `enroll` starts from: what `<etc>/daemon.json` holds, or none when it is not there.
+ * One that is there and does not hold them fails, since nobody can tell what it allowed.
+ */
+export const settingsBefore = (etc: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = daemonConfigFile(etc);
+    const before = yield* settingsIn(etc);
+    const there = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => true));
+
+    if (Option.isNone(before) && there) {
+      return yield* new ServiceError({
+        message: `${file} does not hold devboxd's settings, so this run cannot tell which keys and ops to keep`,
+        hint: "mend it, or remove it and run this again with every --trust, --ops and --name this machine needs",
+      });
+    }
+
+    return before;
+  });
+
+/**
  * The workspace `<etc>/daemon.json` names, or null when it names none, is not there, or does not
  * hold devboxd's settings.
  */

@@ -5,6 +5,9 @@ import path from "node:path";
 import {
   dial,
   hubJoinFile,
+  MOST_ANSWERS,
+  MOST_DOWN_CHARS,
+  MOST_ID_CHARS,
   MOST_WAIT_MS,
   REPLACED,
   sha256,
@@ -1047,6 +1050,165 @@ const answer = (m: FakeMachine, frame: string) =>
       m.sockets.at(-1)?.frame(frame);
     })
   );
+
+const challenges = (from: number, count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    JSON.stringify({ id: `c-${from + i}`, ask: "challenge" })
+  );
+
+const asking = (action: Do, count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    JSON.stringify({
+      id: `${action}-${i}`,
+      ask: "do",
+      body: JSON.stringify({ do: action }),
+      key: "",
+      signature: "",
+    })
+  );
+
+const sends = (m: FakeMachine, frames: readonly string[]) =>
+  asClockTick(
+    Effect.sync(() => {
+      const socket = m.sockets.at(-1);
+
+      for (const frame of frames) {
+        socket?.frame(frame);
+      }
+    })
+  );
+
+const statusesOn = (socket: FakeSocket | undefined) =>
+  (socket === undefined ? [] : answersOn(socket)).map((up) =>
+    "status" in up ? up.status : 200
+  );
+
+describe("how a machine holds up against its hub", () => {
+  test("a report that cannot be made, or never ends, stops no report after it", async () => {
+    const m = openedMachine();
+    let made = 0;
+
+    const { err } = await onTestClock(
+      m,
+      () => after(20 * 60_000),
+      () =>
+        Effect.suspend(() => {
+          made += 1;
+
+          if (made === 2) {
+            throw new Error("a made-up reader broke");
+          }
+
+          return made === 4 ? Effect.never : Effect.succeed(`report ${made}`);
+        })
+    );
+
+    expect(m.sockets).toHaveLength(1);
+    expect(m.sockets[0]?.sent.slice(0, 4)).toEqual([
+      "report 1",
+      "report 3",
+      "report 5",
+      "report 6",
+    ]);
+    expect(err).toContain("so it tries again in a minute");
+    expect(err).not.toContain("made-up reader");
+  });
+
+  test("a hub that asks more at once than a machine answers gets 503 for the rest, but for a challenge and a leave, and is served again once those end", async () => {
+    const m = openedMachine();
+    const go = Promise.withResolvers<null>();
+
+    await onTestClock(
+      m,
+      () =>
+        Effect.gen(function* () {
+          yield* sends(m, asking("deploy", MOST_ANSWERS + 3));
+          expect(statusesOn(m.sockets[0])).toEqual([503, 503, 503]);
+          yield* sends(m, [...challenges(0, 1), ...asking("leave", 1)]);
+          expect(statusesOn(m.sockets[0])).toEqual([503, 503, 503, 200, 202]);
+          go.resolve(null);
+          yield* Effect.promise(async () => {
+            await Bun.sleep(5);
+          });
+          yield* sends(m, asking("deploy", 1));
+        }),
+      undefined,
+      {
+        answer: (down) =>
+          Effect.promise(async () => {
+            if (down.ask === "challenge") {
+              return { id: down.id, nonce: "made-up" };
+            }
+
+            await (down.body.includes("leave") ? null : go.promise);
+
+            return { id: down.id, status: 202, body: "{}" };
+          }),
+      }
+    );
+
+    expect(statusesOn(m.sockets[0]).filter((s) => s === 202)).toHaveLength(
+      MOST_ANSWERS + 2
+    );
+  });
+
+  test("a frame longer than any request, or with an id as long, is passed over, and the next is answered", async () => {
+    const m = openedMachine();
+
+    await onTestClock(m, () =>
+      Effect.asVoid(
+        sends(m, [
+          JSON.stringify({
+            id: "long",
+            ask: "do",
+            body: "x".repeat(MOST_DOWN_CHARS),
+            key: "",
+            signature: "",
+          }),
+          JSON.stringify({
+            id: "x".repeat(MOST_ID_CHARS + 1),
+            ask: "challenge",
+          }),
+          JSON.stringify({ id: "short", ask: "challenge" }),
+        ])
+      )
+    );
+
+    expect(statusesOn(m.sockets[0])).toEqual([200]);
+  });
+
+  test("a hub keeps its socket however many frames it sends in turn", async () => {
+    const m = openedMachine();
+
+    await onTestClock(m, () =>
+      Effect.forEach(
+        [0, 900, 1800],
+        (from) => sends(m, challenges(from, 900)),
+        { discard: true }
+      )
+    );
+
+    expect(m.sockets).toHaveLength(1);
+    expect(statusesOn(m.sockets[0])).toHaveLength(2700);
+  });
+
+  test("a hub that sends frames faster than they are read loses its socket, and is dialed again", async () => {
+    const m = openedMachine();
+
+    await onTestClock(m, () =>
+      Effect.gen(function* () {
+        yield* sends(
+          m,
+          Array.from({ length: 5000 }, () => "{}")
+        );
+        yield* after(1000);
+      })
+    );
+
+    expect(m.sockets).toHaveLength(2);
+    expect(m.sockets[0]?.closed).toBe(true);
+  });
+});
 
 describe("how a spoke times the hub", () => {
   test("each report carries how long the hub took to answer the one before, and none before the first answer", async () => {
