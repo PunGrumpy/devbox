@@ -18,7 +18,10 @@ export type HubAction =
   | "take-down"
   | "add-person"
   | "change-role"
-  | "remove-person";
+  | "remove-person"
+  | "add-agent-token"
+  | "change-agent-token"
+  | "remove-agent-token";
 
 const RANK: Readonly<Record<Role, number>> = { viewer: 0, member: 1, owner: 2 };
 
@@ -63,6 +66,9 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   "add-person": owner,
   "change-role": owner,
   "remove-person": owner,
+  "add-agent-token": owner,
+  "change-agent-token": owner,
+  "remove-agent-token": owner,
 };
 
 /**

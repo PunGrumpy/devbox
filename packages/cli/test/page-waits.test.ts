@@ -25,6 +25,7 @@ import {
 import { dashedHubKey } from "./support/keys.ts";
 import { nobody } from "./support/people.ts";
 import { emptyRecord } from "./support/record.ts";
+import { noAgentTokens } from "./support/tokens.ts";
 
 const PRIVATE_KEY = dashedHubKey();
 
@@ -129,6 +130,7 @@ const slowestHere = async (
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
+    agentTokens: noAgentTokens(),
     by: askerOf(SIGNED_IN),
   };
 

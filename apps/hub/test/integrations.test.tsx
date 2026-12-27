@@ -118,9 +118,11 @@ describe("an integration's page", () => {
 
     const steps = html.slice(0, html.indexOf("<pre"));
 
-    expect(steps).toContain("Set HUB_READ_TOKEN on the hub first.");
     expect(steps).toContain(
-      "Put the same token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with"
+      "Make the agent a token of its own, or set HUB_READ_TOKEN on the hub."
+    );
+    expect(steps).toContain(
+      "Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with"
     );
   });
 });

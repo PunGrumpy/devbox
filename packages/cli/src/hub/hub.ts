@@ -42,6 +42,12 @@ import {
   TUNNELS,
   WITH_BODY,
 } from "./act.ts";
+import {
+  agentTokensAsk,
+  agentTokensIn,
+  isAgentTokens,
+  MAX_AGENT_TOKENS_BYTES,
+} from "./agent-tokens.ts";
 import { answer } from "./ask.ts";
 import type { Ask, AskContext } from "./ask.ts";
 import { backupTroublesOf } from "./backups.ts";
@@ -77,6 +83,7 @@ import {
   mcpTokensOf,
   opensMcp,
 } from "./mcp.ts";
+import type { McpTokens } from "./mcp.ts";
 import { emptyMonth, MONTH_PATH, monthReply } from "./month.ts";
 import type { Month } from "./month.ts";
 import { hookOf, notify } from "./notify.ts";
@@ -88,7 +95,7 @@ import { projectTroublesOf } from "./project-troubles.ts";
 import type { ProjectTrouble } from "./project-troubles.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { askerOf, RECORD_PATH, recordAsk, recordIn } from "./record.ts";
-import type { Asker } from "./record.ts";
+import type { AskingAgent } from "./record.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
@@ -200,6 +207,10 @@ const bodyLimitOf = (method: string, pathname: string) => {
     return MAX_PEOPLE_BYTES;
   }
 
+  if (isAgentTokens(pathname)) {
+    return MAX_AGENT_TOKENS_BYTES;
+  }
+
   const asked = machineAction(pathname, method)?.action;
 
   return asked !== undefined && WITH_BODY.has(asked)
@@ -285,6 +296,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
 
   if (isPeople(pathname)) {
     return peopleAsk(request);
+  }
+
+  if (isAgentTokens(pathname)) {
+    return agentTokensAsk(request);
   }
 
   return pathname === RECORD_PATH
@@ -480,13 +495,17 @@ const mcpTokens = (env: HubEnvironment) =>
     return tokens;
   });
 
-const mcpReaches = (snapshot: HubSnapshot, context: AskContext) =>
-  reachesOf(Effect.succeed(snapshot), (name, action, fields) => {
+const mcpReaches = (
+  snapshot: HubSnapshot,
+  context: AskContext,
+  agent: AskingAgent
+) =>
+  reachesOf(Effect.succeed(snapshot), agent, (name, action, fields) => {
     const admitted = admitMachine({ name, action }, snapshot);
 
     return "status" in admitted
       ? Effect.succeed(admitted)
-      : answer({ ...admitted, fields }, context);
+      : answer({ ...admitted, fields }, { ...context, by: Option.some(agent) });
   });
 
 const peerKey = ({ dns, ip }: NonNullable<Known["tailnet"]>) =>
@@ -660,7 +679,13 @@ export const hub = Command.make(
       const sql = sqlIn(databaseFile(home));
       const people = peopleIn(sql, signIn);
       const gate = gateOf(signIn, people.roleOf);
-      const tokens = yield* mcpTokens(env);
+      const agentTokens = agentTokensIn(sql);
+
+      const tokens: McpTokens = {
+        ...(yield* mcpTokens(env)),
+        agents: agentTokens,
+      };
+
       const settings = settingsOf(env, "machine");
       const record = recordIn(sql);
 
@@ -812,17 +837,14 @@ export const hub = Command.make(
             tunnels,
             record,
             people,
+            agentTokens,
             names: snapshot.machines.map((m) => m.name),
-            by: isMcp(gated)
-              ? Option.some<Asker>({ kind: "agent" })
-              : askerOf(gated.caller),
+            by: askerOf(gated.caller),
           };
 
           if (isMcp(gated)) {
-            return yield* answerMcp(
-              gated,
-              tokens,
-              mcpReaches(snapshot, asking)
+            return yield* answerMcp(gated, tokens, (agent) =>
+              mcpReaches(snapshot, asking, agent)
             );
           }
 

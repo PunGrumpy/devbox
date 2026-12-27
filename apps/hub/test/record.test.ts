@@ -38,7 +38,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(26);
+    expect(RECORDED).toHaveLength(29);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -113,6 +113,19 @@ describe("what a change says it was", () => {
       )
     ).toBe("Backup 4f1c2d3e5a6b");
     expect(changeDetail(change(1))).toBeNull();
+    expect(
+      ["edge-7/web,edge-7/api", "none"].map((deploys) =>
+        changeDetail(
+          change(1, {
+            about: { agent: "Codex", deploys },
+            action: "add-agent-token",
+          })
+        )
+      )
+    ).toEqual([
+      "May deploy web on edge-7 and api on edge-7",
+      "May deploy nothing",
+    ]);
   });
 });
 
@@ -123,6 +136,9 @@ describe("who asked", () => {
       askerName(change(1, { by: { id: "6262", kind: "person", login: "" } }))
     ).toBe("Account 6262");
     expect(askerName(change(1, { by: { kind: "agent" } }))).toBe("An agent");
+    expect(
+      askerName(change(1, { by: { id: "3", kind: "agent", name: "Codex" } }))
+    ).toBe("Codex");
   });
 });
 

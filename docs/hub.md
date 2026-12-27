@@ -81,9 +81,9 @@ An owner adds a person by their GitHub login and gives them a role. The hub asks
 
 | Role | May |
 | --- | --- |
-| `viewer` | See the machines, projects, databases, the record and who may use the hub |
+| `viewer` | See the machines, projects, databases, the record, who may use the hub and which agents have a [token](#give-an-agent-a-token-of-its-own) |
 | `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
-| `owner` | Also everything else: add and remove machines, set up projects and databases, write secrets, restore, reboot, update, pair, publish, connect Cloudflare and let people in |
+| `owner` | Also everything else: add and remove machines, set up projects and databases, write secrets, restore, reboot, update, pair, publish, connect Cloudflare, let people in and give agents tokens |
 
 | Request | What it does |
 | --- | --- |
@@ -94,7 +94,7 @@ An owner adds a person by their GitHub login and gives them a role. The hub asks
 
 The hub reads the role on every request, so a change counts at the person's next one. An account in `HUB_GITHUB_USERS` is always an owner, and no request lowers or removes it, so nobody can lock you out. To take one out, remove its id there and restart the hub. A request the role does not allow answers 403 before the hub asks a machine or changes anything.
 
-A machine trusts the hub, not the person, so a role is only as safe as the hub. What root allowed on the machine with `--ops` holds for every role. Taking a person out does not undo what they already took: a one-time code works until its 10 minutes are up, and a device they paired with T3 Code stays paired until you remove it there. The tokens for [agents](#let-an-agent-read-the-hub) have no role: each may do what it is for.
+A machine trusts the hub, not the person, so a role is only as safe as the hub. What root allowed on the machine with `--ops` holds for every role. Taking a person out does not undo what they already took: a one-time code works until its 10 minutes are up, and a device they paired with T3 Code stays paired until you remove it there. The tokens for [agents](#let-an-agent-read-the-hub) have no role: each may do what it is for. One an owner made goes on working when that owner is taken out, so remove those too.
 
 ## See who asked for what
 
@@ -119,15 +119,15 @@ The hub writes down each change someone asks for: when, who, what, on which mach
 }
 ```
 
-- **`by`** is a person, or `{"kind": "agent"}` for whoever holds the deploy token.
+- **`by`** is a person, an agent with [a token of its own](#give-an-agent-a-token-of-its-own) as `{"kind": "agent", "id": "3", "name": "Codex on edge-7"}`, or `{"kind": "agent"}` for whoever holds `HUB_DEPLOY_TOKEN`.
 - **`about`** names a project, a database, a service, a secret or what else the change was for. It never holds a secret's value, a project's source, a one-time code or a pairing link.
-- **`outcome`** is `done`, `started` when the machine took it and works on it, `refused` when the person's [role](#let-other-people-in) or the machine does not allow it, `failed`, or `unknown` when no clear answer came or the hub stopped meanwhile. The machine may have done an `unknown` one.
+- **`outcome`** is `under-way` until the hub has an answer, `done`, `started` when the machine took it and works on it, `refused` when the person's [role](#let-other-people-in), the agent's token or the machine does not allow it, `failed`, or `unknown` when no clear answer came or the hub stopped meanwhile. The machine may have done an `unknown` one.
 
-The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own, and the deploy token counts as one person. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
+The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own. An agent with a token of its own counts as one person, and so does whoever holds `HUB_DEPLOY_TOKEN`. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
 
 ## Let an agent read the hub
 
-A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it, what a service logged, and which projects run where. With a read token it can change nothing. A [deploy token](#let-an-agent-deploy) lets it deploy too. The hub answers at `/mcp` only once you give it one of the two, each a credential of its own. Until then `/mcp` answers 404. **Integrations**, **MCP** on the hub page gives the command in step 3 with the hub's own address.
+A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what ran on it, what a service logged, and which projects run where. With a read token it can change nothing. A [deploy token](#let-an-agent-deploy) lets it deploy too. The hub answers at `/mcp` only once you give it one of the two, or an agent [a token of its own](#give-an-agent-a-token-of-its-own). Until then `/mcp` answers 404. **Integrations**, **MCP** on the hub page gives the command in step 3 with the hub's own address.
 
 1. Make a token with `openssl rand -base64 32`. One shorter than 32 characters, or with a space in it, is not taken: the hub says so, without the token, and it opens nothing.
 2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add `HUB_READ_TOKEN=<token>` to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, set it as a secret with `npx wrangler secret put HUB_READ_TOKEN`.
@@ -163,6 +163,21 @@ A second token, the deploy token, opens all the read token opens and two tools m
 Each takes a machine and a project and nothing else, and answers with the release's id before it is live. The agent then reads the deploy log with `read_project_log` until the release's outcome is `deployed` or `failed`. When it failed, the agent reads why, fixes the code, pushes and deploys again. Visitors stay on the release before it all the while. The release says `agent over MCP` asked for it.
 
 An agent cannot set up, change or remove a project, or choose its source, its branch, its image or its domains, and no tool writes a secret or gives its value. Only a person signed in to the hub can do those. Whoever can push to a project's branch does choose the code it runs, so an agent that can push there and holds the deploy token puts its own code live. A machine lets either tool through only when its `--ops` names `deploy`, and `roll_back_project` needs `project-log` too, since it asks the machine which release it keeps.
+
+## Give an agent a token of its own
+
+`HUB_DEPLOY_TOKEN` deploys every project, and whoever holds it looks the same in the record. A token of an agent's own has a name and deploys only the projects you name. An owner makes it, with no change to the hub's settings and no restart. There is no page for this yet, so these requests need the session of an owner signed in to the page.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/agent-tokens` | Lists each token's id, its name and what it may deploy, and never the token |
+| `POST /api/agent-tokens` with `{"name": "Codex on edge-7", "deploys": [{"machine": "edge-7", "project": "web"}]}` | Makes a token. The answer's `token` is the only time the hub shows it |
+| `PUT /api/agent-tokens/<id>` with `{"deploys": []}` | Changes what it may deploy |
+| `DELETE /api/agent-tokens/<id>` | Removes it |
+
+The agent uses it in place of the read token, in the same `claude mcp add` command. It reads all the read token does, on every machine, so give it to nobody who may not see that. It deploys and rolls back only what `deploys` names, 50 projects at most, and with none it only reads. The hub looks the token up on every request, so a change or a removal counts at the next one. A deploy the machine took already goes on.
+
+The hub refuses any other deploy before it asks the machine, and writes the refusal down. The record names the agent by its token, and a release says `agent Codex on edge-7` asked for it. The hub keeps a SHA-256 of each token, so a lost one cannot be read back: remove it and make another.
 
 ## Ask for a project's changes
 

@@ -23,6 +23,7 @@ import { answerMcp, isMcp } from "../../src/hub/mcp.ts";
 import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
 import { askerOf } from "../../src/hub/record.ts";
+import type { AskingAgent } from "../../src/hub/record.ts";
 import { Calls, signerOf } from "../../src/hub/relay.ts";
 import type { Line } from "../../src/hub/relay.ts";
 import type { Attachment } from "../../src/hub/sample.ts";
@@ -189,6 +190,7 @@ export const workerHub = (
   people = nobody()
 ) => {
   const calls = new Calls();
+  const record = emptyRecord();
   const challenges = newChallenges();
 
   const upFor = (down: Down) => {
@@ -218,6 +220,7 @@ export const workerHub = (
         calls,
         people,
         tokens,
+        record,
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
@@ -227,7 +230,6 @@ export const workerHub = (
           asked.push("close");
         },
         tunnels: Semaphore.makeUnsafe(1),
-        record: emptyRecord(),
         now: Date.now,
       }).pipe(Effect.provide(noHttp))
     );
@@ -288,9 +290,8 @@ export const machineHub = (
       people,
       record,
       tunnels,
-      by: isMcp(request)
-        ? Option.some({ kind: "agent" })
-        : askerOf(request.caller),
+      agentTokens: tokens.agents,
+      by: askerOf(request.caller),
       names: [KNOWN_MACHINE],
       secrets: SIGNER,
       spokePort: 3782,
@@ -298,19 +299,20 @@ export const machineHub = (
     };
 
     if (isMcp(request)) {
-      const reaches = reachesOf(
-        Effect.succeed(snapshot),
-        (name, action, fields) => {
+      const reachesFor = (agent: AskingAgent) =>
+        reachesOf(Effect.succeed(snapshot), agent, (name, action, fields) => {
           const admitted = admitMachine({ name, action }, snapshot);
 
           return "status" in admitted
             ? Effect.succeed(admitted)
-            : answer({ ...admitted, fields }, context);
-        }
-      );
+            : answer(
+                { ...admitted, fields },
+                { ...context, by: Option.some(agent) }
+              );
+        });
 
       const reply = await Effect.runPromise(
-        answerMcp(request, tokens, reaches).pipe(Effect.provide(services))
+        answerMcp(request, tokens, reachesFor).pipe(Effect.provide(services))
       );
 
       return { reply, accepted: null };

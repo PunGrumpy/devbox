@@ -137,6 +137,29 @@ describe.each(HUBS)("the record of who asked for what, on %s", (_hub, over) => {
     expect(heard[0]).toContain('"status":null');
   });
 
+  test("says under way until the machine answers, and not once the hub restarts", async () => {
+    const sql = memorySql();
+    const record = recordIn(sql);
+    const seen: (string | undefined)[] = [];
+
+    const { ask } = over({
+      record,
+      says: () => {
+        seen.push(
+          record.read(null, Date.now())[0]?.outcome,
+          recordIn(sql).read(null, Date.now())[0]?.outcome
+        );
+
+        return DEPLOYING();
+      },
+    });
+
+    await ask("POST", `${EDGE}/deploy`, { body: '{"project":"web"}' });
+
+    expect(seen).toEqual(["under-way", "unknown"]);
+    expect(record.read(null, Date.now())[0]?.outcome).toBe("started");
+  });
+
   test("asks the machine nothing when the row cannot be written", async () => {
     const { ask, asked, status: statusOf } = playing(DEPLOYING, failing);
 
