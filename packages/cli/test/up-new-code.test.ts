@@ -50,7 +50,7 @@ const onCode = (overrides: Partial<FakeMachine> = {}) => {
         : ok(`${code.tree}\n`);
     }
 
-    if (argv[0] === "git" && argv[3] === "pull") {
+    if (argv[0] === "git" && argv[3] === "merge") {
       code.tree = code.upstream ?? code.tree;
 
       return ok();
