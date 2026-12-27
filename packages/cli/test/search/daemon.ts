@@ -264,7 +264,7 @@ const settingsFrom = ({ flags, hub, settingsMeant }: Enrolling) =>
   settingsMeant.map((before) => {
     const held = before?.hub === hub ? before : null;
     const named = keysNamed(flags);
-    const stays = named?.some((key) => held?.keys.has(key)) ?? true;
+    const stays = named?.some((key) => held?.keys.has(key) === true) ?? true;
 
     return {
       hub,
