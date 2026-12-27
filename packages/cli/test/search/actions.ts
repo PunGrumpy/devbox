@@ -272,6 +272,9 @@ const turnsPass: (turns: number) => Promise<void> = async (turns) => {
   }
 };
 
+const awaitsNextReport = ({ sleepers }: Pick<Box, "sleepers">) =>
+  [...sleepers].some(({ ms }) => ms === REPORT_MS);
+
 const nanos = (ms: number) => BigInt(ms) * 1_000_000n;
 
 const clockOf = (box: Pick<Box, "aheadMs" | "sleepers">, now: () => number) => {
@@ -1177,7 +1180,7 @@ const world = async () => {
 
     if (accepted > before.accepted) {
       await until(
-        () => reports > before.reports && box.sleepers.size > 0,
+        () => reports > before.reports && awaitsNextReport(box),
         "a first report"
       );
       await turnsPass(TURNS_TO_HEAR);
@@ -1200,7 +1203,7 @@ const world = async () => {
     }
 
     await until(
-      () => reports > before && box.sleepers.size > 0,
+      () => reports > before && awaitsNextReport(box),
       "a report that is due"
     );
     await turnsPass(TURNS_TO_HEAR);
@@ -1261,7 +1264,7 @@ const world = async () => {
     };
 
     await until(
-      () => box.ended() || (live.has(name) && box.sleepers.size > 0),
+      () => box.ended() || (live.has(name) && awaitsNextReport(box)),
       "a spoke to start"
     );
 
