@@ -45,7 +45,7 @@ const isAddress = (text: string) => {
 const Name = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(/^(?!\s)[^\p{Cc}/]{1,60}(?<!\s)$/u),
-    Schema.makeFilter((text) => !isAddress(text), { expected: "a name" })
+    Schema.isPattern(/^(?!https?:)/iu)
   )
 );
 

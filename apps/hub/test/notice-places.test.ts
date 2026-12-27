@@ -54,6 +54,9 @@ describe("a place's name", () => {
     expect(nameProblem("https://ntfy.sh/made-up", [])).toContain("no address");
     expect(nameProblem("hooks.slack.com/services/T0", [])).not.toBeNull();
     expect(nameProblem("HTTPS:ntfy.sh", [])).not.toBeNull();
+    expect(nameProblem("https:u:p@ntfy.sh", [])).not.toBeNull();
+    expect(nameProblem("https:", [])).not.toBeNull();
+    expect(nameProblem("http: my box", [])).not.toBeNull();
     expect(nameProblem("Phone: nights", [])).toBeNull();
   });
 });

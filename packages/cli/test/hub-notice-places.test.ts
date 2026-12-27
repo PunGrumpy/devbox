@@ -377,6 +377,9 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
     [{ ...TEAM, address: SLACK, name: SLACK }],
     [{ ...TEAM, address: SLACK, name: "ntfy.sh/made-up-topic" }],
     [{ ...TEAM, address: SLACK, name: "https:ntfy.sh" }],
+    [{ ...TEAM, address: SLACK, name: "https:u:p@ntfy.sh" }],
+    [{ ...TEAM, address: SLACK, name: "HTTPS:" }],
+    [{ ...TEAM, address: SLACK, name: "http: my box" }],
     [{ ...TEAM, address: SLACK, more: true }],
     [TEAM],
   ])("refuses %j and sends nothing", async (body) => {
