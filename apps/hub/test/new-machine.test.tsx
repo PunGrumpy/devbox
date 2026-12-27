@@ -12,7 +12,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { dockerCommand, dockerOn } from "@/lib/docker";
+import { dockerInstall, dockerOn } from "@/lib/docker";
 import type { Machine } from "@/lib/machines";
 import type { NewMachineWay } from "@/lib/new-machine";
 import {
@@ -29,6 +29,8 @@ import { settledStep } from "./support/step";
 
 const KEY = "k".repeat(43);
 const CODE = "made-up-code";
+const APT = "sudo apt-get install -y docker.io docker-buildx";
+const DOCKER_PAGES = "https://docs.docker.com/engine/install/";
 
 let answer = { body: "{}", status: 503 };
 let asked: string[] = [];
@@ -85,9 +87,11 @@ const server = (
   name: string,
   {
     osId = "ubuntu",
+    osVersion = "24.04",
     services = [SSH, DOCKER],
   }: {
     osId?: string;
+    osVersion?: string | null;
     services?: NonNullable<Machine["host"]>["services"];
   } = {}
 ) =>
@@ -95,7 +99,7 @@ const server = (
     host: {
       disks: [],
       ops: OPS.map(({ op }) => op),
-      os: { id: osId, name: "Made Up Linux", version: "1" },
+      os: { id: osId, name: "Made Up Linux", version: osVersion },
       ports: [],
       root: true,
       processes: [],
@@ -158,6 +162,12 @@ const button = (name: string) =>
     ({ textContent }) => textContent === name
   );
 
+const main = () =>
+  [...document.querySelectorAll<HTMLElement>("button, a")].flatMap(
+    ({ className, textContent }) =>
+      className.split(" ").includes("bg-fg") ? [textContent] : []
+  );
+
 const nameField = () => {
   const found = document.querySelector<HTMLInputElement>("form input");
 
@@ -214,7 +224,7 @@ describe("a server someone has", () => {
 
     expect(asked).toEqual(['/api/enroll {"name":"edge-7"}']);
     expect(command()).toBe(JOIN);
-    expect(text()).toContain("Waiting for edge-7 to report. Keep this open.");
+    expect(text()).toContain("Waiting for edge-7 to connect. Keep this open.");
     expect(text()).toMatch(/works for (?:10:00|9:5\d) more/u);
 
     await submit();
@@ -290,16 +300,16 @@ describe("a server someone has", () => {
     expect(asked).toHaveLength(2);
   });
 
-  test("once it reports, leads to a project on it, and takes the code away", async () => {
+  test("once it connects, leads to a project on it, and takes the code away", async () => {
     answer = codeFor("edge-7");
     await show([machine("core-4")]);
     await type("edge-7");
     await submit();
     await show([machine("core-4"), server("edge-7")]);
 
-    expect(text()).toContain("edge-7 reported");
+    expect(text()).toContain("edge-7 is connected");
     expect(text()).not.toContain(CODE);
-    expect(text()).not.toContain("Docker");
+    expect(text()).not.toContain("no Docker");
     expect(
       document.querySelector('a[href="#/projects/new?machine=edge-7"]')
         ?.textContent
@@ -316,23 +326,75 @@ describe("a server someone has", () => {
     expect(nameField().value).toBe("");
   });
 
-  test.each([
-    ["ubuntu", "sudo apt-get install -y docker.io docker-buildx"],
-    ["debian", "sudo apt-get install -y docker.io docker-buildx"],
-    ["fedora", ""],
-  ])(
-    "without Docker on %s says so, with the command where it is known",
-    async (osId, install) => {
-      answer = codeFor("edge-7");
-      await show();
-      await type("edge-7");
-      await submit();
-      await show([server("edge-7", { osId, services: [SSH] })]);
+  test("the made name is plain text, with focus on the copy button, until Change asks for another", async () => {
+    answer = codeFor("edge-7");
+    await show();
+    await type("edge-7");
+    await settledStep(() => {
+      nameField().focus();
+    });
+    await submit();
 
-      expect(text()).toContain("edge-7 runs no Docker service");
-      expect(command()).toBe(install);
-    }
-  );
+    expect(document.querySelector("form input")).toBeNull();
+    expect(document.activeElement).toBe(
+      document.querySelector("form button[type=submit]")
+    );
+    expect(document.activeElement?.textContent).toStartWith("Copy command");
+
+    await settledStep(() => {
+      document
+        .querySelector<HTMLElement>('[aria-label="Change the name"]')
+        ?.click();
+    });
+
+    expect(command()).toBe("");
+    expect(document.activeElement).toBe(nameField());
+    expect(nameField().value).toBe("edge-7");
+  });
+
+  test("without Docker has its command as the main action, and a project once Docker runs", async () => {
+    answer = codeFor("edge-7");
+    await show();
+    await type("edge-7");
+    await submit();
+    await show([server("edge-7", { services: [SSH] })]);
+
+    expect(text()).toContain("edge-7 runs no Docker service");
+    expect(text()).toContain("This page notices when Docker runs");
+    expect(main()).toEqual(["Copy command"]);
+
+    await settledStep(() => {
+      button("Copy command")?.focus();
+      button("Copy command")?.click();
+    });
+
+    expect(await navigator.clipboard.readText()).toBe(APT);
+
+    await show([server("edge-7")]);
+
+    expect(text()).not.toContain("no Docker");
+    expect(text()).not.toContain("This page notices");
+    expect(main()).toEqual(["New project"]);
+    expect(document.activeElement?.textContent).toBe("New project");
+  });
+
+  test("without Docker on a system with no command for it leads to Docker's own page", async () => {
+    answer = codeFor("edge-7");
+    await show();
+    await type("edge-7");
+    await submit();
+    await show([
+      server("edge-7", { osId: "debian", osVersion: "12", services: [SSH] }),
+    ]);
+
+    expect(command()).toBe("");
+    expect(main()).toEqual(["Install Docker"]);
+    expect(
+      document.querySelector(
+        'a[href="https://docs.docker.com/engine/install/debian/"]'
+      )
+    ).not.toBeNull();
+  });
 
   test("says what a new code does to a name the hub has, and waits for the new server alone", async () => {
     const old = machine("edge-7", { spoke: "trusted" });
@@ -342,13 +404,13 @@ describe("a server someone has", () => {
     await type("Edge-7");
 
     expect(text()).toContain(
-      "edge-7 is on this hub already. Once the command runs, what holds that name now loses its token and stops reporting."
+      "edge-7 is on this hub already. Once the command runs, what holds that name now is disconnected."
     );
 
     await submit();
     await show([{ ...old }]);
 
-    expect(text()).not.toContain("edge-7 reported");
+    expect(text()).not.toContain("edge-7 is connected");
   });
 
   test("says why when the hub makes no code", async () => {
@@ -456,9 +518,23 @@ describe("whether a machine has Docker", () => {
     );
   });
 
-  test("gives an apt command for Ubuntu and Debian alone", () => {
-    expect(dockerCommand(server("edge-7", { osId: "arch" }))).toBeNull();
-    expect(dockerCommand(machine("edge-7"))).toBeNull();
+  test.each([
+    ["ubuntu", "24.04", { command: APT }],
+    ["debian", "13", { command: APT }],
+    ["debian", "12", { page: `${DOCKER_PAGES}debian/` }],
+    ["debian", null, { page: `${DOCKER_PAGES}debian/` }],
+    ["fedora", "42", { page: DOCKER_PAGES }],
+  ])(
+    "is put right on %s %s by what its own packages have",
+    (osId, osVersion, install) => {
+      expect(dockerInstall(server("edge-7", { osId, osVersion }))).toEqual(
+        install
+      );
+    }
+  );
+
+  test("is put right by Docker's page where the system is not known", () => {
+    expect(dockerInstall(machine("edge-7"))).toEqual({ page: DOCKER_PAGES });
   });
 });
 

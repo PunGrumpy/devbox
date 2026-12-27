@@ -12,7 +12,7 @@ import {
 } from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
-import { arrivingHost, enrolls } from "./new-machine";
+import { arrivingHost, enrolls, getsDocker } from "./new-machine";
 import { noticePlacesRoute } from "./notice-places";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
@@ -1753,15 +1753,25 @@ const enroll = async (request: Request) => {
 
   const { name } = body.data;
 
-  setTimeout(() => {
+  const report = (own: Machine["host"]) => {
     machines.set(name, {
       ...template,
       here: false,
-      host: arrivingHost(request, template.host),
+      host: own,
       name,
       rex: null,
     });
+  };
+
+  setTimeout(() => {
+    report(arrivingHost(request, template.host));
   }, JOIN_MS);
+
+  if (getsDocker(request)) {
+    setTimeout(() => {
+      report(template.host);
+    }, 2 * JOIN_MS);
+  }
 
   return Response.json(
     {

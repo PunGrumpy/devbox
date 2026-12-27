@@ -31,10 +31,24 @@ export const dockerOn = ({ host }: Pick<Machine, "host">) => {
     : ("missing" satisfies DockerFound);
 };
 
-const APT_SYSTEMS: ReadonlySet<string> = new Set(["debian", "ubuntu"]);
+const INSTALL = "https://docs.docker.com/engine/install";
 
-/** What installs Docker on `machine`, or null where the page knows no command that does. */
-export const dockerCommand = ({ host }: Pick<Machine, "host">) =>
-  APT_SYSTEMS.has(host?.os?.id ?? "")
-    ? "sudo apt-get install -y docker.io docker-buildx"
-    : null;
+// WARNING: Debian 12 and older have docker.io and no docker-buildx, so the whole apt line fails there.
+const FIRST_DEBIAN = 13;
+
+/** How Docker gets on a machine: by a command to run there, or by the page of Docker's that says. */
+export type DockerInstall =
+  | { readonly command: string }
+  | { readonly page: string };
+
+/** What installs Docker on `machine`, with a command only where its own packages have all of it. */
+export const dockerInstall: (
+  machine: Pick<Machine, "host">
+) => DockerInstall = ({ host }) => {
+  const { id, version } = host?.os ?? { id: "", version: null };
+  const isDebian = id === "debian";
+
+  return id === "ubuntu" || (isDebian && Number(version ?? "") >= FIRST_DEBIAN)
+    ? { command: "sudo apt-get install -y docker.io docker-buildx" }
+    : { page: `${INSTALL}/${isDebian ? "debian/" : ""}` };
+};

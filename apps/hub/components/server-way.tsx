@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Dispatch } from "react";
+import type { Dispatch, ReactNode, RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
@@ -27,14 +27,14 @@ import { useJoinCode } from "@/components/join-code";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { OpTicks } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
-import { dockerCommand, dockerOn } from "@/lib/docker";
+import { dockerInstall, dockerOn } from "@/lib/docker";
+import type { DockerInstall } from "@/lib/docker";
 import { joinCommand, withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { DOCS } from "@/lib/integrations";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import {
-  editable,
   opsSaid,
   provisionReducer,
   SERVER_START,
@@ -108,7 +108,7 @@ const Note = ({ phase }: { phase: Phase }) => {
   if (phase.kind === "expired") {
     return (
       <span className="text-fg wrap-anywhere" role="alert">
-        {`This command expired. If ${phase.name} ran it in time, it shows here once it reports.`}
+        {`This command expired. If ${phase.name} ran it in time, it shows here once it connects.`}
       </span>
     );
   }
@@ -135,12 +135,12 @@ const Waiting = ({ phase }: { phase: Phase }) => {
     <span className={`flex items-start gap-2 text-sm ${ARRIVE}`}>
       <RunMark status="running" />
       <span className="min-w-0 wrap-anywhere">
-        {`Waiting for ${watched.name} to report. Keep this open.`}
+        {`Waiting for ${watched.name} to connect. Keep this open.`}
       </span>
     </span>
   ) : (
     <span className={`block text-sm wrap-anywhere ${ARRIVE}`}>
-      {`${watched.name} reports already, so this page cannot tell the new server from it until the old one stops. `}
+      {`${watched.name} is connected already, so this page cannot tell the new server from it until the old one stops. `}
       <PageLink
         className={UNDERLINED_LINK}
         href={hrefOf({ kind: "machine", name: watched.name, tab: "overview" })}
@@ -151,47 +151,51 @@ const Waiting = ({ phase }: { phase: Phase }) => {
   );
 };
 
-const Docker = ({ machine }: { machine: Machine }) => {
-  const found = dockerOn(machine);
-  const command = dockerCommand(machine);
-
-  if (found === "there") {
-    return null;
-  }
-
-  if (found === "unknown") {
-    return (
-      <p className="text-muted text-sm">
-        A project needs git and Docker there. This page cannot tell whether
-        Docker runs.
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="flex items-start gap-2 text-sm">
-        <SeverityMark severity="warning" />
-        <span className="min-w-0 wrap-anywhere">
-          {`${machine.name} runs no Docker service, and projects and databases need one. `}
-          {command === null ? (
-            <a
-              className={UNDERLINED_LINK}
-              href="https://docs.docker.com/engine/install/"
-              rel="noreferrer"
-              target="_blank"
-            >
-              Install Docker
-            </a>
-          ) : (
-            "Run this there:"
-          )}
-        </span>
-      </p>
-      {command === null ? null : <Command text={command} />}
-    </div>
+const GetDocker = ({
+  copyRef,
+  install,
+}: {
+  copyRef: RefObject<HTMLButtonElement | null>;
+  install: DockerInstall;
+}) =>
+  "command" in install ? (
+    <button
+      className={PRIMARY}
+      onClick={() => {
+        copyRef.current?.click();
+      }}
+      type="button"
+    >
+      Copy command
+    </button>
+  ) : (
+    <a className={PRIMARY} href={install.page} rel="noreferrer" target="_blank">
+      Install Docker
+    </a>
   );
-};
+
+const NoDocker = ({
+  copyRef,
+  install,
+  name,
+}: {
+  copyRef: RefObject<HTMLButtonElement | null>;
+  install: DockerInstall;
+  name: string;
+}) => (
+  <div className="flex flex-col gap-3">
+    <p className="flex items-start gap-2 text-sm">
+      <SeverityMark severity="warning" />
+      <span className="min-w-0 wrap-anywhere">
+        {`${name} runs no Docker service, and projects and databases need one.`}
+        {"command" in install ? " Run this there:" : null}
+      </span>
+    </p>
+    {"command" in install ? (
+      <Command copyRef={copyRef} text={install.command} />
+    ) : null}
+  </div>
+);
 
 const Arrived = ({
   machine,
@@ -202,31 +206,62 @@ const Arrived = ({
   name: string;
   onAgain: () => void;
 }) => {
+  const copy = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLAnchorElement>(null);
   const takes = machine !== null && withheldOf(machine, ["project"]) === null;
+  const docker = takes ? dockerOn(machine) : null;
+
+  const install =
+    machine !== null && docker === "missing" ? dockerInstall(machine) : null;
+
+  useFocusBack(next, install !== null);
 
   return (
     <div className={CARD}>
       <div className="flex flex-col gap-4 p-4">
         <output className="flex items-center gap-2 text-sm">
           <Solid className="size-4 shrink-0" name="online" />
-          <span className="min-w-0 wrap-anywhere">{`${name} reported`}</span>
+          <span className="min-w-0 wrap-anywhere">
+            {`${name} is connected`}
+            {docker === "there" ? (
+              <span className="sr-only">, and Docker runs there</span>
+            ) : null}
+          </span>
         </output>
-        {machine === null || !takes ? null : <Docker machine={machine} />}
+        {install === null ? null : (
+          <NoDocker copyRef={copy} install={install} name={name} />
+        )}
+        {docker === "unknown" ? (
+          <p className="text-muted text-sm">
+            A project needs git and Docker there. This page cannot tell whether
+            Docker runs.
+          </p>
+        ) : null}
       </div>
-      <CardFoot>
+      <CardFoot
+        note={
+          install === null
+            ? undefined
+            : "This page notices when Docker runs, in about a minute."
+        }
+      >
         <button className={ACTION} onClick={onAgain} type="button">
           Add another
         </button>
         <PageLink
-          className={PRIMARY}
+          className={install === null ? PRIMARY : ACTION}
           href={hrefOf(
             takes
               ? { kind: "project-form", of: null, machine: machine.name }
               : { kind: "machine", tab: "overview", name }
           )}
+          ref={next}
         >
           {takes ? "New project" : "Open the machine"}
         </PageLink>
+        {install === null ? null : (
+          <GetDocker copyRef={copy} install={install} />
+        )}
       </CardFoot>
     </div>
   );
@@ -234,8 +269,34 @@ const Arrived = ({
 
 const HeldName = ({ name }: { name: string }) => (
   <span>
-    {`${name} is on this hub already. Once the command runs, what holds that name now loses its token and stops reporting.`}
+    {`${name} is on this hub already. Once the command runs, what holds that name now is disconnected.`}
   </span>
+);
+
+interface NamedProps {
+  hint: ReactNode;
+  name: string;
+  onChange: () => void;
+}
+
+const Named = ({ hint, name, onChange }: NamedProps) => (
+  <div className="flex items-start gap-x-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <p className="text-muted text-sm">Name</p>
+      <p className="font-mono text-sm wrap-anywhere">{name}</p>
+      <div className="text-muted text-xs leading-normal wrap-anywhere">
+        {hint}
+      </div>
+    </div>
+    <button
+      aria-label="Change the name"
+      className={ACTION}
+      onClick={onChange}
+      type="button"
+    >
+      Change
+    </button>
+  </div>
 );
 
 interface ServerWayProps {
@@ -251,6 +312,7 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
   const nameId = useId();
   const [state, dispatch] = useReducer(provisionReducer, SERVER_START);
   const [tried, setTried] = useState(false);
+  const act = useRef<HTMLButtonElement>(null);
   const copy = useRef<HTMLButtonElement>(null);
   const top = useRef<HTMLElement>(null);
   const mint = useJoinCode(dispatch, machines);
@@ -259,6 +321,7 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
   const problem = nameProblem(name);
   const same = machineNamed(machines, name);
   const minting = phase.kind === "minting";
+  const hint = same === null ? NEEDS : <HeldName name={same.name} />;
 
   const command =
     phase.kind === "minted"
@@ -287,6 +350,13 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
     goToName();
   };
 
+  const rename = () => {
+    flushSync(() => {
+      dispatch({ field: "name", type: "typed", value: draft.name });
+    });
+    goToName();
+  };
+
   const submit = () => {
     if (problem !== null) {
       setTried(true);
@@ -294,6 +364,7 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
     } else if (phase.kind === "minted") {
       copy.current?.click();
     } else if (!minting) {
+      act.current?.focus({ preventScroll: true });
       void mint(name);
     }
   };
@@ -320,19 +391,23 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
           }}
         >
           <div className="flex flex-col gap-4 p-4">
-            <Input
-              gives
-              hint={same === null ? NEEDS : <HeldName name={same.name} />}
-              id={nameId}
-              label="Name"
-              onChange={(value) => {
-                dispatch({ field: "name", type: "typed", value });
-              }}
-              placeholder="edge-7"
-              problem={problem ?? undefined}
-              shown={tried || name !== ""}
-              value={draft.name}
-            />
+            {phase.kind === "editing" ? (
+              <Input
+                gives
+                hint={hint}
+                id={nameId}
+                label="Name"
+                onChange={(value) => {
+                  dispatch({ field: "name", type: "typed", value });
+                }}
+                placeholder="edge-7"
+                problem={problem ?? undefined}
+                shown={tried || name !== ""}
+                value={draft.name}
+              />
+            ) : (
+              <Named hint={hint} name={name} onChange={rename} />
+            )}
             <Allowed dispatch={dispatch} state={state} />
             {phase.kind === "minted" ? (
               <div className={`flex flex-col gap-2 ${ARRIVE}`}>
@@ -359,7 +434,7 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
             <button
               aria-busy={minting}
               className={PRIMARY}
-              disabled={!editable(state)}
+              ref={act}
               type="submit"
             >
               <BusyLabel
