@@ -232,6 +232,7 @@ export const workerHub = (
         close: () => {
           asked.push("close");
         },
+        atomically: (write) => write(),
         tunnels: Semaphore.makeUnsafe(1),
         now: Date.now,
       }).pipe(Effect.provide(noHttp))

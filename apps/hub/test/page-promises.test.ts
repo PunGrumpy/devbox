@@ -112,8 +112,8 @@ describe("the page of who may use the hub", () => {
       await people.broken([
         PEOPLE,
         SLOW,
-        type("GitHub login", "example-dev"),
-        press("Add"),
+        type("GitHub login or email", "example-dev"),
+        press("Copy invite link"),
         press("What example-dev may do"),
         press("Viewer"),
         answer(0),
@@ -126,9 +126,9 @@ describe("the page of who may use the hub", () => {
     expect(
       await people.broken([
         PEOPLE,
-        type("GitHub login", "octocat"),
-        press("Add"),
-        somebody("removes octocat"),
+        type("GitHub login or email", "octocat"),
+        press("Copy invite link"),
+        somebody("withdraws octocat"),
         somebody("changes a role"),
       ])
     ).toBeNull();

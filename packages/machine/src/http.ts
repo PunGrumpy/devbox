@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Option, Schema } from "effect";
+import { constVoid } from "effect/Function";
 
 export interface Fetched {
   readonly body: string;
@@ -54,6 +55,28 @@ export interface Line {
 }
 
 const OPEN_MS = 15_000;
+
+const CLOSE_MS = 5000;
+
+/** The most a socket holds that the other side has not taken yet. One past it is dropped. */
+export const MOST_UNSENT_BYTES = 4 * 1024 * 1024;
+
+const NOT_OPENED: Line = {
+  send: constVoid,
+  ping: constVoid,
+  close: constVoid,
+};
+
+const socketTo = (url: string, { headers, protocol }: Dialed) => {
+  try {
+    return new WebSocket(url, {
+      headers,
+      protocols: protocol === undefined ? undefined : [protocol],
+    });
+  } catch {
+    return null;
+  }
+};
 
 const textOf = Schema.decodeUnknownOption(Schema.String);
 
@@ -150,7 +173,11 @@ export class Http extends Context.Service<
       request: Request,
       timeoutMs: number
     ) => Effect.Effect<Option.Option<Answer>>;
-    /** Opens a WebSocket, which tells `listener` what happens to it until it ends. */
+    /**
+     * Opens a WebSocket, which tells `listener` what happens to it until it ends. One with a URL or
+     * a header that cannot be sent ends as unreachable. A closed one whose other side does not close
+     * it too within seconds is cut, and so is one that takes nothing of what it is sent.
+     */
     readonly dial: (
       url: string,
       options: Dialed,
@@ -194,20 +221,40 @@ export class Http extends Context.Service<
         },
         timeoutMs
       ),
-    dial: (url, { headers, protocol }, listener) =>
+    dial: (url, options, listener) =>
       Effect.sync(() => {
-        const socket = new WebSocket(url, {
-          headers,
-          protocols: protocol === undefined ? undefined : [protocol],
-        });
+        const socket = socketTo(url, options);
+
+        if (socket === null) {
+          queueMicrotask(() => {
+            listener.ended({ kind: "unreachable" });
+          });
+
+          return NOT_OPENED;
+        }
 
         let opened = false;
         let status: number | undefined;
         let ended = false;
 
+        let cutting: NodeJS.Timeout | undefined;
+
         const timer = setTimeout(() => {
           socket.close();
         }, OPEN_MS);
+
+        const close = () => {
+          clearTimeout(timer);
+
+          if (ended || cutting !== undefined) {
+            return;
+          }
+
+          cutting = setTimeout(() => {
+            socket.terminate();
+          }, CLOSE_MS);
+          socket.close();
+        };
 
         socket.addEventListener("open", () => {
           opened = true;
@@ -226,6 +273,7 @@ export class Http extends Context.Service<
         });
         socket.addEventListener("close", (event) => {
           clearTimeout(timer);
+          clearTimeout(cutting);
 
           if (ended) {
             return;
@@ -247,15 +295,16 @@ export class Http extends Context.Service<
         });
 
         return {
+          close,
           send: (text) => {
             socket.send(text);
+
+            if (socket.bufferedAmount > MOST_UNSENT_BYTES) {
+              socket.terminate();
+            }
           },
           ping: () => {
             socket.ping();
-          },
-          close: () => {
-            clearTimeout(timer);
-            socket.close();
           },
         } satisfies Line;
       }),

@@ -99,10 +99,10 @@ const twoRounds = async (
   const { value } = await runWith(
     m,
     Effect.gen(function* () {
-      const before = yield* read;
+      const before = (yield* read) ?? [];
       shown = second;
       writeRoot(m, "proc/uptime", `${uptimeAfter.toFixed(2)} 3000.00\n`);
-      const after = yield* read;
+      const after = (yield* read) ?? [];
 
       return [before, after] as const;
     })
@@ -188,7 +188,7 @@ describe("devboxd's services", () => {
 
     expect(value).toHaveLength(MOST_SERVICES);
     expect(
-      value.slice(0, 5).map(({ unit, active }) => `${unit} ${active}`)
+      value?.slice(0, 5).map(({ unit, active }) => `${unit} ${active}`)
     ).toEqual([
       "zz-1.service failed",
       "zz-2.service failed",
@@ -198,7 +198,7 @@ describe("devboxd's services", () => {
     ]);
   });
 
-  test("are none on a machine with no systemctl, and on one without systemd", async () => {
+  test("are not told on a machine with no systemctl, and are none on one without systemd", async () => {
     const noSystemctl = makeMachine({ systemd: true });
     noSystemctl.respond = (argv) =>
       argv[0] === "systemctl"
@@ -212,7 +212,7 @@ describe("devboxd's services", () => {
       runWith(noSystemd, servicesReader()),
     ]);
 
-    expect([withoutSystemctl.value, withoutSystemd.value]).toEqual([[], []]);
+    expect([withoutSystemctl.value, withoutSystemd.value]).toEqual([null, []]);
     expect(noSystemd.calls).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe("devboxd's services", () => {
     );
 
     expect(
-      value.map(({ unit, memory, pid }) => ({ unit, memory, pid }))
+      value?.map(({ unit, memory, pid }) => ({ unit, memory, pid }))
     ).toEqual([
       { unit: "idle.service", memory: null, pid: null },
       { unit: "nginx.service", memory: 27_262_976, pid: 812 },

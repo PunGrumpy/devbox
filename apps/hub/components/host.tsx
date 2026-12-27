@@ -113,8 +113,8 @@ const Flagged = ({ text }: { text: string }) =>
  * What a host tab says where the hub would refuse every one of `ops` on the machine, in place of
  * the controls it would offer: why, as {@link withheldOf} finds it, and what root on the machine
  * does about it where it can. That is the whole `devboxd enroll` when the page knows `hub`, and
- * otherwise which flag to add, since `enroll` keeps only the flags it is given. Nothing where the
- * hub would take one of them.
+ * otherwise which flag to add to the ones it gave before, since a list `enroll` is given replaces
+ * the whole one it had. Nothing where the hub would take one of them.
  */
 export const OpsNote = ({
   hub,

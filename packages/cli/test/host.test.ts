@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -12,6 +12,7 @@ import path from "node:path";
 
 import {
   Host,
+  KILL_AFTER_MS,
   procsOf,
   runtimeDirOf,
   TIMED_OUT,
@@ -81,7 +82,36 @@ const ranOnHost = async (
   return { ...ran, tookMs: performance.now() - started };
 };
 
+const isAlive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* use(yield* Host);
+    }).pipe(Effect.provide(Host.layer))
+  );
+
+const disk = async (mount: string, fs?: string) =>
+  await host((h) => h.diskOf(mount, fs));
+
 describe("Host.run", () => {
+  let stubborn: Awaited<ReturnType<typeof ranOnHost>>;
+  let isLeft = true;
+
+  beforeAll(async () => {
+    stubborn = await ranOnHost(
+      ["/bin/sh", "-c", "trap '' TERM; echo $$; exec sleep 30"],
+      { timeoutMs: 100 }
+    );
+    isLeft = isAlive(Number(stubborn.stdout));
+  }, 60_000);
+
   test("stops reading at limitBytes a command that prints without end, kills it, and returns", async () => {
     const limit = 64 * 1024;
     const ran = await ranOnHost(["yes"], { limitBytes: limit });
@@ -109,6 +139,63 @@ describe("Host.run", () => {
 
     expect(ran.code).toBe(TIMED_OUT);
     expect(ran.tookMs).toBeLessThan(3000);
+  });
+
+  test("kills a command that is past its time and does not stop when asked", () => {
+    expect(stubborn.code).toBe(TIMED_OUT);
+    expect(isLeft).toBe(false);
+    expect(stubborn.tookMs).toBeGreaterThan(KILL_AFTER_MS);
+    expect(stubborn.tookMs).toBeLessThan(KILL_AFTER_MS + 4000);
+  });
+});
+
+describe("Host.diskOf", () => {
+  test.if(existsSync("/proc/mounts"))(
+    "gives a share's bytes from a stat of its own, as it gives a local disk's, where /proc/mounts names its type",
+    async () => {
+      const [local, share] = await Promise.all([
+        disk("/", "ext4"),
+        disk("/", "nfs4"),
+      ]);
+
+      const { total, used } = Option.getOrThrow(local);
+      expect(Option.getOrThrow(share).total).toBe(total);
+      expect(Math.abs(Option.getOrThrow(share).used - used)).toBeLessThan(
+        total / 100
+      );
+    }
+  );
+
+  test("asks a program of its own for a share alone, so a hung one holds up no local disk", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-stat-"));
+    const saved = process.env.PATH;
+
+    writeFileSync(path.join(dir, "stat"), "#!/bin/sh\necho 100 40 4096\n", {
+      mode: 0o755,
+    });
+    process.env.PATH = dir;
+
+    try {
+      const [local, share] = await Promise.all([
+        disk("/", "ext4"),
+        disk("/", "nfs4"),
+      ]);
+
+      expect(share).toEqual(Option.some({ total: 409_600, used: 245_760 }));
+      expect(local).not.toEqual(share);
+    } finally {
+      process.env.PATH = saved;
+    }
+  });
+
+  test("gives none for a mount that is not there, whatever its name holds", async () => {
+    expect(
+      await Promise.all([
+        disk("/made-up\nmount", "ext4"),
+        disk("/made-up\nmount", "nfs4"),
+        disk("--help", "nfs4"),
+      ])
+    ).toEqual([Option.none(), Option.none(), Option.none()]);
   });
 });
 
@@ -171,13 +258,6 @@ describe("Host.answers", () => {
     }
   });
 });
-
-const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* use(yield* Host);
-    }).pipe(Effect.provide(Host.layer))
-  );
 
 const none = () => false;
 const all = () => true;

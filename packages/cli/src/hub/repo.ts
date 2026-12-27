@@ -92,21 +92,49 @@ export const portIn = (dockerfile: string) => {
   return ports.find((port) => port >= 1 && port <= MAX_PORT) ?? null;
 };
 
-const NAMED = /^\s*(?:export\s+)?(?<name>\w+)\s*=/u;
+const NAMED = /^\s*(?:export\s+)?(?<name>\w+)\s*=\s*/u;
+const QUOTE = /^["'`]/u;
+
+const closeOf = (value: string) =>
+  value.startsWith("-----BEGIN ")
+    ? "-----END "
+    : (QUOTE.exec(value)?.at(0) ?? null);
+
+const isClosed = (text: string, close: string) =>
+  text.replaceAll(`\\${close}`, "").includes(close);
+
 const isSecretName = Schema.is(SecretName);
 const MAX_NAMES = 100;
 
-/** The names an env file sets, never a value: each once, at most 100, without the `PORT` a machine sets. */
+/**
+ * The names an env file sets, never a value: each once, at most 100, without the `PORT` a machine sets.
+ * The lines of a quoted value or a key are not names, though base64 ends with `=`, and a quote that
+ * never closes ends the names.
+ */
 export const namesIn = (envFile: string) => {
-  const names = envFile.split(/\r?\n/u).flatMap((line) => {
-    const name = NAMED.exec(line)?.groups?.name;
+  const names = new Set<string>();
+  let close: string | null = null;
 
-    return name !== undefined && name !== "PORT" && isSecretName(name)
-      ? [name]
-      : [];
-  });
+  for (const line of envFile.split("\n")) {
+    if (close !== null) {
+      close = isClosed(line, close) ? null : close;
+      continue;
+    }
 
-  return [...new Set(names)].slice(0, MAX_NAMES);
+    const [set = "", name = ""] = NAMED.exec(line) ?? [];
+    const value = line.slice(set.length);
+    const opened = set === "" ? null : closeOf(value);
+
+    if (opened !== null && !isClosed(value.slice(1), opened)) {
+      close = opened;
+    }
+
+    if (name !== "PORT" && isSecretName(name)) {
+      names.add(name);
+    }
+  }
+
+  return [...names].slice(0, MAX_NAMES);
 };
 
 const ENV_FILES = [".env.example", ".env.sample"];

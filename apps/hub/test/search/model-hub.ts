@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { DATABASE_VERSIONS } from "@/lib/databases";
+import type { Invite } from "@/lib/invites";
 import type { Database } from "@/lib/machines";
 import type { NoticePlace } from "@/lib/notice-places";
 import type { Person } from "@/lib/people";
@@ -109,7 +110,7 @@ const specAsk = z.object({
 });
 
 const roleAsk = z.enum(["viewer", "member", "owner"]);
-const personAsk = z.object({ login: z.string(), role: roleAsk });
+const inviteAsk = z.object({ for: z.string(), role: roleAsk });
 
 const deployAsk = z.object({
   project: z.string(),
@@ -125,6 +126,7 @@ const secretAsk = z.object({
 const ASKS = new Map<string, Ask>([
   ["DELETE /agent-tokens", "remove-agent-token"],
   ["DELETE /cloudflare", "disconnect-cloudflare"],
+  ["DELETE /invites", "remove-invite"],
   ["DELETE /machines", "forget"],
   ["DELETE /notice-places", "remove-notice-place"],
   ["DELETE /people", "remove-person"],
@@ -139,8 +141,8 @@ const ASKS = new Map<string, Ask>([
   ["POST /agent-tokens", "add-agent-token"],
   ["PUT /cloudflare", "connect-cloudflare"],
   ["POST /enroll", "enroll"],
+  ["POST /invites", "add-invite"],
   ["POST /notice-places", "add-notice-place"],
-  ["POST /people", "add-person"],
   ["POST apply", "apply"],
   ["POST backup-database", "backup-database"],
   ["POST backup-project", "backup-project"],
@@ -194,6 +196,8 @@ export const mayAsk = (role: Role, asked: Asked) => {
   );
 };
 
+const INVITE_MS = 3 * 24 * 60 * 60 * 1000;
+
 const ONLY_OWNER =
   "This is the only owner of this hub. Make somebody else an owner first.";
 
@@ -223,6 +227,7 @@ const isBusy = ({ backup, last }: Database) =>
 
 interface Held {
   databases: ReadonlyMap<string, readonly Database[]>;
+  invites: readonly Invite[];
   machines: readonly { readonly name: string; readonly online: boolean }[];
   people: readonly Person[];
   places: readonly NoticePlace[];
@@ -293,6 +298,7 @@ export const createModelHub = (facts: Facts = {}) => {
       ["edge-7", [database("shop-db"), database("blog-db")]],
       ["edge-8", []],
     ]),
+    invites: [],
     machines: [
       { name: "edge-7", online: true },
       { name: "edge-8", online: true },
@@ -708,25 +714,54 @@ export const createModelHub = (facts: Facts = {}) => {
     return says(JSON.stringify(tested));
   };
 
+  const ofInvites = ({ body, method, path }: Asked) => {
+    const { id } = partsOf(path);
+
+    if (method === "GET") {
+      return says(JSON.stringify({ invites: held.invites }));
+    }
+
+    if (method === "DELETE") {
+      const isThere = held.invites.some((each) => each.id === id);
+
+      held.invites = held.invites.filter((each) => each.id !== id);
+
+      return isThere
+        ? says(JSON.stringify({ id }))
+        : refuses(404, "No open invite on this hub has that id.");
+    }
+
+    const { for: invited, role } = inviteAsk.parse(body);
+
+    if (held.people.some(({ login }) => login === invited)) {
+      return refuses(409, `${invited} may use this hub already.`);
+    }
+
+    const was = held.invites.find((each) => each.for === invited);
+
+    const made = {
+      expiresAt: new Date(Date.now() + INVITE_MS).toISOString(),
+      for: invited,
+      id: was?.id ?? nextId(),
+      role,
+    } satisfies Invite;
+
+    held.invites = [...held.invites.filter((each) => each !== was), made];
+
+    return says(
+      JSON.stringify({
+        ...made,
+        link: `https://hub.example.com/#/invite/made-up-${nextId()}`,
+      }),
+      201
+    );
+  };
+
   const ofPeople = ({ body, method, path }: Asked) => {
     const { id } = partsOf(path);
 
     if (id === null && method === "GET") {
       return says(JSON.stringify({ people: held.people }));
-    }
-
-    if (id === null) {
-      const { login, role } = personAsk.parse(body);
-
-      if (held.people.some((each) => each.login === login)) {
-        return refuses(409, `${login} may use this hub already.`);
-      }
-
-      const added = { id: nextId(), login, role };
-
-      held.people = [...held.people, added];
-
-      return says(JSON.stringify(added), 201);
     }
 
     const found = held.people.find((each) => each.id === id);
@@ -883,6 +918,10 @@ export const createModelHub = (facts: Facts = {}) => {
 
     if (list === "notice-places") {
       return ofPlaces(asked);
+    }
+
+    if (list === "invites") {
+      return ofInvites(asked);
     }
 
     return list === "people" ? ofPeople(asked) : read(asked);

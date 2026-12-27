@@ -25,6 +25,7 @@ import {
 const SECOND = 1000;
 const REST_MS = 200 * SECOND;
 const TRIES_MS = 12 * SECOND;
+const POLL_MS = 16 * SECOND;
 const HOME = "#/";
 
 /** What a person, the hub, a machine or somebody else does while a page is open. */
@@ -256,6 +257,13 @@ const createPage = async (somebody: Somebody, seals: boolean) => {
     answerAll: async () => {
       line.set("quick");
       await page.settle(line.answerAll);
+    },
+    stepAway: async () => {
+      await page.settle(() => {
+        document
+          .querySelector<HTMLElement>("section[tabindex='-1']")
+          ?.focus({ preventScroll: true });
+      });
     },
     close: async () => {
       await page.close();
@@ -490,11 +498,13 @@ const play = async (
 
 const rest = async (page: Page, atRest: Oracle) => {
   page.hub.quiet(false);
+  await page.stepAway();
   await page.answerAll();
   page.hub.finish(true);
   await page.pass(TRIES_MS);
   await page.pass(TRIES_MS);
   await page.pass(REST_MS);
+  await page.pass(POLL_MS);
 
   const { told } = page.line.at();
 

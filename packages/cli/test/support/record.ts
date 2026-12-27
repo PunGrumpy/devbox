@@ -34,5 +34,28 @@ export const databaseOver = (sql: Sql) =>
     },
   }) satisfies HubDatabase;
 
+const WRITES = /^(?:INSERT|UPDATE|DELETE)/u;
+
+/** `memorySql` on a disk that can fill. While it is full it answers reads and refuses each write. */
+export const fillingSql = () => {
+  const inMemory = memorySql();
+  let isFull = false;
+
+  const sql: Sql = (statement, ...values) => {
+    if (isFull && WRITES.test(statement)) {
+      throw new Error("database or disk is full");
+    }
+
+    return inMemory(statement, ...values);
+  };
+
+  return {
+    sql,
+    fill: (full: boolean) => {
+      isFull = full;
+    },
+  };
+};
+
 /** A record nobody has asked anything of yet. */
-export const emptyRecord = () => recordIn(memorySql());
+export const emptyRecord = () => recordIn(databaseOver(memorySql()));

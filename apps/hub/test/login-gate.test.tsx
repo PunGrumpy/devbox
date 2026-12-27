@@ -120,7 +120,7 @@ describe("the sign-in gate", () => {
     const html = renderToStaticMarkup(
       <SignIn
         origin="https://hub.example.com"
-        refused="That GitHub account may not use this hub."
+        refused="not_allowed"
         way={{ signIn: "ready", user: null }}
       />
     );

@@ -27,14 +27,45 @@ const SOMEBODY = {
         ),
     });
   },
-  "removes octocat": (hub: ModelHub) => {
-    hub.change({
-      people: hub.held().people.filter(({ login }) => login !== "octocat"),
-    });
+  "invites one": (hub: ModelHub) => {
+    const { invites } = hub.held();
+
+    if (!invites.some((each) => each.for === "hubot")) {
+      hub.change({
+        invites: [
+          ...invites,
+          {
+            expiresAt: "2026-12-05T10:00:00Z",
+            for: "hubot",
+            id: "77",
+            role: "viewer",
+          },
+        ],
+      });
+    }
   },
   "removes one": (hub: ModelHub) => {
     hub.change({
       people: hub.held().people.filter(({ login }) => login !== "example-dev"),
+    });
+  },
+  "takes the invite": (hub: ModelHub) => {
+    const { invites, people } = hub.held();
+    const taken = invites.find((each) => each.for === "octocat");
+
+    if (taken !== undefined) {
+      hub.change({
+        invites: invites.filter((each) => each !== taken),
+        people: [
+          ...people,
+          { id: `4${taken.id}`, login: "octocat", role: taken.role },
+        ],
+      });
+    }
+  },
+  "withdraws octocat": (hub: ModelHub) => {
+    hub.change({
+      invites: hub.held().invites.filter((each) => each.for !== "octocat"),
     });
   },
   "removes you": (hub: ModelHub) => {
@@ -45,16 +76,21 @@ const SOMEBODY = {
 const OTHERS = [
   "adds one",
   "changes a role",
-  "removes octocat",
+  "invites one",
   "removes one",
   "removes you",
+  "takes the invite",
+  "withdraws octocat",
 ] as const satisfies readonly (keyof typeof SOMEBODY)[];
 
 const BUTTONS = [
-  "Add",
   "Cancel",
+  "Copy a new link for octocat",
+  "Copy invite link",
+  "Done with the link for octocat",
   "Make me a viewer",
   "Member",
+  "New link",
   "Owner",
   "Remove",
   "Remove example-dev",
@@ -63,6 +99,9 @@ const BUTTONS = [
   "Viewer",
   "What example-dev may do",
   "What made-up-user may do",
+  "Withdraw",
+  "Withdraw the invite for hubot",
+  "Withdraw the invite for octocat",
 ] as const;
 
 const step = (random: Random) =>
@@ -77,7 +116,7 @@ const step = (random: Random) =>
     () => ({ do: "role", role: random.pick(["viewer", "member", "owner"]) }),
     () => ({
       do: "type",
-      label: "GitHub login",
+      label: "GitHub login or email",
       text: random.pick(["octocat", "example-dev", "", "no body"]),
     }),
   ])();
@@ -85,9 +124,18 @@ const step = (random: Random) =>
 const plan = (random: Random) =>
   random.pick<readonly PageStep[]>([
     [
-      { do: "type", label: "GitHub login", text: "octocat" },
-      { do: "press", name: "Add" },
+      { do: "type", label: "GitHub login or email", text: "octocat" },
+      { do: "press", name: "Copy invite link" },
       { do: "wait", ms: SECOND },
+    ],
+    [
+      { do: "type", label: "GitHub login or email", text: "octocat" },
+      { do: "press", name: "Copy invite link" },
+      { do: "press", name: "Done with the link for octocat" },
+      { do: "press", name: "Copy a new link for octocat" },
+      { do: "press", name: "New link" },
+      { do: "press", name: "Withdraw the invite for octocat" },
+      { do: "press", name: "Withdraw" },
     ],
     [
       { do: "press", name: "What example-dev may do" },
@@ -104,8 +152,8 @@ const plan = (random: Random) =>
     ],
     [
       { do: "hub", now: "slow" },
-      { do: "type", label: "GitHub login", text: "example-dev" },
-      { do: "press", name: "Add" },
+      { do: "type", label: "GitHub login or email", text: "example-dev" },
+      { do: "press", name: "Copy invite link" },
       { do: "press", name: "What example-dev may do" },
       { do: "press", name: "Viewer" },
       { at: 0, do: "answer", lost: false },
@@ -114,36 +162,43 @@ const plan = (random: Random) =>
   ]);
 
 const wrongPeople = ({ hash, hub, text }: Seen) => {
-  if (hash !== PEOPLE || text.includes("Signed out")) {
+  const isHeld =
+    document.querySelector("section [aria-expanded=true]") !== null;
+
+  if (hash !== PEOPLE || isHeld || text.includes("Signed out")) {
     return null;
   }
 
-  const rows = [...document.querySelectorAll("li")].map(
-    ({ textContent }) => textContent
+  const rows = [...document.querySelectorAll("li")].flatMap((row) =>
+    row.querySelector("form") === null ? [row.textContent] : []
   );
 
-  const { people } = hub.held();
+  const { invites, people } = hub.held();
+  const isOwner = people.some(({ id, role }) => id === YOU && role === "owner");
+  const shown = isOwner ? invites : [];
 
-  const isRight = people.every(({ id, role }) =>
-    rows.some(
-      (row) => row.includes(`GitHub id ${id}`) && row.includes(ROLE_LABEL[role])
-    )
-  );
+  const isRight =
+    people.every(({ id, role }) =>
+      rows.some(
+        (row) =>
+          row.includes(`GitHub id ${id}`) && row.includes(ROLE_LABEL[role])
+      )
+    ) &&
+    shown.every((each) =>
+      rows.some(
+        (row) =>
+          row.includes(`${each.for}Invited`) &&
+          row.includes(ROLE_LABEL[each.role])
+      )
+    );
 
-  if (
-    text.includes("octocat may use this hub now") &&
-    !people.some(({ login }) => login === "octocat")
-  ) {
-    return "the page says somebody may use the hub, and they may not";
-  }
-
-  return isRight && rows.length === people.length
+  return isRight && rows.length === people.length + shown.length
     ? null
-    : "the page lists other people or roles than the hub has";
+    : "the page lists other people, invites or roles than the hub has";
 };
 
 /**
- * Who may use the hub, with an owner who adds and removes people and changes roles, their own too,
+ * Who may use the hub, with an owner who invites and removes people and changes roles, their own too,
  * while another owner does the same and answers are late, lost or refused.
  */
 export const people = pageSearch({

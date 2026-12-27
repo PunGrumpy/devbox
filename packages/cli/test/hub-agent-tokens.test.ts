@@ -18,7 +18,7 @@ import { machineOver, saying, workerOver } from "./support/devboxd.ts";
 import { machineHub, received, workerHub } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
-import { memorySql } from "./support/record.ts";
+import { databaseOver, memorySql } from "./support/record.ts";
 import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "./support/tokens.ts";
 
 const HUBS = [
@@ -402,7 +402,7 @@ test("nothing the hub keeps holds the token", async () => {
   const sql = memorySql();
 
   const { ask } = workerOver({
-    record: recordIn(sql),
+    record: recordIn(databaseOver(sql)),
     tokens: tokensOf({}, agentTokensIn(sql)),
   });
 

@@ -9,7 +9,6 @@ import { WAIT_MS } from "@/lib/wait";
 const PEOPLE_PATH = "/api/people";
 
 const HTTP_OK = 200;
-const HTTP_CREATED = 201;
 
 const personSchema = z.object({
   id: z.string(),
@@ -60,21 +59,6 @@ const pathOf = ({ id }: Pick<Person, "id">) =>
   `${PEOPLE_PATH}/${encodeURIComponent(id)}`;
 
 const LOOK = "The list below shows whether it did.";
-
-export const requestAdd = async (
-  login: string,
-  role: Role,
-  request: FetchLike = fetch
-) =>
-  await settle(
-    request(PEOPLE_PATH, change("POST", { login, role })),
-    (status) =>
-      status === HTTP_CREATED
-        ? `${login} may use this hub now. They sign in with GitHub.`
-        : null,
-    `The hub did not add ${login}.`,
-    `may have added ${login}. ${LOOK}`
-  );
 
 export const requestRole = async (
   person: Person,
