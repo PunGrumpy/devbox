@@ -6,13 +6,7 @@ import type { Root } from "react-dom/client";
 
 import type { Machine } from "@/lib/machines";
 
-import {
-  database,
-  databaseMachine,
-  failedAt,
-  goingAt,
-  withoutBackup,
-} from "./support/databases";
+import { loseFocus } from "./support/focus";
 import { project } from "./support/projects";
 import { settle, step } from "./support/step";
 import { endVisits, visit } from "./support/visit";
@@ -20,8 +14,10 @@ import { endVisits, visit } from "./support/visit";
 const HUB = { key: "pub-key-123", url: "https://hub.example.com" };
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 const sent: string[] = [];
+let reported: readonly Machine[] | null = null;
 
 let takes = false;
+let held: Promise<null> | null = null;
 
 GlobalRegistrator.register({
   settings: {
@@ -33,6 +29,24 @@ GlobalRegistrator.register({
             const said = await request.text();
 
             sent.push(`${request.method} ${pathname}${search} ${said}`.trim());
+            await held;
+          }
+
+          if (reported !== null && request.url.endsWith("/api/machines")) {
+            return new window.Response(
+              JSON.stringify({
+                cloudflare: null,
+                generatedAt: "2026-12-02T12:00:00Z",
+                history: {
+                  sampleSeconds: 60,
+                  startedAt: "2026-12-02T12:00:00Z",
+                  states: {},
+                },
+                machines: reported,
+                tailscale: false,
+              }),
+              { headers: { "content-type": "application/json" } }
+            );
           }
 
           return new window.Response(
@@ -54,6 +68,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const { Databases } = await import("@/components/databases");
 const { isDatabases, router } = await import("@/lib/route");
+
+const { database, databaseMachine, failedAt, goingAt, withoutBackup } =
+  await import("./support/databases");
 
 const PROJECTS = [
   project("shop", { secrets: ["DATABASE_URL"] }),
@@ -114,6 +131,7 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();
@@ -160,6 +178,8 @@ afterEach(async () => {
     root?.unmount();
   });
   document.body.replaceChildren();
+  reported = null;
+  held = null;
   endVisits();
   sent.length = 0;
   takes = false;
@@ -195,6 +215,7 @@ describe("making a database", () => {
     expect(sent[0]).toContain('"act":"make"');
     expect(sent[0]).toContain('"version":"18"');
     expect(said()).toContain("Not now.");
+    expect(document.activeElement).toBe(button("Make it") ?? null);
   });
 
   test("takes another name instead of the yes", async () => {
@@ -437,6 +458,28 @@ describe("a database's page", () => {
     expect(said()).toContain("None has worked yet.");
   });
 
+  test("gives the keyboard back to a restore the hub refused", async () => {
+    await mount(
+      "#/databases/edge-7/shop-db/backups",
+      databaseMachine("edge-7", [database("shop-db")])
+    );
+    await press("Restore");
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await step(() => {
+      document.querySelector<HTMLElement>("[type=submit]")?.focus();
+      document.querySelector("form")?.requestSubmit();
+    });
+    await step(loseFocus);
+    resolve(null);
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(said()).toContain("Not now.");
+    expect(document.activeElement?.getAttribute("type")).toBe("submit");
+  });
+
   test("cannot be removed while a project is connected, and says what stays", async () => {
     const connected = database("shop-db", {
       projects: [{ connected: true, env: "DATABASE_URL", project: "shop" }],
@@ -450,6 +493,19 @@ describe("a database's page", () => {
     expect(button("Remove")?.disabled).toBe(true);
     expect(said()).toContain("devbox--db-shop-db");
     expect(said()).toContain("its dumps stay in the repository");
+  });
+
+  test("leaves for the list when someone else removed it first", async () => {
+    await mount(
+      "#/databases/edge-7/shop-db/settings",
+      databaseMachine("edge-7", [database("shop-db")])
+    );
+    reported = [databaseMachine("edge-7", [])];
+    await press("Remove");
+    await press("Remove");
+
+    expect(sent).toHaveLength(1);
+    expect(window.location.hash).toBe("#/databases");
   });
 
   test("is not found on a machine that has none of that name, and can come back from a dump", async () => {

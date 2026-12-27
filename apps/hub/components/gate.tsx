@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { useFocusBack } from "@/components/actions";
 import { Wordmark } from "@/components/sidebar";
 import { requestGitHubSignIn, requestLogout } from "@/lib/auth";
 import { pickingAccount } from "@/lib/github-account";
@@ -83,8 +84,14 @@ export const useGitHub = (refused: string | null = null) => {
     refused === null ? { phase: "idle" } : { message: refused, phase: "failed" }
   );
 
-  const leave = async () => {
+  const go = () => {
     setState({ phase: "going" });
+  };
+
+  useFocusBack(state.phase === "going");
+
+  const leave = async () => {
+    go();
     const isOut = await requestLogout();
 
     setState(
@@ -104,7 +111,7 @@ export const useGitHub = (refused: string | null = null) => {
       return;
     }
 
-    setState({ phase: "going" });
+    go();
 
     const started = await requestGitHubSignIn();
 

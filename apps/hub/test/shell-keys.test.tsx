@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { Host } from "@/lib/machines";
 
+import { loseFocus } from "./support/focus";
 import { livePage, machine } from "./support/live-page";
 import { step } from "./support/step";
 
@@ -170,6 +171,20 @@ const searchPanel = () =>
   document.querySelector<HTMLDialogElement>(
     'dialog[aria-label="Search the hub"]'
   );
+
+describe("search opened by its key where nothing has focus", () => {
+  test("leaves the keyboard on the page once it is closed", async () => {
+    await show("#/");
+    await press("/");
+    await step(() => {
+      loseFocus();
+      searchPanel()?.close();
+    });
+
+    expect(searchPanel()?.open).toBe(false);
+    expect(document.activeElement?.id).toBe("content");
+  });
+});
 
 const side = () => document.querySelector<HTMLElement>("[data-side]");
 

@@ -34,7 +34,6 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   description: "Every machine you own, and the agents, apps and runs on each.",
   robots: { follow: false, index: false },
-  title: "devbox hub",
 };
 
 const SET_SHELL = `try{const theme=localStorage.getItem("devbox.theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme}catch{}let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}const shell=document.querySelector(".shell");shell?.setAttribute("data-side",side);if(!/^(#\\/?)?$/.test(location.hash))shell?.setAttribute("data-elsewhere","")`;
@@ -46,6 +45,7 @@ const RootLayout = ({ children }: PropsWithChildren) => (
     suppressHydrationWarning
   >
     <head>
+      <title>devbox hub</title>
       <script type="module">{SET_SHELL}</script>
     </head>
     <body>

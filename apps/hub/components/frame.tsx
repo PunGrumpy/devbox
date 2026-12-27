@@ -333,7 +333,7 @@ export const Card = ({
  */
 export const EmptyCard = ({ children }: PropsWithChildren) => (
   <div
-    className={`${PANEL} text-muted flex min-h-11.25 flex-wrap items-center gap-x-1 px-4 py-3 text-sm leading-normal`}
+    className={`${PANEL} text-muted flex min-h-11.25 flex-wrap items-center gap-x-1 px-4 py-3 text-sm leading-normal wrap-anywhere`}
   >
     {children}
   </div>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { isSettingUp } from "@/lib/drift";
 import { allowedOps } from "@/lib/host";
@@ -926,14 +927,14 @@ const send = async (
 export const requestAction = async (
   action: Exclude<HubAction, "apply" | "connect">,
   name: string,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => await send(action, name, request);
 
 /** Asks the hub to have the machine `name` set itself up with exactly these agents, apps, tools and skills. */
 export const requestApply = async (
   name: string,
   body: ApplyRequest,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => await send("apply", name, request, body);
 
 type EnrollOutcome =
@@ -961,7 +962,7 @@ const notEnrolled = (message: string, signedOut = false) =>
 /** Asks the hub for a one-time code that lets the machine `name` join it. */
 export const requestEnroll = async (
   name: string,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   try {
     const response = await request("/api/enroll", {
@@ -1004,5 +1005,5 @@ export const requestEnroll = async (
 
 export const requestConnect = async (
   connect: ConnectRequest,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => await send("connect", "", request, connect);

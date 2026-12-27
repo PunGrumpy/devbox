@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
 import { useFocusBack } from "@/components/actions";
@@ -183,10 +183,9 @@ const BackupFoot = ({
   project,
   stale,
 }: BackupFootProps) => {
-  const button = useRef<HTMLButtonElement>(null);
   const { busy, refused, start } = useBackup(project);
 
-  useFocusBack(button, busy);
+  useFocusBack(busy);
 
   const said = backup.running ? (
     <span className="flex items-center gap-2">
@@ -221,7 +220,6 @@ const BackupFoot = ({
           className={ACTION}
           disabled={busy}
           onClick={start}
-          ref={button}
           type="button"
         >
           <BusyLabel

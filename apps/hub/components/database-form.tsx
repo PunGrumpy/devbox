@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { useFocusBack } from "@/components/actions";
 import { DocsLink, RefusedOr, useAct } from "@/components/database-acts";
 import { EnvField } from "@/components/database-connect";
 import {
@@ -311,29 +312,33 @@ interface SendRowProps {
   refused: string | null;
 }
 
-const SendRow = ({ idle, isOff, isSending, note, refused }: SendRowProps) => (
-  <ActionRow
-    note={
-      <>
-        <RefusedOr refused={refused}>{note}</RefusedOr>
-        {isNotSetUp(refused) ? (
-          <span className="shrink-0">
-            <DocsLink to="projects.md#set-it-up">Set it up</DocsLink>
-          </span>
-        ) : null}
-      </>
-    }
-  >
-    <button
-      aria-busy={isSending}
-      className={PRIMARY}
-      disabled={isSending || isOff}
-      type="submit"
+const SendRow = ({ idle, isOff, isSending, note, refused }: SendRowProps) => {
+  useFocusBack(isSending);
+
+  return (
+    <ActionRow
+      note={
+        <>
+          <RefusedOr refused={refused}>{note}</RefusedOr>
+          {isNotSetUp(refused) ? (
+            <span className="shrink-0">
+              <DocsLink to="projects.md#set-it-up">Set it up</DocsLink>
+            </span>
+          ) : null}
+        </>
+      }
     >
-      <BusyLabel busy={isSending} idle={idle} working="Asking…" />
-    </button>
-  </ActionRow>
-);
+      <button
+        aria-busy={isSending}
+        className={PRIMARY}
+        disabled={isSending || isOff}
+        type="submit"
+      >
+        <BusyLabel busy={isSending} idle={idle} working="Asking…" />
+      </button>
+    </ActionRow>
+  );
+};
 
 const focusOn = (id: string) => {
   document.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus();

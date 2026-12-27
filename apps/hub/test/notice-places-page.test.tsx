@@ -165,6 +165,7 @@ const type = async (label: string, typed: string) => {
   const input = field(label);
 
   await settledStep(() => {
+    input.focus();
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
       "value"
@@ -302,12 +303,16 @@ describe("connecting a service", () => {
     await show("slack");
     await type("Webhook address", ADDRESS);
     reply = { body: { error: "Pick another name." }, status: 409 };
+    await settledStep(() => {
+      button("Send a test and save")?.focus();
+    });
     await submit();
 
     expect(document.querySelector("[role=alert]")?.textContent).toBe(
       "Pick another name."
     );
     expect(field("Webhook address").getAttribute("aria-invalid")).toBe("false");
+    expect(document.activeElement).toBe(button("Send a test and save") ?? null);
   });
 
   test.each([

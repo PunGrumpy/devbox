@@ -115,8 +115,10 @@ afterEach(async () => {
     root?.unmount();
   });
   root = null;
+  await step(() => {
+    answer(503);
+  });
   sent.length = 0;
-  replies.length = 0;
   document.body.replaceChildren();
 });
 

@@ -218,6 +218,7 @@ const button = (name: string) =>
 
 const press = async (name: string) => {
   await step(() => {
+    button(name)?.focus();
     button(name)?.click();
   });
   await settle();
@@ -484,7 +485,7 @@ describe("a project's secrets", () => {
     await press("Save");
     await settle();
 
-    expect(document.activeElement).toBe(button("Deploy") ?? null);
+    expect(document.activeElement).toBe(button("Add secrets") ?? null);
 
     await press("Deploy");
 

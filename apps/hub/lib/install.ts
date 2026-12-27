@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
@@ -250,7 +251,7 @@ const machinePath = (installer: string, last: string) =>
 /** Asks the hub to have `installer` install devbox on the machine the request names. */
 export const requestInstall = async (
   { installer, ...body }: InstallRequest,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   try {
     const response = await request(machinePath(installer, "install"), {
@@ -289,7 +290,7 @@ export const requestInstall = async (
 export const requestLog = async (
   job: Pick<Job, "installer" | "run">,
   from: number,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   const query = new URLSearchParams({ from: String(from), run: job.run });
 

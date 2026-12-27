@@ -8,7 +8,12 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { Ask, useAnchor, useFocusBack } from "@/components/actions";
+import {
+  Ask,
+  useAnchor,
+  useFocusBack,
+  useFocusNext,
+} from "@/components/actions";
 import { Command } from "@/components/command";
 import { DeployPicker } from "@/components/deploy-picker";
 import { ActionRow, ARRIVE, Input } from "@/components/form";
@@ -50,8 +55,10 @@ import { agentTokensStore } from "@/lib/agent-tokens-store";
 import { MCP_ADD } from "@/lib/integrations";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
+import { catchFocus } from "@/lib/page-focus";
 import { getServerProjects, projectsStore } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
+import { may } from "@/lib/roles";
 import { markSignedOut } from "@/lib/store";
 
 interface Said {
@@ -98,6 +105,8 @@ const MakeToken = ({
   const [chosen, setChosen] = useState(NO_DEPLOYS);
   const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
   const sending = phase === "sending";
+
+  useFocusBack(sending);
 
   const make = async () => {
     const name = agentNameIn(typed);
@@ -294,6 +303,8 @@ const EditToken = ({
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const sending = phase === "sending";
 
+  useFocusBack(sending);
+
   const save = async () => {
     setPhase("sending");
     const outcome = await requestDeploys(token, chosen);
@@ -368,7 +379,7 @@ const RemoveToken = ({
   const { attach, element, ref } = useAnchor();
   const sending = phase === "sending";
 
-  useFocusBack(ref, phase !== "idle");
+  useFocusNext(ref, phase !== "idle");
 
   const remove = async () => {
     setPhase("sending");
@@ -415,7 +426,7 @@ const TokenRow = ({ onSettled, projects, said, token }: TokenProps) => {
   const change = useRef<HTMLButtonElement>(null);
   const isEdited = had !== null && mayChange("change-agent-token");
 
-  useFocusBack(change, isEdited);
+  useFocusNext(change, isEdited);
 
   if (isEdited) {
     return (
@@ -533,7 +544,7 @@ export const AgentTokens = () => {
   const start = useRef<HTMLButtonElement>(null);
   const isMaking = making && mayChange("add-agent-token");
 
-  useFocusBack(start, isMaking || made !== null);
+  useFocusNext(start, isMaking || made !== null);
 
   const settle = async (outcome: Outcome, about: string | null) => {
     if (!outcome.ok && outcome.signedOut) {
@@ -549,8 +560,10 @@ export const AgentTokens = () => {
       .getState()
       .rows?.some(({ id }) => id === about);
 
-    if (about !== null && isThere !== true) {
-      list.current?.focus({ preventScroll: true });
+    const mayStill = may(meStore.getState().user?.role, "remove-agent-token");
+
+    if (!mayStill || (about !== null && isThere !== true)) {
+      catchFocus(list.current);
     }
   };
 
