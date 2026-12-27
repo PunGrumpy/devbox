@@ -37,18 +37,19 @@ const plain = async (coming: Promise<string | null>) => {
   return new Blob([text], { type: "text/plain" });
 };
 
+const write = async (blob: Promise<Blob>) => {
+  await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+};
+
 /**
  * Copies a text the hub is still to answer with, or nothing when it is null. Safari copies only
  * during the press itself, so the clipboard gets the promise and not the text.
  */
 export const copyComing = async (coming: Promise<string | null>) => {
   const blob = plain(coming);
-  blob.catch(() => null);
 
   try {
-    await navigator.clipboard.write([
-      new ClipboardItem({ "text/plain": blob }),
-    ]);
+    await Promise.all([blob, write(blob)]);
 
     return true;
   } catch {
