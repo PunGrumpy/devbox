@@ -60,6 +60,13 @@ export const DatabaseBackup = Schema.Struct({
 
 export type DatabaseBackup = typeof DatabaseBackup.Type;
 
+/** What a database was made from: the dump `dump` of `database`, but for the projects in `without`. */
+export const DatabaseOrigin = Schema.Struct({
+  database: Schema.String,
+  dump: Schema.String,
+  without: Schema.Array(Schema.String),
+});
+
 /**
  * A database, as the machine it runs on reports it. `image` is the digest it runs, null before it
  * first worked, and `running` whether that one's container runs. `volume` is the docker volume its
@@ -68,7 +75,9 @@ export type DatabaseBackup = typeof DatabaseBackup.Type;
  * `failed`, and `step` is the one it is at or failed at, `find`, `pull`, `stop`, `start`, `check`,
  * `restore` or `settle`, null once settled. An update that failed leaves the image from before running.
  * `projects` are the ones it is connected to, absent from a devboxd that connects none, and `backup`
- * is null while the machine has no backups set up, and absent from a devboxd that makes none. The
+ * is null while the machine has no backups set up, and absent from a devboxd that makes none. `from`
+ * is null for one that began empty, and absent from a devboxd that does not say. Its `dump` is an id,
+ * or `latest` until the machine found which one that is. The
  * engine, its version, `outcome` and `step` are any string on the wire, so a hub older than one of
  * them still keeps the rest of the report.
  */
@@ -81,6 +90,7 @@ export const Database = Schema.Struct({
   volume: Schema.String,
   projects: Schema.optionalKey(Schema.Array(Connection)),
   backup: Schema.optionalKey(Schema.NullOr(DatabaseBackup)),
+  from: Schema.optionalKey(Schema.NullOr(DatabaseOrigin)),
   last: Schema.Struct({
     askedAt: Schema.String,
     askedBy: Schema.String,
