@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import type { Hardware, Os } from "@devbox/machine/inventory.ts";
-import { Effect, FileSystem, Option } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 
 /** The most characters of each thing the firmware says of the machine that devboxd sends. */
 export const MOST_HARDWARE_CHARS = 64;
@@ -44,9 +44,32 @@ export const osOf = (text: string) => {
   } satisfies Os;
 };
 
+const Installed = Schema.fromJsonString(
+  Schema.Struct({
+    kind: Schema.Literals(["install", "updated"]),
+    version: Schema.String.check(
+      Schema.isPattern(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/u)
+    ),
+  })
+);
+
+const installedBy = Schema.decodeUnknownOption(Installed);
+
+/**
+ * The version of t3os a machine has, from its record: a JSON object a line, oldest first. An update
+ * that started and did not finish has not changed it, and a line a power cut left half written is
+ * passed over. Null where no line names one.
+ */
+export const t3osOf = (record: string) =>
+  record
+    .split("\n")
+    .flatMap((line) => Option.toArray(installedBy(line)))
+    .at(-1)?.version ?? null;
+
 /**
  * This machine's operating system, from `/etc/os-release`, else `/usr/lib/os-release` as
- * os-release(5) says, or null where neither can be read.
+ * os-release(5) says, or null where neither can be read. t3os leaves Ubuntu's os-release as it is,
+ * so its version comes from the record it keeps.
  */
 export const osHere = Effect.gen(function* () {
   const host = yield* Host;
@@ -59,7 +82,18 @@ export const osHere = Effect.gen(function* () {
     ? etc
     : yield* read(path.join(host.rootDir, "usr", "lib", "os-release"));
 
-  return Option.getOrNull(Option.map(text, osOf));
+  if (Option.isNone(text)) {
+    return null;
+  }
+
+  const record = yield* read(
+    path.join(host.rootDir, "var", "lib", "t3os", "history.jsonl")
+  );
+
+  const os = osOf(text.value);
+  const t3os = Option.isSome(record) ? t3osOf(record.value) : null;
+
+  return t3os === null ? os : ({ ...os, t3os } satisfies Os);
 });
 
 /**

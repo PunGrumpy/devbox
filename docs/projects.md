@@ -28,6 +28,16 @@ sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops projec
 > [!IMPORTANT]
 > `project` lets a hub run code it chooses on the machine, in a container. The container gets no port and no privilege of the machine's, and no folder but the project's [own](#keep-data). It can still reach the network the machine is on, and so can each command in a Dockerfile while it builds.
 
+### Open the ports on t3os
+
+[t3os](machine.md#a-machine-with-t3os) has a firewall that lets the internet reach only SSH, also for ports Docker publishes. A domain on such a machine waits for its certificate, and nobody outside your network reaches it, until you open ports 80 and 443. In `/etc/t3os/firewall.nft`, add them to `public_tcp`:
+
+```
+set public_tcp { type inet_service; flags interval; elements = { 22, 80, 443 } }
+```
+
+Then load it with `sudo systemctl reload t3os-firewall`. An update of t3os can bring its own copy of that file, so look again after one.
+
 ## Set up a project
 
 | Field | What it is |

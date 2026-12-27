@@ -63,6 +63,9 @@ import { hrefOf, PROJECT_TAB_LABEL, PROJECT_TABS, router } from "@/lib/route";
 import type { ProjectTab, Route } from "@/lib/route";
 import { tabIdsOf } from "@/lib/tabs";
 
+const OPEN_PORTS =
+  "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#open-the-ports-on-t3os";
+
 const Fact = ({ children, label }: { children: ReactNode; label: string }) => (
   <div className="flex max-w-full min-w-0 items-start gap-2">
     <dt className="text-muted w-20 shrink-0 @lg:w-auto @4xl:w-20">{label}</dt>
@@ -143,6 +146,26 @@ const DomainLine = ({ domain }: { domain: Domain }) => (
   </li>
 );
 
+const keepsPortsShut = (machine: Machine | null, { domains }: Project) =>
+  machine?.host?.os?.t3os !== undefined &&
+  domains.some(({ certificate }) => certificate === "waiting") &&
+  domains.every(({ certificate }) => certificate !== "valid");
+
+const PortsShut = () => (
+  <p className="text-muted text-xs">
+    t3os keeps ports 80 and 443 shut until you{" "}
+    <a
+      className={UNDERLINED_LINK}
+      href={OPEN_PORTS}
+      rel="noreferrer"
+      target="_blank"
+    >
+      open them
+    </a>
+    .
+  </p>
+);
+
 interface FactsProps {
   locked: boolean;
   machine: Machine | null;
@@ -174,11 +197,14 @@ const Facts = ({ locked, machine, project }: FactsProps) => (
     )}
     {project.domains.length === 0 ? null : (
       <Fact label="Domains">
-        <ul className="flex min-w-0 flex-col gap-2">
-          {project.domains.map((domain) => (
-            <DomainLine domain={domain} key={domain.name} />
-          ))}
-        </ul>
+        <div className="flex min-w-0 flex-col gap-2">
+          <ul className="flex min-w-0 flex-col gap-2">
+            {project.domains.map((domain) => (
+              <DomainLine domain={domain} key={domain.name} />
+            ))}
+          </ul>
+          {keepsPortsShut(machine, project) ? <PortsShut /> : null}
+        </div>
       </Fact>
     )}
   </dl>

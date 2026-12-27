@@ -111,6 +111,16 @@ Run it when no agent is working, because step 4 restarts T3 Code and step 3 can 
 
 The **Update** button on the [hub](manage-machines.md#vitals-updates-and-pairing) runs `devbox update` on the machine, all four steps, so a new devbox reaches every machine without ssh.
 
+## A machine with t3os
+
+[t3os](https://github.com/pingdotgg/t3os) is Ubuntu 26.04 with the settings, screens and tools agents need. devbox runs on it, installed by t3os or laid over an Ubuntu you had. The hub shows both, such as `Ubuntu 26.04 · t3os 0.0.5`, once the machine runs [`devboxd`](daemon.md), which reads the version from `/var/lib/t3os/history.jsonl`. devbox never installs or updates t3os. On the machine, tell an agent to run `t3os update` and follow it.
+
+t3os brings its own T3 Code, as [T3's own service](#t3s-own-service), and `devbox up` keeps it there. Three things differ from a plain Ubuntu:
+
+- **The channel.** t3os installs the stable T3 Code, and `devbox up` installs `nightly` unless you say otherwise. Pass `--channel latest` to stay on stable.
+- **The browser's sandbox.** t3os lets Chrome keep its sandbox. If you lay it over a machine devbox had set up without one, run `devbox up` again with your flags, so `t3code.service` gets the sandbox back.
+- **The firewall.** The internet reaches only SSH. To serve a project's domains from the machine, [open ports 80 and 443](projects.md#open-the-ports-on-t3os).
+
 ## T3's own service
 
 On a systemd user unit without `--public-url`, `devbox up` runs `t3 service install --base-dir <base dir>`, which writes `~/.config/systemd/user/t3code.service`. T3 Connect, the relay that `t3 up --connect` turns on, opens only under that service. Only one server can own `<base dir>/userdata`, so `devbox up` stops, disables and deletes a `devbox.service` user unit left from before. The other way, when `--public-url` or `--supervisor system` makes devbox run T3 Code as `devbox.service`, it runs `t3 service uninstall --base-dir <base dir>` and deletes `t3code.service.d/devbox.conf`.

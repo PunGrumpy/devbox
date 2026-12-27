@@ -82,6 +82,61 @@ describe("devboxd's operating system", () => {
   });
 });
 
+const recorded = (kind: string, version: string) =>
+  JSON.stringify({ kind, version, stage: "alpha", modified: false });
+
+describe("devboxd's t3os", () => {
+  const RECORD = "var/lib/t3os/history.jsonl";
+
+  const osWith = async (...record: readonly string[]) => {
+    const { os } = await inventoryOf(
+      withFiles({
+        "etc/os-release": UBUNTU,
+        [RECORD]: `${record.join("\n")}\n`,
+      })
+    );
+
+    return os;
+  };
+
+  test("is the version it was installed at, beside the Ubuntu under it", async () => {
+    expect(await osWith(recorded("install", "0.0.5"))).toEqual({
+      id: "ubuntu",
+      name: "Ubuntu",
+      version: "24.04",
+      t3os: "0.0.5",
+    });
+  });
+
+  test("is the last update that finished, not one that only started", async () => {
+    const os = await osWith(
+      recorded("install", "0.0.5"),
+      recorded("update-started", "0.0.6"),
+      recorded("updated", "0.0.6"),
+      recorded("update-started", "0.0.7")
+    );
+
+    expect(os?.t3os).toBe("0.0.6");
+  });
+
+  test("passes over a line it cannot read, and a version that is not one", async () => {
+    const os = await osWith(
+      recorded("install", "0.0.5"),
+      recorded("updated", "<b>9</b>"),
+      '{"kind":"updated","vers'
+    );
+
+    expect(os?.t3os).toBe("0.0.5");
+  });
+
+  test("is absent on a machine without it, and where its record names none", async () => {
+    const plain = await inventoryOf(withFiles({ "etc/os-release": UBUNTU }));
+
+    expect(plain.os).not.toHaveProperty("t3os");
+    expect(await osWith("")).not.toHaveProperty("t3os");
+  });
+});
+
 describe("devboxd's hardware", () => {
   test("is the vendor and product the firmware names, trimmed", async () => {
     const { hardware } = await inventoryOf(

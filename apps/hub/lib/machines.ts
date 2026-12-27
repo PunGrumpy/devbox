@@ -228,6 +228,7 @@ const hostSchema = z.object({
     .object({
       id: z.string(),
       name: z.string(),
+      t3os: z.string().optional().catch(undefined),
       version: z.string().nullable(),
     })
     .optional()

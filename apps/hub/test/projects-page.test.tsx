@@ -107,6 +107,41 @@ describe("a hub that has no projects", () => {
   });
 });
 
+const edgeWith = (t3os?: string) =>
+  machine("edge-7", {
+    host: {
+      disks: [],
+      os: { t3os, id: "ubuntu", name: "Ubuntu", version: "26.04" },
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T09:59:30Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates: null,
+    },
+  });
+
+const shopOn = (projects: ProjectsState, on: Machine) =>
+  mainOf(at("#/projects/edge-7/shop", projects, [on]));
+
+describe("a domain that waits for its certificate", () => {
+  const PORTS = "t3os keeps ports 80 and 443 shut";
+
+  const waiting = project("shop", {
+    domains: [{ certificate: "waiting", name: "shop.example.com" }],
+  });
+
+  test("says what to open on a machine with t3os, and nothing on another", () => {
+    expect(shopOn(listing(waiting), edgeWith("0.0.5"))).toContain(PORTS);
+    expect(shopOn(listing(waiting), edgeWith())).not.toContain(PORTS);
+  });
+
+  test("says nothing of the ports once one of the domains has got through them", () => {
+    expect(shopOn(READY, edgeWith("0.0.5"))).not.toContain(PORTS);
+  });
+});
+
 describe("the list of projects", () => {
   test.each([
     ["has said what it deploys", READY],

@@ -162,6 +162,7 @@ const platformOf = ({ host, kind, tailscale }: ReadMachine) => ({
       : [host.os.name, host.os.version]
           .filter((part) => part !== null)
           .join(" "),
+  t3os: host?.os?.t3os ?? null,
 });
 
 const summaryOf = (machine: ReadMachine) => {

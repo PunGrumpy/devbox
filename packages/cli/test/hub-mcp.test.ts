@@ -221,7 +221,7 @@ const inventoryWith = (services: number, ops: readonly RootOp[]) =>
       rebootRequired: true,
       checkedAt: "2026-11-30T11:00:00.000Z",
     },
-    os: { id: "ubuntu", name: "Ubuntu", version: "24.04" },
+    os: { id: "ubuntu", name: "Ubuntu", version: "24.04", t3os: "0.0.5" },
   }) satisfies Inventory;
 
 const JOURNAL =
@@ -578,6 +578,7 @@ describe("reading machines over MCP", () => {
       lastSeen: null,
       kind: "vm",
       os: "Ubuntu 24.04",
+      t3os: "0.0.5",
       loadPerCore: 0.5,
       cpuPercent: 23.5,
       memoryPercent: 25,
@@ -588,6 +589,7 @@ describe("reading machines over MCP", () => {
     expect(named("edge-9")).toMatchObject({
       state: "offline",
       lastSeen: OFFLINE_SINCE,
+      t3os: null,
       memoryPercent: null,
     });
     expect(text.length / machines.length).toBeLessThan(500);

@@ -87,12 +87,14 @@ export type Updates = typeof Updates.Type;
 /**
  * The operating system, as `/etc/os-release` names it: `ID`, `NAME` and `VERSION_ID`, such as
  * `ubuntu`, `Ubuntu` and `24.04`. `version` is null for a distribution that has none, as a rolling
- * one.
+ * one. `t3os` is the version of t3os laid over it, which os-release does not name, and is absent on a
+ * machine without it.
  */
 export const Os = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   version: Schema.NullOr(Schema.String),
+  t3os: Schema.optionalKey(Schema.String),
 });
 
 export type Os = typeof Os.Type;
