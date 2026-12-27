@@ -383,7 +383,7 @@ export const People = ({ note, user }: PeopleProps) => {
 
     const mayStill = may(meStore.getState().user?.role, "change-role");
 
-    if (about !== null && !(isThere === true && mayStill)) {
+    if (!mayStill || (about !== null && isThere !== true)) {
       list.current?.focus({ preventScroll: true });
     }
   };

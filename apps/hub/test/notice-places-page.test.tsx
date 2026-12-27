@@ -308,6 +308,7 @@ describe("connecting a service", () => {
       "Pick another name."
     );
     expect(field("Webhook address").getAttribute("aria-invalid")).toBe("false");
+    expect(document.activeElement).toBe(button("Send a test and save") ?? null);
   });
 
   test.each([

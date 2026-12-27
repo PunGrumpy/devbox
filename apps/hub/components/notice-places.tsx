@@ -287,6 +287,9 @@ const PlaceForm = ({
   const hearsNothing = kinds.length === 0 && newerKinds.length === 0;
   const problems = problemsOf({ address, name }, { others, place, service });
   const isAimed = address.trim() !== "";
+  const button = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(button, sending);
 
   const idOf = (part: "address" | "name") => `${id}-${part}`;
 
@@ -423,6 +426,7 @@ const PlaceForm = ({
           aria-busy={sending}
           className={PRIMARY}
           disabled={sending || hearsNothing}
+          ref={button}
           type="submit"
         >
           <BusyLabel

@@ -8,6 +8,7 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import { RoleContext } from "@/lib/my-role";
@@ -35,6 +36,7 @@ const REFUSED =
 let people = PEOPLE;
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
+let lowered = false;
 
 GlobalRegistrator.register({
   settings: {
@@ -46,6 +48,15 @@ GlobalRegistrator.register({
           if (request.method !== "GET") {
             changes.push(
               `${request.method} ${pathname} ${await request.text()}`.trim()
+            );
+          }
+
+          if (pathname === "/api/login" && lowered) {
+            return new window.Response(
+              JSON.stringify({
+                signIn: "ready",
+                user: { ...YOU, role: "viewer" },
+              })
             );
           }
 
@@ -74,10 +85,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const { People } = await import("@/components/people");
 const { peopleStore } = await import("@/lib/people-store");
+const { SignedInRole } = await import("./support/signed-in");
 
 let root: Root | null = null;
 
-const show = async (role: Role) => {
+const render = async (page: ReactNode) => {
   if (root === null) {
     const host = document.createElement("div");
 
@@ -88,13 +100,17 @@ const show = async (role: Role) => {
   const shown = root;
 
   await settledStep(() => {
-    shown.render(
-      <RoleContext value={role}>
-        <People note="Where the settings are." user={{ ...YOU, role }} />
-      </RoleContext>
-    );
+    shown.render(page);
   });
   await settledStep();
+};
+
+const show = async (role: Role) => {
+  await render(
+    <RoleContext value={role}>
+      <People note="Where the settings are." user={{ ...YOU, role }} />
+    </RoleContext>
+  );
 };
 
 beforeEach(() => {
@@ -293,5 +309,25 @@ describe("taking a person out", () => {
 
     expect(rows()[2]).toContain(REFUSED);
     expect(button("Remove example-dev")).toBeUndefined();
+  });
+
+  test("keeps the keyboard on the list when the form goes with the role", async () => {
+    refusal = { error: REFUSED, status: 403 };
+    await render(
+      <SignedInRole>
+        <People
+          note="Where the settings are."
+          user={{ ...YOU, role: "owner" }}
+        />
+      </SignedInRole>
+    );
+    lowered = true;
+    await add("octocat");
+
+    expect(document.querySelector("form")).toBeNull();
+    expect(document.body.textContent).toContain(REFUSED);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
   });
 });

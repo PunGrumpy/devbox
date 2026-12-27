@@ -52,6 +52,7 @@ import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
 import { getServerProjects, projectsStore } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
+import { may } from "@/lib/roles";
 import { markSignedOut } from "@/lib/store";
 
 interface Said {
@@ -98,6 +99,9 @@ const MakeToken = ({
   const [chosen, setChosen] = useState(NO_DEPLOYS);
   const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
   const sending = phase === "sending";
+  const button = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(button, sending);
 
   const make = async () => {
     const name = agentNameIn(typed);
@@ -178,6 +182,7 @@ const MakeToken = ({
           aria-busy={sending}
           className={PRIMARY}
           disabled={sending || typed.trim() === ""}
+          ref={button}
           type="submit"
         >
           <BusyLabel busy={sending} idle="Make token" working="Making…" />
@@ -293,6 +298,9 @@ const EditToken = ({
   const [chosen, setChosen] = useState(had);
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const sending = phase === "sending";
+  const button = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(button, sending);
 
   const save = async () => {
     setPhase("sending");
@@ -350,6 +358,7 @@ const EditToken = ({
             aria-busy={sending}
             className={PRIMARY}
             disabled={sending}
+            ref={button}
             type="submit"
           >
             <BusyLabel busy={sending} idle="Save" working="Saving…" />
@@ -549,7 +558,9 @@ export const AgentTokens = () => {
       .getState()
       .rows?.some(({ id }) => id === about);
 
-    if (about !== null && isThere !== true) {
+    const mayStill = may(meStore.getState().user?.role, "remove-agent-token");
+
+    if (!mayStill || (about !== null && isThere !== true)) {
       list.current?.focus({ preventScroll: true });
     }
   };

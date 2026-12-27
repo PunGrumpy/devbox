@@ -971,6 +971,18 @@ describe("changing a project", () => {
     expect(document.activeElement).toBe(button("Change and deploy") ?? null);
   });
 
+  test("gives the keyboard back once the deploy it waited for ends", async () => {
+    listed = [BLOG];
+    await mount("#/projects/edge-7/blog/change", EDGE);
+
+    listed = [{ ...BLOG, deployment: { ...BLOG.deployment, next: null } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+
+    expect(document.activeElement).toBe(button("Change and deploy") ?? null);
+  });
+
   test("goes on when all that changed is how the project does", async () => {
     await mount("#/projects/edge-7/shop/change", EDGE);
 

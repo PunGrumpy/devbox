@@ -6,13 +6,7 @@ import type { Root } from "react-dom/client";
 
 import type { Machine } from "@/lib/machines";
 
-import {
-  database,
-  databaseMachine,
-  failedAt,
-  goingAt,
-  withoutBackup,
-} from "./support/databases";
+import { loseFocus } from "./support/focus";
 import { project } from "./support/projects";
 import { step } from "./support/step";
 
@@ -48,6 +42,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const { Databases } = await import("@/components/databases");
 const { isDatabases, router } = await import("@/lib/route");
+
+const { database, databaseMachine, failedAt, goingAt, withoutBackup } =
+  await import("./support/databases");
 
 const PROJECTS = [
   project("shop", { secrets: ["DATABASE_URL"] }),
@@ -190,6 +187,7 @@ describe("making a database", () => {
     expect(sent[0]).toContain('"act":"make"');
     expect(sent[0]).toContain('"version":"18"');
     expect(said()).toContain("Not now.");
+    expect(document.activeElement).toBe(button("Make it") ?? null);
   });
 
   test("takes another name instead of the yes", async () => {
@@ -430,6 +428,23 @@ describe("a database's page", () => {
 
     expect(said()).toContain("sudo journalctl -u devboxd");
     expect(said()).toContain("None has worked yet.");
+  });
+
+  test("gives the keyboard back to a restore the hub refused", async () => {
+    await mount(
+      "#/databases/edge-7/shop-db/backups",
+      databaseMachine("edge-7", [database("shop-db")])
+    );
+    await press("Restore");
+    await step(loseFocus);
+    await step(() => {
+      document.querySelector("form")?.requestSubmit();
+    });
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(said()).toContain("Not now.");
+    expect(document.activeElement?.getAttribute("type")).toBe("submit");
   });
 
   test("cannot be removed while a project is connected, and says what stays", async () => {

@@ -65,6 +65,7 @@ test("a page that never left for GitHub lets the person sign in again", async ()
 
   expect(button()?.textContent).toBe("Sign in with GitHub");
   expect(button()?.disabled).toBe(false);
+  expect(document.activeElement).toBe(button());
 
   await settledStep(() => {
     root.unmount();

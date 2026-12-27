@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
+import { useFocusBack } from "@/components/actions";
 import { Command } from "@/components/command";
 import { PRIMARY } from "@/components/frame";
 import { Wordmark } from "@/components/sidebar";
@@ -50,6 +51,10 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
     refused === null ? { phase: "idle" } : { message: refused, phase: "error" }
   );
 
+  const button = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(button, form.phase === "submitting");
+
   const handleSignIn = async () => {
     setForm({ phase: "submitting" });
 
@@ -80,6 +85,7 @@ const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
           onClick={() => {
             void handleSignIn();
           }}
+          ref={button}
           type="button"
         >
           {form.phase === "submitting" ? "Signing in…" : "Sign in with GitHub"}

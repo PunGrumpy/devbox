@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
+import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 import { step } from "./support/step";
@@ -195,14 +196,6 @@ afterEach(async () => {
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
-
-const loseFocus = () => {
-  const field = document.createElement("input");
-
-  document.body.append(field);
-  field.focus();
-  field.remove();
-};
 
 const becomes = async (now: Project) => {
   taken = true;

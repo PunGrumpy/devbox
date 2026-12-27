@@ -536,6 +536,8 @@ interface SendProps extends Omit<NoteProps, "held"> {
 const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
   const held = !busy && project !== null && project.deployment.next !== null;
 
+  useFocusBack(act, held);
+
   return (
     <ActionRow note={<Note {...rest} held={held} project={project} />}>
       <button

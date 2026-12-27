@@ -8,12 +8,14 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import type { AgentToken } from "@/lib/agent-tokens";
 import { RoleContext } from "@/lib/my-role";
 import type { Role } from "@/lib/roles";
 
+import { loseFocus } from "./support/focus";
 import { project } from "./support/projects";
 import { settledStep } from "./support/step";
 
@@ -35,12 +37,29 @@ let tokens = TOKENS;
 let projects = [project("web"), project("api")];
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
+let lowered = false;
 
 const answerTo = ({ method, url }: { method: string; url: string }) => {
   const { pathname } = new URL(url);
 
   if (pathname === "/api/projects") {
     return { body: { projects }, status: 200 };
+  }
+
+  if (pathname === "/api/login" && lowered) {
+    return {
+      body: {
+        signIn: "ready",
+        user: {
+          id: "4242",
+          image: null,
+          login: "me",
+          name: "Me",
+          role: "viewer",
+        },
+      },
+      status: 200,
+    };
   }
 
   if (pathname.startsWith("/api/auth")) {
@@ -87,10 +106,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const { AgentTokens } = await import("@/components/agent-tokens");
 const { agentTokensStore } = await import("@/lib/agent-tokens-store");
+const { SignedInRole } = await import("./support/signed-in");
 
 let root: Root | null = null;
 
-const show = async (role: Role) => {
+const render = async (page: ReactNode) => {
   if (root === null) {
     const host = document.createElement("div");
 
@@ -101,13 +121,17 @@ const show = async (role: Role) => {
   const shown = root;
 
   await settledStep(() => {
-    shown.render(
-      <RoleContext value={role}>
-        <AgentTokens />
-      </RoleContext>
-    );
+    shown.render(page);
   });
   await settledStep();
+};
+
+const show = async (role: Role) => {
+  await render(
+    <RoleContext value={role}>
+      <AgentTokens />
+    </RoleContext>
+  );
 };
 
 beforeEach(() => {
@@ -277,6 +301,24 @@ describe("making a token", () => {
     expect(choice("web")?.getAttribute("aria-pressed")).toBe("true");
   });
 
+  test("gives the keyboard back to the button the hub refused", async () => {
+    refusal = { error: "Not now.", status: 409 };
+    await show("owner");
+    await press("New token");
+    await type("Reader");
+    await settledStep(loseFocus);
+    await send();
+
+    expect(document.activeElement).toBe(button("Make token") ?? null);
+
+    await press("Cancel");
+    await press("Change what Reader may deploy");
+    await settledStep(loseFocus);
+    await send();
+
+    expect(document.activeElement).toBe(button("Save") ?? null);
+  });
+
   test("stops at the 50 projects the hub takes, and Enter in the search makes nothing", async () => {
     projects = Array.from({ length: 52 }, (_, index) =>
       project(`site-${String(index).padStart(2, "0")}`)
@@ -349,6 +391,24 @@ describe("changing and removing a token", () => {
     await agree();
 
     expect(document.querySelectorAll("li")).toHaveLength(1);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Agents with a token"
+    );
+  });
+
+  test("keeps the keyboard on the list when its buttons go with the role", async () => {
+    refusal = { error: "Yours is viewer.", status: 403 };
+    await render(
+      <SignedInRole>
+        <AgentTokens />
+      </SignedInRole>
+    );
+    lowered = true;
+    await press("Remove the token of Reader");
+    await agree();
+
+    expect(button("Remove the token of Reader")).toBeUndefined();
+    expect(text()).toContain("Yours is viewer.");
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Agents with a token"
     );
