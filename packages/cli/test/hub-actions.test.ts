@@ -1158,3 +1158,16 @@ test("devbox machines has no hub key, so it says nothing about trust", async () 
     VITALS
   );
 });
+
+test("two hubs that start at once on a new machine have one key between them", async () => {
+  const m = makeMachine();
+
+  const key = async () =>
+    await devbox({ HOME: m.home }, ["hub", "key"], { machine: m });
+
+  const [one, other] = await Promise.all([key(), key()]);
+
+  expect([one.code, other.code]).toEqual([0, 0]);
+  expect(one.out).toBe(other.out);
+  expect(readFileSync(keyFile(m.home), "utf-8")).toContain("PRIVATE KEY");
+});
