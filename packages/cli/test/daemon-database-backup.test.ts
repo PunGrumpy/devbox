@@ -597,6 +597,26 @@ describe("a database made from a dump", () => {
     expect(rowsOf(server, "others", "web")).toBeUndefined();
   });
 
+  test("names the project whose snapshot restic cannot read, and tried the others", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        keeps(server, "of the api", { project: "api" });
+        yield* dumped(hub);
+        server.repo.spoils.add("project_api");
+        yield* restore(hub, "copy");
+
+        return (yield* settled(hub, "copy")).last;
+      })
+    );
+
+    expect(value.why).toContain("could not read the dumps of api, so leave");
+    expect(value.why).toContain("Fatal: pack not found");
+    expect(rowsOf(server, "copy")).toBe("first");
+  });
+
   test("is never taken for whole when reading it was stopped halfway, or the disk may not hold it", async () => {
     const server = backed();
     const full = mountpointIn(server.m.base, databaseVolumeOf("full"));
@@ -665,7 +685,7 @@ describe("a database made from a dump", () => {
 
     expect(value[0]?.outcome).toBe("settled");
     expect(value[1]?.why).toBe(
-      "devboxd could not read the dumps of web, so leave them out to get the others: its dump is of version 19, and a database of version 18 cannot take it"
+      "devboxd could not read the dumps of web: its dump is of version 19, and a database of version 18 cannot take it"
     );
   });
 
@@ -812,6 +832,26 @@ describe("the dumps of each night", () => {
     expect(err).toContain(`devboxd could not dump ${projects.join(", ")}: `);
   });
 
+  test("go on past a project restic cannot take, and name each that failed", async () => {
+    const server = backed();
+    server.repo.spoils.add("project_shop");
+    server.docker.dumpFails.add("project_api");
+
+    const { err } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        keeps(server, "of the api", { project: "api" });
+        keeps(server, "of the shop", { project: "shop" });
+        yield* dumped(hub);
+      })
+    );
+
+    expect(err).toContain("devboxd could not dump api, shop: ");
+    expect(server.repo.snapshots.map(({ tags }) => tags[1])).toEqual([
+      "project_web",
+    ]);
+  });
+
   test("leave alone those of a project a restore left out, until someone says to go on", async () => {
     const old = backed();
     await daemon(old, (hub) =>
@@ -846,7 +886,14 @@ describe("the dumps of each night", () => {
       loginsNow().filter((login) => login === "project_api").length
     ).toBeGreaterThan(1);
 
-    const ran = await cli(server, "run", "main");
+    const refused = await cli(server, "run", "main");
+
+    expect(refused.err).toContain("run main --accept web");
+    expect(loginsNow().filter((login) => login === "project_web")).toHaveLength(
+      1
+    );
+
+    const ran = await cli(server, "run", "main", "--accept", "web");
 
     expect(ran.err).toContain("backed up main");
     expect(loginsNow().filter((login) => login === "project_web")).toHaveLength(
@@ -872,7 +919,7 @@ describe("the dumps of each night", () => {
 
     expect(value?.last.last).toBe("failed");
     expect(err).toContain(
-      "devboxd could not dump web: the repository has backups of web that this machine did not make, so restore one if you want it, then run: sudo devboxd backup database run main"
+      "devboxd could not dump web: the repository has backups of web that this machine did not make, so restore one if you want it, then run: sudo devboxd backup database run main --accept web"
     );
     expect(old.repo.snapshots).toHaveLength(1);
 
@@ -965,9 +1012,11 @@ describe("devboxd backup database", () => {
     await daemon(server, (hub) => beforeSetUp(server, made(hub)));
     keeps(server, "of the new one");
 
-    const ran = await cli(server, "run", "main");
+    const typo = await cli(server, "run", "main", "--accept", "wep");
+    const ran = await cli(server, "run", "main", "--accept", "web");
     const none = await cli(server, "run", "other");
 
+    expect(typo.err).toContain("main keeps nothing of wep");
     expect(ran.err).toContain("backed up main");
     expect(server.repo.snapshots).toHaveLength(2);
     expect(none.code).toBe(1);

@@ -36,6 +36,8 @@ export interface Bucket {
   fails: string | null;
   /** Whether restic cannot read all it is to back up, and keeps what it read. */
   readsSome: boolean;
+  /** The logins whose snapshots restic can neither make nor read. */
+  readonly spoils: Set<string>;
   readonly snapshots: Snapshot[];
 }
 
@@ -45,6 +47,7 @@ export const bucket = () => {
     fails: null,
     isMade: false,
     readsSome: false,
+    spoils: new Set(),
     snapshots: [],
   };
 
@@ -70,6 +73,10 @@ const givenBack = (repo: Bucket, base: string, args: readonly string[]) => {
 
   if (found === undefined) {
     return failed(`Fatal: failed to find snapshot: no snapshot found`);
+  }
+
+  if (found.tags.some((tag) => repo.spoils.has(tag))) {
+    return failed("Fatal: pack not found");
   }
 
   for (const [file, text] of found.files) {
@@ -109,6 +116,10 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   );
 
   if (verb === "backup") {
+    if (tag.split(",").some((one) => repo.spoils.has(one))) {
+      return failed("Fatal: unable to save snapshot");
+    }
+
     const stage = args.at(-1) ?? "";
 
     const files = new Map(

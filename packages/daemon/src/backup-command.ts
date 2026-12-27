@@ -112,8 +112,18 @@ const asItIs: WhileUp<FileSystem.FileSystem | Host> = (needsServer) =>
 
 const runDatabase = Command.make(
   "run",
-  { ...places, database },
-  ({ database: name, etc, state }) =>
+  {
+    ...places,
+    database,
+    accept: Flag.String("accept").pipe(
+      Flag.withDescription(
+        "a project whose dumps another machine made, or one before this database: go on from what it has now. Repeat it for more"
+      ),
+      Flag.withSchema(ProjectName),
+      Flag.atLeast(0)
+    ),
+  },
+  ({ accept, database: name, etc, state }) =>
     Effect.gen(function* () {
       yield* asRootWithSystemd("backup database run");
       const { records } = yield* readDatabases({ etc, state });
@@ -136,7 +146,7 @@ const runDatabase = Command.make(
       }
 
       yield* backUpDatabase({ etc, state }, record, {
-        byHand: true,
+        accept,
         whileUp: asItIs,
       });
       yield* (yield* Output).success(`backed up ${name}`);

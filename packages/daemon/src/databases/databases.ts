@@ -295,7 +295,7 @@ export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
         }
 
         yield* backUpDatabase(places, kept.record, {
-          byHand: false,
+          accept: [],
           whileUp: (run) => holding(kept, run),
         });
       });
