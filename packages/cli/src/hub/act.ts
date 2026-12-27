@@ -643,6 +643,7 @@ const DatabaseBackupAsked = Schema.fromJsonString(
       database: Schema.String,
       from: Schema.String,
       dump: Schema.optionalKey(Schema.String),
+      without: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
       engine: Schema.String,
       version: Schema.String,
     }),
@@ -655,14 +656,23 @@ const databaseBackupFieldsIn = (body: string, by: string) =>
       Result.fail(
         refuse(
           400,
-          'Send {"act": "dump", "database": "<name>"} or {"act": "restore", "database": "<new name>", "from": "<name>", "engine": "postgresql", "version": "18"}. A restore may add "dump", the id of one, and takes the newest without it.'
+          'Send {"act": "dump", "database": "<name>"} or {"act": "restore", "database": "<new name>", "from": "<name>", "engine": "postgresql", "version": "18"}. A restore may add "dump", the id of one, and takes the newest without it, and "without", a list of projects to leave out.'
         )
       ),
     onSome: (asked) => {
+      if (asked.act === "dump") {
+        const sent: Fields = { ...asked, by };
+
+        return orRefused(databaseBackupAskOf(sent), () => sent);
+      }
+
+      const { without, ...named } = asked;
+      const whole: Fields = { ...named, by, dump: asked.dump ?? "latest" };
+
       const sent: Fields =
-        asked.act === "restore"
-          ? { ...asked, by, dump: asked.dump ?? "latest" }
-          : { ...asked, by };
+        without === undefined
+          ? whole
+          : { ...whole, without: without.join(",") };
 
       return orRefused(databaseBackupAskOf(sent), () => sent);
     },

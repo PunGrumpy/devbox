@@ -128,7 +128,11 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
       await ask("POST", BACKUP, { body: JSON.stringify(main) }),
       await ask("POST", BACKUP, { body: JSON.stringify(COPY) }),
       await ask("POST", BACKUP, {
-        body: JSON.stringify({ ...COPY, dump: "1a2b3c4d" }),
+        body: JSON.stringify({
+          ...COPY,
+          dump: "1a2b3c4d",
+          without: ["web", "api"],
+        }),
       }),
     ];
 
@@ -136,7 +140,13 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
     expect(asked).toEqual([
       { do: "backup-database", ...main, by: "user-4242" },
       { do: "backup-database", ...COPY, dump: "latest", by: "user-4242" },
-      { do: "backup-database", ...COPY, dump: "1a2b3c4d", by: "user-4242" },
+      {
+        do: "backup-database",
+        ...COPY,
+        dump: "1a2b3c4d",
+        without: "web,api",
+        by: "user-4242",
+      },
     ]);
   });
 
@@ -152,6 +162,8 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
         { ...COPY, from: "../main" },
         { ...COPY, dump: "--target=/" },
         { ...COPY, version: "17" },
+        { ...COPY, without: [] },
+        { ...COPY, without: ["web,--all"] },
         { ...COPY, into: "/etc" },
       ].map(
         async (body) =>
