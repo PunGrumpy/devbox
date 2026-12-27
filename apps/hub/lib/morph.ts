@@ -39,10 +39,13 @@ export const unfold = (panel: HTMLElement, field: HTMLElement) => {
   );
 };
 
-/** Covers `panel` back down to `field` from wherever an `unfold` has got to, quicker than it opened. */
+/**
+ * Covers `panel` back down to `field` from wherever an `unfold` has got to, quicker than it opened,
+ * and says whether it got there. It does not where another `fold` took over from it.
+ */
 export const fold = async (panel: HTMLElement, field: HTMLElement) => {
   if (still()) {
-    return;
+    return true;
   }
 
   const from = getComputedStyle(panel).clipPath;
@@ -59,10 +62,18 @@ export const fold = async (panel: HTMLElement, field: HTMLElement) => {
     { ...timing, pseudoElement: "::backdrop" }
   );
 
-  await panel.animate(
+  const covering = panel.animate(
     { clipPath: [from === "none" ? OPEN : from, fieldClip(panel, field)] },
     timing
-  ).finished;
+  );
+
+  try {
+    await covering.finished;
+  } catch {
+    return false;
+  }
 
   stop(panel);
+
+  return true;
 };

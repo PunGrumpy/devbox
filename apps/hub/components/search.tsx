@@ -320,8 +320,9 @@ export const Search = ({
 
     if (animate && button) {
       const foldThenShut = async () => {
-        await fold(panel, button);
-        shut();
+        if (await fold(panel, button)) {
+          shut();
+        }
       };
 
       void foldThenShut();
