@@ -143,9 +143,12 @@ interface Shown {
 
 /**
  * A page in a window whose requests go to `answer` and whose time moves only as told: a second at a
- * time at first, and then all that is left at once.
+ * time at first, and then all that is left at once. `rest` waits for what the page does off its thread.
  */
-export const openWindow = async (answer: Line["answer"]) => {
+export const openWindow = async (
+  answer: Line["answer"],
+  rest?: () => Promise<void>
+) => {
   const { act, createRoot } = await inWindow();
   const tellHash = createHashTeller();
   const host = document.createElement("div");
@@ -159,6 +162,11 @@ export const openWindow = async (answer: Line["answer"]) => {
     await act(async () => {
       run?.();
       await settledTimes(SETTLES, tellHash);
+
+      if (rest !== undefined) {
+        await rest();
+        await settledTimes(SETTLES, tellHash);
+      }
     });
   };
 

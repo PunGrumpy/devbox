@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { createUnwrittenStore } from "@/lib/unwritten";
 
 const SHOP = {
+  listed: false,
   machine: "edge-7",
   name: "shop",
   secrets: ["DATABASE_URL"],
@@ -32,4 +33,21 @@ test("keeps what each project last went without, until it is dropped", () => {
 
   expect(store.getState()).toEqual([]);
   expect(told).toBe(4);
+});
+
+test("drops what it said of a project that the machine had and has no more", () => {
+  const store = createUnwrittenStore();
+
+  store.add(SHOP);
+  store.see([]);
+
+  expect(store.getState()).toEqual([SHOP]);
+
+  store.see([{ machine: "edge-7", name: "shop" }]);
+
+  expect(store.getState()).toEqual([{ ...SHOP, listed: true }]);
+
+  store.see([{ machine: "edge-8", name: "shop" }]);
+
+  expect(store.getState()).toEqual([]);
 });

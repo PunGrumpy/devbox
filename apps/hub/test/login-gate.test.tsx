@@ -40,6 +40,7 @@ describe("the sign-in gate", () => {
     answer.resolve(200);
     unwrittenStore.add({
       machine: "edge-7",
+      listed: true,
       name: "blog",
       secrets: ["DATABASE_URL"],
       why: "Your session ended. Sign in again.",

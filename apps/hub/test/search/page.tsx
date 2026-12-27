@@ -2,6 +2,7 @@ import { connectsStore } from "@/lib/connects";
 import { meStore } from "@/lib/me-store";
 import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
+import { seal } from "@/lib/seal";
 import { unwrittenStore } from "@/lib/unwritten";
 
 import { firstBroken } from "../../../../packages/cli/test/search/search";
@@ -9,7 +10,7 @@ import type { Search } from "../../../../packages/cli/test/search/search";
 import { alone, inWindow, openWindow } from "./browser";
 import { createLine } from "./line";
 import type { LineState, Refused } from "./line";
-import { askOf, createModelHub, mayAsk } from "./model-hub";
+import { askOf, createModelHub, mayAsk, SEAL_TO } from "./model-hub";
 import type { Asked, ModelHub } from "./model-hub";
 import {
   fields,
@@ -102,9 +103,13 @@ const stillIn = (typed: Words) =>
     })
   );
 
+const sealOne = async () => {
+  await seal(SEAL_TO, { name: "KEY", project: "shop" }, "made-up");
+};
+
 type Somebody = Readonly<Record<string, (hub: ModelHub) => void>>;
 
-const createPage = async (somebody: Somebody) => {
+const createPage = async (somebody: Somebody, seals: boolean) => {
   const hub = createModelHub();
   const typed = new Map<string, string>();
 
@@ -119,7 +124,7 @@ const createPage = async (somebody: Somebody) => {
   });
 
   const { Area } = await import("./area");
-  const page = await openWindow(line.request);
+  const page = await openWindow(line.request, seals ? sealOne : undefined);
 
   await page.show(<Area />);
 
@@ -272,8 +277,12 @@ const createPage = async (somebody: Somebody) => {
 
 type Page = Awaited<ReturnType<typeof createPage>>;
 
+const questions = () =>
+  document.querySelectorAll("[role=dialog]:not([hidden])").length;
+
 const photo = ({ line, typed }: Page) => ({
   ...line.at(),
+  asks: questions(),
   hash: window.location.hash,
   role: meStore.getState().user?.role ?? "owner",
   still: stillIn(typed),
@@ -402,6 +411,11 @@ const createHearer = ({ drops, hides }: Aside, keeps: RegExp | null) => {
   };
 };
 
+const asksByItself = (step: PageStep, before: Photo, now: Photo) =>
+  step.do !== "press" && step.do !== "go" && now.asks > before.asks
+    ? "a question opened that nobody asked for"
+    : null;
+
 const stuck = () =>
   document.querySelector("[aria-busy=true]") === null
     ? null
@@ -418,6 +432,8 @@ interface Promised {
 interface PageSearch extends Partial<Aside>, Pick<Search<PageStep>, "steps"> {
   /** Has a refusal stay until the person does something, whatever else is answered, but for while the page says this. */
   readonly keepsRefusals?: RegExp | null;
+  /** Whether the page seals secrets, which a browser does off the page's thread. */
+  readonly seals?: boolean;
   /** What must hold after every step. */
   readonly always?: Oracle;
   /** What must hold once everything asked for has ended. */
@@ -452,6 +468,7 @@ const play = async (
     const why =
       dead ??
       wrongAsk(sent, before, now) ??
+      asksByItself(step, before, now) ??
       visited(step, sent, now.hash !== before.hash);
 
     return (
@@ -493,7 +510,7 @@ const rest = async (page: Page, atRest: Oracle) => {
 /**
  * Looks for a sequence that breaks what every page promises: nothing is sent twice, nor what the
  * person's role may not do; an answer moves nobody who has left; what was typed stays until the hub
- * takes it; each button does something; and once the hub has answered, nothing is left waiting and
+ * takes it; each button does something; no question opens by itself; and once the hub has answered, nothing is left waiting and
  * a page for something that is gone says so. `atRest` and `always` add what one page promises.
  */
 export const pageSearch = ({
@@ -502,6 +519,7 @@ export const pageSearch = ({
   drops = /Signed out/u,
   hides = /^$/u,
   keepsRefusals = null,
+  seals = false,
   somebody = {},
   steps,
 }: PageSearch) =>
@@ -510,7 +528,7 @@ export const pageSearch = ({
       await alone(async () => {
         await inWindow();
 
-        const page = await createPage(somebody);
+        const page = await createPage(somebody, seals);
 
         try {
           const why = await play(page, played, {

@@ -32,6 +32,10 @@ const OPS = [
 /** The person the page is signed in as. */
 export const YOU = "4242";
 
+/** The public half of a key made for these tests, whose other half nobody kept. */
+export const SEAL_TO =
+  "BBeuCGTQs8zMUofjpOqF5vFiNsR_VlxJTn916VccI_vx03n6fH45d0spuI3yFJgZdY85M6s2q5e2BZoQNSTRxoE";
+
 const SETTINGS = {
   address: "https://hub.example.com",
   notices: null,
@@ -729,6 +733,7 @@ export const createModelHub = () => {
   const projectsIn = ({ machines, projects }: Held) =>
     projects.map((each) => ({
       ...each,
+      sealTo: SEAL_TO,
       online: machines.some(
         ({ name, online }) => name === each.machine && online
       ),

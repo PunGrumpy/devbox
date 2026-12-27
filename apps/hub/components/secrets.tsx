@@ -116,7 +116,15 @@ const useSecrets = (project: Project) => {
     save: () => {
       const wanted = checkedRows(rows.rows, rows.typedIn);
 
-      if (saving.phase === "sending" || wanted.length === 0) {
+      if (saving.phase === "sending") {
+        return;
+      }
+
+      const [first] = rows.rows;
+
+      if (wanted.length === 0 && first !== undefined) {
+        rows.focus(first.id, "name");
+
         return;
       }
 
@@ -152,6 +160,10 @@ const SecretLine = ({ control, machine, name }: SecretLineProps) => {
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const busy = control?.saving.phase === "sending";
+
+  if (busy && confirming) {
+    setConfirming(false);
+  }
 
   useFocusBack(anchor.ref, confirming || removing);
 
@@ -206,7 +218,7 @@ const SecretLine = ({ control, machine, name }: SecretLineProps) => {
               cancel();
               void remove(control);
             }}
-            open={confirming && !busy}
+            open={confirming}
             sending={busy}
           />
         </>
@@ -275,6 +287,8 @@ const Note = ({ open, project, saving }: NoteProps) => {
 };
 
 interface WritableProps {
+  /** Whether its machine lets the hub write them now, which it may do again soon. */
+  allowed: boolean;
   onDeploy: (() => void) | null;
   project: Project;
 }
@@ -301,7 +315,22 @@ const Names = ({
 
 const NONE = <p className="text-muted p-4 text-sm">None set.</p>;
 
-const Writable = ({ onDeploy, project }: WritableProps) => {
+const Readable = ({ project }: Pick<WritableProps, "project">) => (
+  <Panel
+    flush
+    foot={<CardFoot note={<ByHand project={project} />} />}
+    meta={String(project.secrets.length)}
+    title="Secrets"
+  >
+    {project.secrets.length === 0 ? (
+      NONE
+    ) : (
+      <Names control={null} project={project} />
+    )}
+  </Panel>
+);
+
+const Writable = ({ allowed, onDeploy, project }: WritableProps) => {
   const control = useSecrets(project);
   const act = useRef<HTMLButtonElement>(null);
   const { reset, rows, save, saving } = control;
@@ -316,6 +345,10 @@ const Writable = ({ onDeploy, project }: WritableProps) => {
   useFocusBack(act, busy);
   useFocusBack(act, offered);
   useFocusBack(act, open);
+
+  if (!allowed && !open) {
+    return <Readable project={project} />;
+  }
 
   return (
     <Panel
@@ -342,7 +375,7 @@ const Writable = ({ onDeploy, project }: WritableProps) => {
             <button
               aria-busy={busy}
               className={PRIMARY}
-              disabled={busy}
+              disabled={busy || !allowed}
               onClick={save}
               ref={act}
               type="button"
@@ -365,16 +398,12 @@ const Writable = ({ onDeploy, project }: WritableProps) => {
       meta={String(project.secrets.length)}
       title="Secrets"
     >
-      <Names control={control} project={project} />
+      <Names control={allowed ? control : null} project={project} />
       {open ? <SecretEditor busy={busy} rows={rows} /> : null}
       {!open && project.secrets.length === 0 ? NONE : null}
     </Panel>
   );
 };
-
-interface SecretsProps extends WritableProps {
-  allowed: boolean;
-}
 
 /**
  * The names of a project's secrets. Where its machine lets the hub write them, each can be replaced
@@ -382,20 +411,5 @@ interface SecretsProps extends WritableProps {
  * it is sent, and they go one after another, since each is a request of its own. The first one the machine
  * does not take stays in its row, with those after it.
  */
-export const Secrets = ({ allowed, onDeploy, project }: SecretsProps) =>
-  allowed && canSeal() ? (
-    <Writable onDeploy={onDeploy} project={project} />
-  ) : (
-    <Panel
-      flush
-      foot={<CardFoot note={<ByHand project={project} />} />}
-      meta={String(project.secrets.length)}
-      title="Secrets"
-    >
-      {project.secrets.length === 0 ? (
-        NONE
-      ) : (
-        <Names control={null} project={project} />
-      )}
-    </Panel>
-  );
+export const Secrets = (props: WritableProps) =>
+  canSeal() ? <Writable {...props} /> : <Readable project={props.project} />;

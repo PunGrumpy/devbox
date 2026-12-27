@@ -34,8 +34,9 @@ const writeTo = async (
   if (there === undefined) {
     unwrittenStore.add({
       ...named,
+      listed: false,
       secrets: secrets.map(({ name }) => name),
-      why: `${named.machine} has not reported ${named.name} yet.`,
+      why: `${named.machine} did not report ${named.name} in time.`,
     });
 
     return;
@@ -46,6 +47,7 @@ const writeTo = async (
   if (lost.length > 0) {
     unwrittenStore.add({
       ...named,
+      listed: true,
       secrets: lost.map(({ name }) => name),
       why: [...new Set(lost.map(({ why }) => why))].join(" "),
     });
@@ -61,6 +63,26 @@ const isThere = (named: ProjectName) => (projects: readonly Project[]) =>
 
 const holds = (named: ProjectName) =>
   isThere(named)(projectsStore.getState().projects ?? []);
+
+const lists = (named: ProjectName, release: string) =>
+  hasRelease(named, release)(projectsStore.getState().projects ?? []);
+
+const untilListed = async (
+  named: ProjectName,
+  release: string,
+  isHere: () => boolean
+) => {
+  const { promise, resolve } = Promise.withResolvers<null>();
+
+  const stop = projectsStore.subscribe(() => {
+    if (!isHere() || lists(named, release)) {
+      resolve(null);
+    }
+  });
+
+  await promise;
+  stop();
+};
 
 /**
  * Sends a project to its machine, then the secrets typed with it, and goes on to its page. A machine
@@ -79,6 +101,7 @@ export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
     if ((await projectsStore.until(isThere(named))) && mine === turn.current) {
       unwrittenStore.add({
         ...named,
+        listed: true,
         secrets: secrets.map(({ name }) => name),
         why: `${named.machine} did not say in time that it took ${named.name}, so they were not sent.`,
       });
@@ -93,7 +116,7 @@ export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
     setSending({ phase: "sending" });
     turn.current += 1;
 
-    const here = window.location.hash;
+    const isHere = router.stay();
     const named = { machine, name: spec.name };
     const wasThere = holds(named);
     const outcome = await requestProject(machine, spec);
@@ -122,14 +145,13 @@ export const useSend = (onTaken: (settled: Pick<Project, "spec">) => void) => {
       await writeTo(named, release, secrets);
     }
 
-    if (window.location.hash !== here) {
-      return;
+    if (!shown && isHere()) {
+      setSending({ phase: "taken", release });
+      await untilListed(named, release, isHere);
     }
 
-    if (shown) {
+    if (isHere()) {
       router.navigate({ kind: "project", ...named, tab: "overview" });
-    } else {
-      setSending({ phase: "taken", release });
     }
   };
 

@@ -3,6 +3,7 @@ import { fleetSchema, isMoving } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { markSignedOut } from "@/lib/store";
 import { createTurns } from "@/lib/turns";
+import { unwrittenStore } from "@/lib/unwritten";
 
 type Phase = "absent" | "asking" | "failed" | "ready";
 
@@ -57,6 +58,7 @@ const read = async (request: FetchLike) => {
 };
 
 interface Options {
+  onListed?: (projects: readonly Project[]) => void;
   onSignedOut?: () => void;
   restMs?: number;
   untilMs?: number;
@@ -71,6 +73,7 @@ interface Options {
 export const createProjectsStore = (
   request: FetchLike,
   {
+    onListed,
     onSignedOut = markSignedOut,
     restMs = REST_MS,
     untilMs = UNTIL_MS,
@@ -129,6 +132,11 @@ export const createProjectsStore = (
     set(
       next === "failed" ? { phase: "failed", projects: state.projects } : next
     );
+
+    if (next !== "failed" && next.projects !== null) {
+      onListed?.(next.projects);
+    }
+
     plan(() => {
       void refresh();
     });
@@ -184,6 +192,8 @@ export const createProjectsStore = (
 
 const ask: FetchLike = async (url, init) => await fetch(url, init);
 
-export const projectsStore = createProjectsStore(ask);
+export const projectsStore = createProjectsStore(ask, {
+  onListed: unwrittenStore.see,
+});
 
 export const getServerProjects = () => ASKING;

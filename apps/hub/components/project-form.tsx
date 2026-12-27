@@ -139,6 +139,10 @@ const useMoved = (project: Project | null) => {
   const setting = project === null ? null : settingOf(project);
   const [known, setKnown] = useState<readonly (string | null)[]>([setting]);
 
+  if (known.length > 1 && setting === known.at(-1)) {
+    setKnown([setting]);
+  }
+
   return {
     keep: (settled: Pick<Project, "spec">) => {
       setKnown((before) => [...before, settingOf(settled)]);
@@ -700,6 +704,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
             act={act}
             blocked={
               moved ||
+              sending.phase === "taken" ||
               look.reading ||
               machine === null ||
               !takesAll(machine, rows)
