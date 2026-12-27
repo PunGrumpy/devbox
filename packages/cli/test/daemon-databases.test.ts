@@ -15,6 +15,7 @@ import {
   serverOf,
 } from "@devbox/daemon/databases/docker.ts";
 import { MAX_STARTS } from "@devbox/daemon/databases/keeper.ts";
+import { databaseBackupFiles } from "@devbox/daemon/deploy/backup-files.ts";
 import {
   DATABASE_NAME_REFUSED,
   DATABASE_REFUSED,
@@ -25,8 +26,9 @@ import {
   NO_DOCKER_FOR_DATABASES,
   VOLUME_OF_ANOTHER,
 } from "@devbox/machine/database.ts";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 
+import { write } from "./support/backup.ts";
 import {
   digestOf,
   machine,
@@ -42,7 +44,15 @@ import {
   updated,
 } from "./support/databases.ts";
 import { mountpointIn } from "./support/docker.ts";
-import { aSecond, daemon, runningOn } from "./support/projects.ts";
+import {
+  aSecond,
+  daemon,
+  goBy,
+  heldAt,
+  heldPull,
+  runningOn,
+  WEB,
+} from "./support/projects.ts";
 import type { Hub, Server } from "./support/projects.ts";
 
 const allGone = (hub: Hub) =>
@@ -405,6 +415,36 @@ describe("a database a hub updates", () => {
       `its volume ${databaseVolumeOf("main")} is gone from this machine`
     );
     expect([...server.docker.volumes]).toEqual([]);
+  });
+});
+
+describe("a database beside a project", () => {
+  test("starts again when its container is gone, also while the project's image is pulled", async () => {
+    const server = machine();
+    const image = "ghcr.io/example/web:1";
+    server.docker.registry.set(
+      image,
+      `ghcr.io/example/web@sha256:${"d".repeat(64)}`
+    );
+    const release = heldPull(server, image);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* made(hub);
+        yield* hub.settle({ ...WEB, source: { image, kind: "image" } });
+        yield* goBy(60);
+        server.docker.containers.clear();
+        yield* goBy(60);
+        const running = runningOn(server.docker);
+        const { deployment } = yield* hub.project();
+        release();
+
+        return { deployment, running };
+      })
+    );
+
+    expect(value.running).toEqual([serverOf("main")]);
+    expect(value.deployment.next).toBe("1");
   });
 });
 

@@ -4,7 +4,7 @@ import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { isSshRepo, WANTS_KEY } from "@devbox/machine/project.ts";
 import type { ProjectData, ProjectSource } from "@devbox/machine/project.ts";
-import { Effect, FileSystem, Option, Schema, Semaphore } from "effect";
+import { Context, Effect, FileSystem, Option, Schema, Semaphore } from "effect";
 
 import { redactLines } from "../redact.ts";
 import { containerOf, PROXY } from "./proxy.ts";
@@ -250,7 +250,17 @@ export const newestOf = (
  * Held while an image is on the machine under a name it was pulled as. Docker takes every name an
  * image has in a repo along with its digest, so a removal would take the one another pull reads.
  */
-export const naming = Semaphore.makeUnsafe(1);
+export const Naming = Context.Reference("devbox/daemon/Naming", {
+  defaultValue: () => Semaphore.makeUnsafe(1),
+});
+
+/** Does `run` once no image is pulled, and has the next pull wait for it. */
+export const whileNaming = <A, E, R>(run: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Naming, (naming) => naming.withPermit(run));
+
+/** Does `run` as `whileNaming` does, but not at all while an image is pulled. */
+export const unlessNaming = <A, E, R>(run: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Naming, (naming) => naming.withPermitsIfAvailable(1)(run));
 
 /** Takes the name `tag` off an image, unless docker does not answer, and says whether it did. */
 export const untag = (tag: string) =>
@@ -687,22 +697,25 @@ export const removeNetwork = (project: string) =>
 
 /**
  * Takes the image of a release off the machine, and the one it was pulled as, `of`, unless something
- * else there uses that one.
+ * else there uses that one. Where `inTurn` is `unlessNaming`, both stay while an image is pulled.
  */
 export const removeImage = (
   project: string,
   release: string,
-  of: string | null
-) =>
-  Effect.gen(function* () {
-    yield* docker(
-      ["image", "rm", "--force", imageOf(project, release)],
-      STOP_MS
-    );
+  of: string | null,
+  inTurn: typeof unlessNaming | typeof whileNaming
+) => {
+  const removed = docker(
+    ["image", "rm", "--force", imageOf(project, release)],
+    STOP_MS
+  );
 
-    if (of !== null && DIGEST.test(of)) {
-      yield* naming.withPermit(
-        docker(["image", "rm", of], STOP_MS).pipe(Effect.ignore)
-      );
-    }
-  });
+  return of !== null && DIGEST.test(of)
+    ? inTurn(
+        Effect.andThen(
+          removed,
+          docker(["image", "rm", of], STOP_MS).pipe(Effect.ignore)
+        )
+      )
+    : removed;
+};

@@ -13,6 +13,7 @@ import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { MAX_STARTS } from "@devbox/daemon/deploy/keeper.ts";
 import { PROXY_NETWORK } from "@devbox/daemon/deploy/proxy.ts";
 import { sendTo } from "@devbox/daemon/deploy/visitors.ts";
+import { TIMED_OUT } from "@devbox/machine/host.ts";
 import {
   ALREADY_LIVE,
   DEPLOY_RUNNING,
@@ -24,7 +25,7 @@ import {
   ProjectLog,
   REMOVE_UNFINISHED,
 } from "@devbox/machine/project.ts";
-import type { ProjectSpec } from "@devbox/machine/project.ts";
+import type { Project, ProjectSpec } from "@devbox/machine/project.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Result } from "effect";
 
@@ -39,6 +40,8 @@ import {
   aSecond,
   daemon,
   deployed,
+  goBy,
+  heldPull,
   runningOn,
   errorIn,
 } from "./support/projects.ts";
@@ -59,6 +62,9 @@ const wait = (ms: number) =>
   Effect.promise(async () => {
     await Bun.sleep(ms);
   });
+
+const checksOf = ({ watch }: Project) =>
+  watch?.days.reduce((sum, { checks }) => sum + checks, 0) ?? 0;
 
 const removedFrom = async (server: Server) => {
   const { value } = await daemon(server, (hub) =>
@@ -593,6 +599,7 @@ describe("a devboxd that stops", () => {
     ]);
     expect(runningOn(server.docker)).toEqual(["devbox-proxy", "devbox-web-2"]);
   });
+
 });
 
 describe("a live release whose image is gone", () => {
@@ -678,6 +685,7 @@ describe("two projects on one machine", () => {
     const isOldGone = () => !docker.images.has("devbox/web:1");
 
     let isPulledFirst = false;
+    let isPulling = false;
 
     m.respondLater = (argv, env) => {
       const isOthers = argv.some((word) => word.includes("/other/"));
@@ -687,11 +695,11 @@ describe("two projects on one machine", () => {
       }
 
       isPulledFirst = !isOldGone();
+      isPulling = true;
       const ran = m.respond(argv, env) ?? ok();
 
       return wait(1).pipe(
-        Effect.repeat({ times: 500, until: isOldGone }),
-        Effect.andThen(wait(20)),
+        Effect.repeat({ until: () => !isPulling }),
         Effect.as(ran)
       );
     };
@@ -708,14 +716,63 @@ describe("two projects on one machine", () => {
           name: "other",
           domains: ["other.example.com"],
         });
+        const web = yield* hub.settled();
+        const before = checksOf(web);
+        yield* goBy(300);
+        const during = checksOf(yield* hub.project()) - before;
+        const wasPulling = isPulling;
+        isPulling = false;
+        const other = yield* hub.settled("other");
+        yield* goBy(60);
 
-        return [yield* hub.settled(), yield* hub.settled("other")];
+        return { during, wasPulling, both: [web, other] };
       })
     );
 
     expect(isPulledFirst).toBe(true);
+    expect(value.wasPulling).toBe(true);
+    expect(value.during).toBeGreaterThan(3);
     expect(isOldGone()).toBe(true);
-    expect(value.map(({ deployment }) => deployment.live)).toEqual(["3", "1"]);
+    expect(value.both.map(({ deployment }) => deployment.live)).toEqual([
+      "3",
+      "1",
+    ]);
+  });
+
+  test("do not wait for each other's pulls, so one is watched and deployed while the other's goes on", async () => {
+    const server = serverWith();
+    const image = "ghcr.io/example/other:1";
+    server.docker.registry.set(
+      image,
+      `ghcr.io/example/other@sha256:${"d".repeat(64)}`
+    );
+    const release = heldPull(server, image);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(WEB);
+        const before = checksOf(yield* hub.settled());
+        yield* hub.settle({
+          ...fromImage(image),
+          name: "other",
+          domains: ["other.example.com"],
+        });
+        yield* goBy(300);
+        const during = checksOf(yield* hub.project()) - before;
+        push(server.docker, "b");
+        yield* hub.deploy();
+        const web = yield* hub.settled();
+        const other = yield* hub.project("other");
+        release();
+
+        return { during, other, web, after: yield* hub.settled("other") };
+      })
+    );
+
+    expect(value.during).toBeGreaterThan(3);
+    expect(value.web.deployment.live).toBe("2");
+    expect(value.other.deployment.next).toBe("1");
+    expect(value.after.deployment.live).toBe("1");
   });
 
   test("keep their own visitors when the switch of one did not take and the other then moves", async () => {
@@ -915,6 +972,7 @@ describe("a removal that was cut off", () => {
       false
     );
   });
+
 });
 
 describe("what a hub reads of a project", () => {

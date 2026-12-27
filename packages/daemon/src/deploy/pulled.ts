@@ -3,7 +3,13 @@ import path from "node:path";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { Effect, FileSystem, Option } from "effect";
 
-import { DockerError, exists, naming, untag } from "./docker.ts";
+import {
+  DockerError,
+  exists,
+  unlessNaming,
+  untag,
+  whileNaming,
+} from "./docker.ts";
 import type { ProjectPlaces } from "./files.ts";
 
 type Places = Pick<ProjectPlaces, "state">;
@@ -75,14 +81,17 @@ const dropPulled = (places: Places) =>
  * behind under a digest nobody wrote down.
  */
 export const pulling = <A, E, R>(places: Places, run: Effect.Effect<A, E, R>) =>
-  naming.withPermit(
+  whileNaming(
     Effect.andThen(dropPulled(places), Effect.ensuring(run, dropPulled(places)))
   );
 
-/** Takes off the machine what a devboxd that stopped while it pulled left there. */
+/**
+ * Takes off the machine what a devboxd that stopped while it pulled left there, unless a pull is on
+ * its way, which does so itself once it ends.
+ */
 export const dropLeft = (places: Places) =>
   Effect.gen(function* () {
     if ((yield* pulledIn(places)).length > 0) {
-      yield* naming.withPermit(dropPulled(places));
+      yield* unlessNaming(dropPulled(places));
     }
   });
