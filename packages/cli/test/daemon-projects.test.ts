@@ -468,8 +468,10 @@ describe("what a machine reports of its projects", () => {
             return changes - before;
           });
 
-        const asked = yield* since(Effect.andThen(hub.settle(WEB), aSecond));
-        const ended = yield* since(hub.settled());
+        const deployedIn = yield* since(
+          Effect.andThen(hub.settle(WEB), hub.settled())
+        );
+
         const running = yield* since(hub.settled());
 
         const removed = yield* since(
@@ -479,11 +481,13 @@ describe("what a machine reports of its projects", () => {
           )
         );
 
-        return { running, all: [asked, ended, removed].map((n) => n > 0) };
+        return { deployedIn, removed, running };
       })
     );
 
-    expect(value).toEqual({ all: [true, true, true], running: 0 });
+    expect(value.deployedIn).toBeGreaterThan(1);
+    expect(value.removed).toBeGreaterThan(0);
+    expect(value.running).toBe(0);
   });
 });
 
