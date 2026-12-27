@@ -1189,3 +1189,43 @@ describe("a form that was left, on the way back", () => {
     expect(said()).not.toContain(LOST);
   });
 });
+
+describe("a field that goes in as something else", () => {
+  test("shows the name, the domain and the path that will be used, and sends those", async () => {
+    await mount("#/projects/new", EDGE);
+    await fill();
+    expect(said()).not.toContain("Will be");
+    await write(DOMAIN, "https://App.example.com/");
+    await change(NAME, "My App");
+    await change("Checked at", "healthz");
+
+    expect(said()).toContain("Will be app.example.com");
+    expect(said()).toContain("Will be my-app");
+    expect(said()).toContain("Will be /healthz");
+
+    await press("Deploy");
+
+    expect(posted()[0]).toContain('"domains":["app.example.com"]');
+    expect(posted()[0]).toContain('"health":"/healthz"');
+    expect(posted()[0]).toContain('"name":"my-app"');
+  });
+
+  test("shows the name it would have where a project has that already", async () => {
+    await mount("#/projects/new", EDGE);
+    await fill();
+    await change(NAME, "SHOP");
+
+    expect(said()).toContain("Will be shop");
+    expect(said()).toContain("That machine has a project of this name");
+  });
+
+  test("is refused where the path starts with a domain", async () => {
+    await mount("#/projects/new", EDGE);
+    await fill();
+    await change("Checked at", "app.example.com/healthz");
+    await press("Deploy");
+
+    expect(posted()).toEqual([]);
+    expect(said()).toContain("Leave the domain out and start with /");
+  });
+});

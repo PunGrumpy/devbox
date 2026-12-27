@@ -253,6 +253,10 @@ const SAYS = new Map([
   ],
 ]);
 
+const HOST_FIRST = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|$)/iu;
+
+const HOST_IN_PATH = "Leave the domain out and start with /, such as /healthz.";
+
 const placeOf = (at: readonly PropertyKey[]) =>
   String(at[0] === "source" ? at[1] : at[0]);
 
@@ -263,7 +267,7 @@ const textAt = (draft: SpecDraft, place: string) =>
 export const specProblems = (draft: SpecDraft) => {
   const read = specSchema.safeParse(specOf(draft));
 
-  return new Map<string, string>(
+  const problems = new Map<string, string>(
     (read.error?.issues ?? []).map(({ path }) => {
       const place = placeOf(path);
 
@@ -272,6 +276,34 @@ export const specProblems = (draft: SpecDraft) => {
         textAt(draft, place).trim() === "" ? EMPTY : (SAYS.get(place) ?? EMPTY),
       ];
     })
+  );
+
+  if (HOST_FIRST.test(draft.health.trim())) {
+    problems.set("health", HOST_IN_PATH);
+  }
+
+  return problems;
+};
+
+/**
+ * What each field goes in as, for the ones whose words `specOf` reads as something else, so the form
+ * can say it before it is sent. A field a machine would refuse is not among them.
+ */
+export const sentOf = (draft: SpecDraft) => {
+  const problems = specProblems(draft);
+  const { data, domains, health, name } = specOf(draft);
+
+  const read = [
+    ["name", draft.name.trim(), name],
+    ["health", draft.health.trim(), health],
+    ["domains", listIn(draft.domains).join(", "), domains.join(", ")],
+    ["data", listIn(draft.data).join(", "), data.join(", ")],
+  ] as const;
+
+  return new Map<string, string>(
+    read.flatMap(([place, typed, sent]) =>
+      typed === sent || problems.has(place) ? [] : [[place, sent]]
+    )
   );
 };
 

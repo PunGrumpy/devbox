@@ -168,6 +168,7 @@ interface PartProps {
   idOf: (place: SpecPlace) => string;
   isNew: boolean;
   problems: ReadonlyMap<string, string>;
+  sent: ReadonlyMap<string, string>;
 }
 
 interface SourceProps extends PartProps {
@@ -268,6 +269,7 @@ const Domain = ({
   isNew,
   machine,
   problems,
+  sent,
   tried,
 }: DomainProps) => (
   <Input
@@ -280,6 +282,7 @@ const Domain = ({
     }}
     placeholder="app.example.com"
     problem={problems.get("domains")}
+    sent={sent.get("domains")}
     shown={tried}
     value={draft.domains}
   />
@@ -306,6 +309,7 @@ const Facts = ({
   machines,
   onMachine,
   problems,
+  sent,
 }: FactsProps) => {
   const fieldOf = (
     place: Exclude<SpecPlace, "data" | "domains" | "image" | "url">
@@ -316,6 +320,7 @@ const Facts = ({
     },
     open: !isNew,
     problem: problems.get(place),
+    sent: sent.get(place),
     value: draft[place],
   });
 
@@ -452,6 +457,7 @@ const More = ({
   isNew,
   onSecrets,
   problems,
+  sent,
 }: MoreProps) => (
   <details
     className="border-line border-t pt-3"
@@ -511,6 +517,7 @@ const More = ({
         }}
         placeholder="/app/data"
         problem={problems.get("data")}
+        sent={sent.get("data")}
         shown
         value={draft.data}
       />
@@ -584,6 +591,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
     opened,
     problems,
     said,
+    sent,
     typedUrl,
   } = useDraft({
     machine: chosen,
@@ -632,7 +640,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
     }
   };
 
-  const part = { change: edit, draft, idOf, isNew, problems };
+  const part = { change: edit, draft, idOf, isNew, problems, sent };
 
   useFocusBack(act, moved);
 

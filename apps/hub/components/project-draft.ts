@@ -8,6 +8,7 @@ import {
   draftOf,
   EMPTY_SPEC,
   nameFor,
+  sentOf,
   specOf,
   specProblems,
 } from "@/lib/project-spec";
@@ -209,6 +210,7 @@ export const useDraft = ({
     open: () => {
       setOpened(true);
     },
+    sent: sentOf(draft),
     draft,
     look,
     opened,

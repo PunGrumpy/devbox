@@ -546,3 +546,14 @@ describe("a database's form that was left, on the way back", () => {
     expect(field("Name")?.value).toBe("");
   });
 });
+
+test("a database's name that goes in as another is shown before it is sent", async () => {
+  await mount("#/databases/new?machine=edge-7", databaseMachine("edge-7", []));
+  await type("Name", "Ledger DB");
+
+  expect(said()).toContain("Will be ledger-db");
+
+  await press("Make it");
+
+  expect(sent[0]).toContain('"database":"ledger-db"');
+});

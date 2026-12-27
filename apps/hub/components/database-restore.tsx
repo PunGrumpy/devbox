@@ -13,6 +13,7 @@ import {
   databaseNamed,
   databasesIn,
   nameProblem,
+  sentName,
 } from "@/lib/databases";
 import type { DatabaseVersion, FleetDatabase } from "@/lib/databases";
 import { freeName, versionsFrom } from "@/lib/from-dump";
@@ -94,6 +95,7 @@ export const RestoreForm = ({
         onChange={setTyped}
         placeholder={`${from.name}-restored`}
         problem={problem ?? undefined}
+        sent={sentName(typed)}
         shown
         value={typed}
       />

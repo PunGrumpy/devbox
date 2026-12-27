@@ -10,6 +10,7 @@ import {
   MAX_DOMAINS,
   nameFor,
   specOf,
+  sentOf,
   specProblems,
   specSchema,
   takesRepo,
@@ -294,5 +295,38 @@ describe("a new project's name", () => {
     expect(nameFor(`example/${"a".repeat(40)}`, isTaken)).toBe(
       `${"a".repeat(30)}-2`
     );
+  });
+});
+
+describe("what a field goes in as", () => {
+  test("is said only where it is not what was typed", () => {
+    expect([...sentOf({ ...DRAFT, domains: "app.example.com" })]).toEqual([]);
+    expect([
+      ...sentOf({
+        ...DRAFT,
+        domains: "https://App.example.com/",
+        health: "healthz",
+        name: "My App",
+      }),
+    ]).toEqual([
+      ["name", "my-app"],
+      ["health", "/healthz"],
+      ["domains", "app.example.com"],
+    ]);
+  });
+
+  test("is not said of a field a machine would refuse", () => {
+    expect(sentOf({ ...DRAFT, name: "My App!" }).has("name")).toBe(false);
+  });
+
+  test.each([
+    ["app.example.com/healthz", true],
+    ["app.example.com", true],
+    ["/app.example.com/healthz", false],
+    ["v1.2/healthz", false],
+    ["healthz", false],
+    [".well-known/up", false],
+  ])("a path of %s is refused as a domain: %p", (health, isRefused) => {
+    expect(specProblems({ ...DRAFT, health }).has("health")).toBe(isRefused);
   });
 });

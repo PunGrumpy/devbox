@@ -33,6 +33,7 @@ import {
   EMPTY_ENV,
   envStand,
   nameProblem,
+  sentName,
   USUAL_VERSION,
 } from "@/lib/databases";
 import type { DatabaseVersion, EnvDraft, EnvStand } from "@/lib/databases";
@@ -292,6 +293,7 @@ const EmptyFields = ({
       onChange={onName}
       placeholder="shop-db"
       problem={problem ?? undefined}
+      sent={sentName(name)}
       shown={shown}
       value={name}
     />
