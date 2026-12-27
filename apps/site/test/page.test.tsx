@@ -54,8 +54,8 @@ const tableRows = (file: string, header: string) => {
 };
 
 const WORDS_AND_THEIR_HUB_FILE = [
-  ["A repo or an image to deploy", "components/new-menu.tsx"],
-  ["A server, a computer, or a new one", "components/new-menu.tsx"],
+  ["New project", "components/new-menu.tsx"],
+  ["New machine", "components/new-menu.tsx"],
   ["A server I have", "components/server-way.tsx"],
   ["From one file, or a hosted box.", "lib/new-machine.ts"],
   [
