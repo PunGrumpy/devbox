@@ -5,7 +5,17 @@ import { database } from "../support/databases";
 import type { ModelHub } from "./page/model-hub";
 import { pageSearch } from "./page/page";
 import type { Seen } from "./page/page";
-import { finish, go, press, somebody, type, wait } from "./page/steps";
+import {
+  answer,
+  finish,
+  go,
+  hubIs,
+  machine,
+  press,
+  somebody,
+  type,
+  wait,
+} from "./page/steps";
 
 const LIST = "#/databases";
 const NEW = "#/databases/new?machine=edge-7";
@@ -95,6 +105,18 @@ const LABELS = [
 const plans = (random: Random) => [
   [go(NEW), type("Name", "fresh"), press("Make it")],
   [
+    go(NEW),
+    hubIs("slow"),
+    type("Name", "fresh"),
+    press("Make it"),
+    go(LIST),
+    go(NEW),
+    hubIs("quick"),
+    answer(0),
+    answer(0),
+    wait(2),
+  ],
+  [
     go(NEW_FOR_BLOG),
     type("Name", "fresh"),
     press("Make it"),
@@ -114,6 +136,15 @@ const plans = (random: Random) => [
     press(DUMP),
     type("Name of the new database", "fresh"),
     press("Restore"),
+  ],
+  [
+    go(`${SHOP}/backups`),
+    press(DUMP),
+    type("Name of the new database", "fresh"),
+    machine("offline"),
+    wait(16),
+    machine("online"),
+    wait(16),
   ],
   [go(`${SHOP}/backups`), press("Back up now"), wait(2)],
   [go(SHOP), press("Connect a project"), press("Connect"), wait(1)],

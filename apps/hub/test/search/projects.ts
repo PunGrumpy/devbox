@@ -3,7 +3,7 @@ import { project, release } from "../support/projects";
 import type { ModelHub } from "./page/model-hub";
 import { pageSearch } from "./page/page";
 import type { PageStep, Seen } from "./page/page";
-import { finish, go, press, type, wait } from "./page/steps";
+import { finish, go, machine, press, type, wait } from "./page/steps";
 
 const LIST = "#/projects";
 const NEW = "#/projects/new?machine=edge-7";
@@ -140,6 +140,15 @@ const plans = (random: Random) => [
     wait(1),
     press("Remove KEY"),
     press("Remove"),
+  ],
+  [
+    go(`${SHOP}/settings`),
+    press("Add secrets"),
+    ...SECRET,
+    machine("offline"),
+    wait(16),
+    machine("online"),
+    wait(16),
   ],
   [go(`${SHOP}/settings`), press("Remove"), press("Remove"), wait(1)],
   [go(SHOP), press("Deploy"), wait(1), finish(random.chance(0.7)), wait(3)],

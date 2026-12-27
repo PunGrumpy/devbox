@@ -91,6 +91,8 @@ const plans = (random: Random) => [
     type("Name", "Ours"),
     somebody("takes the key"),
     press("Send a test and save"),
+    somebody("sets the key"),
+    press("Check again"),
   ],
   [press("Change Team chat"), type("Name", "Ours"), press("Save")],
   [
