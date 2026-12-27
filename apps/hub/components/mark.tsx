@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 
 import { DownIcon, IdleIcon, LiveIcon, TickMark } from "@/components/icons";
 import type { AgentStatus } from "@/lib/agents";
@@ -47,6 +47,13 @@ const SEVERITY = {
  */
 export const SeverityMark = ({ severity }: { severity: Severity }) => (
   <Drawn look={SEVERITY[severity]} />
+);
+
+export const Refusal = ({ children }: PropsWithChildren) => (
+  <span className="text-fg flex items-start gap-2" role="alert">
+    <SeverityMark severity="urgent" />
+    <span className="min-w-0 wrap-anywhere">{children}</span>
+  </span>
 );
 
 /**
