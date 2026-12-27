@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { Effect, Option, Result, Schema } from "effect";
+import { constVoid } from "effect/Function";
 
+import { databaseFile, databaseIn } from "../src/hub/database-file.ts";
 import { gateOf, githubSignInOf } from "../src/hub/github.ts";
+import type { Invite } from "../src/hub/invites.ts";
 import type { Caller } from "../src/hub/login.ts";
 import { peopleIn } from "../src/hub/people.ts";
 import type { People } from "../src/hub/people.ts";
@@ -22,6 +28,7 @@ import {
 import { received } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
 import { databaseOver, memorySql } from "./support/record.ts";
+import "./support/tmp.ts";
 
 const HUBS = [
   ["devbox hub", machineOver],
@@ -32,6 +39,7 @@ const INVITES = "/api/invites";
 const TAKE = "/api/invites/take";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EMAIL = "friend@example.com";
+const EMAIL_IN_RECORD = "f…@example.com";
 
 const SIGN_IN = Result.getSuccess(githubSignInOf(githubSettings(ORIGIN)));
 
@@ -76,6 +84,49 @@ const IS_FRIEND = Effect.succeed(
   })
 );
 
+const FRIEND_OWNS = {
+  ...FRIEND_ASKS,
+  kind: "signed-in",
+  role: "owner",
+} as const satisfies Caller;
+
+const MAKER = String(OWNER_ID);
+
+const madeIn = (
+  { invites }: ReturnType<typeof peopleOver>,
+  { account = null, maker = MAKER }: Partial<Pick<Invite, "account" | "maker">>,
+  now = Date.now()
+) =>
+  Option.getOrThrow(
+    invites.make({ account, maker, invited: "somebody", role: "viewer" }, now)
+  );
+
+const elsewhereOver = (sql: Sql) =>
+  peopleIn(
+    databaseOver(sql),
+    Result.getSuccess(
+      githubSignInOf(
+        githubSettings(ORIGIN, [OWNER_ID], "https://github.example.com")
+      )
+    ),
+    new Set([MAKER])
+  );
+
+const LEAVING = [
+  [
+    "taken out",
+    (people: People) => {
+      people.remove(FRIEND.id);
+    },
+  ],
+  [
+    "made a member",
+    (people: People) => {
+      people.change(FRIEND.id, "member");
+    },
+  ],
+] as const;
+
 const peopleOver = (sql: Sql) =>
   peopleIn(databaseOver(sql), SIGN_IN, new Set([String(OWNER_ID)]));
 
@@ -83,8 +134,11 @@ afterEach(() => {
   setSystemTime();
 });
 
-describe.each(HUBS)("invites on %s", (_hub, over) => {
-  const playing = (answer = IS_FRIEND, sql: Sql = memorySql()) => {
+type Over = (typeof HUBS)[number][1];
+
+const playingOn =
+  (over: Over) =>
+  (answer = IS_FRIEND, sql: Sql = memorySql()) => {
     const people = peopleOver(sql);
 
     const { ask } = over({
@@ -142,6 +196,11 @@ describe.each(HUBS)("invites on %s", (_hub, over) => {
         await send(caller, "POST", TAKE, { token }),
     };
   };
+
+type Played = ReturnType<ReturnType<typeof playingOn>>;
+
+describe.each(HUBS)("invites on %s", (_hub, over) => {
+  const playing = playingOn(over);
 
   test("the person a login names comes in by the link, and the record says so", async () => {
     setSystemTime(new Date("2026-12-28T12:00:00.000Z"));
@@ -212,7 +271,7 @@ describe.each(HUBS)("invites on %s", (_hub, over) => {
     expect(await rows()).toContainEqual({
       by: { login: "user-9999" },
       action: "take-invite",
-      about: { invite: EMAIL, role: "viewer" },
+      about: { invite: EMAIL_IN_RECORD, role: "viewer" },
       outcome: "done",
     });
   });
@@ -335,15 +394,17 @@ describe.each(HUBS)("invites on %s", (_hub, over) => {
 
     const refused = await rows();
 
-    expect(refused.filter(({ outcome }) => outcome === "refused")).toHaveLength(
-      4
+    const about = refused.flatMap((row) =>
+      row.outcome === "refused" ? [row.about] : []
     );
+
+    expect(about).toEqual([{}, { role: "viewer" }, {}, { role: "viewer" }]);
     expect(await status(SIGNED_IN, "DELETE", `${INVITES}/${id}`)).toBe(200);
     expect(await status(SIGNED_IN, "DELETE", `${INVITES}/${id}`)).toBe(404);
     expect(await rows()).toContainEqual({
       by: { login: SIGNED_IN.user.login },
       action: "remove-invite",
-      about: { invite: EMAIL },
+      about: { invite: EMAIL_IN_RECORD },
       outcome: "done",
     });
   });
@@ -368,26 +429,85 @@ describe.each(HUBS)("invites on %s", (_hub, over) => {
     expect(await listed()).toHaveLength(1);
   });
 
+  test.each(LEAVING)(
+    "an owner %s leaves no invite of theirs open, nor when they own the hub again",
+    async (_how, lower) => {
+      const { listed, people, send, take } = playing();
+      people.add({ ...FRIEND, role: "owner" }, 0);
+
+      const reply = await send(FRIEND_OWNS, "POST", INVITES, {
+        for: "accomplice@example.com",
+        role: "member",
+      });
+
+      const token = tokenIn(readJson(Invited, String(reply.body)).link);
+      lower(people);
+
+      expect(await take(STRANGER_ASKS, token)).toMatchObject({ status: 404 });
+      expect(await listed()).toEqual([]);
+
+      people.add({ ...FRIEND, role: "owner" }, 0);
+      people.change(FRIEND.id, "owner");
+      expect(await take(STRANGER_ASKS, token)).toMatchObject({ status: 404 });
+      expect(await listed()).toEqual([]);
+    }
+  );
+
+  test.each(LEAVING)(
+    "an owner %s once their request is let in changes no invite",
+    async (_how, lower) => {
+      const { invite, listed, people, rows, status } = playing();
+      const { id } = await invite(EMAIL);
+      people.add({ ...FRIEND, role: "owner" }, 0);
+      lower(people);
+      const sent = { for: "accomplice@example.com", role: "member" };
+
+      expect(await status(FRIEND_OWNS, "POST", INVITES, sent)).toBe(403);
+      expect(await status(FRIEND_OWNS, "DELETE", `${INVITES}/${id}`)).toBe(403);
+      expect(await listed()).toHaveLength(1);
+
+      const [withdrawing, making] = await rows();
+
+      expect([withdrawing?.about, making?.about]).toEqual([
+        {},
+        { role: "member" },
+      ]);
+    }
+  );
+
   test.each([
-    ["taken out", (people: People) => people.remove(FRIEND.id)],
-    ["made a member", (people: People) => people.change(FRIEND.id, "member")],
-  ])("an owner %s leaves no invite of theirs open", async (_how, lower) => {
-    const { listed, people, send, take } = playing();
-    people.add({ ...FRIEND, role: "owner" }, 0);
+    ["listed", async ({ listed }: Played) => await listed()],
+    [
+      "tried",
+      async ({ take }: Played, token: string) =>
+        await take(STRANGER_ASKS, token),
+    ],
+    [
+      "asked for by a sign-in",
+      async ({ people }: Played) =>
+        await Promise.resolve(people.isInvited("9999")),
+    ],
+  ])(
+    "one %s past its end stays shut when the clock goes back",
+    async (_how, see) => {
+      const played = playing();
+      const now = Date.now();
+      setSystemTime(new Date(now));
+      const { token } = await played.invite(EMAIL);
 
-    const reply = await send(
-      { ...FRIEND_ASKS, kind: "signed-in", role: "owner" },
-      "POST",
-      INVITES,
-      { for: "accomplice@example.com", role: "member" }
-    );
+      setSystemTime(new Date(now + 3 * DAY_MS - 1));
+      expect(played.people.isInvited("9999")).toBe(true);
 
-    const token = tokenIn(readJson(Invited, String(reply.body)).link);
-    lower(people);
+      setSystemTime(new Date(now + 3 * DAY_MS));
+      await see(played, token);
 
-    expect(await take(STRANGER_ASKS, token)).toMatchObject({ status: 404 });
-    expect(await listed()).toEqual([]);
-  });
+      setSystemTime(new Date(now + 1000));
+      expect(played.people.isInvited("9999")).toBe(false);
+      expect(await played.take(STRANGER_ASKS, token)).toMatchObject({
+        status: 404,
+      });
+    }
+  );
 
   test("somebody taken out cannot come back by an invite for their account", async () => {
     const { invite, people, take } = playing();
@@ -512,43 +632,112 @@ const signingIn = (people: ReturnType<typeof peopleOver>) => {
   };
 };
 
-test("an invite for one account is not used up by another", () => {
-  const { invites } = peopleOver(memorySql());
+test("an invite for one account is not used up by another, nor by somebody with a role", () => {
+  const people = peopleOver(memorySql());
+  const { token } = madeIn(people, { account: FRIEND.id }, 0);
+  const open = madeIn(people, {}, 0);
+  const owner = { id: MAKER, login: "made-up-owner" };
 
-  const token = Option.match(
-    invites.make(
-      {
-        account: FRIEND.id,
-        invited: FRIEND.login,
-        maker: String(OWNER_ID),
-        role: "member",
-      },
-      0
-    ),
-    { onNone: () => "", onSome: (made) => made.token }
+  expect(people.comeIn(token, { id: "9999", login: "x" }, 1)).toEqual(
+    Option.none()
+  );
+  expect(people.comeIn(open.token, owner, 1)).toEqual(Option.none());
+  expect(people.roleOf(MAKER)).toEqual(Option.some("owner"));
+  expect(people.invites.all(1)).toHaveLength(2);
+  expect(people.comeIn(token, FRIEND, 1)).toEqual(Option.some("viewer"));
+});
+
+test("invites are of the GitHub they were made for, and no other touches them", () => {
+  const sql = memorySql();
+  const here = peopleOver(sql);
+  const elsewhere = elsewhereOver(sql);
+  here.add({ ...FRIEND, role: "owner" }, 0);
+  elsewhere.add({ ...FRIEND, role: "owner" }, 0);
+  const { invite, token } = madeIn(here, { maker: FRIEND.id }, 0);
+  madeIn(here, { account: "9999" }, 0);
+  elsewhere.add({ id: "9999", login: "x", role: "viewer" }, 0);
+
+  expect(elsewhere.invites.all(1)).toEqual([]);
+  expect(elsewhere.invites.find(invite.id, 1)).toEqual(Option.none());
+  expect(elsewhere.invites.heldBy(token, 1)).toEqual(Option.none());
+  expect(elsewhere.invites.withdraw(invite.id, 1)).toEqual(Option.none());
+  expect(elsewhere.comeIn(token, { id: "8", login: "y" }, 1)).toEqual(
+    Option.none()
   );
 
-  expect(invites.take(token, "9999", 1)).toEqual(Option.none());
-  expect(invites.take(token, FRIEND.id, 1)).toMatchObject(
-    Option.some({ account: FRIEND.id })
-  );
+  elsewhere.remove(FRIEND.id);
+  elsewhere.remove("9999");
+  madeIn(elsewhere, {}, 1);
+  expect(here.invites.all(1)).toHaveLength(2);
+});
+
+const REFUSE_STRANGER = `CREATE TRIGGER refuse BEFORE INSERT ON people WHEN NEW.id = '9999'
+  BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`;
+
+test("an invite outlives a failure to add who took it, on devbox hub", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "hub-invites-"));
+  const database = databaseIn(databaseFile(home));
+  const people = peopleIn(database, SIGN_IN, new Set([MAKER]));
+  const { ask } = machineOver({ people, record: recordIn(database.sql) });
+  const { token } = madeIn(people, {});
+  const taking = { body: JSON.stringify({ token }), caller: STRANGER_ASKS };
+  database.sql(REFUSE_STRANGER);
+
+  expect(await ask("POST", TAKE, taking)).toMatchObject({ status: 503 });
+  expect(people.invites.all(Date.now())).toHaveLength(1);
+
+  const { body } = await ask("GET", "/api/record");
+  expect(readJson(Rows, String(body)).rows).toMatchObject([
+    { action: "take-invite", outcome: "failed" },
+  ]);
+
+  database.sql("DROP TRIGGER refuse");
+  expect(await ask("POST", TAKE, taking)).toMatchObject({ status: 200 });
+  expect(people.invites.all(Date.now())).toEqual([]);
+  expect(people.roleOf("9999")).toEqual(Option.some("viewer"));
 });
 
 describe("a GitHub account the hub gives no role", () => {
-  const maker = String(OWNER_ID);
-
-  const wanted = (account: string | null) =>
-    ({ account, maker, invited: "somebody", role: "viewer" }) as const;
-
   test.each([
-    ["nobody is invited", null],
-    ["the only invite is for another account", FRIEND.id],
-  ])("gets no session while %s", async (_when, account) => {
-    const people = peopleOver(memorySql());
-
-    if (account !== null) {
-      people.invites.make(wanted(account), Date.now());
-    }
+    ["nobody is invited", constVoid],
+    [
+      "the only invite is for another account",
+      (sql: Sql) => {
+        madeIn(peopleOver(sql), { account: FRIEND.id });
+      },
+    ],
+    [
+      "the only invite is past its end",
+      (sql: Sql) => {
+        madeIn(peopleOver(sql), {}, Date.now() - 3 * DAY_MS);
+      },
+    ],
+    [
+      "whoever made the only invite was lowered by an older hub",
+      (sql: Sql) => {
+        const people = peopleOver(sql);
+        people.add({ ...FRIEND, role: "owner" }, 0);
+        madeIn(people, { maker: FRIEND.id });
+        sql("UPDATE people SET role = 'member' WHERE id = ?", FRIEND.id);
+      },
+    ],
+    [
+      "the only invite is for the people of another GitHub",
+      (sql: Sql) => {
+        madeIn(elsewhereOver(sql), {});
+      },
+    ],
+    [
+      "whoever made the only invite is an owner on another GitHub alone",
+      (sql: Sql) => {
+        elsewhereOver(sql).add({ ...FRIEND, role: "owner" }, 0);
+        madeIn(peopleOver(sql), { maker: FRIEND.id });
+      },
+    ],
+  ])("gets no session while %s", async (_when, invite) => {
+    const sql = memorySql();
+    invite(sql);
+    const people = peopleOver(sql);
 
     const { cookie, returned } = await signingIn(people).signIn(STRANGER_ID);
 
@@ -565,9 +754,7 @@ describe("a GitHub account the hub gives no role", () => {
       const people = peopleOver(memorySql());
       const { caller, signIn } = signingIn(people);
 
-      const { invite } = Option.getOrThrow(
-        people.invites.make(wanted(account), Date.now())
-      );
+      const { invite } = madeIn(people, { account });
 
       const { cookie } = await signIn(STRANGER_ID);
 
@@ -624,9 +811,17 @@ test("on the Worker a stranger signs in by an invite, takes it and sees the mach
   });
 
   hub.restart();
+  hub.sql(REFUSE_STRANGER);
+  expect(await asking(cookie, "POST", TAKE, { token })).toMatchObject({
+    status: 503,
+  });
+  expect(hub.sql("SELECT id FROM invites")).toHaveLength(1);
+
+  hub.sql("DROP TRIGGER refuse");
   expect(await asking(cookie, "POST", TAKE, { token })).toMatchObject({
     status: 200,
   });
+  expect(hub.sql("SELECT id FROM invites")).toEqual([]);
   expect(await asking(cookie, "GET", "/api/machines")).toMatchObject({
     status: 200,
   });

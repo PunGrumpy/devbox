@@ -91,13 +91,13 @@ describe("what a change says it was", () => {
     ],
     [
       "add-invite",
-      { invite: "friend@example.com", role: "member" },
-      "Invite friend@example.com as a member",
+      { invite: "f…@example.com", role: "member" },
+      "Invite f…@example.com as a member",
     ],
     [
       "take-invite",
-      { invite: "friend@example.com", role: "member" },
-      "Take the invite for friend@example.com, as a member",
+      { invite: "f…@example.com", role: "member" },
+      "Take the invite for f…@example.com, as a member",
     ],
   ])("says %s of %o as %s", (action, about, title) => {
     expect(titled(action, about)).toBe(title);

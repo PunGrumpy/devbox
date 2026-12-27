@@ -69,9 +69,8 @@ import type { History } from "./history.ts";
 import {
   invitesAsk,
   isInvites,
+  LINK_ASKS,
   MAX_INVITES_BYTES,
-  TAKE_INVITE_PATH,
-  takeInviteAsk,
 } from "./invite-ask.ts";
 import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
@@ -361,8 +360,10 @@ const replyOrAsk = (
     return loginRoute(request);
   }
 
-  if (pathname === TAKE_INVITE_PATH) {
-    return takeInviteAsk(request);
+  const linkAsk = LINK_ASKS.get(pathname);
+
+  if (linkAsk !== undefined) {
+    return linkAsk(request);
   }
 
   const wanted = machineAction(pathname, method);
@@ -435,7 +436,7 @@ const replyOrAsk = (
 
 /**
  * The reply to a request, or what to ask a machine's spoke when only it can answer. Every path
- * under /api/ but `GET /api/login` and the one that takes an invite needs a GitHub user the hub gives
+ * under /api/ but `GET /api/login` and those in `LINK_ASKS` needs a GitHub user the hub gives
  * a role, and nothing that changes something is taken from a page on another site.
  */
 export const route = (

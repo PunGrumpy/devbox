@@ -182,8 +182,20 @@ export interface People extends Members {
   readonly all: () => readonly Person[];
   /** Adds `person` and says whether they were new. */
   readonly add: (person: Named & Pick<Person, "role">, now: number) => boolean;
-  /** Fails with the reply that says why, as for the last owner, who stays one. */
+  /**
+   * Fails with the reply that says why, as for the last owner, who stays one. The invites of somebody
+   * who is an owner no longer go too.
+   */
   readonly change: (id: string, role: Role) => Result.Result<Person, Reply>;
+  /**
+   * Adds `person` with the role of the invite `token` opens, which it uses up. Both or neither. None
+   * when no invite is theirs to take, or they have a role already.
+   */
+  readonly comeIn: (
+    token: string,
+    person: Named,
+    now: number
+  ) => Option.Option<Role>;
   /** Fails as `change` does. An open invite for them alone goes too, so it is no way back in. */
   readonly remove: (id: string) => Result.Result<Person, Reply>;
   /** Asks GitHub which account `login` names. */
@@ -333,12 +345,12 @@ export const peopleIn = (
   const isOwner = (id: string) =>
     Option.exists(get(id), ({ role }) => role === "owner");
 
-  const writing = (id: string, ...asked: Parameters<Sql>) => {
+  const writing = <A>(id: string, write: () => A) => {
     ready();
 
     return atomically(() => {
       const was = isOwner(id);
-      const rows = asking(...asked);
+      const made = write();
       const is = isOwner(id);
 
       if (was !== is) {
@@ -349,14 +361,28 @@ export const peopleIn = (
           github,
           id
         );
+        invites.dropBy(id);
       }
 
-      return rows;
+      return made;
     });
   };
 
-  const changed = (id: string, ...asked: Parameters<Sql>) =>
-    Result.fromOption(Option.fromUndefinedOr(writing(id, ...asked).at(0)), () =>
+  const adding = (
+    { id, login, role }: Named & Pick<Person, "role">,
+    now: number
+  ) =>
+    asking(
+      `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
+      github,
+      id,
+      login,
+      role,
+      now
+    ).length > 0;
+
+  const changed = (id: string, write: () => readonly Person[]) =>
+    Result.fromOption(Option.fromUndefinedOr(writing(id, write).at(0)), () =>
       Option.isSome(get(id)) ? LAST_OWNER : NOBODY
     );
 
@@ -399,35 +425,41 @@ export const peopleIn = (
       return owned();
     }),
     roleOf: (id) => Option.map(find(id), ({ role }) => role),
-    add: ({ id, login, role }, now) =>
-      writing(
-        id,
-        `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
-        github,
-        id,
-        login,
-        role,
-        now
-      ).length > 0,
-    change: (id, role) =>
-      changed(
-        id,
-        `UPDATE people SET role = ? WHERE github = ? AND id = ? AND (? = 'owner' OR ${LEAVES_AN_OWNER}) RETURNING ${COLUMNS}`,
-        role,
-        github,
-        id,
-        role
-      ),
-    remove: (id) => {
-      invites.dropFor(id);
+    add: (person, now) => writing(person.id, () => adding(person, now)),
+    comeIn: (token, person, now) =>
+      writing(person.id, () =>
+        Option.isSome(get(person.id))
+          ? Option.none()
+          : Option.map(invites.take(token, person.id, now), ({ role }) => {
+              adding({ ...person, role }, now);
 
-      return changed(
-        id,
-        `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
-        github,
-        id
-      );
-    },
+              return role;
+            })
+      ),
+    change: (id, role) =>
+      changed(id, () =>
+        asking(
+          `UPDATE people SET role = ? WHERE github = ? AND id = ? AND (? = 'owner' OR ${LEAVES_AN_OWNER}) RETURNING ${COLUMNS}`,
+          role,
+          github,
+          id,
+          role
+        )
+      ),
+    remove: (id) =>
+      changed(id, () => {
+        const gone = asking(
+          `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
+          github,
+          id
+        );
+
+        if (gone.length > 0) {
+          invites.dropFor(id);
+        }
+
+        return gone;
+      }),
     lookUp: (login) =>
       Option.match(signIn, {
         onNone: () => Effect.succeed(notSaid(login)),
