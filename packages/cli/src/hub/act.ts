@@ -4,6 +4,7 @@ import { BoardRead } from "@devbox/machine/board-read.ts";
 import {
   ALREADY_CONNECTED,
   CONNECT_UNFINISHED,
+  DATABASE_BACKUP_REFUSED,
   DATABASE_CONNECTED,
   DATABASE_DOWN,
   DATABASE_NAME_REFUSED,
@@ -13,16 +14,20 @@ import {
   DATABASE_TAKEN,
   DATABASE_UNWRITTEN,
   databaseAskOf,
+  databaseBackupAskOf,
   databaseNamed,
   ENV_CONNECTED,
   ENV_TAKEN,
+  DATABASE_DUMPING,
   NO_DATABASE,
+  NO_DATABASE_BACKUP,
   NO_DOCKER_FOR_DATABASES,
   NOT_CONNECTED,
   PROJECT_CONNECTED,
   USUAL_ENV,
   RemovedDatabase,
   SettlingDatabase,
+  VOLUME_LEFT,
   VOLUME_OF_ANOTHER,
 } from "@devbox/machine/database.ts";
 import {
@@ -136,10 +141,11 @@ const PATHS: MethodsByPath = {
   "project-secret": { POST: "project-secret" },
   "backup-project": { POST: "backup-project" },
   database: { POST: "database", DELETE: "remove-database" },
+  "backup-database": { POST: "backup-database" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log|project-secret|backup-project|database)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log|project-secret|backup-project|database|backup-database)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -285,6 +291,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "project-secret",
   "backup-project",
   "database",
+  "backup-database",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -625,6 +632,42 @@ const databaseFieldsIn = (body: string, by: string) =>
     },
   });
 
+const DatabaseBackupAsked = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({
+      act: Schema.Literal("dump"),
+      database: Schema.String,
+    }),
+    Schema.Struct({
+      act: Schema.Literal("restore"),
+      database: Schema.String,
+      from: Schema.String,
+      dump: Schema.optionalKey(Schema.String),
+      engine: Schema.String,
+      version: Schema.String,
+    }),
+  ])
+);
+
+const databaseBackupFieldsIn = (body: string, by: string) =>
+  Option.match(Schema.decodeUnknownOption(DatabaseBackupAsked)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"act": "dump", "database": "<name>"} or {"act": "restore", "database": "<new name>", "from": "<name>", "engine": "postgresql", "version": "18"}. A restore may add "dump", the id of one, and takes the newest without it.'
+        )
+      ),
+    onSome: (asked) => {
+      const sent: Fields =
+        asked.act === "restore"
+          ? { ...asked, by, dump: asked.dump ?? "latest" }
+          : { ...asked, by };
+
+      return orRefused(databaseBackupAskOf(sent), () => sent);
+    },
+  });
+
 const removeDatabaseFields = (url: string) => {
   const query = new URL(url, "http://hub").searchParams;
 
@@ -696,6 +739,10 @@ export const fieldsFor = (
 
   if (action === "database") {
     return databaseFieldsIn(request.body, askedBy(request.caller));
+  }
+
+  if (action === "backup-database") {
+    return databaseBackupFieldsIn(request.body, askedBy(request.caller));
   }
 
   return action === "install"
@@ -931,6 +978,14 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} did not take the database.`,
   },
+  "backup-database": {
+    timeoutMs: 20_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(DatabaseTaken)(body), (taken) =>
+        json(202, taken)
+      ),
+    failed: (name) => `${name} did not start that.`,
+  },
   "remove-database": {
     timeoutMs: 70_000,
     took: (body) =>
@@ -967,6 +1022,8 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
   "backup-project":
     "it may have started the backup. The project's page shows whether one runs.",
   database:
+    "it may have started. The databases it reports show whether it did.",
+  "backup-database":
     "it may have started. The databases it reports show whether it did.",
   "remove-database":
     "it may have removed the database. It leaves the machine's report once it is gone.",
@@ -1140,6 +1197,7 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     SECRET_MANY_LINES,
     DATABASE_REFUSED,
     DATABASE_NAME_REFUSED,
+    DATABASE_BACKUP_REFUSED,
   ].map(
     (why) =>
       ({
@@ -1353,6 +1411,27 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: (name) =>
       `${name} still holds the data of a removed database of that name, and it was of another version. Choose another name, or that version to get the data back.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(VOLUME_LEFT),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} still holds the data of a removed database of that name. Choose another name to restore into.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_DATABASE_BACKUP),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} has no backups set up. Root on ${name} sets them up once.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(DATABASE_DUMPING),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} is backing that database up now. Try again once that ends.`,
   },
   {
     status: BAD_GATEWAY,

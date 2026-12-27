@@ -3,8 +3,10 @@ import { describe, expect, test } from "bun:test";
 import {
   ALREADY_CONNECTED,
   CONNECT_UNFINISHED,
+  DATABASE_BACKUP_REFUSED,
   DATABASE_CONNECTED,
   DATABASE_DOWN,
+  DATABASE_DUMPING,
   DATABASE_NAME_REFUSED,
   DATABASE_REFUSED,
   DATABASE_REMOVE_UNFINISHED,
@@ -14,9 +16,11 @@ import {
   ENV_CONNECTED,
   ENV_TAKEN,
   NO_DATABASE,
+  NO_DATABASE_BACKUP,
   NO_DOCKER_FOR_DATABASES,
   NOT_CONNECTED,
   PROJECT_CONNECTED,
+  VOLUME_LEFT,
   VOLUME_OF_ANOTHER,
 } from "@devbox/machine/database.ts";
 import { Schema } from "effect";
@@ -32,6 +36,16 @@ const HUBS = [
 ] as const;
 
 const DATABASE = "/api/machines/edge-7/database";
+
+const BACKUP = "/api/machines/edge-7/backup-database";
+
+const COPY = {
+  act: "restore",
+  database: "copy",
+  from: "main",
+  engine: "postgresql",
+  version: "18",
+};
 
 const MAIN = {
   act: "make",
@@ -106,6 +120,49 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
     ]);
   });
 
+  test("is dumped, and restored into a new one from the newest dump unless another is named", async () => {
+    const { ask, asked } = hubOver({ says: TAKEN });
+    const main = { act: "dump", database: "main" };
+
+    const replies = [
+      await ask("POST", BACKUP, { body: JSON.stringify(main) }),
+      await ask("POST", BACKUP, { body: JSON.stringify(COPY) }),
+      await ask("POST", BACKUP, {
+        body: JSON.stringify({ ...COPY, dump: "1a2b3c4d" }),
+      }),
+    ];
+
+    expect(replies.map(({ status }) => status)).toEqual([202, 202, 202]);
+    expect(asked).toEqual([
+      { do: "backup-database", ...main, by: "user-4242" },
+      { do: "backup-database", ...COPY, dump: "latest", by: "user-4242" },
+      { do: "backup-database", ...COPY, dump: "1a2b3c4d", by: "user-4242" },
+    ]);
+  });
+
+  test("is dumped and restored by nothing that names a folder, a repository or who asks", async () => {
+    const { ask, asked } = hubOver({ says: TAKEN });
+
+    const replies = await Promise.all(
+      [
+        { act: "dump" },
+        { act: "dump", database: "../main" },
+        { act: "dump", database: "main", by: "somebody-else" },
+        { act: "dump", database: "main", repository: "s3:elsewhere" },
+        { ...COPY, from: "../main" },
+        { ...COPY, dump: "--target=/" },
+        { ...COPY, version: "17" },
+        { ...COPY, into: "/etc" },
+      ].map(
+        async (body) =>
+          await ask("POST", BACKUP, { body: JSON.stringify(body) })
+      )
+    );
+
+    expect(replies.map(({ status }) => status)).toEqual(replies.map(() => 400));
+    expect(asked).toEqual([]);
+  });
+
   test("is removed by the name in the address, and answers 200 with it", async () => {
     const { ask, asked } = hubOver({ says: saying(200, { removed: "main" }) });
     const reply = await ask("DELETE", `${DATABASE}?database=main`);
@@ -157,6 +214,10 @@ describe.each(HUBS)("a database, over %s", (_hub, hubOver) => {
 
   test.each([
     [400, DATABASE_REFUSED, 400, "That is not something to ask"],
+    [400, DATABASE_BACKUP_REFUSED, 400, "That is not something to ask"],
+    [409, NO_DATABASE_BACKUP, 409, "Root on edge-7 sets them up once."],
+    [409, DATABASE_DUMPING, 409, "Try again once that ends."],
+    [409, VOLUME_LEFT, 409, "Choose another name to restore into."],
     [400, DATABASE_NAME_REFUSED, 400, "A database's name is"],
     [404, NO_DATABASE, 404, "edge-7 has no database of that name."],
     [409, DATABASE_TAKEN, 409, "Choose another name."],
