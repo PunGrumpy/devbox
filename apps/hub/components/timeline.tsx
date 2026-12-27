@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { DayHead, RowTime, WhyFailed } from "@/components/activity";
 import { SystemMark } from "@/components/brand";
@@ -39,6 +32,7 @@ import {
   silentSentences,
 } from "@/lib/activity";
 import type { FleetRun } from "@/lib/activity";
+import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import {
   askerName,
@@ -117,7 +111,7 @@ const Where = ({ hasRun, machines, name }: WhereProps) => {
     <span className="flex items-center gap-2">
       <SystemMark machine={machine} />
       <PageLink
-        className="text-fg hover:text-muted relative z-1 transition-[color] duration-(--speed-quick) ease-out"
+        className="text-fg hover:text-muted relative z-1 transition-[color] duration-(--speed-quick) ease-out pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
         href={hrefOf({
           kind: "machine",
           name: machine.name,
@@ -294,8 +288,8 @@ const OlderRows = ({ count, narrowed, next, older, onOlder }: OlderProps) => {
         </div>
       )}
       <p className={`${NOTE} outline-none`} ref={note} tabIndex={-1}>
-        Kept for 90 days, 10,000 changes at most. What a machine does by itself,
-        such as a deploy after a push, is not here.
+        Kept for 90 days, 10,000 changes at most. What a machine does by itself
+        is not here.
       </p>
       <output className="sr-only">{`${changeCount(count)} shown`}</output>
     </>
@@ -307,7 +301,7 @@ const Silent = ({ machines }: Pick<Known, "machines">) => {
 
   return silent.length === 0 ? null : (
     <details className="text-muted max-w-(--measure) text-sm leading-normal">
-      <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2">
+      <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2 pointer-coarse:after:-inset-y-3">
         {noRunsFrom(silent)}
       </summary>
       <div className="mt-2 flex flex-col gap-2">
@@ -359,7 +353,7 @@ export const ActivityList = ({
     openTails.getOpen
   );
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search", "");
 
   const all = useMemo(
     () =>

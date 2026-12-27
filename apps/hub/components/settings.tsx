@@ -23,16 +23,17 @@ import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
 import { TabSection } from "@/components/tab-parts";
 import { Keys } from "@/components/tip";
+import { agentTokensStore } from "@/lib/agent-tokens-store";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo, NEW_KEY } from "@/lib/chords";
 import { howToSet } from "@/lib/hub-settings";
 import type { HubSettings } from "@/lib/hub-settings";
 import { DOCS } from "@/lib/integrations";
 import { areasFor } from "@/lib/nav";
+import { peopleStore } from "@/lib/people-store";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offers } from "@/lib/search";
-import { SETTINGS_ABOUT } from "@/lib/settings";
 import {
   sidePreference,
   themePreference,
@@ -47,7 +48,7 @@ interface ProfileProps {
 }
 
 const Profile = ({ onSignOut, user }: ProfileProps) => (
-  <SettingCard note="Your name and picture come from GitHub, and change there.">
+  <SettingCard>
     <Setting
       about={user === null ? "The hub did not say who." : user.login}
       mark={<PersonMark user={user} />}
@@ -56,7 +57,7 @@ const Profile = ({ onSignOut, user }: ProfileProps) => (
       {user === null ? null : `GitHub id ${user.id}`}
     </Setting>
     <Setting
-      about="A sign-in lasts 7 days, and signing out ends it in this browser only."
+      about="Signing out leaves your other browsers signed in."
       name="This browser"
     >
       <button className={ACTION} onClick={onSignOut} type="button">
@@ -85,8 +86,8 @@ const Appearance = () => {
   );
 
   return (
-    <SettingCard note="Kept in this browser, so another device has its own.">
-      <Setting about="System follows what this device is set to." name="Theme">
+    <SettingCard note="Kept in this browser.">
+      <Setting name="Theme">
         <Choice
           label="Theme"
           onChoose={(chosen) => {
@@ -97,7 +98,7 @@ const Appearance = () => {
         />
       </Setting>
       <Setting
-        about="Folded, it comes back over the page while the pointer rests on the left edge."
+        about="Folded, it opens while the pointer rests on the left edge."
         name="Sidebar"
         wideOnly
       >
@@ -144,13 +145,13 @@ const Pressed = ({ children }: PropsWithChildren) => (
 const Shortcuts = ({ offers, search }: ShortcutsProps) => (
   <>
     <SettingCard>
-      <Setting about="Machines, projects and pages." name="Search">
+      <Setting name="Search">
         <Pressed>
           <Keys keys={[search]} /> or <Keys keys={["/"]} />
         </Pressed>
       </Setting>
       {offers.has("new-machine") ? (
-        <Setting about="A machine or a project." name="New">
+        <Setting name="New">
           <Pressed>
             <Keys keys={[NEW_KEY.toUpperCase()]} />
           </Pressed>
@@ -235,10 +236,7 @@ const General = ({ settings: { address, runsOn } }: HubPartProps) => (
       </>
     }
   >
-    <Setting
-      about="Where people and GitHub open this page, as HUB_URL says."
-      name="Address"
-    >
+    <Setting about="Set as HUB_URL." name="Address">
       {address ?? "Not set"}
     </Setting>
     <Setting
@@ -314,12 +312,7 @@ const Notices = ({ settings: { notices, problems, runsOn } }: HubPartProps) => (
         >
           {notices.host}
         </Setting>
-        <Setting
-          about="So its receiver can tell that a notice came from this hub."
-          name="Signed"
-        >
-          {notices.signed ? "Yes" : "No"}
-        </Setting>
+        <Setting name="Signed">{notices.signed ? "Yes" : "No"}</Setting>
         <Setting
           about="When a program in a Rex terminal waits for you or fails."
           name="Programs"
@@ -336,7 +329,7 @@ const Notices = ({ settings: { notices, problems, runsOn } }: HubPartProps) => (
       >
         Integrations
       </PageLink>
-      . It takes no setting, and each can hear about its own things.
+      .
     </p>
     <div>
       <a
@@ -368,6 +361,26 @@ const isHubSection = (section: SettingsSection): section is HubSection =>
 
 const HUB_ROWS = [7, 11, 9];
 
+const LISTS = { agents: agentTokensStore, people: peopleStore };
+
+const NO_LIST = {
+  getState: () => ({ rows: [], why: null }),
+  subscribe: () => () => null,
+};
+
+const useListCame = (section: HubSection) => {
+  const { getState, subscribe } =
+    section === "agents" || section === "people" ? LISTS[section] : NO_LIST;
+
+  const came = () => {
+    const { rows, why } = getState();
+
+    return rows !== null || why !== null;
+  };
+
+  return useSyncExternalStore(subscribe, came, () => false);
+};
+
 interface HubOwnProps {
   section: HubSection;
   user: SignedIn | null;
@@ -375,10 +388,7 @@ interface HubOwnProps {
 
 const HubOwn = ({ section, user }: HubOwnProps) => {
   const { answer, askAgain } = useHubSettings();
-
-  if (answer.kind === "asked") {
-    return <SettingWords names={HUB_ROWS} />;
-  }
+  const listCame = useListCame(section);
 
   if (answer.kind === "failed") {
     return (
@@ -389,6 +399,10 @@ const HubOwn = ({ section, user }: HubOwnProps) => {
         <Refresh label="Try again" onRefresh={askAgain} />
       </div>
     );
+  }
+
+  if (answer.kind === "asked" || !listCame) {
+    return <SettingWords names={HUB_ROWS} />;
   }
 
   const Part = HUB_PARTS[section];
@@ -415,10 +429,7 @@ export const Settings = (props: SettingsProps) => {
 
   return (
     <div className={`${COLUMN} gap-6 pt-8`}>
-      <header>
-        <h1 className="font-heading text-lg">{SETTINGS_LABEL[section]}</h1>
-        <p className="text-muted text-sm">{SETTINGS_ABOUT[section]}</p>
-      </header>
+      <h1 className="font-heading text-lg">{SETTINGS_LABEL[section]}</h1>
       {isHubSection(section) ? (
         <HubOwn section={section} user={user} />
       ) : (

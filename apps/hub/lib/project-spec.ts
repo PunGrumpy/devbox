@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { Project } from "@/lib/projects";
 import type { RepoAddress } from "@/lib/repo";
+import { nameIn } from "@/lib/typed-name";
 
 // WARNING: a machine refuses a project by its own copy of these rules in packages/machine/src/project.ts; test/project-spec.test.ts holds the two to the same samples.
 const NAME = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/u);
@@ -195,14 +196,26 @@ const listIn = (text: string) =>
 const folderOf = (typed: string) =>
   typed.length > 1 ? typed.replace(/\/$/u, "") : typed;
 
-/** What a machine is sent for `draft`, whether it takes it or not. */
+const domainOf = (typed: string) =>
+  typed
+    .toLowerCase()
+    .replace(/^https?:\/\//u, "")
+    .replace(/\/$/u, "");
+
+const pathOf = (typed: string) =>
+  typed === "" || typed.startsWith("/") ? typed : `/${typed}`;
+
+/**
+ * What a machine is sent for `draft`, whether it takes it or not. A name, a domain and a path are
+ * read as they are often typed or pasted: `My App`, `https://app.example.com/` and `healthz`.
+ */
 export const specOf = (draft: SpecDraft) =>
   ({
     data: listIn(draft.data).map(folderOf),
-    domains: listIn(draft.domains).map((domain) => domain.toLowerCase()),
-    health: draft.health.trim(),
+    domains: listIn(draft.domains).map(domainOf),
+    health: pathOf(draft.health.trim()),
     https: draft.https === "on",
-    name: draft.name.trim(),
+    name: nameIn(draft.name),
     port: /^\d+$/u.test(draft.port.trim()) ? Number(draft.port) : 0,
     source:
       draft.source === "image"
@@ -240,6 +253,10 @@ const SAYS = new Map([
   ],
 ]);
 
+const HOST_FIRST = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|$)/iu;
+
+const HOST_IN_PATH = "Leave the domain out and start with /, such as /healthz.";
+
 const placeOf = (at: readonly PropertyKey[]) =>
   String(at[0] === "source" ? at[1] : at[0]);
 
@@ -250,7 +267,7 @@ const textAt = (draft: SpecDraft, place: string) =>
 export const specProblems = (draft: SpecDraft) => {
   const read = specSchema.safeParse(specOf(draft));
 
-  return new Map<string, string>(
+  const problems = new Map<string, string>(
     (read.error?.issues ?? []).map(({ path }) => {
       const place = placeOf(path);
 
@@ -259,6 +276,34 @@ export const specProblems = (draft: SpecDraft) => {
         textAt(draft, place).trim() === "" ? EMPTY : (SAYS.get(place) ?? EMPTY),
       ];
     })
+  );
+
+  if (HOST_FIRST.test(draft.health.trim())) {
+    problems.set("health", HOST_IN_PATH);
+  }
+
+  return problems;
+};
+
+/**
+ * What each field goes in as, for the ones whose words `specOf` reads as something else, so the form
+ * can say it before it is sent. A field a machine would refuse is not among them.
+ */
+export const sentOf = (draft: SpecDraft) => {
+  const problems = specProblems(draft);
+  const { data, domains, health, name } = specOf(draft);
+
+  const read = [
+    ["name", draft.name.trim(), name],
+    ["health", draft.health.trim(), health],
+    ["domains", listIn(draft.domains).join(", "), domains.join(", ")],
+    ["data", listIn(draft.data).join(", "), data.join(", ")],
+  ] as const;
+
+  return new Map<string, string>(
+    read.flatMap(([place, typed, sent]) =>
+      typed === sent || problems.has(place) ? [] : [[place, sent]]
+    )
   );
 };
 

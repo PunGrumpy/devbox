@@ -38,3 +38,12 @@ test.each(["active:bg-fg/8", "&:active { translate: none; }"])(
     expect(moves(text)).toBe(false);
   }
 );
+
+test("a finger's press paints what the pointer's hover does", () => {
+  const css = SOURCES.find(({ name }) => name === "globals.css")?.text ?? "";
+  const hover = css.slice(css.indexOf("@custom-variant hover"));
+
+  expect(hover.slice(0, hover.indexOf("\n}"))).toMatch(
+    /\(pointer: coarse\) \{\s*&:active \{\s*@slot;/u
+  );
+});

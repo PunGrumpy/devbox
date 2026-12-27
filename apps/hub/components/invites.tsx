@@ -28,6 +28,7 @@ import {
   requestWithdrawal,
 } from "@/lib/invites";
 import type { Invite } from "@/lib/invites";
+import { createKept, useKeptWords } from "@/lib/kept";
 import { madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
 import { ROLE_ABOUT, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
@@ -78,6 +79,8 @@ const problemOf = (typed: string, role: Role, invites: readonly Invite[]) => {
   return role === "owner" && isEmail(invited) ? OWNER_BY_EMAIL : null;
 };
 
+const useKeptRole = createKept<Role>();
+
 interface InviteFormProps {
   invites: readonly Invite[];
   onEdit: () => void;
@@ -96,8 +99,8 @@ export const InviteForm = ({
 }: InviteFormProps) => {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [typed, setTyped] = useState("");
-  const [role, setRole] = useState<Role>("viewer");
+  const [typed, setTyped, letGoOfTyped] = useKeptWords("invite", "");
+  const [role, setRole, letGoOfRole] = useKeptRole("invite", "viewer");
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<MadeLink | null>(null);
@@ -117,6 +120,12 @@ export const InviteForm = ({
 
     setPhase("sending");
     const outcome = await inviteAndCopy(who, role);
+
+    if (outcome.ok) {
+      letGoOfTyped();
+      letGoOfRole();
+    }
+
     await onSettled(outcome, null);
     setPhase("idle");
 
