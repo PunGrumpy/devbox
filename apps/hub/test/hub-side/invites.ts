@@ -1,3 +1,6 @@
+import { z } from "zod";
+
+import type { Caller } from "../../../../packages/cli/src/hub/login.ts";
 import { membersIn } from "../../../../packages/cli/src/hub/people.ts";
 import { recordIn } from "../../../../packages/cli/src/hub/record.ts";
 import {
@@ -11,6 +14,7 @@ import {
   databaseOver,
   memorySql,
 } from "../../../../packages/cli/test/support/record.ts";
+import type { FetchLike } from "../../lib/auth.ts";
 import {
   requestInvite,
   requestInvites,
@@ -18,6 +22,7 @@ import {
   requestTake,
   requestWithdrawal,
 } from "../../lib/invites.ts";
+import type { Role } from "../../lib/roles.ts";
 
 const sql = memorySql();
 
@@ -28,30 +33,43 @@ const { people } = membersIn(
 
 const { ask } = machineOver({ people, record: recordIn(sql) });
 
-const as =
-  (caller) =>
-  async (url, { body, method = "GET" } = {}) => {
-    const reply = await ask(method, url, { caller, body: body ?? "" });
+const bodySchema = z.string().default("");
+
+const as = (caller: Caller) =>
+  (async (url, init) => {
+    const reply = await ask(init?.method ?? "GET", url, {
+      caller,
+      body: bodySchema.parse(init?.body),
+    });
 
     return new Response(String(reply.body), { status: reply.status });
-  };
+  }) satisfies FetchLike;
 
 const owner = as(SIGNED_IN);
 const nobody = as(SIGNED_OUT);
 const guest = as(guestOf({ id: "7", login: "made-up-friend" }));
 
-const tokenIn = ({ value }) => value.link.split("#/invite/")[1];
+const inviteFor = async (invited: string, role: Role) => {
+  const answer = await requestInvite(invited, role, owner);
 
-const made = await requestInvite("friend@example.com", "member", owner);
-const token = tokenIn(made);
+  if (!answer.ok) {
+    throw new Error(answer.message);
+  }
+
+  const { link, ...invite } = answer.value;
+
+  return { invite, token: link.split("#/invite/")[1] ?? "" };
+};
+
+const { token } = await inviteFor("friend@example.com", "member");
 const listed = await requestInvites(owner);
 const look = await requestLook(token, nobody);
 const signedOut = await requestTake(token, nobody);
 const has = await requestTake(token, owner);
 const taken = await requestTake(token, guest);
 const used = await requestLook(token, nobody);
-const second = await requestInvite("other@example.com", "viewer", owner);
-const withdrawn = await requestWithdrawal(second.value, owner);
+const second = await inviteFor("other@example.com", "viewer");
+const withdrawn = await requestWithdrawal(second.invite, owner);
 
 process.stdout.write(
   JSON.stringify({
@@ -61,7 +79,7 @@ process.stdout.write(
     signedOut,
     taken,
     used,
-    dead: await requestLook(tokenIn(second), nobody),
+    dead: await requestLook(second.token, nobody),
     left: await requestInvites(owner),
     withdrawn: withdrawn.ok,
   })

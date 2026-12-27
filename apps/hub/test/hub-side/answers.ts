@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import {
   SIGNED_IN,
   SIGNED_OUT,
@@ -9,10 +11,25 @@ import {
 import { memoryKv } from "../../../../packages/cli/test/support/kv.ts";
 import { BOTH_TOKENS } from "../../../../packages/cli/test/support/tokens.ts";
 
-const asked = await Bun.stdin.json();
+const asked = z
+  .array(
+    z.object({
+      body: z.unknown().optional(),
+      method: z.string(),
+      path: z.string(),
+      role: z.enum(["viewer", "member", "owner", "nobody"]),
+    })
+  )
+  .parse(await Bun.stdin.json());
+
 const hub = workerHub(memoryKv(), BOTH_TOKENS, []);
 
-const answered = async ({ body, method, path, role }) => {
+const answered = async ({
+  body,
+  method,
+  path,
+  role,
+}: (typeof asked)[number]) => {
   const { reply } = await hub({
     ...received(
       method,

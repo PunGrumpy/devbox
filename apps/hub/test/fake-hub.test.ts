@@ -152,7 +152,7 @@ const answer = (
 
 const askReal = async (asks: readonly AskAs[]) => {
   const ran = Bun.spawn(
-    [process.execPath, path.join(import.meta.dir, "support", "real-hub.mjs")],
+    [process.execPath, path.join(import.meta.dir, "hub-side", "answers.ts")],
     { stdin: Response.json(asks) }
   );
 

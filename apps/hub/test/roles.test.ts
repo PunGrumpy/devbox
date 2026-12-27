@@ -40,7 +40,7 @@ let said: z.infer<typeof saidSchema> = [];
 
 beforeAll(async () => {
   const ran = Bun.spawn(
-    [process.execPath, path.join(import.meta.dir, "support", "roles.mjs")],
+    [process.execPath, path.join(import.meta.dir, "hub-side", "roles.ts")],
     { stdin: Response.json(ASKED) }
   );
 

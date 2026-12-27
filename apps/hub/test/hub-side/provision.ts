@@ -1,6 +1,8 @@
+import { z } from "zod";
+
 import { isBlueprint } from "../../../../packages/cli/test/support/blueprints.ts";
 
-const samples = await Bun.stdin.json();
+const samples = z.record(z.string(), z.unknown()).parse(await Bun.stdin.json());
 
 process.stdout.write(
   JSON.stringify(
