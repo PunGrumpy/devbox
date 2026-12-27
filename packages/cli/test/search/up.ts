@@ -563,6 +563,12 @@ class Played {
         ran.err
       )?.groups;
 
+      const waits = / or --restart installs it$/mu.test(ran.err);
+
+      if (waits && trouble === undefined && !("--restart" in told)) {
+        return await tellWhatItAsks({ ...told, "--restart": ["--restart"] });
+      }
+
       return ran.code !== 2 || hint?.flag === undefined || hint.flag in told
         ? ran
         : await tellWhatItAsks({
