@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { envFile } from "./support/backup.ts";
-import { makeMachine, SELF } from "./support/host.ts";
+import { makeMachine, UNIT_SELF } from "./support/host.ts";
 import { devbox, withT3 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
@@ -86,7 +86,7 @@ describe("devbox up and backups", () => {
     );
 
     expect(service).toContain("Type=oneshot\n");
-    expect(service).toContain(`ExecStart=${SELF.join(" ")} backup run\n`);
+    expect(service).toContain(`ExecStart=${UNIT_SELF} backup run\n`);
     expect(service).toContain("Nice=10\n");
     expect(service).not.toContain("User=");
     expect(service).not.toContain("EnvironmentFile");

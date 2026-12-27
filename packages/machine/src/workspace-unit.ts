@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Effect, Option, Schema } from "effect";
 
-import { checkoutOf, Host } from "./host.ts";
+import { checkoutOf, Host, unitCommand } from "./host.ts";
 import {
   processEnv,
   settingsFor,
@@ -68,7 +68,7 @@ export const workspaceUnitFile = (
       onSome: (tree) => [`${REVISION_LINE}${tree}`],
     }),
     `ExecStart=${[
-      ...unit.self,
+      ...unitCommand(unit.self),
       "workspace",
       "--t3",
       unit.t3,

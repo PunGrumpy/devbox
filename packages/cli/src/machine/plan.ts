@@ -15,6 +15,7 @@ import {
   upArgs,
 } from "@devbox/machine/config.ts";
 import type { MachineConfig } from "@devbox/machine/config.ts";
+import { unitCommand } from "@devbox/machine/host.ts";
 import {
   gitEntries,
   processEnv,
@@ -188,6 +189,8 @@ export type Change = Data.TaggedEnum<{
   InstallTools: { readonly packages: readonly string[] };
   EnableTimer: {};
   Start: { readonly why: string; readonly stop: readonly number[] };
+  /** devbox.service changed only in how Bun starts, which is no reason to end the sessions in it. */
+  Reload: { readonly unit: string };
   /** devbox.service from before T3 ran as t3code.service. It would hold T3's lock. */
   RemoveServe: { readonly path: string };
   BuildHub: { readonly checkout: string };
@@ -337,7 +340,8 @@ export const unitFile = (
   scope: "system" | "user",
   config: MachineConfig,
   ctx: Context,
-  appEnv: Readonly<Record<string, string>>
+  appEnv: Readonly<Record<string, string>>,
+  command = unitCommand(ctx.self)
 ) =>
   [
     "[Unit]",
@@ -349,7 +353,7 @@ export const unitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     ...unitEnvironment(appEnv),
-    `ExecStart=${[...ctx.self, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...command, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
@@ -409,7 +413,7 @@ export const backupServiceFile = (
     "Type=oneshot",
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
-    `ExecStart=${[...ctx.self, "backup", "run"].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...unitCommand(ctx.self), "backup", "run"].map(systemdQuote).join(" ")}`,
     "Nice=10",
     "IOSchedulingClass=idle",
     "",
@@ -451,7 +455,7 @@ export const hubUnitFile = (
     pathLine(config),
     `EnvironmentFile=-${hubEnvPath(ctx.home)}`,
     ...revisionLines(revision),
-    `ExecStart=${[...ctx.self, ...hubArgs(config)].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...unitCommand(ctx.self), ...hubArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
@@ -498,7 +502,7 @@ export const spokeUnitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     ...revisionLines(revision),
-    `ExecStart=${[...ctx.self, ...spokeArgs(config)].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...unitCommand(ctx.self), ...spokeArgs(config)].map(systemdQuote).join(" ")}`,
     "KillMode=process",
     CLEAN_STOP,
     "Restart=always",
@@ -941,15 +945,29 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     });
   }
 
+  let startsAlone = false;
+
   const unitChanged = T3Runner.$match(facts.runner, {
     Devbox: ({ supervisor }) =>
       Supervisor.$match(supervisor, {
-        Systemd: ({ scope }) =>
-          write(
-            unitPath(scope, ctx),
+        Systemd: ({ scope }) => {
+          const file = unitPath(scope, ctx);
+
+          const wrote = write(
+            file,
             unitFile(scope, config, ctx, appEnv),
             scope === "system"
-          ),
+          );
+
+          startsAlone =
+            wrote &&
+            Option.contains(
+              current(file),
+              unitFile(scope, config, ctx, appEnv, ctx.self)
+            );
+
+          return wrote && !startsAlone;
+        },
         Detached: () => false,
       }),
     T3Service: ({ sandbox }) => {
@@ -1076,6 +1094,8 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     changes.push(...removalOf(ctx, facts, stop));
   } else if (why !== undefined) {
     changes.push(Change.Start({ why, stop }));
+  } else if (startsAlone) {
+    changes.push(Change.Reload({ unit: UNIT }));
   }
 
   Supervisor.$match(facts.supervisor, {

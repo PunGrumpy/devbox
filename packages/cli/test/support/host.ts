@@ -280,6 +280,10 @@ export const SELF = [
   "/opt/devbox/packages/cli/src/cli.ts",
 ] as const;
 
+/** `SELF` as a unit's `ExecStart=` starts it, with no `.env` and no `bunfig.toml` of the home. */
+export const UNIT_SELF =
+  "/opt/bun --no-env-file --config=/dev/null /opt/devbox/packages/cli/src/cli.ts";
+
 /** The checkout `SELF` runs from. */
 export const CHECKOUT = "/opt/devbox";
 

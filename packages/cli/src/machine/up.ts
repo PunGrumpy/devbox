@@ -703,6 +703,8 @@ const describe = (change: Change) =>
       `installed ${packages.join(" and ")} with apt`,
     EnableTimer: () => `enabled ${BACKUP_TIMER}, daily at 03:30 Asia/Bangkok`,
     Start: ({ why }) => `started T3 Code, because ${why}`,
+    Reload: ({ unit }) =>
+      `reloaded ${unit}. T3 Code goes on running, and starts from the new unit next time`,
     RemoveServe: () => `removed ${UNIT}, because T3 Code runs as ${T3_UNIT}`,
     BuildHub: () => "built the hub page",
     EnableHub: ({ address }) => `enabled ${HUB_UNIT} on ${address}`,
@@ -1062,6 +1064,11 @@ const apply = (
             Off: () => Effect.void,
           })
         ),
+      Reload: () =>
+        Option.match(scopeOf(supervisor), {
+          onNone: () => Effect.void,
+          onSome: (scope) => must(systemctl(scope, ["daemon-reload"])),
+        }),
       RemoveServe: ({ path: file }) => remove(UNIT, file, false),
       EnableHub: () => enable(HUB_UNIT),
       RemoveHub: ({ path: file, privileged }) =>

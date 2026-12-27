@@ -30,7 +30,7 @@ import { Effect, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
-import { endRun, makeMachine, SELF } from "./support/host.ts";
+import { endRun, makeMachine, SELF, UNIT_SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { writeRoot } from "./support/proc.ts";
@@ -1196,7 +1196,7 @@ describe("devbox workspace adopt", () => {
 
     const unit = readFileSync(userUnit(m, AGENT), "utf-8");
     expect(unit).toContain(
-      `ExecStart=${SELF.join(" ")} workspace --t3 ${m.home}/.local/bin/t3 --t3-port 3773 --t3-host 127.0.0.1\n`
+      `ExecStart=${UNIT_SELF} workspace --t3 ${m.home}/.local/bin/t3 --t3-port 3773 --t3-host 127.0.0.1\n`
     );
     expect(unit).toContain("KillMode=process\n");
     expect(unit).toContain("WantedBy=default.target\n");
