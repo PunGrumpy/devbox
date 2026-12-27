@@ -28,7 +28,7 @@ bun run build        # packages/cli/dist/devbox, apps/hub/out and apps/site/out
 
 ### Check the models
 
-`bun run verify` runs [tla-ts](https://github.com/aidenybai/tla-ts) over `packages/daemon/models`. A search tries many random orders. A model tries every one, up to the limits it names at its top. `deploy.tla.ts` drives the real `src/deploy/steps.ts`, so a change to the rules of a deploy is checked with no second copy to keep in step. When a rule breaks, it prints the shortest run of events that breaks it.
+`bun run verify` runs [tla-ts](https://github.com/aidenybai/tla-ts) over `packages/daemon/models`. A search tries many random orders. A model tries every one, up to the limits it names at its top. `deploy.tla.ts` drives the real `src/deploy/steps.ts`, so a change to the rules of a deploy is checked with no second copy to keep in step, and `database.tla.ts` does the same for `src/databases/steps.ts`. When a rule breaks, it prints the shortest run of events that breaks it.
 
 An exported function that returns true or false is a rule that must hold everywhere. Every other export is something that can happen.
 

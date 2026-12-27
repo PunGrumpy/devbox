@@ -74,7 +74,8 @@ export interface Refused {
   readonly error: string;
 }
 
-const refused = (status: number, error: string) =>
+/** Refuses what was asked, and says why. */
+export const refused = (status: number, error: string) =>
   Result.fail<Refused>({ status, error });
 
 /** A release that is on its way, once a deploy was taken. */
@@ -92,7 +93,8 @@ export interface LogTail {
   readonly cut: boolean;
 }
 
-type Asking<A> = Effect.Effect<Result.Result<A, Refused>>;
+/** What came of something a hub asked: what it asked for, or why not. */
+export type Asking<A> = Effect.Effect<Result.Result<A, Refused>>;
 
 /** The projects devboxd runs, and all a hub may ask of them. */
 export interface Projects {

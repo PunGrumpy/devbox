@@ -30,6 +30,7 @@ It touches these paths and no others:
 | `/var/lib/devbox/unloaded` | There only while `enroll` has changed something devboxd has yet to start on, `0600` |
 | `/run/devboxd.lock` | An empty file, `0600`, that an `enroll` or a leave locks while it changes the files above, until the next boot |
 | `/var/lib/devbox/projects`, `keys`, `build`, `watch`, `proxy` and `seal.json` beside it | What runs your projects, and [what each holds](projects.md#where-it-keeps-things) |
+| `/var/lib/devbox/databases` | The [databases](databases.md#where-it-keeps-things) devboxd runs |
 | `/var/log/devbox/actions.log` | One line for each op a trusted hub asked for, `0600`, in a directory only root opens |
 | `/etc/systemd/system/devboxd.service` | The unit |
 
@@ -37,7 +38,7 @@ Neither the code nor the token reaches the unit, the settings, the output or the
 
 ## Root ops a hub can ask for
 
-A hub whose key a machine trusts can ask root there for ten ops, and for nothing else. Six run [projects](projects.md): `project`, `remove-project`, `deploy`, `project-log`, `project-secret` and `backup-project`. The others look after the machine: `restart-unit` restarts one system service that runs a process there, or that failed, `reboot` reboots a moment after it answers, `updates` installs security updates (with `unattended-upgrade` on apt, which it says when it is missing, or `dnf upgrade --security`) in a unit of their own, `devbox-updates.service`, one run at a time, and `journal` reads up to 500 of a unit's last journal lines, cut to what a socket carries.
+A hub whose key a machine trusts can ask root there for twelve ops, and for nothing else. Six run [projects](projects.md): `project`, `remove-project`, `deploy`, `project-log`, `project-secret` and `backup-project`. Two run [databases](databases.md): `database` and `remove-database`. The others look after the machine: `restart-unit` restarts one system service that runs a process there, or that failed, `reboot` reboots a moment after it answers, `updates` installs security updates (with `unattended-upgrade` on apt, which it says when it is missing, or `dnf upgrade --security`) in a unit of their own, `devbox-updates.service`, one run at a time, and `journal` reads up to 500 of a unit's last journal lines, cut to what a socket carries.
 
 The machine decides which: `--ops restart-unit,journal` names them, with a comma between, and without `--ops` it allows none. A `daemon.json` that names an op this devboxd does not do still loads: devboxd allows the rest and says once which it ignored.
 

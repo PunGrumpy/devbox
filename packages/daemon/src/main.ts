@@ -28,6 +28,7 @@ import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
 import { backup } from "./backup-command.ts";
+import { databasesHere } from "./databases/databases.ts";
 import { VISITOR_PORTS } from "./deploy/files.ts";
 import { projectsHere } from "./deploy/projects.ts";
 import { dial } from "./dial.ts";
@@ -220,6 +221,8 @@ const run = Command.make(
         ports: VISITOR_PORTS,
       });
 
+      const databases = yield* databasesHere({ state });
+
       const kind = yield* kindHere;
       const inventory = inventoryReader();
       let { trust } = settings;
@@ -240,8 +243,8 @@ const run = Command.make(
       });
 
       const allowing: Allowing = {
-        projects,
         trust,
+        runs: { databases, projects },
         ops: settings.ops,
         log: actionLogFile(host.rootDir),
         untrust: (key) =>
@@ -272,6 +275,7 @@ const run = Command.make(
             host: {
               ...inv,
               projects: yield* projects.list,
+              databases: yield* databases.list,
               ops: settings.workspaceAllowed
                 ? [...settings.ops, WORKSPACE_ENTRY]
                 : settings.ops,
@@ -283,7 +287,10 @@ const run = Command.make(
         ),
         pushed: [
           Effect.as(
-            Effect.andThen(projects.changed, Effect.sleep(CHANGES_GAP_MS)),
+            Effect.andThen(
+              Effect.raceFirst(projects.changed, databases.changed),
+              Effect.sleep(CHANGES_GAP_MS)
+            ),
             { kind: "report" }
           ),
           ...(carried === null ? [] : [carried.link.pushed]),

@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
+import { databasesHere } from "@devbox/daemon/databases/databases.ts";
+import type { Databases } from "@devbox/daemon/databases/databases.ts";
 import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
 import type { Projects } from "@devbox/daemon/deploy/projects.ts";
@@ -199,7 +201,8 @@ const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
 };
 
 /** What a hub asks of a machine, signed as the hub does. */
-export type Hub = ReturnType<typeof hubOf> & Pick<Projects, "changed">;
+export type Hub = ReturnType<typeof hubOf> &
+  Pick<Projects, "changed"> & { readonly databases: Databases["list"] };
 
 /** Runs devboxd on a machine while `use` asks things of it. */
 export const daemon = async <A, E>(
@@ -216,9 +219,11 @@ export const daemon = async <A, E>(
         ports: VISITOR_PORTS,
       });
 
+      const databases = yield* databasesHere({ state });
+
       const answer = answerer({
         ops,
-        projects,
+        runs: { databases, projects },
         trust: [publicKeyOf(HUB_KEY)],
         log: actionLogFile(m.base),
       });
@@ -226,6 +231,7 @@ export const daemon = async <A, E>(
       return yield* use({
         ...hubOf(answer, projects.list),
         changed: projects.changed,
+        databases: databases.list,
       });
     }).pipe(
       Effect.scoped,

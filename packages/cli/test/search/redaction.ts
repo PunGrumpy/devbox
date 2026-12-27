@@ -1,9 +1,8 @@
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 
-import { NO_PROJECTS } from "@devbox/daemon/deploy/projects.ts";
 import { readLog } from "@devbox/daemon/log.ts";
 import type { LogChunk } from "@devbox/daemon/log.ts";
-import { opOf } from "@devbox/daemon/ops.ts";
+import { opOf, RUNS_NOTHING } from "@devbox/daemon/ops.ts";
 import {
   beginRun,
   LINE_CHARS,
@@ -579,7 +578,7 @@ export const redaction: Search<Step> = {
           opOf(
             "journal",
             { unit: "app.service", lines: String(asked) },
-            NO_PROJECTS
+            RUNS_NOTHING
           )
         ).run
       );

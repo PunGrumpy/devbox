@@ -3,9 +3,8 @@ import path from "node:path";
 
 import { actionsHere } from "@devbox/daemon/actions.ts";
 import type { Reply } from "@devbox/daemon/actions.ts";
-import { NO_PROJECTS } from "@devbox/daemon/deploy/projects.ts";
 import { INSTALL_URL } from "@devbox/daemon/install.ts";
-import { JOURNAL_BEFORE, opOf } from "@devbox/daemon/ops.ts";
+import { JOURNAL_BEFORE, opOf, RUNS_NOTHING } from "@devbox/daemon/ops.ts";
 import type { Done } from "@devbox/daemon/ops.ts";
 import { filesOf, runsDir } from "@devbox/daemon/runs.ts";
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
@@ -694,7 +693,7 @@ export const fields: Search<Step> = {
 
     const asksRoot = async (name: "journal" | "restart-unit", sending: Sent) =>
       await runtime.runPromise(
-        Result.match(opOf(name, sending.fields, NO_PROJECTS), {
+        Result.match(opOf(name, sending.fields, RUNS_NOTHING), {
           onFailure: (error) =>
             Effect.succeed({ status: 400, body: { error }, said: error }),
           onSuccess: ({ run }) => run,

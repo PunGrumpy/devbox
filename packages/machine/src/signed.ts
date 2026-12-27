@@ -71,8 +71,9 @@ export const PAIR_MS = 25_000;
 /**
  * What a hub may ask root to do on a machine that runs devboxd: restart a service, reboot, install
  * security updates, read a unit's journal, set up or change a project, remove one, deploy one the
- * machine holds or roll it back, read a project's log, write or remove one of its secrets, and back
- * its data up. A machine does only those its own daemon.json allows.
+ * machine holds or roll it back, read a project's log, write or remove one of its secrets, back its
+ * data up, make or update a database, and remove one. A machine does only those its own daemon.json
+ * allows.
  */
 export const ROOT_OPS = [
   "restart-unit",
@@ -85,6 +86,8 @@ export const ROOT_OPS = [
   "project-log",
   "project-secret",
   "backup-project",
+  "database",
+  "remove-database",
 ] as const;
 
 export type RootOp = (typeof ROOT_OPS)[number];
@@ -218,6 +221,10 @@ const SignedFields = Schema.Struct({
   log: Schema.optionalKey(Schema.String),
   sealed: Schema.optionalKey(Schema.String),
   by: Schema.optionalKey(Schema.String),
+  act: Schema.optionalKey(Schema.String),
+  database: Schema.optionalKey(Schema.String),
+  engine: Schema.optionalKey(Schema.String),
+  version: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -229,6 +236,8 @@ const SignedFields = Schema.Struct({
  * A Board read needs nothing. A restart names a unit, and a journal read a unit and how many lines.
  * A project's requests carry what `project.ts` reads: a `ProjectSpec` as JSON or a project's name, a
  * release, which log, a secret's name and its value sealed to the machine, and who asks.
+ * A database's carry what `database.ts` reads: whether to make or update it, its name, for a new one
+ * its engine and version, and who asks.
  */
 export type Fields = typeof SignedFields.Type;
 

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -13,8 +14,13 @@ import type { Ran } from "@devbox/machine/host.ts";
 import { ok } from "./host.ts";
 import type { FakeMachine } from "./host.ts";
 
-/** How a version of a project behaves, `well` unless a test says. */
-export type Behaviour = "well" | "unbuildable" | "exits" | "answers-500";
+/** How a version of a project or an image of a database behaves, `well` unless a test says. */
+export type Behaviour =
+  | "well"
+  | "unbuildable"
+  | "exits"
+  | "answers-500"
+  | "never-ready";
 
 export interface FakeContainer {
   readonly image: string;
@@ -31,6 +37,8 @@ export interface FakeContainer {
 /** Docker, git and Caddy, as devboxd meets them on a machine that runs projects. */
 export interface FakeDocker {
   answers: boolean;
+  /** Whether docker takes no container off the machine. */
+  isStuck: boolean;
   /** Whether something else holds port 80, so the proxy is made and does not start. */
   portHeld: boolean;
   readonly networks: Map<string, Set<string>>;
@@ -114,6 +122,7 @@ export const mountpointIn = (base: string, volume: string) =>
 export const withDocker = (m: FakeMachine, state: string) => {
   const docker: FakeDocker = {
     answers: true,
+    isStuck: false,
     portHeld: false,
     networks: new Map(),
     containers: new Map(),
@@ -252,6 +261,10 @@ export const withDocker = (m: FakeMachine, state: string) => {
       container.restart = valuesOf(args, "--restart")[0] ?? container.restart;
     }
 
+    if (verb === "rm" && docker.isStuck) {
+      return failed(`Error response from daemon: cannot remove ${name}`);
+    }
+
     if (verb === "rm") {
       docker.containers.delete(name);
 
@@ -330,6 +343,16 @@ export const withDocker = (m: FakeMachine, state: string) => {
 
     docker.images.delete(image);
 
+    const [repo = ""] = image.split(":");
+
+    const isTagged = [...docker.images].some(
+      ([name, held]) => held === version && name.startsWith(`${repo}:`)
+    );
+
+    if (!isTagged && version.startsWith(`${repo}@`)) {
+      docker.images.delete(version);
+    }
+
     return ok();
   };
 
@@ -341,6 +364,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
     }
 
     docker.images.set(image, digest);
+    docker.images.set(digest, digest);
 
     return ok(`Pulled ${image}\n`);
   };
@@ -361,6 +385,15 @@ export const withDocker = (m: FakeMachine, state: string) => {
     docker.images.set(tag, commit);
 
     return ok(`Built ${commit}\n`);
+  };
+
+  const isReady = (name: string) => {
+    const server = docker.containers.get(name);
+
+    return server?.running === true &&
+      docker.behaviours.get(versionIn(server)) !== "never-ready"
+      ? ok()
+      : failed("", 2);
   };
 
   const inProxy = (args: readonly string[]) => {
@@ -421,12 +454,29 @@ export const withDocker = (m: FakeMachine, state: string) => {
       return ok(`${name}\n`);
     }
 
-    if (verb === "inspect") {
+    if (verb === "inspect" || verb === "rm") {
       const name = args.at(-1) ?? "";
+      const labels = docker.volumes.get(name);
 
-      return docker.volumes.has(name)
-        ? ok(`${mountpointIn(m.base, name)}\n`)
-        : failed(`Error response from daemon: get ${name}: no such volume`);
+      if (labels === undefined) {
+        return failed(
+          `Error response from daemon: get ${name}: no such volume`
+        );
+      }
+
+      if (verb === "rm") {
+        docker.volumes.delete(name);
+        rmSync(mountpointIn(m.base, name), { recursive: true });
+
+        return ok(`${name}\n`);
+      }
+
+      const [format = ""] = valuesOf(args, "--format");
+      const label = /Labels "(?<label>[^"]+)"/u.exec(format)?.groups?.label;
+
+      return ok(
+        `${label === undefined ? mountpointIn(m.base, name) : (labels.get(label) ?? "")}\n`
+      );
     }
 
     const [filter = ""] = valuesOf(args, "--filter");
@@ -448,7 +498,11 @@ export const withDocker = (m: FakeMachine, state: string) => {
     ["run", run],
     ["tag", tag],
     ["build", buildFrom],
-    ["exec", inProxy],
+    [
+      "exec",
+      (args) =>
+        args[1] === "pg_isready" ? isReady(args[0] ?? "") : inProxy(args),
+    ],
     ["version", () => ok("29.1.0\n")],
     ["pull", ([image = ""]) => pull(image)],
     ["container", ([verb = "", ...rest]) => containerTo(verb, rest)],

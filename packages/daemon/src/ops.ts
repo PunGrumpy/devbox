@@ -1,3 +1,5 @@
+import { databaseAskOf, databaseNamed } from "@devbox/machine/database.ts";
+import type { DatabaseAsk } from "@devbox/machine/database.ts";
 import { journalReadOf, restartOf } from "@devbox/machine/fields.ts";
 import type { JournalRead, Restart } from "@devbox/machine/fields.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
@@ -27,6 +29,9 @@ import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, Result, Semaphore } from "effect";
 
+import { NO_DATABASES } from "./databases/databases.ts";
+import type { Databases } from "./databases/databases.ts";
+import { NO_PROJECTS } from "./deploy/projects.ts";
 import type { LogTail, Projects, Refused, Taken } from "./deploy/projects.ts";
 import { fitted } from "./fit.ts";
 import { propertiesOf } from "./host/services.ts";
@@ -78,6 +83,7 @@ export type Body =
   | { readonly removed: string }
   | { readonly project: string; readonly name: string }
   | { readonly backingUp: string }
+  | { readonly database: string }
   | Taken
   | LogTail
   | Journal;
@@ -394,24 +400,36 @@ const answered = <A extends Body>(
     })
   );
 
+/** What devboxd runs in containers, which an op may be about. */
+export interface Runs {
+  readonly projects: Projects;
+  readonly databases: Databases;
+}
+
+/** What a machine without docker runs. */
+export const RUNS_NOTHING: Runs = {
+  projects: NO_PROJECTS,
+  databases: NO_DATABASES,
+};
+
 const deploying = ({ project, release }: Taken) =>
   `release ${release} of ${project} is on its way`;
 
-const settleProject = (ask: ProjectAsk, projects: Projects) =>
+const settleProject = (ask: ProjectAsk, { projects }: Runs) =>
   answered(projects.settle(ask), deploying);
 
-const deployProject = (ask: DeployAsk, projects: Projects) =>
+const deployProject = (ask: DeployAsk, { projects }: Runs) =>
   answered(projects.deploy(ask), deploying);
 
 const removeProject = (
   { project }: { readonly project: string },
-  projects: Projects
+  { projects }: Runs
 ) => answered(projects.remove(project), () => `removed ${project}`);
 
-const projectLog = (read: ProjectLogRead, projects: Projects) =>
+const projectLog = (read: ProjectLogRead, { projects }: Runs) =>
   answered(projects.log(read), ({ lines }) => `read ${lines.length} lines`);
 
-const projectSecret = (ask: SecretAsk, projects: Projects) =>
+const projectSecret = (ask: SecretAsk, { projects }: Runs) =>
   answered(
     projects.secret(ask),
     ({ name, project }) =>
@@ -420,8 +438,20 @@ const projectSecret = (ask: SecretAsk, projects: Projects) =>
 
 const backUpProject = (
   { project }: { readonly project: string },
-  projects: Projects
+  { projects }: Runs
 ) => answered(projects.backUp(project), () => `started a backup of ${project}`);
+
+const settleDatabase = (ask: DatabaseAsk, { databases }: Runs) =>
+  answered(
+    databases.settle(ask),
+    ({ database }) =>
+      `${database} is on its way to the newest image of its version`
+  );
+
+const removeDatabase = (
+  { database }: { readonly database: string },
+  { databases }: Runs
+) => answered(databases.remove(database), () => `removed ${database}`);
 
 const NO_PARAMS: Readonly<Record<string, never>> = {};
 
@@ -438,6 +468,8 @@ interface ParamsOf {
   readonly "project-log": ProjectLogRead;
   readonly "project-secret": SecretAsk;
   readonly "backup-project": { readonly project: string };
+  readonly database: DatabaseAsk;
+  readonly "remove-database": { readonly database: string };
 }
 
 /**
@@ -446,10 +478,7 @@ interface ParamsOf {
  */
 export interface Op<P> {
   readonly params: (fields: Fields) => Result.Result<P, string>;
-  readonly run: (
-    params: P,
-    projects: Projects
-  ) => Effect.Effect<Done, never, Host>;
+  readonly run: (params: P, runs: Runs) => Effect.Effect<Done, never, Host>;
 }
 
 /** Every op, by name, with its parameters and what it runs. */
@@ -471,21 +500,19 @@ export const OPS: OpTable = {
   "project-log": { params: projectLogReadOf, run: projectLog },
   "project-secret": { params: secretAskOf, run: projectSecret },
   "backup-project": { params: projectNamed, run: backUpProject },
+  database: { params: databaseAskOf, run: settleDatabase },
+  "remove-database": { params: databaseNamed, run: removeDatabase },
 };
 
 /**
- * The op `name` with its parameters from `fields`, ready to run on this machine and its `projects`,
- * or why they are refused.
+ * The op `name` with its parameters from `fields`, ready to run on this machine and what it
+ * `runs`, or why they are refused.
  */
-export const opOf = <K extends RootOp>(
-  name: K,
-  fields: Fields,
-  projects: Projects
-) => {
+export const opOf = <K extends RootOp>(name: K, fields: Fields, runs: Runs) => {
   const op: Op<ParamsOf[K]> = OPS[name];
 
   return Result.map(op.params(fields), (params) => ({
     params,
-    run: op.run(params, projects),
+    run: op.run(params, runs),
   }));
 };

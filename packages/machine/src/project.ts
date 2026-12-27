@@ -45,10 +45,14 @@ export const MAX_SECRET_BYTES = 2500;
 /** The most lines of a project's log one read asks for. */
 export const MAX_PROJECT_LINES = 200;
 
-export const ProjectName = text(
-  NAME,
-  "a project's name is 1 to 32 lowercase letters, digits and '-', with a letter or digit at each end"
-);
+/** The name of a `kind` of thing a machine runs, such as a project, which docker's names are made from. */
+export const nameOfA = (kind: string) =>
+  text(
+    NAME,
+    `a ${kind}'s name is 1 to 32 lowercase letters, digits and '-', with a letter or digit at each end`
+  );
+
+export const ProjectName = nameOfA("project");
 
 /** Whether `url` names a repo by ssh, which a machine reads with the project's deploy key. */
 export const isSshRepo = (url: string) => SSH_REPO.test(url);
@@ -399,7 +403,8 @@ export interface ProjectLogRead {
   readonly lines: number;
 }
 
-const read = <T>(
+/** What a request's field holds by `schema`, or `why` where it holds anything else. */
+export const read = <T>(
   schema: Schema.Codec<T, string | number>,
   sent: string | number | undefined,
   why: string

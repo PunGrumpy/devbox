@@ -2,6 +2,21 @@ import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { BoardRead } from "@devbox/machine/board-read.ts";
 import {
+  DATABASE_NAME_REFUSED,
+  DATABASE_REFUSED,
+  DATABASE_REMOVE_UNFINISHED,
+  DATABASE_SETTLING,
+  DATABASE_TAKEN,
+  DATABASE_UNWRITTEN,
+  databaseAskOf,
+  databaseNamed,
+  NO_DATABASE,
+  NO_DOCKER_FOR_DATABASES,
+  RemovedDatabase,
+  SettlingDatabase,
+  VOLUME_OF_ANOTHER,
+} from "@devbox/machine/database.ts";
+import {
   journalReadOf,
   LINES_REFUSED,
   logReadOf,
@@ -111,10 +126,11 @@ const PATHS: MethodsByPath = {
   "project-log": { GET: "project-log" },
   "project-secret": { POST: "project-secret" },
   "backup-project": { POST: "backup-project" },
+  database: { POST: "database", DELETE: "remove-database" },
 };
 
 const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log|project-secret|backup-project)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log|project-secret|backup-project|database)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -259,6 +275,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "deploy",
   "project-secret",
   "backup-project",
+  "database",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -548,12 +565,50 @@ const backupFieldsIn = (body: string) =>
     onSome: (asked) => orRefused(projectNamed(asked), (named) => named),
   });
 
+const DatabaseAsked = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({
+      act: Schema.Literal("make"),
+      database: Schema.String,
+      engine: Schema.String,
+      version: Schema.String,
+    }),
+    Schema.Struct({
+      act: Schema.Literal("update"),
+      database: Schema.String,
+    }),
+  ])
+);
+
+const databaseFieldsIn = (body: string, by: string) =>
+  Option.match(Schema.decodeUnknownOption(DatabaseAsked)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"act": "make", "database": "<name>", "engine": "postgresql", "version": "18"}, or {"act": "update", "database": "<name>"}.'
+        )
+      ),
+    onSome: (asked) =>
+      orRefused(databaseAskOf({ ...asked, by }), (fields) => ({ ...fields })),
+  });
+
+const removeDatabaseFields = (url: string) => {
+  const query = new URL(url, "http://hub").searchParams;
+
+  return orRefused(
+    databaseNamed({ database: query.get("database") ?? "" }),
+    ({ database }) => ({ database })
+  );
+};
+
 const FROM_THE_ADDRESS: Partial<
   Record<Action, (url: string) => Result.Result<Fields, Reply>>
 > = {
   log: logFields,
   journal: journalFields,
   "remove-project": removeFields,
+  "remove-database": removeDatabaseFields,
   "project-log": projectLogFieldsIn,
 };
 
@@ -605,6 +660,10 @@ export const fieldsFor = (
 
   if (action === "backup-project") {
     return backupFieldsIn(request.body);
+  }
+
+  if (action === "database") {
+    return databaseFieldsIn(request.body, askedBy(request.caller));
   }
 
   return action === "install"
@@ -686,6 +745,10 @@ const ProjectGone = Schema.fromJsonString(RemovedProject);
 const SecretTaken = Schema.fromJsonString(SecretWritten);
 
 const BackupStarted = Schema.fromJsonString(BackingUp);
+
+const DatabaseTaken = Schema.fromJsonString(SettlingDatabase);
+
+const DatabaseGone = Schema.fromJsonString(RemovedDatabase);
 
 /** The lines of a project's log and the project, as a machine answers and the hub passes them on. */
 export const ProjectLogLines = Schema.fromJsonString(ProjectLog);
@@ -828,6 +891,22 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} did not start the backup.`,
   },
+  database: {
+    timeoutMs: 20_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(DatabaseTaken)(body), (taken) =>
+        json(202, taken)
+      ),
+    failed: (name) => `${name} did not take the database.`,
+  },
+  "remove-database": {
+    timeoutMs: 70_000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(DatabaseGone)(body), (gone) =>
+        json(200, gone)
+      ),
+    failed: (name) => `${name} did not remove the database.`,
+  },
 };
 
 const MAY_HAVE_RUN =
@@ -855,6 +934,10 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
     "it may have written the secret. Writing it again does no harm.",
   "backup-project":
     "it may have started the backup. The project's page shows whether one runs.",
+  database:
+    "it may have started. The databases it reports show whether it did.",
+  "remove-database":
+    "it may have removed the database. It leaves the machine's report once it is gone.",
 };
 
 /**
@@ -1023,6 +1106,8 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     SECRET_REFUSED,
     SECRET_EMPTY,
     SECRET_MANY_LINES,
+    DATABASE_REFUSED,
+    DATABASE_NAME_REFUSED,
   ].map(
     (why) =>
       ({
@@ -1202,6 +1287,54 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: SERVER_ERROR,
     say: (name) =>
       `${name} could not write that project down, so it changed nothing. Check that its disk is not full, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_DOCKER_FOR_DATABASES),
+    reply: CONFLICT,
+    say: (name) =>
+      `Docker does not answer on ${name}, so it runs no databases. Install Docker there, or start it, then try again.`,
+  },
+  {
+    status: NOT_FOUND,
+    is: saying(NO_DATABASE),
+    reply: NOT_FOUND,
+    say: (name) => `${name} has no database of that name.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(DATABASE_TAKEN),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} already has a database of that name. Choose another name.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(DATABASE_SETTLING),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} still works on what was last asked of that database. Try again once that ends.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(VOLUME_OF_ANOTHER),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} still holds the data of a removed database of that name, and it was of another version. Choose another name, or that version to get the data back.`,
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(DATABASE_REMOVE_UNFINISHED),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name} removed only part of that database. Remove it again to finish.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(DATABASE_UNWRITTEN),
+    reply: SERVER_ERROR,
+    say: (name) =>
+      `${name} could not write that database down, so it changed nothing. Check that its disk is not full, then try again.`,
   },
 ];
 

@@ -1,0 +1,242 @@
+import {
+  DATABASE_REMOVE_UNFINISHED,
+  DATABASE_SETTLING,
+  DATABASE_TAKEN,
+  DATABASE_UNWRITTEN,
+  NO_DATABASE,
+  NO_DOCKER_FOR_DATABASES,
+  VOLUME_OF_ANOTHER,
+} from "@devbox/machine/database.ts";
+import type { Database, DatabaseAsk } from "@devbox/machine/database.ts";
+import type { Host } from "@devbox/machine/host.ts";
+import { Output } from "@devbox/machine/output.ts";
+import { Effect, Option, Queue, Result, Semaphore } from "effect";
+import type { FileSystem } from "effect";
+
+import { dockerAnswers } from "../deploy/docker.ts";
+import { nowIso } from "../deploy/files.ts";
+import { refused } from "../deploy/projects.ts";
+import type { Asking } from "../deploy/projects.ts";
+import { kindOf, volumeKind } from "./docker.ts";
+import { readDatabases, writeDatabase } from "./files.ts";
+import type { DatabasePlaces } from "./files.ts";
+import { keep, keptOf, takeOff } from "./keeper.ts";
+import type { Kept, Shared } from "./keeper.ts";
+import { askedNewest, madeOf, reported } from "./record.ts";
+import type { DatabaseRecord } from "./record.ts";
+
+/** The databases devboxd runs, and all a hub may ask of them. */
+export interface Databases {
+  /** Makes a database, or brings one to the newest image of its version. */
+  readonly settle: (ask: DatabaseAsk) => Asking<{ readonly database: string }>;
+  readonly remove: (database: string) => Asking<{ readonly removed: string }>;
+  readonly list: Effect.Effect<readonly Database[]>;
+  /** Ends once `list` may say something it did not say when this last ended. */
+  readonly changed: Effect.Effect<void>;
+}
+
+const NOWHERE = refused(409, NO_DOCKER_FOR_DATABASES);
+
+const noDatabases = Effect.succeed(NOWHERE);
+
+/** The databases of a machine that runs none. */
+export const NO_DATABASES: Databases = {
+  settle: () => noDatabases,
+  remove: () => noDatabases,
+  list: Effect.succeed([]),
+  changed: Effect.never,
+};
+
+/**
+ * The databases under `places`, taken up as they are written down, each kept by a fiber of its own
+ * that lives as long as the scope does.
+ */
+export const databasesHere = (places: DatabasePlaces) =>
+  Effect.gen(function* () {
+    const context = yield* Effect.context<
+      FileSystem.FileSystem | Host | Output
+    >();
+
+    const out = yield* Output;
+    const scope = yield* Effect.scope;
+
+    const shared: Shared = {
+      writing: Semaphore.makeUnsafe(1),
+      pulling: Semaphore.makeUnsafe(1),
+      changes: yield* Queue.sliding<true>(1),
+    };
+
+    const kepts = new Map<string, Kept>();
+
+    const drop = (kept: Kept) => {
+      if (kepts.get(kept.name) === kept) {
+        kepts.delete(kept.name);
+        Queue.offerUnsafe(shared.changes, true);
+      }
+    };
+
+    const carry = (record: DatabaseRecord) =>
+      Effect.gen(function* () {
+        const kept = yield* keptOf(places, record, shared);
+        kepts.set(record.name, kept);
+        yield* Effect.forkIn(
+          Effect.andThen(
+            keep(kept),
+            Effect.sync(() => {
+              drop(kept);
+            })
+          ),
+          scope
+        );
+      });
+
+    const take = (record: DatabaseRecord) =>
+      Effect.gen(function* () {
+        const written = yield* writeDatabase(places, record).pipe(
+          Effect.option
+        );
+
+        if (Option.isNone(written)) {
+          return refused(500, DATABASE_UNWRITTEN);
+        }
+
+        const kept = kepts.get(record.name);
+
+        if (kept === undefined) {
+          yield* carry(record);
+        } else {
+          kept.record = record;
+          kept.starts = 0;
+          yield* Queue.offer(kept.nudge, true);
+        }
+
+        yield* Queue.offer(shared.changes, true);
+
+        return Result.succeed({ database: record.name });
+      });
+
+    const make = (ask: Extract<DatabaseAsk, { act: "make" }>) =>
+      Effect.gen(function* () {
+        if (kepts.has(ask.database)) {
+          return refused(409, DATABASE_TAKEN);
+        }
+
+        const held = yield* volumeKind(ask.database).pipe(Effect.option);
+
+        if (Option.isNone(held)) {
+          return NOWHERE;
+        }
+
+        return held.value === null || held.value === kindOf(ask)
+          ? yield* take(madeOf(ask, yield* nowIso, held.value === null))
+          : refused(409, VOLUME_OF_ANOTHER);
+      });
+
+    const update = ({ by, database }: DatabaseAsk) =>
+      Effect.gen(function* () {
+        const kept = kepts.get(database);
+
+        if (kept === undefined) {
+          return refused(404, NO_DATABASE);
+        }
+
+        if (kept.record.leaving) {
+          return refused(502, DATABASE_REMOVE_UNFINISHED);
+        }
+
+        const record = askedNewest(kept.record, { by, at: yield* nowIso });
+
+        return record === null
+          ? refused(409, DATABASE_SETTLING)
+          : yield* take(record);
+      });
+
+    const settle = (ask: DatabaseAsk) =>
+      Effect.flatMap(dockerAnswers, (answers) =>
+        answers
+          ? shared.writing.withPermit(
+              ask.act === "make" ? make(ask) : update(ask)
+            )
+          : noDatabases
+      );
+
+    const leaving = (database: string) =>
+      shared.writing.withPermit(
+        Effect.gen(function* () {
+          const kept = kepts.get(database);
+
+          if (kept === undefined) {
+            return refused(404, NO_DATABASE);
+          }
+
+          if (kept.record.last.outcome === "settling") {
+            return refused(409, DATABASE_SETTLING);
+          }
+
+          const record = { ...kept.record, leaving: true };
+
+          const written = yield* writeDatabase(places, record).pipe(
+            Effect.option
+          );
+
+          if (Option.isNone(written)) {
+            return refused(500, DATABASE_UNWRITTEN);
+          }
+
+          kept.record = record;
+
+          return Result.succeed(kept);
+        })
+      );
+
+    const remove = (database: string) =>
+      Effect.gen(function* () {
+        if (!(yield* dockerAnswers)) {
+          return NOWHERE;
+        }
+
+        const kept = yield* leaving(database);
+
+        if (Result.isFailure(kept)) {
+          return Result.fail(kept.failure);
+        }
+
+        const gone = yield* takeOff(kept.success).pipe(Effect.result);
+
+        if (Result.isFailure(gone)) {
+          yield* out.log(
+            `devboxd: database ${database} is not all removed: ${gone.failure.message}`
+          );
+
+          return refused(502, DATABASE_REMOVE_UNFINISHED);
+        }
+
+        drop(kept.success);
+        yield* Queue.offer(kept.success.nudge, true);
+
+        return Result.succeed({ removed: database });
+      });
+
+    const { records, unread } = yield* readDatabases(places);
+
+    for (const file of unread) {
+      yield* out.log(`devboxd: cannot read the database in ${file}`);
+    }
+
+    for (const record of records) {
+      yield* carry(record);
+    }
+
+    const given = Effect.provideContext(context);
+
+    return {
+      settle: (ask) => given(settle(ask)),
+      remove: (database) => given(remove(database)),
+      list: Effect.sync(() =>
+        [...kepts.values()].map(({ isLiveUp, record }) =>
+          reported(record, isLiveUp)
+        )
+      ),
+      changed: Effect.asVoid(Queue.take(shared.changes)),
+    } satisfies Databases;
+  });
