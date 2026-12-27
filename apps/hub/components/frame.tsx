@@ -175,7 +175,7 @@ export const POPUP = `${POPUP_SURFACE} max-h-[min(24rem,var(--available-height))
 
 /** One row of a `POPUP` list, taller for a finger. */
 export const POPUP_ITEM =
-  "text-sm data-highlighted:bg-fg/8 grid h-8 pointer-coarse:h-10 cursor-pointer items-center gap-2 rounded-chip pr-2 pl-3 outline-none select-none";
+  "text-sm data-highlighted:bg-fg/8 grid h-8 pointer-coarse:h-11 cursor-pointer items-center gap-2 rounded-chip pr-2 pl-3 outline-none select-none";
 
 interface BusyLabelProps {
   busy: boolean;

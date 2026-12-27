@@ -10,11 +10,12 @@ import {
 } from "@/components/actions";
 import type { MachineActionControl } from "@/components/actions";
 import { ACTION, BusyLabel, QUIET_LINK, Section } from "@/components/frame";
+import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { useApply } from "@/components/setup";
 import { HUB_ACTIONS } from "@/lib/actions";
 import { hasAct, keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
-import type { Item, Severity } from "@/lib/attention";
+import type { Item } from "@/lib/attention";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
@@ -167,12 +168,6 @@ const RetryAction = ({ cells, machine }: RetryActionProps) => {
   );
 };
 
-const DOT = {
-  info: "bg-muted",
-  urgent: "bg-destructive",
-  warning: "bg-severity-warning",
-} satisfies Record<Severity, string>;
-
 interface RowProps {
   item: Item;
   machine: Machine;
@@ -234,8 +229,8 @@ const Row = ({ item, machine, now }: RowProps) => {
 
   return (
     <li className="border-line col-span-full grid grid-cols-subgrid items-start py-3 not-first:border-t">
-      <span aria-hidden="true" className="flex h-5.25 items-center">
-        <span className={`size-1.5 rounded-full ${DOT[item.severity]}`} />
+      <span className="flex text-sm leading-normal">
+        <SeverityMark severity={item.severity} />
       </span>
       <div className="min-w-0 text-sm leading-normal wrap-anywhere">
         <p>

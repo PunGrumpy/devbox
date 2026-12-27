@@ -18,6 +18,7 @@ interface HubState {
 const HTTP_UNAUTHORIZED = 401;
 const POLL_MS = 15_000;
 const MOVING_MS = 2000;
+const AGAIN_MS = 2000;
 const UNTIL_MS = 1000;
 const UNTIL_TRIES = 10;
 const TICK_MS = 1000;
@@ -64,6 +65,7 @@ const failedOnAbort = async (signal: AbortSignal) => {
 };
 
 interface Options {
+  againMs?: number;
   movingMs?: number;
   timeoutMs?: number;
   untilMs?: number;
@@ -72,12 +74,14 @@ interface Options {
 /**
  * The hub's machines as a store React can follow. It asks every 15 seconds, and every 2 while a
  * database is on its way or backed up, which a machine reports as it goes. A hub that takes longer
- * than `timeoutMs` to answer counts as not answering. After asking a machine for something, `until`
+ * than `timeoutMs` to answer counts as not answering, and is asked again after 2, 4 and 8 seconds
+ * before it is left to the 15. After asking a machine for something, `until`
  * asks once a second, up to ten times, and says whether the machines came to show it.
  */
 export const createHubStore = (
   request: FetchLike = fetch,
   {
+    againMs = AGAIN_MS,
     movingMs = MOVING_MS,
     timeoutMs = TIMEOUT_MS,
     untilMs = UNTIL_MS,
@@ -92,6 +96,7 @@ export const createHubStore = (
   let poll: ReturnType<typeof setInterval> | undefined;
   let clock: ReturnType<typeof setInterval> | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
+  let missed = 0;
 
   const emit = () => {
     for (const listener of listeners) {
@@ -107,17 +112,22 @@ export const createHubStore = (
     emit();
   };
 
+  const waitMs = () => {
+    if (missed > 0) {
+      return Math.min(againMs * 2 ** (missed - 1), POLL_MS);
+    }
+
+    return state.snapshot !== null && isDatabaseMoving(state.snapshot)
+      ? movingMs
+      : null;
+  };
+
   const follow = () => {
     clearTimeout(soon);
+    const wait = waitMs();
 
-    if (
-      listeners.size > 0 &&
-      state.snapshot !== null &&
-      isDatabaseMoving(state.snapshot)
-    ) {
-      soon = setTimeout(() => {
-        refreshWhenVisible();
-      }, movingMs);
+    if (listeners.size > 0 && wait !== null && wait < POLL_MS) {
+      soon = setTimeout(refreshWhenVisible, wait);
     }
   };
 
@@ -147,6 +157,7 @@ export const createHubStore = (
       state = { snapshot: state.snapshot, status: "not-answering" };
     }
 
+    missed = state.status === "not-answering" ? missed + 1 : 0;
     now = Date.now();
     emit();
     follow();

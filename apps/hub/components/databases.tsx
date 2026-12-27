@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { SystemMark } from "@/components/brand";
 import { DatabasePage } from "@/components/database";
 import { DatabaseForm } from "@/components/database-form";
@@ -30,6 +28,7 @@ import {
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
 import type { DaemonHub } from "@/lib/host";
+import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
@@ -143,7 +142,7 @@ interface ListProps {
 }
 
 const DatabaseList = ({ machines, now }: ListProps) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search", "");
   const databases = databasesIn(machines);
   const shown = databasesFound(databases, query);
 

@@ -277,7 +277,7 @@ describe("a project's releases", () => {
     ].map((each: Release) => roleOf(each, shop));
 
     expect(roles).toEqual([
-      "On its way",
+      "Deploying",
       "Failed at check",
       "Live",
       "Kept for a rollback",

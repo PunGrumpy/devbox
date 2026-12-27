@@ -13,6 +13,7 @@ import {
   ROW_GRID,
   SHEET,
 } from "@/components/frame";
+import { useChords } from "@/components/go-keys";
 import {
   ChevronIcon,
   HubLogo,
@@ -60,9 +61,8 @@ import type { Area } from "@/lib/nav";
 import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
 import { opsSaid, SERVER_START, STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
+import { hrefOf, isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
 import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
-import { SETTINGS_ABOUT } from "@/lib/settings";
 import { FEW, fadeAt } from "@/lib/skeleton";
 import type { Step as CrumbStep } from "@/lib/steps";
 import { stepsOf } from "@/lib/steps";
@@ -84,17 +84,32 @@ const SideRow = ({
   current,
   icon,
   label,
-}: Pick<Area, "icon" | "label"> & { current: boolean }) => (
-  <span className={`${SIDE_ROW} ${current ? "bg-fg/8 text-fg" : "text-muted"}`}>
+  to,
+}: Pick<Area, "icon" | "label" | "to"> & { current: boolean }) => (
+  <a
+    className={`${SIDE_ROW} hover:text-fg ${current ? "bg-fg/8 text-fg" : "text-muted hover:bg-fg/4"}`}
+    href={hrefOf(to)}
+    tabIndex={-1}
+  >
     <Outline className="size-3.5 shrink-0" name={icon} />
     {label}
-  </span>
+  </a>
 );
 
 const ROUND = "text-muted size-7 shrink-0 place-items-center";
 
+const SideBack = () => {
+  const to = useSyncExternalStore(
+    router.subscribe,
+    router.getOutside,
+    router.getServerRoute
+  );
+
+  return <SideRow current={false} icon="back" label="Back" to={to} />;
+};
+
 const Side = ({ route }: SideProps) => (
-  <aside className="side max-side:hidden transition-none" inert>
+  <aside aria-hidden="true" className="side max-side:hidden transition-none">
     <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
       <span className="text-nav flex h-7 flex-1 items-center gap-2 pl-1 font-semibold">
         <HubLogo className="size-5 shrink-0" />
@@ -108,9 +123,7 @@ const Side = ({ route }: SideProps) => (
       </span>
     </div>
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pt-2">
-      {route?.kind === "settings" ? (
-        <SideRow current={false} icon="back" label="Back" />
-      ) : null}
+      {route?.kind === "settings" ? <SideBack /> : null}
       {(route?.kind === "settings" ? SETTINGS_GROUPS : AREA_GROUPS).map(
         ({ areas, title }) => (
           <div key={title}>
@@ -124,6 +137,7 @@ const Side = ({ route }: SideProps) => (
                   icon={icon}
                   key={label}
                   label={label}
+                  to={to}
                 />
               ))}
             </div>
@@ -479,10 +493,7 @@ const SETTING_ROWS = {
 
 const SettingsPart = ({ section }: { section: SettingsSection }) => (
   <div className={`${COLUMN} gap-6 pt-8`}>
-    <div>
-      <p className="font-heading text-lg">{SETTINGS_LABEL[section]}</p>
-      <p className="text-muted text-sm">{SETTINGS_ABOUT[section]}</p>
-    </div>
+    <p className="font-heading text-lg">{SETTINGS_LABEL[section]}</p>
     <SettingWords names={SETTING_ROWS[section]} />
   </div>
 );
@@ -618,6 +629,8 @@ export const HubSkeleton = () => {
   );
 
   const shown = route ?? router.getServerRoute();
+
+  useChords();
 
   return (
     <div

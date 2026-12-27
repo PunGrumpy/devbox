@@ -159,6 +159,27 @@ describe("the hub's record", () => {
     stop();
   });
 
+  test("keeps its rows while nobody looks, so Back finds the page as long as it was", async () => {
+    const hub = answering({
+      [`${NEWEST}?before=8`]: () => page(rowsFrom(7, 2), null),
+      [NEWEST]: () => page(rowsFrom(10, 3), 8),
+    });
+
+    const { stop, store } = await opened(hub);
+
+    await store.more();
+    stop();
+
+    expect(idsIn(store.getState().rows)).toEqual([10, 9, 8, 7, 6]);
+
+    hub.answer(NEWEST, () => page(rowsFrom(11, 3), 9));
+    const leave = store.subscribe(heard);
+
+    await store.refresh();
+    expect(idsIn(store.getState().rows)).toEqual([11, 10, 9, 8, 7, 6]);
+    leave();
+  });
+
   test("forgets the rows and says so when the sign-in ended", async () => {
     const hub = answering({ [NEWEST]: () => page(rowsFrom(10, 3), 8) });
     const { signedOut, stop, store } = await opened(hub);

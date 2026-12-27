@@ -16,6 +16,7 @@ import type { Person } from "@/lib/people";
 import type { Role } from "@/lib/roles";
 
 import { settledStep } from "./support/step";
+import { endVisits, visit } from "./support/visit";
 
 const YOU = {
   id: "4242",
@@ -40,6 +41,7 @@ let people = PEOPLE;
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
 let lowered = false;
+let held: Promise<null> | null = null;
 
 GlobalRegistrator.register({
   settings: {
@@ -61,6 +63,10 @@ GlobalRegistrator.register({
                 user: { ...YOU, role: "viewer" },
               })
             );
+          }
+
+          if (request.method === "POST") {
+            await held;
           }
 
           if (
@@ -120,6 +126,7 @@ beforeEach(() => {
   people = PEOPLE;
   refusal = null;
   changes = [];
+  held = null;
 });
 
 afterEach(async () => {
@@ -128,6 +135,7 @@ afterEach(async () => {
   });
   root = null;
   document.body.replaceChildren();
+  endVisits();
 });
 
 afterAll(async () => {
@@ -342,5 +350,45 @@ describe("taking a person out", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Who may use this hub"
     );
+  });
+});
+
+const leave = async () => {
+  await settledStep(() => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.replaceChildren();
+};
+
+describe("a login that was typed, on the way back", () => {
+  test("is there while the hub has not taken it", async () => {
+    visit("typed");
+    await show("owner");
+    refusal = { error: "GitHub has no account named octocat.", status: 404 };
+    await add("octocat");
+    refusal = null;
+    await leave();
+    await show("owner");
+
+    expect(document.querySelector("input")?.value).toBe("octocat");
+  });
+
+  test("is gone once it took it, though the person went elsewhere first", async () => {
+    const answer = Promise.withResolvers<null>();
+
+    visit("sent");
+    held = answer.promise;
+    await show("owner");
+    await add("octocat");
+    await leave();
+    await settledStep(() => {
+      answer.resolve(null);
+    });
+    await settledStep();
+    await show("owner");
+
+    expect(changes).toHaveLength(1);
+    expect(document.querySelector("input")?.value).toBe("");
   });
 });

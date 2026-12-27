@@ -18,7 +18,7 @@ import {
 import { OpsNote } from "@/components/host";
 import { MachineSelect } from "@/components/machine-select";
 import { Refusal, SeverityMark } from "@/components/mark";
-import { useDraft } from "@/components/project-draft";
+import { useDraft, useTyping } from "@/components/project-draft";
 import { FactField, FactRow, FactRows } from "@/components/project-facts";
 import { useSend } from "@/components/project-send";
 import type { Sending } from "@/components/project-send";
@@ -29,15 +29,10 @@ import type { Rows } from "@/components/secret-editor";
 import { Notice } from "@/components/tab-parts";
 import { withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
+import { createMemory, useKeep } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import {
-  draftOf,
-  FOLLOWS,
-  HTTPS,
-  SPEC_PLACES,
-  specOf,
-} from "@/lib/project-spec";
+import { FOLLOWS, HTTPS, SPEC_PLACES, specOf } from "@/lib/project-spec";
 import type { SpecDraft, SpecPlace } from "@/lib/project-spec";
 import { secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
@@ -132,18 +127,23 @@ interface ProjectFormProps {
   projects: readonly Project[];
 }
 
-const settingOf = (project: Pick<Project, "spec">) =>
-  JSON.stringify(draftOf(project));
+const typedSecrets = createMemory<boolean>();
 
-const useMoved = (project: Project | null) => {
-  const setting = project === null ? null : settingOf(project);
-  const [known, setKnown] = useState<readonly (string | null)[]>([setting]);
+const HAD_SECRETS = "secrets";
+
+const useLostSecrets = (holds: boolean) => {
+  const [lost, setLost] = useState(
+    () => typedSecrets.read(HAD_SECRETS) ?? false
+  );
+
+  const letGo = useKeep(typedSecrets, HAD_SECRETS, lost || holds);
 
   return {
-    keep: (settled: Pick<Project, "spec">) => {
-      setKnown((before) => [...before, settingOf(settled)]);
+    took: () => {
+      setLost(false);
+      letGo();
     },
-    moved: !known.includes(setting),
+    lost,
   };
 };
 
@@ -168,6 +168,7 @@ interface PartProps {
   idOf: (place: SpecPlace) => string;
   isNew: boolean;
   problems: ReadonlyMap<string, string>;
+  sent: ReadonlyMap<string, string>;
 }
 
 interface SourceProps extends PartProps {
@@ -268,6 +269,7 @@ const Domain = ({
   isNew,
   machine,
   problems,
+  sent,
   tried,
 }: DomainProps) => (
   <Input
@@ -280,6 +282,7 @@ const Domain = ({
     }}
     placeholder="app.example.com"
     problem={problems.get("domains")}
+    sent={sent.get("domains")}
     shown={tried}
     value={draft.domains}
   />
@@ -306,6 +309,7 @@ const Facts = ({
   machines,
   onMachine,
   problems,
+  sent,
 }: FactsProps) => {
   const fieldOf = (
     place: Exclude<SpecPlace, "data" | "domains" | "image" | "url">
@@ -316,6 +320,7 @@ const Facts = ({
     },
     open: !isNew,
     problem: problems.get(place),
+    sent: sent.get(place),
     value: draft[place],
   });
 
@@ -452,6 +457,7 @@ const More = ({
   isNew,
   onSecrets,
   problems,
+  sent,
 }: MoreProps) => (
   <details
     className="border-line border-t pt-3"
@@ -511,6 +517,7 @@ const More = ({
         }}
         placeholder="/app/data"
         problem={problems.get("data")}
+        sent={sent.get("data")}
         shown
         value={draft.data}
       />
@@ -565,15 +572,17 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   const base = useId();
   const isNew = project === null;
 
-  const [chosen, setChosen] = useState(
-    project?.machine ?? startsOn(machines, on)
-  );
-
+  const typing = useTyping(project, () => startsOn(machines, on));
+  const { machine: chosen, moved, onAgain, onChoose } = typing;
   const rows = useRows();
-  const { keep, moved } = useMoved(project);
+  const secrets = useLostSecrets(rows.holds);
   const act = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
-  const { busy, resting, send, sending } = useSend(keep);
+
+  const { busy, resting, send, sending } = useSend((taken) => {
+    typing.took(taken);
+    secrets.took();
+  });
 
   const {
     draft,
@@ -584,7 +593,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
     opened,
     problems,
     said,
-    startFrom,
+    sent,
     typedUrl,
   } = useDraft({
     machine: chosen,
@@ -592,6 +601,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
     project,
     projects,
     resting,
+    typing,
   });
 
   const machine = machines.find(({ name }) => name === chosen) ?? null;
@@ -624,15 +634,15 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
       return;
     }
 
-    const secrets = opened ? rows.filled() : null;
+    const filled = opened ? rows.filled() : null;
 
-    if (secrets !== null) {
+    if (filled !== null) {
       holdName();
-      void send(chosen, spec, secrets);
+      void send(chosen, spec, filled);
     }
   };
 
-  const part = { change: edit, draft, idOf, isNew, problems };
+  const part = { change: edit, draft, idOf, isNew, problems, sent };
 
   useFocusBack(act, moved);
 
@@ -667,8 +677,14 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
             hub={hub}
             machine={machine}
             machines={machines}
-            onMachine={setChosen}
+            onMachine={onChoose}
           />
+          {secrets.lost ? (
+            <p className="text-muted text-sm leading-normal">
+              The page never keeps secrets, so add the ones you typed here
+              again.
+            </p>
+          ) : null}
           {isNew ? (
             <NewSecrets
               busy={busy}
@@ -689,15 +705,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
                 : null
             }
           />
-          {moved && project !== null ? (
-            <Moved
-              name={project.name}
-              onAgain={() => {
-                startFrom(project);
-                keep(project);
-              }}
-            />
-          ) : null}
+          {moved ? <Moved name={draft.name} onAgain={onAgain} /> : null}
           <Send
             act={act}
             blocked={

@@ -3,6 +3,7 @@ import { machineNamed, workedAt } from "@/lib/machines";
 import type { Database, Machine, Snapshot } from "@/lib/machines";
 import { isProject, whyText } from "@/lib/projects";
 import type { Project, ProjectName } from "@/lib/projects";
+import { nameIn } from "@/lib/typed-name";
 
 /** A database with the machine it is on, and whether that one is online. */
 export type FleetDatabase = Database & {
@@ -93,6 +94,13 @@ export const nameProblem = (
   return there.some((each) => each.name === name)
     ? "That machine has a database of this name already."
     : null;
+};
+
+/** The name `typed` goes in as, where a machine takes it and it is not what was typed. */
+export const sentName = (typed: string) => {
+  const name = nameIn(typed);
+
+  return name === typed.trim() || !NAME.test(name) ? undefined : name;
 };
 
 /** The name of the variable a project gets a database's address under, and whether it may replace one. */

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { useFocusBack } from "@/components/actions";
 import {
   ActButton,
   DocsLink,
@@ -98,6 +99,9 @@ const DumpRow = ({
   dump: { readonly at: string; readonly id: string };
 }) => {
   const [open, setOpen] = useState(false);
+  const restore = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(restore, open);
 
   return (
     <li className="flex flex-col gap-4 px-4 py-3 text-sm">
@@ -119,6 +123,7 @@ const DumpRow = ({
             onClick={() => {
               setOpen(!open);
             }}
+            ref={restore}
             type="button"
           >
             Restore

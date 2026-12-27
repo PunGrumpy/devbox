@@ -309,15 +309,17 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
 
   return (
     <div className="relative max-w-65 min-w-0 flex-[1_1_9rem]">
-      <label className="sr-only" htmlFor={id}>
-        {label}
+      <label
+        className="absolute inset-0 pointer-coarse:-inset-y-2"
+        htmlFor={id}
+      >
+        <span className="sr-only">{label}</span>
       </label>
-      <SearchIcon className="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
       <input
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
-        className="edge placeholder:text-muted h-8 w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
+        className="edge placeholder:text-muted relative h-8 w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
         data-tool-search
         id={id}
         onChange={(event) => {
@@ -333,6 +335,7 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
         type="search"
         value={value}
       />
+      <SearchIcon className="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
     </div>
   );
 };

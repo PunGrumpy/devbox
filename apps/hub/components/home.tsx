@@ -20,7 +20,7 @@ import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import type { Reach } from "@/lib/actions";
-import { hasAct, saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import { hasAct, saidOf, SEVERITY_LABEL, worstFirst } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { linePath } from "@/lib/chart";
 import type { Series } from "@/lib/chart";
@@ -319,27 +319,46 @@ const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
     <div className="@container flex flex-col gap-6">
       <Figures machines={rows.map(({ machine }) => machine)} />
       {bands.map(({ cards, key, title }) => {
-        const machines = cards.map((card) => (
-          <MachineRow
-            card={card}
-            key={card.row.machine.name}
-            now={now}
-            reach={reach}
-          />
-        ));
+        const machines = cards.map((card) => ({
+          row: (
+            <MachineRow
+              card={card}
+              key={card.row.machine.name}
+              now={now}
+              reach={reach}
+            />
+          ),
+          severity: card.item?.severity ?? "info",
+        }));
 
         if (key !== "look") {
-          return <Band key={key} rows={machines} title={title} />;
+          return (
+            <Band
+              key={key}
+              rows={machines.map(({ row }) => row)}
+              title={title}
+            />
+          );
         }
 
-        const held = [
-          ...others.map((look) => (
-            <LookRow key={idOf(look)} look={look} now={now} reach={reach} />
-          )),
+        const held = worstFirst([
+          ...others.map((look) => ({
+            row: (
+              <LookRow key={idOf(look)} look={look} now={now} reach={reach} />
+            ),
+            severity: look.severity,
+          })),
           ...machines,
-        ];
+        ]);
 
-        return <Band all={looks.length} key={key} rows={held} title={title} />;
+        return (
+          <Band
+            all={looks.length}
+            key={key}
+            rows={held.map(({ row }) => row)}
+            title={title}
+          />
+        );
       })}
     </div>
   );
@@ -367,7 +386,7 @@ export const Fleet = ({ items, looks, now, reach, rows }: FleetProps) => {
           className="border-line border-t pt-3 text-sm"
           open={reporting.length === 0}
         >
-          <summary className="text-muted hover:text-fg cursor-pointer py-2">
+          <summary className="text-muted hover:text-fg cursor-pointer py-2 pointer-coarse:py-3">
             Tailscale only
             <span className="ml-2 text-xs tabular-nums">{peers.length}</span>
           </summary>

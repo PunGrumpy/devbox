@@ -5,7 +5,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
-import { FIELD } from "@/components/form";
+import { FIELD, SentAs } from "@/components/form";
 import { CARD, QUIET_LINK } from "@/components/frame";
 import { Clipped } from "@/components/popover";
 
@@ -26,7 +26,7 @@ interface FactRowProps extends PropsWithChildren {
 export const FactRow = ({ children, label, note }: FactRowProps) => (
   <div className={ROW}>
     {label}
-    <div className="flex min-w-0 items-center gap-3">{children}</div>
+    <div className="flex min-h-9.25 min-w-0 items-center gap-3">{children}</div>
     {note === undefined || note === null ? null : (
       <div className="text-muted col-start-2 pb-1 text-xs leading-normal">
         {note}
@@ -44,8 +44,22 @@ interface FactFieldProps {
   open: boolean;
   placeholder: string;
   problem: string | undefined;
+  /** What it goes in as, where that is not what was typed. */
+  sent?: string;
   value: string;
 }
+
+type UnderProps = Pick<FactFieldProps, "id" | "note" | "problem" | "sent">;
+
+const Under = ({ id, note, problem, sent }: UnderProps) => (
+  <>
+    <div id={id}>
+      {sent === undefined ? null : <SentAs id={`${id}-sent`} sent={sent} />}
+      {problem === undefined ? null : <p className="text-fg">{problem}</p>}
+    </div>
+    {problem === undefined ? note : null}
+  </>
+);
 
 /**
  * A fact the page worked out, with a way to change it in its place. It reads as text until then, and
@@ -59,12 +73,14 @@ export const FactField = ({
   open,
   placeholder,
   problem,
+  sent,
   value,
 }: FactFieldProps) => {
   const change = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [changing, setChanging] = useState(false);
   const invalid = problem !== undefined;
+  const hasNote = [note, problem, sent].some((each) => each !== undefined);
   const typing = open || changing || invalid;
 
   useFocusBack(change, typing);
@@ -87,18 +103,16 @@ export const FactField = ({
         )
       }
       note={
-        invalid ? (
-          <p className="text-fg" id={`${id}-note`}>
-            {problem}
-          </p>
-        ) : (
-          note
-        )
+        hasNote ? (
+          <Under id={`${id}-note`} note={note} problem={problem} sent={sent} />
+        ) : undefined
       }
     >
       {typing ? (
         <input
-          aria-describedby={invalid ? `${id}-note` : undefined}
+          aria-describedby={
+            invalid || sent !== undefined ? `${id}-note` : undefined
+          }
           aria-invalid={invalid}
           autoComplete="off"
           className={FIELD}

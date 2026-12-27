@@ -62,7 +62,7 @@ export const ProjectUptime = ({ now, project, watch }: ProjectUptimeProps) => {
         <CardFoot
           note={
             <span className="wrap-anywhere">
-              {`${project.machine} asks for ${project.health} from beside the container, about once a minute, so this says nothing of the domains or their certificates.`}
+              {`${project.machine} asks for ${project.health} beside the container, so this says nothing of the domains or their certificates.`}
             </span>
           }
         />

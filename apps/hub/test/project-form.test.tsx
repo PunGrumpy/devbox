@@ -12,6 +12,7 @@ import type { RepoSaid } from "@/lib/repo-look";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 import { step } from "./support/step";
+import { endVisits, visit } from "./support/visit";
 
 const SHOP = project("shop", {
   deployment: { kept: null, live: "1", next: null },
@@ -269,6 +270,7 @@ afterEach(async () => {
     root?.unmount();
   });
   document.body.replaceChildren();
+  endVisits();
   listed = [SHOP];
   refuse = null;
   answers.at.clear();
@@ -1076,5 +1078,192 @@ describe("removing a project", () => {
       "does not allow remove-project, deploy, project-log, project-secret or backup-project"
     );
     expect(said()).not.toContain("Remove this project");
+  });
+});
+
+const comeTo = async (key: string, hash: string, on = EDGE) => {
+  await step(() => {
+    root?.unmount();
+  });
+  document.body.replaceChildren();
+  visit(key);
+  await mount(hash, on);
+};
+
+const LOST = "The page never keeps secrets";
+
+describe("a form that was left, on the way back", () => {
+  test("has what was typed for a new project, and a new visit has nothing", async () => {
+    await comeTo("new", "#/projects/new");
+    await fill();
+    await change("Port", "4000");
+    await comeTo("list", "#/projects");
+    await comeTo("new", "#/projects/new");
+    await pause();
+
+    expect(field(REPO)?.value).toBe("https://github.com/example/blog");
+    expect(field(DOMAIN)?.value).toBe("blog.example.com");
+    expect(said()).toContain("4000");
+
+    await comeTo("another", "#/projects/new");
+
+    expect(field(REPO)?.value).toBe("");
+  });
+
+  test("shows all of a new project from an image at once", async () => {
+    await comeTo("image", "#/projects/new");
+    await press("Use an image instead");
+    await write("Image", "ghcr.io/example/blog:1");
+    await write(DOMAIN, "blog.example.com");
+    await comeTo("list", "#/projects");
+    await comeTo("image", "#/projects/new");
+
+    expect(field(DOMAIN)?.value).toBe("blog.example.com");
+  });
+
+  test("does not undo what someone else changed meanwhile", async () => {
+    const hash = "#/projects/edge-7/shop/change";
+    const first = SHOP.spec.domains.join("\n");
+
+    await comeTo("change", hash);
+    await write(DOMAINS, `${first}\nmine.example.com`);
+    await comeTo("list", "#/projects");
+
+    listed = [
+      {
+        ...SHOP,
+        spec: {
+          ...SHOP.spec,
+          domains: [...SHOP.spec.domains, "third.example.com"],
+        },
+      },
+    ];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+    await comeTo("change", hash);
+
+    expect(field(DOMAINS)?.value).toBe(`${first}\nmine.example.com`);
+    expect(said()).toContain("shop was changed since you opened this.");
+    expect(button("Change and deploy")?.disabled).toBe(true);
+
+    await press("Start again from that");
+
+    expect(field(DOMAINS)?.value).toBe(`${first}\nthird.example.com`);
+    expect(button("Change and deploy")?.disabled).toBe(false);
+  });
+
+  test("starts from the project as it is now when nothing was typed", async () => {
+    const hash = "#/projects/edge-7/shop/change";
+
+    await comeTo("change", hash);
+    await comeTo("list", "#/projects");
+    listed = [{ ...SHOP, spec: { ...SHOP.spec, port: 8080 } }];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+    await comeTo("change", hash);
+
+    expect(field("Port")?.value).toBe("8080");
+    expect(said()).not.toContain("was changed since");
+  });
+
+  test("has no repo address that held a login", async () => {
+    await comeTo("login", "#/projects/new");
+    await typeRepo("https://made-up:word@github.com/example/blog");
+    await comeTo("list", "#/projects");
+    await comeTo("login", "#/projects/new");
+
+    expect(field(REPO)?.value).toBe("");
+  });
+
+  test("is empty once the machine took the project, though the person went elsewhere first", async () => {
+    const answer = Promise.withResolvers<null>();
+
+    held = answer.promise;
+    await comeTo("sent", "#/projects/new");
+    await fill();
+    await press("Deploy");
+    await comeTo("list", "#/projects");
+    answer.resolve(null);
+    await settle();
+    await comeTo("sent", "#/projects/new");
+
+    expect(posted()).toHaveLength(1);
+    expect(field(REPO)?.value).toBe("");
+  });
+
+  test("still has it when the machine refused the project", async () => {
+    refuse = { error: "Not now.", status: 409 };
+    await comeTo("refused", "#/projects/new");
+    await fill();
+    await press("Deploy");
+    await comeTo("list", "#/projects");
+    await comeTo("refused", "#/projects/new");
+
+    expect(field(REPO)?.value).toBe("https://github.com/example/blog");
+  });
+
+  test("says that secrets are to be typed again, only when there were some", async () => {
+    const holds = allowing("edge-7", "project", "project-secret");
+
+    await comeTo("secrets", "#/projects/new", holds);
+    await fill();
+    expect(said()).not.toContain(LOST);
+    await giveValue("made-up-value");
+    await comeTo("list", "#/projects", holds);
+    await comeTo("secrets", "#/projects/new", holds);
+    await pause();
+
+    expect(said()).toContain(LOST);
+    expect(valueField()?.value).toBe("");
+
+    await comeTo("none", "#/projects/new", holds);
+    await fill();
+    await comeTo("list", "#/projects", holds);
+    await comeTo("none", "#/projects/new", holds);
+    await pause();
+
+    expect(said()).not.toContain(LOST);
+  });
+});
+
+describe("a field that goes in as something else", () => {
+  test("shows the name, the domain and the path that will be used, and sends those", async () => {
+    await mount("#/projects/new", EDGE);
+    await fill();
+    expect(said()).not.toContain("Will be");
+    await write(DOMAIN, "https://App.example.com/");
+    await change(NAME, "My App");
+    await change("Checked at", "healthz");
+
+    expect(said()).toContain("Will be app.example.com");
+    expect(said()).toContain("Will be my-app");
+    expect(said()).toContain("Will be /healthz");
+
+    await press("Deploy");
+
+    expect(posted()[0]).toContain('"domains":["app.example.com"]');
+    expect(posted()[0]).toContain('"health":"/healthz"');
+    expect(posted()[0]).toContain('"name":"my-app"');
+  });
+
+  test("shows the name it would have where a project has that already", async () => {
+    await mount("#/projects/new", EDGE);
+    await fill();
+    await change(NAME, "SHOP");
+
+    expect(said()).toContain("Will be shop");
+    expect(said()).toContain("That machine has a project of this name");
+  });
+
+  test("is refused where the path starts with a domain", async () => {
+    await mount("#/projects/new", EDGE);
+    await fill();
+    await change("Checked at", "app.example.com/healthz");
+    await press("Deploy");
+
+    expect(posted()).toEqual([]);
+    expect(said()).toContain("Leave the domain out and start with /");
   });
 });

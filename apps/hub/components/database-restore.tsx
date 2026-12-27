@@ -14,11 +14,13 @@ import {
   databaseNamed,
   databasesIn,
   nameProblem,
+  sentName,
 } from "@/lib/databases";
 import type { DatabaseVersion, FleetDatabase } from "@/lib/databases";
 import { freeName, versionsFrom } from "@/lib/from-dump";
 import type { Machine } from "@/lib/machines";
 import { router } from "@/lib/route";
+import { nameIn } from "@/lib/typed-name";
 
 interface RestoreFormProps {
   dump: string;
@@ -45,7 +47,7 @@ export const RestoreForm = ({
     (each) => each.machine === machine
   );
 
-  const [name, setName] = useState(() => freeName(from.name, there));
+  const [typed, setTyped] = useState(() => freeName(from.name, there));
   const versions = versionsFrom(from.version);
 
   const [version, setVersion] = useState<DatabaseVersion>(
@@ -57,6 +59,7 @@ export const RestoreForm = ({
 
   useFocusBack(button, isSending);
 
+  const name = nameIn(typed);
   const problem = isSending ? null : nameProblem(name, there);
 
   const send = async () => {
@@ -94,13 +97,12 @@ export const RestoreForm = ({
       <Input
         id={id}
         label="Name of the new database"
-        onChange={(next) => {
-          setName(next.trim());
-        }}
+        onChange={setTyped}
         placeholder={`${from.name}-restored`}
         problem={problem ?? undefined}
+        sent={sentName(typed)}
         shown
-        value={name}
+        value={typed}
       />
       {versions.length < 2 ? null : (
         <div className="flex flex-wrap items-center gap-3">
