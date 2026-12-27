@@ -8,7 +8,6 @@ const settingsSchema = z.object({
   notices: z
     .object({ host: z.string(), programs: z.boolean(), signed: z.boolean() })
     .nullable(),
-  people: z.array(z.string()),
   problems: z.object({
     notices: z.array(z.string()),
     tokens: z.array(z.string()),

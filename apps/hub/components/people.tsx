@@ -23,6 +23,7 @@ import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
 import { TOOL_SELECT } from "@/components/tab-parts";
 import type { SignedIn } from "@/lib/auth";
+import { createKept, useKeptWords } from "@/lib/kept";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
 import {
@@ -58,6 +59,8 @@ type Outcome = Awaited<
   ReturnType<typeof requestAdd | typeof requestLeave | typeof requestRole>
 >;
 
+const useKeptRole = createKept<Role>();
+
 interface AddPersonProps {
   onEdit: () => void;
   onSettled: (outcome: Outcome, about: string, added: string) => Promise<void>;
@@ -67,8 +70,8 @@ interface AddPersonProps {
 const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [typed, setTyped] = useState("");
-  const [role, setRole] = useState<Role>("viewer");
+  const [typed, setTyped, letGo] = useKeptWords("login", "");
+  const [role, setRole] = useKeptRole("login", "viewer");
   const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
   const sending = phase === "sending";
 
@@ -84,6 +87,11 @@ const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
 
     setPhase("sending");
     const outcome = await requestAdd(login, role);
+
+    if (outcome.ok) {
+      letGo();
+    }
+
     await onSettled(outcome, FORM, login);
     setPhase("idle");
 
@@ -297,7 +305,6 @@ const aboutOf = (person: Person, you: SignedIn | null) => {
   return [
     you === null || you.name === "" ? null : login,
     login === undefined ? null : `GitHub id ${person.id}`,
-    person.isFixed ? "Named in the hub’s settings" : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");
@@ -332,21 +339,20 @@ const PersonRow = ({ onSettled, person, said, you }: PersonRowProps) => {
         </span>
       }
     >
-      {person.isFixed || !mayChange("change-role") ? (
-        ROLE_LABEL[person.role]
-      ) : (
+      {mayChange("change-role") ? (
         <PersonActs
           isYou={you !== null}
           onSettled={onSettled}
           person={person}
         />
+      ) : (
+        ROLE_LABEL[person.role]
       )}
     </Setting>
   );
 };
 
 interface PeopleProps {
-  /** Where the owners that the hub's settings name are changed. */
   note: ReactNode;
   user: SignedIn | null;
 }

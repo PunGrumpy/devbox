@@ -1,54 +1,31 @@
-import { describe, expect, jest, test } from "bun:test";
-import { setImmediate as settled } from "node:timers/promises";
+import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import Page from "@/app/page";
-import { CopyCommand } from "@/components/copy";
-import { APPLY, LINES } from "@/lib/blueprint";
 import {
   AGENTS,
   APPS,
+  AREAS,
   BACKUP_COMMANDS,
   DEFINITION,
   DEPLOY_STEPS,
   INSTALL,
+  JOIN,
   REPO,
   TOOLS,
 } from "@/lib/content";
 
-import { anchorsOf, read } from "./docs";
+import { AGENTS as ALL_AGENTS } from "../../../packages/machine/src/agent-list";
+import { TOOLS as ALL_TOOLS } from "../../../packages/machine/src/tool-list";
+import { ROOT, anchorsOf, read } from "./docs";
+import { openPage } from "./dom";
 
 const readme = read("README.md");
 
-GlobalRegistrator.register({ url: "https://devbox.example.com/" });
-
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-
-const { createRoot } = await import("react-dom/client");
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    await settled();
-  });
-};
-
-const press = () => {
-  document.querySelector("button")?.click();
-};
-
-const onScreen = () =>
-  document.querySelector("output:not(.sr-only)")?.textContent ?? "";
-
-const setClipboard = async (state: "denied" | "granted") => {
-  const permission: PermissionDescriptor = { name: "notifications" };
-
-  Object.assign(permission, { name: "clipboard-write" });
-  Object.assign(await navigator.permissions.query(permission), { state });
-};
+openPage();
 
 const page = new DOMParser().parseFromString(
   renderToStaticMarkup(<Page />),
@@ -76,7 +53,39 @@ const tableRows = (file: string, header: string) => {
     });
 };
 
-const DOCS = `${REPO}/blob/main/docs/`;
+const WORDS_AND_THEIR_HUB_FILE = [
+  ["New project", "components/new-menu.tsx"],
+  ["New machine", "components/new-menu.tsx"],
+  ["A server I have", "components/server-way.tsx"],
+  ["From one file, or a hosted box.", "lib/new-machine.ts"],
+  [
+    "It needs Linux with systemd, sudo, curl, git and Docker.",
+    "components/server-way.tsx",
+  ],
+  ["Its code works once, for ten minutes.", "components/server-way.tsx"],
+  ["Make the command", "components/server-way.tsx"],
+  ["Copy command", "components/server-way.tsx"],
+  ["One use · works for", "components/server-way.tsx"],
+  ["Builds with the Dockerfile at its root.", "components/repo-look.tsx"],
+  ["What visitors get", "components/project.tsx"],
+  ["No release is live.", "components/project.tsx"],
+  ["Newest releases", "components/project-releases.tsx"],
+  ["Deploying release", "lib/deploy.ts"],
+  ["did not pass its check", "lib/deploy.ts"],
+  ["Visitors get nothing yet. This is the first release.", "lib/projects.ts"],
+  ["now. It is still being checked.", "lib/projects.ts"],
+  ["Kept for a rollback", "lib/projects.ts"],
+  ["Failed here", "components/steps.tsx"],
+  ["Not reached", "components/steps.tsx"],
+  ["cannot read its repo yet.", "lib/look.ts"],
+  ["Add its deploy key to the repo", "lib/look.ts"],
+  ["Add its key", "components/project-acts.tsx"],
+  ["Install system updates", "lib/record.ts"],
+  ["Change agents, apps, tools and skills", "lib/record.ts"],
+] as const;
+
+const FILES = `${REPO}/blob/main/`;
+const DOCS = `${FILES}docs/`;
 
 const docsLinks = [...page.querySelectorAll("a")].flatMap((link) => {
   const href = link.getAttribute("href") ?? "";
@@ -103,16 +112,16 @@ describe("what the page says", () => {
     }
   });
 
-  test("makes the hero's machine from the blueprint and command the docs give", () => {
-    const provision = read("docs/provision.md");
+  test("joins the hero's server with the command the docs give", () => {
+    const given = read("docs/daemon.md")
+      .split(/\\\n/u)
+      .map((line) => line.trim())
+      .join(" ");
 
-    expect(provision).toContain(APPLY);
-    expect(text).toContain(APPLY);
+    expect(text).toContain(JOIN);
 
-    for (const { pieces } of LINES) {
-      const [, value = null] = pieces.filter(([, tone]) => tone !== "mark");
-
-      expect(provision).toContain(value?.[0] ?? "{");
+    for (const piece of JOIN.replace("edge-9", "edge-7").split("…")) {
+      expect(given).toContain(piece.trim());
     }
   });
 
@@ -123,8 +132,15 @@ describe("what the page says", () => {
 
     expect(steps).toEqual(DEPLOY_STEPS.map(({ name }) => name));
 
-    for (const { does, name } of DEPLOY_STEPS) {
-      expect(text).toContain(`${name}${does}`);
+    const drawn = [...page.querySelectorAll("#projects ol li")].map(
+      ({ textContent }) => textContent
+    );
+
+    expect(drawn).toHaveLength(DEPLOY_STEPS.length);
+
+    for (const [index, { does, name }] of DEPLOY_STEPS.entries()) {
+      expect(drawn[index]).toStartWith(name);
+      expect(drawn[index]).toEndWith(does);
     }
   });
 
@@ -138,6 +154,16 @@ describe("what the page says", () => {
     for (const tool of tools) {
       expect(read("docs/hub.md")).toContain(`\`${tool}\``);
     }
+  });
+
+  test("shows an agent changing only what the hub lets one change", () => {
+    const byAgent = [...page.querySelectorAll("#look p")].flatMap(
+      ({ children: [what, who] }) =>
+        who?.textContent === "Codex" ? [what?.textContent ?? ""] : []
+    );
+
+    expect(byAgent.length).toBeGreaterThan(0);
+    expect(byAgent.filter((what) => !what.startsWith("Deploy "))).toEqual([]);
   });
 
   test("promises none of what the docs say a project cannot do yet", () => {
@@ -170,6 +196,50 @@ describe("what the page says", () => {
     }
   });
 
+  test("links only to files the repo has", () => {
+    const files = [...page.querySelectorAll(`a[href^="${FILES}"]`)].map(
+      (link) =>
+        (link.getAttribute("href") ?? "").slice(FILES.length).split("#")[0] ??
+        ""
+    );
+
+    expect(files).toContain("LICENSE");
+    expect(files.some((file) => file.startsWith("scripts/"))).toBe(true);
+    expect(files.filter((file) => !existsSync(path.join(ROOT, file)))).toEqual(
+      []
+    );
+  });
+
+  test("links only to parts of the page that exist", () => {
+    const parts = [...page.querySelectorAll('a[href^="#"]')].map(
+      (link) => link.getAttribute("href")?.slice(1) ?? ""
+    );
+
+    expect(parts).toContain("start");
+    expect(
+      parts.filter((id) => page.querySelector(`[id="${id}"]`) === null)
+    ).toEqual([]);
+  });
+
+  test("names what a machine gets when nobody chooses", () => {
+    const names = [...ALL_AGENTS, ...ALL_TOOLS].flatMap(({ byDefault, name }) =>
+      byDefault ? [name] : []
+    );
+
+    const last = names.pop() ?? "";
+
+    expect(page.querySelector("#start")?.textContent).toContain(
+      `You get ${names.join(", ")} and ${last} unless you name others.`
+    );
+  });
+
+  test("updates a machine with the command that keeps how it was set up", () => {
+    expect(read("docs/machine.md")).toMatch(/^devbox update$/mu);
+    expect(page.querySelector("#start")?.textContent).toContain(
+      "Run devbox update to update."
+    );
+  });
+
   test("names neither daemon program, nor a price", () => {
     expect(text).not.toMatch(/\bspoke\b|\bdevboxd\b|\$\d|pricing/iu);
   });
@@ -199,38 +269,68 @@ describe("how the page reads", () => {
     }
   });
 
-  test("hides the hero's hub window from screen readers and says what it shows", () => {
+  test("hides the hero's picture from screen readers and says what it shows", () => {
     expect(
-      page
-        .querySelector<HTMLElement>("[data-phase]")
-        ?.getAttribute("aria-hidden")
+      page.querySelector("[data-stage]")?.getAttribute("aria-hidden")
     ).toBe("true");
-    expect(text).toContain("A picture of the hub.");
+    expect(
+      page.querySelector("[data-picture] + .sr-only")?.textContent
+    ).toMatch(
+      /\bhub\b.*\bNew machine\b.*\bcommand\b.*\bNew project\b.*\blive\b/su
+    );
   });
 
-  test("draws the hub with the words the hub uses, and none it dropped", () => {
-    const words = [
-      ...page.querySelectorAll("[data-mock] :is(p, span, dt)"),
-    ].map(({ textContent }) => textContent);
+  test("draws the hub's sidebar as the hub has it", () => {
+    const nav = read("apps/hub/lib/nav.ts");
 
-    for (const word of ["Machines", "Memory", "Disk", "Online", "Done"]) {
-      expect(words).toContain(word);
+    const labels = [
+      ...nav
+        .slice(nav.indexOf("export const AREA_GROUPS"))
+        .replace(/\n\];.*/su, "")
+        .matchAll(/\b(?:label|title): (?:"(?<name>[^"]+)"|null)/gu),
+    ].flatMap((match) => match.groups?.name ?? []);
+
+    expect<string[]>(
+      AREAS.flatMap(({ areas, title }) => [
+        ...(title === null ? [] : [title]),
+        ...areas.map(({ label }) => label),
+      ]).toSorted()
+    ).toEqual(labels.toSorted());
+  });
+
+  test.each([...WORDS_AND_THEIR_HUB_FILE])(
+    "says %p as the hub does",
+    (words, file) => {
+      expect(
+        [...page.querySelectorAll("[data-mock]")].some((mock) =>
+          mock.textContent.includes(words)
+        )
+      ).toBe(true);
+      expect(read(`apps/hub/${file}`).replaceAll(/\s+/gu, " ")).toContain(
+        words
+      );
+    }
+  );
+
+  test("draws only characters its fonts hold", () => {
+    expect(text.match(/[^\n -~·’…]/gu)).toBeNull();
+  });
+
+  test("draws the hero's end, a live project, before script runs", () => {
+    const seen = page
+      .importNode(page.documentElement, true)
+      .querySelector("[data-stage]");
+
+    for (const part of seen?.querySelectorAll("[data-beats]") ?? []) {
+      if (!part.matches("[data-on]")) {
+        part.remove();
+      }
     }
 
-    expect(words).not.toContain("Setup");
-    expect(words).not.toContain("Finished");
-  });
-
-  test("says in words how the hero's file becomes a machine on the hub", () => {
-    expect(page.querySelector("[data-mock] + .sr-only")?.textContent).toMatch(
-      /\bblueprint\b.*\bdevbox provision apply\b.*\bjoins\b.*\bhub\b/su
-    );
-  });
-
-  test("draws the hub window at its end state before script runs", () => {
-    expect(page.querySelector<HTMLElement>("[data-phase]")?.dataset.phase).toBe(
-      "finished"
-    );
+    expect(seen?.textContent).toContain("Release 1");
+    expect(seen?.textContent).toContain("shop.example.com");
+    expect(seen?.textContent).toContain(JOIN);
+    expect(seen?.textContent).not.toContain("Deploying");
   });
 
   test("keeps a machine's state colours inside the pictures of the hub", () => {
@@ -249,40 +349,4 @@ describe("how the page reads", () => {
     ).not.toBeNull();
     expect(page.querySelector('output[aria-live="polite"]')).not.toBeNull();
   });
-});
-
-test("a copy the browser refused stays on screen until the next press", async () => {
-  jest.useFakeTimers();
-
-  const root = createRoot(document.body);
-
-  await step(() => {
-    root.render(<CopyCommand command={INSTALL} />);
-  });
-
-  expect(onScreen()).toBe("");
-
-  await setClipboard("denied");
-  await step(press);
-
-  expect(onScreen()).toContain("Could not copy");
-
-  await step(() => {
-    jest.advanceTimersByTime(60_000);
-  });
-
-  expect(onScreen()).toContain("Could not copy");
-
-  await setClipboard("granted");
-  await step(press);
-
-  expect(onScreen()).toBe("");
-  expect(document.querySelector("output")?.textContent).toBe(
-    "Copied the install command"
-  );
-
-  await step(() => {
-    root.unmount();
-  });
-  jest.useRealTimers();
 });

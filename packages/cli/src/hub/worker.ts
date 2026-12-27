@@ -18,8 +18,9 @@ import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
-import { gateOf, githubSignInOf, responseOf } from "./github.ts";
+import { gateOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
+import { isInvites, MAX_INVITES_BYTES } from "./invite-ask.ts";
 import { askLatestT3 } from "./latest.ts";
 import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
@@ -33,9 +34,9 @@ import {
 } from "./notice-places.ts";
 import type { NoticePlaces } from "./notice-places.ts";
 import { hookOf, notify } from "./notify.ts";
-import { peopleIn } from "./people.ts";
+import { membersIn } from "./people.ts";
 import { recordIn } from "./record.ts";
-import type { Sql } from "./record.ts";
+import type { HubDatabase } from "./record.ts";
 import { Calls, signerOf } from "./relay.ts";
 import {
   Attachment,
@@ -114,16 +115,6 @@ export interface HubEnv {
   readonly HUB_T3_REGISTRY?: string;
 }
 
-const signInFor = (env: HubEnv) => {
-  const signIn = githubSignInOf(env);
-
-  if (Result.isFailure(signIn)) {
-    console.warn(signIn.failure);
-  }
-
-  return Result.getSuccess(signIn);
-};
-
 const tokensFor = (env: HubEnv) => {
   const { tokens, warnings } = mcpTokensOf(env);
 
@@ -157,6 +148,10 @@ const limitOf = (request: HubAsked) => {
 
   if (isNoticePlaces(pathname)) {
     return MAX_NOTICE_PLACES_BYTES;
+  }
+
+  if (isInvites(pathname)) {
+    return MAX_INVITES_BYTES;
   }
 
   return pathname === CLOUDFLARE_PATH ? MAX_CLOUDFLARE_BYTES : MAX_BODY_BYTES;
@@ -325,13 +320,21 @@ export class Hub {
     this.#env = env;
     this.#kv = kvOf(state);
 
-    const sql: Sql = (statement, ...values) =>
-      state.storage.sql.exec(statement, ...values).toArray();
+    const database: HubDatabase = {
+      sql: (statement, ...values) =>
+        state.storage.sql.exec(statement, ...values).toArray(),
+      atomically: (write) => state.storage.transactionSync(write),
+    };
 
-    const signIn = signInFor(env);
-    const people = peopleIn(sql, signIn);
+    const { sql } = database;
+    const { people, signIn, trouble } = membersIn(database, env);
+
+    if (Option.isSome(trouble)) {
+      console.warn(trouble.value);
+    }
+
     const sealer = sealerOf(env.HUB_STORE_KEY);
-    this.#gate = gateOf(signIn, people.roleOf);
+    this.#gate = gateOf(signIn, people);
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       noticePlaces: noticePlacesIn(sql, vaultOf(sealer)),

@@ -10,6 +10,7 @@ import {
   USUAL_VERSION,
 } from "@/lib/databases";
 import type { DatabaseVersion, FleetDatabase } from "@/lib/databases";
+import { allowedOps } from "@/lib/host";
 import type { RootOp } from "@/lib/host";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -219,6 +220,38 @@ export const restorePlan = (choice: RestoreChoice, around: Around) => {
       choice.version ?? opened?.version ?? source?.version
     ),
     without: isAsOpened ? (opened?.without ?? []) : [],
+  };
+};
+
+const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
+
+interface Restoring {
+  choice: RestoreChoice;
+  /** The machine it runs on, or null while none is chosen. */
+  machine: Machine | null;
+  onChoice: (choice: RestoreChoice) => void;
+  /** The restore the form was opened with, or null when it was opened with none. */
+  opened: RestoreDraft | null;
+  /** The databases on the machine it runs on. */
+  there: readonly FleetDatabase[];
+}
+
+/** What a restore makes, as the person changes it and as the machine it runs on allows. */
+export const restoringOf = ({
+  choice,
+  machine,
+  onChoice,
+  opened,
+  there,
+}: Restoring) => {
+  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
+
+  return {
+    choice,
+    plan: restorePlan(choice, { allowed, opened, there }),
+    change: (next: Partial<RestoreChoice>) => {
+      onChoice({ ...choice, ...next });
+    },
   };
 };
 

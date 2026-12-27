@@ -15,6 +15,7 @@ import type { Person } from "@/lib/people";
 import type { Role } from "@/lib/roles";
 
 import { settledStep } from "./support/step";
+import { endVisits, visit } from "./support/visit";
 
 const YOU = {
   id: "4242",
@@ -24,13 +25,16 @@ const YOU = {
 };
 
 const PEOPLE: readonly Person[] = [
-  { id: "6262", isFixed: true, login: null, role: "owner" },
-  { id: "4242", isFixed: false, login: "made-up-user", role: "owner" },
-  { id: "5151", isFixed: false, login: "example-dev", role: "member" },
+  { id: "6262", login: null, role: "owner" },
+  { id: "4242", login: "made-up-user", role: "owner" },
+  { id: "5151", login: "example-dev", role: "member" },
 ];
 
 const REFUSED =
   "This takes the role of owner, and yours is viewer. An owner of this hub can change it.";
+
+const ONLY_OWNER =
+  "This is the only owner of this hub. Make somebody else an owner first.";
 
 let people = PEOPLE;
 let refusal: { readonly error: string; readonly status: number } | null = null;
@@ -112,6 +116,7 @@ afterEach(async () => {
   });
   root = null;
   document.body.replaceChildren();
+  endVisits();
 });
 
 afterAll(async () => {
@@ -173,13 +178,12 @@ const alerts = () =>
   );
 
 describe("who may use the hub", () => {
-  test("shows each person with what they may do, and an owner from the settings by id alone", async () => {
+  test("shows each person with what they may do, and an owner with no known login by id alone", async () => {
     await show("viewer");
 
-    const [fixed, you, other] = rows();
+    const [unnamed, you, other] = rows();
 
-    expect(fixed).toContain("GitHub id 6262");
-    expect(fixed).toContain("Named in the hub’s settings");
+    expect(unnamed).toContain("GitHub id 6262");
     expect(you).toContain("You");
     expect(other).toContain("example-dev");
     expect(other).toEndWith("Member");
@@ -198,10 +202,10 @@ describe("who may use the hub", () => {
     }
   );
 
-  test("gives an owner nothing to change on an owner the settings name", async () => {
+  test("lets an owner change every person, an owner known by id alone too", async () => {
     await show("owner");
 
-    expect(button("Remove GitHub id 6262")).toBeUndefined();
+    expect(button("Remove GitHub id 6262")).toBeDefined();
     expect(button("Remove example-dev")).toBeDefined();
     expect(button("Remove made-up-user")).toBeDefined();
   });
@@ -233,10 +237,7 @@ describe("who may use the hub", () => {
 describe("letting people in", () => {
   test("adds a login as a viewer unless another role is chosen, and empties the field", async () => {
     await show("owner");
-    people = [
-      ...PEOPLE,
-      { id: "7171", isFixed: false, login: "octocat", role: "viewer" },
-    ];
+    people = [...PEOPLE, { id: "7171", login: "octocat", role: "viewer" }];
     await add("@octocat");
 
     expect(changes).toEqual([
@@ -302,6 +303,17 @@ describe("taking a person out", () => {
     expect(document.activeElement).toBe(picker() ?? null);
   });
 
+  test("says on the last owner's row why the hub keeps them", async () => {
+    refusal = { error: ONLY_OWNER, status: 409 };
+    await show("owner");
+    await press("Remove GitHub id 6262");
+    await agree();
+
+    expect(changes).toEqual(["DELETE /api/people/6262"]);
+    expect(rows()[0]).toContain(ONLY_OWNER);
+    expect(rows()).toHaveLength(3);
+  });
+
   test("asks first, and says what a removal does not undo", async () => {
     await show("owner");
     await press("Remove example-dev");
@@ -334,5 +346,45 @@ describe("taking a person out", () => {
 
     expect(rows()[2]).toContain(REFUSED);
     expect(button("Remove example-dev")).toBeUndefined();
+  });
+});
+
+const leave = async () => {
+  await settledStep(() => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.replaceChildren();
+};
+
+describe("a login that was typed, on the way back", () => {
+  test("is there while the hub has not taken it", async () => {
+    visit("typed");
+    await show("owner");
+    refusal = { error: "GitHub has no account named octocat.", status: 404 };
+    await add("octocat");
+    refusal = null;
+    await leave();
+    await show("owner");
+
+    expect(document.querySelector("input")?.value).toBe("octocat");
+  });
+
+  test("is gone once it took it, though the person went elsewhere first", async () => {
+    const answer = Promise.withResolvers<null>();
+
+    visit("sent");
+    held = answer.promise;
+    await show("owner");
+    await add("octocat");
+    await leave();
+    await settledStep(() => {
+      answer.resolve(null);
+    });
+    await settledStep();
+    await show("owner");
+
+    expect(changes).toHaveLength(1);
+    expect(document.querySelector("input")?.value).toBe("");
   });
 });

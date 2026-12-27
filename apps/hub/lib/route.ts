@@ -1,5 +1,7 @@
 import { AGENT_STATUSES } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
+import { HOSTED_BOX_IDS } from "@/lib/hosted-boxes";
+import type { HostedBoxId } from "@/lib/hosted-boxes";
 import { INTEGRATION_IDS } from "@/lib/integrations";
 import type { IntegrationId } from "@/lib/integrations";
 import { STATES } from "@/lib/machines";
@@ -102,8 +104,6 @@ export const SETTINGS_LABEL = {
   shortcuts: "Shortcuts",
 } satisfies Record<SettingsSection, string>;
 
-const FORMER_BOXES: ReadonlySet<string> = new Set(["upstash", "instabox"]);
-
 const FORMER_SHOWS = new Map<string, ActivityShow>([
   ["failed", "failed"],
   ["ok", "setup"],
@@ -182,6 +182,8 @@ export type Route =
       state?: ProjectFilter;
     }
   | {
+      /** The hosted box the provider way opens, or the person's own account when it is left out. */
+      box?: HostedBoxId;
       kind: "provision";
       /** How the machine gets here, or the first way this hub offers when it is left out. */
       way?: NewMachineWay;
@@ -315,9 +317,13 @@ const agentsOf = (query: string) => {
   return route;
 };
 
+const boxOf = (text: string) => HOSTED_BOX_IDS.find((id) => id === text);
+
 const integrationOf = (text: string) => {
-  if (FORMER_BOXES.has(text)) {
-    return { kind: "provision", way: "provider" } satisfies Route;
+  const box = boxOf(text);
+
+  if (box !== undefined) {
+    return { box, kind: "provision", way: "provider" } satisfies Route;
   }
 
   const integration = INTEGRATION_IDS.find((id) => id === text);
@@ -330,7 +336,13 @@ const integrationOf = (text: string) => {
 };
 
 const newMachineOf = (text: string) => {
-  const way = NEW_MACHINE_WAYS.find((each) => each === text);
+  const [first = "", ...rest] = text.split("/");
+  const way = NEW_MACHINE_WAYS.find((each) => each === first);
+  const box = way === "provider" ? boxOf(rest.join("/")) : undefined;
+
+  if (box !== undefined) {
+    return { box, kind: "provision", way: "provider" } satisfies Route;
+  }
 
   return (
     way === undefined ? { kind: "provision" } : { kind: "provision", way }
@@ -711,9 +723,9 @@ const pathOf = (route: Route) => {
     }
 
     case "provision": {
-      return route.way === undefined
-        ? PROVISION
-        : `${PROVISION_WAY}${route.way}`;
+      return [PROVISION, route.way, route.box]
+        .filter((part) => part !== undefined)
+        .join("/");
     }
 
     case "releases": {

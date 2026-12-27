@@ -1,17 +1,12 @@
 import { createHmac } from "node:crypto";
 
-import { Result, Schema } from "effect";
+import { Schema } from "effect";
 
-import {
-  CALLBACK_PATH,
-  gateOf,
-  githubSignInOf,
-  SIGN_IN_PATH,
-} from "../../src/hub/github.ts";
+import { CALLBACK_PATH, gateOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
 import type { GitHubSettings } from "../../src/hub/github.ts";
-import { peopleIn } from "../../src/hub/people.ts";
+import { membersIn } from "../../src/hub/people.ts";
 import { readJson } from "./json.ts";
-import { memorySql } from "./record.ts";
+import { databaseOver, memorySql } from "./record.ts";
 
 /** The made-up GitHub user id every hub in the tests allows, unless a test says otherwise. */
 export const OWNER_ID = 4242;
@@ -170,11 +165,11 @@ export const githubSettings = (
   HUB_GITHUB_API_URL: github,
 });
 
-/** What signs people in to a hub with `settings`, which must be ones a hub starts with. */
-export const gateWith = (settings: GitHubSettings) => {
-  const signIn = Result.getSuccess(githubSignInOf(settings));
+/** What signs people in to a hub that starts with `settings` on what `sql` holds. */
+export const gateWith = (settings: GitHubSettings, sql = memorySql()) => {
+  const { people, signIn } = membersIn(databaseOver(sql), settings);
 
-  return gateOf(signIn, peopleIn(memorySql(), signIn).roleOf);
+  return gateOf(signIn, people);
 };
 
 /** Sends a request to a hub, by path, and gives its response without following a redirect. */

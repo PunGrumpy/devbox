@@ -36,7 +36,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(33);
+    expect(RECORDED).toHaveLength(35);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -88,6 +88,16 @@ describe("what a change says it was", () => {
       "remove-person",
       { person: "example-dev" },
       "Remove example-dev from the hub",
+    ],
+    [
+      "add-invite",
+      { invite: "f…@example.com", role: "member" },
+      "Invite f…@example.com as a member",
+    ],
+    [
+      "take-invite",
+      { invite: "f…@example.com", role: "member" },
+      "Take the invite for f…@example.com, as a member",
     ],
   ])("says %s of %o as %s", (action, about, title) => {
     expect(titled(action, about)).toBe(title);

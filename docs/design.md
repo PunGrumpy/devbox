@@ -61,7 +61,7 @@ Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. N
 
 ## Type and space
 
-- Text is 14 px. What a row says of itself is 12 px in `muted`. A page's name is 32 px.
+- Text is 14 px. What a row says of itself is 12 px in `muted`. A page's name is 20 px, and 32 px for one machine, project or database in a wide window.
 - Numbers that change or line up are `tabular-nums`. What a person would type or paste is in the mono font.
 - Space is 4, 8, 12, 16, 24, 32, 48, 64, 96 or 128 px.
 - Corners are 24 px for a card, 12 for a panel, 8 for a row that is pressed and 6 for a chip. A button is round.
@@ -84,7 +84,7 @@ Things fade. Only what comes from an edge of the window slides, and a chevron tu
 
 - Say what is wrong, then what it means for visitors, then what to do: "Release 3 failed at check. Visitors still get release 2, as before."
 - Name the machine or the project. Never "the server" or "this resource".
-- Use the [twelve words](README.md#words) of these docs, and no others for the same things.
+- Use the [words](README.md#words) of these docs, and no others for the same things.
 - A button is a verb: Deploy, Roll back, Reboot. A button that leads to a page says so: View services.
 
 ## Before you call it done

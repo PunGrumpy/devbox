@@ -58,7 +58,7 @@ export const MoreMenu = ({
       <MenuTrigger
         aria-busy={busy}
         aria-label={`More actions for ${name}`}
-        className="edge text-muted hover:text-fg data-open:text-fg relative grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)] aria-busy:cursor-progress pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+        className="edge text-muted hover:text-fg data-open:text-fg relative grid size-[1.8rem] shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)] aria-busy:cursor-progress pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
         ref={ref}
         tabIndex={tabIndex}
       >

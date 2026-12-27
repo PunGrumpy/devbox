@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { DocsLink } from "@/components/database-acts";
 import { ARRIVE, Input } from "@/components/form";
@@ -9,12 +9,8 @@ import { Notice, TOOL_SELECT } from "@/components/tab-parts";
 import { listed } from "@/lib/count";
 import { DATABASE_VERSIONS } from "@/lib/databases";
 import type { DatabaseVersion, FleetDatabase } from "@/lib/databases";
-import { backupsOn, restorePlan, sourcesIn } from "@/lib/from-dump";
-import type { RestoreChoice } from "@/lib/from-dump";
-import { allowedOps } from "@/lib/host";
-import type { RootOp } from "@/lib/host";
-import type { Machine } from "@/lib/machines";
-import type { RestoreDraft } from "@/lib/route";
+import { backupsOn, sourcesIn } from "@/lib/from-dump";
+import type { restoringOf } from "@/lib/from-dump";
 
 interface VersionSelectProps {
   onChange: (version: DatabaseVersion) => void;
@@ -47,38 +43,7 @@ export const VersionSelect = ({
   />
 );
 
-const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
-
-interface Around {
-  /** The machine it runs on, or null while none is chosen. */
-  machine: Machine | null;
-  /** The restore the form was opened with, or null when it was opened with none. */
-  opened: RestoreDraft | null;
-  /** The databases on the machine it runs on. */
-  there: readonly FleetDatabase[];
-}
-
-/** What a restore makes, as the person changes it and as the machine it runs on allows. */
-export const useRestoring = ({ machine, opened, there }: Around) => {
-  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
-
-  const [choice, setChoice] = useState<RestoreChoice>({
-    dump: null,
-    from: opened?.from ?? "",
-    name: null,
-    version: null,
-  });
-
-  return {
-    choice,
-    plan: restorePlan(choice, { allowed, opened, there }),
-    change: (next: Partial<RestoreChoice>) => {
-      setChoice((before) => ({ ...before, ...next }));
-    },
-  };
-};
-
-type Restoring = ReturnType<typeof useRestoring>;
+type Restoring = ReturnType<typeof restoringOf>;
 
 interface StandProps {
   machine: string;

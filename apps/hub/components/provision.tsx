@@ -66,7 +66,7 @@ import {
   takenName,
 } from "@/lib/provision";
 import type { Phase, Provision, ProvisionEvent } from "@/lib/provision";
-import { hrefOf } from "@/lib/route";
+import { hrefOf, router } from "@/lib/route";
 
 /** Where the form and the file it writes stand: side by side where there is room for both. */
 export const TWO_COLUMNS =
@@ -760,9 +760,9 @@ const MAKERS = [
   ...HOSTED_BOX_IDS.map((id) => ({ key: id, label: HOSTED_BOXES[id].name })),
 ] as const;
 
-type Maker = (typeof MAKERS)[number]["key"];
-
 interface ProviderWayProps extends WizardProps {
+  /** The hosted box to show, or null for the person's own account. */
+  box: HostedBoxId | null;
   /** Why this hub can make no code for a new machine, or null when it can. */
   cannot: string | null;
 }
@@ -771,34 +771,42 @@ interface ProviderWayProps extends WizardProps {
  * Making a machine: at a cloud provider from one file, with the steps that write it and the
  * commands that make the machine from it, or as a box someone else hosts.
  */
-export const ProviderWay = ({ cannot, hub, machines }: ProviderWayProps) => {
-  const [maker, setMaker] = useState<Maker>("blueprint");
-
-  return (
-    <div className="@container flex flex-col gap-6">
-      <div className="flex">
-        <Choice
-          className="text-sm"
-          label="Who hosts it"
-          onChoose={setMaker}
-          options={MAKERS}
-          value={maker}
-        />
-      </div>
-      <div className="flex flex-col gap-6" hidden={maker !== "blueprint"}>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <p className="text-muted max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
-            {SUMMARY}
-          </p>
-          <DocsLink href={`${DOCS}/provision.md`} label="Docs" />
-        </div>
-        {cannot === null ? (
-          <Wizard hub={hub} machines={machines} />
-        ) : (
-          <EmptyCard>{cannot}</EmptyCard>
-        )}
-      </div>
-      {maker === "blueprint" ? null : <HostedBox id={maker} key={maker} />}
+export const ProviderWay = ({
+  box,
+  cannot,
+  hub,
+  machines,
+}: ProviderWayProps) => (
+  <div className="@container flex flex-col gap-6">
+    <div className="flex">
+      <Choice
+        className="text-sm"
+        label="Who hosts it"
+        onChoose={(maker) => {
+          router.navigate(
+            maker === "blueprint"
+              ? { kind: "provision", way: "provider" }
+              : { box: maker, kind: "provision", way: "provider" },
+            { replace: true }
+          );
+        }}
+        options={MAKERS}
+        value={box ?? "blueprint"}
+      />
     </div>
-  );
-};
+    <div className="flex flex-col gap-6" hidden={box !== null}>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="text-muted max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
+          {SUMMARY}
+        </p>
+        <DocsLink href={`${DOCS}/provision.md`} label="Docs" />
+      </div>
+      {cannot === null ? (
+        <Wizard hub={hub} machines={machines} />
+      ) : (
+        <EmptyCard>{cannot}</EmptyCard>
+      )}
+    </div>
+    {box === null ? null : <HostedBox id={box} key={box} />}
+  </div>
+);

@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Dispatch, ReactNode, RefObject } from "react";
+import type { Dispatch, ReactNode, Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
@@ -35,6 +35,7 @@ import { DOCS } from "@/lib/integrations";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import {
+  holderOf,
   opsSaid,
   provisionReducer,
   SERVER_START,
@@ -44,7 +45,7 @@ import type { Phase, Provision, ProvisionEvent } from "@/lib/provision";
 import { nameProblem } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
 
-const NEEDS = "It needs Linux with systemd, sudo, git and Docker.";
+const NEEDS = "It needs Linux with systemd, sudo, curl, git and Docker.";
 
 const Allowed = ({
   dispatch,
@@ -197,6 +198,33 @@ const NoDocker = ({
   </div>
 );
 
+const takesProjects = (machine: Machine) =>
+  withheldOf(machine, ["project"]) === null;
+
+interface NextLinkProps {
+  className: string;
+  machine: Machine | null;
+  name: string;
+  ref?: Ref<HTMLAnchorElement>;
+}
+
+const NextLink = ({ machine, name, ...props }: NextLinkProps) => {
+  const takes = machine !== null && takesProjects(machine);
+
+  return (
+    <PageLink
+      {...props}
+      href={hrefOf(
+        takes
+          ? { kind: "project-form", of: null, machine: machine.name }
+          : { kind: "machine", tab: "overview", name }
+      )}
+    >
+      {takes ? "New project" : "Open the machine"}
+    </PageLink>
+  );
+};
+
 const Arrived = ({
   machine,
   name,
@@ -208,8 +236,9 @@ const Arrived = ({
 }) => {
   const copy = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLAnchorElement>(null);
-  const takes = machine !== null && withheldOf(machine, ["project"]) === null;
-  const docker = takes ? dockerOn(machine) : null;
+
+  const docker =
+    machine !== null && takesProjects(machine) ? dockerOn(machine) : null;
 
   const install =
     machine !== null && docker === "missing" ? dockerInstall(machine) : null;
@@ -248,17 +277,12 @@ const Arrived = ({
         <button className={ACTION} onClick={onAgain} type="button">
           Add another
         </button>
-        <PageLink
+        <NextLink
           className={install === null ? PRIMARY : ACTION}
-          href={hrefOf(
-            takes
-              ? { kind: "project-form", of: null, machine: machine.name }
-              : { kind: "machine", tab: "overview", name }
-          )}
+          machine={machine}
+          name={name}
           ref={next}
-        >
-          {takes ? "New project" : "Open the machine"}
-        </PageLink>
+        />
         {install === null ? null : (
           <GetDocker copyRef={copy} install={install} />
         )}
@@ -267,11 +291,29 @@ const Arrived = ({
   );
 };
 
-const HeldName = ({ name }: { name: string }) => (
-  <span>
-    {`${name} is on this hub already. Once the command runs, what holds that name now is disconnected.`}
-  </span>
-);
+const NameHint = ({
+  editing,
+  same,
+}: {
+  editing: boolean;
+  same: Machine | null;
+}) => {
+  if (same === null) {
+    return NEEDS;
+  }
+
+  const { name } = same;
+
+  return editing && holderOf([same], name) !== null ? (
+    <>
+      {`${name} is connected to this hub. `}
+      <NextLink className={UNDERLINED_LINK} machine={same} name={name} />
+      {`. For another server pick another name: a new command for ${name} disconnects it.`}
+    </>
+  ) : (
+    `${name} is on this hub already. Once the command runs, what holds that name now is disconnected.`
+  );
+};
 
 interface NamedProps {
   hint: ReactNode;
@@ -321,7 +363,12 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
   const problem = nameProblem(name);
   const same = machineNamed(machines, name);
   const minting = phase.kind === "minting";
-  const hint = same === null ? NEEDS : <HeldName name={same.name} />;
+
+  const hint = (
+    <output className="block">
+      <NameHint editing={phase.kind === "editing"} same={same} />
+    </output>
+  );
 
   const command =
     phase.kind === "minted"

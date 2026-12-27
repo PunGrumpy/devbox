@@ -12,10 +12,40 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Checks that main requires, by name. A job that its own `if` skips counts as passed there, so an
+# `if` may only skip a job for a reason it has seen, and never because the job before it failed.
+# See https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
 jobs:
+  scope:
+    name: Scope
+    # A pull request on top of another one says nothing here, so every job runs on it. GitHub starts
+    # no new run when its base becomes main, and what the one below changed then counts as its own.
+    if: ${{ github.base_ref == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      machine: ${{ steps.changed.outputs.machine }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The merge of the pull request, and the commit of main it was made with.
+          fetch-depth: 2
+          persist-credentials: false
+      # Everything a machine runs is outside these folders, so a change inside them alone skips the
+      # jobs that install and drive it. Test, Worker and Build still run on it. A push to main runs
+      # every job.
+      - name: See whether anything a machine runs has changed
+        id: changed
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':!apps/hub' ':!apps/site' ':!docs' ':!.changeset' \
+            ':!README.md' ':!AGENTS.md' ':!CLAUDE.md' ':!LICENSE'; then
+            echo "machine=false" >> "$GITHUB_OUTPUT"
+          fi
+
   workspace:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -31,12 +61,20 @@ jobs:
           - name: Build
             command: bun run build && ./packages/cli/dist/devbox --help
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      # The CLI's own packages are all that install.sh puts on a machine. The macOS job runs every
+      # test of the CLI with those alone, but a change to the page skips it.
+      - if: matrix.name == 'Test'
+        name: Run the CLI's tests of the page's code without the page's packages
+        run: |
+          bun install --frozen-lockfile --production --filter devbox
+          cd packages/cli
+          bun test $(grep --files-with-matches --extended-regexp 'from "(\.\./)+apps/' test/*.test.ts)
       - run: bun install --frozen-lockfile
       # Without them the tests that back up with the real tools are skipped.
       - if: matrix.name == 'Test'
@@ -47,31 +85,36 @@ jobs:
     name: Changeset
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          # The whole history, so the diff can start where this branch left its base.
-          fetch-depth: 0
+          # The merge of the pull request, and the commit of main it was made with. The event's own
+          # base.sha can be older, and then changesets that main got since would count as this one's.
+          fetch-depth: 2
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Check a change to devboxd carries a changeset
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: git diff --name-status "$BASE"...HEAD | bun packages/daemon/src/release.ts changeset
+        run: |
+          set -o pipefail
+          git diff --name-status HEAD^1 HEAD | bun packages/daemon/src/release.ts changeset
 
   cli-macos:
     name: CLI / macos-latest
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.machine != 'false' }}
     runs-on: macos-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: packages/cli
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       # What install.sh runs on a machine, so this also proves the CLI needs nothing more.
@@ -88,45 +131,49 @@ jobs:
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run build
+      - run: bun run build --filter hub --filter @devbox/daemon
       # Drives the built Worker in local workerd end to end, which no unit test does.
       - run: bun run smoke:worker
 
   daemon:
     name: Daemon / ubuntu-latest
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.machine != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run build
+      - run: bun run build --filter hub --filter @devbox/daemon
       # Installs devboxd as a root service with real sudo and systemd, checks it, and uninstalls it.
       # --require fails the job where it cannot, so a skip never passes here.
       - run: bun run smoke:daemon --require
 
   deploy:
     name: Deploy / ubuntu-latest
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.machine != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
@@ -140,19 +187,21 @@ jobs:
 
   server:
     name: Server / ubuntu-latest
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.machine != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run build
+      - run: bun run build --filter hub --filter @devbox/daemon
       - run: sudo apt-get install --yes --no-install-recommends restic sqlite3
       # Some runners have a proxy of their own on 127.0.0.2:443, so docker cannot take 443 on every
       # address. The smoke visits 127.0.0.1, so docker opens ports there alone.

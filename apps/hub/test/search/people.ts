@@ -15,10 +15,7 @@ const SOMEBODY = {
     const id = `${1 + Math.max(...people.map((each) => Number(each.id)))}`;
 
     hub.change({
-      people: [
-        ...people,
-        { id, isFixed: false, login: `new-${id}`, role: "viewer" },
-      ],
+      people: [...people, { id, login: `new-${id}`, role: "viewer" }],
     });
   },
   "changes a role": (hub: ModelHub) => {

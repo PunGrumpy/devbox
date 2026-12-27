@@ -12,7 +12,7 @@ import path from "node:path";
 import { notAllowed } from "@devbox/machine/signed.ts";
 import { Schema } from "effect";
 
-import { databaseFile, sqlIn } from "../src/hub/database-file.ts";
+import { databaseFile, databaseIn } from "../src/hub/database-file.ts";
 import {
   MAX_RECORD_ROWS,
   RECORD_MS,
@@ -375,9 +375,9 @@ describe("how much the record keeps", () => {
 describe("the record of a hub on a machine", () => {
   test("outlives the hub, in a file only its owner reads", () => {
     const file = databaseFile(home());
-    recordIn(sqlIn(file)).begin(OWNER, REBOOT, NOW);
+    recordIn(databaseIn(file).sql).begin(OWNER, REBOOT, NOW);
 
-    expect(recordIn(sqlIn(file)).read(null, NOW)).toMatchObject([
+    expect(recordIn(databaseIn(file).sql).read(null, NOW)).toMatchObject([
       { by: PERSON, action: "reboot", outcome: "unknown" },
     ]);
     expect(statSync(file).mode % 0o1000).toBe(0o600);
@@ -388,7 +388,7 @@ describe("the record of a hub on a machine", () => {
     const folder = path.dirname(file);
     mkdirSync(path.dirname(folder), { recursive: true });
     writeFileSync(folder, "in the way");
-    const record = recordIn(sqlIn(file));
+    const record = recordIn(databaseIn(file).sql);
     expect(() => record.begin(OWNER, REBOOT, NOW)).toThrow();
 
     rmSync(folder);

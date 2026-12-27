@@ -8,7 +8,6 @@ import { EnvField } from "@/components/database-connect";
 import {
   BackupsStand,
   FromDumpFields,
-  useRestoring,
   VersionSelect,
 } from "@/components/database-from-dump";
 import { ActionRow, ARRIVE, Input, Step } from "@/components/form";
@@ -34,6 +33,7 @@ import {
   EMPTY_ENV,
   envStand,
   nameProblem,
+  sentName,
   unseenText,
   USUAL_VERSION,
 } from "@/lib/databases";
@@ -43,18 +43,34 @@ import {
   isNotSetUp,
   mayHaveBackups,
   opsToName,
+  restoringOf,
   restoreText,
 } from "@/lib/from-dump";
+import type { RestoreChoice } from "@/lib/from-dump";
 import { allowedOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
+import { createKept } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { router } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { nameIn } from "@/lib/typed-name";
 
 const NO_PROJECT = "";
 
 type Start = "dump" | "empty";
+
+interface Draft {
+  readonly choice: RestoreChoice;
+  readonly env: EnvDraft;
+  readonly name: string;
+  readonly on: string;
+  readonly project: string;
+  readonly start: Start;
+  readonly version: DatabaseVersion;
+}
+
+const useKeptDraft = createKept<Draft>();
 
 const STARTS = [
   { key: "empty", label: "Empty" },
@@ -159,6 +175,28 @@ const firstOn = (
   machines.find((machine) => takes(machine, start)) ??
   machines.at(0);
 
+const draftFor = (
+  machines: readonly Machine[],
+  { machine, project, restore }: DatabaseFormProps["route"]
+) => {
+  const start = restore === undefined ? "empty" : "dump";
+
+  return {
+    choice: {
+      dump: null,
+      from: restore?.from ?? "",
+      name: null,
+      version: null,
+    },
+    env: EMPTY_ENV,
+    name: "",
+    on: firstOn(machines, machine, start)?.name ?? "",
+    project: project ?? NO_PROJECT,
+    version: USUAL_VERSION,
+    start,
+  } satisfies Draft;
+};
+
 interface WhoProps {
   draft: EnvDraft;
   isSending: boolean;
@@ -203,7 +241,7 @@ const Who = ({
       <p className="text-muted text-xs leading-normal wrap-anywhere">
         {there.length === 0
           ? `${on} has no project the hub knows of. One can connect from the database's page later.`
-          : "Any project on that machine can connect later, from the database's page or its own."}
+          : "You can connect a project later."}
       </p>
     ) : (
       <div className={`flex flex-col gap-3 ${ARRIVE}`}>
@@ -222,8 +260,8 @@ const Who = ({
 
 const emptyNote = (project: Project | undefined) =>
   project === undefined
-    ? "Its page shows each step until it is up."
-    : `Its page shows each step. Keep the hub open until it is up, since only then ${project.name} can be connected.`;
+    ? null
+    : `Keep the hub open until it is up, since only then ${project.name} can be connected.`;
 
 interface EmptyFieldsProps {
   id: string;
@@ -257,7 +295,7 @@ const EmptyFields = ({
     <Input
       hint={
         <p>
-          {`If one of this name and version was removed from ${machine}, its data stays there until root deletes it, and this opens it again. On a machine that was set up anew it starts empty, and then no project is backed up there while the repository has dumps of it from before. `}
+          {`If one of this name and version was removed from ${machine}, its data stays there until root deletes it, and this opens it again. On a machine set up anew it starts empty, and no project there is backed up while the repository has its older dumps. `}
           <button className={TEXT_LINK} onClick={onFromDump} type="button">
             Start from a dump
           </button>{" "}
@@ -266,12 +304,11 @@ const EmptyFields = ({
       }
       id={id}
       label="Name"
-      onChange={(next) => {
-        onName(next.trim());
-      }}
+      onChange={onName}
       placeholder="shop-db"
       problem={problem ?? undefined}
       readOnly={isSending}
+      sent={sentName(name)}
       shown={shown}
       value={name}
     />
@@ -279,13 +316,13 @@ const EmptyFields = ({
 );
 
 const RESTORE_NOTE =
-  "Its page shows each step. Look at the data once it is up, then connect your projects there.";
+  "Look at the data once it is up, then connect your projects on its page.";
 
 interface SendRowProps {
   idle: string;
   isOff: boolean;
   isSending: boolean;
-  note: string;
+  note: string | null;
   refused: string | null;
 }
 
@@ -322,44 +359,45 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const old = useId();
   const { act, busy, forget, refused } = useAct();
 
-  const [start, setStart] = useState<Start>(
-    route.restore === undefined ? "empty" : "dump"
+  const [draft, setDraft, letGo] = useKeptDraft(
+    "database",
+    draftFor(machines, route)
   );
 
-  const [on, setOn] = useState(
-    () => firstOn(machines, route.machine, start)?.name ?? ""
-  );
-
-  const [name, setName] = useState("");
+  const { choice, env, on, start, version } = draft;
+  const name = nameIn(draft.name);
   const [tried, setTried] = useState(false);
-  const [version, setVersion] = useState<DatabaseVersion>(USUAL_VERSION);
-  const [chosen, setChosen] = useState(route.project ?? NO_PROJECT);
-  const [draft, setDraft] = useState<EnvDraft>(EMPTY_ENV);
+
+  const change = (over: Partial<Draft>) => {
+    setDraft((before) => ({ ...before, ...over }));
+  };
 
   const machine = machines.find((each) => each.name === on) ?? null;
   const databases = databasesIn(machines);
   const here = databases.filter((each) => each.machine === on);
   const there = (projects ?? []).filter((each) => each.machine === on);
-  const project = there.find((each) => each.name === chosen);
+  const project = there.find((each) => each.name === draft.project);
   const isSending = busy !== null;
 
-  const restoring = useRestoring({
+  const restoring = restoringOf({
+    choice,
     machine,
+    onChoice: (next) => {
+      change({ choice: next });
+    },
     opened: route.restore ?? null,
     there: here,
   });
 
-  const { choice, plan } = restoring;
+  const { plan } = restoring;
   const isEmpty = start === "empty";
   const problem = isSending ? null : nameProblem(name, here);
 
   const stand =
-    project === undefined
-      ? null
-      : envStand(draft.env, project, databases, name);
+    project === undefined ? null : envStand(env.env, project, databases, name);
 
   const isReady = isEmpty
-    ? stand === null || canWrite(stand, draft)
+    ? stand === null || canWrite(stand, env)
     : mayHaveBackups(here);
 
   const choose = (next: Start) => {
@@ -367,7 +405,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
       restoring.change({ from: name });
     }
 
-    setStart(next);
+    change({ start: next });
     setTried(false);
     forget();
   };
@@ -381,7 +419,15 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
     const isHere = router.stay();
 
     const done = await act({
-      ask,
+      ask: async () => {
+        const outcome = await ask();
+
+        if (outcome.ok) {
+          letGo();
+        }
+
+        return outcome;
+      },
       of: called,
       shows: (snapshot) => {
         const now = databaseNamed(snapshot.machines, database);
@@ -415,9 +461,9 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
 
     if (project !== undefined) {
       connectsStore.connect(database, {
-        env: draft.env,
+        env: env.env,
         project: project.name,
-        replace: draft.replace,
+        replace: env.replace,
       });
     }
 
@@ -491,9 +537,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
               disabled={isSending}
               machines={machines}
               onChoose={(next) => {
-                setOn(next);
-                setChosen(NO_PROJECT);
-                setDraft(EMPTY_ENV);
+                change({ env: EMPTY_ENV, on: next, project: NO_PROJECT });
                 forget();
               }}
               value={on}
@@ -520,15 +564,19 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
               id={field}
               isSending={isSending}
               machine={on}
-              name={name}
+              name={draft.name}
               onFromDump={() => {
                 flushSync(() => {
                   choose("dump");
                 });
                 focusOn(old);
               }}
-              onName={setName}
-              onVersion={setVersion}
+              onName={(next) => {
+                change({ name: next });
+              }}
+              onVersion={(next) => {
+                change({ version: next });
+              }}
               problem={problem}
               shown={tried || name !== ""}
               version={version}
@@ -552,14 +600,15 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
         {isEmpty ? (
           <Step heading="h2" number={3} title={DATABASE_FORM_STEPS[2]}>
             <Who
-              draft={draft}
+              draft={env}
               isSending={isSending}
               on={on}
               onChoose={(next) => {
-                setChosen(next);
-                setDraft(({ env }) => ({ env, replace: false }));
+                change({ env: { ...env, replace: false }, project: next });
               }}
-              onDraft={setDraft}
+              onDraft={(next) => {
+                change({ env: next });
+              }}
               project={project}
               stand={stand}
               there={there}

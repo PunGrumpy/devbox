@@ -31,7 +31,7 @@ type AnswersStep =
 
 const personOf = (login: string) => ({
   id: "4242",
-  isFixed: false,
+
   role: "owner",
   login,
 });

@@ -1,6 +1,6 @@
 /**
- * What the site says about devbox. Every list and command here comes from the README or docs/, and
- * `test/page.test.tsx` holds each to it.
+ * What the site says about devbox. Every list and command here comes from the README, docs/ or the
+ * hub's page, and `test/page.test.tsx` holds each to it.
  */
 
 export const REPO = "https://github.com/PunGrumpy/devbox";
@@ -12,6 +12,47 @@ export const DEFINITION =
 
 export const INSTALL =
   "curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up";
+
+/** The command New machine gives for a server, with its code, its key and most of its ops left out. */
+export const JOIN =
+  "curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=… sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com --trust=… --name edge-9 --ops project,deploy,…";
+
+/** The hub's sidebar, as `AREA_GROUPS` in `apps/hub/lib/nav.ts` lists it. */
+export const AREAS = [
+  {
+    areas: [
+      { icon: "home", label: "Home" },
+      { icon: "look", label: "Needs a look" },
+      { icon: "activity", label: "Activity" },
+    ],
+    title: null,
+  },
+  {
+    areas: [
+      { icon: "projects", label: "Projects" },
+      { icon: "database", label: "Databases" },
+      { icon: "releases", label: "Releases" },
+      { icon: "globe", label: "Domains" },
+    ],
+    title: "Deploy",
+  },
+  {
+    areas: [
+      { icon: "machines", label: "Machines" },
+      { icon: "agents", label: "Agents" },
+      { icon: "backups", label: "Backups" },
+      { icon: "network", label: "Topology" },
+    ],
+    title: "Fleet",
+  },
+  {
+    areas: [
+      { icon: "plugs", label: "Integrations" },
+      { icon: "settings", label: "Settings" },
+    ],
+    title: "Hub",
+  },
+] as const;
 
 /** The backup's commands and what each says when it works, as `packages/machine/src/backup-run.ts` words it. */
 export const BACKUP_COMMANDS = [
@@ -26,7 +67,6 @@ export const BACKUP_COMMANDS = [
     command: "devbox backup verify",
     says: ["> Success! verify ok: 3 sqlite files restored and readable"],
   },
-  { command: "devbox backup sources", says: [] },
 ] as const;
 
 export const AGENTS = [
@@ -62,60 +102,35 @@ export const TOOLS = [
   { id: "kubectl", name: "kubectl" },
 ] as const;
 
-/** Skills as `docs/agents.md` names them. */
-export const SKILLS = [
-  "mattpocock/skills@grilling",
-  "vercel/turborepo",
-  "vercel-labs/agent-skills@writing-guidelines",
-] as const;
-
 /** The steps of a deploy, named as `docs/projects.md` numbers them and said as the hub's page says them. */
 export const DEPLOY_STEPS = [
-  { does: "Make the image", name: "Build" },
-  { does: "Run it beside the live one", name: "Start" },
-  { does: "Wait until it is healthy", name: "Check" },
-  { does: "Send visitors to it", name: "Switch" },
-  { does: "Stop the old one, and keep it", name: "Settle" },
+  { beat: "build", does: "Make the image", name: "Build" },
+  { beat: "start", does: "Run it beside the live one", name: "Start" },
+  { beat: "check", does: "Wait until it is healthy", name: "Check" },
+  { beat: "switch", does: "Send visitors to it", name: "Switch" },
+  { beat: "settle", does: "Stop the old one, and keep it", name: "Settle" },
 ] as const;
 
 export const NAV = [
-  { href: "#how", label: "How it works" },
-  { href: "#machine", label: "What a machine gets" },
   { href: "#projects", label: "Projects" },
+  { href: "#look", label: "Upkeep" },
+  { href: "#agents", label: "Agents" },
   { href: "#security", label: "Security" },
   { href: "#start", label: "Start" },
 ] as const;
 
-export const PROVIDERS = [
+/** From nothing to a project that is live, each step with the page that says how. */
+export const PROJECT_STEPS = [
   {
-    body: "Sets itself up on every start from an Init Command you paste once.",
-    href: "https://upstash.com/box",
-    name: "Upstash Box",
-    script: "scripts/upstash-start.sh",
+    body: "Put the hub on Cloudflare Workers, in your own account.",
+    page: "cloudflare.md#run-the-hub-on-cloudflare-workers",
   },
   {
-    body: "Run the setup command on a machine with T3 Code turned on. Run it again to update.",
-    href: "https://instabox.sh",
-    name: "instabox",
-    script: "scripts/instabox-setup.sh",
-  },
-] as const;
-
-export const STEPS = [
-  {
-    page: "machine.md",
-    body: "Run the install command on your first machine.",
+    body: "Open New machine there, and run its command on your server.",
+    page: "daemon.md#install-the-daemon-as-root",
   },
   {
-    page: "hub.md",
-    body: "Run the hub there or on Cloudflare Workers, and sign in with GitHub.",
-  },
-  {
-    page: "manage-machines.md#add-a-machine-from-one-of-yours",
-    body: "Add every other machine from the hub's New machine page.",
-  },
-  {
-    page: "manage-machines.md#change-what-a-machine-has",
-    body: "Change what a machine has from its page on the hub.",
+    body: "Open New project, paste a repo, add a domain and press Deploy.",
+    page: "projects.md#set-up-a-project",
   },
 ] as const;

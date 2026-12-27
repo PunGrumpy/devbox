@@ -193,6 +193,9 @@ export const mayAsk = (role: Role, asked: Asked) => {
   );
 };
 
+const ONLY_OWNER =
+  "This is the only owner of this hub. Make somebody else an owner first.";
+
 const iso = () => new Date(Date.now()).toISOString();
 
 const deploying = (id: string, over: Partial<Release> = {}) =>
@@ -294,9 +297,9 @@ export const createModelHub = (facts: Facts = {}) => {
       { name: "edge-8", online: true },
     ],
     people: [
-      { id: "6262", isFixed: true, login: null, role: "owner" },
-      { id: YOU, isFixed: false, login: "made-up-user", role: "owner" },
-      { id: "5151", isFixed: false, login: "example-dev", role: "member" },
+      { id: "6262", login: null, role: "owner" },
+      { id: YOU, login: "made-up-user", role: "owner" },
+      { id: "5151", login: "example-dev", role: "member" },
     ],
     places: [placeOf("1"), placeOf("2", { name: "On call" })],
     projects: [
@@ -718,7 +721,7 @@ export const createModelHub = (facts: Facts = {}) => {
         return refuses(409, `${login} may use this hub already.`);
       }
 
-      const added = { id: nextId(), isFixed: false, login, role };
+      const added = { id: nextId(), login, role };
 
       held.people = [...held.people, added];
 
@@ -731,16 +734,27 @@ export const createModelHub = (facts: Facts = {}) => {
       return refuses(404, "Nobody on this hub has that id.");
     }
 
+    const isAlone =
+      found.role === "owner" &&
+      held.people.every((each) => each === found || each.role !== "owner");
+
+    if (method === "DELETE" && isAlone) {
+      return refuses(409, ONLY_OWNER);
+    }
+
     if (method === "DELETE") {
       held.people = held.people.filter((each) => each !== found);
 
       return says(JSON.stringify(found));
     }
 
-    const changed = {
-      ...found,
-      role: z.object({ role: roleAsk }).parse(body).role,
-    };
+    const { role } = z.object({ role: roleAsk }).parse(body);
+
+    if (isAlone && role !== "owner") {
+      return refuses(409, ONLY_OWNER);
+    }
+
+    const changed = { ...found, role };
 
     held.people = held.people.map((each) => (each === found ? changed : each));
 

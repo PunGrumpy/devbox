@@ -194,7 +194,7 @@ const ProcessHead = ({
           scope="col"
         >
           <button
-            className={`hover:text-fg relative flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 ${end ? "ml-auto flex-row-reverse" : ""} ${active ? "text-fg" : ""}`}
+            className={`hover:text-fg relative flex cursor-pointer items-center gap-1 transition-[color] duration-(--speed-quick) after:absolute after:-inset-x-1 after:-inset-y-2 pointer-coarse:after:-inset-y-3 ${end ? "ml-auto flex-row-reverse" : ""} ${active ? "text-fg" : ""}`}
             onClick={() => {
               onSort(key);
             }}

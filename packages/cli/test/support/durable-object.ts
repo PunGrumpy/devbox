@@ -17,7 +17,7 @@ import type { HubEnv, HubSocket, HubState } from "../../src/hub/worker.ts";
 import { githubSettings, walkSignIn } from "./github.ts";
 import type { Send } from "./github.ts";
 import { MAX_STORED_BYTES, storedSize } from "./kv.ts";
-import { memorySql } from "./record.ts";
+import { databaseOver, memorySql } from "./record.ts";
 
 /** Where the page of the hub in the fake Worker is opened. */
 export const ORIGIN = "https://hub.example.com";
@@ -31,6 +31,8 @@ export interface Breaking {
   /** Makes the next `count` calls to `setAlarm` throw. */
   readonly alarms: (count: number) => void;
 }
+
+const TRANSACTION = /^\s*(?:BEGIN|COMMIT|END|RELEASE|ROLLBACK|SAVEPOINT)\b/iu;
 
 /** Why the hub closed a socket. */
 interface Closing {
@@ -104,6 +106,7 @@ interface Held {
  * A key and its value hold `MAX_STORED_BYTES` together, as they do in a SQLite-backed Durable
  * Object, counting two bytes for each character of a value that holds one past Latin-1. `rows`
  * counts the rows written: one for each put, delete and alarm set. `breaking` makes writes fail.
+ * `sql` reads and changes what it keeps in SQLite, as nobody but a test can.
  * `writes` counts the writes a crash can come between: those with no await between them are one.
  */
 export const durableObject = (
@@ -117,7 +120,8 @@ export const durableObject = (
   };
 
   const stored = new Map<string, string>();
-  const sql = memorySql();
+  const database = databaseOver(memorySql());
+  const { sql } = database;
   const uncaught: string[] = [];
   const background: Promise<unknown>[] = [];
   let groups = 0;
@@ -185,6 +189,12 @@ export const durableObject = (
       },
       sql: {
         exec: (statement, ...values) => {
+          if (TRANSACTION.test(statement)) {
+            throw new Error(
+              "A Durable Object takes transactionSync() for this."
+            );
+          }
+
           const found = [...sql(statement, ...values)];
 
           return { toArray: () => found };
@@ -194,7 +204,7 @@ export const durableObject = (
         const before = new Map(stored);
 
         try {
-          return run();
+          return database.atomically(run);
         } catch (error) {
           stored.clear();
 
@@ -278,6 +288,7 @@ export const durableObject = (
 
   return {
     send,
+    sql,
     uncaught,
     fetch: async (request: Request) => await hub.fetch(request),
     dial: async (token: string) => {

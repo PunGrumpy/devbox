@@ -47,7 +47,7 @@ export const Band = ({ all, rows, title }: BandProps) => {
         </h2>
         {count === rows.length ? null : (
           <PageLink
-            className="hover:text-fg relative ml-auto pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
+            className="hover:text-fg relative ml-auto pointer-coarse:after:absolute pointer-coarse:after:-inset-4"
             href={hrefOf({ kind: "look" })}
           >
             See all

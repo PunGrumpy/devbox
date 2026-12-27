@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { useFocusBack } from "@/components/actions";
 import {
   ActButton,
   DocsLink,
@@ -102,6 +103,9 @@ const DumpRow = ({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(NO_DUMP_DRAFT);
   const acts = useAct();
+  const restore = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(restore, open);
 
   const close = () => {
     setOpen(false);
@@ -134,6 +138,7 @@ const DumpRow = ({
                 setOpen(true);
               }
             }}
+            ref={restore}
             type="button"
           >
             Restore

@@ -62,9 +62,18 @@ interface InputProps {
   readOnly?: boolean;
   /** Set where what is typed must not be read over a shoulder. */
   secret?: boolean;
+  /** What it goes in as, where that is not what was typed. */
+  sent?: string;
   shown: boolean;
   value: string;
 }
+
+/** What a field goes in as, for one whose words are read as something else. */
+export const SentAs = ({ id, sent }: { id: string; sent: string }) => (
+  <span className="text-muted min-w-0 text-xs wrap-anywhere" id={id}>
+    Will be <span className="text-fg font-mono">{sent}</span>
+  </span>
+);
 
 /**
  * A labelled field with room under it for its hint, or for what is wrong with it, kept so nothing
@@ -82,6 +91,7 @@ export const Input = ({
   problem,
   readOnly = false,
   secret = false,
+  sent,
   shown,
   value,
 }: InputProps) => {
@@ -89,7 +99,13 @@ export const Input = ({
   const hintId = hint === undefined ? undefined : `${id}-hint`;
 
   const field = {
-    "aria-describedby": invalid ? `${id}-note` : hintId,
+    "aria-describedby":
+      [
+        sent === undefined ? null : `${id}-sent`,
+        invalid ? `${id}-note` : hintId,
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined,
     "aria-invalid": invalid,
     autoComplete: secret ? "new-password" : "off",
     onChange: ({ target }: ChangeEvent<{ value: string }>) => {
@@ -104,9 +120,12 @@ export const Input = ({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <label className="text-muted text-sm" htmlFor={id}>
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-4">
+        <label className="text-muted text-sm" htmlFor={id}>
+          {label}
+        </label>
+        {sent === undefined ? null : <SentAs id={`${id}-sent`} sent={sent} />}
+      </div>
       {lines === undefined ? (
         <input
           className={FIELD}

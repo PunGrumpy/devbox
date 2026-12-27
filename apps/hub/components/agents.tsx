@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { SystemMark } from "@/components/brand";
 import { EmptyCard } from "@/components/frame";
 import {
@@ -25,6 +23,7 @@ import {
   silentSentences,
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
+import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 
@@ -90,7 +89,7 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
         <span className="flex items-center gap-2">
           {machine === undefined ? null : <SystemMark machine={machine} />}
           <PageLink
-            className="text-fg hover:text-muted transition-[color] duration-(--speed-quick) ease-out"
+            className="text-fg hover:text-muted relative transition-[color] duration-(--speed-quick) ease-out pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
             href={hrefOf({
               kind: "machine",
               name: agent.machine,
@@ -126,7 +125,7 @@ export const FleetAgents = ({
   machines,
   status,
 }: FleetAgentsProps) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search", "");
   const view = fleetAgentsView({ machines }, machine);
   const all = view.groups.flatMap(({ agents }) => agents);
 
@@ -208,7 +207,7 @@ export const FleetAgents = ({
       )}
       {view.machine !== null || view.silent.length === 0 ? null : (
         <details className="text-muted max-w-(--measure) text-sm leading-normal">
-          <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2">
+          <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2 pointer-coarse:after:-inset-y-3">
             {noAgentsFrom(view.silent)}
           </summary>
           <div className="mt-2 flex flex-col gap-2">

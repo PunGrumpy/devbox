@@ -63,7 +63,8 @@ const joined = (held: RecordState, page: Page) => {
 
 /**
  * Each refresh puts the newest rows over the older ones that `more` read. When more came in than one
- * page holds, the two do not meet, and it starts over from the newest.
+ * page holds, the two do not meet, and it starts over from the newest. The rows stay when the last
+ * listener leaves, so Back finds the page as long as it was and where it was scrolled to.
  */
 export const createRecordStore = (
   request: FetchLike,
@@ -82,9 +83,14 @@ export const createRecordStore = (
     }
   };
 
-  const stop = () => {
+  const rest = () => {
     clearTimeout(timer);
     turns.drop();
+    state = { ...state, older: IDLE, why: null };
+  };
+
+  const forget = () => {
+    rest();
     state = ASKING;
   };
 
@@ -112,7 +118,7 @@ export const createRecordStore = (
     }
 
     if (!answer.ok && answer.signedOut) {
-      stop();
+      forget();
       onSignedOut();
 
       return;
@@ -144,7 +150,7 @@ export const createRecordStore = (
     }
 
     if (!answer.ok && answer.signedOut) {
-      stop();
+      forget();
       onSignedOut();
 
       return;
@@ -179,7 +185,7 @@ export const createRecordStore = (
       listeners.delete(listener);
 
       if (listeners.size === 0) {
-        stop();
+        rest();
       }
     };
   };

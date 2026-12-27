@@ -14,6 +14,7 @@ import {
   databaseNamed,
   databasesIn,
   nameProblem,
+  sentName,
   unseenText,
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
@@ -21,6 +22,7 @@ import { freeName, versionsFrom } from "@/lib/from-dump";
 import type { DumpDraft } from "@/lib/from-dump";
 import type { Machine } from "@/lib/machines";
 import { router } from "@/lib/route";
+import { nameIn } from "@/lib/typed-name";
 
 interface RestoreFormProps {
   /** Held by what opens the form, which outlives it: its machine can go offline and come back. */
@@ -53,11 +55,12 @@ export const RestoreForm = ({
     (each) => each.machine === machine
   );
 
-  const name = draft.name ?? freeName(from.name, there);
+  const typed = draft.name ?? freeName(from.name, there);
   const versions = versionsFrom(from.version);
   const version = draft.version ?? versions[0] ?? DATABASE_VERSIONS[0];
 
   const isSending = busy !== null;
+  const name = nameIn(typed);
   const problem = isSending ? null : nameProblem(name, there);
 
   const send = async () => {
@@ -97,13 +100,14 @@ export const RestoreForm = ({
         id={id}
         label="Name of the new database"
         onChange={(next) => {
-          onDraft({ ...draft, name: next.trim() });
+          onDraft({ ...draft, name: next });
         }}
         placeholder={`${from.name}-restored`}
         problem={problem ?? undefined}
         readOnly={isSending}
+        sent={sentName(typed)}
         shown
-        value={name}
+        value={typed}
       />
       {versions.length < 2 ? null : (
         <div className="flex flex-wrap items-center gap-3">
