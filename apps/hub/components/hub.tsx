@@ -14,6 +14,7 @@ import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
 import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
+import { FOLD_KEY, useChords } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationsPart } from "@/components/integrations";
 import { LoginGate } from "@/components/login";
@@ -51,8 +52,6 @@ import { offerToAgents } from "@/lib/agent";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
 import { attention, worstOf } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
-import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
-import type { Chord } from "@/lib/chords";
 import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
@@ -104,7 +103,7 @@ import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 import { followTheme } from "@/lib/theme";
 import { machineUsage } from "@/lib/usage";
-import { sidePreference, toggleSide } from "@/lib/view";
+import { sidePreference } from "@/lib/view";
 
 const getShortcut = () =>
   /Macintosh|Mac OS X/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
@@ -195,7 +194,7 @@ const StepText = ({ step }: { step: Step }) => {
       </span>
     ) : (
       <PageLink
-        className={`${STEP_LINK} relative flex min-w-0 items-center gap-2 after:absolute after:-inset-x-1 after:-inset-y-2`}
+        className={`${STEP_LINK} relative flex min-w-0 items-center gap-2 after:absolute after:-inset-x-1 after:-inset-y-2 pointer-coarse:after:-inset-y-3`}
         href={step.href}
       >
         {text}
@@ -243,7 +242,7 @@ export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
       <ol className="side:text-nav side:font-medium flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">
         <li className={`flex shrink-0 ${deep ? "max-side:hidden" : ""}`}>
           <PageLink
-            className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1`}
+            className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1 pointer-coarse:after:-inset-4`}
             href={hrefOf({ kind: "overview" })}
           >
             <HubLogo className="size-4" />
@@ -269,45 +268,6 @@ export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
       </ol>
     </nav>
   );
-};
-
-const FOLD_KEY = "[";
-
-const SIDEBAR_SHOWS = "(min-width: 60rem) and (pointer: fine)";
-
-const useChords = () => {
-  useEffect(() => {
-    let chord: Chord = null;
-
-    const onKey = (event: KeyboardEvent) => {
-      if (isTakenElsewhere(event)) {
-        chord = null;
-
-        return;
-      }
-
-      const key = keyOf(event);
-
-      if (key === FOLD_KEY && matchMedia(SIDEBAR_SHOWS).matches) {
-        event.preventDefault();
-        toggleSide();
-      }
-
-      const step = chordStep(chord, key, event.timeStamp);
-      ({ chord } = step);
-
-      if (step.to !== null) {
-        event.preventDefault();
-        jump(step.to);
-      }
-    };
-
-    document.addEventListener("keydown", onKey);
-
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, []);
 };
 
 const isSamePage = (left: Route, route: Route) => {

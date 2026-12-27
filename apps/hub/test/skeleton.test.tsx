@@ -72,6 +72,33 @@ describe("the page before the hub has answered", () => {
     expect(page.querySelector("a, button, input")).toBeNull();
   });
 
+  test("leads to every page from its sidebar already", async () => {
+    const page = await opened("#/machines");
+
+    const links = [...page.querySelectorAll(".side a")];
+
+    expect(links.map((link) => link.getAttribute("href"))).toContain(
+      "#/projects"
+    );
+    expect(links.every((link) => link.getAttribute("tabindex") === "-1")).toBe(
+      true
+    );
+  });
+
+  test("takes the keys that lead to a page", async () => {
+    await opened("#/machines");
+
+    await act(async () => {
+      for (const key of ["g", "p"]) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      }
+
+      await Promise.resolve();
+    });
+
+    expect(window.location.hash).toBe("#/projects");
+  });
+
   test.each(["shown", "folded"])(
     "wears the page's own frame with the sidebar %s, so the sheet stays where it is",
     async (side) => {
