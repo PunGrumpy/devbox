@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { useRepoLook } from "@/components/repo-look";
+import { createKept, useKept } from "@/lib/kept";
 import {
   draftOf,
   EMPTY_SPEC,
@@ -61,6 +62,10 @@ const startOf = ({
   port: String(said?.port ?? from.port),
 });
 
+const drafts = createKept<Partial<SpecDraft>>();
+
+const NOTHING_TYPED: Partial<SpecDraft> = {};
+
 interface Drafting {
   readonly machine: string;
   /** Takes the names of the secrets the repo seems to need. */
@@ -90,7 +95,11 @@ export const useDraft = ({
     isNew ? EMPTY_SPEC : draftOf(project)
   );
 
-  const [typed, setTyped] = useState<Partial<SpecDraft>>({});
+  const [typed, setTyped] = useKept(
+    drafts,
+    project === null ? "new" : `${project.machine}/${project.name}`,
+    NOTHING_TYPED
+  );
   const [read, setRead] = useState<Read | null>(null);
   const [named, setNamed] = useState<Named | null>(null);
   const [opened, setOpened] = useState(!isNew);

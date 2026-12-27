@@ -41,6 +41,7 @@ import {
   staleNote,
 } from "@/lib/host";
 import type { DaemonHub, Service } from "@/lib/host";
+import { createKept, useKept, useKeptWords } from "@/lib/kept";
 import { ago } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { requestRestart } from "@/lib/ops";
@@ -405,6 +406,10 @@ const Row = ({
 
 const HEAD = "text-left";
 
+const keptFilters = createKept<ServiceFilter>();
+
+const keptSorts = createKept<ServiceSort>();
+
 interface TableProps {
   machine: Machine;
   onClose: () => void;
@@ -579,9 +584,9 @@ export const Services = ({
   machine: Machine;
   now: number;
 }) => {
-  const [filter, setFilter] = useState<ServiceFilter>("all");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ServiceSort>("need");
+  const [filter, setFilter] = useKept(keptFilters, "services", "all");
+  const [query, setQuery] = useKeptWords("search");
+  const [sort, setSort] = useKept(keptSorts, "services", "need");
   const ops = allowedOps(machine);
   const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
   const usage = reportsUsage(host);

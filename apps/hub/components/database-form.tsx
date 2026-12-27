@@ -46,6 +46,7 @@ import {
 } from "@/lib/from-dump";
 import { allowedOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
+import { createKept, useKept, useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { router } from "@/lib/route";
@@ -54,6 +55,10 @@ import type { Route } from "@/lib/route";
 const NO_PROJECT = "";
 
 type Start = "dump" | "empty";
+
+const starts = createKept<Start>();
+
+const versions = createKept<DatabaseVersion>();
 
 const STARTS = [
   { key: "empty", label: "Empty" },
@@ -307,18 +312,28 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const old = useId();
   const { act, busy, forget, refused } = useAct();
 
-  const [start, setStart] = useState<Start>(
+  const [start, setStart] = useKept<Start>(
+    starts,
+    "start",
     route.restore === undefined ? "empty" : "dump"
   );
 
-  const [on, setOn] = useState(
-    () => firstOn(machines, route.machine, start)?.name ?? ""
+  const [on, setOn] = useKeptWords(
+    "machine",
+    firstOn(machines, route.machine, start)?.name ?? ""
   );
 
-  const [name, setName] = useState("");
+  const [name, setName] = useKeptWords("name");
   const [tried, setTried] = useState(false);
-  const [version, setVersion] = useState<DatabaseVersion>(USUAL_VERSION);
-  const [chosen, setChosen] = useState(route.project ?? NO_PROJECT);
+  const [version, setVersion] = useKept<DatabaseVersion>(
+    versions,
+    "version",
+    USUAL_VERSION
+  );
+  const [chosen, setChosen] = useKeptWords(
+    "project",
+    route.project ?? NO_PROJECT
+  );
   const [draft, setDraft] = useState<EnvDraft>(EMPTY_ENV);
 
   const machine = machines.find((each) => each.name === on) ?? null;

@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { SystemMark } from "@/components/brand";
 import { EmptyCard } from "@/components/frame";
 import { LinkOutIcon } from "@/components/icons";
@@ -20,6 +18,7 @@ import { Away } from "@/components/standing";
 import { SubjectMark } from "@/components/subject-mark";
 import { DOMAIN_HEADS, domainRows, domainsFound } from "@/lib/domains";
 import type { DomainRow } from "@/lib/domains";
+import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
@@ -98,7 +97,7 @@ interface FleetDomainsProps {
  * there, how its certificate stands, and a way to open it.
  */
 export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search");
   const rows = domainRows(projects, snapshot);
   const found = domainsFound(rows, query);
 

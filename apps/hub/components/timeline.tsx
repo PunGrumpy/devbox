@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { DayHead, RowTime, WhyFailed } from "@/components/activity";
 import { SystemMark } from "@/components/brand";
@@ -39,6 +32,7 @@ import {
   silentSentences,
 } from "@/lib/activity";
 import type { FleetRun } from "@/lib/activity";
+import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import {
   askerName,
@@ -359,7 +353,7 @@ export const ActivityList = ({
     openTails.getOpen
   );
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search");
 
   const all = useMemo(
     () =>

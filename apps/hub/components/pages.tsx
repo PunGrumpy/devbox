@@ -19,6 +19,7 @@ import { MetricPeek } from "@/components/popover";
 import { MachineTable } from "@/components/table";
 import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
+import { useKeptWords } from "@/lib/kept";
 import type { Look } from "@/lib/look";
 import { useMay } from "@/lib/my-role";
 import { hrefOf } from "@/lib/route";
@@ -226,7 +227,7 @@ export const MachineList = ({
   sort,
   state,
 }: MachineListProps) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search");
   const heading = useId();
   const counts = filterCounts(rows, marks);
   const shown = rowsIn(rows, { filter: state, marks, query });

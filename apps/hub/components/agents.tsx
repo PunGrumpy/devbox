@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { SystemMark } from "@/components/brand";
 import { EmptyCard } from "@/components/frame";
 import {
@@ -25,6 +23,7 @@ import {
   silentSentences,
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
+import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 
@@ -126,7 +125,7 @@ export const FleetAgents = ({
   machines,
   status,
 }: FleetAgentsProps) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search");
   const view = fleetAgentsView({ machines }, machine);
   const all = view.groups.flatMap(({ agents }) => agents);
 

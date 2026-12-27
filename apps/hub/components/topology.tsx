@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { PANEL } from "@/components/frame";
@@ -8,6 +8,7 @@ import { StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { countText, msText } from "@/lib/count";
+import { useKeptWords } from "@/lib/kept";
 import {
   isTailscaleOnly,
   latencyOf,
@@ -292,7 +293,7 @@ const ConnectionMap = ({
 };
 
 export const Topology = ({ machines }: { machines: readonly Machine[] }) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search");
   const figure = useRef<HTMLElement>(null);
   const focused = useRef<HTMLAnchorElement | null>(null);
 

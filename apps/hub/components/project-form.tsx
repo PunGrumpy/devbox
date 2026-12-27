@@ -29,6 +29,7 @@ import type { Rows } from "@/components/secret-editor";
 import { Notice } from "@/components/tab-parts";
 import { withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
+import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import {
@@ -563,7 +564,8 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   const base = useId();
   const isNew = project === null;
 
-  const [chosen, setChosen] = useState(
+  const [chosen, setChosen] = useKeptWords(
+    "machine",
     project?.machine ?? startsOn(machines, on)
   );
 

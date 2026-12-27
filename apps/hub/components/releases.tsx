@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { EmptyCard } from "@/components/frame";
 import {
   FlushHead,
@@ -17,6 +15,7 @@ import { Back, Of, Role, When } from "@/components/project-releases";
 import { Offline } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
 import { allowedOps } from "@/lib/host";
+import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import {
@@ -115,7 +114,7 @@ export const FleetReleases = ({
   projects,
   state,
 }: FleetReleasesProps) => {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptWords("search");
   const rows = releaseRows(projects);
   const counts = releaseCounts(rows);
   const found = releasesFound(releasesUnder(rows, state), query);
