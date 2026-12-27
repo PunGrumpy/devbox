@@ -91,16 +91,26 @@ const settle = async () => {
   });
 };
 
+const backedUp = (at: string, running: boolean) =>
+  databaseMachine("edge-7", [
+    database("shop-db", {
+      backup: { dumps: [], last: { at, last: "ok" }, running },
+    }),
+  ]);
+
+const show = async (...machines: readonly Machine[]) => {
+  await step(() => {
+    root?.render(<Page machines={machines} />);
+  });
+  await settle();
+};
+
 const mount = async (hash: string, ...machines: readonly Machine[]) => {
   window.location.hash = hash;
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-
-  await step(() => {
-    root?.render(<Page machines={machines} />);
-  });
-  await settle();
+  await show(...machines);
 };
 
 const shown = () =>
@@ -201,6 +211,20 @@ describe("making a database", () => {
     await type("Name it gets the address under", "ORDERS_URL");
 
     expect(button("Make it")?.disabled).toBe(false);
+  });
+
+  test("says so when the machine it was for has left the hub", async () => {
+    const other = databaseMachine("edge-8", []);
+
+    await mount(
+      "#/databases/new?machine=edge-7",
+      databaseMachine("edge-7", []),
+      other
+    );
+    await show(other);
+
+    expect(said()).toContain("edge-7 is no longer on this hub.");
+    expect(button("Make it")?.disabled).toBe(true);
   });
 
   test("gives the command that allows it, with what the machine allows already", async () => {
@@ -430,6 +454,19 @@ describe("a database's page", () => {
 
     expect(said()).toContain("sudo journalctl -u devboxd");
     expect(said()).toContain("None has worked yet.");
+  });
+
+  test("does not say again why a backup was refused once a later one worked", async () => {
+    await mount(
+      "#/databases/edge-7/shop-db/backups",
+      backedUp("2026-12-02T03:40:00Z", false)
+    );
+    await press("Back up now");
+    expect(said()).toContain("Not now.");
+
+    await show(backedUp("2026-12-02T03:40:00Z", true));
+    await show(backedUp("2026-12-02T09:40:00Z", false));
+    expect(said()).not.toContain("Not now.");
   });
 
   test("cannot be removed while a project is connected, and says what stays", async () => {

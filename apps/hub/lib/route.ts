@@ -780,12 +780,14 @@ const CHANGES = ["popstate", "hashchange"] as const;
  * `replace` takes the place of the current one; either way subscribers hear the change. `tidy`
  * replaces an address that names the machine, the project or the database the page shows some other way, such as a
  * tab the page does not know, with its own. `getOutside` is where Settings was opened from, which its
- * way back leads to.
+ * way back leads to. What `stay` gives says later whether the person never left the address they
+ * were at, also where they came back to it.
  */
 export const createRouter = (place: () => Place) => {
   let hash: string | null = null;
   let route: Route = OVERVIEW;
   let outside: Route = OVERVIEW;
+  let visits = 0;
 
   const getRoute = () => {
     const next = place().location.hash;
@@ -793,6 +795,7 @@ export const createRouter = (place: () => Place) => {
     if (next !== hash) {
       hash = next;
       route = parseRoute(next);
+      visits += 1;
     }
 
     if (route.kind !== "settings") {
@@ -812,9 +815,22 @@ export const createRouter = (place: () => Place) => {
     }
   };
 
+  const stay = () => {
+    getRoute();
+
+    const visit = visits;
+
+    return () => {
+      getRoute();
+
+      return visits === visit;
+    };
+  };
+
   return {
     getRoute,
     navigate,
+    stay,
     getOutside: () => outside,
     getServerRoute: () => OVERVIEW,
     subscribe: (listener: () => void) => {

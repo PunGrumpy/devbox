@@ -442,6 +442,11 @@ const play = async (
       step.do === "press" ? await page.press(step.name) : await page.act(step);
 
     const now = photo(page);
+
+    if (now.hash !== before.hash) {
+      page.line.leave();
+    }
+
     const sent = page.line.sentSince(before.sent);
 
     const why =

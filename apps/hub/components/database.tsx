@@ -46,6 +46,7 @@ import { When } from "@/components/project-releases";
 import { Steps } from "@/components/steps";
 import { SubjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
+import { isGoing } from "@/lib/connects";
 import { listed } from "@/lib/count";
 import { requestDatabaseRemoval } from "@/lib/database-ops";
 import {
@@ -366,7 +367,17 @@ const Connected = ({
   const [open, setOpen] = useState(false);
   const connects = useConnectsOf(database);
   const { machine: on, name } = database;
-  const left = projects === null ? [] : projectsLeft(database, projects);
+
+  const going = new Set(
+    connects.flatMap((each) => (isGoing(each) ? [each.asked.project] : []))
+  );
+
+  const left =
+    projects === null
+      ? []
+      : projectsLeft(database, projects).filter(
+          (each) => !going.has(each.name)
+        );
 
   const canConnect =
     allowed &&
@@ -449,7 +460,7 @@ const Connected = ({
               connect={connect}
               key={connect.asked.project}
               machine={machine}
-              projects={projects ?? []}
+              projects={projects}
             />
           ))}
         </div>
@@ -544,15 +555,15 @@ const RemovePanel = ({ database }: { database: FleetDatabase }) => {
   const neverWorked = database.image === null;
 
   const remove = async () => {
-    const here = window.location.hash;
+    const isHere = router.stay();
 
-    const gone = await act({
+    const done = await act({
       ask: async () => await requestDatabaseRemoval(database),
       of: "remove",
       shows: ({ machines }) => databaseNamed(machines, database) === null,
     });
 
-    if (gone && window.location.hash === here) {
+    if (done !== "refused" && isHere()) {
       router.navigate({ kind: "databases" });
     }
   };

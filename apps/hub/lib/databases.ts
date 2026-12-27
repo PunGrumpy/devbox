@@ -210,6 +210,10 @@ export const databaseStanding = ({
     : ("up" satisfies DatabaseStanding);
 };
 
+/** What a page says of a new database its machine took and has not reported in time. */
+export const unseenText = ({ machine, name }: DatabaseName) =>
+  `${machine} took this and has not reported ${name} yet. It is under Databases once it does.`;
+
 /** Whether `database` can take a project now, or a dump: it runs, and nothing is on its way. */
 export const isFree = (database: FleetDatabase) => {
   const standing = databaseStanding(database);

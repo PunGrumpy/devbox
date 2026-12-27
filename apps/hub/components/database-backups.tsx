@@ -6,6 +6,7 @@ import {
   ActButton,
   DocsLink,
   RefusedOr,
+  useAct,
   useDump,
 } from "@/components/database-acts";
 import { RestoreForm } from "@/components/database-restore";
@@ -21,6 +22,7 @@ import {
   isFree,
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
+import { NO_DUMP_DRAFT } from "@/lib/from-dump";
 import type { Machine } from "@/lib/machines";
 import { ACT_WORDS } from "@/lib/project-acts";
 
@@ -98,6 +100,14 @@ const DumpRow = ({
   dump: { readonly at: string; readonly id: string };
 }) => {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(NO_DUMP_DRAFT);
+  const acts = useAct();
+
+  const close = () => {
+    setOpen(false);
+    setDraft(NO_DUMP_DRAFT);
+    acts.forget();
+  };
 
   return (
     <li className="flex flex-col gap-4 px-4 py-3 text-sm">
@@ -116,8 +126,13 @@ const DumpRow = ({
             aria-expanded={open}
             aria-label={`Restore the dump of ${exactTime(at)}`}
             className={`${SMALL_ACTION} ml-auto`}
+            disabled={acts.busy !== null}
             onClick={() => {
-              setOpen(!open);
+              if (open) {
+                close();
+              } else {
+                setOpen(true);
+              }
             }}
             type="button"
           >
@@ -127,12 +142,13 @@ const DumpRow = ({
       </div>
       {open && canRestore ? (
         <RestoreForm
+          acts={acts}
+          draft={draft}
           dump={id}
           from={database}
           machines={machines}
-          onCancel={() => {
-            setOpen(false);
-          }}
+          onCancel={close}
+          onDraft={setDraft}
         />
       ) : null}
     </li>

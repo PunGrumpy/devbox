@@ -16,12 +16,22 @@ type ConnectPhase = "refused" | "sending" | "sent" | "waiting";
  */
 export interface Connect {
   readonly asked: ConnectAsked;
+  /** When it was asked for. */
+  readonly at: number;
   readonly database: DatabaseName;
   readonly message: string | null;
   /** The project's newest release when it was asked for, which has no address of it yet. */
   readonly newest: string | null;
   readonly phase: ConnectPhase;
+  /** Whether its machine has shown the database since. */
+  readonly seen: boolean;
 }
+
+const UNSEEN_MS = 60_000;
+
+/** Whether a connection is on its way, so that nothing asks for the same one again. */
+export const isGoing = ({ phase }: Pick<Connect, "phase">) =>
+  phase === "sending" || phase === "waiting";
 
 const isConnect = (one: Connect, other: Connect) =>
   isDatabase(one.database, other.database) &&
@@ -89,9 +99,39 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
     }
   };
 
+  const goneText = (
+    { at, database, seen }: Connect,
+    { machines }: Snapshot
+  ) => {
+    const machine = machines.find(({ name }) => name === database.machine);
+
+    if (machine === undefined) {
+      return `${database.machine} is no longer on this hub.`;
+    }
+
+    return seen || (machine.state !== "offline" && Date.now() - at > UNSEEN_MS)
+      ? `${database.machine} has no ${database.name} any more.`
+      : null;
+  };
+
+  const lookAt = (connect: Connect, snapshot: Snapshot) => {
+    const database = databaseNamed(snapshot.machines, connect.database);
+
+    if (database === null) {
+      const message = goneText(connect, snapshot);
+
+      if (message !== null) {
+        put({ ...connect, message, phase: "refused" });
+      }
+    } else if (isFree(database)) {
+      void send(connect);
+    } else if (!connect.seen) {
+      put({ ...connect, seen: true });
+    }
+  };
+
   const look = () => {
     const waiting = connects.filter(({ phase }) => phase === "waiting");
-    const machines = hub.getSnapshot()?.machines ?? [];
 
     if (waiting.length === 0) {
       unwatch?.();
@@ -100,12 +140,14 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
       return;
     }
 
-    for (const connect of waiting) {
-      const database = databaseNamed(machines, connect.database);
+    const snapshot = hub.getSnapshot();
 
-      if (database !== null && isFree(database)) {
-        void send(connect);
-      }
+    if (snapshot === null) {
+      return;
+    }
+
+    for (const connect of waiting) {
+      lookAt(connect, snapshot);
     }
   };
 
@@ -113,18 +155,28 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
     connect: (database: DatabaseName, asked: ConnectAsked) => {
       const { machine, name } = database;
 
-      put({
+      const connect = {
         asked,
+        at: Date.now(),
         database: { machine, name },
         message: null,
         newest: null,
         phase: "waiting",
-      });
+        seen: false,
+      } satisfies Connect;
 
+      if (connects.some((each) => isGoing(each) && isConnect(each, connect))) {
+        return;
+      }
+
+      put(connect);
       unwatch ??= hub.subscribe(look);
       look();
     },
-    forget: drop,
+    forget: (connect: Connect) => {
+      drop(connect);
+      look();
+    },
     getConnects: () => connects,
     subscribe: (listener: () => void) => {
       listeners.add(listener);

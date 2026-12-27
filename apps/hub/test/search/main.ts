@@ -4,6 +4,7 @@ import type { Look } from "../../../../packages/cli/test/search/search";
 import { addMachine } from "./add-machine";
 import { answers } from "./answers";
 import { command } from "./command";
+import { databases } from "./databases";
 import { log } from "./log";
 import { noticePlaces } from "./notice-places";
 import { people } from "./people";
@@ -19,6 +20,7 @@ const SEARCHES = new Map<string, Look>([
   ["command", searching(command)],
   ["views", searching(views)],
   ["answers", searching(answers)],
+  ["databases", searching(databases)],
   ["people", searching(people)],
   ["notice-places", searching(noticePlaces)],
 ]);

@@ -59,7 +59,8 @@ const gaveUp = () =>
 
 /**
  * The way to the model hub. It can be slow, lose an answer after the hub acted on what was asked,
- * or be down. The page gives up on what nobody answers, as its own waits have it do.
+ * or be down. The page gives up on what nobody answers, as its own waits have it do. A person who
+ * leaves a page and asks for the same again on another visit means to, so `twice` tells of one visit.
  */
 export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
   let now: LineState = "quick";
@@ -67,17 +68,18 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
   let sent: readonly Asked[] = [];
   let taken = 0;
   let twice = false;
+  let visitFrom = 0;
   let refused: readonly Refused[] = [];
   let told: ReadonlyMap<string, string> = new Map();
 
-  const leave = (one: Waiting) => {
+  const settle = (one: Waiting) => {
     waiting = waiting.filter((each) => each !== one);
   };
 
   const answer = (one: Waiting) => {
     const { asked, before, reply } = one;
 
-    leave(one);
+    settle(one);
 
     if (isChange(asked) && reply.status < HTTP_REFUSED) {
       taken += 1;
@@ -96,7 +98,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
       const one = waiting[at];
 
       if (one !== undefined && lost) {
-        leave(one);
+        settle(one);
         one.fail(new TypeError("fetch failed"));
       } else if (one !== undefined) {
         answer(one);
@@ -117,7 +119,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
     }),
     giveUp: () => {
       for (const one of waiting.filter(({ until }) => until <= Date.now())) {
-        leave(one);
+        settle(one);
         one.fail(gaveUp());
       }
     },
@@ -127,7 +129,8 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
 
       if (isChange(asked)) {
         twice ||= waiting.some(
-          (each) => wordsOf(each.asked) === wordsOf(asked)
+          (each) =>
+            each.before >= visitFrom && wordsOf(each.asked) === wordsOf(asked)
         );
         sent = [...sent, asked];
       }
@@ -151,6 +154,9 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
       }
 
       return await promise;
+    },
+    leave: () => {
+      visitFrom = sent.length;
     },
     refusedSince: (before: number) => refused.slice(before),
     sentSince: (before: number) => sent.slice(before),

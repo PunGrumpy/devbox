@@ -77,9 +77,12 @@ const hubWith = (first: Partial<Database>, answer = Response.json({})) => {
     listeners,
     sent,
     phases: () => connects.getConnects().map(({ phase }) => phase),
-    show: async (over: Partial<Database>) => {
+    show: async (over: Partial<Database> | null) => {
       snapshot = snapshotOf([
-        databaseMachine("edge-7", [database("shop-db", over)]),
+        databaseMachine(
+          "edge-7",
+          over === null ? [] : [database("shop-db", over)]
+        ),
       ]);
 
       for (const listener of listeners) {
@@ -124,6 +127,21 @@ describe("a project that waits for its new database", () => {
     expect(hub.phases()).toEqual(["waiting"]);
     expect(hub.sent).toEqual([]);
   });
+});
+
+test("a project waits no longer for a database that was removed", async () => {
+  const going = { image: null, last: goingAt("pull"), running: false };
+  const hub = hubWith(going);
+
+  hub.connects.connect(DATABASE, ASKED);
+  await hub.show(going);
+  await hub.show(null);
+
+  expect(hub.phases()).toEqual(["refused"]);
+  expect(hub.connects.getConnects().at(0)?.message).toBe(
+    "edge-7 has no shop-db any more."
+  );
+  expect(hub.sent).toEqual([]);
 });
 
 test("a connection the machine refused says why, and is asked for again in its place", async () => {
