@@ -49,6 +49,17 @@ const runBinary = (env: Record<string, string>, ...args: readonly string[]) => {
   };
 };
 
+const runBeside = (file: string) => {
+  const ran = Bun.spawnSync([file, "--version"], {
+    cwd: project,
+    env: { HOME: buildDir },
+    stdin: "ignore",
+  });
+
+  return { code: ran.exitCode, out: ran.stdout.toString() };
+};
+
+let besideOwnCode: ReturnType<typeof runBeside>[];
 let doctor: ReturnType<typeof runBinary>;
 let bogus: ReturnType<typeof runBinary>;
 let folderGone: ReturnType<typeof inShell>;
@@ -70,6 +81,8 @@ beforeAll(() => {
   mkdirSync(project);
   writeFileSync(path.join(project, "bunfig.toml"), 'preload = ["./own.ts"]\n');
   writeFileSync(path.join(project, "own.ts"), 'console.log("ran own.ts");\n');
+
+  besideOwnCode = [binary, daemon].map(runBeside);
 
   const f = makeFixture();
   const env = { ...f.env, PATH: process.env.PATH ?? "", NO_COLOR: "1" };
@@ -120,19 +133,9 @@ test("a reader that stops early, such as head, hears nothing", () => {
   expect(readerGone).toEqual({ code: 0, err: "" });
 });
 
-test.each([
-  ["devbox", binary],
-  ["devboxd", daemon],
-])(
-  "a compiled %s runs no code of the folder it is started in",
-  (_name, file) => {
-    const ran = Bun.spawnSync([file, "--version"], {
-      cwd: project,
-      env: { HOME: buildDir },
-      stdin: "ignore",
-    });
-
-    expect(ran.exitCode).toBe(0);
-    expect(ran.stdout.toString()).not.toContain("ran own.ts");
-  }
-);
+test("neither compiled devbox nor devboxd runs code of the folder it is started in", () => {
+  expect(besideOwnCode.map(({ code }) => code)).toEqual([0, 0]);
+  expect(besideOwnCode.map(({ out }) => out).join("")).not.toContain(
+    "ran own.ts"
+  );
+});
