@@ -10,8 +10,6 @@ import {
   containersOf,
   dockerAnswers,
   DockerError,
-  dropTag,
-  naming,
   keepRunning,
   newestOf,
   remove,
@@ -25,6 +23,7 @@ import {
 import type { Container } from "./docker.ts";
 import {
   buildDir,
+  dropBuild,
   dropOldLogs,
   envOf,
   forgetProject,
@@ -37,6 +36,7 @@ import {
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
 import { forgetKey, gitEnvOf } from "./keys.ts";
+import { dropLeft, pulling, willPull } from "./pulled.ts";
 import { atStep, builtFrom, nowFailed, nowLive, releaseOf } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
@@ -190,8 +190,8 @@ const look = (kept: Kept) =>
       seen: {
         built: yield* builtOf(kept.name),
         running: up.map(({ release }) => release),
-        proxied: yield* proxiedNow(kept.name),
         passed: stillPassed ? passed.release : null,
+        proxied: yield* proxiedNow(kept.name),
       },
     };
   });
@@ -214,10 +214,7 @@ const buildIt = (kept: Kept, release: string) =>
     const env = yield* gitEnvOf(places, name, source);
 
     const building = Effect.gen(function* () {
-      const { brought, of } =
-        known === null
-          ? yield* newestOf(source, env, log)
-          : { brought: null, of: known };
+      const of = known ?? (yield* newestOf(source, env, log, willPull(places)));
 
       if (known === null) {
         yield* change(kept, (record) => builtFrom(record, release, of));
@@ -232,16 +229,13 @@ const buildIt = (kept: Kept, release: string) =>
           source,
           dir: buildDir(places, name),
           project: name,
+          willPull: willPull(places),
         },
         log
       );
-
-      if (brought !== null) {
-        yield* dropTag(brought);
-      }
     });
 
-    yield* source.kind === "image" ? naming.withPermit(building) : building;
+    yield* source.kind === "image" ? pulling(places, building) : building;
   });
 
 const exitedOf = (container: Container | undefined) =>
@@ -471,6 +465,8 @@ const tidy = (
     }
 
     yield* dropOldLogs(places, record);
+    yield* dropBuild(places, name);
+    yield* dropLeft(places);
   });
 
 const takenOff = (kept: Kept) =>
@@ -496,6 +492,7 @@ const takenOff = (kept: Kept) =>
     }
 
     yield* removeNetwork(name);
+    yield* dropLeft(places);
     yield* forgetKey(places, name);
     yield* forgetProject(places, name);
     kept.isGone = true;

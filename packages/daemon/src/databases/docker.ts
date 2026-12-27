@@ -7,13 +7,14 @@ import {
   digestOf,
   docker,
   DockerError,
-  dropTag,
   exists,
   labelled,
   networkOf,
   settleNetwork,
   settleProjectNetwork,
+  untag,
 } from "../deploy/docker.ts";
+import type { WillPull } from "../deploy/docker.ts";
 
 // WARNING: each tag names the Debian release too. PostgreSQL sorts text by the rules of its system's C library, and one that moves to another under a volume can no longer find rows by its indexes.
 const IMAGES = {
@@ -73,48 +74,39 @@ export const databaseImageOf = (database: string, image: string) =>
 export const isHere = (database: string, image: string) =>
   exists(["image", "inspect", databaseImageOf(database, image)]);
 
-const bringing = <A, E, R>(ref: string, then: Effect.Effect<A, E, R>) =>
+/** Has `image`, a digest, on the machine for `database`. It runs in `pulling`. */
+export const pull = (database: string, image: string, willPull: WillPull) =>
   Effect.gen(function* () {
-    const wasHere = yield* exists(["image", "inspect", ref]);
-    yield* docker(["pull", ref], BUILD_MS);
-    const got = yield* then;
-
-    if (!wasHere) {
-      yield* dropTag(ref);
-    }
-
-    return got;
+    yield* willPull(image);
+    yield* docker(["pull", image], BUILD_MS);
+    yield* docker(["tag", image, databaseImageOf(database, image)]);
   });
-
-/** Has `image`, a digest, on the machine for `database`. */
-export const pull = (database: string, image: string) =>
-  bringing(image, docker(["tag", image, databaseImageOf(database, image)]));
 
 /**
  * The digest of the newest image of `engine` at `version`, once it is on the machine for `database`.
- * The engine's own tag goes again where it was not there before. It runs
- * while `naming` is held, and so does `pull`.
+ * It runs in `pulling`.
  */
-export const findNewest = (database: string, { engine, version }: Kind) => {
-  const tag = IMAGES[engine][version];
+export const findNewest = (
+  database: string,
+  { engine, version }: Kind,
+  willPull: WillPull
+) =>
+  Effect.gen(function* () {
+    const tag = IMAGES[engine][version];
+    yield* willPull(tag);
+    yield* docker(["pull", tag], BUILD_MS);
+    const image = yield* digestOf(tag);
 
-  return bringing(
-    tag,
-    Effect.gen(function* () {
-      const image = yield* digestOf(tag);
+    if (image === undefined) {
+      return yield* new DockerError({
+        message: `docker did not say which ${tag} it pulled`,
+      });
+    }
 
-      if (image === undefined) {
-        return yield* new DockerError({
-          message: `docker did not say which ${tag} it pulled`,
-        });
-      }
+    yield* docker(["tag", tag, databaseImageOf(database, image)]);
 
-      yield* docker(["tag", tag, databaseImageOf(database, image)]);
-
-      return image;
-    })
-  );
-};
+    return image;
+  });
 
 /** What kind of database the volume of `database` holds, as `kindOf` says it, or null where there is no volume. */
 export const volumeKind = (database: string) =>
@@ -333,6 +325,24 @@ export const isReady = (database: string) =>
     return ran.code === 0;
   });
 
-/** Takes the image `database` ran off the machine, unless something else there uses it. */
-export const dropImage = (database: string, image: string) =>
-  dropTag(databaseImageOf(database, image));
+/** Takes every image `database` has but `live` off the machine, unless something else there uses it. */
+export const dropImages = (database: string, live: string | null) =>
+  Effect.gen(function* () {
+    const wanted = live === null ? null : databaseImageOf(database, live);
+
+    const tags = yield* docker([
+      "image",
+      "ls",
+      "--format",
+      "{{.Tag}}",
+      `devbox-db/${database}`,
+    ]);
+
+    for (const tag of tags.split("\n").filter((each) => each !== "")) {
+      const image = `devbox-db/${database}:${tag}`;
+
+      if (image !== wanted) {
+        yield* untag(image);
+      }
+    }
+  });

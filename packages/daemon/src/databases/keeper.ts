@@ -2,11 +2,12 @@ import { Output } from "@devbox/machine/output.ts";
 import { moment } from "@devbox/machine/signed.ts";
 import { Effect, Option, Queue, Semaphore } from "effect";
 
-import { DockerError, naming, reasonOf, saidIn } from "../deploy/docker.ts";
+import { DockerError, reasonOf, saidIn } from "../deploy/docker.ts";
 import type { Labelled } from "../deploy/docker.ts";
 import { nowIso } from "../deploy/files.ts";
+import { dropLeft, pulling, willPull } from "../deploy/pulled.ts";
 import {
-  dropImage,
+  dropImages,
   dropVolume,
   findNewest,
   isHere,
@@ -20,7 +21,12 @@ import {
   startServer,
   takeDown,
 } from "./docker.ts";
-import { beginAgain, restoreInto, settledOrigin } from "./dumps.ts";
+import {
+  beginAgain,
+  dropRestore,
+  restoreInto,
+  settledOrigin,
+} from "./dumps.ts";
 import {
   forgetDatabase,
   passwordFile,
@@ -273,31 +279,37 @@ const restoreIt = (kept: Kept) =>
     kept.restored = passed;
   });
 
-const settleOn = (kept: Kept, image: string) =>
+const settleOn = (kept: Kept) =>
   Effect.gen(function* () {
-    const { live } = kept.record;
     yield* keepServer(kept.name);
     const at = yield* nowIso;
     yield* change(kept, (record) => nowSettled(record, at));
+  });
 
-    if (live !== null && live !== image) {
-      yield* dropImage(kept.name, live);
-    }
+const tidy = ({ name, places, record }: Kept) =>
+  Effect.gen(function* () {
+    yield* dropImages(name, record.live);
+    yield* dropRestore(places, name);
+    yield* dropLeft(places);
   });
 
 const act = (kept: Kept, step: Step) =>
   Effect.gen(function* () {
     switch (step.do) {
       case "find": {
-        const image = yield* naming.withPermit(
-          findNewest(kept.name, kept.record)
+        const image = yield* pulling(
+          kept.places,
+          findNewest(kept.name, kept.record, willPull(kept.places))
         );
 
         return yield* change(kept, (record) => foundAt(record, image));
       }
 
       case "pull": {
-        return yield* naming.withPermit(pull(kept.name, step.image));
+        return yield* pulling(
+          kept.places,
+          pull(kept.name, step.image, willPull(kept.places))
+        );
       }
 
       case "stop": {
@@ -317,7 +329,7 @@ const act = (kept: Kept, step: Step) =>
       }
 
       case "settle": {
-        return yield* settleOn(kept, step.image);
+        return yield* settleOn(kept);
       }
 
       default: {
@@ -340,10 +352,9 @@ const takenOff = (kept: Kept) =>
       yield* dropVolume(name);
     }
 
-    if (record.live !== null) {
-      yield* dropImage(name, record.live);
-    }
-
+    yield* dropImages(name, null);
+    yield* dropRestore(places, name);
+    yield* dropLeft(places);
     yield* forgetDatabase(places, name);
     kept.isGone = true;
   });
@@ -367,6 +378,8 @@ const once = (kept: Kept) =>
     const step = stepOf(standing, yield* look(kept));
 
     if (step === null) {
+      yield* tidy(kept);
+
       return "rest" as const;
     }
 

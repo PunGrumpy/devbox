@@ -357,6 +357,14 @@ export const beginAgain = (places: BackupPlaces, database: string) =>
     yield* fs.remove(begun, { recursive: true, force: true });
   }).pipe(Effect.mapError(fsFailed));
 
+/** Takes away what a restore into `database` that was cut off had brought. */
+export const dropRestore = (places: BackupPlaces, database: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const { restore } = databaseBackupFiles(places, database);
+    yield* fs.remove(restore, { recursive: true, force: true });
+  }).pipe(Effect.mapError(fsFailed));
+
 const repositoryOf = (places: BackupPlaces, database: string) =>
   repositoryFor(places, databaseTagOf(database), ["restic"]);
 

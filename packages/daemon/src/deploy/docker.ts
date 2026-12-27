@@ -211,12 +211,10 @@ export const digestOf = (image: string) =>
         .find((each) => DIGEST.test(each) && repoOf(each) === repoOf(image))
   );
 
-/** What a new release is built from. */
-export interface Newest {
-  readonly of: string;
-  /** The tag finding it left on the machine, which was not there before, or null. */
-  readonly brought: string | null;
-}
+/** Told each name an image is about to be pulled as. */
+export type WillPull = (
+  name: string
+) => Effect.Effect<void, DockerError, FileSystem.FileSystem | Host>;
 
 /**
  * What a new release of `source` is built from: the commit its branch is at, or the digest its image
@@ -224,32 +222,28 @@ export interface Newest {
  * again, however much the branch has moved. Docker may list a digest for each name an image has
  * here, a release's own among them, and only the source's can be pulled.
  */
-export const newestOf = (source: ProjectSource, env: GitEnv, log: string) =>
+export const newestOf = (
+  source: ProjectSource,
+  env: GitEnv,
+  log: string,
+  willPull: WillPull
+) =>
   Effect.gen(function* () {
     if (source.kind === "repo") {
-      return {
-        brought: null,
-        of: yield* headOf(source, env),
-      } satisfies Newest;
+      return yield* headOf(source, env);
     }
 
     if (DIGEST.test(source.image)) {
-      return { brought: null, of: source.image } satisfies Newest;
+      return source.image;
     }
 
-    const wasHere = yield* exists(["image", "inspect", source.image]);
-
+    yield* willPull(source.image);
     yield* Effect.flatMap(
       logged(log, ["docker", "pull", source.image], BUILD_MS),
       (ran) => orWhy(ran, `docker did not pull ${source.image}`)
     );
 
-    const digest = yield* digestOf(source.image);
-
-    return {
-      of: digest ?? source.image,
-      brought: digest === undefined || wasHere ? null : source.image,
-    } satisfies Newest;
+    return (yield* digestOf(source.image)) ?? source.image;
   });
 
 /**
@@ -258,9 +252,13 @@ export const newestOf = (source: ProjectSource, env: GitEnv, log: string) =>
  */
 export const naming = Semaphore.makeUnsafe(1);
 
-/** Takes the tag `newestOf` brought off the machine, once a release has the image under its own. */
-export const dropTag = (tag: string) =>
-  docker(["image", "rm", tag], STOP_MS).pipe(Effect.ignore);
+/** Takes the name `tag` off an image, unless docker does not answer, and says whether it did. */
+export const untag = (tag: string) =>
+  Effect.gen(function* () {
+    const { code } = yield* asked(["docker", "image", "rm", tag], STOP_MS);
+
+    return code === 0 || (code !== TIMED_OUT && (yield* dockerAnswers));
+  });
 
 const FETCH_MS = 5 * 60_000;
 
@@ -327,6 +325,7 @@ export const build = (
     project,
     release,
     source,
+    willPull,
   }: {
     readonly project: string;
     readonly release: string;
@@ -336,6 +335,7 @@ export const build = (
     readonly env: GitEnv;
     /** A folder of this build's own, for a repo git has to fetch. */
     readonly dir: string;
+    readonly willPull: WillPull;
   },
   log: string
 ) =>
@@ -357,6 +357,7 @@ export const build = (
       );
     }
 
+    yield* willPull(of);
     yield* Effect.flatMap(
       logged(log, ["docker", "pull", of], BUILD_MS),
       (ran) => orWhy(ran, `docker did not pull ${of}`)
