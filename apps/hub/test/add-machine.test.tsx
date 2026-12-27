@@ -13,7 +13,6 @@ import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  AddMachine,
   AddMachineSheet,
   ArrivalStep,
   CommandStep,
@@ -73,7 +72,7 @@ const sheet = (
     <AddMachineSheet enroll={enroll} hubKey={hubKey} machines={machines} />
   );
 
-describe("Add a machine", () => {
+describe("A machine I code on", () => {
   test("a hub on Cloudflare makes a join code before it shows a command, with the first machine waiting filled in", () => {
     const html = sheet(true);
 
@@ -167,7 +166,7 @@ const installed = (phase: Sheet["phase"]) =>
 const arrived = (at: Sheet) =>
   renderToStaticMarkup(<ArrivalStep dispatch={nothingDispatched} sheet={at} />);
 
-describe("Add a machine from one of yours", () => {
+describe("A machine I code on, from one of yours", () => {
   test("when a machine can install, the way is a choice that starts on the command, with ssh one click away", () => {
     const html = sheet(false, KEY, [waiting, installer]);
 
@@ -236,7 +235,7 @@ describe("Add a machine from one of yours", () => {
 
     const arrival = arrived(installed(at));
 
-    expect(arrival).toContain("Waiting for edge-7 to report…");
+    expect(arrival).toContain("Waiting for edge-7 to connect…");
     expect(arrival).not.toContain("Open edge-7");
   });
 
@@ -258,7 +257,7 @@ describe("Add a machine from one of yours", () => {
     );
 
     expect(arrival).toContain(
-      "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
+      "A machine named edge-7 is connected to this hub already, so this page cannot tell the new one from it."
     );
     expect(arrival).toContain("Open edge-7");
   });
@@ -307,7 +306,7 @@ describe("Add a machine from one of yours", () => {
   test("once the new machine reports, the dialog leads to it", () => {
     const arrival = arrived(installed({ job: JOB, kind: "joined", log: LOG }));
 
-    expect(arrival).toContain("edge-7 reported");
+    expect(arrival).toContain("edge-7 is connected");
     expect(arrival).toContain('href="#/machines/edge-7"');
     expect(arrival).toContain("Open edge-7");
   });
@@ -366,7 +365,7 @@ const statusOf = (html: string) => {
     .join(" ");
 };
 
-describe("Add a machine by its command", () => {
+describe("A machine I code on, by its command", () => {
   test("a command with a code says how long the code still works, in steady digits", () => {
     const html = pasted(play(...MINT));
 
@@ -384,7 +383,7 @@ describe("Add a machine by its command", () => {
     );
 
     expect(statusOf(html)).toBe(
-      "Waiting for edge-7 to report… Keep this open."
+      "Waiting for edge-7 to connect… Keep this open."
     );
     expect(html).toContain("motion-safe:animate-[working");
     expect(html).toContain(`--join=${MINTED.code}`);
@@ -396,7 +395,7 @@ describe("Add a machine by its command", () => {
   test("a hub on a machine waits the same way, with no code and no clock", () => {
     const html = pasted(play({ machines: [], type: "copied" }), false);
 
-    expect(statusOf(html)).toContain("Waiting for edge-7 to report…");
+    expect(statusOf(html)).toContain("Waiting for edge-7 to connect…");
     expect(html).not.toContain("works for");
   });
 
@@ -412,7 +411,7 @@ describe("Add a machine by its command", () => {
       )
     );
 
-    expect(statusOf(html)).toBe("edge-7 reported");
+    expect(statusOf(html)).toBe("edge-7 is connected");
     expect(html).toContain('href="#/machines/edge-7"');
     expect(html).toContain("Open edge-7");
     expect(html).toContain("Add another machine");
@@ -431,7 +430,7 @@ describe("Add a machine by its command", () => {
     );
 
     expect(statusOf(html)).toBe(
-      "A machine named edge-7 already reports to this hub, so this page cannot tell its next report from the last."
+      "A machine named edge-7 is connected to this hub already, so this page cannot tell the new one from it."
     );
     expect(html).toContain("Open edge-7");
     expect(html).not.toContain('type="submit"');
@@ -484,58 +483,6 @@ describe("the install step", () => {
       expect(html).not.toContain('type="submit"');
       expect(html).toContain('role="log"');
     }
-  });
-});
-
-const openSheet = (machines: readonly Machine[]) => {
-  const page = new DOMParser().parseFromString(
-    renderToStaticMarkup(
-      <AddMachine enroll hubKey={KEY} machines={machines} />
-    ),
-    "text/html"
-  );
-
-  const form = page.querySelector("form");
-
-  const close = [...page.querySelectorAll("button")].find(
-    ({ textContent }) => textContent === "Close"
-  );
-
-  return {
-    close,
-    form,
-    dialog: page.querySelector("dialog"),
-    steps: [...page.querySelectorAll("h3")].map(
-      ({ textContent }) => textContent
-    ),
-    submit: page.querySelector<HTMLButtonElement>('button[type="submit"]'),
-    title: page.querySelector("h2"),
-  };
-};
-
-describe("the open dialog", () => {
-  beforeAll(() => {
-    GlobalRegistrator.register({ url: "https://hub.example.com/" });
-  });
-
-  afterAll(async () => {
-    await GlobalRegistrator.unregister();
-  });
-
-  test("is named by its title, with two numbered steps, a button that submits the form, and Close outside it", () => {
-    const { close, dialog, form, steps, submit, title } = openSheet([
-      waiting,
-      installer,
-    ]);
-
-    expect(title?.textContent).toBe("Add a machine");
-    expect(dialog?.getAttribute("aria-labelledby")).toBe(title?.id ?? "");
-    expect(steps).toEqual(["Run this on edge-7", "It reports to this hub"]);
-    expect(submit?.textContent).toBe("Make a command");
-    expect(submit?.form).toBe(form);
-    expect(form?.contains(title ?? null)).toBe(false);
-    expect(close?.type).toBe("button");
-    expect(form?.contains(close ?? null)).toBe(false);
   });
 });
 

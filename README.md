@@ -55,7 +55,7 @@ The hub runs on one of your machines or as a Cloudflare Worker in your own accou
 
 1. Start it on a machine with [`devbox up --hub`](./docs/hub.md), or [deploy the Worker](./docs/cloudflare.md#run-the-hub-on-cloudflare-workers).
 2. [Sign in with GitHub](./docs/hub.md#sign-in-with-github). Only the accounts you list get in.
-3. Select **Add a machine** for each other machine. The hub writes the install command, or [installs over ssh](./docs/manage-machines.md#add-a-machine-from-one-of-yours) from a machine you already have.
+3. Select **New machine** for each other machine. For a server that runs your projects, the hub writes the [command that joins it](./docs/daemon.md#install-the-daemon-as-root). For one you code on, it writes the install command, or [installs over ssh](./docs/manage-machines.md#add-a-machine-from-one-of-yours) from a machine you already have.
 4. [Change what a machine has](./docs/manage-machines.md#change-what-a-machine-has) from its page.
 
 ## How it works

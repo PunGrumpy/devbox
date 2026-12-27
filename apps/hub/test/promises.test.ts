@@ -9,7 +9,7 @@ import { store } from "./search/store";
 import { views } from "./search/views";
 
 describe("whatever order things happen in", () => {
-  test("Add a machine shows a command whose code works for the name typed, and always has a way on", async () => {
+  test("New machine shows a command whose code works for the name typed, and always has a way on", async () => {
     expect(await foundBy(addMachine, [1, 5, 7, 15, 1751])).toEqual([]);
   });
 

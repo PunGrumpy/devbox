@@ -61,7 +61,7 @@ describe("a page that makes something", () => {
   test.each([
     ["#/projects/new", "Setting up a project"],
     ["#/databases/new", "Making a database"],
-    ["#/new", "Making a machine"],
+    ["#/new", "Adding a machine"],
   ])(
     "at %s says why a member may not, and shows no form",
     async (address, what) => {
@@ -85,7 +85,6 @@ describe("a page that makes something", () => {
 
     expect(names().includes("Set one up")).toBe(isLed);
     expect(names().includes("New")).toBe(isLed);
-    expect(document.querySelector("dialog#add-machine") !== null).toBe(isLed);
   });
 
   test("has no way in on a hub without machines but for an owner", async () => {
@@ -93,7 +92,7 @@ describe("a page that makes something", () => {
     await show("#/", [], [], "signed-in", "viewer");
 
     expect(text()).toContain("Once an owner of this hub adds one");
-    expect(names()).not.toContain("Add a machine");
+    expect(names()).not.toContain("New machine");
   });
 });
 

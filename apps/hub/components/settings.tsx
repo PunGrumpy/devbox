@@ -124,7 +124,7 @@ const PROVISION = {
 const pagesWithKeys = (offers: Offers) =>
   [
     ...areasFor(offers).flatMap(({ areas }) => areas),
-    ...(offers.has("provision") ? [PROVISION] : []),
+    ...(offers.has("new-machine") ? [PROVISION] : []),
   ].flatMap(({ label, to }) => {
     const keys = chordTo(to);
 
@@ -149,7 +149,7 @@ const Shortcuts = ({ offers, search }: ShortcutsProps) => (
           <Keys keys={[search]} /> or <Keys keys={["/"]} />
         </Pressed>
       </Setting>
-      {offers.has("add-machine") ? (
+      {offers.has("new-machine") ? (
         <Setting about="A machine or a project." name="New">
           <Pressed>
             <Keys keys={[NEW_KEY.toUpperCase()]} />

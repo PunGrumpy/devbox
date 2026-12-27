@@ -4,11 +4,13 @@ A project is a repo or an image that runs on one of your machines behind its own
 
 ## Get a machine ready
 
-The machine needs [`devboxd`](daemon.md), `git` and Docker. It needs ports 80 and 443 free, and open to visitors. On Ubuntu or Debian, a [blueprint](provision.md#write-a-blueprint) can bring Docker from the first boot:
+The machine needs [`devboxd`](daemon.md), `git` and Docker. It needs ports 80 and 443 free, and open to visitors. On Ubuntu, or Debian 13 and newer, a [blueprint](provision.md#write-a-blueprint) can bring Docker from the first boot:
 
 ```json
 "packages": ["docker.io", "docker-buildx"]
 ```
+
+Debian 12 has no `docker-buildx`, so [install Docker from its own packages](https://docs.docker.com/engine/install/debian/) there.
 
 A machine does only what its own settings allow. Run `enroll` again with the ops this page needs beside those it has:
 

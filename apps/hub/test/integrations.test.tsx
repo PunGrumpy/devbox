@@ -5,9 +5,8 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { IntegrationPage, Integrations } from "@/components/integrations";
+import { HOSTED_BOXES } from "@/lib/hosted-boxes";
 import {
-  HOSTED_BOXES,
-  HOSTED_STANDINGS,
   INTEGRATION_IDS,
   INTEGRATIONS,
   mcpCommand,
@@ -69,8 +68,6 @@ describe("the Integrations page", () => {
       "webhook",
       "cloudflare",
       "mcp",
-      "upstash",
-      "instabox",
     ]);
     expect(rowsOf(html)[0]?.[1]).toEndWith("Connect");
     expect(html).toContain("Nothing yet. Pick one below to connect it.");
@@ -78,7 +75,7 @@ describe("the Integrations page", () => {
 
   test("lists every integration once", () => {
     expect(
-      [...standingsOf(NOTHING), ...HOSTED_STANDINGS]
+      standingsOf(NOTHING)
         .map(({ id }) => id)
         .toSorted()
     ).toEqual([...INTEGRATION_IDS].toSorted());

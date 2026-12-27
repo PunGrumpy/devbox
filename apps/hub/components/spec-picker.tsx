@@ -81,7 +81,7 @@ interface SpecPickerProps {
 const NO_SKILLS: readonly SkillRef[] = [];
 
 /**
- * A chip for each agent, app and tool, and the Skills section, as Add a machine asks for them.
+ * A chip for each agent, app and tool, and the Skills section, as New machine asks for them.
  * Chips stand two to a row only where the group is wide enough for both to read.
  */
 export const SpecPicker = ({ fleet, onTick, spec }: SpecPickerProps) => (

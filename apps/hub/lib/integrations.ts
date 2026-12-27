@@ -21,8 +21,6 @@ export const INTEGRATION_IDS = [
   "webhook",
   "cloudflare",
   "mcp",
-  "upstash",
-  "instabox",
 ] as const;
 
 export type IntegrationId = (typeof INTEGRATION_IDS)[number];
@@ -85,13 +83,6 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
     icon: "discord",
     name: "Discord",
   },
-  instabox: {
-    about: "A hosted machine you set devbox up on with one command.",
-    action: "Set up",
-    doc: `${DOCS}/hosted-boxes.md#instabox`,
-    glyph: "machines",
-    name: "instabox",
-  },
   mcp: {
     about:
       "Lets a coding agent read this hub, and deploy the projects its token allows.",
@@ -124,14 +115,6 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
     glyph: "chat",
     name: "Slack",
   },
-  upstash: {
-    about: "A hosted box that sets devbox up every time it starts.",
-    action: "Set up",
-    doc: `${DOCS}/hosted-boxes.md#upstash-box`,
-    glyph: "machines",
-    icon: "upstash",
-    name: "Upstash Box",
-  },
   webhook: {
     about: "Sends the hub’s notices to any address that takes a web request.",
     access: noticeAccess("it"),
@@ -141,8 +124,6 @@ export const INTEGRATIONS: Readonly<Record<IntegrationId, Integration>> = {
     name: "Other webhook",
   },
 };
-
-const HOSTED: readonly IntegrationId[] = ["upstash", "instabox"];
 
 export const isNoticeService = (id: IntegrationId): id is NoticeService =>
   NOTICE_SERVICES.some((service) => service === id);
@@ -278,25 +259,6 @@ export const standingsOf = ({
       BROKEN_FIRST.indexOf(one.kind) - BROKEN_FIRST.indexOf(other.kind)
   );
 };
-
-export const HOSTED_STANDINGS = HOSTED.map(
-  (id) => ({ id, kind: "open", said: null }) satisfies Standing
-);
-
-/** The hosted boxes devbox has a start script for, with the command docs/hosted-boxes.md gives for each. */
-export const HOSTED_BOXES = {
-  instabox: {
-    command:
-      "git -C ~/devbox pull -q --ff-only 2>/dev/null || git clone -q https://github.com/PunGrumpy/devbox ~/devbox; sh ~/devbox/scripts/instabox-setup.sh",
-    steps:
-      "Create a machine with T3 Code turned on, then run this on it. Run it again to update.",
-  },
-  upstash: {
-    command:
-      "d=/workspace/home/devbox; git -C $d pull -q --ff-only 2>/dev/null || git clone -q https://github.com/PunGrumpy/devbox $d; sh $d/scripts/upstash-start.sh",
-    steps: "Paste this in the Upstash Console, under Settings → Init Command.",
-  },
-} as const;
 
 /** What the token that connects Cloudflare must be allowed to do. */
 export const TOKEN_NOTE =

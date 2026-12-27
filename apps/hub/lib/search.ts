@@ -103,12 +103,7 @@ export const mark = (text: string, query: string) => {
 export const anchorOf = (name: string) => `machine-${name}`;
 
 /** A page only some hubs have, or something only some roles make. */
-export type Offer =
-  | "add-machine"
-  | "new-database"
-  | "new-project"
-  | "projects"
-  | "provision";
+export type Offer = "new-database" | "new-machine" | "new-project" | "projects";
 
 export type Offers = ReadonlySet<Offer>;
 
@@ -116,7 +111,7 @@ export type Offers = ReadonlySet<Offer>;
 export const NO_OFFERS: Offers = new Set();
 
 export const offersOf = (
-  hub: { readonly deploys: boolean; readonly enrolls: boolean },
+  hub: { readonly deploys: boolean },
   role: Role | null | undefined
 ) => {
   const has = new Set<Offer>();
@@ -134,11 +129,7 @@ export const offersOf = (
   }
 
   if (may(role, "enroll")) {
-    has.add("add-machine");
-
-    if (hub.enrolls) {
-      has.add("provision");
-    }
+    has.add("new-machine");
   }
 
   return has satisfies Offers;
@@ -191,8 +182,13 @@ const PAGES: readonly Page[] = [
     to: { kind: "machines", state } satisfies Route,
   })),
   {
-    excerpt: "Make one at Hetzner, DigitalOcean or OpenStack from one file.",
+    excerpt: "Add a server or a computer, or make one at a provider.",
     keywords: [
+      "add",
+      "server",
+      "join",
+      "install",
+      "ssh",
       "make",
       "provision",
       "blueprint",
@@ -204,8 +200,11 @@ const PAGES: readonly Page[] = [
       "opentofu",
       "dotfiles",
       "chezmoi",
+      "sandbox",
+      "upstash",
+      "instabox",
     ],
-    offer: "provision",
+    offer: "new-machine",
     title: "New machine",
     to: { kind: "provision" },
   },
@@ -288,8 +287,7 @@ const PAGES: readonly Page[] = [
     to: { kind: "topology" },
   },
   {
-    excerpt:
-      "Slack, Discord, ntfy, webhooks, Cloudflare, agents over MCP and hosted boxes.",
+    excerpt: "Slack, Discord, ntfy, webhooks, Cloudflare and agents over MCP.",
     keywords: [
       "api",
       "cloudflare",
@@ -302,10 +300,6 @@ const PAGES: readonly Page[] = [
       "slack",
       "discord",
       "ntfy",
-      "sandbox",
-      "provider",
-      "upstash",
-      "instabox",
     ],
     title: "Integrations",
     to: { kind: "integrations" },

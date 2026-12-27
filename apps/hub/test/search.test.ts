@@ -187,7 +187,6 @@ describe("search", () => {
     expect(names("slack")).toEqual(["Integrations"]);
     expect(names("ntfy")).toEqual(["Integrations"]);
     expect(names("signed")).toEqual(["Notices"]);
-    expect(names("sandbox")).toEqual(["Integrations"]);
     expect(names("waiting")).toEqual(["Agents"]);
     expect(names("rex")).toEqual(["Agents"]);
     expect(names("cloudflare")).toEqual(["Integrations"]);
@@ -341,15 +340,14 @@ const keysWith = (offers: Offers) =>
   ].flatMap(({ hits }) => hits.map(({ key }) => key));
 
 describe("what a hub offers", () => {
-  const all = { deploys: true, enrolls: true };
+  const all = { deploys: true };
 
   test("is everything to an owner, and to a person whose role the hub does not say", () => {
     const everything = [
-      "add-machine",
       "new-database",
+      "new-machine",
       "new-project",
       "projects",
-      "provision",
     ];
 
     for (const role of ["owner", undefined] as const) {
@@ -366,10 +364,8 @@ describe("what a hub offers", () => {
     expect(keysWith(offersOf(all, "owner"))).toContain("#/new");
   });
 
-  test("leaves out what a hub that does neither cannot do", () => {
-    expect([...offersOf({ deploys: false, enrolls: false }, "owner")]).toEqual([
-      "add-machine",
-    ]);
+  test("leaves out what a hub that deploys nothing cannot do", () => {
+    expect([...offersOf({ deploys: false }, "owner")]).toEqual(["new-machine"]);
   });
 });
 
@@ -413,7 +409,7 @@ describe("projects in search", () => {
 describe("a page only some hubs have", () => {
   test("is found and offered on a hub that has it, and on no other", () => {
     expect(
-      keysWith(new Set(["provision"])).filter((key) => key === "#/new")
+      keysWith(new Set(["new-machine"])).filter((key) => key === "#/new")
     ).toHaveLength(2);
     expect(keysWith(NO_OFFERS)).not.toContain("#/new");
     expect(keysWith(new Set(["projects"]))).toContain("#/projects");

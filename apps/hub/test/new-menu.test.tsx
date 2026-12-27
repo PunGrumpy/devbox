@@ -4,7 +4,6 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 
-import { ADD_MACHINE } from "@/lib/dialog";
 import { hrefOf } from "@/lib/route";
 import type { Offer } from "@/lib/search";
 
@@ -32,11 +31,10 @@ const step = async (run: () => void) => {
 };
 
 const EVERYTHING = [
-  "add-machine",
   "new-database",
+  "new-machine",
   "new-project",
   "projects",
-  "provision",
 ] as const satisfies readonly Offer[];
 
 const show = async (offers: readonly Offer[]) => {
@@ -55,7 +53,6 @@ const show = async (offers: readonly Offer[]) => {
           }}
         />
         <input />
-        <dialog id={ADD_MACHINE} />
       </>
     );
   });
@@ -104,10 +101,10 @@ const choose = async (name: string) => {
 const button = () => document.querySelector("button");
 
 test("C opens the menu, with only what this hub can make", async () => {
-  await show(["add-machine"]);
+  await show(["new-machine"]);
   await press("c");
 
-  expect(names()).toEqual(["Add a machine"]);
+  expect(names()).toEqual(["New machine"]);
 });
 
 test("there is no menu for a role that makes nothing, and C does nothing", async () => {
@@ -118,16 +115,11 @@ test("there is no menu for a role that makes nothing, and C does nothing", async
   expect(choices()).toEqual([]);
 });
 
-test("a hub that can do it all offers a project, a database, a machine from a file and one you have", async () => {
+test("a hub that can do it all offers a project, a database and a machine", async () => {
   await show(EVERYTHING);
   await press("c");
 
-  expect(names()).toEqual([
-    "New project",
-    "New database",
-    "New machine",
-    "Add a machine",
-  ]);
+  expect(names()).toEqual(["New project", "New database", "New machine"]);
 });
 
 test("C puts the focus in the menu, so the arrows and Escape work from there", async () => {
@@ -140,7 +132,7 @@ test("C puts the focus in the menu, so the arrows and Escape work from there", a
 });
 
 test("C opens nothing behind a page that something else covers", async () => {
-  await show(["add-machine"]);
+  await show(["new-machine"]);
   await step(() => {
     button()?.parentElement?.setAttribute("inert", "");
   });
@@ -150,7 +142,7 @@ test("C opens nothing behind a page that something else covers", async () => {
 });
 
 test("a C typed into a field opens nothing", async () => {
-  await show(["add-machine"]);
+  await show(["new-machine"]);
   await press("c", document.querySelector("input"));
 
   expect(choices()).toEqual([]);
@@ -166,24 +158,4 @@ test.each([
   await choose(name);
 
   expect(went).toEqual([address]);
-});
-
-test("Add a machine opens its dialog, which gives the focus back to the button", async () => {
-  await show(["add-machine"]);
-  await step(() => {
-    button()?.focus();
-  });
-  await press("c", button());
-  await choose("Add a machine");
-
-  const dialog = document.querySelector("dialog");
-
-  expect(dialog?.open).toBe(true);
-
-  await step(() => {
-    dialog?.close();
-  });
-
-  expect(document.activeElement).toBe(button());
-  expect(went).toEqual([]);
 });
