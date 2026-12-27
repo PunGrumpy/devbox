@@ -40,7 +40,7 @@ import {
 import type { Send } from "./support/github.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
-import { memorySql } from "./support/record.ts";
+import { databaseOver, memorySql } from "./support/record.ts";
 import { NOTHING_SET } from "./support/settings.ts";
 
 const ORIGIN = "https://hub.example.com";
@@ -655,7 +655,7 @@ describe("a hub with no GitHub sign-in settings", () => {
 });
 
 const troubleOf = (settings: GitHubSettings, sql: Sql = memorySql()) =>
-  Option.getOrNull(membersIn(sql, settings).trouble);
+  Option.getOrNull(membersIn(databaseOver(sql), settings).trouble);
 
 const failureOf = (settings: GitHubSettings) => {
   const signIn = githubSignInOf(settings);
@@ -718,12 +718,14 @@ describe("GitHub settings", () => {
   test("ids it cannot read shut nobody out of a hub that has an owner", () => {
     const sql = memorySql();
     const wrong = { ...SETTINGS, HUB_GITHUB_USERS: "octocat" };
-    membersIn(sql, SETTINGS);
+    membersIn(databaseOver(sql), SETTINGS);
 
     expect(troubleOf(wrong, sql)).toBe(
       "HUB_GITHUB_USERS takes numeric GitHub user ids, separated by commas, so the hub made nobody in it an owner"
     );
-    expect(membersIn(sql, wrong).people.isOwned()).toEqual(Option.some(true));
+    expect(membersIn(databaseOver(sql), wrong).people.isOwned()).toEqual(
+      Option.some(true)
+    );
   });
 
   test("a hub that cannot read who may use it says so at its start", () => {

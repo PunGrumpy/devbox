@@ -1,15 +1,20 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { Effect, Option, Result, Schema } from "effect";
 
+import { databaseFile, databaseIn } from "../src/hub/database-file.ts";
 import { gateOf, githubSignInOf, SIGN_IN_PATH } from "../src/hub/github.ts";
 import type { Caller } from "../src/hub/login.ts";
-import { peopleIn } from "../src/hub/people.ts";
+import { membersIn, peopleIn } from "../src/hub/people.ts";
 import type { People } from "../src/hub/people.ts";
 import type { Sql } from "../src/hub/record.ts";
 import type { Role } from "../src/hub/roles.ts";
 import { SIGNED_IN } from "./support/callers.ts";
 import { machineOver, PROJECT, saying, workerOver } from "./support/devboxd.ts";
+import { durableObject } from "./support/durable-object.ts";
 import {
   CLIENT_ID,
   CLIENT_SECRET,
@@ -21,7 +26,8 @@ import {
 import { received } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
-import { memorySql } from "./support/record.ts";
+import { databaseOver, memorySql } from "./support/record.ts";
+import "./support/tmp.ts";
 
 const HUBS = [
   ["devbox hub", machineOver],
@@ -40,13 +46,19 @@ const OWNER = { id: String(OWNER_ID), login: null, role: "owner" } as const;
 const NAMED = new Set([OWNER.id]);
 
 const keptIn = (sql: Sql, named: ReadonlySet<string> = NAMED) =>
-  peopleIn(sql, SIGN_IN, named);
+  peopleIn(databaseOver(sql), SIGN_IN, named);
 
 const API = Option.getOrThrow(SIGN_IN).hosts.api;
 
 const APP = btoa(`${CLIENT_ID}:${CLIENT_SECRET}`);
 
 const as = (role: Role) => ({ ...SIGNED_IN, role }) satisfies Caller;
+
+const ownerAs = (who: typeof FRIEND) =>
+  ({
+    ...as("owner"),
+    user: { ...SIGNED_IN.user, ...who },
+  }) satisfies Caller;
 
 const RELEASE = { project: "web" };
 
@@ -158,16 +170,23 @@ describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
     const { heard, request } = github(answer);
     const hub = over({ people, request, says: saying(500, {}) });
 
-    const send = async (
-      role: Role,
+    const sendAs = async (
+      caller: Caller,
       method: string,
       url: string,
       body: Schema.Json = null
     ) =>
       await hub.ask(method, url, {
-        caller: as(role),
+        caller,
         body: body === null ? "" : JSON.stringify(body),
       });
+
+    const send = async (
+      role: Role,
+      method: string,
+      url: string,
+      body: Schema.Json = null
+    ) => await sendAs(as(role), method, url, body);
 
     const status = async (...asking: Parameters<typeof send>) => {
       const reply = await send(...asking);
@@ -181,7 +200,7 @@ describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
       return readJson(schema, String(reply.body));
     };
 
-    return { asked: hub.asked, heard, people, read, send, status };
+    return { asked: hub.asked, heard, people, read, send, sendAs, status };
   };
 
   const answersTo = async (method: string, what: string, body: Schema.Json) =>
@@ -324,7 +343,7 @@ describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
     });
 
     const reply = await hub.ask("POST", PEOPLE, {
-      caller: { ...as("owner"), user: { ...SIGNED_IN.user, ...FRIEND } },
+      caller: ownerAs(FRIEND),
       body: JSON.stringify({ login: "another", role: "owner" }),
     });
 
@@ -617,22 +636,178 @@ describe("the owners the settings name", () => {
   });
 });
 
+const ELSEWHERE = Result.getSuccess(
+  githubSignInOf({
+    ...githubSettings(ORIGIN),
+    HUB_GITHUB_URL: "https://github.example.com",
+    HUB_GITHUB_API_URL: "https://github.example.com/api/v3",
+  })
+);
+
+const oldHubRuns = (sql: Sql, named: ReadonlySet<string>) => {
+  for (const id of named) {
+    sql("DELETE FROM people WHERE id = ?", id);
+  }
+};
+
+describe("an older hub, which drops the people its settings name, run for a while", () => {
+  const NINTH = { id: "9", login: "added-on-the-page", role: "owner" } as const;
+
+  test("locks no owner out, whoever else was made one", () => {
+    const sql = memorySql();
+    keptIn(sql).add(NINTH, 0);
+    oldHubRuns(sql, NAMED);
+
+    expect(keptIn(sql).all()).toEqual([OWNER, NINTH]);
+  });
+
+  test.each([
+    [
+      "taken out",
+      (people: People) => {
+        people.remove("2");
+      },
+    ],
+    [
+      "made a viewer",
+      (people: People) => {
+        people.change("2", "viewer");
+      },
+    ],
+    [
+      "taken out and let in again as a viewer",
+      (people: People) => {
+        people.remove("2");
+        people.add({ id: "2", login: "second", role: "viewer" }, 0);
+      },
+    ],
+  ])("brings back no owner %s on the page", (_how, lower) => {
+    const sql = memorySql();
+    const named = new Set([OWNER.id, "2"]);
+    lower(keptIn(sql, named));
+    oldHubRuns(sql, named);
+
+    expect(keptIn(sql, named).all()).toEqual([OWNER]);
+    oldHubRuns(sql, named);
+    expect(keptIn(sql, named).all()).toEqual([OWNER]);
+  });
+
+  test.each([
+    [
+      "",
+      (people: People) => {
+        people.change("2", "owner");
+      },
+    ],
+    [
+      " after they were taken out",
+      (people: People) => {
+        people.remove("2");
+        people.add({ id: "2", login: "second", role: "owner" }, 0);
+      },
+    ],
+  ])("keeps an owner made one again on the page%s", (_after, raise) => {
+    const sql = memorySql();
+    const named = new Set([OWNER.id, "2"]);
+    const people = keptIn(sql, named);
+    people.change("2", "viewer");
+    raise(people);
+    oldHubRuns(sql, named);
+
+    expect(keptIn(sql, named).roleOf("2")).toEqual(Option.some("owner"));
+  });
+
+  test("takes everybody the settings name again when no owner is left", () => {
+    const sql = memorySql();
+    const people = keptIn(sql, new Set(["2"]));
+    people.add(NINTH, 0);
+    people.remove("2");
+    sql("DELETE FROM people");
+
+    const again = keptIn(sql, new Set(["2"]));
+    expect(again.all().map(({ id }) => id)).toEqual(["2"]);
+
+    again.add(NINTH, 0);
+    oldHubRuns(sql, new Set(["2"]));
+    expect(keptIn(sql, new Set(["2"])).roleOf("2")).toEqual(
+      Option.some("owner")
+    );
+  });
+});
+
+const REFUSE_7 = `CREATE TRIGGER refuse_7 BEFORE INSERT ON people WHEN NEW.id = '7'
+  BEGIN SELECT RAISE(ABORT, 'disk full'); END`;
+
+describe("a write that fails halfway", () => {
+  const named = { HUB_GITHUB_USERS: `${OWNER.id},7` };
+
+  const onMachine = () => {
+    const home = mkdtempSync(path.join(tmpdir(), "hub-people-"));
+    const database = databaseIn(databaseFile(home));
+    const settings = { ...githubSettings(ORIGIN), ...named };
+
+    const start = () => {
+      membersIn(database, settings);
+    };
+
+    start();
+
+    return { start, sql: database.sql };
+  };
+
+  const onCloudflare = () => {
+    const { sql, wake } = durableObject(named);
+
+    return { sql, start: wake };
+  };
+
+  test.each([
+    ["devbox hub", onMachine],
+    ["the hub on Cloudflare", onCloudflare],
+  ])("brings in all the owners or none, on %s", (_hub, over) => {
+    const { sql, start } = over();
+    const count = () => sql("SELECT id FROM people").length;
+    expect(count()).toBe(2);
+
+    sql("DELETE FROM people");
+    sql(REFUSE_7);
+    start();
+    expect(count()).toBe(0);
+
+    sql("DROP TRIGGER refuse_7");
+    start();
+    expect(count()).toBe(2);
+  });
+
+  test("takes nobody out without writing down that it did", () => {
+    const sql = memorySql();
+    const people = keptIn(sql);
+    people.add({ ...FRIEND, role: "owner" }, 0);
+    sql(`CREATE TRIGGER refuse BEFORE INSERT ON people_lowered
+      BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+
+    expect(() => people.remove(OWNER.id)).toThrow();
+    expect(() => people.change(OWNER.id, "viewer")).toThrow();
+    expect(people.roleOf(OWNER.id)).toEqual(Option.some("owner"));
+  });
+});
+
+test("an owner on another GitHub does not make the last one here spare", () => {
+  const sql = memorySql();
+  const here = keptIn(sql);
+  peopleIn(databaseOver(sql), ELSEWHERE, new Set(["9"]));
+
+  expect(Result.isFailure(here.remove(OWNER.id))).toBe(true);
+  expect(Result.isFailure(here.change(OWNER.id, "member"))).toBe(true);
+  expect(here.all()).toEqual([OWNER]);
+});
+
 test("a kept person is nobody on another GitHub, where the same id is another account", () => {
   const sql = memorySql();
   const id = String(STRANGER_ID);
   keptIn(sql).add({ id, login: "user-9999", role: "owner" }, 0);
 
-  const elsewhere = peopleIn(
-    sql,
-    Result.getSuccess(
-      githubSignInOf({
-        ...githubSettings(ORIGIN),
-        HUB_GITHUB_URL: "https://github.example.com",
-        HUB_GITHUB_API_URL: "https://github.example.com/api/v3",
-      })
-    ),
-    new Set()
-  );
+  const elsewhere = peopleIn(databaseOver(sql), ELSEWHERE, new Set());
 
   expect(elsewhere.roleOf(id)).toEqual(Option.none());
   expect(elsewhere.all()).toEqual([]);

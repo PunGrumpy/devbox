@@ -48,11 +48,11 @@ HUB_GITHUB_USERS=1234567,7654321
 
 `HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`. Whoever answers at `HUB_GITHUB_API_URL` says which account signed in, so name only a GitHub you trust as you trust github.com.
 
-`HUB_GITHUB_USERS` lists the ids, separated by commas. When the hub starts, it makes each one an owner in its own list, once. What an owner changes on the page holds from then on:
+`HUB_GITHUB_USERS` lists the ids, separated by commas. When the hub starts, it makes each one an owner in its own list. What an owner changes on the page holds from then on:
 
-- Somebody an owner takes out, or gives a smaller role, stays so when the hub restarts, whether or not the setting still names them.
+- An owner who is taken out, or given a smaller role, stays so when the hub restarts, whether or not the setting names them. The hub writes that down, so an older version of the hub run in between does not bring them back.
 - Taking an id out of the setting takes nobody out of the hub. Do that on the page.
-- A hub that has an owner needs no `HUB_GITHUB_USERS`, so you can remove it once you have signed in. An id you add to it later becomes an owner at the next start.
+- A hub that has an owner needs no `HUB_GITHUB_USERS`, so you can remove it once you have signed in. An id you add to it later becomes an owner at the next start, unless it was an owner before and lost that on the page.
 - A hub whose list holds no owner makes every id in the setting an owner again, so the setting is also the way back in if that list is lost.
 
 When a setting is missing or wrong, or the hub has no owner and `HUB_GITHUB_USERS` names none, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too. A hub that has an owner only logs a wrong `HUB_GITHUB_USERS`, and people go on signing in.

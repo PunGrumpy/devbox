@@ -16,6 +16,13 @@ export type Sql = (
   ...values: readonly (string | number | null)[]
 ) => readonly object[];
 
+/** The hub's SQLite. */
+export interface HubDatabase {
+  readonly sql: Sql;
+  /** Runs `write`, keeping every statement it ran or, when it throws, none of them. */
+  readonly atomically: <A>(write: () => A) => A;
+}
+
 /** Where the page asks for the record. */
 export const RECORD_PATH = "/api/record";
 

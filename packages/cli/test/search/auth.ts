@@ -36,7 +36,7 @@ import {
 import type { Hub } from "../support/hubs.ts";
 import { readJson } from "../support/json.ts";
 import { memoryKv } from "../support/kv.ts";
-import { memorySql } from "../support/record.ts";
+import { databaseOver, memorySql } from "../support/record.ts";
 import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -231,6 +231,8 @@ type Step =
     }
   | {
       readonly do: "restart";
+      /** What the settings named while an older hub ran in between, which drops those people. */
+      readonly older: (typeof LISTS)[number] | null;
       readonly list: (typeof LISTS)[number];
       readonly secret: (typeof CLIENT_SECRETS)[number];
     }
@@ -357,6 +359,7 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => readonly Step[]>> =
     restart: (random) => [
       {
         do: "restart",
+        older: random.chance(0.3) ? random.pick(LISTS) : null,
         list: random.pick(LISTS),
         secret: random.chance(0.8)
           ? CLIENT_SECRET
@@ -474,7 +477,7 @@ const started = (
   list: readonly number[],
   secret: string
 ) => {
-  const { people, signIn } = membersIn(sql, {
+  const { people, signIn } = membersIn(databaseOver(sql), {
     ...githubSettings(ORIGIN, list, GITHUB),
     GITHUB_CLIENT_SECRET: secret,
   });
@@ -501,7 +504,7 @@ interface World {
   readonly kv: Kv;
   readonly asked: string[];
   readonly sql: Sql;
-  readonly madeOwner: Set<number>;
+  readonly lowered: Set<number>;
   readonly roles: Map<number, Role>;
   readonly coming: Coming[];
   readonly sessions: Session[];
@@ -539,7 +542,7 @@ const newWorld = () => {
     sql,
     asked,
     ...started({ asked, kv, sql }, LISTS[0], CLIENT_SECRET),
-    madeOwner: new Set(LISTS[0]),
+    lowered: new Set(),
     roles: new Map(LISTS[0].map((id) => [id, "owner"])),
     coming: [],
     sessions: [],
@@ -1016,8 +1019,36 @@ const comeBack = async (
   ]);
 };
 
+const isOwned = ({ roles }: Pick<World, "roles">) =>
+  [...roles.values()].includes("owner");
+
+const restart = (
+  world: World,
+  { list, older, secret }: Extract<Step, { readonly do: "restart" }>
+) => {
+  for (const id of older ?? []) {
+    world.sql("DELETE FROM people WHERE id = ?", String(id));
+    world.roles.delete(id);
+  }
+
+  Object.assign(world, started(world, list, secret));
+
+  for (const id of list) {
+    if (!world.lowered.has(id)) {
+      world.roles.set(id, "owner");
+    }
+  }
+
+  if (!isOwned(world)) {
+    for (const id of list) {
+      world.lowered.delete(id);
+      world.roles.set(id, "owner");
+    }
+  }
+};
+
 const giveRole = (
-  { people, roles }: World,
+  { lowered, people, roles }: World,
   { role, to }: Extract<Step, { readonly do: "give a role" }>
 ) => {
   const id = String(to);
@@ -1038,6 +1069,12 @@ const giveRole = (
 
   if (staysOwner) {
     return;
+  }
+
+  if (role === "owner") {
+    lowered.delete(to);
+  } else if (was === "owner") {
+    lowered.add(to);
   }
 
   if (role === null) {
@@ -1062,14 +1099,7 @@ const play = async (world: World, step: Step) => {
     }
 
     case "restart": {
-      Object.assign(world, started(world, step.list, step.secret));
-
-      for (const id of step.list) {
-        if (!world.madeOwner.has(id)) {
-          world.madeOwner.add(id);
-          world.roles.set(id, "owner");
-        }
-      }
+      restart(world, step);
 
       return null;
     }

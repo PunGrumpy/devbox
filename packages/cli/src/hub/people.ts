@@ -10,7 +10,7 @@ import {
 import type { GitHubSettings, GitHubSignIn, Members } from "./github.ts";
 import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import type { Asker, Change, Sql } from "./record.ts";
+import type { Asker, Change, HubDatabase, Sql } from "./record.ts";
 import { Role } from "./roles.ts";
 
 export const PEOPLE_PATH = "/api/people";
@@ -134,7 +134,7 @@ const TABLE = `CREATE TABLE IF NOT EXISTS people (
   PRIMARY KEY (github, id)
 )`;
 
-const NAMED_BEFORE = `CREATE TABLE IF NOT EXISTS people_named_before (
+const LOWERED = `CREATE TABLE IF NOT EXISTS people_lowered (
   github TEXT NOT NULL,
   id TEXT NOT NULL,
   PRIMARY KEY (github, id)
@@ -237,11 +237,12 @@ const LEARN_AT_ONCE = 5;
 
 /**
  * An id means somebody only on the GitHub it came from, so each GitHub has people of its own. Each id
- * in `named` becomes an owner once, and the hub remembers that it did, so one an owner removes or
- * lowers stays so. A hub with no owner takes them all again, or nobody could get back in.
+ * in `named` is made an owner, but for one that an owner removed or lowered. That is written down by
+ * itself and not read from who is missing, since an older hub drops everybody in `named` at its
+ * start. A hub left with no owner takes them all, or nobody could get back in.
  */
 export const peopleIn = (
-  sql: Sql,
+  { atomically, sql }: HubDatabase,
   signIn: Option.Option<GitHubSignIn>,
   named: ReadonlySet<string>
 ) => {
@@ -258,39 +259,45 @@ export const peopleIn = (
       github
     ).length > 0;
 
+  const own = (id: string) => {
+    sql(
+      "INSERT INTO people (github, id, login, role, added) VALUES (?, ?, '', 'owner', 0) ON CONFLICT (github, id) DO UPDATE SET role = 'owner' WHERE role <> 'owner'",
+      github,
+      id
+    );
+    sql("DELETE FROM people_lowered WHERE github = ? AND id = ?", github, id);
+  };
+
   const bringIn = () => {
-    const before = new Set(
-      owned()
-        ? ids(
-            sql("SELECT id FROM people_named_before WHERE github = ?", github)
-          ).map(({ id }) => id)
-        : []
+    const lowered = new Set(
+      ids(sql("SELECT id FROM people_lowered WHERE github = ?", github)).map(
+        ({ id }) => id
+      )
     );
 
     for (const id of named) {
-      if (!before.has(id)) {
-        sql(
-          "INSERT INTO people (github, id, login, role, added) VALUES (?, ?, '', 'owner', 0) ON CONFLICT (github, id) DO UPDATE SET role = 'owner'",
-          github,
-          id
-        );
-        sql(
-          "INSERT INTO people_named_before (github, id) VALUES (?, ?) ON CONFLICT DO NOTHING",
-          github,
-          id
-        );
+      if (!lowered.has(id)) {
+        own(id);
+      }
+    }
+
+    if (!owned()) {
+      for (const id of named) {
+        own(id);
       }
     }
   };
 
   const ready = () => {
     if (!isReady) {
-      sql(TABLE);
-      sql(NAMED_BEFORE);
+      atomically(() => {
+        sql(TABLE);
+        sql(LOWERED);
 
-      if (Option.isSome(signIn)) {
-        bringIn();
-      }
+        if (Option.isSome(signIn)) {
+          bringIn();
+        }
+      });
 
       isReady = true;
     }
@@ -314,8 +321,33 @@ export const peopleIn = (
   const find = (id: string) =>
     Option.flatten(Option.liftThrowable(() => get(id))());
 
-  const changed = (id: string, rows: readonly Person[]) =>
-    Result.fromOption(Option.fromUndefinedOr(rows.at(0)), () =>
+  const isOwner = (id: string) =>
+    Option.exists(get(id), ({ role }) => role === "owner");
+
+  const writing = (id: string, ...asked: Parameters<Sql>) => {
+    ready();
+
+    return atomically(() => {
+      const was = isOwner(id);
+      const rows = asking(...asked);
+      const is = isOwner(id);
+
+      if (was !== is) {
+        sql(
+          is
+            ? "DELETE FROM people_lowered WHERE github = ? AND id = ?"
+            : "INSERT OR IGNORE INTO people_lowered (github, id) VALUES (?, ?)",
+          github,
+          id
+        );
+      }
+
+      return rows;
+    });
+  };
+
+  const changed = (id: string, ...asked: Parameters<Sql>) =>
+    Result.fromOption(Option.fromUndefinedOr(writing(id, ...asked).at(0)), () =>
       Option.isSome(get(id)) ? LAST_OWNER : NOBODY
     );
 
@@ -353,7 +385,8 @@ export const peopleIn = (
     }),
     roleOf: (id) => Option.map(find(id), ({ role }) => role),
     add: ({ id, login, role }, now) =>
-      asking(
+      writing(
+        id,
         `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
         github,
         id,
@@ -364,22 +397,18 @@ export const peopleIn = (
     change: (id, role) =>
       changed(
         id,
-        asking(
-          `UPDATE people SET role = ? WHERE github = ? AND id = ? AND (? = 'owner' OR ${LEAVES_AN_OWNER}) RETURNING ${COLUMNS}`,
-          role,
-          github,
-          id,
-          role
-        )
+        `UPDATE people SET role = ? WHERE github = ? AND id = ? AND (? = 'owner' OR ${LEAVES_AN_OWNER}) RETURNING ${COLUMNS}`,
+        role,
+        github,
+        id,
+        role
       ),
     remove: (id) =>
       changed(
         id,
-        asking(
-          `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
-          github,
-          id
-        )
+        `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
+        github,
+        id
       ),
     lookUp: (login) =>
       Option.match(signIn, {
@@ -401,13 +430,13 @@ export const peopleIn = (
 };
 
 /** GitHub sign-in as `settings` has it, who may use the hub, and what to log about the two. */
-export const membersIn = (sql: Sql, settings: GitHubSettings) => {
+export const membersIn = (database: HubDatabase, settings: GitHubSettings) => {
   const read = githubSignInOf(settings);
   const named = ownersNamedIn(settings);
   const signIn = Result.getSuccess(read);
 
   const people = peopleIn(
-    sql,
+    database,
     signIn,
     Result.getOrElse(named, () => new Set<string>())
   );

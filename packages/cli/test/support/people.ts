@@ -1,6 +1,7 @@
 import { Option } from "effect";
 
 import { peopleIn } from "../../src/hub/people.ts";
-import { memorySql } from "./record.ts";
+import { databaseOver, memorySql } from "./record.ts";
 
-export const nobody = () => peopleIn(memorySql(), Option.none(), new Set());
+export const nobody = () =>
+  peopleIn(databaseOver(memorySql()), Option.none(), new Set());
