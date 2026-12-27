@@ -1,5 +1,5 @@
-import type { Snapshot } from "@devbox/machine/snapshot.ts";
-
+import { diskKey, watchedDisks } from "./disks.ts";
+import type { DiskedSnapshot } from "./disks.ts";
 import { usageOf } from "./history.ts";
 import { own } from "./own.ts";
 
@@ -25,6 +25,8 @@ export interface UsageNotice {
   /** The reading as a whole percent when this was said. */
   readonly percent: number;
   readonly at: string;
+  /** Where the disk is mounted, on a machine that reports more than one. Absent otherwise. */
+  readonly mount?: string;
 }
 
 interface Rule {
@@ -53,7 +55,7 @@ export const RULES = {
   load: { hold: 15, steps: [{ level: "high", from: 101 }] },
 } satisfies Record<Reading, Rule>;
 
-const READINGS: readonly Reading[] = ["disk", "memory", "load"];
+const SINGLE: readonly Reading[] = ["memory", "load"];
 
 const RANK = { ok: 0, warning: 1, high: 2 } satisfies Record<Level, number>;
 
@@ -119,12 +121,20 @@ interface Known {
  * short of it too, so a disk that reads 95% and 94% in turn has held over 80%. A machine that
  * reports no vitals keeps what was said about it, and so does one missing from a sample, so neither
  * is said twice when it answers again.
+ *
+ * Each disk a machine reports is followed on its own, so a second disk that fills is said even
+ * where the first already was. A disk that is no longer mounted is forgotten, rather than kept
+ * forever. A disk that reports no size for a sample keeps what was said about it.
  */
-export const nextUsage = (previous: Usage | undefined, snapshot: Snapshot) => {
+export const nextUsage = (
+  previous: Usage | undefined,
+  snapshot: DiskedSnapshot
+) => {
   const usage: Known = { ...previous };
   const notices: UsageNotice[] = [];
 
-  for (const { name, vitals } of snapshot.machines) {
+  for (const machine of snapshot.machines) {
+    const { name, vitals } = machine;
     const before = own(previous, name) ?? {};
 
     if (vitals === null) {
@@ -137,37 +147,57 @@ export const nextUsage = (previous: Usage | undefined, snapshot: Snapshot) => {
     const percents = usageOf(vitals);
     const now: Record<string, Told> = {};
 
-    for (const reading of READINGS) {
-      const percent = percents[reading];
-
+    const follow = (
+      key: string,
+      reading: Reading,
+      percent: number | null,
+      mount?: string
+    ) => {
       if (percent === null) {
-        const kept = before[reading];
+        const kept = before[key];
 
         if (kept !== undefined) {
-          now[reading] = { said: kept.said };
+          now[key] = { said: kept.said };
         }
 
-        continue;
+        return;
       }
 
       const { told, say } = nextTold(
         RULES[reading],
-        before[reading] ?? OK,
+        before[key] ?? OK,
         percent
       );
 
-      now[reading] = told;
+      now[key] = told;
 
       if (say) {
-        notices.push({
+        const notice: UsageNotice = {
           kind: "usage",
           machine: name,
           to: told.said,
           at: snapshot.generatedAt,
           reading,
           percent,
-        });
+        };
+
+        notices.push(mount === undefined ? notice : { ...notice, mount });
       }
+    };
+
+    for (const reading of SINGLE) {
+      follow(reading, reading, percents[reading]);
+    }
+
+    const disks = watchedDisks(machine);
+
+    for (const disk of disks) {
+      follow(
+        diskKey(disk),
+        "disk",
+        disk.percent,
+        disks.length > 1 ? (disk.mount ?? undefined) : undefined
+      );
     }
 
     usage[name] = now;
@@ -184,18 +214,25 @@ const NAMED = {
 
 const minutes = (reading: Reading) => `${RULES[reading].hold} minutes`;
 
+/**
+ * What a notice says. A machine with one disk reads as it always has, `The disk on edge-7 is 95%
+ * full`, and one with several names the disk the notice is about, `/home on edge-7 is 95% full`.
+ */
 export const usageSentence = ({
   machine,
+  mount,
   percent,
   reading,
   to,
 }: UsageNotice) => {
+  const named = mount ?? NAMED[reading];
+
   if (to === "ok") {
-    return `${NAMED[reading]} on ${machine} is back to ${percent}%`;
+    return `${named} on ${machine} is back to ${percent}%`;
   }
 
   if (reading === "disk") {
-    return `The disk on ${machine} is ${percent}% full`;
+    return `${named} on ${machine} is ${percent}% full`;
   }
 
   return reading === "memory"

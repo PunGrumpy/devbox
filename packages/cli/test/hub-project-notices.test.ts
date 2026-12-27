@@ -309,7 +309,7 @@ describe("what the hub says about a machine's projects", () => {
     const heard = (minute: number, project: Project) => ({
       generatedAt: isoAt(minute),
       tailscale: true,
-      machines: [{ ...machine, host: { projects: [project] } }],
+      machines: [{ ...machine, host: { disks: [], projects: [project] } }],
     });
 
     const { kept } = nextKept(
@@ -352,7 +352,7 @@ describe("what the hub says about a machine's projects", () => {
         ...snapshotAt(T0),
         machines: snapshotAt(T0).machines.map((machine) => ({
           ...machine,
-          host: { projects: [DOWN] },
+          host: { disks: [], projects: [DOWN] },
         })),
       },
       {}

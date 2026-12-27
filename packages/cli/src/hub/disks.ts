@@ -1,0 +1,91 @@
+import type { Inventory } from "@devbox/machine/inventory.ts";
+import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
+
+/** A machine, with the disks its latest inventory holds where its devboxd sent one. */
+export type DiskedMachine = Machine & {
+  readonly host?: Pick<Inventory, "disks">;
+};
+
+/** A snapshot whose machines come with their disks. */
+export type DiskedSnapshot = Omit<Snapshot, "machines"> & {
+  readonly machines: readonly DiskedMachine[];
+};
+
+const NEVER_WRITTEN: ReadonlySet<string> = new Set([
+  "cramfs",
+  "erofs",
+  "iso9660",
+  "squashfs",
+  "udf",
+]);
+
+const PERCENT = 100;
+
+const ROOT = "/";
+
+/** How full a disk is as a whole percent, or null when it has no size. */
+export const fullness = ({
+  total,
+  used,
+}: {
+  readonly total: number;
+  readonly used: number;
+}) => (total > 0 ? Math.round((used / total) * PERCENT) : null);
+
+/**
+ * One disk the hub watches. `mount` is where it is mounted, or null for the one disk a spoke
+ * reports, which holds the home directory and has no mount to name. `percent` is null for a disk
+ * that reports no size.
+ */
+export interface Watched {
+  readonly mount: string | null;
+  readonly percent: number | null;
+}
+
+/**
+ * Every disk of a machine the hub watches: all the ones its devboxd reports, or the one its spoke
+ * reports where no devboxd has, or where devboxd reports none it can watch. A read only filesystem
+ * is left out, since it is full from the moment it is mounted and nothing empties it.
+ */
+export const watchedDisks = ({
+  host,
+  vitals,
+}: Pick<DiskedMachine, "host" | "vitals">) => {
+  const reported = (host?.disks ?? [])
+    .filter(({ fs }) => !NEVER_WRITTEN.has(fs))
+    .map(
+      ({ mount, total, used }) =>
+        ({ mount, percent: fullness({ total, used }) }) satisfies Watched
+    );
+
+  if (reported.length > 0) {
+    return reported;
+  }
+
+  return vitals === null
+    ? []
+    : [{ mount: null, percent: fullness(vitals.disk) } satisfies Watched];
+};
+
+/**
+ * What the hub keeps what it said about one disk under. The root and the one disk a spoke reports
+ * both keep the plain `disk`, so a hub that updates does not say again what it has already said.
+ */
+export const diskKey = ({ mount }: Pick<Watched, "mount">) =>
+  mount === null || mount === ROOT ? "disk" : `disk:${mount}`;
+
+/** The fullest of `disks`, the first of them where several are as full, or null when none has a size. */
+export const fullestDisk = (disks: readonly Watched[]) => {
+  let fullest: {
+    readonly mount: string | null;
+    readonly percent: number;
+  } | null = null;
+
+  for (const { mount, percent } of disks) {
+    if (percent !== null && (fullest === null || percent > fullest.percent)) {
+      fullest = { mount, percent };
+    }
+  }
+
+  return fullest;
+};

@@ -9,9 +9,9 @@ import { daysBetween, nextKeptBackups } from "./backups.ts";
 import type { Kept as KeptStanding } from "./backups.ts";
 import { own } from "./own.ts";
 
-/** A machine with the projects its latest inventory holds, where the hub was sent one. */
+/** A machine with the disks and the projects its latest inventory holds, where the hub was sent one. */
 export type HoldingMachine = Machine & {
-  readonly host?: Pick<Inventory, "projects">;
+  readonly host?: Pick<Inventory, "disks" | "projects">;
 };
 
 /** A snapshot whose machines come with their projects. */
