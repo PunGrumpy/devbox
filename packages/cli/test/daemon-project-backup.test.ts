@@ -13,7 +13,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { DUE_MS, isDue, SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
+import {
+  backupsOf,
+  DUE_MS,
+  isDue,
+  SPREAD_MS,
+} from "@devbox/daemon/deploy/backing-up.ts";
 import {
   backupEnvFile,
   backupFiles,
@@ -21,6 +26,7 @@ import {
   whyOf,
 } from "@devbox/daemon/deploy/backup-files.ts";
 import { LOCK_LOOK_MS, LOCK_WAIT_MS } from "@devbox/machine/backup-run.ts";
+import { recordRun } from "@devbox/machine/backup.ts";
 import {
   BACKUP_RUNNING,
   NO_BACKUP,
@@ -29,10 +35,11 @@ import {
 } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import { workedAt } from "@devbox/machine/vitals.ts";
-import { Effect } from "effect";
+import { Deferred, Effect, FileSystem } from "effect";
 import { TestClock } from "effect/testing";
 
 import { makeSqlite, write } from "./support/backup.ts";
+import { makeMachine } from "./support/host.ts";
 import {
   askBackup,
   backedServer,
@@ -49,7 +56,7 @@ import {
 import type { BackedServer } from "./support/project-backup.ts";
 import { aSecond, daemon, errorIn, WEB } from "./support/projects.ts";
 import type { Hub } from "./support/projects.ts";
-import { devboxd } from "./support/run.ts";
+import { devboxd, runWith } from "./support/run.ts";
 
 const API: ProjectSpec = {
   ...KEEPING,
@@ -435,6 +442,54 @@ const locksHeld = Effect.forEach(
   () => Effect.andThen(TestClock.adjust(LOCK_LOOK_MS), aSecond),
   { discard: true }
 );
+
+test("a backup that ends while its last one is read still reads as running, never as ended the way that one did", async () => {
+  const m = makeMachine();
+  const last = path.join(m.base, "last.json");
+  const places = { etc: m.base, home: m.home, state: m.base };
+
+  const { value } = await runWith(
+    m,
+    Effect.gen(function* () {
+      yield* recordRun(last, true, "2026-11-30T03:00:00.000Z");
+      const fs = yield* FileSystem.FileSystem;
+      const isRead = yield* Deferred.make<null>();
+      const isOver = yield* Deferred.make<null>();
+      let changes = 0;
+
+      const backups = yield* backupsOf(
+        places,
+        {
+          last: () => last,
+          what: "project",
+          backUp: () => Effect.asVoid(Deferred.await(isRead)),
+        },
+        Effect.suspend(() => {
+          changes += 1;
+
+          return changes === 2
+            ? Effect.asVoid(Deferred.succeed(isOver, null))
+            : Effect.void;
+        })
+      );
+
+      yield* backups.start("web");
+
+      return yield* backups.standing("web").pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          readFileString: (file) =>
+            fs.readFileString(file).pipe(
+              Effect.tap(() => Deferred.succeed(isRead, null)),
+              Effect.tap(() => Deferred.await(isOver))
+            ),
+        })
+      );
+    }).pipe(Effect.scoped)
+  );
+
+  expect(value).toMatchObject({ last: { last: "ok" }, running: true });
+});
 
 describe("a repository another machine is using", () => {
   test("is waited for, and the backup is then made", async () => {
