@@ -157,6 +157,6 @@ describe("whatever happens in between", () => {
   });
 
   test("a request the hub on Cloudflare cannot write whole leaves what it stored as it was", async () => {
-    expect(await foundBy(storage, [6, 18, 138])).toEqual([]);
+    expect(await foundBy(storage, [6, 18, 138, 261, 386])).toEqual([]);
   });
 });
