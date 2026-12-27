@@ -47,6 +47,17 @@ describe("a place's name", () => {
     expect(nameProblem("", others)).not.toBeNull();
     expect(nameProblem("x".repeat(61), others)).not.toBeNull();
     expect(nameProblem("x".repeat(60), others)).toBeNull();
+    expect(nameProblem("\u0000Phone", others)).not.toBeNull();
+  });
+
+  test("is no address, which would show its secret to everyone", () => {
+    expect(nameProblem("https://ntfy.sh/made-up", [])).toContain("no address");
+    expect(nameProblem("hooks.slack.com/services/T0", [])).not.toBeNull();
+    expect(nameProblem("HTTPS:ntfy.sh", [])).not.toBeNull();
+    expect(nameProblem("https:u:p@ntfy.sh", [])).not.toBeNull();
+    expect(nameProblem("https:", [])).not.toBeNull();
+    expect(nameProblem("http: my box", [])).not.toBeNull();
+    expect(nameProblem("Phone: nights", [])).toBeNull();
   });
 });
 

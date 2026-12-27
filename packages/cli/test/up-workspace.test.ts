@@ -192,6 +192,15 @@ describe("devbox up on a machine devboxd carries for this user", () => {
     });
   }
 
+  test("--no-spoke says that devboxd still answers its hub, since up cannot stop it", async () => {
+    const { m } = await carriedSpoke("user");
+    const r = await up(m, "--no-spoke", ...QUIET);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "devboxd carries this machine and goes on answering its hub. `sudo devboxd uninstall` takes it off"
+    );
+  });
+
   test("the agent's half lists its unit among the units devbox keeps running", async () => {
     const { m } = await carriedSpoke("user", { systemd: true });
     await up(m, ...recorded(m));

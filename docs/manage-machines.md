@@ -6,7 +6,7 @@ The hub can update a machine you code on, change what it has, install devbox on 
 
 `devbox spoke` runs on each machine you code on and answers the hub on port 3782. It reports what the machine is and has, and how it does: CPU, load, memory, disk and network. It is the only way the hub learns a machine's vitals, its own included. `devbox machines` reads the same.
 
-`devbox up --spoke` keeps it running. A later `devbox up` without `--spoke` removes it.
+`devbox up --spoke` keeps it running. `devbox up --no-spoke` removes it.
 
 To let the hub change a machine, the machine has to trust the hub's key:
 
@@ -14,10 +14,10 @@ To let the hub change a machine, the machine has to trust the hub's key:
 devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
 ```
 
-You rarely type that yourself. **New machine**, **A machine I code on** writes the whole command, with the hub's key and what the machine gets. On a hub on Cloudflare the command also carries [a one-time code](cloudflare.md#join-a-machine-you-code-on). `devbox up` keeps only the flags you pass, so on a machine you set up before, add the flags you used then.
+You rarely type that yourself. **New machine**, **A machine I code on** writes the whole command, with the hub's key and what the machine gets. On a hub on Cloudflare the command also carries [a one-time code](cloudflare.md#join-a-machine-you-code-on). On a machine you set up before, the flags it does not name stay as they are.
 
 > [!WARNING]
-> The command names all four lists, and [each replaces the whole one](agents.md). On a machine you set up before, tick everything it should keep, T3 Code too. Without T3 Code ticked, every agent session there ends.
+> The command names all four lists, and [each names the whole one](agents.md). On a machine you set up before, tick everything it should keep, T3 Code too. It [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out.
 
 > [!IMPORTANT]
 > A trusted hub can install software on the machine, make it ssh to a host the hub names to install devbox there, and add any GitHub skill, which an agent then follows with full access. Trust only a hub you run, on machines whose ssh keys you would let it use that way.

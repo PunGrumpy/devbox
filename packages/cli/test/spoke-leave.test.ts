@@ -21,6 +21,7 @@ import {
 
 import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
+import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import {
@@ -164,7 +165,7 @@ describe("a hub that asks a spoke to leave", () => {
       endRun(m, 0);
       expect(await ask(base, "update")).toBe(403);
 
-      const done = await up(m, ...flags);
+      const done = await inHubsRun(m, async () => await up(m, ...flags));
       expect(done.err).toContain("removed devbox-spoke.service");
       expect(existsSync(spokeUnit(m))).toBe(false);
       expect(readFileSync(t3Unit(m), "utf-8")).toBe(t3);
@@ -186,7 +187,7 @@ describe("a hub that asks a spoke to leave", () => {
 
       const [flags = []] = startedUps(m);
       endRun(m, 0);
-      const done = await up(m, ...flags);
+      const done = await inHubsRun(m, async () => await up(m, ...flags));
       expect(readFileSync(spokeUnit(m), "utf-8")).toContain(OTHER);
       expect(readFileSync(spokeUnit(m), "utf-8")).not.toContain(KEY);
       expect(done.code).toBe(0);

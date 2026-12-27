@@ -579,7 +579,7 @@ describe("rename-root", () => {
     );
 
     expect(nested.code).toBe(2);
-    expect(nested.err).toContain("is inside");
+    expect(nested.err).toContain("one inside the other");
 
     const enclosing = await migrate(
       f.env,
@@ -593,6 +593,7 @@ describe("rename-root", () => {
     );
 
     expect(enclosing.code).toBe(2);
+    expect(enclosing.err).toContain("one inside the other");
     expect(rootOf(f.db, ALPHA)).toBe(ALPHA_ROOT);
   });
   test("same root and missing flags are usage errors", async () => {
@@ -796,7 +797,7 @@ describe("rename-root", () => {
 
     expect(r.code).toBe(1);
     expect(r.err).toContain(
-      "Error: schema mismatch, missing table orchestration_v2_projection_provider_sessions"
+      "Error: this database is not one devbox knows: it has no table orchestration_v2_projection_provider_sessions"
     );
   });
 });

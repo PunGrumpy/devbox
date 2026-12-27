@@ -18,7 +18,7 @@ import { machineOver, saying, workerOver } from "./support/devboxd.ts";
 import { machineHub, received, workerHub } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
-import { databaseOver, memorySql } from "./support/record.ts";
+import { databaseOver, fillingSql, memorySql } from "./support/record.ts";
 import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "./support/tokens.ts";
 
 const HUBS = [
@@ -182,6 +182,67 @@ describe.each(HUBS)("the tokens of agents, on %s", (_hub, over) => {
 
     expect(await status("viewer", "GET", TOKENS)).toBe(503);
     expect(await status("owner", "POST", TOKENS, CODEX)).toBe(503);
+  });
+
+  test("a change or a removal on a full disk is refused, and leaves them as they were", async () => {
+    const { fill, sql } = fillingSql();
+    const { agents, listed, status } = playing(sql);
+    agents.add(CODEX);
+    fill(true);
+    const url = `${TOKENS}/1`;
+
+    expect(await status("owner", "PUT", url, { deploys: [API] })).toBe(503);
+    expect(await status("owner", "DELETE", url)).toBe(503);
+    expect(await listed()).toEqual([{ id: "1", ...CODEX }]);
+  });
+
+  test("a change takes fifty projects at most", async () => {
+    const { agents, listed, status } = playing();
+    agents.add(CODEX);
+    const deploys = Array.from({ length: 51 }, () => API);
+    const url = `${TOKENS}/1`;
+
+    expect(await status("owner", "PUT", url, { deploys })).toBe(400);
+    expect(await listed()).toEqual([{ id: "1", ...CODEX }]);
+    expect(
+      await status("owner", "PUT", url, { deploys: deploys.slice(1) })
+    ).toBe(200);
+  });
+
+  test("they are listed as they were made, and the id of a removed one is not used again", async () => {
+    const { agents, listed } = playing();
+
+    for (const name of ["c", "a", "b"]) {
+      agents.add({ ...CODEX, name });
+    }
+
+    agents.remove("3");
+    agents.add({ ...CODEX, name: "B" });
+
+    const tokens = await listed();
+
+    expect(tokens.map(({ id, name }) => [id, name])).toEqual([
+      ["1", "c"],
+      ["2", "a"],
+      ["4", "B"],
+    ]);
+  });
+
+  test("the record names the agent, and the projects it may deploy", async () => {
+    const { agents, send } = playing();
+    agents.add(CODEX);
+    await send("owner", "PUT", `${TOKENS}/1`, { deploys: [WEB, API] });
+    await send("owner", "PUT", `${TOKENS}/1`, { deploys: [] });
+    await send("owner", "DELETE", `${TOKENS}/1`);
+    const reply = await send("viewer", "GET", "/api/record");
+    const { rows } = readJson(Rows, String(reply.body));
+    const agent = CODEX.name;
+
+    expect(rows.map(({ about }) => about)).toEqual([
+      { agent },
+      { agent, deploys: "none" },
+      { agent, deploys: "edge-7/web,edge-7/api" },
+    ]);
   });
 
   test("the longest list a hub takes fits in what it reads", () => {

@@ -369,9 +369,13 @@ describe("a machine setting itself up", () => {
     noteBy(m.home, 5555, SERVE);
     m.processes.push({ pid: 5555, argv: SERVE });
 
-    const busy = await devbox(env, [...base, "--tools", "node"], {
-      machine: m,
-    });
+    const busy = await devbox(
+      env,
+      [...base, "--tools", "node", "--remove", "go"],
+      {
+        machine: m,
+      }
+    );
 
     m.processes = m.processes.filter(({ pid }) => pid !== 5555);
     await runWith(
@@ -402,9 +406,13 @@ describe("a machine setting itself up", () => {
     noteBy(m.home, 5555, SERVE);
     m.processes.push({ pid: 5555, argv: SERVE });
 
-    const busy = await devbox(env, [...base, "--skills", "none"], {
-      machine: m,
-    });
+    const busy = await devbox(
+      env,
+      [...base, "--skills", "none", "--remove", "mattpocock/skills@grilling"],
+      {
+        machine: m,
+      }
+    );
 
     m.processes = m.processes.filter(({ pid }) => pid !== 5555);
     await runWith(m, installSkills(m.home, env, ["claude-code"], refs));

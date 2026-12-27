@@ -25,7 +25,10 @@ const t3Env = async (m: FakeMachine) => {
   const dump = path.join(m.home, "t3-env");
   const t3 = path.join(m.home, ".local/bin/t3");
   mkdirSync(path.dirname(t3), { recursive: true });
-  writeFileSync(t3, `#!/bin/sh\nenv > '${dump}'\n`);
+  writeFileSync(
+    t3,
+    `#!/bin/sh\nenv > '${dump}.new' && mv '${dump}.new' '${dump}'\n`
+  );
   chmodSync(t3, 0o755);
 
   const running = start({ HOME: m.home }, ["serve", "--no-setup"], {

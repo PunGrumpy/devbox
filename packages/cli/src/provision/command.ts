@@ -21,6 +21,8 @@ const JOIN_ENV = "DEVBOX_JOIN";
 
 const PLAN_FILE = "machine.tfplan";
 
+const STATE_FILE = "terraform.tfstate";
+
 const CODE = /^[A-Za-z0-9_-]{16,128}$/u;
 
 export class ProvisionError extends Schema.TaggedError<ProvisionError>()(
@@ -36,7 +38,8 @@ const readBlueprint = (file: string) =>
       .readFileString(file)
       .pipe(
         Effect.mapError(
-          () => new UsageError({ message: `there is no blueprint at ${file}` })
+          () =>
+            new UsageError({ message: `cannot read a blueprint at ${file}` })
         )
       );
 
@@ -124,11 +127,27 @@ const terraformIn = (dir: string) =>
       });
 
     const holds = (resource: string) =>
-      Effect.map(
-        host.run([program, "state", "list"], { cwd: dir, env }),
-        ({ code, stdout }) =>
-          code === 0 && stdout.split("\n").includes(resource)
-      );
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+
+        const listed = yield* host.run([program, "state", "list"], {
+          cwd: dir,
+          env,
+        });
+
+        if (listed.code === 0) {
+          return listed.stdout.split("\n").includes(resource);
+        }
+
+        if (yield* fs.exists(path.join(dir, STATE_FILE))) {
+          return yield* new ProvisionError({
+            message: `${program} could not read what devbox made: ${listed.stderr.trim()}`,
+            hint: `its state is ${path.join(dir, STATE_FILE)}`,
+          });
+        }
+
+        return false;
+      });
 
     return { run, holds };
   });

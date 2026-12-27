@@ -15,6 +15,7 @@ import { Effect, Schema } from "effect";
 
 import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, ok, SELF } from "./support/host.ts";
+import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
@@ -152,7 +153,7 @@ const startedOne = (m: Machine) => {
 };
 
 const finish = async (m: Machine, flags: readonly string[]) => {
-  const r = await up(m, ...flags);
+  const r = await inHubsRun(m, async () => await up(m, ...flags));
   expect(r.code).toBe(0);
 
   return r;

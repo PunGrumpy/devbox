@@ -276,6 +276,9 @@ const startsWithLines = (longer: Buffer, shorter: Buffer) => {
   return isWholeLines && longer.subarray(0, end).equals(shorter);
 };
 
+const mtimeOf = ({ mtime }: FileSystem.File.Info) =>
+  Option.match(mtime, { onNone: () => 0, onSome: (at) => at.getTime() });
+
 const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
   Effect.gen(function* () {
     const source = yield* fs.lstat(file.src);
@@ -312,7 +315,9 @@ const classify = (fs: FileSystem.FileSystem, file: FileCopy) =>
       return result("there");
     }
 
-    if (startsWithLines(arriving, there)) {
+    const isCut = !isTranscript && mtimeOf(existing.value) > mtimeOf(source);
+
+    if (!isCut && startsWithLines(arriving, there)) {
       return result("grown");
     }
 
@@ -675,7 +680,7 @@ export class ClaudeFiles extends Context.Service<
             )
           );
           const conflicts = new Set<string>();
-          const parted = new Map<string, Parted>();
+          const parted: Parted[] = [];
           const arrived = new Map<string, number>();
           let files = 0;
           let bytes = 0;
@@ -692,7 +697,7 @@ export class ClaudeFiles extends Context.Service<
                 if (outcome === "conflict") {
                   conflicts.add(file.dest);
                 } else if (outcome === "parted") {
-                  parted.set(file.dest, {
+                  parted.push({
                     session: sessionOf(file),
                     src: file.src,
                     dest: file.dest,
@@ -719,7 +724,11 @@ export class ClaudeFiles extends Context.Service<
           const missing = yield* Effect.filter(
             now.copies
               .flatMap((copy) => copy.files)
-              .filter(({ dest }) => !(conflicts.has(dest) || parted.has(dest))),
+              .filter(
+                ({ dest }) =>
+                  !conflicts.has(dest) &&
+                  !parted.some((each) => each.dest === dest)
+              ),
             (file) =>
               fs.stat(file.dest).pipe(
                 Effect.map(
@@ -739,14 +748,14 @@ export class ClaudeFiles extends Context.Service<
           }
 
           yield* out.log(
-            `copied ${plural(files, "Claude file")} (${formatBytes(bytes)}), ${plural(conflicts.size + parted.size, "conflict")}`
+            `copied ${plural(files, "Claude file")} (${formatBytes(bytes)}), ${plural(conflicts.size + parted.length, "conflict")}`
           );
 
           return {
             files,
             bytes,
+            parted,
             conflicts: [...conflicts],
-            parted: [...parted.values()],
           };
         });
 

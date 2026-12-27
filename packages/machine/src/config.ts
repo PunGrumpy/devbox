@@ -137,8 +137,54 @@ export const serveFlags = {
   ),
 };
 
+const addressOrNone = (
+  name: string,
+  description: string,
+  schema: typeof PublicUrl
+) => {
+  const parsed = (text: string) =>
+    text === "none"
+      ? Result.succeed(Option.none<string>())
+      : Result.map(Schema.decodeUnknownResult(schema)(text), (url) =>
+          Option.some(url.replace(/\/$/u, ""))
+        );
+
+  return Flag.String(name).pipe(
+    Flag.withDescription(description),
+    Flag.filterMap(
+      (text) => Result.getSuccess(parsed(text)),
+      (text) =>
+        Result.match(parsed(text), {
+          onSuccess: () => "",
+          onFailure: ({ message }) => message,
+        })
+    ),
+    Flag.optional
+  );
+};
+
+/**
+ * The flags of `devbox up`. One the command line leaves out has no value here, so that a run can
+ * tell it from one that names the default, and keep what the last run set.
+ */
 export const upFlags = {
   ...serveFlags,
+  port: Flag.Int("port").pipe(
+    Flag.withDescription("port T3 Code answers on (default 3773)"),
+    Flag.withSchema(Port),
+    Flag.optional
+  ),
+  publicUrl: addressOrNone(
+    "public-url",
+    "public origin an edge proxy serves this machine on, or none, which removes the tunnel too",
+    PublicUrl
+  ),
+  setup: Flag.Boolean("setup").pipe(
+    Flag.withDescription(
+      "after T3 starts, install browser libraries, the chosen tools and the chosen agent skills (default on, --no-setup skips)"
+    ),
+    Flag.optional
+  ),
   name: Flag.String("name").pipe(
     Flag.withDescription(
       "environment name T3 Code shows (default the hostname)"
@@ -149,34 +195,36 @@ export const upFlags = {
   channel: Flag.String("channel").pipe(
     Flag.withDescription("T3 Code release channel on npm (default nightly)"),
     Flag.withSchema(Channel),
-    Flag.withDefault("nightly")
+    Flag.optional
   ),
   hub: Flag.Boolean("hub").pipe(
     Flag.withDescription(
-      "also keep `devbox hub` running, on --host when that is one address and on 127.0.0.1 otherwise"
+      "also keep `devbox hub` running, on --host when that is one address and on 127.0.0.1 otherwise (--no-hub removes it)"
     ),
-    Flag.withDefault(false)
+    Flag.optional
   ),
   spoke: Flag.Boolean("spoke").pipe(
     Flag.withDescription(
-      "also keep `devbox spoke` running, which tells the hub this machine's load, memory and disk"
+      "also keep `devbox spoke` running, which tells the hub this machine's load, memory and disk (--no-spoke removes it)"
     ),
-    Flag.withDefault(false)
+    Flag.optional
   ),
   tunnel: Flag.Boolean("tunnel").pipe(
     Flag.withDescription(
-      "also keep a Cloudflare Tunnel running with the token in ~/.config/cloudflared/token, which the hub saves when it publishes this machine"
+      "also keep a Cloudflare Tunnel running with the token in ~/.config/cloudflared/token, which the hub saves when it publishes this machine (--no-tunnel removes it)"
     ),
-    Flag.withDefault(false)
+    Flag.optional
   ),
   rex: Flag.Boolean("rex").pipe(
     Flag.withDescription(
       "the same as --apps rex on a machine that has saved no apps yet, kept for the machines set up with it"
     ),
-    Flag.withDefault(false)
+    Flag.optional
   ),
-  hubUrl: hubUrlFlag(
-    "with --spoke, the hub on Cloudflare this machine reports to over one socket"
+  hubUrl: addressOrNone(
+    "hub-url",
+    "with --spoke, the hub on Cloudflare this machine reports to over one socket, or none",
+    HubUrl
   ),
   join: Flag.String("join").pipe(
     Flag.withDescription(
@@ -187,7 +235,7 @@ export const upFlags = {
   ),
   trust: Flag.String("trust").pipe(
     Flag.withDescription(
-      "with --spoke, a hub key (`devbox hub key` prints it) whose hub may update T3 Code here (repeatable)"
+      "with --spoke, a hub key (`devbox hub key` prints it) whose hub may update T3 Code here (repeatable). It adds to the keys trusted before, and `devbox leave --trust=<key>` takes one away"
     ),
     Flag.withSchema(PublicKey),
     Flag.atLeast(0)
@@ -196,7 +244,19 @@ export const upFlags = {
     Flag.withDescription(
       "what keeps T3 running: a systemd system or user unit, a detached process, or auto to pick one (default auto)"
     ),
-    Flag.withDefault("auto")
+    Flag.optional
+  ),
+  remove: Flag.String("remove").pipe(
+    Flag.withDescription(
+      "agents, apps, tools and skills to take off this machine, as a comma list such as herdr,go. The rest of each saved list stays"
+    ),
+    Flag.optional
+  ),
+  restart: Flag.Boolean("restart").pipe(
+    Flag.withDescription(
+      "restart T3 Code without asking when this run has to, which ends the agent sessions open in it"
+    ),
+    Flag.withDefault(false)
   ),
   agents: Flag.String("agents").pipe(
     Flag.withDescription(
@@ -214,7 +274,7 @@ export const upFlags = {
   ),
   apps: Flag.String("apps").pipe(
     Flag.withDescription(
-      `apps to run: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`
+      `apps to run: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs keep it (default none)`
     ),
     Flag.filterMap(
       (text) => Result.getSuccess(parseAppsFlag(text)),
@@ -297,7 +357,8 @@ interface ServeFlags {
   readonly setup: boolean;
 }
 
-type UpFlags = ServeFlags & {
+/** What `devbox up` is asked for, once each flag left out has the value it stands for. */
+export type UpFlags = ServeFlags & {
   readonly name: Option.Option<string>;
   readonly channel: string;
   readonly supervisor: Supervisor;

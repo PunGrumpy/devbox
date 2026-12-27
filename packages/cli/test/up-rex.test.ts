@@ -126,7 +126,7 @@ describe("devbox up --rex", () => {
     expect(existsSync(dropIn(m))).toBe(false);
 
     m.respond = killedAt((argv) => argv[2] === "disable");
-    await up(m, "--apps", "none", "--name", "edge-7").catch(() => null);
+    await up(m, "--remove", "rex", "--name", "edge-7").catch(() => null);
     m.respond = () => {};
 
     const r = await up(m, "--apps", "rex", "--name", "edge-7");

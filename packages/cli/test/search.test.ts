@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import { actions } from "./search/actions.ts";
-import { agents } from "./search/agents.ts";
 import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
@@ -205,12 +204,8 @@ describe("whatever happens in between", () => {
     ).toEqual([]);
   });
 
-  test("a notice goes once to each place that wants it, and a place is what its owner saved last", async () => {
-    expect(await foundBy(places, [8, 20, 21, 24])).toEqual([]);
-  });
-
-  test("an agent deploys what an owner let it last, and its token is in one answer alone", async () => {
-    expect(await foundBy(agents, seedsFrom(6))).toEqual([]);
+  test("a place is what its owner saved last, in whatever order its tests end", async () => {
+    expect(await foundBy(places, [43, 259, 260, 430])).toEqual([]);
   });
 
   test("the record holds each change the hub said it wrote down, and no other", async () => {
@@ -218,7 +213,7 @@ describe("whatever happens in between", () => {
   });
 
   test("a disk that fills is said once at each line and once when it is back, however it is mounted", async () => {
-    expect(await foundBy(disks, [42, 86, 164, 222])).toEqual([]);
+    expect(await foundBy(disks, [42, 86, 308, 476, 574])).toEqual([]);
   });
 
   test("what a repo says holds no part of a value from its example env file", async () => {
@@ -226,6 +221,6 @@ describe("whatever happens in between", () => {
   });
 
   test("a request the hub on Cloudflare cannot write whole leaves what it stored as it was", async () => {
-    expect(await foundBy(storage, [6, 18, 138])).toEqual([]);
+    expect(await foundBy(storage, [6, 18, 138, 261, 386])).toEqual([]);
   });
 });
