@@ -31,11 +31,11 @@ const QUOTED = 60;
 
 /** What the person looked for as a sentence quotes it, cut where a paste would fill the page. */
 export const quoted = (query: string) => {
-  const letters = [...query.trim().slice(0, 4 * QUOTED)];
+  const text = query.trim();
 
-  return letters.length > QUOTED
-    ? `${letters.slice(0, QUOTED).join("")}…`
-    : letters.join("");
+  return text.length > QUOTED
+    ? `${text.slice(0, QUOTED).replace(/[\uD800-\uDBFF]$/u, "")}…`
+    : text;
 };
 
 const wordsOf = (query: string) =>

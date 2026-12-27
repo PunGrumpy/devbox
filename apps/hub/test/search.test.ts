@@ -69,8 +69,8 @@ describe("a search as a sentence quotes it", () => {
   });
 
   test("is never cut through a letter", () => {
-    expect(quoted("\uD83D\uDE00".repeat(61))).toBe(
-      `${"\uD83D\uDE00".repeat(60)}…`
+    expect(quoted(`x${"\uD83D\uDE00".repeat(61)}`)).toBe(
+      `x${"\uD83D\uDE00".repeat(29)}…`
     );
   });
 });
