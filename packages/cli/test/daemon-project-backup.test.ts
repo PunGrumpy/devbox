@@ -11,9 +11,15 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 
-import { DUE_MS, isDue, SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
+import {
+  backupsOf,
+  DUE_MS,
+  isDue,
+  SPREAD_MS,
+} from "@devbox/daemon/deploy/backing-up.ts";
 import {
   backupEnvFile,
   backupFiles,
@@ -29,10 +35,11 @@ import {
 } from "@devbox/machine/project.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import { workedAt } from "@devbox/machine/vitals.ts";
-import { Effect } from "effect";
+import { Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 
 import { makeSqlite, write } from "./support/backup.ts";
+import { makeMachine } from "./support/host.ts";
 import {
   askBackup,
   backedServer,
@@ -49,7 +56,7 @@ import {
 import type { BackedServer } from "./support/project-backup.ts";
 import { aSecond, daemon, errorIn, WEB } from "./support/projects.ts";
 import type { Hub } from "./support/projects.ts";
-import { devboxd } from "./support/run.ts";
+import { devboxd, runWith } from "./support/run.ts";
 
 const API: ProjectSpec = {
   ...KEEPING,
@@ -737,6 +744,65 @@ describe("a volume, whose content a container chose", () => {
     expect(value?.last.last).toBe("failed");
     expect(err).toContain("devboxd backs up from no path like");
     expect(server.jails).toEqual([]);
+  });
+});
+
+describe("how a backup stands", () => {
+  const m = makeMachine();
+  const last = path.join(m.base, "last.json");
+
+  beforeAll(() => {
+    Bun.spawnSync(["mkfifo", last]);
+  });
+
+  test("is not the result of the one before when it ends while devboxd reads that", async () => {
+    const { value } = await runWith(
+      m,
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ends = yield* Deferred.make<boolean>();
+          const ended = yield* Deferred.make<boolean>();
+          let changes = 0;
+
+          const backups = yield* backupsOf(
+            { etc: m.base, state: m.base },
+            {
+              what: "project",
+              last: () => last,
+              backUp: () => Effect.asVoid(Deferred.await(ends)),
+            },
+            Effect.suspend(() => {
+              changes += 1;
+
+              return changes === 2
+                ? Deferred.succeed(ended, true)
+                : Effect.void;
+            })
+          );
+
+          yield* backups.start("web");
+          const standing = yield* Effect.forkChild(backups.standing("web"));
+
+          const reading = yield* Effect.promise(
+            async () => await open(last, "w")
+          );
+
+          yield* Deferred.succeed(ends, true);
+          yield* Deferred.await(ended);
+
+          yield* Effect.promise(async () => {
+            await reading.write(
+              '{"last":"ok","at":"2026-12-26T20:30:00.000Z"}'
+            );
+            await reading.close();
+          });
+
+          return yield* Fiber.join(standing);
+        })
+      )
+    );
+
+    expect(value).toMatchObject({ last: { last: "ok" }, running: true });
   });
 });
 
