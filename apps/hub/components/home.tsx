@@ -285,7 +285,9 @@ const FigureCard = ({
           />
         )}
       </span>
-      <p className="text-muted truncate text-xs">{note}</p>
+      <p className="text-muted text-xs">
+        <Clipped under="li">{note}</Clipped>
+      </p>
     </li>
   );
 };
