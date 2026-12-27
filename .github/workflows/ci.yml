@@ -132,6 +132,8 @@ jobs:
       - run: bun install --frozen-lockfile
       # Deploys, breaks, rolls back and removes a project with a real docker and Caddy.
       - run: bun run smoke:deploy
+      # Makes, cuts off, removes and brings back a PostgreSQL with a real docker.
+      - run: bun run smoke:database
       - if: failure()
         run: sudo ss -ltnp
 
