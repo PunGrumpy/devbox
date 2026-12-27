@@ -12,7 +12,6 @@ import type { Root } from "react-dom/client";
 
 import type { IntegrationId } from "@/lib/integrations";
 import { RoleContext } from "@/lib/my-role";
-import type { NoticePlace } from "@/lib/notice-places";
 import type { Role } from "@/lib/roles";
 
 import { brokenPlace, placeOf } from "./support/places";
@@ -40,7 +39,7 @@ interface Ability {
   readonly canSave?: boolean;
 }
 
-let places: readonly NoticePlace[] = [];
+let places: readonly object[] = [];
 let ability: Ability = { canSave: true };
 let notices: { host: string; programs: boolean; signed: boolean } | null = null;
 let reply: Reply | Promise<Reply> = { body: null, status: 200 };
@@ -544,6 +543,42 @@ describe("a place the hub sends notices", () => {
     expect(question()?.textContent).toContain(
       "Remove Team chat? Other places still hear all it does."
     );
+  });
+
+  test("of a service and with a kind this page does not know is on Other webhook, and loses neither", async () => {
+    places = [
+      placeOf("1"),
+      {
+        ...placeOf("2", { name: "Room" }),
+        host: "teams.example.com",
+        kinds: ["machines", "certificates"],
+        service: "teams",
+      },
+      { id: "3" },
+    ];
+    await show("slack");
+
+    expect(rows()).toHaveLength(1);
+
+    await show("webhook");
+
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain(
+      "teams.example.com, added by octocat. Hears about machines."
+    );
+    expect(button("Remove Room")).toBeDefined();
+
+    await press("Change Room");
+    await type("Name", "Big room");
+    reply = {
+      body: { ...places[1], name: "Big room" },
+      status: 200,
+    };
+    await submit();
+
+    expect(sent).toEqual([
+      `PUT /api/notice-places/2 ${JSON.stringify({ kinds: ["machines", "certificates"], name: "Big room" })}`,
+    ]);
   });
 
   test("says on its row why the hub did not remove it", async () => {

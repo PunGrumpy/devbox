@@ -276,8 +276,10 @@ const PlaceForm = ({
     place?.kinds ?? FIRST_KINDS
   );
 
+  const newerKinds = place?.newerKinds ?? [];
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const sending = phase.kind === "sending";
+  const hearsNothing = kinds.length === 0 && newerKinds.length === 0;
   const problems = problemsOf({ address, name }, { others, place, service });
   const isAimed = address.trim() !== "";
 
@@ -303,7 +305,7 @@ const PlaceForm = ({
 
     setPhase({ kind: "sending" });
 
-    const wanted = { kinds, name: name.trim() };
+    const wanted = { kinds: [...kinds, ...newerKinds], name: name.trim() };
 
     const outcome = await requestPlace(
       place,
@@ -392,7 +394,7 @@ const PlaceForm = ({
       </div>
       <CardFoot
         note={
-          kinds.length === 0
+          hearsNothing
             ? "Choose at least one thing it hears about."
             : noteOf(phase, {
                 hasAddress: isTested,
@@ -413,7 +415,7 @@ const PlaceForm = ({
         <button
           aria-busy={sending}
           className={PRIMARY}
-          disabled={sending || kinds.length === 0}
+          disabled={sending || hearsNothing}
           type="submit"
         >
           <BusyLabel
