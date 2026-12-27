@@ -306,9 +306,13 @@ export const visitorsGet = (project: Deployed) => {
   }
 };
 
-/** Why a release failed, as its machine says it, as a sentence. */
+/** Why something failed, as its machine says it, as a sentence. devboxd keeps its small letter. */
 export const whyText = (why: string) => {
-  const said = `${why.charAt(0).toUpperCase()}${why.slice(1).trimEnd()}`;
+  const first = why.startsWith("devboxd")
+    ? why.charAt(0)
+    : why.charAt(0).toUpperCase();
+
+  const said = `${first}${why.slice(1).trimEnd()}`;
 
   return /[.!?]$/u.test(said) ? said : `${said}.`;
 };

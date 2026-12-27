@@ -258,6 +258,21 @@ export const OPS = [
     op: "remove-project",
     why: "Leaves the project's secrets and data there.",
   },
+  {
+    label: "Make databases",
+    op: "database",
+    why: "Updates them, and connects projects to them.",
+  },
+  {
+    label: "Back up and restore databases",
+    op: "backup-database",
+    why: "Restores into a new one, never over one.",
+  },
+  {
+    label: "Remove databases",
+    op: "remove-database",
+    why: "Leaves the data in its volume there.",
+  },
 ] as const satisfies readonly {
   label: string;
   op: RootOp;

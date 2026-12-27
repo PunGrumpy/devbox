@@ -1,3 +1,10 @@
+import {
+  databasesFound,
+  databasesIn,
+  databaseStanding,
+  engineText,
+} from "@/lib/databases";
+import type { DatabaseStanding, FleetDatabase } from "@/lib/databases";
 import { groupByOs, lastSeen, STATE_LABEL, STATES } from "@/lib/machines";
 import type { Machine, MachineState } from "@/lib/machines";
 import {
@@ -179,6 +186,20 @@ const PAGES: readonly Page[] = [
     offer: "projects",
     title: "New project",
     to: { kind: "project-form", of: null },
+  },
+  {
+    excerpt: "The databases your machines run, and how each is backed up.",
+    keywords: ["postgresql", "postgres", "sql", "dump", "restore", "data"],
+    offer: "projects",
+    title: "Databases",
+    to: { kind: "databases" },
+  },
+  {
+    excerpt: "Run PostgreSQL on one of your machines, for your projects.",
+    keywords: ["postgresql", "postgres", "sql", "make", "connect"],
+    offer: "projects",
+    title: "New database",
+    to: { kind: "database-form" },
   },
   {
     excerpt: "Every deploy of every project, newest first, and who asked.",
@@ -382,6 +403,39 @@ const projectsGroup = (projects: readonly Project[], query: string) =>
         },
       ];
 
+const DATABASES_KEY = "devbox-databases";
+
+const DATABASE_SAYS = {
+  down: "Not running.",
+  failed: "Never worked.",
+  held: "Running. Its last update failed.",
+  settling: "On its way.",
+  up: "Running.",
+} satisfies Record<DatabaseStanding, string>;
+
+const databaseHit = (database: FleetDatabase, query: string) => {
+  const { machine, name, online } = database;
+  const says = online ? DATABASE_SAYS[databaseStanding(database)] : "Offline.";
+
+  return {
+    excerpt: mark(`${says} ${engineText(database)}, on ${machine}.`, query),
+    machine: null,
+    title: mark(name, query),
+    to: { machine, name, kind: "database", tab: "overview" } satisfies Route,
+  };
+};
+
+const databasesGroup = (databases: readonly FleetDatabase[], query: string) =>
+  databases.length === 0
+    ? []
+    : [
+        {
+          hits: databases.map((database) => databaseHit(database, query)),
+          key: DATABASES_KEY,
+          label: "Databases",
+        },
+      ];
+
 const pagesGroup = (pages: readonly Page[], query: string) =>
   pages.length === 0
     ? []
@@ -467,8 +521,23 @@ const projectsNamed = (
     .toSorted((a, b) => nameRank(a.name, words) - nameRank(b.name, words));
 };
 
+const databasesNamed = (
+  machines: readonly Machine[],
+  words: readonly string[]
+) => {
+  let found: readonly FleetDatabase[] = databasesIn(machines);
+
+  for (const word of words) {
+    found = databasesFound(found, word);
+  }
+
+  return found.toSorted(
+    (a, b) => nameRank(a.name, words) - nameRank(b.name, words)
+  );
+};
+
 /**
- * What a query finds: projects, then machines by system, then pages. The one it names comes first,
+ * What a query finds: projects, then databases, then machines by system, then pages. The one it names comes first,
  * then those whose names start with it, and the system that holds the nearest name leads.
  */
 export const search = (
@@ -506,6 +575,7 @@ export const search = (
 
   return indexed([
     ...projectsGroup(projectsNamed(projects, words), query),
+    ...databasesGroup(databasesNamed(machines, words), query),
     ...systems.map(({ key, label, machines: members }) => ({
       hits: members.map((member) => machineHit(member, query, now)),
       key,

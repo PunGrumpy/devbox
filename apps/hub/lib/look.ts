@@ -1,6 +1,17 @@
 import { keyOf, staleText } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
-import { allowedOps } from "@/lib/host";
+import {
+  databaseFailure,
+  databasesIn,
+  databaseStanding,
+  databaseWorkedAt,
+  isBackupFailed,
+  isFree,
+  unreadIn,
+} from "@/lib/databases";
+import type { FleetDatabase } from "@/lib/databases";
+import { allowedOps, withheldOf } from "@/lib/host";
+import type { RootOp } from "@/lib/host";
 import {
   ago,
   isTailscaleOnly,
@@ -13,7 +24,7 @@ import type { Mend, ProjectAct, Trouble } from "@/lib/project-acts";
 import { isProject, standingOf, visitorsGet, whyText } from "@/lib/projects";
 import type { Project, ProjectName, Release } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
-import type { ProjectTab } from "@/lib/route";
+import type { DatabaseTab, ProjectTab } from "@/lib/route";
 
 type Troubles = NonNullable<Snapshot["projectTroubles"]>;
 
@@ -38,8 +49,35 @@ interface Mending {
   readonly mend: Mend | null;
 }
 
-/** Something that needs a look: an item a machine raises, or a project that stands badly. */
+/** What can be wrong with a database: `held` still runs what it ran before an update that failed. */
+export type DatabaseTrouble = "backup" | "down" | "failed" | "held";
+
+/**
+ * What mends a database from its row: an act, or its page, which says how to let the hub act, or
+ * restores again without the projects whose dumps could not be read.
+ */
+export type DatabaseMend =
+  | "allow"
+  | "back-up"
+  | "leave-out"
+  | "start"
+  | "try-again";
+
+interface DatabaseLook {
+  readonly at: string | null;
+  readonly database: FleetDatabase;
+  readonly detail: string | null;
+  readonly kind: "database";
+  /** What mends this trouble, or null when nothing does now. */
+  readonly mend: DatabaseMend | null;
+  readonly sentence: string;
+  readonly severity: Severity;
+  readonly trouble: DatabaseTrouble;
+}
+
+/** Something that needs a look: an item a machine raises, or a project or a database that stands badly. */
 export type Look =
+  | DatabaseLook
   | {
       readonly at: string | null;
       readonly item: Item;
@@ -336,15 +374,129 @@ const mended = (
   }));
 };
 
+type DatabaseFinding = Omit<DatabaseLook, "database" | "kind" | "mend">;
+
+const standingLook = (database: FleetDatabase) => {
+  const { last } = database;
+  const standing = databaseStanding(database);
+
+  if (standing === "settling" || standing === "up") {
+    return [];
+  }
+
+  const hasFailed = last.outcome === "failed";
+  const { detail, sentence } = databaseFailure(last);
+  const at = hasFailed ? (last.endedAt ?? last.askedAt) : null;
+
+  const says = {
+    down: {
+      detail: hasFailed
+        ? sentences("Its last update failed", sentence, detail)
+        : "Its projects have no database until it runs.",
+      sentence: "Not running.",
+    },
+    failed: { detail, sentence },
+    held: {
+      detail: sentences(sentence, detail, "It still runs as before"),
+      sentence: "Its last update failed.",
+    },
+  };
+
+  return [
+    {
+      at,
+      severity: "urgent",
+      trouble: standing,
+      ...says[standing],
+    },
+  ] satisfies DatabaseFinding[];
+};
+
+const dumpLook = (database: FleetDatabase, now: number) => {
+  const last = database.backup?.last;
+
+  if (!isBackupFailed(database) || last?.last !== "failed") {
+    return [];
+  }
+
+  const { at, detail, sentence, severity } = backupLook(
+    database,
+    { at: last.at, workedAt: databaseWorkedAt(database) },
+    now
+  );
+
+  return [
+    { at, detail, sentence, severity, trouble: "backup" },
+  ] satisfies DatabaseFinding[];
+};
+
+const DATABASE_MENDS = {
+  backup: { mend: "back-up", op: "backup-database" },
+  down: { mend: "start", op: "database" },
+  failed: { mend: "try-again", op: "database" },
+  held: { mend: "try-again", op: "database" },
+} as const satisfies Record<
+  DatabaseTrouble,
+  { mend: DatabaseMend; op: RootOp }
+>;
+
+/**
+ * What mends `trouble` with `database` on `machine`, or null when nothing can now: a backup waits
+ * until the database runs with nothing on its way, and an update until its backup ends. The same
+ * restore again would fail the same way, so that one leads to where a project can be left out.
+ */
+export const databaseMendOf = (
+  trouble: DatabaseTrouble,
+  database: FleetDatabase,
+  machine: Machine | null
+) => {
+  if (machine === null || !database.online) {
+    return null;
+  }
+
+  const { mend, op } = DATABASE_MENDS[trouble];
+
+  if (withheldOf(machine, [op]) !== null) {
+    return "allow" as const;
+  }
+
+  if (trouble === "failed" && unreadIn(database.last).length > 0) {
+    return "leave-out" as const;
+  }
+
+  const isReady =
+    trouble === "backup" ? isFree(database) : database.backup?.running !== true;
+
+  return isReady ? mend : null;
+};
+
+const databaseLooks = (
+  database: FleetDatabase,
+  machine: Machine,
+  now: number
+) =>
+  database.online
+    ? [...standingLook(database), ...dumpLook(database, now)].map(
+        (look) =>
+          ({
+            ...look,
+            database,
+            kind: "database",
+            mend: databaseMendOf(look.trouble, database, machine),
+          }) satisfies DatabaseLook
+      )
+    : [];
+
 const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
 
 /**
  * Everything that needs a look, newest first: what each machine raises, and every project that is
  * down, waits for its deploy key, or whose last deploy or backup failed. The hub finds project
  * `troubles` itself, and those stand for each project the page has not read, or could not. Backups
- * that stopped working are always its word. A device that is only on the tailnet raises nothing here,
- * as on Home, and a project on an offline machine is left to its machine, since what the hub knows
- * of it is old.
+ * that stopped working are always its word. It sends none for databases, so those are read from what
+ * their machine reports: one that failed, does not run, or whose last backup failed. A device that is
+ * only on the tailnet raises nothing here, as on Home, and what an offline machine runs is left to
+ * that machine, since what the hub knows of it is old.
  */
 export const looksOf = ({
   items,
@@ -370,6 +522,11 @@ export const looksOf = ({
     ...unreadLooks({ now, projects, troubles }, reporting).map<Look>(
       (look) => ({ ...look, ...UNREAD })
     ),
+    ...databasesIn(machines).flatMap<Look>((database) => {
+      const machine = reporting.get(database.machine);
+
+      return machine === undefined ? [] : databaseLooks(database, machine, now);
+    }),
     ...items.flatMap<Look>((item) => {
       const machine = reporting.get(item.machine);
 
@@ -396,6 +553,10 @@ const TAB_OF = {
   stale: "data",
 } as const satisfies Record<Trouble, ProjectTab>;
 
+/** The tab of a database's page that says the most about `trouble`. */
+export const databaseTabFor = (trouble: DatabaseTrouble) =>
+  (trouble === "backup" ? "backups" : "overview") satisfies DatabaseTab;
+
 /** The tab of a project's page that says the most about `trouble`. */
 export const tabFor = (trouble: Trouble) => TAB_OF[trouble];
 
@@ -411,12 +572,13 @@ export const urgentCount = (looks: readonly Look[]) =>
   looks.filter(({ severity }) => severity === "urgent").length;
 
 /** What tells one thing that needs a look from the others, for as long as it does. */
-export const idOf = (look: Look) =>
-  look.kind === "machine"
-    ? keyOf(look.item)
-    : `${look.trouble} ${hrefOf({
-        kind: "project",
-        machine: look.project.machine,
-        name: look.project.name,
-        tab: "overview",
-      })}`;
+export const idOf = (look: Look) => {
+  if (look.kind === "machine") {
+    return keyOf(look.item);
+  }
+
+  const { machine, name } =
+    look.kind === "database" ? look.database : look.project;
+
+  return `${look.trouble} ${hrefOf({ machine, name, kind: look.kind, tab: "overview" })}`;
+};

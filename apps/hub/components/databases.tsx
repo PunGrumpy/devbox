@@ -1,0 +1,242 @@
+import { useState } from "react";
+
+import { SystemMark } from "@/components/brand";
+import { DatabasePage } from "@/components/database";
+import { DatabaseForm } from "@/components/database-form";
+import { DatabaseStandingText, LastBackup } from "@/components/database-parts";
+import { EmptyCard, Unknown } from "@/components/frame";
+import {
+  FlushHead,
+  FlushTable,
+  NoneShown,
+  Retry,
+  RowName,
+  TEXT_LINK,
+  Toolbar,
+  ToolSearch,
+} from "@/components/list";
+import { NoSuch } from "@/components/no-such";
+import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
+import {
+  DATABASE_HEADS,
+  databaseNamed,
+  databasesFound,
+  databasesIn,
+  databasesOn,
+  engineText,
+} from "@/lib/databases";
+import type { FleetDatabase } from "@/lib/databases";
+import type { DaemonHub } from "@/lib/host";
+import { machineNamed } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
+import type { ProjectsState } from "@/lib/projects-store";
+import { hrefOf } from "@/lib/route";
+import type { DatabasesRoute } from "@/lib/route";
+
+const Projects = ({ projects }: Pick<FleetDatabase, "projects">) => {
+  if (projects === undefined) {
+    return <Unknown />;
+  }
+
+  const [first] = projects;
+
+  return first === undefined ? (
+    <span className="text-muted">None</span>
+  ) : (
+    <span className="flex items-center gap-2">
+      <Clipped className="max-w-[max(7rem,min(14rem,16cqw))]">
+        {first.project}
+      </Clipped>
+      {projects.length === 1 ? null : (
+        <span className="text-muted tabular-nums">
+          {`+${projects.length - 1}`}
+          <span className="sr-only"> more</span>
+        </span>
+      )}
+    </span>
+  );
+};
+
+interface RowProps {
+  database: FleetDatabase;
+  machine: Machine | null;
+  now: number;
+}
+
+const Row = ({ database, machine, now }: RowProps) => (
+  <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
+    <td>
+      <RowName
+        href={hrefOf({
+          kind: "database",
+          machine: database.machine,
+          name: database.name,
+          tab: "overview",
+        })}
+        name={database.name}
+      />
+    </td>
+    <td>
+      <DatabaseStandingText database={database} />
+    </td>
+    <td>
+      <Clipped className="max-w-40">{engineText(database)}</Clipped>
+    </td>
+    <td>
+      <LastBackup database={database} now={now} />
+    </td>
+    <td>
+      <Projects projects={database.projects} />
+    </td>
+    <td className="w-full">
+      <span className="flex items-center gap-2">
+        {machine === null ? null : <SystemMark machine={machine} />}
+        <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
+          {database.machine}
+        </Clipped>
+      </span>
+    </td>
+  </tr>
+);
+
+const NoneYet = ({ machines }: { machines: readonly Machine[] }) => (
+  <EmptyCard>
+    {machines.some((machine) => databasesOn(machine) !== null) ? (
+      <>
+        No databases yet. One is PostgreSQL on one of your machines, for the
+        projects there.{" "}
+        <PageLink
+          className={TEXT_LINK}
+          href={hrefOf({ kind: "database-form" })}
+        >
+          Make one
+        </PageLink>
+      </>
+    ) : (
+      "No machine here makes databases yet. One needs a newer devboxd than any that reports to this hub."
+    )}
+  </EmptyCard>
+);
+
+interface ListProps {
+  machines: readonly Machine[];
+  now: number;
+}
+
+const DatabaseList = ({ machines, now }: ListProps) => {
+  const [query, setQuery] = useState("");
+  const databases = databasesIn(machines);
+  const shown = databasesFound(databases, query);
+
+  if (databases.length === 0) {
+    return <NoneYet machines={machines} />;
+  }
+
+  return (
+    <>
+      <Toolbar>
+        <ToolSearch
+          label="Search databases"
+          onChange={setQuery}
+          value={query}
+        />
+      </Toolbar>
+      {shown.length === 0 ? (
+        <NoneShown
+          onClear={() => {
+            setQuery("");
+          }}
+          query={query}
+          searched="database’s name, version, machine or project"
+        >
+          No databases.
+        </NoneShown>
+      ) : (
+        <FlushTable label="Databases">
+          <FlushHead heads={DATABASE_HEADS} />
+          <tbody>
+            {shown.map((database) => (
+              <Row
+                database={database}
+                key={`${database.machine}/${database.name}`}
+                machine={machineNamed(machines, database.machine)}
+                now={now}
+              />
+            ))}
+          </tbody>
+        </FlushTable>
+      )}
+    </>
+  );
+};
+
+interface DatabasesProps extends ListProps {
+  /** The hub as a command on a machine names it, or null where the page cannot write one. */
+  hub: DaemonHub | null;
+  /** Asks the hub for its projects again. */
+  onRetry: () => void;
+  route: DatabasesRoute;
+  state: ProjectsState;
+}
+
+const Page = ({
+  hub,
+  machines,
+  now,
+  route,
+  state: { projects },
+}: Omit<DatabasesProps, "onRetry">) => {
+  if (route.kind === "databases") {
+    return <DatabaseList machines={machines} now={now} />;
+  }
+
+  if (route.kind === "database-form") {
+    return (
+      <DatabaseForm
+        hub={hub}
+        key={hrefOf(route)}
+        machines={machines}
+        projects={projects}
+        route={route}
+      />
+    );
+  }
+
+  const database = databaseNamed(machines, route);
+
+  return database === null ? (
+    <NoSuch
+      list={{ href: hrefOf({ kind: "databases" }), label: "See all databases" }}
+      title="No such database"
+    >
+      {`The hub knows no database named ${route.name} on ${route.machine}.`}
+    </NoSuch>
+  ) : (
+    <DatabasePage
+      database={database}
+      hub={hub}
+      key={`${route.machine}/${route.name}`}
+      machines={machines}
+      now={now}
+      projects={projects}
+      tab={route.tab}
+    />
+  );
+};
+
+/**
+ * What the machines keep in databases: every one in one table flush to the page, the one the address
+ * names, or the form that makes one. The machines report their databases, and the hub's projects are
+ * only who can connect, so a hub that did not say those still shows the rest.
+ */
+export const Databases = ({ onRetry, ...page }: DatabasesProps) => (
+  <>
+    {page.state.phase === "failed" && page.route.kind !== "databases" ? (
+      <Retry onRetry={onRetry}>
+        The hub did not say what it deploys, so what can connect may be old.
+      </Retry>
+    ) : null}
+    <Page {...page} />
+  </>
+);

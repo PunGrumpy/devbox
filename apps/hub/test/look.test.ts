@@ -45,9 +45,8 @@ const NOW = Date.parse("2026-12-02T10:00:00Z");
 
 const saidWithoutActs = (looks: readonly Look[]) =>
   looks.map(({ at, severity, ...look }) =>
-    look.kind === "machine"
-      ? { at, severity }
-      : {
+    look.kind === "project"
+      ? {
           at,
           severity,
           detail: look.detail,
@@ -55,10 +54,13 @@ const saidWithoutActs = (looks: readonly Look[]) =>
           sentence: look.sentence,
           trouble: look.trouble,
         }
+      : { at, severity }
   );
 
 const nameOf = (look: Look) =>
-  look.kind === "machine" ? look.machine.name : look.project.name;
+  look.kind === "database"
+    ? look.database.name
+    : (look.kind === "machine" ? look.machine : look.project).name;
 
 const backedUp = (at: string) =>
   project("shop", {

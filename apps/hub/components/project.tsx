@@ -1,9 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import type { ReactNode } from "react";
 
-import { SystemMark } from "@/components/brand";
 import {
   DeployFoot,
   DeployPanel,
@@ -11,6 +9,7 @@ import {
   useShownDeploy,
 } from "@/components/deploy";
 import { CopyDeployKey, DeployKeyPanel } from "@/components/deploy-key";
+import { Fact, Facts, RunsOn } from "@/components/facts";
 import { EmptyCard, Panel, PILL, UNDERLINED_LINK } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { LinkOutIcon } from "@/components/icons";
@@ -29,6 +28,7 @@ import {
   Waiting,
 } from "@/components/page-tabs";
 import { Clipped } from "@/components/popover";
+import { ProjectDatabases } from "@/components/project-databases";
 import { ProjectBody, ProjectHead } from "@/components/project-frame";
 import { ProjectLogs } from "@/components/project-logs";
 import {
@@ -44,6 +44,7 @@ import { SetUp } from "@/components/set-up";
 import { StandingText } from "@/components/standing";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
+import { databasesIn, databasesOf, databasesOn } from "@/lib/databases";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import { isStale } from "@/lib/look";
@@ -65,13 +66,6 @@ import { tabIdsOf } from "@/lib/tabs";
 
 const OPEN_PORTS =
   "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#open-the-ports-on-t3os";
-
-const Fact = ({ children, label }: { children: ReactNode; label: string }) => (
-  <div className="flex max-w-full min-w-0 items-start gap-2">
-    <dt className="text-muted w-20 shrink-0 @lg:w-auto @4xl:w-20">{label}</dt>
-    <dd className="flex min-w-0 items-center gap-2">{children}</dd>
-  </div>
-);
 
 const Source = ({ project }: { project: Project }) => {
   const { image, url } = project.source;
@@ -100,33 +94,6 @@ const Source = ({ project }: { project: Project }) => {
     </a>
   );
 };
-
-const RunsOn = ({
-  machine,
-  project,
-}: {
-  machine: Machine | null;
-  project: Project;
-}) =>
-  machine === null ? (
-    <>
-      <Clipped>{project.machine}</Clipped>
-      <span className="text-muted shrink-0">Not on this hub</span>
-    </>
-  ) : (
-    <>
-      <SystemMark machine={machine} />
-      <PageLink
-        className={`${UNDERLINED_LINK} min-w-0`}
-        href={hrefOf({ kind: "machine", name: machine.name, tab: "overview" })}
-      >
-        <Clipped>{machine.name}</Clipped>
-      </PageLink>
-      {project.online ? null : (
-        <span className="text-muted shrink-0">Offline</span>
-      )}
-    </>
-  );
 
 const DomainLine = ({ domain }: { domain: Domain }) => (
   <li className="flex min-w-0 flex-col">
@@ -172,10 +139,14 @@ interface FactsProps {
   project: Project;
 }
 
-const Facts = ({ locked, machine, project }: FactsProps) => (
-  <dl className="flex min-w-0 flex-col gap-x-8 gap-y-3 text-sm @lg:flex-row @lg:flex-wrap @4xl:flex-col @4xl:flex-nowrap">
+const ProjectFacts = ({ locked, machine, project }: FactsProps) => (
+  <Facts>
     <Fact label="Runs on">
-      <RunsOn machine={machine} project={project} />
+      <RunsOn
+        machine={machine}
+        name={project.machine}
+        online={project.online}
+      />
     </Fact>
     <Fact label={project.source.image === undefined ? "Repo" : "Image"}>
       <Source project={project} />
@@ -207,7 +178,7 @@ const Facts = ({ locked, machine, project }: FactsProps) => (
         </div>
       </Fact>
     )}
-  </dl>
+  </Facts>
 );
 
 const Live = ({ now, project }: { now: number; project: Project }) => {
@@ -309,7 +280,13 @@ const Withheld = ({ hub, machine, project, tab }: HeldProps) => {
   }
 
   const allowed = allowedOps(machine);
-  const ops = OPS_ON[tab].filter((op) => !allowed.has(op));
+
+  const wanted: readonly RootOp[] =
+    tab === "data" && databasesOn(machine) !== null
+      ? [...OPS_ON.data, "database"]
+      : OPS_ON[tab];
+
+  const ops = wanted.filter((op) => !allowed.has(op));
 
   return ops.length === 0 ? null : (
     <Notice>
@@ -458,7 +435,7 @@ const Known = ({
       <TabPanel base={base} current={tab} tab="overview">
         <ProjectBody
           facts={
-            <Facts
+            <ProjectFacts
               locked={locked !== null}
               machine={machine}
               project={project}
@@ -524,6 +501,13 @@ const Known = ({
           project={project}
           stale={stale}
         />
+        {machine === null ? null : (
+          <ProjectDatabases
+            allowed={allowed.has("database")}
+            machine={machine}
+            project={project}
+          />
+        )}
       </TabPanel>
       <TabPanel base={base} current={tab} tab="settings">
         <Withheld {...held} tab="settings" />
@@ -538,7 +522,16 @@ const Known = ({
           project={project}
         />
         {allowed.has("remove-project") ? (
-          <RemoveProject project={project} />
+          <RemoveProject
+            databases={
+              machine === null
+                ? []
+                : databasesOf(databasesIn([machine]), project).map(
+                    ({ database }) => database.name
+                  )
+            }
+            project={project}
+          />
         ) : null}
       </TabPanel>
     </>

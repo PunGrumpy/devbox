@@ -49,9 +49,15 @@ const formSteps = (of: ProjectName | null) =>
         { href: null, label: "Change", title: true },
       ]) satisfies Step[];
 
+const DATABASES_STEP = {
+  href: hrefOf({ kind: "databases" }),
+  label: "Databases",
+} satisfies Step;
+
 const PAGE_TITLE = {
   activity: "Activity",
   backups: "Backups",
+  databases: "Databases",
   domains: "Domains",
   look: "Needs a look",
   machines: "Machines",
@@ -86,6 +92,20 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
             },
             { href: null, label: viewing?.name ?? route.machine },
           ] satisfies Step[]);
+    }
+
+    case "database": {
+      return [
+        DATABASES_STEP,
+        { href: null, label: route.name },
+      ] satisfies Step[];
+    }
+
+    case "database-form": {
+      return [
+        DATABASES_STEP,
+        { href: null, label: "New database", title: true },
+      ] satisfies Step[];
     }
 
     case "integrations": {

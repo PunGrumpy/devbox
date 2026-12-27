@@ -1,3 +1,5 @@
+import { databasesIn, databaseWorkedAt, engineText } from "@/lib/databases";
+import type { FleetDatabase } from "@/lib/databases";
 import { isStale } from "@/lib/look";
 import { isTailscaleOnly, workedAt } from "@/lib/machines";
 import type { Backup, Machine, Snapshot } from "@/lib/machines";
@@ -14,6 +16,7 @@ const STATES = [
   "none",
   "offline",
   "ok",
+  "old",
   "running",
   "stale",
 ] as const;
@@ -28,6 +31,7 @@ export const BACKUP_TEXT = {
   none: "Not set up",
   offline: "Offline",
   ok: "Backed up",
+  old: "devboxd is too old",
   running: "Backing up now",
   stale: "None for too long",
 } satisfies Record<BackupState, string>;
@@ -36,9 +40,11 @@ export const BACKUP_TEXT = {
 export interface BackupRow {
   /** What of it is backed up. */
   readonly about: string;
+  /** The database whose dumps these are, or null for anything else. */
+  readonly database: FleetDatabase | null;
   readonly machine: Machine | null;
   readonly name: string;
-  /** The project whose folders these are, or null for what the machine's agents remember. */
+  /** The project whose folders these are, or null for anything else. */
   readonly project: Project | null;
   readonly state: BackupState;
   readonly to: Route;
@@ -52,6 +58,7 @@ const RANK = {
   none: 3,
   offline: 3,
   ok: 3,
+  old: 3,
   running: 1,
   stale: 0,
 } satisfies Record<BackupState, number>;
@@ -92,6 +99,7 @@ const projectRow = (
     name,
     project,
     about: foldersText(project),
+    database: null,
     state: state(),
     to: { name, kind: "project", machine: project.machine, tab: "data" },
     worked: backup === null ? null : workedAt(backup.last),
@@ -105,6 +113,7 @@ const machineRow = (
   ({
     machine,
     about: "Agent memory",
+    database: null,
     name: machine.name,
     project: null,
     state:
@@ -118,12 +127,41 @@ const machineRow = (
         : workedAt(machine.backup),
   }) satisfies BackupRow;
 
+const databaseRow = (database: FleetDatabase, machine: Machine | null) => {
+  const { backup, machine: on, name, online } = database;
+
+  const state = () => {
+    if (!online) {
+      return "offline" as const;
+    }
+
+    if (backup === undefined) {
+      return "old" as const;
+    }
+
+    return backup?.running === true
+      ? ("running" as const)
+      : stateOf(backup?.last, false);
+  };
+
+  return {
+    database,
+    machine,
+    name,
+    about: `${engineText(database)}, on ${on}`,
+    project: null,
+    state: state(),
+    to: { name, kind: "database", machine: on, tab: "backups" },
+    worked: databaseWorkedAt(database),
+  } satisfies BackupRow;
+};
+
 const collator = new Intl.Collator("en", { numeric: true });
 
 /**
  * What every machine keeps and how its backups stand: the folders of each project that keeps any,
- * and what a machine's agents remember. What failed or stopped comes first, then by name. A device
- * that is only on the tailnet keeps nothing the hub knows of.
+ * each database, and what a machine's agents remember. What failed or stopped comes first, then by
+ * name. A device that is only on the tailnet keeps nothing the hub knows of.
  */
 export const backupRows = (
   projects: readonly Project[],
@@ -146,6 +184,9 @@ export const backupRows = (
             ),
           ]
         : []
+    ),
+    ...databasesIn(machines).map((database) =>
+      databaseRow(database, byName.get(database.machine) ?? null)
     ),
     ...machines.flatMap<BackupRow>((machine) =>
       isTailscaleOnly(machine)

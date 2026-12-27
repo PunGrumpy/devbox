@@ -1,4 +1,6 @@
 import type { Item as Raised } from "@/lib/attention";
+import { databasesIn, databaseStanding, isDatabase } from "@/lib/databases";
+import type { DatabaseStanding, FleetDatabase } from "@/lib/databases";
 import { isSettingUp } from "@/lib/drift";
 import { isTailscaleOnly } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -8,7 +10,7 @@ import type { Route } from "@/lib/route";
 
 const LOOKS = ["away", "failed", "idle", "live", "look", "working"] as const;
 
-/** How a project or a machine stands: the mark it has, and the words that say the same. */
+/** How a project, a database or a machine stands: the mark it has, and the words that say the same. */
 export interface State {
   readonly look: (typeof LOOKS)[number];
   readonly said: string;
@@ -23,12 +25,12 @@ export interface Fleet {
   readonly projects?: readonly Project[] | null;
 }
 
-/** One machine or project the page can switch to. */
+/** One machine, project or database the page can switch to. */
 export interface Sibling {
   readonly isCurrent: boolean;
   readonly key: string;
   readonly label: string;
-  /** The machine a project is on, where its name alone is another project's too. */
+  /** The machine a project or a database is on, where its name alone is another one's too. */
   readonly on: string | null;
   readonly state: State;
   readonly to: Route;
@@ -50,6 +52,14 @@ const projectState = (project: Project) =>
   (project.online
     ? PROJECT_STATE[standingOf(project).kind]
     : OFFLINE) satisfies State;
+
+const DATABASE_STATE = {
+  down: { look: "failed", said: "not running" },
+  failed: { look: "failed", said: "it never worked" },
+  held: { look: "failed", said: "its last update failed" },
+  settling: { look: "working", said: "on its way" },
+  up: { look: "live", said: "running" },
+} satisfies Record<DatabaseStanding, State>;
 
 const machineState = (machine: Machine, mark: Raised | undefined) => {
   if (machine.state === "offline") {
@@ -101,6 +111,26 @@ const projectsBeside = (
     });
 };
 
+const databasesBeside = (
+  databases: readonly FleetDatabase[],
+  route: Shows<"database">
+) => {
+  const named = Map.groupBy(databases, ({ name }) => name);
+
+  return databases.map((database) => {
+    const { machine, name, online } = database;
+
+    return {
+      isCurrent: isDatabase(database, route),
+      key: `${machine}/${name}`,
+      label: name,
+      on: named.get(name)?.length === 1 ? null : machine,
+      state: online ? DATABASE_STATE[databaseStanding(database)] : OFFLINE,
+      to: { machine, name, kind: "database", tab: route.tab },
+    } satisfies Sibling;
+  });
+};
+
 const machinesBeside = (
   { machines, marks }: Fleet,
   route: Shows<"machine">
@@ -125,7 +155,7 @@ const machinesBeside = (
 };
 
 /**
- * Every machine or project the page at `route` can switch to, by name, each at the tab that shows
+ * Every machine, project or database the page at `route` can switch to, by name, each at the tab that shows
  * now, so a person can read the logs of one after another. None on a page that is not about one of
  * them, and none where there is no other to go to.
  */
@@ -133,6 +163,10 @@ export const siblingsOf = (route: Route, fleet: Fleet) => {
   const beside = () => {
     if (route.kind === "machine") {
       return machinesBeside(fleet, route);
+    }
+
+    if (route.kind === "database") {
+      return databasesBeside(databasesIn(fleet.machines), route);
     }
 
     return route.kind === "project"

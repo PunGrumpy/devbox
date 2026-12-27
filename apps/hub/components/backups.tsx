@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { SystemMark } from "@/components/brand";
+import { DatabaseMending } from "@/components/database-acts";
 import { UNDERLINED_LINK } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import {
@@ -33,7 +34,9 @@ import {
   troubleIn,
 } from "@/lib/backups";
 import type { BackupRow, BackupState } from "@/lib/backups";
+import type { FleetDatabase } from "@/lib/databases";
 import { allowedOps } from "@/lib/host";
+import { databaseMendOf } from "@/lib/look";
 import type { Snapshot } from "@/lib/machines";
 import { actsOn, mendOf } from "@/lib/project-acts";
 import type { Project } from "@/lib/projects";
@@ -58,15 +61,15 @@ const StateMark = ({ state }: { state: BackupState }) => {
 };
 
 const Subject = ({
-  row: { about, machine, name, project, to },
+  row: { about, database, machine, name, project, to },
 }: Pick<ShellProps, "row">) => (
   <span className="flex items-center gap-3">
-    {project === null && machine !== null ? (
+    {database === null && project === null && machine !== null ? (
       <SystemMark machine={machine} />
     ) : (
       <Outline
         className="text-muted size-4 shrink-0"
-        name={project === null ? "machines" : "projects"}
+        name={database === null ? "projects" : "database"}
       />
     )}
     <RowName about={about} href={hrefOf(to)} name={name} />
@@ -150,6 +153,39 @@ const ProjectRow = ({ now, project, row }: ProjectRowProps) => {
   );
 };
 
+interface DatabaseRowProps extends Pick<ShellProps, "now" | "row"> {
+  database: FleetDatabase;
+}
+
+const DatabaseRow = ({ database, now, row }: DatabaseRowProps) => (
+  <Shell
+    act={
+      row.state === "failed" || row.state === "never" ? (
+        <DatabaseMending
+          className="flex"
+          database={database}
+          mend={databaseMendOf("backup", database, row.machine)}
+          tab="backups"
+        />
+      ) : null
+    }
+    now={now}
+    row={row}
+  />
+);
+
+const Kept = ({ now, row }: Pick<ShellProps, "now" | "row">) => {
+  if (row.project !== null) {
+    return <ProjectRow now={now} project={row.project} row={row} />;
+  }
+
+  return row.database === null ? (
+    <Shell now={now} row={row} />
+  ) : (
+    <DatabaseRow database={row.database} now={now} row={row} />
+  );
+};
+
 interface FleetBackupsProps {
   now: number;
   /** Asks the hub for its projects again. */
@@ -160,7 +196,7 @@ interface FleetBackupsProps {
 
 /**
  * Everything the machines keep and how its backups stand, what failed first: the folders of each
- * project, which can be backed up from here, and what a machine's agents remember, which only the
+ * project and each database, which can be backed up from here, and what a machine's agents remember, which only the
  * machine itself backs up.
  */
 export const FleetBackups = ({
@@ -202,7 +238,7 @@ export const FleetBackups = ({
             setQuery("");
           }}
           query={query}
-          searched="project, machine or state"
+          searched="project, database, machine or state"
         >
           Nothing here to back up yet.
         </NoneShown>
@@ -210,20 +246,9 @@ export const FleetBackups = ({
         <FlushTable label="Backups">
           <FlushHead heads={BACKUP_HEADS} menu />
           <tbody>
-            {found.map((row) => {
-              const key = hrefOf(row.to);
-
-              return row.project === null ? (
-                <Shell key={key} now={now} row={row} />
-              ) : (
-                <ProjectRow
-                  key={key}
-                  now={now}
-                  project={row.project}
-                  row={row}
-                />
-              );
-            })}
+            {found.map((row) => (
+              <Kept key={hrefOf(row.to)} now={now} row={row} />
+            ))}
           </tbody>
         </FlushTable>
       )}
@@ -240,11 +265,11 @@ export const FleetBackups = ({
         and for{" "}
         <a
           className={UNDERLINED_LINK}
-          href={`${DOCS}/projects.md#back-up-its-data`}
+          href={`${DOCS}/projects.md#set-it-up`}
           rel="noreferrer"
           target="_blank"
         >
-          the folders of projects
+          the folders of projects and databases
         </a>
         .
       </p>

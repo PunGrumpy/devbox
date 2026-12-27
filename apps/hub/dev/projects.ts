@@ -171,6 +171,7 @@ const projects = new Map<string, Project>(
         deployment: { kept: "1", live: "2", next: null },
         domains: [{ certificate: "valid", name: "docs.example.com" }],
         name: "docs",
+        secrets: ["API_DATABASE_URL"],
         releases: [
           release("docs", 3, 1, {
             askedBy: "agent over MCP",
@@ -448,7 +449,8 @@ const demo = () => {
   return [...projects.values()];
 };
 
-const LONG_PROJECT = "customer-onboarding-eu-west-1-st";
+/** What the worst case calls the shop, as long as a project's name can be. */
+export const LONG_PROJECT = "customer-onboarding-eu-west-1-st";
 
 const LONG_BRANCH =
   "feature/PLAT-1284-move-invoice-rendering-out-of-the-request-path";
@@ -860,7 +862,37 @@ const bodyOf = async (request: Request) => {
   return body;
 };
 
-const demoName = (name: string) => (name === LONG_PROJECT ? "shop" : name);
+/** The name the demo knows a project by, for one the worst case wrote. */
+export const demoName = (name: string) =>
+  name === LONG_PROJECT ? "shop" : name;
+
+/** Writes a database's address to a project's env file as `env`, and says whether it was free to. */
+export const putAddress = (named: string, env: string, replace: boolean) => {
+  const project = projects.get(named);
+
+  if (project === undefined || (!replace && project.secrets.includes(env))) {
+    return false;
+  }
+
+  projects.set(named, {
+    ...project,
+    secrets: [...new Set([...project.secrets, env])].toSorted(),
+  });
+
+  return true;
+};
+
+/** Takes a database's address out of a project's env file. */
+export const takeAddress = (named: string, env: string) => {
+  const project = projects.get(named);
+
+  if (project !== undefined) {
+    projects.set(named, {
+      ...project,
+      secrets: project.secrets.filter((each) => each !== env),
+    });
+  }
+};
 
 const NO_PROJECT = "this machine has no project of that name";
 

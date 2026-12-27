@@ -5,6 +5,7 @@ const PAGES = {
   a: { kind: "agents", machine: null },
   b: { kind: "backups" },
   d: { kind: "domains" },
+  e: { kind: "databases" },
   h: { kind: "overview" },
   i: { kind: "integrations" },
   l: { kind: "look" },

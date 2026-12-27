@@ -28,6 +28,13 @@ const CHOICES = [
     to: { kind: "project-form", of: null },
   },
   {
+    about: "PostgreSQL on one of your machines",
+    icon: "database",
+    label: "New database",
+    offer: "projects",
+    to: { kind: "database-form" },
+  },
+  {
     about: "Made at a cloud provider, from a file",
     icon: "file",
     label: "New machine",
@@ -67,7 +74,7 @@ interface NewMenuProps {
 }
 
 /**
- * The page's one button that makes something: a project, a machine from a file, or a machine that
+ * The page's one button that makes something: a project, a database, a machine from a file, or a machine that
  * is already there. It stands in the top bar, where a folded sidebar and a phone both leave it, and
  * C opens it.
  */

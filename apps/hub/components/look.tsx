@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ItemAct } from "@/components/attention";
 import { Band } from "@/components/band";
 import { SystemMark } from "@/components/brand";
+import { DatabaseMending } from "@/components/database-acts";
 import {
   EmptyCard,
   ROW_GRID,
@@ -26,7 +27,7 @@ import {
 } from "@/components/project-acts";
 import type { Reach } from "@/lib/actions";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
-import { idOf, LOOK_BANDS, tabFor } from "@/lib/look";
+import { databaseTabFor, idOf, LOOK_BANDS, tabFor } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import { ago } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
@@ -34,6 +35,21 @@ import { hrefOf, router } from "@/lib/route";
 import { whatItIs } from "@/lib/summary";
 
 const saysOf = (look: Look) => {
+  if (look.kind === "database") {
+    const { machine, name } = look.database;
+
+    return {
+      detail: look.detail,
+      href: hrefOf({
+        machine,
+        name,
+        kind: "database",
+        tab: databaseTabFor(look.trouble),
+      }),
+      sentence: look.sentence,
+    };
+  }
+
   if (look.kind === "project") {
     const { machine, name } = look.project;
 
@@ -65,18 +81,28 @@ const saysOf = (look: Look) => {
   };
 };
 
+const namesOf = (look: Look) => {
+  if (look.kind === "machine") {
+    return [look.machine.name, whatItIs(look.machine, { provider: false })];
+  }
+
+  return look.kind === "database"
+    ? [look.database.name, `Database on ${look.database.machine}`]
+    : [look.project.name, `Project on ${look.project.machine}`];
+};
+
 const Subject = ({ look }: { look: Look }) => {
-  const [name, about] =
-    look.kind === "machine"
-      ? [look.machine.name, whatItIs(look.machine, { provider: false })]
-      : [look.project.name, `Project on ${look.project.machine}`];
+  const [name, about] = namesOf(look);
 
   return (
     <div className="flex min-w-0 items-center gap-3 @max-4xl:pr-10">
       {look.kind === "machine" ? (
         <SystemMark className="size-5 shrink-0" machine={look.machine} />
       ) : (
-        <Outline className="text-muted size-5 shrink-0" name="projects" />
+        <Outline
+          className="text-muted size-5 shrink-0"
+          name={look.kind === "database" ? "database" : "projects"}
+        />
       )}
       <div className="min-w-0 flex-1">
         <h3 className="font-heading text-sm leading-5.25">
@@ -218,6 +244,22 @@ const KnownLook = ({
   );
 };
 
+const DatabaseRow = ({ look, now }: { look: Of<"database">; now: number }) => (
+  <Shell
+    act={
+      <DatabaseMending
+        className={ACT}
+        database={look.database}
+        mend={look.mend}
+        tab={databaseTabFor(look.trouble)}
+      />
+    }
+    look={look}
+    menu={null}
+    now={now}
+  />
+);
+
 interface LookRowProps {
   look: Look;
   now: number;
@@ -231,6 +273,10 @@ interface LookRowProps {
 export const LookRow = ({ look, now, reach }: LookRowProps) => {
   if (look.kind === "machine") {
     return <MachineLook look={look} now={now} reach={reach} />;
+  }
+
+  if (look.kind === "database") {
+    return <DatabaseRow look={look} now={now} />;
   }
 
   return look.known === null ? (
@@ -247,8 +293,8 @@ interface NeedsALookProps {
 }
 
 /**
- * Everything on the hub that needs a look, one row each: what a machine raises and a project that
- * is down or did not deploy, by how soon it wants the person. Home says one thing for each machine;
+ * Everything on the hub that needs a look, one row each: what a machine raises, and a project or a
+ * database that is down or failed, by how soon it wants the person. Home says one thing for each machine;
  * this page says them all, and is where a link about any of them can lead.
  */
 export const NeedsALook = ({ looks, now, reach }: NeedsALookProps) =>
