@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -26,11 +26,23 @@ import type { Snapshot } from "@/lib/machines";
 import { ACT_WORDS } from "@/lib/project-acts";
 import { hrefOf } from "@/lib/route";
 import type { DatabaseTab } from "@/lib/route";
-import { markSignedOut, refreshAfterChange, until } from "@/lib/store";
+import {
+  getHubState,
+  markSignedOut,
+  refreshAfterChange,
+  subscribe,
+  until,
+} from "@/lib/store";
 
 type Acting =
   | { readonly message: string; readonly of: string; readonly phase: "refused" }
-  | { readonly of: string; readonly phase: "sending" };
+  | { readonly of: string; readonly phase: "sending" }
+  | {
+      readonly message: string;
+      readonly of: string;
+      readonly phase: "unseen";
+      readonly shows: Asked["shows"];
+    };
 
 type Outcome = Awaited<ReturnType<typeof requestDump>>;
 
@@ -45,7 +57,9 @@ interface Asked {
  * What a page asks a machine to do to its databases, one act at a time. `of` tells
  * it from the others that share the hook. `act` waits until the machines show it, by `shows`, and
  * answers whether the machine took it, and showed it. `refused` says why it did not, for `refusedOf`,
- * or `unseen` where the machine took it and did not show it in time.
+ * or `unseen` where the machine took it and did not show it in time. `standOf` tells a form that would
+ * ask for `of` whether that is what the machine took then, which is not to be asked for again until
+ * the machines show it, and what to say of the last one.
  */
 export const useAct = () => {
   const [acting, setActing] = useState<Acting | null>(null);
@@ -61,7 +75,7 @@ export const useAct = () => {
       setActing(
         isShown || unseen === undefined
           ? null
-          : { message: unseen, phase: "refused", of }
+          : { message: unseen, phase: "unseen", of, shows }
       );
 
       return isShown ? "shown" : "taken";
@@ -78,7 +92,21 @@ export const useAct = () => {
     return "refused";
   };
 
-  const refused = acting?.phase === "refused" ? acting : null;
+  useEffect(
+    () =>
+      acting?.phase === "unseen"
+        ? subscribe(() => {
+            const { snapshot } = getHubState();
+
+            if (snapshot !== null && acting.shows(snapshot)) {
+              setActing(null);
+            }
+          })
+        : undefined,
+    [acting]
+  );
+
+  const refused = acting === null || acting.phase === "sending" ? null : acting;
 
   return {
     act,
@@ -88,6 +116,14 @@ export const useAct = () => {
     },
     refused: refused?.message ?? null,
     refusedOf: refused?.of ?? null,
+    standOf: (of: string) => {
+      const isTaken = acting?.phase === "unseen" && acting.of === of;
+
+      return {
+        isTaken,
+        refused: acting?.phase === "refused" || isTaken ? acting.message : null,
+      };
+    },
   };
 };
 

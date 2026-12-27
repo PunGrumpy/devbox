@@ -41,7 +41,7 @@ interface RestoreFormProps {
  * or a newer one. Then it leads to the new database's page, which shows how that goes.
  */
 export const RestoreForm = ({
-  acts: { act, busy, refused },
+  acts: { act, busy, standOf },
   draft,
   dump,
   from,
@@ -66,6 +66,8 @@ export const RestoreForm = ({
 
   const name = nameIn(typed);
   const problem = isSending ? null : nameProblem(name, there);
+  const { isTaken, refused } = standOf(name);
+  const isOff = isSending || problem !== null || isTaken;
 
   const send = async () => {
     const database = { machine, name };
@@ -95,7 +97,7 @@ export const RestoreForm = ({
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (problem === null && !isSending) {
+        if (!isOff) {
           void send();
         }
       }}
@@ -152,7 +154,7 @@ export const RestoreForm = ({
         <button
           aria-busy={isSending}
           className={PRIMARY}
-          disabled={isSending || problem !== null}
+          disabled={isOff}
           type="submit"
         >
           <BusyLabel busy={isSending} idle="Restore" working="Asking…" />

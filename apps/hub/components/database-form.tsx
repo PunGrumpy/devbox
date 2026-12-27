@@ -362,7 +362,7 @@ const focusOn = (id: string) => {
 const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const field = useId();
   const old = useId();
-  const { act, busy, forget, refused } = useAct();
+  const { act, busy, forget, standOf } = useAct();
 
   const [draft, setDraft, letGo] = useKeptDraft(
     "database",
@@ -401,9 +401,11 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const stand =
     project === undefined ? null : envStand(env.env, project, databases, name);
 
-  const isReady = isEmpty
-    ? stand === null || canWrite(stand, env)
-    : mayHaveBackups(here);
+  const { isTaken, refused } = standOf(`${on}/${isEmpty ? name : plan.name}`);
+
+  const isReady =
+    !isTaken &&
+    (isEmpty ? stand === null || canWrite(stand, env) : mayHaveBackups(here));
 
   const choose = (next: Start) => {
     if (next === "dump" && choice.from === "" && name !== "") {
@@ -433,7 +435,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
 
         return outcome;
       },
-      of: called,
+      of: `${on}/${called}`,
       shows: (snapshot) => {
         const now = databaseNamed(snapshot.machines, database);
 
