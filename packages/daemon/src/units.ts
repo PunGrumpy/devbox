@@ -48,7 +48,7 @@ const loadedIn = (shown: string) =>
 
 /**
  * The units devbox keeps running here, in either scope, with how often systemd has restarted each:
- * its own services, and T3 Code's, Orca's, Rex's and Capy Dock's, which it starts and leaves to
+ * its own services, and T3 Code's, Orca's, Rex's and Capy's, which it starts and leaves to
  * their programs. Its backup is left out, since it runs once each time its timer fires. Only units
  * systemd has loaded are listed. A scope whose manager does not answer gives none, and so does a
  * machine without systemd.
