@@ -18,10 +18,8 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-let changes = 0;
-
-const heard = () => {
-  changes += 1;
+const onSignedOut = () => {
+  throw new Error("Nobody signed out.");
 };
 
 const person = (login: string) => ({ login, id: "4242", role: "owner" });
@@ -33,7 +31,7 @@ const STORES = {
     return { ...store, shown: () => store.getState().user?.login };
   },
   people: (request: FetchLike) => {
-    const store = createPeopleStore(request, heard);
+    const store = createPeopleStore(request, onSignedOut);
 
     return { ...store, shown: () => store.getState().rows?.[0]?.login };
   },
@@ -73,7 +71,11 @@ const opened = (name: keyof typeof STORES) => {
     return await promise;
   });
 
-  const stop = store.subscribe(heard);
+  let told = 0;
+
+  const stop = store.subscribe(() => {
+    told += 1;
+  });
 
   return {
     stop,
@@ -90,6 +92,7 @@ const opened = (name: keyof typeof STORES) => {
       await answered();
     },
     shown: store.shown,
+    told: () => told,
   };
 };
 
@@ -104,6 +107,7 @@ describe.each(["me", "people", "projects", "record"] as const)(
 
       await page.says(0, "first");
       expect(page.shown()).toBe("first");
+      expect(page.told()).toBe(1);
       page.stop();
     });
 

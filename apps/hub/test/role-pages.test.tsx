@@ -45,11 +45,13 @@ const names = () =>
     (each) => each.getAttribute("aria-label") ?? each.textContent
   );
 
+const CHOSEN = { agents: ["claude"], apps: ["t3"], skills: [], tools: ["go"] };
+
 const shown = async (address: string, role: Role) => {
   await leave();
   await show(
     address,
-    [machine("edge-7", { host: HOST, runs: [RUN] })],
+    [machine("edge-7", { chosen: CHOSEN, host: HOST, runs: [RUN] })],
     [],
     "signed-in",
     role
@@ -152,6 +154,14 @@ describe("a machine's page", () => {
     await shown("#/machines/edge-7/logs?unit=caddy.service", "member");
 
     expect(text()).not.toContain("Reading the journal");
+  });
+
+  test("lets an owner alone change what it has", async () => {
+    await shown("#/machines/edge-7/workspace", "member");
+    expect(text()).toContain(`Changing what edge-7 has ${TAKES_OWNER}`);
+
+    await shown("#/machines/edge-7/services", "member");
+    expect(text()).toContain("An owner can tick it under Workspace");
   });
 
   test("offers no reboot, update or removal below an owner", async () => {
