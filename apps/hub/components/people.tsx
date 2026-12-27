@@ -16,9 +16,11 @@ import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
 import { TOOL_SELECT } from "@/components/tab-parts";
 import type { SignedIn } from "@/lib/auth";
+import { ranOut } from "@/lib/invites";
 import type { Invite } from "@/lib/invites";
 import { invitesStore } from "@/lib/invites-store";
 import { linkOf, madeInvitesStore } from "@/lib/made-invites";
+import type { MadeLink } from "@/lib/made-invites";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
 import {
@@ -241,11 +243,19 @@ const aboutInvite = ({ id }: Pick<Invite, "id">) => `invite ${id}`;
 
 interface InviteRowsProps {
   invites: readonly Invite[];
+  onMade: (made: MadeLink) => void;
   onSettled: (outcome: Outcome, about: string) => Promise<void>;
   said: Said | null;
+  uncopied: string | null;
 }
 
-const InviteRows = ({ invites, onSettled, said }: InviteRowsProps) => {
+const InviteRows = ({
+  invites,
+  onMade,
+  onSettled,
+  said,
+  uncopied,
+}: InviteRowsProps) => {
   const links = useMadeInvites();
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
@@ -255,9 +265,11 @@ const InviteRows = ({ invites, onSettled, said }: InviteRowsProps) => {
     return (
       <InviteRow
         invite={invite}
+        isUncopied={uncopied === invite.id}
         key={about}
-        made={linkOf(invite, links)}
+        made={ranOut(invite, now) ? null : linkOf(invite, links)}
         now={now}
+        onMade={onMade}
         onSettled={async (outcome) => {
           await onSettled(outcome, about);
         }}
@@ -296,7 +308,12 @@ export const People = ({ note, user }: PeopleProps) => {
   const mayInvite = mayChange("add-invite");
   const invites = useInvites(mayInvite);
   const [said, setSaid] = useState<Said | null>(null);
+  const [uncopied, setUncopied] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
+
+  const keepUncopied = ({ copied, id }: MadeLink) => {
+    setUncopied(copied ? null : id);
+  };
 
   const settle = async (outcome: Outcome, about: string | null) => {
     if (!outcome.ok && outcome.signedOut) {
@@ -351,14 +368,22 @@ export const People = ({ note, user }: PeopleProps) => {
           <SettingCard note={note}>
             {mayInvite ? (
               <InviteForm
+                invites={invited}
                 onEdit={() => {
                   setSaid(null);
                 }}
+                onMade={keepUncopied}
                 onSettled={settle}
                 refusal={loose}
               />
             ) : null}
-            <InviteRows invites={invited} onSettled={settle} said={said} />
+            <InviteRows
+              invites={invited}
+              onMade={keepUncopied}
+              onSettled={settle}
+              said={said}
+              uncopied={uncopied}
+            />
             {rows.map((person) => (
               <PersonRow
                 key={person.id}

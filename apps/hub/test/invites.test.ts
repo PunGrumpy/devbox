@@ -92,7 +92,9 @@ test("says how long an invite is open in hours on its last day", () => {
 
   expect(leftText("2026-07-31T00:00:00.000Z", now)).toBe("3d left");
   expect(leftText("2026-07-28T05:00:00.000Z", now)).toBe("5h left");
-  expect(leftText("2026-07-27T00:00:00.000Z", now)).toBe("0s left");
+  expect(leftText("2026-07-28T00:00:00.300Z", now)).toBe("1s left");
+  expect(leftText("2026-07-28T00:00:00.000Z", now)).toBe("ran out");
+  expect(leftText("2026-07-27T00:00:00.000Z", now)).toBe("ran out");
 });
 
 describe("what an owner asks", () => {

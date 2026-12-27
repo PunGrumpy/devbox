@@ -164,6 +164,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setClipboard("granted");
   await settledStep(() => {
     root?.unmount();
   });
@@ -290,6 +291,17 @@ const copied = async () => await navigator.clipboard.readText();
 
 const field = () => document.querySelector("input");
 
+const clipboardWrite: PermissionDescriptor = { name: "notifications" };
+
+Object.assign(clipboardWrite, { name: "clipboard-write" });
+
+const permission = await navigator.permissions.query(clipboardWrite);
+
+const setClipboard = (state: PermissionState) => {
+  Object.assign(permission, { state });
+  Object.assign(document, { execCommand: () => state === "granted" });
+};
+
 describe("inviting somebody", () => {
   test("one press makes the invite and copies its link, and the field is ready for the next", async () => {
     await show("owner");
@@ -351,6 +363,13 @@ describe("inviting somebody", () => {
     await show("owner");
     await press("Copy a new link for friend@example.com");
 
+    expect(changes).toEqual([]);
+    expect(question()?.textContent).toContain(
+      "The link made for friend@example.com before stops working."
+    );
+
+    await agree();
+
     expect(changes).toEqual([
       'POST /api/invites {"for":"friend@example.com","role":"member"}',
     ]);
@@ -361,11 +380,73 @@ describe("inviting somebody", () => {
     );
     expect(button("Copy a new link for friend@example.com")).toBeUndefined();
 
-    await add("friend@example.com");
+    await press("Done with the link for friend@example.com");
+    await press("Copy a new link for friend@example.com");
+    await agree();
 
     expect(madeInvitesStore.getState().map(({ link }) => link)).toEqual([
       `${LINK}2`,
     ]);
+  });
+
+  test("an invite that ran out says so, shows no link, and gives a new one without a question", async () => {
+    await show("owner");
+    await add("octocat");
+    const expiresAt = new Date(Date.now() - 1000).toISOString();
+    invites = invites.map((each) => ({ ...each, expiresAt }));
+
+    await settledStep(() => {
+      for (const each of madeInvitesStore.getState()) {
+        madeInvitesStore.add({ ...each, expiresAt });
+      }
+    });
+
+    await add("hubot");
+
+    expect(rows()[1]).toContain("Invited · ran out");
+    expect(rows()[1]).not.toContain(LINK);
+
+    changes = [];
+    await press("Copy a new link for octocat");
+
+    expect(changes).toEqual([
+      'POST /api/invites {"for":"octocat","role":"viewer"}',
+    ]);
+  });
+
+  test("says so when the browser copies nothing, and leaves the link selected", async () => {
+    setClipboard("denied");
+    await show("owner");
+    await add("octocat");
+
+    expect(rows()[0]).toContain("Your browser did not copy it.");
+    expect(rows()[0]).not.toContain("Copied");
+    expect(document.querySelector("form")?.textContent).toContain(
+      "your browser did not copy the link"
+    );
+    expect(getSelection()?.toString()).toBe(`${LINK}1`);
+    expect(document.activeElement).toBe(
+      button("Copy the link for octocat") ?? null
+    );
+
+    getSelection()?.removeAllRanges();
+    await press("Copy the link for octocat");
+
+    expect(getSelection()?.toString()).toBe(`${LINK}1`);
+  });
+
+  test("does not end a link somebody has when the same person is typed again", async () => {
+    await show("owner");
+    await add("octocat");
+    changes = [];
+    await add("OctoCat");
+
+    expect(changes).toEqual([]);
+    expect(field()?.value).toBe("OctoCat");
+    expect(document.querySelector("form")?.textContent).toContain(
+      "OctoCat is invited already."
+    );
+    expect(rows()[0]).toContain(`${LINK}1`);
   });
 
   test("shows no link once another owner made one in its place", async () => {
@@ -415,20 +496,32 @@ describe("inviting somebody", () => {
     expect(document.activeElement).toBe(field());
   });
 
-  test("keeps what was typed when the hub refuses, says the hub's sentence, and drops it at the next key", async () => {
+  test.each([
+    { error: "GitHub has no account named octocat.", status: 404 },
+    {
+      error: "octocat may use this hub already. Change their role instead.",
+      status: 409,
+    },
+    {
+      error:
+        "This hub has 50 open invites, the most it keeps. Withdraw one first.",
+      status: 409,
+    },
+  ])("keeps what was typed and says at the field: $error", async (refused) => {
     await show("owner");
-    refusal = { error: "GitHub has no account named octocat.", status: 404 };
+    refusal = refused;
     await add("octocat");
     refusal = null;
 
+    const form = document.querySelector("form");
+
     expect(field()?.value).toBe("octocat");
-    expect(document.body.textContent).toContain(
-      "GitHub has no account named octocat."
-    );
+    expect(document.activeElement).toBe(field());
+    expect(form?.textContent).toContain(refused.error);
 
     await add("");
 
-    expect(document.body.textContent).not.toContain("GitHub has no account");
+    expect(form?.textContent).not.toContain(refused.error);
   });
 
   test("says on the invite's row why the hub refused it", async () => {
@@ -436,10 +529,46 @@ describe("inviting somebody", () => {
     await show("owner");
     refusal = { error: REFUSED, status: 403 };
     await press("Copy a new link for friend@example.com");
+    await agree();
 
     expect(rows()[0]).toContain(REFUSED);
     expect(rows()[0]).not.toContain(LINK);
   });
+});
+
+describe("what others change meanwhile", () => {
+  test("somebody who takes their invite moves to the people, once the page is looked at again", async () => {
+    invites = [FRIEND];
+    await show("owner");
+
+    expect(rows()[0]).toContain("Invited");
+
+    invites = [];
+    people = [...PEOPLE, { id: "8181", login: "a-friend", role: "member" }];
+    await settledStep(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settledStep();
+
+    expect(rows()).toHaveLength(4);
+    expect(rows().join(" ")).not.toContain("Invited");
+    expect(rows().at(-1)).toContain("a-friend");
+  });
+
+  test.each(["viewer", "member"] as const)(
+    "a %s sees who is in, and the page asks for no invites",
+    async (role) => {
+      invites = [FRIEND];
+      await show(role);
+      await settledStep(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      expect(rows()).toHaveLength(3);
+      expect(document.querySelector("form")).toBeNull();
+      expect(reads).not.toContain("/api/invites");
+    }
+  );
 });
 
 describe("taking a person out", () => {

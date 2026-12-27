@@ -59,9 +59,27 @@ export const inviteeIn = (typed: string) => {
   return loginIn(PROFILE.exec(line)?.groups?.login ?? line);
 };
 
-/** How long an invite can still be taken. */
+const SECOND_MS = 1000;
+
+export const ranOut = ({ expiresAt }: Pick<Invite, "expiresAt">, now: number) =>
+  Date.parse(expiresAt) <= now;
+
+/** How long an invite can still be taken, or that it no longer can. */
 export const leftText = (expiresAt: string, now: number) =>
-  `${span(Date.parse(expiresAt) - now)} left`;
+  ranOut({ expiresAt }, now)
+    ? "ran out"
+    : `${span(Math.max(SECOND_MS, Date.parse(expiresAt) - now))} left`;
+
+/** Whether `invites` has one for `invited` that can still be taken. */
+export const isInvited = (
+  invited: string,
+  invites: readonly Invite[],
+  now: number
+) =>
+  invites.some(
+    (each) =>
+      each.for.toLowerCase() === invited.toLowerCase() && !ranOut(each, now)
+  );
 
 export const requestInvites = async (request: FetchLike = fetch) =>
   await settle(

@@ -6,7 +6,7 @@ import { ROLES } from "@/lib/roles";
 
 import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
-import { join, roleIn } from "./people";
+import { join, loginsIn, roleIn } from "./people";
 
 const HTTP_CREATED = 201;
 const HTTP_BAD_REQUEST = 400;
@@ -18,6 +18,7 @@ const HTTP_CONFLICT = 409;
 const HOUR_MS = 3_600_000;
 const OPEN_MS = 72 * HOUR_MS;
 const LOOK_UP_MS = 500;
+const MOST = 50;
 
 const open = (
   id: string,
@@ -116,7 +117,21 @@ export const invitesRoute = async (
     return refuse(HTTP_NOT_FOUND, `GitHub has no account named ${invited}.`);
   }
 
+  if (loginsIn(request).includes(invited)) {
+    return refuse(
+      HTTP_CONFLICT,
+      `${invited} may use this hub already. Change their role instead.`
+    );
+  }
+
   const was = invites.find((each) => each.for === invited);
+
+  if (was === undefined && invites.length >= MOST) {
+    return refuse(
+      HTTP_CONFLICT,
+      `This hub has ${MOST} open invites, the most it keeps. Withdraw one first.`
+    );
+  }
 
   const made = open(
     was?.id ?? String(Date.now()),

@@ -21,7 +21,9 @@ import { copyComing } from "@/lib/clipboard";
 import {
   inviteeIn,
   isEmail,
+  isInvited,
   leftText,
+  ranOut,
   requestInvite,
   requestWithdrawal,
 } from "@/lib/invites";
@@ -30,6 +32,7 @@ import { madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
 import { ROLE_ABOUT, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
+import { getNow } from "@/lib/store";
 
 const inviteAndCopy = async (invited: string, role: Role) => {
   const asking = requestInvite(invited, role);
@@ -42,11 +45,14 @@ const inviteAndCopy = async (invited: string, role: Role) => {
 
   const [outcome, copied] = await Promise.all([asking, copyComing(linkOf())]);
 
-  if (outcome.ok) {
-    madeInvitesStore.add({ ...outcome.value, copied });
+  if (!outcome.ok) {
+    return outcome;
   }
 
-  return outcome;
+  const made = { ...outcome.value, copied } satisfies MadeLink;
+  madeInvitesStore.add(made);
+
+  return { ...outcome, value: made };
 };
 
 export type InviteOutcome = Awaited<
@@ -58,37 +64,49 @@ const UNREAD = "Type a GitHub login, such as octocat, or an email.";
 const OWNER_BY_EMAIL =
   "Name an owner by their GitHub login. Whoever opens the link of an email gets in.";
 
-const problemOf = (typed: string, role: Role) => {
+const problemOf = (typed: string, role: Role, invites: readonly Invite[]) => {
   const invited = inviteeIn(typed);
 
   if (invited === null) {
     return UNREAD;
   }
 
+  if (isInvited(invited, invites, getNow())) {
+    return `${invited} is invited already. Withdraw that invite below to make another.`;
+  }
+
   return role === "owner" && isEmail(invited) ? OWNER_BY_EMAIL : null;
 };
 
 interface InviteFormProps {
+  invites: readonly Invite[];
   onEdit: () => void;
+  onMade: (made: MadeLink) => void;
   onSettled: (outcome: InviteOutcome, about: null) => Promise<void>;
   refusal: string | null;
 }
 
 /** The first row of the list: who to invite, what they may do, and the press that copies their link. */
-export const InviteForm = ({ onEdit, onSettled, refusal }: InviteFormProps) => {
+export const InviteForm = ({
+  invites,
+  onEdit,
+  onMade,
+  onSettled,
+  refusal,
+}: InviteFormProps) => {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const [role, setRole] = useState<Role>("viewer");
   const [phase, setPhase] = useState<"idle" | "sending">("idle");
   const [problem, setProblem] = useState<string | null>(null);
-  const [invited, setInvited] = useState<string | null>(null);
+  const [made, setMade] = useState<MadeLink | null>(null);
   const sending = phase === "sending";
   const said = problem ?? refusal;
 
   const invite = async () => {
     const who = inviteeIn(typed);
-    const wrong = problemOf(typed, role);
+    const wrong = problemOf(typed, role, invites);
     setProblem(wrong);
 
     if (who === null || wrong !== null) {
@@ -104,15 +122,18 @@ export const InviteForm = ({ onEdit, onSettled, refusal }: InviteFormProps) => {
 
     if (outcome.ok) {
       setTyped("");
-      setInvited(outcome.value.for);
+      setMade(outcome.value);
+      onMade(outcome.value);
     }
 
-    input.current?.focus();
+    if (!outcome.ok || outcome.value.copied) {
+      input.current?.focus();
+    }
   };
 
   const edited = () => {
     setProblem(null);
-    setInvited(null);
+    setMade(null);
     onEdit();
   };
 
@@ -121,9 +142,13 @@ export const InviteForm = ({ onEdit, onSettled, refusal }: InviteFormProps) => {
       return <Refusal>{said}</Refusal>;
     }
 
-    return invited === null
-      ? ROLE_ABOUT[role]
-      : `${invited} is invited. The link is below.`;
+    if (made === null) {
+      return ROLE_ABOUT[role];
+    }
+
+    return made.copied
+      ? `${made.for} is invited, and you have the link. It is below too.`
+      : `${made.for} is invited, but your browser did not copy the link. Copy it below.`;
   };
 
   return (
@@ -201,18 +226,20 @@ const linkText = ({ copied, for: invited }: MadeLink) => {
     ? "Whoever opens it first gets in"
     : `Only ${invited} can use it`;
 
-  return `${copied ? "Copied. " : "Copy it now. "}${who}, once. The hub will not show it again.`;
+  return `${copied ? "Copied. " : "Your browser did not copy it. "}${who}, once. The hub will not show it again.`;
 };
 
 interface InviteLinkProps {
   copyRef: Ref<HTMLButtonElement>;
+  isSelected: boolean;
   made: MadeLink;
 }
 
-const InviteLink = ({ copyRef, made }: InviteLinkProps) => (
+const InviteLink = ({ copyRef, isSelected, made }: InviteLinkProps) => (
   <div className={`flex flex-col gap-2 pb-1 ${ARRIVE}`}>
     <Command
       copyRef={copyRef}
+      isSelected={isSelected}
       label={`Copy the link for ${made.for}`}
       text={made.link}
     />
@@ -236,11 +263,16 @@ const InviteLink = ({ copyRef, made }: InviteLinkProps) => (
 
 interface InviteRowProps {
   invite: Invite;
+  /** The browser would not copy the link that was just made, so it waits here selected. */
+  isUncopied: boolean;
   made: MadeLink | null;
   now: number;
+  onMade: (made: MadeLink) => void;
   onSettled: (outcome: InviteOutcome) => Promise<void>;
   refusal: string | null;
 }
+
+type Doing = "renew" | "withdraw";
 
 const MARK = (
   <span className="edge text-muted grid size-7 shrink-0 place-items-center rounded-full">
@@ -251,20 +283,27 @@ const MARK = (
 /** Somebody invited who has not come yet, with the link while this tab has it. */
 export const InviteRow = ({
   invite,
+  isUncopied,
   made,
   now,
+  onMade,
   onSettled,
   refusal,
 }: InviteRowProps) => {
-  const [asking, setAsking] = useState(false);
-  const [doing, setDoing] = useState<"renew" | "withdraw" | null>(null);
-  const { attach, element, ref } = useAnchor();
-  const renew = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState<Doing | null>(null);
+  const [doing, setDoing] = useState<Doing | null>(null);
+  const withdrawal = useAnchor();
+  const renewal = useAnchor();
   const copy = useRef<HTMLButtonElement>(null);
   const sending = doing !== null;
 
-  useFocusBack(ref, asking || doing === "withdraw");
-  useFocusBack(renew, made !== null);
+  const isOver = ranOut(invite, now);
+
+  useFocusBack(withdrawal.ref, asking === "withdraw" || doing === "withdraw");
+  useFocusBack(
+    renewal.ref,
+    asking === "renew" || doing === "renew" || made !== null
+  );
 
   useEffect(() => {
     if (made !== null && doing === "renew") {
@@ -272,15 +311,27 @@ export const InviteRow = ({
     }
   }, [doing, made]);
 
+  useEffect(() => {
+    if (made !== null && isUncopied) {
+      copy.current?.focus({ preventScroll: true });
+    }
+  }, [isUncopied, made]);
+
   const makeAnother = async () => {
+    setAsking(null);
     setDoing("renew");
     const outcome = await inviteAndCopy(invite.for, invite.role);
     await onSettled(outcome);
+
+    if (outcome.ok) {
+      onMade(outcome.value);
+    }
+
     setDoing(null);
   };
 
   const withdraw = async () => {
-    setAsking(false);
+    setAsking(null);
     setDoing("withdraw");
     const outcome = await requestWithdrawal(invite);
 
@@ -306,7 +357,9 @@ export const InviteRow = ({
       }
       mark={MARK}
       more={
-        made === null ? undefined : <InviteLink copyRef={copy} made={made} />
+        made === null ? undefined : (
+          <InviteLink copyRef={copy} isSelected={isUncopied} made={made} />
+        )
       }
       name={invite.for}
     >
@@ -314,13 +367,18 @@ export const InviteRow = ({
       {made === null ? (
         <button
           aria-busy={doing === "renew"}
+          aria-expanded={asking === "renew"}
           aria-label={`Copy a new link for ${invite.for}`}
           className={SMALL_ACTION}
           disabled={sending}
           onClick={() => {
-            void makeAnother();
+            if (isOver) {
+              void makeAnother();
+            } else {
+              setAsking((was) => (was === "renew" ? null : "renew"));
+            }
           }}
-          ref={renew}
+          ref={renewal.attach}
           type="button"
         >
           <BusyLabel
@@ -332,14 +390,14 @@ export const InviteRow = ({
       ) : null}
       <button
         aria-busy={doing === "withdraw"}
-        aria-expanded={asking}
+        aria-expanded={asking === "withdraw"}
         aria-label={`Withdraw the invite for ${invite.for}`}
         className={SMALL_QUIET}
         disabled={sending}
         onClick={() => {
-          setAsking((was) => !was);
+          setAsking((was) => (was === "withdraw" ? null : "withdraw"));
         }}
-        ref={attach}
+        ref={withdrawal.attach}
         type="button"
       >
         <BusyLabel
@@ -349,16 +407,29 @@ export const InviteRow = ({
         />
       </button>
       <Ask
-        anchor={element}
+        anchor={renewal.element}
+        confirmLabel="New link"
+        message={`The link made for ${invite.for} before stops working.`}
+        onCancel={() => {
+          setAsking(null);
+        }}
+        onConfirm={() => {
+          void makeAnother();
+        }}
+        open={asking === "renew"}
+        sending={sending}
+      />
+      <Ask
+        anchor={withdrawal.element}
         confirmLabel="Withdraw"
         message={`The link for ${invite.for} stops working.`}
         onCancel={() => {
-          setAsking(false);
+          setAsking(null);
         }}
         onConfirm={() => {
           void withdraw();
         }}
-        open={asking}
+        open={asking === "withdraw"}
         sending={sending}
       />
     </Setting>

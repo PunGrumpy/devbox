@@ -97,6 +97,12 @@ const youIn = (request: Request) => {
   return role === null ? [] : [added(id, login, role)];
 };
 
+/** The logins that may use the hub already. */
+export const loginsIn = (request: Request) =>
+  [...youIn(request), ...(others.get(datasetOf(request)) ?? [])].map(
+    ({ login }) => login
+  );
+
 const change = (request: Request, person: Person, role: Role | null) => {
   const dataset = datasetOf(request);
 
