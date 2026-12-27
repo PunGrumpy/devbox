@@ -162,7 +162,12 @@ const askReal = async (asks: readonly AskAs[]) => {
 };
 
 const freePort = async () => {
-  const taken = Bun.serve({ fetch: () => new Response(), port: 0 });
+  const taken = Bun.serve({
+    fetch: () => new Response(),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+
   const { port } = taken;
 
   await taken.stop(true);
@@ -170,20 +175,15 @@ const freePort = async () => {
   return port;
 };
 
-const startFake = async () => {
-  const port = await freePort();
-
-  const ran = Bun.spawn(
+const fakeOn = (port: number | undefined) => ({
+  at: `http://127.0.0.1:${port}`,
+  ran: Bun.spawn(
     [process.execPath, path.join(import.meta.dir, "../dev/fake-hub.ts")],
     { env: { ...process.env, FAKE_HUB_PORT: `${port}` } }
-  );
+  ),
+});
 
-  await ran.stdout.getReader().read();
-
-  return { at: `http://127.0.0.1:${port}`, ran };
-};
-
-let fake: Awaited<ReturnType<typeof startFake>> | null = null;
+let fake: ReturnType<typeof fakeOn> | null = null;
 let real: Awaited<ReturnType<typeof askReal>> = [];
 
 const askFake = async (ask: AskAs) => {
@@ -197,9 +197,11 @@ const askFake = async (ask: AskAs) => {
 };
 
 beforeAll(async () => {
-  [fake, real] = await Promise.all([
-    startFake(),
+  fake = fakeOn(await freePort());
+
+  [real] = await Promise.all([
     askReal([...SIGNED_IN, ...SIGNED_OUT]),
+    fake.ran.stdout.getReader().read(),
   ]);
 });
 
