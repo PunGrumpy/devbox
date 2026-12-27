@@ -498,7 +498,9 @@ describe("what a machine reports of its projects", () => {
 
 const killedAt = async (at: number) => {
   const server = serverWith();
-  await deployed(server);
+  await daemon(server, (hub) =>
+    Effect.andThen(hub.settle(WEB), hub.settled("web", 0))
+  );
   push(server.docker, "b");
   const { respond } = server.m;
   let left = at;
