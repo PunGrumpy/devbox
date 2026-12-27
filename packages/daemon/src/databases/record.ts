@@ -1,7 +1,7 @@
-import { Engine, EngineVersion } from "@devbox/machine/database.ts";
+import { Connection, Engine, EngineVersion } from "@devbox/machine/database.ts";
 import type { Database, DatabaseAsk } from "@devbox/machine/database.ts";
 import { AskedBy, nameOfA } from "@devbox/machine/project.ts";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import type { Asked } from "../deploy/record.ts";
 import { databaseVolumeOf } from "./docker.ts";
@@ -13,7 +13,8 @@ const STEPS = ["find", "pull", "stop", "start", "check", "settle"] as const;
 /**
  * What devboxd writes down of one database, in one file: its engine and version, which never change,
  * the image it runs and the one on its way, and how what was last asked went. `fresh` is whether its
- * volume never held a database that worked. `leaving` is whether someone asked to remove it, so a
+ * volume never held a database that worked. `projects` are the ones connected to it, none in a file
+ * from a devboxd that connected none. `leaving` is whether someone asked to remove it, so a
  * removal that was cut off goes on and never brings the database back.
  */
 export const DatabaseRecord = Schema.Struct({
@@ -24,6 +25,9 @@ export const DatabaseRecord = Schema.Struct({
   next: Schema.NullOr(Schema.String),
   fresh: Schema.Boolean,
   leaving: Schema.Boolean,
+  projects: Schema.Array(Connection).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([]))
+  ),
   last: Schema.Struct({
     askedAt: Schema.String,
     askedBy: AskedBy,
@@ -63,6 +67,7 @@ export const madeOf = (
     live: null,
     next: null,
     leaving: false,
+    projects: [],
     last: startedBy({ at, by }),
   }) satisfies DatabaseRecord;
 
@@ -133,15 +138,41 @@ export const nowFailed = (
     step: record.last.step,
   });
 
+/** The connection of `record` to `project`, or undefined where it has none. */
+export const connectionOf = ({ projects }: DatabaseRecord, project: string) =>
+  projects.find((each) => each.project === project);
+
+/** The projects of `record` that reach it. */
+export const reachedBy = ({ projects }: DatabaseRecord) =>
+  projects.flatMap(({ connected, project }) => (connected ? [project] : []));
+
+/** `record` without a connection to `project`. */
+export const without = (record: DatabaseRecord, project: string) =>
+  ({
+    ...record,
+    projects: record.projects.filter((each) => each.project !== project),
+  }) satisfies DatabaseRecord;
+
+/** `record` with `connection` in place of any it had to that project. */
+export const withConnection = (
+  record: DatabaseRecord,
+  connection: Connection
+) =>
+  ({
+    ...record,
+    projects: [...without(record, connection.project).projects, connection],
+  }) satisfies DatabaseRecord;
+
 /** `record` as a report carries it. */
 export const reported = (
-  { engine, last, live, name, version }: DatabaseRecord,
+  { engine, last, live, name, projects, version }: DatabaseRecord,
   running: boolean
 ) =>
   ({
     engine,
     last,
     name,
+    projects,
     running,
     version,
     image: live,

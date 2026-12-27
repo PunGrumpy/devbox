@@ -1,3 +1,4 @@
+import { ENV_TAKEN } from "@devbox/machine/database.ts";
 import { Host } from "@devbox/machine/host.ts";
 import type { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -37,6 +38,7 @@ import {
   nowIso,
   readRecords,
   secretsOf,
+  valuesOf,
   writeRecord,
   writeSecret,
 } from "./files.ts";
@@ -96,6 +98,13 @@ export interface LogTail {
 /** What came of something a hub asked: what it asked for, or why not. */
 export type Asking<A> = Effect.Effect<Result.Result<A, Refused>>;
 
+/** A name in a project's env file that devboxd itself sets, and which values there it may replace. */
+export interface OwnEnv {
+  readonly project: string;
+  readonly name: string;
+  readonly isOwn: (value: string) => boolean;
+}
+
 /** The projects devboxd runs, and all a hub may ask of them. */
 export interface Projects {
   /** Sets a project up, or changes it, and deploys it. */
@@ -107,6 +116,16 @@ export interface Projects {
   readonly secret: (
     ask: SecretAsk
   ) => Asking<{ readonly project: string; readonly name: string }>;
+  /** Whether `setEnv` would take a value now, said as the name of the project. */
+  readonly takesEnv: (env: OwnEnv) => Asking<string>;
+  /**
+   * Has the env file of a project give a name `value`, or no value where that is null, which the next
+   * container it starts gets. It refuses to touch a value that is not devboxd's own.
+   */
+  readonly setEnv: (
+    env: OwnEnv,
+    value: Redacted.Redacted | null
+  ) => Asking<string>;
   readonly backUp: (project: string) => Asking<{ readonly backingUp: string }>;
   readonly list: Effect.Effect<readonly Project[]>;
   /** Ends once `list` may say something it did not say when this last ended. */
@@ -122,6 +141,8 @@ export const NO_PROJECTS: Projects = {
   remove: () => noProjects,
   log: () => noProjects,
   secret: () => noProjects,
+  takesEnv: () => noProjects,
+  setEnv: () => noProjects,
   backUp: () => noProjects,
   list: Effect.succeed([]),
   changed: Effect.never,
@@ -476,6 +497,61 @@ export const projectsHere = (places: ProjectPlaces) =>
         );
       });
 
+    const envValues = ({ isOwn, name, project }: OwnEnv) =>
+      Effect.gen(function* () {
+        const kept = here(project);
+
+        if (Result.isFailure(kept)) {
+          return Result.fail(kept.failure);
+        }
+
+        if (kept.success.record.leaving) {
+          return refused(502, REMOVE_UNFINISHED);
+        }
+
+        const values = yield* valuesOf(places, project, name).pipe(
+          Effect.option
+        );
+
+        if (Option.isNone(values)) {
+          return refused(500, SECRET_UNWRITTEN);
+        }
+
+        return values.value.every(isOwn)
+          ? Result.succeed(values.value)
+          : refused(409, ENV_TAKEN);
+      });
+
+    const setEnv = (env: OwnEnv, value: Redacted.Redacted | null) =>
+      shared.writing.withPermit(
+        Effect.gen(function* () {
+          const held = yield* envValues(env);
+
+          if (Result.isFailure(held)) {
+            return Result.fail(held.failure);
+          }
+
+          if (value === null && held.success.length === 0) {
+            return Result.succeed(env.project);
+          }
+
+          const written = yield* writeSecret(
+            places,
+            env.project,
+            env.name,
+            value === null ? null : Redacted.value(value)
+          ).pipe(Effect.option);
+
+          if (Option.isNone(written)) {
+            return refused(500, SECRET_UNWRITTEN);
+          }
+
+          yield* Queue.offer(shared.changes, true);
+
+          return Result.succeed(env.project);
+        })
+      );
+
     const backUp = (project: string) =>
       Effect.gen(function* () {
         const kept = here(project);
@@ -627,6 +703,15 @@ export const projectsHere = (places: ProjectPlaces) =>
       remove: (project) => given(remove(project)),
       log: (read) => given(log(read)),
       secret: (ask) => given(secret(ask)),
+      takesEnv: (env) =>
+        given(
+          Effect.map(envValues(env), (held) =>
+            Result.isFailure(held)
+              ? Result.fail(held.failure)
+              : Result.succeed(env.project)
+          )
+        ),
+      setEnv: (env, value) => given(setEnv(env, value)),
       backUp: (project) => given(backUp(project)),
       list: given(list),
       changed: Effect.asVoid(Queue.take(shared.changes)),

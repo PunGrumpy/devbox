@@ -1,6 +1,6 @@
 import { Result, Schema } from "effect";
 
-import { AskedBy, nameOfA, read } from "./project.ts";
+import { AskedBy, nameOfA, ProjectName, read, SecretName } from "./project.ts";
 import type { Fields } from "./signed.ts";
 
 export const DatabaseName = nameOfA("database");
@@ -15,14 +15,30 @@ export const EngineVersion = Schema.Literals(["18", "19"]);
 
 export type EngineVersion = typeof EngineVersion.Type;
 
+/** The name a project gets a database's address under, unless another is asked for. */
+export const USUAL_ENV = "DATABASE_URL";
+
+/**
+ * A project a database is connected to, and the name in the project's env file that holds the
+ * database's address. `connected` is false while connecting or disconnecting them has not ended, or
+ * was cut off, and the project does not reach the database then. Asking again goes on with it.
+ */
+export const Connection = Schema.Struct({
+  project: Schema.String,
+  env: Schema.String,
+  connected: Schema.Boolean,
+});
+
+export type Connection = typeof Connection.Type;
+
 /**
  * A database, as the machine it runs on reports it. `image` is the digest it runs, null before it
  * first worked, and `running` whether that one's container runs. `volume` is the docker volume its
  * data is in, which stays when it is removed. `last` is what was last asked for, which is to make
  * it or to bring it to the newest image of its version: `outcome` is `settling`, `settled` or
  * `failed`, and `step` is the one it is at or failed at, `find`, `pull`, `stop`, `start`, `check` or
- * `settle`, null once settled. An update that failed leaves the image from before running. The
- * engine, its version, `outcome` and `step` are any string on the wire, so a hub older than one of
+ * `settle`, null once settled. An update that failed leaves the image from before running.
+ * `projects` are the ones it is connected to, absent from a devboxd that connects none. The engine, its version, `outcome` and `step` are any string on the wire, so a hub older than one of
  * them still keeps the rest of the report.
  */
 export const Database = Schema.Struct({
@@ -32,6 +48,7 @@ export const Database = Schema.Struct({
   image: Schema.NullOr(Schema.String),
   running: Schema.Boolean,
   volume: Schema.String,
+  projects: Schema.optionalKey(Schema.Array(Connection)),
   last: Schema.Struct({
     askedAt: Schema.String,
     askedBy: Schema.String,
@@ -44,7 +61,7 @@ export const Database = Schema.Struct({
 
 export type Database = typeof Database.Type;
 
-/** What a machine answers a database it took to make or update with. */
+/** What a machine answers a request about a database it took with, unless it was to remove it. */
 export const SettlingDatabase = Schema.Struct({ database: Schema.String });
 
 /** What a machine answers once a database is gone from it. */
@@ -52,7 +69,7 @@ export const RemovedDatabase = Schema.Struct({ removed: Schema.String });
 
 /** Why a request about a database is refused, before anything is signed and again on the machine. */
 export const DATABASE_REFUSED =
-  "that is not a database to make or update: act, database, engine and version";
+  "that is not something to ask of a database: act, database, and what the act needs";
 
 /** Why a request that names no database, or one no machine could hold, is refused. */
 export const DATABASE_NAME_REFUSED =
@@ -88,7 +105,53 @@ export const DATABASE_REMOVE_UNFINISHED =
 export const DATABASE_UNWRITTEN =
   "devboxd could not write that database down, so it changed nothing";
 
-/** A database to make, or one the machine holds to bring to the newest image of its version. */
+/** What devboxd answers, with 409, to a connection while the database does not run. */
+export const DATABASE_DOWN = "that database does not run now";
+
+/** What devboxd answers, with 409, to a connection the database and the project already have. */
+export const ALREADY_CONNECTED =
+  "that project is already connected to that database";
+
+/** What devboxd answers, with 409, to a connection under a name the project's env file already sets. */
+export const ENV_TAKEN = "that project already has a value of that name";
+
+/** What devboxd answers, with 404, to a disconnection of a project that is not connected. */
+export const NOT_CONNECTED = "that project is not connected to that database";
+
+/** What devboxd answers, with 502, when it could not connect or disconnect a project whole. */
+export const CONNECT_UNFINISHED =
+  "devboxd did not finish that between the project and the database, so ask again";
+
+/** What devboxd answers, with 409, to the removal of a database a project is connected to. */
+export const DATABASE_CONNECTED =
+  "a project is connected to that database, so disconnect it first";
+
+/** What devboxd answers, with 409, to the removal of a project that is connected to a database. */
+export const PROJECT_CONNECTED =
+  "that project is connected to a database, so disconnect it first";
+
+/** Has a project get a database's address under `env`, in place of a value of its own only where `replace` says so. */
+export interface ConnectAsk {
+  readonly act: "connect";
+  readonly database: string;
+  readonly project: string;
+  readonly env: string;
+  readonly replace: boolean;
+  readonly by: string;
+}
+
+/** Takes a database away from a project, whose data stays in it. */
+export interface DisconnectAsk {
+  readonly act: "disconnect";
+  readonly database: string;
+  readonly project: string;
+  readonly by: string;
+}
+
+/**
+ * A database to make, one the machine holds to bring to the newest image of its version, or a project
+ * to connect to one or disconnect from it.
+ */
 export type DatabaseAsk =
   | {
       readonly act: "make";
@@ -97,7 +160,9 @@ export type DatabaseAsk =
       readonly version: EngineVersion;
       readonly by: string;
     }
-  | { readonly act: "update"; readonly database: string; readonly by: string };
+  | { readonly act: "update"; readonly database: string; readonly by: string }
+  | ConnectAsk
+  | DisconnectAsk;
 
 /** The database a request names, or why it is refused. */
 export const databaseNamed = (fields: Fields) =>
@@ -122,15 +187,41 @@ const makeOf = (fields: Fields) =>
     by: read(AskedBy, fields.by, DATABASE_REFUSED),
   });
 
-/** What a request to make or update a database asks for, or why it is refused. */
-export const databaseAskOf: (
-  fields: Fields
-) => Result.Result<DatabaseAsk, string> = (fields) => {
-  if (fields.act === "make") {
-    return makeOf(fields);
-  }
+const connectOf = (fields: Fields) =>
+  Result.all({
+    act: Result.succeed("connect" as const),
+    database: read(DatabaseName, fields.database, DATABASE_NAME_REFUSED),
+    project: read(ProjectName, fields.project, DATABASE_REFUSED),
+    env: read(SecretName, fields.env ?? USUAL_ENV, DATABASE_REFUSED),
+    replace: Result.map(
+      read(
+        Schema.Literals(["yes", "no"]),
+        fields.replace ?? "no",
+        DATABASE_REFUSED
+      ),
+      (replace) => replace === "yes"
+    ),
+    by: read(AskedBy, fields.by, DATABASE_REFUSED),
+  });
 
-  return fields.act === "update"
-    ? updateOf(fields)
-    : Result.fail(DATABASE_REFUSED);
-};
+const disconnectOf = (fields: Fields) =>
+  Result.all({
+    act: Result.succeed("disconnect" as const),
+    database: read(DatabaseName, fields.database, DATABASE_NAME_REFUSED),
+    project: read(ProjectName, fields.project, DATABASE_REFUSED),
+    by: read(AskedBy, fields.by, DATABASE_REFUSED),
+  });
+
+const ACTS = new Map<
+  string | undefined,
+  (fields: Fields) => Result.Result<DatabaseAsk, string>
+>([
+  ["make", makeOf],
+  ["update", updateOf],
+  ["connect", connectOf],
+  ["disconnect", disconnectOf],
+]);
+
+/** What a request about a database asks for, unless it is to remove it, or why it is refused. */
+export const databaseAskOf = (fields: Fields) =>
+  ACTS.get(fields.act)?.(fields) ?? Result.fail(DATABASE_REFUSED);

@@ -225,6 +225,8 @@ const SignedFields = Schema.Struct({
   database: Schema.optionalKey(Schema.String),
   engine: Schema.optionalKey(Schema.String),
   version: Schema.optionalKey(Schema.String),
+  env: Schema.optionalKey(Schema.String),
+  replace: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -236,8 +238,9 @@ const SignedFields = Schema.Struct({
  * A Board read needs nothing. A restart names a unit, and a journal read a unit and how many lines.
  * A project's requests carry what `project.ts` reads: a `ProjectSpec` as JSON or a project's name, a
  * release, which log, a secret's name and its value sealed to the machine, and who asks.
- * A database's carry what `database.ts` reads: whether to make or update it, its name, for a new one
- * its engine and version, and who asks.
+ * A database's carry what `database.ts` reads: what to do with it, its name, for a new one its engine
+ * and version, for a connection its project, the env name that gets the address and whether that may
+ * replace a value, and who asks.
  */
 export type Fields = typeof SignedFields.Type;
 
