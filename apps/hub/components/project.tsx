@@ -1,6 +1,8 @@
+"use client";
+
+import { useId } from "react";
 import type { ReactNode } from "react";
 
-import { AppLog } from "@/components/app-log";
 import { SystemMark } from "@/components/brand";
 import {
   DeployFoot,
@@ -9,15 +11,7 @@ import {
   useShownDeploy,
 } from "@/components/deploy";
 import { CopyDeployKey, DeployKeyPanel } from "@/components/deploy-key";
-import {
-  Badge,
-  CARD,
-  EmptyCard,
-  Panel,
-  PILL,
-  Section,
-  UNDERLINED_LINK,
-} from "@/components/frame";
+import { EmptyCard, Panel, PILL, UNDERLINED_LINK } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { LinkOutIcon } from "@/components/icons";
 import { KeptData } from "@/components/kept-data";
@@ -26,41 +20,48 @@ import { STATE_PILL } from "@/components/machine-view";
 import { RunMark } from "@/components/mark";
 import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
+import {
+  Failed,
+  Going,
+  PageTabs,
+  PageTop,
+  TabPanel,
+  Waiting,
+} from "@/components/page-tabs";
 import { Clipped } from "@/components/popover";
 import { ProjectBody, ProjectHead } from "@/components/project-frame";
+import { ProjectLogs } from "@/components/project-logs";
+import {
+  AllReleases,
+  Back,
+  NewestReleases,
+  Of,
+  When,
+} from "@/components/project-releases";
 import { RemoveProject } from "@/components/remove-project";
 import { Secrets } from "@/components/secrets";
+import { SetUp } from "@/components/set-up";
 import { StandingText } from "@/components/standing";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
-import { exactTime } from "@/lib/activity";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import { isStale } from "@/lib/look";
-import { ago } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
+import { actsOn } from "@/lib/project-acts";
 import {
   addressOf,
   certificateText,
   isProject,
-  NEEDED_KEY,
   releaseNamed,
-  roleOf,
-  shortOf,
   sourceText,
   standingOf,
-  whyText,
 } from "@/lib/projects";
-import type { Domain, Project, ProjectName, Release } from "@/lib/projects";
+import type { Domain, Project, ProjectName } from "@/lib/projects";
 import { hostAndPath, repoPage } from "@/lib/repo";
-import { hrefOf } from "@/lib/route";
-import type { Route } from "@/lib/route";
-
-const When = ({ at, now }: { at: string; now: number }) => (
-  <time className="tabular-nums" dateTime={at} title={exactTime(at)}>
-    {ago(at, now)}
-  </time>
-);
+import { hrefOf, PROJECT_TAB_LABEL, PROJECT_TABS, router } from "@/lib/route";
+import type { ProjectTab, Route } from "@/lib/route";
+import { tabIdsOf } from "@/lib/tabs";
 
 const Fact = ({ children, label }: { children: ReactNode; label: string }) => (
   <div className="flex max-w-full min-w-0 items-start gap-2">
@@ -183,21 +184,6 @@ const Facts = ({ locked, machine, project }: FactsProps) => (
   </dl>
 );
 
-const Of = ({ release }: { release: Release }) => {
-  const short = shortOf(release);
-
-  return short === null ? null : (
-    <Clipped className="text-muted max-w-full font-mono text-xs">
-      {short}
-    </Clipped>
-  );
-};
-
-const Back = ({ release: { back } }: { release: Release }) =>
-  back === null ? null : (
-    <span className="text-muted">{`Back to release ${back}`}</span>
-  );
-
 const Live = ({ now, project }: { now: number; project: Project }) => {
   const { live } = project.deployment;
   const release = releaseNamed(project, live);
@@ -248,62 +234,6 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
   );
 };
 
-const OUTCOME_MARK = new Map([
-  ["deploying", "running"],
-  ["failed", "failed"],
-]);
-
-const Role = ({ project, release }: { project: Project; release: Release }) => {
-  const { deployment } = project;
-  const role = roleOf(release, project);
-
-  const mark =
-    role === NEEDED_KEY ? undefined : OUTCOME_MARK.get(release.outcome);
-
-  if (
-    role === "Live" ||
-    (mark === undefined && release.id === deployment.kept)
-  ) {
-    return <Badge>{role}</Badge>;
-  }
-
-  return (
-    <span
-      className={`flex items-center gap-2 ${mark === "failed" ? "text-fg" : "text-muted"}`}
-    >
-      {mark === undefined ? null : <RunMark status={mark} />}
-      {role}
-    </span>
-  );
-};
-
-const Releases = ({ now, project }: { now: number; project: Project }) => (
-  <Section count={project.releases.length} title="Releases">
-    <ol className={`${CARD} divide-line flex flex-col divide-y`}>
-      {project.releases.map((release) => (
-        <li className="flex flex-col gap-1 px-4 py-3 text-sm" key={release.id}>
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="tabular-nums">{`Release ${release.id}`}</span>
-            <Back release={release} />
-            <Of release={release} />
-            <Role project={project} release={release} />
-            <span className="text-muted w-full wrap-anywhere @lg:ml-auto @lg:w-auto">
-              {`${release.askedBy}, `}
-              <When at={release.askedAt} now={now} />
-            </span>
-          </span>
-          {release.why === null ||
-          roleOf(release, project) === NEEDED_KEY ? null : (
-            <span className="text-muted wrap-anywhere">
-              {whyText(release.why)}
-            </span>
-          )}
-        </li>
-      ))}
-    </ol>
-  </Section>
-);
-
 const notKnown = ({ machine, name }: ProjectName) =>
   `The hub knows no project named ${name} on ${machine}.`;
 
@@ -317,25 +247,31 @@ export const Unlisted = ({ route }: { route: ProjectName }) => (
   </EmptyCard>
 );
 
-const ASKED = [
-  "project",
-  "remove-project",
-  "deploy",
-  "project-log",
-  "project-secret",
-  "backup-project",
-] as const satisfies readonly RootOp[];
+const OPS_ON = {
+  data: ["backup-project"],
+  logs: ["project-log"],
+  overview: [
+    "project",
+    "remove-project",
+    "deploy",
+    "project-log",
+    "project-secret",
+    "backup-project",
+  ],
+  releases: ["deploy", "project-log"],
+  settings: ["project", "remove-project", "project-secret"],
+} as const satisfies Record<ProjectTab, readonly RootOp[]>;
 
 const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
 
 interface HeldProps {
   hub: DaemonHub | null;
   machine: Machine | null;
-  ops: readonly RootOp[];
   project: Project;
+  tab: ProjectTab;
 }
 
-const Withheld = ({ hub, machine, ops, project }: HeldProps) => {
+const Withheld = ({ hub, machine, project, tab }: HeldProps) => {
   if (machine === null) {
     return (
       <Notice>
@@ -346,6 +282,9 @@ const Withheld = ({ hub, machine, ops, project }: HeldProps) => {
     );
   }
 
+  const allowed = allowedOps(machine);
+  const ops = OPS_ON[tab].filter((op) => !allowed.has(op));
+
   return ops.length === 0 ? null : (
     <Notice>
       <OpsNote hub={hub} machine={machine} ops={ops} />
@@ -353,16 +292,71 @@ const Withheld = ({ hub, machine, ops, project }: HeldProps) => {
   );
 };
 
-type KnownProps = Omit<ProjectPageProps, "project" | "route"> & {
+const ReleasesMark = ({ project }: { project: Project }) => {
+  if (project.deployment.next !== null) {
+    return <Going said="a deploy is on its way" />;
+  }
+
+  return standingOf(project).kind !== "locked" &&
+    project.releases.at(0)?.outcome === "failed" ? (
+    <Failed said="the last deploy failed" />
+  ) : null;
+};
+
+interface TabMarkProps {
+  isStale: boolean;
+  project: Project;
+  shown: ProjectTab;
+  tab: ProjectTab;
+}
+
+const TabMark = ({ isStale: stale, project, shown, tab }: TabMarkProps) => {
+  if (!project.online) {
+    return null;
+  }
+
+  if (tab === "data") {
+    return stale || project.backup?.last.last === "failed" ? (
+      <Waiting said="its backups need a look" />
+    ) : null;
+  }
+
+  if (shown === "overview") {
+    return null;
+  }
+
+  if (tab === "releases") {
+    return <ReleasesMark project={project} />;
+  }
+
+  const { kind } = standingOf(project);
+
+  return tab === "overview" && (kind === "down" || kind === "silent") ? (
+    <Failed said="it does not answer" />
+  ) : null;
+};
+
+type KnownProps = Omit<ProjectPageProps, "project"> & {
   project: Project;
 };
 
-const Known = ({ hub, machine, now, project, troubles }: KnownProps) => {
+const Known = ({
+  hub,
+  machine,
+  now,
+  project,
+  route: { release, tab },
+  troubles,
+}: KnownProps) => {
+  const base = useId();
   const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
   const readable = allowed.has("project-log");
   const control = useDeploy(project);
   const shown = releaseNamed(project, useShownDeploy(project));
   const standing = standingOf(project);
+  const stale = isStale(project, troubles);
+  const held = { hub, machine, project };
+  const { name } = project;
 
   const locked =
     standing.kind === "locked" && project.deployKey !== null
@@ -373,69 +367,149 @@ const Known = ({ hub, machine, now, project, troubles }: KnownProps) => {
     <DeployFoot control={control} now={now} project={project} />
   ) : undefined;
 
+  const routeOf = (to: ProjectTab) =>
+    ({
+      name,
+      kind: "project",
+      machine: project.machine,
+      tab: to,
+    }) satisfies Route;
+
+  const deployFromSettings = () => {
+    control.send(null);
+    router.navigate(routeOf("overview"));
+    document
+      .querySelector<HTMLElement>(
+        `#${CSS.escape(tabIdsOf(base, "overview").tab)}`
+      )
+      ?.focus();
+  };
+
   return (
     <>
-      <ProjectHead name={project.name}>
-        <span className={`${STATE_PILL} bg-fg/4 px-3`}>
-          <StandingText alone project={project} standing={standing} />
-        </span>
-      </ProjectHead>
-      <ProjectBody
-        facts={
-          <Facts locked={locked !== null} machine={machine} project={project} />
+      <PageTop
+        base={base}
+        current={tab}
+        head={
+          <div>
+            <ProjectHead name={name}>
+              <span className={`${STATE_PILL} bg-fg/4 px-3`}>
+                <StandingText alone project={project} standing={standing} />
+              </span>
+            </ProjectHead>
+            <p className="text-muted mt-2 flex text-sm leading-normal">
+              <Clipped>
+                {`On ${project.machine}, from ${sourceText(project)}`}
+              </Clipped>
+            </p>
+          </div>
         }
-      >
-        <Withheld
-          hub={hub}
-          machine={machine}
-          ops={ASKED.filter((op) => !allowed.has(op))}
-          project={project}
-        />
-        {locked === null ? null : (
-          <DeployKeyPanel {...locked} foot={foot} now={now} project={project} />
-        )}
-        <Panel
-          foot={locked === null ? foot : undefined}
-          title="What visitors get"
-        >
-          <Live now={now} project={project} />
-        </Panel>
-        {shown === null || shown.id === locked?.release.id ? null : (
-          <DeployPanel
-            now={now}
-            project={project}
-            readable={readable}
-            release={shown}
+        tabs={
+          <PageTabs
+            base={base}
+            current={tab}
+            label={name}
+            tabs={PROJECT_TABS.map((key) => ({
+              key,
+              label: PROJECT_TAB_LABEL[key],
+              mark: (
+                <TabMark
+                  isStale={stale}
+                  project={project}
+                  shown={tab}
+                  tab={key}
+                />
+              ),
+              to: routeOf(key),
+            }))}
           />
-        )}
-        {project.watch === null || project.deployment.live === null ? null : (
-          <ProjectUptime now={now} project={project} watch={project.watch} />
-        )}
-        <Releases now={now} project={project} />
-        <KeptData
-          allowed={allowed.has("backup-project")}
+        }
+      />
+      <TabPanel base={base} current={tab} tab="overview">
+        <ProjectBody
+          facts={
+            <Facts
+              locked={locked !== null}
+              machine={machine}
+              project={project}
+            />
+          }
+        >
+          <Withheld {...held} tab="overview" />
+          {locked === null ? null : (
+            <DeployKeyPanel
+              {...locked}
+              foot={foot}
+              now={now}
+              project={project}
+            />
+          )}
+          <Panel
+            foot={locked === null ? foot : undefined}
+            title="What visitors get"
+          >
+            <Live now={now} project={project} />
+          </Panel>
+          {shown === null || shown.id === locked?.release.id ? null : (
+            <DeployPanel
+              now={now}
+              project={project}
+              readable={readable}
+              release={shown}
+            />
+          )}
+          {project.watch === null || project.deployment.live === null ? null : (
+            <ProjectUptime now={now} project={project} watch={project.watch} />
+          )}
+          <NewestReleases now={now} project={project} readable={readable} />
+        </ProjectBody>
+      </TabPanel>
+      <TabPanel base={base} current={tab} tab="releases">
+        <Withheld {...held} tab="releases" />
+        <AllReleases
+          canRollBack={actsOn(project, machine).includes("roll-back")}
           now={now}
           project={project}
-          stale={isStale(project, troubles)}
+          readable={readable}
         />
+      </TabPanel>
+      <TabPanel base={base} current={tab} tab="logs">
+        {readable ? (
+          <ProjectLogs
+            project={project}
+            release={release}
+            shown={tab === "logs"}
+          />
+        ) : (
+          <Withheld {...held} tab="logs" />
+        )}
+      </TabPanel>
+      <TabPanel base={base} current={tab} tab="data">
+        <Withheld {...held} tab="data" />
+        <KeptData
+          allowed={allowed.has("backup-project")}
+          canChange={allowed.has("project")}
+          now={now}
+          project={project}
+          stale={stale}
+        />
+      </TabPanel>
+      <TabPanel base={base} current={tab} tab="settings">
+        <Withheld {...held} tab="settings" />
+        <SetUp canChange={allowed.has("project")} project={project} />
         <Secrets
           allowed={allowed.has("project-secret")}
           onDeploy={
             allowed.has("deploy") && project.deployment.next === null
-              ? () => {
-                  control.send(null);
-                }
+              ? deployFromSettings
               : null
           }
           project={project}
         />
-        {readable && project.deployment.live !== null ? (
-          <AppLog project={project} />
-        ) : null}
         {allowed.has("remove-project") ? (
           <RemoveProject project={project} />
         ) : null}
-      </ProjectBody>
+      </TabPanel>
     </>
   );
 };
@@ -498,16 +572,17 @@ interface ProjectPageProps {
   machine: Machine | null;
   now: number;
   project: Project | null;
-  /** The project the address names, for when the hub lists none by that name. */
-  route: ProjectName;
+  /** The project the address names, which the hub may not list, and the tab it opens. */
+  route: Extract<Route, { kind: "project" }>;
   troubles: Snapshot["projectTroubles"];
 }
 
 /**
- * One project's own page: its name and how it stands, then what visitors get, the deploy on its way
- * or the one that failed, how it has answered, its releases, its data and secrets, and what its
- * machine lets this hub ask of it. Beside them, where the page is wide enough, stay the facts that
- * do not change by themselves: where it runs, what it is built from and its domains.
+ * One project's own page: its name and how it stands, and five tabs under it. Overview says what
+ * visitors get, the deploy on its way or the one that failed, how it has answered and its newest
+ * releases, beside the facts that do not change by themselves. Releases, Logs and Data each hold
+ * all there is of one thing, and Settings what it is set to, its secrets and the way to remove it.
+ * Each says what its machine does not let this hub ask.
  */
 export const ProjectPage = ({ project, route, ...rest }: ProjectPageProps) =>
   project === null ? (
@@ -518,5 +593,5 @@ export const ProjectPage = ({ project, route, ...rest }: ProjectPageProps) =>
       {notKnown(route)}
     </NoSuch>
   ) : (
-    <Known {...rest} project={project} />
+    <Known {...rest} project={project} route={route} />
   );

@@ -156,7 +156,7 @@ export const Mending = ({ mend, project, ...asked }: MendingProps) => {
     return (
       <PageLink
         className={SMALL_ACTION_LINK}
-        href={hrefOf({ kind: "project", machine, name })}
+        href={hrefOf({ machine, name, kind: "project", tab: "overview" })}
       >
         {mend === "allow" ? "Let the hub act" : "Add its key"}
       </PageLink>

@@ -42,7 +42,10 @@ const formSteps = (of: ProjectName | null) =>
     ? [PROJECTS_STEP, { href: null, label: "New project", title: true }]
     : [
         PROJECTS_STEP,
-        { href: hrefOf({ kind: "project", ...of }), label: of.name },
+        {
+          href: hrefOf({ kind: "project", ...of, tab: "overview" }),
+          label: of.name,
+        },
         { href: null, label: "Change", title: true },
       ]) satisfies Step[];
 

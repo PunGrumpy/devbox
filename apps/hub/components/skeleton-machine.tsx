@@ -11,6 +11,7 @@ import {
 import { STATE_PILL } from "@/components/machine-view";
 import {
   SearchBox,
+  PickWord,
   Skeleton,
   TableWords,
   TabWords,
@@ -315,13 +316,6 @@ const Updates = () => (
       <Word>Install security updates</Word>
     </span>
   </div>
-);
-
-const PickWord = ({ children }: { children: string }) => (
-  <span className={TOOL_SELECT}>
-    <Word>{children}</Word>
-    <Skeleton className="size-3.5" />
-  </span>
 );
 
 const Logs = ({ unit }: { unit: string | undefined }) => (

@@ -76,10 +76,10 @@ GlobalRegistrator.register({
     fetch: {
       interceptor: {
         beforeAsyncRequest: async ({ request, window }) => {
-          const { pathname } = new URL(request.url);
+          const { pathname, search } = new URL(request.url);
           const said = request.method === "POST" ? await request.text() : "";
 
-          sent.push(`${request.method} ${pathname} ${said}`.trim());
+          sent.push(`${request.method} ${pathname}${search} ${said}`.trim());
 
           const { body, status } = answerTo(pathname);
 
@@ -101,6 +101,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const { Projects } = await import("@/components/projects");
 const { projectsStore } = await import("@/lib/projects-store");
+const { parseRoute, router } = await import("@/lib/route");
 
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 
@@ -119,19 +120,27 @@ const allowing = (...ops: readonly string[]) =>
     },
   });
 
-const Page = ({ on }: { on: Machine }) => (
-  <Projects
-    hub={null}
-    machines={[on]}
-    now={NOW}
-    onRetry={() => {}}
-    route={{ kind: "project", machine: "edge-7", name: "shop" }}
-    state={useSyncExternalStore(
-      projectsStore.subscribe,
-      projectsStore.getState
-    )}
-  />
-);
+const AT = "#/projects/edge-7/shop";
+
+const Page = ({ on }: { on: Machine }) => {
+  const route = useSyncExternalStore(router.subscribe, router.getRoute);
+
+  const state = useSyncExternalStore(
+    projectsStore.subscribe,
+    projectsStore.getState
+  );
+
+  return route.kind === "project" ? (
+    <Projects
+      hub={null}
+      machines={[on]}
+      now={NOW}
+      onRetry={() => {}}
+      route={route}
+      state={state}
+    />
+  ) : null;
+};
 
 let root: Root | null = null;
 
@@ -143,7 +152,8 @@ const settle = async () => {
   });
 };
 
-const mount = async (on: Machine) => {
+const mount = async (on: Machine, at = AT) => {
+  window.location.hash = at;
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -154,10 +164,13 @@ const mount = async (on: Machine) => {
   await settle();
 };
 
-const said = () => document.body.textContent;
+const shown = () =>
+  document.querySelector('[role="tabpanel"]:not([hidden])') ?? document.body;
+
+const said = () => shown().textContent;
 
 const button = (name: string) =>
-  [...document.querySelectorAll("button")].findLast(
+  [...shown().querySelectorAll("button")].findLast(
     ({ firstElementChild, textContent }) =>
       (firstElementChild?.textContent ?? textContent) === name
   );
@@ -344,15 +357,103 @@ describe("a machine that takes no deploys from the hub", () => {
   });
 });
 
-describe("the app log", () => {
-  test("is read when someone asks for it", async () => {
+const reads = () => sent.filter((each) => each.includes("project-log"));
+
+const open = async (at: string) => {
+  await step(() => {
+    window.location.hash = at;
+  });
+  await settle();
+};
+
+const link = (name: string) =>
+  [...shown().querySelectorAll("a")].find(
+    (each) => (each.getAttribute("aria-label") ?? each.textContent) === name
+  );
+
+describe("the Logs tab", () => {
+  test("reads what the app prints once it opens, and again when asked", async () => {
     await mount(allowing("project-log"));
 
-    expect(sent.some((each) => each.includes("project-log"))).toBe(false);
+    expect(reads()).toEqual([]);
 
-    await press("Read it");
+    await open(`${AT}/logs`);
 
-    expect(sent.some((each) => each.includes("project-log"))).toBe(true);
+    expect(reads()).toHaveLength(1);
+    expect(reads().at(0)).toContain("log=app");
     expect(said()).toContain("Checking /healthz on port 3000");
+
+    await press("Read again");
+
+    expect(reads()).toHaveLength(2);
+  });
+
+  test("reads the deploy of the release its address names, which a row of Releases links to", async () => {
+    await mount(allowing("project-log"), `${AT}/releases`);
+
+    const to = link("View the log of release 2")?.getAttribute("href") ?? "";
+
+    expect(parseRoute(to)).toEqual({
+      kind: "project",
+      machine: "edge-7",
+      name: "shop",
+      release: "2",
+      tab: "logs",
+    });
+
+    await open(to);
+
+    expect(reads()).toHaveLength(1);
+    expect(reads().at(0)).toContain("log=deploy");
+    expect(reads().at(0)).toContain("release=2");
+  });
+
+  test("says so when its machine no longer has the release, and reads the app instead", async () => {
+    await mount(allowing("project-log"), `${AT}/logs?release=1`);
+
+    expect(said()).toContain("edge-7 no longer has release 1.");
+    expect(reads().at(0)).toContain("log=app");
+  });
+
+  test("reads nothing where its machine does not allow it, and says how root does", async () => {
+    await mount(allowing("deploy"), `${AT}/logs`);
+
+    expect(reads()).toEqual([]);
+    expect(said()).toContain("does not allow project-log");
+    expect(said()).not.toContain("remove-project");
+  });
+});
+
+describe("the Releases tab", () => {
+  test("goes back to the kept release, and then shows it on its way", async () => {
+    await mount(allowing("deploy"), `${AT}/releases`);
+    await press("Roll back");
+
+    expect(said()).toContain("Send the visitors of shop back to release 2");
+
+    await press("Roll back");
+
+    expect(sent).toContain(
+      'POST /api/machines/edge-7/deploy {"project":"shop","release":"2"}'
+    );
+    expect(router.getRoute()).toEqual({
+      kind: "project",
+      machine: "edge-7",
+      name: "shop",
+      tab: "overview",
+    });
+  });
+
+  test("has a mark on its tab while a deploy runs and another tab shows", async () => {
+    await mount(allowing("deploy"), `${AT}/data`);
+    await becomes(DEPLOYING);
+
+    const tab = document.querySelector('[data-tab="releases"]');
+
+    expect(tab?.textContent).toContain("a deploy is on its way");
+
+    await open(AT);
+
+    expect(tab?.textContent).not.toContain("a deploy is on its way");
   });
 });

@@ -32,6 +32,10 @@ const isCurrent = (route: Route, target: Route) => {
     return route.kind === "machine" && route.name === target.name;
   }
 
+  if (target.kind === "project") {
+    return route.kind === "project" && isProject(route, target);
+  }
+
   return hrefOf(route) === hrefOf(target);
 };
 
@@ -212,7 +216,7 @@ export const projectsIn = (projects: readonly Project[], route: Route) => {
             icon: "projects",
             label:
               named.get(name)?.length === 1 ? name : `${name} on ${machine}`,
-            to: { kind: "project", machine, name },
+            to: { machine, name, kind: "project", tab: "overview" },
             state,
           },
           rank: RANK[state.look],

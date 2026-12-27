@@ -60,6 +60,7 @@ import {
   waiting,
 } from "@/lib/machines";
 import type { Machine, Made, Snapshot } from "@/lib/machines";
+import { isProject } from "@/lib/projects";
 import {
   getServerProjects,
   NO_PROJECTS,
@@ -271,6 +272,18 @@ const useChords = () => {
   }, []);
 };
 
+const isSamePage = (left: Route, route: Route) => {
+  if (left.kind === "project" && route.kind === "project") {
+    return isProject(left, route);
+  }
+
+  return (
+    left.kind === "machine" &&
+    route.kind === "machine" &&
+    left.name === route.name
+  );
+};
+
 const usePlaceOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
 
@@ -278,11 +291,7 @@ const usePlaceOnRoute = (route: Route) => {
     const left = last.current;
     last.current = route;
 
-    if (
-      left?.kind === "machine" &&
-      route.kind === "machine" &&
-      left.name === route.name
-    ) {
+    if (left !== null && isSamePage(left, route)) {
       return;
     }
 

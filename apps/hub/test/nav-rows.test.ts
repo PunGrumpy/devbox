@@ -64,7 +64,7 @@ describe("the projects the sidebar lists", () => {
   test("always hold the one the page shows", () => {
     const shown = projectsIn(
       many(100, "app").map((name) => project(name, failed)),
-      { kind: "project", machine: "edge-7", name: "app-99" }
+      { kind: "project", machine: "edge-7", name: "app-99", tab: "logs" }
     );
 
     expect(labels(shown).at(-1)).toBe("app-99");

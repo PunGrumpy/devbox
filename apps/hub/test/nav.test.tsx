@@ -124,7 +124,12 @@ describe("the sidebar", () => {
         cloudflare={null}
         machines={[]}
         offers={new Set(["projects"])}
-        route={{ kind: "project", machine: "edge-7", name: "shop" }}
+        route={{
+          kind: "project",
+          machine: "edge-7",
+          name: "shop",
+          tab: "overview",
+        }}
       />
     );
 

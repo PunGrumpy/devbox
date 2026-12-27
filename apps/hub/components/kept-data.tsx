@@ -8,10 +8,13 @@ import {
   ACTION,
   BusyLabel,
   CardFoot,
+  EmptyCard,
   Panel,
   UNDERLINED_LINK,
 } from "@/components/frame";
+import { TEXT_LINK } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";
+import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { exactTime } from "@/lib/activity";
 import { staleText } from "@/lib/attention";
@@ -22,6 +25,7 @@ import { requestBackup } from "@/lib/project-ops";
 import { foldersOf, isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
+import { hrefOf } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
 
 const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md";
@@ -231,6 +235,8 @@ const BackupFoot = ({
 interface KeptDataProps {
   /** Whether its machine lets the hub ask for a backup. */
   allowed: boolean;
+  /** Whether its machine lets the hub change the project. */
+  canChange: boolean;
   now: number;
   project: Project;
   /** Whether no backup of them has worked for too long, by the hub's word. */
@@ -241,11 +247,37 @@ interface KeptDataProps {
  * The folders a project keeps from one release to the next, the volume each is in, and how their
  * backups stand. A folder that a change took off stays listed, since its volume is still there.
  */
-export const KeptData = ({ allowed, now, project, stale }: KeptDataProps) => {
+export const KeptData = ({
+  allowed,
+  canChange,
+  now,
+  project,
+  stale,
+}: KeptDataProps) => {
   const { backup, machine } = project;
   const folders = foldersOf(project);
 
-  return folders.length === 0 ? null : (
+  if (folders.length === 0) {
+    return (
+      <EmptyCard>
+        It keeps no folder, so what its container writes is gone with each
+        release.
+        {canChange ? (
+          <PageLink
+            className={TEXT_LINK}
+            href={hrefOf({
+              kind: "project-form",
+              of: { machine, name: project.name },
+            })}
+          >
+            Name one to keep
+          </PageLink>
+        ) : null}
+      </EmptyCard>
+    );
+  }
+
+  return (
     <Panel
       flush
       foot={
@@ -262,7 +294,7 @@ export const KeptData = ({ allowed, now, project, stale }: KeptDataProps) => {
         )
       }
       meta={String(folders.length)}
-      title="Data"
+      title="Folders it keeps"
     >
       <ul className="divide-line flex flex-col divide-y">
         {folders.map(({ path, used, volume }) => (

@@ -447,7 +447,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
     }
 
     if (shown) {
-      router.navigate({ kind: "project", ...named });
+      router.navigate({ kind: "project", ...named, tab: "overview" });
     } else {
       setSending({ phase: "taken", release });
     }

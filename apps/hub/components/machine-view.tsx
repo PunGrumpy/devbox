@@ -1,13 +1,7 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type {
-  KeyboardEvent,
-  ReactElement,
-  ReactNode,
-  Ref,
-  RefObject,
-} from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 
 import { ActionMenu } from "@/components/actions";
 import { Activity, NoRuns } from "@/components/activity";
@@ -23,11 +17,18 @@ import {
 } from "@/components/host";
 import { DownIcon, LiveIcon } from "@/components/icons";
 import { Journal } from "@/components/journal";
-import { TabRow } from "@/components/list";
 import { MachineNotice, useMachineControls } from "@/components/machine-card";
 import type { MachineDetailProps } from "@/components/machine-card";
-import { RunMark, SeverityMark, StateMark } from "@/components/mark";
+import { StateMark } from "@/components/mark";
 import { MachineOverview } from "@/components/overview";
+import {
+  Failed,
+  Going,
+  PageTabs,
+  PageTop,
+  TabPanel,
+  Waiting,
+} from "@/components/page-tabs";
 import { Clipped } from "@/components/popover";
 import { RemoveMachine } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
@@ -38,7 +39,7 @@ import { missingCount } from "@/lib/drift";
 import { countWords, daemonHubOf, glanceOf } from "@/lib/host";
 import { upFor } from "@/lib/machines";
 import type { Host, Machine, Outage } from "@/lib/machines";
-import { hrefOf, MACHINE_TABS, router, TAB_LABEL, tabAfter } from "@/lib/route";
+import { MACHINE_TABS, TAB_LABEL } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
@@ -160,33 +161,12 @@ export const MachineActions = ({
   </>
 );
 
-const Failed = ({ said }: { said: string }) => (
-  <>
-    <RunMark status="failed" />
-    <span className="sr-only">{`, ${said}`}</span>
-  </>
-);
-
-const Going = ({ said }: { said: string }) => (
-  <>
-    <RunMark status="running" />
-    <span className="sr-only">{`, ${said}`}</span>
-  </>
-);
-
 interface TabMarkProps {
   machine: Machine;
   said: ReadonlySet<Item["kind"]>;
   setup: SetupState;
   tab: MachineTab;
 }
-
-const Waiting = ({ said }: { said: string }) => (
-  <>
-    <SeverityMark severity="warning" />
-    <span className="sr-only">{`, ${said}`}</span>
-  </>
-);
 
 interface HostMarkProps extends Pick<TabMarkProps, "said" | "tab"> {
   host: Host;
@@ -291,97 +271,8 @@ const useStuck = () => {
   return { compact, head, stuck };
 };
 
-const gapUnder = (bar: HTMLElement | null, panel: string) => {
-  const below = bar?.getBoundingClientRect().bottom;
-
-  const top = document
-    .querySelector(`#${CSS.escape(panel)}`)
-    ?.getBoundingClientRect().top;
-
-  return below === undefined || top === undefined ? null : top - below;
-};
-
-const useKeepPlace = (panel: string) => {
-  const bar = useRef<HTMLDivElement>(null);
-  const atRest = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    const gap = gapUnder(bar.current, panel);
-
-    if (gap !== null && atRest.current !== null && gap < atRest.current) {
-      window.scrollBy(0, gap - atRest.current);
-    }
-  }, [panel]);
-
-  useEffect(() => {
-    atRest.current = gapUnder(bar.current, panel);
-  }, [panel]);
-
-  return bar;
-};
-
-const stuckBottom = (blocks: readonly (HTMLElement | null)[]) => {
-  for (const block of blocks) {
-    const style = block === null ? null : getComputedStyle(block);
-
-    if (block !== null && style?.position === "sticky") {
-      return Number(style.top.replace(/px$/u, "")) + block.offsetHeight;
-    }
-  }
-
-  return null;
-};
-
-const useScrollPadding = (
-  top: RefObject<HTMLDivElement | null>,
-  bar: RefObject<HTMLDivElement | null>
-) => {
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-
-    const place = () => {
-      const bottom = stuckBottom([top.current, bar.current]);
-
-      root.style.scrollPaddingTop = bottom === null ? "" : `${bottom}px`;
-    };
-
-    place();
-    const observer = new ResizeObserver(place);
-
-    for (const block of [top.current, bar.current]) {
-      if (block !== null) {
-        observer.observe(block);
-      }
-    }
-
-    return () => {
-      observer.disconnect();
-      root.style.scrollPaddingTop = "";
-    };
-  }, [top, bar]);
-};
-
-type Ids = Record<MachineTab, { panel: string; tab: string }>;
-
-const idOf = (base: string, tab: MachineTab) => ({
-  panel: `${base}-${tab}-panel`,
-  tab: `${base}-${tab}`,
-});
-
-const idsOf = (base: string) =>
-  ({
-    activity: idOf(base, "activity"),
-    logs: idOf(base, "logs"),
-    network: idOf(base, "network"),
-    overview: idOf(base, "overview"),
-    processes: idOf(base, "processes"),
-    services: idOf(base, "services"),
-    updates: idOf(base, "updates"),
-    workspace: idOf(base, "workspace"),
-  }) satisfies Ids;
-
 interface TabsProps {
-  ids: Ids;
+  idBase: string;
   items: readonly Item[];
   machine: Machine;
   setup: SetupState;
@@ -389,7 +280,7 @@ interface TabsProps {
   unit: string | undefined;
 }
 
-const Tabs = ({ ids, items, machine, setup, tab, unit }: TabsProps) => {
+const Tabs = ({ idBase, items, machine, setup, tab, unit }: TabsProps) => {
   const said = new Set(tab === "overview" ? items.map(({ kind }) => kind) : []);
 
   const routeOf = (key: MachineTab) => {
@@ -404,37 +295,16 @@ const Tabs = ({ ids, items, machine, setup, tab, unit }: TabsProps) => {
       : route;
   };
 
-  const move = (event: KeyboardEvent<HTMLAnchorElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-      return;
-    }
-
-    const next = tabAfter(event.key, tab);
-
-    if (next === null) {
-      return;
-    }
-
-    event.preventDefault();
-    event.currentTarget
-      .closest("[role=tablist]")
-      ?.querySelector<HTMLAnchorElement>(`[data-tab="${next}"]`)
-      ?.focus();
-    router.navigate(routeOf(next), { replace: true });
-  };
-
   return (
-    <TabRow
+    <PageTabs
+      base={idBase}
       current={tab}
       label={machine.name}
-      onKeyDown={move}
       tabs={MACHINE_TABS.map((key) => ({
         key,
-        controls: ids[key].panel,
-        href: hrefOf(routeOf(key)),
-        id: ids[key].tab,
         label: TAB_LABEL[key],
         mark: <TabMark machine={machine} said={said} setup={setup} tab={key} />,
+        to: routeOf(key),
       }))}
     />
   );
@@ -462,51 +332,6 @@ const Compact = ({ machine, now, ref, stuck }: CompactProps) => (
   </div>
 );
 
-interface PanelProps {
-  children: ReactNode;
-  ids: Ids[MachineTab];
-  shown: boolean;
-}
-
-const STOPS =
-  "a[href], button:not(:disabled), input, select, summary, textarea, [tabindex='0']";
-
-const TabPanel = ({ children, ids, shown }: PanelProps) => {
-  const panel = useRef<HTMLElement>(null);
-  const [empty, setEmpty] = useState(false);
-
-  useEffect(() => {
-    const look = () => {
-      setEmpty(panel.current?.querySelector(STOPS) === null);
-    };
-
-    look();
-    const observer = new MutationObserver(look);
-
-    if (panel.current) {
-      observer.observe(panel.current, { childList: true, subtree: true });
-    }
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  return (
-    <section
-      aria-labelledby={ids.tab}
-      className="flex flex-col gap-6 pt-2"
-      hidden={!shown}
-      id={ids.panel}
-      ref={panel}
-      role="tabpanel"
-      tabIndex={empty ? 0 : -1}
-    >
-      {children}
-    </section>
-  );
-};
-
 interface MachineTopProps {
   compactRef?: Ref<HTMLDivElement>;
   controls: Controls;
@@ -525,11 +350,10 @@ interface MachineTopProps {
 
 /**
  * The top of a machine's page: its header and tab list, and on a phone the one-line bar that
- * stands in for the header once it has scrolled away (`stuck`), with its own Open T3 Code. While it
- * shows, the page keeps a scroll-padding-top as tall as what stays stuck, so focus never lands
- * under it. The Workspace tab marks how the last Apply in `setup` goes, so a change that fails
- * while another tab shows is not missed, and the Services and Updates tabs mark a failed service
- * and a reboot the machine waits for. While Overview shows, what it says itself has no mark.
+ * stands in for the header once it has scrolled away (`stuck`), with its own Open T3 Code. The
+ * Workspace tab marks how the last Apply in `setup` goes, so a change that fails while another tab
+ * shows is not missed, and the Services and Updates tabs mark a failed service and a reboot the
+ * machine waits for. While Overview shows, what it says itself has no mark.
  */
 export const MachineTop = ({
   compactRef,
@@ -543,36 +367,28 @@ export const MachineTop = ({
   stuck,
   tab,
   unit,
-}: MachineTopProps) => {
-  const ids = idsOf(idBase);
-  const bar = useKeepPlace(ids[tab].panel);
-  const top = useRef<HTMLDivElement>(null);
-
-  useScrollPadding(top, bar);
-
-  return (
-    <div
-      ref={top}
-      className="side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-page max-side:contents flex flex-col gap-3"
-    >
+}: MachineTopProps) => (
+  <PageTop
+    base={idBase}
+    current={tab}
+    head={
       <Header controls={controls} machine={machine} now={now} ref={headRef} />
-      <div
-        className="max-side:sticky max-side:top-14 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-page relative"
-        ref={bar}
-      >
+    }
+    tabs={
+      <>
         <Compact machine={machine} now={now} ref={compactRef} stuck={stuck} />
         <Tabs
-          ids={ids}
+          idBase={idBase}
           items={items}
           machine={machine}
           setup={setup}
           tab={tab}
           unit={unit}
         />
-      </div>
-    </div>
-  );
-};
+      </>
+    }
+  />
+);
 
 const NO_SKILLS: readonly SkillRef[] = [];
 
@@ -638,7 +454,6 @@ export const MachineView = ({
   const controls = useMachineControls(machine, latest, cloudflare);
   const idBase = useId();
   const setup = useApply(machine);
-  const ids = idsOf(idBase);
   const hub = daemonHubOf(enroll, hubKey);
   const [logsUnit, setLogsUnit] = useState(unit);
 
@@ -662,7 +477,7 @@ export const MachineView = ({
         tab={tab}
         unit={logsUnit}
       />
-      <TabPanel ids={ids.overview} shown={tab === "overview"}>
+      <TabPanel base={idBase} current={tab} tab="overview">
         <MachineOverview
           cloudflare={cloudflare}
           items={items}
@@ -675,14 +490,14 @@ export const MachineView = ({
           usage={usage}
         />
       </TabPanel>
-      <TabPanel ids={ids.services} shown={tab === "services"}>
+      <TabPanel base={idBase} current={tab} tab="services">
         <HostTab machine={machine} now={now}>
           {(host) => (
             <SystemServices host={host} hub={hub} machine={machine} now={now} />
           )}
         </HostTab>
       </TabPanel>
-      <TabPanel ids={ids.processes} shown={tab === "processes"}>
+      <TabPanel base={idBase} current={tab} tab="processes">
         <HostTab machine={machine} now={now}>
           {(host) => (
             <Processes
@@ -693,26 +508,26 @@ export const MachineView = ({
           )}
         </HostTab>
       </TabPanel>
-      <TabPanel ids={ids.network} shown={tab === "network"}>
+      <TabPanel base={idBase} current={tab} tab="network">
         <HostTab machine={machine} now={now}>
           {(host) => <Ports host={host} name={machine.name} />}
         </HostTab>
       </TabPanel>
-      <TabPanel ids={ids.updates} shown={tab === "updates"}>
+      <TabPanel base={idBase} current={tab} tab="updates">
         <HostTab machine={machine} now={now}>
           {(host) => (
             <Updates host={host} hub={hub} machine={machine} now={now} />
           )}
         </HostTab>
       </TabPanel>
-      <TabPanel ids={ids.logs} shown={tab === "logs"}>
+      <TabPanel base={idBase} current={tab} tab="logs">
         <HostTab machine={machine} now={now}>
           {(host) => (
             <Journal host={host} hub={hub} machine={machine} unit={logsUnit} />
           )}
         </HostTab>
       </TabPanel>
-      <TabPanel ids={ids.workspace} shown={tab === "workspace"}>
+      <TabPanel base={idBase} current={tab} tab="workspace">
         <SetupSection
           fleet={fleet}
           hubKey={hubKey}
@@ -721,7 +536,7 @@ export const MachineView = ({
         />
         <RemoveMachine enroll={enroll} hubKey={hubKey} machine={machine} />
       </TabPanel>
-      <TabPanel ids={ids.activity} shown={tab === "activity"}>
+      <TabPanel base={idBase} current={tab} tab="activity">
         {machine.runs === null ? (
           <NoRuns machine={machine} />
         ) : (

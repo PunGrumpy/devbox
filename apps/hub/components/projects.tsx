@@ -118,6 +118,7 @@ const Name = ({ project }: { project: Project }) => (
         kind: "project",
         machine: project.machine,
         name: project.name,
+        tab: "overview",
       })}
     >
       <Clipped className="max-w-[max(9rem,min(20rem,24cqw))]" under="tr">
@@ -274,6 +275,7 @@ const ProjectList = ({
                   kind: "project",
                   machine: row.project.machine,
                   name: row.project.name,
+                  tab: "overview",
                 })}
                 now={now}
                 row={row}
@@ -313,7 +315,7 @@ const Answered = ({ hub, machines, now, projects, route, troubles }: Asked) => {
       return (
         <ProjectPage
           hub={hub}
-          key={hrefOf(route)}
+          key={`${route.machine}/${route.name}`}
           machine={machines.find(({ name }) => name === route.machine) ?? null}
           now={now}
           project={projects.find((each) => isProject(each, route)) ?? null}
@@ -377,15 +379,28 @@ interface ProjectsProps {
 const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
   switch (route.kind) {
     case "project": {
-      return <ProjectSkeleton />;
+      return (
+        <ProjectSkeleton
+          head={<ProjectHead name={route.name} />}
+          tab={route.tab}
+        />
+      );
     }
 
     case "project-form": {
-      return <ProjectFormSkeleton />;
+      return (
+        <div inert>
+          <ProjectFormSkeleton />
+        </div>
+      );
     }
 
     case "projects": {
-      return <ProjectsSkeleton state={route.state} />;
+      return (
+        <div className="flex flex-col gap-4" inert>
+          <ProjectsSkeleton state={route.state} />
+        </div>
+      );
     }
 
     default: {
@@ -397,9 +412,7 @@ const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
 const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
   <div aria-busy="true" className="flex flex-col gap-4">
     <output className="sr-only">Asking the hub for its projects.</output>
-    <div className="flex flex-col gap-4" inert>
-      <Waiting route={route} />
-    </div>
+    <Waiting route={route} />
   </div>
 );
 
@@ -429,15 +442,13 @@ export const Projects = ({
   }
 
   if (projects === null) {
-    return (
+    return phase === "failed" ? (
       <>
         <Named route={route} />
-        {phase === "failed" ? (
-          <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
-        ) : (
-          <Loading route={route} />
-        )}
+        <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
       </>
+    ) : (
+      <Loading route={route} />
     );
   }
 
