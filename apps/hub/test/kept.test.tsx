@@ -4,15 +4,9 @@ import { createMemory } from "@/lib/kept";
 
 import { livePage } from "./support/live-page";
 import { step } from "./support/step";
+import { endVisits, visit } from "./support/visit";
 
 const { show } = livePage(1280);
-
-const visit = (key: string | null) => {
-  Object.defineProperty(globalThis, "navigation", {
-    configurable: true,
-    value: { currentEntry: key === null ? null : { key } },
-  });
-};
 
 const field = () => {
   const input = document.querySelector<HTMLInputElement>(
@@ -37,7 +31,7 @@ const type = async (text: string) => {
 };
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, "navigation");
+  endVisits();
 });
 
 describe("what a page keeps for the way back", () => {
@@ -91,5 +85,39 @@ describe("what a page keeps for the way back", () => {
     expect(kept.read("search")).toBe("b");
     place = "a";
     expect(kept.read("search")).toBeUndefined();
+  });
+
+  test.each([
+    "https://made-up:word@github.com/example/web",
+    "https://made-up-token@github.com/example/web",
+    "https://made-up:wor",
+    "made-up:word@github.com/example/web",
+    "made-up-token@github.com/example/web",
+    "postgres://made-up:word@db.example.com/shop",
+    "https://git.example.com/web?private_token=made-up",
+  ])("is never an address with a login in it, such as %s", (typed) => {
+    const kept = createMemory<{ readonly name: string; readonly url: string }>(
+      () => "a"
+    );
+
+    kept.keep("form", { name: "web", url: "https://github.com/example/web" });
+    kept.keep("form", { name: "web", url: typed });
+
+    expect(kept.read("form")).toBeUndefined();
+  });
+
+  test.each([
+    "git@github.com:example/web.git",
+    "https://git.example.com:8443/example/web",
+    "https://github.com/example/web?tab=readme",
+    "ghcr.io/example/web:1@sha256:0a1b2c3d",
+    "localhost:5000/web:1",
+    "someone@example.com",
+  ])("is still an address without one, such as %s", (typed) => {
+    const kept = createMemory<{ readonly url: string }>(() => "a");
+
+    kept.keep("form", { url: typed });
+
+    expect(kept.read("form")).toEqual({ url: typed });
   });
 });
