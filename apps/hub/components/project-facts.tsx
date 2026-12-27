@@ -26,7 +26,7 @@ interface FactRowProps extends PropsWithChildren {
 export const FactRow = ({ children, label, note }: FactRowProps) => (
   <div className={ROW}>
     {label}
-    <div className="flex min-w-0 items-center gap-3">{children}</div>
+    <div className="flex min-h-9.25 min-w-0 items-center gap-3">{children}</div>
     {note === undefined || note === null ? null : (
       <div className="text-muted col-start-2 pb-1 text-xs leading-normal">
         {note}
