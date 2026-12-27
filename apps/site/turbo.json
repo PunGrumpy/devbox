@@ -7,7 +7,9 @@
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/docs/*.md",
         "$TURBO_ROOT$/apps/hub/components/*.tsx",
-        "$TURBO_ROOT$/apps/hub/lib/*.ts"
+        "$TURBO_ROOT$/apps/hub/lib/*.ts",
+        "$TURBO_ROOT$/packages/machine/src/*-list.ts",
+        "$TURBO_ROOT$/scripts/**"
       ]
     },
     "typecheck": {

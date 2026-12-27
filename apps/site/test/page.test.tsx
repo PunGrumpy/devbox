@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -16,7 +18,9 @@ import {
   TOOLS,
 } from "@/lib/content";
 
-import { anchorsOf, read } from "./docs";
+import { AGENTS as ALL_AGENTS } from "../../../packages/machine/src/agent-list";
+import { TOOLS as ALL_TOOLS } from "../../../packages/machine/src/tool-list";
+import { ROOT, anchorsOf, read } from "./docs";
 import { openPage } from "./dom";
 
 const readme = read("README.md");
@@ -80,7 +84,8 @@ const WORDS_AND_THEIR_HUB_FILE = [
   ["Change agents, apps, tools and skills", "lib/record.ts"],
 ] as const;
 
-const DOCS = `${REPO}/blob/main/docs/`;
+const FILES = `${REPO}/blob/main/`;
+const DOCS = `${FILES}docs/`;
 
 const docsLinks = [...page.querySelectorAll("a")].flatMap((link) => {
   const href = link.getAttribute("href") ?? "";
@@ -189,6 +194,52 @@ describe("what the page says", () => {
 
       expect(anchorsOf(file)).toContain(anchor ?? anchorsOf(file)[0] ?? "");
     }
+  });
+
+  test("links only to files the repo has", () => {
+    const files = [...page.querySelectorAll(`a[href^="${FILES}"]`)].map(
+      (link) =>
+        (link.getAttribute("href") ?? "").slice(FILES.length).split("#")[0] ??
+        ""
+    );
+
+    expect(files).toContain("LICENSE");
+    expect(files.some((file) => file.startsWith("scripts/"))).toBe(true);
+    expect(files.filter((file) => !existsSync(path.join(ROOT, file)))).toEqual(
+      []
+    );
+  });
+
+  test("links only to parts of the page that exist", () => {
+    const parts = [...page.querySelectorAll('a[href^="#"]')].map(
+      (link) => link.getAttribute("href")?.slice(1) ?? ""
+    );
+
+    expect(parts).toContain("start");
+    expect(
+      parts.filter((id) => page.querySelector(`[id="${id}"]`) === null)
+    ).toEqual([]);
+  });
+
+  test("names what a machine gets when nobody chooses", () => {
+    const names = [...ALL_AGENTS, ...ALL_TOOLS].flatMap(({ byDefault, name }) =>
+      byDefault ? [name] : []
+    );
+
+    const last = names.pop() ?? "";
+
+    expect(page.querySelector("#start")?.textContent).toContain(
+      `You get ${names.join(", ")} and ${last} unless you name others.`
+    );
+  });
+
+  test("updates a machine with the command that keeps how it was set up", () => {
+    expect(read("docs/machine.md")).toContain(
+      "`devbox update` takes no flags. It reads the flags of the last `devbox up`"
+    );
+    expect(page.querySelector("#start")?.textContent).toContain(
+      "Run devbox update to update."
+    );
   });
 
   test("names neither daemon program, nor a price", () => {

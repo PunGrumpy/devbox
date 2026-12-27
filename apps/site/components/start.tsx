@@ -52,7 +52,8 @@ export const Start = () => (
           >
             name others
           </a>
-          . Run it again to update.
+          . Run <code className="text-fg font-mono text-sm">devbox update</code>{" "}
+          to update.
         </p>
       </Card>
     </ul>
