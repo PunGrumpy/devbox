@@ -18,7 +18,7 @@ The hub can update devbox and T3 Code on a machine whose spoke trusts it, and [c
 devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
 ```
 
-**Add a machine** fills in the key and Tailscale address for online machines whose spoke does not answer. It skips native Windows hosts. The form shows the machine's name at the top, then what it gets, with devbox's defaults ticked (Claude Code and Codex, Go and Rust, no app and no skill), the same ones `devbox up` picks when nothing says otherwise.
+**New machine**, **A machine I code on** fills in the key and Tailscale address for online machines whose spoke does not answer. It skips native Windows hosts. The form shows the machine's name at the top, then what it gets, with devbox's defaults ticked (Claude Code and Codex, Go and Rust, no app and no skill), the same ones `devbox up` picks when nothing says otherwise.
 
 Tick T3 Code for the machine to run it. Each skill's chip says what its skills are for, and lists them when it adds more than one. Tick or untick any of them, and **Reset to defaults** ticks the defaults again.
 
@@ -40,7 +40,7 @@ Nothing on a machine says which skills it has, so Setup never marks one missing.
 
 Above the rows, a field finds skills on skills.sh through the hub's `/api/skills`, below, once you stop typing, with each one's repo and installs, and offers a skill you type in full as `owner/repo` or `owner/repo@skill` first, so you can still add one while skills.sh is not answering. Picking one ticks it and adds its row. The rows are what the machine chose, what every machine in the fleet reports and what you found, and a skill you untick keeps its row until you reload the page.
 
-**Add a machine** offers the same rows with none ticked. A machine whose spoke reports no `skillRefs`, from before skills were named by repo, gets a sentence to update it in place of the rows, and **Apply** names no skills, so it keeps the ones it has.
+**A machine I code on** offers the same rows with none ticked. A machine whose spoke reports no `skillRefs`, from before skills were named by repo, gets a sentence to update it in place of the rows, and **Apply** names no skills, so it keeps the ones it has.
 
 Unticking T3 Code says that Apply ends every agent session there. On a machine whose devbox is from before T3 Code was one of the apps, the hub sees T3 Code but the spoke's `chosen` leaves out `t3`, so Setup shows T3 Code ticked and locked, with a note to update devbox there first, and **Apply** sends the ticks without `t3`, which that devbox would refuse.
 
@@ -56,7 +56,7 @@ The hub searches [skills.sh](https://skills.sh) for the page, since skills.sh le
 
 ## Add a machine from one of yours
 
-When one of your machines has a spoke that trusts the hub and answers, **Add a machine** installs from it. Give the new machine's name, user, host, port and any jump hosts, choose what it gets, and select **Install**. Nothing is copied or pasted. **From**, beside **Install**, names the machine that installs: the hub's own machine when it can, else the first that can, and you can pick another. With none, the form gives the command to paste on the new machine, as above.
+When one of your machines has a spoke that trusts the hub and answers, **New machine**, **A machine I code on** installs from it. Give the new machine's name, user, host, port and any jump hosts, choose what it gets, and select **Install**. Nothing is copied or pasted. **From**, beside **Install**, names the machine that installs: the hub's own machine when it can, else the first that can, and you can pick another. With none, the form gives the command to paste on the new machine, as above.
 
 That machine runs `ssh -T -o BatchMode=yes -o StrictHostKeyChecking=accept-new` to the new one with its own keys and ssh agent, and there runs devbox's installer with the agents, apps, tools and skills you chose, `--spoke`, and `--trust=` the key that signed the request. ssh never asks for a password, so the new machine must already let that machine in with a key. A host it has not met goes into its `known_hosts` the first time.
 
