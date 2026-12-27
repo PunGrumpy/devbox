@@ -335,6 +335,7 @@ export const InviteRow = ({
   const withdrawal = useAnchor();
   const renewal = useAnchor();
   const copy = useRef<HTMLButtonElement>(null);
+  const isRenewed = useRef(false);
   const sending = doing !== null;
 
   const isOver = ranOut(invite, now);
@@ -356,7 +357,13 @@ export const InviteRow = ({
       return;
     }
 
-    if (document.activeElement?.closest(`[aria-label="${FORM}"]`)) {
+    const isFromForm = !isRenewed.current;
+    isRenewed.current = false;
+
+    if (
+      isFromForm &&
+      document.activeElement?.closest(`[aria-label="${FORM}"]`)
+    ) {
       copy.current?.focus({ preventScroll: true });
     } else {
       catchFocus(copy.current);
@@ -370,6 +377,7 @@ export const InviteRow = ({
     await onSettled(outcome);
 
     if (outcome.ok) {
+      isRenewed.current = !outcome.value.copied;
       onMade(outcome.value);
     }
 

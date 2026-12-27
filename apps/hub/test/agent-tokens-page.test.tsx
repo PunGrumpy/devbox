@@ -330,6 +330,28 @@ describe("making a token", () => {
     await type("Reader");
     await sendAndWait("Make token");
 
+  test("leaves the keyboard where the person went while it was made", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await show("owner");
+    await press("New token");
+    await type("Codex");
+    await send();
+    await settledStep(() => {
+      button("Remove the token of Reader")?.focus();
+    });
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(text()).toContain(SECRET);
+    expect(document.activeElement).toBe(
+      button("Remove the token of Reader") ?? null
+    );
+  });
+
     expect(document.activeElement).toBe(button("Make token") ?? null);
 
     await press("Cancel");

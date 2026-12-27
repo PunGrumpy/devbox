@@ -299,6 +299,24 @@ describe("connecting a service", () => {
     expect(text()).not.toContain(GONE);
   });
 
+  test("leaves the keyboard in the form somebody types in when the test of another is refused", async () => {
+    const { promise, resolve } = Promise.withResolvers<Reply>();
+
+    places = [placeOf("1")];
+    await show("slack");
+    await press("Change Team chat");
+    await type("New address", ADDRESS);
+    reply = promise;
+    await submit();
+    await press("Add another");
+    await type("Webhook address", `${ADDRESS}2`);
+    resolve({ body: { error: GONE }, status: 422 });
+    await settledStep();
+
+    expect(text()).toContain(GONE);
+    expect(document.activeElement).toBe(field("Webhook address"));
+  });
+
   test("says why the hub refused a name or a place too many at the form's foot", async () => {
     await show("slack");
     await type("Webhook address", ADDRESS);

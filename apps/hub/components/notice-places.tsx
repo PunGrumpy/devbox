@@ -61,7 +61,7 @@ import type {
   Saved,
 } from "@/lib/notice-places";
 import { noticePlacesStore } from "@/lib/notice-places-store";
-import { catchFocus } from "@/lib/page-focus";
+import { catchFocus, isFocusFree } from "@/lib/page-focus";
 import { router } from "@/lib/route";
 import { getNow, getServerNow, markSignedOut, subscribe } from "@/lib/store";
 
@@ -356,11 +356,15 @@ const PlaceForm = ({
 
     if (outcome.value.kind === "not-sent") {
       const { why } = outcome.value;
+      const isFree = isFocusFree();
 
       flushSync(() => {
         setPhase({ address: true, kind: "refused", why });
       });
-      goTo("address");
+
+      if (isFree) {
+        goTo("address");
+      }
 
       return;
     }

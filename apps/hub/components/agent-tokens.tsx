@@ -207,7 +207,7 @@ const NewToken = ({
   const box = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    box.current?.focus();
+    catchFocus(box.current);
   }, []);
 
   return (
