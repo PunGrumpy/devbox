@@ -581,6 +581,8 @@ describe("every request a hub may make, with the workspace agent connected", () 
       "project-log": { project: "web", log: "deploy", lines: "50" },
       "project-secret": { project: "web", name: "TOKEN" },
       "backup-project": { project: "web" },
+      database: { act: "update", database: "main", by: "octocat" },
+      "remove-database": { database: "main" },
     };
 
     await onMachine(

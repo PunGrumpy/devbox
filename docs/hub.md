@@ -155,6 +155,15 @@ A secret's body is `{"project": "web", "name": "TOKEN", "sealed": "<sealed value
 
 A backup's body is `{"project": "web"}`. The answer comes once it has started, and the project's `backup` then says whether it still runs and how the last one went. It is 409 while one runs, for a project with no folders, and on a machine where nobody set backups up, which reports `backup` as `null`.
 
+## Ask for a database
+
+These work as a project's requests do. `host.databases` in `GET /api/machines` says how each database stands.
+
+| Request | What it does | Answer |
+| --- | --- | --- |
+| `POST /api/machines/<name>/database` | [Makes](databases.md#make-one) a database, or [updates](databases.md#update-it) one | 202 `{"database"}` |
+| `DELETE /api/machines/<name>/database?database=<name>` | [Removes](databases.md#remove-it) one, and leaves its volume | 200 `{"removed"}` |
+
 ## What the hub keeps
 
 The hub saves its history to `~/.local/state/devbox/hub.json` after every check and takes it up again when it starts. The time it was down, or its computer slept, shows as unknown. Under each machine the page says how much of the last 24 hours it was online, and names a newer T3 Code when the nightly channel has one.

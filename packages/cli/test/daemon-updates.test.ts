@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { NO_PROJECTS } from "@devbox/daemon/deploy/projects.ts";
 import {
   updatesReader,
   UPDATES_EVERY_MS,
 } from "@devbox/daemon/host/updates.ts";
-import { opOf, UPDATES_LOOK_MS } from "@devbox/daemon/ops.ts";
+import { opOf, RUNS_NOTHING, UPDATES_LOOK_MS } from "@devbox/daemon/ops.ts";
 import type { Ran } from "@devbox/machine/host.ts";
 import { Effect, Fiber, Result } from "effect";
 import { TestClock } from "effect/testing";
@@ -190,7 +189,7 @@ describe("devboxd's pending updates", () => {
         yield* TestClock.setTime(NOW);
         const before = yield* read;
 
-        const started = Result.getOrThrow(opOf("updates", {}, NO_PROJECTS));
+        const started = Result.getOrThrow(opOf("updates", {}, RUNS_NOTHING));
         const done = yield* started.run;
         const ending = yield* Effect.forkChild(done.after ?? Effect.void);
 

@@ -28,9 +28,8 @@ import type { FileSystem } from "effect";
 
 import { appendToActionLog } from "./action-log.ts";
 import type { Forwarded, Link } from "./agent-socket.ts";
-import { NO_PROJECTS } from "./deploy/projects.ts";
-import type { Projects } from "./deploy/projects.ts";
-import { opOf } from "./ops.ts";
+import { opOf, RUNS_NOTHING } from "./ops.ts";
+import type { Runs } from "./ops.ts";
 import { MAX_BODY_BYTES } from "./spoke.ts";
 
 /** What devboxd answers, with 401, to a request that carries no signature. */
@@ -90,8 +89,8 @@ export interface Allowing {
   readonly log: string;
   /** The workspace devboxd carries. Absent on a machine that names none. */
   readonly workspace?: Carried;
-  /** The projects devboxd runs. Absent, it refuses every request for one. */
-  readonly projects?: Projects;
+  /** The projects and databases devboxd runs. Absent, it refuses every request for one. */
+  readonly runs?: Runs;
   /**
    * Drops `key` from the keys devboxd's settings trust, as the settings hold them now, and gives
    * the keys left, or none when it could not. Absent, a leave changes nothing and answers that
@@ -237,7 +236,7 @@ export const answerer = ({
   ops,
   log,
   workspace,
-  projects = NO_PROJECTS,
+  runs = RUNS_NOTHING,
   untrust,
   ...allowing
 }: Allowing) => {
@@ -262,7 +261,7 @@ export const answerer = ({
         return yield* refused(403, notAllowed(op));
       }
 
-      const parsed = opOf(op, asked.fields, projects);
+      const parsed = opOf(op, asked.fields, runs);
 
       if (Result.isFailure(parsed)) {
         return yield* refused(400, parsed.failure);
