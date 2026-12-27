@@ -69,14 +69,25 @@ const yours = new Map<string, Role | null>();
 
 /**
  * What the person may do, as the `devbox-role` cookie says until the page changes it. Without it they
- * are an owner, and null is nobody.
+ * are an owner. Null is a guest, as `guest` in the cookie says, who may only take an invite.
  */
 export const roleIn = (request: Request) => {
   const asked = COOKIE.exec(request.headers.get("cookie") ?? "")?.groups?.role;
   const role = ROLES.find((each) => each === asked);
   const changed = yours.get(`${datasetOf(request)}/${asked}`);
 
-  return changed === undefined ? (role ?? "owner") : changed;
+  if (changed !== undefined) {
+    return changed;
+  }
+
+  return asked === "guest" ? null : (role ?? "owner");
+};
+
+/** Gives whoever is signed in a role, as an invite they took does. */
+export const join = (request: Request, role: Role) => {
+  const asked = COOKIE.exec(request.headers.get("cookie") ?? "")?.groups?.role;
+
+  yours.set(`${datasetOf(request)}/${asked}`, role);
 };
 
 const youIn = (request: Request) => {
@@ -251,6 +262,10 @@ const askIn = (
 ) => {
   if (head === "people") {
     return PEOPLE_ASKS.get(method);
+  }
+
+  if (head === "invites") {
+    return method === "DELETE" ? "remove-invite" : "add-invite";
   }
 
   if (head === "agent-tokens") {

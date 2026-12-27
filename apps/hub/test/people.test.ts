@@ -4,7 +4,6 @@ import {
   leaveQuestion,
   loginIn,
   lowerQuestion,
-  requestAdd,
   requestLeave,
   requestPeople,
   requestRole,
@@ -72,13 +71,9 @@ describe("what the page asks the hub about people", () => {
     });
   });
 
-  test("adds by login, changes and removes by id", async () => {
-    const adding = hub(Response.json(OCTOCAT, { status: 201 }));
+  test("changes and removes by id", async () => {
     const changing = hub(Response.json(OCTOCAT));
 
-    expect(await requestAdd("octocat", "member", adding.request)).toMatchObject(
-      { ok: true }
-    );
     expect(await requestRole(OCTOCAT, "viewer", changing.request)).toEqual({
       ok: true,
       value: "viewer",
@@ -86,8 +81,7 @@ describe("what the page asks the hub about people", () => {
     expect(await requestLeave(OCTOCAT, changing.request)).toMatchObject({
       ok: true,
     });
-    expect([...adding.asked, ...changing.asked]).toEqual([
-      ["POST", "/api/people", '{"login":"octocat","role":"member"}'],
+    expect(changing.asked).toEqual([
       ["PUT", "/api/people/5151", '{"role":"viewer"}'],
       ["DELETE", "/api/people/5151", null],
     ]);
@@ -103,17 +97,16 @@ describe("what the page asks the hub about people", () => {
 
     expect(
       await Promise.all([
-        requestAdd("octocat", "viewer", request),
         requestRole(OCTOCAT, "owner", request),
         requestLeave(OCTOCAT, request),
       ])
-    ).toEqual([refused, refused, refused]);
+    ).toEqual([refused, refused]);
   });
 
   test("says that the hub may have done it when no answer came", async () => {
-    expect(await requestAdd("octocat", "viewer", late)).toMatchObject({
+    expect(await requestLeave(OCTOCAT, late)).toMatchObject({
       message:
-        "The hub did not answer in time, and may have added octocat. The list below shows whether it did.",
+        "The hub did not answer in time, and may have removed octocat. The list below shows whether it did.",
     });
   });
 });

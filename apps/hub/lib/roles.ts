@@ -93,6 +93,14 @@ export const ROLE_LABEL = {
   viewer: "Viewer",
 } satisfies Record<Role, string>;
 
+export const ROLE_OPTIONS = ROLES.map((role) => ({
+  key: role,
+  label: ROLE_LABEL[role],
+  value: role,
+}));
+
+export const roleNamed = (name: string) => ROLES.find((role) => role === name);
+
 export const ROLE_ABOUT = {
   member:
     "Also reads logs and Boards, deploys and rolls back, backs up now, and restarts a service.",

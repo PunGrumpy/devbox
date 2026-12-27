@@ -9,7 +9,9 @@ import {
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
+import { z } from "zod";
 
+import type { Invite } from "@/lib/invites";
 import { RoleContext } from "@/lib/my-role";
 import type { Person } from "@/lib/people";
 import type { Role } from "@/lib/roles";
@@ -35,9 +37,26 @@ const REFUSED =
 const ONLY_OWNER =
   "This is the only owner of this hub. Make somebody else an owner first.";
 
+const FRIEND = {
+  expiresAt: new Date(Date.now() + 71 * 3_600_000).toISOString(),
+  for: "friend@example.com",
+  id: "1",
+  role: "member",
+} satisfies Invite;
+
+const LINK = "https://hub.example.com/#/invite/";
+
 let people = PEOPLE;
+let invites: readonly Invite[] = [];
+let made = 0;
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
+let reads: string[] = [];
+
+const askedSchema = z.object({
+  for: z.string(),
+  role: z.enum(["viewer", "member", "owner"]),
+});
 
 GlobalRegistrator.register({
   settings: {
@@ -46,10 +65,13 @@ GlobalRegistrator.register({
         beforeAsyncRequest: async ({ request, window }) => {
           const { pathname } = new URL(request.url);
 
-          if (request.method !== "GET") {
-            changes.push(
-              `${request.method} ${pathname} ${await request.text()}`.trim()
-            );
+          const body = request.method === "GET" ? "" : await request.text();
+          const sent = body === "" ? null : JSON.parse(body);
+
+          if (request.method === "GET") {
+            reads.push(pathname);
+          } else {
+            changes.push(`${request.method} ${pathname} ${body}`.trim());
           }
 
           if (
@@ -62,9 +84,41 @@ GlobalRegistrator.register({
             );
           }
 
-          return new window.Response(JSON.stringify({ people }), {
-            status: request.method === "POST" ? 201 : 200,
-          });
+          if (pathname === "/api/invites" && request.method === "POST") {
+            made += 1;
+
+            const { for: invited, role } = askedSchema.parse(sent);
+
+            const invite = {
+              ...FRIEND,
+              role,
+              for: invited,
+              expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+              id:
+                invites.find((each) => each.for === invited)?.id ??
+                String(100 + made),
+            };
+
+            invites = [
+              ...invites.filter((each) => each.for !== invited),
+              invite,
+            ];
+
+            return new window.Response(
+              JSON.stringify({ ...invite, link: `${LINK}${made}` }),
+              { status: 201 }
+            );
+          }
+
+          if (request.method === "DELETE") {
+            invites = invites.filter(({ id }) => !pathname.endsWith(`/${id}`));
+          }
+
+          return new window.Response(
+            JSON.stringify(
+              pathname === "/api/invites" ? { invites } : { people }
+            )
+          );
         },
       },
     },
@@ -76,6 +130,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { People } = await import("@/components/people");
+const { madeInvitesStore } = await import("@/lib/made-invites");
 const { peopleStore } = await import("@/lib/people-store");
 
 let root: Root | null = null;
@@ -102,8 +157,11 @@ const show = async (role: Role) => {
 
 beforeEach(() => {
   people = PEOPLE;
+  invites = [];
+  made = 0;
   refusal = null;
   changes = [];
+  reads = [];
 });
 
 afterEach(async () => {
@@ -112,6 +170,10 @@ afterEach(async () => {
   });
   root = null;
   document.body.replaceChildren();
+
+  for (const { id } of madeInvitesStore.getState()) {
+    madeInvitesStore.drop(id);
+  }
 });
 
 afterAll(async () => {
@@ -119,7 +181,9 @@ afterAll(async () => {
 });
 
 const rows = () =>
-  [...document.querySelectorAll("li")].map(({ textContent }) => textContent);
+  [...document.querySelectorAll("li")]
+    .filter((row) => row.querySelector("form") === null)
+    .map(({ textContent }) => textContent);
 
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find(
@@ -184,6 +248,7 @@ describe("who may use the hub", () => {
       await show(role);
 
       expect(document.querySelectorAll("button, input, form")).toHaveLength(0);
+      expect(reads).not.toContain("/api/invites");
       expect(document.body.textContent).toContain(
         `Letting people in takes the role of owner, and yours is ${role}.`
       );
@@ -222,27 +287,133 @@ describe("who may use the hub", () => {
   });
 });
 
-describe("letting people in", () => {
-  test("adds a login as a viewer unless another role is chosen, and empties the field", async () => {
+const copied = async () => await navigator.clipboard.readText();
+
+const field = () => document.querySelector("input");
+
+describe("inviting somebody", () => {
+  test("one press makes the invite and copies its link, and the field is ready for the next", async () => {
     await show("owner");
     await add("@octocat");
 
     expect(changes).toEqual([
-      'POST /api/people {"login":"octocat","role":"viewer"}',
+      'POST /api/invites {"for":"octocat","role":"viewer"}',
     ]);
-    expect(document.body.textContent).toContain(
-      "octocat may use this hub now. They sign in with GitHub."
-    );
-    expect(document.querySelector("input")?.value).toBe("");
+    expect(await copied()).toBe(`${LINK}1`);
+    expect(field()?.value).toBe("");
+    expect(document.activeElement).toBe(field());
+    expect(rows()[0]).toContain("Invited · 3d left");
+    expect(rows()[0]).toContain("Copied. Only octocat can use it, once.");
   });
 
-  test("asks the hub nothing for what cannot be a login", async () => {
+  test("says of an email that whoever opens the link first gets in", async () => {
+    await show("owner");
+    await add("A Friend <friend@example.com>");
+
+    expect(changes).toEqual([
+      'POST /api/invites {"for":"friend@example.com","role":"viewer"}',
+    ]);
+    expect(rows()[0]).toContain("Whoever opens it first gets in, once.");
+  });
+
+  test("keeps every link until its Done, over another invite and another page", async () => {
+    await show("owner");
+    await add("octocat");
+    await add("hubot");
+
+    await settledStep(() => {
+      root?.unmount();
+    });
+    root = null;
+    await show("owner");
+
+    expect(rows()[0]).toContain(`${LINK}2`);
+    expect(rows()[1]).toContain(`${LINK}1`);
+
+    await press("Done with the link for octocat");
+
+    expect(document.body.textContent).not.toContain(`${LINK}1`);
+    expect(document.body.textContent).toContain(`${LINK}2`);
+    expect(document.activeElement).toBe(
+      button("Copy a new link for octocat") ?? null
+    );
+  });
+
+  test("keeps no link in the browser or the address", async () => {
+    await show("owner");
+    await add("octocat");
+
+    expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+    expect(window.location.href).toBe("https://hub.example.com/");
+  });
+
+  test("a new link takes the old one's place, and focus goes to its copy", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    await press("Copy a new link for friend@example.com");
+
+    expect(changes).toEqual([
+      'POST /api/invites {"for":"friend@example.com","role":"member"}',
+    ]);
+    expect(await copied()).toBe(`${LINK}1`);
+    expect(rows().filter((row) => row.includes("Invited"))).toHaveLength(1);
+    expect(document.activeElement).toBe(
+      button("Copy the link for friend@example.com") ?? null
+    );
+    expect(button("Copy a new link for friend@example.com")).toBeUndefined();
+
+    await add("friend@example.com");
+
+    expect(madeInvitesStore.getState().map(({ link }) => link)).toEqual([
+      `${LINK}2`,
+    ]);
+  });
+
+  test("shows no link once another owner made one in its place", async () => {
+    await show("owner");
+    await add("octocat");
+    invites = invites.map((each) => ({
+      ...each,
+      expiresAt: new Date(Date.now() + 73 * 3_600_000).toISOString(),
+    }));
+    await add("hubot");
+
+    expect(rows()[1]).toContain("octocat");
+    expect(rows()[1]).not.toContain(LINK);
+    expect(rows()[0]).toContain(`${LINK}2`);
+  });
+
+  test("withdraws after a question, and takes the link off the page", async () => {
+    await show("owner");
+    await add("octocat");
+    changes = [];
+    await press("Withdraw the invite for octocat");
+
+    expect(changes).toEqual([]);
+    expect(question()?.textContent).toContain(
+      "The link for octocat stops working."
+    );
+
+    await agree();
+
+    expect(changes).toEqual(["DELETE /api/invites/101"]);
+    expect(document.body.textContent).not.toContain(LINK);
+    expect(madeInvitesStore.getState()).toEqual([]);
+    expect(rows()).toHaveLength(3);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
+  });
+
+  test("asks the hub nothing for a line that names nobody", async () => {
     await show("owner");
     await add("mona lisa");
 
     expect(changes).toEqual([]);
-    expect(alerts()[0]).toContain("A GitHub login has letters");
-    expect(document.activeElement).toBe(document.querySelector("input"));
+    expect(document.body.textContent).toContain(
+      "Type a GitHub login, such as octocat, or an email."
+    );
+    expect(document.activeElement).toBe(field());
   });
 
   test("keeps what was typed when the hub refuses, says the hub's sentence, and drops it at the next key", async () => {
@@ -251,7 +422,7 @@ describe("letting people in", () => {
     await add("octocat");
     refusal = null;
 
-    expect(document.querySelector("input")?.value).toBe("octocat");
+    expect(field()?.value).toBe("octocat");
     expect(document.body.textContent).toContain(
       "GitHub has no account named octocat."
     );
@@ -259,6 +430,16 @@ describe("letting people in", () => {
     await add("");
 
     expect(document.body.textContent).not.toContain("GitHub has no account");
+  });
+
+  test("says on the invite's row why the hub refused it", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    refusal = { error: REFUSED, status: 403 };
+    await press("Copy a new link for friend@example.com");
+
+    expect(rows()[0]).toContain(REFUSED);
+    expect(rows()[0]).not.toContain(LINK);
   });
 });
 
