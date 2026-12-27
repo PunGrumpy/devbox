@@ -207,6 +207,15 @@ const EmptyFields = ({
       <VersionSelect onChange={onVersion} version={version} />
     </div>
     <Input
+      hint={
+        <p>
+          {`If one of this name and version was removed from ${machine}, its data stays there until root deletes it, and this opens it again. On a machine that was set up anew it starts empty, and then no project is backed up there while the repository has dumps of it from before. `}
+          <button className={TEXT_LINK} onClick={onFromDump} type="button">
+            Start from a dump
+          </button>{" "}
+          to get those back.
+        </p>
+      }
       id={id}
       label="Name"
       onChange={(next) => {
@@ -217,13 +226,6 @@ const EmptyFields = ({
       shown={shown}
       value={name}
     />
-    <p className="text-muted -mt-2 text-xs leading-normal wrap-anywhere">
-      {`If one of this name and version was removed from ${machine}, its data stays there until root deletes it, and this opens it again. On a machine that was set up anew it starts empty, and then no project is backed up there while the repository has dumps of it from before. `}
-      <button className={TEXT_LINK} onClick={onFromDump} type="button">
-        Start from a dump
-      </button>{" "}
-      to get those back.
-    </p>
   </div>
 );
 

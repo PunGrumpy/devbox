@@ -15,9 +15,6 @@ import type { RootOp } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import type { RestoreDraft } from "@/lib/route";
 
-const HINT = "text-muted text-xs leading-normal wrap-anywhere";
-const NOTE = `${HINT} -mt-2`;
-
 interface VersionSelectProps {
   onChange: (version: DatabaseVersion) => void;
   version: DatabaseVersion;
@@ -137,27 +134,23 @@ const NameNote = ({
   machine,
   plan,
 }: Pick<StandProps, "machine"> & { plan: Restoring["plan"] }) => {
-  const { isThere, name, replaces, without } = plan;
-
-  if (plan.nameProblem !== null) {
-    return null;
-  }
+  const { isThere, name, nameProblem, replaces, without } = plan;
 
   return (
     <>
-      {replaces === null ? null : (
-        <p className={NOTE}>
+      {replaces === null || nameProblem !== null ? null : (
+        <p>
           {`${name} is there already, from a restore that failed. It holds no data, so ${machine} removes it first.`}
         </p>
       )}
-      {isThere || plan.fromProblem !== null ? null : (
-        <p className={NOTE}>
+      {isThere ? null : (
+        <p>
           Under the name the old database had, its nightly dumps go on from
           these. Under another, they begin anew.
         </p>
       )}
       {without.length === 0 ? null : (
-        <p className={NOTE}>
+        <p>
           {`This leaves out ${listed(without)}. That data is not in the new database, and its dumps stay in the repository. `}
           <DocsLink to="databases.md#by-hand">Bring it back by hand</DocsLink>
         </p>
@@ -177,12 +170,16 @@ export const FromDumpFields = ({
 }: FieldsProps) => {
   const list = useId();
   const sources = sourcesIn(there);
-  const isNamed = plan.fromProblem === null;
 
   return (
-    <div className={`flex flex-col gap-3 ${ARRIVE}`}>
+    <div className={`flex flex-col gap-4 ${ARRIVE}`}>
       <div>
         <Input
+          hint={
+            plan.isThere
+              ? `${choice.from} is still on ${machine}, and stays as it is.`
+              : `${machine} cannot list the names of databases it does not run, so type it as it was. It looks for the name among the dumps, and says when there is none.`
+          }
           id={ids.from}
           label="Name the old database had"
           list={sources.length === 0 ? undefined : list}
@@ -204,40 +201,38 @@ export const FromDumpFields = ({
           </datalist>
         )}
       </div>
-      <p className={NOTE}>
-        {isNamed && plan.isThere
-          ? `${choice.from} is still on ${machine}, and stays as it is.`
-          : `${machine} cannot list the names of databases it does not run, so type it as it was. It looks for the name among the dumps, and says when there is none.`}
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
-        {plan.options.length < 2 ? null : (
-          <Select
-            className={TOOL_SELECT}
-            label="Dump"
-            labelShown
-            onChoose={(dump) => {
-              change({ dump });
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          {plan.options.length < 2 ? null : (
+            <Select
+              className={TOOL_SELECT}
+              label="Dump"
+              labelShown
+              onChoose={(dump) => {
+                change({ dump });
+              }}
+              options={plan.options.map(({ id, text }) => ({
+                label: text,
+                value: id,
+              }))}
+              value={plan.dump}
+            />
+          )}
+          <VersionSelect
+            onChange={(version) => {
+              change({ version });
             }}
-            options={plan.options.map(({ id, text }) => ({
-              label: text,
-              value: id,
-            }))}
-            value={plan.dump}
+            version={plan.version}
+            versions={plan.versions}
           />
-        )}
-        <VersionSelect
-          onChange={(version) => {
-            change({ version });
-          }}
-          version={plan.version}
-          versions={plan.versions}
-        />
+        </div>
+        <p className="text-muted text-xs leading-normal wrap-anywhere">
+          {plan.options.length < 2 ? "It takes the newest dump. " : null}
+          The version is the one the old database had, or a newer one.
+        </p>
       </div>
-      <p className={HINT}>
-        {plan.options.length < 2 ? "It takes the newest dump. " : null}
-        The version is the one the old database had, or a newer one.
-      </p>
       <Input
+        hint={<NameNote machine={machine} plan={plan} />}
         id={ids.name}
         label="Name of the new database"
         onChange={(next) => {
@@ -248,7 +243,6 @@ export const FromDumpFields = ({
         shown={tried || plan.name !== ""}
         value={plan.name}
       />
-      <NameNote machine={machine} plan={plan} />
     </div>
   );
 };

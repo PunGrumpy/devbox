@@ -216,6 +216,12 @@ describe("making a database", () => {
   });
 });
 
+const under = (label: string) => {
+  const id = field(label)?.getAttribute("aria-describedby");
+
+  return document.querySelector(`[id="${id}"]`);
+};
+
 describe("starting from a dump", () => {
   test("restores a database the machine lost, under its old name", async () => {
     await mount("#/databases/new", databaseMachine("edge-7", []));
@@ -232,6 +238,20 @@ describe("starting from a dump", () => {
     expect(sent).toEqual([
       'POST /api/machines/edge-7/backup-database {"dump":"latest","from":"main","version":"18","act":"restore","engine":"postgresql","database":"main"}',
     ]);
+  });
+
+  test("says what is wrong with the old name where its hint was", async () => {
+    await mount("#/databases/new?from=main", databaseMachine("edge-7", []));
+
+    const hint = under("Name the old database had");
+    expect(hint?.textContent).toContain("type it as it was");
+    expect(hint?.classList.contains("invisible")).toBe(false);
+
+    await type("Name the old database had", "Main!");
+    expect(under("Name the old database had")?.textContent).toContain(
+      "1 to 32 lowercase letters"
+    );
+    expect(hint?.classList.contains("invisible")).toBe(true);
   });
 
   test("needs its own op, and not the one that makes an empty one", async () => {
