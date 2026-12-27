@@ -1,3 +1,5 @@
+import { Result, Schema } from "effect";
+
 import type { Role } from "./roles.ts";
 
 /** The GitHub account the page is signed in as. */
@@ -70,6 +72,22 @@ export const refuse = (
   error: string,
   headers?: Record<string, string>
 ) => json(status, { error }, headers);
+
+const STRICT = { onExcessProperty: "error" } as const;
+
+/** What a request's body holds, or the reply that says what is `wanted` in it. */
+export const sentIn = <A, E>(
+  { body }: Pick<HubRequest, "body">,
+  schema: Schema.Codec<A, E>,
+  wanted: string
+) =>
+  body === null
+    ? Result.fail(
+        refuse(413, "The hub does not read that much.", { connection: "close" })
+      )
+    : Result.fromOption(Schema.decodeUnknownOption(schema)(body, STRICT), () =>
+        refuse(400, wanted)
+      );
 
 const BEARER = /^Bearer (?<token>\S+)$/u;
 

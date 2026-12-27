@@ -92,13 +92,17 @@ const personIn = ({ person }: About) => person ?? "someone";
 
 const agentIn = ({ agent }: About) => agent ?? "an agent";
 
+const placeIn = ({ place }: About) => place ?? "a place";
+
 const WHAT = new Map<string, (about: About) => string>([
   ["add-agent-token", (about) => `Make a token for ${agentIn(about)}`],
+  ["add-notice-place", (about) => `Send notices to ${placeIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
   ["apply", () => "Change agents, apps, tools and skills"],
   ["backup-database", onDatabase],
   ["backup-project", (about) => `Back up ${projectIn(about)}`],
   ["change-agent-token", (about) => `Change what ${agentIn(about)} may deploy`],
+  ["change-notice-place", (about) => `Change the notices of ${placeIn(about)}`],
   ["change-role", (about) => `Make ${personIn(about)} ${roleIn(about)}`],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["database", onDatabase],
@@ -129,6 +133,7 @@ const WHAT = new Map<string, (about: About) => string>([
     "remove-database",
     ({ database }) => `Remove database ${database ?? "with no name"}`,
   ],
+  ["remove-notice-place", (about) => `Stop notices to ${placeIn(about)}`],
   ["remove-person", (about) => `Remove ${personIn(about)} from the hub`],
   [
     "remove-project",
@@ -136,6 +141,7 @@ const WHAT = new Map<string, (about: About) => string>([
   ],
   ["restart-unit", ({ unit }) => `Restart ${unit ?? "a service"}`],
   ["take-down", () => "Take its tunnel down"],
+  ["test-notice-place", (about) => `Send a test to ${placeIn(about)}`],
   ["tunnel", () => "Publish T3 Code on the internet"],
   ["untunnel", () => "Take T3 Code off the internet"],
   ["update", () => "Update devbox"],
@@ -181,6 +187,10 @@ export const changeDetail = ({ about, action }: Change) => {
     return deploysText(about.deploys);
   }
 
+  if (about.kinds !== undefined) {
+    return `About ${listed(about.kinds.split(","))}`;
+  }
+
   return about.dump === undefined ? null : `Backup ${about.dump}`;
 };
 
@@ -200,8 +210,10 @@ export interface Known {
 
 const HUB_PAGES = new Map<string, Route>([
   ["add-agent-token", { kind: "settings", section: "agents" }],
+  ["add-notice-place", { kind: "settings", section: "notices" }],
   ["add-person", { kind: "settings", section: "people" }],
   ["change-agent-token", { kind: "settings", section: "agents" }],
+  ["change-notice-place", { kind: "settings", section: "notices" }],
   ["change-role", { kind: "settings", section: "people" }],
   ["connect-cloudflare", { integration: "cloudflare", kind: "integrations" }],
   [
@@ -209,7 +221,9 @@ const HUB_PAGES = new Map<string, Route>([
     { integration: "cloudflare", kind: "integrations" },
   ],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
+  ["remove-notice-place", { kind: "settings", section: "notices" }],
   ["remove-person", { kind: "settings", section: "people" }],
+  ["test-notice-place", { kind: "settings", section: "notices" }],
 ]);
 
 const RUNS: ReadonlySet<string> = new Set([

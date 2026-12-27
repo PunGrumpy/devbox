@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { Machine } from "@/lib/machines";
 
+import { agentTokensRoute } from "./agent-tokens";
 import {
   DATABASE_OPS,
   databaseOp,
@@ -499,6 +500,13 @@ const PORTS = [
 ] as const;
 
 interface HostOptions {
+  readonly extraDisks?: readonly {
+    device: string;
+    fs: string;
+    mount: string;
+    total: number;
+    used: number;
+  }[];
   readonly hardware?: { product: string | null; vendor: string | null };
   readonly ops: readonly string[];
   readonly os?: {
@@ -515,6 +523,7 @@ interface HostOptions {
 }
 
 const host = ({
+  extraDisks = [],
   hardware,
   ops,
   os,
@@ -555,6 +564,7 @@ const host = ({
         total: 104e6,
         used: 6e6,
       },
+      ...extraDisks,
     ],
     ops: [...ops],
     ports: sockets
@@ -670,12 +680,28 @@ const machines = new Map<string, FakeMachine>([
       devbox: DAEMON,
       here: true,
       host: host({
+        extraDisks: [
+          {
+            device: "/dev/vdd1",
+            fs: "ext4",
+            mount: "/home/example",
+            total: 1e12,
+            used: 0.95e12,
+          },
+          {
+            device: "/dev/sr0",
+            fs: "iso9660",
+            mount: "/media/example/ubuntu-26.04-live-server-amd64",
+            total: 2.1e9,
+            used: 2.1e9,
+          },
+        ],
         hardware: { product: "Droplet", vendor: "DigitalOcean" },
         ops: ALL_OPS,
         os: { id: "ubuntu", name: "Ubuntu", t3os: "0.0.5", version: "26.04" },
         receivedAt: started - 2 * MINUTE,
         root: true,
-        rootUsed: 210,
+        rootUsed: 90,
         usage: true,
       }),
       installed: { agents: ["claude", "codex"], tools: ["node"] },
@@ -1892,6 +1918,11 @@ const withDatabases = (dataset: Dataset, shown: Snapshot) => ({
   ),
 });
 
+const LISTS = new Map([
+  ["agent-tokens", agentTokensRoute],
+  ["people", peopleRoute],
+]);
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -1926,8 +1957,10 @@ const route = async (request: Request) => {
     return refused;
   }
 
-  if (head === "people") {
-    return await peopleRoute(request, asked[0]);
+  const list = LISTS.get(head);
+
+  if (list !== undefined) {
+    return await list(request, asked[0]);
   }
 
   if (head === "enroll" && request.method === "POST") {

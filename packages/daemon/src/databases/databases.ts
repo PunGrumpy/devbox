@@ -93,7 +93,6 @@ export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
 
     const shared: Shared = {
       writing: Semaphore.makeUnsafe(1),
-      pulling: Semaphore.makeUnsafe(1),
       changes: yield* Queue.sliding<true>(1),
     };
 

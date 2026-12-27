@@ -47,6 +47,7 @@ import { HubActivity } from "@/components/timeline";
 import { Topology } from "@/components/topology";
 import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
+import { agentTokensStore } from "@/lib/agent-tokens-store";
 import { attention, worstOf } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import { chordStep, isTakenElsewhere, keyOf } from "@/lib/chords";
@@ -139,6 +140,7 @@ const onRefresh = async () => {
     projectsStore.refresh(),
     recordStore.refresh(),
     peopleStore.refresh(),
+    agentTokensStore.refresh(),
     meStore.refresh(),
   ]);
 };
@@ -625,6 +627,7 @@ export const HubPage = ({
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
+    looks: looks.length,
     urgent: urgentCount(looks),
     signedInAs: user,
     machines,

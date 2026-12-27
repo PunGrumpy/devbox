@@ -4,17 +4,19 @@ import type { Project, ProjectSpec } from "@devbox/machine/project.ts";
 import { handOut, newChallenges } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
-import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+import { Effect, Layer, Option, Result, Schema, Semaphore } from "effect";
 import { constUndefined, constVoid } from "effect/Function";
 
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import { enroll, take } from "../../src/hub/enroll.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
+import { githubSignInOf } from "../../src/hub/github.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Caller, Reply } from "../../src/hub/login.ts";
 import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
+import type { NoticePlaces } from "../../src/hub/notice-places.ts";
 import type { People } from "../../src/hub/people.ts";
 import { askerOf } from "../../src/hub/record.ts";
 import type { RecordBook } from "../../src/hub/record.ts";
@@ -23,6 +25,7 @@ import type { Line } from "../../src/hub/relay.ts";
 import { keepHost, tick } from "../../src/hub/sample.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { SIGNED_IN } from "./callers.ts";
+import { githubSettings } from "./github.ts";
 import {
   KNOWN_MACHINE,
   received,
@@ -33,6 +36,7 @@ import {
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
 import { nobody } from "./people.ts";
+import { noNoticePlaces } from "./places.ts";
 import { emptyRecord } from "./record.ts";
 import { NOTHING_SET } from "./settings.ts";
 import { NO_TOKENS } from "./tokens.ts";
@@ -155,7 +159,18 @@ interface Playing {
   readonly people?: People;
   /** Answers what the hub asks of GitHub's API. */
   readonly request?: Http["Service"]["request"];
+  readonly noticePlaces?: NoticePlaces;
+  /** Takes what the hub posts anywhere but to a machine. */
+  readonly post?: Http["Service"]["post"];
 }
+
+const SIGN_IN = Result.getSuccess(
+  githubSignInOf({
+    ...githubSettings("https://hub.example.com"),
+    HUB_GITHUB_API_URL: "",
+    HUB_GITHUB_URL: "",
+  })
+);
 
 const INVENTORY = {
   root: true,
@@ -194,6 +209,8 @@ const requestOf = (
  */
 export const workerOver = ({
   kv = memoryKv(),
+  noticePlaces = noNoticePlaces(),
+  post = NO_HTTP.post,
   projects = {},
   people = nobody(),
   record = emptyRecord(),
@@ -254,6 +271,8 @@ export const workerOver = ({
         tokens,
         people,
         record,
+        noticePlaces,
+        github: SIGN_IN,
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
@@ -262,7 +281,9 @@ export const workerOver = ({
         close: constVoid,
         tunnels: Semaphore.makeUnsafe(1),
         now: Date.now,
-      }).pipe(Effect.provide(Layer.succeed(Http, { ...NO_HTTP, request })))
+      }).pipe(
+        Effect.provide(Layer.succeed(Http, { ...NO_HTTP, post, request }))
+      )
     );
 
     if ("accept" in answered) {
@@ -290,7 +311,9 @@ const noStore = Layer.succeed(HubStore, {
 
 /** `devbox hub` with a machine that answers each signed request over HTTP with `says`. */
 export const machineOver = ({
+  noticePlaces = noNoticePlaces(),
   people = nobody(),
+  post = NO_HTTP.post,
   record = emptyRecord(),
   request = NO_HTTP.request,
   says = saying(500, {}),
@@ -310,8 +333,10 @@ export const machineOver = ({
           ms: 1,
         })
       ),
-    post: (_url: string, { body }: { readonly body: string }) =>
-      Effect.sync(() => Option.fromNullishOr(hear(body))),
+    post: (url, message, timeoutMs) =>
+      url.endsWith("/api/do")
+        ? Effect.sync(() => Option.fromNullishOr(hear(message.body)))
+        : post(url, message, timeoutMs),
   } satisfies Http["Service"];
 
   const ask: AskHub = async (method, url, asking) => {
@@ -334,7 +359,9 @@ export const machineOver = ({
           answer(routed, {
             people,
             record,
+            noticePlaces,
             agentTokens: tokens.agents,
+            github: SIGN_IN,
             secrets: SIGNER,
             spokePort: 3782,
             t3Port: 3773,

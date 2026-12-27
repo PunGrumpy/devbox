@@ -17,18 +17,29 @@ import {
 import type { AgentTokens, AgentTokensAsk } from "./agent-tokens.ts";
 import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
+import type { GitHubSignIn } from "./github.ts";
 import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
+import {
+  answerNoticePlaces,
+  changeToNoticePlaces,
+  isNoticePlaceChange,
+} from "./notice-place-ask.ts";
+import type { NoticePlacesAsk } from "./notice-place-ask.ts";
+import type { NoticePlaces } from "./notice-places.ts";
 import { answerPeople, changeToPeople, isPeopleChange } from "./people.ts";
 import type { People, PeopleAsk } from "./people.ts";
 import {
   askedOf,
   askedOfHub,
+  loginOf,
   changeAtCloudflare,
   recorded,
   recordReply,
 } from "./record.ts";
 import type { Asker, RecordAsk, RecordBook } from "./record.ts";
+import { readRepo } from "./repo.ts";
+import type { RepoAsk } from "./repo.ts";
 import type { HubSecrets } from "./secrets.ts";
 import { searchSkills } from "./skills.ts";
 import type { SkillsAsk } from "./skills.ts";
@@ -48,6 +59,8 @@ export interface AskContext {
   readonly record: RecordBook;
   readonly people: People;
   readonly agentTokens: AgentTokens;
+  readonly noticePlaces: NoticePlaces;
+  readonly github: Option.Option<GitHubSignIn>;
   /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
 }
@@ -134,21 +147,39 @@ export type Ask =
   | CloudflareAsk
   | PeopleAsk
   | AgentTokensAsk
+  | NoticePlacesAsk
   | SkillsAsk
+  | RepoAsk
   | RecordAsk;
 
 type Doing = Exclude<
   Ask,
-  SkillsAsk | RecordAsk | { readonly ask: "people" | "agent-tokens" }
+  | SkillsAsk
+  | RepoAsk
+  | RecordAsk
+  | { readonly ask: "people" | "agent-tokens" | "notice-places" }
 >;
 
-const askedBy = (asked: Doing, { agentTokens, people }: AskContext) => {
+const askingOf = ({ by, noticePlaces: places }: AskContext) => ({
+  places,
+  by: loginOf(by),
+  now: Date.now(),
+});
+
+const askedBy = (
+  asked: Doing,
+  { agentTokens, noticePlaces, people }: AskContext
+) => {
   if ("machine" in asked) {
     return askedOf(asked.machine.name, asked.ask, asked.fields);
   }
 
   if (isAgentTokenChange(asked)) {
     return askedOfHub(changeToAgentTokens(asked, agentTokens));
+  }
+
+  if (isNoticePlaceChange(asked)) {
+    return askedOfHub(changeToNoticePlaces(asked, noticePlaces));
   }
 
   return askedOfHub(
@@ -167,6 +198,10 @@ const doing = (asked: Doing, context: AskContext) => {
     return Effect.sync(() => answerAgentTokens(asked, context.agentTokens));
   }
 
+  if (isNoticePlaceChange(asked)) {
+    return answerNoticePlaces(asked, askingOf(context));
+  }
+
   return isPeopleChange(asked)
     ? answerPeople(asked, { ...context, now: Date.now() })
     : answerCloudflare(asked, context.tunnels);
@@ -175,6 +210,10 @@ const doing = (asked: Doing, context: AskContext) => {
 export const answer = (asked: Ask, context: AskContext) => {
   if (asked.ask === "skills") {
     return searchSkills(asked.q);
+  }
+
+  if (asked.ask === "repo") {
+    return readRepo(asked, context.github);
   }
 
   if (asked.ask === "record") {
@@ -187,6 +226,10 @@ export const answer = (asked: Ask, context: AskContext) => {
 
   if (asked.ask === "agent-tokens") {
     return Effect.sync(() => answerAgentTokens(asked, context.agentTokens));
+  }
+
+  if (asked.ask === "notice-places") {
+    return answerNoticePlaces(asked, askingOf(context));
   }
 
   return recorded(

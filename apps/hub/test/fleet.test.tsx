@@ -114,15 +114,14 @@ describe("Home", () => {
     ).toBeNull();
   });
 
-  test("says how many machines are online and how many need a look, each counted once", async () => {
+  test("says how many machines are online and how many things need a look", async () => {
     const twice = { ...waiting, spoke: "untrusted" } as const;
 
     await show("#/", [machine("build-2"), twice, ...offline(1)]);
     expect(text()).toContain("and 1 more");
 
     expect(text()).toContain("2 of 3 online");
-    expect(text()).toMatch(/Needs a look\s*1/u);
-    expect(text()).toMatch(/Offline\s*1/u);
+    expect(text()).toMatch(/Needs a look\s*3/u);
   });
 
   test("gives every machine a row, those that need a look in a band above the rest", async () => {
@@ -212,12 +211,11 @@ describe("Home", () => {
     expect(text()).not.toContain("3h");
   });
 
-  test("keeps the offline machines in a band of their own, between those that need a look and the rest", async () => {
+  test("keeps the offline machines under those that answer and need a look", async () => {
     await show("#/", [machine("build-2"), waiting, ...offline(1)]);
 
     expect(Object.entries(bands())).toEqual([
-      ["Needs a look", ["edge-7"]],
-      ["Offline", ["lab-1"]],
+      ["Needs a look", ["edge-7", "lab-1"]],
       ["Nothing needs a look", ["build-2"]],
     ]);
   });

@@ -2,6 +2,7 @@ import { appsWithT3Of } from "@/lib/apps";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import type { Series } from "@/lib/chart";
+import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import { missingCount, missingWords } from "@/lib/drift";
 import { formatGb, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
@@ -60,8 +61,14 @@ const STATE_RANK = {
   online: 1,
 } satisfies Record<MachineState, number>;
 
-const share = (usage: Vitals["disk"] | undefined) =>
+const share = (usage: Vitals["memory"] | undefined) =>
   usage === undefined || usage.total <= 0 ? null : usage.used / usage.total;
+
+const diskShare = ({ machine }: Row) => {
+  const fullest = fullestDisk(storageOf(machine)?.disks ?? []);
+
+  return fullest === null ? null : fullest.meter.fill;
+};
 
 /** Every way the machine table sorts, in the order the Sort menu offers them. */
 export const SORTS = [
@@ -114,7 +121,7 @@ export const SORTS = [
     first: "descending",
     key: "disk",
     label: "Disk",
-    order: byNumber(({ machine }) => share(machine.vitals?.disk)),
+    order: byNumber(diskShare),
   },
   {
     first: "descending",
@@ -232,25 +239,58 @@ export const rowsIn = (
 export const tailnetName = ({ t3, tailscale }: Machine) =>
   tailscale?.dns ?? t3?.link?.urls[0] ?? null;
 
+interface Reading {
+  readonly meter: ReturnType<typeof vitalsMeters>[number];
+  readonly mount: string | null;
+  readonly total: string | null;
+  readonly used: string;
+}
+
+const diskReading = (machine: Pick<Machine, "host" | "vitals">) => {
+  const disks = storageOf(machine)?.disks ?? [];
+  const fullest = fullestDisk(disks);
+
+  return fullest === null
+    ? null
+    : ({
+        meter: fullest.meter,
+        mount: mountNamed(disks, fullest),
+        total: `/ ${formatGb(fullest.total)} GiB`,
+        used: formatGb(fullest.used),
+      } satisfies Reading);
+};
+
 /**
  * One reading in a machine's row: its meter, and what it says beside its bar. Memory and disk say
  * how much is used over how much there is, in GiB, the total apart so it can be muted. CPU has no
- * total and says its percent.
+ * total and says its percent. Disk is the fullest disk the machine reports, named by where it is
+ * mounted on a machine that has more than one.
  */
-export const usageOf = (vitals: Vitals, key: "cpu" | "disk" | "memory") => {
-  const found = vitalsMeters(vitals).find((each) => each.key === key);
+export const usageOf = (
+  machine: Pick<Machine, "host" | "vitals">,
+  key: "cpu" | "disk" | "memory"
+) => {
+  if (key === "disk") {
+    return diskReading(machine);
+  }
 
-  if (found === undefined) {
+  const { vitals } = machine;
+
+  const found =
+    vitals === null
+      ? undefined
+      : vitalsMeters(vitals).find((each) => each.key === key);
+
+  if (vitals === null || found === undefined) {
     return null;
   }
 
-  const usage = key === "cpu" ? null : vitals[key];
-
   return {
     meter: found,
-    total: usage === null ? null : `/ ${formatGb(usage.total)} GiB`,
-    used: usage === null ? found.percent : formatGb(usage.used),
-  };
+    mount: null,
+    total: key === "cpu" ? null : `/ ${formatGb(vitals.memory.total)} GiB`,
+    used: key === "cpu" ? found.percent : formatGb(vitals.memory.used),
+  } satisfies Reading;
 };
 
 const TREND_POINTS = 24;

@@ -111,4 +111,4 @@ export const sealerOf = (secret: string | undefined) => {
   return Option.some(sealer);
 };
 
-export const NO_STORE_KEY = `Set the HUB_STORE_KEY secret on the Worker to ${MIN_STORE_KEY} or more random characters, such as the output of openssl rand -base64 32. The hub seals its Cloudflare login with it.`;
+export const NO_STORE_KEY = `Set the HUB_STORE_KEY secret on the Worker to ${MIN_STORE_KEY} or more random characters, such as the output of openssl rand -base64 32. The hub seals the logins and addresses you connect with it.`;

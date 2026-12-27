@@ -60,12 +60,11 @@ describe("the fleet on Home", () => {
     expect(cards.map(({ more }) => more)).toEqual([1, 0, 0, 0]);
   });
 
-  test("puts each machine in one band, and leaves out a band that holds none", () => {
+  test("puts each machine in one band, those offline after those that answer, and leaves out a band that holds none", () => {
     const bands = homeBands(homeFleet(rows, items));
 
     expect(bands.map(({ cards, title }) => [title, namesOf(cards)])).toEqual([
-      ["Needs a look", ["edge-7", "build-2"]],
-      ["Offline", ["lab-3"]],
+      ["Needs a look", ["edge-7", "build-2", "lab-3"]],
       ["Nothing needs a look", ["mini-5"]],
     ]);
 
@@ -359,6 +358,46 @@ describe("the figures over Home's rows", () => {
       level: "high",
       note: "edge-7",
       value: "96%",
+    });
+  });
+
+  test("name the disk too, on a machine that has more than one", () => {
+    const fleet = [
+      machine("edge-7", {
+        vitals: using(40, 18),
+        host: {
+          disks: [
+            {
+              device: "/dev/sda1",
+              fs: "ext4",
+              mount: "/",
+              total: 100 * GIB,
+              used: 18 * GIB,
+            },
+            {
+              device: "/dev/sdb1",
+              fs: "ext4",
+              mount: "/home/example",
+              total: 100 * GIB,
+              used: 95 * GIB,
+            },
+          ],
+          ops: [],
+          ports: [],
+          processes: [],
+          receivedAt: "2026-12-02T09:59:00Z",
+          root: true,
+          services: [],
+          swap: null,
+          updates: null,
+        },
+      }),
+    ];
+
+    expect(figureOf(fleet, "Fullest disk")).toMatchObject({
+      level: "high",
+      note: "edge-7 · /home/example",
+      value: "95%",
     });
   });
 
