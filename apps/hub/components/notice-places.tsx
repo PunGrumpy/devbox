@@ -61,6 +61,7 @@ import type {
   Saved,
 } from "@/lib/notice-places";
 import { noticePlacesStore } from "@/lib/notice-places-store";
+import { catchFocus } from "@/lib/page-focus";
 import { router } from "@/lib/route";
 import { getNow, getServerNow, markSignedOut, subscribe } from "@/lib/store";
 
@@ -796,7 +797,7 @@ export const NoticePlaces = ({
         .getState()
         .rows?.places.some(({ id }) => id === about.id) !== true
     ) {
-      page.current?.focus({ preventScroll: true });
+      catchFocus(page.current);
     }
   };
 

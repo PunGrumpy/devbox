@@ -11,6 +11,20 @@ export const isFocusLost = () =>
   document.activeElement === document.body ||
   document.activeElement.matches(":disabled");
 
+/**
+ * Gives focus to `element` when an answer comes, where it would otherwise be on nothing or on the
+ * page or a list, which hold it only until there is something better. Nobody is moved off a field
+ * they type in.
+ */
+export const catchFocus = (element: HTMLElement | null) => {
+  if (
+    isFocusLost() ||
+    document.activeElement?.matches("main, section") === true
+  ) {
+    element?.focus({ preventScroll: true });
+  }
+};
+
 const SETTLED_MS = 100;
 
 const isGone = (element: Element) =>

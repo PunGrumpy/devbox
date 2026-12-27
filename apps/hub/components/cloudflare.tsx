@@ -32,6 +32,7 @@ import { TOKEN_NOTE } from "@/lib/integrations";
 import { hostnameIn } from "@/lib/machines";
 import type { Cloudflare, Made } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
+import { catchFocus } from "@/lib/page-focus";
 import { markSignedOut, refreshAfterChange } from "@/lib/store";
 
 interface Notice {
@@ -141,7 +142,7 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
     }
 
     if (!outcome.ok) {
-      input.current?.focus();
+      catchFocus(input.current);
     }
 
     await settle(outcome, onNotice, false);

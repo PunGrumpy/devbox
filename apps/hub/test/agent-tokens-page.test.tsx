@@ -416,6 +416,28 @@ describe("changing and removing a token", () => {
     );
   });
 
+  test("leaves the keyboard in the name somebody types meanwhile", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await show("owner");
+    await press("Remove the token of Reader");
+    await agree();
+    await press("New token");
+    await settledStep(() => {
+      document.querySelector("input")?.focus();
+    });
+    tokens = TOKENS.slice(0, 1);
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(changes).toEqual(["DELETE /api/agent-tokens/4"]);
+    expect(text()).not.toContain("Reader");
+    expect(document.activeElement).toBe(document.querySelector("input"));
+  });
+
   test("keeps the keyboard on the list when its buttons go with the role", async () => {
     refusal = { error: "Yours is viewer.", status: 403 };
     await render(

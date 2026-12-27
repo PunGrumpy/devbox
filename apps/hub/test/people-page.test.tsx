@@ -89,7 +89,7 @@ GlobalRegistrator.register({
             );
           }
 
-          if (request.method === "POST") {
+          if (request.method !== "GET") {
             await held;
           }
 
@@ -785,6 +785,27 @@ describe("what others change meanwhile", () => {
 });
 
 describe("taking a person out", () => {
+  test("leaves the keyboard in the invite somebody types meanwhile", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await show("owner");
+    await press("Remove example-dev");
+    await agree();
+    await settledStep(() => {
+      field()?.focus();
+    });
+    people = PEOPLE.slice(0, 2);
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(changes).toEqual(["DELETE /api/people/5151"]);
+    expect(rows()).toHaveLength(2);
+    expect(document.activeElement).toBe(field());
+  });
+
   test("says on the last owner's row why the hub keeps them", async () => {
     refusal = { error: ONLY_OWNER, status: 409 };
     await show("owner");

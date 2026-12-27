@@ -24,6 +24,7 @@ import { linkOf, madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
+import { catchFocus } from "@/lib/page-focus";
 import {
   leaveQuestion,
   lowerQuestion,
@@ -356,7 +357,7 @@ export const People = ({ note, user }: PeopleProps) => {
     const mayStill = may(meStore.getState().user?.role, "change-role");
 
     if (!mayStill || (about !== null && !aboutsNow().includes(about))) {
-      list.current?.focus({ preventScroll: true });
+      catchFocus(list.current);
     }
   };
 

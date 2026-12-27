@@ -55,6 +55,7 @@ import { agentTokensStore } from "@/lib/agent-tokens-store";
 import { MCP_ADD } from "@/lib/integrations";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
+import { catchFocus } from "@/lib/page-focus";
 import { getServerProjects, projectsStore } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
 import { may } from "@/lib/roles";
@@ -562,7 +563,7 @@ export const AgentTokens = () => {
     const mayStill = may(meStore.getState().user?.role, "remove-agent-token");
 
     if (!mayStill || (about !== null && isThere !== true)) {
-      list.current?.focus({ preventScroll: true });
+      catchFocus(list.current);
     }
   };
 
