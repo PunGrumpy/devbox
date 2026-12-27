@@ -15,7 +15,6 @@ const START = Date.parse("2026-12-02T10:00:00.000Z");
 const PERCENT = 100;
 const KEPT_CHECKS = 60;
 const MOST_BLIND = 50;
-const OTHER_SIZE = 1.7;
 
 const DISKS = [
   { mount: "/", fs: "ext4", size: 1000 },
@@ -35,7 +34,6 @@ type Step =
       readonly percents: readonly number[];
     }
   | { readonly do: "mount" | "over" | "home"; readonly at: number }
-  | { readonly do: "swap"; readonly at: number }
   | { readonly do: "power" | "inventory" | "join" };
 
 const DOES = [
@@ -48,7 +46,6 @@ const DOES = [
   "use",
   "mount",
   "over",
-  "swap",
   "power",
   "inventory",
   "join",
@@ -67,7 +64,6 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
   }),
   mount: (random) => ({ do: "mount", at: 1 + random.int(DISKS.length - 1) }),
   over: (random) => ({ do: "over", at: diskOf(random) }),
-  swap: (random) => ({ do: "swap", at: 2 + random.int(2) }),
   home: (random) => ({ do: "home", at: random.int(2) }),
   power: () => ({ do: "power" }),
   inventory: () => ({ do: "inventory" }),
@@ -79,9 +75,9 @@ interface Played {
   percents: readonly number[];
   mounted: boolean;
   over: boolean;
-  size: number;
-  read: { readonly percent: number; readonly size: number } | null;
-  seen: number | null;
+  readonly size: number;
+  read: number | null;
+  known: boolean;
   run: number[];
   level: number;
   missed: number;
@@ -91,8 +87,8 @@ interface Played {
  * The hub says a disk is filling once it held at a line for two checks, once for each line, and
  * once when it is back, for each disk a machine has and never for one it cannot write to. It holds
  * while others fill, when a disk is mounted twice, comes and goes, or its machine is offline, and
- * while a machine sends its vitals and no inventory, also one it never had. Another disk where one
- * was is told by its size.
+ * while a machine sends its vitals and no inventory, also one it never had: the disk in them is the
+ * one of its size.
  */
 export const disks: Search<Step> = {
   steps: (random) => [
@@ -114,7 +110,7 @@ export const disks: Search<Step> = {
         mounted: at === 0,
         over: false,
         read: null,
-        seen: null,
+        known: false,
         run: [],
         level: 0,
         missed: 0,
@@ -129,6 +125,7 @@ export const disks: Search<Step> = {
     let sends = true;
     let sent = false;
     let blind = 0;
+    let namesNone = false;
 
     const percentOf = ({ percents }: Played) =>
       percents[minute % percents.length] ?? 0;
@@ -184,28 +181,22 @@ export const disks: Search<Step> = {
       } satisfies Attachment;
     };
 
-    const readingOf = (disk: Played) => ({
-      percent: percentOf(disk),
-      size: disk.size,
-    });
-
     const heardOf = () => {
       const isWhole = isUp && sends;
       sent ||= isWhole;
       blind = sent ? 0 : blind + 1;
 
-      const namesNone =
+      namesNone =
         !sent &&
         played.some(
-          ({ at, seen }) =>
-            at > 0 && seen !== null && DISKS[at]?.fs !== "iso9660"
+          ({ at, known }) => at > 0 && known && DISKS[at]?.fs !== "iso9660"
         );
 
       for (const disk of played) {
         if (isWhole) {
-          disk.read = disk.mounted ? readingOf(disk) : null;
+          disk.read = disk.mounted ? percentOf(disk) : null;
         } else if (isUp && disk.at === home) {
-          disk.read = namesNone ? null : readingOf(disk);
+          disk.read = namesNone && !disk.known ? null : percentOf(disk);
         }
       }
     };
@@ -225,7 +216,7 @@ export const disks: Search<Step> = {
 
         if (disk.missed > KEPT_CHECKS) {
           disk.level = 0;
-          disk.seen = null;
+          disk.known = false;
         }
 
         return notice === undefined
@@ -233,17 +224,9 @@ export const disks: Search<Step> = {
           : "spoke of a disk that is not there";
       }
 
-      if (
-        disk.missed > 0 &&
-        disk.seen !== null &&
-        disk.seen !== disk.read.size
-      ) {
-        disk.level = 0;
-      }
-
       disk.missed = 0;
-      disk.seen = disk.read.size;
-      disk.run.push(disk.read.percent);
+      disk.known = true;
+      disk.run.push(disk.read);
       const { level, why } = usageSaid("disk", disk.run, disk.level, notice);
       disk.level = level;
 
@@ -265,7 +248,8 @@ export const disks: Search<Step> = {
         ({ at, read }) => read !== null && DISKS[at]?.fs !== "iso9660"
       );
 
-      const only = watched.length === 1 ? watched[0]?.at : undefined;
+      const only =
+        watched.length === 1 && !namesNone ? watched[0]?.at : undefined;
 
       const notices = tick(kv, isUp ? [reported(now)] : [], now).filter(
         (notice) => notice.kind === "usage"
@@ -348,24 +332,6 @@ export const disks: Search<Step> = {
           }
 
           return null;
-        }
-
-        case "swap": {
-          const disk = played[step.at];
-
-          if (disk === undefined) {
-            return null;
-          }
-
-          const { mounted } = disk;
-          disk.mounted = false;
-          disk.over = false;
-          const why = check();
-          const { size } = DISKS[disk.at] ?? DISKS[0];
-          disk.size = disk.size === size ? size * OTHER_SIZE : size;
-          disk.mounted = mounted;
-
-          return why;
         }
 
         case "home": {

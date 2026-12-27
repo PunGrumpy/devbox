@@ -92,8 +92,9 @@ export const watchedDisks = ({
 export const diskKey = ({ mount }: Pick<Watched, "mount">) =>
   mount === null || mount === ROOT ? "disk" : `${MOUNTED}${mount}`;
 
-/** Whether `diskKey` gave `key` for a disk with a mount other than the root. */
-export const isMounted = (key: string) => key.startsWith(MOUNTED);
+/** The mount `diskKey` gave `key` for, or null where it is the root or no disk's. */
+export const mountIn = (key: string) =>
+  key.startsWith(MOUNTED) ? key.slice(MOUNTED.length) : null;
 
 /** The fullest of `disks`, the first of them where several are as full, or null when none has a size. */
 export const fullestDisk = (disks: readonly Watched[]) => {

@@ -300,27 +300,30 @@ describe("what the hub says about a machine with more than one disk", () => {
     ]);
   });
 
-  test.each<[size: number, expected: (readonly [number, string])[]]>([
-    [TOTAL * 2, [[4, "The disk at /data on edge-7 is 90% full"]]],
-    [TOTAL + 1, []],
-  ])(
-    "a disk of %d mounted where one of 100 was is another when its size is",
-    (size, expected) => {
-      const { usage } = said(
-        everyMinute(2, [ROOT, { mount: "/data", percent: 90 }])
-      );
+  test("a share that is larger each time it comes back is said once", () => {
+    const polls = [100, 110, 121, 133].flatMap((size) => [
+      ...everyMinute(3, [ROOT, { size, mount: "/data", percent: 90 }]),
+      ...everyMinute(3, [ROOT]),
+    ]);
 
-      expect(
-        said(
-          [
-            ...everyMinute(3, [ROOT]),
-            ...everyMinute(2, [ROOT, { size, mount: "/data", percent: 90 }]),
-          ],
-          usage
-        ).out
-      ).toEqual(expected);
-    }
-  );
+    expect(said(polls).out).toEqual([
+      [1, "The disk at /data on edge-7 is 90% full"],
+    ]);
+  });
+
+  test("a disk that comes back with room is said to be back", () => {
+    const { usage } = said([
+      ...everyMinute(2, [ROOT, { mount: "/data", percent: 90 }]),
+      ...everyMinute(3, [ROOT]),
+    ]);
+
+    expect(
+      said(
+        everyMinute(2, [ROOT, { mount: "/data", percent: 45, size: 200 }]),
+        usage
+      ).out
+    ).toEqual([[1, "The disk at /data on edge-7 is back to 45%"]]);
+  });
 
   test("a disk that is made larger is said to be back", () => {
     const { usage } = said(
@@ -363,7 +366,7 @@ describe("what the hub says about a machine with more than one disk", () => {
     ]);
   });
 
-  test("says nothing of any disk while a machine that had several names none", () => {
+  test("says nothing of a disk that may be any of several of its size", () => {
     const both = [
       { mount: "/", percent: 97 },
       { mount: "/home", percent: 40 },
@@ -378,6 +381,19 @@ describe("what the hub says about a machine with more than one disk", () => {
     expect(out).toEqual([[1, "The disk at / on edge-7 is 97% full"]]);
   });
 
+  test("knows the one disk a machine still measures by its size", () => {
+    const polls = [
+      ...everyMinute(2, [ROOT, { mount: "/data", percent: 90, size: 200 }]),
+      ...everyMinute(1, [ROOT]),
+      ...times(2, { disk: 97 }),
+    ];
+
+    expect(said(polls).out).toEqual([
+      [1, "The disk at /data on edge-7 is 90% full"],
+      [4, "The disk at / on edge-7 is 97% full"],
+    ]);
+  });
+
   test("warns again of the one disk a machine names no more for an hour", () => {
     const { usage } = said(
       everyMinute(2, [ROOT, { mount: "/data", percent: 40 }])
@@ -388,7 +404,7 @@ describe("what the hub says about a machine with more than one disk", () => {
     ]);
   });
 
-  test("a hub that starts again still tells two disks apart by their size", () => {
+  test("a hub that starts again still knows a disk by its size", () => {
     const { usage } = said([
       ...everyMinute(2, [ROOT, { mount: "/data", percent: 90 }]),
       ...everyMinute(1, [ROOT]),
