@@ -178,11 +178,13 @@ export const writeRecord = (places: ProjectPlaces, record: ProjectRecord) =>
     Effect.mapError(() => new DockerError({ message: PROJECT_UNWRITTEN }))
   );
 
-/** Every project written down, and the names of the files that hold none devboxd can read. */
-export const readRecords = (places: ProjectPlaces) =>
+/**
+ * Every record in `dir`, each a JSON file `schema` reads, and the names of the files that hold none
+ * devboxd can read.
+ */
+export const recordsIn = <A>(dir: string, schema: Schema.Codec<A, string>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const dir = projectsDir(places);
 
     const names = yield* fs
       .readDirectory(dir)
@@ -195,10 +197,7 @@ export const readRecords = (places: ProjectPlaces) =>
         Effect.option,
         Effect.map((text) => ({
           file,
-          record: Option.flatMap(
-            text,
-            Schema.decodeUnknownOption(ProjectRecordJson)
-          ),
+          record: Option.flatMap(text, Schema.decodeUnknownOption(schema)),
         }))
       )
     );
@@ -210,6 +209,10 @@ export const readRecords = (places: ProjectPlaces) =>
       ),
     };
   });
+
+/** Every project written down, and the names of the files that hold none devboxd can read. */
+export const readRecords = (places: ProjectPlaces) =>
+  recordsIn(projectsDir(places), ProjectRecordJson);
 
 /** What the checks of `project` found before, or null where its file is missing or holds nothing devboxd can read. */
 export const readChecked = (places: ProjectPlaces, project: string) =>

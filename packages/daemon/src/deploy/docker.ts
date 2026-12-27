@@ -195,6 +195,22 @@ export const headOf = (source: Repo, env: GitEnv) =>
     });
   });
 
+/** The digest `image`, which is on the machine, has at its registry, or undefined where docker knows none. */
+export const digestOf = (image: string) =>
+  Effect.map(
+    docker([
+      "image",
+      "inspect",
+      "--format",
+      "{{range .RepoDigests}}{{println .}}{{end}}",
+      image,
+    ]),
+    (digests) =>
+      digests
+        .split("\n")
+        .find((each) => DIGEST.test(each) && repoOf(each) === repoOf(image))
+  );
+
 /** What a new release is built from. */
 export interface Newest {
   readonly of: string;
@@ -228,19 +244,7 @@ export const newestOf = (source: ProjectSource, env: GitEnv, log: string) =>
       (ran) => orWhy(ran, `docker did not pull ${source.image}`)
     );
 
-    const digests = yield* docker([
-      "image",
-      "inspect",
-      "--format",
-      "{{range .RepoDigests}}{{println .}}{{end}}",
-      source.image,
-    ]);
-
-    const digest = digests
-      .split("\n")
-      .find(
-        (each) => DIGEST.test(each) && repoOf(each) === repoOf(source.image)
-      );
+    const digest = yield* digestOf(source.image);
 
     return {
       of: digest ?? source.image,
@@ -380,28 +384,27 @@ const Containers = Schema.fromJsonString(
   )
 );
 
-/** A release's container, as docker has it now. `address` is "" while it does not run. */
-export interface Container {
-  readonly release: string;
+/** A container, as docker has it now. */
+export interface Labelled {
+  readonly labels: Readonly<Record<string, string>>;
   readonly running: boolean;
   /** Whether it exited and docker waits to start it again, which it does ever more slowly. */
   readonly restarting: boolean;
   readonly startedAt: string;
   readonly exitCode: number;
-  readonly address: string;
+  /** The address it has on each of its networks, by name, "" while it does not run. */
+  readonly addresses: Readonly<Record<string, string>>;
 }
 
-const RELEASE = /^\d+$/u;
-
-/** The containers devboxd made for `project`, running or not. */
-export const containersOf = (project: string) =>
+/** The containers whose `label` is `value`, running or not. */
+export const labelled = (label: string, value: string) =>
   Effect.gen(function* () {
     const ids = yield* docker([
       "ps",
       "--all",
       "--quiet",
       "--filter",
-      `label=${PROJECT_LABEL}=${project}`,
+      `label=${label}=${value}`,
     ]);
 
     if (ids === "") {
@@ -417,21 +420,45 @@ export const containersOf = (project: string) =>
       });
     }
 
-    return read.value
+    return read.value.map(
+      ({ Config, NetworkSettings, State }) =>
+        ({
+          labels: Config.Labels ?? {},
+          running: State.Status === "running",
+          restarting: State.Status === "restarting",
+          startedAt: State.StartedAt,
+          exitCode: State.ExitCode,
+          addresses: Object.fromEntries(
+            Object.entries(NetworkSettings.Networks).map(
+              ([network, { IPAddress }]) => [network, IPAddress]
+            )
+          ),
+        }) satisfies Labelled
+    );
+  });
+
+/** A release's container, as docker has it now. `address` is "" while it does not run. */
+export interface Container extends Omit<Labelled, "addresses" | "labels"> {
+  readonly release: string;
+  readonly address: string;
+}
+
+const RELEASE = /^\d+$/u;
+
+/** The containers devboxd made for `project`, running or not. */
+export const containersOf = (project: string) =>
+  Effect.map(labelled(PROJECT_LABEL, project), (containers) =>
+    containers
       .map(
-        ({ Config, NetworkSettings, State }) =>
+        ({ addresses, labels, ...container }) =>
           ({
-            release: Config.Labels?.[RELEASE_LABEL] ?? "",
-            running: State.Status === "running",
-            restarting: State.Status === "restarting",
-            startedAt: State.StartedAt,
-            exitCode: State.ExitCode,
-            address:
-              NetworkSettings.Networks[networkOf(project)]?.IPAddress ?? "",
+            ...container,
+            release: labels[RELEASE_LABEL] ?? "",
+            address: addresses[networkOf(project)] ?? "",
           }) satisfies Container
       )
-      .filter(({ release }) => RELEASE.test(release));
-  });
+      .filter(({ release }) => RELEASE.test(release))
+  );
 
 /** The releases of `project` whose image is on the machine. */
 export const builtOf = (project: string) =>
@@ -452,7 +479,7 @@ export const heldOf = (project: string) =>
   });
 
 const ABSENT =
-  /no such (?:container|image|network|object)|network \S+ not found/iu;
+  /no such (?:container|image|network|object|volume)|network \S+ not found/iu;
 
 /** Whether docker holds what `args` inspect. It fails, and does not say no, where docker does not answer. */
 export const exists = (args: readonly string[]) =>
@@ -605,14 +632,9 @@ export const remove = (project: string, release: string) =>
 
 const SAID_BYTES = 1024 * 1024;
 
-/**
- * The last `lines` lines a release's container wrote, `SAID_BYTES` at most, or none where it has no
- * container.
- */
-export const saidBy = (project: string, release: string, lines: number) =>
+/** The last `lines` lines the container `name` wrote, `SAID_BYTES` at most, or none where there is none. */
+export const saidIn = (name: string, lines: number) =>
   Effect.gen(function* () {
-    const name = containerOf(project, release);
-
     const isThere = yield* exists(["container", "inspect", name]).pipe(
       Effect.orElseSucceed(() => false)
     );
@@ -638,6 +660,10 @@ export const saidBy = (project: string, release: string, lines: number) =>
 
     return ran.code === 0 ? Option.some(ran.stdout) : Option.none<string>();
   });
+
+/** The last `lines` lines a release's container wrote, or none where it has no container. */
+export const saidBy = (project: string, release: string, lines: number) =>
+  saidIn(containerOf(project, release), lines);
 
 /** Takes `project`'s network off the machine, once `PROXY` has left it. */
 export const removeNetwork = (project: string) =>
