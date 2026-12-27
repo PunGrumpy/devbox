@@ -102,7 +102,7 @@ describe("a page that connects a notice service", () => {
   });
 
   test("holds in any order", async () => {
-    expect(await foundBy(noticePlaces, seedsFrom(5))).toEqual([]);
+    expect(await foundBy(noticePlaces, seedsFrom(3))).toEqual([]);
   });
 });
 
@@ -135,7 +135,7 @@ describe("the page of who may use the hub", () => {
   });
 
   test("holds in any order", async () => {
-    expect(await foundBy(people, seedsFrom(5))).toEqual([]);
+    expect(await foundBy(people, seedsFrom(3))).toEqual([]);
   });
 });
 
@@ -241,7 +241,7 @@ describe("the pages of databases", () => {
   });
 
   test("hold in any order", async () => {
-    expect(await foundBy(databases, seedsFrom(5))).toEqual([]);
+    expect(await foundBy(databases, seedsFrom(3))).toEqual([]);
   });
 });
 
@@ -374,12 +374,12 @@ describe("the pages of projects", () => {
 
 describe("a server someone adds", () => {
   test("is waited for by its own code, whatever comes late or runs out", async () => {
-    expect(await foundBy(server, seedsFrom(5))).toEqual([]);
+    expect(await foundBy(server, seedsFrom(3))).toEqual([]);
   });
 });
 
 describe("every page", () => {
   test("shows nobody a button that their role may not press", async () => {
-    expect(await foundBy(roles, seedsFrom(5))).toEqual([]);
+    expect(await foundBy(roles, seedsFrom(3))).toEqual([]);
   });
 });

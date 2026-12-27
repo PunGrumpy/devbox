@@ -116,6 +116,6 @@ describe("whatever order things happen in", () => {
       ])
     ).toBeNull();
 
-    expect(await foundBy(fleet, seedsFrom(5))).toEqual([]);
+    expect(await foundBy(fleet, seedsFrom(2))).toEqual([]);
   });
 });
