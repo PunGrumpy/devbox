@@ -134,4 +134,14 @@ describe("install.sh before bun", () => {
     expect(r.err).not.toContain("unzip is required");
     expect(r.calls.some((c) => c.startsWith("curl"))).toBe(false);
   });
+
+  test("without git it says what git is for, and how to get it", () => {
+    expect(on.bun.code).toBe(1);
+    expect(on.bun.err).toContain("git is required to download devbox");
+  });
+
+  test("a bun installer that fails is said, not read as a bun that is there", () => {
+    expect(on.unzip.code).toBe(1);
+    expect(on.unzip.err).toContain("Bun did not install");
+  });
 });
