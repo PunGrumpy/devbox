@@ -9,7 +9,8 @@ import { machines } from "@devbox/machine/machines.ts";
 import { exitCodeOf, Output } from "@devbox/machine/output.ts";
 import { pair } from "@devbox/machine/pair.ts";
 import { T3Process } from "@devbox/machine/t3-process.ts";
-import { BunRuntime, BunServices } from "@effect/platform-bun";
+import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import * as BunServices from "@effect/platform-bun/BunServices";
 import { Effect, Layer, Schema } from "effect";
 import { CliConfig, CliOutput, Command, GlobalFlag } from "effect/cli";
 
