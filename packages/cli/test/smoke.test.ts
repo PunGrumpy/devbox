@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -17,6 +23,9 @@ const DoctorSchema = Schema.Struct({
 
 const buildDir = mkdtempSync(path.join(tmpdir(), "devbox-build-"));
 const binary = path.join(buildDir, "devbox");
+
+const daemon = path.join(buildDir, "devboxd");
+const project = path.join(buildDir, "project");
 
 const source = path.join(import.meta.dir, "../src/cli.ts");
 
@@ -47,16 +56,20 @@ let diskFull: ReturnType<typeof inShell>;
 let readerGone: ReturnType<typeof inShell>;
 
 beforeAll(() => {
-  const build = Bun.spawnSync([
-    "bun",
-    "build",
-    "src/cli.ts",
-    "--compile",
-    "--outfile",
-    binary,
-  ]);
+  for (const [of, outfile] of [
+    ["cli", binary],
+    ["daemon", daemon],
+  ] as const) {
+    const build = Bun.spawnSync(["bun", "run", "build", "--outfile", outfile], {
+      cwd: path.join(import.meta.dir, "../..", of),
+    });
 
-  expect(build.exitCode).toBe(0);
+    expect(build.exitCode).toBe(0);
+  }
+
+  mkdirSync(project);
+  writeFileSync(path.join(project, "bunfig.toml"), 'preload = ["./own.ts"]\n');
+  writeFileSync(path.join(project, "own.ts"), 'console.log("ran own.ts");\n');
 
   const f = makeFixture();
   const env = { ...f.env, PATH: process.env.PATH ?? "", NO_COLOR: "1" };
@@ -106,3 +119,20 @@ test.skipIf(!existsSync("/dev/full"))(
 test("a reader that stops early, such as head, hears nothing", () => {
   expect(readerGone).toEqual({ code: 0, err: "" });
 });
+
+test.each([
+  ["devbox", binary],
+  ["devboxd", daemon],
+])(
+  "a compiled %s runs no code of the folder it is started in",
+  (_name, file) => {
+    const ran = Bun.spawnSync([file, "--version"], {
+      cwd: project,
+      env: { HOME: buildDir },
+      stdin: "ignore",
+    });
+
+    expect(ran.exitCode).toBe(0);
+    expect(ran.stdout.toString()).not.toContain("ran own.ts");
+  }
+);
