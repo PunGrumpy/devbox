@@ -1238,6 +1238,7 @@ describe("devbox hub on a machine", () => {
 
   test("asks the machine's spoke for a journal and nothing else, and passes on why it refuses", async () => {
     const { answerPost } = m;
+    const before = m.posts.length;
 
     m.answerPost = (posted) =>
       posted.url.endsWith("/api/do")
@@ -1253,8 +1254,10 @@ describe("devbox hub on a machine", () => {
 
     expect(said.isError).toBe(true);
     expect(said.text).toContain("has no devboxd");
-    expect(m.posts.map(({ url }) => url)).toEqual([`${SPOKE}/api/do`]);
-    expect(JSON.parse(m.posts[0]?.body ?? "{}")).toMatchObject({
+    expect(m.posts.slice(before).map(({ url }) => url)).toEqual([
+      `${SPOKE}/api/do`,
+    ]);
+    expect(JSON.parse(m.posts[before]?.body ?? "{}")).toMatchObject({
       do: "journal",
       unit: "nginx.service",
       lines: "100",
