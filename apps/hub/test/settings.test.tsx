@@ -66,7 +66,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 
-let root: Root | null = null;
+const roots: Root[] = [];
 let signedOut = 0;
 
 beforeEach(() => {
@@ -78,9 +78,10 @@ beforeEach(() => {
 
 afterEach(async () => {
   await step(() => {
-    root?.unmount();
+    for (const root of roots.splice(0)) {
+      root.unmount();
+    }
   });
-  root = null;
   document.body.replaceChildren();
   document.head.replaceChildren();
   themePreference.choose("system");
@@ -103,7 +104,7 @@ const opened = async (
 
   const shown = createRoot(host);
 
-  root = shown;
+  roots.push(shown);
   await settledStep(() => {
     shown.render(
       <Settings
