@@ -213,7 +213,7 @@ export const databases = pageSearch({
   atRest: (seen) => wrongList(seen) ?? waitsForGone(seen),
   drops: /Signed out|No such/u,
   hides:
-    /No machine here can run a database|is offline, so the hub can ask it/u,
+    /No machine here can run a database|is offline, so the hub can ask it|has no project the hub knows of/u,
   somebody: SOMEBODY,
   steps: (random) =>
     Array.from({ length: 1 + random.int(3) }, () =>
