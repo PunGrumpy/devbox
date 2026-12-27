@@ -189,7 +189,46 @@ const workspaceSchema = z.object({
   user: z.string(),
 });
 
+const databaseSchema = z.object({
+  backup: z
+    .object({
+      dumps: z.array(z.object({ at: z.string(), id: z.string() })),
+      last: backupSchema,
+      running: z.boolean(),
+    })
+    .nullable()
+    .optional(),
+  engine: z.string(),
+  image: z.string().nullable(),
+  last: z.object({
+    askedAt: z.string(),
+    askedBy: z.string(),
+    endedAt: z.string().nullable(),
+    outcome: z.string(),
+    step: z.string().nullable(),
+    why: z.string().nullable(),
+  }),
+  name: z.string(),
+  projects: z
+    .array(
+      z.object({
+        connected: z.boolean(),
+        env: z.string(),
+        project: z.string(),
+      })
+    )
+    .optional(),
+  running: z.boolean(),
+  version: z.string(),
+  volume: z.string(),
+});
+
 const hostSchema = z.object({
+  databases: z
+    .array(databaseSchema.nullable().catch(null))
+    .transform((databases) => databases.filter((each) => each !== null))
+    .optional()
+    .catch(undefined),
   disks: z.array(
     z.object({
       device: z.string(),
@@ -418,6 +457,13 @@ export type Machine = z.infer<typeof machineSchema>;
  * has sent none, from a hub too old to keep one, and in a shape this page does not know.
  */
 export type Host = z.infer<typeof hostSchema>;
+
+/**
+ * A database as its machine reports it, as `Database` in packages/machine/src/database.ts shapes it.
+ * `projects` is absent from a devboxd that connects none, and `backup` from one that makes none. It
+ * is null where root has set no backups up.
+ */
+export type Database = z.infer<typeof databaseSchema>;
 
 /** How a machine's backups stand, by the last run that ended. */
 export type Backup = z.infer<typeof backupSchema>;
