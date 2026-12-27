@@ -2,7 +2,8 @@ import { brotliCompressSync } from "node:zlib";
 
 import { Glob } from "bun";
 
-const OUT = new URL("../out", import.meta.url).pathname;
+const SITE = new URL("..", import.meta.url).pathname;
+const OUT = `${SITE}out`;
 const LIMIT_BYTES = 45_000;
 const STYLESHEET = "link[rel=stylesheet]";
 const FONT = /url\((?<path>[^)]+\.woff2)\)/gu;
@@ -80,6 +81,88 @@ export const finish = async (
     .transform(html);
 };
 
+const FONTS = 2;
+
+/**
+ * What is wrong with a finished front page, in words, or nothing. Each of these follows from how
+ * Next writes its HTML, so a new version can break the page without failing its own build.
+ */
+export const faultsOf = (html: string) => {
+  const found = { copy: 0, h1: 0, hidden: "", picture: 0, style: "" };
+  let script = "";
+
+  const count = (name: "copy" | "h1" | "picture") => ({
+    element: () => {
+      found[name] += 1;
+    },
+  });
+
+  new HTMLRewriter()
+    .on("h1", count("h1"))
+    .on("[data-copy]", count("copy"))
+    .on("[data-picture]", count("picture"))
+    .on("[hidden]", {
+      text: ({ text }) => {
+        found.hidden += text;
+      },
+    })
+    .on("style", {
+      text: ({ text }) => {
+        found.style += text;
+      },
+    })
+    .on("body > script", {
+      text: ({ text }) => {
+        script += text;
+      },
+    })
+    .transform(html);
+
+  const fonts = found.style.split("url(data:font/woff2;base64,").length - 1;
+
+  const holds = [
+    [found.style !== "", "It has no styles."],
+    [fonts === FONTS, `Its styles hold ${fonts} fonts, not ${FONTS}.`],
+    [!html.includes(".woff2"), "It asks for a font file."],
+    [found.h1 === 1, `It has ${found.h1} h1 headings, not one.`],
+    [found.hidden.trim() === "", "It holds words nobody is shown."],
+    [
+      script.includes("[data-copy]") && script.includes("[data-picture]"),
+      "Its script does not run the copy button and the picture.",
+    ],
+    [
+      found.copy > 0 && found.picture > 0,
+      "It has no copy button or no picture for its script to run.",
+    ],
+  ] as const;
+
+  return holds.flatMap(([isTrue, fault]) => (isTrue ? [] : [fault]));
+};
+
+const CLIENT = /^(?:"use client"|'use client')/mu;
+const RUNS_THE_SCRIPT = "components/behaviour.tsx";
+
+/**
+ * The parts under `site` that ask for React in the browser. They would work under `next dev` and do
+ * nothing in the build, which leaves React out.
+ */
+export const clientPartsOf = async (site: string) => {
+  const parts: string[] = [];
+
+  for await (const name of new Glob(
+    "{app,components}/**/*.{js,jsx,ts,tsx}"
+  ).scan(site)) {
+    if (
+      name !== RUNS_THE_SCRIPT &&
+      CLIENT.test(await Bun.file(`${site}/${name}`).text())
+    ) {
+      parts.push(name);
+    }
+  }
+
+  return parts.toSorted();
+};
+
 const bundled = async () => {
   const { outputs } = await Bun.build({
     entrypoints: [new URL("start.ts", import.meta.url).pathname],
@@ -100,6 +183,14 @@ const bundled = async () => {
 };
 
 if (import.meta.main) {
+  const clientParts = await clientPartsOf(SITE);
+
+  if (clientParts.length > 0) {
+    throw new Error(
+      `The build leaves React out, so these would do nothing: ${clientParts.join(", ")}. Put what they do in lib/behave.ts.`
+    );
+  }
+
   const script = await bundled();
 
   for await (const name of new Glob("*.html").scan(OUT)) {
@@ -108,6 +199,12 @@ if (import.meta.main) {
   }
 
   const page = await fileAt(OUT, "index.html").text();
+  const faults = faultsOf(page);
+
+  if (faults.length > 0) {
+    throw new Error(`The front page is broken. ${faults.join(" ")}`);
+  }
+
   const weight = brotliCompressSync(page).length;
 
   console.log(`index.html: ${(weight / 1000).toFixed(1)} kB`);
