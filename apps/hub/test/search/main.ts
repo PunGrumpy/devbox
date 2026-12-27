@@ -4,6 +4,7 @@ import type { Look } from "../../../../packages/cli/test/search/search";
 import { addMachine } from "./add-machine";
 import { command } from "./command";
 import { log } from "./log";
+import { noticePlaces } from "./notice-places";
 import { setup } from "./setup";
 import { store } from "./store";
 import { views } from "./views";
@@ -15,6 +16,7 @@ const SEARCHES = new Map<string, Look>([
   ["log", searching(log)],
   ["command", searching(command)],
   ["views", searching(views)],
+  ["notice-places", searching(noticePlaces)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

@@ -350,7 +350,7 @@ describe("connecting a service", () => {
 
     await press("Check again");
 
-    expect(field("Webhook address").value).toBe("");
+    expect(field("Webhook address").value).toBe(ADDRESS);
   });
 
   test("shows that command from the start when the hub says it cannot save, until it can", async () => {
