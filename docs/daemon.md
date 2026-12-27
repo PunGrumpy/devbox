@@ -25,7 +25,7 @@ The command allows every [op](#root-ops-a-hub-can-ask-for) the page offers but `
 
 Run the install command again without `DEVBOX_JOIN=<code>` to update. devboxd keeps its token, and your projects go on serving.
 
-`enroll` writes its settings from its flags alone. So whenever you run it, by hand or through `daemon.sh`, give every `--trust`, `--name` and `--ops` you want to keep. `--ops` replaces the whole list. Where the page needs an op the machine does not allow, it shows the full command to run there as root:
+Run again for the same hub, `enroll` keeps each `--trust`, `--name` and `--ops` you leave out. devboxd 0.2.0 and older keep none of them, so give it every flag again. A list you give replaces the whole one before, and `enroll` says which keys and ops the machine loses. Give `none` as the whole list to give all of them up. Another hub gets none of them, and the ops go too when `--trust` names none of the keys that had them. Where the page needs an op the machine does not allow, it shows the full command to run there as root:
 
 ```sh
 sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --name edge-7 --ops project,deploy,journal,restart-unit
@@ -35,7 +35,7 @@ sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --name edge-
 
 ### What the install does
 
-`daemon.sh` downloads the build for the machine and `SHA256SUMS` from this repo's latest release, or `DEVBOX_REPO`'s, over https alone. It checks the sum, installs the binary, and runs `devboxd enroll` with the rest of its arguments. `enroll` trades the code for a join token and starts `devboxd.service`.
+`daemon.sh` downloads the build for the machine and `SHA256SUMS` from this repo's latest release, or `DEVBOX_REPO`'s, over https alone. It checks the sum, tries the binary, installs it, and runs `devboxd enroll` with the rest of its arguments. `enroll` trades the code for a join token and starts `devboxd.service`.
 
 The code goes in `DEVBOX_JOIN`, since a command line shows in the process list and in sudo's log. `daemon.sh` and `enroll` both refuse a code in an argument. The code works once.
 
@@ -50,13 +50,13 @@ The code goes in `DEVBOX_JOIN`, since a command line shows in the process list a
 | `/var/lib/devbox/unloaded` | There only while devboxd has yet to start on a change |
 | `/run/devboxd.lock` | A lock, while `enroll` or a leave changes these files |
 | `/run/devboxd` | With `--workspace`, the socket that user's agent connects to |
-| `/var/log/devbox/actions.log` | A line for each op a hub asked for, `0600` |
+| `/var/log/devbox/actions.log` | A line for each op a hub asked for, `0600`. It starts anew at 16 MiB, and the last four stay beside it |
 
 Projects and their backups have [paths of their own](projects.md#where-it-keeps-things), and so do [databases](databases.md#where-it-keeps-things).
 
 ## Root ops a hub can ask for
 
-A machine does only the ops `--ops` names, with a comma between. Without `--ops` it does none.
+A machine does only the ops `--ops` names, with a comma between. One that was never given `--ops` does none.
 
 | Op | What it lets the hub do |
 | --- | --- |
@@ -77,7 +77,7 @@ A machine does only the ops `--ops` names, with a comma between. Without `--ops`
 
 Each request needs a signature from a trusted key over a nonce devboxd handed out in the last minute.
 
-Before it runs an op, devboxd writes a line to `/var/log/devbox/actions.log`: when, what, and the fingerprint of the key that signed it. A second line says how it went. It writes nothing for `project-log`, which a page asks for every few seconds. When it cannot write there, or when someone other than root owns the log or its directory, it runs nothing until root puts that right.
+Before it runs an op, devboxd writes a line to `/var/log/devbox/actions.log`: when, what, and the fingerprint of the key that signed it. A second line says how it went. It writes nothing for `project-log`, which a page asks for every few seconds. When it cannot write there, or when someone other than root owns the log or its directory, it runs nothing until root puts that right. A key that asks for more than 120 such things in a minute, or writes more than 1,000 secrets, gets 429 for the rest.
 
 In a journal, devboxd puts `[redacted]` for what it can tell is a password, a token, a key or a sign-in link.
 
@@ -99,7 +99,7 @@ In a journal, devboxd puts `[redacted]` for what it can tell is a password, a to
 | `sudo systemctl enable --now devboxd` | Starts it again, as it was |
 | `sudo devboxd uninstall` | Removes the binary, the unit, the log and devboxd's settings |
 
-`uninstall` leaves your projects and databases running, with their data. Remove those on the hub first if you want them gone.
+`uninstall` leaves your projects and databases running, with their data. Remove those on the hub first if you want them gone. If it stops half way, run it again.
 
 ## Move a machine from its spoke to devboxd
 

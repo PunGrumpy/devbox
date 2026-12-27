@@ -114,7 +114,7 @@ export const topOf = (all: readonly Process[]) => {
  * A reader of this machine's processes, which keeps the CPU ticks of each between its rounds: a
  * process's CPU is the percent of one core it used since the round before, 0 in the first round.
  * Each round gives the busiest and the largest, as `topOf` picks them. A process that ends while it
- * is read is left out, and a machine with no `/proc` has none.
+ * is read is left out. Null on a machine with no `/proc`, which cannot tell.
  */
 export const processesReader = () => {
   let last: Round | null = null;
@@ -126,10 +126,14 @@ export const processesReader = () => {
     const read = (file: string) => fs.readFileString(file).pipe(Effect.option);
 
     const [entries, passwd, uptime] = yield* Effect.all([
-      fs.readDirectory(proc).pipe(Effect.orElseSucceed(() => [])),
+      fs.readDirectory(proc).pipe(Effect.orElseSucceed(() => null)),
       read(path.join(host.etc, "passwd")),
       read(path.join(proc, "uptime")),
     ]);
+
+    if (entries === null) {
+      return null;
+    }
 
     const users = usersOf(Option.getOrElse(passwd, () => ""));
 

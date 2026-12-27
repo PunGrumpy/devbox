@@ -181,7 +181,7 @@ describe("the apps a spoke reports", () => {
     ]);
   });
 
-  test("Capy Dock installed in the home directory is reported with its version, running while Capy's unit is active", async () => {
+  test("Capy installed in the home directory is reported with its version, running while Capy's unit is active", async () => {
     const m = setUp();
     const capy = path.join(m.home, ".capy/bin/capy");
     mkdirSync(path.dirname(capy), { recursive: true });

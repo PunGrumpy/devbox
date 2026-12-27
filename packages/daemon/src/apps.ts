@@ -44,7 +44,7 @@ export interface Probed {
   readonly agentBrowser: Option.Option<string | null>;
   /** Board's version and whether its unit is active, when Board is installed. */
   readonly board: Option.Option<ServerProbe>;
-  /** Capy Dock's version and whether its unit is active, when the dock is installed. */
+  /** Capy's version and whether its unit is active, when the dock is installed. */
   readonly capy: Option.Option<ServerProbe>;
 }
 

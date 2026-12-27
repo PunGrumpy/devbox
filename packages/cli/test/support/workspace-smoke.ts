@@ -169,7 +169,7 @@ const isSpokes = (entries: readonly Machine[]) => {
 const enrollFlags = (
   base: string,
   key: string,
-  ops: readonly string[],
+  ops: readonly string[] | null,
   user = SMOKE_USER
 ) => [
   "--hub",
@@ -177,7 +177,7 @@ const enrollFlags = (
   `--trust=${key}`,
   "--workspace",
   user,
-  ...(ops.length === 0 ? [] : ["--ops", ops.join(",")]),
+  ...(ops === null ? [] : [`--ops=${ops.join(",")}`]),
 ];
 
 const managerAnswers = async (uid: string) => {
@@ -412,6 +412,18 @@ const apply = async ({ base, cookie }: Smoke) =>
     cookie
   );
 
+const runEnded = async (smoke: Smoke, run: string) =>
+  await until(
+    async () => {
+      const read = await logRead(smoke, run);
+
+      return read.status === 200 ? readJson(Logged, await read.text()) : null;
+    },
+    (log) => log !== null && log.endedAt !== null,
+    within(RUN_ENDS_WITHIN_MS),
+    2000
+  );
+
 const uidsRunning = async (pattern: string) => {
   const running = await linesOf(["ps", "-eo", "uid=,args="]);
 
@@ -451,16 +463,7 @@ const checkApply = async (smoke: Smoke, scratch: string) => {
     `got ${JSON.stringify(uids)}`
   );
 
-  const ended = await until(
-    async () => {
-      const read = await logRead(smoke, run);
-
-      return read.status === 200 ? readJson(Logged, await read.text()) : null;
-    },
-    (log) => log !== null && log.endedAt !== null,
-    within(RUN_ENDS_WITHIN_MS),
-    2000
-  );
+  const ended = await runEnded(smoke, run);
 
   const foreign = await sudoSays(
     "find",
@@ -570,24 +573,54 @@ const checkBackAfterRestart = async ({ base, cookie }: Smoke) => {
   );
 };
 
-const checkGateClosed = async (smoke: Smoke, key: string, run: string) => {
-  const again = await ran([
+const enrollAgain = async (
+  { base }: Smoke,
+  key: string,
+  ops: readonly string[] | null
+) =>
+  await ran([
     "sudo",
     "-n",
     "devboxd",
     "enroll",
-    ...enrollFlags(smoke.base, key, []),
+    ...enrollFlags(base, key, ops),
   ]);
 
+const checkOpsKept = async (smoke: Smoke, key: string) => {
+  const again = await enrollAgain(smoke, key, null);
+  const applied = await apply(smoke);
+  const said = await applied.text();
+
   check(
-    again.code === 0,
-    "8. enroll again without workspace in --ops",
-    again.stderr
+    again.code === 0 &&
+      again.stderr.includes("--ops workspace") &&
+      applied.status === 202,
+    "8. enroll again without --ops says it keeps workspace, and an apply still answers 202",
+    `${again.code} ${again.stderr} ${applied.status} ${said}`
+  );
+
+  const ended = await runEnded(smoke, readJson(Started, said).run);
+
+  check(
+    ended !== null && ended.endedAt !== null,
+    "8. and the run it started ends",
+    JSON.stringify(ended)
+  );
+};
+
+const checkGateClosed = async (smoke: Smoke, key: string, run: string) => {
+  const again = await enrollAgain(smoke, key, []);
+
+  check(
+    again.code === 0 &&
+      again.stderr.includes("allowed workspace, and no longer does"),
+    "8. enroll again with an empty --ops says workspace is no longer allowed",
+    `${again.code} ${again.stderr}`
   );
 
   const refused = await until(
     async () => await apply(smoke),
-    (answered) => answered.status === 403,
+    ({ status }) => status === 403 || status === 202,
     within(BACK_WITHIN_MS)
   );
 
@@ -597,10 +630,12 @@ const checkGateClosed = async (smoke: Smoke, key: string, run: string) => {
     within(BACK_WITHIN_MS)
   );
 
+  const said = [await refused.text(), await read.text()];
+
   check(
     refused.status === 403 && read.status === 200,
     "8. then an apply answers 403, and a read of the earlier run's log still answers",
-    `${refused.status} ${read.status}`
+    `${refused.status} ${read.status} ${said.join(" ").slice(0, 600)}`
   );
 };
 
@@ -1047,6 +1082,7 @@ export const driveWorkspace = async (
     const token = await sudoSays("cat", JOIN_FILE);
     await checkNoSecrets(smoke, agentPid, [code, token], since);
     await checkBackAfterRestart(smoke);
+    await checkOpsKept(smoke, key);
     await checkGateClosed(smoke, key, run);
     await checkManagerGone(smoke, key);
     await checkMoves(smoke, key, scratch);
