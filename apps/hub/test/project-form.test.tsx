@@ -466,6 +466,16 @@ describe("setting a project up", () => {
   });
 });
 
+test("a new project starts on the machine its address names", async () => {
+  const LAB = allowing("lab-9", "project");
+
+  await mount("#/projects/new?machine=lab-9", EDGE, LAB);
+  await fill();
+  await press("Deploy");
+
+  expect(posted()[0]).toStartWith("POST /api/machines/lab-9/project ");
+});
+
 describe("a new project's repo", () => {
   test("is all the page asks for at first", async () => {
     await mount("#/projects/new", EDGE);

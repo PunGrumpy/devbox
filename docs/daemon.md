@@ -6,11 +6,15 @@
 
 `devboxd` is the agent that will take over from the spoke: one compiled binary that systemd runs as root, so it can report every disk, process, system service, listening port and pending update on its machine. For now it reports to a hub on Cloudflare only. A machine that runs a spoke moves to devboxd [with one command](#move-a-machine-from-its-spoke-to-devboxd). Without `--workspace`, devboxd runs beside the spoke and takes only the [root ops](#root-ops-a-hub-can-ask-for). Then make the code for a name the spoke does not use, such as `edge-7-root`, since a new code for a name stops the token that name held before.
 
-On a Linux machine with systemd, on x86_64 or aarch64, make a code with **Add a machine** on the Worker's page, and run:
+On a Linux machine with systemd, on x86_64 or aarch64, open **New machine** on the Worker's page and pick **A server I have**. Type its name, select **Make the command**, and run what it shows there:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com
+curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com --trust=<hub key> --name edge-7 --ops project,deploy,journal
 ```
+
+The page fills in every [op](#root-ops-a-hub-can-ask-for) but `reboot`. Select **Change** beside what the hub may do to pick others. The command is for the name it was made with, so **Change** beside the name drops it and asks for a new one.
+
+Keep the page open while the command runs. It says when the server is connected and leads to **New project** on it. When no Docker service runs there, it says that first, with the command that installs Docker on Ubuntu, or Debian 13 and newer, and a link to Docker's own page for anything else. It notices when Docker runs with the server's next report, about once a minute. If the page was closed or the name changed meanwhile, type the server's name again: the page says it is connected and leads to the same place.
 
 `daemon.sh` stops with one line unless it runs as root on Linux with systemd. It downloads the build for this machine and `SHA256SUMS` from this repo's latest release, or `DEVBOX_REPO`'s, over https alone, redirects included, checks the sum, and installs the binary to `/usr/local/bin/devboxd`. A running devboxd is restarted onto a new build. It then runs `devboxd enroll` with the rest of its arguments, such as `--trust=<hub key>` and `--name`.
 

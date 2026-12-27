@@ -78,7 +78,7 @@ export const CardFoot = ({ children, note }: CardFootProps) => (
       <div className="text-muted min-w-0 flex-[1_1_14rem] text-sm">{note}</div>
     )}
     {children === undefined ? null : (
-      <div className="ml-auto flex max-w-full shrink-0 items-center gap-2">
+      <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
         {children}
       </div>
     )}

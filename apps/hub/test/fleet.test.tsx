@@ -266,7 +266,7 @@ describe("Home", () => {
 
     expect(text()).not.toContain("online");
     expect(text()).toMatch(
-      /No machines yet\. Add one, and its agents, apps and runs show here\.\s*Add a machine/u
+      /No machines yet\. Add one, and its agents, apps and runs show here\.\s*New machine/u
     );
   });
 });

@@ -112,7 +112,7 @@ const viewOf = (
   }) satisfies AppView;
 
 /**
- * The apps a machine's spoke reports, in the order the Add a machine sheet offers them, then any
+ * The apps a machine's spoke reports, in the order New machine offers them, then any
  * app a newer spoke names, by its id. An app whose spoke could not tell whether it runs is only
  * installed: neither running nor stopped. T3 Code is not among them: a spoke never reports it,
  * and the hub knows it from the machine's state.

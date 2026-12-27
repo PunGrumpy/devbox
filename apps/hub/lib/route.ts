@@ -1,8 +1,12 @@
 import { AGENT_STATUSES } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
+import { HOSTED_BOX_IDS } from "@/lib/hosted-boxes";
+import type { HostedBoxId } from "@/lib/hosted-boxes";
 import { INTEGRATION_IDS } from "@/lib/integrations";
 import type { IntegrationId } from "@/lib/integrations";
 import { STATES } from "@/lib/machines";
+import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
+import type { NewMachineWay } from "@/lib/new-machine";
 import { ACTIVITY_SHOWS } from "@/lib/timeline";
 import type { ActivityShow } from "@/lib/timeline";
 
@@ -167,6 +171,8 @@ export type Route =
     }
   | {
       kind: "project-form";
+      /** The machine a new one opens on, or the first that can when it is left out. */
+      machine?: string;
       /** The project to change, or null to set a new one up. */
       of: { machine: string; name: string } | null;
     }
@@ -175,7 +181,13 @@ export type Route =
       /** The one state the page lists, or every project when it is left out. */
       state?: ProjectFilter;
     }
-  | { kind: "provision" }
+  | {
+      /** The hosted box the provider way opens, or the person's own account when it is left out. */
+      box?: HostedBoxId;
+      kind: "provision";
+      /** How the machine gets here, or the first way this hub offers when it is left out. */
+      way?: NewMachineWay;
+    }
   | {
       kind: "releases";
       /** The one state the page lists, or every release when it is left out. */
@@ -206,6 +218,7 @@ const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
 
 const PROVISION = "new";
+const PROVISION_WAY = `${PROVISION}/`;
 const PROJECTS = "projects";
 const PROJECT = `${PROJECTS}/`;
 const PROJECTS_STATE = `${PROJECTS}?`;
@@ -304,7 +317,15 @@ const agentsOf = (query: string) => {
   return route;
 };
 
+const boxOf = (text: string) => HOSTED_BOX_IDS.find((id) => id === text);
+
 const integrationOf = (text: string) => {
+  const box = boxOf(text);
+
+  if (box !== undefined) {
+    return { box, kind: "provision", way: "provider" } satisfies Route;
+  }
+
   const integration = INTEGRATION_IDS.find((id) => id === text);
 
   return (
@@ -314,13 +335,38 @@ const integrationOf = (text: string) => {
   ) satisfies Route;
 };
 
-const projectOf = (text: string) => {
-  if (text === PROVISION) {
-    return { kind: "project-form", of: null } satisfies Route;
+const newMachineOf = (text: string) => {
+  const [first = "", ...rest] = text.split("/");
+  const way = NEW_MACHINE_WAYS.find((each) => each === first);
+  const box = way === "provider" ? boxOf(rest.join("/")) : undefined;
+
+  if (box !== undefined) {
+    return { box, kind: "provision", way: "provider" } satisfies Route;
   }
 
+  return (
+    way === undefined ? { kind: "provision" } : { kind: "provision", way }
+  ) satisfies Route;
+};
+
+const projectFormOf = (query: string) => {
+  const machine = new URLSearchParams(query).get("machine") ?? "";
+
+  return (
+    machine === ""
+      ? { kind: "project-form", of: null }
+      : { kind: "project-form", of: null, machine }
+  ) satisfies Route;
+};
+
+const projectOf = (text: string) => {
   const ask = text.indexOf("?");
   const path = ask === -1 ? text : text.slice(0, ask);
+
+  if (path === PROVISION) {
+    return projectFormOf(ask === -1 ? "" : text.slice(ask + 1));
+  }
+
   const [machine = "", name = "", after = ""] = path.split("/").map(decoded);
 
   if (machine === "" || name === "") {
@@ -462,7 +508,6 @@ const PLAIN = new Map<string, Route>([
   ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
-  [PROVISION, { kind: "provision" }],
   [`${ACTIVITY}/record`, { kind: "activity", show: "all" }],
   ["topology", { kind: "topology" }],
 ]);
@@ -481,6 +526,10 @@ const parsePath = (path: string) => {
 
   if (isUnder(path, INTEGRATIONS, INTEGRATION)) {
     return integrationOf(path.slice(INTEGRATION.length));
+  }
+
+  if (isUnder(path, PROVISION, PROVISION_WAY)) {
+    return newMachineOf(path.slice(PROVISION_WAY.length));
   }
 
   if (isUnder(path, PROJECTS, PROJECT)) {
@@ -578,6 +627,19 @@ const databaseFormPath = ({
 const projectPath = ({ machine, name }: { machine: string; name: string }) =>
   `${PROJECT}${encodeURIComponent(machine)}/${encodeURIComponent(name)}`;
 
+const projectFormPath = ({
+  machine,
+  of,
+}: Extract<Route, { kind: "project-form" }>) => {
+  if (of !== null) {
+    return `${projectPath(of)}/${CHANGE}`;
+  }
+
+  return machine === undefined
+    ? `${PROJECT}${PROVISION}`
+    : `${PROJECT}${PROVISION}?${new URLSearchParams({ machine }).toString()}`;
+};
+
 const tabPath = (
   tab: DatabaseTab | MachineTab | ProjectTab,
   logs: Readonly<Record<string, string | undefined>>
@@ -601,7 +663,6 @@ const PLAIN_PATH = {
   domains: "domains",
   look: "look",
   overview: "",
-  provision: PROVISION,
   topology: "topology",
 } satisfies Partial<Record<Route["kind"], string>>;
 
@@ -661,6 +722,12 @@ const pathOf = (route: Route) => {
       return statePath(PROJECTS, route.state);
     }
 
+    case "provision": {
+      return [PROVISION, route.way, route.box]
+        .filter((part) => part !== undefined)
+        .join("/");
+    }
+
     case "releases": {
       return statePath(RELEASES, route.state);
     }
@@ -672,9 +739,7 @@ const pathOf = (route: Route) => {
     }
 
     case "project-form": {
-      return route.of === null
-        ? `${PROJECT}${PROVISION}`
-        : `${projectPath(route.of)}/${CHANGE}`;
+      return projectFormPath(route);
     }
 
     default: {

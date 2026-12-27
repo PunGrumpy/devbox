@@ -29,6 +29,7 @@ import type { Rows } from "@/components/secret-editor";
 import { Notice } from "@/components/tab-parts";
 import { withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
+import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import {
   draftOf,
@@ -124,6 +125,8 @@ const Note = ({ held, machine, project, sending }: NoteProps) => {
 interface ProjectFormProps {
   hub: DaemonHub | null;
   machines: readonly Machine[];
+  /** The machine a new project starts on, when the page that led here named one. */
+  on?: string;
   /** The project to change, or null for a new one. */
   project: Project | null;
   projects: readonly Project[];
@@ -552,14 +555,17 @@ const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
   );
 };
 
-const firstOf = (machines: readonly Machine[]) =>
-  (machines.find(takesProjects) ?? machines.at(0))?.name ?? "";
+const startsOn = (machines: readonly Machine[], on = "") =>
+  (machineNamed(machines, on) ?? machines.find(takesProjects) ?? machines.at(0))
+    ?.name ?? "";
 
-const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
+const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   const base = useId();
   const isNew = project === null;
 
-  const [chosen, setChosen] = useState(project?.machine ?? firstOf(machines));
+  const [chosen, setChosen] = useState(
+    project?.machine ?? startsOn(machines, on)
+  );
 
   const rows = useRows();
   const { keep, moved } = useMoved(project);

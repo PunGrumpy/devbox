@@ -218,7 +218,7 @@ describe("a hub with no machines", () => {
 
     expect(headings(html)).toEqual([title]);
     expect(html).toContain("No machines yet.");
-    expect(textsOf(html, "main section button")).toContain("Add a machine");
+    expect(textsOf(html, "main section a")).toContain("New machine");
   });
 });
 
@@ -266,5 +266,25 @@ describe("Refresh in the top bar", () => {
 
     expect(pressed).toBeDefined();
     expect(asked).toBe(1);
+  });
+});
+
+describe("New machine's address", () => {
+  test("opens the way it names", () => {
+    const [way = "", maker] = textsOf(
+      at("#/new/provider"),
+      '[role="radio"][aria-checked="true"]'
+    );
+
+    expect(way).toStartWith("Make one at a provider");
+    expect(maker).toBe("Your own account");
+  });
+
+  test.each([
+    ["upstash", "scripts/upstash-start.sh"],
+    ["instabox", "scripts/instabox-setup.sh"],
+  ])("the old one of %s opens that box", (box, script) => {
+    expect(at(`#/integrations/${box}`)).toContain(script);
+    expect(at("#/new/provider")).not.toContain(script);
   });
 });

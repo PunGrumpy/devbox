@@ -2,24 +2,10 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import { act } from "react";
 
-import { ADD_MACHINE, openDialog } from "@/lib/dialog";
-
 import { livePage } from "./support/live-page";
 import { step } from "./support/step";
 
 const { show } = livePage(390);
-
-const nameField = () => {
-  const field = document.querySelector<HTMLInputElement>(
-    "#add-machine input[id$='-name']"
-  );
-
-  if (field === null) {
-    throw new Error("Add a machine has no name field");
-  }
-
-  return field;
-};
 
 const type = (field: HTMLInputElement, text: string) => {
   Object.getOwnPropertyDescriptor(
@@ -28,44 +14,6 @@ const type = (field: HTMLInputElement, text: string) => {
   )?.set?.call(field, text);
   field.dispatchEvent(new Event("input", { bubbles: true }));
 };
-
-describe("Add a machine", () => {
-  test("keeps what was typed in it while the page moves to a machine and back", async () => {
-    await show("#/machines");
-    await step(() => {
-      type(nameField(), "lab-9");
-    });
-
-    await show("#/machines/edge-7");
-
-    expect(nameField().value).toBe("lab-9");
-
-    await show("#/activity");
-
-    expect(nameField().value).toBe("lab-9");
-  });
-
-  test("takes the search shortcuts as its own while it is open, so Search does not open over it", async () => {
-    await show("#/machines");
-    await step(() => {
-      openDialog(ADD_MACHINE);
-    });
-    await step(() => {
-      document.activeElement?.dispatchEvent(
-        new KeyboardEvent("keydown", { bubbles: true, key: "k", metaKey: true })
-      );
-    });
-
-    const search = document.querySelector<HTMLDialogElement>(
-      'dialog[aria-label="Search the hub"]'
-    );
-
-    expect(
-      document.querySelector<HTMLDialogElement>(`#${ADD_MACHINE}`)?.open
-    ).toBe(true);
-    expect(search?.open).toBe(false);
-  });
-});
 
 const toggle = () => {
   const found = document.querySelector<HTMLButtonElement>(

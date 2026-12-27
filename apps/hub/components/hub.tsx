@@ -10,7 +10,6 @@ import {
 } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
-import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
 import { Databases } from "@/components/databases";
@@ -24,6 +23,7 @@ import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
 import { Menu } from "@/components/menu";
+import { NewMachine } from "@/components/new-machine";
 import { NewMenu } from "@/components/new-menu";
 import { PageLink } from "@/components/page-link";
 import {
@@ -38,7 +38,6 @@ import { Clipped } from "@/components/popover";
 import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
-import { NewMachine } from "@/components/provision";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
@@ -599,8 +598,8 @@ export const HubPage = ({
   const looks = useLooks(snapshot, items, projects.projects, now);
 
   const offers = useMemo(
-    () => offersOf({ deploys, enrolls: snapshot.enroll }, user?.role),
-    [deploys, snapshot.enroll, user?.role]
+    () => offersOf({ deploys }, user?.role),
+    [deploys, user?.role]
   );
 
   const nav = {
@@ -691,9 +690,11 @@ export const HubPage = ({
     if (route.kind === "provision") {
       return (
         <NewMachine
+          box={route.box}
           enroll={snapshot.enroll}
           hubKey={snapshot.key}
           machines={machines}
+          way={route.way}
         />
       );
     }
@@ -819,13 +820,6 @@ export const HubPage = ({
             />,
             page()
           )}
-      {offers.has("add-machine") ? (
-        <AddMachine
-          enroll={snapshot.enroll}
-          hubKey={snapshot.key}
-          machines={machines}
-        />
-      ) : null}
     </Shell>
   );
 };
