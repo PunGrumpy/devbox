@@ -399,6 +399,10 @@ export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
             return refused(404, NO_DATABASE);
           }
 
+          if (kept.record.leaving) {
+            return Result.succeed(kept);
+          }
+
           if (kept.record.last.outcome === "settling") {
             return refused(409, DATABASE_SETTLING);
           }
