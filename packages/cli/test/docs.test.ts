@@ -135,7 +135,6 @@ const subcommandsIn = (help: string) =>
 
 interface Named {
   readonly named: readonly string[];
-  /** A word where a subcommand goes that is none. */
   readonly unknown: string | null;
 }
 
@@ -244,7 +243,6 @@ test("the tables of Set up a machine have the flags of devbox up", async () => {
 const NAME = /\b[A-Z][A-Z\d]*(?:_[A-Z\d]+)+\b/gu;
 const SETTING = /^(?:DEVBOX|HUB)_|^GITHUB_CLIENT_|^T3_|^RESTIC_HOST$/u;
 
-/** The names in a block of only `NAME=value` lines, which is a file devbox reads. */
 const inEnvFiles = (text: string) =>
   [
     ...text.matchAll(
@@ -293,7 +291,6 @@ const LEADS_TO_A_LABEL =
 
 const BETWEEN_LABELS = /^(?:,|, and|, or| and| or| >)? $/u;
 
-/** The bold words a person is told to press or open, in the sections about the hub page. */
 const labelsIn = (text: string) =>
   text
     .split(/^(?=#+ )/mu)
@@ -335,8 +332,7 @@ test("a label the docs say to press or open is one the hub page shows", () => {
   ).toEqual([]);
 });
 
-const ROUTE =
-  /(?<method>[A-Z]+) (?<route>\/api\/[^\s`?]+)(?<after>` answers 405)?/gu;
+const REFUSED = "POST /api/login";
 
 const NOT_THERE = "Nothing is here.";
 
@@ -344,11 +340,14 @@ test("the hub on Cloudflare takes each request in the docs", async () => {
   const hub = workerHub(memoryKv(), BOTH_TOKENS, []);
 
   const requests = PAGES.flatMap((page) =>
-    [...read(page).matchAll(ROUTE)].flatMap(({ groups }) =>
-      groups?.after === undefined
-        ? [{ page, method: groups?.method ?? "", route: groups?.route ?? "" }]
-        : []
-    )
+    codeOf(read(page)).flatMap((code) => {
+      const [method = "", url = ""] = code.split(" ");
+      const [route = ""] = url.split("?");
+
+      return route.startsWith("/api/") && code !== REFUSED
+        ? [{ page, method, route }]
+        : [];
+    })
   );
 
   const wrong = await Promise.all(
