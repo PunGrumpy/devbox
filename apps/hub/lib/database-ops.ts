@@ -1,3 +1,4 @@
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { ENGINE } from "@/lib/databases";
 import type { DatabaseName, DatabaseVersion } from "@/lib/databases";
@@ -35,7 +36,7 @@ const ask = async (
 export const requestDatabase = async (
   database: DatabaseName,
   version: DatabaseVersion,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await ask(
     {
@@ -53,7 +54,7 @@ export const requestDatabase = async (
  */
 export const requestUpdate = async (
   database: DatabaseName,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await ask(
     {
@@ -77,7 +78,7 @@ export interface ConnectAsked {
 export const requestConnect = async (
   database: DatabaseName,
   { env, project, replace }: ConnectAsked,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await ask(
     {
@@ -93,7 +94,7 @@ export const requestConnect = async (
 export const requestDisconnect = async (
   database: DatabaseName,
   project: string,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await ask(
     {
@@ -108,7 +109,7 @@ export const requestDisconnect = async (
 /** Has a machine back a database up now. */
 export const requestDump = async (
   database: DatabaseName,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await ask(
     {
@@ -132,7 +133,7 @@ export interface RestoreAsked {
 export const requestRestore = async (
   database: DatabaseName,
   { dump, from, version, without }: RestoreAsked,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   const body = { dump, from, version, act: "restore", engine: ENGINE };
 
@@ -150,7 +151,7 @@ export const requestRestore = async (
 /** Takes a database off its machine. Its volume stays there, and its dumps in the repository. */
 export const requestDatabaseRemoval = async (
   { machine, name }: DatabaseName,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(

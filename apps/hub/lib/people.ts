@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { jsonIn, settle } from "@/lib/ops";
 import { ROLES } from "@/lib/roles";
@@ -33,7 +34,7 @@ export const loginIn = (typed: string) => {
 export const personName = ({ id, login }: Pick<Person, "id" | "login">) =>
   login ?? `GitHub id ${id}`;
 
-export const requestPeople = async (request: FetchLike = fetch) =>
+export const requestPeople = async (request: FetchLike = askOnce) =>
   await settle(
     request(PEOPLE_PATH, {
       cache: "no-store",
@@ -64,7 +65,7 @@ const LOOK = "The list below shows whether it did.";
 export const requestAdd = async (
   login: string,
   role: Role,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(PEOPLE_PATH, change("POST", { login, role })),
@@ -79,7 +80,7 @@ export const requestAdd = async (
 export const requestRole = async (
   person: Person,
   role: Role,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(pathOf(person), change("PUT", { role })),
@@ -90,7 +91,7 @@ export const requestRole = async (
 
 export const requestLeave = async (
   person: Person,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(pathOf(person), change("DELETE")),

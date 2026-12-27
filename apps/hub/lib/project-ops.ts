@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { jsonIn, opPath, settle } from "@/lib/ops";
 import type { ProjectSpec } from "@/lib/project-spec";
@@ -39,7 +40,7 @@ const SEND_JSON = { "content-type": "application/json" };
 export const requestDeploy = async (
   { machine, name }: ProjectName,
   release: string | null,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(opPath(machine, "deploy"), {
@@ -66,7 +67,7 @@ export interface LogAsked {
 export const requestProjectLog = async (
   { machine, name }: ProjectName,
   { log, release }: LogAsked,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   const query = new URLSearchParams({
     log,
@@ -95,7 +96,7 @@ export const requestProjectLog = async (
 export const requestProject = async (
   machine: string,
   spec: ProjectSpec,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(opPath(machine, "project"), {
@@ -113,7 +114,7 @@ export const requestProject = async (
 /** Takes a project off its machine. Its secrets and the folders it kept stay there. */
 export const requestRemoval = async (
   { machine, name }: ProjectName,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(
@@ -153,7 +154,7 @@ export const requestSecret = async (
   project: ProjectName & Pick<Project, "sealTo">,
   secret: string,
   value: string | null,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   const { machine, name } = project;
   const sealed = await sealedFor(project, secret, value);
@@ -195,7 +196,7 @@ interface Lost {
 export const requestSecrets = async (
   project: ProjectName & Pick<Project, "sealTo">,
   secrets: readonly SecretValue[],
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) => {
   const from = async (
     [secret, ...rest]: readonly SecretValue[],
@@ -234,7 +235,7 @@ export const requestSecrets = async (
 /** Asks for a backup of the folders a project keeps, now. */
 export const requestBackup = async (
   { machine, name }: ProjectName,
-  request: FetchLike = fetch
+  request: FetchLike = askOnce
 ) =>
   await settle(
     request(opPath(machine, "backup-project"), {
