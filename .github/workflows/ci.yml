@@ -151,6 +151,14 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: sudo apt-get install --yes --no-install-recommends restic sqlite3
+      # Some runners have a proxy of their own on 127.0.0.2:443, so docker cannot take 443 on every
+      # address. The smoke visits 127.0.0.1, so docker opens ports there alone.
+      - name: Open docker's ports on 127.0.0.1
+        run: |
+          settings=/etc/docker/daemon.json
+          had="$(sudo cat "$settings" 2>/dev/null || echo '{}')"
+          jq '."default-network-opts".bridge."com.docker.network.bridge.host_binding_ipv4" = "127.0.0.1"' <<<"$had" | sudo tee "$settings"
+          sudo systemctl restart docker
       # A hub, a devboxd it enrolled, a private repo and visitors, from the first deploy to the removal.
       - run: bun run smoke:server --require
       - if: failure()
