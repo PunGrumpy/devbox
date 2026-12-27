@@ -122,10 +122,10 @@ curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | D
 
 A later `enroll` needs `--workspace dev` too, or it refuses. `--workspace none` gives the workspace up.
 
-To undo the move, make a new code for the same name. Run the first line as any user with sudo, and the rest as `dev`, with the flags you set the machine up with:
+To undo the move, make a new code for the same name. Run the first line as any user with sudo, and the rest as `dev`:
 
 ```sh
 sudo devboxd uninstall
 devbox workspace release
-DEVBOX_JOIN=<new code> devbox up <your flags> --spoke --hub-url https://hub.example.com --trust=<hub key>
+DEVBOX_JOIN=<new code> devbox up --spoke --hub-url https://hub.example.com --trust=<hub key>
 ```
