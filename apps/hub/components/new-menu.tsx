@@ -11,7 +11,6 @@ import type { Route } from "@/lib/route";
 import type { Offer, Offers } from "@/lib/search";
 
 interface Choice {
-  readonly about: string;
   readonly icon: OutlineName;
   readonly label: string;
   readonly offer: Offer;
@@ -20,21 +19,18 @@ interface Choice {
 
 const CHOICES = [
   {
-    about: "A repo or an image to deploy",
     icon: "projects",
     label: "New project",
     offer: "new-project",
     to: { kind: "project-form", of: null },
   },
   {
-    about: "PostgreSQL on one of your machines",
     icon: "database",
     label: "New database",
     offer: "new-database",
     to: { kind: "database-form" },
   },
   {
-    about: "A server, a computer, or a new one",
     icon: "machines",
     label: "New machine",
     offer: "new-machine",
@@ -42,21 +38,18 @@ const CHOICES = [
   },
 ] as const satisfies readonly Choice[];
 
-interface ItemProps extends Pick<Choice, "about" | "icon" | "label"> {
+interface ItemProps extends Pick<Choice, "icon" | "label"> {
   onSelect: () => void;
 }
 
-const Item = ({ about, icon, label, onSelect }: ItemProps) => (
+const Item = ({ icon, label, onSelect }: ItemProps) => (
   <MenuItem
-    className="data-highlighted:bg-fg/8 rounded-row flex cursor-pointer gap-3 px-3 py-2 text-sm outline-none select-none"
+    className="data-highlighted:bg-fg/8 rounded-row flex cursor-pointer gap-3 px-3 py-2 text-sm outline-none select-none pointer-coarse:py-3"
     onSelect={onSelect}
     value={label}
   >
     <Outline className="text-muted h-lh w-4 shrink-0" name={icon} />
-    <span className="min-w-0">
-      {label}
-      <span className="text-muted block text-xs">{about}</span>
-    </span>
+    {label}
   </MenuItem>
 );
 

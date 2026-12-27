@@ -353,7 +353,7 @@ const connectNote = (database: FleetDatabase, left: number | null) => {
 
   return left === 0
     ? `${database.machine} has no other project to connect.`
-    : "Each project gets a database, a user and a password of its own in it.";
+    : null;
 };
 
 const Connected = ({

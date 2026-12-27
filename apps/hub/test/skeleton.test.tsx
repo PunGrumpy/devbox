@@ -12,7 +12,6 @@ import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { opsSaid, SERVER_START, SUMMARY } from "@/lib/provision";
 import { RELEASE_HEADS } from "@/lib/releases";
-import { SETTINGS_ABOUT } from "@/lib/settings";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -188,8 +187,8 @@ describe("the page before the hub has answered", () => {
     ["#/projects/edge-7/shop", "What visitors get"],
     ["#/projects/edge-7/shop/settings", "Folders it keeps"],
     ["#/projects/new", "Repo"],
-    ["#/settings", SETTINGS_ABOUT.profile],
-    ["#/settings/people", SETTINGS_ABOUT.people],
+    ["#/settings", "Profile"],
+    ["#/settings/people", "People"],
   ])(
     "says at %s what the page says whatever the hub answers",
     async (address, words) => {

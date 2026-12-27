@@ -198,7 +198,7 @@ const Who = ({
       <p className="text-muted text-xs leading-normal wrap-anywhere">
         {there.length === 0
           ? `${on} has no project the hub knows of. One can connect from the database's page later.`
-          : "Any project on that machine can connect later, from the database's page or its own."}
+          : "You can connect a project later."}
       </p>
     ) : (
       <div className={`flex flex-col gap-3 ${ARRIVE}`}>
@@ -216,8 +216,8 @@ const Who = ({
 
 const emptyNote = (project: Project | undefined) =>
   project === undefined
-    ? "Its page shows each step until it is up."
-    : `Its page shows each step. Keep the hub open until it is up, since only then ${project.name} can be connected.`;
+    ? null
+    : `Keep the hub open until it is up, since only then ${project.name} can be connected.`;
 
 interface EmptyFieldsProps {
   id: string;
@@ -249,7 +249,7 @@ const EmptyFields = ({
     <Input
       hint={
         <p>
-          {`If one of this name and version was removed from ${machine}, its data stays there until root deletes it, and this opens it again. On a machine that was set up anew it starts empty, and then no project is backed up there while the repository has dumps of it from before. `}
+          {`If one of this name and version was removed from ${machine}, this opens its data again. On a machine set up anew it starts empty, and no project there is backed up while the repository has its older dumps. `}
           <button className={TEXT_LINK} onClick={onFromDump} type="button">
             Start from a dump
           </button>{" "}
@@ -258,9 +258,7 @@ const EmptyFields = ({
       }
       id={id}
       label="Name"
-      onChange={(next) => {
-        onName(next.trim());
-      }}
+      onChange={onName}
       placeholder="shop-db"
       problem={problem ?? undefined}
       shown={shown}
@@ -270,13 +268,13 @@ const EmptyFields = ({
 );
 
 const RESTORE_NOTE =
-  "Its page shows each step. Look at the data once it is up, then connect your projects there.";
+  "Look at the data once it is up, then connect your projects on its page.";
 
 interface SendRowProps {
   idle: string;
   isOff: boolean;
   isSending: boolean;
-  note: string;
+  note: string | null;
   refused: string | null;
 }
 

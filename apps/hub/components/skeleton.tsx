@@ -63,7 +63,6 @@ import type { NewMachineWay } from "@/lib/new-machine";
 import { opsSaid, SERVER_START, STEP_TITLES, SUMMARY } from "@/lib/provision";
 import { hrefOf, isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
 import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
-import { SETTINGS_ABOUT } from "@/lib/settings";
 import { FEW, fadeAt } from "@/lib/skeleton";
 import type { Step as CrumbStep } from "@/lib/steps";
 import { stepsOf } from "@/lib/steps";
@@ -485,10 +484,7 @@ const SETTING_ROWS = {
 
 const SettingsPart = ({ section }: { section: SettingsSection }) => (
   <div className={`${COLUMN} gap-6 pt-8`}>
-    <div>
-      <p className="font-heading text-lg">{SETTINGS_LABEL[section]}</p>
-      <p className="text-muted text-sm">{SETTINGS_ABOUT[section]}</p>
-    </div>
+    <p className="font-heading text-lg">{SETTINGS_LABEL[section]}</p>
     <SettingWords names={SETTING_ROWS[section]} />
   </div>
 );
