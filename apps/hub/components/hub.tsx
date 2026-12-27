@@ -16,9 +16,10 @@ import { FleetBackups } from "@/components/backups";
 import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
-import { IntegrationPage, Integrations } from "@/components/integrations";
+import { IntegrationsPart } from "@/components/integrations";
 import { LoginGate } from "@/components/login";
 import { NeedsALook } from "@/components/look";
+import { useLooks } from "@/components/looks";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
@@ -56,9 +57,8 @@ import type { Chord } from "@/lib/chords";
 import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
-import type { IntegrationId } from "@/lib/integrations";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
-import { looksOf, urgentCount } from "@/lib/look";
+import { urgentCount } from "@/lib/look";
 import {
   ago,
   hostnameIn,
@@ -71,6 +71,7 @@ import {
 import type { Machine, Made, Snapshot } from "@/lib/machines";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
+import { noticePlacesStore } from "@/lib/notice-places-store";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
@@ -142,6 +143,7 @@ const onRefresh = async () => {
     recordStore.refresh(),
     peopleStore.refresh(),
     agentTokensStore.refresh(),
+    noticePlacesStore.refresh(),
     meStore.refresh(),
   ]);
 };
@@ -517,24 +519,6 @@ const useLeaving = () => {
   };
 };
 
-const IntegrationsPart = ({
-  id,
-  snapshot: { cloudflare, tunnels },
-}: {
-  id: IntegrationId | undefined;
-  snapshot: Snapshot;
-}) =>
-  id === undefined ? (
-    <Integrations cloudflare={cloudflare} />
-  ) : (
-    <IntegrationPage
-      cloudflare={cloudflare}
-      id={id}
-      key={id}
-      tunnels={tunnels}
-    />
-  );
-
 const useTitle = (route: Route, viewing: Machine | null) => {
   const title = `${stepsOf(route, viewing).at(-1)?.label} · ${HUB_TITLE}`;
 
@@ -612,13 +596,7 @@ export const HubPage = ({
 
   const deploys = projects.phase !== "absent";
 
-  const looks = looksOf({
-    items,
-    machines,
-    now,
-    projects: projects.projects ?? [],
-    troubles: snapshot.projectTroubles,
-  });
+  const looks = useLooks(snapshot, items, projects.projects, now);
 
   const offers = useMemo(
     () => offersOf({ deploys, enrolls: snapshot.enroll }, user?.role),

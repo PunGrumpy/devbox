@@ -12,6 +12,7 @@ import {
 } from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { noticePlacesRoute } from "./notice-places";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
@@ -1936,6 +1937,7 @@ const READS = new Map<
 
 const LISTS = new Map([
   ["agent-tokens", agentTokensRoute],
+  ["notice-places", noticePlacesRoute],
   ["people", peopleRoute],
 ]);
 

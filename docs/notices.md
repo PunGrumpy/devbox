@@ -20,11 +20,15 @@ The hub on Cloudflare also says when it cannot save what it checks: `The hub can
 
 ## Send notices to more places
 
-An owner can also add places to the hub itself, with no setting to change and no restart. The settings above stay as they are, and both are sent to, the settings' webhook first. These requests need an owner's session, all but the first.
+An owner can also add places to the hub itself, with no setting to change and no restart. The settings above stay as they are, and both are sent to, the settings' webhook first.
+
+On the hub page, open **Integrations** and pick **Slack**, **Discord**, **ntfy** or **Other webhook**. The field says where that service gives you an address. Paste it, choose what the place hears about, and press **Send a test and save**: the hub saves the address only once the test has arrived. The same page then shows when the last notice arrived, with **Send test**, **Change** and **Remove**. When it did not arrive, the page says why and offers **Replace address** first. A place the last notice did not reach stands first on **Integrations** and under **Needs a look**, with the reason. The settings' webhook is listed under the service it goes to, as one the page cannot change.
+
+The page uses these requests, which need an owner's session, all but the first.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/notice-places` | Lists each place, and never its address |
+| `GET /api/notice-places` | Lists each `places` entry, never with its address. `canSave` is false on a hub that takes no address yet, for want of `HUB_STORE_KEY` |
 | `POST /api/notice-places` with `{"name": "Team chat", "address": "https://hooks.slack.com/services/...", "kinds": ["machines", "projects"]}` | Sends a test there, and saves the place once it arrives |
 | `PUT /api/notice-places/<id>` with `{"name", "kinds"}` | Changes its name and what it hears about. With an `address`, sends a test to that one first |
 | `POST /api/notice-places/<id>/test` | Sends a test, and gives the place back with how it went |

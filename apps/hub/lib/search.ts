@@ -289,15 +289,19 @@ const PAGES: readonly Page[] = [
   },
   {
     excerpt:
-      "Hosted boxes, Cloudflare, and how agents and scripts read the hub.",
+      "Slack, Discord, ntfy, webhooks, Cloudflare, agents over MCP and hosted boxes.",
     keywords: [
       "api",
       "cloudflare",
       "account",
       "token",
       "mcp",
-      "json",
-      "scripts",
+      "notifications",
+      "notices",
+      "webhook",
+      "slack",
+      "discord",
+      "ntfy",
       "sandbox",
       "provider",
       "upstash",
@@ -353,7 +357,7 @@ const PAGES: readonly Page[] = [
   },
   {
     excerpt: "Where the hub sends word when something goes wrong.",
-    keywords: ["settings", "webhook", "notifications", "discord", "slack"],
+    keywords: ["settings", "webhook", "notifications", "signed"],
     title: "Notices",
     to: { kind: "settings", section: "notices" },
   },

@@ -20,6 +20,8 @@ import {
   workedAt as workedAtOf,
 } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
+import { troubleOf } from "@/lib/notice-places";
+import type { NoticePlace } from "@/lib/notice-places";
 import { actsOn, mendOf } from "@/lib/project-acts";
 import type { Mend, ProjectAct, Trouble } from "@/lib/project-acts";
 import { isProject, standingOf, visitorsGet, whyText } from "@/lib/projects";
@@ -77,9 +79,22 @@ interface DatabaseLook {
   readonly trouble: DatabaseTrouble;
 }
 
-/** Something that needs a look: an item a machine raises, or a project or a database that stands badly. */
+interface NoticeLook {
+  readonly at: string | null;
+  readonly detail: string;
+  readonly kind: "notice-place";
+  readonly place: NoticePlace;
+  readonly sentence: string;
+  readonly severity: Severity;
+}
+
+/**
+ * Something that needs a look: an item a machine raises, a project or a database that stands badly,
+ * or a place the hub's notices do not reach.
+ */
 export type Look =
   | DatabaseLook
+  | NoticeLook
   | {
       readonly at: string | null;
       readonly item: Item;
@@ -280,6 +295,8 @@ interface Heard {
   readonly items: readonly Item[];
   readonly machines: readonly Machine[];
   readonly now: number;
+  /** Where the hub sends its notices, or nothing while it has not said. */
+  readonly places?: readonly NoticePlace[];
   readonly projects: readonly Project[];
   readonly troubles?: Snapshot["projectTroubles"];
 }
@@ -496,13 +513,30 @@ const databaseLooks = (
       )
     : [];
 
+const placeLooks = (place: NoticePlace) => {
+  const trouble = troubleOf(place);
+
+  return trouble === null
+    ? []
+    : [
+        {
+          place,
+          at: place.last?.at ?? null,
+          detail: trouble,
+          kind: "notice-place",
+          sentence: "The hub’s notices do not arrive here.",
+          severity: "warning",
+        } satisfies NoticeLook,
+      ];
+};
+
 const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
 
 /**
- * Everything that needs a look, newest first: what each machine raises, and every project that is
- * down, waits for its deploy key, or whose last deploy or backup failed. The hub finds project
- * `troubles` itself, and those stand for each project the page has not read, or could not. Backups
- * that stopped working are always its word. It sends none for databases, so those are read from what
+ * Everything that needs a look, newest first: what each machine raises, every place the last notice
+ * did not reach, and every project that is down, waits for its deploy key, or whose last deploy or
+ * backup failed. The hub finds project `troubles` itself, and those stand for each project the page
+ * has not read, or could not. Backups that stopped working are always its word. It sends none for databases, so those are read from what
  * their machine reports: one that failed, does not run, or whose last backup failed. A device that is
  * only on the tailnet raises nothing here, as on Home, and what an offline machine runs is left to
  * that machine, since what the hub knows of it is old. With no machine at all there is no page to
@@ -512,6 +546,7 @@ export const looksOf = ({
   items,
   machines,
   now,
+  places = [],
   projects,
   troubles,
 }: Heard) => {
@@ -541,6 +576,7 @@ export const looksOf = ({
 
       return machine === undefined ? [] : databaseLooks(database, machine, now);
     }),
+    ...places.flatMap<Look>(placeLooks),
     ...items.flatMap<Look>((item) => {
       const machine = reporting.get(item.machine);
 
@@ -589,6 +625,10 @@ export const urgentCount = (looks: readonly Look[]) =>
 export const idOf = (look: Look) => {
   if (look.kind === "machine") {
     return keyOf(look.item);
+  }
+
+  if (look.kind === "notice-place") {
+    return `${look.kind} ${look.place.id}`;
   }
 
   const { machine, name } =

@@ -201,11 +201,22 @@ export const peopleRoute = async (request: Request, id: string | undefined) => {
   return Response.json({ ...person, role });
 };
 
+const NOTICE_PLACE_ASKS = new Map<string, Ask>([
+  ["DELETE", "remove-notice-place"],
+  ["POST", "add-notice-place"],
+  ["PUT", "change-notice-place"],
+]);
+
 const AGENT_TOKEN_ASKS = new Map<string, Ask>([
   ["DELETE", "remove-agent-token"],
   ["POST", "add-agent-token"],
   ["PUT", "change-agent-token"],
 ]);
+
+const noticePlaceAsk = (method: string, what: string) =>
+  method === "POST" && what === "test"
+    ? "test-notice-place"
+    : NOTICE_PLACE_ASKS.get(method);
 
 const HUB_ASKS = new Map<string, Ask>([
   ["DELETE cloudflare", "disconnect-cloudflare"],
@@ -248,6 +259,10 @@ const askIn = (
 
   if (head === "agent-tokens") {
     return AGENT_TOKEN_ASKS.get(method);
+  }
+
+  if (head === "notice-places") {
+    return noticePlaceAsk(method, what);
   }
 
   return head === "machines"

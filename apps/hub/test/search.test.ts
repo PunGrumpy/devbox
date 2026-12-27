@@ -184,7 +184,9 @@ describe("search", () => {
     expect(names("who asked")).toEqual(["Activity"]);
     expect(names("audit")).toEqual(["Activity"]);
     expect(names("failed run")).toEqual(["Activity"]);
-    expect(names("json")).toEqual(["Integrations"]);
+    expect(names("slack")).toEqual(["Integrations"]);
+    expect(names("ntfy")).toEqual(["Integrations"]);
+    expect(names("signed")).toEqual(["Notices"]);
     expect(names("sandbox")).toEqual(["Integrations"]);
     expect(names("waiting")).toEqual(["Agents"]);
     expect(names("rex")).toEqual(["Agents"]);
