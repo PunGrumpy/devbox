@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { foundBy, seedsFrom } from "../../../packages/cli/test/search/search";
 import { addMachine } from "./search/add-machine";
+import { answers } from "./search/answers";
 import { command } from "./search/command";
 import { log } from "./search/log";
 import { setup } from "./search/setup";
@@ -15,6 +16,28 @@ describe("whatever order things happen in", () => {
 
   test("the page never goes back to an older answer, and answers the next refresh", async () => {
     expect(await foundBy(store, [...seedsFrom(30), 196, 6430])).toEqual([]);
+  });
+
+  test("a list shows what each answer said, and never goes back to an older one", async () => {
+    const late = { at: 0, do: "answer", works: true } as const;
+    const failed = { at: 1, do: "answer", works: false } as const;
+    const ask = { do: "ask" } as const;
+    const wait = { do: "wait", ms: 1000 } as const;
+
+    expect(await answers.broken([ask, late])).toBeNull();
+    expect(await answers.broken([ask, failed, late])).toBeNull();
+
+    expect(
+      await answers.broken([
+        ask,
+        late,
+        { do: "change" },
+        { do: "open", store: "people" },
+        wait,
+      ])
+    ).toBeNull();
+
+    expect(await foundBy(answers, [...seedsFrom(30), 92, 173])).toEqual([]);
   });
 
   test("Setup keeps what the person ticked and lets go of each run it sent", async () => {

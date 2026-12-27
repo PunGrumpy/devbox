@@ -3,6 +3,7 @@ import { jsonIn, settle } from "@/lib/ops";
 import { recordSchema } from "@/lib/record";
 import type { Change } from "@/lib/record";
 import { markSignedOut } from "@/lib/store";
+import { createTurns } from "@/lib/turns";
 
 export type Older =
   | { readonly kind: "asking" | "idle" }
@@ -69,8 +70,8 @@ export const createRecordStore = (
   { onSignedOut = markSignedOut, restMs = REST_MS } = {}
 ) => {
   const listeners = new Set<() => void>();
+  const turns = createTurns();
   let state = ASKING;
-  let turn = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (next: RecordState) => {
@@ -83,7 +84,7 @@ export const createRecordStore = (
 
   const stop = () => {
     clearTimeout(timer);
-    turn += 1;
+    turns.drop();
     state = ASKING;
   };
 
@@ -103,11 +104,10 @@ export const createRecordStore = (
       return;
     }
 
-    turn += 1;
-    const mine = turn;
+    const turn = turns.ask();
     const answer = await read(request, null);
 
-    if (mine !== turn) {
+    if (!turns.lands(turn, answer.ok)) {
       return;
     }
 

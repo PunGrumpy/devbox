@@ -5,7 +5,10 @@ import { markSignedOut } from "@/lib/store";
 
 const ask: FetchLike = async (url, init) => await fetch(url, init);
 
+const REST_MS = 15_000;
+
 export const agentTokensStore = createListStore(
   async () => await requestAgentTokens(ask),
-  markSignedOut
+  markSignedOut,
+  REST_MS
 );

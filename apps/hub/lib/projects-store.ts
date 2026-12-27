@@ -2,6 +2,7 @@ import type { FetchLike } from "@/lib/auth";
 import { fleetSchema, isMoving } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { markSignedOut } from "@/lib/store";
+import { createTurns } from "@/lib/turns";
 
 type Phase = "absent" | "asking" | "failed" | "ready";
 
@@ -27,9 +28,7 @@ const MOVING_MS = 2000;
 const UNTIL_MS = 1000;
 const UNTIL_TRIES = 10;
 
-const read = async (request: FetchLike, last: ProjectsState["projects"]) => {
-  const failed: ProjectsState = { phase: "failed", projects: last };
-
+const read = async (request: FetchLike) => {
   try {
     const response = await request("/api/projects", {
       cache: "no-store",
@@ -51,9 +50,9 @@ const read = async (request: FetchLike, last: ProjectsState["projects"]) => {
           phase: "ready",
           projects: answer.data.projects,
         } satisfies ProjectsState)
-      : failed;
+      : ("failed" as const);
   } catch {
-    return failed;
+    return "failed" as const;
   }
 };
 
@@ -78,8 +77,8 @@ export const createProjectsStore = (
   }: Options = {}
 ) => {
   const listeners = new Set<() => void>();
+  const turns = createTurns();
   let state = ASKING;
-  let turn = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (next: ProjectsState) => {
@@ -112,11 +111,10 @@ export const createProjectsStore = (
   };
 
   const refresh = async () => {
-    turn += 1;
-    const mine = turn;
-    const next = await read(request, state.projects);
+    const turn = turns.ask();
+    const next = await read(request);
 
-    if (mine !== turn) {
+    if (!turns.lands(turn, next !== "failed")) {
       return;
     }
 
@@ -128,7 +126,9 @@ export const createProjectsStore = (
       return;
     }
 
-    set(next);
+    set(
+      next === "failed" ? { phase: "failed", projects: state.projects } : next
+    );
     plan(() => {
       void refresh();
     });
@@ -173,7 +173,7 @@ export const createProjectsStore = (
 
       if (listeners.size === 0) {
         clearTimeout(timer);
-        turn += 1;
+        turns.drop();
         state = ASKING;
       }
     };

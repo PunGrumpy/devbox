@@ -112,15 +112,20 @@ const createHashTeller = () => {
   };
 };
 
-const settledTimes: (times: number, each: () => void) => Promise<void> = async (
-  times,
-  each
-) => {
+const settledTimes: (
+  times: number,
+  each?: () => void
+) => Promise<void> = async (times, each) => {
   if (times > 0) {
     await settled();
-    each();
+    each?.();
     await settledTimes(times - 1, each);
   }
+};
+
+/** Waits for what was answered to reach whoever asked. */
+export const untilSettled = async () => {
+  await settledTimes(SETTLES);
 };
 
 const slicesOf = (ms: number) => {
