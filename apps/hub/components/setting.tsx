@@ -28,6 +28,8 @@ interface SettingProps {
   children?: ReactNode;
   /** What stands before the name, such as a person's picture. */
   mark?: ReactNode;
+  /** What the row holds under all of that, over its whole width. */
+  more?: ReactNode;
   name: ReactNode;
   /** Set for one of the sidebar, which folds only on a wide window with a mouse. */
   wideOnly?: boolean;
@@ -38,6 +40,7 @@ export const Setting = ({
   about,
   children,
   mark,
+  more,
   name,
   wideOnly = false,
 }: SettingProps) => (
@@ -53,9 +56,10 @@ export const Setting = ({
         )}
       </div>
     </div>
-    <div className="text-muted flex max-w-full min-w-0 items-center gap-2 wrap-anywhere tabular-nums">
+    <div className="text-muted flex max-w-full min-w-0 flex-wrap items-center gap-2 wrap-anywhere tabular-nums">
       {children}
     </div>
+    {more === undefined ? null : <div className="w-full">{more}</div>}
   </li>
 );
 

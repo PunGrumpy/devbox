@@ -20,7 +20,7 @@ export const useCopied = (text: string) => {
 
   const copy = async () => {
     if (!(await copyText(text))) {
-      return;
+      return false;
     }
 
     clearTimeout(timer.current);
@@ -28,6 +28,8 @@ export const useCopied = (text: string) => {
     timer.current = setTimeout(() => {
       setCopied(false);
     }, COPIED_MS);
+
+    return true;
   };
 
   return { copied, copy };

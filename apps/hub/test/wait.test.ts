@@ -181,6 +181,7 @@ describe("a hub that says nothing until the page gives up", () => {
 
   test("does not hold back the way to sign in", async () => {
     expect(await afterItsTime(requestSignInWay)).toEqual({
+      guest: null,
       signIn: "ready",
       user: null,
     });
