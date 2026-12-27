@@ -21,6 +21,7 @@ import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
+import { storage } from "./search/storage.ts";
 import { up } from "./search/up.ts";
 import { worker } from "./search/worker.ts";
 import { workspace } from "./search/workspace.ts";
@@ -148,5 +149,9 @@ describe("whatever happens in between", () => {
 
   test("what a repo says holds no part of a value from its example env file", async () => {
     expect(await foundBy(repo, seedsFrom(40))).toEqual([]);
+  });
+
+  test("a request the hub on Cloudflare cannot write whole leaves what it stored as it was", async () => {
+    expect(await foundBy(storage, [6, 18, 138])).toEqual([]);
   });
 });

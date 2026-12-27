@@ -20,6 +20,7 @@ import { searching } from "./search.ts";
 import type { Look } from "./search.ts";
 import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
+import { storage } from "./storage.ts";
 import { up } from "./up.ts";
 import { worker } from "./worker.ts";
 import { workspace } from "./workspace.ts";
@@ -47,6 +48,7 @@ const SEARCHES = new Map<string, Look>([
   ["record", searching(record)],
   ["disks", searching(disks)],
   ["repo", searching(repo)],
+  ["storage", searching(storage)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

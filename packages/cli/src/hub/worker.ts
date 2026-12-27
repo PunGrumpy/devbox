@@ -341,6 +341,7 @@ export class Hub {
       tokens: { ...tokensFor(env), agents: agentTokensIn(sql) },
       settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
+      atomically: database.atomically,
       attachments: () => this.#attachments(),
       calls: this.#calls,
       linesOf: (name) => this.#open(tagOf(name)),

@@ -61,6 +61,7 @@ const hubOnCloudflare = () => {
     close: (name) => {
       closed.push(name);
     },
+    atomically: (write) => write(),
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
