@@ -125,7 +125,7 @@ The page asks for these. Making, listing and withdrawing need an owner's session
 - Somebody who has a role already keeps it, and the invite stays open.
 - The hub holds 50 open invites at most.
 
-The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random bytes, and the hub keeps only its SHA-256. A browser sends no server the part after `#` and leaves it out of the referrer, so the page reads the token there and posts it. The page also takes it off the address at once. The GitHub sign-in comes back to an address without it, so the page keeps the token in the tab until the invite is used or cannot be.
+The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random bytes, and the hub keeps only its SHA-256. A browser sends no server the part after `#` and leaves it out of the referrer, so the page reads the token there and posts it. The page also takes it off the address at once. The browser still keeps the whole link in its history, so whoever can read that history can use the link until it is taken or its 3 days pass. The GitHub sign-in comes back to an address without it, so the page keeps the token in the tab until the invite is used or cannot be.
 
 A look answers with `login`, `role`, `expiresAt` and `by`, and changes and records nothing. `login` is the account the invite is for. It is `null` when the invite names an email, which the hub does not show to whoever holds the link. `by` is the login of the owner who made it, or `null` while the hub does not know it.
 
