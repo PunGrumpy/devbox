@@ -220,11 +220,13 @@ The hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends) when a pro
 > [!NOTE]
 > The check never leaves the machine, so it says nothing of your domain, its DNS or its certificate.
 
+The hub's page shows each live project by its site's own icon, so your site's log may show whoever has the page open asking for `/favicon.ico`, then `/favicon.svg` if there is none, with no referrer.
+
 ## Let an agent deploy
 
 An agent can ship a fix by itself: deploy, read the log, fix the code, push, deploy again. A deploy that fails reaches no visitor.
 
-Give the agent the hub's deploy token, which [Let an agent deploy](hub.md#let-an-agent-deploy) says how to make. It can list projects, read their logs, deploy one you set up, and go back to the release before. It cannot set up, change or remove a project, read a secret's value, restart a service or reboot. Each release says who asked for it, and an agent's says `agent over MCP`.
+Give the agent [a token of its own](hub.md#give-an-agent-a-token-of-its-own), which names the projects it may deploy. The hub's [deploy token](hub.md#let-an-agent-deploy) works too, for every project. It can list projects, read their logs, deploy one you set up, and go back to the release before. It cannot set up, change or remove a project, read a secret's value, restart a service or reboot. Each release says who asked for it, and an agent's says `agent` and the name of its token, or `agent over MCP` for the deploy token.
 
 > [!WARNING]
 > An agent that reads a log reads text your visitors may have written. Treat what it decides from a log as you would a pull request from a stranger, and keep `HUB_DEPLOY_TOKEN` from agents that work on code you do not trust.
