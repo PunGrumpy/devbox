@@ -250,7 +250,7 @@ const startIt = (kept: Kept, release: string) =>
     const isLive = release === record.deployment.live;
     kept.starts += isLive ? 0 : 1;
 
-    if (kept.starts > MAX_STARTS) {
+    if (!isLive && kept.starts > MAX_STARTS) {
       const last = (yield* containersOf(name)).find(
         (each) => each.release === release
       );
@@ -525,7 +525,13 @@ const once = (kept: Kept) =>
     if (next === null) {
       yield* act(kept, step);
 
-      return step.do === "start" ? ("rest" as const) : ("again" as const);
+      if (step.do !== "start") {
+        return "again" as const;
+      }
+
+      yield* look(kept);
+
+      return "rest" as const;
     }
 
     yield* change(kept, (record) => atStep(record, step));
