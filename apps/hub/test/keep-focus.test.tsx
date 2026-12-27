@@ -5,6 +5,7 @@ import { useRef } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import { EMPTY_LOG } from "@/lib/install";
 import type { Machine, Run } from "@/lib/machines";
 
 import { machine } from "./support/live-page";
@@ -39,6 +40,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const { useFocusBack } = await import("@/components/actions");
 const { AddMachineSheet } = await import("@/components/add-machine");
+const { LogView } = await import("@/components/log-view");
 const { SetupSection, useApply } = await import("@/components/setup");
 
 let root: Root | null = null;
@@ -232,4 +234,28 @@ test("a button its answer leaves disabled gives the keyboard to the page", async
   await show(<Asked busy={false} isOff />);
 
   expect(document.activeElement?.id).toBe("content");
+});
+
+const logOf = (lines: readonly string[]) => (
+  <LogView
+    className=""
+    empty="No lines yet."
+    label="What the deploy says"
+    log={{ ...EMPTY_LOG, lines }}
+    title="deploy 4"
+  />
+);
+
+test("the button that copies a log keeps the keyboard while another log starts with nothing", async () => {
+  await show(logOf(["Building"]));
+
+  const button = document.querySelector("button");
+
+  await settledStep(() => {
+    button?.focus();
+  });
+  await show(logOf([]));
+
+  expect(button?.getAttribute("aria-disabled")).toBe("true");
+  expect(button === null ? false : heldBy(button)).toBe(true);
 });
