@@ -14,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | D
 
 The page fills in every [op](#root-ops-a-hub-can-ask-for) but `reboot`. Select **Change** beside what the hub may do to pick others. The command is for the name it was made with, so **Change** beside the name drops it and asks for a new one.
 
-Keep the page open while the command runs. It says when the server is connected and leads to **New project** on it. When no Docker service runs there, it says that first, with the command that installs Docker on Ubuntu, or Debian 13 and newer, and a link to Docker's own page for anything else. It notices when Docker runs with the server's next report, about once a minute.
+Keep the page open while the command runs. It says when the server is connected and leads to **New project** on it. When no Docker service runs there, it says that first, with the command that installs Docker on Ubuntu, or Debian 13 and newer, and a link to Docker's own page for anything else. It notices when Docker runs with the server's next report, about once a minute. If the page was closed or the name changed meanwhile, type the server's name again: the page says it is connected and leads to the same place.
 
 `daemon.sh` stops with one line unless it runs as root on Linux with systemd. It downloads the build for this machine and `SHA256SUMS` from this repo's latest release, or `DEVBOX_REPO`'s, over https alone, redirects included, checks the sum, and installs the binary to `/usr/local/bin/devboxd`. A running devboxd is restarted onto a new build. It then runs `devboxd enroll` with the rest of its arguments, such as `--trust=<hub key>` and `--name`.
 

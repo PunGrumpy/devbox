@@ -49,6 +49,9 @@ export const dockerInstall: (
   const isDebian = id === "debian";
 
   return id === "ubuntu" || (isDebian && Number(version ?? "") >= FIRST_DEBIAN)
-    ? { command: "sudo apt-get install -y docker.io docker-buildx" }
+    ? {
+        command:
+          "sudo apt-get update && sudo apt-get install -y docker.io docker-buildx",
+      }
     : { page: `${INSTALL}/${isDebian ? "debian/" : ""}` };
 };

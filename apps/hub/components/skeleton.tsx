@@ -413,14 +413,24 @@ const ServerPart = () => (
   </div>
 );
 
+const BoxPart = () => (
+  <div className="flex flex-col gap-6">
+    <span className="h-9" />
+    <div className={`${CARD} h-48 max-w-(--measure)`} />
+  </div>
+);
+
 const WAY_PARTS = {
   code: () => <div className={`${CARD} h-88 max-w-(--measure)`} />,
   provider: ProviderPart,
   server: ServerPart,
 } satisfies Record<NewMachineWay, () => ReactNode>;
 
-const NewMachine = ({ way = "server" }: { way?: NewMachineWay }) => {
-  const Part = WAY_PARTS[way];
+const NewMachine = ({
+  box,
+  way = "server",
+}: Pick<Extract<Route, { kind: "provision" }>, "box" | "way">) => {
+  const Part = box === undefined ? WAY_PARTS[way] : BoxPart;
 
   return (
     <div className="@container flex flex-col gap-6">
@@ -572,7 +582,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "provision": {
-      return <NewMachine way={route.way} />;
+      return <NewMachine box={route.box} way={route.way} />;
     }
 
     case "releases": {
