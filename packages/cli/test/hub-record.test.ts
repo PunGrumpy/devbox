@@ -24,6 +24,7 @@ import { SIGNED_OUT } from "./support/callers.ts";
 import { machineOver, PROJECT, saying, workerOver } from "./support/devboxd.ts";
 import type { Says } from "./support/devboxd.ts";
 import { readJson } from "./support/json.ts";
+import { memoryKv } from "./support/kv.ts";
 import { emptyRecord, memorySql } from "./support/record.ts";
 import "./support/tmp.ts";
 import { BOTH_TOKENS, DEPLOY_TOKEN } from "./support/tokens.ts";
@@ -37,6 +38,18 @@ const EDGE = "/api/machines/edge-7";
 const NOW = Date.parse("2026-11-30T12:00:30.000Z");
 const PERSON = { kind: "person", id: "4242", login: "user-4242" } as const;
 const REBOOT = { action: "reboot", machine: "edge-7", about: {} };
+
+const NEW_MACHINE = {
+  name: "edge-9",
+  user: "made-up-user",
+  host: "192.0.2.7",
+  port: 22,
+  jump: null,
+  agents: [],
+  apps: [],
+  tools: [],
+};
+
 const DEPLOYING = saying(202, { project: "web", release: "5" });
 
 const Rows = Schema.Struct({
@@ -164,16 +177,7 @@ describe.each(HUBS)("the record of who asked for what, on %s", (_hub, over) => {
     });
 
     await ask("POST", `${EDGE}/install`, {
-      body: JSON.stringify({
-        name: "edge-9",
-        user: "made-up-user",
-        host: "192.0.2.7",
-        port: 22,
-        jump: null,
-        agents: [],
-        apps: [],
-        tools: [],
-      }),
+      body: JSON.stringify(NEW_MACHINE),
     });
 
     expect(asked.map((each) => each.do)).toEqual([
@@ -256,15 +260,16 @@ describe("what only the hub on Cloudflare is asked", () => {
     expect(kept(sql)).not.toContain(code);
   });
 
-  test("gives no code when the record takes no row", async () => {
-    const { ask } = workerOver({ record: recordIn(failing) });
-
-    const made = await ask("POST", "/api/enroll", {
-      body: '{"name":"edge-9"}',
-    });
+  test.each([
+    ["/api/enroll", { name: "edge-9" }],
+    [`${EDGE}/install`, NEW_MACHINE],
+  ])("makes no code for %s when the record takes no row", async (url, body) => {
+    const kv = memoryKv();
+    const { ask } = workerOver({ kv, record: recordIn(failing) });
+    const made = await ask("POST", url, { body: JSON.stringify(body) });
 
     expect(made.status).toBe(503);
-    expect(String(made.body)).not.toContain("code");
+    expect(kv.list("code:")).toEqual([]);
   });
 });
 

@@ -10,6 +10,7 @@ import { constUndefined, constVoid } from "effect/Function";
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import { enroll, take } from "../../src/hub/enroll.ts";
+import type { Kv } from "../../src/hub/enroll.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Caller, Reply } from "../../src/hub/login.ts";
 import type { McpTokens } from "../../src/hub/mcp.ts";
@@ -144,10 +145,10 @@ interface Asking {
 }
 
 interface Playing {
+  readonly kv?: Kv;
   readonly says?: Says;
   readonly tokens?: McpTokens;
   readonly projects?: Readonly<Record<string, readonly Project[]>>;
-  /** Where the hub writes who asked for what. */
   readonly record?: RecordBook;
 }
 
@@ -187,6 +188,7 @@ const requestOf = (
  * machine there other than the known one reported once and is offline since.
  */
 export const workerOver = ({
+  kv = memoryKv(),
   projects = {},
   record = emptyRecord(),
   says = saying(500, {}),
@@ -194,7 +196,6 @@ export const workerOver = ({
 }: Playing = {}) => {
   const asked: Asked[] = [];
   const hear = hearing(says, asked);
-  const kv = memoryKv();
   const calls = new Calls();
   const challenges = newChallenges();
   const now = Date.now();

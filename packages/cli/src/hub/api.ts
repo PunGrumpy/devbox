@@ -1,6 +1,5 @@
 import type { Peer } from "@devbox/machine/fleet.ts";
 import type { Inventory } from "@devbox/machine/inventory.ts";
-import type { Fields } from "@devbox/machine/signed.ts";
 import {
   FromSpoke,
   HEARD,
@@ -21,7 +20,6 @@ import {
   fieldsFor,
   machineAction,
 } from "./act.ts";
-import type { Action } from "./act.ts";
 import {
   answerCloudflare,
   cloudflareAsk,
@@ -103,8 +101,8 @@ export interface Tunneling {
 /**
  * The reply, the machine whose socket to accept, what to ask a machine over its socket, a change
  * to the Cloudflare login or to what the hub publishes, what to search skills.sh for, what to read
- * of the record, the reply that gives a machine's one-time code, or the reply to a machine that
- * joined under a new name with the name it left, for the hub to forget.
+ * of the record, how to make a machine's one-time code, or the reply to a machine that joined under
+ * a new name with the name it left, for the hub to forget.
  */
 export type Routed =
   | Reply
@@ -114,7 +112,7 @@ export type Routed =
   | { readonly tunnel: Tunneling }
   | { readonly forget: string }
   | { readonly joined: Reply; readonly leaves: string }
-  | { readonly enrolled: Reply; readonly name: string }
+  | { readonly enrolled: () => Reply; readonly name: string }
   | { readonly skills: string }
   | RecordAsk;
 
@@ -154,18 +152,19 @@ const enrolling = (request: HubRequest, hub: EdgeHub) => {
     Schema.decodeUnknownOption(Enrolling)(request.body, STRICT),
     {
       onNone: () => refuse(400, 'Send {"name": "<machine name>"}.'),
-      onSome: ({ name }) => {
-        const { code, expiresAt } = enroll(hub.kv, name, hub.now);
-
-        return {
+      onSome: ({ name }) =>
+        ({
           name,
-          enrolled: json(201, {
-            name,
-            code,
-            expiresAt: new Date(expiresAt).toISOString(),
-          }),
-        } satisfies Routed;
-      },
+          enrolled: () => {
+            const { code, expiresAt } = enroll(hub.kv, name, hub.now);
+
+            return json(201, {
+              name,
+              code,
+              expiresAt: new Date(expiresAt).toISOString(),
+            });
+          },
+        }) satisfies Routed,
     }
   );
 };
@@ -223,11 +222,6 @@ const spoke = (request: HubRequest, hub: EdgeHub) => {
   });
 };
 
-const joining = (action: Action, fields: Fields, hub: EdgeHub) =>
-  action === "install" && fields.name !== undefined
-    ? { ...fields, join: enroll(hub.kv, fields.name, hub.now).code }
-    : fields;
-
 const acting = (
   request: HubRequest,
   hub: EdgeHub,
@@ -264,7 +258,7 @@ const acting = (
     return parsed.failure;
   }
 
-  const fields = joining(action, parsed.success, hub);
+  const fields = parsed.success;
 
   if (action === "tunnel" || action === "untunnel") {
     return {
@@ -447,7 +441,6 @@ export interface Edge {
   readonly close: (name: string) => void;
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
   readonly tunnels: Semaphore.Semaphore;
-  /** Who asked for what. */
   readonly record: RecordBook;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
@@ -548,7 +541,7 @@ type Doing = Extract<
   Routed,
   | { readonly relay: Relayed }
   | { readonly forget: string }
-  | { readonly enrolled: Reply }
+  | { readonly enrolled: () => Reply }
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling }
 >;
@@ -580,10 +573,28 @@ const changeOf = (doing: Doing) => {
   );
 };
 
+/** `relayed` with a one-time code made at `now` for the machine it installs, when it installs one. */
+export const joining = (relayed: Relayed, kv: Kv, now: number) => {
+  const { action, fields } = relayed;
+
+  return action === "install" && fields.name !== undefined
+    ? {
+        ...relayed,
+        fields: { ...fields, join: enroll(kv, fields.name, now).code },
+      }
+    : relayed;
+};
+
 const relaying = (relayed: Relayed, edge: Edge) =>
   Effect.map(
     Effect.promise(
-      async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
+      async () =>
+        await relay(
+          edge.calls,
+          edge.linesOf,
+          joining(relayed, edge.kv, edge.now()),
+          edge.now
+        )
     ),
     (reply) => {
       if (relayed.action === "leave" && reply.status === 200) {
@@ -608,7 +619,7 @@ const doing = (asked: Doing, edge: Edge) => {
   }
 
   if ("enrolled" in asked) {
-    return Effect.succeed(asked.enrolled);
+    return Effect.sync(asked.enrolled);
   }
 
   return Effect.sync(() => {
@@ -624,8 +635,7 @@ const doing = (asked: Doing, edge: Edge) => {
 
 /**
  * The reply to a request to the hub on Cloudflare, or the machine whose socket to accept. What it
- * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`. A
- * request that changes something is written in the record first.
+ * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`.
  */
 export const answerRequest = (request: HubRequest, edge: Edge) =>
   Effect.gen(function* () {

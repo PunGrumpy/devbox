@@ -9,7 +9,7 @@ import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 import { constVoid } from "effect/Function";
 
 import type { SpokeAction } from "../src/hub/act.ts";
-import { answerRequest, heard, route } from "../src/hub/api.ts";
+import { answerRequest, heard, joining, route } from "../src/hub/api.ts";
 import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
 import { enroll, stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
@@ -143,7 +143,7 @@ const request = (
 
 const replyOf = (routed: Routed) => {
   if ("enrolled" in routed) {
-    return routed.enrolled;
+    return routed.enrolled();
   }
 
   if (!("status" in routed)) {
@@ -2053,7 +2053,7 @@ describe("an install from the hub on Cloudflare", () => {
     const r = await relay(
       calls,
       () => [edge7.line],
-      relayedFrom(askInstall(kv, INSTALL)),
+      joining(relayedFrom(askInstall(kv, INSTALL)), kv, NOW),
       () => NOW
     );
 
