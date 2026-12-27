@@ -34,10 +34,24 @@ export const PANEL = "edge rounded-panel min-w-0";
 
 /**
  * A row of Home and of Needs a look: what it names, what it says, its figures or since when, and a
- * menu at its end as wide as the menu's button, so the figures of every row end on one line.
+ * menu at its end as wide as the menu's button, so the figures of every row end on one line. What it
+ * names is as wide in every row, so what they say starts on one line too, and that keeps 12rem, room
+ * for a button: the figures take a second line before it gives that up.
  */
 export const ROW_GRID =
-  "rounded-panel grid min-w-0 gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto_1.8rem]";
+  "rounded-panel grid min-w-0 gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[14rem_minmax(12rem,1fr)_auto_1.8rem] @5xl:grid-cols-[17rem_minmax(12rem,1fr)_auto_1.8rem]";
+
+/**
+ * An integration's row: its mark, its name over what it is, and its button. A phone has no room to
+ * say what it is between the two, so there the words, marked `INTEGRATION_ABOUT` inside
+ * `INTEGRATION_WORDS`, take a line of their own.
+ */
+export const INTEGRATION_ROW =
+  "flex items-center gap-x-3 gap-y-2 p-4 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto]";
+
+export const INTEGRATION_WORDS = "min-w-0 flex-1 max-sm:contents";
+
+export const INTEGRATION_ABOUT = "max-sm:order-last max-sm:col-span-full";
 
 /** A link that takes a press anywhere on the `relative` box around it. */
 export const WHOLE_LINK =

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 
 import {
   ActionButton,
@@ -91,11 +91,18 @@ export const StaleNote = ({
 
 const FLAG = /(?<flag>--ops [a-z,-]+|--[a-z]+)/u;
 
+const AFTER_COMMA = /(?<=,)/u;
+
 const Flagged = ({ text }: { text: string }) =>
   text.split(FLAG).map((part, index) =>
     index % 2 === 1 ? (
-      <span className="font-mono text-sm whitespace-nowrap" key={part}>
-        {part}
+      <span className="font-mono text-sm" key={part}>
+        {part.split(AFTER_COMMA).map((piece) => (
+          <Fragment key={piece}>
+            <wbr />
+            <span className="whitespace-nowrap">{piece}</span>
+          </Fragment>
+        ))}
       </span>
     ) : (
       part

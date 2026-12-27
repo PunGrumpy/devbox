@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { PANEL } from "@/components/frame";
 import { ChosenMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
 import { SkillSearch } from "@/components/skill-search";
 import { monogramOf } from "@/lib/marks";
 import { covers, sameRef, skillGroups, skillOf } from "@/lib/skills";
@@ -99,12 +100,16 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
           lit={group.refs.some((ref) => covers(on, ref))}
           owner={group.owner}
         />
-        <span className="flex min-w-0">
-          <span className="text-muted truncate">{`${group.owner}/`}</span>
-          <span className="text-fg max-w-full shrink-0 truncate">
-            {group.repo.slice(group.owner.length + 1)}
+        <Clipped>
+          <span className="flex">
+            <span className="text-muted truncate" data-part>
+              {`${group.owner}/`}
+            </span>
+            <span className="text-fg max-w-full shrink-0 truncate" data-part>
+              {group.repo.slice(group.owner.length + 1)}
+            </span>
           </span>
-        </span>
+        </Clipped>
         {single.length > 1 ? (
           <span className="text-muted ml-auto pl-2 text-xs whitespace-nowrap tabular-nums">
             {chosen} of {single.length}

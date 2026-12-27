@@ -420,7 +420,9 @@ export const MetricPeek = ({
 };
 
 const cutIn = (element: HTMLElement) =>
-  isCut(element.scrollWidth, element.clientWidth);
+  [element, ...element.querySelectorAll("[data-part]")].some(
+    ({ clientWidth, scrollWidth }) => isCut(scrollWidth, clientWidth)
+  );
 
 const firstCutIn = (control: HTMLElement) =>
   [...control.querySelectorAll<HTMLElement>("[data-clipped]")].find(cutIn);
@@ -600,7 +602,8 @@ interface ClippedProps {
  * when a mouse rests on it, when the link or button it sits in takes keyboard focus, and when a
  * finger taps it, or holds it inside a link or button. A screen reader already hears the whole
  * text, so the tooltip stays out of its way. `under` is a selector for the ancestor to watch the
- * mouse on, for text that another element's hit area covers, as a card's link covers its card.
+ * mouse on, for text that another element's hit area covers, as a card's link covers its card. Text
+ * that keeps one part longer than another marks each part it cuts with `data-part`.
  */
 export const Clipped = ({ children, className = "", under }: ClippedProps) => {
   const ref = useRef<HTMLSpanElement>(null);
