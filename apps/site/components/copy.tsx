@@ -3,7 +3,8 @@ import { CheckIcon, CopyIcon } from "@/components/icons";
 /**
  * A command in a block with a button that copies it. `lib/behave.ts` copies, and says what the copy
  * did in the live region, so a screen reader hears it. A sighted person sees the icon turn into a
- * check, or reads that the copy failed until the next press.
+ * check, or reads that the copy failed until the next press. The button keeps its room but does not
+ * show until the script is there to answer it.
  */
 export const CopyCommand = ({ command }: { command: string }) => (
   <div
@@ -18,7 +19,7 @@ export const CopyCommand = ({ command }: { command: string }) => (
     </pre>
     <button
       aria-label="Copy the install command"
-      className="text-muted hover:text-fg hover:bg-line grid size-11 shrink-0 place-items-center rounded-full transition-colors duration-200"
+      className="text-muted hover:text-fg hover:bg-line grid size-11 shrink-0 place-items-center rounded-full transition-colors duration-200 group-not-data-ready/copy:invisible"
       type="button"
     >
       <CopyIcon className="size-4 group-data-[said=copied]/copy:hidden" />

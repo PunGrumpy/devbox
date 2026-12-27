@@ -1,4 +1,13 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  spyOn,
+  test,
+} from "bun:test";
+import { readFileSync } from "node:fs";
 import { setImmediate as settled } from "node:timers/promises";
 
 import type { ReactElement } from "react";
@@ -6,7 +15,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { CopyCommand } from "@/components/copy";
 import { Stage } from "@/components/stage";
-import { behave, playerOf } from "@/lib/behave";
+import { behave, isOnScreen, playerOf } from "@/lib/behave";
 import { INSTALL } from "@/lib/content";
 import { BEATS } from "@/lib/story";
 
@@ -145,6 +154,72 @@ describe("the hero's picture", () => {
   });
 });
 
+describe("the picture on the page", () => {
+  const { device } = window.happyDOM.settings;
+
+  afterEach(() => {
+    device.prefersReducedMotion = "no-preference";
+  });
+
+  test("is watched for whether it is on screen", () => {
+    const observe = spyOn(IntersectionObserver.prototype, "observe");
+
+    draw(<Stage />);
+    behave();
+
+    expect(observe.mock.calls).toEqual([[query("[data-picture]")]]);
+    observe.mockRestore();
+  });
+
+  test("goes by the newest of several reports", () => {
+    const [on, off] = [{ isIntersecting: true }, { isIntersecting: false }];
+
+    expect(isOnScreen([off, on])).toBe(true);
+    expect(isOnScreen([on, off])).toBe(false);
+    expect(isOnScreen([])).toBe(false);
+  });
+
+  test.each(["no-preference", "reduce"] as const)(
+    "offers its button by what the person asked for before it loaded: %s",
+    (asked) => {
+      device.prefersReducedMotion = asked;
+      draw(<Stage />);
+      behave();
+
+      expect(query("[data-play]").hidden).toBe(asked === "reduce");
+    }
+  );
+
+  test("shows the parts of its beat, and hides the rest", () => {
+    const css = readFileSync(
+      new URL("../app/globals.css", import.meta.url),
+      "utf-8"
+    );
+
+    const style = document.createElement("style");
+
+    style.textContent = css.slice(
+      css.indexOf("\n[data-beats] {"),
+      css.indexOf("\n[data-cursor] {")
+    );
+    draw(<Stage />);
+    document.body.append(style);
+
+    const drawn = [...document.querySelectorAll("[data-beats]")].map((part) => {
+      const { opacity, visibility } = getComputedStyle(part);
+
+      return { isOn: part.matches("[data-on]"), opacity, visibility };
+    });
+
+    expect(drawn.filter(({ isOn }) => isOn).length).toBeGreaterThan(0);
+
+    for (const { isOn, opacity, visibility } of drawn) {
+      expect(visibility).toBe(isOn ? "visible" : "hidden");
+      expect(isOn ? opacity : "1").toBe("1");
+    }
+  });
+});
+
 const setClipboard = async (state: "denied" | "granted") => {
   const permission: PermissionDescriptor = { name: "notifications" };
 
@@ -163,6 +238,15 @@ describe("the copy button", () => {
   beforeEach(() => {
     draw(<CopyCommand command={INSTALL} />);
     behave();
+  });
+
+  test("shows once the script is there to answer it", () => {
+    expect(query("[data-copy]").matches("[data-ready]")).toBe(true);
+    draw(<CopyCommand command={INSTALL} />);
+    expect(query("[data-copy]").matches("[data-ready]")).toBe(false);
+    expect(query("button").className).toContain(
+      "group-not-data-ready/copy:invisible"
+    );
   });
 
   test("copies the command alone, says so, and then says nothing", async () => {

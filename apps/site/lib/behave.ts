@@ -51,6 +51,7 @@ const copies = (box: HTMLElement) => {
   box.querySelector("button")?.addEventListener("click", () => {
     void copy();
   });
+  box.dataset.ready = "";
 };
 
 const show = (stage: HTMLElement, beat: number) => {
@@ -199,6 +200,11 @@ export const playerOf = (picture: HTMLElement) => {
   };
 };
 
+/** Whether the picture is on screen now. A busy browser reports several changes at once, oldest first. */
+export const isOnScreen = (
+  entries: readonly Pick<IntersectionObserverEntry, "isIntersecting">[]
+) => entries.at(-1)?.isIntersecting ?? false;
+
 const plays = (picture: HTMLElement) => {
   const change = playerOf(picture);
   const motion = window.matchMedia(REDUCED_MOTION);
@@ -213,8 +219,8 @@ const plays = (picture: HTMLElement) => {
   });
 
   new IntersectionObserver(
-    ([entry]) => {
-      change({ onScreen: entry?.isIntersecting ?? false });
+    (entries) => {
+      change({ onScreen: isOnScreen(entries) });
     },
     { threshold: SEEN_SHARE }
   ).observe(picture);
