@@ -425,6 +425,47 @@ describe("devboxd enroll", () => {
     expect(again.err).toContain("allowed reboot, and no longer does");
   });
 
+  test("with a new key alone and no --ops, gives that key none of the last one's ops, and says so", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "project,reboot",
+    ]);
+
+    const again = await devboxd(m, enrollArgs(places, `--trust=${OTHER}`));
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [OTHER], ops: [] });
+    expect(again.err).toContain("allowed project, reboot, and no longer does");
+    expect(again.err).toContain("add --ops project,reboot");
+  });
+
+  test("with a new key beside the last one and no --ops, keeps the ops", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, `--trust=${OTHER}`, `--trust=${KEY}`)
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({
+      trust: [OTHER, KEY],
+      ops: ["reboot"],
+    });
+    expect(again.err).not.toContain("no longer does");
+  });
+
+  test("with a key trusted again after none was, gives it none of the ops from before", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+
+    await devboxd(m, enrollArgs(places, "--trust=none"));
+    const again = await devboxd(m, enrollArgs(places, `--trust=${OTHER}`));
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [OTHER], ops: [] });
+  });
+
   test("for another hub, gives it no key, op or name the last hub had, and says so", async () => {
     const { m, places } = await enrolled([
       `--trust=${KEY}`,
@@ -1012,6 +1053,22 @@ describe("devboxd enroll --workspace", () => {
           readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).ops
       )
     ).toEqual([["journal"], ["workspace", "journal"]]);
+  });
+
+  test("given up and then named for another user, gives that user's workspace to no hub until --ops names it", async () => {
+    const machine = workspaceMachine();
+    await enrollAs(machine, "--workspace", USER, "--ops", "workspace,journal");
+    const same = await enrollAs(machine, "--workspace", USER);
+    const kept = settingsOf(machine.places).ops;
+    const none = await enrollAs(machine, "--workspace", "none");
+
+    expect([same.code, none.code]).toEqual([0, 0]);
+    expect(kept).toEqual(["workspace", "journal"]);
+    expect(settingsOf(machine.places)).toMatchObject({
+      workspace: null,
+      ops: ["journal"],
+    });
+    expect(none.err).toContain("allowed workspace, and no longer does");
   });
 
   test("run again with the same workspace, changes and restarts nothing", async () => {

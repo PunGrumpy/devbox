@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { heldJoin, isFrom } from "@devbox/daemon/join.ts";
 import { readSettings, runDaemon } from "@devbox/daemon/main.ts";
+import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, Option, Schema } from "effect";
 
@@ -17,12 +18,14 @@ import { makeMachine } from "../support/host.ts";
 import { readJson } from "../support/json.ts";
 import { writeRoot } from "../support/proc.ts";
 import { capture, daemonLayer } from "../support/run.ts";
+import { keyFrom } from "./keys.ts";
 import { launch } from "./process.ts";
 import type { FakeClock } from "./process.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
 
 const HUBS = ["https://hub.example.com", "https://other.example.com"] as const;
+const KEYS = [1, 2].map((each) => publicKeyOf(keyFrom(each)));
 const START = Date.parse("2026-12-02T10:00:00.000Z");
 const UNIT = `system:${DAEMON_UNIT}`;
 
@@ -39,6 +42,7 @@ interface Enroll {
   readonly hub: number;
   readonly code: "new" | "last" | "none";
   readonly answers: Answers;
+  readonly trust: readonly number[] | null;
   readonly ops: string | null;
 }
 
@@ -77,6 +81,7 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
       hub: random.chance(0.75) ? 0 : 1,
       code: random.pick(["new", "new", "last", "last", "none"]),
       answers: random.pick(["in time", "in time", "in time", ...ANSWERS]),
+      trust: random.pick([null, null, [], [0], [0], [1], [0, 1]]),
       ops: random.pick([null, null, "none", "reboot", "journal,updates"]),
     },
     stop: stopOf(random, 45),
@@ -115,6 +120,33 @@ const Body = Schema.Struct({
   code: Schema.String,
   replaces: Schema.optional(Schema.String),
 });
+
+interface Allows {
+  readonly trust: readonly string[];
+  readonly ops: readonly string[];
+}
+
+const allowsAfter = ({ ops, trust }: Enroll, before: Allows) => {
+  const named = trust?.map((key) => KEYS[key] ?? "");
+
+  const stays =
+    named === undefined || before.trust.some((key) => named.includes(key));
+
+  const held = stays ? before.ops : [];
+
+  return {
+    trust: named ?? before.trust,
+    ops: ops === null ? held : ops.split(",").filter((op) => op !== "none"),
+  } satisfies Allows;
+};
+
+const trustFlags = (trust: Enroll["trust"]) =>
+  trust?.length === 0
+    ? ["--trust=none"]
+    : (trust ?? []).map((key) => `--trust=${KEYS[key]}`);
+
+const inOrder = ({ ops, trust }: Allows) =>
+  [trust, ops].map((names) => names.toSorted().join(",")).join(" ");
 
 const textOf = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : null;
@@ -255,7 +287,7 @@ const world = () => {
       : null;
   };
 
-  const wrongJoined = async (hub: string, code: string, ops: string[]) => {
+  const wrongJoined = async (hub: string, code: string, allows: Allows) => {
     const { held, read } = await onDisk();
     const from = live.get(Option.getOrElse(held.token, () => ""));
     const { active, enabled } = m.units.get(UNIT) ?? {};
@@ -268,8 +300,8 @@ const world = () => {
       return "an enroll that ended well with a code holds no token its hub takes";
     }
 
-    if (read.ops.toSorted().join(",") !== ops.toSorted().join(",")) {
-      return "an enroll that ended well allows other ops than it should";
+    if (inOrder(read) !== inOrder(allows)) {
+      return "an enroll that ended well trusts other keys or allows other ops than it should";
     }
 
     if (active !== true || enabled !== true || runs !== now()) {
@@ -305,12 +337,11 @@ const world = () => {
     const was = now();
     const didRun = runs;
     const spendable = codes.has(code) && asks.answers === "in time";
-    const kept = before.read?.hubUrl === hub ? before.read.ops : [];
 
-    const ops =
-      asks.ops === null
-        ? [...kept]
-        : asks.ops.split(",").filter((op) => op !== "none");
+    const allows = allowsAfter(
+      asks,
+      before.read?.hubUrl === hub ? before.read : { trust: [], ops: [] }
+    );
 
     ({ answers } = asks);
     turnedAway = false;
@@ -321,6 +352,7 @@ const world = () => {
         "enroll",
         "--hub",
         hub,
+        ...trustFlags(asks.trust),
         ...(asks.ops === null ? [] : ["--ops", asks.ops]),
         ...places,
       ],
@@ -331,7 +363,7 @@ const world = () => {
     if (ended === 0) {
       return damaged
         ? "an enroll wrote over settings it could not read"
-        : await wrongJoined(hub, code, ops);
+        : await wrongJoined(hub, code, allows);
     }
 
     if ((damaged || turnedAway) && (was !== now() || didRun !== runs)) {
@@ -389,7 +421,7 @@ const world = () => {
       settings,
       JSON.stringify({
         hubUrl: hub,
-        trust: [],
+        trust: KEYS.slice(0, 1),
         workspace: null,
         ops: ["reboot"],
       })
@@ -490,6 +522,7 @@ const world = () => {
       hub: 0,
       code: "new",
       answers: "in time",
+      trust: null,
       ops: null,
     } as const;
 
@@ -512,8 +545,9 @@ const world = () => {
 /**
  * However an enroll, a disconnect or an uninstall stopped, whatever the hub did with the code and
  * whatever became of the files, the same commands run again join the machine or take devboxd off it
- * whole. An enroll that ended well runs devboxd on what it wrote, with a token of its own hub. One
- * the hub refused changes nothing, no hub is sent another's token, and no code or token is said.
+ * whole. An enroll that ended well runs devboxd on what it wrote, with a token of its own hub, and
+ * lets no key ask for ops that neither the run nor a key it still trusts brought. One the hub
+ * refused changes nothing, no hub is sent another's token, and no code or token is said.
  */
 export const joining: Search<Step> = {
   steps: (random) =>

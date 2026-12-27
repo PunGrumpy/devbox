@@ -263,11 +263,13 @@ const kept = (named: readonly string[] | null, held: ReadonlySet<string>) =>
 const settingsFrom = ({ flags, hub, settingsMeant }: Enrolling) =>
   settingsMeant.map((before) => {
     const held = before?.hub === hub ? before : null;
+    const named = keysNamed(flags);
+    const stays = named?.some((key) => held?.keys.has(key)) ?? true;
 
     return {
       hub,
-      keys: kept(keysNamed(flags), held?.keys ?? new Set()),
-      ops: kept(flags.ops, held?.ops ?? new Set()),
+      keys: kept(named, held?.keys ?? new Set()),
+      ops: kept(flags.ops, (stays ? held?.ops : null) ?? new Set()),
     } satisfies Settings;
   });
 

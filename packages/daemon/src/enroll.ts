@@ -210,7 +210,32 @@ const lostOf = (before: DaemonConfig, asked: Asked) => {
   ];
 };
 
-const settledWith = (given: Given, held: Option.Option<DaemonConfig>) => {
+const opsHeld = (
+  before: DaemonConfig,
+  { trust }: Given,
+  named: Option.Option<string>
+) => {
+  const user = Option.getOrNull(
+    Option.filter(named, (name) => name !== NO_WORKSPACE_USER)
+  );
+
+  const isTrusted = Option.match(trust, {
+    onNone: () => true,
+    onSome: (keys) => before.trust.some((key) => keys.includes(key)),
+  });
+
+  const isTheirs = (before.workspace?.user ?? null) === user;
+
+  return before.ops.filter(
+    (op) => isTrusted && (isTheirs || op !== WORKSPACE_ENTRY)
+  );
+};
+
+const settledWith = (
+  given: Given,
+  held: Option.Option<DaemonConfig>,
+  named: Option.Option<string>
+) => {
   const before = Option.filter(held, ({ hubUrl }) =>
     sameOrigin(hubUrl, given.hub)
   );
@@ -227,7 +252,7 @@ const settledWith = (given: Given, held: Option.Option<DaemonConfig>) => {
       () => []
     ),
     allowed: Option.getOrElse(
-      orHeld(given.allowed, ({ ops }) => ops),
+      orHeld(given.allowed, (config) => opsHeld(config, given, named)),
       () => []
     ),
     name: Option.orElse(given.name, () =>
@@ -252,7 +277,15 @@ const settledWith = (given: Given, held: Option.Option<DaemonConfig>) => {
     onSome: (config) => lostOf(config, asked),
   });
 
-  return { asked, kept, lost };
+  const unnamed = Option.match(before, {
+    onNone: () => [],
+    onSome: ({ ops }) =>
+      Option.isSome(given.allowed) || ops.length === asked.allowed.length
+        ? []
+        : ops,
+  });
+
+  return { asked, kept, lost, unnamed };
 };
 
 const commandAgain = (asked: Asked, user: string) =>
@@ -406,9 +439,10 @@ const settleSettings = (
 
 const settle = (given: Given, named: Option.Option<string>) =>
   Effect.gen(function* () {
-    const { asked, kept, lost } = settledWith(
+    const { asked, kept, lost, unnamed } = settledWith(
       given,
-      yield* settingsBefore(given.etc)
+      yield* settingsBefore(given.etc),
+      named
     );
 
     const { hub, trust, allowed, name, code, etc, state } = asked;
@@ -466,6 +500,12 @@ const settle = (given: Given, named: Option.Option<string>) =>
       );
     }
 
+    if (unnamed.length > 0) {
+      yield* out.warn(
+        `the ops a run leaves out stay only with the keys and the workspace user that had them. To allow the same ones again, add --ops ${unnamed.join(",")}`
+      );
+    }
+
     const workspace: Workspace | null =
       carrying === null ? null : { user: carrying.account.name };
 
@@ -494,7 +534,9 @@ const settle = (given: Given, named: Option.Option<string>) =>
  * mode. The action log's directory it makes, or sets back, as a directory only root opens, before
  * it trades a code or writes a setting, so an enroll that cannot keep the log changes nothing
  * devboxd reads. A `--trust`, `--ops` or `--name` it is not given stays as `daemon.json` has it for
- * the same hub. Until devboxd runs with the settings, no other enroll and no leave changes them.
+ * the same hub. The ops stay only while a key that had them is still trusted, and the workspace's
+ * entry only with its user, so neither a new key nor another user is given what nobody named for it.
+ * Until devboxd runs with the settings, no other enroll and no leave changes them.
  *
  * With `--workspace`, it takes the machine over from that user's spoke: everything that can refuse
  * does so before the code is traded, and only then does the user's devbox start the workspace agent
@@ -519,7 +561,7 @@ export const enroll = Command.make(
     ),
     ops: Flag.String("ops").pipe(
       Flag.withDescription(
-        `the ops a trusted hub may ask root to do here, with a comma between, from ${ROOT_OPS.join(", ")}, or ${NONE}. Without it, the ops daemon.json allows this hub stay`
+        `the ops a trusted hub may ask root to do here, with a comma between, from ${ROOT_OPS.join(", ")}, or ${NONE}. Without it, the ops daemon.json allows this hub stay, unless --trust names none of the keys that had them`
       ),
       Flag.optional
     ),
