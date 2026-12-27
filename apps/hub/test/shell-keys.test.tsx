@@ -1,9 +1,23 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import type { Host } from "@/lib/machines";
+
 import { livePage, machine } from "./support/live-page";
 import { step } from "./support/step";
 
 const { leave, show } = livePage(1280);
+
+const HOST: Host = {
+  disks: [],
+  ops: ["restart-unit", "journal", "updates", "reboot"],
+  ports: [],
+  processes: [],
+  receivedAt: "2026-12-02T10:00:00.000Z",
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+};
 
 const press = async (
   key: string,
@@ -60,6 +74,19 @@ describe("G then a key", () => {
     expect(location.hash).toBe("");
   });
 
+  test("opens that page from a machine's, whose shut menus stay in the document", async () => {
+    await show("#/machines/edge-7", [machine("edge-7", { host: HOST })]);
+
+    expect(
+      document.querySelector("[role=menu][hidden], [role=listbox][hidden]")
+    ).not.toBeNull();
+
+    await press("g");
+    await press("a");
+
+    expect(location.hash).toBe("#/agents");
+  });
+
   test("is named on the link it stands for", async () => {
     await show("#/");
 
@@ -90,7 +117,7 @@ describe("the rows of the sidebar", () => {
 
     expect(await onFocus("ArrowUp")).toBe(inSide('a[href="#/"]'));
     expect(await onFocus("ArrowDown")).toBe(inSide('a[href="#/look"]'));
-    expect(await onFocus("End")).toBe(inSide('a[href="#/integrations"]'));
+    expect(await onFocus("End")).toBe(inSide('a[href="#/settings"]'));
     expect(await onFocus("Home")).toBe(inSide('a[href="#/"]'));
 
     await step(() => {
@@ -438,7 +465,7 @@ describe("the account menu", () => {
       );
 
       expect(named).toBe("Refresh");
-      expect(items).toEqual(["Refresh", "Sign out"]);
+      expect(items).toEqual(["Settings", "Docs", "Refresh", "Sign out"]);
     }
   );
 });

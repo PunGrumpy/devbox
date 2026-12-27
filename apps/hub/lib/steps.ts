@@ -3,7 +3,7 @@ import type { Brand } from "@/lib/brands";
 import { INTEGRATIONS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
 import type { ProjectName } from "@/lib/projects";
-import { hrefOf } from "@/lib/route";
+import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route } from "@/lib/route";
 
 /** One step of the breadcrumb: a section, or the machine or integration the page is about. */
@@ -119,6 +119,16 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
       return [
         MACHINES_STEP,
         { href: null, label: "New machine", title: true },
+      ] satisfies Step[];
+    }
+
+    case "settings": {
+      return [
+        {
+          href: hrefOf({ kind: "settings", section: "profile" }),
+          label: "Settings",
+        },
+        { href: null, label: SETTINGS_LABEL[route.section] },
       ] satisfies Step[];
     }
 

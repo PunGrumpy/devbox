@@ -5,6 +5,7 @@ import {
   hrefOf,
   MACHINE_TABS,
   parseRoute,
+  SETTINGS_SECTIONS,
   tabAfter,
 } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
@@ -264,9 +265,31 @@ describe("route", () => {
     expect(hrefOf({ kind: "overview" })).toBe("#/");
   });
 
-  test("the addresses of the API and Settings pages open Integrations", () => {
-    for (const hash of ["#/api", "#api", "#/settings", "#settings"]) {
+  test("the address of the API page opens Integrations", () => {
+    for (const hash of ["#/api", "#api"]) {
       expect(parseRoute(hash)).toEqual({ kind: "integrations" });
+    }
+  });
+
+  test("Settings opens at Profile, and at Profile for a part it does not have", () => {
+    for (const hash of [
+      "#/settings",
+      "#settings",
+      "#/settings/",
+      "#/settings/ghost",
+    ]) {
+      expect(parseRoute(hash)).toEqual({
+        kind: "settings",
+        section: "profile",
+      });
+    }
+  });
+
+  test("every part of Settings has an address that reads back as it", () => {
+    for (const section of SETTINGS_SECTIONS) {
+      const route = { kind: "settings", section } as const;
+
+      expect(parseRoute(hrefOf(route))).toEqual(route);
     }
   });
 
@@ -459,6 +482,27 @@ describe("router", () => {
       { kind: "machine", name: "edge-3", tab: "overview" },
       { kind: "overview" },
     ]);
+  });
+
+  test("remembers the page Settings was opened from, whatever part of it is shown", () => {
+    const place = fakeWindow("#/machines/edge-3/logs");
+    const router = createRouter(() => place);
+    const from = router.getRoute();
+
+    for (const section of SETTINGS_SECTIONS) {
+      router.navigate({ kind: "settings", section });
+      router.getRoute();
+    }
+
+    expect(router.getOutside()).toEqual(from);
+  });
+
+  test("Settings opened by its address leads back to Home", () => {
+    const router = createRouter(() => fakeWindow("#/settings/people"));
+
+    router.getRoute();
+
+    expect(router.getOutside()).toEqual({ kind: "overview" });
   });
 
   test("back and forward move between a machine's tabs", () => {

@@ -7,6 +7,7 @@ import { FleetDomains } from "@/components/domains";
 import { FleetReleases } from "@/components/releases";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
+import type { ProjectsState } from "@/lib/projects-store";
 import type { ReleaseFilter } from "@/lib/route";
 
 import { machine } from "./support/live-page";
@@ -76,6 +77,14 @@ describe("the Releases page", () => {
     expect(rows(html)).toHaveLength(1);
   });
 
+  test("says that a machine is away in place of what its project runs, and keeps what failed", () => {
+    const [failed, live] = rows(releases([{ ...SHOP, online: false }]));
+
+    expect(failed).toContain("Failed at check");
+    expect(live).toContain("Offline");
+    expect(live).not.toContain("Live");
+  });
+
   test("draws the newest hundred of many, and says how many there are", () => {
     const many = project("shop", {
       releases: Array.from({ length: 130 }, (_, at) => release(String(at + 1))),
@@ -126,6 +135,12 @@ describe("the Domains page", () => {
     ]);
   });
 
+  test("says that a machine is away, not how a certificate stood before", () => {
+    const [row] = rows(domains([{ ...API, online: false }]));
+
+    expect(row).toBe("api.example.comapiOfflineedge-7");
+  });
+
   test("opens a domain where something answers, and not one with no release live", () => {
     const html = domains([
       API,
@@ -165,12 +180,14 @@ const backups = (
   projects: readonly Project[],
   over: Partial<
     Pick<Snapshot, "backupTroubles" | "machines" | "projectTroubles">
-  > = {}
+  > = {},
+  phase: ProjectsState["phase"] = "ready"
 ) =>
   renderToStaticMarkup(
     <FleetBackups
       now={NOW}
-      projects={{ phase: "ready", projects }}
+      onRetry={() => {}}
+      projects={{ phase, projects: phase === "failed" ? null : projects }}
       snapshot={{ machines: [], ...over }}
     />
   );
@@ -221,6 +238,26 @@ describe("the Backups page", () => {
     });
 
     expect(rows(html)).toEqual(["edge-7Agent memoryNone for too long12d ago"]);
+  });
+
+  test("counts the folders the Data tab lists, with one the next release adds and one it drops", () => {
+    const shop = project("shop", {
+      data: [FOLDER, { path: "/old", volume: "devbox-shop-old" }],
+    });
+
+    const [row] = rows(
+      backups([{ ...shop, spec: { ...shop.spec, data: ["/data", "/new"] } }])
+    );
+
+    expect(row).toContain("3 folders");
+  });
+
+  test("says so when the hub did not say what it deploys, and still lists the machines", () => {
+    const html = backups([], { machines: [machine("edge-7")] }, "failed");
+
+    expect(textOf(html)).toContain("The hub did not say what it deploys");
+    expect(textOf(html)).toContain("Try again");
+    expect(rows(html)).toHaveLength(1);
   });
 
   test("leads to a project's Data tab", () => {

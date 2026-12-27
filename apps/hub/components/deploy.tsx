@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
 import {
@@ -49,7 +49,7 @@ type Asking =
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
  * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
  * forgotten once another deploy starts or the machine keeps another release, since the answer would
- * be to another question.
+ * be to another question. `giveUp` forgets a question that left the page unanswered.
  */
 export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -108,8 +108,13 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
     }
   };
 
+  const giveUp = useCallback(() => {
+    setAsking((now) => (now?.phase === "confirming" ? null : now));
+  }, []);
+
   return {
     asking,
+    giveUp,
     cancel: () => {
       setAsking(null);
     },

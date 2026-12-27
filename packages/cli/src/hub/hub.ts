@@ -88,6 +88,8 @@ import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { caughtUp, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
+import { SETTINGS_PATH, settingsOf, settingsReply } from "./settings.ts";
+import type { HubEnvironment, HubSettings } from "./settings.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, madeAt, tunnelOf } from "./tunnel.ts";
@@ -238,6 +240,8 @@ export interface HubState {
   readonly now: number;
   /** Each machine's usage hour by hour, which the page asks for apart from the snapshot. */
   readonly month: Month;
+  /** How the hub is set up, which holds no secret. */
+  readonly settings: HubSettings;
 }
 
 const overTailscale = (
@@ -327,6 +331,10 @@ const replyOrAsk = (
     return projectsReply(method, hub.snapshot);
   }
 
+  if (pathname === SETTINGS_PATH) {
+    return settingsReply(method, hub.settings);
+  }
+
   if (pathname === SKILLS_PATH) {
     return skillsAsk(request);
   }
@@ -389,55 +397,62 @@ const ASK_LATEST_EVERY = (60 * 60) / SAMPLE_SECONDS;
 const setting = (name: string) =>
   Effect.map(Config.option(Config.String(name)), Option.getOrUndefined);
 
-const webhook = Effect.gen(function* () {
-  const out = yield* Output;
-
-  const hooked = hookOf(
-    yield* setting("DEVBOX_HUB_NOTIFY"),
-    yield* setting("DEVBOX_HUB_NOTIFY_SECRET"),
-    yield* setting("DEVBOX_HUB_NOTIFY_REX")
-  );
-
-  if (Result.isSuccess(hooked)) {
-    return hooked.success;
-  }
-
-  yield* out.warn(hooked.failure);
-
-  return Option.none<Hook>();
-}).pipe(Effect.orDie);
-
-const githubSignIn = Effect.gen(function* () {
-  const out = yield* Output;
-
-  const signIn = githubSignInOf({
-    HUB_GITHUB_USERS: yield* setting("HUB_GITHUB_USERS"),
+const environment = Effect.gen(function* () {
+  return {
+    DEVBOX_HUB_NOTIFY: yield* setting("DEVBOX_HUB_NOTIFY"),
+    DEVBOX_HUB_NOTIFY_REX: yield* setting("DEVBOX_HUB_NOTIFY_REX"),
+    DEVBOX_HUB_NOTIFY_SECRET: yield* setting("DEVBOX_HUB_NOTIFY_SECRET"),
     GITHUB_CLIENT_ID: yield* setting("GITHUB_CLIENT_ID"),
     GITHUB_CLIENT_SECRET: yield* setting("GITHUB_CLIENT_SECRET"),
-    HUB_URL: yield* setting("HUB_URL"),
-    HUB_GITHUB_URL: yield* setting("HUB_GITHUB_URL"),
-    HUB_GITHUB_API_URL: yield* setting("HUB_GITHUB_API_URL"),
-  });
-
-  if (Result.isFailure(signIn)) {
-    yield* out.warn(signIn.failure);
-  }
-
-  return Result.getSuccess(signIn);
-}).pipe(Effect.orDie);
-
-const mcpTokens = Effect.gen(function* () {
-  const out = yield* Output;
-
-  const { tokens, warnings } = mcpTokensOf({
-    HUB_READ_TOKEN: yield* setting("HUB_READ_TOKEN"),
     HUB_DEPLOY_TOKEN: yield* setting("HUB_DEPLOY_TOKEN"),
+    HUB_GITHUB_API_URL: yield* setting("HUB_GITHUB_API_URL"),
+    HUB_GITHUB_URL: yield* setting("HUB_GITHUB_URL"),
+    HUB_GITHUB_USERS: yield* setting("HUB_GITHUB_USERS"),
+    HUB_READ_TOKEN: yield* setting("HUB_READ_TOKEN"),
+    HUB_URL: yield* setting("HUB_URL"),
+  } satisfies HubEnvironment;
+}).pipe(Effect.orDie);
+
+const webhook = (env: HubEnvironment) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    const hooked = hookOf(
+      env.DEVBOX_HUB_NOTIFY,
+      env.DEVBOX_HUB_NOTIFY_SECRET,
+      env.DEVBOX_HUB_NOTIFY_REX
+    );
+
+    if (Result.isSuccess(hooked)) {
+      return hooked.success;
+    }
+
+    yield* out.warn(hooked.failure);
+
+    return Option.none<Hook>();
   });
 
-  yield* Effect.forEach(warnings, (why) => out.warn(why));
+const githubSignIn = (env: HubEnvironment) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+    const signIn = githubSignInOf(env);
 
-  return tokens;
-}).pipe(Effect.orDie);
+    if (Result.isFailure(signIn)) {
+      yield* out.warn(signIn.failure);
+    }
+
+    return Result.getSuccess(signIn);
+  });
+
+const mcpTokens = (env: HubEnvironment) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+    const { tokens, warnings } = mcpTokensOf(env);
+
+    yield* Effect.forEach(warnings, (why) => out.warn(why));
+
+    return tokens;
+  });
 
 const mcpReaches = (snapshot: HubSnapshot, context: AskContext) =>
   reachesOf(Effect.succeed(snapshot), (name, action, fields) => {
@@ -613,9 +628,11 @@ export const hub = Command.make(
       const secrets = yield* hubSecrets(home);
       const context = yield* Effect.context<Http | HubStore>();
       const tunnels = yield* Semaphore.make(1);
-      const hook = yield* webhook;
-      const gate = gateOf(yield* githubSignIn);
-      const tokens = yield* mcpTokens;
+      const env = yield* environment;
+      const hook = yield* webhook(env);
+      const gate = gateOf(yield* githubSignIn(env));
+      const tokens = yield* mcpTokens(env);
+      const settings = settingsOf(env, "machine");
 
       const savedText = yield* store.get("hub");
 
@@ -787,6 +804,7 @@ export const hub = Command.make(
             {
               now,
               snapshot,
+              settings,
               month: kept.month ?? emptyMonth(now),
             },
             asset

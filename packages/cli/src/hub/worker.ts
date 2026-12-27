@@ -31,6 +31,7 @@ import {
   tick,
 } from "./sample.ts";
 import { sealerOf } from "./sealed.ts";
+import { settingsOf } from "./settings.ts";
 import type { Notice } from "./watch.ts";
 
 /** What the hub uses of a socket a machine holds. */
@@ -285,6 +286,7 @@ export class Hub {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       sealer: sealerOf(env.HUB_STORE_KEY),
       tokens: tokensFor(env),
+      settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
       attachments: () => this.#attachments(),
       calls: this.#calls,

@@ -51,6 +51,22 @@ export const createPreference = <Key extends string>(
   };
 };
 
+/** The page's colours: as the system has them, or one of the two whatever the system says. */
+export const THEMES = [
+  { key: "system", label: "System" },
+  { key: "light", label: "Light" },
+  { key: "dark", label: "Dark" },
+] as const;
+
+export type Theme = (typeof THEMES)[number]["key"];
+
+/** Which of the two themes the page wears. The layout reads the same key before the first paint. */
+export const themePreference = createPreference<Theme>(
+  () => localStorage,
+  "devbox.theme",
+  THEMES
+);
+
 /** Which reading a machine's Overview charts. */
 export const usagePreference = createPreference(
   () => localStorage,

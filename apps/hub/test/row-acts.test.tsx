@@ -114,15 +114,11 @@ const { HubPage } = await import("@/components/hub");
 
 let root: Root | null = null;
 
-const show = async (
+const draw = async (
   address: string,
   projects: readonly Project[],
   on: Machine = EDGE
 ) => {
-  const host = document.createElement("div");
-
-  document.body.append(host);
-  root = createRoot(host);
   await step(() => {
     root?.render(
       <HubPage
@@ -140,7 +136,7 @@ const show = async (
             vitals: {},
           },
           key: null,
-          latest: { t3: null },
+          latest: { t3: "0.9.2" },
           looping: {},
           machines: [on],
           tailscale: true,
@@ -149,6 +145,14 @@ const show = async (
       />
     );
   });
+};
+
+const show = async (...drawn: Parameters<typeof draw>) => {
+  const host = document.createElement("div");
+
+  document.body.append(host);
+  root = createRoot(host);
+  await draw(...drawn);
 };
 
 const ANSWERED_MS = 20;
@@ -185,6 +189,8 @@ const menuOf = (name: string) =>
   main()?.querySelector<HTMLElement>(
     `button[aria-label="More actions for ${name}"]`
   ) ?? undefined;
+
+const rowCount = () => main()?.querySelectorAll("tbody tr").length;
 
 const items = () => [
   ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
@@ -340,6 +346,67 @@ describe("the menu at the end of a row", () => {
     ).toContain("busy with another deploy");
   });
 
+  test("says why the last act was refused, not the one before it", async () => {
+    const both = { ...DOWN, backup: UNSAVED.backup, data: UNSAVED.data };
+
+    refusal = "edge-7 is busy with another deploy";
+    await show("#/projects", [both]);
+    await press(menuOf("shop"));
+    await press(itemNamed("Deploy"));
+    await press(named(question(), "Deploy"));
+
+    refusal = "edge-7 has nowhere to back up to";
+    await press(menuOf("shop"));
+    await press(itemNamed("Back up now"));
+
+    expect(
+      [...(main()?.querySelectorAll('[role="alert"]') ?? [])].map(
+        ({ textContent }) => textContent
+      )
+    ).toEqual(["edge-7 has nowhere to back up to."]);
+
+    await press(menuOf("shop"));
+    await press(itemNamed("Deploy"));
+
+    expect(main()?.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test("does not ask again by itself once a machine that went away is back", async () => {
+    await show("#/projects", [DOWN]);
+    await press(menuOf("shop"));
+    await press(itemNamed("Deploy"));
+
+    expect(question()?.textContent).toContain("Deploy the newest commit");
+
+    await draw(
+      "#/projects",
+      [{ ...DOWN, online: false }],
+      machine("edge-7", { state: "offline" })
+    );
+    await draw("#/projects", [DOWN]);
+
+    expect(question()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  test("leaves no empty row under a machine once its update is done", async () => {
+    const old = machine("edge-7", {
+      spoke: "trusted",
+      t3: EDGE.t3 && { ...EDGE.t3, version: "0.9.1" },
+    });
+
+    await show("#/machines", [], old);
+    await press(menuOf("edge-7"));
+    await press(itemNamed("Update"));
+    await press(named(question(), "Update"));
+
+    expect(rowCount()).toBe(2);
+
+    await draw("#/machines", [], { ...old, t3: EDGE.t3 });
+
+    expect(rowCount()).toBe(1);
+  });
+
   test.each(["#/", "#/machines"])(
     "is there for a machine at %s too",
     async (address) => {
@@ -354,4 +421,21 @@ describe("the menu at the end of a row", () => {
       ]);
     }
   );
+});
+
+describe("the Releases tab of a project", () => {
+  test("goes to Overview with focus on its tab once the machine takes a rollback", async () => {
+    await show("#/projects/edge-7/shop/releases", [DOWN]);
+
+    const panel = document.querySelector<HTMLElement>(
+      '[role="tabpanel"]:not([hidden])'
+    );
+
+    await press(named(panel, "Roll back"));
+    await press(named(question(), "Roll back"));
+
+    expect(location.hash).toBe("#/projects/edge-7/shop");
+    expect(document.activeElement?.getAttribute("role")).toBe("tab");
+    expect(document.activeElement?.textContent).toStartWith("Overview");
+  });
 });

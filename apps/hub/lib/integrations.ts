@@ -2,7 +2,8 @@ import type { SolidName } from "@/components/icons";
 import type { IconName } from "@/lib/brand-icons";
 import type { Cloudflare } from "@/lib/machines";
 
-const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs";
+/** Where the docs of devbox are. */
+export const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs";
 
 export const INTEGRATION_IDS = [
   "upstash",

@@ -64,6 +64,30 @@ export const PROJECT_TAB_LABEL = {
   settings: "Settings",
 } satisfies Record<ProjectTab, string>;
 
+/** The parts of Settings, in the order its list shows them: first the person's own, then the hub's. */
+export const SETTINGS_SECTIONS = [
+  "profile",
+  "appearance",
+  "shortcuts",
+  "general",
+  "people",
+  "agents",
+  "notices",
+] as const;
+
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** What each part of Settings is called. */
+export const SETTINGS_LABEL = {
+  agents: "Agent access",
+  appearance: "Appearance",
+  general: "General",
+  notices: "Notices",
+  people: "People",
+  profile: "Profile",
+  shortcuts: "Shortcuts",
+} satisfies Record<SettingsSection, string>;
+
 const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
 
 export type Route =
@@ -115,6 +139,7 @@ export type Route =
       /** The one state the page lists, or every release when it is left out. */
       state?: ReleaseFilter;
     }
+  | { kind: "settings"; section: SettingsSection }
   | { kind: "topology" };
 
 const OVERVIEW: Route = { kind: "overview" };
@@ -132,6 +157,8 @@ const PROJECT = `${PROJECTS}/`;
 const PROJECTS_STATE = `${PROJECTS}?`;
 const CHANGE = "change";
 const RELEASES = "releases";
+const SETTINGS = "settings";
+const SETTINGS_PART = `${SETTINGS}/`;
 
 const decoded = (text: string) => {
   try {
@@ -284,13 +311,18 @@ const releasesOf = (query: string) => {
   ) satisfies Route;
 };
 
+const settingsOf = (text: string) =>
+  ({
+    kind: "settings",
+    section: SETTINGS_SECTIONS.find((each) => each === text) ?? "profile",
+  }) satisfies Route;
+
 const PLAIN = new Map<string, Route>([
   ["api", { kind: "integrations" }],
   ["backups", { kind: "backups" }],
   ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
-  ["settings", { kind: "integrations" }],
   [PROVISION, { kind: "provision" }],
   ["topology", { kind: "topology" }],
 ]);
@@ -321,6 +353,10 @@ const parsePath = (path: string) => {
 
   if (isUnder(path, RELEASES, `${RELEASES}?`)) {
     return releasesOf(path.slice(RELEASES.length));
+  }
+
+  if (isUnder(path, SETTINGS, SETTINGS_PART)) {
+    return settingsOf(path.slice(SETTINGS_PART.length));
   }
 
   const page = PLAIN.get(path);
@@ -444,6 +480,12 @@ const pathOf = (route: Route) => {
       return statePath(RELEASES, route.state);
     }
 
+    case "settings": {
+      return route.section === "profile"
+        ? SETTINGS
+        : `${SETTINGS_PART}${route.section}`;
+    }
+
     case "project-form": {
       return route.of === null
         ? `${PROJECT}${PROVISION}`
@@ -499,11 +541,13 @@ const CHANGES = ["popstate", "hashchange"] as const;
  * The page's address as a store React can follow. `navigate` adds a history entry, or with
  * `replace` takes the place of the current one; either way subscribers hear the change. `tidy`
  * replaces an address that names the machine or the project the page shows some other way, such as a
- * tab the page does not know, with its own.
+ * tab the page does not know, with its own. `getOutside` is where Settings was opened from, which its
+ * way back leads to.
  */
 export const createRouter = (place: () => Place) => {
   let hash: string | null = null;
   let route: Route = OVERVIEW;
+  let outside: Route = OVERVIEW;
 
   const getRoute = () => {
     const next = place().location.hash;
@@ -511,6 +555,10 @@ export const createRouter = (place: () => Place) => {
     if (next !== hash) {
       hash = next;
       route = parseRoute(next);
+    }
+
+    if (route.kind !== "settings") {
+      outside = route;
     }
 
     return route;
@@ -529,6 +577,7 @@ export const createRouter = (place: () => Place) => {
   return {
     getRoute,
     navigate,
+    getOutside: () => outside,
     getServerRoute: () => OVERVIEW,
     subscribe: (listener: () => void) => {
       for (const change of CHANGES) {

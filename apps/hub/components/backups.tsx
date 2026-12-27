@@ -3,13 +3,14 @@ import type { ReactNode } from "react";
 
 import { SystemMark } from "@/components/brand";
 import { UNDERLINED_LINK } from "@/components/frame";
-import { DownIcon, Outline } from "@/components/icons";
+import { Outline } from "@/components/icons";
 import {
   AnswerRow,
   FlushHead,
   FlushTable,
   MenuCell,
   NoneShown,
+  Retry,
   RowName,
   Toolbar,
   ToolSearch,
@@ -23,6 +24,7 @@ import {
 } from "@/components/project-acts";
 import { When } from "@/components/project-releases";
 import { BackupsSkeleton } from "@/components/skeleton-projects";
+import { Away } from "@/components/standing";
 import {
   BACKUP_HEADS,
   BACKUP_TEXT,
@@ -45,11 +47,7 @@ const isTrouble = (state: BackupState) =>
 
 const StateMark = ({ state }: { state: BackupState }) => {
   if (state === "offline") {
-    return (
-      <span className="flex w-2.5 shrink-0 justify-center">
-        <DownIcon className="size-3.5 shrink-0" />
-      </span>
-    );
+    return <Away />;
   }
 
   return state === "running" ? (
@@ -154,6 +152,8 @@ const ProjectRow = ({ now, project, row }: ProjectRowProps) => {
 
 interface FleetBackupsProps {
   now: number;
+  /** Asks the hub for its projects again. */
+  onRetry: () => void;
   projects: ProjectsState;
   snapshot: Pick<Snapshot, "backupTroubles" | "machines" | "projectTroubles">;
 }
@@ -165,6 +165,7 @@ interface FleetBackupsProps {
  */
 export const FleetBackups = ({
   now,
+  onRetry,
   projects,
   snapshot,
 }: FleetBackupsProps) => {
@@ -185,6 +186,13 @@ export const FleetBackups = ({
 
   return (
     <>
+      {projects.phase === "failed" ? (
+        <Retry onRetry={onRetry}>
+          {projects.projects === null
+            ? "The hub did not say what it deploys, so no project shows here."
+            : "The hub stopped saying what it deploys. This is what it last said."}
+        </Retry>
+      ) : null}
       <Toolbar>
         <ToolSearch label="Search backups" onChange={setQuery} value={query} />
       </Toolbar>

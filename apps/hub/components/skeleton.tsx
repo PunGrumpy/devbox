@@ -15,6 +15,7 @@ import {
 import { MenuIcon } from "@/components/icons";
 import { FlushTable, Toolbar } from "@/components/list";
 import { TWO_COLUMNS } from "@/components/provision";
+import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
@@ -51,10 +52,11 @@ import {
 import type { IntegrationId } from "@/lib/integrations";
 import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
-import { AREA_GROUPS, currentOf } from "@/lib/nav";
+import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { hasActions, router } from "@/lib/route";
-import type { Route } from "@/lib/route";
+import { hasActions, router, SETTINGS_LABEL } from "@/lib/route";
+import type { Route, SettingsSection } from "@/lib/route";
+import { SETTINGS_ABOUT } from "@/lib/settings";
 import { FEW } from "@/lib/skeleton";
 import type { Step } from "@/lib/steps";
 import { stepsOf } from "@/lib/steps";
@@ -82,26 +84,34 @@ const Side = ({ route }: SideProps) => (
       <Glyph className="hidden size-7 pointer-fine:grid" />
     </div>
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pt-2">
-      {AREA_GROUPS.map(({ areas, title }) => (
-        <div key={title}>
-          {title === null ? null : (
-            <span className={SIDE_TITLE}>
-              <Word>{title}</Word>
-            </span>
-          )}
-          <div className="flex flex-col gap-px">
-            {areas.map(({ label, to }) => (
-              <span
-                className={`${SIDE_ROW} ${route !== null && currentOf(route, to) !== undefined ? "bg-fg/8" : ""}`}
-                key={label}
-              >
-                <Skeleton className="rounded-chip size-3.5" />
-                <Word>{label}</Word>
+      {route?.kind === "settings" ? (
+        <span className={SIDE_ROW}>
+          <Skeleton className="rounded-chip size-3.5" />
+          <Word>Back</Word>
+        </span>
+      ) : null}
+      {(route?.kind === "settings" ? SETTINGS_GROUPS : AREA_GROUPS).map(
+        ({ areas, title }) => (
+          <div key={title}>
+            {title === null ? null : (
+              <span className={SIDE_TITLE}>
+                <Word>{title}</Word>
               </span>
-            ))}
+            )}
+            <div className="flex flex-col gap-px">
+              {areas.map(({ label, to }) => (
+                <span
+                  className={`${SIDE_ROW} ${route !== null && currentOf(route, to) !== undefined ? "bg-fg/8" : ""}`}
+                  key={label}
+                >
+                  <Skeleton className="rounded-chip size-3.5" />
+                  <Word>{label}</Word>
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        )
+      )}
     </div>
   </aside>
 );
@@ -663,6 +673,30 @@ const Topology = () => (
   </div>
 );
 
+const SETTING_ROWS = {
+  agents: [10, 12],
+  appearance: [5, 7],
+  general: [7, 8, 9],
+  notices: [7, 6, 8],
+  people: [9, 14],
+  profile: [9, 12],
+  shortcuts: [6, 3, 16, 19],
+} satisfies Record<SettingsSection, readonly number[]>;
+
+const SettingsPart = ({ section }: { section: SettingsSection }) => (
+  <div className={`${COLUMN} gap-6 pt-8`}>
+    <div>
+      <p className="font-heading text-lg">
+        <Word>{SETTINGS_LABEL[section]}</Word>
+      </p>
+      <p className="text-sm">
+        <Word>{SETTINGS_ABOUT[section]}</Word>
+      </p>
+    </div>
+    <SettingWords names={SETTING_ROWS[section]} />
+  </div>
+);
+
 const Content = ({ route }: { route: Route }) => {
   switch (route.kind) {
     case "activity": {
@@ -735,6 +769,10 @@ const Content = ({ route }: { route: Route }) => {
 
     case "releases": {
       return <ReleasesSkeleton state={route.state} />;
+    }
+
+    case "settings": {
+      return <SettingsPart section={route.section} />;
     }
 
     case "topology": {

@@ -45,6 +45,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
 import { runWith } from "./support/run.ts";
+import { NOTHING_SET } from "./support/settings.ts";
 
 const HUB_KEY = generateKeyPairSync("ed25519").privateKey;
 const OTHER_KEY = generateKeyPairSync("ed25519").privateKey;
@@ -1219,6 +1220,7 @@ const daemonMachine = {
 
 const hubWith = () =>
   ({
+    settings: NOTHING_SET,
     attachments: () => [daemonMachine],
     sealed: false,
     saved: { tunnels: {}, cloudflare: null },

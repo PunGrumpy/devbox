@@ -1,6 +1,7 @@
 import { isStale } from "@/lib/look";
 import { isTailscaleOnly, workedAt } from "@/lib/machines";
 import type { Backup, Machine, Snapshot } from "@/lib/machines";
+import { foldersOf } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
 
@@ -63,10 +64,10 @@ const stateOf = (last: Backup | null | undefined, stale: boolean) => {
   return stale && last.last !== "failed" ? ("stale" as const) : last.last;
 };
 
-const foldersText = ({ machine, spec }: Project, kept: number) => {
-  const count = Math.max(kept, spec.data.length);
+const foldersText = (project: Project) => {
+  const count = foldersOf(project).length;
 
-  return `${count} ${count === 1 ? "folder" : "folders"}, on ${machine}`;
+  return `${count} ${count === 1 ? "folder" : "folders"}, on ${project.machine}`;
 };
 
 const projectRow = (
@@ -74,7 +75,7 @@ const projectRow = (
   machine: Machine | null,
   troubles: Snapshot["projectTroubles"]
 ) => {
-  const { backup, data, name, online } = project;
+  const { backup, name, online } = project;
 
   const state = () => {
     if (!online) {
@@ -90,7 +91,7 @@ const projectRow = (
     machine,
     name,
     project,
-    about: foldersText(project, data.length),
+    about: foldersText(project),
     state: state(),
     to: { name, kind: "project", machine: project.machine, tab: "data" },
     worked: backup === null ? null : workedAt(backup.last),

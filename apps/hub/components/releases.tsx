@@ -14,10 +14,12 @@ import {
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Back, Of, Role, When } from "@/components/project-releases";
+import { Offline } from "@/components/standing";
 import { allowedOps } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import {
+  isAway,
   RELEASE_HEADS,
   RELEASE_LIST_TABS,
   releaseCounts,
@@ -44,7 +46,8 @@ interface RowProps {
   row: ReleaseRow;
 }
 
-const Row = ({ now, readable, row: { project, release } }: RowProps) => {
+const Row = ({ now, readable, row }: RowProps) => {
+  const { project, release } = row;
   const { machine, name } = project;
 
   return (
@@ -67,7 +70,11 @@ const Row = ({ now, readable, row: { project, release } }: RowProps) => {
         />
       </td>
       <td>
-        <Role project={project} release={release} />
+        {isAway(row) ? (
+          <Offline />
+        ) : (
+          <Role project={project} release={release} />
+        )}
       </td>
       <td>
         <span className="flex max-w-48 items-center gap-2">

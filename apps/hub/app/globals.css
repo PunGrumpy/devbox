@@ -130,6 +130,15 @@
   --focus: var(--fg);
 }
 
+/* A theme the person chose, over the one the system asks for. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 /* A flat surface with a 1 px hairline: `--fill` sets the one, `--edge-line` the other. */
 @utility edge {
   background: var(--fill, var(--surface));

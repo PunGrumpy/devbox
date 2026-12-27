@@ -13,6 +13,21 @@ const STANDING = {
   silent: { mark: "failed", text: "Not answering" },
 } satisfies Record<Standing["kind"], { mark: string; text: string }>;
 
+/** The mark of what is away, in the room every other mark of a state takes. */
+export const Away = () => (
+  <span className="flex w-2.5 shrink-0 justify-center">
+    <DownIcon className="size-3.5 shrink-0" />
+  </span>
+);
+
+/** Says that a machine is away, so the hub knows nothing newer of what is on it. */
+export const Offline = () => (
+  <span className="text-muted flex items-center gap-2">
+    <Away />
+    Offline
+  </span>
+);
+
 interface StandingTextProps {
   /** Leaves out the space an empty mark keeps, where no other row lines up with this one. */
   alone?: boolean;
@@ -30,14 +45,7 @@ export const StandingText = ({
   standing,
 }: StandingTextProps) => {
   if (!project.online) {
-    return (
-      <span className="text-muted flex items-center gap-2">
-        <span className="flex w-2.5 shrink-0 justify-center">
-          <DownIcon className="size-3.5 shrink-0" />
-        </span>
-        Offline
-      </span>
-    );
+    return <Offline />;
   }
 
   const { mark, text } = STANDING[standing.kind];

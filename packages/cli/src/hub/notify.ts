@@ -30,13 +30,14 @@ export const hookOf = (
     return Result.succeed(Option.none<Hook>());
   }
 
-  if (!URL.canParse(named)) {
+  const url = URL.parse(named);
+
+  if (url === null || !["http:", "https:"].includes(url.protocol)) {
     return Result.fail(
-      "DEVBOX_HUB_NOTIFY is not a URL, so nothing will be sent"
+      "DEVBOX_HUB_NOTIFY is not a URL that starts with https:// or http://, so nothing will be sent"
     );
   }
 
-  const url = new URL(named);
   const programs = rex !== "0";
 
   if (secret === undefined || secret === "") {

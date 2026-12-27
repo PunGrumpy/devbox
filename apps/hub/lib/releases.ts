@@ -39,6 +39,13 @@ export const releaseRows = (projects: readonly Project[]) =>
       (a, b) => Date.parse(b.release.askedAt) - Date.parse(a.release.askedAt)
     );
 
+/** Whether a release is what its project runs or moves to, on a machine that is away. */
+export const isAway = ({ project, release }: ReleaseRow) => {
+  const { live, next } = project.deployment;
+
+  return !project.online && (release.id === live || release.id === next);
+};
+
 const IS_IN = {
   failed: ({ release }) => release.outcome === "failed",
   live: ({ project, release }) => release.id === project.deployment.live,
@@ -62,14 +69,16 @@ export const releaseCounts = (rows: readonly ReleaseRow[]) =>
 export const releasesFound = (rows: readonly ReleaseRow[], query: string) => {
   const wanted = query.trim().toLowerCase();
 
-  return rows.filter(({ project, release }) =>
-    [
+  return rows.filter((row) => {
+    const { project, release } = row;
+
+    return [
       project.name,
       project.machine,
       release.askedBy,
       release.of ?? "",
       shortOf(release) ?? "",
-      roleOf(release, project),
-    ].some((text) => text.toLowerCase().includes(wanted))
-  );
+      isAway(row) ? "Offline" : roleOf(release, project),
+    ].some((text) => text.toLowerCase().includes(wanted));
+  });
 };
