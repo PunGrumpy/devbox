@@ -6,6 +6,7 @@ import {
   AGENT_DROPPED,
   AGENT_NOT_CONNECTED,
   AGENT_TIMED_OUT,
+  ASKED_TOO_OFTEN,
   fingerprint,
   handOut,
   isRootOp,
@@ -40,12 +41,15 @@ const TOO_LONG = "a signed request is not that long";
 /** The most requests that go in the action log devboxd takes from one key in a minute. */
 export const MOST_LOGGED_A_MINUTE = 120;
 
-/** What devboxd answers, with 429, to one more of them. */
-export const TOO_MANY = `this hub asked for more than ${MOST_LOGGED_A_MINUTE} things in a minute, so devboxd did nothing`;
+/**
+ * The most secrets devboxd writes for one key in a minute. The page sends a pasted `.env` one secret
+ * at a time, as fast as the machine answers, and each line of the log is short.
+ */
+export const MOST_SECRETS_A_MINUTE = 1000;
 
 const MINUTE_MS = 60_000;
 
-const minuteOf = () => {
+const minuteOf = (most: number) => {
   const asked = new Map<string, { from: number; count: number }>();
 
   return (key: string, now: number) => {
@@ -59,7 +63,7 @@ const minuteOf = () => {
     minute.count += 1;
     asked.set(key, minute);
 
-    return minute.count > MOST_LOGGED_A_MINUTE;
+    return minute.count > most;
   };
 };
 
@@ -150,8 +154,8 @@ export const agentWaitMs = (op: string) =>
 
 const isRead = (op: string) => WORKSPACE_READS.some((read) => read === op);
 
-const isLimited = (op: string) =>
-  op !== "leave" && op !== "project-log" && !isRead(op);
+const isUnlimited = (op: string) =>
+  op === "leave" || op === "project-log" || isRead(op);
 
 const SECRET_FIELDS = new Set(["token", "join"]);
 
@@ -260,8 +264,8 @@ interface Verified {
  * a directory only root opens, both checked before every write as `appendToActionLog` says, says
  * when, the op, the fingerprint of the key that signed for it, and what happened, and for the
  * workspace as whom, its parameters without a token or a join code, and the run's id. A key that
- * asks for more than `MOST_LOGGED_A_MINUTE` such things gets 429, logged not at all, and can still
- * leave.
+ * asks for more than `MOST_LOGGED_A_MINUTE` such things, or writes more than
+ * `MOST_SECRETS_A_MINUTE` secrets, gets 429, logged not at all, and can still leave.
  */
 export const answerer = ({
   ops,
@@ -274,7 +278,12 @@ export const answerer = ({
   let challenges: Challenges = newChallenges();
   let { trust } = allowing;
   const leaving = Semaphore.makeUnsafe(1);
-  const isPastMinute = minuteOf();
+  const isPastMinute = minuteOf(MOST_LOGGED_A_MINUTE);
+  const isPastSecrets = minuteOf(MOST_SECRETS_A_MINUTE);
+
+  const asksTooOften = (op: string, key: string, now: number) =>
+    !isUnlimited(op) &&
+    (op === "project-secret" ? isPastSecrets : isPastMinute)(key, now);
 
   const forRoot = (asked: Verified, op: RootOp) =>
     Effect.gen(function* () {
@@ -455,8 +464,8 @@ export const answerer = ({
 
       ({ challenges } = verdict);
 
-      if (isLimited(verdict.do) && isPastMinute(verdict.key, now.steady)) {
-        return said(429, TOO_MANY);
+      if (asksTooOften(verdict.do, verdict.key, now.steady)) {
+        return said(429, ASKED_TOO_OFTEN);
       }
 
       const asked = {

@@ -5,7 +5,7 @@ import { HubUrl } from "@devbox/machine/config.ts";
 import { Http } from "@devbox/machine/http.ts";
 import type { Ended } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { moment, newNonce } from "@devbox/machine/signed.ts";
+import { BUSY, moment, newNonce } from "@devbox/machine/signed.ts";
 import { Down, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, FileSystem, Option, Queue, Random, Schema } from "effect";
@@ -233,14 +233,23 @@ export const MOST_DOWN_CHARS = 32 * 1024;
 /** The longest id of a frame a machine answers, which `MAX_LOG_BYTES` leaves room for. */
 export const MOST_ID_CHARS = 200;
 
-/** The most requests a machine answers at once. It answers one more with 503. */
+/**
+ * The most signed requests a machine answers at once. It answers one more with 503, unless it asks
+ * to leave, so a machine at work can always be let go of.
+ */
 export const MOST_ANSWERS = 64;
 
 const MOST_WAITING = 1000;
 
-const BUSY = JSON.stringify({
-  error: "this machine is at work on as many requests as it takes at once",
-});
+const BUSY_BODY = JSON.stringify({ error: BUSY });
+
+const Leaving = Schema.fromJsonString(
+  Schema.Struct({ do: Schema.Literal("leave") })
+);
+
+const waitsItsTurn = (down: Down) =>
+  down.ask === "do" &&
+  Option.isNone(Schema.decodeUnknownOption(Leaving)(down.body));
 
 const MOST_UNANSWERED_PINGS = 2;
 
@@ -404,8 +413,16 @@ const session = <RReport, RAnswer>(
 
     const answer = (down: Down) =>
       Effect.suspend(() => {
+        if (!waitsItsTurn(down)) {
+          return options.answer(down);
+        }
+
         if (answering.going === MOST_ANSWERS) {
-          return Effect.succeed<Up>({ id: down.id, status: 503, body: BUSY });
+          return Effect.succeed<Up>({
+            id: down.id,
+            status: 503,
+            body: BUSY_BODY,
+          });
         }
 
         answering.going += 1;

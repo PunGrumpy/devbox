@@ -25,6 +25,8 @@ import { REBOOT_AFTER_MS } from "@devbox/daemon/ops.ts";
 import { MAX_BODY_BYTES } from "@devbox/daemon/spoke.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
 import {
+  ASKED_TOO_OFTEN,
+  BUSY,
   fingerprint,
   KEY_HEADER,
   publicKeyOf,
@@ -938,6 +940,30 @@ describe("devboxd's action log, under a hub that asks without end", () => {
     expect(value.left.status).toBe(200);
   });
 
+  test("takes every secret of a long .env, every log read and every read of the workspace, however many come in a minute", async () => {
+    const m = makeMachine({ uid: 0, systemd: true });
+    const answer = daemonOn(m, []);
+
+    const asked = [
+      { action: "project-secret" },
+      { action: "project-log" },
+      { action: "log" },
+    ] as const satisfies readonly Signing[];
+
+    const { value } = await runWith(
+      m,
+      Effect.forEach(asked, (signing) =>
+        Effect.forEach(Array.from({ length: 2 * MOST_LOGGED_A_MINUTE }), () =>
+          askFor(answer, signing)
+        )
+      )
+    );
+
+    expect(
+      value.map((answers) => [...new Set(answers.map(({ status }) => status))])
+    ).toEqual([[403], [403], [409]]);
+  });
+
   test("puts a full log aside, keeps the newest few, and loses no line of what is written at once", async () => {
     const m = makeMachine({ uid: 0, systemd: true });
     const file = actionLogFile(m.base);
@@ -1604,6 +1630,16 @@ describe("a hub asking a machine for an op", () => {
     ).toEqual({
       status: 500,
       error: "edge-7 could not write its action log, so it ran nothing.",
+    });
+    expect(pageGets("deploy", 503, BUSY)).toEqual({
+      status: 503,
+      error:
+        "edge-7 is busy with as many requests as it takes at once, so it did nothing. Try again in a moment.",
+    });
+    expect(pageGets("project-secret", 429, ASKED_TOO_OFTEN)).toEqual({
+      status: 429,
+      error:
+        "edge-7 was asked for more in a minute than it takes, so it did nothing. Try again in a minute.",
     });
     expect(
       pageGets("updates", 409, "security updates already run on this machine")

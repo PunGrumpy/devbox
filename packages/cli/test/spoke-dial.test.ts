@@ -1056,6 +1056,17 @@ const challenges = (from: number, count: number) =>
     JSON.stringify({ id: `c-${from + i}`, ask: "challenge" })
   );
 
+const asking = (action: Do, count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    JSON.stringify({
+      id: `${action}-${i}`,
+      ask: "do",
+      body: JSON.stringify({ do: action }),
+      key: "",
+      signature: "",
+    })
+  );
+
 const sends = (m: FakeMachine, frames: readonly string[]) =>
   asClockTick(
     Effect.sync(() => {
@@ -1103,7 +1114,7 @@ describe("how a machine holds up against its hub", () => {
     expect(err).not.toContain("made-up reader");
   });
 
-  test("a hub that asks more at once than a machine answers gets 503 for the rest, and is served again once those end", async () => {
+  test("a hub that asks more at once than a machine answers gets 503 for the rest, but for a challenge and a leave, and is served again once those end", async () => {
     const m = openedMachine();
     const go = Promise.withResolvers<null>();
 
@@ -1111,27 +1122,33 @@ describe("how a machine holds up against its hub", () => {
       m,
       () =>
         Effect.gen(function* () {
-          yield* sends(m, challenges(0, MOST_ANSWERS + 3));
+          yield* sends(m, asking("deploy", MOST_ANSWERS + 3));
           expect(statusesOn(m.sockets[0])).toEqual([503, 503, 503]);
+          yield* sends(m, [...challenges(0, 1), ...asking("leave", 1)]);
+          expect(statusesOn(m.sockets[0])).toEqual([503, 503, 503, 200, 202]);
           go.resolve(null);
           yield* Effect.promise(async () => {
             await Bun.sleep(5);
           });
-          yield* sends(m, challenges(1000, 1));
+          yield* sends(m, asking("deploy", 1));
         }),
       undefined,
       {
-        answer: ({ id }) =>
+        answer: (down) =>
           Effect.promise(async () => {
-            await go.promise;
+            if (down.ask === "challenge") {
+              return { id: down.id, nonce: "made-up" };
+            }
 
-            return { id, nonce: "made-up" };
+            await (down.body.includes("leave") ? null : go.promise);
+
+            return { id: down.id, status: 202, body: "{}" };
           }),
       }
     );
 
-    expect(statusesOn(m.sockets[0]).filter((s) => s === 200)).toHaveLength(
-      MOST_ANSWERS + 1
+    expect(statusesOn(m.sockets[0]).filter((s) => s === 202)).toHaveLength(
+      MOST_ANSWERS + 2
     );
   });
 
@@ -1158,6 +1175,21 @@ describe("how a machine holds up against its hub", () => {
     );
 
     expect(statusesOn(m.sockets[0])).toEqual([200]);
+  });
+
+  test("a hub keeps its socket however many frames it sends in turn", async () => {
+    const m = openedMachine();
+
+    await onTestClock(m, () =>
+      Effect.forEach(
+        [0, 900, 1800],
+        (from) => sends(m, challenges(from, 900)),
+        { discard: true }
+      )
+    );
+
+    expect(m.sockets).toHaveLength(1);
+    expect(statusesOn(m.sockets[0])).toHaveLength(2700);
   });
 
   test("a hub that sends frames faster than they are read loses its socket, and is dialed again", async () => {
