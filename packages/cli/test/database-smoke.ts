@@ -14,7 +14,11 @@ import { networkOf } from "@devbox/daemon/deploy/docker.ts";
 import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
 import { VOLUME_OF_ANOTHER } from "@devbox/machine/database.ts";
-import type { Database, DatabaseAsk } from "@devbox/machine/database.ts";
+import type {
+  Database,
+  DatabaseAsk,
+  RestoreAsk,
+} from "@devbox/machine/database.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -418,6 +422,98 @@ const GUARDED = [
   "alter table hidden force row level security",
 ].join("; ");
 
+const UNREADABLE = [
+  `set role ${loginOf(SECOND)}`,
+  "create table other (x int)",
+  "create function looks(int) returns boolean language plpgsql as $$ begin return (select count(*) from other) >= 0; end $$",
+  "create table looking (x int check (looks(x)))",
+  "insert into looking values (1)",
+].join("; ");
+
+const asSecond = async (statements: string) =>
+  await docker(
+    "exec",
+    serverOf(NAME),
+    "psql",
+    "--username",
+    "postgres",
+    "--dbname",
+    loginOf(SECOND),
+    "--set",
+    "ON_ERROR_STOP=1",
+    "--command",
+    statements
+  );
+
+const dumps = (databases: Databases) =>
+  Effect.gen(function* () {
+    const asked = yield* databases.backUp({
+      act: "dump",
+      database: NAME,
+      by: MAKE.by,
+    });
+
+    check(
+      Result.isSuccess(asked),
+      "devboxd takes the dump",
+      JSON.stringify(asked)
+    );
+
+    return yield* isBackedUp(databases);
+  });
+
+const copies = (
+  databases: Databases,
+  ask: Pick<RestoreAsk, "dump" | "without">
+) =>
+  Effect.gen(function* () {
+    const restored = yield* databases.backUp({
+      ...ask,
+      act: "restore",
+      database: COPY,
+      from: NAME,
+      engine: "postgresql",
+      version: "18",
+      by: MAKE.by,
+    });
+
+    check(
+      Result.isSuccess(restored),
+      "devboxd takes the restore",
+      JSON.stringify(restored)
+    );
+
+    return yield* ended(databases, COPY);
+  });
+
+const dropsCopy = (databases: Databases) =>
+  Effect.map(databases.remove(COPY), (gone) => {
+    check(
+      Result.isSuccess(gone),
+      "the new one is removed",
+      JSON.stringify(gone)
+    );
+  });
+
+const outlivesOne = (databases: Databases) =>
+  Effect.gen(function* () {
+    const broken = yield* Effect.promise(
+      async () =>
+        await asSecond(
+          `alter database ${loginOf(SECOND)} set local_preload_libraries = 'none'`
+        )
+    );
+
+    check(broken.code === 0, "a project shuts its database to all", broken.why);
+    const backup = yield* dumps(databases);
+
+    check(
+      backup.last.last === "failed" && backup.dumps.length === 2,
+      "the others are dumped, and the backup is a failed one",
+      JSON.stringify(backup)
+    );
+  });
+
 const isBackedUp = (databases: Databases) =>
   Effect.gen(function* () {
     const until = performance.now() + WITHIN_MS;
@@ -446,18 +542,9 @@ const restores = (databases: Databases) =>
       check(made.code === 0, "a project fills its database", made.why);
     });
 
-    const asked = yield* databases.backUp({
-      act: "dump",
-      database: NAME,
-      by: MAKE.by,
-    });
-
-    check(
-      Result.isSuccess(asked),
-      "devboxd takes the dump",
-      JSON.stringify(asked)
-    );
-    const backup = yield* isBackedUp(databases);
+    const made = yield* Effect.promise(async () => await asSecond(UNREADABLE));
+    check(made.code === 0, "another makes a dump nobody can read", made.why);
+    const backup = yield* dumps(databases);
 
     check(
       backup.last.last === "ok" && backup.dumps.length === 1,
@@ -470,23 +557,18 @@ const restores = (databases: Databases) =>
         await query(FIRST, await addressOf(FIRST), "update mine set x = 0")
     );
 
-    const restored = yield* databases.backUp({
-      act: "restore",
-      database: COPY,
-      from: NAME,
-      dump: backup.dumps[0]?.id ?? "latest",
-      engine: "postgresql",
-      version: "18",
-      by: MAKE.by,
-    });
+    const dump = backup.dumps[0]?.id ?? "latest";
+    const whole = yield* copies(databases, { dump, without: [] });
 
     check(
-      Result.isSuccess(restored),
-      "devboxd takes the restore",
-      JSON.stringify(restored)
+      whole.last.outcome === "failed" &&
+        whole.last.why?.startsWith(`${loginOf(SECOND)}: `) === true,
+      "one that cannot be read whole is not called one that works",
+      JSON.stringify(whole)
     );
 
-    const copy = yield* ended(databases, COPY);
+    yield* dropsCopy(databases);
+    const copy = yield* copies(databases, { dump, without: [SECOND] });
 
     check(
       copy.last.outcome === "settled",
@@ -525,12 +607,7 @@ const restores = (databases: Databases) =>
 
     yield* taken(databases, disconnect(FIRST));
     yield* taken(databases, { ...disconnect(FIRST), database: COPY });
-    const gone = yield* databases.remove(COPY);
-    check(
-      Result.isSuccess(gone),
-      "the new one is removed",
-      JSON.stringify(gone)
-    );
+    yield* dropsCopy(databases);
   });
 
 const comesBack = (databases: Databases) =>
@@ -665,7 +742,7 @@ try {
   await mkdir(path.join(base, "etc/backup"), { recursive: true });
   await writeFile(
     path.join(base, "etc/backup/env"),
-    `RESTIC_REPOSITORY=${path.join(base, "repository")}\nRESTIC_PASSWORD=smoke\n`,
+    `RESTIC_REPOSITORY=${path.join(base, "repository")}\nRESTIC_PASSWORD=made-up-password\n`,
     { mode: 0o600 }
   );
   await daemon(cutOffFirstStart);
@@ -675,6 +752,7 @@ try {
   await daemon((databases) =>
     staysConnected(databases).pipe(
       Effect.andThen(restores(databases)),
+      Effect.andThen(outlivesOne(databases)),
       Effect.andThen(comesBack(databases))
     )
   );
