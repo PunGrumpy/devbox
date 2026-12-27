@@ -12,7 +12,8 @@ import {
   PRIMARY,
 } from "@/components/frame";
 import { LogView } from "@/components/log-view";
-import { ChosenMark, RunMark, SeverityMark } from "@/components/mark";
+import { SeverityMark } from "@/components/mark";
+import { Steps } from "@/components/steps";
 import { exactTime } from "@/lib/activity";
 import {
   deployTakes,
@@ -22,7 +23,6 @@ import {
   STEP_WORDS,
   stepStates,
 } from "@/lib/deploy";
-import type { StepState } from "@/lib/deploy";
 import { followDeploy } from "@/lib/follow-deploy";
 import type { DeployRead } from "@/lib/follow-deploy";
 import { EMPTY_LOG } from "@/lib/install";
@@ -30,7 +30,7 @@ import { ago } from "@/lib/machines";
 import { ACT_WORDS } from "@/lib/project-acts";
 import { requestDeploy } from "@/lib/project-ops";
 import { hasRelease, releaseNamed, visitorsGet } from "@/lib/projects";
-import type { DeployStep, Project, ProjectName, Release } from "@/lib/projects";
+import type { Project, ProjectName, Release } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { markSignedOut } from "@/lib/store";
 
@@ -261,68 +261,6 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
   );
 };
 
-const STATE_WORDS = {
-  done: "Done",
-  failed: "Failed here",
-  now: "Now",
-  skipped: "Nothing to build",
-  unreached: "Not reached",
-  waiting: "Waiting",
-} satisfies Record<StepState, string>;
-
-const FILL = {
-  done: "bg-fg",
-  failed: "bg-destructive",
-  now: "bg-fg opacity-60 motion-safe:animate-[working_1.2s_ease-in-out_infinite]",
-  skipped: "bg-line",
-  unreached: "bg-fg scale-x-0",
-  waiting: "bg-fg scale-x-0",
-} satisfies Record<StepState, string>;
-
-const StepMark = ({ state }: { state: StepState }) =>
-  state === "failed" ? (
-    <RunMark status="failed" />
-  ) : (
-    <ChosenMark on={state === "done"} />
-  );
-
-const StepItem = ({ state, step }: { state: StepState; step: DeployStep }) => {
-  const quiet = !["done", "failed", "now"].includes(state);
-  const { does, name } = STEP_WORDS[step];
-
-  return (
-    <li
-      aria-current={state === "now" ? "step" : undefined}
-      className="flex min-w-0 flex-col gap-2"
-    >
-      <span
-        aria-hidden="true"
-        className="bg-line block h-0.5 overflow-hidden rounded-full"
-      >
-        <span
-          className={`block h-full origin-left rounded-full transition-[scale] duration-(--speed-enter) ease-(--ease-out) motion-reduce:transition-none ${FILL[state]}`}
-        />
-      </span>
-      <span className="flex items-baseline justify-between gap-x-4 gap-y-1 text-sm @xl:flex-col">
-        <span
-          className={`font-heading transition-[color] duration-(--speed-enter) ${quiet ? "text-muted" : "text-fg"}`}
-        >
-          {name}
-        </span>
-        <span
-          className={`flex items-center gap-1 ${state === "failed" ? "text-fg" : "text-muted"}`}
-        >
-          {state === "failed" || state === "done" ? (
-            <StepMark state={state} />
-          ) : null}
-          {STATE_WORDS[state]}
-        </span>
-      </span>
-      <span className="text-muted hidden text-xs @xl:block">{does}</span>
-    </li>
-  );
-};
-
 const useDeployLog = (
   { machine, name }: ProjectName,
   id: string,
@@ -453,11 +391,12 @@ export const DeployPanel = ({
       title={deployTitle(release)}
     >
       <Card>
-        <ol className="grid grid-cols-1 gap-3 @xl:grid-cols-5">
-          {stepStates(release).map(({ state, step }) => (
-            <StepItem key={step} state={state} step={step} />
-          ))}
-        </ol>
+        <Steps
+          steps={stepStates(release).map(({ state, step }) => ({
+            ...STEP_WORDS[step],
+            state,
+          }))}
+        />
         <div
           aria-live="polite"
           className="mt-4 flex flex-col gap-1 text-sm wrap-anywhere"

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ChangeEvent, PropsWithChildren, ReactNode } from "react";
 
+import { ChosenMark } from "@/components/mark";
 import { setAlarm } from "@/lib/alarm";
 import { timeLeft } from "@/lib/sheet";
 
@@ -103,6 +104,30 @@ export const Input = ({
     </div>
   );
 };
+
+interface TickProps {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  /** What it means to have it on. */
+  why: string;
+}
+
+/** One thing a form does only when it is ticked, with what that means under its name. */
+export const Tick = ({ label, on, onPress, why }: TickProps) => (
+  <button
+    aria-pressed={on}
+    className="edge rounded-panel hover:text-fg aria-pressed:text-fg text-muted flex min-w-0 cursor-pointer flex-col items-start gap-1 px-3 py-2 text-left transition-[color,background-color] duration-(--speed-quick) [--fill:var(--surface)] aria-pressed:[--fill:var(--hover)]"
+    onClick={onPress}
+    type="button"
+  >
+    <span className="flex w-full items-center gap-2 text-sm">
+      <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+      <ChosenMark on={on} />
+    </span>
+    <span className="text-muted text-xs wrap-anywhere">{why}</span>
+  </button>
+);
 
 interface ActionRowProps extends PropsWithChildren {
   note?: ReactNode;

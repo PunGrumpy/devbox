@@ -27,6 +27,7 @@ import {
   Expiry,
   Input,
   Step,
+  Tick,
 } from "@/components/form";
 import {
   ACTION,
@@ -39,7 +40,7 @@ import {
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { LinkOutIcon, Solid } from "@/components/icons";
-import { ChosenMark, RunMark } from "@/components/mark";
+import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { requestEnroll } from "@/lib/actions";
 import {
@@ -307,21 +308,15 @@ const Ops = ({ dispatch, state }: Pick<FormProps, "dispatch" | "state">) => {
       </p>
       <div className="grid grid-cols-1 gap-2 @lg:grid-cols-2">
         {OPS.map(({ label, op, why }) => (
-          <button
-            aria-pressed={on.has(op)}
-            className="edge rounded-panel hover:text-fg aria-pressed:text-fg text-muted flex cursor-pointer flex-col items-start gap-1 px-3 py-2 text-left transition-[color,background-color] duration-(--speed-quick) [--fill:var(--surface)] aria-pressed:[--fill:var(--hover)]"
+          <Tick
             key={op}
-            onClick={() => {
+            label={label}
+            on={on.has(op)}
+            onPress={() => {
               dispatch({ op, type: "op" });
             }}
-            type="button"
-          >
-            <span className="flex w-full items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1">{label}</span>
-              <ChosenMark on={on.has(op)} />
-            </span>
-            <span className="text-muted text-xs">{why}</span>
-          </button>
+            why={why}
+          />
         ))}
       </div>
     </>
