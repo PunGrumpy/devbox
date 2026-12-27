@@ -60,7 +60,7 @@ A database never moves from 18 to 19, since PostgreSQL cannot open the files of 
 devboxd dumps every database each night to the encrypted [restic](https://restic.net) repository in `/etc/devbox/backup/env`, the one your projects' folders go to. [Set it up](projects.md#set-it-up) once, and there is nothing to turn on for a database.
 
 - Each project is dumped on its own with `pg_dump`. A dump holds what was there when it began, and nobody has to stop reading or writing.
-- When one project cannot be dumped, the others still are, and it keeps the dumps it has. The backup then counts as failed, and `journalctl -u devboxd` names the project and says why.
+- When one project cannot be dumped, the others still are, and it keeps the dumps it has. The backup then counts as failed, and `journalctl -u devboxd` names each project it happened to and says why.
 - It runs between 03:30 and 04:00 Asia/Bangkok, after an update that is on its way. A database that was never dumped gets its first one within minutes.
 - devboxd keeps every dump of the last two days, then 7 daily, 4 weekly and 6 monthly ones of each project, under the tag `database-<name>`.
 - `{"act": "dump", "database": "main"}` to `POST /api/machines/<name>/backup-database` makes one now. While it reads the database, an update and a removal are refused.
@@ -73,14 +73,14 @@ devboxd dumps every database each night to the encrypted [restic](https://restic
 
 ## Bring it back
 
-`{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Add `"dump": "1a2b3c4d"` to go back to an older one of `dumps`. Each project comes back as it was in its newest dump by then. Nothing that runs is changed.
+`{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Add `"dump": "1a2b3c4d"` to go back to an older one of `dumps`. Each project comes back as it was in its newest dump by then, which is an older one where its own could not be made. Nothing that runs is changed.
 
-`last` says how it goes, as for one you make. When it is `settled`, look at the data, then connect your project to the new one. The project finds what it had, and gets a new password. When a restore fails, an update tries it again.
+`last` says how it goes, as for one you make. When it is `settled`, look at the data, then connect your project to the new one. The project finds what it had, and gets a new password. When a restore fails, an update tries it again with the same dump.
 
 - **The new name** has to be one that is not used, and has no volume left from a removed database.
 - **The version** is the dump's or a newer one.
 - **A project's own login reads its dump**, and not PostgreSQL's owner, since a dump holds functions the project wrote.
-- **A dump that cannot be read fails the whole restore**, and `why` names each project it happened to. Restore again with `"without": ["web"]` to get the others, and [bring that one back by hand](#by-hand). It happens to a project with an extension that only a superuser may create, or with a `CHECK` or an index whose function names a table without its schema, since `pg_restore` reads a dump with an empty `search_path`.
+- **A dump that cannot be read fails the whole restore**, and `why` names each project it happened to. To get the others, [remove](#remove-it) the new database and restore again with `"without": ["web"]`. Then [bring that one back by hand](#by-hand). Until you do, or say to go on without it, its dumps are left as they are and each night's backup fails. It happens to a project with an extension that only a superuser may create, or with a `CHECK` or an index whose function names a table without its schema, since `pg_restore` reads a dump with an empty `search_path`.
 
 On a new machine:
 
@@ -88,9 +88,9 @@ On a new machine:
 2. Restore `main` from `main`, before you make any other database of that name.
 3. Set your projects up, and connect them.
 
-Its nightly dumps then go on from there. If you make an empty `main` first, each night's dump fails instead and says that the repository has backups this machine did not make, so the empty one never takes the place of your data. The same holds on the old machine, once you delete the volume of a removed `main` and make it again.
+Its nightly dumps then go on from there. If you make an empty `main` first, devboxd dumps no project there that the repository already has dumps of, and says that this machine did not make them. So an empty one never takes the place of your data. The same holds on the old machine, once you delete the volume of a removed `main` and make it again.
 
-When you do want to go on with the empty one, run `sudo devboxd backup database run main` once.
+When you do want to go on with what is there now, run `sudo devboxd backup database run main` once.
 
 ### By hand
 
@@ -102,6 +102,9 @@ sudo devboxd backup database fetch main /root/main-dump
 ```
 
 The folder is a new or empty one, and gets a file for each project, in the custom format of `pg_dump`. `pg_restore --no-owner --dbname=<address>` reads one into any PostgreSQL. Without `--exit-on-error` it goes on past what it cannot read, and says what that was.
+
+> [!WARNING]
+> Read a dump as the project's own login, and never as a superuser such as `postgres`. It holds functions the project wrote, and they run with the rights of who reads them. Where a dump needs an extension only a superuser may create, create that one first.
 
 ### What a dump leaves out
 
