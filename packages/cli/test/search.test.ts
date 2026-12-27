@@ -151,9 +151,12 @@ describe("whatever happens in between", () => {
     ).toBeNull();
   });
 
-  test("a database keeps its rows and its login, and leaves no image of a version it does not run", async () => {
-    expect(await foundBy(databases, [26, 68, 71])).toEqual([]);
-  });
+  test.each([26, 68, 71])(
+    "a database keeps its rows and its login, and leaves no image of a version it does not run: seed %i",
+    async (seed) => {
+      expect(await foundBy(databases, [seed])).toEqual([]);
+    }
+  );
 
   test("an update of a database ends in time when the clock goes back a day meanwhile", async () => {
     expect(
@@ -198,11 +201,12 @@ describe("whatever happens in between", () => {
     expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
   });
 
-  test("a migrate that stops anywhere loses no thread and no line of a transcript, and the next one finishes it or names the talk that parted", async () => {
-    expect(
-      await foundBy(migrate, [22, 33, 44, 56, 75, 88, 94, 108, 309])
-    ).toEqual([]);
-  });
+  test.each([22, 33, 44, 56, 75, 88, 94, 108, 309])(
+    "a migrate that stops anywhere loses no thread and no line of a transcript, and the next one finishes it or names the talk that parted: seed %i",
+    async (seed) => {
+      expect(await foundBy(migrate, [seed])).toEqual([]);
+    }
+  );
 
   test("a place is what its owner saved last, in whatever order its tests end", async () => {
     expect(await foundBy(places, [43, 259, 260, 430])).toEqual([]);
