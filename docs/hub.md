@@ -99,7 +99,12 @@ A machine trusts the hub, not the person, so a role is only as safe as the hub. 
 
 ## Invite somebody by a link
 
-An owner lets somebody in with a link. On the People page, under Settings, type their GitHub login or their email, choose a role and press **Copy invite link**. The hub sends no email, so you pass the link on yourself. When the browser copies nothing, the page says so and selects the link. The page shows it until you press **Done** or load the page again. After that nobody can read it, and **New link** on their row makes another in its place, after a question, since the link before stops working. The row also says how long the invite is open, and **Withdraw** ends it. Once they take the invite, the page lists them among the people within 15 seconds.
+An owner lets somebody in with a link:
+
+1. On the People page, under Settings, type their GitHub login or their email and choose a role.
+2. Press **Copy invite link** and send them the link. The hub sends no email.
+
+The page shows the link until you press **Done** or load the page again, and after that nobody can read it. Their row says how long the invite is open. **New link** there makes another link, and the one before stops working. **Withdraw** ends the invite. Once they take it, the page lists them among the people within 15 seconds.
 
 Whoever opens the link sees what they may do on this hub and signs in with GitHub. The page then takes the invite and opens the hub. Somebody signed in as another account than the one it names can switch there.
 
