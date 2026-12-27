@@ -34,18 +34,28 @@ export const siteOf = (
 
 const DIAL = /"dial":\s*"(?<host>[a-z0-9-]+):\d+"/gu;
 
+const releaseIn = (host: string, project: string) => {
+  const prefix = containerOf(project, "");
+  const release = host.startsWith(prefix) ? host.slice(prefix.length) : "";
+
+  return /^\d+$/u.test(release) ? release : null;
+};
+
+const UPSTREAM = /^\treverse_proxy (?<host>[a-z0-9-]+):\d+$/mu;
+
+/** The release of `project` that `site`, as `siteOf` wrote it, sends visitors to. */
+export const filedIn = (site: string, project: string) =>
+  releaseIn(UPSTREAM.exec(site)?.groups?.host ?? "", project);
+
 /**
  * The release of `project` that Caddy sends visitors to, read from the configuration it runs with
  * now, `loaded`, and not from the file, since a daemon that stopped between the two left them apart.
  */
 export const proxiedIn = (loaded: string, project: string) => {
-  const prefix = containerOf(project, "");
-
   for (const { groups } of loaded.matchAll(DIAL)) {
-    const host = groups?.host ?? "";
-    const release = host.startsWith(prefix) ? host.slice(prefix.length) : "";
+    const release = releaseIn(groups?.host ?? "", project);
 
-    if (/^\d+$/u.test(release)) {
+    if (release !== null) {
       return release;
     }
   }

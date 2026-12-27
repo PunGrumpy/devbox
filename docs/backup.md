@@ -87,3 +87,5 @@ To look around by hand, use restic directly:
 set -a; . ~/.config/devbox/backup/env; set +a
 restic snapshots
 ```
+
+A backup of a project or a database begins under a tag that ends in `.partial`, such as `project-web.partial`, and gets its own tag, `project-web`, once restic has read every file. A snapshot that still ends in `.partial` was cut off before that or missed a file. No restore of devbox's takes one, and you can still open it with restic. After each good backup, only the newest 3 of the last 30 days stay.

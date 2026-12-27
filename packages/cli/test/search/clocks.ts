@@ -35,7 +35,7 @@ export const makeClocks = (start: number) => {
     };
   };
 
-  const clock: Clock.Clock = {
+  const clock = {
     currentTimeMillisUnsafe: wall,
     currentTimeMillis: Effect.sync(wall),
     currentTimeNanosUnsafe: wallNanos,
@@ -55,7 +55,7 @@ export const makeClocks = (start: number) => {
           }).pipe(Effect.asVoid)
         : Effect.yieldNow;
     },
-  };
+  } satisfies Clock.Clock;
 
   return {
     at,

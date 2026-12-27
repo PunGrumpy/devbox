@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 
+import { Naming } from "@devbox/daemon/deploy/docker.ts";
 import { runDaemon } from "@devbox/daemon/main.ts";
 import { Host, isWithin } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
@@ -17,6 +18,7 @@ import {
   Layer,
   Option,
   PlatformError,
+  Semaphore,
 } from "effect";
 import { constUndefined } from "effect/Function";
 import { TestClock } from "effect/testing";
@@ -47,7 +49,8 @@ export type Provided = Host | Http | HubStore;
 export const machineLayer = (machine: FakeMachine) =>
   Layer.mergeAll(
     Layer.succeed(Host, machine.host),
-    Layer.succeed(Http, machine.http)
+    Layer.succeed(Http, machine.http),
+    Layer.succeed(Naming, Semaphore.makeUnsafe(1))
   );
 
 /** An `Output` that keeps what it is told, and answers the picker from `pick`. */

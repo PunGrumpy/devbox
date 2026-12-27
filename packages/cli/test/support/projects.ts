@@ -247,6 +247,36 @@ export const daemon = async <A, E>(
   return { value, err };
 };
 
+/** `seconds` go by, one at a time. */
+export const goBy = (seconds: number) =>
+  Effect.repeat(aSecond, { times: seconds - 1 });
+
+/** Has the command `isHeld` picks end once somebody calls what this gives, and not before. */
+export const heldAt = (
+  { m }: Server,
+  isHeld: (argv: readonly string[]) => boolean
+) => {
+  const { respondLater } = m;
+  const { promise, resolve } = Promise.withResolvers<null>();
+
+  m.respondLater = (argv, env) =>
+    isHeld(argv)
+      ? Effect.promise(async () => {
+          await promise;
+
+          return m.respond(argv, env) ?? { code: 1, stderr: "", stdout: "" };
+        })
+      : respondLater(argv, env);
+
+  return () => {
+    resolve(null);
+  };
+};
+
+/** Has docker pull `image` until somebody calls what this gives. */
+export const heldPull = (server: Server, image: string) =>
+  heldAt(server, (argv) => argv.includes("pull") && argv.at(-1) === image);
+
 /** Sets a project up and waits until it is no longer on its way. */
 export const deployed = async (server: Server, spec: ProjectSpec = WEB) =>
   await daemon(server, (hub) =>

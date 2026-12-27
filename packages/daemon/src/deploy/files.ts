@@ -296,10 +296,25 @@ export const dropOldLogs = (places: ProjectPlaces, record: ProjectRecord) =>
     }
   }).pipe(Effect.ignore);
 
+/** Takes away the code of a private repo that a build which was cut off left. */
+export const dropBuild = (places: ProjectPlaces, project: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.remove(buildDir(places, project), {
+      recursive: true,
+      force: true,
+    });
+  }).pipe(
+    Effect.mapError(
+      () => new DockerError({ message: "devboxd could not remove its build" })
+    )
+  );
+
 /** Forgets a project, its logs and checks first, so one that was cut off is still found and removed again. */
 export const forgetProject = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    yield* dropBuild(places, project);
     yield* fs.remove(logsDir(places, project), {
       recursive: true,
       force: true,
