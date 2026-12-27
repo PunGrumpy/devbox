@@ -40,11 +40,13 @@ export const SEAL_TO = createECDH("prime256v1").generateKeys("base64url");
 const SETTINGS = {
   address: "https://hub.example.com",
   notices: null,
-  people: [],
   problems: { notices: [], tokens: [] },
   runsOn: "cloudflare",
   tokens: { deploy: false, read: false },
 };
+
+/** What the hub answers a body with that it cannot read. */
+export const HTTP_UNREADABLE = 400;
 
 type Json = z.infer<ReturnType<typeof z.json>>;
 
@@ -110,6 +112,7 @@ const specAsk = z.object({
 });
 
 const roleAsk = z.enum(["viewer", "member", "owner"]);
+const roleOnly = z.object({ role: roleAsk });
 const inviteAsk = z.object({ for: z.string(), role: roleAsk });
 
 const deployAsk = z.object({
@@ -129,6 +132,7 @@ const ASKS = new Map<string, Ask>([
   ["DELETE /people", "remove-person"],
   ["DELETE database", "remove-database"],
   ["DELETE project", "remove-project"],
+  ["GET /invites", "add-invite"],
   ["GET project-log", "project-log"],
   ["POST /invites", "add-invite"],
   ["POST /notice-places", "add-notice-place"],
@@ -737,6 +741,8 @@ export const createModelHub = () => {
 
     const found = held.people.find((each) => each.id === id);
 
+    const role = method === "DELETE" ? null : roleOnly.parse(body).role;
+
     if (found === undefined) {
       return refuses(404, "Nobody on this hub has that id.");
     }
@@ -745,20 +751,14 @@ export const createModelHub = () => {
       found.role === "owner" &&
       held.people.every((each) => each === found || each.role !== "owner");
 
-    if (method === "DELETE" && isAlone) {
+    if (isAlone && role !== "owner") {
       return refuses(409, ONLY_OWNER);
     }
 
-    if (method === "DELETE") {
+    if (role === null) {
       held.people = held.people.filter((each) => each !== found);
 
       return says(JSON.stringify(found));
-    }
-
-    const { role } = z.object({ role: roleAsk }).parse(body);
-
-    if (isAlone && role !== "owner") {
-      return refuses(409, ONLY_OWNER);
     }
 
     const changed = { ...found, role };
@@ -803,6 +803,7 @@ export const createModelHub = () => {
 
         return says(
           JSON.stringify({
+            guest: null,
             signIn: "ready",
             user: {
               id: YOU,
@@ -818,6 +819,7 @@ export const createModelHub = () => {
       case "/api/machines": {
         return says(
           JSON.stringify({
+            backupTroubles: {},
             cloudflare: null,
             enroll: true,
             generatedAt: iso(),
@@ -832,13 +834,19 @@ export const createModelHub = () => {
             latest: { t3: null },
             looping: {},
             machines: machinesIn(shown),
+            outages: [],
+            projectTroubles: {},
             tailscale: true,
+            tunnels: [],
+            watched: {},
           })
         );
       }
 
       case "/api/projects": {
-        return says(JSON.stringify({ projects: projectsIn(shown) }));
+        return says(
+          JSON.stringify({ generatedAt: iso(), projects: projectsIn(shown) })
+        );
       }
 
       case "/api/record": {
@@ -855,12 +863,12 @@ export const createModelHub = () => {
     }
   };
 
-  const answer = (asked: Asked) => {
+  const answerPerson = (asked: Asked) => {
     const person = you();
 
     if (person === null) {
       return asked.path === "/api/login"
-        ? says(JSON.stringify({ signIn: "ready", user: null }))
+        ? says(JSON.stringify({ guest: null, signIn: "ready", user: null }))
         : refuses(401, "Sign in.");
     }
 
@@ -886,6 +894,18 @@ export const createModelHub = () => {
     }
 
     return list === "people" ? ofPeople(asked) : read(asked);
+  };
+
+  const answer = (asked: Asked) => {
+    try {
+      return answerPerson(asked);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return refuses(HTTP_UNREADABLE, "The hub cannot read that.");
+      }
+
+      throw error;
+    }
   };
 
   return {

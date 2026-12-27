@@ -387,6 +387,10 @@ const wrongAsk = (sent: readonly Asked[], { role }: Photo, now: Photo) => {
     return "the same change was sent again before the first was answered";
   }
 
+  if (now.unreadable) {
+    return "the page sent what the hub cannot read";
+  }
+
   return sent.some((each) => askOf(each) !== null && !mayAsk(role, each))
     ? "a button sent what the role of the person may not do"
     : null;

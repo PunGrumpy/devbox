@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Answered, Requested } from "./browser";
+import { HTTP_UNREADABLE } from "./model-hub";
 import type { Asked, ModelHub, Reply } from "./model-hub";
 
 const SECOND = 1000;
@@ -69,6 +70,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
   let sent: readonly Asked[] = [];
   let taken = 0;
   let twice = false;
+  let unreadable = false;
   let visitFrom = 0;
   let refused: readonly Refused[] = [];
   let told: ReadonlyMap<string, string> = new Map();
@@ -118,6 +120,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
       taken,
       told,
       twice,
+      unreadable,
     }),
     giveUp: () => {
       for (const one of waiting.filter(({ until }) => until <= Date.now())) {
@@ -139,15 +142,19 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
         sent = [...sent, asked];
       }
 
+      const reply = now === "down" ? BUSY : hub.answer(asked);
+
+      unreadable ||= reply.status === HTTP_UNREADABLE;
+
       const { promise, reject, resolve } =
         Promise.withResolvers<Awaited<Answered>>();
 
       const one = {
         asked,
         before,
+        reply,
         fail: reject,
         give: resolve,
-        reply: now === "down" ? BUSY : hub.answer(asked),
         until: Date.now() + (POLLED.has(asked.path) ? READ_MS : CHANGE_MS),
       } satisfies Waiting;
 
