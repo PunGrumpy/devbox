@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -22,5 +22,9 @@ test("a second holder hears that the first one has it, until that lets go", () =
 });
 
 test("a file that cannot be locked is not said to be held by another", () => {
-  expect(whyNot(tempDir()).held).toBe(false);
+  const file = path.join(tempDir(), "lock");
+
+  writeFileSync(file, "made-up text, not an empty file ".repeat(8));
+
+  expect(whyNot(file).held).toBe(false);
 });

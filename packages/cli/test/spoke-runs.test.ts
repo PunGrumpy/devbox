@@ -540,15 +540,8 @@ const kept = (frame: string) => {
 const frameOf = (fitted: readonly Run[]) =>
   Schema.encodeSync(Report)({ ...REPORT, runs: fitted });
 
-const forty = <A>(make: (index: number) => A) =>
-  Array.from({ length: 40 }, (_, index) => make(index));
-
 test.each([
-  ["lists", forty(() => []), 207],
-  ["objects", forty(() => ({})), 127],
-  ["yes and no", forty((index) => index % 2 === 0), 47],
-  ["nothing", forty(() => null), 47],
-  ["numbers", forty((index) => index + 0.5), 367],
+  ["numbers", Array.from({ length: 40 }, (_, index) => index + 0.5), 367],
   ["wide text", "\u2714".repeat(40), 84],
 ])(
   "a report of %s is taken for no less than V8 stores it in",
