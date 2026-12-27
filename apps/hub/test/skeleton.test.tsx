@@ -158,7 +158,7 @@ describe("the page before the hub has answered", () => {
     ["#/new", PROVISION_SUMMARY],
     ["#/projects/edge-7/shop", "What visitors get"],
     ["#/projects/edge-7/shop/settings", "Folders it keeps"],
-    ["#/projects/new", "Where visitors reach it"],
+    ["#/projects/new", "Repo"],
     ["#/settings", SETTINGS_ABOUT.profile],
     ["#/settings/people", SETTINGS_ABOUT.people],
   ])(

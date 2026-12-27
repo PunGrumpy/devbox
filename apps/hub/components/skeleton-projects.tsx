@@ -17,7 +17,6 @@ import { TabSection } from "@/components/tab-parts";
 import { BACKUP_HEADS } from "@/lib/backups";
 import { DATABASE_FORM_STEPS, DATABASE_HEADS } from "@/lib/databases";
 import { DOMAIN_HEADS } from "@/lib/domains";
-import { SPEC_STEPS } from "@/lib/project-spec";
 import { PROJECT_LIST_TABS } from "@/lib/project-table";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { RELEASE_HEADS, RELEASE_LIST_TABS } from "@/lib/releases";
@@ -360,32 +359,11 @@ export const DatabaseSkeleton = ({
   );
 };
 
-const DOMAINS_LINE = "Domains, one on each line";
-const DATA_LINE = "Folders in the container, one on each line, if any";
-
 interface StepWords {
   below?: string;
-  beside?: string;
   lines: readonly string[];
   picks?: number;
 }
-
-const PROJECT_FORM = [
-  { lines: ["Name"], picks: 1 },
-  {
-    below: "h-22",
-    beside: "@lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-    lines: ["Repo", "Branch"],
-    picks: 1,
-  },
-  {
-    below: "h-3",
-    beside: "@lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]",
-    lines: ["Port its container listens on", "Path that answers once it is up"],
-  },
-  { lines: [DOMAINS_LINE] },
-  { lines: [DATA_LINE] },
-] satisfies readonly StepWords[];
 
 const DATABASE_FORM = [
   { lines: [], picks: 1 },
@@ -400,7 +378,7 @@ interface FormWordsProps {
 
 const FormWords = ({ steps, titles }: FormWordsProps) => (
   <ol className="flex max-w-(--measure) flex-col gap-8">
-    {steps.map(({ below, beside = "", lines, picks = 0 }, index) => (
+    {steps.map(({ below, lines, picks = 0 }, index) => (
       <Step key={titles[index]} number={index + 1} title={titles[index] ?? ""}>
         {FEW.slice(0, picks).map((pick) => (
           <span
@@ -409,17 +387,10 @@ const FormWords = ({ steps, titles }: FormWordsProps) => (
           />
         ))}
         {lines.length === 0 ? null : (
-          <div className="@container">
-            <div className={`grid grid-cols-1 gap-x-3 gap-y-1 ${beside}`}>
-              {lines.map((label) => (
-                <LineOf
-                  key={label}
-                  tall={label === DOMAINS_LINE || label === DATA_LINE}
-                >
-                  {label}
-                </LineOf>
-              ))}
-            </div>
+          <div className="flex flex-col gap-y-1">
+            {lines.map((label) => (
+              <LineOf key={label}>{label}</LineOf>
+            ))}
           </div>
         )}
         {below === undefined ? null : <span className={below} />}
@@ -428,9 +399,28 @@ const FormWords = ({ steps, titles }: FormWordsProps) => (
   </ol>
 );
 
-/** The form that sets a project up before the hub has answered. */
-export const ProjectFormSkeleton = () => (
-  <FormWords steps={PROJECT_FORM} titles={SPEC_STEPS} />
+const FACT_NAMES = ["Name", "Branch", "Port", "Checked at", "Machine"];
+
+/** The form of a project before the hub has answered: one field for a new one, and all of it to change one. */
+export const ProjectFormSkeleton = ({ isNew }: { isNew: boolean }) => (
+  <div className="flex max-w-(--measure) flex-col gap-6">
+    <LineOf>Repo</LineOf>
+    {isNew ? null : (
+      <>
+        <LineOf tall>Domains, one on each line</LineOf>
+        <div className={`${CARD} divide-line flex flex-col divide-y`}>
+          {FACT_NAMES.map((name) => (
+            <span
+              className="text-muted flex min-h-13.25 items-center px-4 text-sm"
+              key={name}
+            >
+              {name}
+            </span>
+          ))}
+        </div>
+      </>
+    )}
+  </div>
 );
 
 /** The form that makes a database before the hub has answered. */
