@@ -196,6 +196,7 @@ describe("devboxd run", () => {
             ports: [],
             updates: null,
             ops: [],
+            unread: ["ports"],
           },
         },
       ]);

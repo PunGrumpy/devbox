@@ -28,7 +28,12 @@ import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { PASSWD, writeRoot } from "./support/proc.ts";
-import { devboxd, devboxdOnTestClock, runWith } from "./support/run.ts";
+import {
+  devboxd,
+  devboxdKilledAt,
+  devboxdOnTestClock,
+  runWith,
+} from "./support/run.ts";
 
 const HUB = "https://hub.example.com";
 const OTHER_HUB = "https://other.example.com";
@@ -109,6 +114,9 @@ const written = (places: Places) =>
   [places.unit, places.settings, places.token].map((file) =>
     readFileSync(file, "utf-8")
   );
+
+const settingsOf = (places: Places) =>
+  readJson(DaemonConfig, readFileSync(places.settings, "utf-8"));
 
 const enrolled = async (more: readonly string[] = []) => {
   const machine = rootMachine();
@@ -235,13 +243,37 @@ describe("devboxd enroll", () => {
 
     expect(code).toBe(1);
     expect(err).toBe(
-      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, project, remove-project, deploy, project-log, project-secret, backup-project, database, backup-database, remove-database, workspace, with a comma between\n'
+      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, project, remove-project, deploy, project-log, project-secret, backup-project, database, backup-database, remove-database, workspace, with a comma between, or none alone\n'
     );
     expect(m.requests).toEqual([]);
     expect(existsSync(places.state)).toBe(false);
     expect(existsSync(places.etc)).toBe(false);
     expect(existsSync(places.unit)).toBe(false);
   });
+
+  test.each([
+    { name: "edge-7\u001B[2J\nroot trusts this hub", token: TOKEN },
+    { name: "edge-7", token: `${TOKEN}\nsecond line` },
+    { name: "edge-7", token: "" },
+    { name: "edge-7", token: "x".repeat(100_000) },
+  ])(
+    "takes no name or token from a hub that is not one short word, and says and keeps none of it",
+    async (joined) => {
+      const { m, places } = rootMachine();
+      m.answer = () => ({ status: 200, body: JSON.stringify(joined) });
+
+      const { code, err } = await devboxd(m, enrollArgs(places), {
+        DEVBOX_JOIN: CODE,
+      });
+
+      expect({ code, err }).toEqual({
+        code: 1,
+        err: `Error: the hub at ${HUB} answered 200 and gave no join token\n`,
+      });
+      expect(existsSync(places.token)).toBe(false);
+      expect(existsSync(places.settings)).toBe(false);
+    }
+  );
 
   test("never writes or says the join code, and never says the token", async () => {
     const { places, ran } = await enrolled();
@@ -314,6 +346,177 @@ describe("devboxd enroll", () => {
     ).toEqual([KEY]);
   });
 
+  test("run again without --trust, --ops or --name, keeps what daemon.json holds for this hub, says so, and restarts nothing", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      `--trust=${OTHER}`,
+      "--ops",
+      "project,journal",
+      "--name",
+      "edge-7",
+    ]);
+
+    const before = written(places);
+    m.calls.length = 0;
+
+    const again = await devboxd(m, enrollArgs(places));
+
+    expect(again.code).toBe(0);
+    expect(written(places)).toEqual(before);
+    expect(again.err).toContain(
+      `kept from ${places.settings}, since this run does not say otherwise: --trust=${KEY} --trust=${OTHER} --ops project,journal --name edge-7`
+    );
+    expect(systemctlCalls(m)).not.toContain("restart devboxd.service");
+  });
+
+  test("run again with other flags, takes each it is given, and says which key and ops this machine loses", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "project,journal",
+    ]);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, `--trust=${OTHER}`, "--ops", "journal,reboot")
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({
+      trust: [OTHER],
+      ops: ["journal", "reboot"],
+    });
+    expect(again.err).toContain(
+      `${places.settings} trusted the hub key ${KEY}, allowed project, and no longer does`
+    );
+  });
+
+  test("with --trust none and --ops none, trusts no key and allows no op, and refuses none beside a key", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+    const before = written(places);
+
+    const both = await devboxd(
+      m,
+      enrollArgs(places, "--trust=none", `--trust=${KEY}`)
+    );
+
+    expect(both.code).toBe(1);
+    expect(written(places)).toEqual(before);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, "--trust=none", "--ops=none")
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [], ops: [] });
+  });
+
+  test("with an empty --ops, as the page's join command gives when it allows none, takes away the ones it had", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, `--trust=${KEY}`, "--ops=")
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [KEY], ops: [] });
+    expect(again.err).toContain("allowed reboot, and no longer does");
+  });
+
+  test("with a new key alone and no --ops, gives that key none of the last one's ops, and says so", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "project,reboot",
+    ]);
+
+    const again = await devboxd(m, enrollArgs(places, `--trust=${OTHER}`));
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [OTHER], ops: [] });
+    expect(again.err).toContain("allowed project, reboot, and no longer does");
+    expect(again.err).toContain("add --ops project,reboot");
+  });
+
+  test("with a new key beside the last one and no --ops, keeps the ops", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+
+    const again = await devboxd(
+      m,
+      enrollArgs(places, `--trust=${OTHER}`, `--trust=${KEY}`)
+    );
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({
+      trust: [OTHER, KEY],
+      ops: ["reboot"],
+    });
+    expect(again.err).not.toContain("no longer does");
+  });
+
+  test("with a key trusted again after none was, gives it none of the ops from before", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`, "--ops", "reboot"]);
+
+    await devboxd(m, enrollArgs(places, "--trust=none"));
+    const again = await devboxd(m, enrollArgs(places, `--trust=${OTHER}`));
+
+    expect(again.code).toBe(0);
+    expect(settingsOf(places)).toMatchObject({ trust: [OTHER], ops: [] });
+  });
+
+  test("for another hub, gives it no key, op or name the last hub had, and says so", async () => {
+    const { m, places } = await enrolled([
+      `--trust=${KEY}`,
+      "--ops",
+      "project,reboot",
+      "--name",
+      "edge-7",
+    ]);
+
+    m.answer = () => ({
+      status: 200,
+      body: JSON.stringify({ name: "edge-7", token: `${TOKEN}-2` }),
+    });
+
+    const moved = await devboxd(
+      m,
+      [...enrollArgs(places), "--hub", OTHER_HUB].toSpliced(1, 2),
+      { DEVBOX_JOIN: `${CODE}-2` }
+    );
+
+    expect(moved.code).toBe(0);
+    expect(settingsOf(places)).toEqual({
+      hubUrl: OTHER_HUB,
+      trust: [],
+      workspace: null,
+      ops: [],
+    });
+    expect(moved.err).toContain(
+      `${places.settings} trusted the hub key ${KEY}, allowed project, reboot, named this machine edge-7, and no longer does`
+    );
+  });
+
+  test.each(["", '{ "hubUrl": "https://hub.example.com", "trust": [', "{}"])(
+    "over a daemon.json that holds %j, refuses, spends no code, and leaves it as it was",
+    async (text) => {
+      const { m, places } = await enrolled([`--trust=${KEY}`]);
+      writeFileSync(places.settings, text);
+
+      const again = await devboxd(m, enrollArgs(places), {
+        DEVBOX_JOIN: `${CODE}-2`,
+      });
+
+      expect(again.code).toBe(1);
+      expect(again.err).toContain(
+        "so this run cannot tell which keys and ops to keep"
+      );
+      expect(m.requests).toHaveLength(1);
+      expect(readFileSync(places.settings, "utf-8")).toBe(text);
+    }
+  );
+
   test("run again over a unit an older devboxd wrote, which counted a clean stop as failed, writes the new one and restarts", async () => {
     const { m, places } = await enrolled();
     writeFileSync(
@@ -345,7 +548,7 @@ describe("devboxd enroll", () => {
     symlinkSync(elsewhere, places.log);
     m.calls.length = 0;
 
-    const refused = await devboxd(m, enrollArgs(places));
+    const refused = await devboxd(m, enrollArgs(places, "--trust=none"));
 
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("cannot keep devboxd's action log");
@@ -353,7 +556,7 @@ describe("devboxd enroll", () => {
     expect(systemctlCalls(m)).toEqual([]);
 
     unlinkSync(places.log);
-    const again = await devboxd(m, enrollArgs(places));
+    const again = await devboxd(m, enrollArgs(places, "--trust=none"));
 
     expect(again.code).toBe(0);
     expect(
@@ -564,6 +767,51 @@ describe("devboxd uninstall", () => {
 
     expect(second.code).toBe(0);
     expect(second.err).toContain("devboxd is uninstalled from this machine");
+  });
+
+  test("killed at any step, leaves the binary that finishes it, and never a token once that is gone", async () => {
+    const steps = Array.from({ length: 12 }, (_, i) => i + 1);
+
+    const runs = await Promise.all(
+      steps.map(async (at) => {
+        const { m, places } = await enrolled([`--trust=${KEY}`]);
+        const killed = await devboxdKilledAt(m, uninstallArgs(places), {}, at);
+        const left = leftOf(places);
+
+        if (existsSync(places.binary)) {
+          await devboxd(m, uninstallArgs(places));
+        }
+
+        return { at, left, killed: killed.code, after: leftOf(places) };
+      })
+    );
+
+    expect(runs.filter(({ killed }) => killed === null).length).toBeGreaterThan(
+      7
+    );
+    expect(runs.filter(({ after }) => after.length > 0)).toEqual([]);
+  });
+
+  test("while an enroll waits for its hub, refuses and removes nothing", async () => {
+    const { m, places } = await enrolled([`--trust=${KEY}`]);
+    const { answer } = m;
+    const tried: ReturnType<typeof devboxd>[] = [];
+
+    m.answer = (url, request) => {
+      tried.push(devboxd(m, uninstallArgs(places)));
+
+      return answer(url, request);
+    };
+
+    const again = await devboxd(m, enrollArgs(places), {
+      DEVBOX_JOIN: `${CODE}-2`,
+    });
+
+    expect(again.code).toBe(0);
+    const refused = await Promise.all(tried);
+    expect(refused.map(({ code }) => code)).toEqual([1]);
+    expect(m.units.get(UNIT)).toEqual({ active: true, enabled: true });
+    expect(existsSync(places.token)).toBe(true);
   });
 
   test("after an enroll whose unit did not start, leaves none of its paths", async () => {
@@ -805,6 +1053,22 @@ describe("devboxd enroll --workspace", () => {
           readJson(DaemonConfig, readFileSync(places.settings, "utf-8")).ops
       )
     ).toEqual([["journal"], ["workspace", "journal"]]);
+  });
+
+  test("given up and then named for another user, gives that user's workspace to no hub until --ops names it", async () => {
+    const machine = workspaceMachine();
+    await enrollAs(machine, "--workspace", USER, "--ops", "workspace,journal");
+    const same = await enrollAs(machine, "--workspace", USER);
+    const kept = settingsOf(machine.places).ops;
+    const none = await enrollAs(machine, "--workspace", "none");
+
+    expect([same.code, none.code]).toEqual([0, 0]);
+    expect(kept).toEqual(["workspace", "journal"]);
+    expect(settingsOf(machine.places)).toMatchObject({
+      workspace: null,
+      ops: ["journal"],
+    });
+    expect(none.err).toContain("allowed workspace, and no longer does");
   });
 
   test("run again with the same workspace, changes and restarts nothing", async () => {

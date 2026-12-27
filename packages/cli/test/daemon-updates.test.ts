@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  aptPendingOf,
+  dnfPendingOf,
   updatesReader,
   UPDATES_EVERY_MS,
 } from "@devbox/daemon/host/updates.ts";
 import { opOf, RUNS_NOTHING, UPDATES_LOOK_MS } from "@devbox/daemon/ops.ts";
 import type { Ran } from "@devbox/machine/host.ts";
-import { Effect, Fiber, Result } from "effect";
+import { Clock, Effect, Fiber, Result } from "effect";
 import { TestClock } from "effect/testing";
 
 import { makeMachine } from "./support/host.ts";
@@ -58,6 +60,24 @@ const DNF_SECURITY = [
 
 const ran = (code: number, stdout = "") =>
   ({ code, stdout, stderr: "" }) satisfies Ran;
+
+const nanos = (ms: number) => BigInt(ms) * 1_000_000n;
+
+const clockAt = (wall: number) => {
+  const now = { wall, steady: 0 };
+
+  const service: Clock.Clock = {
+    currentTimeMillisUnsafe: () => now.wall,
+    currentTimeMillis: Effect.sync(() => now.wall),
+    currentTimeNanosUnsafe: () => nanos(now.wall),
+    currentTimeNanos: Effect.sync(() => nanos(now.wall)),
+    monotonicTimeNanosUnsafe: () => nanos(now.steady),
+    monotonicTimeNanos: Effect.sync(() => nanos(now.steady)),
+    sleep: () => Effect.never,
+  };
+
+  return Object.assign(now, { service });
+};
 
 const reading = async (m: FakeMachine, times: readonly number[]) => {
   const read = updatesReader();
@@ -125,6 +145,104 @@ describe("devboxd's pending updates", () => {
       rebootRequired: true,
       checkedAt: "2026-12-09T10:00:00.000Z",
     });
+  });
+
+  test("on apt count no package as security for its name, and Debian's own as one", () => {
+    expect(
+      aptPendingOf(
+        [
+          "Inst libapache2-mod-security2 [2.9.7-1] (2.9.7-2 Ubuntu:24.04/noble-updates [amd64])",
+          "Inst made-up-security-tools [1.0] (1.1 Ubuntu:24.04/noble-updates [all]) []",
+          "Inst openssl [3.0.13-0] (3.0.13-1 Ubuntu:24.04/noble-security [amd64])",
+          "Inst curl [8.14.1-1] (8.14.1-2 Debian-Security:13/stable-security [amd64])",
+          "Inst sudo [1.9.13p3-1] (1.9.13p3-2 Debian-Security:12/stable-updates [amd64])",
+        ].join("\n")
+      )
+    ).toEqual({ pending: 5, security: 3 });
+  });
+
+  test("on dnf count a package once whose line dnf broke in two", () => {
+    expect(
+      dnfPendingOf(
+        [
+          "",
+          "a-made-up-package-with-a-very-long-name-that-dnf-wraps.noarch",
+          "                                    1:2.3-4.fc40             updates",
+          "bash.x86_64                         5.2.26-3.fc40            updates",
+          "",
+        ].join("\n")
+      )
+    ).toBe(2);
+  });
+
+  test.each([
+    [
+      "a reboot dnf's plugin asks for",
+      1,
+      "Reboot is required to fully utilize these updates.\n",
+      true,
+    ],
+    ["none the plugin asks for", 0, "", false],
+    ["no plugin", 1, "", null],
+  ] as const)(
+    "on dnf with no needs-restarting, tell %s",
+    async (_, code, stdout, needed) => {
+      const m = makeMachine();
+      m.binaries.add("dnf");
+      m.respond = (argv) => {
+        const said = argv.join(" ");
+
+        if (said === "dnf -q -C needs-restarting -r") {
+          return ran(code, stdout);
+        }
+
+        return said.startsWith("needs-restarting") ? ran(127) : ran(0);
+      };
+
+      const [updates] = await reading(m, [0]);
+
+      expect(updates?.rebootRequired).toBe(needed);
+    }
+  );
+
+  test("are asked in English, since what the package manager prints is read", async () => {
+    const m = makeMachine();
+    m.binaries.add("apt-get");
+    const locales: (string | undefined)[] = [];
+
+    m.respond = (argv, env) => {
+      if (argv[0] === "apt-get") {
+        locales.push(env?.LC_ALL);
+
+        return ran(0, APT);
+      }
+    };
+
+    await reading(m, [0]);
+
+    expect(locales).toEqual(["C"]);
+  });
+
+  test("are asked again within the hour though the machine's clock is set back a year", async () => {
+    const m = makeMachine();
+    m.binaries.add("apt-get");
+    m.respond = (argv) => (argv[0] === "apt-get" ? ran(0, APT) : undefined);
+    const clock = clockAt(NOW);
+    const read = updatesReader();
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        yield* read;
+        clock.wall -= 365 * 24 * UPDATES_EVERY_MS;
+        clock.steady += UPDATES_EVERY_MS;
+
+        return yield* read;
+      }).pipe(Effect.provideService(Clock.Clock, clock.service))
+    );
+
+    expect(asked(m, "apt-get")).toBe(2);
+    expect(value?.checkedAt).toBe("2025-12-09T10:00:00.000Z");
   });
 
   test("on dnf are asked of its cache alone, one command after another, and none after one fails", async () => {

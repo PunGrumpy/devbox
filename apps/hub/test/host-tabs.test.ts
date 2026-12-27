@@ -588,8 +588,10 @@ describe("the command that joins a server", () => {
     );
   });
 
-  test("names no ops when none are allowed, as enroll then allows none", () => {
-    expect(joinCommand(HUB, { ...JOIN, ops: [] })).toEndWith(" --name edge-7");
+  test("says it allows no ops, since a server that joined before keeps the ones a run leaves out", () => {
+    expect(joinCommand(HUB, { ...JOIN, ops: [] })).toEndWith(
+      " --name edge-7 --ops="
+    );
   });
 
   test("is not made from a part that could break out of its word", () => {
