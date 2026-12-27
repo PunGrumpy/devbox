@@ -35,6 +35,7 @@ const REFUSED =
 let people = PEOPLE;
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
+let held: Promise<null> | null = null;
 
 GlobalRegistrator.register({
   settings: {
@@ -47,6 +48,7 @@ GlobalRegistrator.register({
             changes.push(
               `${request.method} ${pathname} ${await request.text()}`.trim()
             );
+            await held;
           }
 
           if (
@@ -101,6 +103,7 @@ beforeEach(() => {
   people = PEOPLE;
   refusal = null;
   changes = [];
+  held = null;
 });
 
 afterEach(async () => {
@@ -138,6 +141,13 @@ const agree = async () => {
   });
   await settledStep();
 };
+
+const picker = () =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      "button[aria-haspopup=listbox]"
+    ),
+  ].at(-1);
 
 const add = async (login: string) => {
   const input = document.querySelector("input");
@@ -223,6 +233,10 @@ describe("who may use the hub", () => {
 describe("letting people in", () => {
   test("adds a login as a viewer unless another role is chosen, and empties the field", async () => {
     await show("owner");
+    people = [
+      ...PEOPLE,
+      { id: "7171", isFixed: false, login: "octocat", role: "viewer" },
+    ];
     await add("@octocat");
 
     expect(changes).toEqual([
@@ -261,6 +275,33 @@ describe("letting people in", () => {
 });
 
 describe("taking a person out", () => {
+  test("offers no second role while one is being given, and keeps the keyboard", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await show("owner");
+    picker()?.focus();
+    await settledStep(() => {
+      picker()?.click();
+    });
+    await settledStep(() => {
+      [...document.querySelectorAll<HTMLElement>("[role=option]")]
+        .find(({ textContent }) => textContent === "Viewer")
+        ?.click();
+    });
+
+    expect(changes).toEqual(['PUT /api/people/5151 {"role":"viewer"}']);
+    expect(picker()?.disabled).toBe(true);
+
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(picker()?.disabled).toBe(false);
+    expect(document.activeElement).toBe(picker() ?? null);
+  });
+
   test("asks first, and says what a removal does not undo", async () => {
     await show("owner");
     await press("Remove example-dev");

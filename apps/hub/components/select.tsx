@@ -4,7 +4,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { ChevronIcon } from "@/components/icons";
 import { OptionList } from "@/components/options";
@@ -22,6 +22,7 @@ interface SelectProps {
   labelShown: boolean;
   onChoose: (value: string) => void;
   options: readonly Option[];
+  triggerRef?: Ref<HTMLButtonElement>;
   value: string;
 }
 
@@ -39,6 +40,7 @@ export const Select = ({
   labelShown,
   onChoose,
   options,
+  triggerRef,
   value,
 }: SelectProps) => {
   const items = itemsOf(options);
@@ -58,7 +60,7 @@ export const Select = ({
       <SelectLabel className={labelShown ? "text-muted text-sm" : "sr-only"}>
         {label}
       </SelectLabel>
-      <SelectTrigger className={className}>
+      <SelectTrigger className={className} ref={triggerRef}>
         {chosen?.mark}
         <SelectValue className="min-w-0 truncate" />
         {chosen?.state}

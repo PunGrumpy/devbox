@@ -5,9 +5,20 @@ const PRESSED = "button,a[href],summary,[role=menuitem],[role=option]";
 const FIELDS =
   "input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea";
 
+const labelledBy = (element: Element) =>
+  (element.getAttribute("aria-labelledby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "")
+    .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent)
+    .find((text) => text !== undefined && text !== "");
+
 /** What a person, or a screen reader, calls a control. */
 export const nameOf = (element: Element) =>
-  (element.getAttribute("aria-label") ?? element.textContent).trim();
+  (
+    element.getAttribute("aria-label") ??
+    labelledBy(element) ??
+    element.textContent
+  ).trim();
 
 const isShut = (element: Element) =>
   element.closest("details:not([open])") !== null &&
@@ -33,7 +44,9 @@ export const labelOf = (field: Field) =>
 
 /** The field labelled `label` that a person can type in. */
 export const writable = (label: string) =>
-  fields().find((each) => labelOf(each) === label && !isOff(each)) ?? null;
+  fields().find(
+    (each) => labelOf(each) === label && !isOff(each) && !each.readOnly
+  ) ?? null;
 
 /** Puts `text` in `field` as typing does, which React hears only through the element's own setter. */
 export const write = (field: Field, text: string) => {

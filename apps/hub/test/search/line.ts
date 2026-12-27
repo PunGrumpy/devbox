@@ -13,8 +13,15 @@ const BUSY: Reply = { body: '{"error":"The hub restarts."}', status: 503 };
 
 export type LineState = "down" | "quick" | "slow";
 
+/** A change the hub refused, by how many were sent before it. */
+export interface Refused {
+  readonly before: number;
+  readonly why: string;
+}
+
 interface Waiting {
   readonly asked: Asked;
+  readonly before: number;
   readonly fail: (cause: Error) => void;
   readonly give: (reply: Reply) => void;
   readonly reply: Reply;
@@ -44,6 +51,9 @@ const askedFor = ({ body, method, url }: Requested) => {
   } satisfies Asked;
 };
 
+const errorIn = ({ body }: Reply) =>
+  z.object({ error: z.string() }).parse(JSON.parse(body)).error;
+
 const gaveUp = () =>
   Object.assign(new Error("It took too long."), { name: "TimeoutError" });
 
@@ -57,6 +67,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
   let sent: readonly Asked[] = [];
   let taken = 0;
   let twice = false;
+  let refused: readonly Refused[] = [];
   let told: ReadonlyMap<string, string> = new Map();
 
   const leave = (one: Waiting) => {
@@ -64,14 +75,16 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
   };
 
   const answer = (one: Waiting) => {
-    const { asked, reply } = one;
+    const { asked, before, reply } = one;
 
     leave(one);
 
     if (isChange(asked) && reply.status < HTTP_REFUSED) {
       taken += 1;
       onTaken(asked);
-    } else if (!isChange(asked) && reply.status === HTTP_OK) {
+    } else if (isChange(asked)) {
+      refused = [...refused, { before, why: errorIn(reply) }];
+    } else if (reply.status === HTTP_OK) {
       told = new Map([...told, [asked.path, reply.body]]);
     }
 
@@ -95,6 +108,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
       }
     },
     at: () => ({
+      refused: refused.length,
       sent: sent.length,
       waiting: waiting.length,
       taken,
@@ -109,6 +123,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
     },
     request: async (requested: Requested) => {
       const asked = askedFor(requested);
+      const before = sent.length;
 
       if (isChange(asked)) {
         twice ||= waiting.some(
@@ -122,6 +137,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
 
       const one = {
         asked,
+        before,
         fail: reject,
         give: resolve,
         reply: now === "down" ? BUSY : hub.answer(asked),
@@ -136,6 +152,7 @@ export const createLine = (hub: ModelHub, onTaken: (asked: Asked) => void) => {
 
       return await promise;
     },
+    refusedSince: (before: number) => refused.slice(before),
     sentSince: (before: number) => sent.slice(before),
     set: (next: LineState) => {
       now = next;

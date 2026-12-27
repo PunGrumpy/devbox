@@ -8,7 +8,7 @@ import { firstBroken } from "../../../../packages/cli/test/search/search";
 import type { Search } from "../../../../packages/cli/test/search/search";
 import { alone, inWindow, openWindow } from "./browser";
 import { createLine } from "./line";
-import type { LineState } from "./line";
+import type { LineState, Refused } from "./line";
 import { askOf, createModelHub, mayAsk } from "./model-hub";
 import type { Asked, ModelHub } from "./model-hub";
 import {
@@ -137,6 +137,7 @@ const createPage = async (somebody: Somebody) => {
     });
 
     const before = { ...line.at(), picture: pictureOf() };
+    const isChosen = pressed.getAttribute("aria-checked") === "true";
 
     await page.settle(() => {
       pressed.click();
@@ -150,6 +151,7 @@ const createPage = async (somebody: Somebody) => {
 
     const isIdle =
       href === null &&
+      !isChosen &&
       document.activeElement === pressed &&
       pressed.closest("[aria-busy=true]") === null;
 
@@ -340,7 +342,7 @@ const createKeeper = ({ drops, hides }: Aside) => {
     }
 
     if (hides.test(text)) {
-      owed = due;
+      owed = now.taken === before.taken ? due : null;
 
       return null;
     }
@@ -363,6 +365,43 @@ const wrongAsk = (sent: readonly Asked[], { role }: Photo, now: Photo) => {
     : null;
 };
 
+const createHearer = ({ drops, hides }: Aside, keeps: RegExp | null) => {
+  let owed: readonly string[] = [];
+  let sentBefore = 0;
+
+  return (step: PageStep, refused: readonly Refused[], before: Photo) => {
+    const text = document.body.textContent;
+    const isNews = ["answer", "press"].includes(step.do);
+    const isPerson = ["go", "press", "type"].includes(step.do);
+    const isElsewhere = window.location.hash !== before.hash;
+
+    const isAside =
+      isElsewhere ||
+      drops.test(text) ||
+      hides.test(text) ||
+      keeps?.test(text) === true;
+
+    owed = keeps !== null && !isPerson && !isAside ? owed : [];
+
+    if (isNews && !isAside) {
+      owed = [
+        ...owed,
+        ...refused.flatMap((each) =>
+          each.before >= sentBefore ? [each.why] : []
+        ),
+      ];
+    }
+
+    if (isElsewhere) {
+      sentBefore = before.sent;
+    }
+
+    return owed.every((why) => text.includes(why))
+      ? null
+      : "the hub refused something, and the page does not say so";
+  };
+};
+
 const stuck = () =>
   document.querySelector("[aria-busy=true]") === null
     ? null
@@ -370,7 +409,15 @@ const stuck = () =>
 
 type Oracle = (seen: Seen) => string | null;
 
+interface Promised {
+  readonly always: Oracle;
+  readonly aside: Aside;
+  readonly keepsRefusals: RegExp | null;
+}
+
 interface PageSearch extends Partial<Aside>, Pick<Search<PageStep>, "steps"> {
+  /** Has a refusal stay until the person does something, whatever else is answered, but for while the page says this. */
+  readonly keepsRefusals?: RegExp | null;
   /** What must hold after every step. */
   readonly always?: Oracle;
   /** What must hold once everything asked for has ended. */
@@ -382,10 +429,11 @@ interface PageSearch extends Partial<Aside>, Pick<Search<PageStep>, "steps"> {
 const play = async (
   page: Page,
   steps: readonly PageStep[],
-  { always, aside }: { readonly always: Oracle; readonly aside: Aside }
+  { always, aside, keepsRefusals }: Promised
 ) => {
   const visited = createVisits();
   const keeps = createKeeper(aside);
+  const hears = createHearer(aside, keepsRefusals);
 
   return await firstBroken(steps, async (step) => {
     const before = photo(page);
@@ -404,6 +452,7 @@ const play = async (
     return (
       why ??
       keeps(step, sent.length, before, now) ??
+      hears(step, page.line.refusedSince(before.refused), before) ??
       always({
         hash: now.hash,
         hub: page.hub,
@@ -447,6 +496,7 @@ export const pageSearch = ({
   atRest,
   drops = /Signed out/u,
   hides = /^$/u,
+  keepsRefusals = null,
   somebody = {},
   steps,
 }: PageSearch) =>
@@ -460,6 +510,7 @@ export const pageSearch = ({
         try {
           const why = await play(page, played, {
             always,
+            keepsRefusals,
             aside: { drops, hides },
           });
 

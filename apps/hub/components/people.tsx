@@ -48,11 +48,11 @@ const ROLE_OPTIONS = ROLES.map((role) => ({
 
 const roleOf = (value: string) => ROLES.find((role) => role === value);
 
-interface Said {
-  readonly about: string | null;
-  readonly message: string;
-  readonly ok: boolean;
-}
+type Said =
+  | { readonly added: string; readonly message: string; readonly ok: true }
+  | { readonly message: string; readonly ok: false };
+
+const FORM = "form";
 
 type Outcome = Awaited<
   ReturnType<typeof requestAdd | typeof requestLeave | typeof requestRole>
@@ -60,8 +60,8 @@ type Outcome = Awaited<
 
 interface AddPersonProps {
   onEdit: () => void;
-  onSettled: (outcome: Outcome, about: null) => Promise<void>;
-  said: Said | null;
+  onSettled: (outcome: Outcome, about: string, added: string) => Promise<void>;
+  said: readonly Said[];
 }
 
 const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
@@ -84,7 +84,7 @@ const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
 
     setPhase("sending");
     const outcome = await requestAdd(login, role);
-    await onSettled(outcome, null);
+    await onSettled(outcome, FORM, login);
     setPhase("idle");
 
     if (outcome.ok) {
@@ -103,11 +103,13 @@ const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
       );
     }
 
-    if (said === null) {
-      return ROLE_ABOUT[role];
-    }
-
-    return said.ok ? said.message : <Refusal>{said.message}</Refusal>;
+    return said.length === 0
+      ? ROLE_ABOUT[role]
+      : said.map(({ message, ok }) => (
+          <span className="block" key={message}>
+            {ok ? message : <Refusal>{message}</Refusal>}
+          </span>
+        ));
   };
 
   return (
@@ -187,7 +189,10 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
   const { attach, element, ref } = useAnchor();
   const name = personName(person);
 
-  useFocusBack(ref, asking !== null || sending);
+  const picker = useRef<HTMLButtonElement>(null);
+
+  useFocusBack(picker, changing !== null);
+  useFocusBack(ref, asking !== null || leaving);
 
   const change = async (to: Role) => {
     setAsking(null);
@@ -211,7 +216,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
     <>
       <Select
         className={TOOL_SELECT}
-        disabled={leaving}
+        disabled={sending}
         label={`What ${name} may do`}
         labelShown={false}
         onChoose={(value) => {
@@ -228,6 +233,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
           }
         }}
         options={ROLE_OPTIONS}
+        triggerRef={picker}
         value={changing ?? person.role}
       />
       <button
@@ -298,7 +304,7 @@ const aboutOf = (person: Person, you: SignedIn | null) => {
 };
 
 interface PersonRowProps extends Omit<PersonActsProps, "isYou"> {
-  said: Said | null;
+  said: Said | undefined;
   you: SignedIn | null;
 }
 
@@ -311,7 +317,7 @@ const PersonRow = ({ onSettled, person, said, you }: PersonRowProps) => {
       about={
         <>
           {about}
-          {said === null ? null : (
+          {said === undefined ? null : (
             <span className="mt-1 block">
               <Refusal>{said.message}</Refusal>
             </span>
@@ -358,11 +364,19 @@ export const People = ({ note, user }: PeopleProps) => {
     peopleStore.getServerState
   );
 
-  const [said, setSaid] = useState<Said | null>(null);
+  const [said, setSaid] = useState<ReadonlyMap<string, Said>>(new Map());
   const list = useRef<HTMLElement>(null);
   const mayChange = useMay();
 
-  const settle = async (outcome: Outcome, about: string | null) => {
+  const say = (about: string, next: Said | null) => {
+    setSaid((was) => {
+      const others = [...was].filter(([key]) => key !== about);
+
+      return new Map(next === null ? others : [...others, [about, next]]);
+    });
+  };
+
+  const settle = async (outcome: Outcome, about: string, added?: string) => {
     if (!outcome.ok && outcome.signedOut) {
       markSignedOut();
 
@@ -370,11 +384,12 @@ export const People = ({ note, user }: PeopleProps) => {
     }
 
     if (outcome.ok) {
-      setSaid(
-        about === null ? { about, message: outcome.value, ok: true } : null
+      say(
+        about,
+        added === undefined ? null : { added, message: outcome.value, ok: true }
       );
     } else {
-      setSaid({ about, message: outcome.message, ok: false });
+      say(about, { message: outcome.message, ok: false });
     }
 
     await Promise.all([peopleStore.refresh(), meStore.refresh()]);
@@ -383,7 +398,7 @@ export const People = ({ note, user }: PeopleProps) => {
 
     const mayStill = may(meStore.getState().user?.role, "change-role");
 
-    if (about !== null && !(isThere === true && mayStill)) {
+    if (about !== FORM && !(isThere === true && mayStill)) {
       list.current?.focus({ preventScroll: true });
     }
   };
@@ -396,17 +411,31 @@ export const People = ({ note, user }: PeopleProps) => {
       </div>
     );
 
-  const loose =
-    said !== null && people?.some(({ id }) => id === said.about) !== true
-      ? said
-      : null;
+  const isHere = (login: string) =>
+    why !== null ||
+    people?.some(
+      (person) => person.login?.toLowerCase() === login.toLowerCase()
+    ) === true;
+
+  const loose = [
+    ...new Map(
+      [...said].flatMap(([about, each]) =>
+        people?.some(({ id }) => id === about) === true ||
+        (each.ok && !isHere(each.added))
+          ? []
+          : [[each.message, each]]
+      )
+    ).values(),
+  ];
+
+  const refused = loose.filter(({ ok }) => !ok);
 
   return (
     <>
       {mayChange("add-person") ? (
         <AddPerson
           onEdit={() => {
-            setSaid(null);
+            say(FORM, null);
           }}
           onSettled={settle}
           said={loose}
@@ -414,11 +443,11 @@ export const People = ({ note, user }: PeopleProps) => {
       ) : (
         <>
           <RoleNote ask="add-person" what="Letting people in" />
-          {loose === null || loose.ok ? null : (
-            <p className="text-sm">
-              <Refusal>{loose.message}</Refusal>
+          {refused.map(({ message }) => (
+            <p className="text-sm" key={message}>
+              <Refusal>{message}</Refusal>
             </p>
-          )}
+          ))}
         </>
       )}
       {failed}
@@ -438,7 +467,7 @@ export const People = ({ note, user }: PeopleProps) => {
                 key={person.id}
                 onSettled={settle}
                 person={person}
-                said={said?.about === person.id ? said : null}
+                said={said.get(person.id)}
                 you={person.id === user?.id ? user : null}
               />
             ))}
