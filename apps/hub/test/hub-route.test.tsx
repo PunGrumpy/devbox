@@ -84,6 +84,7 @@ describe("every page", () => {
     ["#/machines", "Machines"],
     ["#/machines?state=offline", "Machines"],
     ["#/activity", "Activity"],
+    ["#/activity/record", "Record"],
     ["#/agents", "Agents"],
     ["#/integrations", "Integrations"],
     ["#/settings", "Profile"],

@@ -40,6 +40,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
         label: "Activity",
         to: { kind: "activity", status: "all" },
       },
+      { icon: "record", label: "Record", to: { kind: "record" } },
     ],
     title: null,
   },

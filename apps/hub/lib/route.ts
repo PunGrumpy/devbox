@@ -170,6 +170,7 @@ export type Route =
       state?: ProjectFilter;
     }
   | { kind: "provision" }
+  | { kind: "record" }
   | {
       kind: "releases";
       /** The one state the page lists, or every release when it is left out. */
@@ -195,6 +196,7 @@ const MACHINES = "machines";
 const MACHINE = `${MACHINES}/`;
 const STATE = `${MACHINES}?state=`;
 const ACTIVITY = "activity";
+const RECORD = `${ACTIVITY}/record`;
 const AGENTS = "agents";
 const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
@@ -454,6 +456,7 @@ const PLAIN = new Map<string, Route>([
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
   [PROVISION, { kind: "provision" }],
+  [RECORD, { kind: "record" }],
   ["topology", { kind: "topology" }],
 ]);
 
@@ -592,6 +595,7 @@ const PLAIN_PATH = {
   look: "look",
   overview: "",
   provision: PROVISION,
+  record: RECORD,
   topology: "topology",
 } satisfies Partial<Record<Route["kind"], string>>;
 

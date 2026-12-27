@@ -32,24 +32,28 @@ const CATALOG = new Map<string, string>(
   [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
 );
 
-/**
- * What an install put on the new machine, such as `Claude Code, Codex · VS Code`, or null for any
- * other run. Skills read as the run recorded them, a ref or an id from before refs.
- */
-export const runDetail = ({ install }: Run) => {
-  if (install === null || install === undefined) {
-    return null;
-  }
+type Picks = Pick<
+  NonNullable<Run["install"]>,
+  "agents" | "apps" | "skills" | "tools"
+>;
 
+/**
+ * Such as `Claude Code, Codex · VS Code`. A skill reads as written down: a ref, or an id from before
+ * refs.
+ */
+export const picksText = ({ agents, apps, skills, tools }: Picks) => {
   const chosen = [
-    ...[install.agents, install.apps, install.tools].map((ids) =>
+    ...[agents, apps, tools].map((ids) =>
       ids.map((id) => CATALOG.get(id) ?? id)
     ),
-    install.skills,
+    skills,
   ].flatMap((words) => (words.length === 0 ? [] : [words.join(", ")]));
 
   return chosen.length === 0 ? "Only devbox itself" : chosen.join(" · ");
 };
+
+export const runDetail = ({ install }: Run) =>
+  install === null || install === undefined ? null : picksText(install);
 
 const STATUS = new Map([
   ["failed", "Failed"],
@@ -248,40 +252,51 @@ const dayLabel = (at: Date, now: number) => {
   ).format(at);
 };
 
-/** A day of runs: a key that stays the same as the day's label moves from Today to Yesterday. */
-export interface RunDay {
+interface Day<Row> {
   readonly key: string;
   readonly label: string;
-  readonly runs: FleetRun[];
+  readonly rows: Row[];
 }
 
 /**
- * Runs, newest first, cut into the days they started on in the person's own time zone: Today,
- * Yesterday, then a date. A start after `now`, from a machine whose clock runs ahead, counts as
- * now. A run whose start does not read as a time sits under When unknown.
+ * Cuts `rows`, which come newest first, into days. A day's key stays the same as its label moves from
+ * Today to Yesterday. A time after `now`, from a clock that runs ahead, counts as now.
  */
-export const runDays = (runs: readonly FleetRun[], now: number) => {
-  const days: RunDay[] = [];
+export const inDays = <Row>(
+  rows: readonly Row[],
+  timeOf: (row: Row) => string,
+  now: number
+) => {
+  const days: Day<Row>[] = [];
 
-  for (const each of runs) {
-    const at = new Date(Math.min(Date.parse(each.run.startedAt), now));
+  for (const each of rows) {
+    const at = new Date(Math.min(Date.parse(timeOf(each)), now));
     const known = !Number.isNaN(at.getTime());
     const key = known ? dayKey(at) : "unknown";
     const last = days.at(-1);
 
     if (last?.key === key) {
-      last.runs.push(each);
+      last.rows.push(each);
     } else {
       days.push({
         key,
         label: known ? dayLabel(at, now) : "When unknown",
-        runs: [each],
+        rows: [each],
       });
     }
   }
 
   return days;
 };
+
+export interface RunDay extends Omit<Day<FleetRun>, "rows"> {
+  readonly runs: readonly FleetRun[];
+}
+
+export const runDays = (runs: readonly FleetRun[], now: number) =>
+  inDays(runs, ({ run }) => run.startedAt, now).map(
+    ({ key, label, rows }) => ({ key, label, runs: rows }) satisfies RunDay
+  );
 
 const SECONDS_IN = { hour: 3600, minute: 60 };
 
@@ -331,18 +346,14 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
-/**
- * When a run started on a 24-hour clock in the person's own time zone, such as `21:20`, as the
- * day it sits under says the date. A start after `now` reads as now, and null stands for a start
- * that does not read as a time.
- */
-export const runClock = ({ startedAt }: Run, now: number) => {
-  const at = Date.parse(startedAt);
+/** Such as `21:20`. A time after `now`, from a clock that runs ahead, reads as now. */
+export const clockOf = (iso: string, now: number) => {
+  const at = Date.parse(iso);
 
   return Number.isNaN(at) ? null : CLOCK.format(Math.min(at, now));
 };
 
-/** How many runs a day holds, as its row says after its name, such as `7 runs`. */
+/** Such as `7 runs`. */
 export const runCount = ({ runs }: RunDay) =>
   `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
 

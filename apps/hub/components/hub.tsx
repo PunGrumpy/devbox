@@ -40,6 +40,7 @@ import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { NewMachine } from "@/components/provision";
+import { HubRecord } from "@/components/record";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
@@ -74,8 +75,9 @@ import {
 } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
 import { latencyReadouts } from "@/lib/readout";
+import { recordStore } from "@/lib/record-store";
 import { hasActions, hrefOf, isDatabases, router } from "@/lib/route";
-import type { Route } from "@/lib/route";
+import type { DatabasesRoute, Route } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
 import type { Offer } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
@@ -129,7 +131,11 @@ const dayOf = (snapshot: Snapshot, { name }: Machine, rows: readonly Row[]) => {
 };
 
 const onRefresh = async () => {
-  await Promise.all([refresh(), projectsStore.refresh()]);
+  await Promise.all([
+    refresh(),
+    projectsStore.refresh(),
+    recordStore.refresh(),
+  ]);
 };
 
 const onAskProjects = () => {
@@ -459,6 +465,28 @@ const PROJECTS_PAGES: ReadonlySet<Route["kind"]> = new Set([
 const isProjects = (route: Route): route is ProjectsRoute =>
   PROJECTS_PAGES.has(route.kind);
 
+interface DeployedProps {
+  now: number;
+  route: DatabasesRoute | ProjectsRoute;
+  snapshot: Snapshot;
+  state: ProjectsState;
+}
+
+const Deployed = ({ now, route, snapshot, state }: DeployedProps) => {
+  const shared = {
+    hub: daemonHubOf(snapshot.enroll, snapshot.key),
+    onRetry: onAskProjects,
+    now,
+    state,
+  };
+
+  return isDatabases(route) ? (
+    <Databases {...shared} machines={snapshot.machines} route={route} />
+  ) : (
+    <Projects {...shared} route={route} snapshot={snapshot} />
+  );
+};
+
 const useOffers = (deploys: boolean, provisions: boolean) =>
   useMemo(() => {
     const has = new Set<Offer>();
@@ -641,6 +669,16 @@ export const HubPage = ({
       return <FleetActivity filter={route} machines={machines} now={now} />;
     }
 
+    if (route.kind === "record") {
+      return (
+        <HubRecord
+          machines={machines}
+          now={now}
+          projects={projects.projects ?? []}
+        />
+      );
+    }
+
     if (route.kind === "agents") {
       return (
         <FleetAgents
@@ -655,25 +693,10 @@ export const HubPage = ({
       return <IntegrationsPart id={route.integration} snapshot={snapshot} />;
     }
 
-    if (isDatabases(route)) {
+    if (isDatabases(route) || isProjects(route)) {
       return (
-        <Databases
-          hub={daemonHubOf(snapshot.enroll, snapshot.key)}
-          machines={machines}
+        <Deployed
           now={now}
-          onRetry={onAskProjects}
-          route={route}
-          state={projects}
-        />
-      );
-    }
-
-    if (isProjects(route)) {
-      return (
-        <Projects
-          hub={daemonHubOf(snapshot.enroll, snapshot.key)}
-          now={now}
-          onRetry={onAskProjects}
           route={route}
           snapshot={snapshot}
           state={projects}

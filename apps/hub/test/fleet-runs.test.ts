@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  clockOf,
   createOpenTails,
   fleetActivity,
   fleetRuns,
-  runClock,
   runCount,
   runDays,
   runKey,
@@ -345,14 +345,14 @@ describe("a run's row", () => {
   test("says when it started on a 24-hour clock, in local time", () => {
     expect(
       [local(2026, 11, 2, 21, 20), local(2026, 11, 2, 0, 8)].map((at) =>
-        runClock(run("a", at), NOW)
+        clockOf(at, NOW)
       )
     ).toEqual(["21:20", "00:08"]);
   });
 
   test("a start after now, by a clock that runs ahead, reads as now, and one that is not a time as none", () => {
-    expect(runClock(run("a", local(2026, 11, 2, 21, 34)), NOW)).toBe("21:30");
-    expect(runClock(run("a", "soon"), NOW)).toBeNull();
+    expect(clockOf(local(2026, 11, 2, 21, 34), NOW)).toBe("21:30");
+    expect(clockOf("soon", NOW)).toBeNull();
   });
 
   test("its day says how many runs it holds", () => {
