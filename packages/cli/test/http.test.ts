@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import net from "node:net";
 
-import { Http } from "@devbox/machine/http.ts";
+import { Http, MOST_UNSENT_BYTES } from "@devbox/machine/http.ts";
+import type { Ended, Listener } from "@devbox/machine/http.ts";
 import { Effect, Option } from "effect";
+import { constVoid } from "effect/Function";
 
 const fetchText = async (url: string) =>
   await Effect.runPromise(
@@ -140,5 +144,128 @@ describe("Http.dial", () => {
       line.close();
       await server.stop(true);
     }
+  });
+});
+
+const dialed = async (
+  url: string,
+  listener: Partial<Listener>,
+  headers: Record<string, string> = {}
+) =>
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const http = yield* Http;
+
+      return yield* http.dial(
+        url,
+        { headers },
+        { opened: constVoid, frame: constVoid, ended: constVoid, ...listener }
+      );
+    }).pipe(Effect.provide(Http.layer))
+  );
+
+const ACCEPT = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+const hungHub = async ({ reads }: { readonly reads: boolean }) => {
+  const cut = Promise.withResolvers<null>();
+  const listening = Promise.withResolvers<number>();
+
+  const server = net.createServer((socket) => {
+    socket.on("error", constVoid);
+    socket.on("close", () => {
+      cut.resolve(null);
+    });
+    socket.once("data", (asked) => {
+      const key = /Sec-WebSocket-Key: (?<key>\S+)/iu.exec(asked.toString())
+        ?.groups?.key;
+
+      const accept = createHash("sha1")
+        .update(`${key}${ACCEPT}`)
+        .digest("base64");
+
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+      );
+
+      if (reads) {
+        socket.on("data", constVoid);
+      } else {
+        socket.pause();
+      }
+    });
+  });
+
+  server.listen(0, "127.0.0.1", () => {
+    const at = server.address();
+    listening.resolve(typeof at === "object" && at !== null ? at.port : 0);
+  });
+
+  return {
+    url: `ws://127.0.0.1:${await listening.promise}`,
+    cut: cut.promise,
+    stop: () => {
+      server.close();
+    },
+  };
+};
+
+describe("Http.dial, to a hub that goes wrong", () => {
+  test("cuts a closed socket whose other side never closes it, so none is left open", async () => {
+    const hub = await hungHub({ reads: true });
+    const opened = Promise.withResolvers<null>();
+    const ended = Promise.withResolvers<Ended>();
+
+    const line = await dialed(hub.url, {
+      opened: () => {
+        opened.resolve(null);
+      },
+      ended: ended.resolve,
+    });
+
+    await opened.promise;
+    line.close();
+    line.close();
+    expect((await ended.promise).kind).toBe("closed");
+    await hub.cut;
+    hub.stop();
+  }, 15_000);
+
+  test("drops a socket whose other side reads nothing of what it is sent", async () => {
+    const hub = await hungHub({ reads: false });
+    const opened = Promise.withResolvers<null>();
+    const ended = Promise.withResolvers<Ended>();
+
+    const line = await dialed(hub.url, {
+      opened: () => {
+        opened.resolve(null);
+      },
+      ended: ended.resolve,
+    });
+
+    await opened.promise;
+
+    for (let i = 0; i < 40; i += 1) {
+      line.send("x".repeat(MOST_UNSENT_BYTES / 4));
+    }
+
+    expect((await ended.promise).kind).toBe("closed");
+    hub.stop();
+  });
+
+  test("ends as unreachable, and does not throw, with a token no header can hold", async () => {
+    const ends = await Promise.all(
+      ["a\nb", "a\0b"].map(async (token) => {
+        const ended = Promise.withResolvers<Ended>();
+        await dialed(
+          "ws://127.0.0.1:1",
+          { ended: ended.resolve },
+          { authorization: `Bearer ${token}` }
+        );
+
+        return await ended.promise;
+      })
+    );
+
+    expect(ends).toEqual([{ kind: "unreachable" }, { kind: "unreachable" }]);
   });
 });
