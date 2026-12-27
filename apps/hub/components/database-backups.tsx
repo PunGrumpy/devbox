@@ -113,7 +113,7 @@ const DumpRow = ({
           <button
             aria-expanded={open}
             aria-label={`Restore the dump of ${exactTime(at)}`}
-            className={SMALL_ACTION}
+            className={`${SMALL_ACTION} ml-auto`}
             onClick={() => {
               setOpen(!open);
             }}
