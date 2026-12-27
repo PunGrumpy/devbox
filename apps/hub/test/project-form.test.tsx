@@ -33,7 +33,7 @@ const BLOG = project("blog", {
 
 const REFUSED = "Another project has that domain already.";
 
-let refuse = false;
+let refuse: { readonly error: string; readonly status: number } | null = null;
 let listed: readonly Project[] = [SHOP];
 const sent: string[] = [];
 let held: Promise<unknown> | null = null;
@@ -54,15 +54,16 @@ interface Answer {
 }
 
 interface Answers {
+  readonly at: Map<string, Answer>;
   look: Answer;
 }
 
-const answers: Answers = { look: READ };
+const answers: Answers = { at: new Map(), look: READ };
 let refuseSecret = false;
 
-const taking = (method: string, path: string) => {
+const taking = (method: string, path: string, repo: string) => {
   if (path === "/api/repo") {
-    return answers.look;
+    return answers.at.get(repo) ?? answers.look;
   }
 
   if (path.endsWith("/project-secret")) {
@@ -75,8 +76,8 @@ const taking = (method: string, path: string) => {
     return { body: { projects: listed }, status: 200 };
   }
 
-  if (method !== "GET" && refuse) {
-    return { body: { error: REFUSED }, status: 409 };
+  if (method !== "GET" && refuse !== null) {
+    return { body: { error: refuse.error }, status: refuse.status };
   }
 
   if (method === "DELETE") {
@@ -107,7 +108,7 @@ GlobalRegistrator.register({
     fetch: {
       interceptor: {
         beforeAsyncRequest: async ({ request, window }) => {
-          const { pathname, search } = new URL(request.url);
+          const { pathname, search, searchParams } = new URL(request.url);
           const said = request.method === "POST" ? await request.text() : "";
 
           sent.push(`${request.method} ${pathname}${search} ${said}`.trim());
@@ -116,7 +117,11 @@ GlobalRegistrator.register({
             await held;
           }
 
-          const { body, status } = taking(request.method, pathname);
+          const { body, status } = taking(
+            request.method,
+            pathname,
+            searchParams.get("url") ?? ""
+          );
 
           return new window.Response(JSON.stringify(body), {
             headers: { "content-type": "application/json" },
@@ -136,6 +141,8 @@ const { Projects } = await import("@/components/projects");
 const { router } = await import("@/lib/route");
 const { projectsStore } = await import("@/lib/projects-store");
 const { LOOK_PAUSE_MS } = await import("@/lib/repo-look");
+const { UnwrittenSecrets } = await import("@/components/unwritten");
+const { unwrittenStore } = await import("@/lib/unwritten");
 
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 
@@ -162,18 +169,23 @@ const Page = ({ on }: { on: readonly Machine[] }) => {
     projectsStore.getState
   );
 
-  return route.kind === "project" ||
-    route.kind === "project-form" ||
-    route.kind === "projects" ? (
-    <Projects
-      hub={null}
-      now={NOW}
-      onRetry={() => {}}
-      route={route}
-      snapshot={{ cloudflare: null, machines: [...on] }}
-      state={state}
-    />
-  ) : null;
+  return (
+    <>
+      <UnwrittenSecrets />
+      {route.kind === "project" ||
+      route.kind === "project-form" ||
+      route.kind === "projects" ? (
+        <Projects
+          hub={null}
+          now={NOW}
+          onRetry={() => {}}
+          route={route}
+          snapshot={{ cloudflare: null, machines: [...on] }}
+          state={state}
+        />
+      ) : null}
+    </>
+  );
 };
 
 let root: Root | null = null;
@@ -186,15 +198,18 @@ const settle = async () => {
   });
 };
 
+const report = async (...on: readonly Machine[]) => {
+  await step(() => {
+    root?.render(<Page on={on} />);
+  });
+};
+
 const mount = async (hash: string, ...on: readonly Machine[]) => {
   window.location.hash = hash;
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-
-  await step(() => {
-    root?.render(<Page on={on} />);
-  });
+  await report(...on);
   await settle();
 };
 
@@ -255,7 +270,9 @@ afterEach(async () => {
   });
   document.body.replaceChildren();
   listed = [SHOP];
-  refuse = false;
+  refuse = null;
+  answers.at.clear();
+  unwrittenStore.drop({ machine: "edge-7", name: "blog" });
   refuseSecret = false;
   answers.look = READ;
   held = null;
@@ -289,16 +306,43 @@ const change = async (label: string, text: string) => {
   await write(label, text);
 };
 
+const valueField = () =>
+  document.querySelector<HTMLInputElement>('input[type="password"]');
+
 const giveValue = async (text: string) => {
   await step(() => {
-    const value = document.querySelector<HTMLInputElement>(
-      'input[type="password"]'
-    );
+    const value = valueField();
 
     if (value !== null) {
-      value.value = text;
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(value),
+        "value"
+      )?.set?.call(value, text);
+      value.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
+};
+
+const pasteValue = async (text: string) => {
+  const clipboardData = new DataTransfer();
+
+  clipboardData.setData("text", text);
+  await step(() => {
+    valueField()?.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  });
+};
+
+const enter = async () => {
+  await step(() => {
+    document.querySelector("form")?.requestSubmit();
+  });
+  await settle();
 };
 
 describe("setting a project up", () => {
@@ -366,8 +410,29 @@ describe("setting a project up", () => {
     expect(said()).toContain("That machine has a project of this name");
   });
 
+  test("keeps its name for a second try, once the first may have started", async () => {
+    refuse = { error: "It did not answer in time.", status: 504 };
+    await mount("#/projects/new", EDGE);
+    await fill();
+    await press("Deploy");
+
+    expect(said()).toContain("It did not answer in time.");
+
+    listed = [BLOG, SHOP];
+    await act(async () => {
+      await projectsStore.refresh();
+    });
+
+    expect(field(NAME)?.value).toBe("blog");
+    expect(said()).toContain("That machine has a project of this name");
+
+    await press("Deploy");
+
+    expect(posted()).toHaveLength(1);
+  });
+
   test("says what the machine refused it for, and keeps what was typed", async () => {
-    refuse = true;
+    refuse = { error: REFUSED, status: 409 };
     await mount("#/projects/new", EDGE);
     await fill();
     await press("Deploy");
@@ -485,6 +550,95 @@ describe("a new project's repo", () => {
     expect(posted()[0]).toContain('"port":3000');
   });
 
+  test("answers for its own address alone", async () => {
+    const other = "https://github.com/example/new";
+
+    answers.look = { ...READ, body: { ...READ.body, branch: "master" } };
+    answers.at.set(other, {
+      body: { ...READ.body, branch: "trunk", port: 9000 },
+      status: 200,
+    });
+    await mount("#/projects/new", EDGE);
+    await fill();
+
+    expect(said()).toContain("Branchmaster");
+
+    await write(REPO, other);
+
+    expect(said()).not.toContain("master");
+    expect(button("Deploy")?.disabled).toBe(true);
+
+    await enter();
+
+    expect(posted()).toEqual([]);
+
+    await pause();
+    await press("Deploy");
+
+    expect(posted()[0]).toContain('"port":9000');
+    expect(posted()[0]).toContain(`"branch":"trunk"`);
+  });
+
+  test("says nothing for the ssh address typed after it", async () => {
+    answers.look = { ...READ, body: { ...READ.body, branch: "master" } };
+    await mount("#/projects/new", EDGE);
+    await fill();
+    await typeRepo("git@github.com:example/new.git");
+    await press("Deploy");
+
+    expect(posted()[0]).toContain('"port":3000');
+    expect(posted()[0]).toContain('"branch":"main"');
+  });
+
+  test("keeps what it said when a second look fails", async () => {
+    answers.look = {
+      ...READ,
+      body: { ...READ.body, branch: "master", dockerfile: false },
+    };
+    await mount("#/projects/new", EDGE);
+    await fill();
+
+    answers.look = { body: { error: "GitHub is busy." }, status: 429 };
+    await press("look again");
+    await pause();
+    await press("Deploy");
+
+    expect(posted()[0]).toContain('"port":8080');
+    expect(posted()[0]).toContain('"branch":"master"');
+  });
+
+  test.each(["git@git.example.com:web.git", "https://git.example.com/web"])(
+    "at %s opens the rest, though it is not looked up as a repo of someone",
+    async (address) => {
+      await mount("#/projects/new", EDGE);
+      await write(REPO, address);
+      await enter();
+
+      expect(field(DOMAIN)).not.toBeNull();
+      expect(sent.join("\n")).not.toContain("/api/repo");
+
+      await write(DOMAIN, "blog.example.com");
+      await press("Deploy");
+
+      expect(posted()[0]).toContain(`"url":"${address}"`);
+    }
+  );
+
+  test("is not looked up at an address with a login in it, nor on a branch git would refuse", async () => {
+    await mount("#/projects/new", EDGE);
+    await typeRepo("https://dev:made-up-login@github.com/example/web.git");
+
+    expect(sent.join("\n")).not.toContain("/api/repo");
+    expect(field(REPO)?.getAttribute("aria-invalid")).toBe("true");
+
+    await typeRepo();
+    sent.length = 0;
+    await change("Branch", "no such");
+    await pause();
+
+    expect(sent.join("\n")).not.toContain("/api/repo");
+  });
+
   test("that is private is one press from the address its machine takes", async () => {
     answers.look = {
       body: { error: "GitHub shows no public repo." },
@@ -535,18 +689,78 @@ describe("a new project's secrets", () => {
     expect(window.location.hash).toBe("#/projects/edge-7/blog");
   });
 
-  test("that its machine refused are said, with the way to the project", async () => {
+  test("that its machine refused are said on the page it goes on to", async () => {
     refuseSecret = true;
     await mount("#/projects/new", HOLDS);
     await fill();
     await giveValue("made-up-value");
     await press("Deploy");
 
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-      "It deploys without DATABASE_URL. Its env file cannot be written. Open blog"
+    expect(window.location.hash).toBe("#/projects/edge-7/blog");
+
+    const alert = document.querySelector('[role="alert"]');
+
+    expect(alert?.textContent).toStartWith(
+      "blog deploys without DATABASE_URL. Its env file cannot be written."
     );
+    expect(
+      [...document.querySelectorAll("a")]
+        .find(({ textContent }) => textContent === "Write them again")
+        ?.getAttribute("href")
+    ).toBe("#/projects/edge-7/blog/settings");
+
+    await press("Dismiss");
+
+    expect(said()).not.toContain("deploys without");
+  });
+
+  test("that its machine refused are said though the person went elsewhere", async () => {
+    const answer = Promise.withResolvers<null>();
+
+    refuseSecret = true;
+    held = answer.promise;
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await giveValue("made-up-value");
+    await press("Deploy");
+    await step(() => {
+      router.navigate({ kind: "projects" });
+    });
+    answer.resolve(null);
+    await settle();
+    await settle();
+
+    expect(window.location.hash).toBe("#/projects");
+    expect(said()).toContain("blog deploys without DATABASE_URL.");
+  });
+
+  test("hold the deploy when one pasted is not a line, and it says so", async () => {
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await pasteValue("made-up\nvalue");
+
+    expect(said()).toContain("A value is one line.");
+
+    await press("Deploy");
+
+    expect(posted()).toEqual([]);
+    expect(document.activeElement).toBe(valueField());
+  });
+
+  test("stay while the machine cannot take them, and hold the deploy", async () => {
+    await mount("#/projects/new", HOLDS);
+    await fill();
+    await giveValue("made-up-value");
+    await report(EDGE);
+
+    expect(valueField()?.value).toBe("made-up-value");
     expect(button("Deploy")?.disabled).toBe(true);
-    expect(window.location.hash).toBe("#/projects/new");
+    expect(said()).toContain("edge-7 cannot take these now.");
+
+    await report(HOLDS);
+
+    expect(valueField()?.value).toBe("made-up-value");
+    expect(button("Deploy")?.disabled).toBe(false);
   });
 
   test("are offered a few at a time", async () => {
@@ -676,7 +890,7 @@ describe("removing a project", () => {
   });
 
   test("says why it was refused, and stays", async () => {
-    refuse = true;
+    refuse = { error: REFUSED, status: 409 };
     await mount("#/projects/edge-7/shop", EDGE);
     await press("Remove");
     await press("Remove");

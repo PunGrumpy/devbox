@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Project } from "@/lib/projects";
+import type { RepoAddress } from "@/lib/repo";
 
 // WARNING: a machine refuses a project by its own copy of these rules in packages/machine/src/project.ts; test/project-spec.test.ts holds the two to the same samples.
 const NAME = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/u);
@@ -151,6 +152,16 @@ export const nameFor = (
     ? ""
     : ([name, ...others].find((each) => !isTaken(each)) ?? name);
 };
+
+const addressSchema = z.object({
+  branch: z.union([BRANCH, z.null()]),
+  url: z.union([REPO, SSH_REPO]),
+});
+
+/** Whether a machine takes `url` as a repo's, and `branch` too where there is one. */
+export const takesRepo = ({ branch, url }: RepoAddress) =>
+  addressSchema.safeParse({ url, branch: branch === "" ? null : branch })
+    .success;
 
 /** What a project was last asked to be, as the form starts from it. */
 export const draftOf = ({

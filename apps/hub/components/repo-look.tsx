@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import { UNDERLINED_LINK } from "@/components/frame";
 import { RunMark, SeverityMark } from "@/components/mark";
-import { isSshRepo, namesRepo } from "@/lib/repo";
+import { takesRepo } from "@/lib/project-spec";
+import { isOnlyOwner, isSshRepo, namesRepo } from "@/lib/repo";
 import type { RepoAddress } from "@/lib/repo";
 import { LOOK_PAUSE_MS, lookAt } from "@/lib/repo-look";
 import type { RepoLook, RepoSaid } from "@/lib/repo-look";
@@ -16,15 +17,16 @@ const DOCKERFILE_DOCS =
 type Seen = Exclude<RepoLook, { kind: "signed-out" }>;
 
 interface Looking extends RepoAddress {
-  /** Runs once an answer is in, with what the repo said, or null when it could not be read. */
-  onSeen: (said: RepoSaid | null) => void;
+  /** Runs once an address is one to go on with: with what its repo said, or null where nothing did. */
+  onSettled: (said: RepoSaid | null) => void;
 }
 
 /**
  * Looks at the public repo at an address once typing pauses, and again when the address or the branch
- * changes. `seen` is null until this address has an answer. An empty `url` asks nothing.
+ * changes. `seen` is null until this address has an answer. It asks only about what a machine would
+ * take, so an address with a login in it, or an empty one, goes nowhere.
  */
-export const useRepoLook = ({ branch, onSeen, url }: Looking) => {
+export const useRepoLook = ({ branch, onSettled, url }: Looking) => {
   const [turn, setTurn] = useState(0);
 
   const [last, setLast] = useState<{
@@ -32,9 +34,13 @@ export const useRepoLook = ({ branch, onSeen, url }: Looking) => {
     readonly seen: Seen;
   } | null>(null);
 
-  const asks = namesRepo(url) && !isSshRepo(url);
+  const goesOn = takesRepo({ url, branch: null }) && !isOnlyOwner(url);
+
+  const asks =
+    goesOn && takesRepo({ branch, url }) && namesRepo(url) && !isSshRepo(url);
+
   const key = JSON.stringify([url, branch, turn]);
-  const tell = useEffectEvent(onSeen);
+  const tell = useEffectEvent(onSettled);
 
   useEffect(() => {
     const left = new AbortController();
@@ -43,11 +49,17 @@ export const useRepoLook = ({ branch, onSeen, url }: Looking) => {
       left.abort();
     };
 
-    if (!asks) {
+    if (!goesOn) {
       return leave;
     }
 
     const look = async () => {
+      if (!asks) {
+        tell(null);
+
+        return;
+      }
+
       const seen = await lookAt({ branch, url }, left.signal);
 
       if (left.signal.aborted) {
@@ -72,7 +84,7 @@ export const useRepoLook = ({ branch, onSeen, url }: Looking) => {
       clearTimeout(timer);
       leave();
     };
-  }, [asks, branch, key, url]);
+  }, [asks, branch, goesOn, key, url]);
 
   const seen = asks && last?.key === key ? last.seen : null;
 
@@ -99,7 +111,7 @@ interface RepoStatusProps {
 export const RepoStatus = ({ look, onPrivate, url }: RepoStatusProps) => {
   const { again, reading, seen } = look;
 
-  if (isSshRepo(url) && namesRepo(url)) {
+  if (isSshRepo(url)) {
     return "A private repo needs a deploy key. The next page shows it, and where to add it.";
   }
 

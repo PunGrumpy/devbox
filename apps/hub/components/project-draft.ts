@@ -12,16 +12,54 @@ import {
 } from "@/lib/project-spec";
 import type { SpecDraft } from "@/lib/project-spec";
 import { isProject } from "@/lib/projects";
-import type { Project } from "@/lib/projects";
-import { addressIn, isSshRepo, namesRepo } from "@/lib/repo";
+import type { Project, ProjectName } from "@/lib/projects";
+import { addressIn } from "@/lib/repo";
 import type { RepoSaid } from "@/lib/repo-look";
 import { FEW_SECRETS } from "@/lib/secret-rows";
+
+const hasProject = (projects: readonly Project[], named: ProjectName) =>
+  projects.some((each) => isProject(each, named));
 
 const TAKEN_NAME =
   "That machine has a project of this name already. Change that one, or pick another name.";
 
-const needsNoLook = ({ image = "", url = "" }: Partial<SpecDraft>) =>
-  image.trim() !== "" || (isSshRepo(url) && namesRepo(url));
+interface Read {
+  readonly said: RepoSaid;
+  readonly url: string;
+}
+
+interface Named {
+  readonly key: string;
+  readonly name: string;
+}
+
+interface Starting {
+  readonly address: string;
+  readonly from: SpecDraft;
+  readonly machine: string;
+  readonly named: Named | null;
+  readonly projects: readonly Project[];
+  readonly said: RepoSaid | null;
+}
+
+const keyOf = (machine: string, address: string) =>
+  JSON.stringify([machine, address]);
+
+const startOf = ({
+  address,
+  from,
+  machine,
+  named,
+  projects,
+  said,
+}: Starting) => ({
+  ...from,
+  name:
+    named?.key === keyOf(machine, address)
+      ? named.name
+      : nameFor(address, (name) => hasProject(projects, { machine, name })),
+  port: String(said?.port ?? from.port),
+});
 
 interface Drafting {
   readonly machine: string;
@@ -35,7 +73,9 @@ interface Drafting {
 
 /**
  * What a project is to be: what the person typed, over what its repo says, over the usual. A new one is
- * `opened` once its repo has answered, or cannot be asked, and one there already from the start.
+ * `opened` once its repo has answered, or cannot be asked, and one there already from the start. What a repo said
+ * stands only for its own address, through a later read that fails. `holdName` keeps the name as it is
+ * for this address, since a project just sent would else be in the way of its own name.
  */
 export const useDraft = ({
   machine,
@@ -51,31 +91,31 @@ export const useDraft = ({
   );
 
   const [typed, setTyped] = useState<Partial<SpecDraft>>({});
-  const [said, setSaid] = useState<RepoSaid | null>(null);
+  const [read, setRead] = useState<Read | null>(null);
+  const [named, setNamed] = useState<Named | null>(null);
   const [opened, setOpened] = useState(!isNew);
   const source = typed.source ?? from.source;
   const typedUrl = typed.url ?? from.url;
   const { branch: shownBranch, url } = addressIn(typedUrl);
+  const said = read?.url === url ? read.said : null;
 
   const look = useRepoLook({
     branch: typed.branch?.trim() ?? shownBranch,
-    onSeen: (seen) => {
-      setSaid(seen);
+    onSettled: (now) => {
+      if (now !== null) {
+        setRead({ url, said: now });
+      }
+
       setOpened(true);
-      offer((seen?.env ?? []).slice(0, FEW_SECRETS));
+      offer(((now ?? said)?.env ?? []).slice(0, FEW_SECRETS));
     },
     url: isNew && source === "repo" ? url : "",
   });
 
-  const isTaken = (name: string) =>
-    projects.some((each) => isProject(each, { machine, name }));
+  const address = source === "image" ? (typed.image ?? "") : url;
 
   const start = isNew
-    ? {
-        ...from,
-        name: nameFor(source === "image" ? (typed.image ?? "") : url, isTaken),
-        port: String(said?.port ?? from.port),
-      }
+    ? startOf({ address, from, machine, named, projects, said })
     : from;
 
   const draft = {
@@ -91,7 +131,7 @@ export const useDraft = ({
     isNew &&
     resting &&
     !problems.has("name") &&
-    isTaken(specOf(draft).name)
+    hasProject(projects, { machine, name: specOf(draft).name })
   ) {
     problems.set("name", TAKEN_NAME);
   }
@@ -100,9 +140,15 @@ export const useDraft = ({
     edit: (over: Partial<SpecDraft>) => {
       setTyped((before) => ({ ...before, ...over }));
 
-      if (needsNoLook(over)) {
+      if (over.image !== undefined && over.image.trim() !== "") {
         setOpened(true);
       }
+    },
+    holdName: () => {
+      setNamed({ key: keyOf(machine, address), name: draft.name });
+    },
+    open: () => {
+      setOpened(true);
     },
     startFrom: (now: Project) => {
       setFrom(draftOf(now));

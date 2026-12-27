@@ -12,6 +12,7 @@ import {
   specOf,
   specProblems,
   specSchema,
+  takesRepo,
 } from "@/lib/project-spec";
 import type { ProjectSpec, SpecDraft } from "@/lib/project-spec";
 
@@ -233,6 +234,21 @@ describe("a project as the person types it", () => {
     } satisfies ProjectSpec;
 
     expect(specOf(draftOf(project("shop", { spec: kept })))).toEqual(kept);
+  });
+});
+
+describe("an address to look a repo up at", () => {
+  test.each([
+    ["https://github.com/example/web", null, true],
+    ["https://github.com/example/web", "", true],
+    ["https://github.com/example/web", "next", true],
+    ["https://github.com/example/web", "no such", false],
+    ["https://git.example.com/web", null, true],
+    ["git@git.example.com:web.git", null, true],
+    ["https://dev:made-up@github.com/example/web.git", null, false],
+    ["web", null, false],
+  ])("%s on %s is one a machine takes: %s", (url, branch, takes) => {
+    expect(takesRepo({ branch, url })).toBe(takes);
   });
 });
 

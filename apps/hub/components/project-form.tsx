@@ -40,7 +40,7 @@ import {
 import type { SpecDraft, SpecPlace } from "@/lib/project-spec";
 import { secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
-import { sshOf } from "@/lib/repo";
+import { namesRepo, sshOf } from "@/lib/repo";
 import { canSeal } from "@/lib/seal";
 import { FEW_SECRETS } from "@/lib/secret-rows";
 
@@ -245,7 +245,9 @@ const Source = ({
       }}
       placeholder="https://github.com/example/web"
       problem={problems.get("url")}
-      shown={tried || (opened && typedUrl.trim() !== "")}
+      shown={
+        tried || namesRepo(draft.url) || (opened && typedUrl.trim() !== "")
+      }
       value={typedUrl}
     />
   );
@@ -556,14 +558,24 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
   const [tried, setTried] = useState(false);
   const { busy, resting, send, sending } = useSend(keep);
 
-  const { draft, edit, look, opened, problems, said, startFrom, typedUrl } =
-    useDraft({
-      machine: chosen,
-      offer: rows.offer,
-      project,
-      projects,
-      resting,
-    });
+  const {
+    draft,
+    edit,
+    holdName,
+    look,
+    open,
+    opened,
+    problems,
+    said,
+    startFrom,
+    typedUrl,
+  } = useDraft({
+    machine: chosen,
+    offer: rows.offer,
+    project,
+    projects,
+    resting,
+  });
 
   const machine = machines.find(({ name }) => name === chosen) ?? null;
   const spec = specOf(draft);
@@ -574,7 +586,13 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
   };
 
   const submit = () => {
-    if (!resting) {
+    if (!resting || look.reading) {
+      return;
+    }
+
+    if (!opened && !problems.has(draft.source === "image" ? "image" : "url")) {
+      open();
+
       return;
     }
 
@@ -592,6 +610,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
     const secrets = opened ? rows.filled() : null;
 
     if (secrets !== null) {
+      holdName();
       void send(chosen, spec, secrets);
     }
   };
@@ -665,6 +684,7 @@ const Form = ({ hub, machines, project, projects }: ProjectFormProps) => {
             act={act}
             blocked={
               moved ||
+              look.reading ||
               machine === null ||
               !takesAll(machine, rows)
             }

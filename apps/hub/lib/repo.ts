@@ -48,10 +48,6 @@ export const hostAndPath = (url: string) => {
   ).replace(/\.git$/u, "");
 };
 
-/** The ssh address of the repo at `url`, by which a machine reads a private one. */
-export const sshOf = (url: string) =>
-  hostAndPath(url).replace(/^(?<host>[^/]+)\/(?<path>.+)$/u, "git@$1:$2.git");
-
 interface GitHost {
   readonly keys: string;
   readonly name: string;
@@ -62,6 +58,14 @@ const HOSTS = new Map<string, GitHost>([
   ["github.com", { keys: "/settings/keys/new", name: "GitHub" }],
   ["gitlab.com", { keys: "/-/settings/repository", name: "GitLab" }],
 ]);
+
+/** Whether `url` stops at someone's page, on a host whose repos are all below one. */
+export const isOnlyOwner = (url: string) =>
+  HOSTS.has(hostAndPath(url).split("/")[0] ?? "") && !namesRepo(url);
+
+/** The ssh address of the repo at `url`, by which a machine reads a private one. */
+export const sshOf = (url: string) =>
+  hostAndPath(url).replace(/^(?<host>[^/]+)\/(?<path>.+)$/u, "git@$1:$2.git");
 
 /** Where a person reads the repo at `url`, or null for one named by ssh on a host the page does not know. */
 export const repoPage = (url: string) => {

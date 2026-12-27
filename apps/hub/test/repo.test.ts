@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import {
   addressIn,
   hostAndPath,
+  isOnlyOwner,
   isSshRepo,
   keysPage,
   namesRepo,
@@ -69,6 +70,12 @@ test("an address names a repo once it goes past the owner", () => {
   expect(namesRepo("https://github.com/example")).toBe(false);
   expect(namesRepo("https://github.com/example/")).toBe(false);
   expect(namesRepo("web")).toBe(false);
+});
+
+test("an address stops at its owner only on a host whose repos are below one", () => {
+  expect(isOnlyOwner("https://github.com/example")).toBe(true);
+  expect(isOnlyOwner("https://github.com/example/web")).toBe(false);
+  expect(isOnlyOwner("https://git.example.com/web")).toBe(false);
 });
 
 test("a private repo's ssh address comes from its web one", () => {
