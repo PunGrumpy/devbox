@@ -24,6 +24,7 @@ import {
 
 const SECOND = 1000;
 const REST_MS = 200 * SECOND;
+const TRIES_MS = 12 * SECOND;
 const HOME = "#/";
 
 /** What a person, the hub, a machine or somebody else does while a page is open. */
@@ -491,6 +492,8 @@ const rest = async (page: Page, atRest: Oracle) => {
   page.hub.quiet(false);
   await page.answerAll();
   page.hub.finish(true);
+  await page.pass(TRIES_MS);
+  await page.pass(TRIES_MS);
   await page.pass(REST_MS);
 
   const { told } = page.line.at();

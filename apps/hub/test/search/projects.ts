@@ -212,14 +212,16 @@ const wrongList = ({ hash, hub }: Seen) => {
     : "the list shows other projects than the hub has";
 };
 
-const speaksOfGone = ({ hub, text }: Seen) => {
-  const { machines, projects: held } = hub.held();
+const wrongNote = ({ hub, text }: Seen) => {
+  if (!text.includes("web deploys without")) {
+    return null;
+  }
 
-  return machines.some(({ name }) => name === "edge-7") &&
-    held.every(({ name }) => !text.includes(`${name} deploys without`)) &&
-    text.includes("deploys without")
-    ? "the page says that a project deploys, and it is gone"
-    : null;
+  const isThere = hub.held().projects.some(({ name }) => name === "web");
+
+  return isThere === text.includes("Write them again")
+    ? null
+    : "a note about secrets leads to a project that is gone, or not to one that is there";
 };
 
 const unreadLog = ({ text }: Seen) =>
@@ -233,7 +235,7 @@ const unreadLog = ({ text }: Seen) =>
  * its secrets, while others change the same machine and answers are late, lost or refused.
  */
 export const projects = pageSearch({
-  atRest: (seen) => wrongList(seen) ?? speaksOfGone(seen) ?? unreadLog(seen),
+  atRest: (seen) => wrongList(seen) ?? wrongNote(seen) ?? unreadLog(seen),
   drops: /Signed out|No such|The hub knows no project/u,
   hides:
     /No machine here can run a project|is offline, so the hub can ask it|does not list edge-7/u,
