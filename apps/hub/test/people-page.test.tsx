@@ -24,13 +24,16 @@ const YOU = {
 };
 
 const PEOPLE: readonly Person[] = [
-  { id: "6262", isFixed: true, login: null, role: "owner" },
-  { id: "4242", isFixed: false, login: "made-up-user", role: "owner" },
-  { id: "5151", isFixed: false, login: "example-dev", role: "member" },
+  { id: "6262", login: null, role: "owner" },
+  { id: "4242", login: "made-up-user", role: "owner" },
+  { id: "5151", login: "example-dev", role: "member" },
 ];
 
 const REFUSED =
   "This takes the role of owner, and yours is viewer. An owner of this hub can change it.";
+
+const ONLY_OWNER =
+  "This is the only owner of this hub. Make somebody else an owner first.";
 
 let people = PEOPLE;
 let refusal: { readonly error: string; readonly status: number } | null = null;
@@ -163,13 +166,12 @@ const alerts = () =>
   );
 
 describe("who may use the hub", () => {
-  test("shows each person with what they may do, and an owner from the settings by id alone", async () => {
+  test("shows each person with what they may do, and an owner with no known login by id alone", async () => {
     await show("viewer");
 
-    const [fixed, you, other] = rows();
+    const [unnamed, you, other] = rows();
 
-    expect(fixed).toContain("GitHub id 6262");
-    expect(fixed).toContain("Named in the hub’s settings");
+    expect(unnamed).toContain("GitHub id 6262");
     expect(you).toContain("You");
     expect(other).toContain("example-dev");
     expect(other).toEndWith("Member");
@@ -188,10 +190,10 @@ describe("who may use the hub", () => {
     }
   );
 
-  test("gives an owner nothing to change on an owner the settings name", async () => {
+  test("lets an owner change every person, an owner known by id alone too", async () => {
     await show("owner");
 
-    expect(button("Remove GitHub id 6262")).toBeUndefined();
+    expect(button("Remove GitHub id 6262")).toBeDefined();
     expect(button("Remove example-dev")).toBeDefined();
     expect(button("Remove made-up-user")).toBeDefined();
   });
@@ -261,6 +263,17 @@ describe("letting people in", () => {
 });
 
 describe("taking a person out", () => {
+  test("says on the last owner's row why the hub keeps them", async () => {
+    refusal = { error: ONLY_OWNER, status: 409 };
+    await show("owner");
+    await press("Remove GitHub id 6262");
+    await agree();
+
+    expect(changes).toEqual(["DELETE /api/people/6262"]);
+    expect(rows()[0]).toContain(ONLY_OWNER);
+    expect(rows()).toHaveLength(3);
+  });
+
   test("asks first, and says what a removal does not undo", async () => {
     await show("owner");
     await press("Remove example-dev");

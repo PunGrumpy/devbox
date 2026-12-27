@@ -27,8 +27,6 @@ export interface GitHubHosts {
 export interface GitHubSignIn {
   readonly clientId: string;
   readonly clientSecret: string;
-  /** Numeric GitHub user ids of the accounts that are always owners of the hub. */
-  readonly users: ReadonlySet<string>;
   /** The origin the browser opens the hub at, which the OAuth app's callback URL starts with. */
   readonly origin: string;
   readonly hosts: GitHubHosts;
@@ -36,6 +34,7 @@ export interface GitHubSignIn {
 
 /** The settings both hub forms read GitHub sign-in from. */
 export interface GitHubSettings {
+  /** Who owns a hub that has no owner yet, by numeric GitHub user id. */
   readonly HUB_GITHUB_USERS?: string;
   readonly GITHUB_CLIENT_ID?: string;
   readonly GITHUB_CLIENT_SECRET?: string;
@@ -80,10 +79,11 @@ const githubUrlOf = (url: string) => {
     : undefined;
 };
 
+const closedBecause = (why: string) =>
+  `Nobody can sign in to the hub page until GitHub sign-in is set up: ${why}`;
+
 const notSetUp = (why: string) =>
-  Result.fail(
-    `Nobody can sign in to the hub page until GitHub sign-in is set up: ${why}`
-  ) satisfies Result.Result<never, string>;
+  Result.fail(closedBecause(why)) satisfies Result.Result<never, string>;
 
 const hostsOf = (settings: GitHubSettings) => {
   const web = settings.HUB_GITHUB_URL?.trim() ?? "";
@@ -133,35 +133,61 @@ const appOf = (settings: GitHubSettings) => {
 
 /**
  * GitHub sign-in as the settings describe it, or why nobody can sign in. It is set up only when
- * `HUB_GITHUB_USERS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_URL` are all valid, and
- * `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` are both valid or both unset. Sign-in is never open to
- * any GitHub account. The reason never holds the client secret.
+ * `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_URL` are all valid, and `HUB_GITHUB_URL` and
+ * `HUB_GITHUB_API_URL` are both valid or both unset. The reason never holds the client secret.
  */
-export const githubSignInOf = (settings: GitHubSettings) => {
-  const listed = (settings.HUB_GITHUB_USERS ?? "")
-    .split(",")
+export const githubSignInOf = (settings: GitHubSettings) =>
+  Result.flatMap(appOf(settings), (app) =>
+    Result.map(
+      hostsOf(settings),
+      (hosts) => ({ ...app, hosts }) satisfies GitHubSignIn
+    )
+  );
+
+/** The accounts `HUB_GITHUB_USERS` names, or what is wrong with it. */
+export const ownersNamedIn = ({ HUB_GITHUB_USERS = "" }: GitHubSettings) => {
+  const listed = HUB_GITHUB_USERS.split(",")
     .map((id) => id.trim())
     .filter((id) => id !== "");
 
-  if (listed.length === 0) {
-    return notSetUp(
-      "set HUB_GITHUB_USERS to the numeric GitHub user ids that may sign in"
+  return listed.every((id) => USER_ID.test(id))
+    ? Result.succeed(new Set(listed))
+    : Result.fail(
+        "HUB_GITHUB_USERS takes numeric GitHub user ids, separated by commas"
+      );
+};
+
+/** What the hub logs at its start about who can sign in, or none when all is well. */
+export const signInTrouble = (
+  signIn: ReturnType<typeof githubSignInOf>,
+  named: ReturnType<typeof ownersNamedIn>,
+  isOwned: Option.Option<boolean>
+) => {
+  if (Result.isFailure(signIn)) {
+    return Option.some(signIn.failure);
+  }
+
+  if (Option.isNone(isOwned)) {
+    return Option.some(
+      "The hub could not read who may use it, so nobody can sign in to its page until it can. Its disk may be full."
     );
   }
 
-  if (!listed.every((id) => USER_ID.test(id))) {
-    return notSetUp(
-      "HUB_GITHUB_USERS takes numeric GitHub user ids, separated by commas"
+  if (Result.isFailure(named)) {
+    return Option.some(
+      isOwned.value
+        ? `${named.failure}, so the hub made nobody in it an owner`
+        : closedBecause(named.failure)
     );
   }
 
-  return Result.flatMap(appOf(settings), (app) =>
-    Result.map(
-      hostsOf(settings),
-      (hosts) =>
-        ({ ...app, hosts, users: new Set(listed) }) satisfies GitHubSignIn
-    )
-  );
+  return isOwned.value
+    ? Option.none()
+    : Option.some(
+        closedBecause(
+          "the hub has no owner, so set HUB_GITHUB_USERS to the numeric GitHub user ids of its owners"
+        )
+      );
 };
 
 /** The most of a sign-in body the hub reads. */
@@ -254,10 +280,15 @@ const sessionKey = (clientSecret: string) =>
     .update("devbox hub github session")
     .digest("base64url");
 
-/** What a GitHub user id may do on the hub, or none when it may not use it. */
-export type RoleOf = (id: string) => Option.Option<Role>;
+/** What the gate asks of the people the hub keeps. */
+export interface Members {
+  /** What a GitHub user id may do on the hub, or none when it may not use it. */
+  readonly roleOf: (id: string) => Option.Option<Role>;
+  /** Whether the hub has an owner. Nothing when it cannot read who may use it. */
+  readonly isOwned: () => Option.Option<boolean>;
+}
 
-const authFor = (signIn: GitHubSignIn, roleOf: RoleOf) =>
+const authFor = (signIn: GitHubSignIn, { roleOf }: Members) =>
   betterAuth({
     appName: "devbox hub",
     baseURL: signIn.origin,
@@ -357,10 +388,10 @@ const webRequest = (request: Received, origin: string, pathname: string) => {
 
 /**
  * What the hub does before it routes a request: it says who the request is from, and nothing else
- * does. While sign-in is set up, Better Auth answers GitHub's sign-in, its callback and
- * `POST /api/logout`, and every other request goes on as signed out or as the allowlisted user its
- * session names. While it is not, the sign-in and its callback answer 503 and every other request
- * goes on as from nobody who can sign in. Any other path under /api/auth/ is not there.
+ * does. While sign-in is set up and the hub has an owner, Better Auth answers GitHub's sign-in, its
+ * callback and `POST /api/logout`, and every other request goes on as signed out or as the person its
+ * session names. Until then the sign-in and its callback answer 503 and every other request goes on
+ * as from nobody who can sign in. Any other path under /api/auth/ is not there.
  */
 export type Gate = (request: Received) => Promise<Response | HubRequest>;
 
@@ -408,7 +439,7 @@ const notSetUpGate = (async (request) =>
 
 const callerOf = async (
   auth: ReturnType<typeof authFor>,
-  roleOf: RoleOf,
+  { roleOf }: Members,
   cookie: string | undefined
 ) => {
   const signedOut: Caller = { kind: "signed-out" };
@@ -452,18 +483,25 @@ const callerOf = async (
  * a copied token ends after 7 days too. The session cookies are `SameSite=Strict`. Only the OAuth
  * state cookie is `Lax`, because it has to come back on the navigation from GitHub's site. Better Auth
  * takes two accounts with one email for one person, so the hub gives each account an email made of its
- * id, and never asks GitHub for the real one. `roleOf` is asked on every request, so a change to what
- * an account may do counts at its next one.
+ * id, and never asks GitHub for the real one. `members` is asked on every request, so a change to
+ * what an account may do counts at its next one.
  */
-export const gateOf = (signIn: Option.Option<GitHubSignIn>, roleOf: RoleOf) => {
+export const gateOf = (
+  signIn: Option.Option<GitHubSignIn>,
+  members: Members
+) => {
   if (Option.isNone(signIn)) {
     return notSetUpGate;
   }
 
   const { origin } = signIn.value;
-  const auth = authFor(signIn.value, roleOf);
+  const auth = authFor(signIn.value, members);
 
   return (async (request) => {
+    if (!Option.getOrElse(members.isOwned(), () => true)) {
+      return notSetUpAnswer(request);
+    }
+
     const { asked, pathname } = askedOf(request);
 
     if (asked === "nothing") {
@@ -473,7 +511,7 @@ export const gateOf = (signIn: Option.Option<GitHubSignIn>, roleOf: RoleOf) => {
     if (asked === "route") {
       return {
         ...request,
-        caller: await callerOf(auth, roleOf, request.headers.cookie),
+        caller: await callerOf(auth, members, request.headers.cookie),
       };
     }
 

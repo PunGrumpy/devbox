@@ -63,12 +63,7 @@ import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
 import { databaseFile, sqlIn } from "./database-file.ts";
 import { nextKept } from "./fold.ts";
-import {
-  gateOf,
-  githubSignInOf,
-  MAX_SIGN_IN_BYTES,
-  SIGN_IN_PATH,
-} from "./github.ts";
+import { gateOf, MAX_SIGN_IN_BYTES, SIGN_IN_PATH } from "./github.ts";
 import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import { latestT3 } from "./latest.ts";
@@ -101,7 +96,7 @@ import { hookOf, notify } from "./notify.ts";
 import type { Hook } from "./notify.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import type { Outage, Watched } from "./outages.ts";
-import { isPeople, MAX_PEOPLE_BYTES, peopleAsk, peopleIn } from "./people.ts";
+import { isPeople, MAX_PEOPLE_BYTES, membersIn, peopleAsk } from "./people.ts";
 import { projectTroublesOf } from "./project-troubles.ts";
 import type { ProjectTrouble } from "./project-troubles.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
@@ -497,18 +492,6 @@ const webhook = (env: HubEnvironment) =>
     return Option.none<Hook>();
   });
 
-const githubSignIn = (env: HubEnvironment) =>
-  Effect.gen(function* () {
-    const out = yield* Output;
-    const signIn = githubSignInOf(env);
-
-    if (Result.isFailure(signIn)) {
-      yield* out.warn(signIn.failure);
-    }
-
-    return Result.getSuccess(signIn);
-  });
-
 const mcpTokens = (env: HubEnvironment) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -699,10 +682,14 @@ export const hub = Command.make(
       const tunnels = yield* Semaphore.make(1);
       const env = yield* environment;
       const hook = yield* webhook(env);
-      const signIn = yield* githubSignIn(env);
       const sql = sqlIn(databaseFile(home));
-      const people = peopleIn(sql, signIn);
-      const gate = gateOf(signIn, people.roleOf);
+      const { people, signIn, trouble } = membersIn(sql, env);
+      const gate = gateOf(signIn, people);
+
+      if (Option.isSome(trouble)) {
+        yield* out.warn(trouble.value);
+      }
+
       const agentTokens = agentTokensIn(sql);
       const noticePlaces = noticePlacesIn(sql, Option.some(PLAIN));
 

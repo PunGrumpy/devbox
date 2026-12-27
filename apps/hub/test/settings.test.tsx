@@ -23,7 +23,6 @@ import { settledStep, step } from "./support/step";
 const SETTINGS: HubSettings = {
   address: "https://hub.example.com",
   notices: { host: "hooks.example.com", programs: true, signed: false },
-  people: ["1234567", "7654321"],
   problems: { notices: [], tokens: [] },
   runsOn: "cloudflare",
   tokens: { deploy: false, read: true },

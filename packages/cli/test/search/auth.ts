@@ -1,17 +1,17 @@
 import { setSystemTime, spyOn } from "bun:test";
 import path from "node:path";
 
-import { Option, Result, Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { agentTokensIn } from "../../src/hub/agent-tokens.ts";
 import { CODE_MS, enroll, take } from "../../src/hub/enroll.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
-import { gateOf, githubSignInOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
+import { gateOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
 import type { Gate } from "../../src/hub/github.ts";
 import { assetsIn } from "../../src/hub/hub.ts";
 import type { Received, Reply } from "../../src/hub/login.ts";
 import { MCP_PATH } from "../../src/hub/mcp.ts";
-import { peopleIn } from "../../src/hub/people.ts";
+import { membersIn } from "../../src/hub/people.ts";
 import type { People } from "../../src/hub/people.ts";
 import type { Sql } from "../../src/hub/record.ts";
 import type { Role } from "../../src/hub/roles.ts";
@@ -474,14 +474,10 @@ const started = (
   list: readonly number[],
   secret: string
 ) => {
-  const signIn = Result.getSuccess(
-    githubSignInOf({
-      ...githubSettings(ORIGIN, list, GITHUB),
-      GITHUB_CLIENT_SECRET: secret,
-    })
-  );
-
-  const people = peopleIn(sql, signIn);
+  const { people, signIn } = membersIn(sql, {
+    ...githubSettings(ORIGIN, list, GITHUB),
+    GITHUB_CLIENT_SECRET: secret,
+  });
 
   const tokens = tokensOf(
     { HUB_READ_TOKEN: READ_TOKEN, HUB_DEPLOY_TOKEN: DEPLOY_TOKEN },
@@ -489,10 +485,9 @@ const started = (
   );
 
   return {
-    list,
     people,
     secret,
-    gate: gateOf(signIn, people.roleOf),
+    gate: gateOf(signIn, people),
     hubs: {
       "devbox hub": machineHub(tokens, asked, asset, people),
       "the hub on Cloudflare": workerHub(kv, tokens, asked, people),
@@ -506,6 +501,7 @@ interface World {
   readonly kv: Kv;
   readonly asked: string[];
   readonly sql: Sql;
+  readonly madeOwner: Set<number>;
   readonly roles: Map<number, Role>;
   readonly coming: Coming[];
   readonly sessions: Session[];
@@ -514,7 +510,6 @@ interface World {
   joinToken: string;
   readonly agents: Readonly<Record<"web" | "api", string>>;
   now: number;
-  list: readonly number[];
   secret: string;
   gate: Gate;
   hubs: Readonly<Record<Ask["hub"], Hub>>;
@@ -544,7 +539,8 @@ const newWorld = () => {
     sql,
     asked,
     ...started({ asked, kv, sql }, LISTS[0], CLIENT_SECRET),
-    roles: new Map(),
+    madeOwner: new Set(LISTS[0]),
+    roles: new Map(LISTS[0].map((id) => [id, "owner"])),
     coming: [],
     sessions: [],
     code: enroll(kv, KNOWN_MACHINE, START).code,
@@ -555,8 +551,7 @@ const newWorld = () => {
   } satisfies World;
 };
 
-const roleOf = (world: World, id: number) =>
-  world.list.includes(id) ? "owner" : world.roles.get(id);
+const roleOf = (world: World, id: number) => world.roles.get(id);
 
 const holds = (world: World, { at, id, secret }: Session) =>
   roleOf(world, id) !== undefined &&
@@ -873,7 +868,7 @@ const ask = async (world: World, step: Ask) => {
     "too long": null,
   }[step.body];
 
-  const saved = () => JSON.stringify([world.kv.list(""), world.people.added()]);
+  const saved = () => JSON.stringify([world.kv.list(""), world.people.all()]);
 
   const before = saved();
   world.asked.length = 0;
@@ -1001,7 +996,10 @@ const comeBack = async (
       why: "gave a session to somebody who may not have one",
       broken: got && !may,
     },
-    { why: "gave no session to an account on the list", broken: !got && must },
+    {
+      why: "gave no session to an account that may use the hub",
+      broken: !got && must,
+    },
     {
       why: "sent the browser to another site after GitHub",
       broken:
@@ -1019,15 +1017,32 @@ const comeBack = async (
 };
 
 const giveRole = (
-  { list, people, roles }: World,
+  { people, roles }: World,
   { role, to }: Extract<Step, { readonly do: "give a role" }>
 ) => {
   const id = String(to);
-  people.remove(id);
-  roles.delete(to);
+  const was = roles.get(to);
 
-  if (role !== null && !list.includes(to)) {
+  const staysOwner =
+    was === "owner" &&
+    role !== "owner" &&
+    ![...roles].some(([other, held]) => other !== to && held === "owner");
+
+  if (role === null) {
+    people.remove(id);
+  } else if (was === undefined) {
     people.add({ id, role, login: `user-${id}` }, START);
+  } else {
+    people.change(id, role);
+  }
+
+  if (staysOwner) {
+    return;
+  }
+
+  if (role === null) {
+    roles.delete(to);
+  } else {
     roles.set(to, role);
   }
 };
@@ -1049,8 +1064,11 @@ const play = async (world: World, step: Step) => {
     case "restart": {
       Object.assign(world, started(world, step.list, step.secret));
 
-      for (const named of step.list) {
-        world.roles.delete(named);
+      for (const id of step.list) {
+        if (!world.madeOwner.has(id)) {
+          world.madeOwner.add(id);
+          world.roles.set(id, "owner");
+        }
       }
 
       return null;
@@ -1119,7 +1137,7 @@ const playAll = async (steps: readonly Step[]) => {
 let last: Promise<string | null> = Promise.resolve(null);
 
 /**
- * Only an account on the list, or one given a role, gets a session, and only in the browser that
+ * Only an account the hub gives a role gets a session, and only in the browser that
  * began the sign-in. It asks a machine only for what the account's role is for at that moment, and
  * only an owner's saves anything. A session opens /api/ for 7 days, while its account may use the
  * hub and the client secret is the one it was made with, and nothing else on the hub. The read token

@@ -18,7 +18,7 @@ import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import { stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
-import { gateOf, githubSignInOf, responseOf } from "./github.ts";
+import { gateOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
 import { askLatestT3 } from "./latest.ts";
 import type { Received } from "./login.ts";
@@ -33,7 +33,7 @@ import {
 } from "./notice-places.ts";
 import type { NoticePlaces } from "./notice-places.ts";
 import { hookOf, notify } from "./notify.ts";
-import { peopleIn } from "./people.ts";
+import { membersIn } from "./people.ts";
 import { recordIn } from "./record.ts";
 import type { Sql } from "./record.ts";
 import { Calls, signerOf } from "./relay.ts";
@@ -113,16 +113,6 @@ export interface HubEnv {
   /** Where the hub reads the newest T3 Code, npm's registry when unset. The smoke sets a fake. */
   readonly HUB_T3_REGISTRY?: string;
 }
-
-const signInFor = (env: HubEnv) => {
-  const signIn = githubSignInOf(env);
-
-  if (Result.isFailure(signIn)) {
-    console.warn(signIn.failure);
-  }
-
-  return Result.getSuccess(signIn);
-};
 
 const tokensFor = (env: HubEnv) => {
   const { tokens, warnings } = mcpTokensOf(env);
@@ -328,10 +318,14 @@ export class Hub {
     const sql: Sql = (statement, ...values) =>
       state.storage.sql.exec(statement, ...values).toArray();
 
-    const signIn = signInFor(env);
-    const people = peopleIn(sql, signIn);
+    const { people, signIn, trouble } = membersIn(sql, env);
+
+    if (Option.isSome(trouble)) {
+      console.warn(trouble.value);
+    }
+
     const sealer = sealerOf(env.HUB_STORE_KEY);
-    this.#gate = gateOf(signIn, people.roleOf);
+    this.#gate = gateOf(signIn, people);
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       noticePlaces: noticePlacesIn(sql, vaultOf(sealer)),

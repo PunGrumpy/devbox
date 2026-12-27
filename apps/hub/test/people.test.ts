@@ -14,12 +14,11 @@ import { createPeopleStore } from "@/lib/people-store";
 
 const OCTOCAT: Person = {
   id: "5151",
-  isFixed: false,
   login: "octocat",
   role: "member",
 };
 
-const FIXED: Person = { id: "4242", isFixed: true, login: null, role: "owner" };
+const UNNAMED: Person = { id: "4242", login: null, role: "owner" };
 
 const hub = (answer: Response) => {
   const asked: unknown[] = [];
@@ -57,11 +56,11 @@ describe("a GitHub login someone types", () => {
 
 describe("what the page asks the hub about people", () => {
   test("reads the list, and says so when it cannot", async () => {
-    const { request } = hub(Response.json({ people: [FIXED, OCTOCAT] }));
+    const { request } = hub(Response.json({ people: [UNNAMED, OCTOCAT] }));
 
     expect(await requestPeople(request)).toEqual({
       ok: true,
-      value: [FIXED, OCTOCAT],
+      value: [UNNAMED, OCTOCAT],
     });
     expect(
       await requestPeople(hub(Response.json({ people: [{ id: 1 }] })).request)

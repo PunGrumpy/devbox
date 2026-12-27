@@ -1,8 +1,13 @@
 import type { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema } from "effect";
 
-import { askGitHub } from "./github.ts";
-import type { GitHubSignIn } from "./github.ts";
+import {
+  askGitHub,
+  githubSignInOf,
+  ownersNamedIn,
+  signInTrouble,
+} from "./github.ts";
+import type { GitHubSettings, GitHubSignIn, Members } from "./github.ts";
 import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import type { Asker, Change, Sql } from "./record.ts";
@@ -56,6 +61,11 @@ const TOO_LONG = refuse(413, "The hub does not read that much.", {
 });
 
 const NOBODY = refuse(404, "Nobody on this hub has that id.");
+
+const LAST_OWNER = refuse(
+  409,
+  "This is the only owner of this hub. Make somebody else an owner first."
+);
 
 const listAsk = ({ body, method }: HubRequest) => {
   if (method === "GET") {
@@ -124,9 +134,22 @@ const TABLE = `CREATE TABLE IF NOT EXISTS people (
   PRIMARY KEY (github, id)
 )`;
 
+const NAMED_BEFORE = `CREATE TABLE IF NOT EXISTS people_named_before (
+  github TEXT NOT NULL,
+  id TEXT NOT NULL,
+  PRIMARY KEY (github, id)
+)`;
+
+const COLUMNS = "id, NULLIF(login, '') AS login, role";
+
+const LEAVES_AN_OWNER = `(role <> 'owner' OR EXISTS (
+  SELECT 1 FROM people AS other
+  WHERE other.github = people.github AND other.role = 'owner' AND other.id <> people.id
+))`;
+
 const Person = Schema.Struct({
   id: Schema.String,
-  login: Schema.String,
+  login: Schema.NullOr(Schema.String),
   role: Role,
 });
 
@@ -134,29 +157,37 @@ type Person = typeof Person.Type;
 
 const persons = Schema.decodeUnknownSync(Schema.Array(Person));
 
+const ids = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ id: Schema.String }))
+);
+
 const Account = Schema.fromJsonString(
   Schema.Struct({ id: Schema.Int, login: Schema.String, type: Schema.String })
 );
 
+type Named = Pick<Person, "id"> & { readonly login: string };
+
 const NOT_FOUND = 404;
 
-/** Who may use the hub: the accounts its settings name, and those an owner added on the page. */
-export interface People {
-  readonly roleOf: (id: string) => Option.Option<Role>;
-  /** Whether the hub's settings name the account. */
-  readonly isFixed: (id: string) => boolean;
-  /** The accounts the settings name, by id alone, since the settings hold no login. */
-  readonly fixed: readonly string[];
+/**
+ * Who may use the hub, which only an owner of it changes. A login is null for an owner the settings
+ * named by id, until GitHub says it.
+ */
+export interface People extends Members {
   readonly find: (id: string) => Option.Option<Person>;
-  readonly added: () => readonly Person[];
+  readonly all: () => readonly Person[];
   /** Adds `person` and says whether they were new. */
-  readonly add: (person: Person, now: number) => boolean;
-  readonly change: (id: string, role: Role) => Option.Option<Person>;
-  readonly remove: (id: string) => Option.Option<Person>;
+  readonly add: (person: Named & Pick<Person, "role">, now: number) => boolean;
+  /** Fails with the reply that says why, as for the last owner, who stays one. */
+  readonly change: (id: string, role: Role) => Result.Result<Person, Reply>;
+  /** Fails as `change` does. */
+  readonly remove: (id: string) => Result.Result<Person, Reply>;
   /** Asks GitHub which account `login` names. */
   readonly lookUp: (
     login: string
-  ) => Effect.Effect<Result.Result<Omit<Person, "role">, Reply>, never, Http>;
+  ) => Effect.Effect<Result.Result<Named, Reply>, never, Http>;
+  /** Asks GitHub for each login the hub does not know, and keeps what it says in time. */
+  readonly learnLogins: Effect.Effect<void, never, Http>;
 }
 
 const notSaid = (login: string) =>
@@ -192,28 +223,76 @@ const lookUpAt = (signIn: GitHubSignIn, login: string) =>
     });
   });
 
+const loginAt = (signIn: GitHubSignIn, id: string) =>
+  Effect.map(askGitHub(signIn, `/user/${id}`), (answered) =>
+    answered.pipe(
+      Option.flatMap(({ body }) => Schema.decodeUnknownOption(Account)(body)),
+      Option.filter((account) => String(account.id) === id),
+      Option.map(({ login }) => login)
+    )
+  );
+
+const LEARN_MS = 2000;
+const LEARN_AT_ONCE = 5;
+
 /**
- * An id means somebody only on the GitHub it came from, so each GitHub has people of its own. An
- * account the settings name is dropped from those added, so taking it out of the settings takes it
- * out of the hub.
+ * An id means somebody only on the GitHub it came from, so each GitHub has people of its own. Each id
+ * in `named` becomes an owner once, and the hub remembers that it did, so one an owner removes or
+ * lowers stays so. A hub with no owner takes them all again, or nobody could get back in.
  */
-export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
-  const { github, owners } = Option.match(signIn, {
-    onNone: () => ({ github: "", owners: new Set<string>() }),
-    onSome: ({ hosts, users }) => ({ github: hosts.web, owners: users }),
+export const peopleIn = (
+  sql: Sql,
+  signIn: Option.Option<GitHubSignIn>,
+  named: ReadonlySet<string>
+) => {
+  const github = Option.match(signIn, {
+    onNone: () => "",
+    onSome: ({ hosts }) => hosts.web,
   });
 
-  let isMade = false;
+  let isReady = false;
+
+  const owned = () =>
+    sql(
+      "SELECT 1 FROM people WHERE github = ? AND role = 'owner' LIMIT 1",
+      github
+    ).length > 0;
+
+  const bringIn = () => {
+    const before = new Set(
+      owned()
+        ? ids(
+            sql("SELECT id FROM people_named_before WHERE github = ?", github)
+          ).map(({ id }) => id)
+        : []
+    );
+
+    for (const id of named) {
+      if (!before.has(id)) {
+        sql(
+          "INSERT INTO people (github, id, login, role, added) VALUES (?, ?, '', 'owner', 0) ON CONFLICT (github, id) DO UPDATE SET role = 'owner'",
+          github,
+          id
+        );
+        sql(
+          "INSERT INTO people_named_before (github, id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+          github,
+          id
+        );
+      }
+    }
+  };
 
   const ready = () => {
-    if (!isMade) {
+    if (!isReady) {
       sql(TABLE);
+      sql(NAMED_BEFORE);
 
-      for (const id of owners) {
-        sql("DELETE FROM people WHERE github = ? AND id = ?", github, id);
+      if (Option.isSome(signIn)) {
+        bringIn();
       }
 
-      isMade = true;
+      isReady = true;
     }
   };
 
@@ -223,35 +302,59 @@ export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
     return persons(sql(...asked));
   };
 
-  const find = Option.liftThrowable((id: string) =>
-    asking(
-      "SELECT id, login, role FROM people WHERE github = ? AND id = ?",
-      github,
-      id
-    ).at(0)
-  );
+  const get = (id: string) =>
+    Option.fromUndefinedOr(
+      asking(
+        `SELECT ${COLUMNS} FROM people WHERE github = ? AND id = ?`,
+        github,
+        id
+      ).at(0)
+    );
 
-  const found = (id: string) =>
-    Option.flatMap(find(id), Option.fromUndefinedOr);
+  const find = (id: string) =>
+    Option.flatten(Option.liftThrowable(() => get(id))());
+
+  const changed = (id: string, rows: readonly Person[]) =>
+    Result.fromOption(Option.fromUndefinedOr(rows.at(0)), () =>
+      Option.isSome(get(id)) ? LAST_OWNER : NOBODY
+    );
+
+  const all = () =>
+    asking(
+      `SELECT ${COLUMNS} FROM people WHERE github = ? ORDER BY added, id`,
+      github
+    );
+
+  const learn = (at: GitHubSignIn, id: string) =>
+    Effect.flatMap(loginAt(at, id), (login) =>
+      Effect.ignore(
+        Effect.try(() =>
+          Option.map(login, (known) =>
+            asking(
+              "UPDATE people SET login = ? WHERE github = ? AND id = ?",
+              known,
+              github,
+              id
+            )
+          )
+        )
+      )
+    );
 
   Option.liftThrowable(ready)();
 
   return {
-    find: found,
-    fixed: [...owners],
-    isFixed: (id) => owners.has(id),
-    roleOf: (id) =>
-      owners.has(id)
-        ? Option.some<Role>("owner")
-        : Option.map(found(id), ({ role }) => role),
-    added: () =>
-      asking(
-        "SELECT id, login, role FROM people WHERE github = ? ORDER BY added, id",
-        github
-      ),
+    all,
+    find,
+    isOwned: Option.liftThrowable(() => {
+      ready();
+
+      return owned();
+    }),
+    roleOf: (id) => Option.map(find(id), ({ role }) => role),
     add: ({ id, login, role }, now) =>
       asking(
-        "INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id, login, role",
+        `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
         github,
         id,
         login,
@@ -259,28 +362,61 @@ export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
         now
       ).length > 0,
     change: (id, role) =>
-      Option.fromUndefinedOr(
+      changed(
+        id,
         asking(
-          "UPDATE people SET role = ? WHERE github = ? AND id = ? RETURNING id, login, role",
+          `UPDATE people SET role = ? WHERE github = ? AND id = ? AND (? = 'owner' OR ${LEAVES_AN_OWNER}) RETURNING ${COLUMNS}`,
           role,
           github,
-          id
-        ).at(0)
+          id,
+          role
+        )
       ),
     remove: (id) =>
-      Option.fromUndefinedOr(
+      changed(
+        id,
         asking(
-          "DELETE FROM people WHERE github = ? AND id = ? RETURNING id, login, role",
+          `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
           github,
           id
-        ).at(0)
+        )
       ),
     lookUp: (login) =>
       Option.match(signIn, {
         onNone: () => Effect.succeed(notSaid(login)),
         onSome: (at) => lookUpAt(at, login),
       }),
+    learnLogins: Option.match(signIn, {
+      onNone: () => Effect.void,
+      onSome: (at) =>
+        Effect.suspend(() =>
+          Effect.forEach(
+            all().filter(({ login }) => login === null),
+            ({ id }) => learn(at, id),
+            { concurrency: LEARN_AT_ONCE, discard: true }
+          )
+        ).pipe(Effect.timeoutOption(LEARN_MS), Effect.asVoid),
+    }),
   } satisfies People;
+};
+
+/** GitHub sign-in as `settings` has it, who may use the hub, and what to log about the two. */
+export const membersIn = (sql: Sql, settings: GitHubSettings) => {
+  const read = githubSignInOf(settings);
+  const named = ownersNamedIn(settings);
+  const signIn = Result.getSuccess(read);
+
+  const people = peopleIn(
+    sql,
+    signIn,
+    Result.getOrElse(named, () => new Set<string>())
+  );
+
+  return {
+    people,
+    signIn,
+    trouble: signInTrouble(read, named, people.isOwned()),
+  };
 };
 
 const personIn = (asked: PeopleChange, people: People) =>
@@ -288,7 +424,7 @@ const personIn = (asked: PeopleChange, people: People) =>
     ? asked.login
     : Option.match(people.find(asked.id), {
         onNone: () => asked.id,
-        onSome: ({ login }) => login,
+        onSome: ({ id, login }) => login ?? id,
       });
 
 /** The change as the record keeps it, naming a person by login if it can. */
@@ -310,23 +446,8 @@ const NOT_SAVED = refuse(
   "The hub could not read or save who may use it. Its disk may be full."
 );
 
-const FIXED = refuse(
-  409,
-  "The hub's HUB_GITHUB_USERS setting names this account, so it is always an owner. Change the setting instead."
-);
-
 const listOf = (people: People) =>
-  json(200, {
-    people: [
-      ...people.fixed.map((id) => ({
-        id,
-        login: null,
-        role: "owner",
-        isFixed: true,
-      })),
-      ...people.added().map((person) => ({ ...person, isFixed: false })),
-    ],
-  });
+  Effect.map(people.learnLogins, () => json(200, { people: people.all() }));
 
 export interface Asking {
   readonly people: People;
@@ -339,10 +460,15 @@ const NO_LONGER = refuse(
   "You are no longer an owner of this hub, so it added nobody."
 );
 
-const isStillOwner = (by: Asking["by"], people: People) =>
-  Option.isSome(by) &&
-  by.value.kind === "person" &&
-  Option.getOrNull(people.roleOf(by.value.id)) === "owner";
+const isStillOwner = (by: Asking["by"], people: People) => {
+  const owners = people.all().filter(({ role }) => role === "owner");
+
+  return Option.exists(
+    by,
+    (asker) =>
+      asker.kind === "person" && owners.some(({ id }) => id === asker.id)
+  );
+};
 
 const adding = (
   { login, role }: Extract<PeopleChange, { readonly ask: "add-person" }>,
@@ -359,10 +485,6 @@ const adding = (
 
     const person = { ...found.success, role };
 
-    if (people.isFixed(person.id)) {
-      return FIXED;
-    }
-
     return people.add(person, now)
       ? json(201, person)
       : refuse(
@@ -374,18 +496,16 @@ const adding = (
 const changing = (
   asked: Exclude<PeopleChange, { readonly ask: "add-person" }>,
   people: People
-) => {
-  if (people.isFixed(asked.id)) {
-    return FIXED;
-  }
-
-  return Option.match(
+) =>
+  Result.match(
     asked.ask === "change-role"
       ? people.change(asked.id, asked.role)
       : people.remove(asked.id),
-    { onNone: () => NOBODY, onSome: (person) => json(200, person) }
+    {
+      onFailure: (refused) => refused,
+      onSuccess: (person) => json(200, person),
+    }
   );
-};
 
 /**
  * `recorded` checks the role a change needs before this. GitHub can take its time to say who a login
@@ -394,7 +514,7 @@ const changing = (
 export const answerPeople = (asked: PeopleAsk, asking: Asking) =>
   Effect.suspend(() => {
     if (asked.ask === "people") {
-      return Effect.succeed(listOf(asking.people));
+      return listOf(asking.people);
     }
 
     return asked.ask === "add-person"
