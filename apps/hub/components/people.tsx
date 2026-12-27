@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
 import { ACTION, Badge, BusyLabel } from "@/components/frame";
@@ -14,6 +14,7 @@ import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
+import { useStillRows } from "@/components/still-rows";
 import { TOOL_SELECT } from "@/components/tab-parts";
 import type { SignedIn } from "@/lib/auth";
 import { ranOut } from "@/lib/invites";
@@ -290,6 +291,16 @@ const Unread = ({ why }: UnreadProps) => (
   </div>
 );
 
+const Behind = ({ children, why }: PropsWithChildren<UnreadProps>) => (
+  <div className="flex flex-col items-start gap-2">
+    <div>{children}</div>
+    <output className="text-fg">{why}</output>
+    <Refresh label="Try again" onRefresh={refreshLists} />
+  </div>
+);
+
+const STORES = [peopleStore, invitesStore];
+
 const aboutsNow = () => [
   ...(peopleStore.getState().rows ?? []).map(({ id }) => id),
   ...(invitesStore.getState().rows ?? []).map(aboutInvite),
@@ -310,6 +321,7 @@ export const People = ({ note, user }: PeopleProps) => {
   const [said, setSaid] = useState<Said | null>(null);
   const [uncopied, setUncopied] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
+  const still = useStillRows(list, STORES);
 
   const keepUncopied = ({ copied, id }: MadeLink) => {
     setUncopied(copied ? null : id);
@@ -335,6 +347,7 @@ export const People = ({ note, user }: PeopleProps) => {
   const rows = people.rows ?? [];
   const invited = mayInvite ? (invites.rows ?? []) : [];
   const why = people.why ?? invites.why;
+  const isBehind = why !== null && people.rows !== null;
 
   const isAsking = [people, mayInvite ? invites : people].some(
     (each) => each.rows === null && each.why === null
@@ -356,7 +369,7 @@ export const People = ({ note, user }: PeopleProps) => {
           <Refusal>{loose}</Refusal>
         </p>
       )}
-      {why === null ? null : <Unread why={why} />}
+      {why === null || isBehind ? null : <Unread why={why} />}
       {isAsking ? <SettingWords names={LIST_WORDS} /> : null}
       {isAsking || (rows.length === 0 && !mayInvite) ? null : (
         <section
@@ -364,8 +377,11 @@ export const People = ({ note, user }: PeopleProps) => {
           className="outline-none"
           ref={list}
           tabIndex={-1}
+          {...still}
         >
-          <SettingCard note={note}>
+          <SettingCard
+            note={isBehind ? <Behind why={why}>{note}</Behind> : note}
+          >
             {mayInvite ? (
               <InviteForm
                 invites={invited}

@@ -4,6 +4,7 @@ import {
   beforeEach,
   describe,
   expect,
+  jest,
   test,
 } from "bun:test";
 
@@ -53,11 +54,13 @@ let made = 0;
 let refusal: { readonly error: string; readonly status: number } | null = null;
 let changes: string[] = [];
 let reads: string[] = [];
+let unread: string | null = null;
 
 const askedSchema = z.object({
   for: z.string(),
   role: z.enum(["viewer", "member", "owner"]),
 });
+
 let held: Promise<null> | null = null;
 
 GlobalRegistrator.register({
@@ -77,6 +80,12 @@ GlobalRegistrator.register({
 
           if (request.method === "POST") {
             await held;
+          }
+
+          if (request.method === "GET" && unread !== null) {
+            return new window.Response(JSON.stringify({ error: unread }), {
+              status: 503,
+            });
           }
 
           if (
@@ -167,10 +176,12 @@ beforeEach(() => {
   refusal = null;
   changes = [];
   reads = [];
+  unread = null;
   held = null;
 });
 
 afterEach(async () => {
+  jest.useRealTimers();
   setClipboard("granted");
   await settledStep(() => {
     root?.unmount();
@@ -181,6 +192,7 @@ afterEach(async () => {
   for (const { id } of madeInvitesStore.getState()) {
     madeInvitesStore.drop(id);
   }
+
   endVisits();
 });
 
@@ -290,7 +302,10 @@ describe("who may use the hub", () => {
     });
     await settledStep();
 
-    expect(alerts()).toEqual(["Its disk may be full.Try again"]);
+    expect(alerts()).toEqual([]);
+    expect(document.querySelector("output")?.textContent).toBe(
+      "Its disk may be full."
+    );
     expect(rows()).toHaveLength(3);
   });
 });
@@ -443,6 +458,24 @@ describe("inviting somebody", () => {
     expect(getSelection()?.toString()).toBe(`${LINK}1`);
   });
 
+  test("tells an owner named by email to use their login, and asks the hub nothing", async () => {
+    await show("owner");
+    await settledStep(() => {
+      document.querySelector<HTMLElement>("form [role=combobox]")?.click();
+    });
+    await settledStep(() => {
+      [...document.querySelectorAll<HTMLElement>("[role=option]")]
+        .find(({ textContent }) => textContent.startsWith("Owner"))
+        ?.click();
+    });
+    await add("friend@example.com");
+
+    expect(changes).toEqual([]);
+    expect(document.querySelector("form")?.textContent).toContain(
+      "Name an owner by their GitHub login."
+    );
+  });
+
   test("does not end a link somebody has when the same person is typed again", async () => {
     await show("owner");
     await add("octocat");
@@ -544,7 +577,132 @@ describe("inviting somebody", () => {
   });
 });
 
+const lookAgain = async () => {
+  await settledStep(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await settledStep();
+};
+
+const aWhile = async () => {
+  await settledStep(() => {
+    jest.advanceTimersByTime(15_000);
+  });
+  await settledStep();
+};
+
+const point = async (target: Element | null | undefined) => {
+  await settledStep(() => {
+    target?.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
+    );
+    jest.advanceTimersByTime(1);
+  });
+  await settledStep();
+};
+
+const OTHERS = { ...FRIEND, for: "another@example.com", id: "2" };
+
 describe("what others change meanwhile", () => {
+  test("comes by itself in 15 seconds, and waits while a pointer is on a row", async () => {
+    jest.useFakeTimers();
+    invites = [FRIEND];
+    await show("owner");
+    invites = [FRIEND, OTHERS];
+    await point(document.querySelectorAll("li").item(2));
+    await aWhile();
+
+    expect(rows()).toHaveLength(4);
+
+    await point(field());
+
+    expect(rows()).toHaveLength(5);
+
+    invites = [FRIEND];
+    await aWhile();
+
+    expect(rows()).toHaveLength(4);
+  });
+
+  test("waits while a row has the focus, and catches up once it leaves", async () => {
+    jest.useFakeTimers();
+    invites = [FRIEND];
+    await show("owner");
+    button("Withdraw the invite for friend@example.com")?.focus();
+    invites = [];
+    await aWhile();
+
+    expect(rows()).toHaveLength(4);
+
+    await settledStep(() => {
+      field()?.focus();
+      jest.advanceTimersByTime(1);
+    });
+    await settledStep();
+
+    expect(rows()).toHaveLength(3);
+    expect(document.activeElement).toBe(field());
+  });
+
+  test("gives the focus to the list when its row went while the person was away", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    button("Withdraw the invite for friend@example.com")?.focus();
+    invites = [];
+    await lookAgain();
+
+    expect(rows()).toHaveLength(3);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
+  });
+
+  test("leaves a question where it is until it is answered", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    await press("Withdraw the invite for friend@example.com");
+    invites = [];
+    await lookAgain();
+
+    expect(question()?.textContent).toContain("stops working");
+    expect(rows()).toHaveLength(4);
+
+    refusal = {
+      error: "No open invite on this hub has that id.",
+      status: 404,
+    };
+    await agree();
+
+    expect(rows()).toHaveLength(3);
+    expect(document.querySelector("form")?.textContent).toContain(
+      "No open invite on this hub has that id."
+    );
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Who may use this hub"
+    );
+  });
+
+  test("a read that fails is said under the rows, which stay where they are", async () => {
+    invites = [FRIEND];
+    await show("owner");
+    const [first] = document.body.children;
+    const before = first?.firstElementChild;
+    unread = "Its disk is full.";
+    await lookAgain();
+
+    expect(rows()).toHaveLength(4);
+    expect(alerts()).toEqual([]);
+    expect(first?.firstElementChild).toBe(before ?? null);
+    expect(document.querySelector("ul ~ div output")?.textContent).toBe(
+      "Its disk is full."
+    );
+
+    unread = null;
+    await press("Try again");
+
+    expect(document.body.textContent).not.toContain("Its disk is full.");
+  });
+
   test("somebody who takes their invite moves to the people, once the page is looked at again", async () => {
     invites = [FRIEND];
     await show("owner");

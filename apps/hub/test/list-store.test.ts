@@ -21,7 +21,10 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const shown = (pollMs?: number) => {
+const shown = (
+  pollMs?: number,
+  page: EventTarget & Pick<Document, "hidden"> = document
+) => {
   let asked = 0;
   let answer = Promise.resolve();
 
@@ -35,7 +38,7 @@ const shown = (pollMs?: number) => {
     () => {
       asked = -1;
     },
-    { pollMs }
+    { pollMs, page: () => page }
   );
 
   const stop = store.subscribe(() => {
@@ -43,6 +46,7 @@ const shown = (pollMs?: number) => {
   });
 
   return {
+    stop,
     asked: () => asked,
     answerWith: (next: Promise<void>) => {
       answer = next;
@@ -51,7 +55,8 @@ const shown = (pollMs?: number) => {
       jest.advanceTimersByTime(POLL_MS);
       await answered();
     },
-    stop,
+    catchUp: store.catchUp,
+    waitWhile: store.waitWhile,
   };
 };
 
@@ -73,6 +78,85 @@ test("asks again while it is shown and when the page comes back into view, and n
   lookAgain();
   await list.poll();
   expect(list.asked()).toBe(3);
+});
+
+test("asks nothing while the page is hidden", async () => {
+  const page = Object.assign(new EventTarget(), { hidden: true });
+  const list = shown(POLL_MS, page);
+
+  await answered();
+  await list.poll();
+  page.dispatchEvent(new Event("visibilitychange"));
+  await answered();
+  expect(list.asked()).toBe(1);
+
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  await answered();
+  expect(list.asked()).toBe(2);
+  list.stop();
+});
+
+test("waits by itself while it is in use, and catches up once", async () => {
+  const list = shown(POLL_MS);
+  let inUse = true;
+  const end = list.waitWhile((by) => inUse && by === "poll");
+
+  await answered();
+  await list.poll();
+  list.catchUp();
+  expect(list.asked()).toBe(1);
+
+  lookAgain();
+  await answered();
+  expect(list.asked()).toBe(2);
+
+  await list.poll();
+  inUse = false;
+  list.catchUp();
+  list.catchUp();
+  await answered();
+  expect(list.asked()).toBe(3);
+
+  inUse = true;
+  end();
+  await list.poll();
+  expect(list.asked()).toBe(4);
+  list.stop();
+});
+
+test("leaves out an answer that a newer one overtook", async () => {
+  const answers = ["old", "new"].map((value) => ({
+    ...Promise.withResolvers<undefined>(),
+    value,
+  }));
+
+  let asked = 0;
+
+  const list = createListStore(
+    async () => {
+      const answer = answers[asked];
+      asked += 1;
+      await answer?.promise;
+
+      return { ok: true, value: answer?.value } as const;
+    },
+    () => {
+      asked = -1;
+    }
+  );
+
+  const stop = list.subscribe(() => {
+    asked += 0;
+  });
+
+  const newer = list.refresh();
+  answers[1]?.resolve(undefined);
+  await newer;
+  answers[0]?.resolve(undefined);
+  await answered();
+  expect(list.getState().rows).toBe("new");
+  stop();
 });
 
 test("asks once when nothing said how often", async () => {

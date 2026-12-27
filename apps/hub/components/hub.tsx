@@ -57,6 +57,7 @@ import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
 import { inviteLink } from "@/lib/invite-link";
+import { invitesStore } from "@/lib/invites-store";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { urgentCount } from "@/lib/look";
 import {
@@ -143,6 +144,7 @@ const onRefresh = async () => {
     recordStore.refresh(),
     peopleStore.refresh(),
     agentTokensStore.refresh(),
+    invitesStore.refresh(),
     noticePlacesStore.refresh(),
     meStore.refresh(),
   ]);

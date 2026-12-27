@@ -5,7 +5,14 @@ interface ListState<Rows> {
   readonly why: string | null;
 }
 
+/** Why a list is asked for by itself: a while went by, or the page came back into view. */
+export type AskedBy = "poll" | "return";
+
 interface Options {
+  page?: () => Pick<
+    Document,
+    "addEventListener" | "hidden" | "removeEventListener"
+  >;
   pollMs?: number;
 }
 
@@ -17,18 +24,21 @@ type Answer<Rows> = Awaited<ReturnType<typeof settle<Rows>>>;
 /**
  * A list the hub keeps, asked for while something shows it and forgotten after. It keeps what it
  * last read when the hub stops saying, with why. With `pollMs` it asks again that often while the
- * page can be seen, and when it comes back into view.
+ * page can be seen, and when it comes back into view. What `waitWhile` is given can hold those two
+ * back, until what it answers is called or `catchUp` finds the list free. A `refresh` never waits.
  */
 export const createListStore = <Rows>(
   request: () => Promise<Answer<Rows>>,
   onSignedOut: () => void,
-  { pollMs }: Options = {}
+  { page = () => document, pollMs }: Options = {}
 ) => {
   const asking: ListState<Rows> = { rows: null, why: null };
   const listeners = new Set<() => void>();
   let state = asking;
   let turn = 0;
   let answered = 0;
+  let isBehind = false;
+  let isInUse: ((by: AskedBy) => boolean) | null = null;
   let poll: ReturnType<typeof setInterval> | undefined;
 
   const refresh = async () => {
@@ -36,6 +46,7 @@ export const createListStore = <Rows>(
       return;
     }
 
+    isBehind = false;
     turn += 1;
     const mine = turn;
     const answer = await request();
@@ -61,10 +72,24 @@ export const createListStore = <Rows>(
     }
   };
 
-  const refreshWhenVisible = () => {
-    if (!document.hidden && answered === turn) {
+  const askBy = (by: AskedBy) => {
+    if (page().hidden || answered !== turn) {
+      return;
+    }
+
+    if (isInUse?.(by) === true) {
+      isBehind = true;
+    } else {
       void refresh();
     }
+  };
+
+  const pollNow = () => {
+    askBy("poll");
+  };
+
+  const comeBack = () => {
+    askBy("return");
   };
 
   const subscribe = (listener: () => void) => {
@@ -74,8 +99,8 @@ export const createListStore = <Rows>(
       void refresh();
 
       if (pollMs !== undefined) {
-        poll = setInterval(refreshWhenVisible, pollMs);
-        document.addEventListener("visibilitychange", refreshWhenVisible);
+        poll = setInterval(pollNow, pollMs);
+        page().addEventListener("visibilitychange", comeBack);
       }
     }
 
@@ -84,8 +109,9 @@ export const createListStore = <Rows>(
 
       if (listeners.size === 0) {
         clearInterval(poll);
-        document.removeEventListener("visibilitychange", refreshWhenVisible);
+        page().removeEventListener("visibilitychange", comeBack);
         turn += 1;
+        isBehind = false;
         state = asking;
       }
     };
@@ -94,6 +120,18 @@ export const createListStore = <Rows>(
   return {
     refresh,
     subscribe,
+    catchUp: () => {
+      if (isBehind) {
+        pollNow();
+      }
+    },
+    waitWhile: (inUse: (by: AskedBy) => boolean) => {
+      isInUse = inUse;
+
+      return () => {
+        isInUse = null;
+      };
+    },
     getServerState: () => asking,
     getState: () => state,
   };
