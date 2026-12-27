@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { databaseVolumeOf, serverOf } from "@devbox/daemon/databases/docker.ts";
 import { loginOf } from "@devbox/daemon/databases/logins.ts";
-import { SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
+import { DUE_MS, SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
 import { databaseBackupFiles } from "@devbox/daemon/deploy/backup-files.ts";
 import { LOCK_LOOK_MS } from "@devbox/machine/backup-run.ts";
 import {
@@ -50,13 +50,15 @@ import {
   PASSWORD,
   setUpBackups,
 } from "./support/project-backup.ts";
-import { aSecond, daemon, WEB } from "./support/projects.ts";
+import { aSecond, daemon, goBy, WEB } from "./support/projects.ts";
 import type { Hub } from "./support/projects.ts";
-import { devboxd } from "./support/run.ts";
+import { devboxdOnTestClock } from "./support/run.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
-const NIGHT_MS = 20.5 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+
+const NIGHT_MS = 20.5 * HOUR_MS;
 
 const SHARED_MS = 10 * 60_000;
 
@@ -88,7 +90,7 @@ const backed = () => {
 };
 
 const cli = async (server: DumpingServer, ...args: readonly string[]) =>
-  await devboxd(server.m, [
+  await devboxdOnTestClock(server.m, [
     "backup",
     "database",
     ...args,
@@ -853,6 +855,7 @@ describe("the dumps of each night", () => {
 
     const { value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(NIGHT_MS - HOUR_MS);
         yield* beforeSetUp(
           server,
           Effect.gen(function* () {
@@ -865,8 +868,9 @@ describe("the dumps of each night", () => {
         const counts: number[] = [];
 
         const aWhile = Effect.gen(function* () {
-          for (let round = 0; round < 150; round += 1) {
-            yield* aSecond;
+          for (let look = 0; look < 3; look += 1) {
+            yield* TestClock.adjust(DUE_MS);
+            yield* goBy(12);
           }
 
           counts.push(server.repo.snapshots.length);

@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
+import { setImmediate as turned } from "node:timers/promises";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
 import { answerer } from "@devbox/daemon/answer.ts";
@@ -111,7 +112,7 @@ const watchedDisk = Layer.effect(
 );
 
 const aMoment = Effect.promise(async () => {
-  await Bun.sleep(1);
+  await turned();
 });
 
 /**
@@ -124,6 +125,8 @@ export const aSecond = Effect.flatMap(Disk, (disk) =>
     Effect.andThen(TestClock.adjust(1000))
   )
 );
+
+const WATCHED_S = 40;
 
 const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
   const ask = (op: RootOp, fields: Fields) =>
@@ -183,13 +186,13 @@ const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
       return found;
     });
 
-  const settled = (name = "web") =>
+  const settled = (name = "web", watched = WATCHED_S) =>
     Effect.gen(function* () {
       for (let round = 0; round < 400; round += 1) {
         yield* aSecond;
         const now = yield* project(name);
 
-        if (now.deployment.next === null && round > 40) {
+        if (now.deployment.next === null && round > watched) {
           return now;
         }
       }

@@ -1,4 +1,5 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, jest, test } from "bun:test";
+import { setImmediate as settled } from "node:timers/promises";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
@@ -11,6 +12,10 @@ GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 let changes = 0;
@@ -29,20 +34,12 @@ const LISTED = {
 const inTurn = (...answers: readonly Response[]) => {
   let asked = 0;
 
-  const again = Promise.withResolvers<null>();
-
   return {
     asked: () => asked,
-    askedAgain: again.promise,
     request: async () => {
       const answer = answers[Math.min(asked, answers.length - 1)];
 
       asked += 1;
-
-      if (asked > 1) {
-        again.resolve(null);
-      }
-
       await Promise.resolve();
 
       return answer?.clone() ?? Response.error();
@@ -50,30 +47,41 @@ const inTurn = (...answers: readonly Response[]) => {
   };
 };
 
-const REST_MS = 5;
+const REST_MS = 15_000;
 
-const rested = async () => {
-  await Bun.sleep(REST_MS * 8);
+const pass = async (ms: number) => {
+  jest.advanceTimersByTime(ms);
+  await settled();
 };
 
 describe("the hub's projects", () => {
   test("are read from the hub, and asked for again after a rest", async () => {
+    jest.useFakeTimers();
+
     const hub = inTurn(Response.json(LISTED));
-    const store = createProjectsStore(hub.request, { restMs: REST_MS });
+    const store = createProjectsStore(hub.request);
     const stop = store.subscribe(heard);
 
-    await hub.askedAgain;
+    await settled();
+    await pass(REST_MS - 1);
+    expect(hub.asked()).toBe(1);
+
+    await pass(1);
+    expect(hub.asked()).toBe(2);
     stop();
 
     expect(store.getState().phase).toBe("asking");
   });
 
   test("are absent on a hub without them, which is not asked again", async () => {
+    jest.useFakeTimers();
+
     const hub = inTurn(Response.json({ error: "Not here" }, { status: 404 }));
-    const store = createProjectsStore(hub.request, { restMs: REST_MS });
+    const store = createProjectsStore(hub.request);
     const stop = store.subscribe(heard);
 
-    await rested();
+    await settled();
+    await pass(REST_MS);
 
     expect(store.getState()).toEqual({ phase: "absent", projects: null });
     expect(hub.asked()).toBe(1);
@@ -123,43 +131,35 @@ describe("the hub's projects", () => {
   });
 
   test("are asked for no more once nobody looks at them", async () => {
+    jest.useFakeTimers();
+
     const hub = inTurn(Response.json(LISTED));
-
-    const store = createProjectsStore(hub.request, {
-      restMs: 1000,
-      untilMs: REST_MS * 4,
-    });
-
+    const store = createProjectsStore(hub.request);
     const stop = store.subscribe(heard);
     const shown = store.until(hasRelease(SHOP, "2"));
 
     await store.refresh();
     stop();
+    await pass(REST_MS);
 
     expect(await shown).toBe(false);
     expect(hub.asked()).toBe(3);
   });
 
   test("are asked for no more once the session is over", async () => {
+    jest.useFakeTimers();
+
     const hub = inTurn(
       Response.json(LISTED),
       Response.json({ error: "Sign in" }, { status: 401 })
     );
 
-    const store = createProjectsStore(hub.request, {
-      onSignedOut: heard,
-      restMs: REST_MS,
-    });
+    const store = createProjectsStore(hub.request, { onSignedOut: heard });
+    const stop = store.subscribe(heard);
 
-    const first = Promise.withResolvers<null>();
-
-    const stop = store.subscribe(() => {
-      first.resolve(null);
-    });
-
-    await first.promise;
+    await settled();
     await store.refresh();
-    await rested();
+    await pass(REST_MS);
     stop();
 
     expect(hub.asked()).toBe(2);

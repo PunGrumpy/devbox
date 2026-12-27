@@ -20,7 +20,9 @@ import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
 import { repoReply } from "./repo";
 
-const enrollSchema = z.object({ name: z.string().min(1) });
+const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
+
+const enrollSchema = z.object({ name: z.string().regex(MACHINE_NAME) });
 
 const connectSchema = z.object({
   account: z.string().optional(),
@@ -1699,11 +1701,15 @@ const rootOp = async (
 const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   const [name = "", what = ""] = parts;
 
+  if (what === "" && request.method === "DELETE") {
+    await later();
+    machines.delete(name);
+
+    return new Response(null, { status: HTTP_NO_CONTENT });
+  }
+
   if (!machines.has(name)) {
-    return Response.json(
-      { error: "No such machine" },
-      { status: HTTP_NOT_FOUND }
-    );
+    return refuse(HTTP_NOT_FOUND, "No machine has that name.");
   }
 
   if (what === "log") {
@@ -1729,7 +1735,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
     );
   }
 
-  if (what === "leave" || (what === "" && request.method === "DELETE")) {
+  if (what === "leave") {
     machines.delete(name);
 
     return Response.json({});
@@ -1748,7 +1754,7 @@ const enroll = async (request: Request) => {
   const template = machines.get("edge-7");
 
   if (!body.success || template === undefined) {
-    return Response.json({ error: "No name" }, { status: HTTP_NOT_FOUND });
+    return refuse(HTTP_BAD_REQUEST, 'Send {"name": "<machine name>"}.');
   }
 
   const { name } = body.data;
@@ -1789,7 +1795,10 @@ const connect = async (request: Request) => {
   const body = connectSchema.safeParse(await request.json().catch(() => null));
 
   if (!body.success) {
-    return Response.json({}, { status: HTTP_BAD_REQUEST });
+    return refuse(
+      HTTP_BAD_REQUEST,
+      'Send {"token": "<Cloudflare API token>"}, with "account" and "zone" when the token sees more than one.'
+    );
   }
 
   const { account, zone } = body.data;
@@ -1819,7 +1828,7 @@ const cloudflareRoute = async (request: Request) => {
     return new Response(null, { status: HTTP_NO_CONTENT });
   }
 
-  return Response.json({ error: "Not here" }, { status: HTTP_NOT_FOUND });
+  return refuse(HTTP_METHOD_NOT_ALLOWED, "Use PUT or DELETE.");
 };
 
 const HTTP_BAD_GATEWAY = 502;
@@ -2049,11 +2058,12 @@ const route = async (request: Request) => {
           ...withDatabases(dataset, snapshotIn(dataset, snapshot())),
           enroll: enrolls(request),
           projectTroubles: troublesIn(dataset),
+          tunnels: [],
         })
       : await machineRoute(request, url, rest);
   }
 
-  return Response.json({ error: "Not here" }, { status: HTTP_NOT_FOUND });
+  return refuse(HTTP_NOT_FOUND, "Nothing is here.");
 };
 
 const { port } = Bun.serve({ fetch: route, hostname: "127.0.0.1", port: PORT });

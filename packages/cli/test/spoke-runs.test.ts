@@ -540,6 +540,16 @@ const kept = (frame: string) => {
 const frameOf = (fitted: readonly Run[]) =>
   Schema.encodeSync(Report)({ ...REPORT, runs: fitted });
 
+test.each([
+  ["numbers", Array.from({ length: 40 }, (_, index) => index + 0.5), 367],
+  ["wide text", "\u2714".repeat(40), 84],
+])(
+  "a report of %s is taken for no less than V8 stores it in",
+  (_what, held, stored) => {
+    expect(storedBytes(JSON.stringify(held))).toBeGreaterThanOrEqual(stored);
+  }
+);
+
 describe("a report whose run lines hold \u2714", () => {
   const runs = ["e", "d", "c", "b", "a"].map(ticked);
 

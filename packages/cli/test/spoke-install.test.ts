@@ -361,7 +361,7 @@ describe("a read of a run's log", () => {
     ).toEqual([]);
   });
 
-  test("from every byte of a log whose links cross where one read used to end, no part of them", () => {
+  test("from every byte of a log whose links cross where one read used to end, and of one of the like bars between, no part of them", () => {
     const bar = `${"downloading node ".repeat(12)}42%\r`;
     const signIn = `sign in to Tailscale at https://login.tailscale.com/a/${SIGN_IN}\n`;
     const pair = `open http://edge-8:3773/pair#token=${PAIRING}\n`;
@@ -377,12 +377,20 @@ describe("a read of a run's log", () => {
       "devbox is ready\n",
     ].join("");
 
-    const shown = Array.from({ length: log.length + 1 }, (_, from) => {
-      const read = taken(log, true, from);
+    const isPastOneBar = (from: number) =>
+      from > bar.length &&
+      log.slice(from - bar.length, from + bar.length) ===
+        log.slice(from - 2 * bar.length, from);
 
-      return [...read.lines, read.live ?? ""].join("\n");
-    });
+    const shown = Array.from({ length: log.length + 1 }, (_, from) => from)
+      .filter((from) => !isPastOneBar(from))
+      .map((from) => {
+        const read = taken(log, true, from);
 
+        return [...read.lines, read.live ?? ""].join("\n");
+      });
+
+    expect(shown.length).toBeGreaterThan(4 * bar.length);
     expect(shown.flatMap(leaked)).toEqual([]);
     expect(allLines(log)).toEqual([
       `sign in to Tailscale at ${HIDDEN}`,

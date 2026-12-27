@@ -130,6 +130,15 @@ describe("a private repo its machine cannot read yet", () => {
   });
 });
 
+test("a project moves by itself while its backup runs, and no longer", () => {
+  const backup = { last: { last: "never" }, running: true } as const;
+
+  expect(isMoving(project("shop", { backup }))).toBe(true);
+  expect(
+    isMoving(project("shop", { backup: { ...backup, running: false } }))
+  ).toBe(false);
+});
+
 test("a project that no longer answers comes before a deploy that failed", () => {
   const silent = failed({
     watch: {

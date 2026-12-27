@@ -431,7 +431,7 @@ describe("inviting somebody", () => {
   test("an invite that ran out says so, shows no link, and gives a new one without a question", async () => {
     await show("owner");
     await add("octocat");
-    const expiresAt = new Date(Date.now() - 1000).toISOString();
+    const expiresAt = new Date(Date.now() - 3_600_000).toISOString();
     invites = invites.map((each) => ({ ...each, expiresAt }));
 
     await settledStep(() => {

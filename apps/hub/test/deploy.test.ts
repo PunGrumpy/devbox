@@ -142,6 +142,15 @@ describe("what a press does", () => {
     );
   });
 
+  test("is asked about with a word that the next push undoes it, where pushes deploy", () => {
+    const { source } = SHOP.spec;
+    const spec = { ...SHOP.spec, source: { ...source, follow: true } };
+
+    expect(rollbackQuestion({ ...SHOP, spec }, () => "2d ago")).toBe(
+      "Send the visitors of shop back to release 2, from 2d ago? Release 3 is kept in its place. The next push deploys again."
+    );
+  });
+
   test("is asked about without a date once the hub no longer lists the release", () => {
     expect(
       rollbackQuestion({ ...SHOP, releases: [release("3")] }, () => "2d ago")

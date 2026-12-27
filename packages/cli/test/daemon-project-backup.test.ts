@@ -66,7 +66,9 @@ const API: ProjectSpec = {
 
 const DAY_MS = 24 * 60 * 60_000;
 
-const NIGHT_MS = 20.5 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+
+const NIGHT_MS = 20.5 * HOUR_MS;
 
 const settledWith = (
   server: BackedServer,
@@ -694,6 +696,7 @@ describe("the backup of each night", () => {
 
     const nights = await daemon(server, (hub) =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(NIGHT_MS - HOUR_MS);
         yield* settledWith(server, hub, KEEPING, API, {
           ...WEB,
           name: "bare",

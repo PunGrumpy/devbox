@@ -141,10 +141,16 @@ export const agentTokensRoute = async (
     return Response.json(found);
   }
 
-  const changed = {
-    ...found,
-    ...changingSchema.parse(await request.json()),
-  } satisfies AgentToken;
+  const body = changingSchema.safeParse(await request.json());
+
+  if (!body.success) {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      "Send the projects the token may deploy, 50 at most."
+    );
+  }
+
+  const changed = { ...found, ...body.data } satisfies AgentToken;
 
   kept.set(
     dataset,

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -168,6 +168,11 @@ const refusing = (error: string) => () => ({
 
 describe("devbox hub with spokes", () => {
   const { m, key, hub, base, owner, listed } = running;
+
+  beforeEach(() => {
+    m.posts.length = 0;
+    m.pages.set(challengeUrl("100.64.0.22"), challenge(EDGE_8_NONCE));
+  });
 
   const snapshot = readJson(
     Schema.Struct({ key: Schema.String, ...Listed.fields }),
@@ -364,7 +369,6 @@ describe("devbox hub with spokes", () => {
 
     const untrusted = await ask("edge-9", { origin: base }, "leave");
     expect(untrusted.status).toBe(409);
-    m.posts.length = 0;
   });
 
   test("when the spoke takes it: 202, sent signed to answer that spoke's challenge", async () => {
@@ -1153,4 +1157,17 @@ test("devbox machines has no hub key, so it says nothing about trust", async () 
   expect(json.machines.find((x) => x.name === "edge-8")?.vitals).toEqual(
     VITALS
   );
+});
+
+test("two hubs that start at once on a new machine have one key between them", async () => {
+  const m = makeMachine();
+
+  const key = async () =>
+    await devbox({ HOME: m.home }, ["hub", "key"], { machine: m });
+
+  const [one, other] = await Promise.all([key(), key()]);
+
+  expect([one.code, other.code]).toEqual([0, 0]);
+  expect(one.out).toBe(other.out);
+  expect(readFileSync(keyFile(m.home), "utf-8")).toContain("PRIVATE KEY");
 });

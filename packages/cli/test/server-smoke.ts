@@ -69,6 +69,7 @@ const SPEC = {
 } satisfies ProjectSpec;
 
 const DOCKERFILE = `FROM busybox:1.37
+STOPSIGNAL SIGKILL
 COPY serve /serve
 CMD ["/bin/sh", "/serve"]
 `;
@@ -240,8 +241,8 @@ const asRoot = async (step: string, ...args: readonly string[]) => {
 
 const startGitHost = async (work: string) => {
   const { username } = userInfo();
-  await asRoot("no git user", "useradd", "-m", "-d", GIT_HOME, GIT_USER);
-  await asRoot("no git home", "chmod", "755", GIT_HOME);
+  await asRoot("no git user", "useradd", "-M", "-d", GIT_HOME, GIT_USER);
+  await asRoot("no git home", "install", "-d", "-o", GIT_USER, GIT_HOME);
   await asRoot("no repo folder", "mkdir", "-p", BARE);
   await asRoot("no repo owner", "chown", "-R", username, path.dirname(BARE));
   await asRoot(
@@ -471,9 +472,10 @@ const checkPushes = async (hub: Hub, work: string, id: number) => {
   );
 
   await push(work, "Broken version", BROKEN);
+  await byAgent(hub, "deploy_project");
   await untilProject(
     hub,
-    "a broken push fails",
+    "a release of a broken push fails",
     ({ deployment, releases }) =>
       deployment.next === null &&
       releases[0]?.id === String(id + 3) &&

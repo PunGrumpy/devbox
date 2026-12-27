@@ -761,6 +761,25 @@ test("an invite for one account is not used up by another, nor by somebody with 
   expect(people.comeIn(token, FRIEND, 1)).toEqual(Option.some("viewer"));
 });
 
+test("nobody is invited while the hub cannot read its invites", () => {
+  const sql = memorySql();
+  let isBroken = false;
+
+  const people = peopleOver((...asked) => {
+    if (isBroken) {
+      throw new Error("unable to open database file");
+    }
+
+    return sql(...asked);
+  });
+
+  madeIn(people, { account: FRIEND.id }, Date.now());
+  expect(people.isInvited(FRIEND.id)).toBe(true);
+
+  isBroken = true;
+  expect(people.isInvited(FRIEND.id)).toBe(false);
+});
+
 test("invites are of the GitHub they were made for, and no other touches them", () => {
   const sql = memorySql();
   const here = peopleOver(sql);

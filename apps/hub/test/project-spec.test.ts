@@ -121,7 +121,7 @@ let verdicts: z.infer<typeof verdictsSchema> = {};
 describe("the page's copy of a project's rules", () => {
   beforeAll(async () => {
     const ran = Bun.spawn(
-      [process.execPath, path.join(import.meta.dir, "support", "project.mjs")],
+      [process.execPath, path.join(import.meta.dir, "hub-side", "project.ts")],
       { stdin: Response.json({ ...TAKEN, ...REFUSED }) }
     );
 

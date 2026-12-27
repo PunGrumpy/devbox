@@ -1,14 +1,14 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { Root } from "react-dom/client";
 
 import type { Machine } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
 import { project } from "./support/projects";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 import { endVisits, visit } from "./support/visit";
 
 const HUB = { key: "pub-key-123", url: "https://hub.example.com" };
@@ -105,14 +105,6 @@ const Page = ({ machines }: { machines: readonly Machine[] }) => {
 };
 
 let root: Root | null = null;
-
-const ANSWERED_MS = 20;
-
-const settle = async () => {
-  await act(async () => {
-    await Bun.sleep(ANSWERED_MS);
-  });
-};
 
 const mount = async (hash: string, ...machines: readonly Machine[]) => {
   window.location.hash = hash;

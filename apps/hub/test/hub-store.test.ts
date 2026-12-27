@@ -19,10 +19,15 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-const MOVING_MS = 5;
+const pass: (seconds: number) => Promise<null> = async (seconds) => {
+  if (seconds === 0) {
+    return null;
+  }
 
-const rested = async () => {
-  await Bun.sleep(MOVING_MS * 12);
+  jest.advanceTimersByTime(1000);
+  await settled();
+
+  return await pass(seconds - 1);
 };
 
 const hubShowing = (...shown: readonly Partial<Database>[]) => {
@@ -61,28 +66,31 @@ const GOING = { last: goingAt("pull") };
 
 describe("the hub's machines", () => {
   test("are asked for again soon while a database is on its way, and rest once it is up", async () => {
+    jest.useFakeTimers();
+
     const hub = hubShowing(GOING, GOING, {});
-    const store = createHubStore(hub.request, { movingMs: MOVING_MS });
+    const store = createHubStore(hub.request);
     const leave = store.subscribe(() => {});
 
-    await rested();
+    await settled();
+    await pass(10);
     leave();
 
     expect(hub.asked()).toBe(3);
   });
 
   test("are not asked for again once nobody looks", async () => {
+    jest.useFakeTimers();
+
     const hub = hubShowing(GOING);
-    const store = createHubStore(hub.request, { movingMs: MOVING_MS });
+    const store = createHubStore(hub.request);
     const leave = store.subscribe(() => {});
 
     await settled();
     leave();
+    await pass(60);
 
-    const asked = hub.asked();
-
-    await rested();
-    expect(hub.asked()).toBe(asked);
+    expect(hub.asked()).toBe(1);
   });
 
   test("are asked for less and less often while the hub does not answer, whatever a database does", async () => {
@@ -97,17 +105,6 @@ describe("the hub's machines", () => {
 
       return down ? Response.error() : await hub.request();
     });
-
-    const pass: (seconds: number) => Promise<null> = async (seconds) => {
-      if (seconds === 0) {
-        return null;
-      }
-
-      jest.advanceTimersByTime(1000);
-      await settled();
-
-      return await pass(seconds - 1);
-    };
 
     const askedInAMinute = async () => {
       asked = 0;

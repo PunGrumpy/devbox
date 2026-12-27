@@ -502,9 +502,22 @@ describe("what a machine reports of its projects", () => {
   });
 });
 
+const RUNS_AT_ONCE = 10;
+
+const CUT_OFF = [
+  { from: 1, least: 1 },
+  { from: 11, least: 1 },
+  { from: 21, least: 1 },
+  { from: 31, least: 2 },
+  { from: 41, least: 2 },
+  { from: 51, least: 2 },
+];
+
 const killedAt = async (at: number) => {
   const server = serverWith();
-  await deployed(server);
+  await daemon(server, (hub) =>
+    Effect.andThen(hub.settle(WEB), hub.settled("web", 0))
+  );
   push(server.docker, "b");
   const { respond } = server.m;
   let left = at;
@@ -540,25 +553,27 @@ const killedAt = async (at: number) => {
 };
 
 describe("a devboxd that stops", () => {
-  test("anywhere in a deploy goes on from there, and ends as one that did not", async () => {
-    const all = await Promise.all(
-      Array.from({ length: 60 }, async (_, i) => await killedAt(i + 1))
-    );
+  test.each(CUT_OFF)(
+    "at any of ten commands of a deploy, from command $from, goes on from there, and ends as one that did not",
+    async ({ from, least }) => {
+      const all = await Promise.all(
+        Array.from(
+          { length: RUNS_AT_ONCE },
+          async (_, i) => await killedAt(from + i)
+        )
+      );
 
-    const cutOff = all.filter(
-      ({ releases, wasKilled }) => wasKilled && releases === 2
-    );
-
-    expect(cutOff.length).toBeGreaterThan(30);
-
-    for (const { live, running, sites } of cutOff) {
-      expect({ live, running, sites }).toEqual({
-        live: "2",
-        running: ["devbox-proxy", "devbox-web-2"],
-        sites: ["devbox-web-2:3000"],
-      });
+      for (const { releases, ...ended } of all) {
+        expect(releases).toBeGreaterThanOrEqual(least);
+        expect(ended).toEqual({
+          wasKilled: true,
+          live: `${releases}`,
+          running: ["devbox-proxy", `devbox-web-${releases}`],
+          sites: [`devbox-web-${releases}:3000`],
+        });
+      }
     }
-  });
+  );
 
   test("starts the live release again when its container is gone, with no deploy", async () => {
     const server = serverWith();
