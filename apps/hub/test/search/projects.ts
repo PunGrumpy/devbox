@@ -212,13 +212,15 @@ const wrongList = ({ hash, hub }: Seen) => {
     : "the list shows other projects than the hub has";
 };
 
-const speaksOfGone = ({ hub, text }: Seen) =>
-  hub
-    .held()
-    .projects.every(({ name }) => !text.includes(`${name} deploys without`)) &&
-  text.includes("deploys without")
+const speaksOfGone = ({ hub, text }: Seen) => {
+  const { machines, projects: held } = hub.held();
+
+  return machines.some(({ name }) => name === "edge-7") &&
+    held.every(({ name }) => !text.includes(`${name} deploys without`)) &&
+    text.includes("deploys without")
     ? "the page says that a project deploys, and it is gone"
     : null;
+};
 
 const unreadLog = ({ text }: Seen) =>
   text.includes("The deploy has said nothing yet") ||

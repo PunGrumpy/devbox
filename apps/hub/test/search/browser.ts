@@ -25,10 +25,12 @@ export type Answered = Promise<{
 
 interface Line {
   answer: (requested: Requested) => Answered;
+  moved: number;
 }
 
 const line: Line = {
   answer: async () => await Promise.reject(new TypeError("No page is open.")),
+  moved: 0,
 };
 
 const load = async () => {
@@ -39,13 +41,18 @@ const load = async () => {
         fetch: {
           interceptor: {
             beforeAsyncRequest: async ({ request, window: { Response } }) => {
+              line.moved += 1;
+
               const { method, url } = request;
+              const asked = await request.text();
 
               const { body, status } = await line.answer({
-                body: await request.text(),
+                body: asked,
                 method,
                 url,
               });
+
+              line.moved += 1;
 
               return new Response(body, { status });
             },
@@ -158,7 +165,9 @@ export const openWindow = async (
   jest.useFakeTimers({ now: START });
   document.body.append(host);
 
-  const settle = async (run?: () => void) => {
+  const settle: (run?: () => void) => Promise<void> = async (run) => {
+    const { moved } = line;
+
     await act(async () => {
       run?.();
       await settledTimes(SETTLES, tellHash);
@@ -168,6 +177,10 @@ export const openWindow = async (
         await settledTimes(SETTLES, tellHash);
       }
     });
+
+    if (line.moved !== moved) {
+      await settle();
+    }
   };
 
   const pass = async ([slice, ...later]: readonly number[]) => {
