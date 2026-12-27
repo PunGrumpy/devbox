@@ -99,6 +99,17 @@ describe("a release", () => {
     ).toBe(false);
   });
 
+  test("is not due once a newer one is out, so an old run started again never becomes the latest", () => {
+    const tags = ["0.9.0", "0.10.0", "0.10.1"].map((out) => `devboxd-v${out}`);
+    const notes = "## 0.9.1\n\n- A fix.\n\n## 0.11.0\n\n- A feature.\n";
+
+    expect(releaseDue(notes, "0.9.1", tags).due).toBe(false);
+    expect(releaseDue(notes, "0.11.0", tags).due).toBe(true);
+    expect(releaseDue(notes, "0.11.0", [...tags, "devboxd-vnext"]).due).toBe(
+      true
+    );
+  });
+
   test("is not due when the changelog has no notes for the version", () => {
     expect(releaseDue(CHANGELOG, "0.0.0", []).due).toBe(false);
   });

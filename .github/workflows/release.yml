@@ -4,21 +4,26 @@
 # Changesets holds the version. `bun run version` writes it to packages/daemon/package.json and
 # its notes to packages/daemon/CHANGELOG.md, and merging that to main runs this workflow.
 #
-# 1. Decide whether a release is due: CHANGELOG.md has a section for package.json's version and
-#    no devboxd-v<version> tag exists. When none is due, the run ends here and says why.
-# 2. Build both binaries at that version, and SHA256SUMS.
+# 1. Decide whether a release is due: CHANGELOG.md has a section for package.json's version, and
+#    no devboxd-v<version> tag of it or of a newer one exists. When none is due, the run ends here
+#    and says why.
+# 2. Build both binaries at that version, and SHA256SUMS. Beside it, run the types, the tests and
+#    the models on this commit, which no pull request has run once two of them were merged.
 # 3. Install the x64 binary as a root service on this runner, check it, and uninstall it.
 # 4. Install the release that is out now, and move it to the new binary, as a machine in use does.
 # 5. Run the arm64 binary on an arm64 runner.
-# 6. Create the tag and the release, with every asset and the changelog's notes, in one step.
+# 6. Check that no tag of this version or a newer one has come since, as hours can lie between a run
+#    and its second try.
+# 7. Create the tag and the release, with every asset and the changelog's notes, in one step.
 #
 # A dry run, `gh workflow run release.yml -f dry_run=true`, builds and checks whatever version
 # package.json holds, from any branch, keeps the binaries as an artifact, and publishes nothing.
 # Publishing runs from main alone.
 #
-# RECOVERY: nothing is public until step 6, so a run that fails before it leaves nothing behind.
-# Run it again from the Actions tab. A release that is out cannot be changed, and GitHub never
-# takes its tag again, also once it is deleted. One that is wrong is fixed by the next version.
+# RECOVERY: nothing is public until step 7, so a run that fails before it leaves nothing behind.
+# Run it again from the Actions tab. The repo's setting makes each new release immutable: it cannot
+# be changed, and GitHub never takes its tag again, also once it is deleted. One that is wrong is
+# fixed by the next version. devboxd-v0.1.0 and devboxd-v0.2.0 are not immutable.
 
 name: Release devboxd
 
@@ -35,33 +40,36 @@ on:
 
 permissions: {}
 
-# Two runs at once would both find the same version due.
+# Two runs at once would both find the same version due, so all that can publish wait in one line,
+# and none takes the place of another. A run that publishes nothing has a line of its own.
 concurrency:
-  group: release-devboxd
-  cancel-in-progress: false
+  group: release-devboxd-${{ github.ref == 'refs/heads/main' && !inputs.dry_run && 'publish' || github.run_id }}
+  queue: max
 
 jobs:
-  build:
-    name: Build / devboxd
+  due:
+    name: Due / devboxd
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     permissions:
       contents: read
-    env:
-      WRANGLER_SEND_METRICS: "false"
     outputs:
       due: ${{ steps.due.outputs.due }}
       version: ${{ steps.due.outputs.version }}
       tag: ${{ steps.due.outputs.tag }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # Every tag, to tell whether this version is out.
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # What a release is built with comes from Bun's own release, and not from a cache that
+          # code in another run could have written.
+          no-cache: true
       - name: Decide whether a release is due
         id: due
         run: bun packages/daemon/src/release.ts due
@@ -70,86 +78,144 @@ jobs:
         env:
           REASON: ${{ steps.due.outputs.reason }}
         run: echo "::notice::Nothing to release. $REASON"
-      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        run: bun install --frozen-lockfile
-      - name: Build devboxd for Linux on x64 and arm64
-        if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        working-directory: packages/daemon
-        run: bun run release build ../../release
-      - name: Check the binary says its version
-        if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        env:
-          VERSION: ${{ steps.due.outputs.version }}
-        run: test "$(release/devboxd-linux-x64 --version)" = "devboxd v$VERSION"
-      - name: Write the release notes from CHANGELOG.md
+      - name: Read the release notes from CHANGELOG.md
+        id: notes
         if: ${{ steps.due.outputs.due == 'true' }}
         env:
           VERSION: ${{ steps.due.outputs.version }}
-        run: bun packages/daemon/src/release.ts notes "$VERSION" > release/NOTES.md
-      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        run: bun run build
+        run: |
+          notes=$(bun packages/daemon/src/release.ts notes "$VERSION")
+          printf 'notes<<END_OF_NOTES\n%s\nEND_OF_NOTES\n' "$notes" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test / devboxd
+    needs: [due]
+    if: ${{ needs.due.outputs.due == 'true' || inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: sudo apt-get install --yes --no-install-recommends restic sqlite3
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run verify
+
+  build:
+    name: Build / devboxd
+    needs: [due]
+    if: ${{ needs.due.outputs.due == 'true' || inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      VERSION: ${{ needs.due.outputs.version }}
+    outputs:
+      sums: ${{ steps.build.outputs.sums }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - name: Build devboxd for Linux on x64 and arm64
+        id: build
+        working-directory: packages/daemon
+        run: bun run release build ../../release
+      - name: Check the binary says its version
+        run: test "$(release/devboxd-linux-x64 --version)" = "devboxd v$VERSION"
+      - run: bun run build --filter hub --filter @devbox/daemon
       # The smoke installs packages/daemon/dist/devboxd, so it gets the binary this run releases.
-      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        run: cp release/devboxd-linux-x64 packages/daemon/dist/devboxd
-      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        run: bun run smoke:daemon --require
+      - run: cp release/devboxd-linux-x64 packages/daemon/dist/devboxd
+      - run: bun run smoke:daemon --require
       - name: Download the release that is out now
-        if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download --repo "$GITHUB_REPOSITORY" --pattern devboxd-linux-x64 --dir previous
           chmod +x previous/devboxd-linux-x64
-      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        run: bun run smoke:daemon --require --from previous/devboxd-linux-x64
-      - if: ${{ steps.due.outputs.due == 'true' || inputs.dry_run }}
-        uses: actions/upload-artifact@v4
+      - run: bun run smoke:daemon --require --from previous/devboxd-linux-x64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: devboxd-${{ steps.due.outputs.version }}
+          name: devboxd-${{ needs.due.outputs.version }}
           path: release
           if-no-files-found: error
 
   arm64:
     name: Run / arm64
-    needs: [build]
-    if: ${{ needs.build.outputs.due == 'true' || inputs.dry_run }}
+    needs: [due, build]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: devboxd-${{ needs.build.outputs.version }}
+          name: devboxd-${{ needs.due.outputs.version }}
           path: release
       - name: Check the arm64 binary says its version
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.due.outputs.version }}
         run: |
           chmod +x release/devboxd-linux-arm64
           test "$(release/devboxd-linux-arm64 --version)" = "devboxd v$VERSION"
 
   publish:
     name: Publish / devboxd
-    needs: [build, arm64]
-    if: ${{ needs.build.outputs.due == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
+    needs: [due, test, build, arm64]
+    if: ${{ needs.due.outputs.due == 'true' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # No code of this repo runs here, beside a token that can write to it.
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: devboxd-${{ needs.build.outputs.version }}
+          name: devboxd-${{ needs.due.outputs.version }}
           path: release
-      - name: Check the binaries against SHA256SUMS
+      # The sums travel with the binaries, so whatever changed one in a later step could change
+      # both. The hash of the sums was taken as the binaries were built.
+      - name: Check the binaries are the ones that were built
         working-directory: release
-        run: sha256sum -c SHA256SUMS
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+      # A second try of this job alone keeps the answer the first job gave, so it is asked here. gh
+      # would also put these binaries under a tag that is there already, whatever commit it names.
+      - name: Check that no release has come since
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.due.outputs.tag }}
+        run: |
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/devboxd-v" \
+            --jq '.[].ref | ltrimstr("refs/tags/")')
+          newest=$(printf '%s\n' "$tags" "$TAG" | sort --version-sort | tail -n 1)
+          if [ "$newest" != "$TAG" ] || grep --quiet --line-regexp --fixed-strings "$TAG" <<<"$tags"; then
+            echo "::error::$newest is out, so $TAG is not published."
+            exit 1
+          fi
       # gh creates a draft, uploads every asset, then publishes it, so daemon.sh never finds a
       # latest release that is missing a file.
       - name: Create the tag and the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.due.outputs.tag }}
+          NOTES: ${{ needs.due.outputs.notes }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --latest --title "$TAG" --notes-file release/NOTES.md \
+            --latest --title "$TAG" --notes "$NOTES" \
             release/devboxd-linux-x64 release/devboxd-linux-arm64 release/SHA256SUMS
