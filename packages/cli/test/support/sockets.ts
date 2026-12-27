@@ -48,7 +48,7 @@ const Listening = Schema.Struct({ port: Schema.Number });
 /**
  * T3 Code as a bare socket server, so a test writes each byte it answers and says when. `asked`
  * gives the connection that carries the request for a path, and `die` ends it as a killed process
- * does, with every connection.
+ * does, with every connection. Rejects when another process has the port `at`.
  */
 export const bareT3 = async (at = 0) => {
   const ends: End[] = [];
@@ -57,7 +57,8 @@ export const bareT3 = async (at = 0) => {
     ends.push(watched(socket));
   });
 
-  const { promise, resolve } = Promise.withResolvers<number>();
+  const { promise, reject, resolve } = Promise.withResolvers<number>();
+  server.once("error", reject);
   server.listen(at, "127.0.0.1", () => {
     resolve(Schema.decodeUnknownSync(Listening)(server.address()).port);
   });
@@ -86,6 +87,29 @@ export const bareT3 = async (at = 0) => {
   };
 
   return { port, ends, asked, die };
+};
+
+const QUIET_FROM = 20_000;
+const QUIET_PORTS = 12_000;
+
+/**
+ * `bareT3` on a port no system gives out on its own, so none of the connections of another process
+ * lands on it while T3 Code is down.
+ */
+export const quietT3: (
+  tries?: number
+) => Promise<Awaited<ReturnType<typeof bareT3>>> = async (tries = 20) => {
+  const port = QUIET_FROM + Math.floor(Math.random() * QUIET_PORTS);
+
+  try {
+    return await bareT3(port);
+  } catch (error) {
+    if (tries === 0) {
+      throw error;
+    }
+
+    return await quietT3(tries - 1);
+  }
 };
 
 /**

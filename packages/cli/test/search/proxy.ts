@@ -1,5 +1,5 @@
 import { poll } from "../support/run.ts";
-import { bareT3, dial, proxyTo, soon } from "../support/sockets.ts";
+import { bareT3, dial, proxyTo, quietT3, soon } from "../support/sockets.ts";
 import type { End } from "../support/sockets.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -359,7 +359,7 @@ const isFree = ({ stage, to, how, said, client }: Ask) =>
 
 const play = async (steps: readonly Step[]) => {
   const asks: Ask[] = [];
-  const first = await bareT3();
+  const first = await quietT3();
   const lives = [first];
   const { port } = first;
   const behind = await proxyTo(port, PUBLIC);
