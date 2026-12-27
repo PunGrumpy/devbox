@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ACTION, PRIMARY } from "@/components/frame";
 import { Gate, GateWords, useGitHub } from "@/components/gate";
@@ -24,16 +24,22 @@ const MAY = {
 const invitedBy = ({ by }: InviteLook) =>
   `${by ?? "An owner"} invited you to ${window.location.host}`;
 
-const openHub = async () => {
+const openHub = async (token: string) => {
   await refreshAfterChange();
-  inviteLink.drop();
+  inviteLink.drop(token);
 };
 
-const OpenHub = ({ className }: { className: string }) => (
+const OpenHub = ({
+  className,
+  token,
+}: {
+  className: string;
+  token: string;
+}) => (
   <button
     className={className}
     onClick={() => {
-      void openHub();
+      void openHub(token);
     }}
     type="button"
   >
@@ -46,15 +52,27 @@ interface OtherAccountProps {
   going: boolean;
   look: InviteLook;
   start: ReturnType<typeof useGitHub>["start"];
+  token: string;
 }
 
-const OtherAccount = ({ className, going, look, start }: OtherAccountProps) => (
+const OtherAccount = ({
+  className,
+  going,
+  look,
+  start,
+  token,
+}: OtherAccountProps) => (
   <button
     className={className}
     disabled={going}
     onClick={() => {
-      inviteLink.want();
-      void start({ pick: { login: look.login }, signOut: true });
+      void start({
+        onLeave: () => {
+          inviteLink.want(token);
+        },
+        pick: { login: look.login },
+        signOut: true,
+      });
     }}
     type="button"
   >
@@ -62,12 +80,18 @@ const OtherAccount = ({ className, going, look, start }: OtherAccountProps) => (
   </button>
 );
 
+interface HoldsToken {
+  token: string;
+}
+
 type SignedOutStanding = Extract<Standing, { kind: "signed-out" }>;
 
 const SignedOut = ({
   look,
   refused,
-}: Omit<SignedOutStanding, "kind"> & { refused: string | null }) => {
+  token,
+}: HoldsToken &
+  Omit<SignedOutStanding, "kind"> & { refused: string | null }) => {
   const { login } = look;
   const isWrong = isNotAllowed(refused);
 
@@ -84,8 +108,12 @@ const SignedOut = ({
           className={PRIMARY}
           disabled={going}
           onClick={() => {
-            inviteLink.want();
-            void start(isWrong ? { pick: { login } } : {});
+            void start({
+              onLeave: () => {
+                inviteLink.want(token);
+              },
+              pick: isWrong ? { login } : undefined,
+            });
           }}
           type="button"
         >
@@ -105,9 +133,11 @@ const Ready = ({
   login,
   look,
   onJoin,
-}: Omit<Extract<Standing, { kind: "ready" }>, "kind"> & {
-  onJoin: () => void;
-}) => {
+  token,
+}: HoldsToken &
+  Omit<Extract<Standing, { kind: "ready" }>, "kind"> & {
+    onJoin: () => void;
+  }) => {
   const { going, problem, start } = useGitHub();
 
   return (
@@ -127,6 +157,7 @@ const Ready = ({
             going={going}
             look={look}
             start={start}
+            token={token}
           />
         </>
       }
@@ -143,7 +174,8 @@ const Other = ({
   isMember,
   login,
   look,
-}: Omit<Extract<Standing, { kind: "other-account" }>, "kind">) => {
+  token,
+}: HoldsToken & Omit<Extract<Standing, { kind: "other-account" }>, "kind">) => {
   const { going, problem, start } = useGitHub();
 
   return (
@@ -155,8 +187,9 @@ const Other = ({
             going={going}
             look={look}
             start={start}
+            token={token}
           />
-          {isMember ? <OpenHub className={ACTION} /> : null}
+          {isMember ? <OpenHub className={ACTION} token={token} /> : null}
         </>
       }
       problem={problem}
@@ -173,7 +206,7 @@ const Other = ({
 
 type Shown = Exclude<Standing, { kind: "in" }>;
 
-interface StandingWordsProps {
+interface StandingWordsProps extends HoldsToken {
   onAgain: () => void;
   onJoin: () => void;
   refused: string | null;
@@ -185,12 +218,13 @@ const StandingWords = ({
   onJoin,
   refused,
   standing,
+  token,
 }: StandingWordsProps) => {
   switch (standing.kind) {
     case "gone": {
       return (
         <GateWords
-          acts={<OpenHub className={ACTION} />}
+          acts={<OpenHub className={ACTION} token={token} />}
           title="This invite cannot be used"
         >
           <p>
@@ -204,7 +238,7 @@ const StandingWords = ({
     case "member": {
       return (
         <GateWords
-          acts={<OpenHub className={PRIMARY} />}
+          acts={<OpenHub className={PRIMARY} token={token} />}
           title="You may use this hub already"
         >
           <p>
@@ -218,15 +252,15 @@ const StandingWords = ({
     }
 
     case "other-account": {
-      return <Other {...standing} />;
+      return <Other {...standing} token={token} />;
     }
 
     case "ready": {
-      return <Ready {...standing} onJoin={onJoin} />;
+      return <Ready {...standing} onJoin={onJoin} token={token} />;
     }
 
     case "signed-out": {
-      return <SignedOut look={standing.look} refused={refused} />;
+      return <SignedOut look={standing.look} refused={refused} token={token} />;
     }
 
     case "unread": {
@@ -237,7 +271,7 @@ const StandingWords = ({
               <button className={PRIMARY} onClick={onAgain} type="button">
                 Try again
               </button>
-              <OpenHub className={ACTION} />
+              <OpenHub className={ACTION} token={token} />
             </>
           }
           problem={standing.message}
@@ -258,6 +292,7 @@ export const Invited = ({ held }: { held: HeldInvite }) => {
   const [asked, setAsked] = useState({ isWanted: held.isWanted, turn: 0 });
   const [standing, setStanding] = useState<Shown | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  const words = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -270,7 +305,7 @@ export const Invited = ({ held }: { held: HeldInvite }) => {
 
       if (current) {
         if (found.kind === "in") {
-          await openHub();
+          await openHub(token);
         } else {
           setRefused(takeGitHubError());
           setStanding(found);
@@ -285,6 +320,14 @@ export const Invited = ({ held }: { held: HeldInvite }) => {
     };
   }, [asked, token]);
 
+  useEffect(() => {
+    const isLost = document.activeElement === document.body;
+
+    if (standing !== null && asked.turn > 0 && isLost) {
+      words.current?.querySelector("h1")?.focus({ preventScroll: true });
+    }
+  }, [asked, standing]);
+
   const askAgain = (isWanted: boolean) => {
     setStanding(null);
     setAsked(({ turn }) => ({ isWanted, turn: turn + 1 }));
@@ -297,16 +340,19 @@ export const Invited = ({ held }: { held: HeldInvite }) => {
           {asked.isWanted ? "Letting you in…" : "Reading the invite…"}
         </output>
       ) : (
-        <StandingWords
-          onAgain={() => {
-            askAgain(asked.isWanted);
-          }}
-          onJoin={() => {
-            askAgain(true);
-          }}
-          refused={refused}
-          standing={standing}
-        />
+        <div ref={words}>
+          <StandingWords
+            onAgain={() => {
+              askAgain(asked.isWanted);
+            }}
+            onJoin={() => {
+              askAgain(true);
+            }}
+            refused={refused}
+            standing={standing}
+            token={token}
+          />
+        </div>
       )}
     </Gate>
   );

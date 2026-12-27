@@ -55,7 +55,7 @@ describe("the link a tab was opened with", () => {
   test("is still there when GitHub sends the tab back, with the press remembered", () => {
     tab();
     const first = opened();
-    first.link.want();
+    first.link.want(TOKEN);
     first.close();
 
     expect(opened().link.getState()).toEqual({
@@ -68,7 +68,7 @@ describe("the link a tab was opened with", () => {
     tab();
     const { close, link } = opened();
     const before = heard;
-    link.drop();
+    link.drop(TOKEN);
     close();
 
     expect(heard).toBe(before + 1);
@@ -82,7 +82,7 @@ describe("the link a tab was opened with", () => {
   test("a second link takes the first one's place and waits for its own press", () => {
     tab();
     const first = opened();
-    first.link.want();
+    first.link.want(TOKEN);
     first.close();
     tab(`#/invite/${OTHER}`);
 
@@ -100,6 +100,17 @@ describe("the link a tab was opened with", () => {
 
     expect(link.getState()?.token).toBe(TOKEN);
     expect(window.location.hash).toBe("#/");
+  });
+
+  test("the end of the first one leaves a second one opened meanwhile", () => {
+    tab();
+    const { link } = opened();
+    tab(`#/invite/${OTHER}`);
+    window.dispatchEvent(new Event("hashchange"));
+    link.want(TOKEN);
+    link.drop(TOKEN);
+
+    expect(link.getState()).toEqual({ isWanted: false, token: OTHER });
   });
 
   test("no other page of the hub is a link", () => {

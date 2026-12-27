@@ -28,7 +28,8 @@ type Place = Pick<
  * The invite whose link this tab opened. GitHub's sign-in leaves the page and comes back without
  * the link, so the tab keeps the token until it is used or found dead. The address loses it at once,
  * so that nobody reads it there or shares it by accident. A browser that keeps nothing for a tab
- * needs the link opened again after GitHub.
+ * needs the link opened again after GitHub. `want` has the invite taken once the person is back, and
+ * `drop` forgets it. Both leave alone an invite opened since the one of `token`.
  */
 export const createInviteLink = (place: () => Place) => {
   const listeners = new Set<() => void>();
@@ -82,8 +83,10 @@ export const createInviteLink = (place: () => Place) => {
   };
 
   return {
-    drop: () => {
-      set(null);
+    drop: (token: string) => {
+      if (state?.token === token) {
+        set(null);
+      }
     },
     getServerState: () => null,
     getState: () => state,
@@ -104,8 +107,8 @@ export const createInviteLink = (place: () => Place) => {
         }
       };
     },
-    want: () => {
-      if (state !== null) {
+    want: (token: string) => {
+      if (state?.token === token) {
         set({ ...state, isWanted: true });
       }
     },

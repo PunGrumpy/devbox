@@ -40,7 +40,12 @@ export const GateWords = ({
   <div className="mt-6 flex flex-col gap-4">
     <div className="flex flex-col gap-2">
       {title === undefined ? null : (
-        <h1 className="font-heading text-lg wrap-anywhere">{title}</h1>
+        <h1
+          className="font-heading text-lg wrap-anywhere outline-none"
+          tabIndex={-1}
+        >
+          {title}
+        </h1>
       )}
       <div className="text-muted flex flex-col gap-2 text-sm leading-normal wrap-anywhere">
         {children}
@@ -63,13 +68,15 @@ type GoingState =
   | { readonly message: string; readonly phase: "failed" };
 
 interface Leaving {
-  readonly pick?: { readonly login: string | null };
+  readonly onLeave?: () => void;
+  readonly pick?: { readonly login: string | null } | undefined;
   readonly signOut?: boolean;
 }
 
 /**
  * Leaves for GitHub's sign-in, and says why when it cannot. `pick` has GitHub ask which account, its
- * `login` first, and `signOut` signs this browser out of the hub before that.
+ * `login` first, and `signOut` signs this browser out of the hub before that. `onLeave` runs right
+ * before the page goes, when nothing can fail any more.
  */
 export const useGitHub = (refused: string | null = null) => {
   const [state, setState] = useState<GoingState>(
@@ -92,7 +99,7 @@ export const useGitHub = (refused: string | null = null) => {
     return isOut;
   };
 
-  const start = async ({ pick, signOut = false }: Leaving = {}) => {
+  const start = async ({ onLeave, pick, signOut = false }: Leaving = {}) => {
     if (signOut && !(await leave())) {
       return;
     }
@@ -107,6 +114,7 @@ export const useGitHub = (refused: string | null = null) => {
       return;
     }
 
+    onLeave?.();
     window.location.assign(
       pick === undefined ? started.url : pickingAccount(started.url, pick.login)
     );

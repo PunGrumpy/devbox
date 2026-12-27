@@ -19,6 +19,7 @@ declare global {
 }
 
 const TOKEN = "t".repeat(43);
+const OTHER = "o".repeat(43);
 
 const account = (login: string) => ({ login, id: "1", image: null, name: "" });
 
@@ -46,6 +47,9 @@ interface LookAnswer {
 const OPEN = { body: LOOK, status: 200 } satisfies LookAnswer;
 
 let look: LookAnswer = OPEN;
+let slowLook: Promise<undefined> | null = null;
+let isLogoutDown = false;
+let takeStatus = 200;
 let asked: string[] = [];
 
 GlobalRegistrator.register({
@@ -67,13 +71,20 @@ GlobalRegistrator.register({
             }
 
             case "/api/invites/look": {
-              return reply(JSON.stringify(look.body), look.status);
+              const { body, status } = look;
+              const slow = slowLook;
+              slowLook = null;
+              await slow;
+
+              return reply(JSON.stringify(body), status);
             }
 
             case "/api/invites/take": {
-              guest = null;
+              if (takeStatus === 200) {
+                guest = null;
+              }
 
-              return reply(JSON.stringify({ role: "member" }));
+              return reply(JSON.stringify({ role: "member" }), takeStatus);
             }
 
             case "/api/auth/sign-in/social": {
@@ -81,6 +92,10 @@ GlobalRegistrator.register({
             }
 
             case "/api/logout": {
+              if (isLogoutDown) {
+                return reply(JSON.stringify({}), 503);
+              }
+
               guest = null;
               user = null;
 
@@ -133,12 +148,17 @@ beforeEach(() => {
   guest = null;
   user = null;
   look = OPEN;
+  slowLook = null;
+  isLogoutDown = false;
+  takeStatus = 200;
   asked = [];
 });
 
 afterEach(async () => {
   await close();
-  inviteLink.drop();
+  sessionStorage.clear();
+  inviteLink.drop(TOKEN);
+  inviteLink.drop(OTHER);
 });
 
 afterAll(async () => {
@@ -251,6 +271,69 @@ describe("a link opened by somebody signed in", () => {
     expect(window.location.href).toBe(
       `${GITHUB}&prompt=select_account&login=octocat`
     );
+  });
+
+  test("the account it is for has it taken once GitHub sends them back", async () => {
+    guest = account("hubot");
+    await open();
+    await press("Use another account");
+    await close();
+    guest = account("octocat");
+    await open("/");
+
+    expect(took()).toBe(true);
+  });
+
+  test("a sign-out that fails goes nowhere, and the account they were leaving never takes it", async () => {
+    look = { body: ANYBODYS, status: 200 };
+    guest = account("hubot");
+    isLogoutDown = true;
+    await open();
+    await press("Use another account");
+
+    expect(document.querySelector("[role=alert]")?.textContent).toBe(
+      "The hub did not sign this account out. Try again."
+    );
+    expect(asked).not.toContain("POST /api/auth/sign-in/social");
+    expect(window.location.href).toBe("https://hub.example.com/#/");
+
+    await close();
+    await open("/");
+
+    expect(took()).toBe(false);
+    expect(buttons()).toEqual(["Accept the invite", "Use another account"]);
+  });
+
+  test("an invite that died before the press says so where the focus is", async () => {
+    guest = account("octocat");
+    await open();
+    takeStatus = 404;
+    await press("Accept the invite");
+
+    expect(document.activeElement?.tagName).toBe("H1");
+    expect(document.activeElement?.textContent).toBe(
+      "This invite cannot be used"
+    );
+  });
+
+  test("a second link opened meanwhile is the one that shows", async () => {
+    const slow = Promise.withResolvers<undefined>();
+    slowLook = slow.promise;
+    look = { body: { ...LOOK, by: "first-owner" }, status: 200 };
+    await open();
+    look = { body: { ...LOOK, by: "second-owner" }, status: 200 };
+    await settledStep(() => {
+      window.happyDOM.setURL(`https://hub.example.com/#/invite/${OTHER}`);
+      window.dispatchEvent(new Event("hashchange"));
+    });
+    await settledStep();
+    await settledStep(() => {
+      slow.resolve(undefined);
+    });
+    await settledStep();
+
+    expect(text()).toContain("second-owner invited you");
+    expect(text()).not.toContain("first-owner");
   });
 
   test("somebody who has a role hears so, and the way to the hub is theirs", async () => {
