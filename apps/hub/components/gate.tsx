@@ -4,7 +4,8 @@ import { useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { Wordmark } from "@/components/sidebar";
-import { pickingAccount, requestGitHubSignIn, requestLogout } from "@/lib/auth";
+import { requestGitHubSignIn, requestLogout } from "@/lib/auth";
+import { pickingAccount } from "@/lib/github-account";
 
 const LEAVE_MS = 10_000;
 
