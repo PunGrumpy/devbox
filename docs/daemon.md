@@ -60,7 +60,7 @@ Before each write it checks that the directory, which `enroll` makes, is a direc
 
 A hub asks with `POST /api/machines/<name>/restart-unit` and `{"unit": "<name>.service"}`, `POST …/reboot`, `POST …/updates`, and `GET …/journal?unit=<name>.service&lines=<1 to 500>`, and `GET /api/machines` lists the ops a machine allows as `host.ops`.
 
-In a journal's lines, devboxd puts `[redacted]` for passwords, secrets, tokens, API keys and passphrases it knows by the name beside them, passwords in URLs, private keys, JWTs, Tailscale sign-in links, and tokens with a well-known prefix such as GitHub's or AWS's. This is best effort and no guarantee: a secret a service prints with nothing to tell it by still reaches the hub.
+In a journal's lines, devboxd puts `[redacted]` for passwords, secrets, tokens, API keys and passphrases it knows by the name beside them, passwords in URLs, private keys, JWTs, Tailscale sign-in links, the pairing link and QR code T3 Code prints when it starts, and tokens with a well-known prefix such as GitHub's or AWS's. This is best effort and no guarantee: a secret a service prints with nothing to tell it by still reaches the hub.
 
 Only the Worker reaches devboxd for now. The hub on a machine asks its spoke, which takes none of these.
 

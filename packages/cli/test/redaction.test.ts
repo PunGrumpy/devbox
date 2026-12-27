@@ -200,6 +200,20 @@ const SAYS_SO = [
     String.raw`{"to":"https:\/\/hooks.slack.com\/services\/${SECRET}"}`,
     String.raw`{"to":"https:\/\/hooks.slack.com\/services\/[redacted]"}`,
   ],
+  [
+    `App link: t3code://pair?pairingUrl=http%3A%2F%2Fedge-7%3A3773%2Fpair%23token%3D${SECRET}`,
+    "App link: t3code://pair?pairingUrl=http%3A%2F%2Fedge-7%3A3773%2Fpair%23token%3D[redacted]",
+  ],
+  [
+    `GET /in?next=%2Fback%3Fcode%3D${SECRET}%26state%3Dx`,
+    "GET /in?next=%2Fback%3Fcode%3D[redacted]%26state%3Dx",
+  ],
+  [
+    `GET /in?next=%252Fpair%2523token%253D${SECRET}&user=bob`,
+    "GET /in?next=%252Fpair%2523token%253D[redacted]&user=bob",
+  ],
+  ["  █▀▀▀▀▀█ ▄▀ ▄█▄▀▀ █▀▀▀▀▀█  ", "  [redacted]"],
+  ["  █ ███ █ █████ ██▄█ ███ █  ", "  [redacted]"],
 ] as const;
 
 const TOKENS = [
@@ -235,6 +249,9 @@ const ORDINARY = [
   "GET http://localhost:4873/@acme/app 200",
   "clone ssh://git@example.com/acme/app",
   "passphrase: is missing",
+  "GET /in?next=%2Fuse%3Fmax_tokens%3D512",
+  "██████████████████████████       50%",
+  "▄▀█ ready",
   "listening on http://localhost:3000.",
   "exited with code=1 (code=exited, status=1)",
   "GET http://localhost:8080?email=bob@example.com http://localhost:8080?health=1",
@@ -435,6 +452,11 @@ describe("a journal read", () => {
       keyMarker("BEGIN"),
       "A1a",
       ",a",
+      "token%3D",
+      "%25",
+      "█",
+      "█ ",
+      "▀x",
       ": ",
     ].map((piece) => piece.repeat(200_000 / piece.length));
 

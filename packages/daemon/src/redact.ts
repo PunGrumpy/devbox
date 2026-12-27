@@ -17,6 +17,8 @@ const NAME = String.raw`(?:pass(?:word|wd|phrase)|[_-]pass|pwd(?!["']?[=:]\s?["'
 
 const SAYS = String.raw`${NAME}\\{0,7}["']?\]?\s{0,8}(?:=>|:=|[=:])\s{0,8}`;
 
+const ENCODED = "%(?:25){0,3}";
+
 const FLAG = String.raw`(?<![\w-])--?(?=[a-z])[\w-]*?${NAME}(?:\s{1,8}|\\{0,7}["'],\s{0,8})`;
 
 const WORDS_AFTER_A_COLON = [
@@ -159,6 +161,18 @@ const SECRETS: readonly Secret[] = [
       String.raw`(?<kept>(?:[?&#]|\\u0026|&amp;)(?:(?:auth|authorization|device|join|user)_)?code=)(?!${ALREADY})[^\s&#"'<>\\]+`
     ),
     as: AFTER_KEPT,
+  },
+  {
+    what: "a token or one-time code in a link another link carries, such as T3 Code's app link",
+    pattern: anyCase(
+      String.raw`(?<kept>(?:${NAME}|${ENCODED}(?:3F|26|23)(?:(?:auth|authorization|device|join|user)_)?code)${ENCODED}3D)(?!${ALREADY})(?:(?!${ENCODED}26)[^\s&"'<>\\])+`
+    ),
+    as: AFTER_KEPT,
+  },
+  {
+    what: "a row of a QR code, which T3 Code draws its pairing link as",
+    pattern: /[█▀▄](?<=[▀▄]|█(?=[█ ]{0,200}[▀▄]))[█▀▄ ]{20,}/gu,
+    as: HIDDEN,
   },
   {
     what: "a JWT, or a cloudflared tunnel token, which starts the same way",
