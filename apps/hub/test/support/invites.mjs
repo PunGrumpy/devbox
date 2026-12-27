@@ -19,14 +19,14 @@ import {
   requestWithdrawal,
 } from "../../lib/invites.ts";
 
-const sql = memorySql();
+const database = databaseOver(memorySql());
 
 const { people } = membersIn(
-  databaseOver(sql),
+  database,
   githubSettings("https://hub.example.com")
 );
 
-const { ask } = machineOver({ people, record: recordIn(sql) });
+const { ask } = machineOver({ people, record: recordIn(database) });
 
 const as =
   (caller) =>
