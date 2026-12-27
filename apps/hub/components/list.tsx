@@ -26,8 +26,8 @@ export const TEXT_LINK =
 const ROW_LINK =
   "text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
-const NAME_WIDTH = "max-w-[max(9rem,min(20rem,24cqw))]";
-const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
+export const NAME_WIDTH = "max-w-[max(9rem,min(20rem,24cqw))]";
+export const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
 
 interface RowNameProps {
   /** What the row says of itself under its name. */

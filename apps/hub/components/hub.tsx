@@ -10,7 +10,6 @@ import {
 } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
-import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
@@ -39,12 +38,12 @@ import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { NewMachine } from "@/components/provision";
-import { HubRecord } from "@/components/record";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
+import { HubActivity } from "@/components/timeline";
 import { Topology } from "@/components/topology";
 import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
@@ -647,9 +646,7 @@ export const HubPage = ({
     if (
       machines.length === 0 &&
       (isDatabases(route) ||
-        ["activity", "agents", "backups", "look", "topology"].includes(
-          route.kind
-        ))
+        ["agents", "backups", "look", "topology"].includes(route.kind))
     ) {
       return <NoMachines />;
     }
@@ -663,15 +660,12 @@ export const HubPage = ({
     }
 
     if (route.kind === "activity") {
-      return <FleetActivity filter={route} machines={machines} now={now} />;
-    }
-
-    if (route.kind === "record") {
       return (
-        <HubRecord
+        <HubActivity
           machines={machines}
           now={now}
           projects={projects.projects ?? []}
+          show={route.show}
         />
       );
     }

@@ -3,17 +3,14 @@ import { describe, expect, test } from "bun:test";
 import {
   clockOf,
   createOpenTails,
-  fleetActivity,
   fleetRuns,
-  runCount,
-  runDays,
+  inDays,
   runKey,
   runLength,
-  runsFound,
   silentSentences,
   whyNoRuns,
 } from "@/lib/activity";
-import type { FleetRun, RunFilter } from "@/lib/activity";
+import type { FleetRun } from "@/lib/activity";
 import type { Machine, Run } from "@/lib/machines";
 
 const run = (id: string, startedAt: string, fields: Partial<Run> = {}) =>
@@ -135,56 +132,6 @@ describe("the fleet's runs", () => {
   });
 });
 
-const filtered = [
-  machine("edge-7", {
-    runs: [
-      run("a", "2026-12-02T09:00:00Z", { status: "running" }),
-      run("b", "2026-12-02T08:00:00Z", { status: "failed" }),
-      run("c", "2026-12-02T07:00:00Z", { status: "paused" }),
-    ],
-  }),
-  machine("edge-9", {
-    runs: [run("d", "2026-12-02T06:00:00Z", { status: "ok" })],
-  }),
-  machine("edge-3", { runs: null, state: "offline" }),
-];
-
-const shown = (status: RunFilter) =>
-  order(fleetActivity({ machines: filtered }, { status }).runs);
-
-describe("what the Activity page shows", () => {
-  const machines = filtered;
-
-  test("each status filter keeps only its runs, and All keeps a status the page does not know", () => {
-    expect(shown("all")).toEqual([
-      "edge-7 a",
-      "edge-7 b",
-      "edge-7 c",
-      "edge-9 d",
-    ]);
-    expect(shown("running")).toEqual(["edge-7 a"]);
-    expect(shown("failed")).toEqual(["edge-7 b"]);
-    expect(shown("ok")).toEqual(["edge-9 d"]);
-  });
-
-  test("counts each status among every machine's runs, whichever status it shows", () => {
-    expect(fleetActivity({ machines }, { status: "ok" }).counts).toEqual({
-      all: 4,
-      failed: 1,
-      ok: 1,
-      running: 1,
-    });
-  });
-
-  test("names the machines that report no runs", () => {
-    expect(
-      fleetActivity({ machines }, { status: "all" }).silent.map(
-        ({ name }) => name
-      )
-    ).toEqual(["edge-3"]);
-  });
-});
-
 const VITALS = {
   cpu: null,
   disk: { total: 100, used: 40 },
@@ -277,6 +224,9 @@ describe("why a machine reports no runs", () => {
   });
 });
 
+const runDays = (runs: readonly FleetRun[], now: number) =>
+  inDays(runs, (each) => each.run.startedAt, now);
+
 const local = (...parts: [number, number, number, number, number]) =>
   new Date(...parts).toISOString();
 
@@ -290,7 +240,7 @@ describe("runs by day", () => {
         run: run(`r${index}`, at),
       })),
       NOW
-    ).map(({ label, runs }) => `${label}: ${runs.length}`);
+    ).map(({ label, rows }) => `${label}: ${rows.length}`);
 
   test("a run just after midnight is Today, and one just before is Yesterday, in local time", () => {
     expect(
@@ -318,7 +268,7 @@ describe("runs by day", () => {
           { machine: "edge-9", run: run("a", local(2026, 11, 2, 23, 50)) },
         ],
         late
-      ).map(({ label, runs }) => `${label}: ${runs.length}`)
+      ).map(({ label, rows }) => `${label}: ${rows.length}`)
     ).toEqual(["Today: 2"]);
   });
 
@@ -353,46 +303,6 @@ describe("a run's row", () => {
   test("a start after now, by a clock that runs ahead, reads as now, and one that is not a time as none", () => {
     expect(clockOf(local(2026, 11, 2, 21, 34), NOW)).toBe("21:30");
     expect(clockOf("soon", NOW)).toBeNull();
-  });
-
-  test("its day says how many runs it holds", () => {
-    const one = { machine: "edge-7", run: run("a", local(2026, 11, 2, 9, 0)) };
-    const two = { machine: "edge-9", run: run("b", local(2026, 11, 2, 8, 0)) };
-
-    expect(
-      [[one], [one, two]].map((runs) => {
-        const [day] = runDays(runs, NOW);
-
-        return day === undefined ? null : runCount(day);
-      })
-    ).toEqual(["1 run", "2 runs"]);
-  });
-});
-
-const found = (query: string) =>
-  runsFound(
-    fleetRuns({
-      machines: [
-        machine("edge-7", {
-          runs: [
-            run("a", "2026-12-02T09:00:00Z", { what: "update" }),
-            run("b", "2026-12-02T08:00:00Z", { what: "tunnel" }),
-          ],
-        }),
-        machine("mac-3", {
-          runs: [run("c", "2026-12-02T07:00:00Z", { what: "apply" })],
-        }),
-      ],
-    }),
-    query
-  ).map(({ machine: name, run: { id } }) => `${name} ${id}`);
-
-describe("a search of the runs", () => {
-  test("finds runs by what they did or the machine they ran on, whatever the case", () => {
-    expect(found(" PUBLISHED ")).toEqual(["edge-7 b"]);
-    expect(found("mac")).toEqual(["mac-3 c"]);
-    expect(found("")).toEqual(["edge-7 a", "edge-7 b", "mac-3 c"]);
-    expect(found("backup")).toEqual([]);
   });
 });
 

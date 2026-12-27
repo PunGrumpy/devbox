@@ -157,7 +157,7 @@ describe("search", () => {
 
     expect(groups.map(({ label }) => label)).toEqual(["Pages"]);
     expect(groups[0]?.hits.map(({ key, to }) => [key, to])).toEqual([
-      ["#/activity", { kind: "activity", status: "all" }],
+      ["#/activity", { kind: "activity", show: "all" }],
     ]);
     expect(names("api")).toEqual(["Integrations", "Agent access"]);
     expect(names("agents")).toEqual(["Agents"]);
@@ -181,8 +181,8 @@ describe("search", () => {
   test("finds a page by a plain word for what it holds, not only by its name", () => {
     expect(names("runs")).toEqual(["Activity"]);
     expect(names("log")).toEqual(["Activity", "Topology", "Settings"]);
-    expect(names("who asked")).toEqual(["Record"]);
-    expect(names("audit")).toEqual(["Record"]);
+    expect(names("who asked")).toEqual(["Activity"]);
+    expect(names("audit")).toEqual(["Activity"]);
     expect(names("failed run")).toEqual(["Activity"]);
     expect(names("json")).toEqual(["Integrations"]);
     expect(names("sandbox")).toEqual(["Integrations"]);
@@ -245,7 +245,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search({ machines: fleet }, "e", NOW);
 
-    expect(count).toBe(17);
+    expect(count).toBe(16);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -265,14 +265,13 @@ describe("search", () => {
       "6:#/machines?state=online",
       "7:#/machines?state=offline",
       "8:#/agents",
-      "9:#/activity/record",
-      "10:#/integrations",
-      "11:#/settings",
-      "12:#/settings/appearance",
-      "13:#/settings/general",
-      "14:#/settings/people",
-      "15:#/settings/agents",
-      "16:#/settings/notices",
+      "9:#/integrations",
+      "10:#/settings",
+      "11:#/settings/appearance",
+      "12:#/settings/general",
+      "13:#/settings/people",
+      "14:#/settings/agents",
+      "15:#/settings/notices",
     ]);
   });
 
@@ -319,12 +318,11 @@ describe("what search offers before anything is typed", () => {
       "#/backups",
       "#/agents",
       "#/activity",
-      "#/activity/record",
       "#/topology",
       "#/integrations",
       "#/settings",
     ]);
-    expect(count).toBe(13);
+    expect(count).toBe(12);
   });
 
   test("with no machine is the pages alone", () => {
