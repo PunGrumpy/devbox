@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { ServiceMark } from "@/components/brand";
 import { ACTION, BusyLabel, EmptyCard } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { LogView } from "@/components/log-view";
@@ -112,7 +113,11 @@ const unitsOf = (host: Host, machine: Machine, chosen: string | null) => {
 
 const optionsOf = (units: readonly string[], chosen: string | null) => [
   ...(chosen === null ? [{ label: "Pick a service", value: "" }] : []),
-  ...units.map((value) => ({ label: value, value })),
+  ...units.map((value) => ({
+    label: value,
+    mark: <ServiceMark unit={value} />,
+    value,
+  })),
 ];
 
 const Answer = ({

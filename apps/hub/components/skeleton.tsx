@@ -50,8 +50,8 @@ import {
   NameWords,
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
+import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { HUB_TILE } from "@/components/topology";
-import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
 import {
@@ -67,7 +67,6 @@ import { waiting } from "@/lib/machines";
 import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import type { Area } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { RECORD_HEADS } from "@/lib/record";
 import { isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
 import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
 import { SETTINGS_ABOUT } from "@/lib/settings";
@@ -80,6 +79,8 @@ import {
   COLUMNS,
   MACHINE_LIST_TABS,
 } from "@/lib/table";
+import { ACTIVITY_HEADS, ACTIVITY_SHOWS, ACTIVITY_TABS } from "@/lib/timeline";
+import type { ActivityShow } from "@/lib/timeline";
 import { sidePreference } from "@/lib/view";
 
 interface SideProps {
@@ -140,6 +141,18 @@ const Side = ({ route }: SideProps) => (
   </aside>
 );
 
+const CrumbMark = ({ subject }: Pick<CrumbStep, "subject">) => {
+  if (subject === undefined) {
+    return null;
+  }
+
+  return subject.kind === "machine" || subject.kind === "database" ? (
+    <Skeleton className="size-4" />
+  ) : (
+    <SubjectMark subject={subject} />
+  );
+};
+
 const Crumb = ({ route }: { route: Route }) => {
   const steps = stepsOf(route, null);
   const deep = steps.length > 1;
@@ -152,7 +165,7 @@ const Crumb = ({ route }: { route: Route }) => {
         <HubLogo className="size-4" />
         <span className="max-side:hidden">devbox</span>
       </span>
-      {steps.map(({ brand, href, label }: CrumbStep, index) => (
+      {steps.map(({ href, label, subject }: CrumbStep, index) => (
         <span
           className={`flex min-w-0 items-center gap-2 ${href === null ? "text-fg" : "shrink-0 max-[22.5rem]:hidden"}`}
           key={label}
@@ -160,14 +173,7 @@ const Crumb = ({ route }: { route: Route }) => {
           <ChevronIcon
             className={`text-muted size-3 shrink-0 rotate-90 ${deep && index === 0 ? "max-side:hidden" : ""}`}
           />
-          {brand === null ? <Skeleton className="size-4" /> : null}
-          {brand ? (
-            <BrandMark
-              brand={brand}
-              className="size-4 shrink-0"
-              fallback="machine"
-            />
-          ) : null}
+          <CrumbMark subject={subject} />
           <span className="truncate">{label}</span>
         </span>
       ))}
@@ -258,20 +264,12 @@ const AGENT_COLUMNS = [
   { className: "w-full", head: AGENT_HEADS[3], letters: 7 },
 ] satisfies readonly Column[];
 
-const RUN_COLUMNS = [
-  { head: RUN_HEADS[0], letters: 8, room: 11 },
-  { head: RUN_HEADS[1], room: 6 },
-  { className: "@4xl:min-w-96", head: RUN_HEADS[2], room: 36 },
-  { head: RUN_HEADS[3], room: 8 },
-  { className: "w-full", head: RUN_HEADS[4] },
-] satisfies readonly Column[];
-
-const RECORD_COLUMNS = [
-  { head: RECORD_HEADS[0], letters: 8, room: 11 },
-  { head: RECORD_HEADS[1], room: 12 },
-  { head: RECORD_HEADS[2], room: 30 },
-  { head: RECORD_HEADS[3], room: 8 },
-  { className: "w-full", head: RECORD_HEADS[4] },
+const ACTIVITY_COLUMNS = [
+  { head: ACTIVITY_HEADS[0], letters: 8, room: 11 },
+  { head: ACTIVITY_HEADS[1], room: 30 },
+  { head: ACTIVITY_HEADS[2], room: 12 },
+  { head: ACTIVITY_HEADS[3], room: 8 },
+  { className: "w-full", head: ACTIVITY_HEADS[4] },
 ] satisfies readonly Column[];
 
 const Machines = ({ state }: { state: string | null }) => (
@@ -307,29 +305,19 @@ const Agents = ({ status }: Pick<AgentsRoute, "status">) => (
   </>
 );
 
-const Activity = ({ status }: { status: string }) => (
-  <>
-    <TabWords
-      counted
-      current={status}
-      tabs={RUN_FILTERS.map((key) => ({ key, label: RUN_TABS[key] }))}
-    />
-    <Toolbar>
-      <SearchBox>Search runs</SearchBox>
-    </Toolbar>
-    <FlushTable label="Runs">
-      <TableWords columns={RUN_COLUMNS} dated named={2} />
-    </FlushTable>
-  </>
-);
+const ACTIVITY_TAB_LIST = ACTIVITY_SHOWS.map((key) => ({
+  key,
+  label: ACTIVITY_TABS[key],
+}));
 
-export const RecordSkeleton = () => (
+export const ActivitySkeleton = ({ show }: { show: ActivityShow }) => (
   <>
+    <TabWords current={show} tabs={ACTIVITY_TAB_LIST} />
     <Toolbar>
-      <SearchBox>Search the record</SearchBox>
+      <SearchBox>Search activity</SearchBox>
     </Toolbar>
-    <FlushTable label="Record">
-      <TableWords columns={RECORD_COLUMNS} dated named={2} />
+    <FlushTable label="Activity">
+      <TableWords columns={ACTIVITY_COLUMNS} dated named={1} />
     </FlushTable>
   </>
 );
@@ -564,7 +552,7 @@ const Content = ({ route }: { route: Route }) => {
 
   switch (route.kind) {
     case "activity": {
-      return <Activity status={route.status} />;
+      return <ActivitySkeleton show={route.show} />;
     }
 
     case "agents": {
@@ -606,7 +594,18 @@ const Content = ({ route }: { route: Route }) => {
     case "project": {
       return (
         <ProjectSkeleton
-          head={<NameWords>{route.name}</NameWords>}
+          head={
+            <NameWords
+              mark={
+                <ProjectMark
+                  className="size-5"
+                  project={{ name: route.name }}
+                />
+              }
+            >
+              {route.name}
+            </NameWords>
+          }
           tab={route.tab}
         />
       );
@@ -622,10 +621,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "provision": {
       return <NewMachine />;
-    }
-
-    case "record": {
-      return <RecordSkeleton />;
     }
 
     case "releases": {

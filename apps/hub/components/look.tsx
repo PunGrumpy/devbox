@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { ItemAct } from "@/components/attention";
 import { Band } from "@/components/band";
-import { SystemMark } from "@/components/brand";
 import { DatabaseMending } from "@/components/database-acts";
 import {
   EmptyCard,
@@ -10,7 +9,6 @@ import {
   SMALL_ACTION,
   WHOLE_LINK,
 } from "@/components/frame";
-import { Outline } from "@/components/icons";
 import {
   MachineRowMenu,
   MachineRowNotice,
@@ -25,6 +23,7 @@ import {
   Refused,
   useProjectActs,
 } from "@/components/project-acts";
+import { SubjectMark } from "@/components/subject-mark";
 import type { Reach } from "@/lib/actions";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import { databaseTabFor, idOf, LOOK_BANDS, tabFor } from "@/lib/look";
@@ -91,19 +90,17 @@ const namesOf = (look: Look) => {
     : [look.project.name, `Project on ${look.project.machine}`];
 };
 
+const subjectOf = (look: Look) =>
+  look.kind === "project"
+    ? { kind: look.kind, project: look.known ?? look.project }
+    : look;
+
 const Subject = ({ look }: { look: Look }) => {
   const [name, about] = namesOf(look);
 
   return (
     <div className="flex min-w-0 items-center gap-3 @max-4xl:pr-10">
-      {look.kind === "machine" ? (
-        <SystemMark className="size-5 shrink-0" machine={look.machine} />
-      ) : (
-        <Outline
-          className="text-muted size-5 shrink-0"
-          name={look.kind === "database" ? "database" : "projects"}
-        />
-      )}
+      <SubjectMark className="size-5" subject={subjectOf(look)} />
       <div className="min-w-0 flex-1">
         <h3 className="font-heading text-sm leading-5.25">
           <Clipped>{name}</Clipped>

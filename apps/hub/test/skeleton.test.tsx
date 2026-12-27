@@ -115,8 +115,7 @@ describe("the page before the hub has answered", () => {
       ],
     ],
     ["#/agents", ["Agent", "Status", "Project", "Machine"]],
-    ["#/activity", ["When", "State", "What", "Machine", "Took"]],
-    ["#/activity/record", ["When", "Who", "What", "Machine", "Outcome"]],
+    ["#/activity", ["When", "What", "Who", "Machine", "Outcome"]],
     [
       "#/machines/edge-7/services",
       ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],

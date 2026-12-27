@@ -26,8 +26,8 @@ export const TEXT_LINK =
 const ROW_LINK =
   "text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
-const NAME_WIDTH = "max-w-[max(9rem,min(20rem,24cqw))]";
-const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
+export const NAME_WIDTH = "max-w-[max(9rem,min(20rem,24cqw))]";
+export const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
 
 interface RowNameProps {
   /** What the row says of itself under its name. */
@@ -35,6 +35,8 @@ interface RowNameProps {
   href: string | null;
   /** Set where names are long and tell rows apart by their ends, as domains do. */
   isLong?: boolean;
+  /** What the row is about, by its own mark, before its name. */
+  mark?: ReactNode;
   name: string;
 }
 
@@ -46,25 +48,29 @@ export const RowName = ({
   about,
   href,
   isLong = false,
+  mark,
   name,
 }: RowNameProps) => (
-  <span className="flex min-w-0 flex-col">
-    {href === null ? (
-      <Clipped className={`text-fg ${isLong ? LONG_WIDTH : NAME_WIDTH}`}>
-        {name}
-      </Clipped>
-    ) : (
-      <PageLink className={ROW_LINK} href={href}>
-        <Clipped className={isLong ? LONG_WIDTH : NAME_WIDTH} under="tr">
+  <span className="flex min-w-0 items-center gap-3">
+    {mark}
+    <span className="flex min-w-0 flex-col">
+      {href === null ? (
+        <Clipped className={`text-fg ${isLong ? LONG_WIDTH : NAME_WIDTH}`}>
           {name}
         </Clipped>
-      </PageLink>
-    )}
-    {about === undefined ? null : (
-      <Clipped className={`text-muted text-xs ${NAME_WIDTH}`} under="tr">
-        {about}
-      </Clipped>
-    )}
+      ) : (
+        <PageLink className={ROW_LINK} href={href}>
+          <Clipped className={isLong ? LONG_WIDTH : NAME_WIDTH} under="tr">
+            {name}
+          </Clipped>
+        </PageLink>
+      )}
+      {about === undefined ? null : (
+        <Clipped className={`text-muted text-xs ${NAME_WIDTH}`} under="tr">
+          {about}
+        </Clipped>
+      )}
+    </span>
   </span>
 );
 

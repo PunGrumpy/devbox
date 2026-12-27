@@ -7,6 +7,7 @@ import { ProjectBody } from "@/components/project-frame";
 import {
   LineOf,
   SearchBox,
+  Skeleton,
   TableWords,
   TabWords,
   Word,
@@ -52,7 +53,7 @@ const columnsOf = <Head extends string>(
 const PROJECT_COLUMNS = columnsOf(PROJECT_HEADS, {
   Domains: { letters: 16 },
   Machine: { room: 8 },
-  Project: { room: 21 },
+  Project: { room: 24 },
   State: { letters: 7, room: 14 },
   "Visitors get": { room: 20 },
 });
@@ -73,7 +74,7 @@ export const ProjectsSkeleton = ({ state }: { state?: ProjectFilter }) => (
 const RELEASE_COLUMNS = columnsOf(RELEASE_HEADS, {
   "Asked by": { letters: 9, room: 11 },
   "Built from": { room: 18 },
-  Project: { room: 12 },
+  Project: { room: 16 },
   State: { letters: 7, room: 16 },
   When: { room: 7 },
 });
@@ -81,7 +82,7 @@ const RELEASE_COLUMNS = columnsOf(RELEASE_HEADS, {
 const DOMAIN_COLUMNS = columnsOf(DOMAIN_HEADS, {
   Certificate: { letters: 7, room: 18 },
   Domain: { room: 17 },
-  "Leads to": { room: 6 },
+  "Leads to": { room: 9 },
   Machine: { letters: 7 },
 });
 
@@ -92,7 +93,7 @@ const BACKUP_COLUMNS = columnsOf(BACKUP_HEADS, {
 });
 
 const DATABASE_COLUMNS = columnsOf(DATABASE_HEADS, {
-  Database: { room: 10 },
+  Database: { room: 14 },
   "Last backup": { letters: 7, room: 29 },
   Machine: { room: 8 },
   Projects: { room: 6 },
@@ -306,8 +307,18 @@ const PageWords = ({ children, head, tabs }: PageWordsProps) => (
 );
 
 /** The name at the top of a project's or a database's page, which its address gives. */
-export const NameWords = ({ children }: { children: string }) => (
-  <p className="font-heading side:text-2xl text-lg wrap-anywhere">{children}</p>
+export const NameWords = ({
+  children,
+  mark,
+}: {
+  children: string;
+  /** Its mark, or the space it takes. */
+  mark: ReactNode;
+}) => (
+  <p className="font-heading side:text-2xl flex items-start gap-3 text-lg wrap-anywhere">
+    <span className="flex h-lh items-center">{mark}</span>
+    {children}
+  </p>
 );
 
 interface ProjectSkeletonProps {
@@ -339,7 +350,9 @@ export const DatabaseSkeleton = ({
 
   return (
     <PageWords
-      head={<NameWords>{name}</NameWords>}
+      head={
+        <NameWords mark={<Skeleton className="size-5" />}>{name}</NameWords>
+      }
       tabs={<TabWords current={tab} tabs={DATABASE_TAB_WORDS} />}
     >
       <Content />

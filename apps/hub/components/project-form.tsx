@@ -12,9 +12,9 @@ import {
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { OpsNote } from "@/components/host";
-import { SeverityMark, StateMark } from "@/components/mark";
-import { Select } from "@/components/select";
-import { Notice, TOOL_SELECT } from "@/components/tab-parts";
+import { MachineSelect } from "@/components/machine-select";
+import { SeverityMark } from "@/components/mark";
+import { Notice } from "@/components/tab-parts";
 import { withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
@@ -259,16 +259,9 @@ const Where = ({
     ) : (
       <>
         <div className="flex">
-          <Select
-            className={TOOL_SELECT}
-            label="Machine"
-            labelShown={false}
+          <MachineSelect
+            machines={machines}
             onChoose={onMachine}
-            options={machines.map((each) => ({
-              label: each.name,
-              mark: <StateMark state={each.state} />,
-              value: each.name,
-            }))}
             value={machine?.name ?? ""}
           />
         </div>

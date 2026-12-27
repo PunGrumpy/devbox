@@ -15,8 +15,7 @@ const PAGES = {
   r: { kind: "releases" },
   s: { kind: "settings", section: "profile" },
   t: { kind: "topology" },
-  v: { kind: "activity", status: "all" },
-  w: { kind: "record" },
+  v: { kind: "activity", show: "all" },
 } satisfies Record<string, Route>;
 
 const LEAD = "g";
@@ -83,10 +82,13 @@ const isModified = (event: KeyboardEvent) =>
   event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey;
 
 const OVER =
-  'dialog[open], :is([role="dialog"], [role="listbox"], [role="menu"]):not([hidden])';
+  'dialog[open], :is([role="dialog"], [role="listbox"], [role="menu"])';
+
+const isOver = () =>
+  [...document.querySelectorAll(OVER)].some(
+    (each) => each.closest("[hidden]") === null
+  );
 
 /** Whether a key pressed is no shortcut of the page: it is part of another, typed, or for what is open over the page. */
 export const isTakenElsewhere = (event: KeyboardEvent) =>
-  isModified(event) ||
-  isField(event.target) ||
-  document.querySelector(OVER) !== null;
+  isModified(event) || isField(event.target) || isOver();

@@ -97,26 +97,21 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
 
 const BANDS = [
   { key: "look", title: "Needs a look" },
-  { key: "offline", title: "Offline" },
   { key: "fine", title: "Nothing needs a look" },
 ] as const;
 
-const bandOf = ({ item, row }: Card) => {
-  if (row.machine.state === "offline") {
-    return "offline";
-  }
-
-  return item === null ? "fine" : "look";
-};
+const isOffline = ({ row }: Card) => row.machine.state === "offline";
 
 /**
- * Home's rows in the bands that hold any: the machines that answer and need a look, then those
- * that are offline, then the rest, each band in the order `homeFleet` gives. A project that needs a
- * look keeps the first band there with no machine in it.
+ * Home's rows in the bands that hold any: the machines that need a look, with those that are
+ * offline after the ones that answer, then the rest, each in the order `homeFleet` gives. A project
+ * that needs a look keeps the first band there with no machine in it.
  */
 export const homeBands = (cards: readonly Card[], others = false) =>
   BANDS.flatMap(({ key, title }) => {
-    const held = cards.filter((card) => bandOf(card) === key);
+    const held = cards
+      .filter(({ item }) => (item === null) === (key === "fine"))
+      .toSorted((a, b) => Number(isOffline(a)) - Number(isOffline(b)));
 
     return held.length === 0 && !(others && key === "look")
       ? []
