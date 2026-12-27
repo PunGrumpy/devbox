@@ -119,7 +119,9 @@ export type Hardware = typeof Hardware.Type;
  * any string, so a hub older than an op still keeps the rest; an agent before them sends none. `os`
  * is absent where the agent could not read it, and `hardware` where the firmware says nothing, as
  * from an agent before them. `projects` and `databases` are the ones devboxd runs, each absent from
- * one before them.
+ * one before them. `unread` names what the agent could not read this time, as any string, and is
+ * absent where it read all of it: one of `disks`, `processes`, `services` and `ports`, whose list is
+ * then empty and says nothing, or `reboot`, whether the machine needs one.
  */
 export const Inventory = Schema.Struct({
   root: Schema.Boolean,
@@ -134,6 +136,7 @@ export const Inventory = Schema.Struct({
   hardware: Schema.optionalKey(Hardware),
   projects: Schema.optionalKey(Schema.Array(Project)),
   databases: Schema.optionalKey(Schema.Array(Database)),
+  unread: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 export type Inventory = typeof Inventory.Type;

@@ -33,6 +33,7 @@
     "./deploy/watch.ts": "./src/deploy/watch.ts",
     "./dial.ts": "./src/dial.ts",
     "./host/disks.ts": "./src/host/disks.ts",
+    "./host/frame.ts": "./src/host/frame.ts",
     "./host/inventory.ts": "./src/host/inventory.ts",
     "./host/ports.ts": "./src/host/ports.ts",
     "./host/processes.ts": "./src/host/processes.ts",

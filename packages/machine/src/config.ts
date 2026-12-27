@@ -214,7 +214,7 @@ export const upFlags = {
   ),
   apps: Flag.String("apps").pipe(
     Flag.withDescription(
-      `apps to run: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default t3)`
+      `apps to run: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`
     ),
     Flag.filterMap(
       (text) => Result.getSuccess(parseAppsFlag(text)),

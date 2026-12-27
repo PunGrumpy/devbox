@@ -213,14 +213,14 @@ const enrollFlags = (hub: DaemonHub, name: string, ops: readonly RootOp[]) =>
     `--hub ${hub.url}`,
     `--trust=${hub.key}`,
     `--name ${name}`,
-    ...(ops.length === 0 ? [] : [`--ops ${ops.join(",")}`]),
+    ops.length === 0 ? "--ops=" : `--ops ${ops.join(",")}`,
   ].join(" ");
 
 /**
  * The whole `devboxd enroll` root runs on `name` to let this hub ask for `ops`, or null when the
- * page cannot write it all. `enroll` writes `daemon.json` from its flags alone, so a run without
- * `--hub`, `--trust` or the name the machine reports as breaks it; each is here or there is no
- * command.
+ * page cannot write it all. A devboxd up to 0.2.0 drops the keys, the ops and the name a run of
+ * `enroll` leaves out, and a newer one keeps them for the same hub, so the hub, its key and the name
+ * the machine reports as are each here or there is no command.
  */
 export const enrollCommand = (
   hub: DaemonHub | null,
@@ -237,7 +237,9 @@ const DAEMON_SCRIPT =
 /**
  * The whole command that installs devboxd on a server and joins it to `hub` as `name`, or null when
  * something in it could break out of its word. The code goes in the environment, where no process
- * list and no sudo log shows it: `daemon.sh` and `enroll` both refuse one in an argument.
+ * list and no sudo log shows it: `daemon.sh` and `enroll` both refuse one in an argument. With no
+ * ops it ends in `--ops=`, since a server that joined this hub before keeps the ones a run leaves
+ * out. An older devboxd takes that too, and takes `none` for an op it does not know.
  */
 export const joinCommand = (
   hub: DaemonHub,
@@ -249,7 +251,7 @@ export const joinCommand = (
 
 /** What the page says under {@link enrollCommand}: what it cannot know, and so leaves out. */
 export const ENROLL_CAVEAT =
-  "enroll keeps only what its flags say, so add any other --trust, --etc or --state root gave it before.";
+  "The key here takes the place of every key the machine trusts, so add any other --trust root gave it before, and its --etc or --state.";
 
 /**
  * What root on `name` does about `withheld` when the page cannot write the whole command: run

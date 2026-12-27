@@ -105,10 +105,11 @@ describe("devboxd's listening ports", () => {
     );
   });
 
-  test("are none on a machine with no ss", async () => {
-    const { ports } = await inventoryOf(makeMachine());
+  test("are none on a machine with no ss, which says it could not read them", async () => {
+    const { ports, unread } = await inventoryOf(makeMachine());
 
     expect(ports).toEqual([]);
+    expect(unread).toContain("ports");
   });
 });
 
