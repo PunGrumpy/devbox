@@ -226,7 +226,7 @@ const apply = Command.make("apply", { file, yes }, (asked) =>
     if (!there && Option.isNone(code)) {
       return yield* new UsageError({
         message: `a new machine needs a one-time code in ${JOIN_ENV} to join its hub`,
-        hint: `make one with Add a machine on ${blueprint.hub.url}, for the name ${blueprint.name}`,
+        hint: `make one with New machine on ${blueprint.hub.url}, for the name ${blueprint.name}`,
       });
     }
 

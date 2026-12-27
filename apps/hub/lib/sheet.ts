@@ -52,8 +52,8 @@ interface Watch {
 }
 
 /**
- * Where the dialog is. While the person edits, a command may have its code (`minted`). Once the
- * command is copied, the dialog watches for the machine to report (`watching`) and then leads to it
+ * Where the form is. While the person edits, a command may have its code (`minted`). Once the
+ * command is copied, the form watches for the machine to report (`watching`) and then leads to it
  * (`arrived`). A code that runs out first leaves the command `expired`, still watching for a machine
  * that redeemed the code in time and is still installing. An install starts, then runs while the
  * page reads its log, then fails with a reason, or ends well and waits for a new report from the
@@ -191,7 +191,7 @@ const PROGRESS: ReadonlySet<Phase["kind"]> = new Set([
   "failed",
 ]);
 
-/** Whether the dialog shows an install's progress rather than the button that starts one. */
+/** Whether the form shows an install's progress rather than the button that starts one. */
 export const hasProgress = (phase: Phase): phase is Progress =>
   PROGRESS.has(phase.kind);
 
@@ -504,7 +504,7 @@ const reported = (sheet: Sheet, event: ReportEvent) => {
 };
 
 /**
- * The one state machine of the Add a machine dialog. Edits change the sheet only while it is
+ * The one state machine of adding a machine someone codes on. Edits change the sheet only while it is
  * editable; each other event moves the phase only from the phases it names, and is ignored in any
  * other, so a late answer to an earlier request changes nothing.
  */

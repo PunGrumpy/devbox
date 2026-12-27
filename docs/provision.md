@@ -41,7 +41,7 @@ It holds no secret, so it can sit in a repo.
 | `packages` | Optional. System packages to install, beside `ca-certificates`, `curl` and `git` |
 | `dotfiles` | Optional. See [Dotfiles](#dotfiles) |
 | `hub.url` | The hub it joins |
-| `hub.trust` | The hub's key, from the command **Add a machine** shows |
+| `hub.trust` | The hub's key, from the command **New machine** shows |
 | `hub.ops` | Optional. The [root ops](daemon.md#root-ops-a-hub-can-ask-for) the hub may ask for. None when left out |
 
 A field it does not know, or a value with a character it does not expect, is refused before anything is written.
@@ -65,7 +65,7 @@ Both run as `user`, once, at the first boot. The repo must be public: a blueprin
 
 ## Make the machine
 
-Make a one-time code for the machine's name with **Add a machine** on the hub. It works for ten minutes. Then:
+Make a one-time code for the machine's name with **New machine**, **Make one at a provider** on the hub. It works for ten minutes. Then:
 
 ```sh
 read -rs DEVBOX_JOIN && export DEVBOX_JOIN

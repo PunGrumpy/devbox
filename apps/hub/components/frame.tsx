@@ -78,7 +78,7 @@ export const CardFoot = ({ children, note }: CardFootProps) => (
       <div className="text-muted min-w-0 flex-[1_1_14rem] text-sm">{note}</div>
     )}
     {children === undefined ? null : (
-      <div className="ml-auto flex max-w-full shrink-0 items-center gap-2">
+      <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
         {children}
       </div>
     )}
@@ -142,6 +142,12 @@ export const ACTION = `${QUIET_ACTION} text-sm px-4 py-2`;
 
 /** The same button among the small text of a dense row, 28 px tall. */
 export const SMALL_ACTION = `${QUIET_ACTION} text-xs h-7 px-3`;
+
+/** The one of a dense row's buttons to press first, filled with the text's colour. */
+export const SMALL_PRIMARY = `bg-fg text-xs text-page font-button inline-block h-7 shrink-0 cursor-pointer rounded-full px-3 text-center whitespace-nowrap hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+
+/** The one of a dense row's buttons to press last, in words alone. */
+export const SMALL_QUIET = `text-xs text-muted hover:text-fg font-button h-7 shrink-0 cursor-pointer rounded-full px-3 whitespace-nowrap disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /** A `SMALL_ACTION` that leads to where the act is done. */
 export const SMALL_ACTION_LINK = `${SMALL_ACTION} inline-flex items-center`;

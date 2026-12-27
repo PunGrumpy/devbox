@@ -1,13 +1,16 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
 interface ProjectHeadProps extends PropsWithChildren {
+  /** What it is, by its own mark, 20 pixels a side. */
+  mark: ReactNode;
   name: string;
 }
 
-/** A project's name as its page's title, as a machine's page has its own, with how it stands beside it. */
-export const ProjectHead = ({ children, name }: ProjectHeadProps) => (
+/** A project's or a database's name as its page's title, as a machine's page has its own, with how it stands beside it. */
+export const ProjectHead = ({ children, mark, name }: ProjectHeadProps) => (
   <header className="flex flex-wrap items-center gap-3">
-    <h1 className="font-heading side:text-2xl min-w-0 text-lg wrap-anywhere">
+    <h1 className="font-heading side:text-2xl flex min-w-0 items-start gap-3 text-lg wrap-anywhere">
+      <span className="flex h-lh items-center">{mark}</span>
       {name}
     </h1>
     {children}

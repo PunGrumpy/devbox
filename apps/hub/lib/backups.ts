@@ -6,6 +6,7 @@ import type { Backup, Machine, Snapshot } from "@/lib/machines";
 import { foldersOf } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
+import type { Subject } from "@/lib/subject";
 
 /** The columns of the list of backups. */
 export const BACKUP_HEADS = ["Name", "State", "Last one that worked"] as const;
@@ -47,6 +48,8 @@ export interface BackupRow {
   /** The project whose folders these are, or null for anything else. */
   readonly project: Project | null;
   readonly state: BackupState;
+  /** What the row is about, for its mark. */
+  readonly subject: Subject;
   readonly to: Route;
   /** When the last backup that worked ended, or null when none has. */
   readonly worked: string | null;
@@ -101,6 +104,7 @@ const projectRow = (
     about: foldersText(project),
     database: null,
     state: state(),
+    subject: { project, kind: "project" },
     to: { name, kind: "project", machine: project.machine, tab: "data" },
     worked: backup === null ? null : workedAt(backup.last),
   } satisfies BackupRow;
@@ -120,6 +124,7 @@ const machineRow = (
       machine.state === "offline"
         ? "offline"
         : stateOf(machine.backup, trouble === "stale"),
+    subject: { machine, kind: "machine" },
     to: { kind: "machine", name: machine.name, tab: "overview" },
     worked:
       machine.backup === null || machine.backup === undefined
@@ -151,6 +156,7 @@ const databaseRow = (database: FleetDatabase, machine: Machine | null) => {
     about: `${engineText(database)}, on ${on}`,
     project: null,
     state: state(),
+    subject: { database, kind: "database" },
     to: { name, kind: "database", machine: on, tab: "backups" },
     worked: databaseWorkedAt(database),
   } satisfies BackupRow;

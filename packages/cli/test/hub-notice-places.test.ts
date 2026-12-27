@@ -59,7 +59,11 @@ const Place = Schema.Struct({
   ),
 });
 
-const Listed = Schema.Struct({ places: Schema.Array(Place) });
+const Listed = Schema.Struct({
+  canSave: Schema.Boolean,
+  places: Schema.Array(Place),
+});
+
 const Refused = Schema.Struct({ error: Schema.String });
 
 const Rows = Schema.Struct({
@@ -421,6 +425,27 @@ describe.each(HUBS)("the places notices go, on %s", (_hub, over, vault) => {
 
     expect(await status("GET", PLACES)).toBe(503);
   });
+});
+
+test("a hub says whether it can save an address, and nothing of the key", async () => {
+  const saying = async (
+    over: (typeof HUBS)[number][1],
+    kept: typeof SEALED
+  ) => {
+    const { ask } = over({ noticePlaces: noticePlacesIn(memorySql(), kept) });
+    const { body, status } = await ask("GET", PLACES);
+
+    expect(status).toBe(200);
+    expect(String(body)).not.toContain(STORE_KEY);
+    expect(String(body)).not.toContain("HUB_STORE_KEY");
+
+    return readJson(Listed, String(body)).canSave;
+  };
+
+  expect(await saying(machineOver, Option.some(PLAIN))).toBe(true);
+  expect(await saying(workerOver, SEALED)).toBe(true);
+  expect(await saying(workerOver, vaultOf(sealerOf(undefined)))).toBe(false);
+  expect(await saying(workerOver, vaultOf(sealerOf("too short")))).toBe(false);
 });
 
 test("a hub on Cloudflare with no store key takes no address", async () => {

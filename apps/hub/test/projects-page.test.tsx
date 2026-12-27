@@ -238,7 +238,6 @@ describe("a project's own page", () => {
       "Releases3",
       "Setup",
       "Secrets",
-      "Add a machine",
     ]);
     expect(linksTo(html, "#/machines/edge-7")).toBeGreaterThan(0);
     expect(main).toContain("github.com/example/shop");

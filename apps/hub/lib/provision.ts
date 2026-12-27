@@ -1,13 +1,22 @@
 import { EMPTY_DRAFT } from "@/lib/blueprint";
 import type { DotfilesKind, Draft, ProviderKind } from "@/lib/blueprint";
+import { listed as inWords } from "@/lib/count";
 import type { RootOp } from "@/lib/host";
-import { reports } from "@/lib/install";
+import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 
-interface Minted {
+/** What reports under a name: devboxd, or the spoke of a machine someone codes on. */
+type Holder = "daemon" | "spoke";
+
+interface Watched {
+  /** What reported under the name when its code was made and has not stopped since, if anything did. */
+  readonly held?: Holder;
+  readonly name: string;
+}
+
+interface Minted extends Watched {
   readonly code: string;
   readonly expiresAt: string;
-  readonly name: string;
 }
 
 /**
@@ -19,7 +28,7 @@ export type Phase =
   | { readonly kind: "editing"; readonly failure: string | null }
   | { readonly kind: "minting"; readonly ask: number }
   | { readonly kind: "minted"; readonly minted: Minted }
-  | { readonly kind: "expired"; readonly name: string }
+  | ({ readonly kind: "expired" } & Watched)
   | { readonly kind: "arrived"; readonly name: string };
 
 export interface Provision {
@@ -81,21 +90,68 @@ const withDraft = (state: Provision, draft: Partial<Draft>) => ({
 const toggledOp = ({ ops }: Draft, op: RootOp) =>
   ops.includes(op) ? ops.filter((each) => each !== op) : [...ops, op];
 
-const watchedName = (phase: Phase) => {
-  if (phase.kind === "minted") {
-    return phase.minted.name;
+/** What reports to this hub under `name` now, or null when nothing does. */
+export const holderOf = (machines: readonly Machine[], name: string) => {
+  const machine = machineNamed(machines, name);
+
+  if (
+    machine === null ||
+    machine.spoke !== "trusted" ||
+    machine.state === "offline"
+  ) {
+    return null;
   }
 
-  return phase.kind === "expired" ? phase.name : null;
+  return (machine.host === undefined ? "spoke" : "daemon") satisfies Holder;
+};
+
+/** The name the page waits for, with what held it before, or null while it waits for none. */
+export const watchedOf: (phase: Phase) => Watched | null = (phase) => {
+  if (phase.kind === "minted") {
+    return phase.minted;
+  }
+
+  return phase.kind === "expired" ? phase : null;
+};
+
+const letGo = (phase: Phase) => {
+  if (phase.kind === "minted") {
+    const { code, expiresAt, name } = phase.minted;
+
+    return {
+      kind: "minted",
+      minted: { code, expiresAt, name },
+    } satisfies Phase;
+  }
+
+  return phase.kind === "expired"
+    ? ({ kind: "expired", name: phase.name } satisfies Phase)
+    : phase;
 };
 
 const listed = (state: Provision, machines: readonly Machine[]) => {
-  const name = watchedName(state.phase);
+  const watched = watchedOf(state.phase);
 
-  return name !== null && reports(machines, name)
+  if (watched === null) {
+    return state;
+  }
+
+  const { held, name } = watched;
+  const now = holderOf(machines, name);
+
+  if (now === null) {
+    return held === undefined ? state : { ...state, phase: letGo(state.phase) };
+  }
+
+  return held === undefined || (held === "spoke" && now === "daemon")
     ? { ...state, phase: { kind: "arrived", name } satisfies Phase }
     : state;
 };
+
+const expiredFrom = ({ held, name }: Minted) =>
+  held === undefined
+    ? ({ kind: "expired", name } satisfies Phase)
+    : ({ kind: "expired", held, name } satisfies Phase);
 
 /** Whether the person can still change the blueprint: not once its machine reported. */
 export const editable = ({ phase }: Provision) => phase.kind !== "arrived";
@@ -159,7 +215,7 @@ export const provisionReducer: (
 
     case "expired": {
       return phase.kind === "minted" && phase.minted.code === event.code
-        ? { ...state, phase: { kind: "expired", name: phase.minted.name } }
+        ? { ...state, phase: expiredFrom(phase.minted) }
         : state;
     }
 
@@ -277,3 +333,75 @@ export const OPS = [
   op: RootOp;
   why: string;
 }[];
+
+const SERVER_OPS = OPS.flatMap(({ op }) => (op === "reboot" ? [] : [op]));
+
+/** Where a server someone has starts: a hub may do all there that {@link OPS} offers but a reboot. */
+export const SERVER_START: Provision = {
+  ...START,
+  draft: { ...EMPTY_DRAFT, ops: SERVER_OPS },
+};
+
+const RUNS = [
+  { lead: "project", ops: ["deploy", "project-log", "backup-project"] },
+  { lead: "database", ops: [] },
+] as const satisfies readonly { lead: RootOp; ops: readonly RootOp[] }[];
+
+const NOUNS = {
+  database: "databases",
+  project: "projects",
+  "remove-database": "databases",
+  "remove-project": "projects",
+} as const;
+
+/**
+ * What a hub that may ask for `ops` can do on a server, in a few plain sentences. A deploy, a log
+ * and a backup come with running projects and go unnamed beside it. What takes something away, or
+ * writes a secret, is always said.
+ */
+export const opsSaid = (ops: readonly RootOp[]) => {
+  if (ops.length === 0) {
+    return "The hub reads this server, and changes nothing on it.";
+  }
+
+  const has = new Set(ops);
+
+  const verb = (word: string, over: readonly (keyof typeof NOUNS)[]) => {
+    const nouns = over.flatMap((op) => (has.has(op) ? [NOUNS[op]] : []));
+
+    return nouns.length === 0 ? [] : [`${word} ${inWords(nouns)}`];
+  };
+
+  const unsaid = new Set<RootOp>([
+    "project-secret",
+    "remove-database",
+    "remove-project",
+    ...RUNS.flatMap(({ lead, ops: rest }) =>
+      has.has(lead) ? [lead, ...rest] : []
+    ),
+  ]);
+
+  const does = [
+    ...verb("run", ["project", "database"]),
+    ...OPS.flatMap(({ label, op }) =>
+      has.has(op) && !unsaid.has(op) ? [label.toLowerCase()] : []
+    ),
+  ];
+
+  const also = [
+    ...verb("remove", ["remove-project", "remove-database"]),
+    ...(has.has("project-secret") ? ["set a project's secrets"] : []),
+  ];
+
+  const runsCode = has.has("project")
+    ? " That includes running code it chooses, in Docker."
+    : "";
+
+  if (does.length === 0) {
+    return `On this server the hub may ${inWords(also)}.`;
+  }
+
+  const more = also.length === 0 ? "" : ` It may also ${inWords(also)}.`;
+
+  return `On this server the hub may ${inWords(does)}.${runsCode}${more}`;
+};

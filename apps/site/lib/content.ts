@@ -112,7 +112,7 @@ export const STEPS = [
   },
   {
     page: "manage-machines.md#add-a-machine-from-one-of-yours",
-    body: "Add every other machine from the hub's Add a machine form.",
+    body: "Add every other machine from the hub's New machine page.",
   },
   {
     page: "manage-machines.md#change-what-a-machine-has",

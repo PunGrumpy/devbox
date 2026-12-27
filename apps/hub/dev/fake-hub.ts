@@ -12,9 +12,12 @@ import {
 } from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { arrivingHost, enrolls, getsDocker } from "./new-machine";
+import { noticePlacesRoute } from "./notice-places";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
+import { repoReply } from "./repo";
 
 const enrollSchema = z.object({ name: z.string().min(1) });
 
@@ -1749,9 +1752,25 @@ const enroll = async (request: Request) => {
 
   const { name } = body.data;
 
+  const report = (own: Machine["host"]) => {
+    machines.set(name, {
+      ...template,
+      here: false,
+      host: own,
+      name,
+      rex: null,
+    });
+  };
+
   setTimeout(() => {
-    machines.set(name, { ...template, here: false, name, rex: null });
+    report(arrivingHost(request, template.host));
   }, JOIN_MS);
+
+  if (getsDocker(request)) {
+    setTimeout(() => {
+      report(template.host);
+    }, 2 * JOIN_MS);
+  }
 
   return Response.json(
     {
@@ -1843,6 +1862,12 @@ const skillsRoute = async (url: URL) => {
   });
 };
 
+const repoRoute = async (url: URL, dataset: Dataset) => {
+  await later(SLOW_MS);
+
+  return repoReply(url, dataset);
+};
+
 const CALLBACK = "/api/auth/callback/github";
 
 const authRoute = async (request: Request, path: readonly string[]) => {
@@ -1917,8 +1942,18 @@ const withDatabases = (dataset: Dataset, shown: Snapshot) => ({
   ),
 });
 
+const READS = new Map<
+  string,
+  (url: URL, dataset: Dataset) => Promise<Response> | Response
+>([
+  ["repo", repoRoute],
+  ["settings", () => Response.json(SETTINGS)],
+  ["skills", skillsRoute],
+]);
+
 const LISTS = new Map([
   ["agent-tokens", agentTokensRoute],
+  ["notice-places", noticePlacesRoute],
   ["people", peopleRoute],
 ]);
 
@@ -1970,12 +2005,10 @@ const route = async (request: Request) => {
     return await cloudflareRoute(request);
   }
 
-  if (head === "skills") {
-    return await skillsRoute(url);
-  }
+  const read = READS.get(head);
 
-  if (head === "settings") {
-    return Response.json(SETTINGS);
+  if (read !== undefined) {
+    return await read(url, dataset);
   }
 
   if (head === "record") {
@@ -1996,6 +2029,7 @@ const route = async (request: Request) => {
     return rest.length === 0
       ? Response.json({
           ...withDatabases(dataset, snapshotIn(dataset, snapshot())),
+          enroll: enrolls(request),
           projectTroubles: troublesIn(dataset),
         })
       : await machineRoute(request, url, rest);

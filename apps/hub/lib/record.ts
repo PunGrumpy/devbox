@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { inDays, picksText } from "@/lib/activity";
+import { picksText } from "@/lib/activity";
 import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
 import { machineNamed } from "@/lib/machines";
@@ -53,14 +53,6 @@ export const OUTCOME_LABEL = {
   "under-way": "Under way",
   unknown: "Not known",
 } satisfies Record<Outcome, string>;
-
-export const RECORD_HEADS = [
-  "When",
-  "Who",
-  "What",
-  "Machine",
-  "Outcome",
-] as const;
 
 type About = Change["about"];
 
@@ -164,12 +156,16 @@ const WHAT = new Map<string, (about: About) => string>([
   ["updates", () => "Install system updates"],
 ]);
 
+/** What `action` asks for, as an order, or null for one this page does not know. */
+export const titleOfAction = (action: string, about: About) =>
+  WHAT.get(action)?.(about) ?? null;
+
 /**
  * What was asked for, as an order, since not all of it was done. An action this page does not know,
  * from a newer hub, is quoted as it came.
  */
 export const changeTitle = ({ about, action }: Change) =>
-  WHAT.get(action)?.(about) ?? `Asked for “${action}”`;
+  titleOfAction(action, about) ?? `Asked for “${action}”`;
 
 const idsIn = (list = "none") =>
   list === "none" || list === "" ? [] : list.split(",");
@@ -223,10 +219,10 @@ export interface Known {
 const HUB_PAGES = new Map<string, Route>([
   ["add-agent-token", { kind: "settings", section: "agents" }],
   ["add-invite", { kind: "settings", section: "people" }],
-  ["add-notice-place", { kind: "settings", section: "notices" }],
+  ["add-notice-place", { kind: "integrations" }],
   ["add-person", { kind: "settings", section: "people" }],
   ["change-agent-token", { kind: "settings", section: "agents" }],
-  ["change-notice-place", { kind: "settings", section: "notices" }],
+  ["change-notice-place", { kind: "integrations" }],
   ["change-role", { kind: "settings", section: "people" }],
   ["connect-cloudflare", { integration: "cloudflare", kind: "integrations" }],
   [
@@ -235,10 +231,10 @@ const HUB_PAGES = new Map<string, Route>([
   ],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
   ["remove-invite", { kind: "settings", section: "people" }],
-  ["remove-notice-place", { kind: "settings", section: "notices" }],
+  ["remove-notice-place", { kind: "integrations" }],
   ["remove-person", { kind: "settings", section: "people" }],
   ["take-invite", { kind: "settings", section: "people" }],
-  ["test-notice-place", { kind: "settings", section: "notices" }],
+  ["test-notice-place", { kind: "integrations" }],
 ]);
 
 const RUNS: ReadonlySet<string> = new Set([
@@ -248,6 +244,9 @@ const RUNS: ReadonlySet<string> = new Set([
   "untunnel",
   "update",
 ]);
+
+/** Whether a machine sets itself up, or another one, for `action`, and says how that went. */
+export const isRunAction = (action: string) => RUNS.has(action);
 
 const onMachine = (
   { about, action }: Change,
@@ -282,7 +281,7 @@ const onMachine = (
     } satisfies Route;
   }
 
-  return RUNS.has(action)
+  return isRunAction(action)
     ? ({ name, kind: "machine", tab: "activity" } satisfies Route)
     : null;
 };
@@ -296,23 +295,6 @@ export const changeRoute = (change: Change, { machines, projects }: Known) => {
     ? (HUB_PAGES.get(change.action) ?? null)
     : onMachine(change, machine, projects);
 };
-
-export const changesFound = (rows: readonly Change[], query: string) => {
-  const wanted = query.trim().toLocaleLowerCase("en");
-
-  return rows.filter((change) =>
-    [
-      changeTitle(change),
-      changeDetail(change) ?? "",
-      askerName(change),
-      change.machine ?? "",
-      OUTCOME_LABEL[change.outcome],
-    ].some((text) => text.toLocaleLowerCase("en").includes(wanted))
-  );
-};
-
-export const changeDays = (rows: readonly Change[], now: number) =>
-  inDays(rows, ({ at }) => at, now);
 
 export const changeCount = (count: number) =>
   `${count} ${count === 1 ? "change" : "changes"}`;

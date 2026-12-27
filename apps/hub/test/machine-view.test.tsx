@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { FleetActivity } from "@/components/activity";
 import { useMachineControls } from "@/components/machine-card";
 import {
   MachineActions,
   MachineTop,
   MachineView,
 } from "@/components/machine-view";
+import { silentSentences } from "@/lib/activity";
 import { attention } from "@/lib/attention";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { isSampled, latencyNote } from "@/lib/machines";
@@ -665,12 +665,8 @@ describe("a machine's tabs", () => {
     ] as const;
 
     for (const [m, sentence] of silent) {
-      const fleet = renderToStaticMarkup(
-        <FleetActivity filter={{ status: "all" }} machines={[m]} now={NOW} />
-      );
-
       expect(textOf(view(m, "activity"))).toContain(sentence);
-      expect(textOf(fleet)).toContain(sentence);
+      expect(silentSentences([m])).toEqual([sentence]);
     }
   });
 });

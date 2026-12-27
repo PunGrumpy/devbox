@@ -36,6 +36,7 @@ import {
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
 import { StandingText } from "@/components/standing";
+import { ProjectMark } from "@/components/subject-mark";
 import { exactTime } from "@/lib/activity";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
@@ -137,6 +138,7 @@ const Row = ({ now, row: { machine, project, standing } }: RowProps) => {
               name: project.name,
               tab: "overview",
             })}
+            mark={<ProjectMark project={project} />}
             name={project.name}
           />
         </td>
@@ -342,6 +344,7 @@ const Answered = ({ hub, now, projects, route, snapshot }: Asked) => {
           hub={hub}
           key={hrefOf(route)}
           machines={machines}
+          on={route.machine}
           project={project}
           projects={projects}
         />
@@ -403,7 +406,12 @@ const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
     case "project": {
       return (
         <ProjectSkeleton
-          head={<ProjectHead name={route.name} />}
+          head={
+            <ProjectHead
+              mark={<ProjectMark className="size-5" project={route} />}
+              name={route.name}
+            />
+          }
           tab={route.tab}
         />
       );
@@ -412,7 +420,7 @@ const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
     case "project-form": {
       return (
         <div inert>
-          <ProjectFormSkeleton />
+          <ProjectFormSkeleton isNew={route.of === null} />
         </div>
       );
     }
@@ -447,7 +455,12 @@ const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
 );
 
 const Named = ({ route }: Pick<ProjectsProps, "route">) =>
-  route.kind === "project" ? <ProjectHead name={route.name} /> : null;
+  route.kind === "project" ? (
+    <ProjectHead
+      mark={<ProjectMark className="size-5" project={route} />}
+      name={route.name}
+    />
+  ) : null;
 
 /**
  * What the hub deploys: every project in one table flush to the page, the one the address names, or

@@ -74,10 +74,11 @@ export const SIDE_ROW =
   "text-nav font-medium flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11";
 
 const CLASSES = {
+  calm: "bg-fg/8 text-fg text-tiny",
   group: "flex flex-col gap-px",
   link: `${SIDE_ROW} text-muted aria-[current]:text-fg hover:text-fg aria-[current]:bg-fg/8 hover:bg-fg/4`,
-  waiting:
-    "bg-destructive/12 text-fg text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
+  urgent: "bg-destructive/12 text-fg text-tiny",
+  waiting: "ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
 };
 
 /** The title over a group of rows, which is no button: the list is short enough to stay open. */
@@ -86,11 +87,13 @@ export const SIDE_TITLE =
 
 interface RowProps extends Pick<NavProps, "onNavigate" | "route"> {
   area: Area;
+  isUrgent: boolean;
   waiting: number;
 }
 
 const Row = ({
   area: { icon, label, to },
+  isUrgent,
   onNavigate,
   route,
   waiting,
@@ -108,7 +111,9 @@ const Row = ({
       <Outline className="size-3.5 shrink-0" name={icon} />
       <span className="min-w-0 truncate">{label}</span>
       {waiting === 0 ? null : (
-        <span className={CLASSES.waiting}>
+        <span
+          className={`${CLASSES.waiting} ${isUrgent ? CLASSES.urgent : CLASSES.calm}`}
+        >
           {waiting}
           <span className="sr-only"> waiting</span>
         </span>
@@ -126,12 +131,13 @@ const Row = ({
 };
 
 export interface NavProps {
+  looks?: number;
   machines: readonly Machine[];
   /** The pages this hub has beyond those every hub does: none when left out. */
   offers?: Offers;
   onNavigate?: () => void;
   route: Route;
-  /** How many things across the hub need the person now. */
+  /** How many of `looks` need the person now, which turns their count red. */
   urgent?: number;
 }
 
@@ -203,6 +209,7 @@ const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
  * way back to the page it was opened from.
  */
 export const Nav = ({
+  looks = 0,
   machines,
   offers = NO_OFFERS,
   onNavigate,
@@ -211,7 +218,7 @@ export const Nav = ({
 }: NavProps) => {
   const list = useRowKeys();
   const id = useId();
-  const counts = { agents: waitingCount({ machines }), looks: urgent };
+  const counts = { looks, agents: waitingCount({ machines }) };
   const inSettings = route.kind === "settings";
 
   return (
@@ -237,6 +244,7 @@ export const Nav = ({
               {areas.map((area) => (
                 <Row
                   area={area}
+                  isUrgent={area.counts !== "looks" || urgent > 0}
                   key={area.label}
                   waiting={area.counts === undefined ? 0 : counts[area.counts]}
                   onNavigate={onNavigate}

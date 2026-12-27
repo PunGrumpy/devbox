@@ -1,21 +1,21 @@
 import type { settle } from "@/lib/ops";
 
-interface ListState<Row> {
-  readonly rows: readonly Row[] | null;
+interface ListState<Rows> {
+  readonly rows: Rows | null;
   readonly why: string | null;
 }
 
-type Answer<Row> = Awaited<ReturnType<typeof settle<readonly Row[]>>>;
+type Answer<Rows> = Awaited<ReturnType<typeof settle<Rows>>>;
 
 /**
  * A list the hub keeps, asked for while something shows it and forgotten after. It keeps what it
  * last read when the hub stops saying, with why.
  */
-export const createListStore = <Row>(
-  request: () => Promise<Answer<Row>>,
+export const createListStore = <Rows>(
+  request: () => Promise<Answer<Rows>>,
   onSignedOut: () => void
 ) => {
-  const asking: ListState<Row> = { rows: null, why: null };
+  const asking: ListState<Rows> = { rows: null, why: null };
   const listeners = new Set<() => void>();
   let state = asking;
   let turn = 0;

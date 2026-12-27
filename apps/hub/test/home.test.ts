@@ -60,12 +60,11 @@ describe("the fleet on Home", () => {
     expect(cards.map(({ more }) => more)).toEqual([1, 0, 0, 0]);
   });
 
-  test("puts each machine in one band, and leaves out a band that holds none", () => {
+  test("puts each machine in one band, those offline after those that answer, and leaves out a band that holds none", () => {
     const bands = homeBands(homeFleet(rows, items));
 
     expect(bands.map(({ cards, title }) => [title, namesOf(cards)])).toEqual([
-      ["Needs a look", ["edge-7", "build-2"]],
-      ["Offline", ["lab-3"]],
+      ["Needs a look", ["edge-7", "build-2", "lab-3"]],
       ["Nothing needs a look", ["mini-5"]],
     ]);
 

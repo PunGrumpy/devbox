@@ -11,9 +11,9 @@ import {
 } from "react";
 import type { KeyboardEvent, PropsWithChildren, RefObject } from "react";
 
-import { SystemMark } from "@/components/brand";
 import { CloseIcon, Outline, SearchIcon } from "@/components/icons";
 import type { OutlineName } from "@/components/icons";
+import { SubjectMark } from "@/components/subject-mark";
 import { Tip } from "@/components/tip";
 import { chordTo, isField, keyOf } from "@/lib/chords";
 import { fold, unfold } from "@/lib/morph";
@@ -43,10 +43,7 @@ const stepOf = (event: KeyboardEvent) => {
   return key === "arrowup" || (chord && key === "p") ? -1 : 0;
 };
 
-const behindDialog = () =>
-  document.querySelector("dialog[open]:not(.search)") !== null;
-
-/** Runs `onAsk` on / or Ctrl+K, unless a dialog is open or, for /, the person is typing in a field. */
+/** Runs `onAsk` on Ctrl+K, and on / unless the person is typing in a field. */
 export const useSearchKey = (
   onAsk: (event: globalThis.KeyboardEvent) => void
 ) => {
@@ -56,10 +53,6 @@ export const useSearchKey = (
     const onKey = (event: globalThis.KeyboardEvent) => {
       const key = keyOf(event);
       const chord = (event.metaKey || event.ctrlKey) && key === "k";
-
-      if (behindDialog()) {
-        return;
-      }
 
       if (chord || (key === "/" && !isField(event.target))) {
         ask(event);
@@ -197,7 +190,6 @@ const PAGE_ICON = {
   "project-form": "projects",
   projects: "projects",
   provision: "machines",
-  record: "record",
   releases: "releases",
   settings: "settings",
   topology: "network",
@@ -246,7 +238,7 @@ const Results = ({
           {found.groups.map(({ hits, key, label }) => (
             <div key={key} {...groupOf(label)}>
               <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
-              {hits.map(({ excerpt, index, key: hit, machine, title, to }) => (
+              {hits.map(({ excerpt, index, key: hit, subject, title, to }) => (
                 <a
                   key={hit}
                   {...optionOf(list, index, active)}
@@ -261,13 +253,13 @@ const Results = ({
                   }}
                   ref={index === active ? reveal : undefined}
                 >
-                  {machine === null ? (
+                  {subject === null ? (
                     <Outline
                       className="text-muted size-4 shrink-0"
                       name={PAGE_ICON[to.kind]}
                     />
                   ) : (
-                    <SystemMark machine={machine} />
+                    <SubjectMark subject={subject} />
                   )}
                   <span className="min-w-0 flex-1">
                     <span

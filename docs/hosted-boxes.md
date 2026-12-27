@@ -1,6 +1,6 @@
 # Set up a hosted box
 
-devbox has a start script for Upstash Box and one for instabox. Both run `devbox up` with the flags that box needs.
+devbox has a start script for Upstash Box and one for instabox. Both run `devbox up` with the flags that box needs. On the hub page, **New machine**, **Make one at a provider** has both commands.
 
 ## Upstash Box
 

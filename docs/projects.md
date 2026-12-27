@@ -4,11 +4,13 @@ A project is a repo or an image that runs on one of your machines behind its own
 
 ## Get a machine ready
 
-The machine needs [`devboxd`](daemon.md), `git` and Docker. It needs ports 80 and 443 free, and open to visitors. On Ubuntu or Debian, a [blueprint](provision.md#write-a-blueprint) can bring Docker from the first boot:
+The machine needs [`devboxd`](daemon.md), `git` and Docker. It needs ports 80 and 443 free, and open to visitors. On Ubuntu, or Debian 13 and newer, a [blueprint](provision.md#write-a-blueprint) can bring Docker from the first boot:
 
 ```json
 "packages": ["docker.io", "docker-buildx"]
 ```
+
+Debian 12 has no `docker-buildx`, so [install Docker from its own packages](https://docs.docker.com/engine/install/debian/) there.
 
 A machine does only what its own settings allow. Run `enroll` again with the ops this page needs beside those it has:
 
@@ -39,6 +41,12 @@ set public_tcp { type inet_service; flags interval; elements = { 22, 80, 443 } }
 Then load it with `sudo systemctl reload t3os-firewall`. An update of t3os can bring its own copy of that file, so look again after one.
 
 ## Set up a project
+
+On the hub, open **New project** and paste the address of a repo. For a public repo on GitHub, the hub reads its branch, whether it has a Dockerfile, the port in it, and the names in its `.env.example` or `.env.sample`. The page shows what it found, and each part can be changed there. Add a domain and press **Deploy**. For any other repo you check the rest yourself. The page starts with `main`, port 3000 and `/`.
+
+A value you type under **Secrets** goes to the machine right after the project does, [sealed to it](#give-it-secrets), while the first release is still being built. One that starts sooner than that comes up without it, so deploy again. The page offers this over HTTPS, on a machine that allows `project-secret`.
+
+A project is made of these:
 
 | Field | What it is |
 | --- | --- |
@@ -219,6 +227,8 @@ The hub on Cloudflare sends a [notice](notices.md#what-the-hub-sends) when a pro
 
 > [!NOTE]
 > The check never leaves the machine, so it says nothing of your domain, its DNS or its certificate.
+
+The hub's page shows each live project by its site's own icon, so your site's log may show whoever has the page open asking for `/favicon.ico`, then `/favicon.svg` if there is none, with no referrer.
 
 ## Let an agent deploy
 

@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 
-import { hostAndPath, isSshRepo, keysPage, repoPage } from "@/lib/repo";
+import {
+  addressIn,
+  hostAndPath,
+  isOnlyOwner,
+  isSshRepo,
+  keysPage,
+  namesRepo,
+  repoPage,
+  sshOf,
+} from "@/lib/repo";
 
 test("a repo reads the same however its address is written", () => {
   expect(hostAndPath("https://github.com/example/web.git")).toBe(
@@ -32,4 +41,48 @@ test("a deploy key goes where the repo's host takes one", () => {
     "https://gitlab.com/team/apps/web/-/settings/repository"
   );
   expect(keysPage("git@git.example.com:team/web")).toBeNull();
+});
+
+test.each([
+  ["https://github.com/example/web", "https://github.com/example/web", null],
+  [" https://github.com/example/web/ ", "https://github.com/example/web", null],
+  ["github.com/example/web.git", "https://github.com/example/web.git", null],
+  [
+    "https://github.com/example/web/tree/feat/new?tab=readme-ov-file#run",
+    "https://github.com/example/web",
+    "feat/new",
+  ],
+  [
+    "https://github.com/example/web/issues/7",
+    "https://github.com/example/web",
+    null,
+  ],
+  ["gitlab.com/team/apps/web", "https://gitlab.com/team/apps/web", null],
+  ["git@github.com:example/web.git", "git@github.com:example/web.git", null],
+  ["web", "web", null],
+])("%s is the repo at %s", (typed, url, branch) => {
+  expect(addressIn(typed)).toEqual({ branch, url });
+});
+
+test("an address names a repo once it goes past the owner", () => {
+  expect(namesRepo("https://github.com/example/web")).toBe(true);
+  expect(namesRepo("git@github.com:example/web")).toBe(true);
+  expect(namesRepo("https://github.com/example")).toBe(false);
+  expect(namesRepo("https://github.com/example/")).toBe(false);
+  expect(namesRepo("web")).toBe(false);
+});
+
+test("an address stops at its owner only on a host whose repos are below one", () => {
+  expect(isOnlyOwner("https://github.com/example")).toBe(true);
+  expect(isOnlyOwner("https://github.com/example/web")).toBe(false);
+  expect(isOnlyOwner("https://git.example.com/web")).toBe(false);
+});
+
+test("a private repo's ssh address comes from its web one", () => {
+  expect(sshOf("https://github.com/example/web")).toBe(
+    "git@github.com:example/web.git"
+  );
+  expect(sshOf("https://gitlab.com/team/apps/web.git")).toBe(
+    "git@gitlab.com:team/apps/web.git"
+  );
 });

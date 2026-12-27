@@ -42,6 +42,7 @@ import { RemoveProject } from "@/components/remove-project";
 import { Secrets } from "@/components/secrets";
 import { SetUp } from "@/components/set-up";
 import { StandingText } from "@/components/standing";
+import { ProjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
 import { databasesIn, databasesOf, databasesOn } from "@/lib/databases";
@@ -400,7 +401,10 @@ const Known = ({
         current={tab}
         head={
           <div>
-            <ProjectHead name={name}>
+            <ProjectHead
+              mark={<ProjectMark className="size-5" project={project} />}
+              name={name}
+            >
               <span className={`${STATE_PILL} bg-fg/4 px-3`}>
                 <StandingText alone project={project} standing={standing} />
               </span>

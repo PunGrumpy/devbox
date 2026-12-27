@@ -44,6 +44,7 @@ import { Clipped } from "@/components/popover";
 import { ProjectBody, ProjectHead } from "@/components/project-frame";
 import { When } from "@/components/project-releases";
 import { Steps } from "@/components/steps";
+import { SubjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
 import { listed } from "@/lib/count";
 import { requestDatabaseRemoval } from "@/lib/database-ops";
@@ -79,6 +80,7 @@ import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { DATABASE_TAB_LABEL, DATABASE_TABS, hrefOf, router } from "@/lib/route";
 import type { DatabaseTab, Route } from "@/lib/route";
+import { projectSubject } from "@/lib/subject";
 
 const PASSED: ReadonlySet<DatabaseStep> = new Set([
   "find",
@@ -419,6 +421,12 @@ const Connected = ({
               database={database}
               key={connection.project}
             >
+              <SubjectMark
+                subject={projectSubject(
+                  { projects },
+                  { machine: on, name: connection.project }
+                )}
+              />
               <PageLink
                 className={`${UNDERLINED_LINK} min-w-0`}
                 href={hrefOf({
@@ -736,7 +744,15 @@ export const DatabasePage = ({
         current={tab}
         head={
           <div>
-            <ProjectHead name={name}>
+            <ProjectHead
+              mark={
+                <SubjectMark
+                  className="size-5"
+                  subject={{ database, kind: "database" }}
+                />
+              }
+              name={name}
+            >
               <span className={`${STATE_PILL} bg-fg/4 px-3`}>
                 <DatabaseStandingText alone database={database} />
               </span>

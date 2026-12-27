@@ -6,19 +6,17 @@ import { siblingsOf } from "@/lib/siblings";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 
+const API = project("api", {
+  releases: [release("2", { outcome: "failed", step: "build" })],
+});
+
 const FLEET = {
   machines: [
     machine("edge-10"),
     machine("edge-7"),
     machine("edge-9", { state: "offline" }),
   ],
-  projects: [
-    project("shop", { machine: "edge-9" }),
-    project("api", {
-      releases: [release("2", { outcome: "failed", step: "build" })],
-    }),
-    project("shop"),
-  ],
+  projects: [project("shop", { machine: "edge-9" }), API, project("shop")],
 };
 
 const said = (route: Route, fleet = FLEET) =>
@@ -63,6 +61,18 @@ describe("what a page can switch to", () => {
       tab: "logs",
     });
     expect(next.find(({ isCurrent }) => isCurrent)?.label).toBe("edge-7");
+  });
+
+  test("each carry what their mark is drawn from", () => {
+    const [first] = siblingsOf(
+      { kind: "project", machine: "edge-7", name: "shop", tab: "overview" },
+      FLEET
+    );
+
+    expect(first?.subject).toEqual({
+      kind: "project",
+      project: API,
+    });
   });
 
   test("is nothing where there is no other, or on a page about neither", () => {

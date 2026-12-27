@@ -46,7 +46,8 @@ export const Step = ({
 );
 
 interface InputProps {
-  first?: boolean;
+  /** Set where nothing is lost when an error pushes what follows down, so no room is kept for it. */
+  gives?: boolean;
   /** What to know about the field, in the line under it while nothing is wrong. */
   hint?: ReactNode;
   id: string;
@@ -57,6 +58,8 @@ interface InputProps {
   onChange: (value: string) => void;
   placeholder: string;
   problem: string | undefined;
+  /** Set where what is typed must not be read over a shoulder. */
+  secret?: boolean;
   shown: boolean;
   value: string;
 }
@@ -66,7 +69,7 @@ interface InputProps {
  * below moves when one takes the place of the other.
  */
 export const Input = ({
-  first = false,
+  gives = false,
   hint,
   id,
   label,
@@ -75,6 +78,7 @@ export const Input = ({
   onChange,
   placeholder,
   problem,
+  secret = false,
   shown,
   value,
 }: InputProps) => {
@@ -84,8 +88,7 @@ export const Input = ({
   const field = {
     "aria-describedby": invalid ? `${id}-note` : hintId,
     "aria-invalid": invalid,
-    autoComplete: "off",
-    "data-autofocus": first ? "" : undefined,
+    autoComplete: secret ? "new-password" : "off",
     onChange: ({ target }: ChangeEvent<{ value: string }>) => {
       onChange(target.value);
     },
@@ -101,11 +104,18 @@ export const Input = ({
         {label}
       </label>
       {lines === undefined ? (
-        <input className={FIELD} list={list} {...field} />
+        <input
+          className={FIELD}
+          list={list}
+          type={secret ? "password" : "text"}
+          {...field}
+        />
       ) : (
         <textarea className={`${FIELD} resize-y`} rows={lines} {...field} />
       )}
-      <div className="grid grid-cols-1 text-xs *:[grid-area:1/1]">
+      <div
+        className={`grid grid-cols-1 text-xs *:[grid-area:1/1] ${gives && hint === undefined && !invalid ? "hidden" : ""}`}
+      >
         <p className="text-fg min-h-4" id={`${id}-note`}>
           {invalid ? problem : null}
         </p>

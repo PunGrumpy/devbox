@@ -1,384 +1,49 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useSyncExternalStore } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 
+import { CloudflareCard, Tunnels } from "@/components/cloudflare";
 import {
-  ActionButton,
-  ActionNotice,
-  Ask,
-  useAnchor,
-  useFocusBack,
-  useMachineAction,
-} from "@/components/actions";
-import { IconTile, IntegrationMark } from "@/components/brand";
-import { Command } from "@/components/command";
-import {
-  ACTION,
-  Badge,
-  BusyLabel,
   CARD,
   Card,
-  CardFoot,
   COLUMN,
+  EmptyCard,
   INTEGRATION_ABOUT,
   INTEGRATION_ROW,
   INTEGRATION_WORDS,
   PILL,
-  PRIMARY,
   Section,
   UNDERLINED_LINK,
   WHOLE_LINK,
 } from "@/components/frame";
+import { useHubSettings } from "@/components/hub-settings";
 import { LinkOutIcon } from "@/components/icons";
+import { AccessCard, IntegrationTile } from "@/components/integration-parts";
+import { useNoticePlaces } from "@/components/looks";
+import { SeverityMark } from "@/components/mark";
 import { McpCommand } from "@/components/mcp-command";
+import { NoticePlaces } from "@/components/notice-places";
 import { PageLink } from "@/components/page-link";
-import { RoleText } from "@/components/role";
-import { Select } from "@/components/select";
+import { Refresh } from "@/components/pages";
+import { PlaceWords, StandingsWords } from "@/components/skeleton-integrations";
+import { agentTokensStore } from "@/lib/agent-tokens-store";
+import type { HubSettings } from "@/lib/hub-settings";
 import {
-  connectedSentence,
-  HUB_ACTIONS,
-  requestAction,
-  requestConnect,
-} from "@/lib/actions";
-import type { ActionOutcome, ConnectRequest, Named } from "@/lib/actions";
-import {
-  connectedTo,
-  HOSTED_BOXES,
-  INTEGRATION_GROUPS,
   INTEGRATIONS,
+  isNoticeService,
   MCP_STEPS,
-  TOKEN_NOTE,
+  standingsOf,
 } from "@/lib/integrations";
-import type { IntegrationId } from "@/lib/integrations";
-import { hostnameIn } from "@/lib/machines";
-import type { Cloudflare, Made } from "@/lib/machines";
+import type { IntegrationId, Standing } from "@/lib/integrations";
+import { ago } from "@/lib/machines";
+import type { Cloudflare, Made, Snapshot } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
+import type { NoticePlace } from "@/lib/notice-places";
+import { noticePlacesStore } from "@/lib/notice-places-store";
+import type { Ask } from "@/lib/roles";
 import { hrefOf } from "@/lib/route";
-import { markSignedOut, refreshAfterChange } from "@/lib/store";
-
-interface Notice {
-  readonly message: string;
-  readonly ok: boolean;
-}
-
-const FIELD =
-  "edge text-sm text-fg rounded-panel w-full px-3 py-2 [--fill:var(--surface)]";
-
-const settle = async (
-  outcome: ActionOutcome,
-  onNotice: (notice: Notice | null) => void,
-  sayDone: boolean
-) => {
-  if (outcome.signedOut) {
-    markSignedOut();
-
-    return;
-  }
-
-  if (!outcome.ok || sayDone) {
-    onNotice({ message: outcome.message, ok: outcome.ok });
-  }
-
-  if (outcome.ok) {
-    await refreshAfterChange();
-  }
-};
-
-interface PickProps {
-  label: string;
-  onChange: (value: string) => void;
-  options: readonly Named[];
-  value: string;
-  optionValue: (option: Named) => string;
-}
-
-const Pick = ({ label, onChange, options, value, optionValue }: PickProps) => (
-  <div className="flex flex-col gap-2">
-    <Select
-      className={`${FIELD} flex cursor-pointer items-center justify-between gap-2 text-left hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]`}
-      label={label}
-      labelShown
-      onChoose={onChange}
-      options={options.map((option) => ({
-        label: option.name,
-        value: optionValue(option),
-      }))}
-      value={value}
-    />
-  </div>
-);
-
-const idOf = (option: Named) => option.id;
-const nameOf = (option: Named) => option.name;
-
-interface CardProps {
-  notice: ReactNode;
-  onNotice: (notice: Notice | null) => void;
-}
-
-const ConnectForm = ({ notice, onNotice }: CardProps) => {
-  const inputId = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState("");
-  const [phase, setPhase] = useState<"idle" | "sending">("idle");
-  const [accounts, setAccounts] = useState<readonly Named[] | null>(null);
-  const [account, setAccount] = useState("");
-  const [zones, setZones] = useState<readonly Named[] | null>(null);
-  const [zone, setZone] = useState("");
-
-  const handleSubmit = async () => {
-    const token = value.trim();
-
-    if (token === "") {
-      input.current?.focus();
-
-      return;
-    }
-
-    const connect: ConnectRequest = { token };
-
-    if (accounts !== null) {
-      connect.account = account;
-    }
-
-    if (zones !== null) {
-      connect.zone = zone;
-    }
-
-    setValue("");
-    setPhase("sending");
-    onNotice(null);
-
-    const outcome = await requestConnect(connect);
-
-    setPhase("idle");
-
-    if (outcome.choices?.what === "account") {
-      setAccounts(outcome.choices.options);
-      setAccount(outcome.choices.options[0]?.id ?? "");
-      setZones(null);
-    } else if (outcome.choices?.what === "zone") {
-      setZones(outcome.choices.options);
-      setZone(outcome.choices.options[0]?.name ?? "");
-    }
-
-    if (!outcome.ok) {
-      input.current?.focus();
-    }
-
-    await settle(outcome, onNotice, false);
-  };
-
-  const sending = phase === "sending";
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void handleSubmit();
-      }}
-    >
-      <div className="p-4">
-        <div className="flex flex-col gap-4">
-          {accounts === null ? null : (
-            <Pick
-              label="Account"
-              onChange={setAccount}
-              options={accounts}
-              value={account}
-              optionValue={idOf}
-            />
-          )}
-          {zones === null ? null : (
-            <Pick
-              label="Zone"
-              onChange={setZone}
-              options={zones}
-              value={zone}
-              optionValue={nameOf}
-            />
-          )}
-          <label className="sr-only" htmlFor={inputId}>
-            Cloudflare API token
-          </label>
-          <input
-            autoComplete="off"
-            className={`${FIELD} placeholder:text-muted font-mono`}
-            id={inputId}
-            onChange={(event) => {
-              setValue(event.target.value);
-            }}
-            placeholder="Paste API token"
-            readOnly={sending}
-            ref={input}
-            spellCheck={false}
-            type="password"
-            value={value}
-          />
-        </div>
-        {notice}
-      </div>
-      <CardFoot
-        note={
-          sending ? (
-            <p aria-live="polite">{HUB_ACTIONS.connect.sending()}</p>
-          ) : (
-            <p>{TOKEN_NOTE}</p>
-          )
-        }
-      >
-        <button
-          aria-busy={sending}
-          className={PRIMARY}
-          disabled={sending || value.trim() === ""}
-          type="submit"
-        >
-          <BusyLabel
-            busy={sending}
-            idle={HUB_ACTIONS.connect.label}
-            working={HUB_ACTIONS.connect.busyLabel}
-          />
-        </button>
-      </CardFoot>
-    </form>
-  );
-};
-
-interface ConnectedProps extends CardProps {
-  cloudflare: Cloudflare;
-}
-
-type DisconnectPhase = "confirming" | "idle" | "sending";
-
-const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
-  const [phase, setPhase] = useState<DisconnectPhase>("idle");
-  const { attach, element, ref } = useAnchor();
-  const spec = HUB_ACTIONS.disconnect;
-  const confirming = phase === "confirming";
-  const sending = phase === "sending";
-
-  useFocusBack(ref, phase !== "idle");
-
-  const handleCancel = () => {
-    setPhase("idle");
-  };
-
-  const handleConfirm = async () => {
-    setPhase("sending");
-    onNotice(null);
-
-    const outcome = await requestAction("disconnect", "");
-
-    setPhase("idle");
-    await settle(outcome, onNotice, true);
-  };
-
-  return (
-    <>
-      <div className="p-4">
-        <p className="text-muted text-sm">{connectedSentence(cloudflare)}</p>
-        {sending ? (
-          <p
-            aria-live="polite"
-            className="enter border-line text-muted mt-4 border-t pt-3 text-sm"
-          >
-            {spec.sending()}
-          </p>
-        ) : null}
-        {notice}
-      </div>
-      <CardFoot>
-        <button
-          aria-busy={sending}
-          aria-expanded={confirming}
-          className={ACTION}
-          disabled={sending}
-          onClick={() => {
-            if (confirming) {
-              handleCancel();
-
-              return;
-            }
-
-            onNotice(null);
-            setPhase("confirming");
-          }}
-          ref={attach}
-          type="button"
-        >
-          <BusyLabel
-            busy={sending}
-            idle={spec.label}
-            working={spec.busyLabel}
-          />
-        </button>
-        <Ask
-          anchor={element}
-          confirmLabel={spec.label}
-          message={spec.confirm()}
-          onCancel={handleCancel}
-          onConfirm={() => {
-            void handleConfirm();
-          }}
-          open={confirming}
-          sending={sending}
-        />
-      </CardFoot>
-    </>
-  );
-};
-
-const CloudflareRead = ({ cloudflare }: { cloudflare: Cloudflare | null }) => (
-  <div className={CARD}>
-    <p className="p-4 text-sm">
-      {cloudflare === null
-        ? "The hub has no Cloudflare login."
-        : connectedSentence(cloudflare)}
-    </p>
-    <CardFoot
-      note={
-        <p>
-          <RoleText ask="connect-cloudflare" what="Changing the login" />
-        </p>
-      }
-    />
-  </div>
-);
-
-const CloudflareCard = ({ cloudflare }: { cloudflare: Cloudflare | null }) => {
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const may = useMay();
-  const card = useRef<HTMLDivElement>(null);
-
-  useFocusBack(card, cloudflare !== null);
-  useFocusBack(card, cloudflare === null);
-
-  const said =
-    notice === null ? null : (
-      <p
-        aria-live="polite"
-        className={`enter border-line mt-4 border-t pt-3 text-sm ${notice.ok ? "text-muted" : "text-fg"}`}
-        role={notice.ok ? undefined : "alert"}
-      >
-        {notice.message}
-      </p>
-    );
-
-  if (!may("connect-cloudflare")) {
-    return <CloudflareRead cloudflare={cloudflare} />;
-  }
-
-  return (
-    <div className={CARD} ref={card} tabIndex={-1}>
-      {cloudflare === null ? (
-        <ConnectForm notice={said} onNotice={setNotice} />
-      ) : (
-        <Connected cloudflare={cloudflare} notice={said} onNotice={setNotice} />
-      )}
-    </div>
-  );
-};
+import { getNow, getServerNow, subscribe } from "@/lib/store";
 
 const McpCard = () => (
   <Card className="gap-3">
@@ -396,55 +61,72 @@ const McpCard = () => (
   </Card>
 );
 
-const HostedBox = ({ id }: { id: keyof typeof HOSTED_BOXES }) => (
-  <Card className="gap-3">
-    <p className="text-muted text-sm">{HOSTED_BOXES[id].steps}</p>
-    <Command text={HOSTED_BOXES[id].command} />
-  </Card>
-);
-
-const TunnelRow = ({ made }: { made: Made }) => {
-  const control = useMachineAction(made.name);
-  const may = useMay();
-
-  return (
-    <li className="p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm wrap-anywhere">{hostnameIn(made)}</p>
-          <p className="text-muted text-sm">{`Made for ${made.name}`}</p>
-        </div>
-        {may("take-down") ? (
-          <ActionButton action="take-down" control={control} />
-        ) : null}
-      </div>
-      <ActionNotice control={control} eligible={["take-down"]} />
-    </li>
-  );
+const handleRetry = async () => {
+  await noticePlacesStore.refresh();
 };
 
-const Tunnels = ({ tunnels }: { tunnels: readonly Made[] }) => (
-  <Section title="Hostnames at Cloudflare">
-    <ul className={`${CARD} divide-line flex flex-col divide-y`}>
-      {tunnels.map((made) => (
-        <TunnelRow key={made.name} made={made} />
-      ))}
-    </ul>
-  </Section>
+const NotSaid = ({ why }: { why: string }) => (
+  <div className="flex flex-col items-start gap-3" role="alert">
+    <p className="text-muted text-sm">{why}</p>
+    <Refresh label="Try again" onRefresh={handleRetry} />
+  </div>
 );
 
-interface IntegrationProps {
+const Waiting = ({ children }: PropsWithChildren) => (
+  <div aria-busy="true" className="flex flex-col gap-8" inert>
+    {children}
+  </div>
+);
+
+const WithoutPlaces = ({
+  access,
+  why,
+}: {
+  access: ReactNode;
+  why: string | null;
+}) =>
+  why === null ? (
+    <Waiting>
+      <PlaceWords />
+    </Waiting>
+  ) : (
+    <>
+      <NotSaid why={why} />
+      {access}
+    </>
+  );
+
+export interface IntegrationPageProps {
+  /** Whether the hub has what it takes to keep an address. */
+  canSave?: boolean;
   cloudflare: Cloudflare | null;
   id: IntegrationId;
+  /** Where the hub sends its notices, or null while it has not said. */
+  places?: readonly NoticePlace[] | null;
+  /** How the hub is set up, or null when it did not say. */
+  settings?: HubSettings | null;
   /** What the hub made at Cloudflare and has not taken down. */
   tunnels?: readonly Made[];
+  /** Why the hub did not say where it sends notices, or null when it did. */
+  why?: string | null;
 }
 
-const SetUp = ({ cloudflare, id, tunnels }: IntegrationProps) => {
+const SetUp = ({
+  canSave = true,
+  cloudflare,
+  id,
+  places = null,
+  settings = null,
+  tunnels,
+  why = null,
+}: IntegrationPageProps) => {
+  const access = <AccessCard id={id} />;
+
   switch (id) {
     case "cloudflare": {
       return (
         <>
+          {access}
           <CloudflareCard cloudflare={cloudflare} />
           {tunnels === undefined || tunnels.length === 0 ? null : (
             <Tunnels tunnels={tunnels} />
@@ -453,21 +135,30 @@ const SetUp = ({ cloudflare, id, tunnels }: IntegrationProps) => {
       );
     }
 
-    case "instabox":
-    case "upstash": {
-      return <HostedBox id={id} />;
-    }
-
-    case "machine-list": {
-      return (
-        <Card>
-          <Command text="devbox machines --json" />
-        </Card>
+    case "discord":
+    case "ntfy":
+    case "slack":
+    case "webhook": {
+      return places === null ? (
+        <WithoutPlaces access={access} why={why} />
+      ) : (
+        <NoticePlaces
+          access={access}
+          canSave={canSave}
+          places={places}
+          service={id}
+          settings={settings}
+        />
       );
     }
 
     case "mcp": {
-      return <McpCard />;
+      return (
+        <>
+          {access}
+          <McpCard />
+        </>
+      );
     }
 
     default: {
@@ -476,24 +167,14 @@ const SetUp = ({ cloudflare, id, tunnels }: IntegrationProps) => {
   }
 };
 
-const Tile = ({ id }: { id: IntegrationId }) => (
-  <IconTile>
-    <IntegrationMark className="text-muted size-5" id={id} />
-  </IconTile>
-);
-
-/** One integration's own page: what it is, a way to its docs, and what it takes to set up. */
-export const IntegrationPage = ({
-  cloudflare,
-  id,
-  tunnels,
-}: IntegrationProps) => {
-  const { about, doc, name } = INTEGRATIONS[id];
+/** One integration's own page, the same before it is connected and after: what it is, what the hub does with it, and how to connect or change it. */
+export const IntegrationPage = (props: IntegrationPageProps) => {
+  const { about, doc, name } = INTEGRATIONS[props.id];
 
   return (
     <div className={`${COLUMN} gap-6 pt-8`}>
       <header className="flex items-center gap-3">
-        <Tile id={id} />
+        <IntegrationTile id={props.id} />
         <div className="min-w-0 flex-1">
           <h1 className="font-heading text-lg">{name}</h1>
           <p className="text-muted text-sm">{about}</p>
@@ -503,99 +184,200 @@ export const IntegrationPage = ({
           <LinkOutIcon />
         </a>
       </header>
-      <SetUp cloudflare={cloudflare} id={id} tunnels={tunnels} />
+      <SetUp {...props} />
     </div>
   );
 };
 
-interface RowProps {
-  account: string | null;
-  id: IntegrationId;
-}
+const CHANGES: Partial<Record<IntegrationId, Ask>> = {
+  cloudflare: "connect-cloudflare",
+  discord: "add-notice-place",
+  ntfy: "add-notice-place",
+  slack: "add-notice-place",
+  webhook: "add-notice-place",
+};
 
-const Row = ({ account, id }: RowProps) => {
-  const { about, action, doc, name } = INTEGRATIONS[id];
+const leadsTo = ({ id, kind }: Standing) => {
+  if (kind === "broken") {
+    return "Review";
+  }
+
+  return kind === "connected" ? "Manage" : INTEGRATIONS[id].action;
+};
+
+const Row = ({ standing }: { standing: Standing }) => {
+  const now = useSyncExternalStore(subscribe, getNow, getServerNow);
+  const { id, kind, lastAt = null, said } = standing;
+  const { about, name } = INTEGRATIONS[id];
   const may = useMay();
-  const leads = account === null ? action : "Manage";
-
-  const label =
-    id === "cloudflare" && !may("connect-cloudflare") ? "View" : leads;
+  const ask = CHANGES[id];
+  const label = ask === undefined || may(ask) ? leadsTo(standing) : "View";
 
   return (
     <li
-      className={`hover:bg-fg/4 relative transition-[background-color] duration-(--speed-quick) ${INTEGRATION_ROW}`}
+      className={`hover:bg-fg/4 group relative transition-[background-color] duration-(--speed-quick) ${INTEGRATION_ROW}`}
     >
-      <Tile id={id} />
+      <IntegrationTile id={id} />
       <div className={INTEGRATION_WORDS}>
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-heading text-sm">{name}</h3>
-          {account === null ? null : <Badge>Connected</Badge>}
-          <a
-            aria-label={`${name} in the docs`}
-            className="text-muted hover:text-fg relative z-10 transition-[color] duration-(--speed-quick) after:absolute after:-inset-2"
-            href={doc}
-            rel="noreferrer"
-            target="_blank"
+        <h3 className="font-heading text-sm">
+          <PageLink
+            className={WHOLE_LINK}
+            href={hrefOf({ integration: id, kind: "integrations" })}
           >
-            <LinkOutIcon className="size-3.5" />
-          </a>
-        </div>
-        <p className={`text-muted text-sm ${INTEGRATION_ABOUT}`}>{about}</p>
+            {name}
+          </PageLink>
+        </h3>
+        <p
+          className={`text-sm wrap-anywhere ${INTEGRATION_ABOUT} ${kind === "broken" ? "flex gap-2" : "text-muted"}`}
+        >
+          {kind === "broken" ? <SeverityMark severity="warning" /> : null}
+          <span className="min-w-0">
+            {said ?? about}
+            {lastAt === null ? null : ` Last sent ${ago(lastAt, now)}.`}
+          </span>
+        </p>
       </div>
-      {account === null ? null : (
-        <span className="text-muted max-side:hidden max-w-48 truncate text-sm">
-          {account}
-        </span>
-      )}
-      <PageLink
-        aria-label={`${label} ${name}`}
-        className={`${ACTION} static! ${WHOLE_LINK}`}
-        href={hrefOf({ integration: id, kind: "integrations" })}
-      >
+      <span className="text-muted group-hover:text-fg shrink-0 text-sm transition-[color] duration-(--speed-quick)">
         {label}
-      </PageLink>
+      </span>
     </li>
   );
 };
 
-interface GroupProps {
-  cloudflare: Cloudflare | null;
-  ids: readonly IntegrationId[];
-  title: string;
+const Rows = ({ standings }: { standings: readonly Standing[] }) => (
+  <ul className={`${CARD} divide-line flex flex-col divide-y`}>
+    {standings.map((standing) => (
+      <Row key={standing.id} standing={standing} />
+    ))}
+  </ul>
+);
+
+interface StandingRowsProps {
+  standings: readonly Standing[];
+  why: string | null;
 }
 
-const Group = ({ cloudflare, ids, title }: GroupProps) => {
-  const heading = useId();
-  const connected = new Set<IntegrationId>(connectedTo(cloudflare));
+const StandingRows = ({ standings, why }: StandingRowsProps) => {
+  const connected = standings.filter(({ kind }) => kind !== "open");
+  const open = standings.filter(({ kind }) => kind === "open");
 
   return (
-    <section aria-labelledby={heading}>
-      <h2 className="text-muted mb-2 text-sm" id={heading}>
-        {title}
-      </h2>
-      <ul className={`${CARD} divide-line flex flex-col divide-y`}>
-        {ids.map((id) => (
-          <Row
-            account={connected.has(id) ? (cloudflare?.zone ?? null) : null}
-            id={id}
-            key={id}
-          />
-        ))}
-      </ul>
-    </section>
+    <>
+      <Section title="Connected">
+        {connected.length === 0 ? (
+          <EmptyCard>
+            {why === null
+              ? "Nothing yet. Pick one below to connect it."
+              : "Nothing the hub has told of."}
+          </EmptyCard>
+        ) : (
+          <Rows standings={connected} />
+        )}
+      </Section>
+      {why === null ? null : <NotSaid why={why} />}
+      {open.length === 0 ? null : (
+        <Section title="Can be connected">
+          <Rows standings={open} />
+        </Section>
+      )}
+    </>
   );
 };
 
-/** Everything outside devbox that the hub works with: a row each, in groups, whose button leads to its own page. */
-export const Integrations = ({
-  cloudflare,
-}: {
-  cloudflare: Cloudflare | null;
-}) => (
+interface IntegrationsProps {
+  /** How the hub stands with each, or null while it has not said. */
+  standings: readonly Standing[] | null;
+  /** Why the hub did not say where it sends notices, or null when it did. */
+  why?: string | null;
+}
+
+/** Everything outside devbox that the hub works with, a row each that leads to its own page: what is connected, then what can be. */
+export const Integrations = ({ standings, why = null }: IntegrationsProps) => (
   <div className={`${COLUMN} gap-8 pt-8`}>
     <h1 className="font-heading text-lg">Integrations</h1>
-    {INTEGRATION_GROUPS.map(({ ids, title }) => (
-      <Group cloudflare={cloudflare} ids={ids} key={title} title={title} />
-    ))}
+    {standings === null ? (
+      <Waiting>
+        <StandingsWords />
+      </Waiting>
+    ) : (
+      <StandingRows standings={standings} why={why} />
+    )}
   </div>
 );
+
+const useAgents = () => {
+  const { rows, why } = useSyncExternalStore(
+    agentTokensStore.subscribe,
+    agentTokensStore.getState,
+    agentTokensStore.getServerState
+  );
+
+  return { agents: rows?.length ?? null, asked: rows !== null || why !== null };
+};
+
+interface IntegrationsPartProps {
+  id: IntegrationId | undefined;
+  snapshot: Pick<Snapshot, "cloudflare" | "generatedAt" | "tunnels">;
+}
+
+const All = ({
+  snapshot: { cloudflare, generatedAt },
+}: Pick<IntegrationsPartProps, "snapshot">) => {
+  const { places, why } = useNoticePlaces(generatedAt);
+  const { agents, asked } = useAgents();
+  const { answer } = useHubSettings();
+  const settings = answer.kind === "read" ? answer.settings : null;
+
+  const isTold =
+    (places !== null || why !== null) && asked && answer.kind !== "asked";
+
+  return (
+    <Integrations
+      standings={
+        isTold ? standingsOf({ agents, cloudflare, places, settings }) : null
+      }
+      why={places === null ? why : null}
+    />
+  );
+};
+
+const NoticeService = ({
+  id,
+  snapshot: { cloudflare, generatedAt },
+}: Pick<IntegrationsPartProps, "snapshot"> & { id: IntegrationId }) => {
+  const { canSave, places, why } = useNoticePlaces(generatedAt);
+  const { answer } = useHubSettings();
+
+  const isTold =
+    answer.kind !== "asked" ||
+    (places ?? []).some(({ service }) => service === id);
+
+  return (
+    <IntegrationPage
+      canSave={canSave}
+      cloudflare={cloudflare}
+      id={id}
+      places={isTold ? places : null}
+      settings={answer.kind === "read" ? answer.settings : null}
+      why={why}
+    />
+  );
+};
+
+/** The Integrations page or one of its own. Only what the hub has to be asked for waits. */
+export const IntegrationsPart = ({ id, snapshot }: IntegrationsPartProps) => {
+  if (id === undefined) {
+    return <All snapshot={snapshot} />;
+  }
+
+  return isNoticeService(id) ? (
+    <NoticeService id={id} key={id} snapshot={snapshot} />
+  ) : (
+    <IntegrationPage
+      cloudflare={snapshot.cloudflare}
+      id={id}
+      key={id}
+      tunnels={snapshot.tunnels}
+    />
+  );
+};

@@ -62,10 +62,10 @@ const current = (html: string) =>
 const links = (html: string) =>
   elementsOf(html, "a").map(({ attributes }) => attributes.get("href"));
 
-const countedLook = (urgent: number) =>
+const countedLook = (looks: number) =>
   elementsOf(
     renderToStaticMarkup(
-      <Nav machines={[]} route={{ kind: "overview" }} urgent={urgent} />
+      <Nav machines={[]} looks={looks} route={{ kind: "overview" }} />
     ),
     'a[href="#/look"]'
   ).map(({ text }) => text);
@@ -83,7 +83,6 @@ describe("the sidebar", () => {
       "Home",
       "Needs a look",
       "Activity",
-      "Record",
       "Machines",
       "Agents",
       "Backups",
@@ -111,7 +110,6 @@ describe("the sidebar", () => {
       "#/",
       "#/look",
       "#/activity",
-      "#/activity/record",
       "#/projects",
       "#/databases",
       "#/releases",
@@ -166,7 +164,7 @@ describe("the sidebar", () => {
     }
   );
 
-  test("counts what needs the person now beside Needs a look, and nothing when nothing does", () => {
+  test("counts what needs a look beside Needs a look, and nothing when nothing does", () => {
     expect(countedLook(3)).toEqual(["Needs a look3 waiting"]);
     expect(countedLook(0)).toEqual(["Needs a look"]);
   });
@@ -400,8 +398,8 @@ describe("the Machines page", () => {
     expect(filters(html)).toEqual([]);
     expect(elementsOf(html, "input")).toEqual([]);
     expect(textOf(html)).toContain("No machines yet.");
-    expect(elementsOf(html, "button").map(({ text }) => text)).toContain(
-      "Add a machine"
+    expect(elementsOf(html, "a").map(({ text }) => text)).toContain(
+      "New machine"
     );
   });
 });
@@ -436,7 +434,7 @@ describe("the crumb in the top bar", () => {
     [{ kind: "overview" }, ["devbox", "Home"]],
     [{ kind: "machines", state: null }, ["devbox", "Machines"]],
     [{ kind: "machines", state: "offline" }, ["devbox", "Machines"]],
-    [{ kind: "activity", status: "failed" }, ["devbox", "Activity"]],
+    [{ kind: "activity", show: "failed" }, ["devbox", "Activity"]],
     [{ kind: "agents", machine: null }, ["devbox", "Agents"]],
   ] as const satisfies readonly (readonly [Route, readonly string[]])[])(
     "on %o reads %o, the page's name its one title and the page that shows",
@@ -459,15 +457,6 @@ describe("the crumb in the top bar", () => {
     expect(elementsOf(html, "h1")).toEqual([]);
     expect(here(html)).toEqual(["Integrations"]);
     expect(links(html)).toEqual(["#/"]);
-  });
-
-  test("on the record names it after Activity, which it links to, and is the one title", () => {
-    const html = crumb({ kind: "record" });
-
-    expect(steps(html)).toEqual(["devbox", "Activity", "Record"]);
-    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual(["Record"]);
-    expect(here(html)).toEqual(["Record"]);
-    expect(links(html)).toEqual(["#/", "#/activity"]);
   });
 
   test("on an integration names it after Integrations, which links to them all, and adds no title", () => {

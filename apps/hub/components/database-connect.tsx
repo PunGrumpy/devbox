@@ -11,6 +11,7 @@ import { ACTION, PRIMARY, SMALL_ACTION } from "@/components/frame";
 import { RunMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { Select } from "@/components/select";
+import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { TOOL_SELECT } from "@/components/tab-parts";
 import { connectsStore, getServerConnects } from "@/lib/connects";
 import type { Connect } from "@/lib/connects";
@@ -355,9 +356,14 @@ interface ConnectFormProps {
 
 const optionsOf = (from: ConnectFormProps["from"]) =>
   "database" in from
-    ? from.left.map(({ name }) => ({ label: name, value: name }))
+    ? from.left.map((project) => ({
+        label: project.name,
+        mark: <ProjectMark project={project} />,
+        value: project.name,
+      }))
     : from.left.map((database) => ({
         label: `${database.name}, ${engineText(database)}`,
+        mark: <SubjectMark subject={{ database, kind: "database" }} />,
         value: database.name,
       }));
 

@@ -159,6 +159,7 @@ const createWorld = () => {
             dispatch={send}
             fields={null}
             installers={installers}
+            machines={listed}
             run={run()}
             sheet={sheet}
           />

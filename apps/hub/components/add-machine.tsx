@@ -14,6 +14,7 @@ import {
 } from "react";
 import type { Dispatch, ReactNode, Ref } from "react";
 
+import { SystemMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import {
   ActionRow,
@@ -23,21 +24,19 @@ import {
   Input,
   Step,
 } from "@/components/form";
-import { ACTION, PILL, PRIMARY, QUIET_LINK } from "@/components/frame";
+import { ACTION, PRIMARY } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { RunMark } from "@/components/mark";
-import { PageLink } from "@/components/page-link";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
-import { ADD_MACHINE } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
+import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, sameSpec } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
-import { hrefOf } from "@/lib/route";
 import { fleetSkills } from "@/lib/setup";
 import {
   arrivalOf,
@@ -111,7 +110,6 @@ const NameField = ({
   return (
     <div>
       <Input
-        first
         id={ids.name}
         label="Name"
         list={waiting.length === 0 ? undefined : listId}
@@ -182,7 +180,7 @@ const Expired = ({ phase }: { phase: Phase }) =>
     <p aria-live="polite" className={`text-fg text-sm ${ARRIVE}`} role="alert">
       {phase.watch === null
         ? "This command expired. Each code works once, for ten minutes."
-        : `This command expired. Each code works once, for ten minutes. If ${phase.watch.name} ran it in time, it shows here once it reports.`}
+        : `This command expired. Each code works once, for ten minutes. If ${phase.watch.name} ran it in time, it shows here once it connects.`}
     </p>
   ) : null;
 
@@ -276,6 +274,7 @@ interface InstallStepProps {
   /** The fields, which the form draws so it can find one that needs fixing. */
   fields: ReactNode;
   installers: readonly string[];
+  machines: readonly Machine[];
   run: Run;
   sheet: Sheet;
 }
@@ -283,8 +282,12 @@ interface InstallStepProps {
 const From = ({
   dispatch,
   installers,
+  machines,
   sheet,
-}: Pick<InstallStepProps, "dispatch" | "installers" | "sheet">) => (
+}: Pick<
+  InstallStepProps,
+  "dispatch" | "installers" | "machines" | "sheet"
+>) => (
   <Select
     className="edge text-fg inline-flex h-7 max-w-full min-w-0 items-center gap-2 rounded-full pr-3 pl-3 transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]"
     disabled={installers.length < 2 || !editable(sheet)}
@@ -293,7 +296,11 @@ const From = ({
     onChoose={(value) => {
       dispatch({ type: "installer", value });
     }}
-    options={installers.map((name) => ({ label: name, value: name }))}
+    options={installers.map((name) => ({
+      label: name,
+      mark: <SystemMark machine={machineNamed(machines, name)} />,
+      value: name,
+    }))}
     value={installerOf(sheet, installers)}
   />
 );
@@ -306,6 +313,7 @@ export const InstallStep = ({
   dispatch,
   fields,
   installers,
+  machines,
   run,
   sheet,
 }: InstallStepProps) => {
@@ -325,7 +333,12 @@ export const InstallStep = ({
       ) : (
         <ActionRow
           note={
-            <From dispatch={dispatch} installers={installers} sheet={sheet} />
+            <From
+              dispatch={dispatch}
+              installers={installers}
+              machines={machines}
+              sheet={sheet}
+            />
           }
         >
           <button
@@ -345,7 +358,7 @@ const Waiting = ({ name }: { name: string }) => (
   <div className={`flex flex-col gap-1 ${ARRIVE}`}>
     <p className="text-fg flex items-start gap-2 text-sm">
       <RunMark status="running" />
-      {`Waiting for ${name} to report…`}
+      {`Waiting for ${name} to connect…`}
     </p>
     <p className="text-muted text-sm">Keep this open.</p>
   </div>
@@ -365,18 +378,18 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
   const leads = arrival.kind === "arrived" || arrival.kind === "unsure";
 
   return (
-    <Step number={2} title="It reports to this hub">
+    <Step number={2} title="It connects to this hub">
       <output aria-live="polite" className="block">
         {arrival.kind === "waiting" ? <Waiting name={arrival.name} /> : null}
         {arrival.kind === "unsure" ? (
           <span
             className={`text-fg block text-sm ${ARRIVE}`}
-          >{`A machine named ${arrival.name} already reports to this hub, so this page cannot tell its next report from the last.`}</span>
+          >{`A machine named ${arrival.name} is connected to this hub already, so this page cannot tell the new one from it.`}</span>
         ) : null}
         {arrival.kind === "arrived" ? (
           <span className={`text-fg flex items-center gap-2 text-sm ${ARRIVE}`}>
             <Solid className="size-4 shrink-0" name="online" />
-            {`${arrival.name} reported`}
+            {`${arrival.name} is connected`}
           </span>
         ) : null}
       </output>
@@ -684,6 +697,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
                 </fieldset>
               }
               installers={installers}
+              machines={machines}
               run={run}
               sheet={sheet}
             />
@@ -724,7 +738,7 @@ interface AddMachineProps {
   machines: readonly Machine[];
 }
 
-/** What the dialog holds under its head: the steps that add a machine, or why this hub cannot. */
+/** The steps that put devbox on a machine someone codes on and add it, or why this hub cannot. */
 export const AddMachineSheet = ({
   enroll,
   hubKey,
@@ -740,73 +754,5 @@ export const AddMachineSheet = ({
         ? "Set the HUB_KEY secret on the Worker to see the command that adds a machine."
         : "This hub does not say its key. Update devbox on the hub machine to see the command that adds a machine."}
     </p>
-  );
-};
-
-/**
- * Add a machine: a centred modal, as ServerOS draws
- * Connect a machine, that fills a phone's screen. The page behind is inert while it is open, Esc
- * closes it, and focus goes back to what opened it.
- */
-export const AddMachine = (props: AddMachineProps) => {
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const panel = dialog.current;
-
-    const onBackdrop = (event: MouseEvent) => {
-      if (event.target === panel) {
-        panel?.close();
-      }
-    };
-
-    panel?.addEventListener("click", onBackdrop);
-
-    return () => {
-      panel?.removeEventListener("click", onBackdrop);
-    };
-  }, []);
-
-  return (
-    <dialog
-      aria-labelledby={titleId}
-      className="modal bg-surface text-fg font-sans"
-      id={ADD_MACHINE}
-      ref={dialog}
-    >
-      <div className="flex h-full max-h-[inherit] flex-col">
-        <header className="border-line flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 border-b px-6 py-3">
-          <h2 className="font-heading text-base" id={titleId}>
-            Add a machine
-          </h2>
-          {props.enroll ? (
-            <PageLink
-              className={`${QUIET_LINK} ml-auto`}
-              href={hrefOf({ kind: "provision" })}
-              onClick={() => {
-                dialog.current?.close();
-              }}
-            >
-              Make a new one instead
-            </PageLink>
-          ) : null}
-        </header>
-        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <AddMachineSheet {...props} />
-        </div>
-        <footer className="border-line flex min-h-14.5 shrink-0 items-center justify-end border-t px-4">
-          <button
-            className={`${PILL} cursor-pointer`}
-            onClick={() => {
-              dialog.current?.close();
-            }}
-            type="button"
-          >
-            Close
-          </button>
-        </footer>
-      </div>
-    </dialog>
   );
 };

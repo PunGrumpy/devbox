@@ -22,6 +22,7 @@ export const WAIT_MS = {
   install: SHORT_MS,
   journal: LONG_MS,
   log: SHORT_MS,
+  "notice-places": SHORT_MS,
   pair: LONG_MS,
   people: SHORT_MS,
   project: LONG_MS,

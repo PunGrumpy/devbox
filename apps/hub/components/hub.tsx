@@ -10,21 +10,20 @@ import {
 } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
-import { FleetActivity } from "@/components/activity";
-import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
-import { BrandMark } from "@/components/brand";
 import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
-import { IntegrationPage, Integrations } from "@/components/integrations";
+import { IntegrationsPart } from "@/components/integrations";
 import { LoginGate } from "@/components/login";
 import { NeedsALook } from "@/components/look";
+import { useLooks } from "@/components/looks";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
 import { Menu } from "@/components/menu";
+import { NewMachine } from "@/components/new-machine";
 import { NewMenu } from "@/components/new-menu";
 import { PageLink } from "@/components/page-link";
 import {
@@ -39,13 +38,14 @@ import { Clipped } from "@/components/popover";
 import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
-import { NewMachine } from "@/components/provision";
-import { HubRecord } from "@/components/record";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
+import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
+import { HubActivity } from "@/components/timeline";
 import { Topology } from "@/components/topology";
+import { UnwrittenSecrets } from "@/components/unwritten";
 import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
@@ -56,9 +56,8 @@ import type { Chord } from "@/lib/chords";
 import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
-import type { IntegrationId } from "@/lib/integrations";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
-import { looksOf, urgentCount } from "@/lib/look";
+import { urgentCount } from "@/lib/look";
 import {
   ago,
   hostnameIn,
@@ -71,6 +70,7 @@ import {
 import type { Machine, Made, Snapshot } from "@/lib/machines";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
+import { noticePlacesStore } from "@/lib/notice-places-store";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
@@ -142,6 +142,7 @@ const onRefresh = async () => {
     recordStore.refresh(),
     peopleStore.refresh(),
     agentTokensStore.refresh(),
+    noticePlacesStore.refresh(),
     meStore.refresh(),
   ]);
 };
@@ -177,12 +178,8 @@ const STEP_LINK =
 const StepText = ({ step }: { step: Step }) => {
   const text = (
     <>
-      {step.brand === undefined ? null : (
-        <BrandMark
-          brand={step.brand}
-          className="size-4 shrink-0"
-          fallback="machine"
-        />
+      {step.subject === undefined ? null : (
+        <SubjectMark subject={step.subject} />
       )}
       <Clipped>{step.label}</Clipped>
     </>
@@ -232,13 +229,13 @@ const roomFor = ({ href }: Step, index: number) => {
 
 /**
  * Where the page sits, in the top bar: the hub's tile and devbox, then the section, then on a
- * machine its mark and name and a way to the next one. On a phone what is under a section starts at
+ * machine, a project or a database its mark and name and a way to the next one. On a phone what is under a section starts at
  * the section, since the menu beside it leads Home and the name needs the room. The section's name is the page's one title; a machine's page has
  * its own, in its header, so its step is not a heading.
  */
 export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
   const siblings = siblingsOf(route, fleet);
-  const steps = stepsOf(route, viewing);
+  const steps = stepsOf(route, viewing, fleet);
   const deep = steps.length > 1;
 
   return (
@@ -521,24 +518,6 @@ const useLeaving = () => {
   };
 };
 
-const IntegrationsPart = ({
-  id,
-  snapshot: { cloudflare, tunnels },
-}: {
-  id: IntegrationId | undefined;
-  snapshot: Snapshot;
-}) =>
-  id === undefined ? (
-    <Integrations cloudflare={cloudflare} />
-  ) : (
-    <IntegrationPage
-      cloudflare={cloudflare}
-      id={id}
-      key={id}
-      tunnels={tunnels}
-    />
-  );
-
 const useTitle = (route: Route, viewing: Machine | null) => {
   const title = `${stepsOf(route, viewing).at(-1)?.label} · ${HUB_TITLE}`;
 
@@ -616,22 +595,17 @@ export const HubPage = ({
 
   const deploys = projects.phase !== "absent";
 
-  const looks = looksOf({
-    items,
-    machines,
-    now,
-    projects: projects.projects ?? [],
-    troubles: snapshot.projectTroubles,
-  });
+  const looks = useLooks(snapshot, items, projects.projects, now);
 
   const offers = useMemo(
-    () => offersOf({ deploys, enrolls: snapshot.enroll }, user?.role),
-    [deploys, snapshot.enroll, user?.role]
+    () => offersOf({ deploys }, user?.role),
+    [deploys, user?.role]
   );
 
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
+    looks: looks.length,
     urgent: urgentCount(looks),
     signedInAs: user,
     machines,
@@ -653,9 +627,7 @@ export const HubPage = ({
     if (
       machines.length === 0 &&
       (isDatabases(route) ||
-        ["activity", "agents", "backups", "look", "topology"].includes(
-          route.kind
-        ))
+        ["agents", "backups", "look", "topology"].includes(route.kind))
     ) {
       return <NoMachines />;
     }
@@ -669,15 +641,12 @@ export const HubPage = ({
     }
 
     if (route.kind === "activity") {
-      return <FleetActivity filter={route} machines={machines} now={now} />;
-    }
-
-    if (route.kind === "record") {
       return (
-        <HubRecord
+        <HubActivity
           machines={machines}
           now={now}
           projects={projects.projects ?? []}
+          show={route.show}
         />
       );
     }
@@ -721,9 +690,11 @@ export const HubPage = ({
     if (route.kind === "provision") {
       return (
         <NewMachine
+          box={route.box}
           enroll={snapshot.enroll}
           hubKey={snapshot.key}
           machines={machines}
+          way={route.way}
         />
       );
     }
@@ -786,6 +757,7 @@ export const HubPage = ({
         />
       ) : null}
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
+        <UnwrittenSecrets />
         {strays.length === 0 ? null : <Strays tunnels={strays} />}
         {content}
         {status === "not-answering" ? (
@@ -848,13 +820,6 @@ export const HubPage = ({
             />,
             page()
           )}
-      {offers.has("add-machine") ? (
-        <AddMachine
-          enroll={snapshot.enroll}
-          hubKey={snapshot.key}
-          machines={machines}
-        />
-      ) : null}
     </Shell>
   );
 };
