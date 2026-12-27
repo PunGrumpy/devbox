@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -37,7 +38,9 @@ const devboxdOf = (version: string) =>
   `#!/bin/sh\n[ "$1" != --version ] || { echo ${version}; exit 0; }\necho "${version} $*" >>"$ROOT/enrolls"\n`;
 
 const machine = () => {
-  const root = mkdtempSync(path.join(tmpdir(), "devboxd-install-"));
+  const root = realpathSync(
+    mkdtempSync(path.join(tmpdir(), "devboxd-install-"))
+  );
   const at = (...parts: readonly string[]) => path.join(root, ...parts);
   const calls = at("calls");
   const binary = at("usr/local/bin/devboxd");
@@ -72,7 +75,7 @@ const machine = () => {
       `case $1 in`,
       `  is-active) [ -e "$ROOT/proc/7/exe" ] || [ -L "$ROOT/proc/7/exe" ] ;;`,
       `  show) echo 7 ;;`,
-      `  restart) rm "$ROOT/proc/7/exe"; ln -s "$ROOT/usr/local/bin/devboxd" "$ROOT/proc/7/exe" ;;`,
+      `  restart) rm "$ROOT/proc/7/exe"; ln -s "$(readlink -f "$ROOT/usr/local/bin/devboxd")" "$ROOT/proc/7/exe" ;;`,
       `esac`,
     ].join("\n")
   );
@@ -212,6 +215,18 @@ const updated = () => {
   return { m, ran };
 };
 
+const linked = () => {
+  const m = machine();
+  mkdirSync(m.at("usr"), { recursive: true });
+  mkdirSync(m.at("var/usrlocal"), { recursive: true });
+  symlinkSync(m.at("var/usrlocal"), m.at("usr/local"));
+  m.installs(devboxdOf("v2"));
+  m.runsOn(m.at("var/usrlocal/bin/devboxd"));
+  const { code } = m.run();
+
+  return { code, calls: m.calls() };
+};
+
 const stoppedBeforeRestart = () => {
   const m = machine();
   m.installs(devboxdOf("v2"));
@@ -232,13 +247,14 @@ const killedBefore = () => {
   return { code, left: m.left() };
 };
 
-const signalled = () => {
-  const m = machine();
-  m.stub("curl", "kill -TERM $PPID");
-  const { code } = m.run();
+const signalled = () =>
+  ["HUP", "INT", "TERM"].map((signal) => {
+    const m = machine();
+    m.stub("curl", `kill -${signal} $PPID`);
+    const { code } = m.run();
 
-  return { code, left: m.left() };
-};
+    return { signal, code, left: m.left() };
+  });
 
 const cutShort = () => {
   const m = machine();
@@ -255,6 +271,7 @@ const runs = () => ({
   cutShort: cutShort(),
   fresh: fresh(),
   killedBefore: killedBefore(),
+  linked: linked(),
   refused: refused(),
   signalled: signalled(),
   spoiled: spoiled(),
@@ -321,9 +338,18 @@ describe("daemon.sh", () => {
     expect(all).not.toContain("mv");
   });
 
+  test("where /usr/local is a link, leaves a devboxd that runs this build as it is", () => {
+    expect(on.linked).toEqual({
+      code: 0,
+      calls: ["systemctl is-active", "systemctl show"],
+    });
+  });
+
   test("clears what a run that was killed left beside the binary, and what a signal stops half way", () => {
     expect(on.killedBefore).toEqual({ code: 0, left: ["devboxd"] });
-    expect(on.signalled).toEqual({ code: 1, left: [] });
+    expect(on.signalled).toEqual(
+      ["HUP", "INT", "TERM"].map((signal) => ({ signal, code: 1, left: [] }))
+    );
   });
 
   test("cut short anywhere on its way down the pipe, changes nothing", () => {

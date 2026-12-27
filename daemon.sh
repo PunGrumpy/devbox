@@ -29,7 +29,7 @@ download() {
 runs_another() {
   systemctl is-active --quiet devboxd.service || return 1
   pid=$(systemctl show --property=MainPID --value devboxd.service)
-  [ "$(readlink "/proc/$pid/exe")" != "$bin" ]
+  [ "$(readlink "/proc/$pid/exe")" != "$(readlink -f "$bin")" ]
 }
 
 # The shell reads all of main before it runs any of it, so a download of this script that is cut short does nothing.
