@@ -49,7 +49,10 @@ export const envFile = (home: string, text: string) => {
 export interface FakeRepo {
   exists: boolean;
   failCheck: boolean;
+  /** The folder the latest snapshot is of, among those filed under a tag of their own. */
   stage?: string;
+  /** The folder each snapshot is of that is filed apart, by its id. */
+  readonly apart: Map<string, string>;
 }
 
 const copyInto = (source: string | undefined, dest: string) => {
@@ -122,7 +125,20 @@ const restic = (repo: FakeRepo, args: readonly string[]) => {
   }
 
   if (args[0] === "backup") {
-    repo.stage = args.at(-1);
+    const stage = args.at(-1) ?? "";
+
+    if (args[args.indexOf("--tag") + 1]?.endsWith(".partial") !== true) {
+      repo.stage = stage;
+    }
+
+    const id = (repo.apart.size + 1).toString(16).padStart(8, "0");
+    repo.apart.set(id, stage);
+
+    return ok(`snapshot ${id} saved\n`);
+  }
+
+  if (args[0] === "tag") {
+    repo.stage = repo.apart.get(args.at(-1) ?? "") ?? repo.stage;
 
     return ok();
   }
@@ -135,7 +151,12 @@ const restic = (repo: FakeRepo, args: readonly string[]) => {
 };
 
 export const withBackupTools = (m: FakeMachine, given?: FakeRepo) => {
-  const repo = given ?? { exists: false, failCheck: false };
+  const repo = given ?? {
+    apart: new Map(),
+    exists: false,
+    failCheck: false,
+  };
+
   m.binaries.add("restic");
   m.binaries.add("sqlite3");
   m.respond = (argv) => {

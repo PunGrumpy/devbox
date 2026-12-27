@@ -25,6 +25,8 @@ interface Snapshot {
   /** When restic says it was made. */
   readonly time: string;
   readonly tags: readonly string[];
+  /** Whether restic could read all it was to back up. */
+  readonly isWhole: boolean;
   /** What it holds, by its path under the folder of the machine it is of. */
   readonly files: ReadonlyMap<string, string>;
 }
@@ -32,6 +34,8 @@ interface Snapshot {
 /** A restic repository that keeps what it is given, and may be shared by machines. */
 export interface Bucket {
   isMade: boolean;
+  /** Whether another machine uploads to it, so that none has it to itself. */
+  isShared: boolean;
   /** What restic says when it fails, or null while it works. */
   fails: string | null;
   /** Whether restic cannot read all it is to back up, and keeps what it read. */
@@ -39,6 +43,8 @@ export interface Bucket {
   /** The logins whose snapshots restic can neither make nor read. */
   readonly spoils: Set<string>;
   readonly snapshots: Snapshot[];
+  /** When restic makes a snapshot nobody gave a time, as a snapshot says it. */
+  now: () => string;
 }
 
 /** A repository nobody made yet. */
@@ -46,6 +52,8 @@ export const bucket = () => {
   const made: Bucket = {
     fails: null,
     isMade: false,
+    isShared: false,
+    now: () => "1970-01-01T00:00:00Z",
     readsSome: false,
     spoils: new Set(),
     snapshots: [],
@@ -63,13 +71,25 @@ const flagIn = (args: readonly string[], flag: string) =>
 const retag = (repo: Bucket, id: string | undefined, tag: string) => {
   for (const [at, snapshot] of repo.snapshots.entries()) {
     if (snapshot.id === id) {
-      repo.snapshots[at] = { ...snapshot, tags: [tag] };
+      repo.snapshots[at] = { ...snapshot, tags: tag.split(",") };
     }
   }
 };
 
-const givenBack = (repo: Bucket, base: string, args: readonly string[]) => {
-  const found = repo.snapshots.find(({ id }) => id === args[1]);
+const givenBack = (
+  repo: Bucket,
+  own: readonly Snapshot[],
+  base: string,
+  args: readonly string[]
+) => {
+  const found =
+    args[1] === "latest"
+      ? own.toSorted((a, b) => a.time.localeCompare(b.time)).at(-1)
+      : repo.snapshots.find(({ id }) => id === args[1]);
+
+  const only = args.includes("--include")
+    ? `${flagIn(args, "--include")}/`
+    : "/";
 
   if (found === undefined) {
     return failed(`Fatal: failed to find snapshot: no snapshot found`);
@@ -82,7 +102,7 @@ const givenBack = (repo: Bucket, base: string, args: readonly string[]) => {
   for (const [file, text] of found.files) {
     const to = path.join(flagIn(args, "--target"), base, file);
 
-    if (`${base}${file}`.startsWith(`${flagIn(args, "--include")}/`)) {
+    if (`${base}${file}`.startsWith(only)) {
       mkdirSync(path.dirname(to), { recursive: true });
       writeFileSync(to, text);
     }
@@ -90,6 +110,16 @@ const givenBack = (repo: Bucket, base: string, args: readonly string[]) => {
 
   return ok();
 };
+
+const foldersIn = (args: readonly string[]) =>
+  args.filter(
+    (arg, i) => arg.startsWith("/") && args[i - 1] !== "--exclude-file"
+  );
+
+const filesUnder = (folder: string) =>
+  readdirSync(folder, { recursive: true, withFileTypes: true }).flatMap(
+    (entry) => (entry.isFile() ? [path.join(entry.parentPath, entry.name)] : [])
+  );
 
 const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   const [verb] = args;
@@ -116,33 +146,43 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   );
 
   if (verb === "backup") {
-    if (tag.split(",").some((one) => repo.spoils.has(one))) {
+    const read = foldersIn(args).flatMap(filesUnder);
+
+    if (read.some((file) => repo.spoils.has(path.basename(file, ".dump")))) {
       return failed("Fatal: unable to save snapshot");
     }
 
-    const stage = args.at(-1) ?? "";
-
     const files = new Map(
-      readdirSync(stage).map((name) => {
-        const file = path.join(stage, name);
-
-        return [file.slice(base.length), readFileSync(file, "utf-8")] as const;
-      })
+      read.map(
+        (file) =>
+          [file.slice(base.length), readFileSync(file, "utf-8")] as const
+      )
     );
 
     const id = String(repo.snapshots.length + 1).padStart(8, "0");
-    const time = `${flagIn(args, "--time").replace(" ", "T")}Z`;
+
+    const time = args.includes("--time")
+      ? `${flagIn(args, "--time").replace(" ", "T")}Z`
+      : repo.now();
+
     repo.snapshots.push({
       files,
       host,
       id,
       time,
+      isWhole: !repo.readsSome,
       tags: tag.split(","),
     });
 
-    if (repo.readsSome) {
-      return { code: 3, stderr: "", stdout: `snapshot ${id} saved\n` };
-    }
+    return {
+      code: repo.readsSome ? 3 : 0,
+      stderr: "",
+      stdout: `snapshot ${id} saved\n`,
+    };
+  }
+
+  if (repo.isShared && (verb === "tag" || verb === "forget")) {
+    return failed("unable to create lock: repository is already locked", 11);
   }
 
   if (verb === "tag") {
@@ -163,7 +203,7 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   }
 
   if (verb === "restore") {
-    return givenBack(repo, base, args);
+    return givenBack(repo, own, base, args);
   }
 
   return ok();

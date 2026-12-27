@@ -88,6 +88,11 @@ const uploads = ({ jails }: BackedServer) =>
 const tagsOf = (server: BackedServer) =>
   uploads(server).map((argv) => argv[argv.indexOf("--tag") + 1]);
 
+const filedUnder = ({ bare }: BackedServer) =>
+  bare
+    .filter(([program, verb]) => program === "restic" && verb === "tag")
+    .map((argv) => argv[argv.indexOf("--set") + 1]);
+
 const cli = async (server: BackedServer, ...args: readonly string[]) =>
   await devboxd(server.m, [
     "backup",
@@ -207,7 +212,10 @@ describe("a backup a hub asks for", () => {
     expect(value.other.status).toBe(200);
     expect(value.backup?.running).toBe(true);
     expect(value.waiting).toBe(1);
-    expect(tagsOf(server)).toEqual(["project-web", "project-api"]);
+    expect(tagsOf(server)).toEqual([
+      "project-web.partial",
+      "project-api.partial",
+    ]);
   });
 
   test("is refused for a project with no folder, and for none at all", async () => {
@@ -244,7 +252,11 @@ describe("what restic is told", () => {
       })
     );
 
-    expect(tagsOf(server)).toEqual(["project-web", "project-api"]);
+    expect(tagsOf(server)).toEqual([
+      "project-web.partial",
+      "project-api.partial",
+    ]);
+    expect(filedUnder(server)).toEqual(["project-web", "project-api"]);
     expect(uploads(server)[0]).toContain(folderOf(server));
     expect(uploads(server)[0]).not.toContain(folderOf(server, "api"));
     expect(
@@ -539,6 +551,35 @@ describe("a repository another machine is using", () => {
     expect(value.unpruned?.last.last).toBe("ok");
     expect(err).toContain("old backups go after the next one");
   });
+
+  test("holds up no whole backup for long, which is then made again under the project's own tag", async () => {
+    const server = backedServer();
+    setUpBackups(server);
+    const { respond } = server.m;
+    let tries = 0;
+
+    server.m.respond = (argv, env) => {
+      tries += argv[1] === "tag" ? 1 : 0;
+
+      return argv[1] === "tag" || argv[1] === "forget"
+        ? LOCKED_OUT
+        : respond(argv, env);
+    };
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* settledWith(server, hub, KEEPING);
+        yield* askBackup(hub);
+        yield* locksHeld;
+
+        return yield* rested(hub);
+      })
+    );
+
+    expect(value?.last.last).toBe("ok");
+    expect(tagsOf(server)).toEqual(["project-web.partial", "project-web"]);
+    expect(tries).toBe(60_000 / LOCK_LOOK_MS + 1);
+  });
 });
 
 describe("what a run that was killed leaves", () => {
@@ -608,7 +649,7 @@ describe("the backup of each night", () => {
     );
 
     expect(nights.value).toEqual([2, 2, 4, 6]);
-    expect(new Set(tagsOf(server))).toEqual(
+    expect(new Set(filedUnder(server))).toEqual(
       new Set(["project-api", "project-web"])
     );
   });

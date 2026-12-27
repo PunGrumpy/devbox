@@ -290,7 +290,8 @@ const LOCKED_EXIT_SINCE_RESTIC_0_17 = 11;
 
 const LOCKED = "already locked";
 
-const isLockedOut = ({ code, stderr }: Ran) =>
+/** Whether restic gave up because another one holds the repository's lock. */
+export const isLockedOut = ({ code, stderr }: Ran) =>
   code === LOCKED_EXIT_SINCE_RESTIC_0_17 ||
   (code !== 0 && stderr.includes(LOCKED));
 

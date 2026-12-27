@@ -25,10 +25,10 @@ import { Effect, FileSystem, Option, Schema } from "effect";
 
 import {
   backingUp,
+  backUpWhole,
   beginHere,
   hiding,
   mustBeginHere,
-  mustHaveReadAll,
   snapshotsIn,
   UPLOAD_MS,
 } from "../deploy/backing-up.ts";
@@ -167,22 +167,24 @@ const upload = (
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const argv = backupArgs(
-      { sources: [], stage: absolutePath(stage) },
-      ownOf(repository, login),
-      [],
-      began
-    );
-
-    const ran = yield* onceUnlocked(
+    yield* backUpWhole(
       repository,
-      host.run(argv, {
-        env: { ...repository.env, TZ: "UTC" },
-        timeoutMs: UPLOAD_MS,
-      })
+      {
+        argvTo: (to) =>
+          backupArgs(
+            { sources: [], stage: absolutePath(stage) },
+            to,
+            [],
+            began
+          ),
+        run: (argv) =>
+          host.run(argv, {
+            env: { ...repository.env, TZ: "UTC" },
+            timeoutMs: UPLOAD_MS,
+          }),
+      },
+      ownOf(repository, login).tag
     );
-
-    yield* mustHaveReadAll(repository, argv, ran);
   });
 
 /** Runs what needs a database's server, and holds off what would stop it meanwhile. */

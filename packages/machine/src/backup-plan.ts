@@ -163,23 +163,24 @@ export const forgetArgs = ({ host, tag }: Filed, within?: string) => [
 ];
 
 /**
- * The tag of the backups of `tag` that restic could not read every file for. A project's name holds
- * no `.`, so this is never the tag of a project of its own.
+ * The tag of the backups of `tag` that did not end well: ones restic could not read every file for,
+ * and ones that were cut off. Each begins under it, so whatever stops one, it is never the latest of
+ * `tag`. A project's name holds no `.`, so this is never the tag of a project of its own.
  */
 export const partialTag = (tag: string) => `${tag}.partial`;
 
 const MOST_PARTIAL = "3";
 
-/** Takes a snapshot out of the backups of `tag`, so that it is never the latest of them. */
-export const setAsideArgs = (tag: string, snapshot: string) => [
+/** Files a snapshot under `tag`, or each of the tags a comma parts in it, and under no other. */
+export const fileUnderArgs = (tag: string, snapshot: string) => [
   "restic",
   "tag",
   "--set",
-  partialTag(tag),
+  tag,
   snapshot,
 ];
 
-/** Forgets all but the newest few snapshots that were set aside. */
+/** Forgets all but the newest few snapshots that did not end well. */
 export const forgetPartialArgs = ({ host, tag }: Filed) => [
   "restic",
   "forget",

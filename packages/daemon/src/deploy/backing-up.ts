@@ -2,15 +2,16 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 
 import {
+  fileUnderArgs,
   forgetPartialArgs,
   partialTag,
-  setAsideArgs,
   snapshotsArgs,
 } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
   fsFailed,
   mustHaveRun,
+  isLockedOut,
   onceUnlocked,
   restic,
 } from "@devbox/machine/backup-run.ts";
@@ -193,36 +194,78 @@ export const backingUp = <R>(
 
 const SOME_UNREAD = 3;
 
-const setAside = (repository: Repository, { stdout }: Ran) =>
-  Effect.gen(function* () {
-    const id = /^snapshot (?<id>[0-9a-f]+) saved$/mu.exec(stdout)?.groups?.id;
+const SAVED = /^snapshot (?<id>[0-9a-f]+) saved$/mu;
 
-    if (id !== undefined) {
-      yield* restic(repository, setAsideArgs(repository.tag, id));
-      yield* restic(repository, forgetPartialArgs(repository));
-    }
-  });
+const FILE_WAIT_MS = 60_000;
 
-/**
- * Fails unless `ran`, a backup restic made with `argv`, went well. One that could not read every file
- * still leaves a snapshot, which is set aside first, so it is never the latest.
- */
-export const mustHaveReadAll = (
+/** A restic that backs up: its command for a repository, and what runs it. */
+export interface Upload<R> {
+  readonly argvTo: (repository: Repository) => readonly string[];
+  readonly run: (
+    argv: readonly string[]
+  ) => Effect.Effect<Ran, BackupFailed, R>;
+}
+
+const made = <R>(
   repository: Repository,
-  argv: readonly string[],
-  ran: Ran
+  { argvTo, run }: Upload<R>,
+  tag: string
 ) =>
   Effect.gen(function* () {
+    const apart = partialTag(repository.tag);
+    const argv = argvTo({ ...repository, tag });
+    const ran = yield* onceUnlocked(repository, run(argv));
+    const id = SAVED.exec(ran.stdout)?.groups?.id;
+
     if (ran.code === SOME_UNREAD) {
-      yield* setAside(repository, ran);
+      if (tag !== apart && id !== undefined) {
+        yield* restic(repository, fileUnderArgs(apart, id));
+      }
+
+      yield* restic(repository, forgetPartialArgs(repository));
 
       return yield* new BackupFailed({
-        message: `restic could not read every file, so what it read is apart, under the tag ${partialTag(repository.tag)}`,
-        hint: ran.stderr,
+        message: `restic could not read every file, so what it read is apart, under the tag ${apart}`,
+        hint: ran.stderr.trim() || undefined,
       });
     }
 
     yield* mustHaveRun(argv, ran);
+
+    if (id === undefined) {
+      return yield* new BackupFailed({
+        message: "restic did not say which snapshot it made",
+      });
+    }
+
+    return id;
+  });
+
+/**
+ * Backs up to `repository` with `upload`, under `tag`, and fails unless restic read every file. The
+ * snapshot begins apart from the others and gets `tag` once it is whole, so one that is not is never
+ * the latest. A new tag needs the repository to itself and a snapshot does not, so while another
+ * machine uploads to it, restic makes the snapshot again, under `tag`, from what is there by then.
+ */
+export const backUpWhole = <R>(
+  repository: Repository,
+  upload: Upload<R>,
+  tag = repository.tag
+) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const id = yield* made(repository, upload, partialTag(repository.tag));
+    const argv = fileUnderArgs(tag, id);
+
+    const filed = yield* onceUnlocked(
+      repository,
+      host.run(argv, { env: repository.env }),
+      FILE_WAIT_MS
+    );
+
+    yield* isLockedOut(filed)
+      ? made(repository, upload, tag)
+      : mustHaveRun(argv, filed);
   });
 
 const Snapshot = Schema.Struct({

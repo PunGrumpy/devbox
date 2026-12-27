@@ -6,7 +6,6 @@ import {
   ensureRepository,
   forgetOld,
   fsFailed,
-  onceUnlocked,
   restoreInto,
   verifyLatest,
 } from "@devbox/machine/backup-run.ts";
@@ -24,10 +23,10 @@ import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import {
   alone,
   backingUp,
+  backUpWhole,
   backupsOf,
   hiding,
   mustBeginHere,
-  mustHaveReadAll,
   UPLOAD_MS,
 } from "./backing-up.ts";
 import {
@@ -120,21 +119,17 @@ const upload = (
       Effect.mapError(fsFailed)
     );
 
-    const argv = backupArgs({ sources, stage: files.stage }, repository, [
-      files.excludes,
-    ]);
-
-    const ran = yield* onceUnlocked(
-      repository,
-      jailed(argv, {
-        envFile: files.env,
-        limitMs: UPLOAD_MS,
-        reads: [files.work, ...sources.map((source) => source.path)],
-        writes: [cache, ...(folder === null ? [] : [folder])],
-      })
-    );
-
-    yield* mustHaveReadAll(repository, argv, ran);
+    yield* backUpWhole(repository, {
+      argvTo: (to) =>
+        backupArgs({ sources, stage: files.stage }, to, [files.excludes]),
+      run: (argv) =>
+        jailed(argv, {
+          envFile: files.env,
+          limitMs: UPLOAD_MS,
+          reads: [files.work, ...sources.map((source) => source.path)],
+          writes: [cache, ...(folder === null ? [] : [folder])],
+        }),
+    });
   });
 
 const backUp = (places: BackupPlaces, project: string, byHand: boolean) =>

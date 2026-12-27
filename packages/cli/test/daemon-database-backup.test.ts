@@ -6,6 +6,7 @@ import { databaseVolumeOf, serverOf } from "@devbox/daemon/databases/docker.ts";
 import { loginOf } from "@devbox/daemon/databases/logins.ts";
 import { SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
 import { databaseBackupFiles } from "@devbox/daemon/deploy/backup-files.ts";
+import { LOCK_LOOK_MS } from "@devbox/machine/backup-run.ts";
 import {
   DATABASE_BACKUP_REFUSED,
   DATABASE_DOWN,
@@ -56,6 +57,8 @@ import { devboxd } from "./support/run.ts";
 const DAY_MS = 24 * 60 * 60_000;
 
 const NIGHT_MS = 20.5 * 60 * 60_000;
+
+const SHARED_MS = 10 * 60_000;
 
 const connect = (hub: Hub, database = "main") =>
   hub.ask("database", {
@@ -322,6 +325,35 @@ describe("a dump a hub asks for", () => {
       "devboxd could not dump web: it was stopped before it ended"
     );
     expect(server.repo.snapshots).toEqual([]);
+  });
+
+  test("made while another machine uploads to the repository is the newest one there all the same", async () => {
+    const server = backed();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* inUse(server, hub);
+        yield* dumped(hub);
+        server.repo.isShared = true;
+        keeps(server, "second");
+        yield* dump(hub);
+
+        for (let waited = 0; waited < SHARED_MS; waited += LOCK_LOOK_MS) {
+          yield* TestClock.adjust(LOCK_LOOK_MS);
+          yield* aSecond;
+        }
+
+        const backup = yield* rested(hub);
+        yield* restore(hub, "copy");
+        yield* settled(hub, "copy");
+
+        return backup;
+      })
+    );
+
+    expect(value?.last.last).toBe("ok");
+    expect(value?.dumps).toHaveLength(2);
+    expect(rowsOf(server, "copy", "web")).toBe("second");
   });
 
   test("that restic could not read all of is set aside, and the one from before is still the newest", async () => {
