@@ -720,7 +720,7 @@ export const hub = Command.make(
       };
 
       const settings = settingsOf(env, "machine");
-      const record = recordIn(sql);
+      const record = recordIn(database);
 
       const savedText = yield* store.get("hub");
 

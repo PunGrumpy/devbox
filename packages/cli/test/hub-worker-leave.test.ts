@@ -168,6 +168,7 @@ const hubWithEdge7 = async () => {
       closed.push(name);
       open = open.filter((a) => a.name !== name);
     },
+    atomically: (write) => write(),
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),

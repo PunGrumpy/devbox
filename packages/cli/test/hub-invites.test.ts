@@ -151,7 +151,7 @@ const playingOn =
 
     const { ask } = over({
       people,
-      record: recordIn(sql),
+      record: recordIn(databaseOver(sql)),
       request: () => answer,
     });
 
@@ -792,7 +792,7 @@ test("an invite outlives a failure to add who took it, on devbox hub", async () 
   const home = mkdtempSync(path.join(tmpdir(), "hub-invites-"));
   const database = databaseIn(databaseFile(home));
   const people = peopleIn(database, SIGN_IN, new Set([MAKER]));
-  const { ask } = machineOver({ people, record: recordIn(database.sql) });
+  const { ask } = machineOver({ people, record: recordIn(database) });
   const { token } = madeIn(people, {});
   const taking = { body: JSON.stringify({ token }), caller: STRANGER_ASKS };
   database.sql(REFUSE_STRANGER);
