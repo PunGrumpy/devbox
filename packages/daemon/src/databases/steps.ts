@@ -11,6 +11,8 @@ export interface Standing {
   readonly asked: boolean;
   /** Whether its volume never held a database that worked, so nobody has anything in it. */
   readonly fresh: boolean;
+  /** Whether it begins as what a dump holds, and not empty. */
+  readonly filled: boolean;
 }
 
 /** What devboxd sees of one database on the machine, read again before every step. */
@@ -24,6 +26,8 @@ export interface Seen {
    * holds this, so a daemon that restarts checks again.
    */
   readonly passed: string | null;
+  /** The image whose container has all of the dump in it and has not started again since, as `passed` says it. */
+  readonly restored: string | null;
 }
 
 /** One thing devboxd does to the machine. A start that `wipes` gives the database an empty volume. */
@@ -33,6 +37,7 @@ export type Step =
   | { readonly do: "stop"; readonly image: string }
   | { readonly do: "start"; readonly image: string; readonly wipes: boolean }
   | { readonly do: "check"; readonly image: string }
+  | { readonly do: "restore"; readonly image: string }
   | { readonly do: "settle"; readonly image: string };
 
 const towards = (image: string, { fresh }: Standing, seen: Seen) => {
@@ -56,6 +61,9 @@ const towards = (image: string, { fresh }: Standing, seen: Seen) => {
  * PostgreSQL that is cut off while it makes its first files takes the half of them for whole at its
  * next start, and says it is ready. So a start wipes the volume until the database first worked, and
  * never after that.
+ *
+ * A dump goes into a server that answers and holds nothing of anyone's yet, so only before the
+ * database first worked. One that was cut off is read in again from its beginning.
  */
 export const stepOf: (standing: Standing, seen: Seen) => Step | null = (
   standing,
@@ -81,9 +89,13 @@ export const stepOf: (standing: Standing, seen: Seen) => Step | null = (
     return null;
   }
 
-  return seen.passed === image
-    ? { image, do: "settle" }
-    : { image, do: "check" };
+  if (seen.passed !== image) {
+    return { image, do: "check" };
+  }
+
+  return standing.fresh && standing.filled && seen.restored !== image
+    ? { image, do: "restore" }
+    : { image, do: "settle" };
 };
 
 /** `standing` once someone asks for the newest image, or null while that is on its way already. */
@@ -101,6 +113,7 @@ export const settled = (standing: Standing) =>
   standing.next === null
     ? standing
     : ({
+        ...standing,
         live: standing.next,
         next: null,
         asked: false,

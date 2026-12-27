@@ -54,16 +54,16 @@ export const update = (hub: Hub) =>
 export const remove = (hub: Hub) =>
   hub.ask("remove-database", { database: "main" });
 
-/** Waits until what was last asked of `main` has ended. */
-export const settled = (hub: Hub) =>
+/** Waits until what was last asked of a database, `main` unless named, has ended. */
+export const settled = (hub: Hub, database = "main") =>
   Effect.gen(function* () {
     for (let round = 0; round < 4000; round += 1) {
       yield* aSecond;
 
-      const now = (yield* hub.databases).find(({ name }) => name === "main");
+      const now = (yield* hub.databases).find(({ name }) => name === database);
 
       if (now === undefined) {
-        throw new Error("the machine reports no database main");
+        throw new Error(`the machine reports no database ${database}`);
       }
 
       if (now.last.outcome !== "settling" && round > 3) {
@@ -71,7 +71,7 @@ export const settled = (hub: Hub) =>
       }
     }
 
-    throw new Error("main was still on its way");
+    throw new Error(`${database} was still on its way`);
   });
 
 /** Makes `main` and waits until that ended. */

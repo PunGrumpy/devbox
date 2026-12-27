@@ -1,5 +1,12 @@
-import { databaseAskOf, databaseNamed } from "@devbox/machine/database.ts";
-import type { DatabaseAsk } from "@devbox/machine/database.ts";
+import {
+  databaseAskOf,
+  databaseBackupAskOf,
+  databaseNamed,
+} from "@devbox/machine/database.ts";
+import type {
+  DatabaseAsk,
+  DatabaseBackupAsk,
+} from "@devbox/machine/database.ts";
 import { journalReadOf, restartOf } from "@devbox/machine/fields.ts";
 import type { JournalRead, Restart } from "@devbox/machine/fields.ts";
 import { Host, TIMED_OUT } from "@devbox/machine/host.ts";
@@ -469,6 +476,13 @@ const settledBy = (ask: DatabaseAsk) => {
 const settleDatabase = (ask: DatabaseAsk, { databases }: Runs) =>
   answered(databases.settle(ask), () => settledBy(ask));
 
+const backUpDatabase = (ask: DatabaseBackupAsk, { databases }: Runs) =>
+  answered(databases.backUp(ask), () =>
+    ask.act === "dump"
+      ? `started a backup of database ${ask.database}`
+      : `${ask.database} is on its way from dump ${ask.dump} of ${ask.from}`
+  );
+
 const removeDatabase = (
   { database }: { readonly database: string },
   { databases }: Runs
@@ -490,6 +504,7 @@ interface ParamsOf {
   readonly "project-secret": SecretAsk;
   readonly "backup-project": { readonly project: string };
   readonly database: DatabaseAsk;
+  readonly "backup-database": DatabaseBackupAsk;
   readonly "remove-database": { readonly database: string };
 }
 
@@ -522,6 +537,7 @@ export const OPS: OpTable = {
   "project-secret": { params: secretAskOf, run: projectSecret },
   "backup-project": { params: projectNamed, run: backUpProject },
   database: { params: databaseAskOf, run: settleDatabase },
+  "backup-database": { params: databaseBackupAskOf, run: backUpDatabase },
   "remove-database": { params: databaseNamed, run: removeDatabase },
 };
 

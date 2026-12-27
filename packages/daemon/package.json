@@ -18,6 +18,7 @@
     "./databases/keeper.ts": "./src/databases/keeper.ts",
     "./databases/logins.ts": "./src/databases/logins.ts",
     "./databases/steps.ts": "./src/databases/steps.ts",
+    "./deploy/backing-up.ts": "./src/deploy/backing-up.ts",
     "./deploy/backup-files.ts": "./src/deploy/backup-files.ts",
     "./deploy/backups.ts": "./src/deploy/backups.ts",
     "./deploy/docker.ts": "./src/deploy/docker.ts",

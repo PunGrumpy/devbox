@@ -381,13 +381,14 @@ export const ensureRepository = (repository: Repository) =>
 /**
  * Prunes the repository's snapshots of this backup down to those worth keeping. The backup is made
  * by then, so one that finds the repository locked by another machine leaves it to the next run.
+ * With `within`, such as `2d`, it also keeps every one made in that while.
  */
-export const forgetOld = (repository: Repository) =>
+export const forgetOld = (repository: Repository, within?: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
     const { env, shows } = repository;
-    const argv = forgetArgs(repository);
+    const argv = forgetArgs(repository, within);
 
     const ran = yield* onceUnlocked(
       repository,
@@ -629,6 +630,38 @@ export const mustNameSnapshot = (snapshot: string) =>
     : Effect.void;
 
 /**
+ * Leaves an empty folder at `target`, where there is none or an empty one now. With `mode` it gets
+ * that, and must be this user's own.
+ */
+export const newFolder = (target: string, mode?: number) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    if (mode !== undefined) {
+      yield* mustBeOwn(target);
+    }
+
+    const existing = yield* fs
+      .readDirectory(target)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    if (existing.length > 0) {
+      return yield* new BackupFailed({
+        message: `${target} is not empty`,
+        hint: "restore into a new or empty folder, then move what you need into place",
+      });
+    }
+
+    yield* fs
+      .makeDirectory(target, { recursive: true })
+      .pipe(Effect.mapError(fsFailed));
+
+    if (mode !== undefined) {
+      yield* fs.chmod(target, mode).pipe(Effect.mapError(fsFailed));
+    }
+  });
+
+/**
  * Restores `snapshot` into the folder `into`, which must be new or empty and gets `mode`, and puts
  * each SQLite snapshot back at its live path inside it. `unlisted` says what a stage without a
  * manifest holds. Nothing outside the folder is written, whatever the snapshot holds.
@@ -661,29 +694,7 @@ export const restoreInto = <R>(
     const out = yield* Output;
     const target = absolutePath(into);
 
-    if (mode !== undefined) {
-      yield* mustBeOwn(target);
-    }
-
-    const existing = yield* fs
-      .readDirectory(target)
-      .pipe(Effect.orElseSucceed(() => []));
-
-    if (existing.length > 0) {
-      return yield* new BackupFailed({
-        message: `${target} is not empty`,
-        hint: "restore into a new or empty folder, then move what you need into place",
-      });
-    }
-
-    yield* fs
-      .makeDirectory(target, { recursive: true })
-      .pipe(Effect.mapError(fsFailed));
-
-    if (mode !== undefined) {
-      yield* fs.chmod(target, mode).pipe(Effect.mapError(fsFailed));
-    }
-
+    yield* newFolder(target, mode);
     yield* restic(repository, restoreArgs(repository, snapshot, target));
     const stage = absolutePath(path.join(target, live));
     yield* mustStayIn(target, stage);

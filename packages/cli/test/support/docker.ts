@@ -56,6 +56,12 @@ export interface FakeDocker {
   readonly letIn: Set<string>;
   /** Who may log in to each database's volume, and what PostgreSQL checks the password by, null once it is shut out. */
   readonly logins: Map<string, Map<string, string | null>>;
+  /** What each login's own database holds, by the volume it is in. */
+  readonly rows: Map<string, Map<string, string>>;
+  /** The logins whose `pg_dump` or `pg_restore` fails. */
+  readonly dumpFails: Set<string>;
+  /** Whether each `pg_dump` and `pg_restore` is stopped halfway, which `docker exec` ends with 0. */
+  dumpStops: boolean;
   /** Whether PostgreSQL refuses what devboxd tells it. */
   sqlFails: boolean;
   /** The domains Caddy holds a certificate for. */
@@ -118,6 +124,22 @@ const loadedFrom = (dir: string) => {
   return sites;
 };
 
+const remake = (rows: Map<string, string>, statements: string) => {
+  const dropped = /drop database if exists (?<login>\w+) with/u.exec(statements)
+    ?.groups?.login;
+
+  if (dropped !== undefined) {
+    rows.delete(dropped);
+  }
+
+  const owned = /create database (?<login>\w+) owner/u.exec(statements)?.groups
+    ?.login;
+
+  if (owned !== undefined && !rows.has(owned)) {
+    rows.set(owned, "");
+  }
+};
+
 /** Where this docker keeps `volume`, on a machine whose files are under `base`. */
 export const mountpointIn = (base: string, volume: string) =>
   path.join(base, "docker/volumes", volume, "_data");
@@ -137,6 +159,9 @@ export const withDocker = (m: FakeMachine, state: string) => {
     volumes: new Map(),
     letIn: new Set(),
     logins: new Map(),
+    rows: new Map(),
+    dumpFails: new Set(),
+    dumpStops: false,
     sqlFails: false,
     certificates: new Set(),
     said: "",
@@ -422,6 +447,15 @@ export const withDocker = (m: FakeMachine, state: string) => {
     const logins = docker.logins.get(name) ?? new Map<string, string | null>();
     docker.logins.set(name, logins);
 
+    const rows = docker.rows.get(name) ?? new Map<string, string>();
+    docker.rows.set(name, rows);
+
+    if (statements.includes("select datname")) {
+      return ok([...rows].map(([login]) => `${login}|100\n`).join(""));
+    }
+
+    remake(rows, statements);
+
     const entered =
       /alter role (?<who>\w+) with login .*password '(?<password>[^']+)'/u.exec(
         statements
@@ -439,6 +473,40 @@ export const withDocker = (m: FakeMachine, state: string) => {
     }
 
     return ok();
+  };
+
+  const piped = (file: string, argv: readonly string[]) => {
+    const name = argv.find((arg) => docker.rows.has(arg)) ?? "";
+    const rows = docker.rows.get(name);
+    const login = argv.at(-1)?.replace("--dbname=", "") ?? "";
+
+    if (docker.containers.get(name)?.running !== true) {
+      return failed("Error response from daemon: container is not running");
+    }
+
+    if (docker.dumpFails.has(login)) {
+      return failed("pg_dump: error: connection to server was lost");
+    }
+
+    if (argv.includes("pg_restore") && rows?.get(login) !== "") {
+      return failed("pg_restore: error: relation already exists");
+    }
+
+    const isDump = argv.includes("pg_dump");
+
+    if (isDump) {
+      writeFileSync(file, `dump of ${rows?.get(login) ?? ""}`);
+    } else {
+      rows?.set(login, readFileSync(file, "utf-8").replace("dump of ", ""));
+    }
+
+    const word = argv[argv.indexOf("devbox-word") + 1] ?? "";
+
+    if (docker.dumpStops) {
+      return ok();
+    }
+
+    return isDump ? { ...ok(), stderr: word } : ok(word);
   };
 
   const inProxy = (args: readonly string[]) => {
@@ -512,6 +580,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
       if (verb === "rm") {
         docker.volumes.delete(name);
         docker.logins.delete(name);
+        docker.rows.delete(name);
         rmSync(mountpointIn(m.base, name), { recursive: true });
 
         return ok(`${name}\n`);
@@ -672,6 +741,10 @@ export const withDocker = (m: FakeMachine, state: string) => {
       appendFileSync(first, ran.stdout + ran.stderr);
 
       return { ...ran, stdout: "", stderr: "" };
+    }
+
+    if (what === "devbox-dump") {
+      return piped(first, rest);
     }
 
     if (what !== "devbox-logs") {

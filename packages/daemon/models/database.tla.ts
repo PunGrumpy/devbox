@@ -23,12 +23,14 @@ let live: string | null = null;
 let next: string | null = null;
 let asked = true;
 let fresh = true;
+let filled = false;
 
 let here: string[] = [];
 let running: string | null = null;
 let volume: Volume = "none";
 
 let passed: string | null = null;
+let restored: string | null = null;
 let decided: Decided | null = null;
 
 let newest: Image = "a";
@@ -41,6 +43,9 @@ let startedOver = false;
 let wipedWork = false;
 let stoppedEarly = false;
 let trustedBroken = false;
+let holdsDump = false;
+let settledEmpty = false;
+let restoredOver = false;
 
 const without = (images: string[], image: string) =>
   images.filter((each) => each !== image);
@@ -49,7 +54,7 @@ const withOne = (images: string[], image: string) =>
   [...without(images, image), image].toSorted();
 
 const remember = (standing: Standing) => {
-  ({ asked, fresh, live, next } = standing);
+  ({ asked, filled, fresh, live, next } = standing);
 };
 
 const goesWrong = () => {
@@ -67,7 +72,8 @@ const goesWrong = () => {
  * removing it, and a volume that a removed database of the same name left.
  */
 export const ask = () => {
-  const again = asks === 0 ? null : askedAgain({ asked, fresh, live, next });
+  const again =
+    asks === 0 ? null : askedAgain({ asked, filled, fresh, live, next });
 
   if (again === null) {
     return;
@@ -76,6 +82,15 @@ export const ask = () => {
   asks -= 1;
   quiet = 0;
   remember(again);
+};
+
+/** The database was asked for with a dump to begin from. */
+export const beginsFromDump = () => {
+  const isUntouched = decided === null && here.length === 0 && running === null;
+
+  if (isUntouched && asked && asks === 2 && troubles === 3) {
+    filled = true;
+  }
 };
 
 /** The registry gets a newer image of the same version. */
@@ -91,7 +106,10 @@ export const look = () => {
     return;
   }
 
-  const step = stepOf({ asked, fresh, live, next }, { here, running, passed });
+  const step = stepOf(
+    { asked, filled, fresh, live, next },
+    { here, running, passed, restored }
+  );
 
   if (step === null) {
     return;
@@ -110,6 +128,8 @@ const start = (image: string, wipes: boolean) => {
   startedOver ||= running !== null;
   wipedWork ||= wipes && everWorked;
 
+  holdsDump &&= !wipes;
+
   if (wipes || volume === "none") {
     volume = "making";
   } else if (volume !== "whole") {
@@ -119,10 +139,15 @@ const start = (image: string, wipes: boolean) => {
   running = image;
 };
 
+const readsIn = () => {
+  restoredOver ||= everWorked;
+  holdsDump = false;
+};
+
 const change = ({ do: step, image, wipes }: Decided) => {
   if (image === null) {
     here = withOne(here, newest);
-    remember(found({ asked, fresh, live, next }, newest));
+    remember(found({ asked, filled, fresh, live, next }, newest));
   } else if (step === "pull") {
     here = withOne(here, image);
   } else if (step === "start") {
@@ -130,13 +155,19 @@ const change = ({ do: step, image, wipes }: Decided) => {
   } else if (step === "check") {
     passed = image;
     volume = volume === "making" ? "whole" : volume;
+  } else if (step === "restore") {
+    readsIn();
+    restored = image;
+    holdsDump = true;
   } else if (step === "settle") {
+    settledEmpty ||= filled && !holdsDump;
     trustedBroken ||= volume !== "whole";
     everWorked = true;
-    remember(settled({ asked, fresh, live, next }));
+    remember(settled({ asked, filled, fresh, live, next }));
   } else {
     running = null;
     passed = null;
+    restored = null;
   }
 };
 
@@ -149,7 +180,7 @@ const isPossible = ({ do: step, image }: Decided) => {
     return here.includes(image);
   }
 
-  return step !== "check" || running === image;
+  return !["check", "restore"].includes(step) || running === image;
 };
 
 /** devboxd does what it decided, and it works. */
@@ -165,9 +196,10 @@ export const actWell = () => {
 };
 
 /**
- * What devboxd decided fails and changes nothing, whatever the reason. An ask on its way is then
+ * What devboxd decided fails, whatever the reason, and changes nothing but a dump it read in halfway. An ask on its way is then
  * given up, and anything else is tried again. A check of a container that has exited always fails, as
- * does a start of an image that is gone, and the exit or the loss was what went wrong.
+ * does reading a dump into it, or a start of an image that is gone, and the exit or the loss was what
+ * went wrong.
  */
 export const actBadly = () => {
   if (decided === null) {
@@ -180,8 +212,12 @@ export const actBadly = () => {
     return;
   }
 
+  if (decided.do === "restore" && !isOwed) {
+    readsIn();
+  }
+
   if (asked) {
-    remember(givenUp({ asked, fresh, live, next }));
+    remember(givenUp({ asked, filled, fresh, live, next }));
   }
 
   decided = null;
@@ -189,13 +225,21 @@ export const actBadly = () => {
   troubles -= isOwed ? 0 : 1;
 };
 
-/** The daemon stops and starts again: it forgets what only its memory held. */
+/**
+ * The daemon stops and starts again: it forgets what only its memory held. Where it was reading a dump
+ * in, some of it is there.
+ */
 export const crash = () => {
   if (troubles === 0) {
     return;
   }
 
+  if (decided?.do === "restore" && isPossible(decided)) {
+    readsIn();
+  }
+
   passed = null;
+  restored = null;
   decided = null;
   goesWrong();
 };
@@ -208,6 +252,7 @@ export const exits = () => {
 
   running = null;
   passed = null;
+  restored = null;
   goesWrong();
 };
 
@@ -230,6 +275,12 @@ export const neverWipesWork = () => !wipedWork;
 /** A database whose first files were only half made is never called one that works. */
 export const neverTrustsHalfMade = () => !trustedBroken;
 
+/** A database that was to begin from a dump is never called one that works without all of it. */
+export const neverSettlesEmpty = () => !settledEmpty;
+
+/** Once a database worked, no dump is read into it. */
+export const neverRestoresOver = () => !restoredOver;
+
 /** The server that runs is not stopped for an image that is not on the machine yet. */
 export const neverStopsEarly = () => !stoppedEarly;
 
@@ -240,7 +291,10 @@ export const comesToRest = () => quiet <= MOST_STEPS;
 export const restsAsRecorded = () => {
   const isBusy =
     decided !== null ||
-    stepOf({ asked, fresh, live, next }, { here, running, passed }) !== null;
+    stepOf(
+      { asked, filled, fresh, live, next },
+      { here, running, passed, restored }
+    ) !== null;
 
   return isBusy || (!asked && next === null && running === live);
 };

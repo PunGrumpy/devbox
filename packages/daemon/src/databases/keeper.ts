@@ -19,6 +19,7 @@ import {
   startServer,
   takeDown,
 } from "./docker.ts";
+import { beginAgain, restoreInto, settledOrigin } from "./dumps.ts";
 import {
   forgetDatabase,
   passwordFile,
@@ -73,6 +74,10 @@ export interface Kept {
   record: DatabaseRecord;
   /** The container that took connections, told by when it started, since a restarted one has not. */
   passed: Passed | null;
+  /** The container that has all of the dump it begins from, told as `passed` is. */
+  restored: Passed | null;
+  /** Whether a dump of it is made now, so nothing may stop its server. */
+  dumping: boolean;
   /** How many times what was last asked started a server. */
   starts: number;
   /** Whether the live image's container ran at the last look. */
@@ -99,6 +104,8 @@ export const keptOf = (
       shared,
       name: record.name,
       passed: null,
+      restored: null,
+      dumping: false,
       starts: 0,
       isLiveUp: false,
       isGone: false,
@@ -144,7 +151,11 @@ const look = (kept: Kept) =>
     const server = yield* serverNow(kept.name);
     const isUp = server?.running === true || server?.restarting === true;
     const running = server !== null && isUp ? server.image : null;
-    const { passed } = kept;
+
+    const isSame = (seen: Passed | null) =>
+      seen !== null &&
+      running === seen.image &&
+      server?.startedAt === seen.startedAt;
 
     const wasLiveUp = kept.isLiveUp;
     kept.isLiveUp = server?.running === true && running === live;
@@ -162,12 +173,8 @@ const look = (kept: Kept) =>
     return {
       running,
       here: yield* Effect.filter(needed, (image) => isHere(kept.name, image)),
-      passed:
-        passed !== null &&
-        running === passed.image &&
-        server?.startedAt === passed.startedAt
-          ? passed.image
-          : null,
+      passed: isSame(kept.passed) ? running : null,
+      restored: isSame(kept.restored) ? running : null,
     };
   });
 
@@ -211,6 +218,7 @@ const startIt = (kept: Kept, image: string, wipes: boolean) =>
     }
 
     if (wipes) {
+      yield* beginAgain(places, name);
       yield* writePassword(places, name);
     }
 
@@ -248,6 +256,22 @@ const checkIt = (kept: Kept, image: string) =>
     return yield* new DockerError({
       message: `it took no connections for ${READY_MS / 1000} seconds`,
     });
+  });
+
+const restoreIt = (kept: Kept) =>
+  Effect.gen(function* () {
+    const { passed, places, record } = kept;
+
+    if (record.from !== null) {
+      const from = yield* settledOrigin(places, record.from);
+      yield* change(kept, (now) => ({ ...now, from }));
+      yield* restoreInto(places, record.name, {
+        from,
+        version: record.version,
+      });
+    }
+
+    kept.restored = passed;
   });
 
 const settleOn = (kept: Kept, image: string) =>
@@ -289,6 +313,10 @@ const act = (kept: Kept, step: Step) =>
 
       case "check": {
         return yield* checkIt(kept, step.image);
+      }
+
+      case "restore": {
+        return yield* restoreIt(kept);
       }
 
       case "settle": {

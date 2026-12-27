@@ -72,7 +72,7 @@ export const PAIR_MS = 25_000;
  * What a hub may ask root to do on a machine that runs devboxd: restart a service, reboot, install
  * security updates, read a unit's journal, set up or change a project, remove one, deploy one the
  * machine holds or roll it back, read a project's log, write or remove one of its secrets, back its
- * data up, make or update a database, and remove one. A machine does only those its own daemon.json
+ * data up, make or update a database, dump one or restore a dump, and remove one. A machine does only those its own daemon.json
  * allows.
  */
 export const ROOT_OPS = [
@@ -87,6 +87,7 @@ export const ROOT_OPS = [
   "project-secret",
   "backup-project",
   "database",
+  "backup-database",
   "remove-database",
 ] as const;
 
@@ -227,6 +228,8 @@ const SignedFields = Schema.Struct({
   version: Schema.optionalKey(Schema.String),
   env: Schema.optionalKey(Schema.String),
   replace: Schema.optionalKey(Schema.String),
+  dump: Schema.optionalKey(Schema.String),
+  without: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -240,7 +243,8 @@ const SignedFields = Schema.Struct({
  * release, which log, a secret's name and its value sealed to the machine, and who asks.
  * A database's carry what `database.ts` reads: what to do with it, its name, for a new one its engine
  * and version, for a connection its project, the env name that gets the address and whether that may
- * replace a value, and who asks.
+ * replace a value, for a dump to restore its id, in `from` the
+ * database it is of and in `without` the projects to leave out, with a comma between, and who asks.
  */
 export type Fields = typeof SignedFields.Type;
 

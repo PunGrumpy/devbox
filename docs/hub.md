@@ -162,6 +162,7 @@ These work as a project's requests do. `host.databases` in `GET /api/machines` s
 | Request | What it does | Answer |
 | --- | --- | --- |
 | `POST /api/machines/<name>/database` | [Makes](databases.md#make-one) a database, [updates](databases.md#update-it) one, or [connects](databases.md#connect-a-project) a project to one or disconnects it | 202 `{"database"}` |
+| `POST /api/machines/<name>/backup-database` | [Dumps](databases.md#back-it-up) one now, or [restores](databases.md#bring-it-back) a dump into a new one | 202 `{"database"}` |
 | `DELETE /api/machines/<name>/database?database=<name>` | [Removes](databases.md#remove-it) one, and leaves its volume | 200 `{"removed"}` |
 
 ## What the hub keeps
