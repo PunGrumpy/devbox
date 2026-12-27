@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, Page } from "playwright-core";
 import type { Look } from "./screen";
 import { openStage } from "./stage";
 import type { Stage } from "./stage";
-import { isBare } from "./steps";
+import { isBare, isTurn } from "./steps";
 import type { Move, Opening, Step, Touch, Turn } from "./steps";
 import { watchPage } from "./watch";
 
@@ -26,6 +26,11 @@ const inPage = (await outputs[0]?.text()) ?? "";
 const ready = async (page: Page) => {
   await page
     .waitForFunction(() => bot.isReady(), null, { timeout: LOAD_MS })
+    .catch(() => null);
+  await page
+    .evaluate(() => {
+      bot.endOpening();
+    })
     .catch(() => null);
 };
 
@@ -93,6 +98,11 @@ const touch = async (page: Page, step: Touch) => {
 
 const turn = async (stage: Stage, step: Turn) => {
   switch (step.do) {
+    case "deploy": {
+      await stage.deploy();
+      break;
+    }
+
     case "fate": {
       stage.setFate(step.way, step.fate);
       break;
@@ -311,6 +321,12 @@ export const play = async (
   };
 
   const act = async (step: Step, held: string | null) => {
+    if (isTurn(step)) {
+      await turn(stage, step);
+
+      return { held, why: null };
+    }
+
     switch (step.do) {
       case "click":
       case "double":
@@ -320,15 +336,6 @@ export const play = async (
         const pressed = await touch(tabs.current().page, step);
 
         return { held: isStill(step) ? held : pressed, why: null };
-      }
-
-      case "fate":
-      case "remove":
-      case "role":
-      case "session-ends": {
-        await turn(stage, step);
-
-        return { held, why: null };
       }
 
       case "back":
@@ -406,6 +413,11 @@ export const play = async (
     const { at, data, docker, role } = start;
 
     Object.assign(stage.scene, { data, docker, role });
+
+    if (start.isDeploying) {
+      await stage.deploy();
+    }
+
     await tabs.add(`${stage.url}/#/${at}`);
 
     const { seen, why } = await check(null);

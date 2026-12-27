@@ -16,12 +16,24 @@ import {
   WIDTHS,
 } from "./words";
 
+const DEPLOY_MS = 25_000;
+const LONG_CHANCE = 0.002;
+
+const SHOP = [
+  "projects/edge-7/shop",
+  "projects/edge-7/shop/change",
+  "projects/edge-7/shop/change",
+  "projects/edge-7/shop/settings",
+] as const;
+
 /** How a run starts. */
 export interface Opening {
   readonly at: string;
   readonly dark: boolean;
   readonly data: Dataset;
   readonly docker: Scene["docker"];
+  /** Whether somebody else's deploy of shop is on its way by then. */
+  readonly isDeploying: boolean;
   readonly role: Scene["role"];
   readonly width: number;
 }
@@ -38,8 +50,9 @@ export type Touch =
       readonly times?: number;
     };
 
-/** A step on the hub behind the page, which the page has yet to notice. */
+/** A step on the hub behind the page, which the page has yet to notice. A deploy is of shop, by somebody else. */
 export type Turn =
+  | { readonly do: "deploy" }
   | { readonly do: "fate"; readonly fate: Fate; readonly way: "read" | "write" }
   | { readonly do: "remove"; readonly what: string }
   | { readonly do: "role"; readonly role: Scene["role"] }
@@ -59,16 +72,34 @@ export type Move =
 /** One thing a bot does, as plain data, so a run plays again from its JSON. */
 export type Step = Move | Touch | Turn;
 
+const TURNS: ReadonlySet<string> = new Set([
+  "deploy",
+  "fate",
+  "remove",
+  "role",
+  "session-ends",
+] satisfies Turn["do"][]);
+
+export const isTurn = (step: Step): step is Turn => TURNS.has(step.do);
+
 /** Where a run opens the hub, as whom and on what screen. */
-export const opening = (random: Random) =>
-  ({
-    at: random.pick(ADDRESSES),
+export const opening = (random: Random) => {
+  const isDeploying = random.chance(0.15);
+
+  return {
+    isDeploying,
+    at: isDeploying ? random.pick(SHOP) : random.pick(ADDRESSES),
     dark: random.chance(0.3),
-    data: random.pick(["demo", "demo", "demo", ...DATASETS]),
-    docker: random.pick(["there", "there", "late", "none"]),
+    data: isDeploying
+      ? "demo"
+      : random.pick(["demo", "demo", "demo", ...DATASETS]),
+    docker: isDeploying
+      ? "there"
+      : random.pick(["there", "there", "late", "none"]),
     role: random.chance(0.8) ? "owner" : random.pick(ROLES_PLAYED),
     width: random.pick(WIDTHS),
-  }) satisfies Opening;
+  } satisfies Opening;
+};
 
 const typing = (random: Random, on: string) => {
   const [, fitting] = FITTING.find(([about]) => about.test(on)) ?? [];
@@ -146,6 +177,7 @@ const around = (random: Random) =>
 
 const trouble = (random: Random) =>
   random.pick<() => Step>([
+    () => ({ do: "deploy" }),
     () => ({ do: "fate", fate: random.pick(FATES), way: "read" }),
     () => ({ do: "fate", fate: random.pick(FATES), way: "write" }),
     () => ({ do: "fate", fate: random.pick(FATES), way: "write" }),
@@ -157,8 +189,12 @@ const trouble = (random: Random) =>
 /** Whether the page shows no part of the hub, such as while nobody is signed in. */
 export const isBare = ({ place }: Look) => / \| devbox hub \| /u.test(place);
 
-/** What a bot does next, from what it sees and from its seed. */
-export const nextStep = (random: Random, look: Look) => {
+/** What a bot does next, from what it sees and from its seed. It starts by watching a deploy out. */
+export const nextStep = (random: Random, look: Look, watches: boolean) => {
+  if (watches || random.chance(LONG_CHANCE)) {
+    return { do: "wait", ms: DEPLOY_MS } satisfies Move;
+  }
+
   if (isBare(look)) {
     return random.chance(0.5)
       ? ({ do: "sign-in" } satisfies Move)

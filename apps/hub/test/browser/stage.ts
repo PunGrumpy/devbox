@@ -34,6 +34,7 @@ const HUB = path.join(import.meta.dir, "../../dev/fake-hub.ts");
 const OUT = path.join(import.meta.dir, "../../out");
 const HOST = "127.0.0.1";
 const CALLBACK = "/api/auth/callback/github";
+const DEPLOY = "/api/machines/edge-7/deploy";
 const SLOW_MS = 4000;
 const NO_BODY = new Set(["GET", "HEAD"]);
 const boundSchema = z.object({ port: z.number() });
@@ -225,6 +226,17 @@ export const openStage = async () => {
       server.close();
       hub.kill();
       await hub.exited;
+    },
+    deploy: async () => {
+      await fetch(`${hubUrl}${DEPLOY}`, {
+        body: JSON.stringify({ project: "shop" }),
+        headers: {
+          "content-type": "application/json",
+          cookie: cookieOf("owner"),
+          origin: hubUrl,
+        },
+        method: "POST",
+      });
     },
     endSession: async () => {
       isSignedIn = false;

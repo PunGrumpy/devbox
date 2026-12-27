@@ -58,7 +58,8 @@ const playSeed = async (browser: Browser, seed: number) => {
   const { played, why } = await play(
     browser,
     start,
-    (look, at) => (at < count ? nextStep(random, look) : null),
+    (look, at) =>
+      at < count ? nextStep(random, look, start.isDeploying && at === 0) : null,
     { isKnown, picture: path.join(values.out, `${seed}.png`) }
   );
 

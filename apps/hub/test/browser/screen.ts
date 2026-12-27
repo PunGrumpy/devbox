@@ -1,3 +1,5 @@
+import { followFocus, unasked } from "./unasked";
+
 /** Something on the screen to press or type in, and the name that finds it again. */
 export interface Target {
   /** Whether it is a main action, drawn filled. */
@@ -94,6 +96,8 @@ const roleOf = (element: Element) =>
 
 const aboutOf = (element: Element) =>
   `${roleOf(element)} ${plain(nameOf(element))}`;
+
+followFocus(aboutOf);
 
 const isLeaving = (element: Element) =>
   element instanceof HTMLAnchorElement &&
@@ -256,6 +260,7 @@ export const look = () => {
       ...unreadable(),
       ...covered(),
       ...lostIn(focus),
+      ...unasked(),
     ],
     focus: focus === null ? null : aboutOf(focus),
     isOver: focus !== null && focus.closest(POPUPS) !== null,

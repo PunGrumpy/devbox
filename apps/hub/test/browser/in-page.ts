@@ -1,7 +1,8 @@
 import * as screen from "./screen";
+import { endOpening } from "./unasked";
 
 declare global {
-  var bot: typeof screen;
+  var bot: typeof screen & { readonly endOpening: typeof endOpening };
 }
 
-globalThis.bot = screen;
+globalThis.bot = { ...screen, endOpening };
