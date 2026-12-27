@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { storageOf } from "@/lib/disks";
 import type { Host, Machine } from "@/lib/machines";
-import { storageOf, summaryOf, t3osText, whatItIs } from "@/lib/summary";
+import { summaryOf, t3osText, whatItIs } from "@/lib/summary";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
@@ -278,8 +279,8 @@ describe("storageOf", () => {
     const storage = storageOf(machine({ host: HOST, vitals: VITALS }));
 
     expect(
-      storage?.disks.map(({ meter, mount }) => [
-        mount,
+      storage?.disks.map(({ label, meter }) => [
+        label,
         meter.value,
         meter.percent,
       ])
@@ -294,7 +295,7 @@ describe("storageOf", () => {
     const storage = storageOf(machine({ vitals: VITALS }));
 
     expect(
-      storage?.disks.map(({ meter, mount }) => [mount, meter.value])
+      storage?.disks.map(({ label, meter }) => [label, meter.value])
     ).toEqual([["Home directory", "410 of 500 GiB"]]);
     expect(storage?.swap).toBeUndefined();
     expect(storageOf(machine())).toBeNull();

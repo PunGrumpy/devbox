@@ -24,6 +24,7 @@ const Told = Schema.Struct({
   pending: Schema.optional(
     Schema.Struct({ level: Level, samples: Schema.Number })
   ),
+  missed: Schema.optional(Schema.Number),
 });
 
 const Counted = Schema.Struct({

@@ -1,14 +1,25 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Snapshot } from "@devbox/machine/snapshot.ts";
 import { Option } from "effect";
 
+import type { DiskedSnapshot } from "../src/hub/disks.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
 import { nextUsage } from "../src/hub/usage.ts";
 import type { Usage } from "../src/hub/usage.ts";
 import { sentence } from "../src/hub/watch.ts";
 
-type Percents = { disk?: number; memory?: number; load?: number } | null;
+interface Mounted {
+  readonly mount: string;
+  readonly percent: number;
+  readonly fs?: string;
+}
+
+type Percents = {
+  disk?: number;
+  memory?: number;
+  load?: number;
+  disks?: readonly Mounted[];
+} | null;
 
 type Poll = Record<string, Percents>;
 
@@ -23,6 +34,21 @@ const vitalsOf = (percents: Percents) =>
         disk: { used: percents.disk ?? 0, total: TOTAL },
         cpu: null,
         network: null,
+      };
+
+const hostOf = (percents: Percents) =>
+  percents?.disks === undefined
+    ? {}
+    : {
+        host: {
+          disks: percents.disks.map(({ fs, mount, percent }) => ({
+            mount,
+            device: `/dev/${mount}`,
+            fs: fs ?? "ext4",
+            total: TOTAL,
+            used: percent,
+          })),
+        },
       };
 
 const snapshotOf = (minute: number, poll: Poll) =>
@@ -49,8 +75,9 @@ const snapshotOf = (minute: number, poll: Poll) =>
       devbox: null,
       runs: null,
       lastHeard: null,
+      ...hostOf(percents),
     })),
-  }) satisfies Snapshot;
+  }) satisfies DiskedSnapshot;
 
 const said = (polls: readonly Poll[], from?: Usage) => {
   let usage = from;
@@ -203,6 +230,84 @@ describe("what the hub says about disk, memory and load", () => {
 
     expect(
       said(times(3, { disk: 90 }), Option.getOrUndefined(resumed)?.usage).out
+    ).toEqual([]);
+  });
+});
+
+const disksOn7 = (disks: readonly Mounted[]) =>
+  on7({ disk: 18, disks }) satisfies Poll;
+
+const everyMinute = (count: number, disks: readonly Mounted[]) =>
+  Array.from({ length: count }, () => disksOn7(disks));
+
+const ROOT = { mount: "/", percent: 18 } satisfies Mounted;
+
+describe("what the hub says about a machine with more than one disk", () => {
+  test("warns about the disk that is nearly full, and names it", () => {
+    expect(
+      said(everyMinute(2, [ROOT, { mount: "/home/example", percent: 95 }])).out
+    ).toEqual([[1, "The disk at /home/example on edge-7 is 95% full"]]);
+  });
+
+  test("tells about a second disk that fills after the first already was", () => {
+    const first = everyMinute(2, [
+      { mount: "/", percent: 82 },
+      { mount: "/data", percent: 40 },
+    ]);
+
+    const second = everyMinute(2, [
+      { mount: "/", percent: 82 },
+      { mount: "/data", percent: 88 },
+    ]);
+
+    expect(said([...first, ...second]).out).toEqual([
+      [1, "The disk at / on edge-7 is 82% full"],
+      [3, "The disk at /data on edge-7 is 88% full"],
+    ]);
+  });
+
+  test("says nothing of a read only filesystem, which is full from the moment it is mounted", () => {
+    expect(
+      said(
+        everyMinute(3, [
+          ROOT,
+          { mount: "/media/image", percent: 100, fs: "iso9660" },
+          { mount: "/snap/core/1", percent: 100, fs: "squashfs" },
+        ])
+      ).out
+    ).toEqual([]);
+  });
+
+  test("a disk that comes and goes is said once, and forgotten when it has been away an hour", () => {
+    const both = [ROOT, { mount: "/data", percent: 90 }];
+
+    const told = said([
+      ...everyMinute(2, both),
+      ...everyMinute(59, [ROOT]),
+      ...everyMinute(3, both),
+    ]);
+
+    const away = said(everyMinute(61, [ROOT]), told.usage);
+
+    expect(told.out).toEqual([[1, "The disk at /data on edge-7 is 90% full"]]);
+    expect(Object.keys(away.usage?.["edge-7"] ?? {}).toSorted()).toEqual([
+      "disk",
+      "load",
+      "memory",
+    ]);
+  });
+
+  test("reads word for word as today where devboxd reports one disk", () => {
+    expect(said(everyMinute(2, [{ mount: "/", percent: 90 }])).out).toEqual([
+      [1, "The disk on edge-7 is 90% full"],
+    ]);
+  });
+
+  test("does not say again about the root what a hub before its disks already said", () => {
+    const before = said(times(2, { disk: 90 }));
+
+    expect(
+      said(everyMinute(3, [{ mount: "/", percent: 90 }]), before.usage).out
     ).toEqual([]);
   });
 });

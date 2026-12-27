@@ -36,6 +36,7 @@ import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import { enroll, joined, MachineName, take, isFirstDial } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
+import type { GitHubSignIn } from "./github.ts";
 import {
   bearerOf,
   crossSite,
@@ -50,6 +51,14 @@ import { reachesOf } from "./mcp-tools.ts";
 import { answerMcp, isMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
+import {
+  answerNoticePlaces,
+  changeToNoticePlaces,
+  isNoticePlaces,
+  noticePlacesAsk,
+} from "./notice-place-ask.ts";
+import type { NoticePlaceChange, NoticePlacesAsk } from "./notice-place-ask.ts";
+import type { NoticePlaces } from "./notice-places.ts";
 import { answerPeople, changeToPeople, isPeople, peopleAsk } from "./people.ts";
 import type { People, PeopleAsk, PeopleChange } from "./people.ts";
 import { PROJECTS_PATH, projectsReply } from "./projects.ts";
@@ -57,6 +66,7 @@ import {
   askedOf,
   askedOfHub,
   askerOf,
+  loginOf,
   changeAtCloudflare,
   RECORD_PATH,
   recordAsk,
@@ -66,6 +76,8 @@ import {
 import type { Asker, AskingAgent, RecordAsk, RecordBook } from "./record.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
+import { readRepo, REPO_PATH, repoAsk } from "./repo.ts";
+import type { RepoAsk } from "./repo.ts";
 import { dropSent, forget, served, servedMonth } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
@@ -123,9 +135,12 @@ export type Routed =
   | { readonly enrolled: () => Reply; readonly name: string }
   | { readonly people: PeopleChange }
   | { readonly agentTokens: AgentTokenChange }
+  | { readonly noticePlaces: NoticePlaceChange }
   | { readonly skills: string }
   | { readonly ask: "people" }
   | { readonly ask: "agent-tokens" }
+  | { readonly ask: "notice-places" }
+  | RepoAsk
   | RecordAsk;
 
 /** The most of a request body the hub on Cloudflare reads: as much as its longest, an install. */
@@ -339,6 +354,14 @@ const agentTokensRoute = (request: HubRequest) => {
     : ({ agentTokens: asked } satisfies Routed);
 };
 
+const noticePlacesRoute = (request: HubRequest) => {
+  const asked: Reply | NoticePlacesAsk = noticePlacesAsk(request);
+
+  return "status" in asked || asked.ask === "notice-places"
+    ? asked
+    : ({ noticePlaces: asked } satisfies Routed);
+};
+
 const lookingUp = (request: HubRequest, pathname: string) => {
   if (isPeople(pathname)) {
     return peopleRoute(request);
@@ -348,8 +371,16 @@ const lookingUp = (request: HubRequest, pathname: string) => {
     return agentTokensRoute(request);
   }
 
+  if (isNoticePlaces(pathname)) {
+    return noticePlacesRoute(request);
+  }
+
   if (pathname === RECORD_PATH) {
     return recordAsk(request);
+  }
+
+  if (pathname === REPO_PATH) {
+    return repoAsk(request);
   }
 
   if (pathname === SKILLS_PATH) {
@@ -478,6 +509,8 @@ export interface Edge {
   readonly tunnels: Semaphore.Semaphore;
   readonly record: RecordBook;
   readonly people: People;
+  readonly noticePlaces: NoticePlaces;
+  readonly github: Option.Option<GitHubSignIn>;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
 }
@@ -582,6 +615,7 @@ type Doing = Extract<
   | { readonly tunnel: Tunneling }
   | { readonly people: PeopleChange }
   | { readonly agentTokens: AgentTokenChange }
+  | { readonly noticePlaces: NoticePlaceChange }
 >;
 
 const DOING = [
@@ -592,12 +626,13 @@ const DOING = [
   "tunnel",
   "people",
   "agentTokens",
+  "noticePlaces",
 ];
 
 const isDoing = (routed: Routed): routed is Doing =>
   DOING.some((key) => key in routed);
 
-const askedBy = (doing: Doing, { people, tokens }: Edge) => {
+const askedBy = (doing: Doing, { noticePlaces, people, tokens }: Edge) => {
   if ("relay" in doing) {
     const { action, fields, name } = doing.relay;
 
@@ -618,6 +653,10 @@ const askedBy = (doing: Doing, { people, tokens }: Edge) => {
 
   if ("agentTokens" in doing) {
     return askedOfHub(changeToAgentTokens(doing.agentTokens, tokens.agents));
+  }
+
+  if ("noticePlaces" in doing) {
+    return askedOfHub(changeToNoticePlaces(doing.noticePlaces, noticePlaces));
   }
 
   return askedOfHub(
@@ -659,6 +698,11 @@ const relaying = (relayed: Relayed, edge: Edge) =>
     }
   );
 
+const askingOf = (
+  { noticePlaces: places, now }: Edge,
+  by: Option.Option<Asker>
+) => ({ places, by: loginOf(by), now: now() });
+
 const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   if ("relay" in asked) {
     return relaying(asked.relay, edge);
@@ -684,6 +728,10 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
     return Effect.sync(() =>
       answerAgentTokens(asked.agentTokens, edge.tokens.agents)
     );
+  }
+
+  if ("noticePlaces" in asked) {
+    return answerNoticePlaces(asked.noticePlaces, askingOf(edge, by));
   }
 
   if ("enrolled" in asked) {
@@ -750,6 +798,14 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     if ("ask" in routed) {
       if (routed.ask === "agent-tokens") {
         return answerAgentTokens(routed, edge.tokens.agents);
+      }
+
+      if (routed.ask === "notice-places") {
+        return yield* answerNoticePlaces(routed, askingOf(edge, by));
+      }
+
+      if (routed.ask === "repo") {
+        return yield* readRepo(routed, edge.github);
       }
 
       return routed.ask === "people"

@@ -1,8 +1,9 @@
 import { createHmac } from "node:crypto";
 
+import { Http } from "@devbox/machine/http.ts";
 import { betterAuth } from "better-auth";
 import { genericOAuth } from "better-auth/plugins";
-import { Option, Result, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 
 import { crossSite, NOT_SET_UP, refuse } from "./login.ts";
 import type {
@@ -189,6 +190,35 @@ const Subject = Schema.Struct({ id: Schema.String });
 
 const okText = async (response: Response) =>
   response.ok ? await response.text() : "";
+
+const ASK_MS = 10_000;
+
+/**
+ * GitHub's answer to a GET of `path`, or none in time. It asks as the OAuth app, which reads only
+ * what is public and may ask more often than a caller without a name.
+ */
+export const askGitHub = (
+  { clientId, clientSecret, hosts }: GitHubSignIn,
+  path: string,
+  accept = "application/vnd.github+json"
+) =>
+  Effect.gen(function* () {
+    const http = yield* Http;
+    const app = Buffer.from(`${clientId}:${clientSecret}`);
+
+    return yield* http.request(
+      `${hosts.api}${path}`,
+      {
+        method: "GET",
+        headers: {
+          accept,
+          authorization: `Basic ${app.toString("base64")}`,
+          "user-agent": "devbox-hub",
+        },
+      },
+      ASK_MS
+    );
+  });
 
 const userInfoOf = async (hosts: GitHubHosts, accessToken: string) => {
   const answered = await fetch(`${hosts.api}/user`, {

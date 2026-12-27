@@ -1,7 +1,7 @@
 import { Output } from "@devbox/machine/output.ts";
 import { Clock, Effect, Option, Queue, Semaphore } from "effect";
 
-import { DockerError, reasonOf, saidIn } from "../deploy/docker.ts";
+import { DockerError, naming, reasonOf, saidIn } from "../deploy/docker.ts";
 import type { Labelled } from "../deploy/docker.ts";
 import { nowIso } from "../deploy/files.ts";
 import {
@@ -61,8 +61,6 @@ interface Passed {
 export interface Shared {
   /** Held while a database's record changes, so what is asked and what is done never interleave. */
   readonly writing: Semaphore.Semaphore;
-  /** Held while a database gets an image, as `findNewest` asks. */
-  readonly pulling: Semaphore.Semaphore;
   /** Holds one entry while a database changed and nobody was told. */
   readonly changes: Queue.Queue<true>;
 }
@@ -290,7 +288,7 @@ const act = (kept: Kept, step: Step) =>
   Effect.gen(function* () {
     switch (step.do) {
       case "find": {
-        const image = yield* kept.shared.pulling.withPermit(
+        const image = yield* naming.withPermit(
           findNewest(kept.name, kept.record)
         );
 
@@ -298,9 +296,7 @@ const act = (kept: Kept, step: Step) =>
       }
 
       case "pull": {
-        return yield* kept.shared.pulling.withPermit(
-          pull(kept.name, step.image)
-        );
+        return yield* naming.withPermit(pull(kept.name, step.image));
       }
 
       case "stop": {

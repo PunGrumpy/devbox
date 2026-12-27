@@ -171,13 +171,13 @@ describe("the list as a store", () => {
     });
 
     await store.refresh();
-    expect(store.getState()).toEqual({ people: [OCTOCAT], why: null });
+    expect(store.getState()).toEqual({ rows: [OCTOCAT], why: null });
     expect(heard).toBeGreaterThan(0);
 
     status = 503;
     await store.refresh();
     expect(store.getState()).toEqual({
-      people: [OCTOCAT],
+      rows: [OCTOCAT],
       why: "Its disk is full.",
     });
 
@@ -186,6 +186,6 @@ describe("the list as a store", () => {
     expect(signedOut).toBe(1);
 
     stop();
-    expect(store.getState().people).toBeNull();
+    expect(store.getState().rows).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import type { AbsolutePath } from "@devbox/machine/paths.ts";
 import { Effect, FileSystem } from "effect";
 
 export const DEFAULT_SOURCES = `# <name> <path>. One line per agent. ~ is $HOME, $DATA is devbox up --data. Missing paths are skipped.
+# Any other Claude home T3 Code uses is found at each run and needs no line.
 claude       $DATA/.claude
 claude-json  ~/.claude.json
 t3           $DATA/.t3/userdata

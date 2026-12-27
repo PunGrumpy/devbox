@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { AgentTokens } from "@/components/agent-tokens";
 import { ACTION, Choice, COLUMN, EmptyCard, PILL } from "@/components/frame";
 import { LinkOutIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
@@ -12,6 +13,7 @@ import { Refresh } from "@/components/pages";
 import { People } from "@/components/people";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
+import { TabSection } from "@/components/tab-parts";
 import { Keys } from "@/components/tip";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo, NEW_KEY } from "@/lib/chords";
@@ -263,20 +265,25 @@ const AgentAccess = ({
 }: HubPartProps) => (
   <>
     <Problems said={problems.tokens} />
-    <SettingCard note={howToSet(runsOn, "HUB_READ_TOKEN or HUB_DEPLOY_TOKEN")}>
-      <Setting
-        about="Lets an agent read machines, projects and logs, and change nothing."
-        name="Read token"
+    <AgentTokens />
+    <TabSection title="Tokens in the hub’s settings">
+      <SettingCard
+        note={howToSet(runsOn, "HUB_READ_TOKEN or HUB_DEPLOY_TOKEN")}
       >
-        {tokens.read ? "Set" : "Not set"}
-      </Setting>
-      <Setting
-        about="Lets it also deploy a project you set up, and roll it back."
-        name="Deploy token"
-      >
-        {tokens.deploy ? "Set" : "Not set"}
-      </Setting>
-    </SettingCard>
+        <Setting
+          about="Lets an agent read machines, projects and logs, and change nothing."
+          name="Read token"
+        >
+          {tokens.read ? "Set" : "Not set"}
+        </Setting>
+        <Setting
+          about="Lets it also deploy a project you set up, and roll it back."
+          name="Deploy token"
+        >
+          {tokens.deploy ? "Set" : "Not set"}
+        </Setting>
+      </SettingCard>
+    </TabSection>
     <div>
       <PageLink
         className={PILL}
@@ -427,11 +434,7 @@ const OWN_PARTS = {
   (props: SettingsProps) => ReactNode
 >;
 
-/**
- * One part of Settings under its name. What is the person's own is kept in this browser and changes
- * here, and so do the people an owner lets in. How the hub is set up is only shown, with where to
- * change it, since that is in the hub's own environment.
- */
+/** One part of Settings under its name. */
 export const Settings = (props: SettingsProps) => {
   const { section, user } = props;
 
