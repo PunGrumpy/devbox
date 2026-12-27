@@ -28,7 +28,7 @@ The page uses these requests, which need an owner's session, all but the first.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/notice-places` | Lists each place, and never its address |
+| `GET /api/notice-places` | Lists each `places` entry, never with its address. `canSave` is false on a hub that takes no address yet, for want of `HUB_STORE_KEY` |
 | `POST /api/notice-places` with `{"name": "Team chat", "address": "https://hooks.slack.com/services/...", "kinds": ["machines", "projects"]}` | Sends a test there, and saves the place once it arrives |
 | `PUT /api/notice-places/<id>` with `{"name", "kinds"}` | Changes its name and what it hears about. With an `address`, sends a test to that one first |
 | `POST /api/notice-places/<id>/test` | Sends a test, and gives the place back with how it went |

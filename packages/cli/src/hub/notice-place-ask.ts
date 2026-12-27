@@ -386,7 +386,11 @@ const answered = (asked: NoticePlacesAsk, asking: Asking) => {
     ? removing(asked.id, places)
     : Effect.try({
         catch: () => NOT_SAVED,
-        try: () => json(200, { places: places.all().map(shown) }),
+        try: () =>
+          json(200, {
+            canSave: Option.isSome(places.vault),
+            places: places.all().map(shown),
+          }),
       });
 };
 
