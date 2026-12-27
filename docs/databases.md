@@ -59,25 +59,28 @@ A database never moves from 18 to 19, since PostgreSQL cannot open the files of 
 
 devboxd dumps every database each night to the encrypted [restic](https://restic.net) repository in `/etc/devbox/backup/env`, the one your projects' folders go to. [Set it up](projects.md#set-it-up) once, and there is nothing to turn on for a database.
 
-- A dump is made with `pg_dump`. It holds what was there when it began, and nobody has to stop reading or writing.
+- Each project is dumped on its own with `pg_dump`. A dump holds what was there when it began, and nobody has to stop reading or writing.
+- When one project cannot be dumped, the others still are, and it keeps the dumps it has. The backup then counts as failed, and `journalctl -u devboxd` names the project and says why.
 - It runs between 03:30 and 04:00 Asia/Bangkok, after an update that is on its way. A database that was never dumped gets its first one within minutes.
-- devboxd keeps 7 daily, 4 weekly and 6 monthly dumps of each, under the tag `database-<name>`.
+- devboxd keeps every dump of the last two days, then 7 daily, 4 weekly and 6 monthly ones of each project, under the tag `database-<name>`.
 - `{"act": "dump", "database": "main"}` to `POST /api/machines/<name>/backup-database` makes one now. While it reads the database, an update and a removal are refused.
 - `host.databases` has a `backup` for each: whether one runs, how the last one ended, and the `dumps` you can restore. It is `null` where nobody set backups up.
-- The dump waits on the machine's disk while it is sent. devboxd starts none when the disk has less room than the database takes.
+- A dump waits on the machine's disk while it is sent. devboxd starts none when the disk has less room than what the project keeps takes.
+- A database no project was ever connected to has nothing to dump.
 
 > [!WARNING]
 > A dump each night can lose up to a day of changes. When you need less than that, run PostgreSQL somewhere that archives its log.
 
 ## Bring it back
 
-`{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Add `"dump": "1a2b3c4d"` for an older one. Nothing that runs is changed.
+`{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Add `"dump": "1a2b3c4d"` to go back to an older one of `dumps`. Each project comes back as it was in its newest dump by then. Nothing that runs is changed.
 
 `last` says how it goes, as for one you make. When it is `settled`, look at the data, then connect your project to the new one. The project finds what it had, and gets a new password. When a restore fails, an update tries it again.
 
 - **The new name** has to be one that is not used, and has no volume left from a removed database.
 - **The version** is the dump's or a newer one.
-- **A project's own login reads its dump**, and not PostgreSQL's owner, since a dump holds functions the project wrote. An extension that only a superuser may create makes the restore fail.
+- **A project's own login reads its dump**, and not PostgreSQL's owner, since a dump holds functions the project wrote.
+- **A dump that cannot be read fails the whole restore**, and `why` names each project it happened to. Restore again with `"without": ["web"]` to get the others, and [bring that one back by hand](#by-hand). It happens to a project with an extension that only a superuser may create, or with a `CHECK` or an index whose function names a table without its schema, since `pg_restore` reads a dump with an empty `search_path`.
 
 On a new machine:
 
@@ -85,7 +88,9 @@ On a new machine:
 2. Restore `main` from `main`, before you make any other database of that name.
 3. Set your projects up, and connect them.
 
-Its nightly dumps then go on from there. If you make an empty `main` first, each night's dump fails instead and says that the repository has backups this machine did not make, so the empty one never takes the place of your data.
+Its nightly dumps then go on from there. If you make an empty `main` first, each night's dump fails instead and says that the repository has backups this machine did not make, so the empty one never takes the place of your data. The same holds on the old machine, once you delete the volume of a removed `main` and make it again.
+
+When you do want to go on with the empty one, run `sudo devboxd backup database run main` once.
 
 ### By hand
 
@@ -96,7 +101,7 @@ sudo devboxd backup database run main
 sudo devboxd backup database fetch main /root/main-dump
 ```
 
-The folder holds a file for each project, in the custom format of `pg_dump`. `pg_restore --no-owner --dbname=<address>` reads one into any PostgreSQL.
+The folder is a new or empty one, and gets a file for each project, in the custom format of `pg_dump`. `pg_restore --no-owner --dbname=<address>` reads one into any PostgreSQL. Without `--exit-on-error` it goes on past what it cannot read, and says what that was.
 
 ### What a dump leaves out
 
@@ -125,7 +130,7 @@ The server runs with `no-new-privileges` and five of root's capabilities, the on
 
 ## When the machine or devboxd stops
 
-Docker starts the server again at boot. devboxd goes on from where it was with a new database, a restore, an update or a removal, and makes a dump that was cut short again. [`bun run verify`](develop.md#check-the-models) checks its rules in every order failures can fall in: two servers never share a volume, a volume that was in use is never emptied, a database whose first start was cut off is never taken for one that works, and neither is one whose dump was read in halfway.
+Docker starts the server again at boot. devboxd goes on from where it was with a new database, a restore, an update or a removal, and makes a nightly dump that was cut short again. Ask again for one you asked for yourself. [`bun run verify`](develop.md#check-the-models) checks its rules in every order failures can fall in: two servers never share a volume, a volume that was in use is never emptied, a database whose first start was cut off is never taken for one that works, and neither is one whose dump was read in halfway.
 
 ## Where it keeps things
 
