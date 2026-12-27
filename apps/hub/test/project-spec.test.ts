@@ -8,6 +8,7 @@ import {
   EMPTY_SPEC,
   MAX_DATA,
   MAX_DOMAINS,
+  nameFor,
   specOf,
   specProblems,
   specSchema,
@@ -147,7 +148,7 @@ describe("a project as the person types it", () => {
     expect(WHOLE).toEqual({
       data: [],
       domains: ["shop.example.com", "www.shop.example.com"],
-      health: "/healthz",
+      health: "/",
       https: true,
       name: "shop",
       port: 3000,
@@ -232,5 +233,29 @@ describe("a project as the person types it", () => {
     } satisfies ProjectSpec;
 
     expect(specOf(draftOf(project("shop", { spec: kept })))).toEqual(kept);
+  });
+});
+
+describe("a new project's name", () => {
+  test.each([
+    ["https://github.com/example/Shop_Web.git", "shop-web"],
+    ["git@github.com:example/web.git", "web"],
+    ["ghcr.io/example/web:1.4", "web"],
+    [`ghcr.io/example/web@sha256:${"a".repeat(64)}`, "web"],
+    ["https://github.com/example/.github", "github"],
+    [`https://github.com/example/${"a".repeat(31)}-web`, "a".repeat(31)],
+    ["", ""],
+  ])("of %s is %s", (address, name) => {
+    expect(nameFor(address, () => false)).toBe(name);
+  });
+
+  test("is one that no other has, and still fits", () => {
+    const taken = new Set(["web", "web-2", "a".repeat(32)]);
+    const isTaken = (name: string) => taken.has(name);
+
+    expect(nameFor("example/web", isTaken)).toBe("web-3");
+    expect(nameFor(`example/${"a".repeat(40)}`, isTaken)).toBe(
+      `${"a".repeat(30)}-2`
+    );
   });
 });

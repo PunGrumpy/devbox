@@ -630,7 +630,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "project-form": {
-      return <ProjectFormSkeleton />;
+      return <ProjectFormSkeleton isNew={route.of === null} />;
     }
 
     case "projects": {
