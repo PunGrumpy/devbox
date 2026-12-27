@@ -13,6 +13,7 @@ import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
 import { answerRequest } from "../src/hub/api.ts";
 import type { Edge } from "../src/hub/api.ts";
+import type { Kv } from "../src/hub/enroll.ts";
 import type { Caller, Reply } from "../src/hub/login.ts";
 import { Calls, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
@@ -105,7 +106,31 @@ const PUBLISHED = JSON.stringify({
 });
 
 const hubWithEdge7 = async () => {
-  const kv = memoryKv();
+  const memory = memoryKv();
+  const storage = { takes: true };
+
+  const writes = (write: () => void) => {
+    if (!storage.takes) {
+      throw new Error("the storage takes no write");
+    }
+
+    write();
+  };
+
+  const kv: Kv = {
+    ...memory,
+    put: (key, value) => {
+      writes(() => {
+        memory.put(key, value);
+      });
+    },
+    delete: (key) => {
+      writes(() => {
+        memory.delete(key);
+      });
+    },
+  };
+
   const calls = new Calls();
   let open: Attachment[] = [reporting("edge-7"), reporting("edge-8")];
   const closed: string[] = [];
@@ -247,6 +272,7 @@ const hubWithEdge7 = async () => {
   return {
     kv,
     spoke,
+    storage,
     closed,
     token,
     other,
@@ -335,6 +361,21 @@ describe("removing a machine from the hub on Cloudflare", () => {
     expect(await statusOf(hub.reply("DELETE", "/api/machines/edge-9"))).toBe(
       204
     );
+  });
+
+  test("a machine the hub cannot forget keeps its socket", async () => {
+    const hub = await hubWithEdge7();
+    hub.storage.takes = false;
+
+    const [forgot] = await Promise.allSettled([
+      hub.reply("DELETE", "/api/machines/edge-7"),
+    ]);
+
+    expect(forgot.status).toBe("rejected");
+    expect(hub.closed).toEqual([]);
+
+    hub.storage.takes = true;
+    expect(await hub.dials(hub.token)).toEqual({ accept: "edge-7" });
   });
 
   test("forgetting takes DELETE alone, and a name no machine could have is 404", async () => {

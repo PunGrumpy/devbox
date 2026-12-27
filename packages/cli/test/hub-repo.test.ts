@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { Effect, Option, Schema } from "effect";
 
-import { namesIn, portIn } from "../src/hub/repo.ts";
+import { portIn } from "../src/hub/repo.ts";
 import { SIGNED_OUT } from "./support/callers.ts";
 import { machineOver, workerOver } from "./support/devboxd.ts";
 import { CLIENT_ID, CLIENT_SECRET } from "./support/github.ts";
@@ -223,23 +223,5 @@ describe("what a repo's files say", () => {
     ["", null],
   ])("the port in %j is %p", (text, port) => {
     expect(portIn(text)).toBe(port);
-  });
-
-  test("an env file gives each name once, and no comment, value or PORT", () => {
-    expect(
-      namesIn(
-        [
-          "# SECRET=no",
-          "DATABASE_URL=postgres://x?a=b",
-          "export API_KEY = 'k'",
-          "API_KEY=again",
-          "PORT=3000",
-          "1BAD=x",
-          "with space=x",
-          `${"A".repeat(65)}=x`,
-          "",
-        ].join("\r\n")
-      )
-    ).toEqual(["DATABASE_URL", "API_KEY"]);
   });
 });

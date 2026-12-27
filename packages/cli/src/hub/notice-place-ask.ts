@@ -28,10 +28,6 @@ export const MAX_NOTICE_PLACES_BYTES = 8 * 1024;
 const MAX_PLACES = 20;
 const MAX_ADDRESS = 2048;
 
-const Name = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^(?!\s)[^\p{Cc}]{1,60}(?<!\s)$/u))
-);
-
 const PlaceId = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[1-9]\d{0,14}$/u))
 );
@@ -45,6 +41,13 @@ const isAddress = (text: string) => {
     `${url.username}${url.password}` === ""
   );
 };
+
+const Name = Schema.String.pipe(
+  Schema.check(
+    Schema.isPattern(/^(?!\s)[^\p{Cc}/]{1,60}(?<!\s)$/u),
+    Schema.isPattern(/^(?!https?:)/iu)
+  )
+);
 
 const Address = Schema.String.pipe(
   Schema.check(
@@ -103,7 +106,7 @@ const KIND_NAMES = KINDS.map((kind) => JSON.stringify(kind)).join(", ");
 const WANTED = `"name": "<name>", "kinds": [<one or more of ${KIND_NAMES}>]`;
 
 const ADDRESS =
-  "The address starts with https:// or http:// and holds no login. A name takes up to 60 characters.";
+  "The address starts with https:// or http:// and holds no login. A name takes up to 60 characters. It is no address and holds no /, since everyone who uses this hub sees it.";
 
 const listAsk = (request: HubRequest) => {
   if (request.method === "GET") {

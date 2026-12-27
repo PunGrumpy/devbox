@@ -170,7 +170,7 @@ export const addressProblem = (typed: string, service: NoticeService) => {
   return serviceAt(url.host) === service ? null : WRONG_HOST[service];
 };
 
-const NAME = /^\S(?:[^\p{Cc}]{0,58}\S)?$/u;
+const NAME = /^(?!\s)[^\p{Cc}]{1,60}(?<!\s)$/u;
 
 export const nameProblem = (
   typed: string,
@@ -180,6 +180,10 @@ export const nameProblem = (
 
   if (!NAME.test(name)) {
     return "A name takes up to 60 characters.";
+  }
+
+  if (name.includes("/") || /^https?:/iu.test(name)) {
+    return "Everyone who uses this hub sees the name, so it is no address and holds no /.";
   }
 
   return others.some((each) => each.name.toLowerCase() === name.toLowerCase())
