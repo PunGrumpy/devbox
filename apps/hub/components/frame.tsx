@@ -41,6 +41,18 @@ export const PANEL = "edge rounded-panel min-w-0";
 export const ROW_GRID =
   "rounded-panel grid min-w-0 gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[14rem_minmax(12rem,1fr)_auto_1.8rem] @5xl:grid-cols-[17rem_minmax(12rem,1fr)_auto_1.8rem]";
 
+/**
+ * An integration's row: its mark, its name over what it is, and its button. A phone has no room to
+ * say what it is between the two, so there the words, marked `INTEGRATION_ABOUT` inside
+ * `INTEGRATION_WORDS`, take a line of their own.
+ */
+export const INTEGRATION_ROW =
+  "flex items-center gap-x-3 gap-y-2 p-4 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto]";
+
+export const INTEGRATION_WORDS = "min-w-0 flex-1 max-sm:contents";
+
+export const INTEGRATION_ABOUT = "max-sm:order-last max-sm:col-span-full";
+
 /** A link that takes a press anywhere on the `relative` box around it. */
 export const WHOLE_LINK =
   "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";

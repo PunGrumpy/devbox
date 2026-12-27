@@ -17,10 +17,13 @@ import {
   ACTION,
   Badge,
   BusyLabel,
-  Card,
   CARD,
+  Card,
   CardFoot,
   COLUMN,
+  INTEGRATION_ABOUT,
+  INTEGRATION_ROW,
+  INTEGRATION_WORDS,
   PILL,
   PRIMARY,
   Section,
@@ -489,9 +492,11 @@ const Row = ({ account, id }: RowProps) => {
   const { about, action, doc, name } = INTEGRATIONS[id];
 
   return (
-    <li className="hover:bg-fg/4 relative flex items-center gap-3 p-4 transition-[background-color] duration-(--speed-quick)">
+    <li
+      className={`hover:bg-fg/4 relative transition-[background-color] duration-(--speed-quick) ${INTEGRATION_ROW}`}
+    >
       <Tile id={id} />
-      <div className="min-w-0 flex-1">
+      <div className={INTEGRATION_WORDS}>
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-heading text-sm">{name}</h3>
           {account === null ? null : <Badge>Connected</Badge>}
@@ -505,7 +510,7 @@ const Row = ({ account, id }: RowProps) => {
             <LinkOutIcon className="size-3.5" />
           </a>
         </div>
-        <p className="text-muted text-sm">{about}</p>
+        <p className={`text-muted text-sm ${INTEGRATION_ABOUT}`}>{about}</p>
       </div>
       {account === null ? null : (
         <span className="text-muted max-side:hidden max-w-48 truncate text-sm">

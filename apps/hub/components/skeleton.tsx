@@ -7,6 +7,9 @@ import {
   CARD,
   CardFoot,
   COLUMN,
+  INTEGRATION_ABOUT,
+  INTEGRATION_ROW,
+  INTEGRATION_WORDS,
   PANEL,
   PILL,
   ROW_GRID,
@@ -517,13 +520,13 @@ const Integrations = () => (
         </p>
         <div className={`${CARD} divide-line flex flex-col divide-y`}>
           {ids.map((id) => (
-            <div className="flex items-center gap-3 p-4 text-sm" key={id}>
+            <div className={`text-sm ${INTEGRATION_ROW}`} key={id}>
               <TileMark />
-              <div className="min-w-0 flex-1">
+              <div className={INTEGRATION_WORDS}>
                 <p className="font-heading">
                   <Word>{INTEGRATIONS[id].name}</Word>
                 </p>
-                <p>
+                <p className={INTEGRATION_ABOUT}>
                   <Word>{INTEGRATIONS[id].about}</Word>
                 </p>
               </div>
