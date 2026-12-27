@@ -95,6 +95,13 @@ const rowOf = (loads: readonly number[]) => ({
   peak: Math.max(...loads),
 });
 
+const inOrder = (
+  a: { readonly since: string; readonly until: string },
+  b: { readonly since: string; readonly until: string }
+) =>
+  Date.parse(a.until) - Date.parse(b.until) ||
+  Date.parse(a.since) - Date.parse(b.since);
+
 const nodeOf = (name: string, last: number, online = true) => ({
   HostName: name,
   DNSName: `${name}.tail1234.ts.net.`,
@@ -352,9 +359,9 @@ export const hub: Search<Step> = {
         !isDeepStrictEqual(open.toSorted(), down.toSorted()) ||
         !isDeepStrictEqual(
           kept.outages,
-          ended.filter(
-            ({ until }) => time.now() - Date.parse(until) <= 30 * DAY
-          )
+          ended
+            .filter(({ until }) => time.now() - Date.parse(until) <= 30 * DAY)
+            .toSorted(inOrder)
         )
       ) {
         return "the outages are not the times a machine was said to be offline";

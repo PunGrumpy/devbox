@@ -1,24 +1,30 @@
 import { describe, expect, test } from "bun:test";
 
 import { actions } from "./search/actions.ts";
+import { agents } from "./search/agents.ts";
 import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
 import { daemon } from "./search/daemon.ts";
 import { databases, restores } from "./search/databases.ts";
+import { disks } from "./search/disks.ts";
 import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
 import { migrate } from "./search/migrate.ts";
+import { places } from "./search/places.ts";
 import { projects } from "./search/projects.ts";
 import { proxy } from "./search/proxy.ts";
+import { record } from "./search/record.ts";
 import { redaction } from "./search/redaction.ts";
+import { repo } from "./search/repo.ts";
 import { runs } from "./search/runs.ts";
 import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
+import { storage } from "./search/storage.ts";
 import { up } from "./search/up.ts";
 import { worker } from "./search/worker.ts";
 import { workspace } from "./search/workspace.ts";
@@ -101,7 +107,7 @@ describe("whatever happens in between", () => {
   });
 
   test("the hub on a computer keeps each check at its minute, however long it slept or was stopped", async () => {
-    expect(await foundBy(hub, [19, 24, 42])).toEqual([]);
+    expect(await foundBy(hub, [19, 24, 42, 5_000_756])).toEqual([]);
   });
 
   test("a code joins one machine once, and what the hub says and asks of a name is of its machine alone", async () => {
@@ -192,5 +198,29 @@ describe("whatever happens in between", () => {
     expect(
       await foundBy(migrate, [22, 33, 44, 56, 75, 88, 94, 108, 309])
     ).toEqual([]);
+  });
+
+  test("a notice goes once to each place that wants it, and a place is what its owner saved last", async () => {
+    expect(await foundBy(places, [8, 20, 21, 24])).toEqual([]);
+  });
+
+  test("an agent deploys what an owner let it last, and its token is in one answer alone", async () => {
+    expect(await foundBy(agents, seedsFrom(6))).toEqual([]);
+  });
+
+  test("the record holds each change the hub said it wrote down, and no other", async () => {
+    expect(await foundBy(record, [8, 9, 10, 313])).toEqual([]);
+  });
+
+  test("a disk that fills is said once at each line and once when it is back, however it is mounted", async () => {
+    expect(await foundBy(disks, [42, 86, 164, 222])).toEqual([]);
+  });
+
+  test("what a repo says holds no part of a value from its example env file", async () => {
+    expect(await foundBy(repo, seedsFrom(40))).toEqual([]);
+  });
+
+  test("a request the hub on Cloudflare cannot write whole leaves what it stored as it was", async () => {
+    expect(await foundBy(storage, [6, 18, 138])).toEqual([]);
   });
 });

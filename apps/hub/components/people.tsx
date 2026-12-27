@@ -1,181 +1,50 @@
 "use client";
 
-import { useId, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
-import { FIELD } from "@/components/form";
-import {
-  ACTION,
-  Badge,
-  BusyLabel,
-  CARD,
-  CardFoot,
-  Choice,
-  PRIMARY,
-} from "@/components/frame";
+import { ACTION, Badge, BusyLabel } from "@/components/frame";
 import { Outline } from "@/components/icons";
+import { InviteForm, InviteRow } from "@/components/invites";
+import type { Copying, InviteOutcome } from "@/components/invites";
 import { Refusal } from "@/components/mark";
 import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
+import { useStillRows } from "@/components/still-rows";
 import { TOOL_SELECT } from "@/components/tab-parts";
 import type { SignedIn } from "@/lib/auth";
-import { createKept, useKeptWords } from "@/lib/kept";
+import { ranOut } from "@/lib/invites";
+import type { Invite } from "@/lib/invites";
+import { invitesStore } from "@/lib/invites-store";
+import { linkOf, madeInvitesStore } from "@/lib/made-invites";
+import type { MadeLink } from "@/lib/made-invites";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
 import {
   leaveQuestion,
-  loginIn,
   lowerQuestion,
   personName,
-  requestAdd,
   requestLeave,
   requestRole,
 } from "@/lib/people";
 import type { Person } from "@/lib/people";
 import { peopleStore } from "@/lib/people-store";
-import { may, ROLE_ABOUT, ROLE_LABEL, ROLES } from "@/lib/roles";
+import { may, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
-import { markSignedOut } from "@/lib/store";
-
-const ROLE_OPTIONS = ROLES.map((role) => ({
-  key: role,
-  label: ROLE_LABEL[role],
-  value: role,
-}));
-
-const roleOf = (value: string) => ROLES.find((role) => role === value);
+import { getNow, getServerNow, markSignedOut, subscribe } from "@/lib/store";
 
 interface Said {
   readonly about: string | null;
   readonly message: string;
-  readonly ok: boolean;
 }
 
-type Outcome = Awaited<
-  ReturnType<typeof requestAdd | typeof requestLeave | typeof requestRole>
->;
-
-const useKeptRole = createKept<Role>();
-
-interface AddPersonProps {
-  onEdit: () => void;
-  onSettled: (outcome: Outcome, about: null) => Promise<void>;
-  said: Said | null;
-}
-
-const AddPerson = ({ onEdit, onSettled, said }: AddPersonProps) => {
-  const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [typed, setTyped, letGo] = useKeptWords("login", "");
-  const [role, setRole] = useKeptRole("login", "viewer");
-  const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
-  const sending = phase === "sending";
-
-  const add = async () => {
-    const login = loginIn(typed);
-
-    if (login === null) {
-      setPhase("unread");
-      input.current?.focus();
-
-      return;
-    }
-
-    setPhase("sending");
-    const outcome = await requestAdd(login, role);
-
-    if (outcome.ok) {
-      letGo();
-    }
-
-    await onSettled(outcome, null);
-    setPhase("idle");
-
-    if (outcome.ok) {
-      setTyped("");
-    }
-
-    input.current?.focus();
-  };
-
-  const note = () => {
-    if (phase === "unread") {
-      return (
-        <Refusal>
-          A GitHub login has letters, digits and hyphens, such as octocat.
-        </Refusal>
-      );
-    }
-
-    if (said === null) {
-      return ROLE_ABOUT[role];
-    }
-
-    return said.ok ? said.message : <Refusal>{said.message}</Refusal>;
-  };
-
-  return (
-    <form
-      className={CARD}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void add();
-      }}
-    >
-      <div className="flex flex-wrap items-end gap-4 p-4">
-        <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-2">
-          <label className="text-muted text-sm" htmlFor={id}>
-            GitHub login
-          </label>
-          <input
-            aria-describedby={`${id}-note`}
-            aria-invalid={phase === "unread"}
-            autoCapitalize="none"
-            autoComplete="off"
-            className={FIELD}
-            id={id}
-            onChange={({ target }) => {
-              setTyped(target.value);
-              setPhase("idle");
-              onEdit();
-            }}
-            placeholder="octocat"
-            readOnly={sending}
-            ref={input}
-            spellCheck={false}
-            value={typed}
-          />
-        </div>
-        <Choice
-          label="What they may do"
-          onChoose={setRole}
-          options={ROLE_OPTIONS}
-          value={role}
-        />
-      </div>
-      <CardFoot
-        note={
-          <div aria-live="polite" id={`${id}-note`}>
-            {note()}
-          </div>
-        }
-      >
-        <button
-          aria-busy={sending}
-          className={PRIMARY}
-          disabled={sending || typed.trim() === ""}
-          type="submit"
-        >
-          <BusyLabel busy={sending} idle="Add" working="Adding…" />
-        </button>
-      </CardFoot>
-    </form>
-  );
-};
+type Outcome =
+  | Awaited<ReturnType<typeof requestLeave | typeof requestRole>>
+  | InviteOutcome;
 
 type Asking =
   | { readonly kind: "leave" }
@@ -223,7 +92,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
         label={`What ${name} may do`}
         labelShown={false}
         onChoose={(value) => {
-          const to = roleOf(value);
+          const to = roleNamed(value);
 
           if (to === undefined || to === person.role || sending) {
             return;
@@ -351,22 +220,128 @@ interface PeopleProps {
   user: SignedIn | null;
 }
 
-const refreshPeople = async () => {
-  await peopleStore.refresh();
+const refreshLists = async () => {
+  await Promise.all([peopleStore.refresh(), invitesStore.refresh()]);
+};
+
+const subscribeNothing = () => () => null;
+
+const useInvites = (mayInvite: boolean) =>
+  useSyncExternalStore(
+    mayInvite ? invitesStore.subscribe : subscribeNothing,
+    invitesStore.getState,
+    invitesStore.getServerState
+  );
+
+const useMadeInvites = () =>
+  useSyncExternalStore(
+    madeInvitesStore.subscribe,
+    madeInvitesStore.getState,
+    madeInvitesStore.getServerState
+  );
+
+const aboutInvite = ({ id }: Pick<Invite, "id">) => `invite ${id}`;
+
+interface InviteRowsProps {
+  invites: readonly Invite[];
+  links: readonly MadeLink[];
+  onMade: (made: Copying) => void;
+  onSettled: (outcome: Outcome, about: string) => Promise<void>;
+  said: Said | null;
+  uncopied: string | null;
+}
+
+const InviteRows = ({
+  invites,
+  links,
+  onMade,
+  onSettled,
+  said,
+  uncopied,
+}: InviteRowsProps) => {
+  const now = useSyncExternalStore(subscribe, getNow, getServerNow);
+
+  return invites.toReversed().map((invite) => {
+    const about = aboutInvite(invite);
+
+    return (
+      <InviteRow
+        invite={invite}
+        isUncopied={uncopied === invite.id}
+        key={about}
+        made={ranOut(invite, now) ? null : linkOf(invite, links)}
+        now={now}
+        onMade={onMade}
+        onSettled={async (outcome) => {
+          await onSettled(outcome, about);
+        }}
+        refusal={said?.about === about ? said.message : null}
+      />
+    );
+  });
+};
+
+interface UnreadProps {
+  why: string;
+}
+
+const Unread = ({ why }: UnreadProps) => (
+  <div className="flex flex-col items-start gap-3" role="alert">
+    <p className="text-muted text-sm">{why}</p>
+    <Refresh label="Try again" onRefresh={refreshLists} />
+  </div>
+);
+
+const Behind = ({ children, why }: PropsWithChildren<UnreadProps>) => (
+  <div className="flex flex-col items-start gap-2">
+    <div>{children}</div>
+    <output className="text-fg">{why}</output>
+    <Refresh label="Try again" onRefresh={refreshLists} />
+  </div>
+);
+
+const STORES = [peopleStore, invitesStore];
+
+const aboutsNow = () => [
+  ...(peopleStore.getState().rows ?? []).map(({ id }) => id),
+  ...(invitesStore.getState().rows ?? []).map(aboutInvite),
+];
+
+const shownInvites = (
+  { rows, why }: ReturnType<typeof invitesStore.getState>,
+  links: readonly MadeLink[]
+) => {
+  const listed: readonly Invite[] = rows ?? [];
+
+  return why === null
+    ? listed
+    : [
+        ...listed,
+        ...links.filter((link) => !listed.some(({ id }) => id === link.id)),
+      ];
 };
 
 const LIST_WORDS = [7, 9, 8];
 
 export const People = ({ note, user }: PeopleProps) => {
-  const { rows: people, why } = useSyncExternalStore(
+  const people = useSyncExternalStore(
     peopleStore.subscribe,
     peopleStore.getState,
     peopleStore.getServerState
   );
 
-  const [said, setSaid] = useState<Said | null>(null);
-  const list = useRef<HTMLElement>(null);
   const mayChange = useMay();
+  const mayInvite = mayChange("add-invite");
+  const invites = useInvites(mayInvite);
+  const [said, setSaid] = useState<Said | null>(null);
+  const [uncopied, setUncopied] = useState<string | null>(null);
+  const list = useRef<HTMLElement>(null);
+  const still = useStillRows(list, STORES);
+  const links = useMadeInvites();
+
+  const keepUncopied = ({ copied, id }: Copying) => {
+    setUncopied(copied ? null : id);
+  };
 
   const settle = async (outcome: Outcome, about: string | null) => {
     if (!outcome.ok && outcome.signedOut) {
@@ -375,71 +350,75 @@ export const People = ({ note, user }: PeopleProps) => {
       return;
     }
 
-    if (outcome.ok) {
-      setSaid(
-        about === null ? { about, message: outcome.value, ok: true } : null
-      );
-    } else {
-      setSaid({ about, message: outcome.message, ok: false });
-    }
-
-    await Promise.all([peopleStore.refresh(), meStore.refresh()]);
-
-    const isThere = peopleStore.getState().rows?.some(({ id }) => id === about);
+    setSaid(outcome.ok ? null : { about, message: outcome.message });
+    await Promise.all([refreshLists(), meStore.refresh()]);
 
     const mayStill = may(meStore.getState().user?.role, "change-role");
 
-    if (about !== null && !(isThere === true && mayStill)) {
+    if (about !== null && !(aboutsNow().includes(about) && mayStill)) {
       list.current?.focus({ preventScroll: true });
     }
   };
 
-  const failed =
-    why === null ? null : (
-      <div className="flex flex-col items-start gap-3" role="alert">
-        <p className="text-muted text-sm">{why}</p>
-        <Refresh label="Try again" onRefresh={refreshPeople} />
-      </div>
-    );
+  const rows = people.rows ?? [];
+  const invited = mayInvite ? shownInvites(invites, links) : [];
+  const why = people.why ?? invites.why;
+  const isBehind = why !== null && people.rows !== null;
 
-  const loose =
-    said !== null && people?.some(({ id }) => id === said.about) !== true
-      ? said
-      : null;
+  const isAsking = [people, mayInvite ? invites : people].some(
+    (each) => each.rows === null && each.why === null
+  );
+
+  const isPlaced =
+    rows.some(({ id }) => id === said?.about) ||
+    invited.some((each) => aboutInvite(each) === said?.about);
+
+  const loose = said === null || isPlaced ? null : said.message;
 
   return (
     <>
-      {mayChange("add-person") ? (
-        <AddPerson
-          onEdit={() => {
-            setSaid(null);
-          }}
-          onSettled={settle}
-          said={loose}
-        />
-      ) : (
-        <>
-          <RoleNote ask="add-person" what="Letting people in" />
-          {loose === null || loose.ok ? null : (
-            <p className="text-sm">
-              <Refusal>{loose.message}</Refusal>
-            </p>
-          )}
-        </>
+      {mayInvite ? null : (
+        <RoleNote ask="add-invite" what="Letting people in" />
       )}
-      {failed}
-      {people === null && failed === null ? (
-        <SettingWords names={LIST_WORDS} />
-      ) : null}
-      {people === null ? null : (
+      {mayInvite || loose === null ? null : (
+        <p className="text-sm">
+          <Refusal>{loose}</Refusal>
+        </p>
+      )}
+      {why === null || isBehind ? null : <Unread why={why} />}
+      {isAsking ? <SettingWords names={LIST_WORDS} /> : null}
+      {isAsking || (rows.length === 0 && !mayInvite) ? null : (
         <section
           aria-label="Who may use this hub"
           className="outline-none"
           ref={list}
           tabIndex={-1}
+          {...still}
         >
-          <SettingCard note={note}>
-            {people.map((person) => (
+          <SettingCard
+            note={isBehind ? <Behind why={why}>{note}</Behind> : note}
+          >
+            {mayInvite ? (
+              <InviteForm
+                invites={invited}
+                links={links}
+                onEdit={() => {
+                  setSaid(null);
+                }}
+                onMade={keepUncopied}
+                onSettled={settle}
+                refusal={loose}
+              />
+            ) : null}
+            <InviteRows
+              invites={invited}
+              links={links}
+              onMade={keepUncopied}
+              onSettled={settle}
+              said={said}
+              uncopied={uncopied}
+            />
+            {rows.map((person) => (
               <PersonRow
                 key={person.id}
                 onSettled={settle}

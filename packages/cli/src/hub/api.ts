@@ -81,7 +81,13 @@ import {
   recorded,
   recordReply,
 } from "./record.ts";
-import type { Asker, AskingAgent, RecordAsk, RecordBook } from "./record.ts";
+import type {
+  Asker,
+  AskingAgent,
+  HubDatabase,
+  RecordAsk,
+  RecordBook,
+} from "./record.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { readRepo, REPO_PATH, repoAsk } from "./repo.ts";
@@ -519,6 +525,7 @@ export interface Edge {
   /** How the hub is set up, which the page shows and which holds no secret. */
   readonly settings: HubSettings;
   readonly kv: Kv;
+  readonly atomically: HubDatabase["atomically"];
   readonly attachments: () => readonly Attachment[];
   readonly calls: Calls;
   readonly linesOf: (name: string) => readonly Line[];
@@ -580,7 +587,9 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
 };
 
 const forgetHere = (edge: Edge, name: string) => {
-  forget(edge.kv, name);
+  edge.atomically(() => {
+    forget(edge.kv, name);
+  });
   edge.close(name);
 };
 
@@ -754,7 +763,7 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   }
 
   if ("enrolled" in asked) {
-    return Effect.sync(asked.enrolled);
+    return Effect.sync(() => edge.atomically(asked.enrolled));
   }
 
   return Effect.sync(() => {
@@ -780,14 +789,24 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       );
     }
 
-    const routed = route(request, {
-      signer: edge.signer,
-      sealed: Option.isSome(edge.sealer),
-      saved: yield* savedNow,
-      settings: edge.settings,
-      kv: edge.kv,
-      attachments: edge.attachments,
-      now: edge.now(),
+    const saved = yield* savedNow;
+
+    const routed = edge.atomically(() => {
+      const wanted = route(request, {
+        saved,
+        signer: edge.signer,
+        sealed: Option.isSome(edge.sealer),
+        settings: edge.settings,
+        kv: edge.kv,
+        attachments: edge.attachments,
+        now: edge.now(),
+      });
+
+      if ("leaves" in wanted) {
+        forget(edge.kv, wanted.leaves);
+      }
+
+      return wanted;
     });
 
     const by = askerOf(request.caller);
@@ -805,7 +824,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     if ("leaves" in routed) {
-      forgetHere(edge, routed.leaves);
+      edge.close(routed.leaves);
 
       return routed.joined;
     }

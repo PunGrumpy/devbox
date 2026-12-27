@@ -18,6 +18,7 @@ import { readJson } from "../support/json.ts";
 import { keyFrom } from "./keys.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
+import { until } from "./turns.ts";
 
 const HUB = keyFrom(1);
 const HUB_KEY = publicKeyOf(HUB);
@@ -318,30 +319,6 @@ interface Press {
 }
 
 const isGood = (status: number) => status >= 200 && status < 300;
-
-const turn = async () => {
-  const { promise, resolve } = Promise.withResolvers<null>();
-  setImmediate(resolve, null);
-
-  return await promise;
-};
-
-const until: (is: () => boolean, giveUpAt: number) => Promise<boolean> = async (
-  is,
-  giveUpAt
-) => {
-  if (is()) {
-    return true;
-  }
-
-  if (performance.now() > giveUpAt) {
-    return false;
-  }
-
-  await turn();
-
-  return await until(is, giveUpAt);
-};
 
 let signedIn: Promise<string> | undefined;
 
