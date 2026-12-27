@@ -14,7 +14,6 @@ import { FleetActivity } from "@/components/activity";
 import { AddMachine } from "@/components/add-machine";
 import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
-import { BrandMark } from "@/components/brand";
 import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { ChevronIcon, HubLogo } from "@/components/icons";
@@ -44,6 +43,7 @@ import { HubRecord } from "@/components/record";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
+import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
 import { Topology } from "@/components/topology";
 import { reachOf } from "@/lib/actions";
@@ -177,12 +177,8 @@ const STEP_LINK =
 const StepText = ({ step }: { step: Step }) => {
   const text = (
     <>
-      {step.brand === undefined ? null : (
-        <BrandMark
-          brand={step.brand}
-          className="size-4 shrink-0"
-          fallback="machine"
-        />
+      {step.subject === undefined ? null : (
+        <SubjectMark subject={step.subject} />
       )}
       <Clipped>{step.label}</Clipped>
     </>
@@ -232,13 +228,13 @@ const roomFor = ({ href }: Step, index: number) => {
 
 /**
  * Where the page sits, in the top bar: the hub's tile and devbox, then the section, then on a
- * machine its mark and name and a way to the next one. On a phone what is under a section starts at
+ * machine, a project or a database its mark and name and a way to the next one. On a phone what is under a section starts at
  * the section, since the menu beside it leads Home and the name needs the room. The section's name is the page's one title; a machine's page has
  * its own, in its header, so its step is not a heading.
  */
 export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
   const siblings = siblingsOf(route, fleet);
-  const steps = stepsOf(route, viewing);
+  const steps = stepsOf(route, viewing, fleet);
   const deep = steps.length > 1;
 
   return (
@@ -632,6 +628,7 @@ export const HubPage = ({
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
+    looks: looks.length,
     urgent: urgentCount(looks),
     signedInAs: user,
     machines,

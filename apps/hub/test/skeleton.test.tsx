@@ -162,9 +162,34 @@ describe("the page before the hub has answered", () => {
     ["#/projects/new", "Where visitors reach it"],
     ["#/settings", SETTINGS_ABOUT.profile],
     ["#/settings/people", SETTINGS_ABOUT.people],
-  ])("sizes the bars at %s by the page's own words", async (address, words) => {
-    const page = await opened(address);
+  ])(
+    "says at %s what the page says whatever the hub answers",
+    async (address, words) => {
+      const page = await opened(address);
 
-    expect(page.querySelector("main")?.textContent).toContain(words);
+      expect(page.querySelector("main")?.textContent).toContain(words);
+    }
+  );
+
+  test.each([
+    "#/",
+    "#/look",
+    "#/machines",
+    "#/activity",
+    "#/projects",
+    "#/topology",
+    "#/integrations",
+    "#/new",
+    "#/settings",
+    "#/machines/edge-7",
+    "#/machines/edge-7/services",
+    "#/projects/edge-7/shop",
+  ])("keeps %s calm: a few bars, and none over a word", async (address) => {
+    const page = await opened(address);
+    const bars = [...page.querySelectorAll(".skeleton")];
+
+    expect(bars.length).toBeGreaterThan(0);
+    expect(bars.length).toBeLessThan(26);
+    expect(bars.map((bar) => bar.textContent).join("")).toBe("");
   });
 });

@@ -62,10 +62,10 @@ const current = (html: string) =>
 const links = (html: string) =>
   elementsOf(html, "a").map(({ attributes }) => attributes.get("href"));
 
-const countedLook = (urgent: number) =>
+const countedLook = (looks: number) =>
   elementsOf(
     renderToStaticMarkup(
-      <Nav machines={[]} route={{ kind: "overview" }} urgent={urgent} />
+      <Nav machines={[]} looks={looks} route={{ kind: "overview" }} />
     ),
     'a[href="#/look"]'
   ).map(({ text }) => text);
@@ -166,7 +166,7 @@ describe("the sidebar", () => {
     }
   );
 
-  test("counts what needs the person now beside Needs a look, and nothing when nothing does", () => {
+  test("counts what needs a look beside Needs a look, and nothing when nothing does", () => {
     expect(countedLook(3)).toEqual(["Needs a look3 waiting"]);
     expect(countedLook(0)).toEqual(["Needs a look"]);
   });

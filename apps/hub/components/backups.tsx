@@ -1,10 +1,8 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { SystemMark } from "@/components/brand";
 import { DatabaseMending } from "@/components/database-acts";
 import { UNDERLINED_LINK } from "@/components/frame";
-import { Outline } from "@/components/icons";
 import {
   AnswerRow,
   FlushHead,
@@ -26,6 +24,7 @@ import {
 import { When } from "@/components/project-releases";
 import { BackupsSkeleton } from "@/components/skeleton-projects";
 import { Away } from "@/components/standing";
+import { SubjectMark } from "@/components/subject-mark";
 import {
   BACKUP_HEADS,
   BACKUP_TEXT,
@@ -60,22 +59,6 @@ const StateMark = ({ state }: { state: BackupState }) => {
   );
 };
 
-const Subject = ({
-  row: { about, database, machine, name, project, to },
-}: Pick<ShellProps, "row">) => (
-  <span className="flex items-center gap-3">
-    {database === null && project === null && machine !== null ? (
-      <SystemMark machine={machine} />
-    ) : (
-      <Outline
-        className="text-muted size-4 shrink-0"
-        name={database === null ? "projects" : "database"}
-      />
-    )}
-    <RowName about={about} href={hrefOf(to)} name={name} />
-  </span>
-);
-
 interface ShellProps {
   act?: ReactNode;
   menu?: ReactNode;
@@ -101,7 +84,12 @@ const Standing = ({
 const Shell = ({ act, menu, now, row }: ShellProps) => (
   <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
     <td>
-      <Subject row={row} />
+      <RowName
+        about={row.about}
+        href={hrefOf(row.to)}
+        mark={<SubjectMark subject={row.subject} />}
+        name={row.name}
+      />
     </td>
     <td>
       <Standing act={act} state={row.state} />

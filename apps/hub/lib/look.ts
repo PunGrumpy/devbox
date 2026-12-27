@@ -576,7 +576,7 @@ export const LOOK_BANDS = [
   { severity: "info", title: "For your information" },
 ] as const satisfies readonly { severity: Severity; title: string }[];
 
-/** How many of `looks` need the person now, which is what the sidebar counts. */
+/** How many of `looks` need the person now. */
 export const urgentCount = (looks: readonly Look[]) =>
   looks.filter(({ severity }) => severity === "urgent").length;
 

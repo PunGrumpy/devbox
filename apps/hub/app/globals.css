@@ -174,10 +174,15 @@
   mask: repeating-linear-gradient(to right, black 0 3px, transparent 3px 6px);
 }
 
+/* A site's own icon, with a hairline of the text's colour around its shape, so a dark one shows on dark and a light one on light. */
+@utility site-icon {
+  filter: drop-shadow(0 0 0.5px color-mix(in srgb, var(--fg) 80%, transparent));
+}
+
 /* A block that stands in for what has not come yet: flat, and it breathes while it waits. */
 @utility skeleton {
   border-radius: 0.25rem;
-  background-color: color-mix(in srgb, var(--fg) 6%, transparent);
+  background-color: color-mix(in srgb, var(--fg) 8%, transparent);
 
   @media (prefers-reduced-motion: no-preference) {
     animation: breathe 1.6s ease-in-out infinite;

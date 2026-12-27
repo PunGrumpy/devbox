@@ -1,16 +1,17 @@
-import { providerBrand, systemBrand } from "@/lib/brands";
-import type { Brand } from "@/lib/brands";
 import { INTEGRATIONS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
 import type { ProjectName } from "@/lib/projects";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { databaseSubject, projectSubject } from "@/lib/subject";
+import type { Known, Subject } from "@/lib/subject";
 
-/** One step of the breadcrumb: a section, or the machine or integration the page is about. */
+/** One step of the breadcrumb: a section, or the one thing the page is about. */
 export interface Step {
-  brand?: Brand | null;
   href: string | null;
   label: string;
+  /** What the step names, where that is one thing with a mark of its own. */
+  subject?: Subject;
   title?: boolean;
 }
 
@@ -23,12 +24,9 @@ const machineSteps = (name: string, viewing: Machine | null) =>
   [
     MACHINES_STEP,
     {
-      brand:
-        viewing === null
-          ? null
-          : (providerBrand(viewing.host?.hardware) ?? systemBrand(viewing)),
       href: null,
       label: viewing?.name ?? name,
+      subject: { kind: "machine", machine: viewing },
     },
   ] satisfies Step[];
 
@@ -37,7 +35,7 @@ const PROJECTS_STEP = {
   label: "Projects",
 } satisfies Step;
 
-const formSteps = (of: ProjectName | null) =>
+const formSteps = (of: ProjectName | null, known: Known) =>
   (of === null
     ? [PROJECTS_STEP, { href: null, label: "New project", title: true }]
     : [
@@ -45,6 +43,7 @@ const formSteps = (of: ProjectName | null) =>
         {
           href: hrefOf({ kind: "project", ...of, tab: "overview" }),
           label: of.name,
+          subject: projectSubject(known, of),
         },
         { href: null, label: "Change", title: true },
       ]) satisfies Step[];
@@ -72,8 +71,14 @@ const isPage = (
 ): route is Extract<Route, { kind: keyof typeof PAGE_TITLE }> =>
   Object.hasOwn(PAGE_TITLE, route.kind);
 
+const NOTHING: Known = { machines: [] };
+
 /** Where `route` sits, from its section down. `viewing` is the machine it names, as the hub knows it, or null. */
-export const stepsOf = (route: Route, viewing: Machine | null) => {
+export const stepsOf = (
+  route: Route,
+  viewing: Machine | null,
+  known: Known = NOTHING
+) => {
   if (isPage(route)) {
     return [
       { href: null, label: PAGE_TITLE[route.kind], title: true },
@@ -90,14 +95,22 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
               label: "Agents",
               title: true,
             },
-            { href: null, label: viewing?.name ?? route.machine },
+            {
+              href: null,
+              label: viewing?.name ?? route.machine,
+              subject: { kind: "machine", machine: viewing },
+            },
           ] satisfies Step[]);
     }
 
     case "database": {
       return [
         DATABASES_STEP,
-        { href: null, label: route.name },
+        {
+          href: null,
+          label: route.name,
+          subject: databaseSubject(known, route),
+        },
       ] satisfies Step[];
     }
 
@@ -116,7 +129,11 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
               href: hrefOf({ kind: "integrations" }),
               label: "Integrations",
             },
-            { href: null, label: INTEGRATIONS[route.integration].name },
+            {
+              href: null,
+              label: INTEGRATIONS[route.integration].name,
+              subject: { id: route.integration, kind: "integration" },
+            },
           ] satisfies Step[]);
     }
 
@@ -127,12 +144,16 @@ export const stepsOf = (route: Route, viewing: Machine | null) => {
     case "project": {
       return [
         PROJECTS_STEP,
-        { href: null, label: route.name },
+        {
+          href: null,
+          label: route.name,
+          subject: projectSubject(known, route),
+        },
       ] satisfies Step[];
     }
 
     case "project-form": {
-      return formSteps(route.of);
+      return formSteps(route.of, known);
     }
 
     case "record": {

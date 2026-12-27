@@ -3,7 +3,7 @@ import type { PropsWithChildren } from "react";
 
 import { HubLogo, Solid, UnitIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
-import { drawnMark, systemBrand } from "@/lib/brands";
+import { drawnMark, serviceBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
 import { iconsNow, subscribeIcons } from "@/lib/icon-store";
 import { INTEGRATIONS } from "@/lib/integrations";
@@ -122,16 +122,30 @@ export const BrandTile = ({ brand }: { brand: Brand }) => (
   </IconTile>
 );
 
+/** What a unit is, by its own mark, beside its name. */
+export const ServiceMark = ({ unit }: { unit: string }) => {
+  const brand = serviceBrand(unit);
+
+  return (
+    <BrandMark
+      brand={brand}
+      className="size-4 shrink-0"
+      fallback={SERVICE_GLYPHS.get(brand.kind ?? brand.name)}
+    />
+  );
+};
+
 export const SystemMark = ({
   className = "size-4",
   machine,
 }: {
   className?: string;
-  machine: Pick<Machine, "host" | "kind" | "tailscale">;
+  /** Null for one the hub does not list, or has not told of yet. */
+  machine: Pick<Machine, "host" | "kind" | "tailscale"> | null;
 }) => (
   <BrandMark
-    brand={systemBrand(machine)}
+    brand={machine === null ? null : systemBrand(machine)}
     className={`shrink-0 ${className}`}
-    fallback={machine.kind === "vm" ? "machines" : "machine"}
+    fallback={machine?.kind === "vm" ? "machines" : "machine"}
   />
 );
