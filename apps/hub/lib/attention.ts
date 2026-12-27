@@ -1,6 +1,8 @@
 import { eligibleActions } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
+import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
+import type { MachineDisk } from "@/lib/disks";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
 import { allowedOps, mayReadJournal, countWords, glanceOf } from "@/lib/host";
 import { lastSeenAt, span, vitalsMeters, workedAt } from "@/lib/machines";
@@ -32,6 +34,8 @@ type Fact =
     }
   | {
       readonly kind: "usage";
+      /** Where the disk is mounted, on a machine that has more than one. Null otherwise. */
+      readonly mount: string | null;
       readonly percent: string;
       readonly size: string;
       readonly usage: "disk" | "memory";
@@ -40,6 +44,8 @@ type Fact =
   | {
       readonly kind: "filling";
       readonly days: number;
+      /** As `usage` has it, for the disk the forecast is about. */
+      readonly mount: string | null;
       readonly now: number;
       readonly perDay: number;
     }
@@ -260,7 +266,7 @@ const vitals = (machine: Machine) => {
 
   return vitalsMeters(machine.vitals).flatMap<Item>(
     ({ key, level, percent, value }) => {
-      if (level === "ok" || key === "cpu") {
+      if (level === "ok" || key === "cpu" || key === "disk") {
         return [];
       }
 
@@ -270,6 +276,7 @@ const vitals = (machine: Machine) => {
             {
               ...reading(machine, level),
               kind: "usage",
+              mount: null,
               percent,
               size: value,
               usage: key,
@@ -278,6 +285,27 @@ const vitals = (machine: Machine) => {
     }
   );
 };
+
+const diskReadings = (machine: Machine, disks: readonly MachineDisk[]) =>
+  disks.flatMap((disk) => {
+    const { level, percent, value } = disk.meter;
+
+    return level === "ok"
+      ? []
+      : [
+          {
+            disk,
+            item: {
+              ...reading(machine, level),
+              kind: "usage",
+              mount: mountNamed(disks, disk),
+              percent,
+              size: value,
+              usage: "disk",
+            } satisfies Item,
+          },
+        ];
+  });
 
 const URGENT_DAYS = 3;
 
@@ -307,7 +335,7 @@ const forecastsOf = (history: History) => {
   return worked;
 };
 
-const filling = (machine: Machine, history: History) => {
+const filling = (machine: Machine, history: History, mount: string | null) => {
   const forecast = forecastsOf(history).get(machine.name) ?? null;
 
   if (forecast === null) {
@@ -316,6 +344,7 @@ const filling = (machine: Machine, history: History) => {
 
   return [
     {
+      mount,
       at: null,
       kind: "filling",
       machine: machine.name,
@@ -391,18 +420,26 @@ const itemsOf = (
     ];
   }
 
-  const measured = vitals(machine);
-  const isDisk = (item: Item) => item.kind === "usage" && item.usage === "disk";
+  const disks = storageOf(machine)?.disks ?? [];
+  const fullest = fullestDisk(disks);
+  const drawn = diskReadings(machine, disks);
 
-  const forecast = measured.some(
-    (item) => isDisk(item) && item.severity === "urgent"
-  )
-    ? []
-    : filling(machine, history);
-
-  const readings = measured.filter(
-    (item) => forecast.length === 0 || !isDisk(item)
+  const urgent = drawn.some(
+    ({ disk, item }) => disk === fullest && item.severity === "urgent"
   );
+
+  const forecast =
+    fullest === null || urgent
+      ? []
+      : filling(machine, history, mountNamed(disks, fullest));
+
+  const readings = [
+    ...vitals(machine),
+    ...(forecast.length === 0
+      ? drawn
+      : drawn.filter(({ disk }) => disk !== fullest)
+    ).map(({ item }) => item),
+  ];
 
   return [
     ...failedRun(machine, latest, now),
@@ -447,8 +484,9 @@ const order = (a: Item, b: Item) =>
  * there when the snapshot says it is true, so a field an older spoke does not send raises nothing.
  * An offline machine raises only that it is offline, since the rest of what the hub knows of it is
  * old. A machine that is setting itself up raises nothing about what it chose and lacks, since that
- * may be on its way. What its devboxd reports raises the services that failed and a reboot its
- * updates wait for. Backups are raised while the hub says they fail or have stopped. A failed run is
+ * may be on its way. Each disk the machine reports raises its own item, named by where it is
+ * mounted on a machine that has more than one. What its devboxd reports raises the services that
+ * failed and a reboot its updates wait for. Backups are raised while the hub says they fail or have stopped. A failed run is
  * shown for 24 hours after it ended, and not once what it was for is evidently done: an update when
  * no update is out, an apply when nothing chosen is missing. After that, what is still wrong raises
  * its own item.
@@ -486,7 +524,13 @@ export const keyOf = (item: Item) => {
   }
 
   if (item.kind === "usage") {
-    return `${item.machine}/usage/${item.usage}`;
+    const where = item.mount === null ? "" : `/${item.mount}`;
+
+    return `${item.machine}/usage/${item.usage}${where}`;
+  }
+
+  if (item.kind === "filling" && item.mount !== null) {
+    return `${item.machine}/filling/${item.mount}`;
   }
 
   if (item.kind === "unit") {
@@ -606,7 +650,7 @@ const SAID: Sayings = {
     return {
       action: link(item.machine),
       detail: `Now ${item.now}%, rising about ${points} ${points === 1 ? "point" : "points"} a day.`,
-      sentence: `Disk will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
+      sentence: `${item.mount ?? "Disk"} will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
     };
   },
   load: (item) => ({
@@ -664,7 +708,7 @@ const SAID: Sayings = {
     detail: `${item.size}.`,
     sentence:
       item.usage === "disk"
-        ? `Disk is ${item.percent} full.`
+        ? `${item.mount ?? "Disk"} is ${item.percent} full.`
         : `Memory is ${item.percent} used.`,
   }),
 };

@@ -915,7 +915,7 @@ const filling = (disk: readonly (number | null)[], now = 50) => {
 
 describe("a disk that fills", () => {
   test("is worked out once for a snapshot, however often the clock asks, and again for the next", () => {
-    const shot = snapshot([machine("edge-7")]);
+    const shot = snapshot([machine("edge-7", { vitals: vitals(0.2, 40, 50) })]);
     let reads = 0;
 
     const taken = () => ({
@@ -1042,6 +1042,143 @@ describe("a disk that fills", () => {
 
   test("says nothing for a disk that shrinks", () => {
     expect(filling(ramp(90, 80))).toEqual([]);
+  });
+
+  test("names the fullest disk of a machine that has more than one", () => {
+    const edge = machine("edge-7", {
+      vitals: vitals(0.2, 40, 18),
+      host: {
+        ...host([]),
+        updates: null,
+        disks: [
+          {
+            mount: "/",
+            device: "/dev/sda1",
+            fs: "ext4",
+            total: 200 * GB,
+            used: 0.18 * 200 * GB,
+          },
+          {
+            mount: "/home/example",
+            device: "/dev/sdb1",
+            fs: "ext4",
+            total: 200 * GB,
+            used: 0.8 * 200 * GB,
+          },
+        ],
+      },
+    });
+
+    const shot = snapshot([edge]);
+
+    const items = attention(
+      {
+        ...shot,
+        history: {
+          ...shot.history,
+          vitals: {
+            "edge-7": {
+              cpu: [],
+              disk: ramp(76, 80),
+              load: [],
+              memory: [],
+              network: [],
+            },
+          },
+        },
+      },
+      NOW
+    );
+
+    expect(items.map((item) => [keyOf(item), saidOf(item).sentence])).toEqual([
+      [
+        "edge-7/filling//home/example",
+        "/home/example will be full in about 5 days.",
+      ],
+    ]);
+  });
+
+  test("says nothing the day the series starts following another disk", () => {
+    expect(filling([...ramp(18, 18, 720), ...ramp(90, 94, 720)])).toEqual([]);
+  });
+});
+
+interface Mounted {
+  readonly mount: string;
+  readonly percent: number;
+  readonly fs?: string;
+}
+
+const withDisks = (disks: readonly Mounted[], rootPercent = 18) =>
+  machine("edge-7", {
+    vitals: vitals(0.2, 40, rootPercent),
+    host: {
+      ...host([]),
+      updates: null,
+      disks: disks.map(({ fs, mount, percent }) => ({
+        mount,
+        device: `/dev/${mount}`,
+        fs: fs ?? "ext4",
+        total: 200 * GB,
+        used: (percent / 100) * 200 * GB,
+      })),
+    },
+  });
+
+describe("a machine with more than one disk", () => {
+  test("warns about the disk that is nearly full and names it, whatever the root reads", () => {
+    expect(
+      sentences([
+        withDisks([
+          { mount: "/", percent: 18 },
+          { mount: "/home/example", percent: 95 },
+        ]),
+      ])
+    ).toEqual([
+      {
+        action: "View machine",
+        detail: "190 of 200 GiB.",
+        machine: "edge-7",
+        sentence: "/home/example is 95% full.",
+        severity: "urgent",
+      },
+    ]);
+  });
+
+  test("raises one item per disk, each with a key of its own", () => {
+    const items = of([
+      withDisks([
+        { mount: "/", percent: 82 },
+        { mount: "/data", percent: 96 },
+      ]),
+    ]);
+
+    expect(items.map((item) => [keyOf(item), saidOf(item).sentence])).toEqual([
+      ["edge-7/usage/disk//data", "/data is 96% full."],
+      ["edge-7/usage/disk//", "/ is 82% full."],
+    ]);
+  });
+
+  test("says nothing of a read only filesystem, which is full from the moment it is mounted", () => {
+    expect(
+      of([
+        withDisks([
+          { mount: "/", percent: 18 },
+          { mount: "/media/image", fs: "iso9660", percent: 100 },
+        ]),
+      ]).map((item) => saidOf(item).sentence)
+    ).toEqual([]);
+  });
+
+  test("reads word for word as today where devboxd reports one disk", () => {
+    expect(
+      sentences([withDisks([{ mount: "/", percent: 95 }])]).map(
+        ({ sentence }) => sentence
+      )
+    ).toEqual(["Disk is 95% full."]);
+    expect(
+      of([withDisks([{ mount: "/", percent: 95 }])]).map((item) => keyOf(item))
+    ).toEqual(["edge-7/usage/disk"]);
   });
 });
 
