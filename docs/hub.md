@@ -82,7 +82,7 @@ An owner adds a person by their GitHub login and gives them a role. The hub asks
 | Role | May |
 | --- | --- |
 | `viewer` | See the machines, projects, databases, the record and who may use the hub |
-| `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service |
+| `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
 | `owner` | Also everything else: add and remove machines, set up projects and databases, write secrets, restore, reboot, update, pair, publish, connect Cloudflare and let people in |
 
 | Request | What it does |
@@ -92,9 +92,9 @@ An owner adds a person by their GitHub login and gives them a role. The hub asks
 | `PUT /api/people/<id>` with `{"role": "viewer"}` | Changes what a person may do |
 | `DELETE /api/people/<id>` | Takes a person out |
 
-The hub reads the role on every request, so a change counts at the person's next one. An account in `HUB_GITHUB_USERS` is always an owner, and no request lowers or removes it, so nobody can lock you out. A request the role does not allow answers 403 before the hub asks a machine or changes anything.
+The hub reads the role on every request, so a change counts at the person's next one. An account in `HUB_GITHUB_USERS` is always an owner, and no request lowers or removes it, so nobody can lock you out. To take one out, remove its id there and restart the hub. A request the role does not allow answers 403 before the hub asks a machine or changes anything.
 
-A machine trusts the hub, not the person, so a role is only as safe as the hub. What root allowed on the machine with `--ops` holds for every role. The tokens for [agents](#let-an-agent-read-the-hub) have no role: each may do what it is for.
+A machine trusts the hub, not the person, so a role is only as safe as the hub. What root allowed on the machine with `--ops` holds for every role. Taking a person out does not undo what they already took: a one-time code works until its 10 minutes are up, and a device they paired with T3 Code stays paired until you remove it there. The tokens for [agents](#let-an-agent-read-the-hub) have no role: each may do what it is for.
 
 ## See who asked for what
 
@@ -123,7 +123,7 @@ The hub writes down each change someone asks for: when, who, what, on which mach
 - **`about`** names a project, a database, a service, a secret or what else the change was for. It never holds a secret's value, a project's source, a one-time code or a pairing link.
 - **`outcome`** is `done`, `started` when the machine took it and works on it, `refused` when the person's [role](#let-other-people-in) or the machine does not allow it, `failed`, or `unknown` when no clear answer came or the hub stopped meanwhile. The machine may have done an `unknown` one.
 
-The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 20 refused changes by one person in a day it writes no more of them, so nobody can push the other rows out by asking again and again. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
+The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own, and the deploy token counts as one person. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
 
 ## Let an agent read the hub
 

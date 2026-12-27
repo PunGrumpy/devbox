@@ -20,13 +20,8 @@ export const RECORD_PATH = "/api/record";
 /** How long the record keeps a row. */
 export const RECORD_MS = 90 * 24 * 60 * 60 * 1000;
 
-/** The most rows the record keeps, the newest of them. */
+/** The most rows the record keeps. Past them the oldest row of whoever has the most goes first. */
 export const MAX_RECORD_ROWS = 10_000;
-
-/** The most refusals of one person the record takes in a day. */
-export const MAX_REFUSALS = 20;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The most rows one request reads. */
 export const RECORD_PAGE = 100;
@@ -168,6 +163,13 @@ const TABLE = `CREATE TABLE IF NOT EXISTS record (
   status INTEGER
 )`;
 
+const TRIM = `DELETE FROM record WHERE id IN (
+  SELECT id FROM record
+  WHERE person IS (SELECT person FROM record GROUP BY person ORDER BY COUNT(*) DESC LIMIT 1)
+  ORDER BY id
+  LIMIT MAX(0, (SELECT COUNT(*) FROM record) - ?)
+)`;
+
 const BY_TIME = "CREATE INDEX IF NOT EXISTS record_at ON record (at)";
 
 const Row = Schema.Struct({
@@ -222,11 +224,6 @@ const shown = ({ at, person, login, status, ...row }: typeof Row.Type) => {
 export interface RecordBook {
   /** Writes down that `by` asked for `change` at `now`, and gives the id of the row. */
   readonly begin: (by: Asker, change: Change, now: number) => number;
-  /**
-   * Writes down that `by` asked for `change` and may not make it. Past `MAX_REFUSALS` in a day for
-   * one person it writes nothing, so nobody pushes the rest out by asking again and again.
-   */
-  readonly refuse: (by: Asker, change: Change, now: number) => void;
   /** Writes down the status the hub answered the change with. */
   readonly end: (id: number, status: number) => void;
   /**
@@ -253,48 +250,28 @@ export const recordIn = (sql: Sql) => {
     }
   };
 
-  const begin: RecordBook["begin"] = (by, { about, action, machine }, now) => {
-    ready();
-
-    const [added] = sql(
-      "INSERT INTO record (at, person, login, action, machine, about) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-      now,
-      by.kind === "person" ? by.id : null,
-      by.kind === "person" ? by.login : null,
-      action,
-      machine,
-      JSON.stringify(about)
-    );
-
-    const { id } = Schema.decodeUnknownSync(Added)(added);
-    sql("DELETE FROM record WHERE at < ?", now - RECORD_MS);
-    sql("DELETE FROM record WHERE id <= ?", id - MAX_RECORD_ROWS);
-
-    return id;
-  };
-
-  const end: RecordBook["end"] = (id, status) => {
-    sql("UPDATE record SET status = ? WHERE id = ?", status, id);
-  };
-
-  const refusalsOf = (by: Asker, now: number) =>
-    sql(
-      "SELECT id FROM record WHERE person IS ? AND status = ? AND at > ? LIMIT ?",
-      by.kind === "person" ? by.id : null,
-      NOT_ALLOWED,
-      now - DAY_MS,
-      MAX_REFUSALS
-    ).length;
-
   return {
-    begin,
-    end,
-    refuse: (by, change, now) => {
+    begin: (by, { about, action, machine }, now) => {
       ready();
 
-      if (refusalsOf(by, now) < MAX_REFUSALS) {
-        end(begin(by, change, now), NOT_ALLOWED);
-      }
+      const [added] = sql(
+        "INSERT INTO record (at, person, login, action, machine, about) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+        now,
+        by.kind === "person" ? by.id : null,
+        by.kind === "person" ? by.login : null,
+        action,
+        machine,
+        JSON.stringify(about)
+      );
+
+      const { id } = Schema.decodeUnknownSync(Added)(added);
+      sql("DELETE FROM record WHERE at < ?", now - RECORD_MS);
+      sql(TRIM, MAX_RECORD_ROWS);
+
+      return id;
+    },
+    end: (id, status) => {
+      sql("UPDATE record SET status = ? WHERE id = ?", status, id);
     },
     read: (before, now) => {
       ready();
@@ -354,7 +331,7 @@ export const recorded = <E, R>(
       yield* Effect.ignore(
         Effect.try(() => {
           Option.map(change, (made) => {
-            book.refuse(asker, made, now());
+            book.end(book.begin(asker, made, now()), NOT_ALLOWED);
           });
         })
       );

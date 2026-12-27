@@ -989,14 +989,14 @@ const comeBack = async (
 };
 
 const giveRole = (
-  { people, roles }: World,
+  { list, people, roles }: World,
   { role, to }: Extract<Step, { readonly do: "give a role" }>
 ) => {
   const id = String(to);
   people.remove(id);
   roles.delete(to);
 
-  if (role !== null) {
+  if (role !== null && !list.includes(to)) {
     people.add({ id, role, login: `user-${id}` }, START);
     roles.set(to, role);
   }
@@ -1018,6 +1018,10 @@ const play = async (world: World, step: Step) => {
 
     case "restart": {
       Object.assign(world, started(world, step.list, step.secret));
+
+      for (const named of step.list) {
+        world.roles.delete(named);
+      }
 
       return null;
     }

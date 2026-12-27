@@ -153,7 +153,7 @@ const doing = (asked: Doing, context: AskContext) => {
   }
 
   return isPeopleChange(asked)
-    ? answerPeople(asked, context.people, Date.now())
+    ? answerPeople(asked, { ...context, now: Date.now() })
     : answerCloudflare(asked, context.tunnels);
 };
 
@@ -168,7 +168,7 @@ export const answer = (asked: Ask, context: AskContext) => {
   }
 
   if (asked.ask === "people") {
-    return answerPeople(asked, context.people, Date.now());
+    return answerPeople(asked, { ...context, now: Date.now() });
   }
 
   return recorded(

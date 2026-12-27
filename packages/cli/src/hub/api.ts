@@ -56,7 +56,7 @@ import {
   recorded,
   recordReply,
 } from "./record.ts";
-import type { RecordAsk, RecordBook } from "./record.ts";
+import type { Asker, RecordAsk, RecordBook } from "./record.ts";
 import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { dropSent, forget, served, servedMonth } from "./sample.ts";
@@ -628,7 +628,7 @@ const relaying = (relayed: Relayed, edge: Edge) =>
     }
   );
 
-const doing = (asked: Doing, edge: Edge) => {
+const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   if ("relay" in asked) {
     return relaying(asked.relay, edge);
   }
@@ -642,7 +642,11 @@ const doing = (asked: Doing, edge: Edge) => {
   }
 
   if ("people" in asked) {
-    return answerPeople(asked.people, edge.people, edge.now());
+    return answerPeople(asked.people, {
+      by,
+      people: edge.people,
+      now: edge.now(),
+    });
   }
 
   if ("enrolled" in asked) {
@@ -680,15 +684,17 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       now: edge.now(),
     });
 
+    const by = askerOf(request.caller);
+
     if (isDoing(routed)) {
       return yield* recorded(
         edge.record,
         {
-          by: askerOf(request.caller),
+          by,
           asked: askedBy(routed, edge.people),
           now: edge.now,
         },
-        doing(routed, edge)
+        doing(routed, edge, by)
       );
     }
 
@@ -704,7 +710,11 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
 
     if ("ask" in routed) {
       return routed.ask === "people"
-        ? yield* answerPeople(routed, edge.people, edge.now())
+        ? yield* answerPeople(routed, {
+            by,
+            people: edge.people,
+            now: edge.now(),
+          })
         : yield* recordReply(edge.record, routed.before, edge.now());
     }
 

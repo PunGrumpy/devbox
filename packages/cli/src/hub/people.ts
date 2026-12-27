@@ -4,7 +4,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import type { GitHubSignIn } from "./github.ts";
 import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
-import type { Change, Sql } from "./record.ts";
+import type { Asker, Change, Sql } from "./record.ts";
 import { Role } from "./roles.ts";
 
 /** Where the page asks who may use the hub, and adds somebody. */
@@ -120,10 +120,12 @@ export const peopleAsk = (request: HubRequest) => {
 };
 
 const TABLE = `CREATE TABLE IF NOT EXISTS people (
-  id TEXT PRIMARY KEY,
+  github TEXT NOT NULL,
+  id TEXT NOT NULL,
   login TEXT NOT NULL,
   role TEXT NOT NULL,
-  added INTEGER NOT NULL
+  added INTEGER NOT NULL,
+  PRIMARY KEY (github, id)
 )`;
 
 const Person = Schema.Struct({
@@ -211,11 +213,15 @@ const lookUpAt = (
     });
   });
 
-/** The people of a hub that signs in with `signIn`, those added on the page kept in `sql`. */
+/**
+ * The people of a hub that signs in with `signIn`, those added on the page kept in `sql`. An id means
+ * somebody only on the GitHub it came from, so each GitHub has people of its own. An account the
+ * settings name is dropped from those added, so taking it out of the settings takes it out of the hub.
+ */
 export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
-  const owners = Option.match(signIn, {
-    onNone: () => new Set<string>(),
-    onSome: ({ users }) => users,
+  const { github, owners } = Option.match(signIn, {
+    onNone: () => ({ github: "", owners: new Set<string>() }),
+    onSome: ({ hosts, users }) => ({ github: hosts.web, owners: users }),
   });
 
   let isMade = false;
@@ -223,32 +229,47 @@ export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
   const asking = (...asked: Parameters<Sql>) => {
     if (!isMade) {
       sql(TABLE);
+
+      for (const id of owners) {
+        sql("DELETE FROM people WHERE github = ? AND id = ?", github, id);
+      }
+
       isMade = true;
     }
 
     return persons(sql(...asked));
   };
 
-  const find = (id: string) =>
-    Option.fromUndefinedOr(
-      asking("SELECT id, login, role FROM people WHERE id = ?", id)[0]
-    );
+  const find = Option.liftThrowable((id: string) =>
+    asking(
+      "SELECT id, login, role FROM people WHERE github = ? AND id = ?",
+      github,
+      id
+    ).at(0)
+  );
 
-  const kept = Option.liftThrowable(find);
+  const found = (id: string) =>
+    Option.flatMap(find(id), Option.fromUndefinedOr);
+
+  found("");
 
   return {
-    find: (id) => Option.flatten(kept(id)),
+    find: found,
     fixed: [...owners],
     isFixed: (id) => owners.has(id),
     roleOf: (id) =>
       owners.has(id)
         ? Option.some<Role>("owner")
-        : Option.map(Option.flatten(kept(id)), ({ role }) => role),
+        : Option.map(found(id), ({ role }) => role),
     added: () =>
-      asking("SELECT id, login, role FROM people ORDER BY added, id"),
+      asking(
+        "SELECT id, login, role FROM people WHERE github = ? ORDER BY added, id",
+        github
+      ),
     add: ({ id, login, role }, now) =>
       asking(
-        "INSERT INTO people (id, login, role, added) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING RETURNING id, login, role",
+        "INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id, login, role",
+        github,
         id,
         login,
         role,
@@ -257,17 +278,19 @@ export const peopleIn = (sql: Sql, signIn: Option.Option<GitHubSignIn>) => {
     change: (id, role) =>
       Option.fromUndefinedOr(
         asking(
-          "UPDATE people SET role = ? WHERE id = ? RETURNING id, login, role",
+          "UPDATE people SET role = ? WHERE github = ? AND id = ? RETURNING id, login, role",
           role,
+          github,
           id
-        )[0]
+        ).at(0)
       ),
     remove: (id) =>
       Option.fromUndefinedOr(
         asking(
-          "DELETE FROM people WHERE id = ? RETURNING id, login, role",
+          "DELETE FROM people WHERE github = ? AND id = ? RETURNING id, login, role",
+          github,
           id
-        )[0]
+        ).at(0)
       ),
     lookUp: (login) =>
       Option.match(signIn, {
@@ -318,21 +341,38 @@ const listOf = (people: People) =>
         role: "owner",
         isFixed: true,
       })),
-      ...people
-        .added()
-        .filter(({ id }) => !people.isFixed(id))
-        .map((person) => ({ ...person, isFixed: false })),
+      ...people.added().map((person) => ({ ...person, isFixed: false })),
     ],
   });
 
+/** What a request about the people is asked of, by whom and when. */
+export interface Asking {
+  readonly people: People;
+  readonly by: Option.Option<Asker>;
+  readonly now: number;
+}
+
+const NO_LONGER = refuse(
+  403,
+  "You are no longer an owner of this hub, so it added nobody."
+);
+
+const isStillOwner = (by: Asking["by"], people: People) =>
+  Option.isSome(by) &&
+  by.value.kind === "person" &&
+  Option.getOrNull(people.roleOf(by.value.id)) === "owner";
+
 const adding = (
   { login, role }: Extract<PeopleChange, { readonly ask: "add-person" }>,
-  people: People,
-  now: number
+  { by, now, people }: Asking
 ) =>
   Effect.map(people.lookUp(login), (found) => {
     if (Result.isFailure(found)) {
       return found.failure;
+    }
+
+    if (!isStillOwner(by, people)) {
+      return NO_LONGER;
     }
 
     const person = { ...found.success, role };
@@ -365,14 +405,17 @@ const changing = (
   );
 };
 
-/** Lists the people of the hub, or adds, changes or removes one, for a caller who may. */
-export const answerPeople = (asked: PeopleAsk, people: People, now: number) =>
+/**
+ * Lists the people of the hub, or adds, changes or removes one, for a caller who may. GitHub can take
+ * its time to say who a login is, so whoever adds somebody must still be an owner once it has.
+ */
+export const answerPeople = (asked: PeopleAsk, asking: Asking) =>
   Effect.suspend(() => {
     if (asked.ask === "people") {
-      return Effect.succeed(listOf(people));
+      return Effect.succeed(listOf(asking.people));
     }
 
     return asked.ask === "add-person"
-      ? adding(asked, people, now)
-      : Effect.succeed(changing(asked, people));
+      ? adding(asked, asking)
+      : Effect.succeed(changing(asked, asking.people));
   }).pipe(Effect.catchDefect(() => Effect.succeed(NOT_SAVED)));

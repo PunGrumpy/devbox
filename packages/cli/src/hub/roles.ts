@@ -1,4 +1,5 @@
 import type { Fields } from "@devbox/machine/signed.ts";
+import { T3_UNIT, UNIT } from "@devbox/machine/unit-names.ts";
 import { Schema } from "effect";
 
 import type { Action } from "./act.ts";
@@ -25,10 +26,16 @@ const member = () => "member" as const;
 
 const owner = () => "owner" as const;
 
+const T3_UNITS: ReadonlySet<string> = new Set([UNIT, T3_UNIT]);
+
+const USER_MANAGER = /^user@.*\.service$/u;
+
+const holdsT3Log = (unit = "") => T3_UNITS.has(unit) || USER_MANAGER.test(unit);
+
 const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   log: member,
   board: member,
-  journal: member,
+  journal: ({ unit }) => (holdsT3Log(unit) ? "owner" : "member"),
   "project-log": member,
   "restart-unit": member,
   deploy: member,
@@ -58,7 +65,11 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   "remove-person": owner,
 };
 
-/** The least role that may ask for `action` with `fields`. */
+/**
+ * The least role that may ask for `action` with `fields`. T3 Code prints its pairing link to its
+ * journal, so reading that takes the role that pairing does. The journal of `user@<uid>.service`
+ * holds what every service of that user logs, T3 Code's too.
+ */
 export const leastFor = (action: Action | HubAction, fields: Fields = {}) =>
   LEAST[action](fields);
 

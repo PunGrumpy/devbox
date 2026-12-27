@@ -5,7 +5,6 @@ import { Effect, Option, Result, Schema } from "effect";
 import { gateOf, githubSignInOf } from "../src/hub/github.ts";
 import type { Caller } from "../src/hub/login.ts";
 import { peopleIn } from "../src/hub/people.ts";
-import { MAX_REFUSALS, recordIn } from "../src/hub/record.ts";
 import type { Sql } from "../src/hub/record.ts";
 import type { Role } from "../src/hub/roles.ts";
 import { SIGNED_IN } from "./support/callers.ts";
@@ -34,6 +33,9 @@ const PEOPLE = "/api/people";
 const FRIEND = { id: "7", login: "made-up-friend" };
 
 const SIGN_IN = Result.getSuccess(githubSignInOf(githubSettings(ORIGIN)));
+
+const settingsWith = (extra: Record<string, string>) =>
+  Result.getSuccess(githubSignInOf({ ...githubSettings(ORIGIN), ...extra }));
 
 const APP = btoa(`${CLIENT_ID}:${CLIENT_SECRET}`);
 
@@ -81,6 +83,9 @@ const MEMBERS_MAY = [
 ] as const;
 
 const ONLY_OWNERS_MAY = [
+  ["GET", "journal?unit=devbox.service&lines=5", null],
+  ["GET", "journal?unit=t3code.service&lines=5", null],
+  ["GET", "journal?unit=user@1000.service&lines=5", null],
   ["POST", "backup-database", RESTORE],
   ["POST", "update", null],
   ["POST", "pair", null],
@@ -299,6 +304,29 @@ describe.each(HUBS)("who may do what, on %s", (_hub, over) => {
     });
   });
 
+  test("an owner taken out while GitHub answers adds nobody", async () => {
+    const people = peopleIn(memorySql(), SIGN_IN);
+    people.add({ ...FRIEND, role: "owner" }, 0);
+
+    const hub = over({
+      people,
+      request: () =>
+        Effect.suspend(() => {
+          people.remove(FRIEND.id);
+
+          return account(200, { id: 8, login: "another", type: "User" });
+        }),
+    });
+
+    const reply = await hub.ask("POST", PEOPLE, {
+      caller: { ...as("owner"), user: { ...SIGNED_IN.user, ...FRIEND } },
+      body: JSON.stringify({ login: "another", role: "owner" }),
+    });
+
+    expect(reply.status).toBe(403);
+    expect(people.added()).toEqual([]);
+  });
+
   test("nobody lowers, removes or adds again an owner the settings name", async () => {
     const { people, status } = playing(
       account(200, { id: OWNER_ID, login: "user-4242", type: "User" })
@@ -446,22 +474,32 @@ describe("who may sign in", () => {
   });
 });
 
-describe("refusals in the record", () => {
-  test("stop for a person past a day's worth, so nobody pushes the rest out", () => {
-    const record = recordIn(memorySql());
-    const viewer = { ...FRIEND, kind: "person", role: "viewer" } as const;
-    const other = { ...viewer, id: "8" };
-    const reboot = { action: "reboot", machine: "edge-7", about: {} } as const;
-    const day = 24 * 60 * 60 * 1000;
+describe("who a kept person is", () => {
+  const id = String(STRANGER_ID);
 
-    for (let i = 0; i < MAX_REFUSALS + 5; i += 1) {
-      record.refuse(viewer, reboot, day);
-    }
+  test("nobody on another GitHub, where the same id is another account", () => {
+    const sql = memorySql();
+    peopleIn(sql, SIGN_IN).add({ id, login: "user-9999", role: "owner" }, 0);
 
-    expect(record.read(null, day)).toHaveLength(MAX_REFUSALS);
+    const elsewhere = peopleIn(
+      sql,
+      settingsWith({
+        HUB_GITHUB_URL: "https://github.example.com",
+        HUB_GITHUB_API_URL: "https://github.example.com/api/v3",
+      })
+    );
 
-    record.refuse(other, reboot, day);
-    record.refuse(viewer, reboot, 2 * day + 1);
-    expect(record.read(null, 2 * day + 1)).toHaveLength(MAX_REFUSALS + 2);
+    expect(elsewhere.roleOf(id)).toEqual(Option.none());
+    expect(elsewhere.added()).toEqual([]);
+  });
+
+  test("out of the hub once the settings named them and then no longer do", () => {
+    const sql = memorySql();
+    peopleIn(sql, SIGN_IN).add({ id, login: "user-9999", role: "member" }, 0);
+
+    const named = peopleIn(sql, settingsWith({ HUB_GITHUB_USERS: id }));
+    expect(named.roleOf(id)).toEqual(Option.some("owner"));
+
+    expect(peopleIn(sql, SIGN_IN).roleOf(id)).toEqual(Option.none());
   });
 });

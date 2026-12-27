@@ -323,13 +323,29 @@ describe("how much the record keeps", () => {
     expect(sql("SELECT id FROM record")).toEqual([{ id: 2 }]);
   });
 
-  test("keeps the newest rows when there are too many, and gives no id twice", () => {
+  test("past its cap drops the oldest rows of whoever has the most, and gives no id twice", () => {
     const sql = memorySql();
-    const record = askedTimes(1, NOW, sql);
-    sql("UPDATE sqlite_sequence SET seq = ?", MAX_RECORD_ROWS);
+    const record = recordIn(sql);
+    const busy = { ...OWNER, id: "7", login: "busy" };
+    record.begin(OWNER, REBOOT, NOW);
+    record.begin(busy, REBOOT, NOW);
 
-    expect(record.begin(OWNER, REBOOT, NOW)).toBe(MAX_RECORD_ROWS + 1);
-    expect(sql("SELECT id FROM record")).toEqual([{ id: MAX_RECORD_ROWS + 1 }]);
+    sql(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+       INSERT INTO record (at, person, login, action, about)
+       SELECT ?, '7', 'busy', 'reboot', '{}' FROM n`,
+      MAX_RECORD_ROWS - 2,
+      NOW
+    );
+
+    expect(record.begin(busy, REBOOT, NOW)).toBe(MAX_RECORD_ROWS + 1);
+    expect(sql("SELECT COUNT(*) AS rows FROM record")).toEqual([
+      { rows: MAX_RECORD_ROWS },
+    ]);
+    expect(sql("SELECT id FROM record ORDER BY id LIMIT 2")).toEqual([
+      { id: 1 },
+      { id: 3 },
+    ]);
   });
 });
 
