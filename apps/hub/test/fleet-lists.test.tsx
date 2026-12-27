@@ -170,7 +170,12 @@ describe("the Domains page", () => {
       "gone-1.example.comT3 CodeMay still answergone-1",
       "edge-7.example.comT3 CodeAt Cloudflareedge-7",
     ]);
-    expect(hrefs(html)[0]).toBe("#/integrations/cloudflare");
+    expect(hrefs(html)).toEqual([
+      "#/integrations/cloudflare",
+      "https://gone-1.example.com",
+      "#/machines/edge-7",
+      "https://edge-7.example.com",
+    ]);
   });
 });
 
