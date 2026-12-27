@@ -43,10 +43,7 @@ const stepOf = (event: KeyboardEvent) => {
   return key === "arrowup" || (chord && key === "p") ? -1 : 0;
 };
 
-const behindDialog = () =>
-  document.querySelector("dialog[open]:not(.search)") !== null;
-
-/** Runs `onAsk` on / or Ctrl+K, unless a dialog is open or, for /, the person is typing in a field. */
+/** Runs `onAsk` on Ctrl+K, and on / unless the person is typing in a field. */
 export const useSearchKey = (
   onAsk: (event: globalThis.KeyboardEvent) => void
 ) => {
@@ -56,10 +53,6 @@ export const useSearchKey = (
     const onKey = (event: globalThis.KeyboardEvent) => {
       const key = keyOf(event);
       const chord = (event.metaKey || event.ctrlKey) && key === "k";
-
-      if (behindDialog()) {
-        return;
-      }
 
       if (chord || (key === "/" && !isField(event.target))) {
         ask(event);

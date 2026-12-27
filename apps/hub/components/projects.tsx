@@ -344,6 +344,7 @@ const Answered = ({ hub, now, projects, route, snapshot }: Asked) => {
           hub={hub}
           key={hrefOf(route)}
           machines={machines}
+          on={route.machine}
           project={project}
           projects={projects}
         />

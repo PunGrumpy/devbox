@@ -24,22 +24,19 @@ import {
   Input,
   Step,
 } from "@/components/form";
-import { ACTION, PILL, PRIMARY, QUIET_LINK } from "@/components/frame";
+import { ACTION, PRIMARY } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { RunMark } from "@/components/mark";
-import { PageLink } from "@/components/page-link";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
-import { ADD_MACHINE } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, sameSpec } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
-import { hrefOf } from "@/lib/route";
 import { fleetSkills } from "@/lib/setup";
 import {
   arrivalOf,
@@ -113,7 +110,6 @@ const NameField = ({
   return (
     <div>
       <Input
-        first
         id={ids.name}
         label="Name"
         list={waiting.length === 0 ? undefined : listId}
@@ -742,7 +738,7 @@ interface AddMachineProps {
   machines: readonly Machine[];
 }
 
-/** What the dialog holds under its head: the steps that add a machine, or why this hub cannot. */
+/** The steps that put devbox on a machine someone codes on and add it, or why this hub cannot. */
 export const AddMachineSheet = ({
   enroll,
   hubKey,
@@ -758,73 +754,5 @@ export const AddMachineSheet = ({
         ? "Set the HUB_KEY secret on the Worker to see the command that adds a machine."
         : "This hub does not say its key. Update devbox on the hub machine to see the command that adds a machine."}
     </p>
-  );
-};
-
-/**
- * Add a machine: a centred modal, as ServerOS draws
- * Connect a machine, that fills a phone's screen. The page behind is inert while it is open, Esc
- * closes it, and focus goes back to what opened it.
- */
-export const AddMachine = (props: AddMachineProps) => {
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const panel = dialog.current;
-
-    const onBackdrop = (event: MouseEvent) => {
-      if (event.target === panel) {
-        panel?.close();
-      }
-    };
-
-    panel?.addEventListener("click", onBackdrop);
-
-    return () => {
-      panel?.removeEventListener("click", onBackdrop);
-    };
-  }, []);
-
-  return (
-    <dialog
-      aria-labelledby={titleId}
-      className="modal bg-surface text-fg font-sans"
-      id={ADD_MACHINE}
-      ref={dialog}
-    >
-      <div className="flex h-full max-h-[inherit] flex-col">
-        <header className="border-line flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 border-b px-6 py-3">
-          <h2 className="font-heading text-base" id={titleId}>
-            Add a machine
-          </h2>
-          {props.enroll ? (
-            <PageLink
-              className={`${QUIET_LINK} ml-auto`}
-              href={hrefOf({ kind: "provision" })}
-              onClick={() => {
-                dialog.current?.close();
-              }}
-            >
-              Make a new one instead
-            </PageLink>
-          ) : null}
-        </header>
-        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <AddMachineSheet {...props} />
-        </div>
-        <footer className="border-line flex min-h-14.5 shrink-0 items-center justify-end border-t px-4">
-          <button
-            className={`${PILL} cursor-pointer`}
-            onClick={() => {
-              dialog.current?.close();
-            }}
-            type="button"
-          >
-            Close
-          </button>
-        </footer>
-      </div>
-    </dialog>
   );
 };

@@ -4,7 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { NewMachine } from "@/components/provision";
+import { NewMachine } from "@/components/new-machine";
 import { hubProblem } from "@/lib/blueprint";
 import type { Machine } from "@/lib/machines";
 import { provisionReducer, START, takenName } from "@/lib/provision";
@@ -161,7 +161,7 @@ const KEY = "A".repeat(43);
 describe("a hub that cannot make the code", () => {
   test("off Cloudflare says so in place of the form", () => {
     const html = renderToStaticMarkup(
-      <NewMachine enroll={false} hubKey={KEY} machines={[]} />
+      <NewMachine enroll={false} hubKey={KEY} machines={[]} way="provider" />
     );
 
     expect(html).toContain("Only a hub on Cloudflare can make the code");
@@ -170,7 +170,7 @@ describe("a hub that cannot make the code", () => {
 
   test("with no key says to set one", () => {
     const html = renderToStaticMarkup(
-      <NewMachine enroll hubKey={null} machines={[]} />
+      <NewMachine enroll hubKey={null} machines={[]} way="provider" />
     );
 
     expect(html).toContain("HUB_KEY");
@@ -265,7 +265,9 @@ describe("the form", () => {
     const shown = root;
 
     await step(() => {
-      shown.render(<NewMachine enroll hubKey={KEY} machines={machines} />);
+      shown.render(
+        <NewMachine enroll hubKey={KEY} machines={machines} way="provider" />
+      );
     });
   };
 

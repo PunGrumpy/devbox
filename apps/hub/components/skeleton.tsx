@@ -1,10 +1,18 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
 import { BrandMark } from "@/components/brand";
 import { Step } from "@/components/form";
-import { CARD, COLUMN, PANEL, ROW_GRID, SHEET } from "@/components/frame";
+import {
+  CARD,
+  CardFoot,
+  COLUMN,
+  PANEL,
+  ROW_GRID,
+  SHEET,
+} from "@/components/frame";
 import {
   ChevronIcon,
   HubLogo,
@@ -14,6 +22,7 @@ import {
   SidebarIcon,
 } from "@/components/icons";
 import { FlushTable, Toolbar } from "@/components/list";
+import { WAY_TILE, WAY_TILES, WayWords } from "@/components/new-machine";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
@@ -49,7 +58,9 @@ import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
 import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import type { Area } from "@/lib/nav";
-import { STEP_TITLES, SUMMARY } from "@/lib/provision";
+import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
+import type { NewMachineWay } from "@/lib/new-machine";
+import { opsSaid, SERVER_START, STEP_TITLES, SUMMARY } from "@/lib/provision";
 import { RECORD_HEADS } from "@/lib/record";
 import { isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
 import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
@@ -353,8 +364,9 @@ const Providers = () => (
   </div>
 );
 
-const NewMachine = () => (
+const ProviderPart = () => (
   <div className="@container flex flex-col gap-6">
+    <span className="h-9" />
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <p className="text-muted max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
         {SUMMARY}
@@ -386,6 +398,41 @@ const NewMachine = () => (
     </div>
   </div>
 );
+
+const ServerPart = () => (
+  <div className={`${CARD} max-w-(--measure)`}>
+    <div className="flex flex-col gap-4 p-4">
+      <LineOf>Name</LineOf>
+      <p className="text-muted text-sm">{opsSaid(SERVER_START.draft.ops)}</p>
+    </div>
+    <CardFoot note="Its code works once, for ten minutes.">
+      <span className="h-7" />
+    </CardFoot>
+  </div>
+);
+
+const WAY_PARTS = {
+  code: () => <div className={`${CARD} h-88 max-w-(--measure)`} />,
+  provider: ProviderPart,
+  server: ServerPart,
+} satisfies Record<NewMachineWay, () => ReactNode>;
+
+const NewMachine = ({ way = "server" }: { way?: NewMachineWay }) => {
+  const Part = WAY_PARTS[way];
+
+  return (
+    <div className="@container flex flex-col gap-6">
+      <div className={`${WAY_TILES} max-w-(--measure)`}>
+        {NEW_MACHINE_WAYS.map((each) => (
+          <span className={WAY_TILE} key={each}>
+            <WayWords way={each} />
+          </span>
+        ))}
+      </div>
+      <Part />
+    </div>
+  );
+};
 
 const BANKS = ["above", "below"];
 
@@ -526,7 +573,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "provision": {
-      return <NewMachine />;
+      return <NewMachine way={route.way} />;
     }
 
     case "record": {

@@ -254,12 +254,18 @@ const hopsFit = (jump: string) => {
   return hops.length <= MAX_HOPS && hops.every(hopFits);
 };
 
+/** What is wrong with a machine's name, or null when a hub and a command both take it. */
+export const nameProblem = (name: string) =>
+  NAME.test(name)
+    ? null
+    : "A name is letters, digits, '.' and '-', starting with a letter or digit.";
+
 const nameProblems = (name: string) => {
   const problems: Problems = {};
+  const problem = nameProblem(name);
 
-  if (!NAME.test(name)) {
-    problems.name =
-      "A name is letters, digits, '.' and '-', starting with a letter or digit.";
+  if (problem !== null) {
+    problems.name = problem;
   }
 
   return problems;

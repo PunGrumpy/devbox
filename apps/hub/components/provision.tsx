@@ -11,9 +11,8 @@ import {
   useReducer,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
-import type { Dispatch, ReactNode, RefObject } from "react";
+import type { Dispatch, RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
@@ -27,28 +26,26 @@ import {
   Expiry,
   Input,
   Step,
-  Tick,
 } from "@/components/form";
 import {
   ACTION,
   CARD,
+  CardFoot,
   Choice,
   EmptyCard,
   PILL,
   PRIMARY,
   SMALL_ACTION,
-  UNDERLINED_LINK,
 } from "@/components/frame";
 import { LinkOutIcon, Solid } from "@/components/icons";
+import { useJoinCode } from "@/components/join-code";
 import { RunMark } from "@/components/mark";
+import { OpTicks } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
-import { RoleNote } from "@/components/role";
-import { requestEnroll } from "@/lib/actions";
 import {
   applyCommand,
   DOTFILES,
   fileNameOf,
-  hubProblem,
   problemsOf,
   PROVIDER_KINDS,
   providerFields,
@@ -56,11 +53,12 @@ import {
   textOfFile,
 } from "@/lib/blueprint";
 import type { JoinedHub, ProviderKind } from "@/lib/blueprint";
+import { HOSTED_BOX_IDS, HOSTED_BOXES } from "@/lib/hosted-boxes";
+import type { HostedBoxId } from "@/lib/hosted-boxes";
+import { DOCS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
-import { useMay } from "@/lib/my-role";
 import {
   editable,
-  OPS,
   provisionReducer,
   START,
   STEP_TITLES,
@@ -69,13 +67,17 @@ import {
 } from "@/lib/provision";
 import type { Phase, Provision, ProvisionEvent } from "@/lib/provision";
 import { hrefOf } from "@/lib/route";
-import { markSignedOut } from "@/lib/store";
-
-const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs";
 
 /** Where the form and the file it writes stand: side by side where there is room for both. */
 export const TWO_COLUMNS =
   "grid grid-cols-1 items-start gap-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @6xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]";
+
+const DocsLink = ({ href, label }: { href: string; label: string }) => (
+  <a className={PILL} href={href} rel="noreferrer" target="_blank">
+    {label}
+    <LinkOutIcon />
+  </a>
+);
 
 interface FormProps {
   dispatch: Dispatch<ProvisionEvent>;
@@ -300,30 +302,19 @@ const Has = (props: FormProps) => {
   );
 };
 
-const Ops = ({ dispatch, state }: Pick<FormProps, "dispatch" | "state">) => {
-  const on = new Set(state.draft.ops);
-
-  return (
-    <>
-      <p className="text-muted -mt-2 text-sm">
-        With none, the hub reads the machine and changes nothing as root.
-      </p>
-      <div className="grid grid-cols-1 gap-2 @lg:grid-cols-2">
-        {OPS.map(({ label, op, why }) => (
-          <Tick
-            key={op}
-            label={label}
-            on={on.has(op)}
-            onPress={() => {
-              dispatch({ op, type: "op" });
-            }}
-            why={why}
-          />
-        ))}
-      </div>
-    </>
-  );
-};
+const Ops = ({ dispatch, state }: Pick<FormProps, "dispatch" | "state">) => (
+  <>
+    <p className="text-muted -mt-2 text-sm">
+      With none, the hub reads the machine and changes nothing as root.
+    </p>
+    <OpTicks
+      onPress={(op) => {
+        dispatch({ op, type: "op" });
+      }}
+      ops={state.draft.ops}
+    />
+  </>
+);
 
 const KEY_END = '": ';
 
@@ -625,7 +616,7 @@ const Wizard = ({ hub, machines }: WizardProps) => {
   const base = useId();
   const [state, dispatch] = useReducer(provisionReducer, START);
   const [tried, setTried] = useState(false);
-  const asks = useRef(0);
+  const mint = useJoinCode(dispatch, machines);
   const { draft, phase } = state;
   const problems = problemsNow(state, { hub, machines });
   const file = fileNameOf(draft);
@@ -667,24 +658,6 @@ const Wizard = ({ hub, machines }: WizardProps) => {
     return false;
   };
 
-  const mint = async () => {
-    const name = draft.name.trim();
-    asks.current += 1;
-    const ask = asks.current;
-    dispatch({ ask, type: "minting" });
-
-    const outcome = await requestEnroll(name);
-
-    if (outcome.ok) {
-      const { code, expiresAt } = outcome;
-      dispatch({ ask, minted: { code, expiresAt, name }, type: "minted" });
-    } else if (outcome.signedOut) {
-      markSignedOut();
-    } else {
-      dispatch({ ask, message: outcome.message, type: "failed" });
-    }
-  };
-
   const form = { dispatch, idOf, problems, state, tried };
 
   const parts = [
@@ -701,7 +674,7 @@ const Wizard = ({ hub, machines }: WizardProps) => {
         event.preventDefault();
 
         if ((phase.kind === "editing" || phase.kind === "expired") && whole()) {
-          void mint();
+          void mint(draft.name.trim());
         }
       }}
     >
@@ -758,94 +731,74 @@ const Wizard = ({ hub, machines }: WizardProps) => {
   );
 };
 
-const subscribeNever = () => () => null;
-const originNow = () => window.location.origin;
-const originOnServer = () => "";
+const HostedBox = ({ id }: { id: HostedBoxId }) => {
+  const { command, doc, icon, name, steps } = HOSTED_BOXES[id];
 
-const Cannot = ({ children }: { children: ReactNode }) => (
-  <EmptyCard>
-    <p>{children}</p>
-  </EmptyCard>
-);
-
-interface NewMachineProps {
-  enroll: boolean;
-  hubKey: string | null;
-  machines: readonly Machine[];
-}
-
-const Body = ({ enroll, hubKey, machines }: NewMachineProps) => {
-  const origin = useSyncExternalStore(
-    subscribeNever,
-    originNow,
-    originOnServer
-  );
-
-  if (!enroll) {
-    return (
-      <Cannot>
-        Only a hub on Cloudflare can make the code a new machine joins with, and
-        this one is not.{" "}
-        <a
-          className={UNDERLINED_LINK}
-          href={`${DOCS}/cloudflare.md`}
-          rel="noreferrer"
-          target="_blank"
-        >
-          Run the hub on Cloudflare
-        </a>
-        , or make the machine yourself and use Add a machine.
-      </Cannot>
-    );
-  }
-
-  if (hubKey === null || hubKey === "") {
-    return (
-      <Cannot>
-        Set the HUB_KEY secret on the Worker first. A new machine has to know
-        the key to trust.
-      </Cannot>
-    );
-  }
-
-  const hub = { trust: hubKey, url: origin };
-  const problem = hubProblem(hub);
-
-  return problem === null ? (
-    <Wizard hub={hub} machines={machines} />
-  ) : (
-    <Cannot>{problem}</Cannot>
+  return (
+    <div className={`${CARD} max-w-(--measure)`}>
+      <div className="flex flex-col gap-3 p-4">
+        <p className="font-heading flex items-center gap-2 text-sm">
+          <BrandMark
+            brand={{ kind: null, mark: null, icon, name }}
+            className="size-5"
+            fallback="machines"
+          />
+          {name}
+        </p>
+        <p className="text-muted text-sm">{steps}</p>
+        <Command text={command} />
+      </div>
+      <CardFoot note="It joins this hub once you add it as a machine you code on.">
+        <DocsLink href={doc} label={`${name} docs`} />
+      </CardFoot>
+    </div>
   );
 };
 
+const MAKERS = [
+  { key: "blueprint", label: "Your own account" },
+  ...HOSTED_BOX_IDS.map((id) => ({ key: id, label: HOSTED_BOXES[id].name })),
+] as const;
+
+type Maker = (typeof MAKERS)[number]["key"];
+
+interface ProviderWayProps extends WizardProps {
+  /** Why this hub can make no code for a new machine, or null when it can. */
+  cannot: string | null;
+}
+
 /**
- * New machine: the steps that write a blueprint, the file as it stands beside them, and the
- * commands that make the machine from it on the person's own computer.
+ * Making a machine: at a cloud provider from one file, with the steps that write it and the
+ * commands that make the machine from it, or as a box someone else hosts.
  */
-export const NewMachine = (props: NewMachineProps) => {
-  const may = useMay();
+export const ProviderWay = ({ cannot, hub, machines }: ProviderWayProps) => {
+  const [maker, setMaker] = useState<Maker>("blueprint");
 
   return (
     <div className="@container flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p className="text-muted max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
-          {SUMMARY}
-        </p>
-        <a
-          className={PILL}
-          href={`${DOCS}/provision.md`}
-          rel="noreferrer"
-          target="_blank"
-        >
-          Docs
-          <LinkOutIcon />
-        </a>
+      <div className="flex">
+        <Choice
+          className="text-sm"
+          label="Who hosts it"
+          onChoose={setMaker}
+          options={MAKERS}
+          value={maker}
+        />
       </div>
-      {may("enroll") ? (
-        <Body {...props} />
-      ) : (
-        <RoleNote ask="enroll" what="Making a machine" />
-      )}
+      <div className="flex flex-col gap-6" hidden={maker !== "blueprint"}>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <p className="text-muted max-w-(--measure) min-w-0 flex-[1_1_20rem] text-sm">
+            {SUMMARY}
+          </p>
+          <DocsLink href={`${DOCS}/provision.md`} label="Docs" />
+        </div>
+        {cannot === null ? (
+          <Wizard hub={hub} machines={machines} />
+        ) : (
+          <EmptyCard>{cannot}</EmptyCard>
+        )}
+      </div>
+      {maker === "blueprint" ? null : <HostedBox id={maker} key={maker} />}
     </div>
   );
 };

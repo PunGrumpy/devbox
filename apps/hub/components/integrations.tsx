@@ -4,7 +4,6 @@ import { useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { CloudflareCard, Tunnels } from "@/components/cloudflare";
-import { Command } from "@/components/command";
 import {
   CARD,
   Card,
@@ -31,8 +30,6 @@ import { PlaceWords, StandingsWords } from "@/components/skeleton-integrations";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
 import type { HubSettings } from "@/lib/hub-settings";
 import {
-  HOSTED_BOXES,
-  HOSTED_STANDINGS,
   INTEGRATIONS,
   isNoticeService,
   MCP_STEPS,
@@ -61,13 +58,6 @@ const McpCard = () => (
       </PageLink>{" "}
       lists each agent’s token and what it may deploy.
     </p>
-  </Card>
-);
-
-const HostedBox = ({ id }: { id: keyof typeof HOSTED_BOXES }) => (
-  <Card className="gap-3">
-    <p className="text-muted text-sm">{HOSTED_BOXES[id].steps}</p>
-    <Command text={HOSTED_BOXES[id].command} />
   </Card>
 );
 
@@ -160,11 +150,6 @@ const SetUp = ({
           settings={settings}
         />
       );
-    }
-
-    case "instabox":
-    case "upstash": {
-      return <HostedBox id={id} />;
     }
 
     case "mcp": {
@@ -317,9 +302,6 @@ export const Integrations = ({ standings, why = null }: IntegrationsProps) => (
     ) : (
       <StandingRows standings={standings} why={why} />
     )}
-    <Section title="Hosted boxes">
-      <Rows standings={HOSTED_STANDINGS} />
-    </Section>
   </div>
 );
 

@@ -13,7 +13,6 @@ import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  AddMachine,
   AddMachineSheet,
   ArrivalStep,
   CommandStep,
@@ -484,58 +483,6 @@ describe("the install step", () => {
       expect(html).not.toContain('type="submit"');
       expect(html).toContain('role="log"');
     }
-  });
-});
-
-const openSheet = (machines: readonly Machine[]) => {
-  const page = new DOMParser().parseFromString(
-    renderToStaticMarkup(
-      <AddMachine enroll hubKey={KEY} machines={machines} />
-    ),
-    "text/html"
-  );
-
-  const form = page.querySelector("form");
-
-  const close = [...page.querySelectorAll("button")].find(
-    ({ textContent }) => textContent === "Close"
-  );
-
-  return {
-    close,
-    form,
-    dialog: page.querySelector("dialog"),
-    steps: [...page.querySelectorAll("h3")].map(
-      ({ textContent }) => textContent
-    ),
-    submit: page.querySelector<HTMLButtonElement>('button[type="submit"]'),
-    title: page.querySelector("h2"),
-  };
-};
-
-describe("the open dialog", () => {
-  beforeAll(() => {
-    GlobalRegistrator.register({ url: "https://hub.example.com/" });
-  });
-
-  afterAll(async () => {
-    await GlobalRegistrator.unregister();
-  });
-
-  test("is named by its title, with two numbered steps, a button that submits the form, and Close outside it", () => {
-    const { close, dialog, form, steps, submit, title } = openSheet([
-      waiting,
-      installer,
-    ]);
-
-    expect(title?.textContent).toBe("Add a machine");
-    expect(dialog?.getAttribute("aria-labelledby")).toBe(title?.id ?? "");
-    expect(steps).toEqual(["Run this on edge-7", "It reports to this hub"]);
-    expect(submit?.textContent).toBe("Make a command");
-    expect(submit?.form).toBe(form);
-    expect(form?.contains(title ?? null)).toBe(false);
-    expect(close?.type).toBe("button");
-    expect(form?.contains(close ?? null)).toBe(false);
   });
 });
 

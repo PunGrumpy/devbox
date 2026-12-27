@@ -12,6 +12,7 @@ import {
 } from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { arrivingHost, enrolls } from "./new-machine";
 import { noticePlacesRoute } from "./notice-places";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
@@ -1727,7 +1728,13 @@ const enroll = async (request: Request) => {
   const { name } = body.data;
 
   setTimeout(() => {
-    machines.set(name, { ...template, here: false, name, rex: null });
+    machines.set(name, {
+      ...template,
+      here: false,
+      host: arrivingHost(request, template.host),
+      name,
+      rex: null,
+    });
   }, JOIN_MS);
 
   return Response.json(
@@ -1974,6 +1981,7 @@ const route = async (request: Request) => {
     return rest.length === 0
       ? Response.json({
           ...withDatabases(dataset, snapshotIn(dataset, snapshot())),
+          enroll: enrolls(request),
           projectTroubles: troublesIn(dataset),
         })
       : await machineRoute(request, url, rest);

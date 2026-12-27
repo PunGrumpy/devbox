@@ -10,7 +10,7 @@ import { BACKUP_HEADS } from "@/lib/backups";
 import { DOMAIN_HEADS } from "@/lib/domains";
 import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
 import { PROJECT_HEADS } from "@/lib/projects";
-import { SUMMARY as PROVISION_SUMMARY } from "@/lib/provision";
+import { opsSaid, SERVER_START, SUMMARY } from "@/lib/provision";
 import { RELEASE_HEADS } from "@/lib/releases";
 import { SETTINGS_ABOUT } from "@/lib/settings";
 
@@ -152,12 +152,13 @@ describe("the page before the hub has answered", () => {
 
   test.each([
     ["#/", "Fullest memory"],
-    ["#/integrations", INTEGRATIONS.upstash.about],
+    ["#/integrations", "Integrations"],
     ["#/integrations/slack", INTEGRATIONS.slack.about],
     ["#/integrations/cloudflare", TOKEN_NOTE],
     ["#/topology", "Hub connections"],
     ["#/machines/edge-7", "Usage"],
-    ["#/new", PROVISION_SUMMARY],
+    ["#/new", opsSaid(SERVER_START.draft.ops)],
+    ["#/new/provider", SUMMARY],
     ["#/projects/edge-7/shop", "What visitors get"],
     ["#/projects/edge-7/shop/settings", "Folders it keeps"],
     ["#/projects/new", "Where visitors reach it"],

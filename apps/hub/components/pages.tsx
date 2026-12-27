@@ -14,11 +14,11 @@ import {
   ToolSearch,
 } from "@/components/list";
 import { NoSuch } from "@/components/no-such";
+import { PageLink } from "@/components/page-link";
 import { MetricPeek } from "@/components/popover";
 import { MachineTable } from "@/components/table";
 import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
-import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Look } from "@/lib/look";
 import { useMay } from "@/lib/my-role";
 import { hrefOf } from "@/lib/route";
@@ -143,16 +143,10 @@ export const NoMachines = () => {
             : "No machines yet. Once an owner of this hub adds one, its agents, apps and runs show here."}
         </p>
         {may("enroll") ? (
-          <button
-            className={`${PILL} cursor-pointer`}
-            onClick={() => {
-              openDialog(ADD_MACHINE);
-            }}
-            type="button"
-          >
+          <PageLink className={PILL} href={hrefOf({ kind: "provision" })}>
             <PlusIcon />
-            Add a machine
-          </button>
+            New machine
+          </PageLink>
         ) : null}
       </div>
     </Panel>

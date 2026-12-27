@@ -7,7 +7,6 @@ import { PILL, POPUP } from "@/components/frame";
 import { Outline, PlusIcon } from "@/components/icons";
 import type { OutlineName } from "@/components/icons";
 import { isTakenElsewhere, keyOf, NEW_KEY } from "@/lib/chords";
-import { ADD_MACHINE, openDialog } from "@/lib/dialog";
 import type { Route } from "@/lib/route";
 import type { Offer, Offers } from "@/lib/search";
 
@@ -16,7 +15,7 @@ interface Choice {
   readonly icon: OutlineName;
   readonly label: string;
   readonly offer: Offer;
-  readonly to: Route | null;
+  readonly to: Route;
 }
 
 const CHOICES = [
@@ -35,18 +34,11 @@ const CHOICES = [
     to: { kind: "database-form" },
   },
   {
-    about: "Made at a cloud provider, from a file",
-    icon: "file",
-    label: "New machine",
-    offer: "provision",
-    to: { kind: "provision" },
-  },
-  {
-    about: "One you already have",
+    about: "A server, a computer, or a new one",
     icon: "machines",
-    label: "Add a machine",
-    offer: "add-machine",
-    to: null,
+    label: "New machine",
+    offer: "new-machine",
+    to: { kind: "provision" },
   },
 ] as const satisfies readonly Choice[];
 
@@ -75,13 +67,11 @@ interface NewMenuProps {
 }
 
 /**
- * The page's one button that makes something: a project, a database, a machine from a file, or a machine that
- * is already there. It stands in the top bar, where a folded sidebar and a phone both leave it, and
+ * The page's one button that makes something: a project, a database or a machine. It stands in the top bar, where a folded sidebar and a phone both leave it, and
  * C opens it.
  */
 export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
   const [open, setOpen] = useState(false);
-  const adding = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const choices = CHOICES.filter(({ offer }) => offers.has(offer));
 
@@ -107,16 +97,7 @@ export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
   }, []);
 
   return choices.length === 0 ? null : (
-    <Menu
-      onOpenChange={setOpen}
-      onOpenChangeComplete={(opened) => {
-        if (!opened && adding.current) {
-          adding.current = false;
-          openDialog(ADD_MACHINE);
-        }
-      }}
-      open={open}
-    >
+    <Menu onOpenChange={setOpen} open={open}>
       <MenuTrigger
         aria-keyshortcuts={NEW_KEY.toUpperCase()}
         ref={trigger}
@@ -135,11 +116,7 @@ export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
             {...choice}
             key={choice.label}
             onSelect={() => {
-              if (choice.to === null) {
-                adding.current = true;
-              } else {
-                onJump(choice.to);
-              }
+              onJump(choice.to);
             }}
           />
         ))}

@@ -400,8 +400,8 @@ describe("the Machines page", () => {
     expect(filters(html)).toEqual([]);
     expect(elementsOf(html, "input")).toEqual([]);
     expect(textOf(html)).toContain("No machines yet.");
-    expect(elementsOf(html, "button").map(({ text }) => text)).toContain(
-      "Add a machine"
+    expect(elementsOf(html, "a").map(({ text }) => text)).toContain(
+      "New machine"
     );
   });
 });

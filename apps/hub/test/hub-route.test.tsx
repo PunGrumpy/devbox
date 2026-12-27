@@ -219,7 +219,7 @@ describe("a hub with no machines", () => {
 
     expect(headings(html)).toEqual([title]);
     expect(html).toContain("No machines yet.");
-    expect(textsOf(html, "main section button")).toContain("Add a machine");
+    expect(textsOf(html, "main section a")).toContain("New machine");
   });
 });
 
