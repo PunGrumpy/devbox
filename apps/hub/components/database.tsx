@@ -76,10 +76,11 @@ import {
 } from "@/lib/from-dump";
 import { allowedOps, canDump, unmetOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
-import type { Machine } from "@/lib/machines";
+import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { DATABASE_TAB_LABEL, DATABASE_TABS, hrefOf, router } from "@/lib/route";
 import type { DatabaseTab, Route } from "@/lib/route";
+import { until } from "@/lib/store";
 import { projectSubject } from "@/lib/subject";
 
 const PASSED: ReadonlySet<DatabaseStep> = new Set([
@@ -543,16 +544,20 @@ const RemovePanel = ({ database }: { database: FleetDatabase }) => {
   const waits = heldBack(database);
   const neverWorked = database.image === null;
 
+  const shows = ({ machines }: Snapshot) =>
+    databaseNamed(machines, database) === null;
+
   const remove = async () => {
     const here = window.location.hash;
 
-    const gone = await act({
-      ask: async () => await requestDatabaseRemoval(database),
-      of: "remove",
-      shows: ({ machines }) => databaseNamed(machines, database) === null,
-    });
+    const isGone =
+      (await act({
+        ask: async () => await requestDatabaseRemoval(database),
+        of: "remove",
+        shows,
+      })) || (await until(shows, 1));
 
-    if (gone && window.location.hash === here) {
+    if (isGone && window.location.hash === here) {
       router.navigate({ kind: "databases" });
     }
   };

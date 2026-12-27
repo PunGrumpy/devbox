@@ -82,11 +82,19 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
     const here = window.location.hash;
     const outcome = await requestRemoval(project);
 
-    if (outcome.ok) {
-      await projectsStore.until(
-        (projects) => !projects.some((each) => isProject(each, project))
-      );
+    if (!outcome.ok && outcome.signedOut) {
+      cancel();
+      markSignedOut();
 
+      return;
+    }
+
+    const isGone = await projectsStore.until(
+      (projects) => !projects.some((each) => isProject(each, project)),
+      outcome.ok ? undefined : 1
+    );
+
+    if (outcome.ok || isGone) {
       if (window.location.hash === here) {
         router.navigate({ kind: "projects" });
       }
@@ -94,15 +102,7 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
       return;
     }
 
-    if (outcome.signedOut) {
-      cancel();
-      markSignedOut();
-
-      return;
-    }
-
     setRemoving({ message: outcome.message, phase: "refused" });
-    void projectsStore.refresh();
   };
 
   return (

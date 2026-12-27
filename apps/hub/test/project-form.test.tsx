@@ -1040,6 +1040,17 @@ describe("removing a project", () => {
     expect(said()).toContain("No projects yet.");
   });
 
+  test("leaves for the list too when someone else was first", async () => {
+    refuse = { error: "edge-7 has no project named shop.", status: 404 };
+    await mount("#/projects/edge-7/shop", EDGE);
+    await press("Remove");
+    listed = [];
+    await press("Remove");
+
+    expect(window.location.hash).toBe("#/projects");
+    expect(said()).toContain("No projects yet.");
+  });
+
   test("says why it was refused, and stays", async () => {
     refuse = { error: REFUSED, status: 409 };
     await mount("#/projects/edge-7/shop", EDGE);

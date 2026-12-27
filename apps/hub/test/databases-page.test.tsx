@@ -13,6 +13,7 @@ import { step } from "./support/step";
 const HUB = { key: "pub-key-123", url: "https://hub.example.com" };
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 const sent: string[] = [];
+let reported: readonly Machine[] | null = null;
 
 GlobalRegistrator.register({
   settings: {
@@ -24,6 +25,23 @@ GlobalRegistrator.register({
             const said = await request.text();
 
             sent.push(`${request.method} ${pathname}${search} ${said}`.trim());
+          }
+
+          if (reported !== null && request.url.endsWith("/api/machines")) {
+            return new window.Response(
+              JSON.stringify({
+                cloudflare: null,
+                generatedAt: "2026-12-02T12:00:00Z",
+                history: {
+                  sampleSeconds: 60,
+                  startedAt: "2026-12-02T12:00:00Z",
+                  states: {},
+                },
+                machines: reported,
+                tailscale: false,
+              }),
+              { headers: { "content-type": "application/json" } }
+            );
           }
 
           return new window.Response(JSON.stringify({ error: "Not now." }), {
@@ -154,6 +172,7 @@ afterEach(async () => {
     root?.unmount();
   });
   document.body.replaceChildren();
+  reported = null;
   sent.length = 0;
 });
 
@@ -460,6 +479,19 @@ describe("a database's page", () => {
     expect(button("Remove")?.disabled).toBe(true);
     expect(said()).toContain("devbox--db-shop-db");
     expect(said()).toContain("its dumps stay in the repository");
+  });
+
+  test("leaves for the list when someone else removed it first", async () => {
+    await mount(
+      "#/databases/edge-7/shop-db/settings",
+      databaseMachine("edge-7", [database("shop-db")])
+    );
+    reported = [databaseMachine("edge-7", [])];
+    await press("Remove");
+    await press("Remove");
+
+    expect(sent).toHaveLength(1);
+    expect(window.location.hash).toBe("#/databases");
   });
 
   test("is not found on a machine that has none of that name, and can come back from a dump", async () => {
