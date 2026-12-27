@@ -86,8 +86,9 @@ main() {
   [ -z "$wants" ] ||
     stop "devbox needs Bun $wants or newer, and $bun is $("$bun" --version). Run \`bun upgrade\`, then this again."
 
-  # Only the CLI. The hub page has its own, much larger, dependencies, which `devbox up --hub` installs.
-  (cd "$dir" && "$bun" install --frozen-lockfile --production --filter devbox --silent) >&2 ||
+  # Only the CLI. The hub page's own dependencies are much larger, and `devbox up --hub` installs them.
+  # Next.js is one of them, and a peer of the CLI's too, so --omit=peer keeps it off.
+  (cd "$dir" && "$bun" install --frozen-lockfile --production --filter devbox --omit=peer --silent) >&2 ||
     stop "devbox's dependencies did not install. Run this again, or \`bun install --frozen-lockfile\` in $dir to see why."
 
   cli=$dir/packages/cli/src/cli.ts

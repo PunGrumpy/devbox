@@ -55,6 +55,7 @@ const DEPS = [
   "--production",
   "--filter",
   "devbox",
+  "--omit=peer",
   "--silent",
 ];
 
@@ -234,6 +235,35 @@ describe("devbox update", () => {
       `devbox's dependencies did not install after the update to ${NEXT}`
     );
     expect(m.calls.at(-1)).toEqual(DEPS);
+  });
+
+  test("stops on a Bun older than the new code needs, and the next run goes on where it stopped", async () => {
+    const { m } = boxWith();
+    const checkout = path.join(m.base, "devbox");
+    const workspace = path.join(checkout, "package.json");
+
+    const wants = (version: string) => {
+      writeFileSync(
+        workspace,
+        JSON.stringify({ devEngines: { packageManager: { version } } })
+      );
+    };
+
+    mkdirSync(checkout);
+    wants("99.0.0");
+    m.self = ["/opt/bun", path.join(checkout, "packages/cli/src/cli.ts")];
+    behind(m);
+
+    const old = await devbox({ HOME: m.home }, ["update"], { machine: m });
+    expect(old.code).toBe(1);
+    expect(old.err).toContain("the new devbox needs Bun 99.0.0 or newer");
+    expect(old.err).toContain("run `bun upgrade`");
+    expect(m.calls.some((argv) => argv[1] === "install")).toBe(false);
+
+    wants(Bun.version);
+    const next = await devbox({ HOME: m.home }, ["update"], { machine: m });
+    expect(next.code).toBe(0);
+    expect(m.calls.some((argv) => argv[1] === "install")).toBe(true);
   });
 
   test("installs devbox's new dependencies on the next run when the run that pulled them could not", async () => {

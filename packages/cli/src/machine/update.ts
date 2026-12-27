@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
 import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
@@ -23,6 +25,34 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 const PULL_MS = 5 * 60 * 1000;
+
+const Workspace = Schema.fromJsonString(
+  Schema.Struct({
+    devEngines: Schema.Struct({
+      packageManager: Schema.Struct({ version: Schema.String }),
+    }),
+  })
+);
+
+const mustRunOn = (checkout: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const wants = yield* fs
+      .readFileString(path.join(checkout, "package.json"))
+      .pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Workspace)),
+        Effect.map((found) => found.devEngines.packageManager.version),
+        Effect.orElseSucceed(() => Bun.version)
+      );
+
+    if (Bun.semver.order(Bun.version, wants) < 0) {
+      return yield* new UpdateFailed({
+        message: `the new devbox needs Bun ${wants} or newer, and this is Bun ${Bun.version}`,
+        hint: "run `bun upgrade`, then `devbox update` again",
+      });
+    }
+  });
 
 const updateDevbox = Effect.gen(function* () {
   const { home } = yield* Locations;
@@ -78,6 +108,8 @@ const updateDevbox = Effect.gen(function* () {
     return;
   }
 
+  yield* mustRunOn(checkout);
+
   const installed = yield* host.run(
     [
       host.self[0] ?? "bun",
@@ -86,6 +118,7 @@ const updateDevbox = Effect.gen(function* () {
       "--production",
       "--filter",
       "devbox",
+      "--omit=peer",
       "--silent",
     ],
     { cwd: checkout, inherit: true }
@@ -94,7 +127,7 @@ const updateDevbox = Effect.gen(function* () {
   if (installed.code !== 0) {
     return yield* new UpdateFailed({
       message: `devbox's dependencies did not install after the update to ${after}`,
-      hint: `run \`bun install --frozen-lockfile --production --filter devbox\` in ${checkout} to see why`,
+      hint: `run \`bun install --frozen-lockfile --production --filter devbox --omit=peer\` in ${checkout} to see why`,
     });
   }
 
