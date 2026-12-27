@@ -1,23 +1,15 @@
 import {
   Select as Root,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
   SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
 import type { ReactNode } from "react";
 
-import { POPUP, POPUP_ITEM } from "@/components/frame";
-import { CheckIcon, ChevronIcon } from "@/components/icons";
-
-interface Option {
-  label: string;
-  /** What shows before the label, in the list and in the trigger, such as a machine's state dot. */
-  mark?: ReactNode;
-  value: string;
-}
+import { ChevronIcon } from "@/components/icons";
+import { OptionList } from "@/components/options";
+import { itemsOf } from "@/lib/options";
+import type { Option } from "@/lib/options";
 
 interface SelectProps {
   /** The trigger's classes. */
@@ -49,16 +41,13 @@ export const Select = ({
   options,
   value,
 }: SelectProps) => {
-  const marked = options.some(({ mark }) => mark !== undefined);
+  const items = itemsOf(options);
   const chosen = options.find((option) => option.value === value);
 
   return (
     <Root
       disabled={disabled}
-      items={options.map((option) => ({
-        label: option.label,
-        value: option.value,
-      }))}
+      items={items}
       onValueChange={(next) => {
         if (next !== null) {
           onChoose(next);
@@ -72,27 +61,10 @@ export const Select = ({
       <SelectTrigger className={className}>
         {chosen?.mark}
         <SelectValue className="min-w-0 truncate" />
+        {chosen?.state}
         {icon}
       </SelectTrigger>
-      <SelectContent align="start" className={POPUP} keepMounted sideOffset={4}>
-        {options.map((option) => (
-          <SelectItem
-            key={option.value}
-            className={`${POPUP_ITEM} ${marked ? "grid-cols-[7px_minmax(0,1fr)_0.875rem]" : "grid-cols-[minmax(0,1fr)_0.875rem]"}`}
-            value={option.value}
-          >
-            {option.mark}
-            <span className={`truncate ${marked ? "col-start-2" : ""}`}>
-              {option.label}
-            </span>
-            <SelectItemIndicator
-              className={`flex ${marked ? "col-start-3" : "col-start-2"}`}
-            >
-              <CheckIcon className="text-muted size-3.5" />
-            </SelectItemIndicator>
-          </SelectItem>
-        ))}
-      </SelectContent>
+      <OptionList options={options} />
     </Root>
   );
 };

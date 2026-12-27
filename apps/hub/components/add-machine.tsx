@@ -14,6 +14,7 @@ import {
 } from "react";
 import type { Dispatch, ReactNode, Ref } from "react";
 
+import { SystemMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import {
   ActionRow,
@@ -34,6 +35,7 @@ import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { ADD_MACHINE } from "@/lib/dialog";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
+import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, sameSpec } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
@@ -276,6 +278,7 @@ interface InstallStepProps {
   /** The fields, which the form draws so it can find one that needs fixing. */
   fields: ReactNode;
   installers: readonly string[];
+  machines: readonly Machine[];
   run: Run;
   sheet: Sheet;
 }
@@ -283,8 +286,12 @@ interface InstallStepProps {
 const From = ({
   dispatch,
   installers,
+  machines,
   sheet,
-}: Pick<InstallStepProps, "dispatch" | "installers" | "sheet">) => (
+}: Pick<
+  InstallStepProps,
+  "dispatch" | "installers" | "machines" | "sheet"
+>) => (
   <Select
     className="edge text-fg inline-flex h-7 max-w-full min-w-0 items-center gap-2 rounded-full pr-3 pl-3 transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--surface)] not-data-disabled:cursor-pointer not-data-disabled:hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]"
     disabled={installers.length < 2 || !editable(sheet)}
@@ -293,7 +300,11 @@ const From = ({
     onChoose={(value) => {
       dispatch({ type: "installer", value });
     }}
-    options={installers.map((name) => ({ label: name, value: name }))}
+    options={installers.map((name) => ({
+      label: name,
+      mark: <SystemMark machine={machineNamed(machines, name)} />,
+      value: name,
+    }))}
     value={installerOf(sheet, installers)}
   />
 );
@@ -306,6 +317,7 @@ export const InstallStep = ({
   dispatch,
   fields,
   installers,
+  machines,
   run,
   sheet,
 }: InstallStepProps) => {
@@ -325,7 +337,12 @@ export const InstallStep = ({
       ) : (
         <ActionRow
           note={
-            <From dispatch={dispatch} installers={installers} sheet={sheet} />
+            <From
+              dispatch={dispatch}
+              installers={installers}
+              machines={machines}
+              sheet={sheet}
+            />
           }
         >
           <button
@@ -684,6 +701,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
                 </fieldset>
               }
               installers={installers}
+              machines={machines}
               run={run}
               sheet={sheet}
             />
