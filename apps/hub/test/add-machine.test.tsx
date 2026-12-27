@@ -465,6 +465,7 @@ const installing = (phase: Sheet["phase"]) =>
       dispatch={nothingDispatched}
       fields={null}
       installers={["edge-1"]}
+      machines={[]}
       run={{ kind: "fix", problems: {} }}
       sheet={installed(phase)}
     />

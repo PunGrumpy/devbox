@@ -111,55 +111,6 @@ export const fleetRuns = ({ machines }: Fleet) =>
         collator.compare(a.machine, b.machine)
     );
 
-/** The statuses the Activity page filters by, in the order it offers them. */
-export const RUN_FILTERS = ["all", "running", "failed", "ok"] as const;
-
-export type RunFilter = (typeof RUN_FILTERS)[number];
-
-/** Which runs the Activity page shows: those of one status, or all. */
-export interface ActivityFilter {
-  readonly status: RunFilter;
-}
-
-const matches = (status: RunFilter, { run }: FleetRun) =>
-  status === "all" || run.status === status;
-
-/**
- * What the Activity page shows for `filter`: the runs that match, how many runs each status
- * holds, and the machines that report no runs.
- */
-export const fleetActivity = (snapshot: Fleet, { status }: ActivityFilter) => {
-  const runs = fleetRuns(snapshot);
-
-  const count = (each: RunFilter) =>
-    runs.filter((run) => matches(each, run)).length;
-
-  return {
-    counts: {
-      all: count("all"),
-      failed: count("failed"),
-      ok: count("ok"),
-      running: count("running"),
-    } satisfies Record<RunFilter, number>,
-    runs: runs.filter((run) => matches(status, run)),
-    silent: snapshot.machines.filter(({ runs: reported }) => reported === null),
-  };
-};
-
-/**
- * The runs whose title, detail or machine holds `query`, whatever its case and the spaces around
- * it. An empty query finds every run.
- */
-export const runsFound = (runs: readonly FleetRun[], query: string) => {
-  const wanted = query.trim().toLocaleLowerCase("en");
-
-  return runs.filter(({ machine, run }) =>
-    [runTitle(run), runDetail(run) ?? "", machine].some((text) =>
-      text.toLocaleLowerCase("en").includes(wanted)
-    )
-  );
-};
-
 const names = new Intl.ListFormat("en", { type: "conjunction" });
 
 const REASONS = ["offline", "noSpoke", "oldSpoke"] as const;
@@ -199,6 +150,10 @@ export const whyNoRuns = (machine: Machine) => {
 
   return reason === null ? null : SILENCE[reason](machine.name, true);
 };
+
+/** The machines that report no runs, for `noRunsFrom` and `silentSentences` to speak of. */
+export const silentIn = (machines: readonly Machine[]) =>
+  machines.filter(({ runs }) => runs === null);
 
 /** One line that names the machines that report no runs, such as `No runs from edge-3 and mac-3`. */
 export const noRunsFrom = (machines: readonly Machine[]) =>
@@ -289,15 +244,6 @@ export const inDays = <Row>(
   return days;
 };
 
-export interface RunDay extends Omit<Day<FleetRun>, "rows"> {
-  readonly runs: readonly FleetRun[];
-}
-
-export const runDays = (runs: readonly FleetRun[], now: number) =>
-  inDays(runs, ({ run }) => run.startedAt, now).map(
-    ({ key, label, rows }) => ({ key, label, runs: rows }) satisfies RunDay
-  );
-
 const SECONDS_IN = { hour: 3600, minute: 60 };
 
 const took = (seconds: number) => {
@@ -352,10 +298,6 @@ export const clockOf = (iso: string, now: number) => {
 
   return Number.isNaN(at) ? null : CLOCK.format(Math.min(at, now));
 };
-
-/** Such as `7 runs`. */
-export const runCount = ({ runs }: RunDay) =>
-  `${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
 
 const EXACT_DAY = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const EXACT_MINUTE = new Intl.DateTimeFormat("en", { timeStyle: "short" });
@@ -456,13 +398,6 @@ export const createOpenTails = () => {
 
 export const openTails = createOpenTails();
 
-/** What each tab of the Activity page is called. */
-export const RUN_TABS = {
-  all: "All",
-  failed: "Failed",
-  ok: "Done",
-  running: "Running",
-} satisfies Record<RunFilter, string>;
-
-/** The columns of its table. */
-export const RUN_HEADS = ["When", "State", "What", "Machine", "Took"] as const;
+/** Whether there is a log to open: one that runs gets its first line soon. */
+export const hasLog = ({ status, tail }: Run) =>
+  tail.length > 0 || status === "running";

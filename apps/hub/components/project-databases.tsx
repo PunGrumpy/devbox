@@ -12,6 +12,7 @@ import { DatabaseStandingText } from "@/components/database-parts";
 import { ACTION, CardFoot, Panel, UNDERLINED_LINK } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { SubjectMark } from "@/components/subject-mark";
 import {
   databasesIn,
   databasesOf,
@@ -115,6 +116,7 @@ export const ProjectDatabases = ({
               database={database}
               key={database.name}
             >
+              <SubjectMark subject={{ database, kind: "database" }} />
               <PageLink
                 className={`${UNDERLINED_LINK} min-w-0`}
                 href={hrefOf({

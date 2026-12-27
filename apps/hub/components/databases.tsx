@@ -19,6 +19,7 @@ import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleNote } from "@/components/role";
+import { SubjectMark } from "@/components/subject-mark";
 import {
   DATABASE_HEADS,
   databaseNamed,
@@ -76,6 +77,7 @@ const Row = ({ database, machine, now }: RowProps) => (
           name: database.name,
           tab: "overview",
         })}
+        mark={<SubjectMark subject={{ database, kind: "database" }} />}
         name={database.name}
       />
     </td>

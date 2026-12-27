@@ -10,9 +10,12 @@ export interface Row {
   };
 }
 
+/** How many of the secrets a repo names the page offers at once. */
+export const FEW_SECRETS = 6;
+
 /**
  * The rows that hold anything, each with what is wrong with it now. A pasted value that a field cannot
- * hold leaves the field empty, so what was wrong with that one still is.
+ * hold leaves the field as it was, so what was wrong with that one still is, whatever the field shows.
  */
 export const checkedRows = (
   rows: readonly Row[],
@@ -21,10 +24,10 @@ export const checkedRows = (
   const seen = new Set<string>();
 
   return rows.flatMap((row) => {
-    const { id, name } = row;
+    const { id, name, problems } = row;
     const value = typedIn(id);
 
-    if (name === "" && value === "") {
+    if (name === "" && value === "" && problems.value === null) {
       return [];
     }
 
@@ -37,10 +40,7 @@ export const checkedRows = (
         ...row,
         problems: {
           name: nameProblem(name) ?? twice,
-          value:
-            (value === "" ? row.problems.value : null) ??
-            valueProblem(value) ??
-            null,
+          value: problems.value ?? valueProblem(value) ?? null,
         },
       } satisfies Row,
     ];

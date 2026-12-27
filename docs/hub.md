@@ -48,16 +48,16 @@ HUB_GITHUB_USERS=1234567,7654321
 
 `HUB_URL` is the address the browser opens the hub at, the start of the callback URL. `HUB_GITHUB_URL` and `HUB_GITHUB_API_URL` point the hub at a GitHub that is not github.com, such as GitHub Enterprise Server, by its web address and its API's: set both or neither, each `https`, or `http` only to `localhost` or `127.0.0.1`. Whoever answers at `HUB_GITHUB_API_URL` says which account signed in, so name only a GitHub you trust as you trust github.com.
 
-`HUB_GITHUB_USERS` lists the ids, separated by commas. When the hub starts, it makes each one an owner in its own list, once. What an owner changes on the page holds from then on:
+`HUB_GITHUB_USERS` lists the ids, separated by commas. When the hub starts, it makes each one an owner in its own list. What an owner changes on the page holds from then on:
 
-- Somebody an owner takes out, or gives a smaller role, stays so when the hub restarts, whether or not the setting still names them.
+- An owner who is taken out, or given a smaller role, stays so when the hub restarts, whether or not the setting names them. The hub writes that down, so an older version of the hub run in between does not bring them back.
 - Taking an id out of the setting takes nobody out of the hub. Do that on the page.
-- A hub that has an owner needs no `HUB_GITHUB_USERS`, so you can remove it once you have signed in. An id you add to it later becomes an owner at the next start.
+- A hub that has an owner needs no `HUB_GITHUB_USERS`, so you can remove it once you have signed in. An id you add to it later becomes an owner at the next start, unless it was an owner before and lost that on the page.
 - A hub whose list holds no owner makes every id in the setting an owner again, so the setting is also the way back in if that list is lost.
 
 When a setting is missing or wrong, or the hub has no owner and `HUB_GITHUB_USERS` names none, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too. A hub that has an owner only logs a wrong `HUB_GITHUB_USERS`, and people go on signing in.
 
-The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub, and that no open [invite](#invite-somebody-by-a-link) is for, comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET`, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
+The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub, and that no open [invite](#invite-somebody-by-a-link) is for, comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET` and the address of its GitHub, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
 
 Treat `GITHUB_CLIENT_SECRET` as the key to the hub. Anyone who holds it can make a session for any account that may use the hub without GitHub, and so do everything the page can. Keep it where only the hub reads it.
 
@@ -67,7 +67,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## See how the hub is set up
 
-**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. An owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. Under **Integrations**, an owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
 
 ```json
 {
@@ -129,7 +129,7 @@ An invite that is used, withdrawn, replaced, expired or unknown answers 404 in t
 
 ## See who asked for what
 
-The hub writes down each change someone asks for: when, who, what, on which machine, and how it ended. It writes the row before it asks the machine, and when it cannot, it answers 503 and asks nothing. So a change is never made that the record does not hold. Reads, such as a journal, are not in it, and nor is what a machine does by itself, such as a deploy after a push. The Record page, under Activity, shows every row.
+The hub writes down each change someone asks for: when, who, what, on which machine, and how it ended. It writes the row before it asks the machine, and when it cannot, it answers 503 and asks nothing. So a change is never made that the record does not hold. Reads, such as a journal, are not in it, and nor is what a machine does by itself, such as a deploy after a push. The Activity page shows every row, and on the same row the setup run a change started, with its log.
 
 `GET /api/record` needs a sign-in and gives the newest 100 rows. When `next` is not null, `GET /api/record?before=<next>` gives the ones before them.
 

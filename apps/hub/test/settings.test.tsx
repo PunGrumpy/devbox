@@ -205,15 +205,17 @@ describe("how the hub is set up", () => {
     expect(said[2]).toEndWith("Not set");
   });
 
-  test("Notices names the host they go to, and says so when they go nowhere", async () => {
+  test("Notices names the host they go to, and leads to Integrations to add more", async () => {
     expect(rows(await opened("notices"))[0]).toEndWith("hooks.example.com");
 
     settings = { ...SETTINGS, notices: null };
 
     const page = await opened("notices");
 
-    expect(page.textContent).toContain("The hub sends no notices.");
-    expect(page.textContent).toContain("DEVBOX_HUB_NOTIFY");
+    expect(page.textContent).toContain("The hub’s settings name no webhook.");
+    expect(page.querySelector('a[href="#/integrations"]')?.textContent).toBe(
+      "Integrations"
+    );
   });
 
   test("says where to change a setting by where the hub runs", async () => {

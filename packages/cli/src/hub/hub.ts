@@ -61,7 +61,7 @@ import {
 import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
-import { databaseFile, sqlIn } from "./database-file.ts";
+import { databaseFile, databaseIn } from "./database-file.ts";
 import { nextKept } from "./fold.ts";
 import { gateOf, MAX_SIGN_IN_BYTES, SIGN_IN_PATH } from "./github.ts";
 import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
@@ -701,8 +701,9 @@ export const hub = Command.make(
       const tunnels = yield* Semaphore.make(1);
       const env = yield* environment;
       const hook = yield* webhook(env);
-      const sql = sqlIn(databaseFile(home));
-      const { people, signIn, trouble } = membersIn(sql, env);
+      const database = databaseIn(databaseFile(home));
+      const { sql } = database;
+      const { people, signIn, trouble } = membersIn(database, env);
       const gate = gateOf(signIn, people);
 
       if (Option.isSome(trouble)) {

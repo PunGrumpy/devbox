@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
-import type { Sql } from "./record.ts";
+import type { HubDatabase } from "./record.ts";
 
 const OWNER_MODE = 0o600;
 
@@ -29,14 +29,20 @@ const opened = (file: string) => {
  * SQLite in `file`, which only its owner reads. It is opened at the first statement, so a hub whose
  * disk is full still starts and shows its machines, and opens it once there is room.
  */
-export const sqlIn = (file: string) => {
+export const databaseIn = (file: string) => {
   let database: Database | undefined;
 
-  return ((statement, ...values) => {
+  const open = () => {
     database ??= opened(file);
 
-    return database
-      .query<object, (string | number | null)[]>(statement)
-      .all(...values);
-  }) satisfies Sql;
+    return database;
+  };
+
+  return {
+    sql: (statement, ...values) =>
+      open()
+        .query<object, (string | number | null)[]>(statement)
+        .all(...values),
+    atomically: (write) => open().transaction(write).immediate(),
+  } satisfies HubDatabase;
 };

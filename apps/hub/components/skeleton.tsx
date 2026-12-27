@@ -2,20 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 
-import { BrandMark, IconTile, IntegrationMark } from "@/components/brand";
+import { BrandMark } from "@/components/brand";
 import { Step } from "@/components/form";
-import {
-  CARD,
-  Card,
-  CardFoot,
-  COLUMN,
-  INTEGRATION_ABOUT,
-  INTEGRATION_ROW,
-  INTEGRATION_WORDS,
-  PANEL,
-  ROW_GRID,
-  SHEET,
-} from "@/components/frame";
+import { CARD, COLUMN, PANEL, ROW_GRID, SHEET } from "@/components/frame";
 import {
   ChevronIcon,
   HubLogo,
@@ -28,6 +17,7 @@ import { FlushTable, Toolbar } from "@/components/list";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
+import { IntegrationsSkeleton } from "@/components/skeleton-integrations";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   LineOf,
@@ -50,24 +40,15 @@ import {
   NameWords,
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
+import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { HUB_TILE } from "@/components/topology";
-import { RUN_FILTERS, RUN_HEADS, RUN_TABS } from "@/lib/activity";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
-import {
-  HOSTED_BOXES,
-  INTEGRATION_GROUPS,
-  INTEGRATIONS,
-  MCP_STEPS,
-  TOKEN_NOTE,
-} from "@/lib/integrations";
-import type { IntegrationId } from "@/lib/integrations";
 import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
 import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import type { Area } from "@/lib/nav";
 import { STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { RECORD_HEADS } from "@/lib/record";
 import { isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
 import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
 import { SETTINGS_ABOUT } from "@/lib/settings";
@@ -80,6 +61,8 @@ import {
   COLUMNS,
   MACHINE_LIST_TABS,
 } from "@/lib/table";
+import { ACTIVITY_HEADS, ACTIVITY_SHOWS, ACTIVITY_TABS } from "@/lib/timeline";
+import type { ActivityShow } from "@/lib/timeline";
 import { sidePreference } from "@/lib/view";
 
 interface SideProps {
@@ -140,6 +123,18 @@ const Side = ({ route }: SideProps) => (
   </aside>
 );
 
+const CrumbMark = ({ subject }: Pick<CrumbStep, "subject">) => {
+  if (subject === undefined) {
+    return null;
+  }
+
+  return subject.kind === "machine" || subject.kind === "database" ? (
+    <Skeleton className="size-4" />
+  ) : (
+    <SubjectMark subject={subject} />
+  );
+};
+
 const Crumb = ({ route }: { route: Route }) => {
   const steps = stepsOf(route, null);
   const deep = steps.length > 1;
@@ -152,7 +147,7 @@ const Crumb = ({ route }: { route: Route }) => {
         <HubLogo className="size-4" />
         <span className="max-side:hidden">devbox</span>
       </span>
-      {steps.map(({ brand, href, label }: CrumbStep, index) => (
+      {steps.map(({ href, label, subject }: CrumbStep, index) => (
         <span
           className={`flex min-w-0 items-center gap-2 ${href === null ? "text-fg" : "shrink-0 max-[22.5rem]:hidden"}`}
           key={label}
@@ -160,14 +155,7 @@ const Crumb = ({ route }: { route: Route }) => {
           <ChevronIcon
             className={`text-muted size-3 shrink-0 rotate-90 ${deep && index === 0 ? "max-side:hidden" : ""}`}
           />
-          {brand === null ? <Skeleton className="size-4" /> : null}
-          {brand ? (
-            <BrandMark
-              brand={brand}
-              className="size-4 shrink-0"
-              fallback="machine"
-            />
-          ) : null}
+          <CrumbMark subject={subject} />
           <span className="truncate">{label}</span>
         </span>
       ))}
@@ -258,20 +246,12 @@ const AGENT_COLUMNS = [
   { className: "w-full", head: AGENT_HEADS[3], letters: 7 },
 ] satisfies readonly Column[];
 
-const RUN_COLUMNS = [
-  { head: RUN_HEADS[0], letters: 8, room: 11 },
-  { head: RUN_HEADS[1], room: 6 },
-  { className: "@4xl:min-w-96", head: RUN_HEADS[2], room: 36 },
-  { head: RUN_HEADS[3], room: 8 },
-  { className: "w-full", head: RUN_HEADS[4] },
-] satisfies readonly Column[];
-
-const RECORD_COLUMNS = [
-  { head: RECORD_HEADS[0], letters: 8, room: 11 },
-  { head: RECORD_HEADS[1], room: 12 },
-  { head: RECORD_HEADS[2], room: 30 },
-  { head: RECORD_HEADS[3], room: 8 },
-  { className: "w-full", head: RECORD_HEADS[4] },
+const ACTIVITY_COLUMNS = [
+  { head: ACTIVITY_HEADS[0], letters: 8, room: 11 },
+  { head: ACTIVITY_HEADS[1], room: 30 },
+  { head: ACTIVITY_HEADS[2], room: 12 },
+  { head: ACTIVITY_HEADS[3], room: 8 },
+  { className: "w-full", head: ACTIVITY_HEADS[4] },
 ] satisfies readonly Column[];
 
 const Machines = ({ state }: { state: string | null }) => (
@@ -307,121 +287,21 @@ const Agents = ({ status }: Pick<AgentsRoute, "status">) => (
   </>
 );
 
-const Activity = ({ status }: { status: string }) => (
+const ACTIVITY_TAB_LIST = ACTIVITY_SHOWS.map((key) => ({
+  key,
+  label: ACTIVITY_TABS[key],
+}));
+
+export const ActivitySkeleton = ({ show }: { show: ActivityShow }) => (
   <>
-    <TabWords
-      counted
-      current={status}
-      tabs={RUN_FILTERS.map((key) => ({ key, label: RUN_TABS[key] }))}
-    />
+    <TabWords current={show} tabs={ACTIVITY_TAB_LIST} />
     <Toolbar>
-      <SearchBox>Search runs</SearchBox>
+      <SearchBox>Search activity</SearchBox>
     </Toolbar>
-    <FlushTable label="Runs">
-      <TableWords columns={RUN_COLUMNS} dated named={2} />
+    <FlushTable label="Activity">
+      <TableWords columns={ACTIVITY_COLUMNS} dated named={1} />
     </FlushTable>
   </>
-);
-
-export const RecordSkeleton = () => (
-  <>
-    <Toolbar>
-      <SearchBox>Search the record</SearchBox>
-    </Toolbar>
-    <FlushTable label="Record">
-      <TableWords columns={RECORD_COLUMNS} dated named={2} />
-    </FlushTable>
-  </>
-);
-
-const Steps = ({ children }: { children?: string }) => (
-  <Card className="gap-3">
-    {children === undefined ? null : (
-      <p className="text-muted text-sm">{children}</p>
-    )}
-    <span className="edge rounded-panel flex h-8.5 items-center overflow-hidden px-4 text-xs">
-      <Word letters={36} />
-    </span>
-  </Card>
-);
-
-const SetUp = ({ id }: { id: IntegrationId }) => {
-  switch (id) {
-    case "cloudflare": {
-      return (
-        <div className={CARD}>
-          <div className="p-4">
-            <span className="edge rounded-panel block h-9.5" />
-          </div>
-          <CardFoot note={<p>{TOKEN_NOTE}</p>} />
-        </div>
-      );
-    }
-
-    case "instabox":
-    case "upstash": {
-      return <Steps>{HOSTED_BOXES[id].steps}</Steps>;
-    }
-
-    case "machine-list": {
-      return <Steps />;
-    }
-
-    case "mcp": {
-      return <Steps>{MCP_STEPS}</Steps>;
-    }
-
-    default: {
-      return id satisfies never;
-    }
-  }
-};
-
-const Tile = ({ id }: { id: IntegrationId }) => (
-  <IconTile>
-    <IntegrationMark className="text-muted size-5" id={id} />
-  </IconTile>
-);
-
-const Integration = ({ id }: { id: IntegrationId }) => {
-  const { about, name } = INTEGRATIONS[id];
-
-  return (
-    <div className={`${COLUMN} gap-6 pt-8`}>
-      <div className="flex items-center gap-3">
-        <Tile id={id} />
-        <div className="min-w-0 flex-1">
-          <p className="font-heading text-lg">{name}</p>
-          <p className="text-muted text-sm">{about}</p>
-        </div>
-      </div>
-      <SetUp id={id} />
-    </div>
-  );
-};
-
-const Integrations = () => (
-  <div className={`${COLUMN} gap-8 pt-8`}>
-    <p className="font-heading text-lg">Integrations</p>
-    {INTEGRATION_GROUPS.map(({ ids, title }) => (
-      <div key={title}>
-        <p className="text-muted mb-2 text-sm">{title}</p>
-        <div className={`${CARD} divide-line flex flex-col divide-y`}>
-          {ids.map((id) => (
-            <div className={INTEGRATION_ROW} key={id}>
-              <Tile id={id} />
-              <div className={INTEGRATION_WORDS}>
-                <p className="font-heading text-sm">{INTEGRATIONS[id].name}</p>
-                <p className={`text-muted text-sm ${INTEGRATION_ABOUT}`}>
-                  {INTEGRATIONS[id].about}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    ))}
-  </div>
 );
 
 const KEYS_LINE = "Public SSH keys, one on each line";
@@ -564,7 +444,7 @@ const Content = ({ route }: { route: Route }) => {
 
   switch (route.kind) {
     case "activity": {
-      return <Activity status={route.status} />;
+      return <ActivitySkeleton show={route.show} />;
     }
 
     case "agents": {
@@ -580,11 +460,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "integrations": {
-      return route.integration === undefined ? (
-        <Integrations />
-      ) : (
-        <Integration id={route.integration} />
-      );
+      return <IntegrationsSkeleton id={route.integration} />;
     }
 
     case "look": {
@@ -606,14 +482,25 @@ const Content = ({ route }: { route: Route }) => {
     case "project": {
       return (
         <ProjectSkeleton
-          head={<NameWords>{route.name}</NameWords>}
+          head={
+            <NameWords
+              mark={
+                <ProjectMark
+                  className="size-5"
+                  project={{ name: route.name }}
+                />
+              }
+            >
+              {route.name}
+            </NameWords>
+          }
           tab={route.tab}
         />
       );
     }
 
     case "project-form": {
-      return <ProjectFormSkeleton />;
+      return <ProjectFormSkeleton isNew={route.of === null} />;
     }
 
     case "projects": {
@@ -622,10 +509,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "provision": {
       return <NewMachine />;
-    }
-
-    case "record": {
-      return <RecordSkeleton />;
     }
 
     case "releases": {

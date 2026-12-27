@@ -7,6 +7,7 @@ import type { Machine } from "@/lib/machines";
 import { isProject, standingOf } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
+import type { Known, Subject } from "@/lib/subject";
 
 const LOOKS = ["away", "failed", "idle", "live", "look", "working"] as const;
 
@@ -17,12 +18,9 @@ export interface State {
 }
 
 /** What the hub knows of what a page can switch between. */
-export interface Fleet {
-  readonly machines: readonly Machine[];
+export interface Fleet extends Known {
   /** Each machine's most urgent item, by its name. */
   readonly marks?: ReadonlyMap<string, Raised>;
-  /** What the hub deploys, or null while it has not said. */
-  readonly projects?: readonly Project[] | null;
 }
 
 /** One machine, project or database the page can switch to. */
@@ -33,6 +31,7 @@ export interface Sibling {
   /** The machine a project or a database is on, where its name alone is another one's too. */
   readonly on: string | null;
   readonly state: State;
+  readonly subject: Subject;
   readonly to: Route;
 }
 
@@ -106,6 +105,7 @@ const projectsBeside = (
         label: name,
         on: named.get(name)?.length === 1 ? null : machine,
         state: projectState(project),
+        subject: { project, kind: "project" },
         to: { machine, name, kind: "project", tab: route.tab },
       } satisfies Sibling;
     });
@@ -126,6 +126,7 @@ const databasesBeside = (
       label: name,
       on: named.get(name)?.length === 1 ? null : machine,
       state: online ? DATABASE_STATE[databaseStanding(database)] : OFFLINE,
+      subject: { database, kind: "database" },
       to: { machine, name, kind: "database", tab: route.tab },
     } satisfies Sibling;
   });
@@ -149,6 +150,7 @@ const machinesBeside = (
           label: machine.name,
           on: null,
           state: machineState(machine, marks?.get(machine.name)),
+          subject: { machine, kind: "machine" },
           to: { kind: "machine", name: machine.name, tab: route.tab },
         }) satisfies Sibling
     );

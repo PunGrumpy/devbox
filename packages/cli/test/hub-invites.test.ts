@@ -21,7 +21,7 @@ import {
 } from "./support/github.ts";
 import { received } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
-import { memorySql } from "./support/record.ts";
+import { databaseOver, memorySql } from "./support/record.ts";
 
 const HUBS = [
   ["devbox hub", machineOver],
@@ -77,7 +77,7 @@ const IS_FRIEND = Effect.succeed(
 );
 
 const peopleOver = (sql: Sql) =>
-  peopleIn(sql, SIGN_IN, new Set([String(OWNER_ID)]));
+  peopleIn(databaseOver(sql), SIGN_IN, new Set([String(OWNER_ID)]));
 
 afterEach(() => {
   setSystemTime();

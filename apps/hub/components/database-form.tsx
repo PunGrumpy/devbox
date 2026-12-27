@@ -15,8 +15,9 @@ import { ActionRow, ARRIVE, Input, Step } from "@/components/form";
 import { BusyLabel, Choice, EmptyCard, PRIMARY } from "@/components/frame";
 import { OpsNote } from "@/components/host";
 import { TEXT_LINK } from "@/components/list";
-import { StateMark } from "@/components/mark";
+import { MachineSelect } from "@/components/machine-select";
 import { Select } from "@/components/select";
+import { ProjectMark } from "@/components/subject-mark";
 import { Notice, SEGMENT, TOOL_SELECT } from "@/components/tab-parts";
 import { connectsStore } from "@/lib/connects";
 import {
@@ -180,6 +181,7 @@ const Who = ({
           { label: "No project yet", value: NO_PROJECT },
           ...there.map((each) => ({
             label: each.name,
+            mark: <ProjectMark project={each} />,
             value: each.name,
           })),
         ]}
@@ -469,22 +471,15 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
       <ol className="flex flex-col gap-8">
         <Step heading="h2" number={1} title={DATABASE_FORM_STEPS[0]}>
           <div className="flex">
-            <Select
-              className={TOOL_SELECT}
+            <MachineSelect
               disabled={isSending}
-              label="Machine"
-              labelShown={false}
+              machines={machines}
               onChoose={(next) => {
                 setOn(next);
                 setChosen(NO_PROJECT);
                 setDraft(EMPTY_ENV);
                 forget();
               }}
-              options={machines.map((each) => ({
-                label: each.name,
-                mark: <StateMark state={each.state} />,
-                value: each.name,
-              }))}
               value={on}
             />
           </div>

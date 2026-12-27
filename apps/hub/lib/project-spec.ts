@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Project } from "@/lib/projects";
+import type { RepoAddress } from "@/lib/repo";
 
 // WARNING: a machine refuses a project by its own copy of these rules in packages/machine/src/project.ts; test/project-spec.test.ts holds the two to the same samples.
 const NAME = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/u);
@@ -68,12 +69,6 @@ export const specSchema = z.strictObject({
 
 export type ProjectSpec = z.infer<typeof specSchema>;
 
-/** Where a project's releases come from, as the form offers it. */
-export const SOURCES = [
-  { key: "repo", label: "A repo" },
-  { key: "image", label: "An image" },
-] as const;
-
 /** Whether the machine gets a certificate for each domain, as the form offers it. */
 export const HTTPS = [
   { key: "on", label: "HTTPS" },
@@ -99,7 +94,7 @@ export interface SpecDraft {
   readonly image: string;
   readonly name: string;
   readonly port: string;
-  readonly source: (typeof SOURCES)[number]["key"];
+  readonly source: "image" | "repo";
   readonly url: string;
 }
 
@@ -108,7 +103,7 @@ export const EMPTY_SPEC: SpecDraft = {
   data: "",
   domains: "",
   follow: "asked",
-  health: "/healthz",
+  health: "/",
   https: "on",
   image: "",
   name: "",
@@ -116,6 +111,57 @@ export const EMPTY_SPEC: SpecDraft = {
   source: "repo",
   url: "",
 };
+
+const MAX_NAME = 32;
+const MAX_TRIES = 99;
+
+const cutTo = (name: string, letters: number) =>
+  name.slice(0, letters).replace(/-$/u, "");
+
+const numbered = (name: string, number: number) => {
+  const end = `-${number}`;
+
+  return `${cutTo(name, MAX_NAME - end.length)}${end}`;
+};
+
+/**
+ * A name for what is at `address`, a repo's or an image's, that `isTaken` does not refuse. Empty
+ * where the address holds nothing a name can be made of.
+ */
+export const nameFor = (
+  address: string,
+  isTaken: (name: string) => boolean
+) => {
+  const last = address.split("@sha256:")[0]?.split("/").at(-1) ?? "";
+  const [bare = ""] = last.split(":");
+
+  const name = cutTo(
+    bare
+      .toLowerCase()
+      .replace(/\.git$/u, "")
+      .replaceAll(/[^a-z0-9]+/gu, "-")
+      .replace(/^-/u, ""),
+    MAX_NAME
+  );
+
+  const others = Array.from({ length: MAX_TRIES }, (_, index) =>
+    numbered(name, index + 2)
+  );
+
+  return name === ""
+    ? ""
+    : ([name, ...others].find((each) => !isTaken(each)) ?? name);
+};
+
+const addressSchema = z.object({
+  branch: z.union([BRANCH, z.null()]),
+  url: z.union([REPO, SSH_REPO]),
+});
+
+/** Whether a machine takes `url` as a repo's, and `branch` too where there is one. */
+export const takesRepo = ({ branch, url }: RepoAddress) =>
+  addressSchema.safeParse({ url, branch: branch === "" ? null : branch })
+    .success;
 
 /** What a project was last asked to be, as the form starts from it. */
 export const draftOf = ({
@@ -218,21 +264,14 @@ export const specProblems = (draft: SpecDraft) => {
 
 /** The form's fields in the order they stand, for the first one that has to change. */
 export const SPEC_PLACES = [
-  "name",
   "url",
-  "branch",
   "image",
+  "domains",
+  "name",
+  "branch",
   "port",
   "health",
-  "domains",
   "data",
 ] as const;
 
-/** The steps of the form, in order. */
-export const SPEC_STEPS = [
-  "Where it runs",
-  "What it runs",
-  "How to tell that it is up",
-  "Where visitors reach it",
-  "What it keeps",
-] as const;
+export type SpecPlace = (typeof SPEC_PLACES)[number];

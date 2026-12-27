@@ -7,6 +7,7 @@ import { Command } from "@/components/command";
 import { PRIMARY } from "@/components/frame";
 import { Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
+import { UnwrittenSecrets } from "@/components/unwritten";
 import {
   describeGitHubError,
   githubCallbackUrl,
@@ -218,6 +219,9 @@ export const LoginGate = () => {
       className={`mx-auto flex min-h-dvh flex-col justify-center px-6 py-16 ${way.signIn === "not-set-up" ? "max-w-[34rem]" : "max-w-[26rem]"}`}
     >
       <Wordmark />
+      <div className="mt-6 flex flex-col gap-2 empty:hidden">
+        <UnwrittenSecrets signedOut />
+      </div>
       <SignIn origin={origin} refused={refused} way={way} />
     </main>
   );

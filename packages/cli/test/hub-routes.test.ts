@@ -26,7 +26,7 @@ import {
 } from "./support/hubs.ts";
 import type { Hub } from "./support/hubs.ts";
 import { memoryKv } from "./support/kv.ts";
-import { memorySql } from "./support/record.ts";
+import { databaseOver, memorySql } from "./support/record.ts";
 import { BOTH_TOKENS, DEPLOY_TOKEN, READ_TOKEN } from "./support/tokens.ts";
 
 const ORIGIN = "https://hub.example.com";
@@ -158,7 +158,7 @@ const cookie = await signedInAt(GATE, OTHER_ID);
 
 const guestGate = async () => {
   const { people, signIn } = membersIn(
-    memorySql(),
+    databaseOver(memorySql()),
     githubSettings(ORIGIN, [OWNER_ID])
   );
 
