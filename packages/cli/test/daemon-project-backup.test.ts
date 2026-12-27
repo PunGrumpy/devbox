@@ -500,8 +500,18 @@ describe("a repository another machine is using", () => {
     const { err, value } = await daemon(server, (hub) =>
       Effect.gen(function* () {
         yield* settledWith(server, hub, KEEPING);
-        server.inJail = (argv) =>
-          argv[0] === "restic" ? Effect.succeed(LOCKED_OUT) : undefined;
+        let tries = 0;
+
+        server.inJail = (argv) => {
+          if (argv[0] !== "restic") {
+            return;
+          }
+
+          tries += 1;
+
+          return Effect.succeed(LOCKED_OUT);
+        };
+
         yield* askBackup(hub);
         yield* locksHeld;
         const held = yield* rested(hub);
@@ -513,10 +523,11 @@ describe("a repository another machine is using", () => {
         yield* askBackup(hub);
         yield* locksHeld;
 
-        return { held, unpruned: yield* rested(hub) };
+        return { held, tries, unpruned: yield* rested(hub) };
       })
     );
 
+    expect(value.tries).toBe(LOCK_WAIT_MS / LOCK_LOOK_MS + 1);
     expect(value.held?.last.last).toBe("failed");
     expect(value.unpruned?.last.last).toBe("ok");
     expect(err).toContain("old backups go after the next one");
