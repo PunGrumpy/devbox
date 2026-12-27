@@ -7,6 +7,7 @@ import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
 import { machine } from "./support/live-page";
+import { brokenPlace, placeOf } from "./support/places";
 import { project, release } from "./support/projects";
 
 const untrusted = (name: string, at: string | null) =>
@@ -57,10 +58,29 @@ const saidWithoutActs = (looks: readonly Look[]) =>
       : { at, severity }
   );
 
-const nameOf = (look: Look) =>
-  look.kind === "database"
-    ? look.database.name
-    : (look.kind === "machine" ? look.machine : look.project).name;
+const nameOf = (look: Look) => {
+  switch (look.kind) {
+    case "database": {
+      return look.database.name;
+    }
+
+    case "machine": {
+      return look.machine.name;
+    }
+
+    case "notice-place": {
+      return look.place.name;
+    }
+
+    case "project": {
+      return look.project.name;
+    }
+
+    default: {
+      return look satisfies never;
+    }
+  }
+};
 
 const backedUp = (at: string) =>
   project("shop", {
@@ -306,6 +326,26 @@ describe("what needs a look", () => {
     expect(looks).toMatchObject([
       { at: null, sentence: "No backup has worked yet." },
       { at: null, sentence: "Its last backup failed." },
+    ]);
+  });
+});
+
+describe("a place the hub's notices do not reach", () => {
+  test("is one thing to look at, and one that works or was never sent to is none", () => {
+    const looks = looksOf({
+      items: [],
+      machines: [machine("edge-7")],
+      now: NOW,
+      places: [
+        placeOf("1"),
+        placeOf("2", { last: null }),
+        brokenPlace("3", "Discord did not answer.", { name: "On call" }),
+      ],
+      projects: [],
+    });
+
+    expect(looks.map((look) => [look.severity, nameOf(look)])).toEqual([
+      ["warning", "On call"],
     ]);
   });
 });

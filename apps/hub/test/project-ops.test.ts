@@ -9,6 +9,7 @@ import {
   requestProjectLog,
   requestRemoval,
   requestSecret,
+  requestSecrets,
 } from "@/lib/project-ops";
 import type { ProjectSpec } from "@/lib/project-spec";
 
@@ -263,6 +264,61 @@ describe("a project's secrets", () => {
       signedOut: false,
     });
     expect(heard).toEqual([]);
+  });
+});
+
+describe("several secrets", () => {
+  const SECRETS = ["ONE", "TWO", "THREE"].map((name) => ({
+    name,
+    value: "made-up-value",
+  }));
+
+  test("are written one after another", async () => {
+    const heard: [string, RequestInit?][] = [];
+
+    expect(
+      await requestSecrets(
+        HOLDER,
+        SECRETS,
+        answering(Response.json({ name: "ONE", project: "shop" }), heard)
+      )
+    ).toEqual({ lost: [], signedOut: false });
+    expect(heard).toHaveLength(SECRETS.length);
+  });
+
+  test("are all tried when one is refused, and each refused one is named", async () => {
+    let tried = 0;
+
+    const outcome = await requestSecrets(HOLDER, SECRETS, () => {
+      tried += 1;
+
+      return tried === 2
+        ? Response.json({ name: "TWO", project: "shop" })
+        : Response.json({ error: `No ${tried}.` }, { status: 502 });
+    });
+
+    expect(tried).toBe(SECRETS.length);
+    expect(outcome).toEqual({
+      lost: [
+        { name: "ONE", why: "No 1." },
+        { name: "THREE", why: "No 3." },
+      ],
+      signedOut: false,
+    });
+  });
+
+  test("are not sent on once the person is signed out, and all of those are named", async () => {
+    const heard: [string, RequestInit?][] = [];
+
+    const { lost, signedOut } = await requestSecrets(
+      HOLDER,
+      SECRETS,
+      answering(Response.json({ error: "Sign in." }, { status: 401 }), heard)
+    );
+
+    expect(heard).toHaveLength(1);
+    expect(signedOut).toBe(true);
+    expect(lost.map(({ name }) => name)).toEqual(["ONE", "TWO", "THREE"]);
   });
 });
 

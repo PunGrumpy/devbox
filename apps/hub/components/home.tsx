@@ -339,14 +339,7 @@ const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
           ...machines,
         ];
 
-        return (
-          <Band
-            all={looks.length > held.length ? looks.length : 0}
-            key={key}
-            rows={held}
-            title={title}
-          />
-        );
+        return <Band all={looks.length} key={key} rows={held} title={title} />;
       })}
     </div>
   );

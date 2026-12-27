@@ -8,6 +8,7 @@ import {
 } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
+import type { Subject } from "@/lib/subject";
 
 /** The columns of the list of domains. */
 export const DOMAIN_HEADS = [
@@ -30,6 +31,8 @@ export interface DomainRow {
   readonly leadsTo: string;
   readonly machine: string;
   readonly name: string;
+  /** What it leads to, for its mark. */
+  readonly subject: Subject;
   readonly to: Route;
 }
 
@@ -53,6 +56,7 @@ const ofProjects = (projects: readonly Project[]) =>
           isOpen: online && !isSettled(domain),
           leadsTo: name,
           name: domain.name,
+          subject: { project, kind: "project" },
           to: { machine, name, kind: "project", tab: "overview" },
         }) satisfies DomainRow
     );
@@ -75,6 +79,7 @@ const ofTunnels = (
       leadsTo: "T3 Code",
       machine: known?.name ?? made.name,
       name: hostnameIn(made),
+      subject: { kind: "machine", machine: known },
       to:
         isStray || known === null
           ? { integration: "cloudflare", kind: "integrations" }

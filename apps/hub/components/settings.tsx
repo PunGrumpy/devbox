@@ -1,10 +1,18 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { AgentTokens } from "@/components/agent-tokens";
-import { ACTION, Choice, COLUMN, EmptyCard, PILL } from "@/components/frame";
+import {
+  ACTION,
+  Choice,
+  COLUMN,
+  EmptyCard,
+  PILL,
+  UNDERLINED_LINK,
+} from "@/components/frame";
+import { useHubSettings } from "@/components/hub-settings";
 import { LinkOutIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
@@ -17,15 +25,14 @@ import { TabSection } from "@/components/tab-parts";
 import { Keys } from "@/components/tip";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo, NEW_KEY } from "@/lib/chords";
-import { howToSet, requestHubSettings } from "@/lib/hub-settings";
-import type { HubSettings, SettingsAnswer } from "@/lib/hub-settings";
+import { howToSet } from "@/lib/hub-settings";
+import type { HubSettings } from "@/lib/hub-settings";
 import { DOCS } from "@/lib/integrations";
 import { areasFor } from "@/lib/nav";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offers } from "@/lib/search";
 import { SETTINGS_ABOUT } from "@/lib/settings";
-import { markSignedOut } from "@/lib/store";
 import {
   sidePreference,
   themePreference,
@@ -298,9 +305,7 @@ const Notices = ({ settings: { notices, problems, runsOn } }: HubPartProps) => (
   <>
     <Problems said={problems.notices} />
     {notices === null ? (
-      <EmptyCard>
-        The hub sends no notices. {howToSet(runsOn, "DEVBOX_HUB_NOTIFY")}
-      </EmptyCard>
+      <EmptyCard>The hub’s settings name no webhook.</EmptyCard>
     ) : (
       <SettingCard note={howToSet(runsOn, "DEVBOX_HUB_NOTIFY")}>
         <Setting
@@ -323,6 +328,16 @@ const Notices = ({ settings: { notices, problems, runsOn } }: HubPartProps) => (
         </Setting>
       </SettingCard>
     )}
+    <p className="text-muted text-sm">
+      Add Slack, Discord, ntfy or another webhook under{" "}
+      <PageLink
+        className={UNDERLINED_LINK}
+        href={hrefOf({ kind: "integrations" })}
+      >
+        Integrations
+      </PageLink>
+      . It takes no setting, and each can hear about its own things.
+    </p>
     <div>
       <a
         className={PILL}
@@ -357,45 +372,6 @@ interface HubOwnProps {
   section: HubSection;
   user: SignedIn | null;
 }
-
-type Said = Awaited<ReturnType<typeof requestHubSettings>>;
-
-const take = (said: Said, onAnswer: (answer: SettingsAnswer) => void) => {
-  if (said.kind === "signed-out") {
-    markSignedOut();
-  } else {
-    onAnswer(said);
-  }
-};
-
-const useHubSettings = () => {
-  const [answer, setAnswer] = useState<SettingsAnswer>({ kind: "asked" });
-
-  useEffect(() => {
-    let current = true;
-
-    const ask = async () => {
-      const said = await requestHubSettings();
-
-      if (current) {
-        take(said, setAnswer);
-      }
-    };
-
-    void ask();
-
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  return {
-    answer,
-    askAgain: async () => {
-      take(await requestHubSettings(), setAnswer);
-    },
-  };
-};
 
 const HubOwn = ({ section, user }: HubOwnProps) => {
   const { answer, askAgain } = useHubSettings();

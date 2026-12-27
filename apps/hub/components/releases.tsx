@@ -15,6 +15,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Back, Of, Role, When } from "@/components/project-releases";
 import { Offline } from "@/components/standing";
+import { ProjectMark } from "@/components/subject-mark";
 import { allowedOps } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
@@ -66,6 +67,7 @@ const Row = ({ now, readable, row }: RowProps) => {
                 }
               : { machine, name, kind: "project", tab: "releases" }
           )}
+          mark={<ProjectMark project={project} />}
           name={name}
         />
       </td>

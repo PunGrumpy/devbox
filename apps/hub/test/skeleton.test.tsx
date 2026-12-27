@@ -115,8 +115,7 @@ describe("the page before the hub has answered", () => {
       ],
     ],
     ["#/agents", ["Agent", "Status", "Project", "Machine"]],
-    ["#/activity", ["When", "State", "What", "Machine", "Took"]],
-    ["#/activity/record", ["When", "Who", "What", "Machine", "Outcome"]],
+    ["#/activity", ["When", "What", "Who", "Machine", "Outcome"]],
     [
       "#/machines/edge-7/services",
       ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],
@@ -152,14 +151,15 @@ describe("the page before the hub has answered", () => {
 
   test.each([
     ["#/", "Fullest memory"],
-    ["#/integrations", INTEGRATIONS.cloudflare.about],
+    ["#/integrations", INTEGRATIONS.upstash.about],
+    ["#/integrations/slack", INTEGRATIONS.slack.about],
     ["#/integrations/cloudflare", TOKEN_NOTE],
     ["#/topology", "Hub connections"],
     ["#/machines/edge-7", "Usage"],
     ["#/new", PROVISION_SUMMARY],
     ["#/projects/edge-7/shop", "What visitors get"],
     ["#/projects/edge-7/shop/settings", "Folders it keeps"],
-    ["#/projects/new", "Where visitors reach it"],
+    ["#/projects/new", "Repo"],
     ["#/settings", SETTINGS_ABOUT.profile],
     ["#/settings/people", SETTINGS_ABOUT.people],
   ])(
