@@ -153,12 +153,15 @@ To take the token back, set a new one, and restart the hub on a hub machine.
 
 `HUB_DEPLOY_TOKEN` opens all the read token opens, and lets an agent deploy every project. Set it in the same place, to another value than the read token, and give it to the agent in place of that one. [A token of its own](#give-an-agent-a-token-of-its-own) is safer, since it names the projects.
 
+> [!WARNING]
+> Give `HUB_DEPLOY_TOKEN` only to an agent that may change what your visitors get, and never to one that works on code you do not trust.
+
 | Tool | What it does |
 | --- | --- |
 | `deploy_project` | Deploys the newest commit of a project's branch, or its image as the registry has it now |
 | `roll_back_project` | Goes back to the release before the live one, which the machine keeps, so it needs no build |
 
-Each answers before the release is live. The agent reads the deploy log with `read_project_log` until the outcome is `deployed` or `failed`. Visitors stay on the release before it all the while.
+Each answers before the release is live. The agent reads the deploy log with `read_project_log` until the outcome is `deployed` or `failed`. Visitors stay on the release before it all the while. The machine's `--ops` must name `deploy`, and `project-log` too for `roll_back_project` and that log.
 
 An agent cannot set up, change or remove a project, or write a secret or read its value. But whoever can push to a project's branch chooses the code it runs, so an agent that can push there and deploy puts its own code live.
 
@@ -170,7 +173,7 @@ An owner makes it on the page, and it works at once.
 2. Name the agent, and choose the projects it may deploy, 50 at most. With none it only reads.
 3. Copy the token. The page shows it once, with the command that adds the hub to Claude Code.
 
-It reads all the [read token](#let-an-agent-read-the-hub) does, on every machine, and [deploys and rolls back](#let-an-agent-deploy) only the projects you chose. The record and each release name the agent. **Change** gives a token other projects and **Remove** ends it, at the agent's next request. A lost token cannot be read back, so remove it and make another.
+It reads all the [read token](#let-an-agent-read-the-hub) does, on every machine, so give it to nobody who may not see that. It [deploys and rolls back](#let-an-agent-deploy) only the projects you chose. The record and each release name the agent. **Change** gives a token other projects and **Remove** ends it, at the agent's next request. A lost token cannot be read back, so remove it and make another.
 
 A removed project stays on a token until an owner takes it out there, and the token may deploy a new one of the same name on that machine.
 

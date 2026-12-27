@@ -15,10 +15,10 @@ No machine has to stay up to be this hub, and it is the one that deploys [projec
    | Build command  | `bun run build`                          |
    | Deploy command | `npx wrangler deploy`                    |
 
-   Leave Cloudflare Access off, since machines reach the Worker without it.
+   Set the build watch paths to `apps/hub/*`, `packages/*`, `wrangler.jsonc`, `package.json` and `bun.lock`, so a push that changes nothing else deploys nothing. Leave Cloudflare Access off, since machines reach the Worker without it.
 
 2. [Make a GitHub OAuth app](hub.md#sign-in-with-github) for the Worker's address.
-3. Give the Worker these secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put <NAME>`:
+3. Give the Worker these secrets, under **Settings** > **Variables and Secrets** or with `npx wrangler secret put <NAME>`. Run these commands in a checkout of your fork, after `npx wrangler login`:
 
    | Secret | Value |
    | --- | --- |
@@ -43,7 +43,7 @@ To move from a hub on a machine and keep the machines that trust it, give the Wo
 A new `HUB_STORE_KEY` cannot open what the old one sealed, so paste the Cloudflare token and each [notice address](notices.md#send-notices-to-more-places) again after you change it.
 
 > [!WARNING]
-> Workers Builds also builds every other branch as a Preview, which has machines and history of its own and none of your secrets. Never give a Preview the `HUB_KEY` of your real hub. A Preview runs a branch's code before anyone has reviewed it, and with that key it could sign requests your machines accept.
+> Workers Builds also builds every other branch as a Preview, which has machines and history of its own and none of your secrets. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret you give it. Give Previews none of your real hub's values. With its `HUB_KEY`, a branch could sign requests your machines accept.
 
 To sign in to a Preview, give Previews secrets of their own with `npx wrangler preview base-config secret put <NAME>`, and an OAuth app of their own, since their address differs.
 
@@ -51,7 +51,7 @@ To sign in to a Preview, give Previews secrets of their own with `npx wrangler p
 
 1. Select **New machine**, **A machine I code on** on the Worker's page.
 2. Type the machine's name, choose what it gets, and select **Make a command**.
-3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, add the flags you set it up with:
+3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, add the flags you set it up with, and tick every agent, app, tool and skill it should keep, T3 Code too. The command names all four lists, and [each replaces the whole one](agents.md):
 
 ```sh
 devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <code>
@@ -62,6 +62,8 @@ devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <co
 ### What the Worker keeps
 
 The Worker's Durable Object keeps the machines it has heard from until you remove them, their history of the last 24 hours, and a month of their usage. A machine that sends no report for 150 seconds shows as offline.
+
+A spoke's report lists every device on its tailnet but phones, tablets and TVs: its name, addresses and system, and whether it is online. The Worker keeps that list. A device no machine has listed for 150 seconds leaves the page.
 
 A machine that runs `devbox spoke` on a tailnet of more than about 95 devices shows no runs, since its report is full. One that runs `devboxd` does.
 
@@ -108,7 +110,7 @@ The hub makes these at Cloudflare, in this order, so the hostname never answers 
 2. A tunnel named `devbox-<name>`, with a route to the machine's T3 Code.
 3. A DNS record for the hostname. When it already has one that devbox did not make, publishing stops.
 
-Then the machine runs `devbox up` with `--tunnel` and `--public-url`. A publish that stopped halfway goes on when you ask again.
+Then the machine runs `devbox up` with `--tunnel` and `--public-url`. A publish that stopped halfway goes on when you ask again. When the machine did not answer in time, it may be public all the same, so unpublish it if it should not be.
 
 **Unpublish** stops the tunnel on the machine and deletes the three at Cloudflare. The hub changes or deletes only what it made. When a step fails, the page goes on showing the machine as public, so you can press it again.
 

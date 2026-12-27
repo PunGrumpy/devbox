@@ -71,6 +71,8 @@ unset DEVBOX_JOIN
 
 It shows the plan and asks before it applies it. `--yes` skips the question. On its first boot the machine joins the hub, and then sets up its dotfiles, so a broken dotfiles repo still leaves you a machine the hub can see. `/var/log/cloud-init-output.log` on the machine says how each step went.
 
+Terraform keeps the join code in its state, and the provider keeps it in the machine's user data. The code is spent once the machine joins, or after ten minutes.
+
 Run `apply` again after you change the blueprint. The provider changes what it can on the running machine, and a machine that is there needs no code. A change that would replace the machine, and so lose its disk, is refused. The user, keys, packages and dotfiles apply to the first boot alone, so changing them does nothing to a machine that is there.
 
 `devbox provision destroy edge-7.json` destroys the machine and its disk, after it asks. Remove the machine on the hub too.

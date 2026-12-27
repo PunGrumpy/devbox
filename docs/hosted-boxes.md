@@ -32,4 +32,4 @@ git -C ~/devbox pull -q --ff-only 2>/dev/null || git clone -q https://github.com
 
 [`scripts/instabox-setup.sh`](../scripts/instabox-setup.sh) takes over from instabox's own T3 Code with its threads, at `https://3774-<id>.instabox.tech`. Run it as the machine's own user, since it stops as root. Flags after it go to `devbox up`, such as `--name` or the hub's `--spoke --trust=<key> --hub-url <url>`.
 
-`ssh.instabox.sh` cannot take your own SSH key. Log in with an `ibssh_` token as the user name, which `npx instabox@latest ssh-token <machine> --ttl never` makes. A new token revokes the old one.
+`ssh.instabox.sh` cannot take your own SSH key. Log in with an `ibssh_` token as the user name, which `npx instabox@latest ssh-token <machine> --ttl never` makes. Keep it out of any repo. A new token revokes the old one.

@@ -39,7 +39,7 @@ devbox backup sources  # list the sources that exist on this machine
 
 ## Choose what it backs up
 
-`sources` has one `<name> <path>` per line. To add a folder, give it a line:
+`sources` has one `<name> <path>` per line. A path that does not exist is skipped, and the run still counts as one that worked, so check yours with `devbox backup sources`. To add a folder, give it a line:
 
 ```text
 code       ~/Developments
@@ -59,7 +59,7 @@ A run also takes every Claude home that T3 Code's settings name. To leave one ou
 
 ## Know that it worked
 
-The machine's page on the hub shows when the last backup that worked ended. When a run fails, or none has worked for 48 hours, the hub says so under **Needs a look** and sends a [notice](notices.md#what-the-hub-sends). Run `devbox backup run` on the machine to see why one fails.
+The machine's page on the hub shows when the last backup that worked ended. When a run fails, or none has worked for 48 hours, the hub says so under **Needs a look** and sends a [notice](notices.md#what-the-hub-sends). Run `devbox backup run` on the machine to see why one fails. Only when the last run ended and whether it worked leaves the machine, with no path, repository or restic output.
 
 ## Restore
 

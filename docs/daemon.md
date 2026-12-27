@@ -86,10 +86,10 @@ In a journal, devboxd puts `[redacted]` for what it can tell is a password, a to
 
 ### What a restart does
 
-`restart-unit` restarts a service that runs a process, or one that failed. It never starts a service someone stopped. It refuses a `Type=oneshot` unit and one that is `active (exited)`, since a restart would run their commands again as root. It refuses devboxd itself and `devbox-updates.service`. A restart that takes longer than 25 seconds answers 504 and may still finish.
+`restart-unit` restarts any system service that runs a process, or one that failed, and not only those devbox installs. It never starts a service someone stopped. It refuses a `Type=oneshot` unit and one that is `active (exited)`, since a restart would run their commands again as root. It refuses devboxd itself and `devbox-updates.service`. A restart that takes longer than 25 seconds answers 504 and may still finish.
 
 > [!WARNING]
-> A restart reaches more than the one unit. systemd also restarts every active unit that names it in `Requires=`, `Requisite=`, `BindsTo=` or `PartOf=`, oneshot units too, and starts the stopped units it wants or requires. A restart of `user@1000.service` ends every agent session of a T3 Code that runs as that user's service.
+> A restart reaches more than the one unit. systemd also restarts every active unit that names it in `Requires=`, `Requisite=`, `BindsTo=` or `PartOf=`, oneshot units too, whose commands then run again as root, and starts the stopped units it wants or requires. A restart of `user@1000.service` ends every agent session of a T3 Code that runs as that user's service.
 
 ## Stop or remove the daemon
 

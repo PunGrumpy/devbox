@@ -56,7 +56,7 @@ devboxd dumps every database each night to the repository your projects' folders
 
 ## Bring it back
 
-`{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Nothing that runs is changed. Add `"dump": "1a2b3c4d"` for an older one of the `dumps` that `host.databases` lists.
+`{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Nothing that runs is changed. A project that could not be dumped that time comes back from its last dump, which is older. Add `"dump": "1a2b3c4d"` for an older one of the `dumps` that `host.databases` lists.
 
 When `last` says `settled`, look at the data, then connect your project to the new one. When a restore fails, an update tries it again with the same dump.
 

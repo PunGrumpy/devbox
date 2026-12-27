@@ -82,7 +82,7 @@ sudo docker volume rm <volume>
 
 Write a value on the project's page, then deploy again, since a container gets its secrets when it starts. A value is one line of 2500 bytes at most, and the page never shows it again. The page takes secrets only over HTTPS.
 
-The browser seals the value to a key only that machine holds, so the hub passes on what it cannot open.
+The browser seals the value to a key only that machine holds, so the hub passes on what it cannot open. The hub and its agents see the names. They also read the project's log, where devboxd hides only what it can tell is a secret, so do not print one.
 
 > [!IMPORTANT]
 > Sealing does not protect you from a hub someone has taken over. That hub serves the page you type in, and can run an image that reads every secret the project has.
@@ -206,6 +206,8 @@ About once a minute, devboxd asks the live release for its health path. After tw
 
 > [!NOTE]
 > The check never leaves the machine, so it says nothing of your domain, its DNS or its certificate.
+
+The hub page loads each project's own icon from its domain, so your site's log can show the address of whoever has the page open.
 
 ## Let an agent deploy
 
