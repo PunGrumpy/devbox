@@ -457,4 +457,28 @@ describe("a database's page", () => {
     expect(field("Name the old database had")?.value).toBe("nope");
     expect(field("Name of the new database")?.value).toBe("nope");
   });
+
+  test("gives focus back to the Restore that opened the form, once it is cancelled", async () => {
+    await mount(
+      "#/databases/edge-7/main/backups",
+      databaseMachine("edge-7", [database("main")])
+    );
+
+    const restore = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[aria-label^="Restore the dump of"]'
+      );
+
+    await step(() => {
+      restore()?.focus();
+      restore()?.click();
+    });
+    await step(() => {
+      button("Cancel")?.focus();
+    });
+    await press("Cancel");
+
+    expect(restore()).not.toBeNull();
+    expect(document.activeElement).toBe(restore());
+  });
 });
