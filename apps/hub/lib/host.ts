@@ -512,27 +512,6 @@ export const sortPorts = (ports: readonly Port[]) => {
   return [...rows].map(([key, port]) => ({ ...port, key }));
 };
 
-interface DiskRow {
-  readonly meter: ReturnType<typeof meter>;
-  readonly mount: string;
-}
-
-/** Every disk of a host, the root first and then by where each is mounted. */
-export const disksOf = ({ disks }: Pick<Host, "disks">) =>
-  disks
-    .toSorted(
-      (left, right) =>
-        Number(right.mount === "/") - Number(left.mount === "/") ||
-        collator.compare(left.mount, right.mount)
-    )
-    .map(
-      (disk) =>
-        ({
-          meter: meter("disk", shareOf(disk), sizeOf(disk)),
-          mount: disk.mount,
-        }) satisfies DiskRow
-    );
-
 /** A host's swap as a meter, or null on a machine with none. */
 export const swapOf = ({ swap }: Pick<Host, "swap">) =>
   swap === null || swap.total <= 0

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { exactTime } from "@/lib/activity";
+import { disksOf } from "@/lib/disks";
 import {
   allowedOps,
   BUSIEST,
   canDump,
   canReadJournal,
   canRestart,
-  disksOf,
   enrollAgain,
   enrollCommand,
   joinCommand,
@@ -237,6 +237,28 @@ describe("what a host shows of its disks, ports and updates", () => {
       "/srv",
     ]);
     expect(disksOf(HOST)[0]?.meter.level).toBe("high");
+  });
+
+  test("leaves out a read only filesystem, which is full the moment it is mounted", () => {
+    const mounted = {
+      ...HOST,
+      disks: [
+        ...HOST.disks,
+        {
+          device: "/dev/sr0",
+          fs: "iso9660",
+          mount: "/media/image",
+          total: 700_000_000,
+          used: 700_000_000,
+        },
+      ],
+    };
+
+    expect(disksOf(mounted).map(({ mount }) => mount)).toEqual([
+      "/",
+      "/boot/efi",
+      "/srv",
+    ]);
   });
 
   test("lists ports by number, then by protocol", () => {

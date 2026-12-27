@@ -1,9 +1,7 @@
-import type {
-  MachineState,
-  Snapshot,
-  Vitals,
-} from "@devbox/machine/snapshot.ts";
+import type { MachineState, Vitals } from "@devbox/machine/snapshot.ts";
 
+import { fullestDisk, watchedDisks } from "./disks.ts";
+import type { DiskedMachine, DiskedSnapshot } from "./disks.ts";
 import { own } from "./own.ts";
 
 /** One value per sample, newest last, null where there was none. */
@@ -13,7 +11,8 @@ export type Series = readonly (number | null)[];
  * A machine's load, CPU, memory and disk as whole percents, and its network in whole kilobytes
  * (1000 bytes) a second, received and sent together. Load is the one-minute load average per core,
  * so it passes 100 when the machine has more work than cores. CPU is the share of CPU time that was
- * not idle. Memory and disk are used over total.
+ * not idle. Memory and disk are used over total, and disk is the fullest disk the machine reports,
+ * so a machine whose second disk fills shows that disk.
  */
 export interface UsageSeries {
   readonly load: Series;
@@ -77,13 +76,19 @@ export const usageOf = ({ cpu, disk, load, memory, network }: Vitals) => ({
       : Math.round((network.received + network.sent) / KILOBYTE),
 });
 
-const latencyOf = ({ latencyMs }: Snapshot["machines"][number]) =>
+const latencyOf = ({ latencyMs }: DiskedMachine) =>
   latencyMs === null ? null : Math.round(latencyMs);
 
-const sampleOf = (machine: Snapshot["machines"][number]) => ({
+const sampleOf = (machine: DiskedMachine) => ({
   state: CODE[machine.state],
   latency: latencyOf(machine),
-  usage: machine.vitals === null ? NO_USAGE : usageOf(machine.vitals),
+  usage:
+    machine.vitals === null
+      ? NO_USAGE
+      : {
+          ...usageOf(machine.vitals),
+          disk: fullestDisk(watchedDisks(machine))?.percent ?? null,
+        },
 });
 
 const MISSING = { state: UNKNOWN, latency: null, usage: NO_USAGE };
@@ -112,7 +117,7 @@ const aligned = (prior: Series, width: number, value: number | null) => {
  */
 export const nextHistory = (
   previous: History | undefined,
-  snapshot: Snapshot
+  snapshot: DiskedSnapshot
 ) => {
   const before = previous?.states ?? {};
 

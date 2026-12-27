@@ -12,7 +12,6 @@ import type { Root } from "react-dom/client";
 
 import type { IntegrationId } from "@/lib/integrations";
 import { RoleContext } from "@/lib/my-role";
-import type { NoticePlace } from "@/lib/notice-places";
 import type { Role } from "@/lib/roles";
 
 import { brokenPlace, placeOf } from "./support/places";
@@ -40,11 +39,12 @@ interface Ability {
   readonly canSave?: boolean;
 }
 
-let places: readonly NoticePlace[] = [];
+let places: readonly object[] = [];
 let ability: Ability = { canSave: true };
 let notices: { host: string; programs: boolean; signed: boolean } | null = null;
 let reply: Reply | Promise<Reply> = { body: null, status: 200 };
 let sent: string[] = [];
+let leftAfter: readonly object[] | null = null;
 
 GlobalRegistrator.register({
   settings: {
@@ -66,6 +66,8 @@ GlobalRegistrator.register({
           sent.push(
             `${request.method} ${pathname} ${await request.text()}`.trim()
           );
+
+          places = leftAfter ?? places;
 
           const { body, status } = await reply;
 
@@ -113,6 +115,7 @@ beforeEach(() => {
   notices = null;
   reply = { body: null, status: 200 };
   sent = [];
+  leftAfter = null;
   location.hash = "";
 });
 
@@ -187,6 +190,9 @@ const agree = async () => {
   });
   await settledStep();
 };
+
+const news = () =>
+  document.querySelector("section > [aria-live=polite]")?.textContent;
 
 const rows = () =>
   [...document.querySelectorAll("li")].map(({ textContent }) => textContent);
@@ -313,6 +319,10 @@ describe("connecting a service", () => {
     [
       "https://me:made-up@hooks.slack.com/services/1",
       "Take the login out of the address.",
+    ],
+    [
+      `https://hooks.slack.com/${"x".repeat(2025)}`,
+      "An address takes up to 2,048 characters. This one has 2,049.",
     ],
   ])("asks the hub nothing for the address %p", async (typed, why) => {
     await show("slack");
@@ -540,6 +550,120 @@ describe("a place the hub sends notices", () => {
     expect(question()?.textContent).toContain(
       "Remove Team chat? Other places still hear all it does."
     );
+  });
+
+  test.each([
+    [
+      "Send a test to Phone",
+      async () => {
+        await settledStep();
+      },
+    ],
+    ["Remove Phone", agree],
+    [
+      "Change Phone",
+      async () => {
+        await type("Name", "My phone");
+        await submit();
+      },
+    ],
+  ] as const)(
+    "%s says once, on the section, that someone else removed the place",
+    async (ask, goOn) => {
+      const other = placeOf("1");
+
+      places = [other, placeOf("2", { name: "Phone" })];
+      await show("slack");
+      reply = {
+        body: { error: "This hub sends notices to no place with that id." },
+        status: 404,
+      };
+      leftAfter = [other];
+      await press(ask);
+      await goOn();
+
+      expect(rows()).toHaveLength(1);
+      expect(text().split("Phone is no longer on this hub.")).toHaveLength(2);
+      expect(news()).toBe(
+        "Phone is no longer on this hub. It was removed while this page was open."
+      );
+      expect(focused()).toBe("Notices on Slack");
+
+      reply = { body: other, status: 200 };
+      await press("Send a test to Team chat");
+
+      expect(text()).not.toContain("Phone is no longer");
+    }
+  );
+
+  test("a screen reader hears that a place was saved, changed or removed", async () => {
+    await show("slack");
+
+    const region = document.querySelector("section > [aria-live=polite]");
+
+    expect(region?.textContent).toBe("");
+
+    await type("Webhook address", ADDRESS);
+    reply = { body: added, status: 200 };
+    places = [added];
+    await submit();
+
+    expect(region?.isConnected).toBe(true);
+    expect(news()).toBe("Saved Slack.");
+
+    const changed = placeOf("1", { name: "Ops chat" });
+
+    await press("Change Slack");
+    await type("Name", "Ops chat");
+    reply = { body: changed, status: 200 };
+    places = [changed];
+    await submit();
+
+    expect(news()).toBe("Saved Ops chat.");
+
+    await press("Remove Ops chat");
+    places = [];
+    await agree();
+
+    expect(region?.isConnected).toBe(true);
+    expect(news()).toBe("Removed Ops chat.");
+  });
+
+  test("of a service and with a kind this page does not know is on Other webhook, and loses neither", async () => {
+    places = [
+      placeOf("1"),
+      {
+        ...placeOf("2", { name: "Room" }),
+        host: "teams.example.com",
+        kinds: ["machines", "certificates"],
+        service: "teams",
+      },
+      { id: "3" },
+    ];
+    await show("slack");
+
+    expect(rows()).toHaveLength(1);
+
+    await show("webhook");
+
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain(
+      "teams.example.com, added by octocat. Hears about machines."
+    );
+    expect(button("Remove Room")).toBeDefined();
+
+    await press("Change Room");
+    await type("Name", "Big room");
+    reply = {
+      body: { ...places[1], name: "Big room" },
+      status: 200,
+    };
+    await submit();
+
+    expect(sent).toEqual([
+      `PUT /api/notice-places/2 ${JSON.stringify({ kinds: ["machines", "certificates"], name: "Big room" })}`,
+    ]);
+    expect(news()).toBe("Saved Big room.");
   });
 
   test("says on its row why the hub did not remove it", async () => {

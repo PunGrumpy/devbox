@@ -55,7 +55,7 @@ const Usage = ({
   usage: "cpu" | "disk" | "memory";
 }) => {
   const { vitals } = machine;
-  const reading = vitals === null ? null : usageOf(vitals, usage);
+  const reading = usageOf(machine, usage);
 
   if (vitals === null || reading === null) {
     return <Unknown />;
@@ -68,7 +68,7 @@ const Usage = ({
     <MetricPeek
       className="flex w-fit items-center gap-2"
       focusable={false}
-      readout={vitalReadout(reading.meter, vitals)}
+      readout={vitalReadout(reading.meter, vitals, reading.mount)}
     >
       <span
         aria-hidden="true"
@@ -305,7 +305,7 @@ const RowPeek = ({ item, now, row: { held, machine } }: RowPeekProps) => {
     vitals === null || machine.state === "offline"
       ? []
       : PEEK_READINGS.flatMap(([key, label]) => {
-          const percent = usageOf(vitals, key)?.meter.percent;
+          const percent = usageOf(machine, key)?.meter.percent;
 
           return percent === undefined ? [] : [`${label} ${percent}`];
         });

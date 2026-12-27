@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   addressProblem,
   freeName,
+  hearsText,
   leftUnheard,
   nameProblem,
   removalQuestion,
@@ -76,5 +77,13 @@ describe("what reaches nobody once a place is gone", () => {
     expect(removalQuestion(placeOf("1"), ["machines"], false)).toBe(
       "Remove Team chat? Unless the hub's own settings name a webhook, notices about machines then reach nobody."
     );
+  });
+
+  test("does not say that others hear all when the place hears of things this page does not know", () => {
+    const place = placeOf("1", { newerKinds: ["certificates"] });
+
+    expect(removalQuestion(place, [], true)).toBe("Remove Team chat?");
+    expect(removalQuestion(placeOf("1"), [], true)).toContain("still hear all");
+    expect(hearsText([])).toBe("Reload this page to see what it hears about.");
   });
 });

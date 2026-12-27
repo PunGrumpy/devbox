@@ -23,27 +23,47 @@ export const NOTICE_KINDS = [
 
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
+const KNOWN_KINDS: ReadonlySet<string> = new Set(NOTICE_KINDS);
+
 export const NOTICE_SERVICES = ["slack", "discord", "ntfy", "webhook"] as const;
 
 export type NoticeService = (typeof NOTICE_SERVICES)[number];
 
-const placeSchema = z.object({
-  addedAt: z.string(),
-  addedBy: z.string(),
-  host: z.string(),
-  id: z.string(),
-  kinds: z.array(z.enum(NOTICE_KINDS)),
-  last: z.object({ at: z.string(), trouble: z.string().nullable() }).nullable(),
-  name: z.string(),
-  service: z.enum(NOTICE_SERVICES),
-});
+const placeSchema = z
+  .object({
+    addedAt: z.string(),
+    addedBy: z.string(),
+    host: z.string(),
+    id: z.string(),
+    kinds: z.array(z.string()),
+    last: z
+      .object({ at: z.string(), trouble: z.string().nullable() })
+      .nullable(),
+    name: z.string(),
+    service: z.enum(NOTICE_SERVICES).catch("webhook"),
+  })
+  .transform(({ kinds, ...place }) => ({
+    ...place,
+    kinds: NOTICE_KINDS.filter((kind) => kinds.includes(kind)),
+    newerKinds: kinds.filter((kind) => !KNOWN_KINDS.has(kind)),
+  }));
 
-/** Somewhere the hub sends its notices. The hub never gives its address back. */
-export type NoticePlace = z.infer<typeof placeSchema>;
+/**
+ * Somewhere the hub sends its notices. The hub never gives its address back. A hub newer than this
+ * page may name a service the page does not know, which counts as another webhook, and kinds it
+ * does not know, which are in `newerKinds` so that a change sends them back.
+ */
+export type NoticePlace = z.output<typeof placeSchema>;
 
 const listSchema = z.object({
   canSave: z.boolean().default(true),
-  places: z.array(placeSchema),
+  places: z.array(z.unknown()).transform((places) =>
+    places.flatMap((each) => {
+      const place = placeSchema.safeParse(each);
+
+      return place.success ? [place.data] : [];
+    })
+  ),
 });
 
 export const MAX_PLACES = 20;
@@ -100,10 +120,15 @@ const kindsSaid = (kinds: readonly NoticeKind[]) =>
     )
   );
 
-export const hearsText = (kinds: readonly NoticeKind[]) =>
-  kinds.length === NOTICE_KINDS.length
+export const hearsText = (kinds: readonly NoticeKind[]) => {
+  if (kinds.length === 0) {
+    return "Reload this page to see what it hears about.";
+  }
+
+  return kinds.length === NOTICE_KINDS.length
     ? "Hears about everything."
     : `Hears about ${kindsSaid(kinds)}.`;
+};
 
 const HOSTS = new Map<string, NoticeService>([
   ["discord.com", "discord"],
@@ -123,9 +148,16 @@ const WRONG_HOST: Readonly<Record<NoticeService, string | null>> = {
   webhook: null,
 };
 
+const MAX_ADDRESS = 2048;
+
 /** What is wrong with an address for `service`, before the hub is asked, or null. */
 export const addressProblem = (typed: string, service: NoticeService) => {
-  const url = URL.parse(typed.trim());
+  const address = typed.trim();
+  const url = URL.parse(address);
+
+  if (address.length > MAX_ADDRESS) {
+    return `An address takes up to ${countText(MAX_ADDRESS)} characters. This one has ${countText(address.length)}.`;
+  }
 
   if (url === null || !["http:", "https:"].includes(url.protocol)) {
     return "An address starts with https:// or http://.";
@@ -205,6 +237,10 @@ export const removalQuestion = (
 ) => {
   const asked = `Remove ${place.name}?`;
 
+  if (unheard.length === 0 && place.newerKinds.length > 0) {
+    return asked;
+  }
+
   if (unheard.length === 0) {
     return `${asked} Other places still hear all it does.`;
   }
@@ -224,7 +260,7 @@ export const STORE_KEY_COMMAND =
 
 interface Wanted {
   readonly address?: string;
-  readonly kinds: readonly NoticeKind[];
+  readonly kinds: readonly string[];
   readonly name: string;
 }
 

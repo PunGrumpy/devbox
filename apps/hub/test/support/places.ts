@@ -10,6 +10,7 @@ export const placeOf = (id: string, over: Partial<NoticePlace> = {}) =>
     kinds: ["machines", "projects"],
     last: { at: "2026-12-02T09:00:00.000Z", trouble: null },
     name: "Team chat",
+    newerKinds: [],
     service: "slack",
     ...over,
   }) satisfies NoticePlace;

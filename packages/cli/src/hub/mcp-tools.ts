@@ -27,6 +27,7 @@ import {
 } from "./act.ts";
 import type { Action } from "./act.ts";
 import { releasedBy } from "./agent-tokens.ts";
+import { fullestDisk, fullness, watchedDisks } from "./disks.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
 import type { Reply } from "./login.ts";
 import { projectsOf } from "./projects.ts";
@@ -143,14 +144,6 @@ const answering = (value: Listing | Detail) =>
     isError: false,
   }) satisfies Said;
 
-const percentOf = ({
-  total,
-  used,
-}: {
-  readonly total: number;
-  readonly used: number;
-}) => (total > 0 ? Math.round((used / total) * 100) : null);
-
 const lastSeenOf = ({ lastHeard, state, tailscale }: ReadMachine) =>
   state === "offline"
     ? ([lastHeard, tailscale?.lastSeen ?? null]
@@ -172,6 +165,8 @@ const platformOf = ({ host, kind, tailscale }: ReadMachine) => ({
 
 const summaryOf = (machine: ReadMachine) => {
   const { vitals } = machine;
+  const disks = watchedDisks(machine);
+  const fullest = fullestDisk(disks);
 
   return {
     name: machine.name,
@@ -180,8 +175,10 @@ const summaryOf = (machine: ReadMachine) => {
     ...platformOf(machine),
     loadPerCore: vitals?.load ?? null,
     cpuPercent: vitals?.cpu ?? null,
-    memoryPercent: vitals === null ? null : percentOf(vitals.memory),
-    diskPercent: vitals === null ? null : percentOf(vitals.disk),
+    memoryPercent: vitals === null ? null : fullness(vitals.memory),
+    diskPercent: fullest?.percent ?? null,
+    diskMount: fullest?.mount ?? null,
+    diskCount: disks.length,
     agents: machine.installed?.agents.slice(0, MOST_LISTED) ?? null,
     apps: machine.apps
       .slice(0, MOST_LISTED)
@@ -586,7 +583,7 @@ const READ_TOOLS: readonly ReadTool[] = [
       name: "list_machines",
       title: "List machines",
       description:
-        "Every machine this devbox hub knows, with its state (t3 when T3 Code answers there, online, or offline), when an offline one was last seen, its system, its load per core, its CPU, memory and disk in percent, and its coding agents and apps. A null is something the machine did not report.",
+        "Every machine this devbox hub knows, with its state (t3 when T3 Code answers there, online, or offline), when an offline one was last seen, its system, its load per core, its CPU and memory in percent, its fullest disk in percent with where that disk is mounted and how many disks it has, and its coding agents and apps. A null is something the machine did not report.",
     },
     NoArguments,
     (_, { snapshot }) =>

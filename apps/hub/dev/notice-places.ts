@@ -6,7 +6,7 @@ import {
   nameProblem,
   serviceAt,
 } from "@/lib/notice-places";
-import type { NoticeKind, NoticePlace } from "@/lib/notice-places";
+import type { NoticePlace } from "@/lib/notice-places";
 
 import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
@@ -38,12 +38,17 @@ const gone = (service: NoticePlace["service"]) =>
 const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 
+interface Kept extends Omit<NoticePlace, "kinds" | "newerKinds" | "service"> {
+  readonly kinds: readonly string[];
+  readonly service: string;
+}
+
 const place = (
   id: string,
   name: string,
   host: string,
-  kinds: readonly NoticeKind[],
-  over: Partial<NoticePlace> = {}
+  kinds: readonly string[],
+  over: Partial<Kept> = {}
 ) =>
   ({
     id,
@@ -55,9 +60,9 @@ const place = (
     last: { at: minutesAgo(140), trouble: null },
     service: serviceAt(host),
     ...over,
-  }) satisfies NoticePlace;
+  }) satisfies Kept;
 
-const kept = new Map<Dataset, readonly NoticePlace[]>([
+const kept = new Map<Dataset, readonly Kept[]>([
   [
     "demo",
     [
@@ -101,6 +106,13 @@ const kept = new Map<Dataset, readonly NoticePlace[]>([
       place("4", "Ops ntfy", "ntfy.example.org", ["usage"], {
         last: { at: minutesAgo(2), trouble: "The other side answered 500." },
       }),
+      place(
+        "5",
+        "Release room",
+        "teams.example.com",
+        ["projects", "certificates"],
+        { service: "teams" }
+      ),
     ],
   ],
   [
@@ -119,7 +131,7 @@ const refuse = (status: number, error: string) =>
 
 const changingSchema = z.object({
   address: z.string().optional(),
-  kinds: z.array(z.enum(NOTICE_KINDS)).min(1),
+  kinds: z.array(z.string()).min(1),
   name: z.string(),
 });
 
@@ -145,8 +157,8 @@ const testAt = async (address: string) => {
 
 const save = async (
   request: Request,
-  places: readonly NoticePlace[],
-  was: NoticePlace | null
+  places: readonly Kept[],
+  was: Kept | null
 ) => {
   const sent: unknown = await request.json();
 
@@ -257,7 +269,7 @@ export const noticePlacesRoute = async (
   const tested = {
     ...found,
     last: { at: minutesAgo(0), trouble: found.last?.trouble ?? null },
-  } satisfies NoticePlace;
+  } satisfies Kept;
 
   kept.set(
     dataset,

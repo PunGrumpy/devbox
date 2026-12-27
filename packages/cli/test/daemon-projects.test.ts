@@ -55,6 +55,11 @@ const fromImage = (named: string) => ({
   source: { kind: "image" as const, image: named },
 });
 
+const wait = (ms: number) =>
+  Effect.promise(async () => {
+    await Bun.sleep(ms);
+  });
+
 const removedFrom = async (server: Server) => {
   const { value } = await daemon(server, (hub) =>
     hub.ask("remove-project", { project: "web" })
@@ -657,6 +662,60 @@ describe("two projects on one machine", () => {
         (argv) => argv[1] === "run" && argv.includes("devbox-proxy")
       )
     ).toHaveLength(1);
+  });
+
+  test("from one image go live while one takes its old release off as the other pulls", async () => {
+    const server = serverWith();
+    const { docker, m } = server;
+    const tag = "ghcr.io/example/web:1";
+    docker.registry.set(tag, `ghcr.io/example/web@sha256:${"d".repeat(64)}`);
+
+    const ours = {
+      ...WEB,
+      source: { kind: "image", image: tag },
+    } satisfies ProjectSpec;
+
+    const isOldGone = () => !docker.images.has("devbox/web:1");
+
+    let isPulledFirst = false;
+
+    m.respondLater = (argv, env) => {
+      const isOthers = argv.some((word) => word.includes("/other/"));
+
+      if (!isOthers || !argv.includes("pull") || argv.at(-1) !== tag) {
+        return;
+      }
+
+      isPulledFirst = !isOldGone();
+      const ran = m.respond(argv, env) ?? ok();
+
+      return wait(1).pipe(
+        Effect.repeat({ times: 500, until: isOldGone }),
+        Effect.andThen(wait(20)),
+        Effect.as(ran)
+      );
+    };
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(ours);
+        yield* hub.settled();
+        yield* hub.deploy();
+        yield* hub.settled();
+        yield* hub.deploy();
+        yield* hub.settle({
+          ...ours,
+          name: "other",
+          domains: ["other.example.com"],
+        });
+
+        return [yield* hub.settled(), yield* hub.settled("other")];
+      })
+    );
+
+    expect(isPulledFirst).toBe(true);
+    expect(isOldGone()).toBe(true);
+    expect(value.map(({ deployment }) => deployment.live)).toEqual(["3", "1"]);
   });
 
   test("keep their own visitors when the switch of one did not take and the other then moves", async () => {
