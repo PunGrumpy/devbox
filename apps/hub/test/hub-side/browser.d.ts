@@ -6,3 +6,8 @@ declare const window: {
   };
   readonly location: { readonly href: string };
 };
+
+/** Bun's own type of a copy is undici's, which lacks what Bun adds to the headers. */
+interface Response {
+  readonly clone: () => Response;
+}
