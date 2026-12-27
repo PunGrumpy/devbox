@@ -65,11 +65,15 @@ const flagText = (flag: string, value: string | number | boolean) => {
   return value === false ? `--no-${flag}` : `--${flag} ${value}`;
 };
 
+const SERVICES = ["hub", "spoke", "tunnel"] as const;
+
 /**
  * What a run of `devbox up` sets up: each flag it names, and for one it leaves out what the last run
  * set, so a line pasted from a guide changes what it names and nothing else. `--trust` adds to the
  * keys trusted before. The base dir and the workspace follow a new `--data` when they were its
- * defaults. `kept` is the flags of the last run that were left out here and are not the default.
+ * defaults. `--public-url none` takes the tunnel with it, since that is what made the machine
+ * public. `kept` is the flags of the last run that were left out here and are not the default, and
+ * `ended` the services it kept running that this one does not.
  */
 export const sinceLastRun = (
   asked: AskedFlags,
@@ -122,6 +126,13 @@ export const sinceLastRun = (
   ) => Option.getOrElse(keep(flag, now, then, byDefault), () => byDefault);
 
   const spoke = on("spoke", asked.spoke, before.spoke, false);
+
+  const tunnel = Option.orElse(asked.tunnel, () =>
+    Option.exists(asked.publicUrl, Option.isNone)
+      ? Option.some(false)
+      : Option.none()
+  );
+
   const stillTrusted = isSpoke ? before.trust : [];
 
   const flags = {
@@ -161,7 +172,7 @@ export const sinceLastRun = (
       () => "auto" as const
     ),
     hub: on("hub", asked.hub, before.hub, false),
-    tunnel: on("tunnel", asked.tunnel, before.tunnel, false),
+    tunnel: on("tunnel", tunnel, before.tunnel, false),
     rex: Option.getOrElse(
       Option.orElse(asked.rex, () => before.rex),
       () => false
@@ -180,7 +191,11 @@ export const sinceLastRun = (
     }
   }
 
-  return { flags, kept };
+  const ended = SERVICES.filter(
+    (name) => Option.isSome(before[name]) && !flags[name]
+  );
+
+  return { flags, kept, ended };
 };
 
 /**

@@ -355,6 +355,21 @@ describe("agent sessions that are open", () => {
   });
 });
 
+describe("what still answers once a hub is left", () => {
+  test("--hub-url none says that the spoke and the keys it trusts stay", async () => {
+    const m = await setUp("--spoke", `--trust=${KEY}`);
+    const r = await on(m, ["--hub-url", "none"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(
+      "devbox spoke still answers on port 3782, and the hubs whose keys it trusts can still change this machine"
+    );
+
+    const off = await on(m, ["--no-spoke"]);
+    expect(off.err).not.toContain("still answers");
+    expect(m.units.get("user:devbox-spoke.service")?.active).toBe(false);
+  });
+});
+
 test("a run a hub started does as its flags say, since somebody clicked and was told", async () => {
   const m = await setUp("--spoke", `--trust=${KEY}`);
   openSessions(m);

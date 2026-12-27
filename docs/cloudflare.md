@@ -117,7 +117,7 @@ Then the machine runs `devbox up` with `--tunnel` and `--public-url`. A publish 
 > [!IMPORTANT]
 > A tunnel can outlast its machine on the hub, such as when a publish stopped halfway or the machine is offline. The page lists every address the hub made under **Integrations**, **Cloudflare**. **Unpublish at Cloudflare only** takes one down without asking the machine.
 
-After that, the machine keeps trying a tunnel that is gone, until you publish it again or run `devbox up` on it with your flags, without `--tunnel` and `--public-url`.
+After that, the machine keeps trying a tunnel that is gone, until you publish it again or run `devbox up --public-url none` on it.
 
 ### Requests
 

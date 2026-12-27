@@ -90,6 +90,7 @@ import {
   STOPPED,
 } from "@devbox/machine/unit-scope.ts";
 import type { Installed, Scope } from "@devbox/machine/unit-scope.ts";
+import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import {
   codeRevision,
   workspaceStartedFile,
@@ -106,6 +107,7 @@ import { mayTakeOff, sparingSessions } from "./agree.ts";
 import { chooseLists } from "./choose.ts";
 import { ensureApps, OWED_APPS, recordChosenApps } from "./ensure-apps.ts";
 import { isHubsRun, sinceLastRun } from "./last-flags.ts";
+import type { AskedFlags } from "./last-flags.ts";
 import {
   BackupFact,
   Change,
@@ -1412,6 +1414,37 @@ const noteChoices = (
     yield* noteKeptSkills(skills);
   });
 
+const noteStopYourself = (supervisor: Supervisor, ended: readonly string[]) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (Supervisor.$is("Detached")(supervisor) && ended.length > 0) {
+      yield* out.note(
+        `no systemd here, so stop the ${ended.join(" and the ")} you started yourself`
+      );
+    }
+  });
+
+const noteStillAnswering = (
+  given: AskedFlags,
+  config: MachineConfig,
+  carried: boolean
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+    const leaves = Option.exists(given.hubUrl, Option.isNone);
+
+    if (carried && (leaves || Option.contains(given.spoke, false))) {
+      yield* out.note(
+        "devboxd carries this machine and goes on answering its hub. `sudo devboxd uninstall` takes it off"
+      );
+    } else if (leaves && config.spoke) {
+      yield* out.note(
+        `devbox spoke still answers on port ${SPOKE_PORT}${config.trust.length > 0 ? ", and the hubs whose keys it trusts can still change this machine" : ""}. \`--no-spoke\` removes it`
+      );
+    }
+  });
+
 export const up = Command.make("up", upFlags, (given) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
@@ -1423,7 +1456,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const byHub = yield* isHubsRun(home);
 
-    const { flags, kept } = sinceLastRun(
+    const { ended, flags, kept } = sinceLastRun(
       given,
       byHub ? Option.none() : yield* lastSetUp(home),
       { home, hostname: host.hostname }
@@ -1490,6 +1523,7 @@ export const up = Command.make("up", upFlags, (given) =>
     );
 
     yield* keepTheAgent(carried, asked);
+    yield* noteStillAnswering(given, config, carried);
 
     if (!byHub) {
       yield* mayTakeOff(lists.losses);
@@ -1550,6 +1584,8 @@ export const up = Command.make("up", upFlags, (given) =>
       restart: byHub || given.restart,
       remove: byHub || lists.t3Goes,
     });
+
+    yield* noteStopYourself(facts.supervisor, ended);
 
     for (const skip of skips) {
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);

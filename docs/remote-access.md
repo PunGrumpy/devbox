@@ -10,7 +10,7 @@ Pick one way for each machine:
 
 ## Keep T3 on the tailnet only
 
-By default T3 Code can listen on every interface, a cloud's private network too. To make it reachable only over [Tailscale](https://tailscale.com), add this to the flags you set the machine up with, once Tailscale is up:
+By default T3 Code can listen on every interface, a cloud's private network too. To make it reachable only over [Tailscale](https://tailscale.com), run this once Tailscale is up:
 
 ```sh
 devbox up --host "$(tailscale ip -4)"
@@ -31,7 +31,7 @@ Without a hub, set it up by hand:
 
 1. Create a tunnel in the Cloudflare dashboard, and copy its token. Do not add a route yet.
 2. Save the token to `~/.config/cloudflared/token` with mode 600.
-3. Run `devbox up --tunnel --public-url https://t3.example.com`. It installs `cloudflared` and keeps this `cloudflared-t3.service` running. `devbox up --no-tunnel` removes it.
+3. Run `devbox up --tunnel --public-url https://t3.example.com`. It installs `cloudflared` and keeps this `cloudflared-t3.service` running. `devbox up --public-url none` takes both back.
 
    ```ini
    [Unit]
@@ -59,7 +59,7 @@ Use one tunnel and one hostname for each machine. Cloudflare's free certificate 
 
 ## Turn on T3 Connect
 
-T3 Connect reaches a machine through T3's relay, with no Tailscale and no domain of your own. It needs [T3's own service](machine.md#t3s-own-service), so on a machine that has a public address, first run `devbox up --public-url none`. Then turn it on once:
+T3 Connect reaches a machine through T3's relay, with no Tailscale and no domain of your own. It needs [T3's own service](machine.md#t3s-own-service), so on a machine that has a public address, first run `devbox up --public-url none`. That removes a Cloudflare Tunnel devbox runs there too. Then turn it on once:
 
 ```sh
 t3 connect

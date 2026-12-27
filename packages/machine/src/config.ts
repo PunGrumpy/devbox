@@ -176,7 +176,7 @@ export const upFlags = {
   ),
   publicUrl: addressOrNone(
     "public-url",
-    "public origin an edge proxy serves this machine on, or none",
+    "public origin an edge proxy serves this machine on, or none, which removes the tunnel too",
     PublicUrl
   ),
   setup: Flag.Boolean("setup").pipe(
