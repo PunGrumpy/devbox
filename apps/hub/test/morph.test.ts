@@ -12,7 +12,6 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-/** A panel whose animations end when `end` is called, or are cancelled as a browser cancels them. */
 const panelOf = () => {
   const panel = document.createElement("dialog");
   let playing: PromiseWithResolvers<null>[] = [];

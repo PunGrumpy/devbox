@@ -28,7 +28,7 @@ describe("a list that holds nothing searched for", () => {
   test("breaks a word wider than the page and keeps the way out in view", () => {
     const html = renderToStaticMarkup(
       <NoneShown
-        onClear={() => null}
+        onClear={() => {}}
         query={"x".repeat(5000)}
         searched="machine’s name"
       />
