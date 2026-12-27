@@ -100,7 +100,6 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
 /**
  * The change a request to a machine asks for, or none when it only reads. Of its fields only those
  * `ABOUT` names for the action are kept, so one added to a request stays out until someone names it.
- * A secret's value, a project's source and an install's join code and address are none of them.
  */
 export const changeOn = (machine: string, action: Action, fields: Fields) =>
   Option.map(
@@ -259,9 +258,9 @@ const NOBODY = refuse(401, "Sign in with GitHub.");
 const NOT_READ = refuse(503, "The hub could not read its record.");
 
 /**
- * Runs `run`, and when it makes a `change`, only once the record says who asked for it, and then
- * writes down how it ended. When nobody is named, or the record takes no row, nothing is run. An end that cannot be written leaves the row without one,
- * which says that how it ended is not known.
+ * Runs `run`. When it makes a `change`, that is only once the record says who asked, and the record
+ * then says how it ended. Nothing runs when nobody is named or the record takes no row. An end that
+ * cannot be written reads as `unknown`.
  */
 export const recorded = <E, R>(
   book: RecordBook,

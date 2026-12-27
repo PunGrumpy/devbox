@@ -37,7 +37,7 @@ export interface AskContext {
   /** Every machine the hub knows, by name. */
   readonly names: readonly string[];
   readonly record: RecordBook;
-  /** Who the request is from. None for one that needs no sign-in, which changes nothing. */
+  /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
 }
 
@@ -139,7 +139,7 @@ const doing = (asked: Doing, context: AskContext) =>
     ? ACTIONS[asked.ask](asked.machine, context, asked.fields)
     : answerCloudflare(asked, context.tunnels);
 
-/** Runs what an admitted request asks for, once the record says who asked when it changes something. */
+/** Runs what an admitted request asks for, a change only once the record says who asked. */
 export const answer = (asked: Ask, context: AskContext) => {
   if (asked.ask === "skills") {
     return searchSkills(asked.q);
