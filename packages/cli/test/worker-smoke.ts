@@ -470,7 +470,11 @@ const drive = async () => {
   check(forgetting.status === 204, "forgetting the Cloudflare login gives 204");
 
   const states = await untilSampled(cookie, 40);
-  check(states === "1", "the alarm samples edge-7 at the next minute", states);
+  check(
+    states?.trim() === "1",
+    "the alarm samples edge-7 at the next minute",
+    JSON.stringify(states)
+  );
 
   const newest = await untilNewestT3(cookie, 15);
   check(

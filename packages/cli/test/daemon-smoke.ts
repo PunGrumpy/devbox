@@ -62,6 +62,12 @@ const OPS = ["restart-unit", "journal"] as const;
 const ENROLL_FLAGS = [`--trust=${HUB_KEY}`, "--ops", OPS.join(",")] as const;
 
 const NAME = "smoke-root";
+
+const FROM_AT = process.argv.indexOf("--from");
+
+const FROM =
+  FROM_AT === -1 ? null : path.resolve(process.argv[FROM_AT + 1] ?? "");
+
 const ONLINE_WITHIN_MS = 120_000;
 
 const Machines = Schema.Struct({
@@ -120,30 +126,44 @@ const machinesOf = async (base: string, cookie: string) =>
     await textOf(fetch(`${base}/api/machines`, { headers: { cookie } }))
   ).machines;
 
-const reportsAsRoot = (machine: Machine | undefined) =>
+const versionOf = async (binary: string) => {
+  const said = await stdoutOf([binary, "--version"]);
+
+  return said.replace("devboxd v", "");
+};
+
+const reportsAsRoot = (machine: Machine | undefined, version: string) =>
   machine?.state === "online" &&
+  machine.daemon?.version === version &&
   machine.host?.root === true &&
   machine.host.ports.some((port) => port.process !== null);
 
 const untilRootOnline: (
   base: string,
   cookie: string,
+  version: string,
   deadline: number
-) => Promise<Machine | undefined> = async (base, cookie, deadline) => {
+) => Promise<Machine | undefined> = async (base, cookie, version, deadline) => {
   const machines = await machinesOf(base, cookie);
   const machine = machines.find((m) => m.name === NAME);
 
-  if (reportsAsRoot(machine) || performance.now() > deadline) {
+  if (reportsAsRoot(machine, version) || performance.now() > deadline) {
     return machine;
   }
 
   await Bun.sleep(1000);
 
-  return await untilRootOnline(base, cookie, deadline);
+  return await untilRootOnline(base, cookie, version, deadline);
 };
 
 const install = async (base: string, code: string) => {
-  const installed = await runInstaller(base, code, ENROLL_FLAGS);
+  const installed = await runInstaller(
+    base,
+    code,
+    ENROLL_FLAGS,
+    FROM ?? DEVBOXD
+  );
+
   const said = `${installed.stdout}${installed.stderr}`;
 
   check(
@@ -161,6 +181,39 @@ const install = async (base: string, code: string) => {
   console.log(said.replaceAll(/^/gmu, "    ").trimEnd());
 
   return token;
+};
+
+const upgrade = async (
+  base: string,
+  cookie: string,
+  token: string,
+  from: string
+) => {
+  const [old, next] = await Promise.all([versionOf(from), versionOf(DEVBOXD)]);
+
+  const before = await untilRootOnline(
+    base,
+    cookie,
+    old,
+    performance.now() + ONLINE_WITHIN_MS
+  );
+
+  check(
+    old !== next && reportsAsRoot(before, old),
+    `the hub has ${NAME} online on devboxd ${old}, the release it starts from`,
+    JSON.stringify(before)?.slice(0, 300)
+  );
+
+  const settings = await sudoSays("cat", SETTINGS);
+  const upgraded = await runInstaller(base, null, ENROLL_FLAGS);
+
+  check(
+    upgraded.code === 0 &&
+      (await sudoSays("cat", JOIN_FILE)) === token &&
+      (await sudoSays("cat", SETTINGS)) === settings,
+    `sudo sh daemon.sh moves it from ${old} to ${next} with no join code, and keeps its token and settings`,
+    `${upgraded.stdout}${upgraded.stderr}`
+  );
 };
 
 const checkRefusesJoinFlag = async (base: string) => {
@@ -627,34 +680,36 @@ const drive = async (base: string) => {
   const code = await joinCode(base, cookie, NAME);
   await checkRefusesJoinFlag(base);
   await installTarget();
-  const startedAt = performance.now();
+  const installedAt = performance.now();
   const token = await install(base, code);
+
+  if (FROM !== null) {
+    await upgrade(base, cookie, token, FROM);
+  }
+
+  const startedAt = FROM === null ? installedAt : performance.now();
+  const version = await versionOf(DEVBOXD);
 
   await checkRunsAsRoot();
 
   const machine = await untilRootOnline(
     base,
     cookie,
+    version,
     startedAt + ONLINE_WITHIN_MS
   );
 
   const seconds = (performance.now() - startedAt) / 1000;
 
   check(
-    reportsAsRoot(machine) &&
+    reportsAsRoot(machine, version) &&
       JSON.stringify(machine?.host?.ops) === JSON.stringify(OPS) &&
       seconds <= ONLINE_WITHIN_MS / 1000,
     `GET /api/machines shows ${NAME} online within ${ONLINE_WITHIN_MS / 1000} s, as root, with a listening port whose process it names and the ops it allows`,
     JSON.stringify(machine)?.slice(0, 300)
   );
   console.log(
-    `    ${NAME} showed online ${seconds.toFixed(1)} s after sudo sh daemon.sh started`
-  );
-  const said = await stdoutOf([DEVBOXD, "--version"]);
-  check(
-    said === `devboxd v${machine?.daemon?.version}`,
-    `GET /api/machines serves ${NAME}'s daemon.version as the devboxd daemon.sh installed says it, ${said}`,
-    JSON.stringify(machine?.daemon)
+    `    ${NAME} showed online on devboxd ${version} ${seconds.toFixed(1)} s after sudo sh daemon.sh ${FROM === null ? "started" : "ended"}`
   );
 
   checkServiceUsage(machine);

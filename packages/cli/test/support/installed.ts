@@ -45,11 +45,15 @@ export const exitUnlessInstallable = async (smoke: string) => {
   }
 };
 
-/** Runs `daemon.sh` as root with the built devboxd, and the join code where no process list shows it. */
+/**
+ * Runs `daemon.sh` as root with `binary`, the built devboxd unless told, and the join code where no
+ * process list shows it. A machine that has joined needs no code.
+ */
 export const runInstaller = async (
   base: string,
-  code: string,
-  flags: readonly string[]
+  code: string | null,
+  flags: readonly string[],
+  binary = DEVBOXD
 ) =>
   await ran(
     [
@@ -59,12 +63,15 @@ export const runInstaller = async (
       "sh",
       "daemon.sh",
       "--binary",
-      DEVBOXD,
+      binary,
       "--hub",
       base,
       ...flags,
     ],
-    { cwd: ROOT, env: { ...process.env, DEVBOX_JOIN: code } }
+    {
+      cwd: ROOT,
+      env: code === null ? process.env : { ...process.env, DEVBOX_JOIN: code },
+    }
   );
 
 /** Takes devboxd off this machine, and whatever its own uninstall left. */
