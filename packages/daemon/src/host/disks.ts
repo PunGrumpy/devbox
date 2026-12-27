@@ -105,7 +105,7 @@ export const disksHere = Effect.gen(function* () {
   const sized = yield* Effect.forEach(
     mounted,
     (m) =>
-      host.diskOf(m.mount).pipe(
+      host.diskOf(m.mount, m.fs).pipe(
         Effect.timeoutOption(DISK_READ),
         Effect.map((bytes) =>
           Option.map(

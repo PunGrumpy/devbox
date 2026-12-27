@@ -12,6 +12,7 @@ import path from "node:path";
 
 import {
   Host,
+  KILL_AFTER_MS,
   procsOf,
   runtimeDirOf,
   TIMED_OUT,
@@ -81,6 +82,13 @@ const ranOnHost = async (
   return { ...ran, tookMs: performance.now() - started };
 };
 
+const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* use(yield* Host);
+    }).pipe(Effect.provide(Host.layer))
+  );
+
 describe("Host.run", () => {
   test("stops reading at limitBytes a command that prints without end, kills it, and returns", async () => {
     const limit = 64 * 1024;
@@ -109,6 +117,45 @@ describe("Host.run", () => {
 
     expect(ran.code).toBe(TIMED_OUT);
     expect(ran.tookMs).toBeLessThan(3000);
+  });
+
+  test("kills a command that is past its time and does not stop when asked", async () => {
+    const ran = await ranOnHost(
+      ["/bin/sh", "-c", "trap '' TERM; echo here; exec sleep 30"],
+      { timeoutMs: 100 }
+    );
+
+    expect(ran).toMatchObject({ code: TIMED_OUT, stdout: "here\n" });
+    expect(ran.tookMs).toBeGreaterThan(KILL_AFTER_MS);
+    expect(ran.tookMs).toBeLessThan(KILL_AFTER_MS + 4000);
+  }, 20_000);
+});
+
+describe("Host.diskOf", () => {
+  const disk = async (mount: string, fs?: string) =>
+    await host((h) => h.diskOf(mount, fs));
+
+  test("gives a share's bytes from a stat of its own, as it gives a local disk's", async () => {
+    const [local, share] = await Promise.all([
+      disk("/", "ext4"),
+      disk("/", "nfs4"),
+    ]);
+
+    const { total, used } = Option.getOrThrow(local);
+    expect(Option.getOrThrow(share).total).toBe(total);
+    expect(Math.abs(Option.getOrThrow(share).used - used)).toBeLessThan(
+      total / 100
+    );
+  });
+
+  test("gives none for a mount that is not there, whatever its name holds", async () => {
+    expect(
+      await Promise.all([
+        disk("/made-up\nmount", "ext4"),
+        disk("/made-up\nmount", "nfs4"),
+        disk("--help", "nfs4"),
+      ])
+    ).toEqual([Option.none(), Option.none(), Option.none()]);
   });
 });
 
@@ -171,13 +218,6 @@ describe("Host.answers", () => {
     }
   });
 });
-
-const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* use(yield* Host);
-    }).pipe(Effect.provide(Host.layer))
-  );
 
 const none = () => false;
 const all = () => true;

@@ -9,7 +9,6 @@ import {
   realpathSync,
   statfsSync,
 } from "node:fs";
-import type { StatsFs } from "node:fs";
 import { lchown, statfs } from "node:fs/promises";
 import {
   availableParallelism,
@@ -93,6 +92,38 @@ const readUpTo = async (
   await reader.cancel().catch(() => null);
 
   return new TextDecoder().decode(Buffer.concat(chunks));
+};
+
+/** How long a command `run` stops has to end by itself before it is killed. */
+export const KILL_AFTER_MS = 5000;
+
+const GIVE_UP_MS = 1000;
+
+const KILLED = 137;
+
+const stopper = (child: Bun.Subprocess) => {
+  const gone = Promise.withResolvers<number>();
+  let timer: NodeJS.Timeout | undefined;
+
+  const stop = () => {
+    if (timer !== undefined) {
+      return;
+    }
+
+    child.kill();
+    timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      timer = setTimeout(() => {
+        gone.resolve(KILLED);
+      }, GIVE_UP_MS);
+    }, KILL_AFTER_MS);
+  };
+
+  const exited = Promise.race([child.exited, gone.promise]).finally(() => {
+    clearTimeout(timer);
+  });
+
+  return { stop, exited };
 };
 
 const exitedAWhile = async (exited: Promise<number>) => {
@@ -220,7 +251,9 @@ export class Host extends Context.Service<
     readonly arch: string;
     /**
      * Runs `argv` and gives how it exited and what it printed: what it printed by
-     * `READ_AFTER_EXIT_MS` after it exited, and at most `limitBytes` of each stream.
+     * `READ_AFTER_EXIT_MS` after it exited, and at most `limitBytes` of each stream. One past its
+     * `timeoutMs` that does not stop when asked is killed, and `run` returns even where the kernel
+     * cannot end it, as one that waits on a dead disk.
      */
     readonly run: (
       argv: readonly string[],
@@ -257,11 +290,15 @@ export class Host extends Context.Service<
      */
     readonly vitals: (dir: string) => Effect.Effect<Vitals>;
     /**
-     * The bytes of the filesystem mounted at `mount`, or none where it cannot be read. The read
-     * does not hold this process's thread, and an ask while one for the same mount is still out
-     * joins it, so a hung network mount holds one of the runtime's threads at most.
+     * The bytes of the filesystem of type `fs` mounted at `mount`, or none where it cannot be read.
+     * One on a disk of this machine, or whose type nobody gives, is read on one of the runtime's
+     * threads, one at a time. Any other, such as a network share, is read by a `stat` of its own, so one that hangs holds no
+     * thread every other file read needs. An ask while one for the same mount is still out joins it.
      */
-    readonly diskOf: (mount: string) => Effect.Effect<Option.Option<DiskBytes>>;
+    readonly diskOf: (
+      mount: string,
+      fs?: string
+    ) => Effect.Effect<Option.Option<DiskBytes>>;
     /**
      * Gives `file` to `uid` and `gid` without following a link at it, as `lchown` does, and says
      * whether it could. Only root gives a file to another user.
@@ -313,10 +350,7 @@ export class Host extends Context.Service<
             stderr: output,
           });
 
-          const kill = () => {
-            child.kill();
-          };
-
+          const { stop: kill, exited } = stopper(child);
           let isLate = false;
 
           const clock =
@@ -327,13 +361,13 @@ export class Host extends Context.Service<
                   kill();
                 }, options.timeoutMs);
 
-          const ended = child.exited.then((code) => {
+          const ended = exited.then((code) => {
             clearTimeout(clock);
 
             return isLate ? TIMED_OUT : code;
           });
 
-          const stop = exitedAWhile(child.exited);
+          const stop = exitedAWhile(exited);
 
           const limit = options.limitBytes ?? Infinity;
 
@@ -569,24 +603,82 @@ const vitalsReader = () => {
     });
 };
 
-const bytesOfStatfs = ({ blocks, bfree, bsize }: StatsFs) =>
-  Option.some({
-    total: blocks * bsize,
-    used: (blocks - bfree) * bsize,
-  } satisfies DiskBytes);
+const bytesOf = (blocks: number, free: number, size: number) =>
+  Option.liftPredicate(
+    {
+      total: blocks * size,
+      used: Math.max(0, blocks - free) * size,
+    } satisfies DiskBytes,
+    ({ total, used }) => Number.isFinite(total + used)
+  );
+
+const LOCAL = new Set([
+  "bcachefs",
+  "btrfs",
+  "exfat",
+  "ext2",
+  "ext3",
+  "ext4",
+  "f2fs",
+  "jfs",
+  "ntfs3",
+  "reiserfs",
+  "ufs",
+  "vfat",
+  "xfs",
+  "zfs",
+]);
+
+const STAT = ["stat", "-f", "-c", "%b %f %S", "--"];
+
+const STATED = /^(?<blocks>\d+) (?<free>\d+) (?<size>\d+)$/u;
+
+const statedBy = async (mount: string) => {
+  const child = Bun.spawn([...STAT, mount], {
+    cwd: "/",
+    env: { ...process.env, LC_ALL: "C" },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+
+  child.unref();
+  const said = await new Response(child.stdout).text();
+  const found = STATED.exec(said.trim())?.groups;
+
+  return found === undefined
+    ? Option.none<DiskBytes>()
+    : bytesOf(Number(found.blocks), Number(found.free), Number(found.size));
+};
 
 const diskReader = () => {
   const asking = new Map<string, Promise<Option.Option<DiskBytes>>>();
+  let local: Promise<unknown> = Promise.resolve();
 
-  const ask = async (mount: string) => {
+  const statfsAfter = async (before: Promise<unknown>, mount: string) => {
+    await before;
+    const { blocks, bfree, bsize } = await statfs(mount);
+
+    return bytesOf(blocks, bfree, bsize);
+  };
+
+  const askLocal = (mount: string) => {
+    const asked = statfsAfter(local, mount);
+    local = asked.catch(() => null);
+
+    return asked;
+  };
+
+  const ask = async (mount: string, fs: string | undefined) => {
     const out = asking.get(mount);
 
     if (out !== undefined) {
       return await out;
     }
 
-    const asked = statfs(mount)
-      .then(bytesOfStatfs)
+    const asked = (
+      fs === undefined || LOCAL.has(fs) ? askLocal(mount) : statedBy(mount)
+    )
       .catch(() => Option.none<DiskBytes>())
       .finally(() => {
         asking.delete(mount);
@@ -597,7 +689,8 @@ const diskReader = () => {
     return await asked;
   };
 
-  return (mount: string) => Effect.promise(async () => await ask(mount));
+  return (mount: string, fs?: string) =>
+    Effect.promise(async () => await ask(mount, fs));
 };
 
 const fromProc = () =>
