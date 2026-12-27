@@ -99,7 +99,7 @@ describe("whatever happens in between", () => {
   });
 
   test("the hub on a computer keeps each check at its minute, however long it slept or was stopped", async () => {
-    expect(await foundBy(hub, [19, 24, 42])).toEqual([]);
+    expect(await foundBy(hub, [19, 24, 42, 5_000_756])).toEqual([]);
   });
 
   test("a code joins one machine once, and what the hub says and asks of a name is of its machine alone", async () => {
