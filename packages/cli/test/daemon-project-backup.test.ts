@@ -13,13 +13,13 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { DUE_MS, isDue, SPREAD_MS } from "@devbox/daemon/deploy/backing-up.ts";
 import {
   backupEnvFile,
   backupFiles,
   environmentFile,
   whyOf,
 } from "@devbox/daemon/deploy/backup-files.ts";
-import { DUE_MS, isDue, SPREAD_MS } from "@devbox/daemon/deploy/backups.ts";
 import { LOCK_LOOK_MS, LOCK_WAIT_MS } from "@devbox/machine/backup-run.ts";
 import {
   BACKUP_RUNNING,
@@ -794,7 +794,7 @@ describe("devboxd backup", () => {
     );
 
     expect(value.code).not.toBe(0);
-    expect(value.err).toContain("another backup of a project runs");
+    expect(value.err).toContain("another backup runs");
     expect(existsSync(backupFiles(server, "web").last)).toBe(false);
   });
 });

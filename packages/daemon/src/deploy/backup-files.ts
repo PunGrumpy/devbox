@@ -22,6 +22,9 @@ export const backupEnvFile = ({ etc }: BackupPlaces) =>
 export const backupDir = ({ state }: BackupPlaces) =>
   path.join(state, "backup");
 
+/** The folders under `backupDir` with one for each thing of a kind devboxd backs up. */
+export const BACKED_UP = ["projects", "databases"] as const;
+
 /** What devboxd writes for the backups of `project`. */
 export const backupFiles = (places: BackupPlaces, project: string) => {
   const dir = path.join(backupDir(places), "projects", project);
@@ -35,6 +38,22 @@ export const backupFiles = (places: BackupPlaces, project: string) => {
     stage: absolutePath(path.join(work, "sqlite")),
     excludes: path.join(work, "sqlite-excludes"),
     env: path.join(dir, "restic.env"),
+  };
+};
+
+/** What devboxd writes for the backups of `database`, and the folder it puts one to restore in. */
+export const databaseBackupFiles = (places: BackupPlaces, database: string) => {
+  const dir = path.join(backupDir(places), "databases", database);
+  const work = path.join(dir, "work");
+
+  return {
+    dir,
+    work,
+    last: path.join(dir, "last.json"),
+    begun: path.join(dir, "begun"),
+    dumps: path.join(dir, "dumps.json"),
+    restore: path.join(dir, "restore"),
+    stage: absolutePath(path.join(work, "dump")),
   };
 };
 
@@ -178,13 +197,16 @@ const mustHave = (tools: readonly string[]) =>
 /** The snapshots of `project` in a repository, told from every other's by this tag. */
 export const tagOf = (project: string) => `project-${project}`;
 
+/** The snapshots of `database` in a repository, told from every other's by this tag. */
+export const databaseTagOf = (database: string) => `database-${database}`;
+
 /**
- * The repository in the env file, for the snapshots of `project`, once the machine has `tools`.
+ * The repository in the env file, for the snapshots under `tag`, once the machine has `tools`.
  * The password comes in the environment, wherever the file said it was.
  */
 export const repositoryFor = (
   places: BackupPlaces,
-  project: string,
+  tag: string,
   tools: readonly string[]
 ) =>
   Effect.gen(function* () {
@@ -226,6 +248,7 @@ export const repositoryFor = (
 
     return {
       host,
+      tag,
       env: {
         ...others,
         ...password,
@@ -233,7 +256,6 @@ export const repositoryFor = (
         RESTIC_HOST: host,
       },
       shows: false,
-      tag: tagOf(project),
     } satisfies Repository;
   });
 
