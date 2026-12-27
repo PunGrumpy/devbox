@@ -1,7 +1,4 @@
-import type { PropsWithChildren, ReactNode } from "react";
-
-import { IconTile } from "@/components/brand";
-import { PILL } from "@/components/frame";
+import { SearchIcon } from "@/components/icons";
 import {
   MenuCell,
   MenuHead,
@@ -10,74 +7,65 @@ import {
   TAB_RULE,
   useVisibleTab,
 } from "@/components/list";
-import { TOOL_SELECT } from "@/components/tab-parts";
+import { FEW, fadeAt } from "@/lib/skeleton";
 
-/** A grey block, for what is not text: an icon, a gauge, a picture. `className` gives its size. */
+/** A grey block, for what is not text. `className` gives its size. */
 export const Skeleton = ({ className }: { className: string }) => (
   <span className={`skeleton block shrink-0 ${className}`} />
 );
 
-interface WordProps extends PropsWithChildren {
-  /** How long the text is, in letters, where only the hub knows what it says. */
-  letters?: number;
+interface WordProps {
+  letters: number;
+  /** How wide what comes is, in letters, where that is more than the bar shows. */
+  room?: number;
 }
 
-/**
- * Text that has not come, as a bar on each line it would take. Words the page knows before the hub
- * answers go in as `children`, unseen, so the bar is as wide as they are and wraps where they
- * would. Either way the line is as tall as the text around it makes it.
- */
-export const Word = ({ children, letters }: WordProps) => (
-  <span className="min-w-0">
+/** A bar for text only the hub knows, on a line as tall as the text around it makes it. */
+export const Word = ({ letters, room = letters }: WordProps) => (
+  <span
+    className="flex h-lh max-w-full items-center"
+    style={{ width: `${room}ch` }}
+  >
     <span
-      className="skeleton box-decoration-clone text-transparent"
-      style={
-        letters === undefined
-          ? undefined
-          : { paddingInlineStart: `${letters}ch` }
-      }
-    >
+      className="skeleton h-2"
+      style={{ width: `${(letters / room) * 100}%` }}
+    />
+  </span>
+);
+
+/** Lines of a list, a bar on each. */
+export const Lines = ({
+  className = "min-h-8 text-sm",
+  names = FEW.slice(0, 3),
+}: {
+  className?: string;
+  names?: readonly number[];
+}) => (
+  <>
+    {names.map((name, index) => (
+      <span
+        className={`flex items-center ${className}`}
+        key={name}
+        style={fadeAt(index, names.length)}
+      >
+        <Word letters={name + 8} />
+      </span>
+    ))}
+  </>
+);
+
+/** A `ToolSearch` that takes no text yet. */
+export const SearchBox = ({ children }: { children: string }) => (
+  <span className="text-muted relative max-w-65 min-w-0 flex-[1_1_9rem]">
+    <SearchIcon className="absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+    <span className="edge flex h-8 w-full items-center overflow-hidden rounded-full pr-3 pl-8 text-sm whitespace-nowrap [--fill:var(--surface)]">
       {children}
     </span>
   </span>
 );
 
-/** A `PILL` button, its ring drawn and its words a bar. */
-export const PillWord = ({
-  children,
-  icon = false,
-}: PropsWithChildren<{ icon?: boolean }>) => (
-  <span className={PILL}>
-    {icon ? <Skeleton className="size-3.5" /> : null}
-    <Word>{children}</Word>
-  </span>
-);
-
-/** A round button that is only its glyph until it is hovered. */
-export const Glyph = ({ className }: { className: string }) => (
-  <span className={`grid shrink-0 place-items-center ${className}`}>
-    <Skeleton className="size-3.5" />
-  </span>
-);
-
-/** A `ToolSearch`, its edge drawn and its placeholder a bar. */
-export const SearchBox = ({ children }: { children: string }) => (
-  <span className="relative max-w-65 min-w-0 flex-[1_1_9rem]">
-    <span className="edge flex h-8 w-full items-center overflow-hidden rounded-full pr-3 pl-8 text-sm whitespace-nowrap [--fill:var(--surface)]">
-      <Word>{children}</Word>
-    </span>
-  </span>
-);
-
-/** A row's logo tile, empty but for a block. */
-export const TileMark = () => (
-  <IconTile>
-    <Skeleton className="size-5" />
-  </IconTile>
-);
-
 interface TabWordsProps {
-  /** Whether each tab says how many it holds after its name. */
+  /** Whether each tab counts what is on it. */
   counted?: boolean;
   current: string;
   tabs: readonly { readonly key: string; readonly label: string }[];
@@ -96,10 +84,12 @@ export const TabWords = ({ counted = false, current, tabs }: TabWordsProps) => {
             data-tab={key}
             key={key}
           >
-            <span className={`${TAB_PILL} ${key === current ? "bg-fg/8" : ""}`}>
-              <Word>{label}</Word>
-              {counted ? <Word letters={1} /> : null}
+            <span
+              className={`${TAB_PILL} ${key === current ? "bg-fg/8 text-fg" : "text-muted"}`}
+            >
+              {label}
             </span>
+            {counted ? <span className="ml-1 w-[1ch]" /> : null}
           </span>
         ))}
       </div>
@@ -107,56 +97,84 @@ export const TabWords = ({ counted = false, current, tabs }: TabWordsProps) => {
   );
 };
 
-/** One column of a table: its head's words, and what stands in for its cell in a row. */
+/** One column of a table. */
 export interface Column {
-  /** The cell, given how many letters name its row. */
-  cell: (name: number) => ReactNode;
   /** Classes for the head and every cell, such as the ones that hide a narrow table's column. */
   className?: string;
   head: string;
+  /** How long its bar is. A column without one stays empty. */
+  letters?: number;
+  /** How wide its cells are, in letters, so that its head stays where it is. */
+  room?: number;
 }
 
 interface TableWordsProps {
   columns: readonly Column[];
-  /** A row over the others, such as the day they are from. */
-  lead?: ReactNode;
+  /** Whether the rows come under a day. */
+  dated?: boolean;
   /** Whether each row ends in a menu. */
   menu?: boolean;
-  names: readonly number[];
-  rowClassName?: string;
+  /** Which column has each row's name, by its place. The first when left out. */
+  named?: number;
+  names?: readonly number[];
 }
 
-/** The head and rows of a table, for a `FlushTable` or a `FrameTable`: a row for each of `names`. */
+interface CellProps {
+  column: Column;
+  name?: number;
+}
+
+const Cell = ({ column: { letters, room }, name }: CellProps) => {
+  const shown = name ?? letters;
+
+  return shown === undefined ? (
+    <span className="block" style={{ width: `${room ?? 0}ch` }} />
+  ) : (
+    <Word letters={shown} room={room} />
+  );
+};
+
+/** The head of a table and a few of its rows, for a `FlushTable` or a `FrameTable`. */
 export const TableWords = ({
   columns,
-  lead,
+  dated = false,
   menu = false,
-  names,
-  rowClassName,
+  named = 0,
+  names = FEW,
 }: TableWordsProps) => (
   <>
     <thead>
       <tr>
         {columns.map(({ className = "", head }) => (
           <th className={`text-left ${className}`} key={head} scope="col">
-            <Word>{head}</Word>
+            {head}
           </th>
         ))}
         {menu ? <MenuHead /> : null}
       </tr>
     </thead>
     <tbody>
-      {lead}
-      {names.map((name) => (
-        <tr className={rowClassName} key={name}>
-          {columns.map(({ cell, className = "", head }) => (
-            <td className={className} key={head}>
-              {cell(name)}
+      {dated ? (
+        <tr>
+          <td className="bg-fg/4 h-8! text-sm" colSpan={columns.length}>
+            <Word letters={8} />
+          </td>
+        </tr>
+      ) : null}
+      {names.map((name, index) => (
+        <tr
+          className={dated ? "[&>td]:h-11.25" : ""}
+          key={name}
+          style={fadeAt(index, names.length)}
+        >
+          {columns.map((column, place) => (
+            <td className={column.className} key={column.head}>
+              <Cell column={column} name={place === named ? name : undefined} />
             </td>
           ))}
           {menu ? (
             <MenuCell>
-              <Skeleton className="size-[1.8rem] rounded-full" />
+              <span className="block size-[1.8rem]" />
             </MenuCell>
           ) : null}
         </tr>
@@ -171,23 +189,13 @@ interface LineOfProps {
   tall?: boolean;
 }
 
-/** A labelled field of a form, with the line under it that says what is wrong. */
+/** A labelled field of a form that takes no text yet, with the line under it. */
 export const LineOf = ({ children, tall = false }: LineOfProps) => (
   <span className="flex flex-col gap-2 text-sm">
-    <span>
-      <Word>{children}</Word>
-    </span>
+    <span className="text-muted">{children}</span>
     <span
       className={`edge rounded-panel [--fill:var(--surface)] ${tall ? "h-19.5" : "h-9.5"}`}
     />
     <span className="h-4" />
-  </span>
-);
-
-/** A pick in a tool row, such as which log to read. */
-export const PickWord = ({ children }: { children: string }) => (
-  <span className={TOOL_SELECT}>
-    <Word>{children}</Word>
-    <Skeleton className="size-3.5" />
   </span>
 );
