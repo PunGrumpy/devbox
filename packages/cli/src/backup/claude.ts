@@ -14,7 +14,7 @@ import {
 } from "../machine/instructions.ts";
 import { t3SettingsPath } from "../machine/plan.ts";
 
-/** Where this machine keeps its agents' data and T3 Code its own, as its last `devbox up` set them. */
+/** The folders the last `devbox up` set, or the defaults when its file cannot be read. */
 export const foldersOf = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -47,10 +47,9 @@ const nameOf = (dir: string) => {
 };
 
 /**
- * The Claude homes T3 Code's settings in the folder `root` name beside `$DATA/.claude`, which the
- * sources file lists. A home's name comes from its path alone, so it stays when another is added. A
- * home that holds the whole home directory is none. `unread` names settings that are there and say
- * nothing devbox can read, so somebody hears that homes may be missing.
+ * The Claude homes in the T3 Code settings under `root`, except `$DATA/.claude` and any that holds
+ * `home`. A name comes from the path alone, so it stays when another home is added. `unread` is the
+ * settings file when devbox cannot parse it.
  */
 export const claudeSources = (home: string, root = "/") =>
   Effect.gen(function* () {
@@ -84,7 +83,7 @@ export const claudeSources = (home: string, root = "/") =>
     };
   });
 
-/** What Claude Code can download again, in each of `homes`. */
+/** What Claude Code can download again. */
 export const claudeCaches = (homes: readonly Source[]) =>
   homes.flatMap(({ path: dir }) => [
     path.join(dir, "plugins", "cache"),

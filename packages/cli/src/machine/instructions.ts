@@ -26,7 +26,6 @@ const T3Settings = Schema.fromJsonString(
   })
 );
 
-/** Whether `text` is settings of T3's that `claudeHomes` can read. */
 export const isT3Settings = (text: string) =>
   Option.isSome(Schema.decodeUnknownOption(T3Settings)(text));
 

@@ -313,11 +313,7 @@ const readSources = Effect.gen(function* () {
   return sources;
 });
 
-/**
- * The sources that exist: those the sources file lists, and each Claude home T3 Code uses that is in
- * none of them. The homes are looked up each time, since T3 Code gets a new one long after the
- * sources file was written.
- */
+/** Claude homes are looked up each time, since T3 Code gets new ones after the sources file is written. */
 export const loadSources = Effect.gen(function* () {
   const { home } = yield* Locations;
   const sources = yield* Effect.flatMap(readSources, resolveSources);
