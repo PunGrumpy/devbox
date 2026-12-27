@@ -205,13 +205,14 @@ export const withConnection = (
 
 /** `record` as a report carries it. */
 export const reported = (
-  { engine, last, live, name, projects, version }: DatabaseRecord,
+  { engine, from, last, live, name, projects, version }: DatabaseRecord,
   running: boolean,
   backup: DatabaseBackup | null
 ) =>
   ({
     backup,
     engine,
+    from,
     last,
     name,
     projects,
