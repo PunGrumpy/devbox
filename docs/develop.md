@@ -46,4 +46,4 @@ The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its
 
 A pull request that changes `packages/daemon` or `packages/machine` adds a changeset with `bun changeset`, which asks what changed. Name `@devbox/daemon` in it, and write it for the person who runs devboxd as root. When nothing in it reaches them, run `bun changeset add --empty`. CI fails a pull request that has neither.
 
-To release, run `bun run version` on a branch and open the result as a pull request. Merging it publishes `devboxd-v<version>` with the notes from the changesets. To build and check a release without publishing it, run `gh workflow run release.yml -f dry_run=true`.
+To release, run `bun run version` on a branch and open the result as a pull request. Merging it publishes `devboxd-v<version>` with the notes from the changesets. To build and check a release without publishing it, run `gh workflow run release.yml -f dry_run=true`. Both also install the release that is out now, move it to the new binary, and run the arm64 binary on arm64.
