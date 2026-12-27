@@ -391,7 +391,9 @@ const watchIt = (kept: Kept) =>
       return;
     }
 
-    if (!isDue(kept.checks, yield* nowIso)) {
+    const begun = yield* nowIso;
+
+    if (!isDue(kept.checks, begun)) {
       return;
     }
 
@@ -401,7 +403,7 @@ const watchIt = (kept: Kept) =>
     const isUnknown = Option.isNone(met) && (yield* dockerAnswers);
 
     if (!isUnknown && isAtRest(kept)) {
-      yield* nowChecked(kept, checkedAt(kept.checks, why, yield* nowIso));
+      yield* nowChecked(kept, checkedAt(kept.checks, why, begun));
     }
   });
 
