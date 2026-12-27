@@ -1,7 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { Root } from "react-dom/client";
 
 import type { Machine } from "@/lib/machines";
@@ -10,7 +9,7 @@ import { parseRoute } from "@/lib/route";
 
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 
 const HOST = {
   disks: [],
@@ -155,8 +154,6 @@ const show = async (...drawn: Parameters<typeof draw>) => {
   await draw(...drawn);
 };
 
-const ANSWERED_MS = 20;
-
 const press = async (target: HTMLElement | undefined) => {
   if (target === undefined) {
     throw new Error("there is nothing to press");
@@ -165,9 +162,7 @@ const press = async (target: HTMLElement | undefined) => {
   await step(() => {
     target.click();
   });
-  await act(async () => {
-    await Bun.sleep(ANSWERED_MS);
-  });
+  await settle();
 };
 
 const main = () => document.querySelector("main");

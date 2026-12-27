@@ -1,4 +1,12 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "bun:test";
 import { createECDH } from "node:crypto";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -11,7 +19,7 @@ import type { RepoSaid } from "@/lib/repo-look";
 
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 import { endVisits, visit } from "./support/visit";
 
 const SHOP = project("shop", {
@@ -191,14 +199,6 @@ const Page = ({ on }: { on: readonly Machine[] }) => {
 
 let root: Root | null = null;
 
-const ANSWERED_MS = 20;
-
-const settle = async () => {
-  await act(async () => {
-    await Bun.sleep(ANSWERED_MS);
-  });
-};
-
 const report = async (...on: readonly Machine[]) => {
   await step(() => {
     root?.render(<Page on={on} />);
@@ -257,18 +257,26 @@ const DOMAIN = "Domain";
 const DOMAINS = "Domains, one on each line";
 
 const pause = async () => {
-  await act(async () => {
-    await Bun.sleep(LOOK_PAUSE_MS);
+  await step(() => {
+    jest.advanceTimersByTime(LOOK_PAUSE_MS);
   });
   await settle();
 };
 
 const posted = () => sent.filter((each) => each.startsWith("POST"));
 
+let visits = 0;
+
+beforeEach(() => {
+  visits += 1;
+  jest.useFakeTimers();
+});
+
 afterEach(async () => {
   await step(() => {
     root?.unmount();
   });
+  jest.useRealTimers();
   document.body.replaceChildren();
   endVisits();
   listed = [SHOP];
@@ -1048,7 +1056,7 @@ const comeTo = async (key: string, hash: string, on = EDGE) => {
     root?.unmount();
   });
   document.body.replaceChildren();
-  visit(key);
+  visit(`${visits} ${key}`);
   await mount(hash, on);
 };
 

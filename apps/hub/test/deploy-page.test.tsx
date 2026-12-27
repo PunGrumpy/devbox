@@ -9,7 +9,7 @@ import type { Project } from "@/lib/projects";
 
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 
 const SHOP = project("shop", {
   deployment: { kept: "2", live: "3", next: null },
@@ -143,14 +143,6 @@ const Page = ({ on }: { on: Machine }) => {
 };
 
 let root: Root | null = null;
-
-const ANSWERED_MS = 20;
-
-const settle = async () => {
-  await act(async () => {
-    await Bun.sleep(ANSWERED_MS);
-  });
-};
 
 const mount = async (on: Machine, at = AT) => {
   window.location.hash = at;

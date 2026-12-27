@@ -1,12 +1,21 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act, useState } from "react";
+import { useState } from "react";
 import type { Root } from "react-dom/client";
 
 import { Skills } from "@/components/skills";
 import {
   installsWords,
+  SEARCH_PAUSE_MS,
   searchSkills,
   SearchFailedError,
   typedRef,
@@ -15,9 +24,7 @@ import { skillRefOf, toggledRef } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 import { getHubState } from "@/lib/store";
 
-import { step } from "./support/step";
-
-const PAUSE_MS = 320;
+import { settle, step } from "./support/step";
 
 const refOf = (text: string) => {
   const ref = skillRefOf(text);
@@ -59,9 +66,10 @@ let root: Root | null = null;
 let submitted = 0;
 
 const pause = async () => {
-  await act(async () => {
-    await Bun.sleep(PAUSE_MS);
+  await step(() => {
+    jest.advanceTimersByTime(SEARCH_PAUSE_MS);
   });
+  await settle();
 };
 
 interface HarnessProps {
@@ -119,10 +127,15 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 
+beforeEach(() => {
+  jest.useFakeTimers();
+});
+
 afterEach(async () => {
   await step(() => {
     root?.unmount();
   });
+  jest.useRealTimers();
   root = null;
   document.body.replaceChildren();
   asked = [];
