@@ -244,20 +244,18 @@ const Row = ({ each, machines, now, open, projects }: RowProps) => {
 const NOTE = "text-muted max-w-(--measure) text-sm";
 
 interface OlderProps extends Pick<RecordState, "next" | "older"> {
-  /** How many changes the page has read. */
-  count: number;
   narrowed: boolean;
   onOlder: () => void;
-  /** How many rows show, with the runs nobody here asked for and without what a search leaves out. */
+  readSoFar: number;
   shown: number;
 }
 
 const OlderRows = ({
-  count,
   narrowed,
   next,
   older,
   onOlder,
+  readSoFar,
   shown,
 }: OlderProps) => {
   const note = useRef<HTMLParagraphElement>(null);
@@ -287,7 +285,7 @@ const OlderRows = ({
           </button>
           {narrowed ? (
             <p className="text-muted text-sm tabular-nums">
-              {`This looks through the ${changeCount(count)} read so far.`}
+              {`This looks through the ${changeCount(readSoFar)} read so far.`}
             </p>
           ) : null}
           {older.kind === "failed" ? (
@@ -457,11 +455,11 @@ export const ActivityList = ({
       {show === "setup" ? <Silent machines={machines} /> : null}
       {rows === null ? null : (
         <OlderRows
-          count={rows.length}
           narrowed={show !== "all" || query.trim() !== ""}
           next={next}
           older={older}
           onOlder={onOlder}
+          readSoFar={rows.length}
           shown={found.length}
         />
       )}

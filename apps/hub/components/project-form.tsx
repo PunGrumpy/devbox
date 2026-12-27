@@ -542,13 +542,14 @@ interface SendProps extends Omit<NoteProps, "held"> {
 
 const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
   const held = !busy && project !== null && project.deployment.next !== null;
+  const isTaken = rest.sending.phase === "taken";
 
   return (
     <ActionRow note={<Note {...rest} held={held} project={project} />}>
       <button
         aria-busy={busy}
         className={PRIMARY}
-        disabled={blocked || held}
+        disabled={blocked || held || isTaken}
         ref={act}
         type="submit"
       >
@@ -708,7 +709,6 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
             act={act}
             blocked={
               moved ||
-              sending.phase === "taken" ||
               look.reading ||
               machine === null ||
               !takesAll(machine, rows)
