@@ -190,7 +190,7 @@ The last step is what starts the nightly backups. Until then each one fails and 
 
 ### What a backup leaves out
 
-- **A consistent copy of any other database.** PostgreSQL, MySQL and the like are copied while they write, and such a copy may not open. Have the project dump the database to a file in the folder.
+- **A consistent copy of any other database.** PostgreSQL, MySQL and the like are copied while they write, and such a copy may not open. devboxd dumps the [databases it runs](databases.md#back-it-up) itself. Have the project dump any other to a file in the folder.
 - **Everything outside `data`.** That is the project's settings, its secrets, its deploy key, its images and Caddy's certificates.
 - **A folder marked as a cache** with a `CACHEDIR.TAG` file, and any `*.sqlite-wal`, `*.sqlite-shm`, `*.db-wal` or `*.db-shm` file.
 - **A project you removed.** Its volumes stay on the machine and its backups in the repository, but no new one is made.

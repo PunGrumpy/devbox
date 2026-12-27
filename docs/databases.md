@@ -1,15 +1,15 @@
 # Run databases
 
-A machine can run PostgreSQL for you. devboxd makes the server, keeps it running, brings it to the newest release of its version, and connects your projects to it.
+A machine can run PostgreSQL for you. devboxd makes the server, keeps it running, brings it to the newest release of its version, connects your projects to it, and dumps it each night.
 
-> No backup is made of a database yet, and the hub has no page for them. A project can also use a database that runs somewhere else: write its address as [a secret](projects.md#give-it-secrets).
+> The hub has no page for databases yet. A project can also use a database that runs somewhere else: write its address as [a secret](projects.md#give-it-secrets).
 
 ## Before you start
 
-The machine needs [devboxd](daemon.md) and Docker, and root there has to allow two ops:
+The machine needs [devboxd](daemon.md) and Docker, and root there has to allow three ops:
 
 ```sh
-sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops database,remove-database
+sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops database,backup-database,remove-database
 ```
 
 `--ops` replaces the list from before, so name the others you allow too.
@@ -17,6 +17,7 @@ sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --ops databa
 | Op | What it lets the hub do |
 | --- | --- |
 | `database` | Make a database, update one, and connect a project or disconnect it |
+| `backup-database` | [Dump](#back-it-up) one now, and [restore](#bring-it-back) a dump into a new database |
 | `remove-database` | Take one off the machine, and leave its volume |
 
 A hub names an engine and a version, and never an image. devboxd holds the list: `postgresql` at `18` or `19`.
@@ -52,11 +53,60 @@ A project or a database that is connected is not removed. Disconnect them first.
 
 When the new one does not start, or takes no connections for two minutes, devboxd starts the image from before again on the same data and says why.
 
-A database never moves from 18 to 19. PostgreSQL cannot open the files of another major version.
+A database never moves from 18 to 19, since PostgreSQL cannot open the files of another major version. [Restore a dump](#bring-it-back) into a new database of version 19 instead, then connect your projects to that one.
+
+## Back it up
+
+devboxd dumps every database each night to the encrypted [restic](https://restic.net) repository in `/etc/devbox/backup/env`, the one your projects' folders go to. [Set it up](projects.md#set-it-up) once, and there is nothing to turn on for a database.
+
+- A dump is made with `pg_dump`. It holds what was there when it began, and nobody has to stop reading or writing.
+- It runs between 03:30 and 04:00 Asia/Bangkok, after an update that is on its way. A database that was never dumped gets its first one within minutes.
+- devboxd keeps 7 daily, 4 weekly and 6 monthly dumps of each, under the tag `database-<name>`.
+- `{"act": "dump", "database": "main"}` to `POST /api/machines/<name>/backup-database` makes one now. While it reads the database, an update and a removal are refused.
+- `host.databases` has a `backup` for each: whether one runs, how the last one ended, and the `dumps` you can restore. It is `null` where nobody set backups up.
+- The dump waits on the machine's disk while it is sent. devboxd starts none when the disk has less room than the database takes.
+
+> [!WARNING]
+> A dump each night can lose up to a day of changes. When you need less than that, run PostgreSQL somewhere that archives its log.
+
+## Bring it back
+
+`{"act": "restore", "database": "main-2", "from": "main", "engine": "postgresql", "version": "18"}` to `POST /api/machines/<name>/backup-database` makes a **new** database from the newest dump of `main`. Add `"dump": "1a2b3c4d"` for an older one. Nothing that runs is changed.
+
+`last` says how it goes, as for one you make. When it is `settled`, look at the data, then connect your project to the new one. The project finds what it had, and gets a new password. When a restore fails, an update tries it again.
+
+- **The new name** has to be one that is not used, and has no volume left from a removed database.
+- **The version** is the dump's or a newer one.
+- **A project's own login reads its dump**, and not PostgreSQL's owner, since a dump holds functions the project wrote. An extension that only a superuser may create makes the restore fail.
+
+On a new machine:
+
+1. Write the same `/etc/devbox/backup/env` and password, with `RESTIC_HOST=<the old machine's name>`.
+2. Restore `main` from `main`, before you make any other database of that name.
+3. Set your projects up, and connect them.
+
+Its nightly dumps then go on from there. If you make an empty `main` first, each night's dump fails instead and says that the repository has backups this machine did not make, so the empty one never takes the place of your data.
+
+### By hand
+
+Root on the machine can dump one, or leave a dump in a folder. Neither needs the hub:
+
+```sh
+sudo devboxd backup database run main
+sudo devboxd backup database fetch main /root/main-dump
+```
+
+The folder holds a file for each project, in the custom format of `pg_dump`. `pg_restore --no-owner --dbname=<address>` reads one into any PostgreSQL.
+
+### What a dump leaves out
+
+- **The passwords.** A project gets a new one when you connect it.
+- **Settings a project put on its login or its whole database**, with `ALTER ROLE ... SET` or `ALTER DATABASE ... SET`, and the rights it gave on its tables.
+- **Databases you made yourself** on that server. devboxd dumps the ones it made for projects.
 
 ## Remove it
 
-`DELETE /api/machines/<name>/database?database=main` takes the server, its image and its password off the machine. **The volume stays**, and a new database of the same name and version opens it again. Delete it on the machine once you are sure:
+`DELETE /api/machines/<name>/database?database=main` takes the server, its image and its password off the machine. No new dump is made, and the ones in the repository stay. **The volume stays**, and a new database of the same name and version opens it again. Delete it on the machine once you are sure:
 
 ```sh
 sudo docker volume rm devbox--db-main
@@ -75,7 +125,7 @@ The server runs with `no-new-privileges` and five of root's capabilities, the on
 
 ## When the machine or devboxd stops
 
-Docker starts the server again at boot. devboxd goes on from where it was with a new database, an update or a removal. [`bun run verify`](develop.md#check-the-models) checks its rules in every order failures can fall in: two servers never share a volume, a volume that was in use is never emptied, and a database whose first start was cut off is never taken for one that works.
+Docker starts the server again at boot. devboxd goes on from where it was with a new database, a restore, an update or a removal, and makes a dump that was cut short again. [`bun run verify`](develop.md#check-the-models) checks its rules in every order failures can fall in: two servers never share a volume, a volume that was in use is never emptied, a database whose first start was cut off is never taken for one that works, and neither is one whose dump was read in halfway.
 
 ## Where it keeps things
 
@@ -83,6 +133,7 @@ Docker starts the server again at boot. devboxd goes on from where it was with a
 | --- | --- |
 | `/var/lib/devbox/databases/<database>.json` | The database, the image it runs, its projects and how the last ask went, `0600` |
 | `/var/lib/devbox/databases/<database>.password` | The password PostgreSQL's image asked for, `0600` |
+| `/var/lib/devbox/backup/databases/<database>` | How its last backup went, and the dumps there are |
 | The volume `devbox--db-<database>` | Its data, and the logins of its projects |
 | `/etc/devbox/projects/<project>.env` | The address each connected project got |
 
