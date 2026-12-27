@@ -75,7 +75,7 @@ const Row = ({
       {href === null ? null : (
         <a
           aria-label={`Open ${name}`}
-          className="edge text-muted hover:text-fg relative grid size-[1.8rem] shrink-0 place-items-center rounded-full [--fill:var(--page)] pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+          className="edge text-muted hover:text-fg relative grid size-[1.8rem] shrink-0 place-items-center rounded-full [--fill:var(--page)] pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
           href={href}
           rel="noreferrer"
           target="_blank"
