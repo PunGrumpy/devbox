@@ -213,6 +213,7 @@ const hungHub = async ({ reads }: { readonly reads: boolean }) => {
 
 describe("Http.dial, to a hub that goes wrong", () => {
   let closed: Ended;
+  let cutAfterMs = Infinity;
 
   beforeAll(async () => {
     const hub = await hungHub({ reads: true });
@@ -227,15 +228,18 @@ describe("Http.dial, to a hub that goes wrong", () => {
     });
 
     await opened.promise;
+    const at = performance.now();
     line.close();
     line.close();
     closed = await ended.promise;
     await hub.cut;
+    cutAfterMs = performance.now() - at;
     hub.stop();
   }, 60_000);
 
   test("cuts a closed socket whose other side never closes it, so none is left open", () => {
     expect(closed.kind).toBe("closed");
+    expect(cutAfterMs).toBeLessThan(9000);
   });
 
   test("drops a socket whose other side reads nothing of what it is sent", async () => {

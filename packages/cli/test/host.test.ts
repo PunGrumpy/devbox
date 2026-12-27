@@ -82,6 +82,14 @@ const ranOnHost = async (
   return { ...ran, tookMs: performance.now() - started };
 };
 
+const isAlive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
 const host = async <A>(use: (h: Host["Service"]) => Effect.Effect<A>) =>
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -94,12 +102,14 @@ const disk = async (mount: string, fs?: string) =>
 
 describe("Host.run", () => {
   let stubborn: Awaited<ReturnType<typeof ranOnHost>>;
+  let isLeft = true;
 
   beforeAll(async () => {
     stubborn = await ranOnHost(
-      ["/bin/sh", "-c", "trap '' TERM; echo here; exec sleep 30"],
+      ["/bin/sh", "-c", "trap '' TERM; echo $$; exec sleep 30"],
       { timeoutMs: 100 }
     );
+    isLeft = isAlive(Number(stubborn.stdout));
   }, 60_000);
 
   test("stops reading at limitBytes a command that prints without end, kills it, and returns", async () => {
@@ -132,7 +142,8 @@ describe("Host.run", () => {
   });
 
   test("kills a command that is past its time and does not stop when asked", () => {
-    expect(stubborn).toMatchObject({ code: TIMED_OUT, stdout: "here\n" });
+    expect(stubborn.code).toBe(TIMED_OUT);
+    expect(isLeft).toBe(false);
     expect(stubborn.tookMs).toBeGreaterThan(KILL_AFTER_MS);
     expect(stubborn.tookMs).toBeLessThan(KILL_AFTER_MS + 4000);
   });
@@ -154,6 +165,28 @@ describe("Host.diskOf", () => {
       );
     }
   );
+
+  test("asks a program of its own for a share alone, so a hung one holds up no local disk", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "devbox-stat-"));
+    const saved = process.env.PATH;
+
+    writeFileSync(path.join(dir, "stat"), "#!/bin/sh\necho 100 40 4096\n", {
+      mode: 0o755,
+    });
+    process.env.PATH = dir;
+
+    try {
+      const [local, share] = await Promise.all([
+        disk("/", "ext4"),
+        disk("/", "nfs4"),
+      ]);
+
+      expect(share).toEqual(Option.some({ total: 409_600, used: 245_760 }));
+      expect(local).not.toEqual(share);
+    } finally {
+      process.env.PATH = saved;
+    }
+  });
 
   test("gives none for a mount that is not there, whatever its name holds", async () => {
     expect(
