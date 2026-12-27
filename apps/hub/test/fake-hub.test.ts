@@ -17,6 +17,9 @@ interface AskAs extends Ask {
 
 const READS = [
   "agent-tokens",
+  "invites",
+  "login",
+  "machines",
   "month",
   "notice-places",
   "people",
@@ -38,6 +41,12 @@ const FOR_OWNERS = [
     method: "POST",
     path: "/api/people",
   },
+  {
+    body: { for: "friend@example.com", role: "viewer" },
+    method: "POST",
+    path: "/api/invites",
+  },
+  { method: "DELETE", path: "/api/invites/999" },
   { body: { role: "viewer" }, method: "PUT", path: "/api/people/1" },
   { method: "DELETE", path: "/api/people/1" },
   {
@@ -50,6 +59,10 @@ const FOR_OWNERS = [
   { method: "POST", path: "/api/machines/edge-7/reboot" },
   { method: "POST", path: "/api/machines/edge-7/updates" },
 ];
+
+const TOKEN = { token: "x".repeat(43) };
+
+const LOOK = { body: TOKEN, method: "POST", path: "/api/invites/look" };
 
 const FOR_MEMBERS = [
   {
@@ -73,6 +86,12 @@ const WRONG = [
   { method: "DELETE", path: "/api/notice-places/none" },
   { method: "POST", path: "/api/notice-places/none/test" },
   { body: {}, method: "POST", path: "/api/people" },
+  { body: { role: "none" }, method: "PUT", path: "/api/people/1" },
+  { body: {}, method: "POST", path: "/api/invites" },
+  { body: {}, method: "POST", path: "/api/enroll" },
+  { body: { name: "edge 20" }, method: "POST", path: "/api/enroll" },
+  { method: "GET", path: "/api/cloudflare" },
+  { method: "DELETE", path: "/api/machines/nowhere" },
   { method: "GET", path: "/api/record?before=x" },
   { method: "GET", path: "/api/skills?q=a" },
   { method: "GET", path: "/api/repo?url=nope" },
@@ -93,7 +112,7 @@ const as = (role: AskAs["role"], asks: readonly Ask[]) =>
   asks.map((ask) => ({ ...ask, role }) satisfies AskAs);
 
 const SIGNED_IN = [
-  ...as("viewer", [...READS, ...FOR_OWNERS, ...FOR_MEMBERS]),
+  ...as("viewer", [...READS, LOOK, ...FOR_OWNERS, ...FOR_MEMBERS]),
   ...as("member", [...READS, ...FOR_OWNERS]),
   ...as("owner", [
     ...READS,
@@ -108,7 +127,13 @@ const SIGNED_IN = [
   ]),
 ];
 
-const SIGNED_OUT = as("nobody", [...READS, ...FOR_OWNERS, ...FOR_MEMBERS]);
+const SIGNED_OUT = as("nobody", [
+  ...READS,
+  LOOK,
+  { ...LOOK, path: "/api/invites/take" },
+  ...FOR_OWNERS,
+  ...FOR_MEMBERS,
+]);
 
 const saidSchema = z.object({ body: z.string(), status: z.number() });
 const fieldsSchema = z.record(z.string(), z.unknown());

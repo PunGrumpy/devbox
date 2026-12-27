@@ -184,16 +184,25 @@ export const peopleRoute = async (request: Request, id: string | undefined) => {
       : Response.json({ people });
   }
 
+  const sent =
+    request.method === "DELETE"
+      ? { role: null }
+      : changingSchema.safeParse(await request.json()).data;
+
+  if (sent === undefined) {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      'Send {"role": "viewer"}, or "member" or "owner".'
+    );
+  }
+
   const person = people.find((each) => each.id === id);
 
   if (person === undefined) {
     return refuse(HTTP_NOT_FOUND, "Nobody on this hub has that id.");
   }
 
-  const role =
-    request.method === "DELETE"
-      ? null
-      : changingSchema.parse(await request.json()).role;
+  const { role } = sent;
 
   if (
     role !== "owner" &&
