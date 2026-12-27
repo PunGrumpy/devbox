@@ -58,8 +58,10 @@ export interface FakeDocker {
   readonly logins: Map<string, Map<string, string | null>>;
   /** What each login's own database holds, by the volume it is in. */
   readonly rows: Map<string, Map<string, string>>;
-  /** Whether `pg_dump` or `pg_restore` fails. */
-  dumpFails: boolean;
+  /** The logins whose `pg_dump` or `pg_restore` fails. */
+  readonly dumpFails: Set<string>;
+  /** Whether each `pg_dump` and `pg_restore` is stopped halfway, which `docker exec` ends with 0. */
+  dumpStops: boolean;
   /** Whether PostgreSQL refuses what devboxd tells it. */
   sqlFails: boolean;
   /** The domains Caddy holds a certificate for. */
@@ -158,7 +160,8 @@ export const withDocker = (m: FakeMachine, state: string) => {
     letIn: new Set(),
     logins: new Map(),
     rows: new Map(),
-    dumpFails: false,
+    dumpFails: new Set(),
+    dumpStops: false,
     sqlFails: false,
     certificates: new Set(),
     said: "",
@@ -481,7 +484,7 @@ export const withDocker = (m: FakeMachine, state: string) => {
       return failed("Error response from daemon: container is not running");
     }
 
-    if (docker.dumpFails) {
+    if (docker.dumpFails.has(login)) {
       return failed("pg_dump: error: connection to server was lost");
     }
 
@@ -489,13 +492,21 @@ export const withDocker = (m: FakeMachine, state: string) => {
       return failed("pg_restore: error: relation already exists");
     }
 
-    if (argv.includes("pg_dump")) {
+    const isDump = argv.includes("pg_dump");
+
+    if (isDump) {
       writeFileSync(file, `dump of ${rows?.get(login) ?? ""}`);
     } else {
       rows?.set(login, readFileSync(file, "utf-8").replace("dump of ", ""));
     }
 
-    return ok();
+    const word = argv[argv.indexOf("devbox-word") + 1] ?? "";
+
+    if (docker.dumpStops) {
+      return ok();
+    }
+
+    return isDump ? { ...ok(), stderr: word } : ok(word);
   };
 
   const inProxy = (args: readonly string[]) => {

@@ -1,16 +1,23 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-import { snapshotsArgs } from "@devbox/machine/backup-plan.ts";
+import {
+  forgetPartialArgs,
+  partialTag,
+  setAsideArgs,
+  snapshotsArgs,
+} from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
   fsFailed,
   mustHaveRun,
   onceUnlocked,
+  restic,
 } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
 import { lastRun, recordRun } from "@devbox/machine/backup.ts";
 import { Host } from "@devbox/machine/host.ts";
+import type { Ran } from "@devbox/machine/host.ts";
 import { lockFile } from "@devbox/machine/lock.ts";
 import { Output } from "@devbox/machine/output.ts";
 import type { Backup } from "@devbox/machine/vitals.ts";
@@ -184,10 +191,49 @@ export const backingUp = <R>(
   run: Effect.Effect<void, BackupFailed, R>
 ) => alone(places, recorded(last, unlessStopping(hiding(places, run))));
 
+const SOME_UNREAD = 3;
+
+const setAside = (repository: Repository, { stdout }: Ran) =>
+  Effect.gen(function* () {
+    const id = /^snapshot (?<id>[0-9a-f]+) saved$/mu.exec(stdout)?.groups?.id;
+
+    if (id !== undefined) {
+      yield* restic(repository, setAsideArgs(repository.tag, id));
+      yield* restic(repository, forgetPartialArgs(repository));
+    }
+  });
+
+/**
+ * Fails unless `ran`, a backup restic made with `argv`, went well. One that could not read every file
+ * still leaves a snapshot, which is set aside first, so it is never the latest.
+ */
+export const mustHaveReadAll = (
+  repository: Repository,
+  argv: readonly string[],
+  ran: Ran
+) =>
+  Effect.gen(function* () {
+    if (ran.code === SOME_UNREAD) {
+      yield* setAside(repository, ran);
+
+      return yield* new BackupFailed({
+        message: `restic could not read every file, so what it read is apart, under the tag ${partialTag(repository.tag)}`,
+        hint: ran.stderr,
+      });
+    }
+
+    yield* mustHaveRun(argv, ran);
+  });
+
 const Snapshot = Schema.Struct({
+  id: Schema.String,
   short_id: Schema.String,
   time: Schema.String,
+  tags: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
 });
+
+/** A snapshot, as restic lists it. */
+export type Snapshot = typeof Snapshot.Type;
 
 const Listed = Schema.fromJsonString(Schema.NullOr(Schema.Array(Snapshot)));
 

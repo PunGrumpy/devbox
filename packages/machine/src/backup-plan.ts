@@ -141,7 +141,8 @@ export const backupArgs = (
   stage,
 ];
 
-export const forgetArgs = ({ host, tag }: Filed) => [
+/** What prunes each group of snapshots that carry the same tags down to `KEEP`, and to all made `within` a while such as `2d`. */
+export const forgetArgs = ({ host, tag }: Filed, within?: string) => [
   "restic",
   "forget",
   "--host",
@@ -151,6 +152,7 @@ export const forgetArgs = ({ host, tag }: Filed) => [
   "--group-by",
   "host,tags",
   ...KEEP,
+  ...(within === undefined ? [] : ["--keep-within", within]),
   "--prune",
 ];
 

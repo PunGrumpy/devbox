@@ -7,14 +7,23 @@ import {
   mustNameSnapshot,
   stageSnapshots,
 } from "@devbox/machine/backup-run.ts";
-import { DatabaseName, DumpId, NO_DATABASE } from "@devbox/machine/database.ts";
+import {
+  DATABASE_DOWN,
+  DATABASE_SETTLING,
+  DatabaseName,
+  DumpId,
+  NO_DATABASE,
+} from "@devbox/machine/database.ts";
+import type { Host } from "@devbox/machine/host.ts";
 import { Output, plural } from "@devbox/machine/output.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { NO_DATA, ProjectName } from "@devbox/machine/project.ts";
 import { Effect, Schema } from "effect";
+import type { FileSystem } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
 import { backUpDatabase, fetchDump } from "./databases/dumps.ts";
+import type { WhileUp } from "./databases/dumps.ts";
 import { readDatabases } from "./databases/files.ts";
 import {
   backUpProject,
@@ -98,6 +107,9 @@ const database = Argument.String("database").pipe(
   Argument.withSchema(DatabaseName)
 );
 
+const asItIs: WhileUp<FileSystem.FileSystem | Host> = (needsServer) =>
+  needsServer;
+
 const runDatabase = Command.make(
   "run",
   { ...places, database },
@@ -111,9 +123,21 @@ const runDatabase = Command.make(
         return yield* new BackupFailed({ message: `${name}: ${NO_DATABASE}` });
       }
 
+      if (record.last.outcome === "settling" || record.leaving) {
+        return yield* new BackupFailed({
+          message: `${name}: ${DATABASE_SETTLING}`,
+        });
+      }
+
+      if (record.live === null) {
+        return yield* new BackupFailed({
+          message: `${name}: ${DATABASE_DOWN}`,
+        });
+      }
+
       yield* backUpDatabase({ etc, state }, record, {
         byHand: true,
-        whileUp: (dump) => dump,
+        whileUp: asItIs,
       });
       yield* (yield* Output).success(`backed up ${name}`);
     })
@@ -149,7 +173,7 @@ const fetchDatabase = Command.make(
 
       const out = yield* Output;
       yield* out.success(
-        `left ${plural(fetched.logins.length, "file")} of ${fetched.engine} ${fetched.version} in ${fetched.target}`
+        `left ${plural(fetched.dumps, "file")} in ${fetched.target}`
       );
       yield* out.log(
         "docs/databases.md says how to read one into a server with pg_restore."

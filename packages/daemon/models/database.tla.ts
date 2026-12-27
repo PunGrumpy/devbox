@@ -139,6 +139,11 @@ const start = (image: string, wipes: boolean) => {
   running = image;
 };
 
+const readsIn = () => {
+  restoredOver ||= everWorked;
+  holdsDump = false;
+};
+
 const change = ({ do: step, image, wipes }: Decided) => {
   if (image === null) {
     here = withOne(here, newest);
@@ -151,7 +156,7 @@ const change = ({ do: step, image, wipes }: Decided) => {
     passed = image;
     volume = volume === "making" ? "whole" : volume;
   } else if (step === "restore") {
-    restoredOver ||= everWorked;
+    readsIn();
     restored = image;
     holdsDump = true;
   } else if (step === "settle") {
@@ -191,7 +196,7 @@ export const actWell = () => {
 };
 
 /**
- * What devboxd decided fails and changes nothing, whatever the reason. An ask on its way is then
+ * What devboxd decided fails, whatever the reason, and changes nothing but a dump it read in halfway. An ask on its way is then
  * given up, and anything else is tried again. A check of a container that has exited always fails, as
  * does reading a dump into it, or a start of an image that is gone, and the exit or the loss was what
  * went wrong.
@@ -207,6 +212,10 @@ export const actBadly = () => {
     return;
   }
 
+  if (decided.do === "restore" && !isOwed) {
+    readsIn();
+  }
+
   if (asked) {
     remember(givenUp({ asked, filled, fresh, live, next }));
   }
@@ -216,10 +225,17 @@ export const actBadly = () => {
   troubles -= isOwed ? 0 : 1;
 };
 
-/** The daemon stops and starts again: it forgets what only its memory held. */
+/**
+ * The daemon stops and starts again: it forgets what only its memory held. Where it was reading a dump
+ * in, some of it is there.
+ */
 export const crash = () => {
   if (troubles === 0) {
     return;
+  }
+
+  if (decided?.do === "restore" && isPossible(decided)) {
+    readsIn();
   }
 
   passed = null;

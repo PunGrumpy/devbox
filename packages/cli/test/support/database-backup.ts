@@ -22,7 +22,7 @@ import type { Hub, Server } from "./projects.ts";
 interface Snapshot {
   readonly id: string;
   readonly host: string;
-  readonly tag: string;
+  readonly tags: readonly string[];
   /** What it holds, by its path under the folder of the machine it is of. */
   readonly files: ReadonlyMap<string, string>;
 }
@@ -32,12 +32,19 @@ export interface Bucket {
   isMade: boolean;
   /** What restic says when it fails, or null while it works. */
   fails: string | null;
+  /** Whether restic cannot read all it is to back up, and keeps what it read. */
+  readsSome: boolean;
   readonly snapshots: Snapshot[];
 }
 
 /** A repository nobody made yet. */
 export const bucket = () => {
-  const made: Bucket = { fails: null, isMade: false, snapshots: [] };
+  const made: Bucket = {
+    fails: null,
+    isMade: false,
+    readsSome: false,
+    snapshots: [],
+  };
 
   return made;
 };
@@ -50,8 +57,35 @@ const flagIn = (args: readonly string[], flag: string) =>
 
 const EPOCH = Date.UTC(2026, 0, 1);
 
+const retag = (repo: Bucket, id: string | undefined, tag: string) => {
+  for (const [at, snapshot] of repo.snapshots.entries()) {
+    if (snapshot.id === id) {
+      repo.snapshots[at] = { ...snapshot, tags: [tag] };
+    }
+  }
+};
+
+const givenBack = (repo: Bucket, base: string, args: readonly string[]) => {
+  const found = repo.snapshots.find(({ id }) => id === args[1]);
+
+  if (found === undefined) {
+    return failed(`Fatal: failed to find snapshot: no snapshot found`);
+  }
+
+  for (const [file, text] of found.files) {
+    const to = path.join(flagIn(args, "--target"), base, file);
+
+    if (`${base}${file}`.startsWith(`${flagIn(args, "--include")}/`)) {
+      mkdirSync(path.dirname(to), { recursive: true });
+      writeFileSync(to, text);
+    }
+  }
+
+  return ok();
+};
+
 const restic = (repo: Bucket, base: string, args: readonly string[]) => {
-  const [verb, first = ""] = args;
+  const [verb] = args;
 
   if (repo.fails !== null) {
     return failed(repo.fails);
@@ -69,7 +103,7 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   const tag = flagIn(args, "--tag");
 
   const own = repo.snapshots.filter(
-    (each) => each.host === host && each.tag === tag
+    (each) => each.host === host && each.tags.includes(tag)
   );
 
   if (verb === "backup") {
@@ -84,13 +118,23 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
     );
 
     const id = String(repo.snapshots.length + 1).padStart(8, "0");
-    repo.snapshots.push({ files, host, id, tag });
+    repo.snapshots.push({ files, host, id, tags: tag.split(",") });
+
+    if (repo.readsSome) {
+      return { code: 3, stderr: "", stdout: `snapshot ${id} saved\n` };
+    }
+  }
+
+  if (verb === "tag") {
+    retag(repo, args.at(-1), flagIn(args, "--set"));
   }
 
   if (verb === "snapshots") {
     return ok(
       JSON.stringify(
-        own.map(({ id }) => ({
+        own.map(({ id, tags }) => ({
+          id,
+          tags,
           short_id: id,
           time: new Date(EPOCH + Number(id) * 1000)
             .toISOString()
@@ -101,23 +145,7 @@ const restic = (repo: Bucket, base: string, args: readonly string[]) => {
   }
 
   if (verb === "restore") {
-    const found =
-      first === "latest"
-        ? own.at(-1)
-        : repo.snapshots.find(({ id }) => id === first);
-
-    if (found === undefined) {
-      return failed(`Fatal: failed to find snapshot: no snapshot found`);
-    }
-
-    for (const [file, text] of found.files) {
-      const to = path.join(flagIn(args, "--target"), base, file);
-
-      if (`${base}${file}`.startsWith(`${flagIn(args, "--include")}/`)) {
-        mkdirSync(path.dirname(to), { recursive: true });
-        writeFileSync(to, text);
-      }
-    }
+    return givenBack(repo, base, args);
   }
 
   return ok();

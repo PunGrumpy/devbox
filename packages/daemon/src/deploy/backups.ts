@@ -1,25 +1,16 @@
 import path from "node:path";
 
-import {
-  backupArgs,
-  forgetPartialArgs,
-  partialTag,
-  setAsideArgs,
-  Source,
-} from "@devbox/machine/backup-plan.ts";
+import { backupArgs, Source } from "@devbox/machine/backup-plan.ts";
 import {
   BackupFailed,
   ensureRepository,
   forgetOld,
   fsFailed,
-  mustHaveRun,
   onceUnlocked,
-  restic,
   restoreInto,
   verifyLatest,
 } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
-import type { Ran } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
   BACKUP_RUNNING,
@@ -36,6 +27,7 @@ import {
   backupsOf,
   hiding,
   mustBeginHere,
+  mustHaveReadAll,
   UPLOAD_MS,
 } from "./backing-up.ts";
 import {
@@ -107,18 +99,6 @@ const snapshotsOf = (
     }
   });
 
-const SOME_UNREAD = 3;
-
-const setAside = (repository: Repository, { stdout }: Ran) =>
-  Effect.gen(function* () {
-    const id = /^snapshot (?<id>[0-9a-f]+) saved$/mu.exec(stdout)?.groups?.id;
-
-    if (id !== undefined) {
-      yield* restic(repository, setAsideArgs(repository.tag, id));
-      yield* restic(repository, forgetPartialArgs(repository));
-    }
-  });
-
 const upload = (
   repository: Repository,
   files: ReturnType<typeof backupFiles>,
@@ -154,16 +134,7 @@ const upload = (
       })
     );
 
-    if (ran.code === SOME_UNREAD) {
-      yield* setAside(repository, ran);
-
-      return yield* new BackupFailed({
-        message: `restic could not read every file, so what it read is apart, under the tag ${partialTag(repository.tag)}`,
-        hint: ran.stderr,
-      });
-    }
-
-    yield* mustHaveRun(argv, ran);
+    yield* mustHaveReadAll(repository, argv, ran);
   });
 
 const backUp = (places: BackupPlaces, project: string, byHand: boolean) =>

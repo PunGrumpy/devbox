@@ -37,7 +37,10 @@ export const DumpId = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^(?:latest|[0-9a-f]{8,64})$/u))
 );
 
-/** A dump of a database in the machine's repository, by its id there, and when it was made. */
+/**
+ * A moment a database can be brought back to: the id of the last dump made then in the machine's
+ * repository, and when that was. Each project comes back as it was in its newest dump by then.
+ */
 export const DatabaseDump = Schema.Struct({
   id: Schema.String,
   at: Schema.String,
@@ -282,13 +285,15 @@ export interface DumpAsk {
 
 /**
  * Makes `database`, a new one, from a dump of `from`, which stays as it is and may be gone from the
- * machine. Its version is the dump's or a newer one.
+ * machine. Its version is the dump's or a newer one. The projects in `without` are left out, since a
+ * dump that cannot be read fails the whole.
  */
 export interface RestoreAsk {
   readonly act: "restore";
   readonly database: string;
   readonly from: string;
   readonly dump: string;
+  readonly without: readonly string[];
   readonly engine: Engine;
   readonly version: EngineVersion;
   readonly by: string;
@@ -304,12 +309,21 @@ const dumpOf = (fields: Fields) =>
     by: read(AskedBy, fields.by, DATABASE_BACKUP_REFUSED),
   });
 
+const readProjects = Schema.decodeUnknownResult(Schema.Array(ProjectName));
+
+const projectsIn = (listed: string | undefined) =>
+  Result.mapError(
+    readProjects(listed?.split(",") ?? []),
+    () => DATABASE_BACKUP_REFUSED
+  );
+
 const restoreOf = (fields: Fields) =>
   Result.all({
     act: Result.succeed("restore" as const),
     database: read(DatabaseName, fields.database, DATABASE_NAME_REFUSED),
     from: read(DatabaseName, fields.from, DATABASE_NAME_REFUSED),
     dump: read(DumpId, fields.dump ?? "latest", DATABASE_BACKUP_REFUSED),
+    without: projectsIn(fields.without),
     engine: read(Engine, fields.engine, DATABASE_BACKUP_REFUSED),
     version: read(EngineVersion, fields.version, DATABASE_BACKUP_REFUSED),
     by: read(AskedBy, fields.by, DATABASE_BACKUP_REFUSED),

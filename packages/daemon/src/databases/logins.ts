@@ -62,7 +62,11 @@ const verifierOf = (password: string) => {
 
 const RIGHTS = `login nosuperuser nocreatedb nocreaterole noreplication nobypassrls connection limit ${MOST_SESSIONS}`;
 
-const asOwner = (database: string, statements: readonly string[]) =>
+const asOwner = (
+  database: string,
+  statements: readonly string[],
+  forMs = SQL_MS
+) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
@@ -87,10 +91,10 @@ const asOwner = (database: string, statements: readonly string[]) =>
         "postgres",
       ],
       {
-        timeoutMs: SQL_MS,
+        timeoutMs: forMs,
         stdin: [
           "set lock_timeout = '5s';",
-          "set statement_timeout = '10s';",
+          `set statement_timeout = '${forMs - 5000}ms';`,
           ...statements,
           "",
         ].join("\n"),
@@ -144,38 +148,47 @@ const LOGIN = /^project_[0-9a-z_]+$/u;
 /** A login `loginOf` gave a project, which is also the name of the database it owns. */
 export const Login = Schema.String.pipe(Schema.check(Schema.isPattern(LOGIN)));
 
-/** Each project's own database in `database`, by its login, and how many bytes they take there together. */
+/** A project's own database, by its login, and how many bytes it takes. */
+export interface Owned {
+  readonly login: string;
+  readonly bytes: number;
+}
+
+/** Each project's own database in `database`. */
 export const ownedIn = (database: string) =>
   Effect.gen(function* () {
     const said = yield* asOwner(database, [
       "select datname, pg_database_size(oid) from pg_database where datname like 'project\\_%' order by datname;",
     ]);
 
-    const owned = said.split("\n").flatMap((line) => {
+    return said.split("\n").flatMap((line) => {
       const [login = "", bytes] = line.split("|");
 
-      return LOGIN.test(login) ? [{ login, bytes: Number(bytes) }] : [];
+      return LOGIN.test(login)
+        ? ([{ login, bytes: Number(bytes) }] satisfies Owned[])
+        : [];
     });
-
-    return {
-      bytes: owned.reduce((sum, each) => sum + each.bytes, 0),
-      logins: owned.map(({ login }) => login),
-    };
   });
+
+const DROP_MS = 10 * 60_000;
 
 /**
  * Leaves `login` in `database` with an empty database that it owns, whatever it had there, and no
  * password, so only devboxd can use it until a project is connected.
  */
 export const makeRoom = (database: string, login: string) =>
-  asOwner(database, [
-    "revoke connect on database postgres, template1 from public;",
-    `drop database if exists ${login} with (force);`,
-    `select 'create role ${login}' where not exists (select from pg_roles where rolname = '${login}') \\gexec`,
-    `alter role ${login} with ${RIGHTS} password null;`,
-    `create database ${login} owner ${login};`,
-    `revoke all on database ${login} from public;`,
-  ]);
+  asOwner(
+    database,
+    [
+      "revoke connect on database postgres, template1 from public;",
+      `drop database if exists ${login} with (force);`,
+      `select 'create role ${login}' where not exists (select from pg_roles where rolname = '${login}') \\gexec`,
+      `alter role ${login} with ${RIGHTS} password null;`,
+      `create database ${login} owner ${login};`,
+      `revoke all on database ${login} from public;`,
+    ],
+    DROP_MS
+  );
 
 /** Lets `login` in no more, until a project is connected with it. */
 export const closeLogin = (database: string, login: string) =>

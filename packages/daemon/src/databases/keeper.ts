@@ -19,7 +19,7 @@ import {
   startServer,
   takeDown,
 } from "./docker.ts";
-import { restoreInto } from "./dumps.ts";
+import { beginAgain, restoreInto, settledOrigin } from "./dumps.ts";
 import {
   forgetDatabase,
   passwordFile,
@@ -218,6 +218,7 @@ const startIt = (kept: Kept, image: string, wipes: boolean) =>
     }
 
     if (wipes) {
+      yield* beginAgain(places, name);
       yield* writePassword(places, name);
     }
 
@@ -262,8 +263,10 @@ const restoreIt = (kept: Kept) =>
     const { passed, places, record } = kept;
 
     if (record.from !== null) {
+      const from = yield* settledOrigin(places, record.from);
+      yield* change(kept, (now) => ({ ...now, from }));
       yield* restoreInto(places, record.name, {
-        from: record.from,
+        from,
         version: record.version,
       });
     }

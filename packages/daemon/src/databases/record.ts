@@ -9,7 +9,7 @@ import type {
   DatabaseAsk,
   DatabaseBackup,
 } from "@devbox/machine/database.ts";
-import { AskedBy, nameOfA } from "@devbox/machine/project.ts";
+import { AskedBy, nameOfA, ProjectName } from "@devbox/machine/project.ts";
 import { Effect, Schema } from "effect";
 
 import type { Asked } from "../deploy/record.ts";
@@ -27,10 +27,11 @@ const STEPS = [
   "settle",
 ] as const;
 
-/** The dump a database begins from: which one, and of which database. */
+/** The dump a database begins from: which one, of which database, and the projects it leaves out. */
 export const Origin = Schema.Struct({
   database: nameOfA("database"),
   dump: DumpId,
+  without: Schema.Array(ProjectName),
 });
 
 export type Origin = typeof Origin.Type;

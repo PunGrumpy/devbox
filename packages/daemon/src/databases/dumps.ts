@@ -7,6 +7,7 @@ import {
   forgetOld,
   fsFailed,
   mustHaveRun,
+  newFolder,
   onceUnlocked,
 } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
@@ -20,13 +21,14 @@ import { Output } from "@devbox/machine/output.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { nameOfA } from "@devbox/machine/project.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
-import { Effect, FileSystem, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import {
   backingUp,
   beginHere,
   hiding,
   mustBeginHere,
+  mustHaveReadAll,
   snapshotsIn,
   UPLOAD_MS,
 } from "../deploy/backing-up.ts";
@@ -36,15 +38,17 @@ import {
   repositoryFor,
 } from "../deploy/backup-files.ts";
 import type { BackupPlaces } from "../deploy/backup-files.ts";
-import { DockerError, reasonOf } from "../deploy/docker.ts";
-import { serverOf } from "./docker.ts";
+import { mountpointOf } from "../deploy/docker.ts";
+import { dumpInto, readFrom } from "./archives.ts";
+import { databaseVolumeOf } from "./docker.ts";
 import type { Kind } from "./docker.ts";
-import { closeLogin, Login, makeRoom, ownedIn } from "./logins.ts";
+import { closeLogin, Login, loginOf, makeRoom, ownedIn } from "./logins.ts";
+import type { Owned } from "./logins.ts";
 import type { Origin } from "./record.ts";
+import { heldAt, heldIn, momentsIn } from "./snapshots.ts";
+import type { Held } from "./snapshots.ts";
 
-const DUMP_MS = 6 * 60 * 60_000;
-
-const LOCK_WAIT = "60s";
+const KEEP_ALL_WITHIN = "2d";
 
 const ABOUT = "database.json";
 
@@ -52,65 +56,13 @@ const About = Schema.Struct({
   database: nameOfA("database"),
   engine: Engine,
   version: EngineVersion,
-  logins: Schema.Array(Login),
+  login: Login,
+  bytes: Schema.Number,
 });
 
 const AboutJson = Schema.fromJsonString(About);
 
 const dumpIn = (dir: string, login: string) => path.join(dir, `${login}.dump`);
-
-const INTO = 'umask 077; file="$1"; shift; exec "$@" >"$file"';
-
-const FROM = 'file="$1"; shift; exec "$@" <"$file"';
-
-const piped = (
-  script: typeof FROM | typeof INTO,
-  file: string,
-  argv: readonly string[]
-) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-
-    const ran = yield* host.run(
-      ["/bin/sh", "-c", script, "devbox-dump", file, ...argv],
-      { timeoutMs: DUMP_MS }
-    );
-
-    if (ran.code !== 0) {
-      return yield* new DockerError({ message: reasonOf(ran) });
-    }
-  });
-
-const dumpOne = (database: string, login: string, dir: string) =>
-  piped(INTO, dumpIn(dir, login), [
-    "docker",
-    "exec",
-    "--user",
-    "postgres",
-    serverOf(database),
-    "pg_dump",
-    "--format=custom",
-    "--compress=zstd",
-    `--lock-wait-timeout=${LOCK_WAIT}`,
-    `--dbname=${login}`,
-  ]);
-
-// WARNING: the login that owns the database reads its own dump in, never PostgreSQL's owner: a dump holds functions the project wrote, and some of them run while it is read.
-const restoreOne = (database: string, login: string, dir: string) =>
-  piped(FROM, dumpIn(dir, login), [
-    "docker",
-    "exec",
-    "--interactive",
-    "--user",
-    "postgres",
-    serverOf(database),
-    "pg_restore",
-    "--exit-on-error",
-    "--no-owner",
-    "--no-privileges",
-    `--username=${login}`,
-    `--dbname=${login}`,
-  ]);
 
 const MIB = 1024 * 1024;
 
@@ -126,7 +78,7 @@ const mustFit = (dir: string, bytes: number) =>
 
       if (free < bytes) {
         return yield* new BackupFailed({
-          message: `a dump may take ${inMib(bytes)}, and the disk of ${dir} has ${inMib(free)} free`,
+          message: `it may take ${inMib(bytes)}, and the disk of ${dir} has ${inMib(free)} free`,
         });
       }
     }
@@ -141,22 +93,20 @@ export interface Dumped extends Kind {
   readonly name: string;
 }
 
-const staged = ({ engine, name, version }: Dumped, stage: string) =>
+const staged = (
+  { engine, name, version }: Dumped,
+  { bytes, login }: Owned,
+  stage: string
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const { bytes, logins } = yield* asBackupFailed(ownedIn(name));
     yield* mustFit(path.dirname(stage), bytes);
-
-    yield* Effect.forEach(
-      logins,
-      (login) => dumpOne(name, login, stage).pipe(asBackupFailed),
-      { discard: true }
-    );
+    yield* asBackupFailed(dumpInto(dumpIn(stage, login), name, login));
 
     yield* fs
       .writeFileString(
         path.join(stage, ABOUT),
-        `${Schema.encodeSync(AboutJson)({ engine, logins, version, database: name })}\n`
+        `${Schema.encodeSync(AboutJson)({ bytes, engine, login, version, database: name })}\n`
       )
       .pipe(Effect.mapError(fsFailed));
   });
@@ -165,18 +115,11 @@ const Dumps = Schema.fromJsonString(Schema.Array(DatabaseDump));
 
 const writeDumps = (repository: Repository, file: string) =>
   Effect.gen(function* () {
-    const snapshots = yield* snapshotsIn(repository);
-
-    const dumps = snapshots
-      .map(({ short_id: id, time }) => ({
-        id,
-        at: new Date(time).toISOString(),
-      }))
-      .toReversed();
+    const moments = momentsIn(heldIn(yield* snapshotsIn(repository)));
 
     yield* writeWhole(
       file,
-      `${Schema.encodeSync(Dumps)(dumps)}\n`,
+      `${Schema.encodeSync(Dumps)(moments)}\n`,
       Option.some(0o600)
     ).pipe(asBackupFailed);
   }).pipe(
@@ -202,13 +145,13 @@ export const dumpsOf = (places: BackupPlaces, database: string) =>
     );
   });
 
-const upload = (repository: Repository, stage: string) =>
+const upload = (repository: Repository, login: string, stage: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
     const argv = backupArgs(
       { sources: [], stage: absolutePath(stage) },
-      repository,
+      { host: repository.host, tag: `${repository.tag},${login}` },
       []
     );
 
@@ -217,8 +160,18 @@ const upload = (repository: Repository, stage: string) =>
       host.run(argv, { env: repository.env, timeoutMs: UPLOAD_MS })
     );
 
-    yield* mustHaveRun(argv, ran);
+    yield* mustHaveReadAll(repository, argv, ran);
   });
+
+/** Runs what needs a database's server, and holds off what would stop it meanwhile. */
+export type WhileUp<R> = <A>(
+  run: Effect.Effect<A, BackupFailed, FileSystem.FileSystem | Host>
+) => Effect.Effect<A, BackupFailed, R>;
+
+const allOf = (failures: readonly string[], hint?: string) =>
+  failures.length === 0
+    ? Effect.void
+    : Effect.fail(new BackupFailed({ hint, message: failures.join("; ") }));
 
 const dumpNow = <R>(
   places: BackupPlaces,
@@ -226,12 +179,7 @@ const dumpNow = <R>(
   {
     byHand,
     whileUp,
-  }: {
-    readonly byHand: boolean;
-    readonly whileUp: (
-      dump: ReturnType<typeof staged>
-    ) => Effect.Effect<void, BackupFailed, R>;
-  }
+  }: { readonly byHand: boolean; readonly whileUp: WhileUp<R> }
 ) =>
   Effect.gen(function* () {
     const { name } = dumped;
@@ -249,31 +197,51 @@ const dumpNow = <R>(
       again: `devboxd backup database run ${name}`,
     });
 
-    yield* fs
-      .makeDirectory(stage, { recursive: true, mode: 0o700 })
-      .pipe(Effect.mapError(fsFailed));
+    const dumpOne = (owned: Owned) =>
+      Effect.gen(function* () {
+        yield* fs
+          .makeDirectory(stage, { recursive: true, mode: 0o700 })
+          .pipe(Effect.mapError(fsFailed));
 
-    yield* whileUp(staged(dumped, stage)).pipe(
-      Effect.andThen(upload(repository, stage)),
-      Effect.ensuring(
-        Effect.ignore(fs.remove(work, { recursive: true, force: true }))
-      )
+        const made = yield* Effect.result(
+          whileUp(staged(dumped, owned, stage))
+        );
+
+        if (Result.isFailure(made)) {
+          return [`${owned.login}: ${made.failure.message}`];
+        }
+
+        yield* upload(repository, owned.login, stage);
+
+        return [];
+      }).pipe(
+        Effect.ensuring(
+          Effect.ignore(fs.remove(work, { recursive: true, force: true }))
+        )
+      );
+
+    const failures = yield* Effect.forEach(
+      yield* whileUp(asBackupFailed(ownedIn(name))),
+      dumpOne
     );
 
-    yield* forgetOld(repository);
+    yield* forgetOld(repository, KEEP_ALL_WITHIN);
     yield* writeDumps(repository, dumps);
+    yield* allOf(failures.flat());
   });
 
 /**
  * Dumps what each project keeps in a database to the machine's repository, one backup at a time, and
  * records how that went. A dump holds what was there when it began, and blocks nobody who reads or
- * writes. `whileUp` is given the part that needs the server, to hold off what would stop it.
+ * writes. Each project's is a snapshot of its own, so one that cannot be dumped makes the backup a
+ * failed one, and takes nothing from the others or from what it had. `whileUp` is given each part that
+ * needs the server.
  * It fails with `Held`, and refuses a repository with dumps of another machine, as `backUpProject` does.
  */
 export const backUpDatabase = <R>(
   places: BackupPlaces,
   dumped: Dumped,
-  how: Parameters<typeof dumpNow<R>>[2]
+  how: { readonly byHand: boolean; readonly whileUp: WhileUp<R> }
 ) =>
   backingUp(
     places,
@@ -281,19 +249,55 @@ export const backUpDatabase = <R>(
     dumpNow(places, dumped, how)
   );
 
-const fetched = (places: BackupPlaces, from: Origin, into: string) =>
+/**
+ * Forgets that backups of `database` were ever made here, once it is to begin with nothing in it. The
+ * next one is then refused where the repository has dumps, as on a new machine, and never takes the
+ * place of what they hold.
+ */
+export const beginAgain = (places: BackupPlaces, database: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const { begun, last } = databaseBackupFiles(places, database);
+    yield* fs.remove(last, { force: true });
+    yield* fs.remove(begun, { force: true });
+  }).pipe(Effect.mapError(fsFailed));
+
+const repositoryOf = (places: BackupPlaces, database: string) =>
+  repositoryFor(places, databaseTagOf(database), ["restic"]);
+
+const heldBy = (
+  repository: Repository,
+  { database, dump }: Pick<Origin, "database" | "dump">
+) =>
+  Effect.gen(function* () {
+    const held = heldAt(heldIn(yield* snapshotsIn(repository)), dump);
+
+    if (Option.isNone(held)) {
+      return yield* new BackupFailed({
+        message:
+          dump === "latest"
+            ? `the repository has no dump of ${database}`
+            : `${dump} is no dump of ${database}`,
+      });
+    }
+
+    return held.value;
+  });
+
+const fetched = (
+  places: BackupPlaces,
+  repository: Repository,
+  {
+    database,
+    held: { id, login, shortId },
+    into,
+  }: { readonly database: string; readonly held: Held; readonly into: string }
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const host = yield* Host;
-    const { stage } = databaseBackupFiles(places, from.database);
-
-    const repository = yield* repositoryFor(
-      places,
-      databaseTagOf(from.database),
-      ["restic"]
-    );
-
-    const argv = restoreArgs(repository, from.dump, into, stage);
+    const { stage } = databaseBackupFiles(places, database);
+    const argv = restoreArgs(repository, id, into, stage);
 
     const ran = yield* onceUnlocked(
       repository,
@@ -303,17 +307,20 @@ const fetched = (places: BackupPlaces, from: Origin, into: string) =>
     yield* mustHaveRun(argv, ran);
     const dir = path.join(into, stage);
 
-    const about = yield* fs.readFileString(path.join(dir, ABOUT)).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(AboutJson)),
-      Effect.mapError(
-        () =>
-          new BackupFailed({
-            message: `${from.dump} is no dump of ${from.database}`,
-          })
-      )
-    );
+    const about = yield* fs
+      .readFileString(path.join(dir, ABOUT))
+      .pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(AboutJson)),
+        Effect.option
+      );
 
-    return { about, dir };
+    if (Option.isNone(about) || about.value.login !== login) {
+      return yield* new BackupFailed({
+        message: `${shortId} holds no dump of ${login}`,
+      });
+    }
+
+    return { ...about.value, file: dumpIn(dir, login) };
   });
 
 const emptied = (dir: string) =>
@@ -324,9 +331,24 @@ const emptied = (dir: string) =>
   }).pipe(Effect.mapError(fsFailed));
 
 /**
+ * `from` with the id of the dump it means now. Written down before the first of it is read, so one
+ * that is cut off goes on with the same, whatever is dumped meanwhile.
+ */
+export const settledOrigin = (places: BackupPlaces, from: Origin) =>
+  hiding(
+    places,
+    Effect.gen(function* () {
+      const repository = yield* repositoryOf(places, from.database);
+      const { id } = yield* heldBy(repository, from);
+
+      return { ...from, dump: id } satisfies Origin;
+    })
+  );
+
+/**
  * Reads the dump `from` into `database`, whose server answers and holds nothing of anyone's yet. Each
  * project's own database is made again, so one that was cut off can be done again. No project gets in
- * until it is connected.
+ * until it is connected. One whose dump cannot be read fails the whole, once the others were tried.
  */
 export const restoreInto = (
   places: BackupPlaces,
@@ -334,31 +356,59 @@ export const restoreInto = (
   { from, version }: { readonly from: Origin; readonly version: EngineVersion }
 ) => {
   const { begun, restore } = databaseBackupFiles(places, database);
+  const left = new Set(from.without.map(loginOf));
 
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    yield* emptied(restore);
+    const repository = yield* repositoryOf(places, from.database);
+    const { dumps } = yield* heldBy(repository, from);
 
-    yield* Effect.gen(function* () {
-      const { about, dir } = yield* fetched(places, from, restore);
+    const volume = yield* asBackupFailed(
+      mountpointOf(databaseVolumeOf(database))
+    );
 
-      if (Number(about.version) > Number(version)) {
-        return yield* new BackupFailed({
-          message: `that dump is of version ${about.version}, and a database of version ${version} cannot take it`,
+    const restoreOne = (held: Held) =>
+      Effect.gen(function* () {
+        yield* emptied(restore);
+
+        const dump = yield* fetched(places, repository, {
+          held,
+          database: from.database,
+          into: restore,
         });
-      }
 
-      for (const login of about.logins) {
-        yield* makeRoom(database, login).pipe(
-          Effect.andThen(restoreOne(database, login, dir)),
+        if (Number(dump.version) > Number(version)) {
+          return yield* new BackupFailed({
+            message: `that dump is of version ${dump.version}, and a database of version ${version} cannot take it`,
+          });
+        }
+
+        const { login } = held;
+
+        const read = yield* mustFit(volume, dump.bytes).pipe(
+          Effect.andThen(makeRoom(database, login)),
+          Effect.andThen(readFrom(dump.file, database, login)),
           Effect.andThen(closeLogin(database, login)),
-          asBackupFailed
+          Effect.result
         );
-      }
-    }).pipe(
+
+        return Result.isFailure(read)
+          ? [`${login}: ${read.failure.message}`]
+          : [];
+      });
+
+    const failures = yield* Effect.forEach(
+      dumps.filter(({ login }) => !left.has(login)),
+      restoreOne
+    ).pipe(
       Effect.ensuring(
         Effect.ignore(fs.remove(restore, { recursive: true, force: true }))
       )
+    );
+
+    yield* allOf(
+      failures.flat(),
+      "restore without that project to get the others"
     );
 
     if (from.database === database) {
@@ -368,43 +418,42 @@ export const restoreInto = (
 };
 
 /** Leaves the dump `from` in the folder `into`, a new or empty one that root alone may open. */
-export const fetchDump = (places: BackupPlaces, from: Origin, into: string) =>
+export const fetchDump = (
+  places: BackupPlaces,
+  from: Pick<Origin, "database" | "dump">,
+  into: string
+) =>
   hiding(
     places,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const target = path.resolve(into);
-
-      const there = yield* fs
-        .readDirectory(target)
-        .pipe(Effect.orElseSucceed(() => []));
-
-      if (there.length > 0) {
-        return yield* new BackupFailed({
-          message: `${target} is not empty`,
-          hint: "name a new or empty folder",
-        });
-      }
-
-      yield* emptied(target);
-      const { about, dir } = yield* fetched(places, from, target);
+      const repository = yield* repositoryOf(places, from.database);
+      const { dumps } = yield* heldBy(repository, from);
+      yield* newFolder(target, 0o700);
+      const fetching = path.join(target, ".fetching");
 
       yield* Effect.forEach(
-        [ABOUT, ...about.logins.map((login) => `${login}.dump`)],
-        (name) => fs.rename(path.join(dir, name), path.join(target, name)),
+        dumps,
+        (held) =>
+          fetched(places, repository, {
+            held,
+            database: from.database,
+            into: fetching,
+          }).pipe(
+            Effect.flatMap(({ file, login }) =>
+              fs
+                .rename(file, dumpIn(target, login))
+                .pipe(Effect.mapError(fsFailed))
+            )
+          ),
         { discard: true }
       ).pipe(
-        Effect.andThen(
-          fs.remove(
-            path.join(target, dir.slice(target.length).split("/")[1] ?? ""),
-            {
-              recursive: true,
-            }
-          )
-        ),
-        Effect.mapError(fsFailed)
+        Effect.ensuring(
+          Effect.ignore(fs.remove(fetching, { recursive: true, force: true }))
+        )
       );
 
-      return { target, ...about };
+      return { target, dumps: dumps.length };
     })
   );

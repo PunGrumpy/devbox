@@ -229,6 +229,7 @@ const SignedFields = Schema.Struct({
   env: Schema.optionalKey(Schema.String),
   replace: Schema.optionalKey(Schema.String),
   dump: Schema.optionalKey(Schema.String),
+  without: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -242,7 +243,8 @@ const SignedFields = Schema.Struct({
  * release, which log, a secret's name and its value sealed to the machine, and who asks.
  * A database's carry what `database.ts` reads: what to do with it, its name, for a new one its engine
  * and version, for a connection its project, the env name that gets the address and whether that may
- * replace a value, for a dump to restore its id and in `from` the database it is of, and who asks.
+ * replace a value, for a dump to restore its id, in `from` the
+ * database it is of and in `without` the projects to leave out, with a comma between, and who asks.
  */
 export type Fields = typeof SignedFields.Type;
 

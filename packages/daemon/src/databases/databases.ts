@@ -250,26 +250,41 @@ export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
 
     const claimed = (kept: Kept) =>
       shared.writing.withPermit(
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (kept.record.leaving) {
+            return Effect.fail(
+              new BackupFailed({ message: "someone asked to remove it" })
+            );
+          }
+
           kept.dumping = kept.record.last.outcome !== "settling";
 
-          return kept.dumping;
+          return Effect.succeed(kept.dumping);
         })
       );
 
-    const holding = <E, R>(kept: Kept, dump: Effect.Effect<void, E, R>) =>
+    const holding: <A, R>(
+      kept: Kept,
+      run: Effect.Effect<A, BackupFailed, R>
+    ) => Effect.Effect<A, BackupFailed, R> = (kept, run) =>
       Effect.acquireUseRelease(
         claimed(kept),
         (isClaimed) =>
-          Effect.as(
-            isClaimed ? dump : Effect.sleep(SETTLING_LOOK_MS),
-            isClaimed
-          ),
+          isClaimed
+            ? Effect.map(run, Option.some)
+            : Effect.as(Effect.sleep(SETTLING_LOOK_MS), Option.none()),
         () =>
           Effect.sync(() => {
             kept.dumping = false;
           })
-      ).pipe(Effect.repeat({ until: (isDone) => isDone }), Effect.asVoid);
+      ).pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () => holding(kept, run),
+            onSome: Effect.succeed,
+          })
+        )
+      );
 
     const backUpNow = (database: string) =>
       Effect.gen(function* () {
@@ -281,7 +296,7 @@ export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
 
         yield* backUpDatabase(places, kept.record, {
           byHand: false,
-          whileUp: (dump) => holding(kept, dump),
+          whileUp: (run) => holding(kept, run),
         });
       });
 
@@ -340,7 +355,11 @@ export const databasesHere = (places: DatabasePlaces, envs: ProjectEnvs) =>
           ? yield* take(
               madeOf(ask, yield* nowIso, {
                 fresh: true,
-                from: { database: ask.from, dump: ask.dump },
+                from: {
+                  database: ask.from,
+                  dump: ask.dump,
+                  without: ask.without,
+                },
               })
             )
           : refused(409, VOLUME_LEFT);

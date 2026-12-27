@@ -115,6 +115,7 @@ const Asked = Schema.Struct({
   replace: Schema.optionalKey(Schema.String),
   from: Schema.optionalKey(Schema.String),
   dump: Schema.optionalKey(Schema.String),
+  without: Schema.optionalKey(Schema.String),
 });
 
 const SignedBody = Schema.Struct({
