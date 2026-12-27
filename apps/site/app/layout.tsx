@@ -6,7 +6,8 @@ import type { PropsWithChildren } from "react";
 import { DEFINITION } from "@/lib/content";
 
 const sans = localFont({
-  display: "swap",
+  display: "block",
+  preload: false,
   src: "./fonts/geist.woff2",
   variable: "--font-geist-sans",
   weight: "400 600",
@@ -14,7 +15,8 @@ const sans = localFont({
 
 const mono = localFont({
   adjustFontFallback: false,
-  display: "swap",
+  display: "block",
+  preload: false,
   src: "./fonts/geist-mono.woff2",
   variable: "--font-geist-mono",
   weight: "400",
