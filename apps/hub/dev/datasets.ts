@@ -232,8 +232,11 @@ const LONG_LATEST = "0.1.18-nightly.20261223.6656";
 
 const HOUR_MS = 60 * 60 * 1000;
 
+const hoursAgo = (hours: number) =>
+  new Date(Date.now() - hours * HOUR_MS).toISOString();
+
 const ranBefore = (what: string, hours: number) => {
-  const at = new Date(Date.now() - hours * HOUR_MS).toISOString();
+  const at = hoursAgo(hours);
 
   return {
     endedAt: at,
@@ -260,16 +263,54 @@ const overloaded = ({ host: _sent, ...machine }: FakeMachine) =>
     vitals: machine.vitals === null ? null : { ...machine.vitals, load: 3.82 },
   }) satisfies FakeMachine;
 
+const isUp = ({ active }: { active: string }) => active !== "failed";
+
+const rebooting = (machine: FakeMachine) =>
+  ({
+    ...machine,
+    backup: null,
+    host:
+      machine.host === null || machine.host === undefined
+        ? machine.host
+        : {
+            ...machine.host,
+            services: (machine.host.services ?? []).filter(isUp),
+          },
+    spoke: "trusted",
+    units: (machine.units ?? []).filter(isUp),
+  }) satisfies FakeMachine;
+
 const WORST_MACHINES = new Map<string, (machine: FakeMachine) => FakeMachine>([
   ["build-2", bare],
+  ["core-4", rebooting],
   ["edge-7", worstEdge],
   ["mini-5", (machine) => ({ ...machine, runs: [ranBefore("apply", 9 * 24)] })],
   ["node-8", overloaded],
 ]);
 
+const sampledAs = (history: History, name: string, like: string) => {
+  const day = history.vitals[like];
+
+  return day === undefined
+    ? history
+    : { ...history, vitals: { ...history.vitals, [name]: day } };
+};
+
 const worst = (snapshot: Snapshot) =>
   renamed(
-    { ...snapshot, latest: { t3: LONG_LATEST } },
+    {
+      ...snapshot,
+      history: sampledAs(snapshot.history, "core-4", "edge-7"),
+      latest: { t3: LONG_LATEST },
+      outages: [
+        ...snapshot.outages,
+        {
+          machine: "core-4",
+          since: hoursAgo(12 * 24 + 1),
+          until: hoursAgo(12 * 24),
+        },
+      ],
+    },
     (name) => [worstNameOf(name)],
     snapshot.machines.map(
       (machine) => WORST_MACHINES.get(machine.name)?.(machine) ?? machine
