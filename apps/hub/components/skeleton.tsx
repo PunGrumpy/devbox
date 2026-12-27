@@ -80,7 +80,6 @@ interface SideProps {
   route: Route | null;
 }
 
-/** Leads to its page before the hub answers, for the pointer and not for a screen reader. */
 const SideRow = ({
   current,
   icon,

@@ -5,7 +5,6 @@ import type { Chord } from "@/lib/chords";
 import { router } from "@/lib/route";
 import { toggleSide } from "@/lib/view";
 
-/** Folds the sidebar away and back. */
 export const FOLD_KEY = "[";
 
 const SIDEBAR_SHOWS = "(min-width: 60rem) and (pointer: fine)";

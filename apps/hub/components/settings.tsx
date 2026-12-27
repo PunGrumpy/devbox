@@ -369,7 +369,6 @@ const NO_LIST = {
   subscribe: () => () => null,
 };
 
-/** Asks for the list a part shows beside the hub's settings, and says whether it has come. */
 const useListCame = (section: HubSection) => {
   const { getState, subscribe } =
     section === "agents" || section === "people" ? LISTS[section] : NO_LIST;
