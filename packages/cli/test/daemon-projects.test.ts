@@ -600,6 +600,38 @@ describe("a devboxd that stops", () => {
     expect(runningOn(server.docker)).toEqual(["devbox-proxy", "devbox-web-2"]);
   });
 
+  test("takes the name it pulled an image as off once docker answers again", async () => {
+    const server = serverWith();
+    const { docker, m } = server;
+    const image = "ghcr.io/example/web:1";
+    docker.registry.set(image, `ghcr.io/example/web@sha256:${"d".repeat(64)}`);
+    const { respond } = m;
+    let isHung = false;
+
+    m.respond = (argv, env) => {
+      isHung ||= argv[2] === "rm" && argv.at(-1) === image;
+
+      return isHung && ["image", "version", "info"].includes(argv[1] ?? "")
+        ? { code: TIMED_OUT, stderr: "", stdout: "" }
+        : respond(argv, env);
+    };
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(fromImage(image));
+        yield* goBy(5);
+        const before = docker.images.has(image);
+        m.respond = respond;
+        yield* hub.settled();
+        yield* goBy(60);
+
+        return before;
+      })
+    );
+
+    expect(value).toBe(true);
+    expect([...docker.images.keys()]).not.toContain(image);
+  });
 });
 
 describe("a live release whose image is gone", () => {
@@ -973,6 +1005,35 @@ describe("a removal that was cut off", () => {
     );
   });
 
+  test("is not written down again when a hub asks once more", async () => {
+    const server = serverWith();
+    await deployed(server);
+    const file = path.join(server.state, "projects/web.json");
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        const ask = hub.ask("remove-project", { project: "web" });
+        server.docker.isStuck = true;
+        const first = yield* ask;
+        const { ino } = statSync(file);
+        const second = yield* ask;
+        const isSame = statSync(file).ino === ino;
+        server.docker.isStuck = false;
+        yield* goBy(60);
+
+        return {
+          isSame,
+          said: [first, second].map(({ text }) => errorIn(text)),
+        };
+      })
+    );
+
+    expect(value).toEqual({
+      isSame: true,
+      said: [REMOVE_UNFINISHED, REMOVE_UNFINISHED],
+    });
+    expect(existsSync(file)).toBe(false);
+  });
 });
 
 describe("what a hub reads of a project", () => {

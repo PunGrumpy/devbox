@@ -508,6 +508,55 @@ describe("a database a hub removes", () => {
     expect([...server.docker.containers]).toEqual([]);
   });
 
+  test("is written down once when two ask, and both hear that it went", async () => {
+    const server = machine();
+    const file = path.join(server.state, "databases/main.json");
+
+    const release = heldAt(
+      server,
+      (argv) => argv.includes("rm") && argv.at(-1) === serverOf("main")
+    );
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* made(hub);
+        const ask = Effect.forkChild(remove(hub));
+        const first = yield* ask;
+        yield* goBy(30);
+        const { ino } = statSync(file);
+        const second = yield* ask;
+        yield* goBy(30);
+        const isSame = statSync(file).ino === ino;
+        release();
+
+        const said = [yield* Fiber.join(first), yield* Fiber.join(second)];
+
+        return { isSame, said: said.map(({ text }) => text) };
+      })
+    );
+
+    expect(value).toEqual({
+      isSame: true,
+      said: ['{"removed":"main"}', '{"removed":"main"}'],
+    });
+    expect(filesIn(server)).toEqual([]);
+  });
+
+  test("takes with it what a restore that was cut off had brought", async () => {
+    const server = machine();
+    const { restore } = databaseBackupFiles(server, "main");
+
+    await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* made(hub);
+        write(path.join(restore, "project_web.dump"), "half of it");
+        yield* remove(hub);
+      })
+    );
+
+    expect(existsSync(restore)).toBe(false);
+  });
+
   test("goes on being removed by the next devboxd when docker stopped halfway", async () => {
     const server = machine();
 
