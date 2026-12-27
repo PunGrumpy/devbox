@@ -912,8 +912,6 @@ export const NoticePlaces = ({
       news: null,
     }));
     await noticePlacesStore.refresh();
-    setAdding(false);
-    setDraft(NO_DRAFT);
     setNotes((was) => ({
       ...was,
       news: {
@@ -927,6 +925,15 @@ export const NoticePlaces = ({
         integration: saved.place.service,
         kind: "integrations",
       });
+    }
+  };
+
+  const onAdded: PlaceFormProps["onSaved"] = async (saved) => {
+    await onSaved(saved);
+
+    if (saved.kind === "saved") {
+      setAdding(false);
+      setDraft(NO_DRAFT);
     }
   };
 
@@ -964,7 +971,7 @@ export const NoticePlaces = ({
             : null
         }
         onDraft={setDraft}
-        onSaved={onSaved}
+        onSaved={onAdded}
         onSignedOut={markSignedOut}
         others={places}
         place={null}

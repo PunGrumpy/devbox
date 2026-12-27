@@ -47,6 +47,21 @@ describe("a page that connects a notice service", () => {
     ).toBeNull();
   });
 
+  test("leaves the form for another place open while a change is saved", async () => {
+    expect(
+      await noticePlaces.broken([
+        SLACK,
+        SLOW,
+        press("Change Team chat"),
+        press("Save"),
+        answer(0),
+        press("Add another"),
+        type("Name", "Night shift"),
+        answer(0),
+      ])
+    ).toBeNull();
+  });
+
   test("says how the last test went, not one before it", async () => {
     expect(
       await noticePlaces.broken([
