@@ -352,11 +352,9 @@ const matching = (model: Model, owned: readonly Address[]) => {
     ([key, role]) => role !== null && means.has(key)
   );
 
-  const [best] = [
-    ...found.filter(([key]) => key.includes("@")),
-    ...found.filter(([, role]) => role === "member"),
-    ...found,
-  ];
+  const emails = found.filter(([key]) => key.includes("@"));
+  const nearest = emails.length > 0 ? emails : found;
+  const best = nearest.find(([, role]) => role === "member") ?? nearest[0];
 
   return { best, keys: found.map(([key]) => key) };
 };

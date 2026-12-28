@@ -230,7 +230,7 @@ describe("whatever happens in between", () => {
   });
 
   test("somebody is in only as an owner last said, by hand, by the list, by an answer or by an invite", async () => {
-    expect(await foundBy(people, [2, 19, 29, 186, 286])).toEqual([]);
+    expect(await foundBy(people, [2, 19, 29, 186, 286, 110_384])).toEqual([]);
   });
 
   test("the record holds each change the hub said it wrote down, and no other", async () => {
