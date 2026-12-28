@@ -100,6 +100,7 @@ const VARIABLES = new Set([
   "page-x",
   "page-y",
   "radius-icon",
+  "row",
   "speed-enter",
   "speed-pop",
   "speed-quick",
