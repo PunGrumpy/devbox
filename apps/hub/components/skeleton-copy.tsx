@@ -32,7 +32,20 @@ export const CopySetupSkeleton = (
           </span>
         ))}
       </div>
-      <CardFoot note={<Word letters={36} />} />
+      {route.from === undefined || route.to === undefined ? (
+        <CardFoot note={<Word letters={36} />} />
+      ) : (
+        <CardFoot
+          note={
+            <span className="flex flex-col">
+              <Word letters={44} />
+              <Word letters={36} />
+            </span>
+          }
+        >
+          <Skeleton className="h-9 w-32 rounded-full" />
+        </CardFoot>
+      )}
     </Card>
     <Section title={COPY_TITLE.agents}>
       <PickList full>
