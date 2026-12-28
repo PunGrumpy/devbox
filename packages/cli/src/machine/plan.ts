@@ -585,8 +585,6 @@ export const machineJson = (config: MachineConfig) => {
 const sameValues = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
-const UPDATED = "devbox was updated";
-
 const presentIn = (facts: Facts, file: string) =>
   Option.isSome(facts.files.get(file) ?? Option.none());
 
@@ -822,22 +820,27 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
       Option.flatMap(current(file), revisionIn)
     );
 
-  const writeDevboxUnit = (
-    file: string,
+  const keepDevboxUnit = (
+    scope: Scope,
+    unit: string,
+    running: boolean,
     render: (revision: Option.Option<string>) => string,
-    privileged: boolean
+    enable: Change
   ) => {
-    const before = current(file);
+    const file = unitPath(scope, ctx, unit);
 
-    if (!write(file, render(revisionFor(file)), privileged)) {
-      return Option.none<string>();
-    }
-
-    return Option.some(
-      Option.exists(before, (text) => render(revisionIn(text)) === text)
-        ? UPDATED
-        : "the unit changed"
+    const onlyUpdated = Option.exists(
+      current(file),
+      (text) => render(revisionIn(text)) === text
     );
+
+    const wrote = write(file, render(revisionFor(file)), scope === "system");
+
+    if (running && wrote && onlyUpdated) {
+      changes.push(Change.Restart({ unit, why: "devbox was updated" }));
+    } else if (wrote || !running) {
+      changes.push(enable);
+    }
   };
 
   const settings = gitEntries(ctx.settings)
@@ -1103,19 +1106,13 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         return;
       }
 
-      const rewrote = writeDevboxUnit(
-        unitAt,
+      keepDevboxUnit(
+        scope,
+        HUB_UNIT,
+        facts.hub.running,
         (revision) => hubUnitFile(scope, config, ctx, revision),
-        scope === "system"
+        Change.EnableHub({ address: `${hubHost(config)}:${HUB_PORT}` })
       );
-
-      if (facts.hub.running && Option.contains(rewrote, UPDATED)) {
-        changes.push(Change.Restart({ unit: HUB_UNIT, why: UPDATED }));
-      } else if (Option.isSome(rewrote) || !facts.hub.running) {
-        changes.push(
-          Change.EnableHub({ address: `${hubHost(config)}:${HUB_PORT}` })
-        );
-      }
 
       if (!facts.hub.built) {
         Option.match(facts.hub.checkout, {
@@ -1143,8 +1140,6 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
           });
         },
         Systemd: ({ scope }) => {
-          const unitAt = unitPath(scope, ctx, WORKSPACE_UNIT);
-
           const render = (revision: Option.Option<string>) =>
             workspaceUnitFile(scope, {
               user: ctx.user,
@@ -1156,19 +1151,16 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
               revision,
             });
 
-          const rewrote = writeDevboxUnit(unitAt, render, scope === "system");
-
-          if (running && Option.contains(rewrote, UPDATED)) {
-            changes.push(
-              Change.Restart({ unit: WORKSPACE_UNIT, why: UPDATED })
-            );
-          } else if (Option.isSome(rewrote) || !running) {
-            changes.push(Change.EnableWorkspace());
-          }
-
+          keepDevboxUnit(
+            scope,
+            WORKSPACE_UNIT,
+            running,
+            render,
+            Change.EnableWorkspace()
+          );
           write(
             workspaceStartedFile(ctx.home),
-            render(revisionFor(unitAt)),
+            render(revisionFor(unitPath(scope, ctx, WORKSPACE_UNIT))),
             false
           );
         },
@@ -1198,19 +1190,13 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         return;
       }
 
-      const rewrote = writeDevboxUnit(
-        unitAt,
+      keepDevboxUnit(
+        scope,
+        SPOKE_UNIT,
+        facts.spoke.running,
         (revision) => spokeUnitFile(scope, config, ctx, revision),
-        scope === "system"
+        Change.EnableSpoke({ address: `${hubHost(config)}:${SPOKE_PORT}` })
       );
-
-      if (facts.spoke.running && Option.contains(rewrote, UPDATED)) {
-        changes.push(Change.Restart({ unit: SPOKE_UNIT, why: UPDATED }));
-      } else if (Option.isSome(rewrote) || !facts.spoke.running) {
-        changes.push(
-          Change.EnableSpoke({ address: `${hubHost(config)}:${SPOKE_PORT}` })
-        );
-      }
     },
   });
 
