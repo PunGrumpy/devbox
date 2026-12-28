@@ -423,7 +423,8 @@ describe("describeActionReply for update", () => {
       url: null,
     });
     expect(describeActionReply("update", "edge-7", 500)).toEqual({
-      message: "The hub answered with status 500.",
+      message:
+        "The hub did not give an answer this page can read, and edge-7 may have acted on the request. Activity on its page shows whether a run started.",
       ok: false,
       run: null,
       signedOut: false,
@@ -513,7 +514,7 @@ describe("describeActionReply for pair", () => {
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", 500)).toEqual({
-      message: "The hub answered with status 500.",
+      message: "The hub did not give an answer this page can read. Try again.",
       ok: false,
       run: null,
       signedOut: false,
@@ -580,7 +581,8 @@ describe("describeActionReply for publish", () => {
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", 500)).toEqual({
-      message: "The hub answered with status 500.",
+      message:
+        "The hub did not give an answer this page can read, and edge-7 may have acted on the request. Activity on its page shows whether a run started.",
       ok: false,
       run: null,
       signedOut: false,
@@ -694,7 +696,8 @@ describe("describeActionReply for unpublish", () => {
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", 500)).toEqual({
-      message: "The hub answered with status 500.",
+      message:
+        "The hub did not give an answer this page can read, and edge-7 may have acted on the request. Activity on its page shows whether a run started.",
       ok: false,
       run: null,
       signedOut: false,
@@ -1072,7 +1075,9 @@ describe("describeActionReply for connect", () => {
       outcome("The hub is not answering.")
     );
     expect(describeActionReply("connect", "", 500)).toEqual(
-      outcome("The hub answered with status 500.")
+      outcome(
+        "The hub did not give an answer this page can read, and it may have saved the token. Try again to make sure."
+      )
     );
   });
 });
@@ -1107,7 +1112,9 @@ describe("describeActionReply for disconnect", () => {
       outcome("The hub is not answering.")
     );
     expect(describeActionReply("disconnect", "", 500)).toEqual(
-      outcome("The hub answered with status 500.")
+      outcome(
+        "The hub did not give an answer this page can read, and it may have forgotten its Cloudflare login. Try again to make sure."
+      )
     );
   });
 });

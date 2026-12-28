@@ -5,6 +5,8 @@ import type { FetchLike } from "@/lib/auth";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import {
+  garbled,
+  GARBLED_READ,
   late,
   LATE_READ,
   mayHaveRun,
@@ -225,7 +227,11 @@ const sentenceOf = (
   return /[.!?]$/u.test(text) ? text : `${text}.`;
 };
 
-const fallbackOf = (status: number, installer: string) => {
+const fallbackOf = (
+  status: number,
+  installer: string,
+  unreadAnswer: string
+) => {
   switch (status) {
     case HTTP_NOT_FOUND: {
       return `The hub no longer lists ${installer}.`;
@@ -240,7 +246,7 @@ const fallbackOf = (status: number, installer: string) => {
     }
 
     default: {
-      return `The hub answered with status ${status}.`;
+      return unreadAnswer;
     }
   }
 };
@@ -276,7 +282,7 @@ export const requestInstall = async (
     return failed(
       sentenceOf(
         errorSchema.safeParse(answer).data,
-        fallbackOf(response.status, installer)
+        fallbackOf(response.status, installer, garbled(mayHaveRun(installer)))
       )
     ) satisfies Started;
   } catch (error) {
@@ -314,7 +320,7 @@ export const requestLog = async (
     return failed(
       sentenceOf(
         errorSchema.safeParse(answer).data,
-        fallbackOf(response.status, job.installer)
+        fallbackOf(response.status, job.installer, GARBLED_READ)
       )
     ) satisfies Read;
   } catch (error) {

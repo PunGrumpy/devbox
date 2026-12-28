@@ -679,6 +679,31 @@ test("a new link the browser did not copy leaves the keyboard in the name somebo
   expect(document.activeElement).toBe(field());
 });
 
+test("a second click on the button that makes the invite leaves focus on the list it fell to", async () => {
+  const { promise, resolve } = Promise.withResolvers<null>();
+
+  held = promise;
+  await show("owner");
+  await add("octocat");
+  expect(button("Making it…")?.disabled).toBe(true);
+
+  const list = document.querySelector<HTMLElement>(
+    '[aria-label="Who may use this hub"]'
+  );
+
+  await settledStep(() => {
+    list?.focus();
+  });
+  await settledStep(() => {
+    resolve(null);
+  });
+  await settledStep();
+
+  expect(rows()[0]).toContain("Invited");
+  expect(list).not.toBeNull();
+  expect(document.activeElement).toBe(list);
+});
+
 describe("what others change meanwhile", () => {
   test("comes by itself in 15 seconds, and waits while a pointer is on a row", async () => {
     jest.useFakeTimers();

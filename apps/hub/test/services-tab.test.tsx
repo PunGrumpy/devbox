@@ -62,7 +62,7 @@ GlobalRegistrator.register({ url: "https://hub.example.com/" });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
-const { Ports } = await import("@/components/host");
+const { Ports, Processes } = await import("@/components/host");
 const { Services } = await import("@/components/services");
 
 afterEach(async () => {
@@ -131,6 +131,47 @@ describe("a machine whose devboxd could not list its sockets", () => {
     expect(text()).toContain(
       "The daemon on edge-7 could not list its sockets, so the hub does not know which ports it listens on."
     );
+    expect(text()).not.toContain("Nothing listens");
+  });
+});
+
+describe("a machine whose daemon could not send a part of it", () => {
+  const UNREAD = machine({ unread: ["services", "processes", "ports"] });
+
+  test("is not said to have no services, nor no T3 Code", async () => {
+    await services(UNREAD);
+
+    expect(text()).toContain(
+      "The daemon on edge-7 could not send its services, so the hub does not know them."
+    );
+    expect(text()).not.toContain("reported no system services");
+    expect(text()).not.toContain("T3 Code");
+  });
+
+  test("says that alone of its services, with no count and nothing of an old daemon", async () => {
+    await services(UNREAD);
+
+    expect(text()).not.toContain("too old");
+    expect(text()).not.toContain("sockets");
+    expect(text()).toContain("AllRunningStoppedProblems");
+  });
+
+  test("is not said to run no processes", async () => {
+    await mount(
+      <Processes cores={null} host={UNREAD.host ?? HOST} name="edge-7" />
+    );
+
+    expect(text()).toContain(
+      "The daemon on edge-7 could not send its processes, so the hub does not know them."
+    );
+    expect(text()).not.toContain("reported no processes");
+    expect(text()).not.toContain("0 busiest");
+  });
+
+  test("is not said to listen on nothing", async () => {
+    await network(UNREAD);
+
+    expect(text()).toContain("does not know which ports it listens on");
     expect(text()).not.toContain("Nothing listens");
   });
 });

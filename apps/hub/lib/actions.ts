@@ -11,6 +11,7 @@ import type { Ask } from "@/lib/roles";
 import type { SkillRef } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
 import {
+  garbled,
   gaveUp,
   late,
   mayHaveRun,
@@ -856,16 +857,15 @@ export const describeActionReply = (
     return fail("The hub is not answering.");
   }
 
-  const handler =
-    HUB_ACTIONS[action].replies.get(status) ?? SHARED_REPLIES.get(status);
+  const spec: ActionSpec = HUB_ACTIONS[action];
+
+  const handler = spec.replies.get(status) ?? SHARED_REPLIES.get(status);
 
   if (handler !== undefined) {
     return handler(name, reply);
   }
 
-  return fail(
-    sentenceOf(reply.error, `The hub answered with status ${status}.`)
-  );
+  return fail(sentenceOf(reply.error, garbled(spec.mayHave?.(name))));
 };
 
 interface ApplyRequest {
@@ -989,12 +989,7 @@ export const requestEnroll = async (
     if (response.status !== HTTP_CREATED || !enrolled.success) {
       const reply = replyBodySchema.safeParse(answer);
 
-      return notEnrolled(
-        sentenceOf(
-          reply.data?.error,
-          `The hub answered with status ${response.status}.`
-        )
-      );
+      return notEnrolled(sentenceOf(reply.data?.error, garbled()));
     }
 
     return { ...enrolled.data, ok: true } satisfies EnrollOutcome;

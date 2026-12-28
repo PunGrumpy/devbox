@@ -2,19 +2,14 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import {
-  Ask,
-  useAnchor,
-  useFocusBack,
-  useFocusNext,
-} from "@/components/actions";
-import {
-  ACTION,
+  ACTION_WAITS,
   BusyLabel,
   Card,
   CardFoot,
   Frame,
-  PRIMARY,
+  PRIMARY_WAITS,
 } from "@/components/frame";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
@@ -211,9 +206,13 @@ const RollBack = ({
       <button
         aria-busy={busy}
         aria-describedby={note}
-        className={ACTION}
-        disabled={held}
+        aria-disabled={held}
+        className={ACTION_WAITS}
         onClick={() => {
+          if (held) {
+            return;
+          }
+
           if (confirming) {
             cancel();
           } else {
@@ -238,7 +237,6 @@ const RollBack = ({
           send(kept);
         }}
         open={confirming}
-        sending={busy}
       />
     </>
   );
@@ -251,9 +249,6 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
   const { kept, next } = project.deployment;
   const held = next !== null || asking?.phase === "sending";
   const busy = asking?.phase === "sending" && !asking.back;
-  const mine = asking?.phase === "taken" && asking.id === next;
-
-  useFocusBack(busy || mine);
 
   return (
     <CardFoot
@@ -283,10 +278,12 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
       <button
         aria-busy={busy}
         aria-describedby={note}
-        className={PRIMARY}
-        disabled={held}
+        aria-disabled={held}
+        className={PRIMARY_WAITS}
         onClick={() => {
-          send(null);
+          if (!held) {
+            send(null);
+          }
         }}
         type="button"
       >
