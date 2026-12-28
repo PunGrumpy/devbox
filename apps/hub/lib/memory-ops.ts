@@ -108,7 +108,7 @@ export const requestMemoryBackup = async (
   );
 
 /** Has a machine bring a snapshot back into a new folder. The answer is the id of the run that does. */
-export const requestBringBack = async (
+export const requestMemoryRestore = async (
   machine: string,
   snapshot: string,
   request: FetchLike = askOnce

@@ -41,8 +41,15 @@ interface Answer {
   readonly status: number;
 }
 
+/** A request the page made, with its body as text. */
+export interface Asked {
+  readonly body: string;
+  readonly method: string;
+  readonly url: string;
+}
+
 /** What the hub answers a request to a path, or null for the one it has no answer to. */
-type Answers = (path: string) => Promise<Answer | null>;
+type Answers = (path: string, asked: Asked) => Promise<Answer | null>;
 
 const answersNone: Answers = async () => await Promise.resolve(null);
 
@@ -67,7 +74,13 @@ export const livePage = (
         fetch: {
           interceptor: {
             beforeAsyncRequest: async ({ request, window }) => {
-              const answer = await answers(new URL(request.url).pathname);
+              const { method, url } = request;
+
+              const answer = await answers(new URL(url).pathname, {
+                body: method === "GET" ? "" : await request.text(),
+                method,
+                url,
+              });
 
               return new window.Response(answer?.body ?? null, {
                 status: answer?.status ?? 503,

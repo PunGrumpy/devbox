@@ -508,6 +508,56 @@ describe("what needs attention", () => {
     ]);
   });
 
+  test("backups the hub can act on say why the last one failed, and lead to where another is made", () => {
+    const setup = {
+      off: false,
+      place: "r2",
+      running: false,
+      snapshots: [],
+      takes: [],
+      timer: "on",
+      why: "the bucket has no room left",
+    };
+
+    const backup = {
+      at: "2026-12-02T04:00:00Z",
+      last: "failed",
+      workedAt: "2026-11-29T10:00:00Z",
+    } as const;
+
+    const fleet = snapshot([
+      machine("edge-7", { backup, backupSetup: setup }),
+      machine("edge-8", {
+        backup: { at: "2026-11-29T10:00:00Z", last: "ok" },
+        backupSetup: { ...setup, why: null },
+      }),
+    ]);
+
+    const items = attention(
+      {
+        ...fleet,
+        backupTroubles: { "edge-7": "failed", "edge-8": "stale" },
+      },
+      NOW
+    );
+
+    expect(
+      items.map((item) => {
+        const { action, detail } = saidOf(item);
+
+        return [detail, action];
+      })
+    ).toEqual(
+      [
+        "The last one that worked was 3d ago. The bucket has no room left.",
+        "Make another one now on the Backups page.",
+      ].map((detail) => [
+        detail,
+        { href: "#/backups", kind: "link", label: "View backups" },
+      ])
+    );
+  });
+
   test("an offline machine raises nothing about its backups, and a hub too old to judge them raises nothing", () => {
     const backup = { last: "never" } as const;
     const fleet = snapshot([machine("edge-7", { backup, state: "offline" })]);

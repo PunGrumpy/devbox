@@ -156,6 +156,7 @@ export const Input = ({
 };
 
 interface TickProps {
+  id?: string;
   label: string;
   on: boolean;
   onPress: () => void;
@@ -164,10 +165,11 @@ interface TickProps {
 }
 
 /** One thing a form does only when it is ticked, with what that means under its name. */
-export const Tick = ({ label, on, onPress, why }: TickProps) => (
+export const Tick = ({ id, label, on, onPress, why }: TickProps) => (
   <button
     aria-pressed={on}
     className="edge rounded-panel hover:text-fg aria-pressed:text-fg text-muted flex min-w-0 cursor-pointer flex-col items-start gap-1 px-3 py-2 text-left transition-[color,background-color] duration-(--speed-quick) [--fill:var(--surface)] aria-pressed:[--fill:var(--hover)]"
+    id={id}
     onClick={onPress}
     type="button"
   >

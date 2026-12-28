@@ -33,6 +33,8 @@ export const ADDRESSES = [
   "releases",
   "domains",
   "backups",
+  "backups/setup",
+  "backups/setup?machine=node-10",
   "look",
   "activity",
   "agents",

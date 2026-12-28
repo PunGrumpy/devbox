@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { EMPTY_PLACE, placeFor } from "@/lib/backup-place";
 import {
-  requestBringBack,
+  requestMemoryRestore,
   requestMemoryBackup,
   requestTurnOff,
   requestTurnOn,
@@ -103,7 +103,7 @@ describe("the other asks", () => {
 
     expect([
       await requestMemoryBackup("edge-7", request),
-      await requestBringBack("edge-7", "1a2b3c4d", request),
+      await requestMemoryRestore("edge-7", "1a2b3c4d", request),
       await requestTurnOff("edge-7", off.request),
     ]).toEqual([
       { ok: true, value: "edge-7" },

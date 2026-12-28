@@ -115,7 +115,12 @@ export const mark = (text: string, query: string) => {
 export const anchorOf = (name: string) => `machine-${name}`;
 
 /** A page only some hubs have, or something only some roles make. */
-export type Offer = "new-database" | "new-machine" | "new-project" | "projects";
+export type Offer =
+  | "backup-setup"
+  | "new-database"
+  | "new-machine"
+  | "new-project"
+  | "projects";
 
 export type Offers = ReadonlySet<Offer>;
 
@@ -142,6 +147,10 @@ export const offersOf = (
 
   if (may(role, "enroll")) {
     has.add("new-machine");
+  }
+
+  if (may(role, "backup-memory")) {
+    has.add("backup-setup");
   }
 
   return has satisfies Offers;
@@ -267,6 +276,23 @@ const PAGES: readonly Page[] = [
     keywords: ["restic", "restore", "data", "folders", "volumes", "memory"],
     title: "Backups",
     to: { kind: "backups" },
+  },
+  {
+    excerpt: "Back up what agents remember, every night, on every machine.",
+    keywords: [
+      "restic",
+      "r2",
+      "s3",
+      "cloudflare",
+      "bucket",
+      "password",
+      "nightly",
+      "memory",
+      "turn on",
+    ],
+    offer: "backup-setup",
+    title: "Set up backups",
+    to: { kind: "backup-setup" },
   },
   {
     excerpt: "Which coding agents run where, and which one waits for you.",

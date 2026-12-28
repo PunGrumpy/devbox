@@ -17,6 +17,7 @@ import { TabSection } from "@/components/tab-parts";
 import { BACKUP_HEADS } from "@/lib/backups";
 import { DATABASE_FORM_STEPS, DATABASE_HEADS } from "@/lib/databases";
 import { DOMAIN_HEADS } from "@/lib/domains";
+import { BACKUP_SETUP_STEPS } from "@/lib/memory-backups";
 import { PROJECT_LIST_TABS } from "@/lib/project-table";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { RELEASE_HEADS, RELEASE_LIST_TABS } from "@/lib/releases";
@@ -421,6 +422,20 @@ export const ProjectFormSkeleton = ({ isNew }: { isNew: boolean }) => (
       </>
     )}
   </div>
+);
+
+const BACKUP_SETUP_FORM = [
+  {
+    lines: ["Account ID", "Bucket", "Access key ID", "Secret access key"],
+    picks: 1,
+  },
+  { below: "h-21", lines: [] },
+  { below: "h-24", lines: [], picks: 1 },
+] satisfies readonly StepWords[];
+
+/** The form that sets backups up before the hub has answered. */
+export const BackupSetupSkeleton = () => (
+  <FormWords steps={BACKUP_SETUP_FORM} titles={BACKUP_SETUP_STEPS} />
 );
 
 /** The form that makes a database before the hub has answered. */

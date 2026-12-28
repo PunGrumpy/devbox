@@ -87,7 +87,7 @@ const onDatabase = ({ act = "", database, from, project }: About) =>
   }) ?? `Change database ${database ?? "with no name"}`;
 
 const MEMORY = new Map([
-  ["restore", "Bring agent memory back"],
+  ["restore", "Restore agent memory"],
   ["run", "Back up agent memory"],
   ["turn-off", "Turn off the backups of agent memory"],
   ["turn-on", "Turn on the backups of agent memory"],

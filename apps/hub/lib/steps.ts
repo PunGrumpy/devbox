@@ -103,6 +103,13 @@ export const stepsOf = (
           ] satisfies Step[]);
     }
 
+    case "backup-setup": {
+      return [
+        { href: hrefOf({ kind: "backups" }), label: PAGE_TITLE.backups },
+        { href: null, label: "Set up backups", title: true },
+      ] satisfies Step[];
+    }
+
     case "database": {
       return [
         DATABASES_STEP,

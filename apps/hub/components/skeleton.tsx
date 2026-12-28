@@ -40,6 +40,7 @@ import {
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
 import {
+  BackupSetupSkeleton,
   BackupsSkeleton,
   DatabaseFormSkeleton,
   DatabaseSkeleton,
@@ -498,6 +499,10 @@ const Content = ({ route }: { route: Route }) => {
 
     case "agents": {
       return <AgentsSkeleton status={route.status ?? null} />;
+    }
+
+    case "backup-setup": {
+      return <BackupSetupSkeleton />;
     }
 
     case "backups": {

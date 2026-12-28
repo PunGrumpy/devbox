@@ -15,6 +15,7 @@ import {
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
 import { invitesRoute, linkRoute } from "./invites";
+import { demoBackupsOf, memoryOp, withMemoryBackups } from "./memory-backups";
 import { arrivingHost, enrolls, getsDocker } from "./new-machine";
 import { noticePlacesRoute } from "./notice-places";
 import { notAllowed, peopleRoute, roleIn } from "./people";
@@ -100,6 +101,7 @@ const ZONES = [
 ];
 
 interface FakeRun {
+  code?: number;
   endedAt: string | null;
   failed?: true;
   id: string;
@@ -696,7 +698,6 @@ const machines = new Map<string, FakeMachine>([
         { id: "agent-browser", running: false, version: "0.9.1" },
         { id: "board", running: false, version: "0.2.0" },
       ],
-      backup: { at: iso(started - 6 * 60 * MINUTE), last: "ok" },
       chosen: {
         agents: ["claude", "codex"],
         apps: ["rex"],
@@ -799,11 +800,6 @@ const machines = new Map<string, FakeMachine>([
     {
       accounts: oneAccount(started),
       apps: [],
-      backup: {
-        at: iso(started - 6 * 60 * MINUTE),
-        last: "failed",
-        workedAt: iso(started - 54 * 60 * MINUTE),
-      },
       chosen: {
         agents: ["claude"],
         apps: [],
@@ -879,7 +875,6 @@ const machines = new Map<string, FakeMachine>([
     "node-8",
     {
       apps: [],
-      backup: { at: iso(started - 4 * 24 * 60 * MINUTE), last: "ok" },
       chosen: null,
       daemon: TELLS,
       devbox: DAEMON,
@@ -1026,7 +1021,6 @@ const machines = new Map<string, FakeMachine>([
     {
       accounts: oneAccount(started),
       apps: [],
-      backup: { last: "never" },
       chosen: {
         agents: ["claude"],
         apps: ["t3"],
@@ -1358,7 +1352,7 @@ const runsOf = (name: string, now: number) =>
     );
 
     const done = shown >= run.lines.length;
-    const ended = run.failed ? "failed" : "ok";
+    const ended = run.failed || (run.code ?? 0) !== 0 ? "failed" : "ok";
 
     return {
       endedAt: done
@@ -1376,7 +1370,7 @@ const snapshot = () => {
   const now = Date.now();
 
   const list = [...machines.values()].map((machine) => {
-    const shown = { ...machine };
+    const shown = { ...machine, ...demoBackupsOf(machine.name) };
 
     if (machine.runs !== null) {
       shown.runs = runsOf(machine.name, now);
@@ -1463,21 +1457,28 @@ const later = async (ms = SLOW_MS) => {
   await Bun.sleep(ms);
 };
 
-const startRun = (name: string, what: string) => {
+const startRun = (
+  name: string,
+  what: string,
+  { code = 0, lines = RUN_LINES }: Partial<Pick<FakeRun, "code" | "lines">> = {}
+) => {
   const id = `${iso(Date.now()).replaceAll(/[-:.]/gu, "")}-${what}`;
   const list = runs.get(name) ?? [];
 
   list.unshift({
     endedAt: null,
     startedAt: Date.now(),
-    lines: RUN_LINES,
+    code,
     id,
+    lines,
     what,
   });
   runs.set(name, list);
 
   return id;
 };
+
+const endedAs = (code: number) => (code === 0 ? "ok" : "failed");
 
 const readLog = (name: string, url: URL) => {
   const run = runs
@@ -1496,15 +1497,16 @@ const readLog = (name: string, url: URL) => {
   );
 
   const done = shown >= run.lines.length;
+  const { code = 0 } = run;
 
   return Response.json({
-    code: done ? 0 : null,
+    code: done ? code : null,
     endedAt: done ? iso(Date.now()) : null,
     lines: run.lines.slice(from, shown),
     live: null,
     more: !done,
     next: shown,
-    status: done ? "ok" : "running",
+    status: done ? endedAs(code) : "running",
     from,
   });
 };
@@ -1716,6 +1718,20 @@ const opOf = (request: Request, what: string) =>
 const CONNECTED =
   "That project is connected to a database. Disconnect it first, then remove the project.";
 
+const unreachedBy = ({
+  name,
+  spoke,
+  state,
+}: Pick<FakeMachine, "name" | "spoke" | "state">) => {
+  if (state === "offline" || spoke === null) {
+    return refuse(HTTP_CONFLICT, `${name} has no devbox spoke that answers.`);
+  }
+
+  return spoke === "untrusted"
+    ? refuse(HTTP_CONFLICT, `${name} does not trust this hub's key.`)
+    : null;
+};
+
 const rootOp = async (
   request: Request,
   url: URL,
@@ -1723,13 +1739,10 @@ const rootOp = async (
   op: string
 ) => {
   const { name } = machine;
+  const unreached = unreachedBy(machine);
 
-  if (machine.state === "offline" || machine.spoke === null) {
-    return refuse(HTTP_CONFLICT, `${name} has no devbox spoke that answers.`);
-  }
-
-  if (machine.spoke === "untrusted") {
-    return refuse(HTTP_CONFLICT, `${name} does not trust this hub's key.`);
+  if (unreached !== null) {
+    return unreached;
   }
 
   if (machine.host === undefined) {
@@ -1790,12 +1803,12 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
     return new Response(null, { status: HTTP_NO_CONTENT });
   }
 
-  if (!machines.has(name)) {
-    return refuse(HTTP_NOT_FOUND, "No machine has that name.");
-  }
-
   if (what === "log") {
     return readLog(name, url);
+  }
+
+  if (!machines.has(name)) {
+    return refuse(HTTP_NOT_FOUND, "No machine has that name.");
   }
 
   if (what === "board") {
@@ -1826,6 +1839,33 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   return Response.json(
     { error: "The fake hub does not do that." },
     { status: HTTP_NOT_FOUND }
+  );
+};
+
+const memoryRoute = async (
+  request: Request,
+  { asked, name }: { readonly asked: string; readonly name: string }
+) => {
+  await later();
+
+  const { machines: shown } = snapshotIn(datasetOf(request), snapshot());
+  const index = shown.findIndex((each) => each.name === asked);
+  const machine = shown[index];
+
+  if (machine === undefined) {
+    return refuse(HTTP_NOT_FOUND, "No machine has that name.");
+  }
+
+  return (
+    unreachedBy(machine) ??
+    (await memoryOp(request, {
+      startRun: ({ what, ...run }) => ({
+        id: startRun(name, what, run),
+        takesMs: run.lines.length * LINE_MS,
+      }),
+      index,
+      machine,
+    }))
   );
 };
 
@@ -2070,6 +2110,40 @@ const beforeRole = async (
     : refuse(HTTP_UNAUTHORIZED, "Sign in with GitHub first.");
 };
 
+const machinesRoute = async (
+  request: Request,
+  url: URL,
+  { asked, rest }: { readonly asked: string; readonly rest: string[] }
+) => {
+  const [name = "", what] = rest;
+
+  if (what === "backup-memory" && request.method === "POST") {
+    return await memoryRoute(request, {
+      asked: decodeURIComponent(asked),
+      name,
+    });
+  }
+
+  if (rest.length > 0) {
+    return await machineRoute(request, url, rest);
+  }
+
+  const dataset = datasetOf(request);
+
+  const shown = withDatabases(
+    dataset,
+    withMemoryBackups(request, snapshotIn(dataset, snapshot()))
+  );
+
+  return Response.json({
+    ...shown,
+    history: historyFor(shown.history, url),
+    enroll: enrolls(request),
+    projectTroubles: troublesIn(dataset),
+    tunnels: [],
+  });
+};
+
 const route = async (request: Request) => {
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean).slice(1);
@@ -2141,17 +2215,7 @@ const route = async (request: Request) => {
   }
 
   if (head === "machines") {
-    const shown = withDatabases(dataset, snapshotIn(dataset, snapshot()));
-
-    return rest.length === 0
-      ? Response.json({
-          ...shown,
-          history: historyFor(shown.history, url),
-          enroll: enrolls(request),
-          projectTroubles: troublesIn(dataset),
-          tunnels: [],
-        })
-      : await machineRoute(request, url, rest);
+    return await machinesRoute(request, url, { asked: asked[0] ?? "", rest });
   }
 
   return refuse(HTTP_NOT_FOUND, "Nothing is here.");

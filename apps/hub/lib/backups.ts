@@ -3,6 +3,12 @@ import type { FleetDatabase } from "@/lib/databases";
 import { isStale } from "@/lib/look";
 import { isTailscaleOnly, workedAt } from "@/lib/machines";
 import type { Backup, Machine, Snapshot } from "@/lib/machines";
+import {
+  isNoneSetUp,
+  memoryAbout,
+  memoryActsOn,
+  newestSize,
+} from "@/lib/memory-backups";
 import { foldersOf } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
@@ -16,6 +22,7 @@ const STATES = [
   "failed",
   "never",
   "none",
+  "off",
   "offline",
   "ok",
   "old",
@@ -31,6 +38,7 @@ export const BACKUP_TEXT = {
   failed: "The last one failed",
   never: "None yet",
   none: "Not set up",
+  off: "Turned off",
   offline: "Offline",
   ok: "Backed up",
   old: "devboxd is too old",
@@ -48,6 +56,8 @@ export interface BackupRow {
   readonly name: string;
   /** The project whose folders these are, or null for anything else. */
   readonly project: Project | null;
+  /** How big the newest backup of a machine's agent memory is, where the machine says it. */
+  readonly size?: string | null;
   readonly state: BackupState;
   /** What the row is about, for its mark. */
   readonly subject: Subject;
@@ -60,6 +70,7 @@ const RANK = {
   failed: 0,
   never: 2,
   none: 3,
+  off: 3,
   offline: 3,
   ok: 3,
   old: 3,
@@ -109,24 +120,41 @@ const projectRow = remember(
   }
 );
 
+const memoryState = (
+  { backup, backupSetup, state }: Machine,
+  stale: boolean
+) => {
+  if (state === "offline") {
+    return "offline" as const;
+  }
+
+  if (backupSetup?.running === true) {
+    return "running" as const;
+  }
+
+  return backupSetup?.off === true ? ("off" as const) : stateOf(backup, stale);
+};
+
+const memoryWorkedAt = ({ backup, backupSetup }: Machine) => {
+  const [newest = null] = backupSetup?.snapshots ?? [];
+  const worked = backup ? workedAt(backup) : null;
+
+  return worked ?? newest?.at ?? null;
+};
+
 const machineRow = remember(
   (machine: Machine, trouble: "failed" | "stale" | undefined) =>
     ({
       machine,
-      about: "Agent memory",
+      about: memoryAbout(machine),
       database: null,
       name: machine.name,
       project: null,
-      state:
-        machine.state === "offline"
-          ? "offline"
-          : stateOf(machine.backup, trouble === "stale"),
+      size: newestSize(machine),
+      state: memoryState(machine, trouble === "stale"),
       subject: { machine, kind: "machine" },
       to: { kind: "machine", name: machine.name, tab: "overview" },
-      worked:
-        machine.backup === null || machine.backup === undefined
-          ? null
-          : workedAt(machine.backup),
+      worked: memoryWorkedAt(machine),
     }) satisfies BackupRow
 );
 
@@ -166,8 +194,9 @@ const collator = new Intl.Collator("en", { numeric: true });
 
 /**
  * What every machine keeps and how its backups stand: the folders of each project that keeps any,
- * each database, and what a machine's agents remember. What failed or stopped comes first, then by
- * name. A device that is only on the tailnet keeps nothing the hub knows of.
+ * each database, and what a machine's agents remember, which is left out while no machine backs that
+ * up. What failed or stopped comes first, then by name. A device that is only on the tailnet keeps
+ * nothing the hub knows of.
  */
 export const backupRows = (
   projects: readonly Project[],
@@ -178,6 +207,7 @@ export const backupRows = (
   }: Pick<Snapshot, "backupTroubles" | "machines" | "projectTroubles">
 ) => {
   const byName = new Map(machines.map((machine) => [machine.name, machine]));
+  const remembering = isNoneSetUp(machines) ? [] : machines;
 
   return [
     ...projects.flatMap<BackupRow>((project) =>
@@ -194,7 +224,7 @@ export const backupRows = (
     ...databasesIn(machines).map((database) =>
       databaseRow(database, byName.get(database.machine) ?? null)
     ),
-    ...machines.flatMap<BackupRow>((machine) =>
+    ...remembering.flatMap<BackupRow>((machine) =>
       isTailscaleOnly(machine)
         ? []
         : [machineRow(machine, backupTroubles?.[machine.name])]
@@ -215,6 +245,17 @@ export const troubleIn = ({ project, state }: BackupRow) => {
   }
 
   return state === "stale" || state === "never" ? ("stale" as const) : null;
+};
+
+/** What mends the backups of what a machine's agents remember, by how its row stands, or null. */
+export const memoryMendOf = (state: BackupState, machine: Machine) => {
+  const acts = memoryActsOn(machine);
+
+  if (state === "failed" || state === "stale" || state === "never") {
+    return acts.find((act) => act === "back-up") ?? null;
+  }
+
+  return acts.find((act) => act === "set-up" || act === "turn-on") ?? null;
 };
 
 /** What a row of the list says of a backup in words. */

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { BackupSetup, Machine } from "@/lib/machines";
 import {
+  firstBackup,
   isNoneSetUp,
   keptSettings,
   memoryAbout,
@@ -97,8 +98,8 @@ test("a machine's sources have the names the page gives agents", () => {
 
 describe("what a row offers", () => {
   test.each<[string, Partial<BackupSetup>, MemoryAct[]]>([
-    ["on", {}, ["back-up", "bring-back", "change", "turn-off"]],
-    ["backing up now", { running: true }, ["bring-back", "change", "turn-off"]],
+    ["on", {}, ["back-up", "restore", "change", "turn-off"]],
+    ["backing up now", { running: true }, ["restore", "change", "turn-off"]],
     [
       "on, with no backup yet",
       { snapshots: [] },
@@ -107,14 +108,14 @@ describe("what a row offers", () => {
     [
       "turned off",
       { off: true, timer: "off" },
-      ["turn-on", "bring-back", "change"],
+      ["turn-on", "restore", "change"],
     ],
     [
       "set up by hand, run from cron",
       { timer: "off" },
-      ["turn-on", "bring-back", "change"],
+      ["turn-on", "restore", "change"],
     ],
-    ["set up by hand, no systemd", { timer: "none" }, ["bring-back"]],
+    ["set up by hand, no systemd", { timer: "none" }, ["restore"]],
     ["not set up", NEW, ["set-up"]],
     ["not set up, no systemd", { ...NEW, timer: "none" }, []],
   ])("an owner where backups are %s", (_, over, acts) => {
@@ -156,7 +157,8 @@ describe("who the setup picks", () => {
 
   test.each([
     ["offline", having(NEW, { state: "offline" }), /^Offline/u],
-    ["not trusting", having(NEW, { spoke: null }), /trust/u],
+    ["not trusting", having(NEW, { spoke: "untrusted" }), /trust/u],
+    ["without devbox", machine("edge-7", { spoke: null }), /not set up/u],
     ["too old", machine("edge-7"), /too old/u],
     ["a Mac", having({ ...NEW, timer: "none" }, { kind: "mac" }), /^A Mac/u],
     ["without systemd", having({ ...NEW, timer: "none" }), /no systemd/u],
@@ -191,4 +193,46 @@ test("a row says where they go, and where no timer starts one", () => {
   expect(memoryAbout(having({ place: "other", timer: "none" }))).toBe(
     "Agent memory, to a repository of its own, with no nightly timer"
   );
+});
+
+const failedAt = (at: string) =>
+  ({ at, last: "failed", workedAt: null }) as const;
+
+describe("the first backup after a machine is turned on", () => {
+  const BEFORE = "2026-12-28T03:30:00Z";
+  const AFTER = "2026-12-29T01:00:00Z";
+
+  test.each([
+    ["before the machine reports one", having({}, { backup: null }), null],
+    ["while it runs", having({ running: true }), null],
+    [
+      "while it runs over one from before",
+      having({ running: true }, { backup: { at: BEFORE, last: "ok" } }),
+      BEFORE,
+    ],
+    [
+      "while the machine still reports the one before",
+      having({}, { backup: failedAt(BEFORE) }),
+      BEFORE,
+    ],
+    [
+      "where the setup let go of the one before",
+      having({}, { backup: { last: "never" } }),
+      BEFORE,
+    ],
+  ])("still goes %s", (_, shown, was) => {
+    expect(firstBackup(shown, was)).toEqual({ phase: "going" });
+  });
+
+  test("ended once another run than the one before did, well or not", () => {
+    expect(
+      firstBackup(having({}, { backup: { at: AFTER, last: "ok" } }), BEFORE)
+    ).toEqual({ phase: "done", size: "48 MB" });
+    expect(
+      firstBackup(
+        having({ why: "no room left" }, { backup: failedAt(AFTER) }),
+        BEFORE
+      )
+    ).toEqual({ phase: "failed", why: "no room left" });
+  });
 });

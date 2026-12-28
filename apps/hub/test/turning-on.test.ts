@@ -49,7 +49,11 @@ const SILENT = {
 } as const;
 
 const askedFor = (...names: readonly string[]) =>
-  names.map((name) => ({ machine: { name, sealTo: "a-key" }, place: null }));
+  names.map((name) => ({
+    machine: { name, sealTo: "a-key" },
+    place: null,
+    was: null,
+  }));
 
 const storeWith = (
   answers: Readonly<Record<string, readonly Answer[]>>,
@@ -146,7 +150,7 @@ describe("a machine whose backups this page turns on", () => {
       { parts: 1, phase: "going", run: "run-edge-7", trouble: null },
       { parts: 2, phase: "going", run: "run-edge-7", trouble: null },
       { parts: 3, phase: "going", run: "run-edge-7", trouble: null },
-      { phase: "on" },
+      { phase: "on", was: null },
     ]);
     expect(said).toEqual(["refresh"]);
   });
@@ -198,7 +202,7 @@ describe("a machine whose backups this page turns on", () => {
       phase: "going",
       trouble: "The hub is not answering.",
     });
-    expect(seen.at(-1)).toEqual({ phase: "on" });
+    expect(seen.at(-1)).toEqual({ phase: "on", was: null });
   });
 
   test("is asked once while it is at it, and again once it ended", async () => {
@@ -214,7 +218,10 @@ describe("a machine whose backups this page turns on", () => {
     store.turnOn(askedFor("edge-7"));
     await settled(store);
     expect(asked).toEqual(["edge-7", "edge-7"]);
-    expect(store.getTurnings().get("edge-7")).toEqual({ phase: "on" });
+    expect(store.getTurnings().get("edge-7")).toEqual({
+      phase: "on",
+      was: null,
+    });
   });
 });
 
@@ -240,8 +247,8 @@ describe("many machines", () => {
       phase: "refused",
     });
 
-    store.forgetEnded();
-    expect(store.getTurnings().size).toBe(0);
+    store.forgetDone();
+    expect([...store.getTurnings().keys()]).toEqual(["node-3"]);
   });
 
   test("are all let go of when the session ends, and none is asked after", async () => {

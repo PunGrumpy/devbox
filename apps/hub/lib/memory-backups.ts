@@ -54,7 +54,7 @@ export const newestSize = ({ backupSetup }: Machine) => {
 /** What the hub can have a machine do about the backups of what its agents remember. */
 export const MEMORY_ACTS = {
   "back-up": { busy: "Starting…", idle: "Back up now" },
-  "bring-back": { busy: "Asking…", idle: "Bring one back" },
+  restore: { busy: "Asking…", idle: "Restore" },
   change: { busy: "", idle: "Change where they go" },
   "set-up": { busy: "", idle: "Set up" },
   "turn-off": { busy: "Turning off…", idle: "Turn off" },
@@ -65,7 +65,7 @@ export type MemoryAct = keyof typeof MEMORY_ACTS;
 
 const FIELDS = {
   "back-up": { act: "run" },
-  "bring-back": {},
+  restore: {},
   change: {},
   "set-up": {},
   "turn-off": {},
@@ -82,7 +82,7 @@ const doable = ({ timer, ...setup }: BackupSetup) => {
   return [
     ...(timer === "on" && !setup.running ? (["back-up"] as const) : []),
     ...(hasSystemd && timer !== "on" ? (["turn-on"] as const) : []),
-    ...(setup.snapshots.length > 0 ? (["bring-back"] as const) : []),
+    ...(setup.snapshots.length > 0 ? (["restore"] as const) : []),
     ...(hasSystemd ? (["change"] as const) : []),
     ...(timer === "on" ? (["turn-off"] as const) : []),
   ];
@@ -127,7 +127,11 @@ export const setupStand = (machine: Machine) => {
   }
 
   if (spoke !== "trusted") {
-    return cannot("It does not trust this hub’s key, so the hub cannot ask.");
+    return cannot(
+      spoke === null
+        ? "devbox is not set up on it for this hub."
+        : "It does not trust this hub’s key, so the hub cannot ask."
+    );
   }
 
   if (backupSetup === undefined) {
@@ -168,6 +172,33 @@ export const isNoneSetUp = (machines: readonly Machine[]) =>
       (backup === null || backup === undefined) &&
       (backupSetup === undefined || backupSetup.place === null)
   );
+
+/** What the setup asks for, in order. */
+export const BACKUP_SETUP_STEPS = [
+  "Where they go",
+  "Which machines",
+  "Your password",
+] as const;
+
+/** When the last run of a machine's backups ended, or null where none did. */
+export const lastRunAt = ({ backup }: Pick<Machine, "backup">) =>
+  backup === null || backup === undefined || backup.last === "never"
+    ? null
+    : backup.at;
+
+/** How the first backup goes on a machine whose last run before it ended at `was`. */
+export const firstBackup = (machine: Machine, was: string | null) => {
+  const { backup, backupSetup } = machine;
+  const last = lastRunAt(machine);
+
+  if (backupSetup?.running === true || last === null || last === was) {
+    return { phase: "going" } as const;
+  }
+
+  return backup?.last === "failed"
+    ? ({ phase: "failed", why: backupSetup?.why ?? null } as const)
+    : ({ phase: "done", size: newestSize(machine) } as const);
+};
 
 /** What each machine goes through as its backups are turned on, as its row in the setup shows it. */
 export const SETUP_PARTS = [

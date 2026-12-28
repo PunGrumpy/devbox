@@ -19,6 +19,18 @@ const FILL = {
   waiting: "bg-fg scale-x-0",
 } satisfies Record<StepState, string>;
 
+/** How far one step is, as a line that fills. Say it in words beside it. */
+export const StepBar = ({ state }: { state: StepState }) => (
+  <span
+    aria-hidden="true"
+    className="bg-line block h-0.5 overflow-hidden rounded-full"
+  >
+    <span
+      className={`block h-full origin-left rounded-full transition-[scale] duration-(--speed-enter) ease-(--ease-out) motion-reduce:transition-none ${FILL[state]}`}
+    />
+  </span>
+);
+
 const StepMark = ({ state }: { state: StepState }) =>
   state === "failed" ? (
     <RunMark status="failed" />
@@ -66,14 +78,7 @@ const StepItem = ({
       aria-current={state === "now" ? "step" : undefined}
       className="flex min-w-0 flex-col gap-2"
     >
-      <span
-        aria-hidden="true"
-        className="bg-line block h-0.5 overflow-hidden rounded-full"
-      >
-        <span
-          className={`block h-full origin-left rounded-full transition-[scale] duration-(--speed-enter) ease-(--ease-out) motion-reduce:transition-none ${FILL[state]}`}
-        />
-      </span>
+      <StepBar state={state} />
       <span
         className={`flex items-baseline justify-between gap-x-4 gap-y-1 text-sm ${places.words}`}
       >

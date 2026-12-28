@@ -138,6 +138,11 @@ export type Route =
       /** The one status the page lists, or every status when it is left out. */
       status?: AgentStatus;
     }
+  | {
+      kind: "backup-setup";
+      /** The one machine it opens on, or every machine with none yet when it is left out. */
+      machine?: string;
+    }
   | { kind: "backups" }
   | { kind: "database"; machine: string; name: string; tab: DatabaseTab }
   | {
@@ -225,6 +230,8 @@ const MACHINE = `${MACHINES}/`;
 const STATE = `${MACHINES}?state=`;
 const ACTIVITY = "activity";
 const AGENTS = "agents";
+const BACKUPS = "backups";
+const BACKUP_SETUP = `${BACKUPS}/setup`;
 const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
 
@@ -331,6 +338,16 @@ const agentsOf = (query: string) => {
   }
 
   return route;
+};
+
+const backupSetupOf = (query: string) => {
+  const machine = new URLSearchParams(query).get("machine") ?? "";
+
+  return (
+    machine === ""
+      ? { kind: "backup-setup" }
+      : { kind: "backup-setup", machine }
+  ) satisfies Route;
 };
 
 const boxOf = (text: string) => HOSTED_BOX_IDS.find((id) => id === text);
@@ -538,7 +555,7 @@ const topologyOf = (text: string) => {
 
 const PLAIN = new Map<string, Route>([
   ["api", { kind: "integrations" }],
-  ["backups", { kind: "backups" }],
+  [BACKUPS, { kind: "backups" }],
   ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
@@ -555,6 +572,10 @@ const parsePath = (path: string) => {
 
   if (isUnder(path, AGENTS, `${AGENTS}?`)) {
     return agentsOf(path.slice(AGENTS.length));
+  }
+
+  if (isUnder(path, BACKUP_SETUP, `${BACKUP_SETUP}?`)) {
+    return backupSetupOf(path.slice(BACKUP_SETUP.length));
   }
 
   if (isUnder(path, INTEGRATIONS, INTEGRATION)) {
@@ -629,6 +650,18 @@ const agentsPath = ({
   return query === "" ? AGENTS : `${AGENTS}?${query}`;
 };
 
+const backupSetupPath = ({
+  machine,
+}: Extract<Route, { kind: "backup-setup" }>) =>
+  machine === undefined
+    ? BACKUP_SETUP
+    : `${BACKUP_SETUP}?${new URLSearchParams({ machine }).toString()}`;
+
+const integrationsPath = ({
+  integration,
+}: Extract<Route, { kind: "integrations" }>) =>
+  integration === undefined ? INTEGRATIONS : `${INTEGRATION}${integration}`;
+
 const databaseFormPath = ({
   machine,
   project,
@@ -697,7 +730,7 @@ const tabPath = (
 };
 
 const PLAIN_PATH = {
-  backups: "backups",
+  backups: BACKUPS,
   databases: DATABASES,
   domains: "domains",
   look: "look",
@@ -745,6 +778,10 @@ const pathOf = (route: Route) => {
       return agentsPath(route);
     }
 
+    case "backup-setup": {
+      return backupSetupPath(route);
+    }
+
     case "database": {
       return `${DATABASE}${encodeURIComponent(route.machine)}/${encodeURIComponent(route.name)}${tabPath(route.tab, {})}`;
     }
@@ -762,9 +799,7 @@ const pathOf = (route: Route) => {
     }
 
     case "integrations": {
-      return route.integration === undefined
-        ? INTEGRATIONS
-        : `${INTEGRATION}${route.integration}`;
+      return integrationsPath(route);
     }
 
     case "project": {
