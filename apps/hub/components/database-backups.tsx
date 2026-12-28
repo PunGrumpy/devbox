@@ -5,16 +5,16 @@ import { useRef, useState } from "react";
 import { useFocusNext } from "@/components/actions";
 import {
   ActButton,
-  DocsLink,
   RefusedOr,
   useAct,
   useDump,
 } from "@/components/database-acts";
 import { RestoreForm } from "@/components/database-restore";
+import { DocsLink } from "@/components/docs-link";
 import { CardFoot, Panel, SMALL_ACTION } from "@/components/frame";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
-import { When } from "@/components/project-releases";
+import { When } from "@/components/when";
 import { exactTime } from "@/lib/activity";
 import {
   backupKind,

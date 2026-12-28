@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 
-import { DocsLink } from "@/components/database-acts";
+import { DocsLink } from "@/components/docs-link";
 import { ARRIVE, Input } from "@/components/form";
 import { Select } from "@/components/select";
 import { Notice, TOOL_SELECT } from "@/components/tab-parts";

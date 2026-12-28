@@ -4,13 +4,14 @@ import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
-import { DocsLink, RefusedOr, useAct } from "@/components/database-acts";
+import { RefusedOr, useAct } from "@/components/database-acts";
 import { EnvField } from "@/components/database-connect";
 import {
   BackupsStand,
   FromDumpFields,
   VersionSelect,
 } from "@/components/database-from-dump";
+import { DocsLink } from "@/components/docs-link";
 import { ActionRow, ARRIVE, Input, Step } from "@/components/form";
 import { BusyLabel, Choice, EmptyCard, PRIMARY } from "@/components/frame";
 import { OpsNote } from "@/components/host";

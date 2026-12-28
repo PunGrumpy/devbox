@@ -5,7 +5,6 @@ import { useId, useState } from "react";
 import { Command } from "@/components/command";
 import {
   ActButton,
-  DocsLink,
   RefusedOr,
   useAct,
   useUpdate,
@@ -18,6 +17,7 @@ import {
   useConnectsOf,
 } from "@/components/database-connect";
 import { DatabaseStandingText } from "@/components/database-parts";
+import { DocsLink } from "@/components/docs-link";
 import { Fact, Facts, RunsOn } from "@/components/facts";
 import {
   ACTION,
@@ -42,10 +42,10 @@ import {
 } from "@/components/page-tabs";
 import { Clipped } from "@/components/popover";
 import { ProjectBody, ProjectHead } from "@/components/project-frame";
-import { When } from "@/components/project-releases";
 import { Steps } from "@/components/steps";
 import { SubjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
+import { When } from "@/components/when";
 import { isGoing } from "@/lib/connects";
 import { listed } from "@/lib/count";
 import { requestDatabaseRemoval } from "@/lib/database-ops";

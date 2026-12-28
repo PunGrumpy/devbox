@@ -289,10 +289,6 @@ export const allowedOps: (machine: Machine) => ReadonlySet<RootOp> = remember(
 export const canDump = (machine: Machine) =>
   withheldOf(machine, ["backup-database"], { act: "dump" }) === null;
 
-/** Where the docs say how to install devboxd on a machine and what `enroll` takes. */
-export const DAEMON_DOCS =
-  "https://github.com/PunGrumpy/devbox/blob/main/docs/daemon.md#install-the-daemon-as-root";
-
 /** How often devboxd sends what it reads, as `REPORT_MS` in `packages/daemon/src/dial.ts` says. */
 export const REPORT_MS = 60_000;
 

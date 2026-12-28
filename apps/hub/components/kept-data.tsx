@@ -4,21 +4,21 @@ import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
 import { useFocusBack } from "@/components/actions";
+import { DocsLink } from "@/components/docs-link";
 import {
   ACTION,
   BusyLabel,
   CardFoot,
   EmptyCard,
   Panel,
-  UNDERLINED_LINK,
 } from "@/components/frame";
 import { TEXT_LINK } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { exactTime } from "@/lib/activity";
+import { When } from "@/components/when";
 import { staleText } from "@/lib/attention";
-import { ago, span, workedAt } from "@/lib/machines";
+import { span, workedAt } from "@/lib/machines";
 import type { Backup } from "@/lib/machines";
 import { ACT_WORDS } from "@/lib/project-acts";
 import { requestBackup } from "@/lib/project-ops";
@@ -27,25 +27,6 @@ import type { Project } from "@/lib/projects";
 import { projectsStore } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
-
-const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md";
-
-const DocsLink = ({ children, to }: PropsWithChildren<{ to: string }>) => (
-  <a
-    className={UNDERLINED_LINK}
-    href={`${DOCS}#${to}`}
-    rel="noreferrer"
-    target="_blank"
-  >
-    {children}
-  </a>
-);
-
-const When = ({ at, now }: { at: string; now: number }) => (
-  <time className="tabular-nums" dateTime={at} title={exactTime(at)}>
-    {ago(at, now)}
-  </time>
-);
 
 interface TroubledProps extends PropsWithChildren {
   machine: string;
@@ -58,7 +39,7 @@ const Troubled = ({ children, machine }: TroubledProps) => (
       {children} Run{" "}
       <code className="font-mono text-xs">sudo journalctl -u devboxd</code>
       {` on ${machine} to see why. See also `}
-      <DocsLink to="bring-it-back">Bring it back</DocsLink>.
+      <DocsLink to="projects.md#bring-it-back">Bring it back</DocsLink>.
     </span>
   </span>
 );
@@ -89,7 +70,7 @@ const Last = ({ last, machine, now, stale }: LastProps) => {
     return (
       <>
         Backed up <When at={last.at} now={now} />.{" "}
-        <DocsLink to="bring-it-back">How to bring it back</DocsLink>
+        <DocsLink to="projects.md#bring-it-back">How to bring it back</DocsLink>
       </>
     );
   }
@@ -113,7 +94,7 @@ const NoBackup = ({ machine }: { machine: string }) => (
     note={
       <span className="wrap-anywhere">
         {`${machine} backs none of this up. Root sets backups up once, on the machine. `}
-        <DocsLink to="back-up-its-data">Back up its data</DocsLink>
+        <DocsLink to="projects.md#back-up-its-data">Back up its data</DocsLink>
       </span>
     }
   />
