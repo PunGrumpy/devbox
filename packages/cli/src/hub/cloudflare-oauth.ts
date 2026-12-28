@@ -285,11 +285,10 @@ export const exchange = (
 /** New tokens for a login close to its end. A refusal means the owner signs in again. */
 export const renew = (
   post: PostForm,
-  login: { readonly clientId: string; readonly refreshToken: string },
-  token = CLOUDFLARE.token
+  login: { readonly clientId: string; readonly refreshToken: string }
 ) =>
   Effect.flatMap(
-    post(token, {
+    post(CLOUDFLARE.token, {
       grant_type: "refresh_token",
       refresh_token: login.refreshToken,
       client_id: login.clientId,
