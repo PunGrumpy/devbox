@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { newSealKey, unseal } from "../../../../packages/machine/src/seal.ts";
+import {
+  BACKUP_SETTINGS,
+  newSealKey,
+  unseal,
+} from "../../../../packages/machine/src/seal.ts";
 import type { SealKey } from "../../../../packages/machine/src/seal.ts";
 
 const { key, sealed } = z
@@ -8,10 +12,10 @@ const { key, sealed } = z
     key: z.object({ key: z.string(), sealTo: z.string() }).nullable(),
     sealed: z.array(
       z.object({
-        at: z.object({
-          name: z.string(),
-          project: z.string(),
-        }),
+        at: z.union([
+          z.literal(BACKUP_SETTINGS),
+          z.object({ name: z.string(), project: z.string() }),
+        ]),
         value: z.string(),
       })
     ),

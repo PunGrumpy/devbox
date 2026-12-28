@@ -5,8 +5,6 @@ const KEY_BITS = 256;
 const bytesOf = (text: string) =>
   Uint8Array.from(new TextEncoder().encode(text));
 
-const INFO = bytesOf("devbox project secret");
-
 const fromBase64Url = (text: string) =>
   Uint8Array.from(
     atob(text.replaceAll("-", "+").replaceAll("_", "/")),
@@ -34,16 +32,26 @@ export interface SecretFor {
   readonly project: string;
 }
 
+/** What the settings of a machine's backups are sealed for, which opens as no project's secret. */
+export const BACKUP_SETTINGS = "backup settings";
+
+type SealedFor = SecretFor | typeof BACKUP_SETTINGS;
+
+const purposeOf = (at: SealedFor) =>
+  at === BACKUP_SETTINGS
+    ? { held: bytesOf(at), info: bytesOf("devbox backup settings") }
+    : {
+        held: bytesOf(`${at.project}\n${at.name}`),
+        info: bytesOf("devbox project secret"),
+      };
+
 // WARNING: only a machine opens this, with `unseal` in packages/machine/src/seal.ts; test/seal.test.ts has that open what this seals.
 /**
- * `value` sealed to a machine's `sealTo`, for one secret of one project, so that the hub that passes
- * it on cannot read it.
+ * `value` sealed to a machine's `sealTo`, for one secret of one project or for its backups, so that
+ * the hub that passes it on cannot read it.
  */
-export const seal = async (
-  sealTo: string,
-  { name, project }: SecretFor,
-  value: string
-) => {
+export const seal = async (sealTo: string, at: SealedFor, value: string) => {
+  const { held, info } = purposeOf(at);
   const { subtle } = crypto;
   const to = fromBase64Url(sealTo);
   const once = await subtle.generateKey(CURVE, true, ["deriveBits"]);
@@ -59,7 +67,7 @@ export const seal = async (
   );
 
   const key = await subtle.deriveKey(
-    { hash: "SHA-256", info: INFO, name: "HKDF", salt: joined(point, to) },
+    { info, hash: "SHA-256", name: "HKDF", salt: joined(point, to) },
     await subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]),
     { length: KEY_BITS, name: "AES-GCM" },
     false,
@@ -69,7 +77,7 @@ export const seal = async (
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
 
   const sealed = await subtle.encrypt(
-    { iv, additionalData: bytesOf(`${project}\n${name}`), name: "AES-GCM" },
+    { iv, additionalData: held, name: "AES-GCM" },
     key,
     bytesOf(value)
   );
