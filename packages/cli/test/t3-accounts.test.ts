@@ -263,12 +263,12 @@ describe("a file another program writes too", () => {
 
   test("is replaced after one more look where the system exchanges no files", async () => {
     const { dir, file } = fileWith("one\n");
-    let looks = 0;
+    const there: string[] = [];
 
     const edit = (text: string) => {
-      looks += 1;
+      there.push(readFileSync(file, "utf-8"));
 
-      if (looks === 1) {
+      if (there.length === 1) {
         written(file, "one\ntwo\n");
       }
 
@@ -276,6 +276,7 @@ describe("a file another program writes too", () => {
     };
 
     expect(await edited(file, edit, cannot)).toBe(true);
+    expect(there).toEqual(["one\n", "one\ntwo\n"]);
     expect(readFileSync(file, "utf-8")).toBe("one\ntwo\nours\n");
     expect(readdirSync(dir)).toEqual(["settings.json"]);
   });
