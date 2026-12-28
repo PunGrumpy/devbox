@@ -27,6 +27,7 @@ import { WAY_TILE, WAY_TILES, WayWords } from "@/components/new-machine";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
+import { AgentsSkeleton } from "@/components/skeleton-agents";
 import { IntegrationsSkeleton } from "@/components/skeleton-integrations";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
@@ -52,7 +53,6 @@ import {
 } from "@/components/skeleton-projects";
 import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { FIND_LABEL, Legend, MapBar } from "@/components/topology-frame";
-import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
 import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
@@ -264,13 +264,6 @@ const MACHINE_COLUMNS = COLUMNS.map(({ key }) => ({
   head: COLUMN_HEAD[key],
 })) satisfies readonly Column[];
 
-const AGENT_COLUMNS = [
-  { head: AGENT_HEADS[0], room: 12 },
-  { head: AGENT_HEADS[1], letters: 8, room: 12 },
-  { head: AGENT_HEADS[2], room: 6 },
-  { className: "w-full", head: AGENT_HEADS[3], letters: 7 },
-] satisfies readonly Column[];
-
 const ACTIVITY_COLUMNS = [
   { head: ACTIVITY_HEADS[0], letters: 8, room: 11 },
   { head: ACTIVITY_HEADS[1], room: 30 },
@@ -287,27 +280,6 @@ const Machines = ({ state }: { state: string | null }) => (
     </Toolbar>
     <FlushTable label="Machines">
       <TableWords columns={MACHINE_COLUMNS} menu />
-    </FlushTable>
-  </>
-);
-
-type AgentsRoute = Extract<Route, { kind: "agents" }>;
-
-const Agents = ({ status }: Pick<AgentsRoute, "status">) => (
-  <>
-    <TabWords
-      counted
-      current={status ?? "all"}
-      tabs={agentTabs([], status ?? null).map(({ key }) => ({
-        key,
-        label: AGENT_TABS[key],
-      }))}
-    />
-    <Toolbar>
-      <SearchBox>Search agents</SearchBox>
-    </Toolbar>
-    <FlushTable label="Agents">
-      <TableWords columns={AGENT_COLUMNS} />
     </FlushTable>
   </>
 );
@@ -525,7 +497,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "agents": {
-      return <Agents status={route.status} />;
+      return <AgentsSkeleton status={route.status ?? null} />;
     }
 
     case "backups": {

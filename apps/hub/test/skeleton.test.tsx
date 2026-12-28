@@ -156,7 +156,6 @@ describe("the page before the hub has answered", () => {
         "Actions",
       ],
     ],
-    ["#/agents", ["Agent", "Status", "Project", "Machine"]],
     ["#/activity", ["When", "What", "Who", "Machine", "Outcome"]],
     [
       "#/machines/edge-7/services",
@@ -193,6 +192,7 @@ describe("the page before the hub has answered", () => {
 
   test.each([
     ["#/", "Fullest memory"],
+    ["#/agents", "Accounts"],
     ["#/integrations", "Integrations"],
     ["#/integrations/slack", INTEGRATIONS.slack.about],
     ["#/integrations/cloudflare", TOKEN_NOTE],

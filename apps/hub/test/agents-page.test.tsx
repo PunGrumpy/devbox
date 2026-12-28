@@ -7,8 +7,11 @@ import { Nav } from "@/components/sidebar";
 import type { AgentStatus } from "@/lib/agents";
 import type { Machine, Rex } from "@/lib/machines";
 
+import { namedAccounts, otherAccounts, otherThreads } from "../dev/t3-work";
 import { machine } from "./support/machine";
-import { textOf } from "./support/markup";
+import { elementsOf, textOf } from "./support/markup";
+
+const NOW = Date.parse("2026-12-28T09:00:00Z");
 
 type Program = Rex["sessions"][number]["programs"][number];
 
@@ -61,7 +64,12 @@ const page = (
   status: AgentStatus | null = null
 ) =>
   renderToStaticMarkup(
-    <FleetAgents machine={chosen} machines={machines} status={status} />
+    <FleetAgents
+      machine={chosen}
+      machines={machines}
+      now={NOW}
+      status={status}
+    />
   );
 
 const textsOf = (html: string, selector: string) => {
@@ -85,19 +93,24 @@ const textsOf = (html: string, selector: string) => {
 
 const tabsOf = (html: string) => textsOf(html, "nav a");
 
-const statusesOf = (html: string) => textsOf(html, "tbody td:nth-child(2)");
+const statusesOf = (html: string) => textsOf(html, "section h2");
 
-const rowOf = (html: string, text: string) => {
-  const row = html.split("<tr").find((each) => each.includes(text)) ?? "";
+const listOf = (html: string) => {
+  const from = html.indexOf('placeholder="Search agents"');
 
-  return `<tr${row.split("</tr>")[0] ?? ""}`;
+  return html.slice(from, html.indexOf("<details", from));
 };
 
-const cellsOf = (row: string) =>
-  row
-    .split("<td")
+const rowsOf = (html: string) =>
+  listOf(html)
+    .split("<li>")
     .slice(1)
-    .map((cell) => textOf(`<td${cell}`).trim());
+    .map((row) => textOf(row.split("</li>")[0] ?? "").trim());
+
+const rowOf = (html: string, text: string) =>
+  listOf(html)
+    .split("<li>")
+    .find((row) => textOf(row).includes(text)) ?? "";
 
 describe("the Agents page", () => {
   test("offers every agent and each status as a tab with its count, and lists waiting for you first", () => {
@@ -122,25 +135,18 @@ describe("the Agents page", () => {
     ]);
   });
 
-  test("heads its columns with the agent and its status first, which is what a phone shows of them", () => {
-    expect(textsOf(page(fleet), 'th[scope="col"]')).toEqual([
-      "Agent",
-      "Status",
-      "Project",
-      "Machine",
-    ]);
-  });
+  test("a row is what the agent is at, over which agent and where, and leads to the machine from Rex", () => {
+    const html = page(fleet);
 
-  test("each row says the agent's name, how it is doing, its session and the machine, which it links to", () => {
-    const row = rowOf(page(fleet), "Codex");
-
-    expect(cellsOf(row)).toEqual([
-      "Codex",
-      "Waiting for you",
-      "api refactor",
-      "edge-7",
+    expect(rowsOf(html)).toEqual([
+      "api refactorCodex in Rex on edge-7",
+      "migrationsClaude Code in Rex on edge-9",
+      "api refactorClaude Code in Rex on edge-7",
+      "api refactorOpenCode in Rex on edge-7",
+      "DevinRex on edge-7",
+      "Grok BuildRex on edge-7",
     ]);
-    expect(row).toContain('href="#/machines/edge-7"');
+    expect(rowOf(html, "Codex")).toContain('href="#/machines/edge-7"');
   });
 
   test("a status's tab lists only its agents, at its own address, and keeps the machine the address names", () => {
@@ -181,47 +187,34 @@ describe("the Agents page", () => {
     expect(textOf(html)).not.toContain("vim");
   });
 
-  test("marks an agent waiting for you and one that failed with Rex's danger dot, and tells them apart in words", () => {
+  test("marks an agent waiting for you and one that failed with Rex's danger dot, under headings that tell them apart", () => {
     const html = page(fleet);
 
-    const markOf = (session: string) =>
-      `<td${rowOf(html, session).split("<td")[2] ?? ""}`;
-
-    expect(markOf("api refactor")).toContain("bg-destructive");
-    expect(markOf("migrations")).toContain("bg-destructive");
-    expect(textOf(markOf("api refactor"))).toBe("Waiting for you");
-    expect(textOf(markOf("migrations"))).toBe("Failed");
+    expect(rowOf(html, "Codex")).toContain("bg-destructive");
+    expect(rowOf(html, "migrations")).toContain("bg-destructive");
+    expect(rowOf(html, "Devin")).not.toContain("bg-destructive");
+    expect(statusesOf(html).slice(0, 2)).toEqual(["Waiting for you", "Failed"]);
   });
 
-  test("a session with no name says so", () => {
-    expect(textOf(rowOf(page(fleet), "Devin"))).toContain(
-      "A session with no name"
-    );
-  });
-
-  test("starts with its tabs, then its search, then the table, and says below it what it shows, after the line about machines with none", () => {
+  test("starts with its tabs, then its search, the rows, and the line about machines with none", () => {
     const html = page(fleet);
-
-    const foot = "An agent started outside Rex and T3 Code does not show.";
 
     const order = [
       '<nav aria-label="Status"',
       'placeholder="Search agents"',
-      '<table aria-label="Agents"',
+      "Waiting for you",
       "<details",
     ].map((text) => html.indexOf(text));
 
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
-    expect(html.indexOf(foot)).toBeGreaterThan(html.indexOf("</details>"));
-    expect(textOf(html).endsWith(foot)).toBe(true);
   });
 
   test("names the machines that show nothing below the list, and why when opened", () => {
     const html = page(fleet);
     const below = html.slice(html.indexOf("<details"));
 
-    expect(html.indexOf("<details")).toBeGreaterThan(html.indexOf("</table>"));
+    expect(html.indexOf("<details")).toBeGreaterThan(html.lastIndexOf("</ul>"));
     expect(textOf(below.slice(0, below.indexOf("</summary>")))).toBe(
       "No agents from edge-6 and edge-3"
     );
@@ -249,7 +242,7 @@ describe("the Agents page", () => {
     const html = page(working, null, "blocked");
 
     expect(tabsOf(html)).toContain("* Waiting 0");
-    expect(html).not.toContain("<table");
+    expect(statusesOf(html)).toEqual([]);
     expect(textOf(html)).toContain("No agent is waiting for you.");
     expect(html).toContain('href="#/agents">See every agent</a>');
   });
@@ -265,7 +258,7 @@ describe("the Agents page", () => {
     ]);
 
     expect(statusesOf(html)).toEqual(["Waiting for you"]);
-    expect(cellsOf(rowOf(html, "Claude Code"))).toContain("edge-7");
+    expect(rowsOf(html)).toEqual(["apiClaude Code in Rex on edge-7"]);
   });
 
   test("shows one machine's agents, and offers no machine filter of its own", () => {
@@ -318,8 +311,93 @@ describe("the Agents page", () => {
       "The hub knows no machine called “edge-99”, so this shows every machine.";
 
     expect(textOf(html)).toContain(note);
-    expect(html.indexOf(note)).toBeLessThan(html.indexOf("<table"));
+    expect(html.indexOf(note)).toBeLessThan(html.indexOf("<ul"));
     expect(tabsOf(html)[0]).toBe("* All 6");
+  });
+});
+
+const T3 = {
+  environmentId: "env-2",
+  label: "cloud-2",
+  latencyMs: 9,
+  link: null,
+  url: null,
+  version: "1.0.0",
+};
+
+const inT3 = machine("cloud-2", {
+  accounts: otherAccounts(NOW),
+  t3: T3,
+  t3Work: { ...otherThreads(NOW), more: 0, unread: null },
+});
+
+describe("the Agents page of a machine with T3 Code", () => {
+  const html = page([inT3]);
+
+  test("opens the thread in T3 Code from its row, which has its account, pull request and time", () => {
+    const row = rowOf(html, "Move the queue to Valkey");
+
+    expect(row).toContain(
+      'href="https://app.t3.codes/threads/env-2/thread-31"'
+    );
+    expect(textOf(row)).toBe(
+      "Move the queue to Valkey6m agoClaude Code, shop on cloud-2Work1 helperPull request #88 draft"
+    );
+  });
+
+  test("folds a helper that works into the thread that started it, and never one that waits", () => {
+    expect(
+      elementsOf(html, "a[data-row]")
+        .slice(0, 4)
+        .map(({ text }) => text)
+    ).toEqual([
+      "Check the queue keeps its order",
+      "Index the support pages",
+      "Move the queue to Valkey",
+      "Plan the next release",
+    ]);
+    expect(html).toContain('aria-expanded="false"');
+    expect(textOf(html)).not.toContain("Write the way back");
+  });
+
+  test("says why an agent failed where its account shows it", () => {
+    expect(textOf(rowOf(html, "Index the support pages"))).toContain(
+      "Its account is at its limit, which resets in 4d."
+    );
+  });
+
+  test("shows the newest six at rest, and leads to the tab that has them all", () => {
+    expect(rowsOf(html).slice(-2)).toEqual([
+      "Pin the base image30h agoClaude Code, api on cloud-2Batch",
+      "Show all 8",
+    ]);
+    expect(html).toContain('href="#/agents?status=idle"');
+    expect(rowsOf(page([inT3], null, "idle"))).toHaveLength(8);
+  });
+
+  test("shows the accounts above the work, and names the machine only when there are two", () => {
+    const cards = (machines: readonly Machine[]) =>
+      elementsOf(page(machines), "h3").length;
+
+    expect(html.indexOf("Accounts")).toBeLessThan(html.indexOf("<nav"));
+    expect(cards([inT3])).toBe(4);
+    expect(textOf(html)).not.toContain("Claude Max on cloud-2");
+
+    const box = machine("box-1", { accounts: namedAccounts(NOW) });
+    const both = page([box, inT3]);
+
+    expect(cards([box, inT3])).toBe(6);
+    expect(textOf(both)).toContain("Show all 16");
+    expect(textOf(both)).toContain(
+      "Signed out on box-1. Sign in under Providers in T3 Code’s settings."
+    );
+    expect(textOf(both)).toContain("ResearchClaude Pro on cloud-2");
+  });
+
+  test("shows a machine's accounts though it has no agent", () => {
+    const quiet = machine("box-1", { accounts: namedAccounts(NOW) });
+
+    expect(textOf(page([quiet]))).toContain("Accounts");
   });
 });
 
