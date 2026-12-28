@@ -13,7 +13,7 @@ import { answerRequest, heard, joining, route } from "../src/hub/api.ts";
 import type { Edge, EdgeHub, Routed } from "../src/hub/api.ts";
 import { enroll, stillJoined } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
-import { askLatestT3 } from "../src/hub/latest.ts";
+import { askLatestT3, askLatestT3os } from "../src/hub/latest.ts";
 import type { HubRequest, Reply } from "../src/hub/login.ts";
 import { nextOutages, nextWatched } from "../src/hub/outages.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
@@ -483,6 +483,11 @@ describe("the frames on the wire", () => {
   });
 });
 
+const releaseNamed = (tag: string) => ({
+  status: 200,
+  body: JSON.stringify({ tag_name: tag, name: `Release ${tag}` }),
+});
+
 describe("the machines the page reads", () => {
   test("show each open socket's machine with its vitals, in the shape the page reads", () => {
     const kv = memoryKv();
@@ -531,7 +536,7 @@ describe("the machines the page reads", () => {
         latency: {},
         vitals: {},
       },
-      latest: { t3: null },
+      latest: { t3: null, t3os: null },
       looping: {},
       backupTroubles: {},
       projectTroubles: {},
@@ -605,6 +610,62 @@ describe("the machines the page reads", () => {
       "https://registry.npmjs.org/t3/nightly",
       "https://registry.npmjs.org/t3/nightly",
     ]);
+  });
+
+  test("name the newest t3os GitHub last answered, asked at most once an hour under a name of the hub's own, and keep it when GitHub fails", async () => {
+    const kv = memoryKv();
+    const HOUR = 60 * MINUTE;
+    const asked: { url: string; agent: string | undefined }[] = [];
+    let answer = { status: 403, body: '{"message":"rate limit exceeded"}' };
+
+    const github = Layer.succeed(Http, {
+      request: (url, { headers }) =>
+        Effect.sync(() => {
+          asked.push({ url, agent: headers?.["user-agent"] });
+
+          return Option.some({ ...answer, headers: {} });
+        }),
+      fetchText: () => Effect.succeed(Option.none()),
+      post: () => Effect.succeed(Option.none()),
+      dial: () => Effect.die("the hub on Cloudflare dials nothing"),
+    });
+
+    const newestAfter = async (now: number) => {
+      await Effect.runPromise(
+        askLatestT3os(kv, now).pipe(Effect.provide(github))
+      );
+
+      return bodyOf(
+        Schema.Struct({
+          latest: Schema.Struct({ t3os: Schema.NullOr(Schema.String) }),
+        }),
+        replyOf(
+          route(
+            request("GET", "/api/machines", { cookie: SESSION }),
+            hubWith(kv, [], now)
+          )
+        )
+      ).latest.t3os;
+    };
+
+    expect(await newestAfter(NOW)).toBeNull();
+
+    answer = releaseNamed("v0.0.8");
+    expect(await newestAfter(NOW + MINUTE)).toBeNull();
+    expect(await newestAfter(NOW + HOUR)).toBe("0.0.8");
+
+    answer = releaseNamed("nightly");
+    expect(await newestAfter(NOW + 2 * HOUR)).toBe("0.0.8");
+
+    answer = { status: 500, body: releaseNamed("v0.0.9").body };
+    expect(await newestAfter(NOW + 3 * HOUR)).toBe("0.0.8");
+
+    expect(asked).toEqual(
+      Array.from({ length: 4 }, () => ({
+        url: "https://api.github.com/repos/pingdotgg/t3os/releases/latest",
+        agent: "devbox-hub",
+      }))
+    );
   });
 
   test("show the devboxd a machine reports from and the workspace it keeps, and neither key for a spoke", () => {

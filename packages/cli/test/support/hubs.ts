@@ -114,7 +114,7 @@ export const snapshotAt = (now: number) =>
       latency: {},
       vitals: {},
     },
-    latest: { t3: null },
+    latest: { t3: null, t3os: null },
     looping: {},
     backupTroubles: {},
     projectTroubles: {},

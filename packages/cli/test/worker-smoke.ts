@@ -62,6 +62,7 @@ const PRIVATE_KEY = dashedHubKey();
 const PEM = PRIVATE_KEY.export({ format: "pem", type: "pkcs8" });
 const HUB_KEY = publicKeyOf(PRIVATE_KEY);
 const NEWEST_T3 = "0.0.99-nightly.20261130";
+const NEWEST_T3OS = "0.0.99";
 
 const PEM_BODY = PEM.split("\n")
   .filter((line) => line !== "" && !line.startsWith("-----"))
@@ -146,7 +147,10 @@ const ServedHost = Schema.Struct({
 
 const Snapshot = Schema.Struct({
   key: Schema.NullOr(Schema.String),
-  latest: Schema.Struct({ t3: Schema.NullOr(Schema.String) }),
+  latest: Schema.Struct({
+    t3: Schema.NullOr(Schema.String),
+    t3os: Schema.NullOr(Schema.String),
+  }),
   enroll: Schema.Boolean,
   machines: Schema.Array(
     Schema.Struct({
@@ -277,19 +281,19 @@ const untilSampled: (
   return await untilSampled(cookie, rounds - 1);
 };
 
-const untilNewestT3: (
+const untilNewest: (
   cookie: string,
   rounds: number
-) => Promise<string | null> = async (cookie, rounds) => {
+) => Promise<(typeof Snapshot.Type)["latest"]> = async (cookie, rounds) => {
   const { latest } = await machinesWith(cookie);
 
-  if (latest.t3 !== null || rounds <= 1) {
-    return latest.t3;
+  if ((latest.t3 !== null && latest.t3os !== null) || rounds <= 1) {
+    return latest;
   }
 
   await Bun.sleep(1000);
 
-  return await untilNewestT3(cookie, rounds - 1);
+  return await untilNewest(cookie, rounds - 1);
 };
 
 const untilSilent: (
@@ -476,11 +480,16 @@ const drive = async () => {
     JSON.stringify(states)
   );
 
-  const newest = await untilNewestT3(cookie, 15);
+  const newest = await untilNewest(cookie, 15);
   check(
-    newest === NEWEST_T3,
+    newest.t3 === NEWEST_T3,
     "the alarm asks the registry for the newest T3 Code, and GET /api/machines names it",
-    String(newest)
+    String(newest.t3)
+  );
+  check(
+    newest.t3os === NEWEST_T3OS,
+    "the alarm asks GitHub for the newest t3os, and GET /api/machines names it",
+    String(newest.t3os)
   );
 
   const { watched } = await machinesWith(cookie);
@@ -1339,11 +1348,18 @@ const registry = Bun.serve({
   fetch: () => Response.json({ version: NEWEST_T3 }),
 });
 
+const releases = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch: () => Response.json({ tag_name: `v${NEWEST_T3OS}` }),
+});
+
 const worker = await startWorker(PORT, {
   HUB_KEY: PEM,
   HUB_READ_TOKEN: READ_TOKEN,
   HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
   HUB_T3_REGISTRY: registry.url.href,
+  HUB_T3OS_RELEASES: releases.url.href,
 });
 
 try {
@@ -1381,6 +1397,7 @@ try {
 } finally {
   await worker.stop();
   await registry.stop();
+  await releases.stop();
   await rm(home, { recursive: true, force: true });
   await rm(daemonDir, { recursive: true, force: true });
 }
