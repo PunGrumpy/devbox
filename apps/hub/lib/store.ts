@@ -1,8 +1,11 @@
 import { requestLogout } from "@/lib/auth";
 import type { FetchLike } from "@/lib/auth";
 import { isDatabaseMoving } from "@/lib/databases";
+import { joinSnapshot, machinesPath } from "@/lib/history";
 import { snapshotSchema } from "@/lib/machines";
 import type { Snapshot } from "@/lib/machines";
+import { jsonSchema, keepSame } from "@/lib/same";
+import type { Json } from "@/lib/same";
 
 export type HubStatus =
   | "loading"
@@ -29,25 +32,50 @@ type FetchResult =
   | { readonly kind: "ok"; readonly snapshot: Snapshot }
   | { readonly kind: "unauthorized" };
 
-const fetchSnapshot = async (request: FetchLike, signal: AbortSignal) => {
-  const response = await request("/api/machines", {
-    cache: "no-store",
-    signal,
-  });
+const createReader = (request: FetchLike) => {
+  let answered: Json = null;
 
-  if (response.status === HTTP_UNAUTHORIZED) {
-    return { kind: "unauthorized" } satisfies FetchResult;
-  }
+  const read = async (signal: AbortSignal, had: Snapshot | null) => {
+    const response = await request(machinesPath(had?.history), {
+      cache: "no-store",
+      signal,
+    });
 
-  if (!response.ok) {
-    return { kind: "failed" } satisfies FetchResult;
-  }
+    if (response.status === HTTP_UNAUTHORIZED) {
+      return { kind: "unauthorized" } satisfies FetchResult;
+    }
 
-  const parsed = snapshotSchema.safeParse(await response.json());
+    if (!response.ok) {
+      return { kind: "failed" } satisfies FetchResult;
+    }
 
-  return parsed.success
-    ? ({ kind: "ok", snapshot: parsed.data } satisfies FetchResult)
-    : ({ kind: "failed" } satisfies FetchResult);
+    answered = keepSame(answered, jsonSchema.parse(await response.json()));
+    const parsed = snapshotSchema.safeParse(answered);
+
+    if (!parsed.success) {
+      return { kind: "failed" } satisfies FetchResult;
+    }
+
+    const snapshot = joinSnapshot(had, parsed.data);
+
+    return snapshot === null
+      ? ({ kind: "apart" } as const)
+      : ({ kind: "ok", snapshot } satisfies FetchResult);
+  };
+
+  return async (signal: AbortSignal, had: Snapshot | null) => {
+    const result = await read(signal, had);
+
+    if (result.kind !== "apart") {
+      return result;
+    }
+
+    const whole = await read(signal, null);
+
+    return whole.kind === "apart"
+      ? ({ kind: "failed" } satisfies FetchResult)
+      : whole;
+  };
 };
 
 const failedOnAbort = async (signal: AbortSignal) => {
@@ -88,6 +116,7 @@ export const createHubStore = (
   }: Options = {}
 ) => {
   const listeners = new Set<() => void>();
+  const read = createReader(request);
   let state: HubState = { snapshot: null, status: "loading" };
   let now = 0;
   let generation = 0;
@@ -137,7 +166,7 @@ export const createHubStore = (
     const signal = AbortSignal.timeout(timeoutMs);
 
     const result = await Promise.race([
-      fetchSnapshot(request, signal).catch(
+      read(signal, state.snapshot).catch(
         () => ({ kind: "failed" }) satisfies FetchResult
       ),
       failedOnAbort(signal),

@@ -7,6 +7,12 @@ declare const window: {
   readonly location: { readonly href: string };
 };
 
+declare const document: {
+  readonly addEventListener: (kind: string, onEvent: () => void) => void;
+  readonly hidden: boolean;
+  readonly removeEventListener: (kind: string, onEvent: () => void) => void;
+};
+
 /** Bun's own type of a copy is undici's, which lacks what Bun adds to the headers. */
 interface Response {
   readonly clone: () => Response;

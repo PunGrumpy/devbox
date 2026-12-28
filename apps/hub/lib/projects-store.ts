@@ -1,6 +1,8 @@
 import type { FetchLike } from "@/lib/auth";
 import { fleetSchema, isMoving } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
+import { jsonSchema, keepSame } from "@/lib/same";
+import type { Json } from "@/lib/same";
 import { markSignedOut } from "@/lib/store";
 import { createTurns } from "@/lib/turns";
 import { unwrittenStore } from "@/lib/unwritten";
@@ -29,32 +31,37 @@ const MOVING_MS = 2000;
 const UNTIL_MS = 1000;
 const UNTIL_TRIES = 10;
 
-const read = async (request: FetchLike) => {
-  try {
-    const response = await request("/api/projects", {
-      cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+const createReader = (request: FetchLike) => {
+  let answered: Json = null;
 
-    if (response.status === HTTP_UNAUTHORIZED) {
-      return "signed-out" as const;
+  return async () => {
+    try {
+      const response = await request("/api/projects", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+
+      if (response.status === HTTP_UNAUTHORIZED) {
+        return "signed-out" as const;
+      }
+
+      if (response.status === HTTP_NOT_FOUND) {
+        return NO_PROJECTS;
+      }
+
+      answered = keepSame(answered, jsonSchema.parse(await response.json()));
+      const answer = fleetSchema.safeParse(answered);
+
+      return response.ok && answer.success
+        ? ({
+            phase: "ready",
+            projects: answer.data.projects,
+          } satisfies ProjectsState)
+        : ("failed" as const);
+    } catch {
+      return "failed" as const;
     }
-
-    if (response.status === HTTP_NOT_FOUND) {
-      return NO_PROJECTS;
-    }
-
-    const answer = fleetSchema.safeParse(await response.json());
-
-    return response.ok && answer.success
-      ? ({
-          phase: "ready",
-          projects: answer.data.projects,
-        } satisfies ProjectsState)
-      : ("failed" as const);
-  } catch {
-    return "failed" as const;
-  }
+  };
 };
 
 interface Options {
@@ -82,6 +89,7 @@ export const createProjectsStore = (
 ) => {
   const listeners = new Set<() => void>();
   const turns = createTurns();
+  const read = createReader(request);
   let state = ASKING;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -116,7 +124,7 @@ export const createProjectsStore = (
 
   const refresh = async () => {
     const turn = turns.ask();
-    const next = await read(request);
+    const next = await read();
 
     if (!turns.lands(turn, next !== "failed")) {
       return;

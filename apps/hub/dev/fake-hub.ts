@@ -1252,15 +1252,15 @@ const WATCHED_DAYS = new Map([
   ["mini-5", 9],
 ]);
 
-const watchedAt = (now: number) =>
-  Object.fromEntries(
-    [...WATCHED_DAYS].map(([name, days]) => [
-      name,
-      iso(now - days * DAY_MINUTES * MINUTE),
-    ])
-  );
+const WATCHED = Object.fromEntries(
+  [...WATCHED_DAYS].map(([name, days]) => [
+    name,
+    iso(Date.now() - days * DAY_MINUTES * MINUTE),
+  ])
+);
 
-const outagesAt = (now: number) => {
+const OUTAGES = (() => {
+  const now = Date.now();
   const minuteAt = (index: number) => iso(now - (HISTORY - index) * MINUTE);
 
   return [
@@ -1280,7 +1280,7 @@ const outagesAt = (now: number) => {
       until: iso(now - (at - minutes) * MINUTE),
     })),
   ];
-};
+})();
 
 const lineOf = (name: string) => {
   const up = machines.get(name)?.state === "online" ? "1" : "2";
@@ -1369,14 +1369,35 @@ const snapshot = () => {
     latest: { t3: "0.0.30" },
     looping: Object.fromEntries([["build-2", ["t3code.service"]]]),
     machines: list,
-    outages: outagesAt(now),
+    outages: OUTAGES,
     tailscale: true,
-    watched: watchedAt(now),
+    watched: WATCHED,
   };
 };
 
 /** What `/api/machines` answers with, before a dataset reshapes it. */
 export type Snapshot = ReturnType<typeof snapshot>;
+
+const MARK = `${process.pid}.1`;
+
+const NO_USAGE = { cpu: [], disk: [], load: [], memory: [], network: [] };
+
+const eachOf = <None>(names: readonly string[], none: None) =>
+  Object.fromEntries(names.map((name) => [name, none]));
+
+const historyFor = (history: Snapshot["history"], { searchParams }: URL) => {
+  const marked = { ...history, mark: MARK, samples: HISTORY };
+
+  return searchParams.get("since") === MARK
+    ? {
+        ...marked,
+        latency: eachOf(Object.keys(history.latency), []),
+        since: MARK,
+        states: eachOf(Object.keys(history.states), ""),
+        vitals: eachOf(Object.keys(history.vitals), NO_USAGE),
+      }
+    : marked;
+};
 
 const later = async (ms = SLOW_MS) => {
   await Bun.sleep(ms);
@@ -2053,9 +2074,12 @@ const route = async (request: Request) => {
   }
 
   if (head === "machines") {
+    const shown = withDatabases(dataset, snapshotIn(dataset, snapshot()));
+
     return rest.length === 0
       ? Response.json({
-          ...withDatabases(dataset, snapshotIn(dataset, snapshot())),
+          ...shown,
+          history: historyFor(shown.history, url),
           enroll: enrolls(request),
           projectTroubles: troublesIn(dataset),
           tunnels: [],
