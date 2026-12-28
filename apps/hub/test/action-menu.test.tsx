@@ -57,8 +57,6 @@ const { MachineAttention } = await import("@/components/attention");
 const { MachineNotice, useMachineControls } =
   await import("@/components/machine-card");
 
-const { RemoveMachine } = await import("@/components/remove");
-
 afterEach(async () => {
   await settledStep(() => {
     root?.unmount();
@@ -114,12 +112,6 @@ const UPDATE_ITEM = {
 const needsAttention = async () => {
   await mount(
     <MachineAttention items={[UPDATE_ITEM]} machine={machine()} now={NOW} />
-  );
-};
-
-const removeSection = async (enroll = false) => {
-  await mount(
-    <RemoveMachine enroll={enroll} hubKey="hub-key-1" machine={machine()} />
   );
 };
 
@@ -385,71 +377,5 @@ describe("an action that asks from its own button", () => {
     });
 
     expect(sent).toEqual([]);
-  });
-
-  test("Remove from hub asks in a popover from the card's foot, and shows its label once", async () => {
-    await removeSection();
-    await press(buttonNamed("Remove from hub"));
-
-    expect(sent).toEqual([]);
-    expect(question()?.name).toBe(
-      "edge-7 stops trusting this hub and forgets its join token, and its daemon stops once no hub is left. Its agents, apps, tools, skills and files stay on edge-7."
-    );
-    expect(document.activeElement).toBe(inQuestion("Cancel"));
-    expect(outsideQuestion("Remove from hub")).toHaveLength(1);
-
-    await pressEscape();
-
-    expect(question()).toBeNull();
-    expect(document.activeElement).toBe(buttonNamed("Remove from hub"));
-
-    await press(buttonNamed("Remove from hub"));
-    await press(inQuestion("Remove from hub"));
-
-    expect(sent).toEqual([
-      { method: "POST", path: "/api/machines/edge-7/leave" },
-    ]);
-    expect(question()).toBeNull();
-  });
-
-  test("a machine that would not leave can be forgotten on the hub alone, and only after a question", async () => {
-    await removeSection(true);
-    await press(buttonNamed("Remove from hub"));
-    await press(inQuestion("Remove from hub"));
-    await settledStep(() => {
-      answer(502);
-    });
-    await press(buttonNamed("Forget on the hub only"));
-
-    expect(question()?.name).toContain("edge-7");
-    expect(document.activeElement).toBe(inQuestion("Cancel"));
-    expect(pageText()).toContain("devbox leave --trust=hub-key-1");
-
-    await pressEscape();
-
-    expect(document.activeElement).toBe(buttonNamed("Forget on the hub only"));
-
-    await press(buttonNamed("Forget on the hub only"));
-    await press(inQuestion("Forget on the hub only"));
-
-    expect(sent).toEqual([
-      { method: "POST", path: "/api/machines/edge-7/leave" },
-      { method: "DELETE", path: "/api/machines/edge-7" },
-    ]);
-  });
-
-  test("a removal no longer offered takes its question along, and leaves the next one to press", async () => {
-    await removeSection(true);
-    await press(buttonNamed("Remove from hub"));
-    await render(
-      <RemoveMachine
-        enroll
-        hubKey="hub-key-1"
-        machine={machine({ spoke: "untrusted" })}
-      />
-    );
-
-    expect(question()).toBeNull();
-    expect(buttonNamed("Forget on the hub only").disabled).toBe(false);
   });
 });

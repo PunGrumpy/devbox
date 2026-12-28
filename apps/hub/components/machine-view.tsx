@@ -30,7 +30,7 @@ import {
   Waiting,
 } from "@/components/page-tabs";
 import { Clipped } from "@/components/popover";
-import { RemoveMachine } from "@/components/remove";
+import { Refusal, useRemoval } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
 import { SetupSection, useApply } from "@/components/setup";
 import { newestRun } from "@/lib/activity";
@@ -50,6 +50,8 @@ import type { MachineUsage } from "@/lib/usage";
 const COMPACT_PX = 56;
 
 type Controls = ReturnType<typeof useMachineControls>;
+
+type Removal = ReturnType<typeof useRemoval>;
 
 interface OpenT3Props {
   away?: boolean;
@@ -118,9 +120,10 @@ interface HeaderProps {
   machine: Machine;
   now: number;
   ref: Ref<HTMLElement> | undefined;
+  removal: Removal;
 }
 
-const Header = ({ controls, machine, now, ref }: HeaderProps) => (
+const Header = ({ controls, machine, now, ref, removal }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
@@ -134,29 +137,45 @@ const Header = ({ controls, machine, now, ref }: HeaderProps) => (
         {whatItIs(machine)}
       </p>
     </div>
-    <MachineNotice controls={controls} />
+    <MachineNotice
+      controls={{
+        ...controls,
+        actions:
+          removal.refusal === null
+            ? [...controls.actions, "remove", "forget"]
+            : [...controls.actions, "forget"],
+      }}
+    />
+    <Refusal control={controls.action} name={machine.name} removal={removal} />
   </header>
 );
 
 interface MachineActionsProps {
   controls: Controls;
   machine: Machine;
+  removal: Removal;
   /** Whether the header has scrolled away and the phone's bar stands in for it with its own Open. */
   stuck: boolean;
 }
 
 /**
  * What can be done to a machine, in the top bar's action slot as ServerOS puts Deploy service: the
- * menu of actions that can run, then Open T3 Code. While the phone's bar stands in for the header,
- * its own Open T3 Code is the one in reach.
+ * menu of actions that can run, with its removal last, then Open T3 Code. While the phone's bar
+ * stands in for the header, its own Open T3 Code is the one in reach.
  */
 export const MachineActions = ({
   controls: { action, actions },
   machine,
+  removal: { offered, questions },
   stuck,
 }: MachineActionsProps) => (
   <>
-    <ActionMenu actions={actions} control={action} keepMounted />
+    <ActionMenu
+      actions={[...actions, ...offered]}
+      control={action}
+      keepMounted
+      questions={questions}
+    />
     <OpenT3 away={stuck} url={machine.t3?.url ?? null} />
   </>
 );
@@ -341,6 +360,7 @@ interface MachineTopProps {
   items: readonly Item[];
   machine: Machine;
   now: number;
+  removal: Removal;
   setup: SetupState;
   stuck: boolean;
   tab: MachineTab;
@@ -363,6 +383,7 @@ export const MachineTop = ({
   items,
   machine,
   now,
+  removal,
   setup,
   stuck,
   tab,
@@ -372,7 +393,13 @@ export const MachineTop = ({
     base={idBase}
     current={tab}
     head={
-      <Header controls={controls} machine={machine} now={now} ref={headRef} />
+      <Header
+        controls={controls}
+        machine={machine}
+        now={now}
+        ref={headRef}
+        removal={removal}
+      />
     }
     tabs={
       <>
@@ -453,6 +480,14 @@ export const MachineView = ({
 }: MachineViewProps) => {
   const { compact, head, stuck } = useStuck();
   const controls = useMachineControls(machine, latest, cloudflare);
+
+  const removal = useRemoval({
+    enroll,
+    hubKey,
+    machine,
+    control: controls.action,
+  });
+
   const idBase = useId();
   const setup = useApply(machine);
   const hub = daemonHubOf(enroll, hubKey);
@@ -463,7 +498,12 @@ export const MachineView = ({
   }
 
   return layout(
-    <MachineActions controls={controls} machine={machine} stuck={stuck} />,
+    <MachineActions
+      controls={controls}
+      machine={machine}
+      removal={removal}
+      stuck={stuck}
+    />,
     <>
       <MachineTop
         compactRef={compact}
@@ -473,6 +513,7 @@ export const MachineView = ({
         items={items}
         machine={machine}
         now={now}
+        removal={removal}
         setup={setup.state}
         stuck={stuck}
         tab={tab}
@@ -537,7 +578,6 @@ export const MachineView = ({
           machine={machine}
           setup={setup}
         />
-        <RemoveMachine enroll={enroll} hubKey={hubKey} machine={machine} />
       </TabPanel>
       <TabPanel base={idBase} current={tab} tab="activity">
         {machine.runs === null ? (

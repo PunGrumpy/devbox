@@ -26,7 +26,7 @@ The hub is for people who run servers. A page that says something is wrong and l
 - **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
 - **Overview says how the thing is now and what to do next.** It shows the newest few of a list and leads to the tab that has them all. What a person sets once goes in Settings.
 - **A tab has a mark when it holds trouble that the tab in view does not say.** The mark says so in words to a screen reader.
-- **What cannot be undone goes last**, at the foot of Settings.
+- **What cannot be undone goes last**, at the foot of Settings or at the end of a menu.
 - **What a tab cannot do, it says itself.** Each tab names the ops its machine does not allow, and no other tab's.
 
 ## Parts

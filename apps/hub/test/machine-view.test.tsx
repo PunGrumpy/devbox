@@ -8,6 +8,7 @@ import {
   MachineTop,
   MachineView,
 } from "@/components/machine-view";
+import { useRemoval } from "@/components/remove";
 import { silentSentences } from "@/lib/activity";
 import { attention } from "@/lib/attention";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
@@ -239,15 +240,28 @@ interface TopProps {
 const Top = ({ m, setup, stuck }: TopProps) => {
   const controls = useMachineControls(m, LATEST, null);
 
+  const removal = useRemoval({
+    control: controls.action,
+    enroll: false,
+    hubKey: null,
+    machine: m,
+  });
+
   return (
     <>
-      <MachineActions controls={controls} machine={m} stuck={stuck} />
+      <MachineActions
+        controls={controls}
+        machine={m}
+        removal={removal}
+        stuck={stuck}
+      />
       <MachineTop
         controls={controls}
         idBase="m"
         items={[]}
         machine={m}
         now={NOW}
+        removal={removal}
         setup={setup}
         stuck={stuck}
         tab="overview"
@@ -391,10 +405,22 @@ describe("a machine's header", () => {
     );
 
     expect(actionsOf(view(machine()))).toEqual([MORE, "Open T3 Code"]);
-    expect(menuOf(view(machine()))).toEqual(["Pair this device"]);
+    expect(menuOf(view(machine()))).toEqual([
+      "Pair this device",
+      "Remove from hub",
+    ]);
     expect(actionsOf(outdated)).toEqual([MORE, "Open T3 Code"]);
-    expect(menuOf(outdated)).toEqual(["Update", "Pair this device", "Publish"]);
-    expect(menuOf(published)).toEqual(["Pair this device", "Unpublish"]);
+    expect(menuOf(outdated)).toEqual([
+      "Update",
+      "Pair this device",
+      "Publish",
+      "Remove from hub",
+    ]);
+    expect(menuOf(published)).toEqual([
+      "Pair this device",
+      "Unpublish",
+      "Remove from hub",
+    ]);
   });
 
   test("shows no menu for a machine with nothing to do", () => {
@@ -402,18 +428,21 @@ describe("a machine's header", () => {
       machine({ spoke: "untrusted", t3: t3({ version: "0.9.2" }) })
     );
 
+    expect(actionsOf(untrusted)).toEqual(["Open T3 Code"]);
+    expect(menuOf(untrusted)).toEqual([]);
+  });
+
+  test("offers nothing for an offline machine but to take it off the hub", () => {
     const offline = view(
       machine({
+        spoke: null,
         state: "offline",
         t3: null,
         tailscale: tailscale("2026-12-02T08:00:00Z"),
       })
     );
 
-    expect(actionsOf(untrusted)).toEqual(["Open T3 Code"]);
-    expect(menuOf(untrusted)).toEqual([]);
-    expect(actionsOf(offline)).toEqual([]);
-    expect(menuOf(offline)).toEqual([]);
+    expect(menuOf(offline)).toEqual(["Remove from hub"]);
   });
 
   test("keeps Open T3 Code a link to the machine's T3 Code, last in the top bar", () => {

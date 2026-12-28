@@ -2,100 +2,108 @@
 
 import { useState } from "react";
 
-import {
-  ActionButton,
-  ActionNotice,
-  useMachineAction,
-} from "@/components/actions";
-import { CopyLink } from "@/components/copy";
-import { CardFoot, Panel } from "@/components/frame";
+import { ActionButton, RunOn } from "@/components/actions";
+import type { MachineActionControl, Question } from "@/components/actions";
 import { useOrigin } from "@/components/origin";
-import { leaveCommand, removalOf, removalSentence } from "@/lib/actions";
+import { leaveCommand, removalOf, removalWords } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
 import type { Machine } from "@/lib/machines";
 
-interface RemoveMachineProps {
+interface RemovalProps {
+  control: MachineActionControl;
   enroll: boolean;
   hubKey: string | null;
   machine: Machine;
 }
 
 /**
- * Taking a machine off the hub, in a framed panel of its own at the foot of its Workspace tab. A leave the machine does not take,
- * on a hub on Cloudflare, offers to forget it on the hub alone, with what to run on the machine.
+ * How a machine comes off the hub, from the menu of its other actions. `offered` is the action that
+ * menu lists last, and `questions` what it asks first, or what is left to do elsewhere where the hub
+ * can do nothing. `refusal` is why the machine did not take the last leave, until it is asked again.
  */
-export const RemoveMachine = ({
+export const useRemoval = ({
+  control: { state },
   enroll,
   hubKey,
   machine,
-}: RemoveMachineProps) => {
-  const control = useMachineAction(machine.name);
-  const { state } = control;
-  const [refused, setRefused] = useState(false);
-
-  if (
-    state?.phase === "done" &&
-    state.action === "remove" &&
-    refused === state.ok
-  ) {
-    setRefused(!state.ok);
-  }
-
+}: RemovalProps) => {
+  const [refusal, setRefusal] = useState<string | null>(null);
   const origin = useOrigin();
-  const removal = removalOf(machine, enroll);
+  const kind = removalOf(machine, enroll);
 
-  if (removal === null) {
-    return null;
-  }
+  if (state?.action === "remove" && state.phase !== "confirming") {
+    const said = state.phase === "done" && !state.ok ? state.message : null;
 
-  const offered: MachineAction[] = [];
-
-  if (removal === "remove") {
-    offered.push("remove");
-  }
-
-  if (removal === "forget" || (refused && enroll)) {
-    offered.push("forget");
+    if (said !== refusal) {
+      setRefusal(said);
+    }
   }
 
   const command =
-    hubKey === null || hubKey === "" || removal === "unpublish"
+    hubKey === null || hubKey === ""
       ? null
       : leaveCommand(hubKey, enroll ? origin : null);
 
-  const showCommand = removal === "command" || removal === "forget" || refused;
+  const forget = {
+    command,
+    words: removalWords("forget", machine.name),
+  } satisfies Question;
 
-  return (
-    <Panel
-      foot={
-        offered.length === 0 ? undefined : (
-          <CardFoot>
-            {offered.map((action) => (
-              <ActionButton action={action} control={control} key={action} />
-            ))}
-          </CardFoot>
-        )
-      }
-      title="Remove this machine"
-    >
-      <>
-        <p className="text-muted max-w-(--measure) text-sm leading-normal">
-          {removalSentence(removal, machine.name)}
-          {showCommand && command !== null ? (
-            <>
-              {" "}
-              <span className="[&_button]:inline [&_button]:text-left [&_button]:break-all">
-                <CopyLink text={command} />
-              </span>
-            </>
-          ) : null}
-        </p>
-        <ActionNotice
-          control={control}
-          eligible={["remove", "forget"]}
-          showLog={false}
-        />
-      </>
-    </Panel>
-  );
+  const offered: MachineAction[] = [];
+  const questions: Partial<Record<MachineAction, Question>> = { forget };
+
+  if (kind === "forget") {
+    offered.push("forget");
+  } else if (kind !== null && (kind !== "command" || command !== null)) {
+    offered.push("remove");
+    questions.remove = {
+      command: kind === "command" ? command : null,
+      isNotice: kind !== "remove",
+      words: removalWords(kind, machine.name),
+    };
+  }
+
+  return {
+    command,
+    offered,
+    questions,
+    canForget: enroll,
+    refusal: kind === "remove" ? refusal : null,
+  };
 };
+
+interface RefusalProps {
+  control: MachineActionControl;
+  name: string;
+  removal: ReturnType<typeof useRemoval>;
+}
+
+/**
+ * Why a machine did not take a leave, and what is left to do: a hub on Cloudflare can forget it, and
+ * any other can only say what to run there.
+ */
+export const Refusal = ({
+  control,
+  name,
+  removal: { canForget, command, questions, refusal },
+}: RefusalProps) =>
+  refusal === null ? null : (
+    <div className="enter border-line mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t pt-3 text-sm">
+      <p aria-live="polite" className="max-w-(--measure)">
+        {refusal}
+        {canForget || command === null ? null : (
+          <>
+            {" "}
+            <RunOn command={command} name={name} /> to take it off from there.
+          </>
+        )}
+      </p>
+      {canForget ? (
+        <ActionButton
+          action="forget"
+          control={control}
+          question={questions.forget}
+        />
+      ) : null}
+    </div>
+  );
