@@ -10,6 +10,7 @@ import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
+import type { AgentTokens } from "../../src/hub/agent-tokens.ts";
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import type { AskContext } from "../../src/hub/ask.ts";
@@ -19,7 +20,6 @@ import type { Asset, HubMachine, HubSnapshot } from "../../src/hub/hub.ts";
 import type { HubRequest, Received, Reply } from "../../src/hub/login.ts";
 import { reachesOf } from "../../src/hub/mcp-tools.ts";
 import { answerMcp, isMcp } from "../../src/hub/mcp.ts";
-import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
 import { askerOf } from "../../src/hub/record.ts";
 import type { AskingAgent } from "../../src/hub/record.ts";
@@ -188,7 +188,7 @@ export type Hub = (request: HubRequest) => Promise<Answered>;
 /** The hub on Cloudflare over `kv`. Each action it signs for the machine goes in `asked`. */
 export const workerHub = (
   kv: Kv,
-  tokens: McpTokens,
+  tokens: AgentTokens,
   asked: Heard,
   people = nobody()
 ) => {
@@ -279,7 +279,7 @@ const overHttp = (asked: Heard) => {
 
 /** `devbox hub` with the page's files from `asset`. Each action it signs goes in `asked`. */
 export const machineHub = (
-  tokens: McpTokens,
+  tokens: AgentTokens,
   asked: Heard,
   asset: (pathname: string) => Asset | undefined,
   people = nobody()
@@ -296,7 +296,7 @@ export const machineHub = (
       people,
       record,
       tunnels,
-      agentTokens: tokens.agents,
+      agentTokens: tokens,
       github: Option.none(),
       noticePlaces: noNoticePlaces(),
       by: askerOf(request.caller),

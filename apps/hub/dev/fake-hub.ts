@@ -71,11 +71,10 @@ const SETTINGS = {
   problems: {
     notices: [],
     tokens: [
-      "HUB_DEPLOY_TOKEN takes 32 or more characters with no space among them, so it opens no deploys. Make one with openssl rand -base64 32",
+      "HUB_DEPLOY_TOKEN no longer opens anything, so make each agent a token under Agent access in Settings",
     ],
   },
   runsOn: "cloudflare",
-  tokens: { deploy: false, read: true },
 };
 
 let cloudflare: { kind: "token"; zone: string } | null = null;

@@ -47,8 +47,7 @@ type By =
 
 export interface AskingAgent {
   readonly kind: "agent";
-  /** None when it asked with a token the settings hold. */
-  readonly held: Option.Option<AgentToken>;
+  readonly held: AgentToken;
 }
 
 export type Asker =
@@ -246,10 +245,7 @@ const keptAs = (by: Doer) => {
     return { person: by.id, login: by.login };
   }
 
-  return Option.match(by.held, {
-    onNone: () => ({ person: null, login: null }),
-    onSome: ({ id, name }) => ({ person: `${AGENT_ID}${id}`, login: name }),
-  });
+  return { person: `${AGENT_ID}${by.held.id}`, login: by.held.name };
 };
 
 const byIn = (person: string | null, login: string) => {
@@ -371,17 +367,17 @@ const refusalOf = (asker: Asker, { change, least }: Asked) => {
       : Option.some(notAllowed(asker.role, least));
   }
 
-  return Option.flatMap(
-    Option.all({ change, held: asker.held }),
-    ({ change: { about, action, machine }, held }) =>
-      action === "deploy" && mayDeploy(held, machine, about.project)
-        ? Option.none()
-        : Option.some(
-            refuse(
-              403,
-              `The token of ${held.name} may not deploy ${about.project ?? "that"} on ${machine ?? "this hub"}. An owner of this hub can let it.`
-            )
+  const { held } = asker;
+
+  return Option.flatMap(change, ({ about, action, machine }) =>
+    action === "deploy" && mayDeploy(held, machine, about.project)
+      ? Option.none()
+      : Option.some(
+          refuse(
+            403,
+            `The token of ${held.name} may not deploy ${about.project ?? "that"} on ${machine ?? "this hub"}. An owner of this hub can let it.`
           )
+        )
   );
 };
 
@@ -417,10 +413,7 @@ export const writtenDown = <E, R>(
     );
   });
 
-/**
- * A token the settings hold is not checked here, since its tools are all it can ask for. A change
- * goes through `writtenDown`.
- */
+/** Runs `run` only for somebody who may ask for it. A change goes through `writtenDown`. */
 export const recorded = <E, R>(
   book: RecordBook,
   {

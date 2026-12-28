@@ -49,12 +49,12 @@ export type ReadSnapshot = Pick<
   "generatedAt" | "latest" | "looping" | "outages"
 > & { readonly machines: readonly ReadMachine[] };
 
-/** A token that opens `/mcp`, named for what it is for. */
+/** What a token is for: to read, or to deploy too. */
 export type Token = "read" | "deploy";
 
 type Asks<A, R> = (machine: string, ask: A) => Effect.Effect<Reply, never, R>;
 
-/** What a tool under the read token can reach of a hub. Nothing here changes anything. */
+/** What a tool that reads can reach of a hub. Nothing here changes anything. */
 export interface Reading<R> {
   readonly snapshot: Effect.Effect<ReadSnapshot, never, R>;
   readonly journal: Asks<JournalRead, R>;
@@ -62,8 +62,8 @@ export interface Reading<R> {
 }
 
 /**
- * What a tool under the deploy token can reach: all the read token's tools can, and a deploy of a
- * project a machine holds already, or a rollback of it. Who asks is not the tool's to say.
+ * What a tool that deploys can reach: all that one that reads can, and a deploy of a project a machine
+ * holds already, or a rollback of it. Who asks is not the tool's to say.
  */
 export interface Deploying<R> extends Reading<R> {
   readonly deploy: Asks<Omit<DeployAsk, "by">, R>;
@@ -100,12 +100,7 @@ const seenBy = <Seen extends ReadSnapshot>(
   machines: Option.match(agent, {
     onNone: () => [],
     onSome: ({ held }) =>
-      snapshot.machines.filter(({ name }) =>
-        Option.match(held, {
-          onNone: () => true,
-          onSome: (token) => readsMachine(token, name),
-        })
-      ),
+      snapshot.machines.filter(({ name }) => readsMachine(held, name)),
   }),
 });
 

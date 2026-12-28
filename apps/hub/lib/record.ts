@@ -221,7 +221,7 @@ export const changeDetail = ({ about, action }: Change) => {
   return about.dump === undefined ? null : `Backup ${about.dump}`;
 };
 
-/** An agent has no name when it asked with a token the hub's settings hold. */
+/** An agent has no name in a row from before each had a token of its own. */
 export const askerName = ({ by }: Change) => {
   if (by.kind === "agent") {
     return by.name ?? "An agent";

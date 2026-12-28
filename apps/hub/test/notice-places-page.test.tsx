@@ -29,7 +29,6 @@ const SETTINGS = {
   people: [],
   problems: { notices: [], tokens: [] },
   runsOn: "cloudflare",
-  tokens: { deploy: false, read: false },
 };
 
 interface Reply {

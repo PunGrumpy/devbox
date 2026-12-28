@@ -8,9 +8,9 @@ import type { HubEnvironment } from "../src/hub/settings.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { CLIENT_ID, CLIENT_SECRET } from "./support/github.ts";
 import { memoryKv } from "./support/kv.ts";
-import { DEPLOY_TOKEN, READ_TOKEN } from "./support/tokens.ts";
 
 const HOOK_SECRET = btoa("made-up-hook-secret-0123456789");
+const OLD_TOKEN = "made-up-settings-token-0123456789-abcdef";
 const HOOK_PATH = "/api/webhooks/1/made-up-hook-token";
 
 const EVERYTHING = {
@@ -18,21 +18,18 @@ const EVERYTHING = {
   DEVBOX_HUB_NOTIFY_SECRET: HOOK_SECRET,
   GITHUB_CLIENT_ID: CLIENT_ID,
   GITHUB_CLIENT_SECRET: CLIENT_SECRET,
-  HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
-  HUB_READ_TOKEN: READ_TOKEN,
   HUB_URL: "https://hub.example.com/anywhere",
 } satisfies HubEnvironment;
 
 const said = (env: HubEnvironment) => settingsOf(env, "cloudflare");
 
 describe("how a hub says it is set up", () => {
-  test("names its address, which tokens are set and where notices go", () => {
+  test("names its address and where notices go", () => {
     expect(said(EVERYTHING)).toMatchObject({
       address: "https://hub.example.com",
       notices: { host: "hooks.example.com", programs: true, signed: true },
       problems: { notices: [], tokens: [] },
       runsOn: "cloudflare",
-      tokens: { deploy: true, read: true },
     });
   });
 
@@ -41,7 +38,6 @@ describe("how a hub says it is set up", () => {
       address: null,
       notices: null,
       problems: { notices: [], tokens: [] },
-      tokens: { deploy: false, read: false },
     });
   });
 
@@ -64,32 +60,54 @@ describe("how a hub says it is set up", () => {
       "a webhook secret that is not base64",
       { ...EVERYTHING, DEVBOX_HUB_NOTIFY_SECRET: "made-up-not-base64!" },
     ],
-    ["a token too short", { HUB_READ_TOKEN: "made-up-short" }],
-    [
-      "one token for both",
-      { HUB_DEPLOY_TOKEN: READ_TOKEN, HUB_READ_TOKEN: READ_TOKEN },
-    ],
   ] satisfies [string, HubEnvironment][])(
     "says why it cannot use %s, without its value",
     (_, env) => {
-      const { notices, tokens } = said(env).problems;
-      const problems = [...notices, ...tokens];
+      const { notices } = said(env).problems;
 
-      expect(problems).toHaveLength(1);
-      expect(problems.join("")).not.toContain("made-up");
+      expect(notices).toHaveLength(1);
+      expect(notices.join("")).not.toContain("made-up");
     }
   );
 
+  test.each([
+    [{ HUB_READ_TOKEN: OLD_TOKEN }, "HUB_READ_TOKEN no longer opens anything"],
+    [
+      { HUB_DEPLOY_TOKEN: "short" },
+      "HUB_DEPLOY_TOKEN no longer opens anything",
+    ],
+    [
+      { HUB_DEPLOY_TOKEN: OLD_TOKEN, HUB_READ_TOKEN: OLD_TOKEN },
+      "HUB_READ_TOKEN and HUB_DEPLOY_TOKEN no longer open anything",
+    ],
+  ] satisfies [HubEnvironment, string][])(
+    "says in one sentence that an old token's setting opens nothing, and where to make one",
+    (env, start) => {
+      const { tokens } = said(env).problems;
+
+      expect(tokens).toEqual([
+        `${start}, so make each agent a token under Agent access in Settings`,
+      ]);
+    }
+  );
+
+  test("says nothing of an old token's setting that is empty", () => {
+    const empty = { HUB_DEPLOY_TOKEN: "", HUB_READ_TOKEN: " \n" };
+
+    expect(said(empty).problems.tokens).toEqual([]);
+  });
+
   test("holds no secret", () => {
-    const text = JSON.stringify(said(EVERYTHING));
+    const text = JSON.stringify(
+      said({ ...EVERYTHING, HUB_READ_TOKEN: OLD_TOKEN })
+    );
 
     for (const secret of [
       CLIENT_ID,
       CLIENT_SECRET,
-      DEPLOY_TOKEN,
       HOOK_PATH,
       HOOK_SECRET,
-      READ_TOKEN,
+      OLD_TOKEN,
       "made-up-password",
     ]) {
       expect(text).not.toContain(secret);

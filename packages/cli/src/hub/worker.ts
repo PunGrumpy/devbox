@@ -13,6 +13,7 @@ import {
   isAgentTokens,
   MAX_AGENT_TOKENS_BYTES,
 } from "./agent-tokens.ts";
+import type { AgentTokens } from "./agent-tokens.ts";
 import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
@@ -23,8 +24,7 @@ import type { Gate } from "./github.ts";
 import { isInvites, MAX_INVITES_BYTES } from "./invite-ask.ts";
 import { askLatestT3 } from "./latest.ts";
 import type { Received } from "./login.ts";
-import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
-import type { McpTokens } from "./mcp.ts";
+import { isMcp, MAX_MCP_BYTES, opensMcp } from "./mcp.ts";
 import { isNoticePlaces, MAX_NOTICE_PLACES_BYTES } from "./notice-place-ask.ts";
 import {
   noticePlacesIn,
@@ -100,7 +100,9 @@ type HubAsked = Pick<WorkerRequest, "method" | "url"> & {
 export interface HubEnv {
   readonly HUB_KEY?: string;
   readonly HUB_STORE_KEY?: string;
+  /** Opens nothing. The page tells whoever still has it set. */
   readonly HUB_READ_TOKEN?: string;
+  /** As `HUB_READ_TOKEN`. */
   readonly HUB_DEPLOY_TOKEN?: string;
   readonly DEVBOX_HUB_NOTIFY?: string;
   readonly DEVBOX_HUB_NOTIFY_SECRET?: string;
@@ -114,16 +116,6 @@ export interface HubEnv {
   /** Where the hub reads the newest T3 Code, npm's registry when unset. The smoke sets a fake. */
   readonly HUB_T3_REGISTRY?: string;
 }
-
-const tokensFor = (env: HubEnv) => {
-  const { tokens, warnings } = mcpTokensOf(env);
-
-  for (const why of warnings) {
-    console.warn(why);
-  }
-
-  return tokens;
-};
 
 declare global {
   var WebSocketPair: typeof WorkerSocketPair;
@@ -184,7 +176,7 @@ const bodyOf = async (request: HubAsked) => {
   return new TextDecoder().decode(Buffer.concat(chunks));
 };
 
-const read = async (request: HubAsked, tokens: McpTokens) => {
+const read = async (request: HubAsked, tokens: AgentTokens) => {
   const header = (name: string) => request.headers.get(name) ?? undefined;
 
   const unread =
@@ -349,7 +341,7 @@ export class Hub {
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       noticePlaces: noticePlacesIn(sql, vaultOf(sealer)),
-      tokens: { ...tokensFor(env), agents: agentTokensIn(sql, now) },
+      tokens: agentTokensIn(sql, now),
       settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
       atomically: database.atomically,

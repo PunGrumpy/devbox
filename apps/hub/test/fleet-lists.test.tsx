@@ -32,7 +32,7 @@ const SHOP = project("shop", {
   releases: [
     release("3", {
       askedAt: "2026-12-02T09:30:00Z",
-      askedBy: "agent over MCP",
+      askedBy: "agent Codex",
       outcome: "failed",
       step: "check",
     }),
@@ -63,7 +63,7 @@ describe("the Releases page", () => {
     const [first, second, third] = rows(releases([API, SHOP]));
 
     expect(first).toContain("shopRelease 3 on edge-7Failed at check");
-    expect(first).toContain("agent over MCP");
+    expect(first).toContain("agent Codex");
     expect(second).toContain("apiRelease 1");
     expect(third).toContain("shopRelease 2");
   });

@@ -1,7 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { Option } from "effect";
-
 import {
   MAX_RECORD_ROWS,
   RECORD_MS,
@@ -23,14 +21,14 @@ const personOf = (id: string) =>
 const agentOf = (id: string) =>
   ({
     kind: "agent",
-    held: Option.some(agentToken({ id, name: `Codex ${id}` })),
+    held: agentToken({ id, name: `Codex ${id}` }),
   }) satisfies Asker;
 
 const ASKERS: readonly [Asker, ...Asker[]] = [
   personOf("17"),
   personOf("4242"),
   agentOf("17"),
-  { kind: "agent", held: Option.none() },
+  agentOf("4242"),
 ];
 
 const STATUSES = [200, 201, 202, 204, 403, 404, 502, 503, 504, null] as const;
@@ -130,10 +128,10 @@ const WHO: readonly [Who, ...Who[]] = [
   { kind: "person", id: "17", login: "user-17" },
   { kind: "person", id: "4242", login: "user-4242" },
   { kind: "agent", id: "17", name: "Codex 17" },
-  { kind: "agent" },
+  { kind: "agent", id: "4242", name: "Codex 4242" },
 ];
 
-const PERSON = ["17", "4242", "agent:17", null] as const;
+const PERSON = ["17", "4242", "agent:17", "agent:4242"] as const;
 
 /**
  * The record holds each change that the hub said it wrote down, once, under who asked and with how

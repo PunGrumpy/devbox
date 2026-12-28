@@ -34,8 +34,6 @@ These secrets are optional:
 
 | Secret | What it does |
 | --- | --- |
-| `HUB_READ_TOKEN` | Lets an agent [read the hub](hub.md#let-an-agent-read-the-hub) |
-| `HUB_DEPLOY_TOKEN` | Lets an agent [deploy every project](hub.md#let-an-agent-deploy) too |
 | `DEVBOX_HUB_NOTIFY`, `DEVBOX_HUB_NOTIFY_SECRET`, `DEVBOX_HUB_NOTIFY_REX` | Send [notices](notices.md#what-the-hub-sends) to a webhook |
 
 To move from a hub on a machine and keep the machines that trust it, give the Worker that hub's key: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`.

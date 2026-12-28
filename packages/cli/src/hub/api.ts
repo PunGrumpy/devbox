@@ -20,7 +20,11 @@ import {
   changeToAgentTokens,
   isAgentTokens,
 } from "./agent-tokens.ts";
-import type { AgentTokenChange, AgentTokensAsk } from "./agent-tokens.ts";
+import type {
+  AgentTokenChange,
+  AgentTokens,
+  AgentTokensAsk,
+} from "./agent-tokens.ts";
 import {
   answerCloudflare,
   cloudflareAsk,
@@ -52,7 +56,6 @@ import {
 import type { HubRequest, Reply } from "./login.ts";
 import { reachesOf } from "./mcp-tools.ts";
 import { answerMcp, isMcp } from "./mcp.ts";
-import type { McpTokens } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
 import {
   answerNoticePlaces,
@@ -531,7 +534,7 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
 export interface Edge {
   readonly signer: Signer | null;
   readonly sealer: Option.Option<Sealer>;
-  readonly tokens: McpTokens;
+  readonly tokens: AgentTokens;
   /** How the hub is set up, which the page shows and which holds no secret. */
   readonly settings: HubSettings;
   readonly kv: Kv;
@@ -681,7 +684,7 @@ const askedBy = (doing: Doing, { noticePlaces, people, tokens }: Edge) => {
   }
 
   if ("agentTokens" in doing) {
-    return askedOfHub(changeToAgentTokens(doing.agentTokens, tokens.agents));
+    return askedOfHub(changeToAgentTokens(doing.agentTokens, tokens));
   }
 
   if ("noticePlaces" in doing) {
@@ -755,7 +758,7 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
 
   if ("agentTokens" in asked) {
     return Effect.sync(() =>
-      answerAgentTokens(asked.agentTokens, edge.tokens.agents, loginOf(by))
+      answerAgentTokens(asked.agentTokens, edge.tokens, loginOf(by))
     );
   }
 
@@ -840,7 +843,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       }
 
       if (routed.ask === "agent-tokens") {
-        return answerAgentTokens(routed, edge.tokens.agents, loginOf(by));
+        return answerAgentTokens(routed, edge.tokens, loginOf(by));
       }
 
       if (routed.ask === "notice-places") {

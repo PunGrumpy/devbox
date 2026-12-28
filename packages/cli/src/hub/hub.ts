@@ -81,15 +81,7 @@ import { latestT3 } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { reachesOf } from "./mcp-tools.ts";
-import {
-  answerMcp,
-  isMcp,
-  MAX_MCP_BYTES,
-  MCP_PATH,
-  mcpTokensOf,
-  opensMcp,
-} from "./mcp.ts";
-import type { McpTokens } from "./mcp.ts";
+import { answerMcp, isMcp, MAX_MCP_BYTES, MCP_PATH, opensMcp } from "./mcp.ts";
 import { emptyMonth, MONTH_PATH, monthReply } from "./month.ts";
 import type { Month } from "./month.ts";
 import {
@@ -517,16 +509,6 @@ const webhook = (env: HubEnvironment) =>
     return Option.none<Hook>();
   });
 
-const mcpTokens = (env: HubEnvironment) =>
-  Effect.gen(function* () {
-    const out = yield* Output;
-    const { tokens, warnings } = mcpTokensOf(env);
-
-    yield* Effect.forEach(warnings, (why) => out.warn(why));
-
-    return tokens;
-  });
-
 const mcpReaches = (
   snapshot: HubSnapshot,
   context: AskContext,
@@ -713,11 +695,6 @@ export const hub = Command.make(
       const agentTokens = agentTokensIn(sql, Date.now);
       const noticePlaces = noticePlacesIn(sql, Option.some(PLAIN));
 
-      const tokens: McpTokens = {
-        ...(yield* mcpTokens(env)),
-        agents: agentTokens,
-      };
-
       const settings = settingsOf(env, "machine");
       const record = recordIn(database);
 
@@ -838,7 +815,7 @@ export const hub = Command.make(
           (pathname === MCP_PATH &&
             !opensMcp(
               { headers: { authorization: header(req, "authorization") } },
-              tokens
+              agentTokens
             ));
 
         if (method !== "GET" && unread) {
@@ -892,7 +869,7 @@ export const hub = Command.make(
           };
 
           if (isMcp(gated)) {
-            return yield* answerMcp(gated, tokens, (agent) =>
+            return yield* answerMcp(gated, agentTokens, (agent) =>
               mcpReaches(snapshot, asking, agent)
             );
           }
