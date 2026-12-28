@@ -5,6 +5,7 @@ import type { Machine } from "@/lib/machines";
 import { accessRoute, askRoute, standingIn } from "./access";
 import { agentTokensRoute } from "./agent-tokens";
 import { connectionsOf } from "./connections";
+import { copyOp, withCopies } from "./copies";
 import {
   DATABASE_OPS,
   databaseOp,
@@ -1842,32 +1843,49 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   );
 };
 
-const memoryRoute = async (
+interface ShownRoute {
+  readonly demoName: string;
+  readonly shownName: string;
+  readonly what: string;
+}
+
+const shownRoute = async (
   request: Request,
-  { asked, name }: { readonly asked: string; readonly name: string }
+  { demoName, shownName, what }: ShownRoute
 ) => {
   await later();
 
   const { machines: shown } = snapshotIn(datasetOf(request), snapshot());
-  const index = shown.findIndex((each) => each.name === asked);
+  const index = shown.findIndex((each) => each.name === shownName);
   const machine = shown[index];
 
   if (machine === undefined) {
     return refuse(HTTP_NOT_FOUND, "No machine has that name.");
   }
 
-  return (
-    unreachedBy(machine) ??
-    (await memoryOp(request, {
-      startRun: ({ what, ...run }) => ({
-        id: startRun(name, what, run),
-        takesMs: run.lines.length * LINE_MS,
-      }),
-      index,
-      machine,
-    }))
-  );
+  const unreached = unreachedBy(machine);
+
+  if (unreached !== null) {
+    return unreached;
+  }
+
+  const start = ({
+    what: ran,
+    ...run
+  }: Pick<FakeRun, "code" | "lines" | "what">) => ({
+    id: startRun(demoName, ran, run),
+    takesMs: run.lines.length * LINE_MS,
+  });
+
+  return what === "copy"
+    ? await copyOp(request, {
+        machine,
+        startRun: (run) => start({ ...run, what: "copy" }),
+      })
+    : await memoryOp(request, { index, machine, startRun: start });
 };
+
+const SHOWN_ACTS = new Set(["backup-memory", "copy"]);
 
 const enroll = async (request: Request) => {
   await later();
@@ -2115,12 +2133,13 @@ const machinesRoute = async (
   url: URL,
   { asked, rest }: { readonly asked: string; readonly rest: string[] }
 ) => {
-  const [name = "", what] = rest;
+  const [name = "", what = ""] = rest;
 
-  if (what === "backup-memory" && request.method === "POST") {
-    return await memoryRoute(request, {
-      asked: decodeURIComponent(asked),
-      name,
+  if (SHOWN_ACTS.has(what) && request.method === "POST") {
+    return await shownRoute(request, {
+      what,
+      demoName: name,
+      shownName: decodeURIComponent(asked),
     });
   }
 
@@ -2132,7 +2151,11 @@ const machinesRoute = async (
 
   const shown = withDatabases(
     dataset,
-    withMemoryBackups(request, snapshotIn(dataset, snapshot()))
+    withCopies(
+      request,
+      withMemoryBackups(request, snapshotIn(dataset, snapshot())),
+      (each) => runsOf(demoNameOf(dataset, each), Date.now())
+    )
   );
 
   return Response.json({

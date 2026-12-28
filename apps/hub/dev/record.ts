@@ -220,6 +220,7 @@ const worst = (change: Change) =>
   }) satisfies Change;
 
 const HELD = {
+  copies: () => [],
   demo: () => withSetups(changesOf(230)),
   empty: () => [],
   few: () => [],
