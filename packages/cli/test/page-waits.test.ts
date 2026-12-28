@@ -192,6 +192,7 @@ const PRESSED = [
   ["backup-database", "backup-database"],
   ["backup-project", "backup-project"],
   ["board", "board"],
+  ["connections", "connections"],
   ["database", "database"],
   ["deploy", "deploy"],
   ["install", "install"],

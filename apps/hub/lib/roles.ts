@@ -35,6 +35,7 @@ const LEAST = {
   "change-notice-place": owner,
   "change-role": owner,
   "connect-cloudflare": owner,
+  connections: owner,
   database: owner,
   deploy: member,
   "disconnect-cloudflare": owner,

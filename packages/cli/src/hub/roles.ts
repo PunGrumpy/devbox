@@ -64,6 +64,7 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   "project-secret": owner,
   database: owner,
   "remove-database": owner,
+  connections: owner,
   enroll: owner,
   forget: owner,
   "connect-cloudflare": owner,

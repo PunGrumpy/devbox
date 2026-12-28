@@ -584,6 +584,7 @@ describe("every request a hub may make, with the workspace agent connected", () 
       database: { act: "update", database: "main", by: "octocat" },
       "backup-database": { act: "dump", database: "main", by: "octocat" },
       "remove-database": { database: "main" },
+      connections: {},
     };
 
     await onMachine(

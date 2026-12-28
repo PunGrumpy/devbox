@@ -32,6 +32,7 @@ describe("what a change says it was", () => {
   test("has words for every action the hub writes down", () => {
     expect([...READS].toSorted()).toEqual([
       "board",
+      "connections",
       "journal",
       "log",
       "project-log",

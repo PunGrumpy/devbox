@@ -71,6 +71,7 @@ A machine does only the ops `--ops` names, with a comma between. One that was ne
 | `remove-database` | Take a database off the machine, and leave its volume |
 | `restart-unit` | [Restart a system service](#what-a-restart-does) |
 | `journal` | Read up to 500 of a service's last journal lines |
+| `connections` | Read [what the machine talks to](#what-the-machine-talks-to). devboxd 0.2.0 and older do not have this op, and `enroll` refuses the whole list when it names one |
 | `updates` | Install security updates, with `unattended-upgrade` or `dnf upgrade --security` |
 | `reboot` | Reboot the machine |
 | `workspace` | Ask the user `--workspace` names for what a [spoke](manage-machines.md) does, such as Apply and Update |
@@ -83,6 +84,16 @@ In a journal, devboxd puts `[redacted]` for what it can tell is a password, a to
 
 > [!WARNING]
 > devboxd can miss a secret in a journal or a project's log. One that a service prints with nothing to tell it by still reaches the hub.
+
+### What the machine talks to
+
+With `connections` in `--ops`, devboxd looks once a minute at the TCP connections the machine's own kernel knows. It reads `/proc`, for the machine and for each container, and asks docker which container is whose. It sends nothing to find a host or a port, and asks no DNS server.
+
+For each connection it keeps who holds it here, the address at the other end, the port, and when it last saw it. The holder is a project, a database, devbox's proxy, a systemd service, or else a process by the name it gave itself. A visitor of a site on ports 80 and 443 is counted, and the address of one never leaves the machine. A connection shorter than a minute can come and go unseen.
+
+devboxd keeps this for 24 hours in memory and never on disk, so a restart of devboxd forgets it. It keeps at most 500 entries, and one answer holds about 300 of them. The answer says when some were left out. Those open now come first, then the newest. The hub stores none of it, and only an [owner](hub.md#let-other-people-in) can ask.
+
+A machine that was enrolled before devboxd had this op does not get it by an update. To turn it on, run `devboxd enroll` again with `connections` added to the list in `--ops`. To turn it off, run it again without. devboxd then stops looking, and forgets what it saw.
 
 ### What a restart does
 

@@ -1,3 +1,5 @@
+import { packed } from "@devbox/machine/connections.ts";
+import type { SentConnections } from "@devbox/machine/connections.ts";
 import {
   databaseAskOf,
   databaseBackupAskOf,
@@ -36,6 +38,8 @@ import type { Fields, RootOp } from "@devbox/machine/signed.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, Result, Semaphore } from "effect";
 
+import { NO_CONNECTIONS } from "./connections/connections.ts";
+import type { Connecting } from "./connections/connections.ts";
 import { NO_DATABASES } from "./databases/databases.ts";
 import type { Databases } from "./databases/databases.ts";
 import { NO_PROJECTS } from "./deploy/projects.ts";
@@ -93,6 +97,7 @@ export type Body =
   | { readonly database: string }
   | Taken
   | LogTail
+  | SentConnections
   | Journal;
 
 /**
@@ -407,16 +412,18 @@ const answered = <A extends Body>(
     })
   );
 
-/** What devboxd runs in containers, which an op may be about. */
+/** What devboxd keeps going on the machine, which an op may be about. */
 export interface Runs {
   readonly projects: Projects;
   readonly databases: Databases;
+  readonly connections: Connecting;
 }
 
-/** What a machine without docker runs. */
+/** What a machine without docker runs, which no hub may ask about its connections. */
 export const RUNS_NOTHING: Runs = {
   projects: NO_PROJECTS,
   databases: NO_DATABASES,
+  connections: NO_CONNECTIONS,
 };
 
 const deploying = ({ project, release }: Taken) =>
@@ -488,6 +495,13 @@ const removeDatabase = (
   { databases }: Runs
 ) => answered(databases.remove(database), () => `removed ${database}`);
 
+const readConnections = (_: typeof NO_PARAMS, { connections }: Runs) =>
+  answered(
+    Effect.map(connections.told, Result.map(packed)),
+    ({ connections: told, cut }) =>
+      `told ${told.length} connections${cut ? ", cut to fit" : ""}`
+  );
+
 const NO_PARAMS: Readonly<Record<string, never>> = {};
 
 const noParams = () => Result.succeed(NO_PARAMS);
@@ -506,6 +520,7 @@ interface ParamsOf {
   readonly database: DatabaseAsk;
   readonly "backup-database": DatabaseBackupAsk;
   readonly "remove-database": { readonly database: string };
+  readonly connections: typeof NO_PARAMS;
 }
 
 /**
@@ -539,6 +554,7 @@ export const OPS: OpTable = {
   database: { params: databaseAskOf, run: settleDatabase },
   "backup-database": { params: databaseBackupAskOf, run: backUpDatabase },
   "remove-database": { params: databaseNamed, run: removeDatabase },
+  connections: { params: noParams, run: readConnections },
 };
 
 /**

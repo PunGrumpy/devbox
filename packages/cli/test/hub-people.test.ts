@@ -102,6 +102,7 @@ const MEMBERS_MAY = [
 ] as const;
 
 const ONLY_OWNERS_MAY = [
+  ["GET", "connections", null],
   ["GET", "journal?unit=devbox.service&lines=5", null],
   ["GET", "journal?unit=t3code.service&lines=5", null],
   ["GET", "journal?unit=user@1000.service&lines=5", null],

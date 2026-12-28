@@ -294,5 +294,6 @@ These work as a project's requests do. `host.databases` in `GET /api/machines` s
 | --- | --- |
 | `POST /api/machines/<name>/restart-unit` with `{"unit": "<name>.service"}` | [Restarts](daemon.md#what-a-restart-does) a service |
 | `GET /api/machines/<name>/journal?unit=<name>.service&lines=<1 to 500>` | Reads its journal |
+| `GET /api/machines/<name>/connections` | Tells [what the machine talks to](daemon.md#what-the-machine-talks-to). Only an owner may ask, and an agent has no tool for it |
 | `POST /api/machines/<name>/updates` | Installs security updates |
 | `POST /api/machines/<name>/reboot` | Reboots the machine |

@@ -2,6 +2,11 @@ import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { BoardRead } from "@devbox/machine/board-read.ts";
 import {
+  NOT_LOOKED,
+  SentConnections,
+  unpacked,
+} from "@devbox/machine/connections.ts";
+import {
   ALREADY_CONNECTED,
   CONNECT_UNFINISHED,
   DATABASE_BACKUP_REFUSED,
@@ -145,10 +150,14 @@ const PATHS: MethodsByPath = {
   "backup-project": { POST: "backup-project" },
   database: { POST: "database", DELETE: "remove-database" },
   "backup-database": { POST: "backup-database" },
+  connections: { GET: "connections" },
 };
 
-const MACHINE_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|log|board|leave|restart-unit|reboot|updates|journal|project|deploy|project-log|project-secret|backup-project|database|backup-database)$/u;
+const READ_PATH =
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>log|board|journal|project-log|connections)$/u;
+
+const ACT_PATH =
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -158,7 +167,7 @@ export const decodedName = Option.liftThrowable(decodeURIComponent);
  * not take), and the methods it takes. Undefined when the path names no machine.
  */
 export const machineAction = (pathname: string, method: string) => {
-  const groups = MACHINE_PATH.exec(pathname)?.groups;
+  const { groups } = READ_PATH.exec(pathname) ?? ACT_PATH.exec(pathname) ?? {};
   const methods = groups?.last === undefined ? undefined : PATHS[groups.last];
 
   if (groups?.name === undefined || methods === undefined) {
@@ -845,6 +854,8 @@ const DatabaseGone = Schema.fromJsonString(RemovedDatabase);
 /** The lines of a project's log and the project, as a machine answers and the hub passes them on. */
 export const ProjectLogLines = Schema.fromJsonString(ProjectLog);
 
+const ConnectionsTold = Schema.fromJsonString(SentConnections);
+
 const Left = Schema.fromJsonString(
   Schema.Union([
     Schema.Struct({ left: Schema.Literal(true) }),
@@ -1006,6 +1017,18 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
         json(200, gone)
       ),
     failed: (name) => `${name} did not remove the database.`,
+  },
+  connections: {
+    timeoutMs: 25_000,
+    took: (body) =>
+      Option.map(
+        Option.flatMap(
+          Schema.decodeUnknownOption(ConnectionsTold)(body),
+          unpacked
+        ),
+        (told) => json(200, told)
+      ),
+    failed: (name) => `${name} did not tell its connections.`,
   },
 };
 
@@ -1243,6 +1266,13 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: TOO_MANY_REQUESTS,
     say: (name) =>
       `${name} was asked for more in a minute than it takes, so it did nothing. Try again in a minute.`,
+  },
+  {
+    status: UNAVAILABLE,
+    is: saying(NOT_LOOKED),
+    reply: UNAVAILABLE,
+    say: (name) =>
+      `${name} has not looked at its connections yet. Try again in a minute.`,
   },
   {
     status: SERVER_ERROR,
