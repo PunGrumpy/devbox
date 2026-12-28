@@ -407,7 +407,7 @@ export const databasesIn = (
   machine: string,
   databases: readonly Database[]
 ) => {
-  if (dataset === "few") {
+  if (dataset === "few" || dataset === "yours") {
     return [];
   }
 

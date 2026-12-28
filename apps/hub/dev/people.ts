@@ -25,6 +25,7 @@ const YOU = {
   many: ["4242", "made-up-user"],
   one: ["7", "jo"],
   worst: ["4242", "aleksandra-wisniewska-kowalczyk-dev-ops"],
+  yours: ["4242", "made-up-user"],
 } as const satisfies Record<Dataset, readonly [id: string, login: string]>;
 
 const added = (id: string, login: string, role: Role) =>
