@@ -134,7 +134,15 @@ An invite that is used, withdrawn, replaced, expired or unknown answers 404 in t
 
 ## Choose who comes in
 
-An owner can let people in without a link for each: by an allow list, and by letting them ask. Nothing in the hub's settings names them. An owner's session makes these requests.
+An owner can let people in without a link for each: by an allow list, and by letting them ask. Nothing in the hub's settings names them. Both are on the People page, under Settings:
+
+- **Who may sign in** is a switch. With **Invited people only**, which a hub starts with, a stranger is turned away. With **Invited people and requests**, anybody with a GitHub account can sign in and ask to join.
+- **Asked to join** stands first on the page while somebody waits. Choose what they may do, then press **Accept** or **Say no**. Who waits is also under **Needs a look**, in one row for all of them, once the hub has a machine.
+- **Add to list** takes a GitHub login, an email or a domain, with a role. A domain asks you to confirm who that lets in. **Take off** ends a row.
+
+Somebody who may ask sees a field for a note and one button. After that the page says that they wait, that an owner said no, or that this hub takes no requests, and they can sign out. A page left open lets them in within 15 seconds of a yes.
+
+The page asks for these. All but the last need an owner's session.
 
 | Request | What it does |
 | --- | --- |
