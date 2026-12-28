@@ -240,6 +240,7 @@ const Record = Schema.Struct({
   data: Schema.String,
   port: Schema.Number,
   up: Schema.Array(Schema.String),
+  url: Schema.optional(Schema.String),
 });
 
 const Recorded = Schema.fromJsonString(Record);
@@ -247,7 +248,6 @@ const Recorded = Schema.fromJsonString(Record);
 interface Flags {
   readonly trust: readonly string[];
   readonly hubUrl: boolean;
-  readonly tunnel: boolean;
 }
 
 const flagsIn = (up: readonly string[]) =>
@@ -256,7 +256,6 @@ const flagsIn = (up: readonly string[]) =>
       arg.startsWith("--trust=") ? [arg.slice("--trust=".length)] : []
     ),
     hubUrl: up.includes("--hub-url"),
-    tunnel: up.includes("--tunnel"),
   }) satisfies Flags;
 
 const restOf = (up: readonly string[]) =>
@@ -408,7 +407,6 @@ const world = async () => {
   const known = new Map<string, Known>();
   const hubs = KEYS.map(() => ({ recorded: true, answered: true }));
   let hubUrl = true;
-  let tunnel: boolean | null = false;
   let spoke: Spoke | null = null;
   let hand: Launched<number> | null = null;
   let past = 0;
@@ -533,7 +531,13 @@ const world = async () => {
   const recordedNow = () =>
     Option.map(
       Schema.decodeUnknownOption(Recorded)(readOr(recordFile(m))),
-      ({ up }) => ({ rest: restOf(up), flags: flagsIn(up) })
+      ({ up, url }) => ({
+        rest: restOf(up),
+        flags: flagsIn(up),
+        published:
+          url !== undefined ||
+          ["--tunnel", "--public-url"].some((flag) => up.includes(flag)),
+      })
     );
 
   const settle = () => {
@@ -547,7 +551,7 @@ const world = async () => {
       hub.recorded = flags.trust.includes(KEYS[i] ?? "");
     }
 
-    ({ hubUrl, tunnel } = flags);
+    ({ hubUrl } = flags);
   };
 
   const learn = (what: string) => {
@@ -657,10 +661,13 @@ const world = async () => {
       return "machine.json lost a flag that no hub names";
     }
 
+    if (recorded.published) {
+      return "machine.json gives a machine without T3 Code a public address";
+    }
+
     const meant: Flags = {
       hubUrl,
       trust: KEYS.filter((_, i) => hubs[i]?.recorded === true),
-      tunnel: tunnel ?? recorded.flags.tunnel,
     };
 
     if (isDeepStrictEqual(recorded.flags, meant)) {
@@ -984,10 +991,6 @@ const world = async () => {
       return "a restart of the spoke ended the run it started";
     }
 
-    if (args[0] === "up" && args.includes("--tunnel") !== tunnel) {
-      tunnel = code === 0 ? args.includes("--tunnel") : null;
-    }
-
     if (code !== 0 && stop === null) {
       return `${known.get(idIn(run.argv[4] ?? ""))?.what} failed with nothing in its way`;
     }
@@ -1082,7 +1085,6 @@ const world = async () => {
         "--spoke",
         ...trust.map((each) => `--trust=${each}`),
         ...(hub === 0 || flags.hubUrl ? ["--hub-url", HUB] : []),
-        ...(flags.tunnel ? ["--tunnel", "--public-url", PUBLIC] : []),
       ],
       stop
     );
@@ -1232,7 +1234,8 @@ const world = async () => {
  * One run a hub asked for goes at a time, whatever restarts, dies, or is asked together, and every
  * other request finds the machine free. A run that is going keeps its files, and so do the newest
  * 20. A run says how it ended, and one that died saying nothing failed. machine.json always holds
- * every flag whole, and a hub the machine left is in none of them and trusted by no spoke.
+ * every flag whole, and a hub the machine left is in none of them and trusted by no spoke. The
+ * machine has no T3 Code, so a tunnel it is asked for is not recorded, nor is a public address.
  */
 export const runs: Search<Step> = {
   steps: (random) =>
