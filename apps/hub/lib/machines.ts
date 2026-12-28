@@ -304,6 +304,31 @@ const doctorSchema = z.object({
   ),
 });
 
+const userSchema = z.object({
+  admin: z.boolean(),
+  lastLogin: z.iso.datetime().optional().catch(undefined),
+  name: z.string(),
+});
+
+const countSchema = z.number().int().nonnegative().catch(0);
+
+const keysSchema = z.object({
+  listed: readable(
+    z.object({
+      comment: z.string().nullable().catch(null),
+      fingerprint: z.string(),
+      type: z.string(),
+    })
+  ),
+  more: countSchema,
+});
+
+const usersSchema = z.object({
+  more: countSchema,
+  others: readable(userSchema),
+  own: userSchema.extend({ keys: keysSchema.optional().catch(undefined) }),
+});
+
 const hostSchema = z.object({
   databases: readOnce(
     z
@@ -423,6 +448,7 @@ const machineSchema = z.object({
     .catch(null)
     .transform((units) => units?.filter((unit) => unit !== null) ?? null),
   vitals: vitalsSchema.nullable().default(null),
+  users: usersSchema.optional().catch(undefined),
   workspace: workspaceSchema.optional().catch(undefined),
 });
 
@@ -584,6 +610,9 @@ export type T3Work = z.infer<typeof t3WorkSchema>;
 
 export type Account = z.infer<typeof accountSchema>;
 
+/** Who can log in to a machine: the user devbox runs as, with the keys that let them in, then the others. */
+export type Users = z.infer<typeof usersSchema>;
+
 /** Where T3 Code's own page opens a thread, or null for a machine whose T3 Code did not say its id. */
 export const threadLink = ({ t3 }: Machine, { id }: Pick<T3Thread, "id">) =>
   t3 === null
@@ -629,6 +658,7 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.t3,
     machine.t3Work,
     machine.accounts,
+    machine.users,
     machine.rex,
     machine.backup,
   ].every((report) => report === null || report === undefined);

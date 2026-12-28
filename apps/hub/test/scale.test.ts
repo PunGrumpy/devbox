@@ -107,6 +107,7 @@ const VARIABLES = new Set([
   "speed-quick",
   "speed-side",
   "speed-turn",
+  "stuck",
 ]);
 
 const WIDTH = /^(?:[trblxy](?:-\d+)?|\d+|offset-\d+)$/u;

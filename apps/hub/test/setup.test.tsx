@@ -64,7 +64,7 @@ const WANTS: Chosen = { ...HAS, apps: ["herdr"] };
 const TAKEN =
   "edge-7 is setting itself up. The boxes here follow within about a minute.";
 
-describe("the Workspace tab's state", () => {
+describe("the Users tab's state", () => {
   test("starts from what the machine has, and a tick changes only the page", () => {
     const state = after([ADD_HERDR]);
 
@@ -243,7 +243,7 @@ describe("SetupSection", () => {
     const html = render(machine({ chosen: null }));
 
     expect(textOf(html)).toContain(
-      "edge-7 runs an older devbox. Run devbox update on edge-7, then its agents, apps, tools and skills show here."
+      "edge-7 runs an older devbox. Run devbox update on edge-7, then its users, and what is installed for them, show here."
     );
     expect(html).not.toContain("--trust");
     expect(html).not.toContain("aria-pressed");
@@ -380,7 +380,7 @@ const toggleOf = (html: string, name: string) =>
     "u"
   ).exec(skillsOf(html))?.[0] ?? "";
 
-describe("the skills in the Workspace tab", () => {
+describe("the skills in the Users tab", () => {
   test("come after the tools, one row per repo, from what the machine chose and then the fleet", () => {
     const html = render(
       machine({
@@ -506,7 +506,7 @@ describe("the skills in the Workspace tab", () => {
   });
 });
 
-describe("the Workspace tab after Apply, as a devbox up runs it", () => {
+describe("the Users tab after Apply, as a devbox up runs it", () => {
   test("keeps the hub's sentence when the machine reports the new choice before its run shows", () => {
     const state = reported(sentWith([EARLIER]), [EARLIER]);
 
@@ -687,7 +687,7 @@ const submitOf = (html: string) => {
     : { attrs: groups.attrs, label: textOf(groups.inner ?? "") };
 };
 
-describe("the Workspace tab when a machine does not have what it chose", () => {
+describe("the Users tab when a machine does not have what it chose", () => {
   test("marks each ticked chip it lacks, says what is missing, and offers to try again", () => {
     const html = render(LACKS);
     const text = textOf(html);

@@ -432,12 +432,12 @@ const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
           href={hrefOf({
             kind: "machine",
             name: machine.name,
-            tab: "workspace",
+            tab: "users",
           })}
         >
           {may(machine.role, "apply")
-            ? "Tick it under Workspace"
-            : "An owner can tick it under Workspace"}
+            ? "Tick it on the Users tab"
+            : "An owner can tick it on the Users tab"}
         </PageLink>
         to run it there.
       </EmptyCard>

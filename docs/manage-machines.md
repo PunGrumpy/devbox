@@ -17,6 +17,8 @@ It also reports what your coding agents are at, for the **Agents** page:
 > [!IMPORTANT]
 > The title of a T3 Code thread leaves the machine, and T3 Code may name a thread after the start of its prompt. devbox hides emails and the secrets it can tell in a title. No message, path, repository owner or account email from T3 Code leaves. Whoever opens the hub's page or reaches port 3782 on the machine can read the titles. An [agent that reads the hub](hub.md#let-an-agent-read-the-hub) gets only how many threads are at each status.
 
+On Linux it also reports who can log in, for the [**Users** tab](#who-can-log-in-to-a-machine). A Mac sends nothing of its users.
+
 `devbox up --spoke` keeps it running. `devbox up --no-spoke` removes it.
 
 To let the hub change a machine, the machine has to trust the hub's key:
@@ -46,9 +48,22 @@ The page of a machine with [t3os](machine.md#a-machine-with-t3os) says which ver
 - The machine runs `t3os doctor --share` two minutes after devbox starts and once an hour from then. `--share` masks names, users, addresses and keys before they leave the machine. The hub can still see the name of a storage pool, of a mounted folder or of a program that ran out of memory.
 - A machine set up by an older devbox tells none of this. Run `devbox update` there. devboxd stays as it is.
 
+## Who can log in to a machine
+
+The **Users** tab of a machine's page lists the people who can log in to it, with the user devbox runs as first. `#/machines/box-1/users?user=mint` opens it at one of them.
+
+- Of the user devbox runs as it shows their agent accounts, what is installed for them, whether they are an administrator, when they last logged in, and the SSH keys in `~/.ssh/authorized_keys`.
+- Of anyone else it shows whether they are an administrator and when they last logged in. devbox does not run as them, so it cannot see their agents or keys.
+- An administrator is a user in the group `sudo`, `wheel` or `admin`. A sudoers rule can allow sudo too, and only root can read those, so the page says so.
+- The page never lists `root`, unless devbox runs as root.
+
+Of a key only its type, its fingerprint and the comment at its end leave the machine, never the key. devbox hides an email in a comment. The machine sends at most 50 other users and 20 keys, and the page says how many more there are.
+
+A machine on an older devbox shows only the user the hub knows it runs as. Run `devbox update` there to see the others.
+
 ## Change what a machine has
 
-The **Workspace** tab of a machine's page ticks the agents, apps, tools and skills the machine has. Tick others and select **Apply**. The machine sets itself up again, and the ticks follow within about a minute. What you untick comes off the machine, as [`devbox up`](agents.md) does it.
+The **Users** tab ticks the agents, apps, tools and skills the machine has, under the user devbox runs as. Tick others and select **Apply**. The machine sets itself up again, and the ticks follow within about a minute. What you untick comes off the machine, as [`devbox up`](agents.md) does it.
 
 - Unticking T3 Code ends every agent session there. The page says so first.
 - **Skills** has a row for each repo, with a toggle for each skill, or **Every skill** for the whole repo. The field above finds skills on [skills.sh](https://skills.sh). A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
@@ -68,7 +83,7 @@ Nobody can answer a question over ssh here. So on a hub on Cloudflare, a new Lin
 
 ## Remove a machine from the hub
 
-At the foot of the **Workspace** tab, **Remove from hub** takes the machine off the hub, after a question that says what happens. The machine stops trusting the hub and forgets its join token. Once no hub is left, its spoke goes too. T3 Code, the agents, apps, tools, skills and every file stay.
+**Remove from hub**, last in the **More actions** menu of a machine's page, takes the machine off the hub, after a question that says what happens. The machine stops trusting the hub and forgets its join token. Once no hub is left, its spoke goes too. T3 Code, the agents, apps, tools, skills and every file stay.
 
 - A machine that is public is not removed. [Unpublish it](cloudflare.md#publish-a-machine-from-the-hub) first.
 - A hub on Cloudflare forgets the machine and its history. A hub on a machine goes on listing it while it is on the tailnet.
@@ -85,7 +100,7 @@ On a hub on a machine, leave out `--hub-url`.
 
 ## When a machine does not have what it chose
 
-The page marks what a machine chose and does not have, or an app that is installed and does not run. The machine's row says `2 missing`, and **Workspace** names what. **Apply** there reads **Try again**, and sends the same choice once more.
+The page marks what a machine chose and does not have, or an app that is installed and does not run. The machine's row says `2 missing`, and the **Users** tab names what. **Apply** there reads **Try again**, and sends the same choice once more.
 
 The page counts something as missing only when `devbox up` would install or start it:
 

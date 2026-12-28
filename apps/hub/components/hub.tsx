@@ -757,7 +757,7 @@ export const HubPage = ({
     </main>
   );
 
-  const machinePage = ({ name, tab, unit }: MachineRoute) => {
+  const machinePage = ({ name, tab, unit, user: picked }: MachineRoute) => {
     if (viewing === null || day === null) {
       return layout(null, <NoSuchMachine name={name} />);
     }
@@ -779,6 +779,7 @@ export const HubPage = ({
         outages={snapshot.outages}
         tab={tab}
         unit={unit}
+        user={picked}
         usage={machineUsage(snapshot, viewing.name)}
       />
     );

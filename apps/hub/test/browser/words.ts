@@ -9,7 +9,7 @@ export const ADDRESSES = [
   "machines/edge-7/network",
   "machines/edge-7/updates",
   "machines/edge-7/logs?unit=caddy.service",
-  "machines/edge-7/workspace",
+  "machines/edge-7/users",
   "machines/edge-7/activity",
   "machines/build-2",
   "machines/core-4",

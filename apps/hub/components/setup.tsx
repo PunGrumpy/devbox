@@ -59,7 +59,7 @@ const UpdateIt = ({ name }: { name: string }) => (
 
 /**
  * One request to a machine to set itself up with a spec, followed until its run ends. `state`
- * holds what the Workspace tab shows, and `apply` sends a spec.
+ * holds what the Users tab shows of it, and `apply` sends a spec.
  */
 export const useApply = (machine: Machine) => {
   const [state, dispatch] = useReducer(setupReducer, machine, (first) =>
@@ -305,20 +305,18 @@ export const SetupSection = ({
 
   if (ticks === null) {
     return (
-      <Frame title="Workspace">
-        <EmptyCard>
-          {machine.spoke === null ? (
-            `${machine.name}'s agents, apps, tools and skills show here once its daemon answers the hub.`
-          ) : (
-            <p className="max-w-(--measure)">
-              {machine.name} runs an older devbox.{" "}
-              <UpdateIt name={machine.name} />, then its agents, apps, tools and
-              skills show here.
-              {trust}
-            </p>
-          )}
-        </EmptyCard>
-      </Frame>
+      <EmptyCard>
+        {machine.spoke === null ? (
+          `${machine.name}'s users, and what is installed for them, show here once its daemon answers the hub.`
+        ) : (
+          <p className="max-w-(--measure)">
+            {machine.name} runs an older devbox.{" "}
+            <UpdateIt name={machine.name} />, then its users, and what is
+            installed for them, show here.
+            {trust}
+          </p>
+        )}
+      </EmptyCard>
     );
   }
 

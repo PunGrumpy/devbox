@@ -188,7 +188,7 @@ const readingsOf = (html: string) =>
   );
 
 const sectionOf = (whole: string, title: string) => {
-  const html = whole.slice(0, whole.lastIndexOf('-services-panel"'));
+  const html = whole.slice(0, whole.lastIndexOf('-users-panel"'));
   const heading = html.indexOf(`>${title}</h2>`);
 
   if (heading === -1) {
@@ -485,12 +485,12 @@ describe("a machine's tabs", () => {
 
       expect(tabs.map((attrs) => attrs.get("href"))).toEqual([
         "#/machines/edge-7",
+        "#/machines/edge-7/users",
         "#/machines/edge-7/services",
         "#/machines/edge-7/processes",
         "#/machines/edge-7/network",
         "#/machines/edge-7/updates",
         "#/machines/edge-7/logs",
-        "#/machines/edge-7/workspace",
         "#/machines/edge-7/activity",
       ]);
       expect(
@@ -508,7 +508,7 @@ describe("a machine's tabs", () => {
   });
 
   test("label each panel by its tab, and show only the chosen one", () => {
-    const html = view(machine(), "workspace");
+    const html = view(machine(), "users");
     const tabs = attributesOf(html, "[data-tab]");
     const panels = attributesOf(html, "section[role=tabpanel]");
 
@@ -517,16 +517,15 @@ describe("a machine's tabs", () => {
     for (const [at, panel] of panels.entries()) {
       expect(panel.get("aria-labelledby")).toBe(tabs[at]?.get("id") ?? "");
       expect(tabs[at]?.get("aria-controls")).toBe(panel.get("id") ?? "");
-      expect(panel.has("hidden")).toBe(MACHINE_TABS[at] !== "workspace");
+      expect(panel.has("hidden")).toBe(MACHINE_TABS[at] !== "users");
     }
   });
 
-  test("keep Workspace in the page while another tab shows, so its ticks are there on the way back", () => {
+  test("keep Users in the page while another tab shows, so its ticks are there on the way back", () => {
     for (const tab of ["overview", "activity"] as const) {
       const html = view(machine(), tab);
 
-      const [tag = ""] =
-        /<section [^>]*-workspace-panel"[^>]*>/u.exec(html) ?? [];
+      const [tag = ""] = /<section [^>]*-users-panel"[^>]*>/u.exec(html) ?? [];
 
       const [own = ""] = html
         .slice(html.indexOf(tag) + tag.length)
@@ -561,22 +560,22 @@ describe("a machine's tabs", () => {
 
     expect(namesOn("logs")).toEqual([
       "Overview",
+      "Users, 2 missing",
       "Services, a service failed",
       "Processes",
       "Network",
       "Updates, a reboot is required",
       "Logs",
-      "Workspace, 2 missing",
       "Activity, the last run failed",
     ]);
     expect(namesOn("overview")).toEqual([
       "Overview",
+      "Users",
       "Services",
       "Processes",
       "Network",
       "Updates",
       "Logs",
-      "Workspace",
       "Activity",
     ]);
   });
@@ -603,14 +602,14 @@ describe("a machine's tabs", () => {
     ]);
   });
 
-  test("Workspace says when a change is being applied, and when the last one failed, from any tab", () => {
+  test("Users says when a change is being applied, and when the last one failed, from any tab", () => {
     const m = machine();
     const sending: SetupEvent = { runs: m.runs, type: "sending" };
 
     const cases: [readonly SetupEvent[], string][] = [
-      [[sending], "Workspace, a change is being applied"],
-      [[sending, answered(true)], "Workspace, a change is being applied"],
-      [[sending, answered(false)], "Workspace, the last change failed"],
+      [[sending], "Users, a change is being applied"],
+      [[sending, answered(true)], "Users, a change is being applied"],
+      [[sending, answered(false)], "Users, the last change failed"],
       [
         [
           sending,
@@ -621,9 +620,9 @@ describe("a machine's tabs", () => {
             type: "reported",
           },
         ],
-        "Workspace, the last change failed",
+        "Users, the last change failed",
       ],
-      [[], "Workspace"],
+      [[], "Users"],
     ];
 
     for (const [events, name] of cases) {
@@ -631,12 +630,12 @@ describe("a machine's tabs", () => {
 
       expect(tabs.map(({ text }) => text)).toEqual([
         "Overview",
+        name,
         "Services",
         "Processes",
         "Network",
         "Updates",
         "Logs",
-        name,
         "Activity",
       ]);
     }
@@ -839,7 +838,7 @@ describe("a machine's Overview", () => {
     expect(elementsOf(section, "li")).toHaveLength(2);
   });
 
-  test("sends a failed run to Activity, and a machine that does not trust this hub to Workspace", () => {
+  test("sends a failed run to Activity, and a machine that does not trust this hub to Users", () => {
     const html = view(
       machine({
         installed: { agents: ["claude"], tools: [] },
@@ -854,8 +853,8 @@ describe("a machine's Overview", () => {
       );
 
     expect(linked("#/machines/edge-7/activity")).toEqual(["View log"]);
-    expect(linked("#/machines/edge-7/workspace")).toEqual([
-      "View workspace",
+    expect(linked("#/machines/edge-7/users")).toEqual([
+      "View what is missing",
       "Show how",
     ]);
   });

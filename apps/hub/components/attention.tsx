@@ -102,7 +102,7 @@ interface RetryViewProps {
   state: SetupState;
 }
 
-/** Try again in a row: sends what the machine chose once more, as the Workspace tab would, and says how it went. */
+/** Try again in a row: sends what the machine chose once more, as the Users tab would, and says how it went. */
 export const RetryView = ({
   cells = ROW_CELLS,
   machine,

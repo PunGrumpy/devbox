@@ -151,7 +151,8 @@ const MOVES = {
 const isMove = (key: string): key is keyof typeof MOVES =>
   Object.hasOwn(MOVES, key);
 
-const useRowKeys = () => {
+/** Lets the arrow keys, Home and End move between the links of the list its ref is on. */
+export const useRowKeys = () => {
   const nav = useRef<HTMLElement>(null);
 
   useEffect(() => {
