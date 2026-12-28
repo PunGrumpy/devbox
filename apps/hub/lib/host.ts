@@ -20,6 +20,7 @@ export const ROOT_OPS = [
   "database",
   "backup-database",
   "remove-database",
+  "connections",
 ] as const;
 
 export type RootOp = (typeof ROOT_OPS)[number];
@@ -113,6 +114,7 @@ const WITHHELD = {
 const DOING = {
   "backup-database": "restoring a dump",
   "backup-project": "backing a project up",
+  connections: "seeing what a machine talks to",
   database: "setting up a database",
   deploy: "deploying",
   journal: "reading a journal",
@@ -146,10 +148,17 @@ const beyond = (ops: readonly RootOp[], role: Role) => {
   );
 };
 
+const isOnlyConnections = (ops: readonly RootOp[]) =>
+  ops.every((op) => op === "connections");
+
 /** Why the hub asks `name` for none of some ops, in one sentence. */
 export const withheldSentence = (name: string, withheld: Withheld) => {
   if (withheld.why === "role") {
     return beyond(withheld.ops, withheld.role);
+  }
+
+  if (withheld.why === "not-allowed" && isOnlyConnections(withheld.ops)) {
+    return `${name} does not let the hub ask what it talks to.`;
   }
 
   return withheld.why === "not-allowed"
