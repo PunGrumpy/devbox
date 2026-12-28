@@ -9,6 +9,7 @@ import { MachineName } from "./enroll.ts";
 import { json, refuse, sentIn } from "./login.ts";
 import type { HubRequest } from "./login.ts";
 import type { Change, Sql } from "./record.ts";
+import { tableIn } from "./table.ts";
 
 export const AGENT_TOKENS_PATH = "/api/agent-tokens";
 
@@ -149,7 +150,7 @@ const TABLE = `CREATE TABLE IF NOT EXISTS agent_tokens (
   deploys TEXT NOT NULL
 )`;
 
-const Rows = Schema.Array(Row);
+const rowsOf = Schema.decodeUnknownSync(Schema.Array(Row));
 
 const COLUMNS = "CAST(id AS TEXT) AS id, name, deploys";
 
@@ -171,23 +172,7 @@ export interface AgentTokens {
 }
 
 export const agentTokensIn = (sql: Sql) => {
-  let isMade = false;
-
-  const reading = (...asked: Parameters<Sql>) => {
-    if (!isMade) {
-      sql(TABLE);
-      isMade = true;
-    }
-
-    return sql(...asked);
-  };
-
-  const asking = (...asked: Parameters<Sql>) =>
-    Schema.decodeUnknownSync(Rows)(reading(...asked));
-
-  const one = (...asked: Parameters<Sql>) =>
-    Option.fromUndefinedOr(asking(...asked).at(0));
-
+  const { asking, one, reading } = tableIn(sql, TABLE, rowsOf);
   const found = Option.liftThrowable(one);
 
   return {

@@ -3,6 +3,7 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { post, sendOne } from "./notify.ts";
 import type { Sql } from "./record.ts";
 import type { Sealer } from "./sealed.ts";
+import { tableIn } from "./table.ts";
 import type { Notice } from "./watch.ts";
 
 export const KINDS = [
@@ -110,7 +111,7 @@ const TABLE = `CREATE TABLE IF NOT EXISTS notice_places (
 const COLUMNS =
   "CAST(id AS TEXT) AS id, name, address, service, host, kinds, added_by AS addedBy, added_at AS addedAt, sent_at AS sentAt, trouble";
 
-const Rows = Schema.Array(Held);
+const rowsOf = Schema.decodeUnknownSync(Schema.Array(Held));
 
 /** An address a test has reached, what the vault made of it, and when the test arrived. */
 export interface Aimed {
@@ -152,19 +153,7 @@ const aimedAt = ({ sealed, url }: Aimed) =>
   [sealed, SERVICE_AT.get(url.hostname) ?? "webhook", url.host] as const;
 
 export const noticePlacesIn = (sql: Sql, vault: Option.Option<Vault>) => {
-  let isMade = false;
-
-  const asking = (...asked: Parameters<Sql>) => {
-    if (!isMade) {
-      sql(TABLE);
-      isMade = true;
-    }
-
-    return Schema.decodeUnknownSync(Rows)(sql(...asked));
-  };
-
-  const one = (...asked: Parameters<Sql>) =>
-    Option.fromUndefinedOr(asking(...asked).at(0));
+  const { asking, one } = tableIn(sql, TABLE, rowsOf);
 
   return {
     vault,

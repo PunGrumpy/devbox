@@ -14,6 +14,7 @@ import { json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import type { Asker, Change, HubDatabase, Sql } from "./record.ts";
 import { Role } from "./roles.ts";
+import { madeOnce } from "./table.ts";
 
 export const PEOPLE_PATH = "/api/people";
 
@@ -267,8 +268,6 @@ export const peopleIn = (
     onSome: ({ hosts }) => hosts.web,
   });
 
-  let isReady = false;
-
   const owned = () =>
     sql(
       "SELECT 1 FROM people WHERE github = ? AND role = 'owner' LIMIT 1",
@@ -304,21 +303,17 @@ export const peopleIn = (
     }
   };
 
-  const ready = () => {
-    if (!isReady) {
-      atomically(() => {
-        sql(TABLE);
-        sql(LOWERED);
-        sql(INVITES_TABLE);
+  const ready = madeOnce(() => {
+    atomically(() => {
+      sql(TABLE);
+      sql(LOWERED);
+      sql(INVITES_TABLE);
 
-        if (Option.isSome(signIn)) {
-          bringIn();
-        }
-      });
-
-      isReady = true;
-    }
-  };
+      if (Option.isSome(signIn)) {
+        bringIn();
+      }
+    });
+  });
 
   const reading = (...asked: Parameters<Sql>) => {
     ready();
