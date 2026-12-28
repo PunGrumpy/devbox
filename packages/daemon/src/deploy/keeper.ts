@@ -10,7 +10,6 @@ import {
   containersOf,
   dockerAnswers,
   DockerError,
-  isPulled,
   keepRunning,
   newestOf,
   remove,
@@ -37,7 +36,7 @@ import {
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
 import { forgetKey, gitEnvOf } from "./keys.ts";
-import { dropLeft, pulling, willDrop, willPull } from "./pulled.ts";
+import { dropLeft, pulling, willPull } from "./pulled.ts";
 import { atStep, builtFrom, nowFailed, nowLive, releaseOf } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
@@ -442,22 +441,6 @@ const giveUp = (kept: Kept, release: string, why: string) =>
     yield* change(kept, (record) => nowFailed(record, at, why));
   });
 
-const removeImages = (
-  { name, places, record }: Kept,
-  releases: readonly string[]
-) =>
-  Effect.gen(function* () {
-    const from = releases.flatMap(
-      (release) => releaseOf(record, release)?.of ?? []
-    );
-
-    yield* willDrop(places, from.filter(isPulled));
-
-    for (const release of releases) {
-      yield* removeImage(name, release);
-    }
-  });
-
 const tidy = (
   kept: Kept,
   containers: readonly Container[],
@@ -474,10 +457,12 @@ const tidy = (
       }
     }
 
-    yield* removeImages(
-      kept,
-      images.filter((release) => !wanted.has(release))
-    );
+    for (const release of images) {
+      if (!wanted.has(release)) {
+        yield* removeImage(name, release);
+      }
+    }
+
     yield* dropOldLogs(places, record);
     yield* dropBuild(places, name);
     yield* dropLeft(places);
@@ -497,7 +482,10 @@ const takenOff = (kept: Kept) =>
       yield* remove(name, release);
     }
 
-    yield* removeImages(kept, yield* builtOf(name));
+    for (const release of yield* builtOf(name)) {
+      yield* removeImage(name, release);
+    }
+
     yield* removeNetwork(name);
     yield* dropLeft(places);
     yield* forgetKey(places, name);

@@ -695,9 +695,6 @@ export const removeNetwork = (project: string) =>
     }
   });
 
-/** Whether `of`, which a release was built from, is an image pulled by its digest. */
-export const isPulled = (of: string) => DIGEST.test(of);
-
-/** Takes the image of a release off the machine, but not the one it was pulled as. */
+/** Takes the image of a release off the machine. The name it was pulled as went when the pull ended. */
 export const removeImage = (project: string, release: string) =>
   docker(["image", "rm", "--force", imageOf(project, release)], STOP_MS);

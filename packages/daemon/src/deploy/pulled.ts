@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { writeWhole } from "@devbox/machine/write-whole.ts";
-import { Effect, FileSystem, Option, Semaphore } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 
 import {
   DockerError,
@@ -41,32 +41,6 @@ const write = (places: Places, names: readonly string[]) =>
         );
   });
 
-const noting = Semaphore.makeUnsafe(1);
-
-const note = (
-  places: Places,
-  to: (names: readonly string[]) => readonly string[]
-) =>
-  noting
-    .withPermit(
-      Effect.flatMap(pulledIn(places), (names) => write(places, to(names)))
-    )
-    .pipe(
-      Effect.mapError(
-        () =>
-          new DockerError({ message: "devboxd could not note what it pulls" })
-      )
-    );
-
-/**
- * Has `names`, which images were pulled as, go with what `dropLeft` drops: at once, or while an
- * image is pulled once that pull ends, so what no longer needs them does not wait for it.
- */
-export const willDrop = (places: Places, names: readonly string[]) =>
-  names.length === 0
-    ? Effect.void
-    : note(places, (noted) => [...new Set([...noted, ...names])]);
-
 /**
  * Writes down that `name` is about to be pulled, unless an image has it already, so it goes again
  * once a release or a database has the image under a name of its own, also when devboxd stops first.
@@ -77,7 +51,14 @@ export const willPull = (places: Places) => (name: string) =>
       return;
     }
 
-    yield* willDrop(places, [name]);
+    const names = new Set([...(yield* pulledIn(places)), name]);
+
+    yield* write(places, [...names]).pipe(
+      Effect.mapError(
+        () =>
+          new DockerError({ message: "devboxd could not note what it pulls" })
+      )
+    );
   });
 
 const dropPulled = (places: Places) =>
@@ -85,8 +66,12 @@ const dropPulled = (places: Places) =>
     const names = yield* pulledIn(places);
 
     if (names.length > 0) {
-      const gone = new Set(yield* Effect.filter(names, untag));
-      yield* note(places, (noted) => noted.filter((name) => !gone.has(name)));
+      yield* write(
+        places,
+        yield* Effect.filter(names, (name) =>
+          Effect.map(untag(name), (isDone) => !isDone)
+        )
+      );
     }
   }).pipe(Effect.ignore);
 
