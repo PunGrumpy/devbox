@@ -1307,6 +1307,10 @@ const recordBeforeInstalling = (
 
     if (moves) {
       yield* bringInstalled(TOOL_REGISTRY, from, config.data);
+      yield* recordChosenSkills(from, {
+        chosen: config.skills.refs,
+        before: before.skills,
+      });
     }
 
     yield* recordChosen(TOOL_REGISTRY, config.data, {

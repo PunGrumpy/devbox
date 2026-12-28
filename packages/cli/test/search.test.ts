@@ -74,7 +74,7 @@ describe("whatever happens in between", () => {
     expect(await foundBy(up, seedsFrom(2))).toEqual([]);
   });
 
-  test.each([4, 16, 26, 109, 184, 204, 891])(
+  test.each([4, 16, 26, 109, 184, 204, 891, 521_904, 950_047])(
     "so it does after a new --data or --base-dir, as in seed %i",
     async (seed) => {
       expect(await foundBy(up, [seed])).toEqual([]);

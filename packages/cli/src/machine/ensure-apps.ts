@@ -131,6 +131,7 @@ export const OWED_APPS: Partial<Record<AppId, string>> = {
  * since devbox may still add a unit or a skill to it that goes when the app is dropped. Most apps
  * are in the home, so what the last run noted under `from` comes along to a new `--data`. Only
  * what an app has in `--data` itself is looked at again, or taken from what was noted there before.
+ * T3 Code is noted under `from` as well, for a run that goes back there once this one failed.
  */
 export const recordChosenApps = (
   at: Places,
@@ -147,6 +148,10 @@ export const recordChosenApps = (
 
     if (moves) {
       yield* bringInstalled(APP_REGISTRY, from, at.data);
+      yield* recordChosen(APP_REGISTRY, from, {
+        chosen: ids.chosen.filter((id) => id === "t3"),
+        before: ids.before,
+      });
     }
 
     const herdr = yield* fs
