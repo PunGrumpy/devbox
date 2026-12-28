@@ -282,12 +282,12 @@ describe("devbox up --spoke", () => {
     expect(existsSync(unitPath(m))).toBe(false);
   });
 
-  test("--hub-url with no join token saved and no --join says how to join", async () => {
+  test("--hub-url with no join token saved and no code says how to join", async () => {
     const m = makeMachine({ userBus: true });
     const r = await up(m, "--spoke", "--hub-url", HUB);
     expect(r.code).not.toBe(0);
     expect(r.err).toContain("needs this machine's join token");
-    expect(r.err).toContain("--join");
+    expect(r.err).toContain("DEVBOX_JOIN");
     expect(existsSync(unitPath(m))).toBe(false);
   });
 
@@ -311,7 +311,7 @@ describe("devbox up --spoke", () => {
 
     expect(r.code).not.toBe(0);
     expect(r.err).toContain(OTHER_HUB);
-    expect(r.err).toContain("--join");
+    expect(r.err).toContain("DEVBOX_JOIN");
     expect(r.err).not.toContain(JOIN_TOKEN);
     expect(readFileSync(unitPath(m), "utf-8")).toBe(unit);
     expect(recordedUp(m)).toEqual(flags);
