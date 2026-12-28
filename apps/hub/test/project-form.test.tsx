@@ -17,7 +17,7 @@ import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { RepoSaid } from "@/lib/repo-look";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
 import { endVisits, visit } from "./support/visit";

@@ -9,7 +9,7 @@ import {
   vitalReadout,
 } from "@/lib/readout";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 
 const GENERATED_AT = new Date(2026, 11, 2, 14, 32).toISOString();
 

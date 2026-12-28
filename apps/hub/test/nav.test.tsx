@@ -14,7 +14,7 @@ import type { MachineFilter, Route } from "@/lib/route";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");

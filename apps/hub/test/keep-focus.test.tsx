@@ -8,7 +8,7 @@ import { EMPTY_LOG } from "@/lib/install";
 import type { Machine, Run } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project } from "./support/projects";
 import { settledStep } from "./support/step";
 

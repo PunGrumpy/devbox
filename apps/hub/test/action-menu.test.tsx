@@ -8,23 +8,17 @@ import type { Root } from "react-dom/client";
 import type { Item } from "@/lib/attention";
 import type { Cloudflare, Machine } from "@/lib/machines";
 
+import { machine as machineNamed } from "./support/machine";
+
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const LATEST = "0.9.4";
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 
 const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
+  machineNamed("edge-7", {
     chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"], skills: [] },
-    devbox: null,
-    here: false,
     installed: { agents: ["claude"], tools: ["node"] },
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
     runs: [],
-    spoke: "trusted",
-    state: "online",
     t3: {
       environmentId: "env-1",
       label: "T3 Code",
@@ -40,11 +34,8 @@ const machine = (over: Partial<Machine> = {}) =>
       online: true,
       os: "linux",
     },
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 interface Sent {
   method: string;

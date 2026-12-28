@@ -5,7 +5,8 @@ import type { Host, Machine, Run } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 
 import { databaseMachine } from "./support/databases";
-import { livePage, machine } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { machine } from "./support/machine";
 import { step } from "./support/step";
 
 const { leave, show } = livePage(1280);

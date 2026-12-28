@@ -30,6 +30,8 @@ import {
 import type { Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
+import { machine } from "./support/machine";
+
 const NOW = Date.parse("2026-12-09T12:00:00.000Z");
 
 const service = (over: Partial<Service> & Pick<Service, "unit">) =>
@@ -105,25 +107,7 @@ const HOST: Host = {
   },
 };
 
-const MACHINE: Machine = {
-  apps: [],
-  chosen: null,
-  devbox: null,
-  here: false,
-  host: HOST,
-  installed: null,
-  kind: "computer",
-  name: "edge-7",
-  rex: null,
-  runs: null,
-  spoke: "trusted",
-  state: "online",
-  t3: null,
-  tailscale: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+const MACHINE: Machine = machine("edge-7", { host: HOST, kind: "computer" });
 
 const { ops: _ops, ...HOST_WITHOUT_OPS } = HOST;
 const { host: _host, ...NO_HOST } = MACHINE;

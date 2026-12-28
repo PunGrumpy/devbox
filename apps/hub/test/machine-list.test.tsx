@@ -7,33 +7,21 @@ import { attention, worstOf } from "@/lib/attention";
 import type { Machine, Run, Snapshot } from "@/lib/machines";
 import { COLUMNS, DEFAULT_SORT, tableRows } from "@/lib/table";
 
+import { machine as machineNamed } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
+  machineNamed(name, {
     chosen: {
       agents: ["claude"],
       apps: ["herdr"],
       tools: ["node"],
       skills: [],
     },
-    devbox: null,
-    here: false,
     installed: { agents: ["claude"], tools: ["node"] },
     kind: "computer",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 const HISTORY = {
   latency: {},

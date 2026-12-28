@@ -10,7 +10,7 @@ import type { Snapshot } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
 import type { HubStatus } from "@/lib/store";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { elementsOf } from "./support/markup";
 
 const SNAPSHOT = {

@@ -9,7 +9,7 @@ import type { Change } from "@/lib/record";
 import type { RecordState } from "@/lib/record-store";
 import type { ActivityShow } from "@/lib/timeline";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project } from "./support/projects";
 import { change } from "./support/record";
 import { step } from "./support/step";

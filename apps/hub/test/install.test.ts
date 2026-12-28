@@ -20,26 +20,10 @@ import type { InstallRequest, Job, LogChunk } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 
+import { machine as machineNamed } from "./support/machine";
+
 const machine = (fields: Partial<Machine>) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "computer",
-    name: "edge-1",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...fields,
-  }) satisfies Machine;
+  machineNamed("edge-1", { kind: "computer", ...fields });
 
 const chunk = (fields: Partial<LogChunk> = {}) =>
   ({

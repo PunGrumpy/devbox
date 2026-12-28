@@ -18,6 +18,8 @@ import { dayTime } from "@/lib/readout";
 import { machineUsage, noUsageIn, spanUsage } from "@/lib/usage";
 import type { SpanKey } from "@/lib/usage";
 
+import { machine as machineNamed } from "./support/machine";
+
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 11, 2, 14, 32).getTime();
 const HOUR_AT = new Date(2026, 11, 2, 14).getTime();
@@ -68,26 +70,7 @@ const day = {
 
 const read = (month: Month) => ({ kind: "read", month }) satisfies MonthAnswer;
 
-const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+const machine = (over: Partial<Machine> = {}) => machineNamed("edge-7", over);
 
 const NO_LATENCY = {
   bands: latencyBands([[]], 60),

@@ -7,7 +7,7 @@ import type { Root } from "react-dom/client";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
 

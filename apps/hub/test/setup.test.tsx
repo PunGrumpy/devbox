@@ -22,6 +22,7 @@ import type { SetupEvent, SetupState } from "@/lib/setup";
 import { refsOf, skillRefOf } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 
+import { machine as machineNamed } from "./support/machine";
 import { textOf } from "./support/markup";
 
 const refOf = (text: string) => {
@@ -44,25 +45,7 @@ const HAS: Chosen = {
 };
 
 const machine = (fields: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: HAS,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...fields,
-  }) satisfies Machine;
+  machineNamed("edge-7", { chosen: HAS, ...fields });
 
 const applied = (from: SetupState, events: readonly SetupEvent[]) => {
   let state = from;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import { livePage, machine } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { machine } from "./support/machine";
 import { step } from "./support/step";
 
 const FLEET = 120;

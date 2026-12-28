@@ -26,7 +26,7 @@ import {
 import { hrefOf, parseRoute } from "@/lib/route";
 import { getHubState } from "@/lib/store";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { settledStep } from "./support/step";
 
 const KEY = "k".repeat(43);

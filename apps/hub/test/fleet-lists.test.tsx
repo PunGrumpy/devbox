@@ -10,7 +10,7 @@ import type { Project } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import type { ReleaseFilter } from "@/lib/route";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { project, release } from "./support/projects";
 

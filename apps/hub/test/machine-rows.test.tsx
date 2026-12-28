@@ -10,7 +10,7 @@ import { loadIcons } from "@/lib/icon-store";
 import type { Machine } from "@/lib/machines";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });

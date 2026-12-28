@@ -7,7 +7,7 @@ import { Nav } from "@/components/sidebar";
 import type { AgentStatus } from "@/lib/agents";
 import type { Machine, Rex } from "@/lib/machines";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { textOf } from "./support/markup";
 
 type Program = Rex["sessions"][number]["programs"][number];

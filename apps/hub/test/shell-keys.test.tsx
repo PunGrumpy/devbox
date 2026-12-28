@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { Host } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
-import { livePage, machine } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { machine } from "./support/machine";
 import { step } from "./support/step";
 
 const { leave, show } = livePage(1280);

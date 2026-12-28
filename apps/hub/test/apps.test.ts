@@ -4,24 +4,9 @@ import { appsOf, attentionShown, circlesOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import type { Machine, Rex } from "@/lib/machines";
 
-const base: Machine = {
-  apps: [],
-  devbox: null,
-  here: false,
-  kind: "computer",
-  name: "edge-7",
-  rex: null,
-  spoke: "trusted",
-  state: "online",
-  t3: null,
-  tailscale: null,
-  chosen: null,
-  installed: null,
-  runs: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+import { machine } from "./support/machine";
+
+const base: Machine = machine("edge-7", { kind: "computer" });
 
 const rex = (over: Partial<Rex> = {}) => {
   const value: Rex = {

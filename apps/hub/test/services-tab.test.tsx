@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import type { Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
+import { machine as machineNamed } from "./support/machine";
 import { step } from "./support/step";
 
 const NOW = Date.parse("2026-12-09T12:00:00.000Z");
@@ -35,25 +36,7 @@ const HOST: Host = {
 };
 
 const machine = (host: Partial<Host>) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    host: { ...HOST, ...host },
-    installed: null,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-  }) satisfies Machine;
+  machineNamed("edge-7", { host: { ...HOST, ...host } });
 
 let root: Root | null = null;
 

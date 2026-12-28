@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Route } from "@/lib/route";
 import { siblingsOf } from "@/lib/siblings";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project, release } from "./support/projects";
 
 const API = project("api", {

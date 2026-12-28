@@ -10,6 +10,8 @@ import {
 import type { Machine, Run } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 
+import { machine as machineNamed } from "./support/machine";
+
 type Chosen = NonNullable<Machine["chosen"]> & Spec;
 
 type Installed = NonNullable<Machine["installed"]>;
@@ -22,26 +24,7 @@ const machine = (
   chosen: Chosen | null,
   installed: Installed | null,
   fields: Partial<Machine> = {}
-) =>
-  ({
-    apps: [],
-    chosen,
-    devbox: null,
-    here: false,
-    installed,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...fields,
-  }) satisfies Machine;
+) => machineNamed("edge-7", { chosen, installed, ...fields });
 
 const run = (id: string, status: string) =>
   ({

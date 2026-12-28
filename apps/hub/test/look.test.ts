@@ -6,7 +6,7 @@ import type { Look } from "@/lib/look";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { brokenPlace, placeOf } from "./support/places";
 import { project, release } from "./support/projects";
 

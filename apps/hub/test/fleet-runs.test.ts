@@ -13,6 +13,8 @@ import {
 import type { FleetRun } from "@/lib/activity";
 import type { Machine, Run } from "@/lib/machines";
 
+import { machine as machineNamed } from "./support/machine";
+
 const run = (id: string, startedAt: string, fields: Partial<Run> = {}) =>
   ({
     endedAt: null,
@@ -25,25 +27,7 @@ const run = (id: string, startedAt: string, fields: Partial<Run> = {}) =>
   }) satisfies Run;
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: [],
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+  machineNamed(name, { runs: [], ...over });
 
 const order = (runs: readonly FleetRun[]) =>
   runs.map(({ machine: name, run: { id } }) => `${name} ${id}`);

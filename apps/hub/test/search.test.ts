@@ -12,21 +12,15 @@ import {
 } from "@/lib/search";
 import type { Offers } from "@/lib/search";
 
+import { machine as machineNamed } from "./support/machine";
 import { project } from "./support/projects";
 
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 
 const machine = (name: string, os: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    devbox: null,
-    here: false,
-    rex: null,
+  machineNamed(name, {
     kind: "computer",
-    name,
     spoke: null,
-    state: "online",
-    t3: null,
     tailscale: {
       dns: `${name}.tail1234.ts.net`,
       ip: "tailscale-ip-21",
@@ -34,14 +28,8 @@ const machine = (name: string, os: string, over: Partial<Machine> = {}) =>
       online: true,
       os,
     },
-    chosen: null,
-    installed: null,
-    runs: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 const fleet = [
   machine("edge-7", "linux"),

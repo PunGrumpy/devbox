@@ -12,7 +12,7 @@ import {
 } from "@/lib/site-icon";
 import { databaseSubject, projectSubject } from "@/lib/subject";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project } from "./support/projects";
 
 const ICO = "https://shop.example.com/favicon.ico";

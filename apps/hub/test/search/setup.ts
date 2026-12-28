@@ -17,7 +17,7 @@ import type {
   Random,
   Search,
 } from "../../../../packages/cli/test/search/search";
-import { machine } from "../support/live-page";
+import { machine } from "../support/machine";
 
 const SHOWN_RUNS = 5;
 const START = Date.parse("2026-12-02T10:00:00Z");

@@ -5,7 +5,7 @@ import type { Change } from "@/lib/record";
 import { endedOf, happeningsFound, timeline, titleOf } from "@/lib/timeline";
 import type { ActivityShow } from "@/lib/timeline";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { change } from "./support/record";
 
 const run = (id: string, over: Partial<Run> = {}) =>

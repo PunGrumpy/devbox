@@ -19,6 +19,8 @@ import {
 import type { Sheet, SheetEvent } from "@/lib/sheet";
 import { skillRefOf } from "@/lib/skills";
 
+import { machine as machineNamed } from "./support/machine";
+
 const refOf = (text: string) => {
   const ref = skillRefOf(text);
 
@@ -76,25 +78,7 @@ const chunk = (fields: Partial<LogChunk> = {}) =>
   }) satisfies LogChunk;
 
 const machine = (fields: Partial<Machine>) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "computer",
-    name: "edge-8",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...fields,
-  }) satisfies Machine;
+  machineNamed("edge-8", { kind: "computer", ...fields });
 
 const INSTALLER = machine({ here: true, name: "edge-1" });
 

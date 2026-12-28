@@ -12,28 +12,15 @@ import {
 import type { BoardRead, BoardThread } from "@/lib/board";
 import type { Machine } from "@/lib/machines";
 
+import { machine as machineNamed } from "./support/machine";
+
 const NOW = Date.parse("2026-12-05T09:10:00.000Z");
 
 const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
+  machineNamed("edge-7", {
     chosen: { agents: [], apps: ["board"], tools: [], skills: [] },
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 const thread = (id: string, channel: string, text: string) =>
   ({

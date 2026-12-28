@@ -12,29 +12,10 @@ import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
 import type { HubStatus } from "@/lib/store";
 
+import { machine } from "./machine";
 import { step } from "./step";
 
-/** A machine online with nothing to say of it, changed by `over`. */
-export const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    name,
-    ...over,
-  }) satisfies Machine;
+export { machine } from "./machine";
 
 const SNAPSHOT = {
   cloudflare: null,

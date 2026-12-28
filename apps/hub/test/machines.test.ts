@@ -17,16 +17,11 @@ import {
 import type { Machine, Run, Vitals } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 
-const base: Machine = {
-  apps: [],
-  devbox: null,
-  here: false,
-  rex: null,
+import { machine as machineNamed } from "./support/machine";
+
+const base: Machine = machineNamed("edge-7", {
   kind: "computer",
-  name: "edge-7",
   spoke: null,
-  state: "online",
-  t3: null,
   tailscale: {
     dns: "edge-7.tail1234.ts.net",
     ip: "tailscale-ip-21",
@@ -34,13 +29,7 @@ const base: Machine = {
     online: true,
     os: "linux",
   },
-  chosen: null,
-  installed: null,
-  runs: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+});
 
 const machine = (over: Partial<Machine>) => ({ ...base, ...over });
 

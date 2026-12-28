@@ -4,7 +4,7 @@ import { attention, keyOf, saidOf, worstOf } from "@/lib/attention";
 import { isSampled, snapshotSchema } from "@/lib/machines";
 import type { Host, Machine, Run, Snapshot } from "@/lib/machines";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 
 const GB = 1024 ** 3;
 const NOW = Date.parse("2026-12-02T10:00:00Z");

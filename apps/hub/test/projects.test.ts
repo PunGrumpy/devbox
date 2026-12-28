@@ -18,7 +18,7 @@ import {
 } from "@/lib/projects";
 import type { Domain, Project, Release } from "@/lib/projects";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project, release } from "./support/projects";
 
 const deploying = (step: string | null, live: string | null = "1") =>

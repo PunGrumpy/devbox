@@ -28,6 +28,7 @@ import type { SetupEvent, SetupState } from "@/lib/setup";
 import { tableRows } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
 
+import { machine as machineNamed } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -52,25 +53,14 @@ const tailscale = (lastSeen: string | null = null) => ({
 });
 
 const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
+  machineNamed("edge-7", {
     chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"], skills: [] },
-    devbox: null,
-    here: false,
     installed: { agents: ["claude"], tools: ["node"] },
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
     runs: [],
-    spoke: "trusted",
-    state: "online",
     t3: t3(),
     tailscale: tailscale(),
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 const failing = (unit: string) => ({
   unit,

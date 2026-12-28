@@ -9,7 +9,7 @@ import { z } from "zod";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
 
@@ -378,7 +378,9 @@ describe("a project's data", () => {
 
     expect(said()).toContain("sudo docker volume rm devbox-shop-data-1");
     await press("Remove");
-    expect(said()).toContain("Its secrets and its data stay there.");
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain(
+      "Its secrets and its data stay there."
+    );
   });
 });
 
