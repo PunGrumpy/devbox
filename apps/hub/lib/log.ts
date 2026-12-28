@@ -5,7 +5,8 @@ interface LogPiece {
   readonly text: string;
 }
 
-interface LogRow {
+/** One line of a log, cut where it holds what is wanted. */
+export interface LogRow {
   readonly number: number;
   readonly pieces: readonly LogPiece[];
 }
@@ -94,6 +95,15 @@ export const logRows = (log: Log, find: string) => {
     return pieces.length === 0 ? [] : [{ number, pieces } satisfies LogRow];
   });
 };
+
+/** Whether two rows are the same line and mark the same parts of it. */
+export const isSameRow = (one: LogRow, other: LogRow) =>
+  one.number === other.number &&
+  one.pieces.length === other.pieces.length &&
+  one.pieces.every(
+    ({ found, text }, at) =>
+      found === other.pieces[at]?.found && text === other.pieces[at].text
+  );
 
 const lines = (count: number) => (count === 1 ? "1 line" : `${count} lines`);
 

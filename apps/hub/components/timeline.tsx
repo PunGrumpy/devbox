@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
 import { DayHead, RowTime, WhyFailed } from "@/components/activity";
 import { SystemMark } from "@/components/brand";
@@ -16,6 +23,8 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
+  WidestRows,
 } from "@/components/list";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -23,6 +32,7 @@ import { Clipped } from "@/components/popover";
 import { RunLog } from "@/components/run-log";
 import { ActivitySkeleton } from "@/components/skeleton";
 import {
+  clockOf,
   hasLog,
   noRunsFrom,
   openTails,
@@ -32,8 +42,9 @@ import {
   silentSentences,
 } from "@/lib/activity";
 import type { FleetRun } from "@/lib/activity";
+import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
-import { machineNamed } from "@/lib/machines";
+import { ago, machineNamed } from "@/lib/machines";
 import { catchFocus } from "@/lib/page-focus";
 import {
   askerName,
@@ -45,6 +56,7 @@ import type { Change, Known } from "@/lib/record";
 import { getServerRecord, recordStore } from "@/lib/record-store";
 import type { RecordState } from "@/lib/record-store";
 import { hrefOf } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
 import {
   ACTIVITY_HEADS,
   ACTIVITY_SHOWS,
@@ -57,6 +69,7 @@ import {
   machineOf,
   timeline,
   titleOf,
+  happeningWords,
 } from "@/lib/timeline";
 import type { ActivityShow, Happening } from "@/lib/timeline";
 
@@ -180,7 +193,7 @@ interface RowProps extends Known {
   open: boolean;
 }
 
-const Row = ({ each, machines, now, open, projects }: RowProps) => {
+const RowView = ({ each, machines, now, open, projects }: RowProps) => {
   const log = useId();
   const { change, ran } = each;
   const to = placeOf(each, { machines, projects });
@@ -190,7 +203,7 @@ const Row = ({ each, machines, now, open, projects }: RowProps) => {
   return (
     <>
       <tr
-        className={`relative [&>td]:h-11.25 ${to === null && withLog === null ? "" : "hover:bg-fg/6 transition-[background-color] duration-(--speed-quick)"}`}
+        className={`relative ${to === null && withLog === null ? "" : "hover:bg-fg/6 transition-[background-color] duration-(--speed-quick)"}`}
       >
         <td>
           <RowTime at={each.at} now={now} />
@@ -241,6 +254,15 @@ const Row = ({ each, machines, now, open, projects }: RowProps) => {
     </>
   );
 };
+
+const Row = memo(
+  RowView,
+  saysTheSame(({ each: { at, ran }, now }) => [
+    clockOf(at, now),
+    ago(at, now),
+    ran === null ? null : runLength(ran.run, now),
+  ])
+);
 
 const NOTE = "text-muted max-w-(--measure) text-sm";
 
@@ -375,6 +397,27 @@ export const ActivityList = ({
     [machines, next, rows, show]
   );
 
+  const found = useMemo(
+    () => happeningsFound(all, show, query),
+    [all, query, show]
+  );
+
+  const isOpen = ({ ran }: Happening) =>
+    ran !== null && open.has(runKey(ran.machine, ran.run));
+
+  const fill = useFilled(found, { isTall: isOpen, words: happeningWords });
+
+  const draw = (each: Happening) => (
+    <Row
+      each={each}
+      key={each.key}
+      machines={machines}
+      now={now}
+      open={isOpen(each)}
+      projects={projects}
+    />
+  );
+
   if (rows === null && why === null) {
     return (
       <div aria-busy="true" className="contents" inert>
@@ -383,7 +426,7 @@ export const ActivityList = ({
     );
   }
 
-  const found = happeningsFound(all, show, query);
+  const days = happeningDays(found, now);
 
   const trouble =
     why === null ? null : (
@@ -422,28 +465,24 @@ export const ActivityList = ({
       ) : (
         <FlushTable label="Activity">
           <FlushHead heads={ACTIVITY_HEADS} />
-          {happeningDays(found, now).map((day) => (
-            <tbody key={day.key}>
-              <DayHead
-                columns={ACTIVITY_HEADS.length}
-                count={changeCount(day.rows.length)}
-                label={day.label}
-              />
-              {day.rows.map((each) => (
-                <Row
-                  each={each}
-                  key={each.key}
-                  machines={machines}
-                  now={now}
-                  open={
-                    each.ran !== null &&
-                    open.has(runKey(each.ran.machine, each.ran.run))
-                  }
-                  projects={projects}
+          {days.map((day) => (
+            <ListRows
+              className="[--row:2.8125rem]"
+              fill={fill}
+              head={
+                <DayHead
+                  columns={ACTIVITY_HEADS.length}
+                  count={changeCount(day.rows.length)}
+                  label={day.label}
                 />
-              ))}
-            </tbody>
+              }
+              key={day.key}
+              of={day.rows}
+            >
+              {draw}
+            </ListRows>
           ))}
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
       {found.some(

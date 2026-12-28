@@ -366,6 +366,25 @@ const one = (snapshot: Snapshot) => {
 
 const FLEET = 240;
 
+const everyDay = <Day extends object>(
+  days: Readonly<Record<string, Day>>,
+  machines: readonly FakeMachine[]
+) => {
+  const full = Object.values(days).filter((day) => Object.keys(day).length > 0);
+
+  return Object.fromEntries(
+    machines.flatMap(({ name }, index) => {
+      const own = days[name];
+      const like = full[index % full.length];
+
+      const day =
+        own === undefined || Object.keys(own).length === 0 ? like : own;
+
+      return day === undefined ? [] : [[name, day] as const];
+    })
+  );
+};
+
 const many = (snapshot: Snapshot) => {
   const demo = snapshot.machines.map(({ name }) => name);
   const copies = new Map<string, string[]>();
@@ -387,7 +406,14 @@ const many = (snapshot: Snapshot) => {
     snapshot.machines.map((machine) => ({ ...machine, here: false }))
   );
 
-  return { ...fleet, outages: [], watched: {} } satisfies Snapshot;
+  return {
+    ...fleet,
+    history: {
+      ...fleet.history,
+      latency: everyDay(fleet.history.latency, fleet.machines),
+      vitals: everyDay(fleet.history.vitals, fleet.machines),
+    },
+  } satisfies Snapshot;
 };
 
 /** The snapshot `dataset` shows, made from the demo's. */

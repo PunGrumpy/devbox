@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
 
 import type { Kv } from "./enroll.ts";
-import { HISTORY_LIMIT, SAMPLE_MS } from "./history.ts";
+import { HISTORY_LIMIT, SAMPLE_MS, widthOf } from "./history.ts";
 import type { History, Series, UsageSeries } from "./history.ts";
 import { MONTH_LIMIT } from "./month.ts";
 import type { Month } from "./month.ts";
@@ -44,9 +44,6 @@ const nulls = (length: number) => {
 
   return empty;
 };
-
-const widthOf = (history: History) =>
-  Math.max(0, ...Object.values(history.states).map((states) => states.length));
 
 const wholeHistory = (history: typeof KeptHistory.Type) =>
   ({

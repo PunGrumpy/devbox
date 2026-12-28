@@ -174,7 +174,9 @@ describe("devbox hub", () => {
       [SNEAKY, "t3"],
     ]);
     expect(json.history).toEqual({
+      mark: `${Date.parse(json.generatedAt)}.1`,
       sampleSeconds: 60,
+      samples: 1,
       startedAt: json.generatedAt,
       states: { "edge-7": "2", [SNEAKY]: "2" },
       latency: { "edge-7": [12], [SNEAKY]: [null] },

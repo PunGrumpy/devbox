@@ -7,6 +7,7 @@ import { missingCount, missingWords } from "@/lib/drift";
 import { formatGb, osLabel, vitalsMeters } from "@/lib/machines";
 import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
 import type { MachineFilter } from "@/lib/route";
+import { remember } from "@/lib/same";
 import { heldFor, uptimeOf } from "@/lib/uptime";
 import type { Uptime } from "@/lib/uptime";
 
@@ -311,10 +312,8 @@ const pointsOf = (samples: Series) => {
   );
 };
 
-const trendOf = (
-  vitals: Partial<Record<(typeof TREND_KEYS)[number], Series>> | undefined
-) => {
-  const samples = TREND_KEYS.map((key) => vitals?.[key] ?? []);
+const trendOf = remember((vitals: Trend) => {
+  const samples = TREND_KEYS.map((key) => vitals[key]);
 
   return samples.some((series) => series.some((value) => value !== null))
     ? ({
@@ -323,9 +322,40 @@ const trendOf = (
         memory: pointsOf(samples[1] ?? []),
       } satisfies Trend)
     : undefined;
-};
+});
 
-/** Each machine as the table shows it, with its last 30 days and how long its state has held at `now`. */
+const MINUTE_MS = 60_000;
+
+const monthOf = remember(
+  (
+    machine: Machine,
+    outages: Snapshot["outages"],
+    watched: Snapshot["watched"],
+    now: number
+  ) => uptimeOf(machine.name, outages, watched, now)
+);
+
+const rowOf = remember(
+  (
+    machine: Machine,
+    held: string | null,
+    month: Uptime | null,
+    samples: Trend | undefined
+  ) =>
+    ({
+      get day() {
+        return samples === undefined ? undefined : trendOf(samples);
+      },
+      held,
+      month,
+      machine,
+    }) satisfies Row
+);
+
+/**
+ * Each machine as the table shows it, with how long its state has held at `now`, and its last 30
+ * days to the minute. A machine that says the same is the same row from one snapshot to the next.
+ */
 export const tableRows = (
   {
     machines,
@@ -338,14 +368,18 @@ export const tableRows = (
     },
   now: number
 ) =>
-  machines.map(
-    (machine) =>
-      ({
-        day: trendOf(history?.vitals[machine.name]),
-        held: heldFor(machine, outages, watched, now),
-        month: uptimeOf(machine.name, outages, watched, now),
+  machines.map((machine) =>
+    rowOf(
+      machine,
+      heldFor(machine, outages, watched, now),
+      monthOf(
         machine,
-      }) satisfies Row
+        outages,
+        watched,
+        Math.floor(now / MINUTE_MS) * MINUTE_MS
+      ),
+      history?.vitals[machine.name]
+    )
   );
 
 const reasonOf = (item: Item) => saidOf(item).sentence.replace(/\.$/u, "");

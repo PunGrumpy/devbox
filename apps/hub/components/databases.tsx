@@ -1,3 +1,5 @@
+import { memo, useMemo } from "react";
+
 import { SystemMark } from "@/components/brand";
 import { DatabasePage } from "@/components/database";
 import { DatabaseForm } from "@/components/database-form";
@@ -12,6 +14,8 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
+  WidestRows,
 } from "@/components/list";
 import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
@@ -24,17 +28,22 @@ import {
   databasesFound,
   databasesIn,
   databasesOn,
+  databaseWords,
+  databaseWorkedAt,
   engineText,
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
+import { useFilled } from "@/lib/filled";
 import type { DaemonHub } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
-import { machineNamed } from "@/lib/machines";
+import { ago, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import type { DatabasesRoute } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
+import { databaseStandingText, lastBackupText } from "@/lib/standing";
 
 const Projects = ({ projects }: Pick<FleetDatabase, "projects">) => {
   if (projects === undefined) {
@@ -66,7 +75,7 @@ interface RowProps {
   now: number;
 }
 
-const Row = ({ database, machine, now }: RowProps) => (
+const RowView = ({ database, machine, now }: RowProps) => (
   <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
     <td>
       <RowName
@@ -102,6 +111,29 @@ const Row = ({ database, machine, now }: RowProps) => (
     </td>
   </tr>
 );
+
+const Row = memo(
+  RowView,
+  saysTheSame(({ database, now }) => {
+    const worked = databaseWorkedAt(database);
+
+    return [worked === null ? null : ago(worked, now)];
+  })
+);
+
+const widthWords = (database: FleetDatabase, now: number) => {
+  const [first, ...more] = database.projects ?? [];
+
+  return [
+    databaseStandingText(database),
+    lastBackupText(database, now),
+    [
+      first?.project ?? "None",
+      ...(more.length === 0 ? [] : [`+${more.length}`]),
+    ].join(" "),
+    ...databaseWords(database),
+  ];
+};
 
 const WaysToMake = () => (
   <>
@@ -143,8 +175,21 @@ interface ListProps {
 
 const DatabaseList = ({ machines, now }: ListProps) => {
   const [query, setQuery] = useKeptWords("search", "");
-  const databases = databasesIn(machines);
-  const shown = databasesFound(databases, query);
+  const databases = useMemo(() => databasesIn(machines), [machines]);
+  const found = databasesFound(databases, query);
+
+  const fill = useFilled(found, {
+    words: (database) => widthWords(database, now),
+  });
+
+  const draw = (database: FleetDatabase) => (
+    <Row
+      database={database}
+      key={`${database.machine}/${database.name}`}
+      machine={machineNamed(machines, database.machine)}
+      now={now}
+    />
+  );
 
   if (databases.length === 0) {
     return <NoneYet machines={machines} />;
@@ -159,7 +204,7 @@ const DatabaseList = ({ machines, now }: ListProps) => {
           value={query}
         />
       </Toolbar>
-      {shown.length === 0 ? (
+      {found.length === 0 ? (
         <NoneShown
           onClear={() => {
             setQuery("");
@@ -172,16 +217,8 @@ const DatabaseList = ({ machines, now }: ListProps) => {
       ) : (
         <FlushTable label="Databases">
           <FlushHead heads={DATABASE_HEADS} />
-          <tbody>
-            {shown.map((database) => (
-              <Row
-                database={database}
-                key={`${database.machine}/${database.name}`}
-                machine={machineNamed(machines, database.machine)}
-                now={now}
-              />
-            ))}
-          </tbody>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

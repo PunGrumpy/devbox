@@ -28,6 +28,7 @@ import { isProject, standingOf, visitorsGet, whyText } from "@/lib/projects";
 import type { Project, ProjectName, Release } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 import type { DatabaseTab, ProjectTab } from "@/lib/route";
+import { remember } from "@/lib/same";
 
 type Troubles = NonNullable<Snapshot["projectTroubles"]>;
 
@@ -286,10 +287,10 @@ const projectLooks = (
     : [];
 
 /** Whether Needs a look lists anything about `project`. */
-export const needsALook = (
-  project: Project,
-  troubles: Snapshot["projectTroubles"]
-) => projectLooks(project, troubles, 0).length > 0;
+export const needsALook = remember(
+  (project: Project, troubles: Snapshot["projectTroubles"]) =>
+    projectLooks(project, troubles, 0).length > 0
+);
 
 interface Heard {
   /** Whether `projects` is all the hub has now, so that one it leaves out has gone. */
@@ -498,22 +499,20 @@ export const databaseMendOf = (
   return isReady ? mend : null;
 };
 
-const databaseLooks = (
-  database: FleetDatabase,
-  machine: Machine,
-  now: number
-) =>
-  database.online
-    ? [...standingLook(database), ...dumpLook(database, now)].map(
-        (look) =>
-          ({
-            ...look,
-            database,
-            kind: "database",
-            mend: databaseMendOf(look.trouble, database, machine),
-          }) satisfies DatabaseLook
-      )
-    : [];
+const databaseLooks = remember(
+  (database: FleetDatabase, machine: Machine, now: number) =>
+    database.online
+      ? [...standingLook(database), ...dumpLook(database, now)].map(
+          (look) =>
+            ({
+              ...look,
+              database,
+              kind: "database",
+              mend: databaseMendOf(look.trouble, database, machine),
+            }) satisfies DatabaseLook
+        )
+      : []
+);
 
 const placeLooks = (place: NoticePlace) => {
   const trouble = troubleOf(place);
@@ -533,6 +532,26 @@ const placeLooks = (place: NoticePlace) => {
 };
 
 const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
+
+const looksOfProject = remember(
+  (
+    project: Project,
+    machine: Machine | null,
+    troubles: Snapshot["projectTroubles"],
+    now: number
+  ) => mended(project, machine, projectLooks(project, troubles, now))
+);
+
+const lookOfItem = remember(
+  (item: Item, machine: Machine) =>
+    ({
+      at: item.at,
+      kind: "machine",
+      severity: item.severity,
+      item,
+      machine,
+    }) satisfies Look
+);
 
 /**
  * Everything that needs a look, newest first: what each machine raises, every place the last notice
@@ -565,10 +584,11 @@ export const looksOf = ({
 
   return [
     ...projects.flatMap<Look>((project) =>
-      mended(
+      looksOfProject(
         project,
         reporting.get(project.machine) ?? null,
-        projectLooks(project, troubles, now)
+        troubles,
+        now
       )
     ),
     ...(isWhole
@@ -585,17 +605,7 @@ export const looksOf = ({
     ...items.flatMap<Look>((item) => {
       const machine = reporting.get(item.machine);
 
-      return machine === undefined
-        ? []
-        : [
-            {
-              at: item.at,
-              kind: "machine",
-              severity: item.severity,
-              item,
-              machine,
-            },
-          ];
+      return machine === undefined ? [] : [lookOfItem(item, machine)];
     }),
   ].toSorted((a, b) => timeOf(b) - timeOf(a));
 };

@@ -1,6 +1,7 @@
 import { roleOf, shortOf } from "@/lib/projects";
 import type { Project, Release } from "@/lib/projects";
 import type { ReleaseFilter } from "@/lib/route";
+import { remember } from "@/lib/same";
 
 /** The columns of the list of releases. */
 export const RELEASE_HEADS = [
@@ -27,13 +28,16 @@ export interface ReleaseRow {
   readonly release: Release;
 }
 
+const releaseRow = remember(
+  (release: Release, project: Project) =>
+    ({ project, release }) satisfies ReleaseRow
+);
+
 /** Every release every machine remembers, newest first. */
 export const releaseRows = (projects: readonly Project[]) =>
   projects
     .flatMap((project) =>
-      project.releases.map(
-        (release) => ({ project, release }) satisfies ReleaseRow
-      )
+      project.releases.map((release) => releaseRow(release, project))
     )
     .toSorted(
       (a, b) => Date.parse(b.release.askedAt) - Date.parse(a.release.askedAt)
@@ -65,20 +69,25 @@ export const releaseCounts = (rows: readonly ReleaseRow[]) =>
     live: releasesUnder(rows, "live").length,
   }) satisfies Record<ReleaseFilter | "all", number>;
 
+/** What a row of the list says of a release in words. */
+export const releaseWords = (row: ReleaseRow) => {
+  const { project, release } = row;
+
+  return [
+    project.name,
+    project.machine,
+    release.askedBy,
+    release.of ?? "",
+    shortOf(release) ?? "",
+    isAway(row) ? "Offline" : roleOf(release, project),
+  ];
+};
+
 /** The rows whose project, machine, state, commit or asker holds `query`. */
 export const releasesFound = (rows: readonly ReleaseRow[], query: string) => {
   const wanted = query.trim().toLowerCase();
 
-  return rows.filter((row) => {
-    const { project, release } = row;
-
-    return [
-      project.name,
-      project.machine,
-      release.askedBy,
-      release.of ?? "",
-      shortOf(release) ?? "",
-      isAway(row) ? "Offline" : roleOf(release, project),
-    ].some((text) => text.toLowerCase().includes(wanted));
-  });
+  return rows.filter((row) =>
+    releaseWords(row).some((text) => text.toLowerCase().includes(wanted))
+  );
 };

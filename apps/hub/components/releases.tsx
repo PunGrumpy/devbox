@@ -1,3 +1,5 @@
+import { memo, useMemo } from "react";
+
 import { EmptyCard } from "@/components/frame";
 import {
   FlushHead,
@@ -8,15 +10,20 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
+  WidestRows,
 } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Back, Of, Role, When } from "@/components/project-releases";
 import { Offline } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
+import { useFilled } from "@/lib/filled";
 import { allowedOps } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
+import { ago } from "@/lib/machines";
+import { shortOf } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import {
   isAway,
@@ -26,10 +33,12 @@ import {
   releaseRows,
   releasesFound,
   releasesUnder,
+  releaseWords,
 } from "@/lib/releases";
 import type { ReleaseRow } from "@/lib/releases";
 import { hrefOf } from "@/lib/route";
 import type { ReleaseFilter } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
 
 const NEWEST = 100;
 
@@ -46,7 +55,7 @@ interface RowProps {
   row: ReleaseRow;
 }
 
-const Row = ({ now, readable, row }: RowProps) => {
+const RowView = ({ now, readable, row }: RowProps) => {
   const { project, release } = row;
   const { machine, name } = project;
 
@@ -97,6 +106,22 @@ const Row = ({ now, readable, row }: RowProps) => {
   );
 };
 
+const Row = memo(
+  RowView,
+  saysTheSame(({ now, row: { release } }) => [ago(release.askedAt, now)])
+);
+
+const builtFrom = ({ release }: ReleaseRow) => [
+  ...(release.back === null ? [] : [`Back to release ${release.back}`]),
+  shortOf(release) ?? "Not read yet",
+];
+
+const widthWords = (row: ReleaseRow) => [
+  builtFrom(row).join(" "),
+  `Release ${row.release.id} on ${row.project.machine}`,
+  ...releaseWords(row),
+];
+
 interface FleetReleasesProps {
   machines: readonly Machine[];
   now: number;
@@ -115,9 +140,20 @@ export const FleetReleases = ({
   state,
 }: FleetReleasesProps) => {
   const [query, setQuery] = useKeptWords("search", "");
-  const rows = releaseRows(projects);
+  const rows = useMemo(() => releaseRows(projects), [projects]);
   const counts = releaseCounts(rows);
   const found = releasesFound(releasesUnder(rows, state), query);
+
+  const fill = useFilled(found.slice(0, NEWEST), { words: widthWords });
+
+  const draw = (row: ReleaseRow) => (
+    <Row
+      key={`${row.project.machine}/${row.project.name}/${row.release.id}`}
+      now={now}
+      readable={readable.has(row.project.machine)}
+      row={row}
+    />
+  );
 
   const readable = new Set(
     machines.flatMap((machine) =>
@@ -168,16 +204,8 @@ export const FleetReleases = ({
       ) : (
         <FlushTable label="Releases">
           <FlushHead heads={RELEASE_HEADS} />
-          <tbody>
-            {found.slice(0, NEWEST).map((row) => (
-              <Row
-                key={`${row.project.machine}/${row.project.name}/${row.release.id}`}
-                now={now}
-                readable={readable.has(row.project.machine)}
-                row={row}
-              />
-            ))}
-          </tbody>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
       {found.length > NEWEST ? (

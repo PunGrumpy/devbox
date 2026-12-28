@@ -223,7 +223,8 @@ const wakeBit = async (turn: number): Promise<void> => {
  * Folds or unfolds the sidebar with `move`, and leaves out of each frame what is off the screen.
  * The page lays out again as the sheet beside the sidebar grows, and in a long list most of that is
  * for rows nobody sees. They come back a few a frame once it stops, and all at once when the page
- * scrolls or a key is pressed.
+ * scrolls or a key is pressed. A list that still fills is left as it is: a gap in it would move as
+ * the rows above it hand their height to one, and take the page along.
  */
 export const restWhile = async (move: () => void, browser = BROWSER) => {
   const page = document.querySelector("main");
@@ -237,7 +238,9 @@ export const restWhile = async (move: () => void, browser = BROWSER) => {
   if (resting.length === 0) {
     resting = [
       ...[
-        ...page.querySelectorAll<HTMLTableSectionElement>("tbody[data-rests]"),
+        ...page.querySelectorAll<HTMLTableSectionElement>(
+          "tbody[data-rests]:not(:has([data-gap]))"
+        ),
       ].map((body) => restingTable(body, browser.boxOf)),
       restingList(page, browser.boxOf),
     ];

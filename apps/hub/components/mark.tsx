@@ -6,6 +6,7 @@ import type { Severity } from "@/lib/attention";
 import type { MachineState } from "@/lib/machines";
 import type { Tone } from "@/lib/services";
 import type { State } from "@/lib/siblings";
+import { workInStep } from "@/lib/work-in-step";
 
 type Look = "look" | "failed" | "working" | "none";
 
@@ -18,6 +19,7 @@ const Drawn = ({ look }: { look: Look }) => (
   <span
     aria-hidden="true"
     className="inline-flex h-lh w-2.5 shrink-0 items-center justify-center gap-px"
+    ref={look === "working" ? workInStep : undefined}
   >
     {look === "working"
       ? ["0ms", "200ms", "400ms"].map((delay) => (

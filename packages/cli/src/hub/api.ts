@@ -37,6 +37,7 @@ import { loadCloudflare } from "./cloudflare-auth.ts";
 import { enroll, joined, MachineName, take, isFirstDial } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import type { GitHubSignIn } from "./github.ts";
+import { machinesBody } from "./history.ts";
 import {
   answerInvites,
   invitesAsk,
@@ -92,7 +93,13 @@ import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { readRepo, REPO_PATH, repoAsk } from "./repo.ts";
 import type { RepoAsk } from "./repo.ts";
-import { dropSent, forget, served, servedMonth, servedNow } from "./sample.ts";
+import {
+  dropSent,
+  forget,
+  servedMarked,
+  servedMonth,
+  servedNow,
+} from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
@@ -426,7 +433,16 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
             "cache-control": "no-store",
             "content-type": "application/json; charset=utf-8",
           },
-          body: `${JSON.stringify(served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved))}\n`,
+          body: machinesBody(
+            servedMarked(
+              hub.kv,
+              hub.attachments(),
+              hub.now,
+              hub.signer,
+              hub.saved
+            ),
+            request
+          ),
         } satisfies Reply)
       : onlyGet;
   }

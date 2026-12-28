@@ -18,6 +18,7 @@ import { may } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { hrefOf } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { remember } from "@/lib/same";
 import type { Subject } from "@/lib/subject";
 import { whatItIs } from "@/lib/summary";
 
@@ -371,7 +372,7 @@ const PAGES: readonly Page[] = [
 const pagesOf = (offers: Offers) =>
   PAGES.filter(({ offer }) => offer === undefined || offers.has(offer));
 
-const describe = (machine: Machine, now: number) => {
+const describe = remember((machine: Machine, now: number) => {
   const seen = lastSeen(machine, now);
 
   const state =
@@ -383,7 +384,7 @@ const describe = (machine: Machine, now: number) => {
   return machine.tailscale === null
     ? sentence
     : `${sentence} ${machine.tailscale.dns} at ${machine.tailscale.ip}.`;
-};
+});
 
 const holds = (machine: Machine, excerpt: string, words: readonly string[]) => {
   const text = [

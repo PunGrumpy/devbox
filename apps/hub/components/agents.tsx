@@ -8,6 +8,8 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
+  WidestRows,
 } from "@/components/list";
 import { Logo } from "@/components/logo";
 import { AgentMark } from "@/components/mark";
@@ -21,8 +23,10 @@ import {
   fleetAgentsView,
   noAgentsFrom,
   silentSentences,
+  agentWords,
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
+import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -106,6 +110,11 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
   );
 };
 
+const widthWords = (agent: FleetAgent) => [
+  STATUS_LABEL[agent.status],
+  ...agentWords(agent),
+];
+
 interface FleetAgentsProps {
   machine: string | null;
   machines: readonly Machine[];
@@ -132,7 +141,20 @@ export const FleetAgents = ({
   const inTab =
     status === null ? all : all.filter((each) => each.status === status);
 
-  const shown = agentsFound(inTab, query);
+  const found = agentsFound(inTab, query);
+
+  const fill = useFilled(found, {
+    words: widthWords,
+  });
+
+  const draw = (agent: FleetAgent) => (
+    <AgentRow
+      agent={agent}
+      key={agent.key}
+      machine={byName.get(agent.machine)}
+    />
+  );
+
   const byName = new Map(machines.map((each) => [each.name, each]));
 
   return (
@@ -161,7 +183,7 @@ export const FleetAgents = ({
               value={query}
             />
           </Toolbar>
-          {shown.length === 0 ? (
+          {found.length === 0 ? (
             <NoneShown
               onClear={() => {
                 setQuery("");
@@ -180,15 +202,8 @@ export const FleetAgents = ({
           ) : (
             <FlushTable label="Agents">
               <FlushHead heads={AGENT_HEADS} />
-              <tbody>
-                {shown.map((agent) => (
-                  <AgentRow
-                    agent={agent}
-                    key={agent.key}
-                    machine={byName.get(agent.machine)}
-                  />
-                ))}
-              </tbody>
+              <ListRows fill={fill}>{draw}</ListRows>
+              <WidestRows of={fill.widest}>{draw}</WidestRows>
             </FlushTable>
           )}
         </>

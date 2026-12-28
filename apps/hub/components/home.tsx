@@ -1,5 +1,7 @@
 "use client";
 
+import { memo, useMemo } from "react";
+
 import { ItemAct } from "@/components/attention";
 import { Band } from "@/components/band";
 import { SystemMark } from "@/components/brand";
@@ -28,9 +30,10 @@ import { homeBands, homeFigures, homeFleet } from "@/lib/home";
 import type { Card, Figure, Last } from "@/lib/home";
 import { idOf } from "@/lib/look";
 import type { Look } from "@/lib/look";
-import { ago, isTailscaleOnly, LEVEL_WORD } from "@/lib/machines";
+import { ago, isTailscaleOnly, lastSeen, LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
 import { anchorOf } from "@/lib/search";
 import { whatItIs } from "@/lib/summary";
 import { usageOf } from "@/lib/table";
@@ -145,7 +148,7 @@ interface MachineRowProps {
   reach: Reach;
 }
 
-const MachineRow = ({
+const MachineRowView = ({
   card: { act, item, last, more, row },
   now,
   reach: { cloudflare, latest },
@@ -239,6 +242,14 @@ const MachineRow = ({
   );
 };
 
+const MachineRow = memo(
+  MachineRowView,
+  saysTheSame(({ card: { last, row }, now }) => [
+    lastSeen(row.machine, now),
+    last?.at === undefined || last.at === null ? null : ago(last.at, now),
+  ])
+);
+
 const LEVEL_FILL = {
   high: "bg-destructive",
   ok: "bg-muted",
@@ -292,16 +303,18 @@ const FigureCard = ({
   );
 };
 
-const Figures = ({ machines }: { machines: readonly Machine[] }) => (
+const Figures = memo(({ rows }: Pick<FleetProps, "rows">) => (
   <ul
     aria-label="The fleet"
     className="grid grid-cols-2 gap-2 @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:grid-cols-none"
   >
-    {homeFigures(machines).map((figure) => (
+    {homeFigures(rows.map(({ machine }) => machine)).map((figure) => (
       <FigureCard figure={figure} key={figure.label} />
     ))}
   </ul>
-);
+));
+
+Figures.displayName = "Figures";
 
 interface FleetProps {
   items: readonly Item[];
@@ -313,11 +326,12 @@ interface FleetProps {
 
 const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
   const others = looks.filter(({ kind }) => kind !== "machine");
-  const bands = homeBands(homeFleet(rows, items), others.length > 0);
+  const fleet = useMemo(() => homeFleet(rows, items), [items, rows]);
+  const bands = homeBands(fleet, others.length > 0);
 
   return (
     <div className="@container flex flex-col gap-6">
-      <Figures machines={rows.map(({ machine }) => machine)} />
+      <Figures rows={rows} />
       {bands.map(({ cards, key, title }) => {
         const machines = cards.map((card) => ({
           row: (
@@ -366,8 +380,12 @@ const Reporting = ({ items, looks, now, reach, rows }: FleetProps) => {
 
 /** Keep peers discovered on the network out of Home's health counts. */
 export const Fleet = ({ items, looks, now, reach, rows }: FleetProps) => {
-  const { peers = [], reporting = [] } = Object.groupBy(rows, ({ machine }) =>
-    isTailscaleOnly(machine) ? "peers" : "reporting"
+  const { peers = [], reporting = [] } = useMemo(
+    () =>
+      Object.groupBy(rows, ({ machine }) =>
+        isTailscaleOnly(machine) ? "peers" : "reporting"
+      ),
+    [rows]
   );
 
   return (

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { bucketRanges } from "@/lib/buckets";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { Role } from "@/lib/roles";
+import { readOnce } from "@/lib/same";
 import { refsOf } from "@/lib/skills";
 
 const tailnetSchema = z.object({
@@ -357,7 +358,11 @@ const machineSchema = z.object({
 
 const onlineOnly = (line: string) => line.replaceAll("2", "1");
 
-const seriesSchema = z.array(z.number().nullable());
+const seriesSchema = z.custom<(number | null)[]>(
+  (series) =>
+    Array.isArray(series) &&
+    series.every((value) => value === null || Number.isFinite(value))
+);
 
 const usageHistorySchema = z.object({
   cpu: seriesSchema.default([]),
@@ -412,7 +417,7 @@ export const snapshotSchema = z.object({
    * What the hub finds wrong with each machine's backups, for the machines where something is.
    * Undefined from a hub too old to judge them.
    */
-  backupTroubles: byName(z.enum(["failed", "stale"]))
+  backupTroubles: readOnce(byName(z.enum(["failed", "stale"])))
     .optional()
     .catch(undefined),
   cloudflare: cloudflareSchema.nullable().default(null),
@@ -420,25 +425,31 @@ export const snapshotSchema = z.object({
   generatedAt: z.string(),
   history: z.object({
     latency: byName(seriesSchema).prefault({}),
+    /** What names the newest sample, for `lib/history.ts`. Undefined from a hub too old to give it. */
+    mark: z.string().optional().catch(undefined),
+    /** How many samples the hub holds of each machine, however many it sent. */
+    samples: z.number().optional().catch(undefined),
     sampleSeconds: z.number().positive(),
+    /** The mark these samples follow, or undefined when they are all the hub holds. */
+    since: z.string().optional().catch(undefined),
     startedAt: z.string(),
     states: byName(z.string().transform(onlineOnly)),
-    vitals: byName(usageHistorySchema).prefault({}),
+    vitals: byName(readOnce(usageHistorySchema)).prefault({}),
   }),
   key: z.string().nullable().default(null),
   latest: z.object({ t3: z.string().nullable() }).catch({ t3: null }),
-  looping: byName(z.array(z.string())).catch({}),
-  machines: z.array(machineSchema),
+  looping: readOnce(byName(z.array(z.string()))).catch({}),
+  machines: z.array(readOnce(machineSchema)),
   /**
    * The outages of the last 30 days, open ones first, newest first. Undefined from a hub too old to
    * keep them, which is not the same as none.
    */
-  outages: z.array(outageSchema).optional().catch(undefined),
+  outages: readOnce(z.array(outageSchema)).optional().catch(undefined),
   /**
    * What the hub finds wrong with each machine's projects, for the machines where something is.
    * Undefined from a hub too old to judge them.
    */
-  projectTroubles: byName(z.array(projectTroubleSchema))
+  projectTroubles: readOnce(byName(z.array(projectTroubleSchema)))
     .optional()
     .catch(undefined),
   tailscale: z.boolean(),
@@ -454,7 +465,7 @@ export const snapshotSchema = z.object({
    * Since when the hub has watched each machine for outages, by the machine's name. Undefined from
    * a hub too old to send it, which cannot tell a day it did not watch from a day with no outage.
    */
-  watched: byName(z.string()).optional().catch(undefined),
+  watched: readOnce(byName(z.string())).optional().catch(undefined),
 });
 
 export type Cloudflare = z.infer<typeof cloudflareSchema>;

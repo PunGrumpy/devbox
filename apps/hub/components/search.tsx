@@ -2,10 +2,13 @@
 
 import {
   Fragment,
+  memo,
+  useCallback,
   useEffect,
   useEffectEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -16,6 +19,7 @@ import type { OutlineName } from "@/components/icons";
 import { SubjectMark } from "@/components/subject-mark";
 import { Tip } from "@/components/tip";
 import { chordTo, isField, keyOf } from "@/lib/chords";
+import { useFilled } from "@/lib/filled";
 import { fold, stop, unfold } from "@/lib/morph";
 import { focusPage, isFocusLost } from "@/lib/page-focus";
 import type { Route } from "@/lib/route";
@@ -76,15 +80,17 @@ const listOf = (list: string) =>
 const groupOf = (label: string) =>
   ({ "aria-label": label, role: "group" }) as const;
 
-const optionOf = (list: string, index: number, active: number) =>
+const optionOf = (list: string, index: number, active: boolean) =>
   ({
-    "aria-selected": index === active,
+    "aria-selected": active,
     id: idOf(list, index),
     role: "option",
   }) as const;
 
+const MINUTE_MS = 60_000;
+
 const usePalette = (
-  searched: Searched,
+  { machines, projects }: Searched,
   now: number,
   onPick: (to: Route) => void,
   { offers, suggests }: { offers: Offers; suggests: boolean }
@@ -93,18 +99,26 @@ const usePalette = (
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
 
-  const found =
-    suggests && query.trim() === ""
-      ? suggest(searched, now, offers)
-      : search(searched, query, now, offers);
+  const minute = Math.floor(now / MINUTE_MS) * MINUTE_MS;
+
+  const found = useMemo(
+    () =>
+      suggests && query.trim() === ""
+        ? suggest({ machines, projects }, minute, offers)
+        : search({ machines, projects }, query, minute, offers),
+    [machines, minute, offers, projects, query, suggests]
+  );
 
   const active = Math.min(selected, Math.max(found.count - 1, 0));
 
-  const pick = (to: Route) => {
-    setQuery("");
-    setSelected(0);
-    onPick(to);
-  };
+  const pick = useCallback(
+    (to: Route) => {
+      setQuery("");
+      setSelected(0);
+      onPick(to);
+    },
+    [onPick]
+  );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) {
@@ -207,10 +221,63 @@ const Keys = ({ to }: { to: Route }) => {
   );
 };
 
+type Place = keyof typeof PLACES;
+
+type Palette = ReturnType<typeof usePalette>;
+
+interface HitProps extends Pick<Palette, "list" | "onPick" | "onSelect"> {
+  active: boolean;
+  hit: Palette["found"]["groups"][number]["hits"][number];
+  place: Place;
+}
+
+const Hit = memo(({ active, hit, list, onPick, onSelect, place }: HitProps) => {
+  const { excerpt, index, key, subject, title, to } = hit;
+  const classes = PLACES[place];
+
+  return (
+    <a
+      {...optionOf(list, index, active)}
+      className={`aria-selected:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
+      href={key}
+      onClick={(event) => {
+        event.preventDefault();
+        onPick(to);
+      }}
+      onPointerMove={() => {
+        onSelect(index);
+      }}
+      ref={active ? reveal : undefined}
+    >
+      {subject === null ? (
+        <Outline
+          className="text-muted size-4 shrink-0"
+          name={PAGE_ICON[to.kind]}
+        />
+      ) : (
+        <SubjectMark subject={subject} />
+      )}
+      <span className="min-w-0 flex-1">
+        <span
+          className={`search-title block truncate leading-5 ${classes.title}`}
+        >
+          <Marked parts={title} />
+        </span>
+        <span className="text-muted block truncate text-xs">
+          <Marked parts={excerpt} />
+        </span>
+      </span>
+      {place === "dialog" ? <Keys to={to} /> : null}
+    </a>
+  );
+});
+
+Hit.displayName = "Hit";
+
 type ResultsProps = Pick<
-  ReturnType<typeof usePalette>,
+  Palette,
   "active" | "found" | "list" | "onPick" | "onSelect" | "query"
-> & { place: keyof typeof PLACES };
+> & { place: Place };
 
 const Results = ({
   active,
@@ -222,6 +289,11 @@ const Results = ({
   query,
 }: ResultsProps) => {
   const classes = PLACES[place];
+
+  const { left } = useFilled(
+    useMemo(() => found.groups.flatMap(({ hits }) => hits), [found]),
+    { list: query }
+  );
 
   const none = found.count === 0 && query.trim() !== "";
 
@@ -239,42 +311,19 @@ const Results = ({
           {found.groups.map(({ hits, key, label }) => (
             <div key={key} {...groupOf(label)}>
               <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
-              {hits.map(({ excerpt, index, key: hit, subject, title, to }) => (
-                <a
-                  key={hit}
-                  {...optionOf(list, index, active)}
-                  className={`aria-selected:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
-                  href={hit}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onPick(to);
-                  }}
-                  onPointerMove={() => {
-                    onSelect(index);
-                  }}
-                  ref={index === active ? reveal : undefined}
-                >
-                  {subject === null ? (
-                    <Outline
-                      className="text-muted size-4 shrink-0"
-                      name={PAGE_ICON[to.kind]}
-                    />
-                  ) : (
-                    <SubjectMark subject={subject} />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={`search-title block truncate leading-5 ${classes.title}`}
-                    >
-                      <Marked parts={title} />
-                    </span>
-                    <span className="text-muted block truncate text-xs">
-                      <Marked parts={excerpt} />
-                    </span>
-                  </span>
-                  {place === "dialog" ? <Keys to={to} /> : null}
-                </a>
-              ))}
+              {hits.map((hit) =>
+                hit.index <= active || !left.has(hit) ? (
+                  <Hit
+                    active={hit.index === active}
+                    hit={hit}
+                    key={hit.key}
+                    list={list}
+                    onPick={onPick}
+                    onSelect={onSelect}
+                    place={place}
+                  />
+                ) : null
+              )}
             </div>
           ))}
         </div>
@@ -316,7 +365,7 @@ export const Search = ({
   const isClosing = useRef(false);
   const [shown, setShown] = useState<"moving" | "still" | null>(null);
 
-  const close = (animate: boolean) => {
+  const close = useCallback((animate: boolean) => {
     const panel = dialog.current;
     const button = trigger.current;
 
@@ -347,7 +396,7 @@ export const Search = ({
     } else {
       shut();
     }
-  };
+  }, []);
 
   const open = (animate: boolean) => {
     if (dialog.current?.open === true) {
@@ -377,15 +426,18 @@ export const Search = ({
     }
   }, [shown]);
 
-  const palette = usePalette(
-    { machines, projects },
-    now,
-    (to) => {
+  const go = useCallback(
+    (to: Route) => {
       close(false);
       onJump(to);
     },
-    { offers, suggests: shown !== null }
+    [close, onJump]
   );
+
+  const palette = usePalette({ machines, projects }, now, go, {
+    offers,
+    suggests: shown !== null,
+  });
 
   useSearchKey((event) => {
     if (trigger.current?.checkVisibility() === true) {

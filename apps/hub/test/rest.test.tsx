@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 
 import { restWhile } from "@/lib/rest";
 
 import { livePage, machine } from "./support/live-page";
-import { step } from "./support/step";
+import { settledStep, step } from "./support/step";
 
-const { show } = livePage(1280);
+const { show } = livePage(1280, 900);
 
 const ROW = 52;
 const COUNT = 60;
@@ -17,7 +17,9 @@ const names = Array.from(
 );
 
 const rows = () => [
-  ...document.querySelectorAll<HTMLTableRowElement>("main tbody tr"),
+  ...document.querySelectorAll<HTMLTableRowElement>(
+    "main tbody:not([inert]) tr:not([data-gap])"
+  ),
 ];
 
 const nameOf = (row: HTMLTableRowElement | undefined) =>
@@ -44,6 +46,12 @@ const tall = () => {
   }
 
   return height;
+};
+
+const gapHeight = () => {
+  const [gap] = document.querySelectorAll<HTMLElement>("main [data-gap]");
+
+  return Number(gap?.dataset.gap ?? 0) * ROW;
 };
 
 const sliding = (scrolled = 0, slides = true) => {
@@ -120,11 +128,23 @@ const frames = async (count: number): Promise<void> => {
   }
 };
 
-const showMany = async () => {
+const open = async () => {
   await show(
     "#/machines",
     names.map((name) => machine(name))
   );
+};
+
+const filled = async (): Promise<void> => {
+  if (rows().length < COUNT) {
+    await settledStep();
+    await filled();
+  }
+};
+
+const showMany = async () => {
+  await open();
+  await filled();
 };
 
 describe("while the sidebar slides, the machine table", () => {
@@ -208,6 +228,59 @@ describe("while the sidebar slides, the machine table", () => {
     expect(fold(sliding(0, false))).toBe(1);
     expect(restingRows()).toEqual([]);
   });
+});
+
+const passFrames = async (count: number): Promise<void> => {
+  if (count > 0) {
+    await step(() => {
+      jest.advanceTimersByTime(20);
+    });
+    await passFrames(count - 1);
+  }
+};
+
+const FOLDS = [
+  { name: "folds", times: 1 },
+  { name: "folds and turns back halfway", times: 2 },
+];
+
+describe("while a list still fills", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test.each(FOLDS)(
+    "a sidebar that $name leaves the list as tall as it will be, and every row comes in order",
+    async ({ times }) => {
+      jest.useFakeTimers();
+      await open();
+
+      const drawn = rows().map(nameOf);
+
+      expect(drawn).toEqual(names.slice(0, 20));
+      expect(tall() + gapHeight()).toBe(COUNT * ROW);
+
+      const slides = Array.from({ length: times }, () => sliding());
+
+      for (const slide of slides) {
+        fold(slide);
+      }
+
+      expect(document.querySelectorAll("[data-rest]")).toHaveLength(0);
+      expect(rows().map(nameOf)).toEqual(drawn);
+      expect(tall() + gapHeight()).toBe(COUNT * ROW);
+
+      for (const slide of slides) {
+        slide.stop();
+      }
+
+      await passFrames(COUNT);
+
+      expect(rows().map(nameOf)).toEqual(names);
+      expect(restingRows()).toEqual([]);
+      expect(tall() + gapHeight()).toBe(COUNT * ROW);
+    }
+  );
 });
 
 test("a fold renders none of the page beside the sidebar again", async () => {

@@ -74,7 +74,7 @@ import { madeInvitesStore } from "@/lib/made-invites";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
-import { keepFocus } from "@/lib/page-focus";
+import { keepFocus, noteMachine } from "@/lib/page-focus";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
@@ -88,6 +88,7 @@ import { recordStore } from "@/lib/record-store";
 import type { Role } from "@/lib/roles";
 import { hasActions, hrefOf, isDatabases, router } from "@/lib/route";
 import type { DatabasesRoute, Route } from "@/lib/route";
+import { remember } from "@/lib/same";
 import { anchorOf, offersOf } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
 import { siblingsOf } from "@/lib/siblings";
@@ -161,6 +162,8 @@ const jump = (to: Route) => {
 };
 
 const CONTENT = "content";
+
+const MINUTE_MS = 60_000;
 
 const HUB_TITLE = "devbox hub";
 
@@ -298,6 +301,7 @@ const usePlaceOnRoute = (route: Route) => {
   useLayoutEffect(() => {
     const left = last.current;
     last.current = route;
+    noteMachine(route.kind === "machine" ? route.name : null);
 
     if (left !== null && isSamePage(left, route)) {
       return;
@@ -525,12 +529,14 @@ export const HubPage = ({
   const { leave, notice, refusals } = useLeaving();
   const { generatedAt, machines } = snapshot;
 
+  const minute = Math.round(now / MINUTE_MS) * MINUTE_MS;
+
   const rows = useMemo(
     () => tableRows(snapshot, Date.parse(generatedAt)),
     [generatedAt, snapshot]
   );
 
-  const items = attention(snapshot, now);
+  const items = useMemo(() => attention(snapshot, minute), [minute, snapshot]);
 
   const viewing =
     route.kind === "machine" ? machineNamed(machines, route.name) : null;
@@ -555,7 +561,8 @@ export const HubPage = ({
     router.tidy(route);
   }, [route]);
 
-  const marks = worstOf(items);
+  const marks = useMemo(() => worstOf(items), [items]);
+  const reach = useMemo(() => reachOf(snapshot), [snapshot]);
   const strays = strayTunnels(snapshot);
 
   const onSignOut = () => {
@@ -564,7 +571,7 @@ export const HubPage = ({
 
   const deploys = projects.phase !== "absent";
 
-  const looks = useLooks(snapshot, items, projects, now);
+  const looks = useLooks(snapshot, items, projects, minute);
 
   const offers = useMemo(
     () => offersOf({ deploys }, user?.role),
@@ -585,10 +592,10 @@ export const HubPage = ({
   };
 
   const panel = {
-    reach: reachOf(snapshot),
     onSort: setSort,
     marks,
     now,
+    reach,
     sort,
   };
 
@@ -798,12 +805,17 @@ interface HubContentProps extends PageProps {
   user: SignedIn | null;
 }
 
+const machineFor = remember((machine: Machine, role: Role) => ({
+  ...machine,
+  role,
+}));
+
 const withRole = (snapshot: Snapshot, role: Role | undefined) =>
   role === undefined
     ? snapshot
     : ({
         ...snapshot,
-        machines: snapshot.machines.map((machine) => ({ ...machine, role })),
+        machines: snapshot.machines.map((machine) => machineFor(machine, role)),
       } satisfies Snapshot);
 
 const HubContent = ({ snapshot, user, ...page }: HubContentProps) => {

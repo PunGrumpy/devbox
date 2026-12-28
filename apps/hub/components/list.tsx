@@ -10,14 +10,26 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { useId, useLayoutEffect, useRef } from "react";
-import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import type {
+  ComponentProps,
+  KeyboardEvent,
+  PropsWithChildren,
+  ReactNode,
+} from "react";
 
 import { EmptyCard, POPUP, POPUP_ITEM, TAP } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { fadesAcross, setFades } from "@/lib/fade";
+import type { Filled } from "@/lib/filled";
 import { quoted } from "@/lib/search";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
@@ -446,6 +458,26 @@ const fadeSides = (box: HTMLElement) => {
   setFades(box, fadesAcross(box));
 };
 
+const measureRows = (table: HTMLTableElement) => {
+  if (table.querySelector("[data-gap]") === null) {
+    return;
+  }
+
+  const heights = [
+    ...table.querySelectorAll(
+      "tbody:not([inert]) > tr:not([data-gap], :has(> [colspan]))"
+    ),
+  ]
+    .map((row) => row.getBoundingClientRect().height)
+    .toSorted((one, other) => one - other);
+
+  const middle = heights[Math.floor(heights.length / 2)];
+
+  if (middle !== undefined) {
+    table.style.setProperty("--drawn-row", `${middle}px`);
+  }
+};
+
 interface FlushTableProps extends PropsWithChildren {
   /** What the table lists, for assistive tech. */
   label: string;
@@ -453,9 +485,11 @@ interface FlushTableProps extends PropsWithChildren {
 
 /**
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
- * 41 px heads that each carry a glyph, 52 px rows, rules between them. Give it a `FlushHead`
- * and a `tbody`. On a phone it keeps every column and scrolls sideways, and fades where there is more. It is a size
- * container, so a row's link can reach across the whole row with `after:w-[100cqw]`, as a `RowName` does.
+ * 41 px heads that each carry a glyph, 52 px rows, rules between them. Where the person has larger
+ * letters every row grows alike, and the gaps of a `ListRows` go by the height a drawn one has. Give
+ * it a `FlushHead` and a `tbody`. On a phone it keeps every column and scrolls sideways, and fades
+ * where there is more. It is a size container, so a row's link can reach across the whole row with
+ * `after:w-[100cqw]`, as a `RowName` does.
  */
 export const FlushTable = ({ children, label }: FlushTableProps) => {
   const box = useRef<HTMLDivElement>(null);
@@ -467,7 +501,13 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
       }
     });
 
-    for (const part of [box.current, box.current?.firstElementChild]) {
+    const table = box.current?.querySelector("table") ?? null;
+
+    if (table !== null) {
+      measureRows(table);
+    }
+
+    for (const part of [box.current, table]) {
       if (part) {
         observer.observe(part);
       }
@@ -492,6 +532,137 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
     </div>
   );
 };
+
+interface GapProps {
+  count: number;
+  onSeen: (from: number, to: number) => void;
+}
+
+const Gap = ({ count, onSeen }: GapProps) => {
+  const gap = useRef<HTMLTableRowElement>(null);
+
+  const seen = useEffectEvent(({ height, top }: DOMRectReadOnly) => {
+    const row = height / count;
+    const near = window.innerHeight / 4;
+
+    onSeen(
+      Math.max(0, Math.floor((-near - top) / row)),
+      Math.min(count, Math.ceil((window.innerHeight + near - top) / row))
+    );
+  });
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+
+        if (entry?.isIntersecting === true) {
+          seen(entry.boundingClientRect);
+        }
+      },
+      { rootMargin: "10% 0px" }
+    );
+
+    if (gap.current !== null) {
+      observer.observe(gap.current);
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <tr aria-hidden="true" data-gap={count} ref={gap}>
+      <td
+        aria-hidden="true"
+        style={{ height: `calc(var(--drawn-row, var(--row)) * ${count})` }}
+      />
+    </tr>
+  );
+};
+
+interface ListRowsProps<Item> extends Omit<
+  ComponentProps<"tbody">,
+  "children"
+> {
+  children: (item: Item) => ReactNode;
+  fill: Pick<Filled<Item>, "items" | "left" | "show">;
+  /** A row above the others. */
+  head?: ReactNode;
+  /** The items of one group, where the table has several. */
+  of?: readonly Item[];
+}
+
+/**
+ * The `tbody` of a list, each row drawn by `children`. The ones that `fill` has not drawn yet leave
+ * a gap as tall as they will be, so the way back finds its place, the scrollbar stays, and nothing
+ * moves as they come.
+ */
+export const ListRows = <Item,>({
+  children,
+  fill: { items, left, show },
+  head,
+  of = items,
+  ...tbody
+}: ListRowsProps<Item>) => {
+  const rows: ReactNode[] = [];
+  let gap: number[] = [];
+
+  const closeGap = () => {
+    const [from] = gap;
+
+    if (from !== undefined) {
+      rows.push(
+        <Gap
+          count={gap.length}
+          key={`gap ${from}`}
+          onSeen={(start, end) => {
+            show(from + start, from + end);
+          }}
+        />
+      );
+    }
+
+    gap = [];
+  };
+
+  for (const item of of) {
+    const index = left.get(item);
+
+    if (index === undefined) {
+      closeGap();
+      rows.push(children(item));
+    } else {
+      gap.push(index);
+    }
+  }
+
+  closeGap();
+
+  return (
+    <tbody {...tbody}>
+      {head}
+      {rows}
+    </tbody>
+  );
+};
+
+interface WidestRowsProps<Item> {
+  children: (item: Item) => ReactNode;
+  of: readonly Item[];
+}
+
+/**
+ * The rows of a `FlushTable` that decide how wide its columns are, before their turn to be drawn:
+ * they take no height, and nobody can see, hear or reach them.
+ */
+export const WidestRows = <Item,>({ children, of }: WidestRowsProps<Item>) =>
+  of.length === 0 ? null : (
+    <tbody aria-hidden="true" className="collapse" inert>
+      {of.map(children)}
+    </tbody>
+  );
 
 const PINNED =
   "row-menu bg-page sticky right-0 z-20 transition-[background-color] duration-(--speed-quick)";

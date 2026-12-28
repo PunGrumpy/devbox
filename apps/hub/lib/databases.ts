@@ -3,6 +3,7 @@ import { machineNamed, workedAt } from "@/lib/machines";
 import type { Database, Machine, Snapshot } from "@/lib/machines";
 import { isProject, whyText } from "@/lib/projects";
 import type { Project, ProjectName } from "@/lib/projects";
+import { remember } from "@/lib/same";
 import { nameIn } from "@/lib/typed-name";
 
 /** A database with the machine it is on, and whether that one is online. */
@@ -26,19 +27,21 @@ const collator = new Intl.Collator("en", { numeric: true });
 export const databasesOn = (machine: Pick<Machine, "host"> | null) =>
   machine?.host?.databases ?? null;
 
+const fleetDatabasesOn = remember((machine: Machine) =>
+  (databasesOn(machine) ?? []).map(
+    (database) =>
+      ({
+        ...database,
+        machine: machine.name,
+        online: machine.state === "online",
+      }) satisfies FleetDatabase
+  )
+);
+
 /** Every database the machines report, by name and then by machine. */
 export const databasesIn = (machines: readonly Machine[]) =>
   machines
-    .flatMap((machine) =>
-      (databasesOn(machine) ?? []).map(
-        (database) =>
-          ({
-            ...database,
-            machine: machine.name,
-            online: machine.state === "online",
-          }) satisfies FleetDatabase
-      )
-    )
+    .flatMap((machine) => fleetDatabasesOn(machine))
     .toSorted(
       (a, b) =>
         collator.compare(a.name, b.name) ||
@@ -430,6 +433,14 @@ export const DATABASE_HEADS = [
   "Machine",
 ] as const;
 
+/** What a row of the list says of a database in words, but for its state and its backup. */
+export const databaseWords = (database: FleetDatabase) => [
+  database.name,
+  database.machine,
+  engineText(database),
+  ...(database.projects ?? []).map(({ project }) => project),
+];
+
 /** The databases whose name, machine, version or a project holds `query`. */
 export const databasesFound = (
   databases: readonly FleetDatabase[],
@@ -438,12 +449,7 @@ export const databasesFound = (
   const wanted = query.trim().toLowerCase();
 
   return databases.filter((database) =>
-    [
-      database.name,
-      database.machine,
-      engineText(database),
-      ...(database.projects ?? []).map(({ project }) => project),
-    ].some((text) => text.toLowerCase().includes(wanted))
+    databaseWords(database).some((text) => text.toLowerCase().includes(wanted))
   );
 };
 

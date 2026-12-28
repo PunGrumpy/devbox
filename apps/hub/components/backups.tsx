@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import type { ReactNode } from "react";
 
 import { DatabaseMending } from "@/components/database-acts";
@@ -12,6 +13,8 @@ import {
   RowName,
   Toolbar,
   ToolSearch,
+  ListRows,
+  WidestRows,
 } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";
 import {
@@ -30,17 +33,22 @@ import {
   backupRows,
   backupsFound,
   troubleIn,
+  backupWords,
 } from "@/lib/backups";
 import type { BackupRow, BackupState } from "@/lib/backups";
 import type { FleetDatabase } from "@/lib/databases";
+import { useFilled } from "@/lib/filled";
 import { allowedOps } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import { databaseMendOf } from "@/lib/look";
 import type { Snapshot } from "@/lib/machines";
+import { ago } from "@/lib/machines";
 import { actsOn, mendOf } from "@/lib/project-acts";
 import type { Project } from "@/lib/projects";
+import { releaseNamed } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
 
 const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs";
 
@@ -162,7 +170,7 @@ const DatabaseRow = ({ database, now, row }: DatabaseRowProps) => (
   />
 );
 
-const Kept = ({ now, row }: Pick<ShellProps, "now" | "row">) => {
+const KeptView = ({ now, row }: Pick<ShellProps, "now" | "row">) => {
   if (row.project !== null) {
     return <ProjectRow now={now} project={row.project} row={row} />;
   }
@@ -173,6 +181,18 @@ const Kept = ({ now, row }: Pick<ShellProps, "now" | "row">) => {
     <DatabaseRow database={row.database} now={now} row={row} />
   );
 };
+
+const Kept = memo(
+  KeptView,
+  saysTheSame(({ now, row: { project, worked } }) => {
+    const kept =
+      project === null ? null : releaseNamed(project, project.deployment.kept);
+
+    return [worked, kept?.askedAt ?? null].map((at) =>
+      at === null ? null : ago(at, now)
+    );
+  })
+);
 
 interface FleetBackupsProps {
   now: number;
@@ -195,9 +215,16 @@ export const FleetBackups = ({
 }: FleetBackupsProps) => {
   const [query, setQuery] = useKeptWords("search", "");
 
-  const found = backupsFound(
-    backupRows(projects.projects ?? [], snapshot),
-    query
+  const rows = useMemo(
+    () => backupRows(projects.projects ?? [], snapshot),
+    [projects.projects, snapshot]
+  );
+
+  const found = backupsFound(rows, query);
+  const fill = useFilled(found, { words: backupWords });
+
+  const draw = (row: BackupRow) => (
+    <Kept key={hrefOf(row.to)} now={now} row={row} />
   );
 
   if (projects.phase === "asking") {
@@ -233,11 +260,8 @@ export const FleetBackups = ({
       ) : (
         <FlushTable label="Backups">
           <FlushHead heads={BACKUP_HEADS} menu />
-          <tbody>
-            {found.map((row) => (
-              <Kept key={hrefOf(row.to)} now={now} row={row} />
-            ))}
-          </tbody>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
       <p className="text-muted max-w-(--measure) text-sm">

@@ -266,6 +266,15 @@ export const machineOf = ({ change, ran }: Happening) =>
 export const endedOf = ({ change, ran }: Happening) =>
   ran === null ? OUTCOME_LABEL[change.outcome] : runStatus(ran.run);
 
+/** What a row of the list says of a happening in words. */
+export const happeningWords = (each: Happening) => [
+  titleOf(each),
+  detailOf(each) ?? "",
+  each.change === null ? "" : askerName(each.change),
+  machineOf(each) ?? "",
+  endedOf(each),
+];
+
 /** The happenings a tab shows that hold `query`, whatever its case and the spaces around it. */
 export const happeningsFound = (
   all: readonly Happening[],
@@ -277,13 +286,9 @@ export const happeningsFound = (
   return all.filter(
     (each) =>
       SHOWN[show](each) &&
-      [
-        titleOf(each),
-        detailOf(each) ?? "",
-        each.change === null ? "" : askerName(each.change),
-        machineOf(each) ?? "",
-        endedOf(each),
-      ].some((text) => text.toLocaleLowerCase("en").includes(wanted))
+      happeningWords(each).some((text) =>
+        text.toLocaleLowerCase("en").includes(wanted)
+      )
   );
 };
 

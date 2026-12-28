@@ -13,7 +13,7 @@ import { measuredAgain } from "./disks.ts";
 import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { nextKept } from "./fold.ts";
-import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
+import { HISTORY_LIMIT, marked, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
 import { keptLatestT3 } from "./latest.ts";
@@ -508,7 +508,11 @@ const seenAt = (
   );
 
   return {
-    day: { end, kept: resumed?.history },
+    day: {
+      end,
+      isSampled: Option.contains(sampled, Math.floor(end / SAMPLE_MS)),
+      kept: resumed?.history,
+    },
     machines: {
       ...snapshot,
       machines: snapshot.machines.map((m) => ({
@@ -543,6 +547,20 @@ export const servedNow = (
   saved: Saved = NOTHING_SAVED
 ) => seenAt(kv, attachments, now, signer, saved).machines;
 
+const withDay = (
+  kv: Kv,
+  { day: { end, kept }, machines }: ReturnType<typeof seenAt>
+) => {
+  const newest = Math.floor(end / SAMPLE_MS);
+
+  const history: History =
+    kept === undefined
+      ? noHistory(machines.generatedAt)
+      : dayAt(kv, kept, newest);
+
+  return { newest, shown: { ...machines, history } satisfies Served };
+};
+
 /**
  * The machines whose sockets are open, as their reports say, and every other machine the hub
  * remembers, as offline, each with the latest inventory the hub kept of it, the history of the
@@ -556,13 +574,32 @@ export const served = (
   now: number,
   signer: Pick<Signer, "key" | "fingerprint"> | null = null,
   saved: Saved = NOTHING_SAVED
+) => withDay(kv, seenAt(kv, attachments, now, signer, saved)).shown;
+
+/**
+ * `served` with its history marked, for a page that asks later for only the samples after it. The
+ * number of a sample is its minute, and a run is the minute the hub took its first sample in. There
+ * is no mark while the last minutes are blank for want of a sample, since a clock that is set back
+ * can still bring one.
+ */
+export const servedMarked = (
+  kv: Kv,
+  attachments: readonly Attachment[],
+  now: number,
+  signer: Pick<Signer, "key" | "fingerprint"> | null = null,
+  saved: Saved = NOTHING_SAVED
 ) => {
-  const { day, machines } = seenAt(kv, attachments, now, signer, saved);
+  const seen = seenAt(kv, attachments, now, signer, saved);
+  const { newest, shown } = withDay(kv, seen);
 
-  const history: History =
-    day.kept === undefined
-      ? noHistory(machines.generatedAt)
-      : dayAt(kv, day.kept, Math.floor(day.end / SAMPLE_MS));
+  if (!seen.day.isSampled) {
+    return shown;
+  }
 
-  return { ...machines, history } satisfies Served;
+  const first = Date.parse(shown.history.startedAt);
+
+  return {
+    ...shown,
+    history: marked(shown.history, Math.floor(first / SAMPLE_MS), newest),
+  };
 };

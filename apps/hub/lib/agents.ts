@@ -127,6 +127,13 @@ export const agentTabs = (
   }),
 ];
 
+/** What a row of the list says of an agent in words, but for its status. */
+export const agentWords = ({ machine, name, session }: FleetAgent) => [
+  name,
+  session.label ?? "",
+  machine,
+];
+
 /**
  * The agents whose name, session or machine holds `query`, whatever its case and the spaces
  * around it. An empty query finds every agent.
@@ -134,8 +141,8 @@ export const agentTabs = (
 export const agentsFound = (agents: readonly FleetAgent[], query: string) => {
   const wanted = query.trim().toLocaleLowerCase("en");
 
-  return agents.filter(({ machine, name, session }) =>
-    [name, session.label ?? "", machine].some((text) =>
+  return agents.filter((agent) =>
+    agentWords(agent).some((text) =>
       text.toLocaleLowerCase("en").includes(wanted)
     )
   );

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { ReactNode } from "react";
 
 import { ItemAct } from "@/components/attention";
@@ -30,8 +31,10 @@ import { INTEGRATIONS } from "@/lib/integrations";
 import { databaseTabFor, idOf, LOOK_BANDS, tabFor } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import { ago } from "@/lib/machines";
+import { releaseAges } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { hrefOf, router } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
 import type { Subject as Named } from "@/lib/subject";
 import { whatItIs } from "@/lib/summary";
 
@@ -285,11 +288,7 @@ interface LookRowProps {
   reach: Reach;
 }
 
-/**
- * One thing that needs a look: what it is about, what is wrong, since when, the one act that mends
- * it best, and a menu of everything else that can be done to what it names.
- */
-export const LookRow = ({ look, now, reach }: LookRowProps) => {
+const LookRowView = ({ look, now, reach }: LookRowProps) => {
   if (look.kind === "machine") {
     return <MachineLook look={look} now={now} reach={reach} />;
   }
@@ -304,6 +303,20 @@ export const LookRow = ({ look, now, reach }: LookRowProps) => {
     <KnownLook known={look.known} look={look} now={now} />
   );
 };
+
+/**
+ * One thing that needs a look: what it is about, what is wrong, since when, the one act that mends
+ * it best, and a menu of everything else that can be done to what it names.
+ */
+export const LookRow = memo(
+  LookRowView,
+  saysTheSame(({ look, now }) => [
+    look.at === null ? null : ago(look.at, now),
+    ...(look.kind === "project" && look.known !== null
+      ? releaseAges(look.known, now)
+      : []),
+  ])
+);
 
 interface NeedsALookProps {
   looks: readonly Look[];

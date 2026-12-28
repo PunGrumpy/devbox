@@ -822,6 +822,8 @@
 
   /* A list page's table: flush to the panel's edges, its first and last cells in by the page's inset. */
   .flush-table {
+    --row: max(52px, 2.375rem);
+
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
 
@@ -848,7 +850,7 @@
     }
 
     & tbody :where(th, td) {
-      height: 52px;
+      height: var(--row);
     }
   }
 

@@ -93,7 +93,7 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 
 | Request | What it does | Answer |
 | --- | --- | --- |
-| `GET /api/machines` | Lists every machine, and the hub's public key in `key` | 200 |
+| `GET /api/machines` | Lists every machine, and the hub's public key in `key`. With `?since=<history.mark>` of an answer you hold, `history` has only the samples after it, and says so in `history.since` | 200 |
 | `POST /api/machines/<name>/update` | Runs `devbox update` | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/pair` | Makes a pairing link | 200 with the link |
 | `POST /api/machines/<name>/apply` with `{"agents": ["claude"], "apps": ["t3"], "tools": [], "skills": ["vercel/turborepo"]}` | Changes what the machine has. Without `skills` it keeps those it has | 202 `{"asked": true, "run": "<id>"}` |

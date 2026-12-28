@@ -1,17 +1,7 @@
 import { DownIcon } from "@/components/icons";
 import { RunMark, SeverityMark } from "@/components/mark";
-import { releaseNamed } from "@/lib/projects";
 import type { Project, Standing } from "@/lib/projects";
-
-const STANDING = {
-  deploying: { mark: "running", text: "Deploying" },
-  down: { mark: "failed", text: "Not running" },
-  failed: { mark: "failed", text: "Deploy failed" },
-  live: { mark: "ok", text: "Live" },
-  locked: { mark: "look", text: "Needs its key" },
-  none: { mark: "ok", text: "Not deployed" },
-  silent: { mark: "failed", text: "Not answering" },
-} satisfies Record<Standing["kind"], { mark: string; text: string }>;
+import { PROJECT_STANDING, standingText } from "@/lib/standing";
 
 /** The mark of what is away, in the room every other mark of a state takes. */
 export const Away = () => (
@@ -48,12 +38,7 @@ export const StandingText = ({
     return <Offline />;
   }
 
-  const { mark, text } = STANDING[standing.kind];
-
-  const step =
-    standing.kind === "deploying"
-      ? (releaseNamed(project, standing.id)?.step ?? null)
-      : null;
+  const { mark } = PROJECT_STANDING[standing.kind];
 
   return (
     <span
@@ -63,7 +48,7 @@ export const StandingText = ({
       {mark === "look" || (alone && mark === "ok") ? null : (
         <RunMark status={mark} />
       )}
-      {step === null ? text : `${text}, ${step}`}
+      {standingText(project, standing)}
     </span>
   );
 };

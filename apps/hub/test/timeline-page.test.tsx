@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, jest, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
@@ -437,5 +437,32 @@ describe("the tabs of the Activity page", () => {
     await show({ rows: [...rows, change(1)] }, { machines });
 
     expect(reads).toBeGreaterThan(first);
+  });
+});
+
+describe("a long day of runs", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("shows a log left open far down from the first draw, so no gap is short of its height", async () => {
+    jest.useFakeTimers();
+
+    const runs = Array.from({ length: 60 }, (_, index) =>
+      run(`run-${index}`, {
+        endedAt: null,
+        startedAt: new Date(NOW - (index + 1) * 60_000).toISOString(),
+      })
+    );
+
+    openTails.setOpen(runKey("edge-7", run("run-40")), true);
+    await show({ rows: [] }, { machines: [machine("edge-7", { runs })] });
+
+    const gaps = [...document.querySelectorAll<HTMLElement>("[data-gap]")];
+    const opened = document.querySelectorAll('[aria-expanded="true"]');
+
+    expect(opened).toHaveLength(1);
+    expect(gaps).toHaveLength(2);
+    expect(gaps[1]?.dataset.gap).toBe("19");
   });
 });

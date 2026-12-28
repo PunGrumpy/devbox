@@ -1,3 +1,5 @@
+import { memo, useMemo } from "react";
+
 import { SystemMark } from "@/components/brand";
 import { FleetDomains } from "@/components/domains";
 import { EmptyCard } from "@/components/frame";
@@ -13,6 +15,8 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
+  WidestRows,
 } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -36,6 +40,7 @@ import {
 import { StandingText } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
 import { exactTime } from "@/lib/activity";
+import { useFilled } from "@/lib/filled";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
@@ -55,6 +60,8 @@ import {
   PROJECT_HEADS,
   projectRows,
   projectsFound,
+  projectWords,
+  releaseAges,
   releaseNamed,
   shortOf,
   sourceText,
@@ -63,6 +70,8 @@ import type { Project, ProjectRow } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import type { ProjectFilter, Route } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
+import { standingText } from "@/lib/standing";
 
 const Domains = ({ domains }: Pick<Project, "domains">) => {
   const [first] = domains;
@@ -122,7 +131,7 @@ interface RowProps {
   row: ProjectRow;
 }
 
-const Row = ({ now, row: { machine, project, standing } }: RowProps) => {
+const RowView = ({ now, row: { machine, project, standing } }: RowProps) => {
   const control = useProjectActs(project);
 
   return (
@@ -177,7 +186,23 @@ const Row = ({ now, row: { machine, project, standing } }: RowProps) => {
   );
 };
 
+const Row = memo(
+  RowView,
+  saysTheSame(({ now, row: { project } }) => releaseAges(project, now))
+);
+
 const NEW_PROJECT = hrefOf({ kind: "project-form", of: null });
+
+const widthWords = (row: ProjectRow) => {
+  const { project, standing } = row;
+  const live = releaseNamed(project, project.deployment.live);
+
+  return [
+    standingText(project, standing),
+    live === null ? "" : (shortOf(live) ?? ""),
+    ...projectWords(row),
+  ];
+};
 
 interface ListProps {
   machines: readonly Machine[];
@@ -210,9 +235,31 @@ const ProjectList = ({
 }: ListProps) => {
   const [query, setQuery] = useKeptWords("search", "");
   const may = useMay();
-  const rows = projectRows(projects, machines);
+
+  const rows = useMemo(
+    () => projectRows(projects, machines),
+    [machines, projects]
+  );
+
   const counts = projectCounts(rows, troubles);
-  const shown = projectsFound(projectsUnder(rows, state, troubles), query);
+  const found = projectsFound(projectsUnder(rows, state, troubles), query);
+
+  const fill = useFilled(found, {
+    words: widthWords,
+  });
+
+  const draw = (row: ProjectRow) => (
+    <Row
+      key={hrefOf({
+        kind: "project",
+        machine: row.project.machine,
+        name: row.project.name,
+        tab: "overview",
+      })}
+      now={now}
+      row={row}
+    />
+  );
 
   if (rows.length === 0) {
     return (
@@ -246,7 +293,7 @@ const ProjectList = ({
       <Toolbar>
         <ToolSearch label="Search projects" onChange={setQuery} value={query} />
       </Toolbar>
-      {shown.length === 0 ? (
+      {found.length === 0 ? (
         <NoneShown
           onClear={() => {
             setQuery("");
@@ -264,20 +311,8 @@ const ProjectList = ({
       ) : (
         <FlushTable label={state === null ? "Projects" : FILTER_TITLE[state]}>
           <FlushHead heads={PROJECT_HEADS} menu />
-          <tbody>
-            {shown.map((row) => (
-              <Row
-                key={hrefOf({
-                  kind: "project",
-                  machine: row.project.machine,
-                  name: row.project.name,
-                  tab: "overview",
-                })}
-                now={now}
-                row={row}
-              />
-            ))}
-          </tbody>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

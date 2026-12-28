@@ -1,3 +1,5 @@
+import { memo, useMemo } from "react";
+
 import { SystemMark } from "@/components/brand";
 import { EmptyCard } from "@/components/frame";
 import { LinkOutIcon } from "@/components/icons";
@@ -10,21 +12,29 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
+  WidestRows,
 } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Away } from "@/components/standing";
 import { SubjectMark } from "@/components/subject-mark";
-import { DOMAIN_HEADS, domainRows, domainsFound } from "@/lib/domains";
+import {
+  DOMAIN_HEADS,
+  domainRows,
+  domainsFound,
+  domainWords,
+} from "@/lib/domains";
 import type { DomainRow } from "@/lib/domains";
+import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 
-const Row = ({
+const RowView = ({
   machine,
   row: {
     certificate,
@@ -87,6 +97,8 @@ const Row = ({
   </tr>
 );
 
+const Row = memo(RowView);
+
 interface FleetDomainsProps {
   projects: readonly Project[];
   snapshot: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">;
@@ -98,8 +110,22 @@ interface FleetDomainsProps {
  */
 export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
   const [query, setQuery] = useKeptWords("search", "");
-  const rows = domainRows(projects, snapshot);
+
+  const rows = useMemo(
+    () => domainRows(projects, snapshot),
+    [projects, snapshot]
+  );
+
   const found = domainsFound(rows, query);
+  const fill = useFilled(found, { words: domainWords });
+
+  const draw = (row: DomainRow) => (
+    <Row
+      key={`${row.machine}/${row.leadsTo}/${row.name}`}
+      machine={machineNamed(snapshot.machines, row.machine)}
+      row={row}
+    />
+  );
 
   if (rows.length === 0) {
     return (
@@ -129,15 +155,8 @@ export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
       ) : (
         <FlushTable label="Domains">
           <FlushHead heads={DOMAIN_HEADS} menu />
-          <tbody>
-            {found.map((row) => (
-              <Row
-                key={`${row.machine}/${row.leadsTo}/${row.name}`}
-                machine={machineNamed(snapshot.machines, row.machine)}
-                row={row}
-              />
-            ))}
-          </tbody>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

@@ -9,6 +9,7 @@ import { lastSeenAt, span, vitalsMeters, workedAt } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
+import { remember } from "@/lib/same";
 import { canApply, reportOf, setupStart } from "@/lib/setup";
 import { diskForecast } from "@/lib/usage";
 import { compareVersions, needsUpdate } from "@/lib/version";
@@ -199,8 +200,8 @@ const readsJournal = (machine: Machine, unit: string) =>
   mayReadJournal(machine, unit) &&
   machine.host?.services.some((service) => service.unit === unit) === true;
 
-const restarting = (machine: Machine, looping: Snapshot["looping"]) =>
-  (looping[machine.name] ?? []).map(
+const restarting = (machine: Machine, looping: readonly string[] = []) =>
+  looping.map(
     (unit) =>
       ({
         ...about(machine, "unit"),
@@ -212,11 +213,10 @@ const restarting = (machine: Machine, looping: Snapshot["looping"]) =>
 
 const backups = (
   machine: Machine,
-  troubles: Snapshot["backupTroubles"],
+  trouble: Trouble | undefined,
   now: number
 ) => {
-  const { backup, name } = machine;
-  const trouble = troubles?.[name];
+  const { backup } = machine;
 
   if (trouble === undefined || backup === null || backup === undefined) {
     return [];
@@ -312,34 +312,17 @@ const diskNamed = (mount: string | null) =>
 
 const URGENT_DAYS = 3;
 
-type History = Snapshot["history"];
+const forecastOf = remember(
+  ({ disk }: Snapshot["history"]["vitals"][string], sampleSeconds: number) =>
+    diskForecast(disk, sampleSeconds)
+);
 
-const forecasts = new WeakMap<
-  History,
-  Map<string, ReturnType<typeof diskForecast>>
->();
-
-const forecastsOf = (history: History) => {
-  const known = forecasts.get(history);
-
-  if (known !== undefined) {
-    return known;
-  }
-
-  const worked = new Map(
-    Object.entries(history.vitals).map(([name, { disk }]) => [
-      name,
-      diskForecast(disk, history.sampleSeconds),
-    ])
-  );
-
-  forecasts.set(history, worked);
-
-  return worked;
-};
-
-const filling = (machine: Machine, history: History, mount: string | null) => {
-  const forecast = forecastsOf(history).get(machine.name) ?? null;
+const filling = (
+  machine: Machine,
+  { day, sampleSeconds }: Pick<Heard, "day" | "sampleSeconds">,
+  mount: string | null
+) => {
+  const forecast = day === undefined ? null : forecastOf(day, sampleSeconds);
 
   if (forecast === null) {
     return [];
@@ -406,59 +389,72 @@ const update = (machine: Machine, latest: string | null) => {
   ];
 };
 
-const itemsOf = (
-  machine: Machine,
-  { backupTroubles, history, latest: { t3: latest }, looping }: Snapshot,
-  now: number
-) => {
-  if (machine.state === "offline") {
-    const seen = lastSeenAt(machine);
+type Trouble = NonNullable<Snapshot["backupTroubles"]>[string];
+
+interface Heard {
+  readonly day: Snapshot["history"]["vitals"][string] | undefined;
+  readonly sampleSeconds: number;
+}
+
+const itemsOf = remember(
+  (
+    machine: Machine,
+    now: number,
+    latest: string | null,
+    sampleSeconds: number,
+    day: Heard["day"],
+    looping: readonly string[] | undefined,
+    trouble: Trouble | undefined
+  ) => {
+    if (machine.state === "offline") {
+      const seen = lastSeenAt(machine);
+
+      return [
+        {
+          ...about(machine, "offline", seen),
+          for: seen === null ? null : span(now - Date.parse(seen)),
+          kind: "offline",
+        } satisfies Item,
+      ];
+    }
+
+    const disks = storageOf(machine)?.disks ?? [];
+    const fullest = fullestDisk(disks);
+    const drawn = diskReadings(machine, disks);
+
+    const urgent = drawn.some(
+      ({ disk, item }) => disk === fullest && item.severity === "urgent"
+    );
+
+    const forecast =
+      fullest === null || urgent
+        ? []
+        : filling(machine, { day, sampleSeconds }, mountNamed(disks, fullest));
+
+    const readings = [
+      ...vitals(machine),
+      ...(forecast.length === 0
+        ? drawn
+        : drawn.filter(({ disk }) => disk !== fullest)
+      ).map(({ item }) => item),
+    ];
 
     return [
-      {
-        ...about(machine, "offline", seen),
-        for: seen === null ? null : span(now - Date.parse(seen)),
-        kind: "offline",
-      } satisfies Item,
+      ...failedRun(machine, latest, now),
+      ...agents(machine),
+      ...restarting(machine, looping),
+      ...hosted(machine),
+      ...backups(machine, trouble, now),
+      ...readings,
+      ...forecast,
+      ...missing(machine),
+      ...update(machine, latest),
+      ...(machine.spoke === "untrusted"
+        ? [{ ...about(machine, "untrusted"), kind: "untrusted" } satisfies Item]
+        : []),
     ];
   }
-
-  const disks = storageOf(machine)?.disks ?? [];
-  const fullest = fullestDisk(disks);
-  const drawn = diskReadings(machine, disks);
-
-  const urgent = drawn.some(
-    ({ disk, item }) => disk === fullest && item.severity === "urgent"
-  );
-
-  const forecast =
-    fullest === null || urgent
-      ? []
-      : filling(machine, history, mountNamed(disks, fullest));
-
-  const readings = [
-    ...vitals(machine),
-    ...(forecast.length === 0
-      ? drawn
-      : drawn.filter(({ disk }) => disk !== fullest)
-    ).map(({ item }) => item),
-  ];
-
-  return [
-    ...failedRun(machine, latest, now),
-    ...agents(machine),
-    ...restarting(machine, looping),
-    ...hosted(machine),
-    ...backups(machine, backupTroubles, now),
-    ...readings,
-    ...forecast,
-    ...missing(machine),
-    ...update(machine, latest),
-    ...(machine.spoke === "untrusted"
-      ? [{ ...about(machine, "untrusted"), kind: "untrusted" } satisfies Item]
-      : []),
-  ];
-};
+);
 
 const SEVERITY_RANK = {
   info: 2,
@@ -494,9 +490,22 @@ const order = (a: Item, b: Item) =>
  * no update is out, an apply when nothing chosen is missing. After that, what is still wrong raises
  * its own item.
  */
-export const attention = (snapshot: Snapshot, now: number) =>
-  snapshot.machines
-    .flatMap<Item>((machine) => itemsOf(machine, snapshot, now))
+export const attention = (
+  { backupTroubles, history, latest, looping, machines }: Snapshot,
+  now: number
+) =>
+  machines
+    .flatMap<Item>((machine) =>
+      itemsOf(
+        machine,
+        now,
+        latest.t3,
+        history.sampleSeconds,
+        history.vitals[machine.name],
+        looping[machine.name],
+        backupTroubles?.[machine.name]
+      )
+    )
     .toSorted(order);
 
 /** `held` with the most urgent first, and those as urgent as each other in the order they came. */

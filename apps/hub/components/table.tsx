@@ -1,14 +1,22 @@
 "use client";
 
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
 import { SortArrow } from "@/components/icons";
-import { AnswerRow, FlushTable, MenuCell, MenuHead } from "@/components/list";
+import {
+  AnswerRow,
+  FlushTable,
+  MenuCell,
+  MenuHead,
+  ListRows,
+  WidestRows,
+} from "@/components/list";
 import {
   MachineRowMenu,
   MachineRowNotice,
@@ -24,9 +32,17 @@ import { appsWithT3Of } from "@/lib/apps";
 import { saidOf } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { systemBrand } from "@/lib/brands";
+import { useFilled } from "@/lib/filled";
 import { lastOf } from "@/lib/home";
-import { ago, isTailscaleOnly, lastSeen, LEVEL_WORD } from "@/lib/machines";
+import {
+  ago,
+  isTailscaleOnly,
+  lastSeen,
+  LEVEL_WORD,
+  STATE_LABEL,
+} from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { leftMachine } from "@/lib/page-focus";
 import { vitalReadout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -291,6 +307,18 @@ const PEEK_READINGS = [
   ["disk", "Disk"],
 ] as const;
 
+const widthWords = ({ held, machine }: Row, now: number) => [
+  [
+    machine.name,
+    ...(machine.here ? ["this machine"] : []),
+    ...(isTailscaleOnly(machine) ? ["Tailscale only"] : []),
+  ].join(" "),
+  tailnetName(machine) ?? "",
+  `${STATE_LABEL[machine.state]} ${held ?? lastSeen(machine, now)}`,
+  systemBrand(machine)?.name ?? "",
+  "•".repeat(appsWithT3Of(machine).length),
+];
+
 interface RowPeekProps {
   item: Item | null;
   now: number;
@@ -376,6 +404,12 @@ export const MachineTable = ({
   sort,
 }: MachineTableProps) => {
   const sorted = sortRows(rows, sort);
+
+  const fill = useFilled(sorted, {
+    reach: sorted.findIndex(({ machine }) => machine.name === leftMachine()),
+    words: (row) => widthWords(row, now),
+  });
+
   const body = useRef<HTMLTableSectionElement>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const marked = rows.some(({ machine }) => marks.has(machine.name));
@@ -396,6 +430,13 @@ export const MachineTable = ({
     }
   }, []);
 
+  const { show } = fill;
+  const last = useRef({ peeking, sorted });
+
+  useLayoutEffect(() => {
+    last.current = { peeking, sorted };
+  }, [peeking, sorted]);
+
   const moveFrom = useCallback(
     (event: KeyboardEvent<HTMLAnchorElement>) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -404,38 +445,76 @@ export const MachineTable = ({
 
       if (event.key === " ") {
         event.preventDefault();
-        setPeeking(!peeking);
+        setPeeking((was) => !was);
 
         return;
       }
 
-      if (event.key === "Escape" && peeking) {
+      if (event.key === "Escape" && last.current.peeking) {
         event.preventDefault();
         setPeeking(false);
 
         return;
       }
 
-      const links = [
-        ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[data-row]") ??
-          []),
-      ];
-
+      const names = last.current.sorted.map(({ machine }) => machine.name);
       const row = event.currentTarget.closest("tr");
 
       const next = rowAfter(
         event.key,
-        links.findIndex((link) => link.closest("tr") === row),
-        links.length
+        names.findIndex((name) => anchorOf(name) === row?.id),
+        names.length
       );
 
-      if (next !== null) {
-        event.preventDefault();
-        links[next]?.focus();
+      if (next === null) {
+        return;
       }
+
+      event.preventDefault();
+
+      const link = () =>
+        body.current?.querySelector<HTMLElement>(
+          `#${CSS.escape(anchorOf(names[next] ?? ""))} a[data-row]`
+        );
+
+      const drawn = link();
+
+      if (drawn) {
+        drawn.focus();
+
+        return;
+      }
+
+      flushSync(() => {
+        show(next, next + 1);
+      });
+      link()?.focus();
     },
-    [peeking]
+    [show]
   );
+
+  const draw = (row: Row) => {
+    const { machine } = row;
+
+    const mark = marks.get(machine.name) ?? null;
+
+    return (
+      <MachineRow
+        age={row.held ?? lastSeen(machine, now)}
+        cloudflare={reach.cloudflare}
+        key={machine.name}
+        label={machineLabel(machine, mark)}
+        latest={reach.latest}
+        marked={marked}
+        onBlur={leave}
+        onFocusOf={setCurrent}
+        onKeyDown={moveFrom}
+        row={row}
+        severity={mark?.severity ?? null}
+        tabIndex={machine.name === stop ? 0 : -1}
+      />
+    );
+  };
 
   return (
     <>
@@ -486,30 +565,10 @@ export const MachineTable = ({
             <MenuHead />
           </tr>
         </thead>
-        <tbody data-rests ref={body}>
-          {sorted.map((row) => {
-            const { machine } = row;
-
-            const mark = marks.get(machine.name) ?? null;
-
-            return (
-              <MachineRow
-                age={row.held ?? lastSeen(machine, now)}
-                cloudflare={reach.cloudflare}
-                key={machine.name}
-                label={machineLabel(machine, mark)}
-                latest={reach.latest}
-                marked={marked}
-                onBlur={leave}
-                onFocusOf={setCurrent}
-                onKeyDown={moveFrom}
-                row={row}
-                severity={mark?.severity ?? null}
-                tabIndex={machine.name === stop ? 0 : -1}
-              />
-            );
-          })}
-        </tbody>
+        <ListRows data-rests fill={fill} ref={body}>
+          {draw}
+        </ListRows>
+        <WidestRows of={fill.widest}>{draw}</WidestRows>
       </FlushTable>
     </>
   );
