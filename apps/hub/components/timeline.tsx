@@ -467,7 +467,7 @@ export const ActivityList = ({
           <FlushHead heads={ACTIVITY_HEADS} />
           {days.map((day) => (
             <ListRows
-              className="[--row:45px]"
+              className="[--row:2.8125rem]"
               fill={fill}
               head={
                 <DayHead

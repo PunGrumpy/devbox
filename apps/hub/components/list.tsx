@@ -458,6 +458,26 @@ const fadeSides = (box: HTMLElement) => {
   setFades(box, fadesAcross(box));
 };
 
+const measureRows = (table: HTMLTableElement) => {
+  if (table.querySelector("[data-gap]") === null) {
+    return;
+  }
+
+  const heights = [
+    ...table.querySelectorAll(
+      "tbody:not([inert]) > tr:not([data-gap], :has(> [colspan]))"
+    ),
+  ]
+    .map((row) => row.getBoundingClientRect().height)
+    .toSorted((one, other) => one - other);
+
+  const middle = heights[Math.floor(heights.length / 2)];
+
+  if (middle !== undefined) {
+    table.style.setProperty("--drawn-row", `${middle}px`);
+  }
+};
+
 interface FlushTableProps extends PropsWithChildren {
   /** What the table lists, for assistive tech. */
   label: string;
@@ -465,9 +485,11 @@ interface FlushTableProps extends PropsWithChildren {
 
 /**
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
- * 41 px heads that each carry a glyph, 52 px rows, rules between them. Give it a `FlushHead`
- * and a `tbody`. On a phone it keeps every column and scrolls sideways, and fades where there is more. It is a size
- * container, so a row's link can reach across the whole row with `after:w-[100cqw]`, as a `RowName` does.
+ * 41 px heads that each carry a glyph, 52 px rows, rules between them. Where the person has larger
+ * letters every row grows alike, and the gaps of a `ListRows` go by the height a drawn one has. Give
+ * it a `FlushHead` and a `tbody`. On a phone it keeps every column and scrolls sideways, and fades
+ * where there is more. It is a size container, so a row's link can reach across the whole row with
+ * `after:w-[100cqw]`, as a `RowName` does.
  */
 export const FlushTable = ({ children, label }: FlushTableProps) => {
   const box = useRef<HTMLDivElement>(null);
@@ -479,7 +501,13 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
       }
     });
 
-    for (const part of [box.current, box.current?.firstElementChild]) {
+    const table = box.current?.querySelector("table") ?? null;
+
+    if (table !== null) {
+      measureRows(table);
+    }
+
+    for (const part of [box.current, table]) {
       if (part) {
         observer.observe(part);
       }
@@ -548,7 +576,7 @@ const Gap = ({ count, onSeen }: GapProps) => {
     <tr aria-hidden="true" data-gap={count} ref={gap}>
       <td
         aria-hidden="true"
-        style={{ height: `calc(var(--row) * ${count})` }}
+        style={{ height: `calc(var(--drawn-row, var(--row)) * ${count})` }}
       />
     </tr>
   );
