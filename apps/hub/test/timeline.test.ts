@@ -49,6 +49,9 @@ const told = (
     machines: [machine("edge-7", { runs })],
   }).map(({ change: asked, ran }) => [asked?.id ?? null, ran?.run.id ?? null]);
 
+const at = (second: number) =>
+  new Date(Date.parse("2026-12-02T09:00:00.000Z") + second * 1000);
+
 describe("what happened, as one list", () => {
   test("puts a run on the row of the change that started it", () => {
     expect(told([change(1, { outcome: "started" })], [run("a")])).toEqual([
@@ -196,6 +199,55 @@ describe("what happened, as one list", () => {
       ]);
     }
   );
+
+  test("pairs two changes of one moment in the order they were asked for", () => {
+    const second = run("b", { startedAt: "2026-12-02T09:00:04.000Z" });
+
+    expect(told([change(2), change(1)], [second, run("a")])).toEqual([
+      [2, "b"],
+      [1, "a"],
+    ]);
+  });
+
+  test.each([
+    ["its own came first", ["a", "b"]],
+    ["another one is nearer", ["b", "a"]],
+  ])(
+    "leaves a change without a run while one of two is of a change it has not read, though %s",
+    (_, [near = "", far = ""]) => {
+      const runs = [
+        run(far, { startedAt: "2026-12-02T09:00:04.000Z" }),
+        run(near),
+      ];
+
+      expect(told([change(1)], runs)).toEqual([
+        [null, far],
+        [null, near],
+        [1, null],
+      ]);
+    }
+  );
+
+  test("leaves every change alone that a run too many could be of", () => {
+    const changes = [
+      change(2, { at: at(100).toISOString() }),
+      change(1, { at: at(0).toISOString() }),
+    ];
+
+    const runs = [
+      run("c", { startedAt: at(200).toISOString() }),
+      run("b", { startedAt: at(101).toISOString() }),
+      run("a", { startedAt: at(1).toISOString() }),
+    ];
+
+    expect(told(changes, runs)).toEqual([
+      [null, "c"],
+      [null, "b"],
+      [2, null],
+      [null, "a"],
+      [1, null],
+    ]);
+  });
 
   test("pairs an install only with the change that names the same machine", () => {
     const runs = [run("a", { install: NODE, what: "install" })];

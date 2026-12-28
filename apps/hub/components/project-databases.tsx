@@ -13,6 +13,7 @@ import { ACTION, CardFoot, Panel, UNDERLINED_LINK } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { SubjectMark } from "@/components/subject-mark";
+import { isGoing } from "@/lib/connects";
 import {
   databasesIn,
   databasesOf,
@@ -65,7 +66,15 @@ export const ProjectDatabases = ({
   const here = databasesIn([machine]);
   const held = databasesOf(here, project);
   const names = new Set(held.map(({ database }) => database.name));
-  const left = here.filter((each) => takes(each) && !names.has(each.name));
+
+  const going = new Set(
+    connects.flatMap((each) => (isGoing(each) ? [each.database.name] : []))
+  );
+
+  const left = here.filter(
+    (each) => takes(each) && !names.has(each.name) && !going.has(each.name)
+  );
+
   const canConnect = allowed && left.length > 0;
 
   return (

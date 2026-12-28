@@ -245,12 +245,20 @@ const Row = ({ each, machines, now, open, projects }: RowProps) => {
 const NOTE = "text-muted max-w-(--measure) text-sm";
 
 interface OlderProps extends Pick<RecordState, "next" | "older"> {
-  count: number;
   narrowed: boolean;
   onOlder: () => void;
+  readSoFar: number;
+  shown: number;
 }
 
-const OlderRows = ({ count, narrowed, next, older, onOlder }: OlderProps) => {
+const OlderRows = ({
+  narrowed,
+  next,
+  older,
+  onOlder,
+  readSoFar,
+  shown,
+}: OlderProps) => {
   const note = useRef<HTMLParagraphElement>(null);
   const pressed = useRef(false);
 
@@ -278,7 +286,7 @@ const OlderRows = ({ count, narrowed, next, older, onOlder }: OlderProps) => {
           </button>
           {narrowed ? (
             <p className="text-muted text-sm tabular-nums">
-              {`This looks through the ${changeCount(count)} read so far.`}
+              {`This looks through the ${changeCount(readSoFar)} read so far.`}
             </p>
           ) : null}
           {older.kind === "failed" ? (
@@ -292,7 +300,7 @@ const OlderRows = ({ count, narrowed, next, older, onOlder }: OlderProps) => {
         Kept for 90 days, 10,000 changes at most. What a machine does by itself
         is not here.
       </p>
-      <output className="sr-only">{`${changeCount(count)} shown`}</output>
+      <output className="sr-only">{`${changeCount(shown)} shown`}</output>
     </>
   );
 };
@@ -448,11 +456,12 @@ export const ActivityList = ({
       {show === "setup" ? <Silent machines={machines} /> : null}
       {rows === null ? null : (
         <OlderRows
-          count={rows.length}
           narrowed={show !== "all" || query.trim() !== ""}
           next={next}
           older={older}
           onOlder={onOlder}
+          readSoFar={rows.length}
+          shown={found.length}
         />
       )}
     </>

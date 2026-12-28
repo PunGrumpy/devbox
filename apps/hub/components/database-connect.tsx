@@ -13,7 +13,7 @@ import { Clipped } from "@/components/popover";
 import { Select } from "@/components/select";
 import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { TOOL_SELECT } from "@/components/tab-parts";
-import { connectsStore, getServerConnects } from "@/lib/connects";
+import { connectsStore, getServerConnects, isGoing } from "@/lib/connects";
 import type { Connect } from "@/lib/connects";
 import { requestDisconnect } from "@/lib/database-ops";
 import {
@@ -54,6 +54,7 @@ interface EnvFieldProps {
   machine: string;
   onChange: (draft: EnvDraft) => void;
   project: string;
+  readOnly?: boolean;
   stand: EnvStand;
 }
 
@@ -66,6 +67,7 @@ export const EnvField = ({
   machine,
   onChange,
   project,
+  readOnly = false,
   stand,
 }: EnvFieldProps) => (
   <>
@@ -88,6 +90,7 @@ export const EnvField = ({
       }}
       placeholder={USUAL_ENV}
       problem={envProblem(stand, project)}
+      readOnly={readOnly}
       shown
       value={draft.env}
     />
@@ -136,11 +139,11 @@ interface OfferProps {
 const Offer = ({ connect, machine, project }: OfferProps) => {
   const { asking, send } = useDeploy(project);
   const { deployment, name } = project;
-  const isGoing = deployment.next !== null;
+  const isDeploying = deployment.next !== null;
   const canDeploy = machine !== null && allowedOps(machine).has("deploy");
 
   const said = () => {
-    if (isGoing) {
+    if (isDeploying) {
       return `A deploy of ${name} is on its way. The one after it brings ${connect.asked.env} in.`;
     }
 
@@ -160,7 +163,7 @@ const Offer = ({ connect, machine, project }: OfferProps) => {
         <ActButton
           busy={asking?.phase === "sending"}
           className={SMALL_ACTION}
-          disabled={isGoing}
+          disabled={isDeploying}
           idle="Deploy"
           label={`Deploy ${name}`}
           onAct={() => {
@@ -176,7 +179,8 @@ const Offer = ({ connect, machine, project }: OfferProps) => {
 interface ConnectNoteProps {
   connect: Connect;
   machine: Machine | null;
-  projects: readonly Project[];
+  /** What the hub deploys, or null where it has not said. */
+  projects: readonly Project[] | null;
 }
 
 /**
@@ -190,10 +194,11 @@ export const ConnectNote = ({
 }: ConnectNoteProps) => {
   const { asked, database, message, newest, phase } = connect;
   const named = { machine: database.machine, name: asked.project };
-  const project = projects.find((each) => isProject(each, named));
+  const project = projects?.find((each) => isProject(each, named));
 
   const isOver =
     phase === "sent" &&
+    projects !== null &&
     (project === undefined || hasDeployedSince(projects, named, newest));
 
   useEffect(() => {
@@ -255,12 +260,11 @@ export const ConnectionActs = ({
   const { machine, name } = database;
 
   const isConnecting = useConnectsOf(database).some(
-    ({ asked, phase }) =>
-      asked.project === project && (phase === "sending" || phase === "waiting")
+    ({ asked, phase }) => asked.project === project && isGoing({ phase })
   );
 
   const disconnect = async () => {
-    const gone = await act({
+    const done = await act({
       ask: async () => await requestDisconnect(database, project),
       of: project,
       shows: ({ machines }) =>
@@ -269,7 +273,7 @@ export const ConnectionActs = ({
         ) !== true,
     });
 
-    if (gone) {
+    if (done !== "refused") {
       void projectsStore.refresh();
     }
   };

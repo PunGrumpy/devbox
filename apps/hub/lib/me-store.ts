@@ -1,5 +1,6 @@
 import { requestSignInWay } from "@/lib/auth";
 import type { FetchLike, SignedIn } from "@/lib/auth";
+import { createTurns } from "@/lib/turns";
 
 export interface Me {
   /** Whether the hub has answered or was given up on. */
@@ -24,24 +25,25 @@ export const createMeStore = (
   { pollMs = POLL_MS, timeoutMs = TIMEOUT_MS } = {}
 ) => {
   const listeners = new Set<() => void>();
+  const turns = createTurns();
   let state = ASKING;
-  let turn = 0;
   let poll: ReturnType<typeof setInterval> | undefined;
 
   const refresh = async () => {
-    turn += 1;
-    const mine = turn;
+    const turn = turns.ask();
 
     const way = await requestSignInWay(
       async (url, init) =>
         await request(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
     );
 
-    if (mine !== turn) {
+    const said = way.signIn === "ready" ? way.user : null;
+
+    if (!turns.lands(turn, said !== null)) {
       return;
     }
 
-    const user = (way.signIn === "ready" ? way.user : null) ?? state.user;
+    const user = said ?? state.user;
 
     if (!state.asked || !isSame(user, state.user)) {
       state = { asked: true, user };
@@ -73,7 +75,7 @@ export const createMeStore = (
       if (listeners.size === 0) {
         clearInterval(poll);
         document.removeEventListener("visibilitychange", refreshWhenVisible);
-        turn += 1;
+        turns.drop();
         state = ASKING;
       }
     };

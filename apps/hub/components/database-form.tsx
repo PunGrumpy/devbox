@@ -35,6 +35,7 @@ import {
   envStand,
   nameProblem,
   sentName,
+  unseenText,
   USUAL_VERSION,
 } from "@/lib/databases";
 import type { DatabaseVersion, EnvDraft, EnvStand } from "@/lib/databases";
@@ -158,6 +159,14 @@ const Unable = ({ hub, machine, start }: UnableProps) => {
   );
 };
 
+const Gone = ({ machine }: { machine: string }) => (
+  <Notice>
+    <p className="text-sm wrap-anywhere">
+      {`${machine} is no longer on this hub. Choose another machine.`}
+    </p>
+  </Notice>
+);
+
 const firstOn = (
   machines: readonly Machine[],
   asked: string | undefined,
@@ -191,6 +200,7 @@ const draftFor = (
 
 interface WhoProps {
   draft: EnvDraft;
+  isSending: boolean;
   on: string;
   onChoose: (project: string) => void;
   onDraft: (draft: EnvDraft) => void;
@@ -201,6 +211,7 @@ interface WhoProps {
 
 const Who = ({
   draft,
+  isSending,
   on,
   onChoose,
   onDraft,
@@ -240,6 +251,7 @@ const Who = ({
           machine={on}
           onChange={onDraft}
           project={project.name}
+          readOnly={isSending}
           stand={stand}
         />
       </div>
@@ -257,6 +269,7 @@ interface EmptyFieldsProps {
   machine: string;
   name: string;
   onFromDump: () => void;
+  isSending: boolean;
   onName: (name: string) => void;
   onVersion: (version: DatabaseVersion) => void;
   problem: string | null;
@@ -266,6 +279,7 @@ interface EmptyFieldsProps {
 
 const EmptyFields = ({
   id,
+  isSending,
   machine,
   name,
   onFromDump,
@@ -294,6 +308,7 @@ const EmptyFields = ({
       onChange={onName}
       placeholder="shop-db"
       problem={problem ?? undefined}
+      readOnly={isSending}
       sent={sentName(name)}
       shown={shown}
       value={name}
@@ -347,7 +362,7 @@ const focusOn = (id: string) => {
 const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const field = useId();
   const old = useId();
-  const { act, busy, forget, refused } = useAct();
+  const { act, busy, forget, standOf } = useAct();
 
   const [draft, setDraft, letGo] = useKeptDraft(
     "database",
@@ -386,9 +401,11 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   const stand =
     project === undefined ? null : envStand(env.env, project, databases, name);
 
-  const isReady = isEmpty
-    ? stand === null || canWrite(stand, env)
-    : mayHaveBackups(here);
+  const { isTaken, refused } = standOf(`${on}/${isEmpty ? name : plan.name}`);
+
+  const isReady =
+    !isTaken &&
+    (isEmpty ? stand === null || canWrite(stand, env) : mayHaveBackups(here));
 
   const choose = (next: Start) => {
     if (next === "dump" && choice.from === "" && name !== "") {
@@ -406,9 +423,9 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
   ) => {
     const database = { machine: on, name: called };
     const before = databaseNamed(machines, database)?.last.askedAt;
-    const address = window.location.hash;
+    const isHere = router.stay();
 
-    const taken = await act({
+    const done = await act({
       ask: async () => {
         const outcome = await ask();
 
@@ -418,18 +435,19 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
 
         return outcome;
       },
-      of: called,
+      of: `${on}/${called}`,
       shows: (snapshot) => {
         const now = databaseNamed(snapshot.machines, database);
 
         return now !== null && now.last.askedAt !== before;
       },
+      unseen: unseenText(database),
     });
 
     return {
-      taken,
+      taken: done !== "refused",
       lead: () => {
-        if (window.location.hash === address) {
+        if (done === "shown" && isHere()) {
           router.navigate({ ...database, kind: "database", tab: "overview" });
         }
       },
@@ -532,7 +550,9 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
               value={on}
             />
           </div>
-          {machine === null ? null : (
+          {machine === null ? (
+            <Gone machine={on} />
+          ) : (
             <Unable hub={hub} machine={machine} start={start} />
           )}
         </Step>
@@ -549,6 +569,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
           {isEmpty ? (
             <EmptyFields
               id={field}
+              isSending={isSending}
               machine={on}
               name={draft.name}
               onFromDump={() => {
@@ -587,6 +608,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
           <Step heading="h2" number={3} title={DATABASE_FORM_STEPS[2]}>
             <Who
               draft={env}
+              isSending={isSending}
               on={on}
               onChoose={(next) => {
                 change({ env: { ...env, replace: false }, project: next });

@@ -312,3 +312,11 @@ export const restoreText = (without: readonly string[]) => {
     ? `Restore without ${without[0]}`
     : `Restore without ${without.length} projects`;
 };
+
+/** What a person chose of a restore, with null where they left what the page offers. */
+export interface DumpDraft {
+  readonly name: string | null;
+  readonly version: DatabaseVersion | null;
+}
+
+export const NO_DUMP_DRAFT: DumpDraft = { name: null, version: null };

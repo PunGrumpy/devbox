@@ -38,10 +38,7 @@ import { may, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { getNow, getServerNow, markSignedOut, subscribe } from "@/lib/store";
 
-interface Said {
-  readonly about: string | null;
-  readonly message: string;
-}
+const FORM = "form";
 
 type Outcome =
   | Awaited<ReturnType<typeof requestLeave | typeof requestRole>>
@@ -89,7 +86,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
     <>
       <Select
         className={TOOL_SELECT}
-        disabled={leaving}
+        disabled={sending}
         label={`What ${name} may do`}
         labelShown={false}
         onChoose={(value) => {
@@ -175,11 +172,11 @@ const aboutOf = (person: Person, you: SignedIn | null) => {
 };
 
 interface PersonRowProps extends Omit<PersonActsProps, "isYou"> {
-  said: Said | null;
+  refusal: string | undefined;
   you: SignedIn | null;
 }
 
-const PersonRow = ({ onSettled, person, said, you }: PersonRowProps) => {
+const PersonRow = ({ onSettled, person, refusal, you }: PersonRowProps) => {
   const mayChange = useMay();
   const about = aboutOf(person, you);
 
@@ -188,9 +185,9 @@ const PersonRow = ({ onSettled, person, said, you }: PersonRowProps) => {
       about={
         <>
           {about}
-          {said === null ? null : (
+          {refusal === undefined ? null : (
             <span className="mt-1 block">
-              <Refusal>{said.message}</Refusal>
+              <Refusal>{refusal}</Refusal>
             </span>
           )}
         </>
@@ -248,7 +245,7 @@ interface InviteRowsProps {
   links: readonly MadeLink[];
   onMade: (made: Copying) => void;
   onSettled: (outcome: Outcome, about: string) => Promise<void>;
-  said: Said | null;
+  refused: ReadonlyMap<string, string>;
   uncopied: string | null;
 }
 
@@ -257,7 +254,7 @@ const InviteRows = ({
   links,
   onMade,
   onSettled,
-  said,
+  refused,
   uncopied,
 }: InviteRowsProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
@@ -276,7 +273,7 @@ const InviteRows = ({
         onSettled={async (outcome) => {
           await onSettled(outcome, about);
         }}
-        refusal={said?.about === about ? said.message : null}
+        refusal={refused.get(about) ?? null}
       />
     );
   });
@@ -334,7 +331,11 @@ export const People = ({ note, user }: PeopleProps) => {
   const mayChange = useMay();
   const mayInvite = mayChange("add-invite");
   const invites = useInvites(mayInvite);
-  const [said, setSaid] = useState<Said | null>(null);
+
+  const [refused, setRefused] = useState<ReadonlyMap<string, string>>(
+    new Map()
+  );
+
   const [uncopied, setUncopied] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const still = useStillRows(list, STORES);
@@ -344,6 +345,14 @@ export const People = ({ note, user }: PeopleProps) => {
     setUncopied(copied ? null : id);
   };
 
+  const refuse = (about: string, why: string | null) => {
+    setRefused((was) => {
+      const others = [...was].filter(([key]) => key !== about);
+
+      return new Map(why === null ? others : [...others, [about, why]]);
+    });
+  };
+
   const settle = async (outcome: Outcome, about: string | null) => {
     if (!outcome.ok && outcome.signedOut) {
       markSignedOut();
@@ -351,7 +360,7 @@ export const People = ({ note, user }: PeopleProps) => {
       return;
     }
 
-    setSaid(outcome.ok ? null : { about, message: outcome.message });
+    refuse(about ?? FORM, outcome.ok ? null : outcome.message);
     await Promise.all([refreshLists(), meStore.refresh()]);
 
     const mayStill = may(meStore.getState().user?.role, "change-role");
@@ -370,20 +379,29 @@ export const People = ({ note, user }: PeopleProps) => {
     (each) => each.rows === null && each.why === null
   );
 
-  const isPlaced =
-    rows.some(({ id }) => id === said?.about) ||
-    invited.some((each) => aboutInvite(each) === said?.about);
+  const placed = new Set([
+    ...rows.map(({ id }) => id),
+    ...invited.map(aboutInvite),
+  ]);
 
-  const loose = said === null || isPlaced ? null : said.message;
+  const loose = [
+    ...new Set(
+      [...refused].flatMap(([about, message]) =>
+        placed.has(about) ? [] : [message]
+      )
+    ),
+  ];
+
+  const looseText = loose.length === 0 ? null : loose.join(" ");
 
   return (
     <>
       {mayInvite ? null : (
         <RoleNote ask="add-invite" what="Letting people in" />
       )}
-      {mayInvite || loose === null ? null : (
+      {mayInvite || looseText === null ? null : (
         <p className="text-sm">
-          <Refusal>{loose}</Refusal>
+          <Refusal>{looseText}</Refusal>
         </p>
       )}
       {why === null || isBehind ? null : <Unread why={why} />}
@@ -404,11 +422,14 @@ export const People = ({ note, user }: PeopleProps) => {
                 invites={invited}
                 links={links}
                 onEdit={() => {
-                  setSaid(null);
+                  setRefused(
+                    (was) =>
+                      new Map([...was].filter(([about]) => placed.has(about)))
+                  );
                 }}
                 onMade={keepUncopied}
                 onSettled={settle}
-                refusal={loose}
+                refusal={looseText}
               />
             ) : null}
             <InviteRows
@@ -416,7 +437,7 @@ export const People = ({ note, user }: PeopleProps) => {
               links={links}
               onMade={keepUncopied}
               onSettled={settle}
-              said={said}
+              refused={refused}
               uncopied={uncopied}
             />
             {rows.map((person) => (
@@ -424,7 +445,7 @@ export const People = ({ note, user }: PeopleProps) => {
                 key={person.id}
                 onSettled={settle}
                 person={person}
-                said={said?.about === person.id ? said : null}
+                refusal={refused.get(person.id)}
                 you={person.id === user?.id ? user : null}
               />
             ))}

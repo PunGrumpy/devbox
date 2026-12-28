@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -26,11 +26,23 @@ import type { Snapshot } from "@/lib/machines";
 import { ACT_WORDS } from "@/lib/project-acts";
 import { hrefOf } from "@/lib/route";
 import type { DatabaseTab } from "@/lib/route";
-import { markSignedOut, refreshAfterChange, until } from "@/lib/store";
+import {
+  getHubState,
+  markSignedOut,
+  refreshAfterChange,
+  subscribe,
+  until,
+} from "@/lib/store";
 
 type Acting =
   | { readonly message: string; readonly of: string; readonly phase: "refused" }
-  | { readonly of: string; readonly phase: "sending" };
+  | { readonly of: string; readonly phase: "sending" }
+  | {
+      readonly message: string;
+      readonly of: string;
+      readonly phase: "unseen";
+      readonly shows: Asked["shows"];
+    };
 
 type Outcome = Awaited<ReturnType<typeof requestDump>>;
 
@@ -38,26 +50,35 @@ interface Asked {
   readonly ask: () => Promise<Outcome>;
   readonly of: string;
   readonly shows: (snapshot: Snapshot) => boolean;
+  readonly unseen?: string;
 }
 
 /**
  * What a page asks a machine to do to its databases, one act at a time. `of` tells
  * it from the others that share the hook. `act` waits until the machines show it, by `shows`, and
- * answers whether the machine took it. `refused` says why it did not.
+ * answers whether the machine took it, and showed it. `refused` says why it did not, for `refusedOf`,
+ * or `unseen` where the machine took it and did not show it in time. `standOf` tells a form that would
+ * ask for `of` whether that is what the machine took then, which is not to be asked for again until
+ * the machines show it, and what to say of the last one.
  */
 export const useAct = () => {
   const [acting, setActing] = useState<Acting | null>(null);
 
-  const act = async ({ ask, of, shows }: Asked) => {
+  const act = async ({ ask, of, shows, unseen }: Asked) => {
     setActing({ of, phase: "sending" });
 
     const outcome = await ask();
 
     if (outcome.ok) {
-      await until(shows);
-      setActing(null);
+      const isShown = await until(shows);
 
-      return true;
+      setActing(
+        isShown || unseen === undefined
+          ? null
+          : { message: unseen, phase: "unseen", of, shows }
+      );
+
+      return isShown ? "shown" : "taken";
     }
 
     if (outcome.signedOut) {
@@ -68,16 +89,41 @@ export const useAct = () => {
       void refreshAfterChange();
     }
 
-    return false;
+    return "refused";
   };
+
+  useEffect(
+    () =>
+      acting?.phase === "unseen"
+        ? subscribe(() => {
+            const { snapshot } = getHubState();
+
+            if (snapshot !== null && acting.shows(snapshot)) {
+              setActing(null);
+            }
+          })
+        : undefined,
+    [acting]
+  );
+
+  const refused = acting === null || acting.phase === "sending" ? null : acting;
 
   return {
     act,
     busy: acting?.phase === "sending" ? acting.of : null,
     forget: () => {
-      setActing(null);
+      setActing((was) => (was?.phase === "refused" ? null : was));
     },
-    refused: acting?.phase === "refused" ? acting.message : null,
+    refused: refused?.message ?? null,
+    refusedOf: refused?.of ?? null,
+    standOf: (of: string) => {
+      const isTaken = acting?.phase === "unseen" && acting.of === of;
+
+      return {
+        isTaken,
+        refused: acting?.phase === "refused" || isTaken ? acting.message : null,
+      };
+    },
   };
 };
 
@@ -93,15 +139,16 @@ const isSame = (one: Going, other: Going) =>
 
 /** Brings `database` to its newest image, which is also how one that failed or stopped tries again. */
 export const useUpdate = (database: FleetDatabase) => {
-  const { act, busy, refused } = useAct();
+  const { act, busy, refused, refusedOf } = useAct();
+  const before = JSON.stringify(database.last);
 
   return {
-    refused,
     busy: busy !== null,
+    refused: refusedOf === before ? refused : null,
     start: () => {
       void act({
         ask: async () => await requestUpdate(database),
-        of: "update",
+        of: before,
         shows: (snapshot) => !isSame(lastOf(snapshot, database), database.last),
       });
     },
@@ -110,16 +157,17 @@ export const useUpdate = (database: FleetDatabase) => {
 
 /** Backs `database` up now: whether one is on its way, and why its machine did not start it. */
 export const useDump = (database: FleetDatabase) => {
-  const { act, busy, refused } = useAct();
+  const { act, busy, refused, refusedOf } = useAct();
   const running = database.backup?.running === true;
+  const before = JSON.stringify(database.backup?.last);
 
   return {
     busy: busy !== null || running,
-    refused: running ? null : refused,
+    refused: running || refusedOf !== before ? null : refused,
     start: () => {
       void act({
         ask: async () => await requestDump(database),
-        of: "dump",
+        of: before,
         shows: ({ machines }) => {
           const backup = databaseNamed(machines, database)?.backup;
 

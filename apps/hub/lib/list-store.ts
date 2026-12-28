@@ -1,4 +1,5 @@
 import type { settle } from "@/lib/ops";
+import { createTurns } from "@/lib/turns";
 
 interface ListState<Rows> {
   readonly rows: Rows | null;
@@ -34,8 +35,9 @@ export const createListStore = <Rows>(
 ) => {
   const asking: ListState<Rows> = { rows: null, why: null };
   const listeners = new Set<() => void>();
+  const turns = createTurns();
   let state = asking;
-  let turn = 0;
+  let last = 0;
   let answered = 0;
   let isBehind = false;
   let isInUse: ((by: AskedBy) => boolean) | null = null;
@@ -47,15 +49,17 @@ export const createListStore = <Rows>(
     }
 
     isBehind = false;
-    turn += 1;
-    const mine = turn;
+    const turn = turns.ask();
+
+    last = turn;
+
     const answer = await request();
 
-    if (mine !== turn) {
+    answered = Math.max(answered, turn);
+
+    if (!turns.lands(turn, answer.ok)) {
       return;
     }
-
-    answered = mine;
 
     if (!answer.ok && answer.signedOut) {
       onSignedOut();
@@ -73,7 +77,7 @@ export const createListStore = <Rows>(
   };
 
   const askBy = (by: AskedBy) => {
-    if (page().hidden || answered !== turn) {
+    if (page().hidden || answered !== last) {
       return;
     }
 
@@ -110,7 +114,7 @@ export const createListStore = <Rows>(
       if (listeners.size === 0) {
         clearInterval(poll);
         page().removeEventListener("visibilitychange", comeBack);
-        turn += 1;
+        turns.drop();
         isBehind = false;
         state = asking;
       }

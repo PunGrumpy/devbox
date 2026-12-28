@@ -83,7 +83,12 @@ describe("asking a machine to deploy", () => {
         null,
         answering(Response.json({ error }, { status: 409 }))
       )
-    ).toEqual({ message: error, ok: false, signedOut: false });
+    ).toEqual({
+      message: error,
+      ok: false,
+      signedOut: false,
+      started: "no",
+    });
   });
 
   test("says it may have started when no answer came in time", async () => {
@@ -92,6 +97,7 @@ describe("asking a machine to deploy", () => {
         "The hub did not answer in time, and edge-7 may have started the deploy. The project's releases show whether it did.",
       ok: false,
       signedOut: false,
+      started: "maybe",
     });
   });
 

@@ -70,6 +70,10 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
   const confirming = removing.phase === "confirming";
   const sending = removing.phase === "sending";
 
+  if (held && confirming) {
+    setRemoving({ phase: "idle" });
+  }
+
   useFocusNext(anchor.ref, confirming || sending);
 
   const cancel = () => {
@@ -79,7 +83,7 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
   const remove = async () => {
     setRemoving({ phase: "sending" });
 
-    const here = window.location.hash;
+    const isHere = router.stay();
     const outcome = await requestRemoval(project);
 
     if (!outcome.ok && outcome.signedOut) {
@@ -95,7 +99,9 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
     );
 
     if (outcome.ok || isGone) {
-      if (window.location.hash === here) {
+      cancel();
+
+      if (isHere()) {
         router.navigate({ kind: "projects" });
       }
 
@@ -149,7 +155,7 @@ export const RemoveProject = ({ databases, project }: RemoveProjectProps) => {
             onConfirm={() => {
               void remove();
             }}
-            open={confirming && !held}
+            open={confirming}
             sending={sending}
           />
         </CardFoot>

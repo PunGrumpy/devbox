@@ -54,14 +54,15 @@ export const goingAt = (step: string) =>
 export const databaseMachine = (
   name: string,
   databases: readonly Database[] | null,
-  ops: readonly string[] = ["database", "backup-database", "remove-database"]
+  ops: readonly string[] = ["database", "backup-database", "remove-database"],
+  receivedAt = "2026-12-02T10:00:00Z"
 ) => {
   const host = {
+    receivedAt,
     disks: [],
     ops: [...ops],
     ports: [],
     processes: [],
-    receivedAt: "2026-12-02T10:00:00Z",
     root: true,
     services: [],
     swap: null,

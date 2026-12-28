@@ -275,7 +275,9 @@ export const createHubStore = (
   };
 };
 
-const defaultStore = createHubStore();
+const ask: FetchLike = async (url, init) => await fetch(url, init);
+
+const defaultStore = createHubStore(ask);
 
 export const { refresh } = defaultStore;
 

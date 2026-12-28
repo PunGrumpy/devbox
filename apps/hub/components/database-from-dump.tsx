@@ -152,6 +152,7 @@ export const FromDumpFields = ({
           }}
           placeholder="shop-db"
           problem={plan.fromProblem ?? undefined}
+          readOnly={isSending}
           shown={tried || choice.from !== ""}
           value={choice.from}
         />
@@ -204,6 +205,7 @@ export const FromDumpFields = ({
         }}
         placeholder="shop-db"
         problem={isSending ? undefined : (plan.nameProblem ?? undefined)}
+        readOnly={isSending}
         shown={tried || plan.name !== ""}
         value={plan.name}
       />

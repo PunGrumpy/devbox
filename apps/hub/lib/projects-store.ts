@@ -2,6 +2,8 @@ import type { FetchLike } from "@/lib/auth";
 import { fleetSchema, isMoving } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { markSignedOut } from "@/lib/store";
+import { createTurns } from "@/lib/turns";
+import { unwrittenStore } from "@/lib/unwritten";
 
 type Phase = "absent" | "asking" | "failed" | "ready";
 
@@ -27,9 +29,7 @@ const MOVING_MS = 2000;
 const UNTIL_MS = 1000;
 const UNTIL_TRIES = 10;
 
-const read = async (request: FetchLike, last: ProjectsState["projects"]) => {
-  const failed: ProjectsState = { phase: "failed", projects: last };
-
+const read = async (request: FetchLike) => {
   try {
     const response = await request("/api/projects", {
       cache: "no-store",
@@ -51,13 +51,14 @@ const read = async (request: FetchLike, last: ProjectsState["projects"]) => {
           phase: "ready",
           projects: answer.data.projects,
         } satisfies ProjectsState)
-      : failed;
+      : ("failed" as const);
   } catch {
-    return failed;
+    return "failed" as const;
   }
 };
 
 interface Options {
+  onListed?: (projects: readonly Project[]) => void;
   onSignedOut?: () => void;
   restMs?: number;
   untilMs?: number;
@@ -65,21 +66,23 @@ interface Options {
 
 /**
  * The hub's projects as a store React can follow. It asks every 15 seconds, and every 2 while a
- * deploy or a backup is on its way, or one starts by itself once a repo has its key. A machine reports a change within about a second of it, so after asking one
- * for something, `until` asks once a second, up to ten times, and says whether the list came to
- * show it. A hub without projects is asked once and then only on `refresh`.
+ * deploy or a backup is on its way, or one starts by itself once a repo has its key. A machine
+ * reports a change within about a second of it, so after asking one for something, `until` asks once
+ * a second, up to ten times, and says whether the list came to show it. What `mark` gives says later
+ * whether the list was read since. A hub without projects is asked once and then only on `refresh`.
  */
 export const createProjectsStore = (
   request: FetchLike,
   {
+    onListed,
     onSignedOut = markSignedOut,
     restMs = REST_MS,
     untilMs = UNTIL_MS,
   }: Options = {}
 ) => {
   const listeners = new Set<() => void>();
+  const turns = createTurns();
   let state = ASKING;
-  let turn = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (next: ProjectsState) => {
@@ -112,11 +115,10 @@ export const createProjectsStore = (
   };
 
   const refresh = async () => {
-    turn += 1;
-    const mine = turn;
-    const next = await read(request, state.projects);
+    const turn = turns.ask();
+    const next = await read(request);
 
-    if (mine !== turn) {
+    if (!turns.lands(turn, next !== "failed")) {
       return;
     }
 
@@ -128,7 +130,14 @@ export const createProjectsStore = (
       return;
     }
 
-    set(next);
+    set(
+      next === "failed" ? { phase: "failed", projects: state.projects } : next
+    );
+
+    if (next !== "failed" && next.projects !== null) {
+      onListed?.(next.projects);
+    }
+
     plan(() => {
       void refresh();
     });
@@ -173,17 +182,25 @@ export const createProjectsStore = (
 
       if (listeners.size === 0) {
         clearTimeout(timer);
-        turn += 1;
+        turns.drop();
         state = ASKING;
       }
     };
   };
 
-  return { refresh, subscribe, until, getState: () => state };
+  return {
+    refresh,
+    subscribe,
+    until,
+    getState: () => state,
+    mark: turns.mark,
+  };
 };
 
 const ask: FetchLike = async (url, init) => await fetch(url, init);
 
-export const projectsStore = createProjectsStore(ask);
+export const projectsStore = createProjectsStore(ask, {
+  onListed: unwrittenStore.see,
+});
 
 export const getServerProjects = () => ASKING;

@@ -4,6 +4,7 @@ import type { ProjectName } from "@/lib/projects";
 
 const FOLLOW_MS = 2000;
 const TROUBLE_MS = 5000;
+const AGAIN_MS = 15_000;
 
 /** What a deploy has said so far, and why the last read of it failed. */
 export interface DeployRead {
@@ -23,9 +24,8 @@ interface FollowOptions {
 }
 
 /**
- * Reads what the deploy of `id` says, once or for as long as it is on its way, and stops when the
- * function it returns is called. A read that fails keeps the lines before it. A page nobody looks
- * at asks for nothing.
+ * Reads what the deploy of `id` says, until it has it all, and stops when the function it returns
+ * is called. A read that fails keeps the lines before it. A page nobody looks at asks for nothing.
  */
 export const followDeploy = (
   named: ProjectName,
@@ -66,6 +66,8 @@ export const followDeploy = (
 
     if (following) {
       rest(outcome.ok ? restMs : Math.max(restMs, TROUBLE_MS));
+    } else if (!outcome.ok) {
+      rest(AGAIN_MS);
     }
   };
 

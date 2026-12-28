@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, jest, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { useSyncExternalStore } from "react";
@@ -8,7 +8,7 @@ import type { Machine } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
 import { project } from "./support/projects";
-import { settle, step } from "./support/step";
+import { settle, settledStep, step } from "./support/step";
 import { endVisits, visit } from "./support/visit";
 
 const HUB = { key: "pub-key-123", url: "https://hub.example.com" };
@@ -68,6 +68,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const { Databases } = await import("@/components/databases");
 const { isDatabases, router } = await import("@/lib/route");
+const { refreshAfterChange } = await import("@/lib/store");
 
 const { database, databaseMachine, failedAt, goingAt, withoutBackup } =
   await import("./support/databases");
@@ -106,16 +107,26 @@ const Page = ({ machines }: { machines: readonly Machine[] }) => {
 
 let root: Root | null = null;
 
+const backedUp = (at: string, running: boolean) =>
+  databaseMachine("edge-7", [
+    database("shop-db", {
+      backup: { dumps: [], last: { at, last: "ok" }, running },
+    }),
+  ]);
+
+const show = async (...machines: readonly Machine[]) => {
+  await step(() => {
+    root?.render(<Page machines={machines} />);
+  });
+  await settle();
+};
+
 const mount = async (hash: string, ...machines: readonly Machine[]) => {
   window.location.hash = hash;
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-
-  await step(() => {
-    root?.render(<Page machines={machines} />);
-  });
-  await settle();
+  await show(...machines);
 };
 
 const shown = () =>
@@ -174,6 +185,7 @@ const type = async (label: string, text: string) => {
 };
 
 afterEach(async () => {
+  jest.useRealTimers();
   await step(() => {
     root?.unmount();
   });
@@ -227,6 +239,20 @@ describe("making a database", () => {
     await type("Name it gets the address under", "ORDERS_URL");
 
     expect(button("Make it")?.disabled).toBe(false);
+  });
+
+  test("says so when the machine it was for has left the hub", async () => {
+    const other = databaseMachine("edge-8", []);
+
+    await mount(
+      "#/databases/new?machine=edge-7",
+      databaseMachine("edge-7", []),
+      other
+    );
+    await show(other);
+
+    expect(said()).toContain("edge-7 is no longer on this hub.");
+    expect(button("Make it")?.disabled).toBe(true);
   });
 
   test("gives the command that allows it, with what the machine allows already", async () => {
@@ -458,6 +484,19 @@ describe("a database's page", () => {
     expect(said()).toContain("None has worked yet.");
   });
 
+  test("does not say again why a backup was refused once a later one worked", async () => {
+    await mount(
+      "#/databases/edge-7/shop-db/backups",
+      backedUp("2026-12-02T03:40:00Z", false)
+    );
+    await press("Back up now");
+    expect(said()).toContain("Not now.");
+
+    await show(backedUp("2026-12-02T03:40:00Z", true));
+    await show(backedUp("2026-12-02T09:40:00Z", false));
+    expect(said()).not.toContain("Not now.");
+  });
+
   test("gives the keyboard back to a restore the hub refused", async () => {
     await mount(
       "#/databases/edge-7/shop-db/backups",
@@ -506,6 +545,20 @@ describe("a database's page", () => {
 
     expect(sent).toHaveLength(1);
     expect(window.location.hash).toBe("#/databases");
+  });
+
+  test("stays, and says why, when its removal is refused", async () => {
+    const page = "#/databases/edge-7/shop-db/settings";
+    const machine = databaseMachine("edge-7", [database("shop-db")]);
+
+    await mount(page, machine);
+    reported = [machine];
+    await press("Remove");
+    await press("Remove");
+
+    expect(sent).toHaveLength(1);
+    expect(window.location.hash).toBe(page);
+    expect(said()).toContain("Not now.");
   });
 
   test("is not found on a machine that has none of that name, and can come back from a dump", async () => {
@@ -604,4 +657,69 @@ test("a database's name that goes in as another is shown before it is sent", asy
   await press("Make it");
 
   expect(sent[0]).toContain('"database":"ledger-db"');
+});
+
+describe("what the machine took and does not show yet", () => {
+  const forTenSeconds = async (left = 10) => {
+    await settledStep(() => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    if (left > 1) {
+      await forTenSeconds(left - 1);
+    }
+  };
+
+  test.each([
+    ["Make it", "#/databases/new?machine=edge-7", "Name"],
+    ["Restore", "#/databases/edge-7/main/backups", "Name of the new database"],
+  ])(
+    "is not asked for again with %s, but another name is",
+    async (send, hash, label) => {
+      const main = databaseMachine("edge-7", [database("main")]);
+
+      takes = true;
+      reported = [main];
+      await mount(hash, main);
+      await step(() => {
+        restore()?.click();
+      });
+      await type(label, "fresh");
+      jest.useFakeTimers();
+      await settledStep(() => {
+        field(label)?.form?.requestSubmit();
+      });
+      await forTenSeconds();
+      jest.useRealTimers();
+      await settle();
+
+      expect(said()).toContain("edge-7 took this and has not reported fresh");
+      expect(button(send)?.disabled).toBe(true);
+
+      await step(() => {
+        field(label)?.form?.requestSubmit();
+      });
+      await settle();
+
+      expect(sent).toHaveLength(1);
+
+      await type(label, "other");
+
+      expect(button(send)?.disabled).toBe(false);
+
+      await type(label, "fresh");
+
+      expect(button(send)?.disabled).toBe(true);
+
+      reported = [
+        databaseMachine("edge-7", [database("main"), database("fresh")]),
+      ];
+      await step(() => {
+        void refreshAfterChange();
+      });
+      await settle();
+
+      expect(said()).not.toContain("has not reported fresh");
+    }
+  );
 });

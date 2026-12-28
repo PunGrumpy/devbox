@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import type { Role } from "@/lib/roles";
 
+import { createModelHub } from "./search/page/model-hub";
+
 interface Ask {
   readonly body?: unknown;
   readonly method: string;
@@ -59,6 +61,31 @@ const FOR_OWNERS = [
   { method: "POST", path: "/api/machines/edge-7/reboot" },
   { method: "POST", path: "/api/machines/edge-7/updates" },
 ];
+
+const SEARCHED = new Set([
+  ...READS.flatMap(({ path: at }) =>
+    at === "/api/month" ? [] : [`GET ${at}`]
+  ),
+  ...[
+    "backup-database",
+    "backup-project",
+    "database",
+    "deploy",
+    "project",
+    "project-secret",
+  ].map((act) => `POST /api/machines/edge-7/${act}`),
+  "DELETE /api/invites/999",
+  "DELETE /api/notice-places/none",
+  "DELETE /api/people/1",
+  "POST /api/invites",
+  "POST /api/notice-places",
+  "POST /api/notice-places/none/test",
+  "PUT /api/notice-places/none",
+  "PUT /api/people/1",
+]);
+
+const isSearched = ({ method, path: at }: Ask) =>
+  SEARCHED.has(`${method} ${at}`);
 
 const TOKEN = { token: "x".repeat(43) };
 
@@ -136,6 +163,7 @@ const SIGNED_OUT = as("nobody", [
 ]);
 
 const saidSchema = z.object({ body: z.string(), status: z.number() });
+const jsonSchema = z.json();
 const fieldsSchema = z.record(z.string(), z.unknown());
 
 const answer = (
@@ -196,6 +224,27 @@ const askFake = async (ask: AskAs) => {
   return answer(ask, { body: await response.text(), status: response.status });
 };
 
+const askModel = ({ body, method, path: at, role }: AskAs) => {
+  const hub = createModelHub();
+  const { pathname, searchParams } = new URL(at, "https://hub.example.com");
+
+  if (role === "nobody") {
+    hub.change({ people: [] });
+  } else {
+    hub.setRole(role);
+  }
+
+  return answer(
+    { path: at, method, role },
+    hub.answer({
+      method,
+      body: jsonSchema.parse(body ?? null),
+      path: pathname,
+      query: searchParams,
+    })
+  );
+};
+
 beforeAll(async () => {
   fake = fakeOn(await freePort());
 
@@ -219,5 +268,16 @@ describe("the hub the page is made against", () => {
     const signedOut = await Promise.all(SIGNED_OUT.map(askFake));
 
     expect([...signedIn, ...signedOut]).toEqual(real);
+  });
+});
+
+describe("the hub the searches ask", () => {
+  test("answers what they ask it with the status and the fields of the real one", () => {
+    const asks = [...SIGNED_IN, ...SIGNED_OUT].filter(isSearched);
+
+    expect(asks.length).toBeGreaterThan(60);
+    expect(asks.map(askModel)).toEqual(
+      real.filter(({ ask }) => SEARCHED.has(ask.split(": ")[1] ?? ""))
+    );
   });
 });
