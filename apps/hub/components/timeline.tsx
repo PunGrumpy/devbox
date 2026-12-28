@@ -402,9 +402,10 @@ export const ActivityList = ({
     [all, query, show]
   );
 
-  const fill = useFilled(found, {
-    words: happeningWords,
-  });
+  const isOpen = ({ ran }: Happening) =>
+    ran !== null && open.has(runKey(ran.machine, ran.run));
+
+  const fill = useFilled(found, { isTall: isOpen, words: happeningWords });
 
   const draw = (each: Happening) => (
     <Row
@@ -412,9 +413,7 @@ export const ActivityList = ({
       key={each.key}
       machines={machines}
       now={now}
-      open={
-        each.ran !== null && open.has(runKey(each.ran.machine, each.ran.run))
-      }
+      open={isOpen(each)}
       projects={projects}
     />
   );

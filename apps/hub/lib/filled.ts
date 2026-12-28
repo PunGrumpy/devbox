@@ -17,6 +17,7 @@ const onFirstScreen = () =>
     : Number.POSITIVE_INFINITY;
 
 interface FilledOptions<Item> {
+  isTall?: (item: Item) => boolean;
   list?: string;
   reach?: number;
   words?: (item: Item) => readonly string[];
@@ -50,6 +51,7 @@ const widestOf = <Item>(
 };
 
 const NO_WORDS = () => [];
+const NOT_TALL = () => false;
 
 type Part = readonly [from: number, to: number];
 
@@ -89,7 +91,8 @@ const isServerPrinting = () => false;
  * where a page puts a person back, and then every other item, giving way to whatever the person does
  * meanwhile. On a slow computer the clock and each poll would start that second go over, so after
  * half a second it gives way no more. `ListRows` keeps the room of the ones to come, and asks with
- * `show` for those the person has scrolled to. A list that had every one keeps to that however it is
+ * `show` for those the person has scrolled to. An item that `isTall` is drawn at once, since it has
+ * more height than the room kept for it. A list that had every one keeps to that however it is
  * sorted, searched or filtered, unless `list` is another, as what a search finds is.
  *
  * A table is as wide in each column as its widest row, so one that came late would move the columns
@@ -98,7 +101,12 @@ const isServerPrinting = () => false;
  */
 export const useFilled = <Item>(
   items: readonly Item[],
-  { list = "", reach = -1, words = NO_WORDS }: FilledOptions<Item> = {}
+  {
+    isTall = NOT_TALL,
+    list = "",
+    reach = -1,
+    words = NO_WORDS,
+  }: FilledOptions<Item> = {}
 ) => {
   const first = useMemo(() => onFirstScreen(), []);
   const [whole, setWhole] = useState<string | null>(null);
@@ -135,14 +143,14 @@ export const useFilled = <Item>(
     };
   }, [isWhole, list]);
 
-  const isDrawn = (index: number) =>
-    index < first || (index >= near[0] && index < near[1]);
+  const isDrawn = (item: Item, index: number) =>
+    index < first || (index >= near[0] && index < near[1]) || isTall(item);
 
   const left = new Map(
     isWhole
       ? []
       : items.flatMap((item, index) =>
-          isDrawn(index) ? [] : [[item, index] as const]
+          isDrawn(item, index) ? [] : [[item, index] as const]
         )
   );
 
