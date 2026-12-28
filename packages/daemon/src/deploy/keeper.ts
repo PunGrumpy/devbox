@@ -44,7 +44,7 @@ import { dropLeft, pulling, willPull } from "./pulled.ts";
 import { atStep, builtFrom, nowFailed, nowLive, releaseOf } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
-import type { Step } from "./steps.ts";
+import type { Deploying } from "./steps.ts";
 import { filedNow, proxiedHere, sendTo } from "./visitors.ts";
 import { checkedAt, isDue, settledAt } from "./watch.ts";
 import type { Checks } from "./watch.ts";
@@ -114,6 +114,8 @@ export interface Kept {
   passed: Passed | null;
   /** How many times this deploy started its release. */
   starts: number;
+  /** The releases that would not stop. No step waits for them, and `tidy` goes on trying. */
+  readonly stuck: Set<string>;
   /** Whether the live release's container ran at the last look. */
   isLiveUp: boolean;
   /** The volumes its folders are in, at the last look. */
@@ -144,6 +146,7 @@ export const keptOf = (
       name: record.name,
       passed: null,
       starts: 0,
+      stuck: new Set(),
       isLiveUp: false,
       data: [],
       checks: { last: yield* readChecked(places, record.name), misses: 0 },
@@ -222,7 +225,9 @@ const look = (kept: Kept) =>
       containers,
       seen: {
         built: yield* seen.built(name),
-        running: up.map(({ release }) => release),
+        running: up.flatMap(({ release }) =>
+          kept.stuck.has(release) ? [] : [release]
+        ),
         passed: stillPassed ? passed.release : null,
         isFiled: (yield* filedNow(kept.places, name)) === proxied,
         proxied,
@@ -426,7 +431,7 @@ const settleOn = (kept: Kept, release: string) =>
     yield* nowChecked(kept, settledAt(kept.checks, at));
   });
 
-const act = (kept: Kept, step: Step) =>
+const act = (kept: Kept, step: Deploying) =>
   Effect.gen(function* () {
     switch (step.do) {
       case "build": {
@@ -447,10 +452,6 @@ const act = (kept: Kept, step: Step) =>
 
       case "settle": {
         return yield* settleOn(kept, step.release);
-      }
-
-      case "stop": {
-        return yield* remove(kept.name, step.release);
       }
 
       default: {
@@ -535,6 +536,17 @@ const takenOff = (kept: Kept) =>
  */
 export const takeOff = (kept: Kept) => kept.busy.withPermit(takenOff(kept));
 
+const stopStray = (kept: Kept, release: string) =>
+  remove(kept.name, release).pipe(
+    Effect.catch(({ message }) =>
+      Effect.gen(function* () {
+        const out = yield* Output;
+        kept.stuck.add(release);
+        yield* out.log(`devboxd: project ${kept.name}: ${message}`);
+      })
+    )
+  );
+
 const once = (kept: Kept) =>
   Effect.gen(function* () {
     if (kept.record.leaving) {
@@ -546,6 +558,12 @@ const once = (kept: Kept) =>
     const { containers, seen } = yield* look(kept);
     const { deployment } = kept.record;
     const step = stepOf(deployment, seen);
+
+    if (step?.do === "stop") {
+      yield* stopStray(kept, step.release);
+
+      return "again" as const;
+    }
 
     if (step === null) {
       yield* tidy(kept, containers, seen.built);
@@ -606,10 +624,10 @@ const round = (kept: Kept) =>
  * Keeps a project as its record says until it is removed: looks at the machine, does the one step
  * `stepOf` gives, and looks again, so a devboxd that stopped anywhere goes on from there. A step that
  * fails while a release is on its way gives that release up, even one that puts visitors back on the
- * live release, so no deploy waits for ever. Any other that fails is said, and tried again in
- * `LOOK_MS`. A live release that exits is docker's to start again. About once a minute, once
- * nothing is left to do and no release is on its way, it asks the live one its health path, as
- * `ProjectWatch` says.
+ * live release, so no deploy waits for ever. A release that will not stop is said, and holds up
+ * nothing. Any other step that fails is said, and tried again in `LOOK_MS`. A live release that exits
+ * is docker's to start again. About once a minute, once nothing is left to do and no release is on
+ * its way, it asks the live one its health path, as `ProjectWatch` says.
  */
 export const keep = (kept: Kept) =>
   Effect.repeat(round(kept), { until: (went) => went === "gone" });

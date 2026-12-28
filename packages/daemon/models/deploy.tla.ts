@@ -29,6 +29,7 @@ let quiet = 0;
 let everPassed: string[] = [];
 let stoppedServing = false;
 let keptWaiting = false;
+let leftRunning = false;
 
 const without = (releases: string[], release: string) =>
   releases.filter((each) => each !== release);
@@ -74,6 +75,9 @@ const isLost = () => {
   return proxied !== next || !running.includes(proxied);
 };
 
+const hasStray = () =>
+  running.some((release) => release !== live && release !== next);
+
 /** devboxd looks at the machine and decides one step. */
 export const look = () => {
   if (decided !== null) {
@@ -90,6 +94,7 @@ export const look = () => {
   }
 
   keptWaiting ||= isLost() && step.do !== "switch";
+  leftRunning ||= hasStray() && step.do !== "switch" && step.do !== "stop";
   decided = step;
   quiet += 1;
 };
@@ -223,6 +228,9 @@ export const neverStopsWhatServes = () => !stoppedServing;
  * anything slower, such as a build.
  */
 export const neverKeepsVisitorsWaiting = () => !keptWaiting;
+
+/** A release that is neither live nor on its way stops before anything is built or started. */
+export const neverLeavesAnotherRunning = () => !leftRunning;
 
 /** Visitors are only ever sent to a release that passed its check, and only one becomes live. */
 export const servesOnlyWhatPassed = () =>

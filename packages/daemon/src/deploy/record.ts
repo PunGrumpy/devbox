@@ -9,7 +9,7 @@ import type {
 import { Schema } from "effect";
 
 import { askedFor, givenUp, settled } from "./steps.ts";
-import type { Step } from "./steps.ts";
+import type { Deploying } from "./steps.ts";
 
 const STEPS = ["build", "start", "check", "switch", "settle"] as const;
 
@@ -243,8 +243,8 @@ export const askKept = (record: ProjectRecord, asked: Asked) => {
 };
 
 /** `record` with its next release at `step`. */
-export const atStep = (record: ProjectRecord, step: Step) =>
-  step.do === "stop" || record.deployment.next === null
+export const atStep = (record: ProjectRecord, step: Deploying) =>
+  record.deployment.next === null
     ? record
     : changing(record, record.deployment.next, { step: step.do });
 
