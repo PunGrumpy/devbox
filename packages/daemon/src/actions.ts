@@ -1,3 +1,19 @@
+import path from "node:path";
+
+import { SnapshotId } from "@devbox/machine/backup-plan.ts";
+import {
+  BACKUP_ACT_REFUSED,
+  BACKUP_NOT_STARTED,
+  BACKUP_SETTINGS_REFUSED,
+  BACKUP_STILL_ON,
+  BACKUP_UNOPENED,
+  isBackupAct,
+  NO_BACKUP_SETTINGS,
+  NO_BACKUP_TIMER,
+  openPlace,
+  SNAPSHOT_REFUSED,
+} from "@devbox/machine/backup-settings.ts";
+import type { BackupAct } from "@devbox/machine/backup-settings.ts";
 import type { BoardRead } from "@devbox/machine/board-read.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
 import { logReadOf } from "@devbox/machine/fields.ts";
@@ -22,6 +38,7 @@ import {
 import type {
   AppStatus,
   Backup,
+  BackupSetup,
   Chosen,
   Devbox,
   Doctor,
@@ -39,6 +56,13 @@ import type {
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { choicesOf, withChoices } from "./apply.ts";
+import {
+  backupKeyHere,
+  backupSetupHere,
+  hasBackupTimer,
+  startBackupHere,
+  stopBackupsHere,
+} from "./backup-here.ts";
 import { readBoard } from "./board.ts";
 import { writeSecret } from "./dial.ts";
 import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
@@ -72,6 +96,7 @@ export type ReplyBody =
       readonly units: readonly UnitStatus[];
       /** Left out of the answer where no backups are set up. */
       readonly backup: Backup | undefined;
+      readonly backupSetup: BackupSetup;
       readonly devbox: Devbox;
       /** Left out of the answer on a machine with no os-release. */
       readonly os: Os | undefined;
@@ -155,8 +180,9 @@ const singleFlight = <A>(whileRunning: A) => {
 /**
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
- * read a run's log or the Board, and leave. One run at a time: a second while one goes is refused.
- * One that was taken goes to its end, though the socket it came over drops.
+ * read a run's log or the Board, back up what agents remember, and leave. One run at a time: a second
+ * while one goes is refused. One that was taken goes to its end, though the socket it came over
+ * drops.
  */
 export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
   Effect.gen(function* () {
@@ -195,11 +221,41 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
             );
       });
 
+    const spawned = (
+      run: RunFiles,
+      argv: readonly string[],
+      env: Readonly<Record<string, string>>,
+      input: string
+    ) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const stdin = `${run.log}.in`;
+
+        return yield* writeSecret(stdin, input).pipe(
+          Effect.andThen(
+            computer.spawnDetached(argv, {
+              env,
+              stdin,
+              log: run.log,
+              exit: run.exit,
+            })
+          ),
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+          Effect.ensuring(fs.remove(stdin, { force: true }).pipe(Effect.ignore))
+        );
+      });
+
     const start = (
       what: RunWhat,
       said: string,
-      args: (up: readonly string[]) => readonly string[],
-      prepare: Effect.Effect<Option.Option<Reply>, never, FileSystem.FileSystem>
+      args: (up: readonly string[], run: RunFiles) => readonly string[],
+      prepare: Effect.Effect<
+        Option.Option<Reply>,
+        never,
+        FileSystem.FileSystem
+      >,
+      input = ""
     ) =>
       Effect.gen(function* () {
         const setUp = yield* lastSetUp(home);
@@ -222,16 +278,20 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
 
         const env = yield* userManagerEnv;
 
-        const begun = yield* begin(data, what, undefined, (run) =>
-          Effect.as(
-            computer.spawnDetached([...computer.self, ...args(up)], {
-              env,
-              log: run.log,
-              exit: run.exit,
-            }),
-            true
-          )
-        );
+        const begun = yield* begin(data, what, undefined, (run) => {
+          const argv = [...computer.self, ...args(up, run)];
+
+          return input === ""
+            ? Effect.as(
+                computer.spawnDetached(argv, {
+                  env,
+                  log: run.log,
+                  exit: run.exit,
+                }),
+                true
+              )
+            : spawned(run, argv, env, input);
+        });
 
         if (Result.isFailure(begun)) {
           return begun.failure;
@@ -338,7 +398,6 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
 
     const installing = (install: Install, script: string) =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
         const data = yield* dataOf(home);
         const env = yield* userManagerEnv;
 
@@ -346,25 +405,7 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
           data,
           "install",
           installingOf(install),
-          (run) => {
-            const input = `${run.log}.in`;
-
-            return writeSecret(input, script).pipe(
-              Effect.andThen(
-                computer.spawnDetached(sshArgv(install), {
-                  env,
-                  log: run.log,
-                  exit: run.exit,
-                  stdin: input,
-                })
-              ),
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
-              Effect.ensuring(
-                fs.remove(input, { force: true }).pipe(Effect.ignore)
-              )
-            );
-          }
+          (run) => spawned(run, sshArgv(install), env, script)
         );
 
         if (Result.isFailure(begun)) {
@@ -392,6 +433,130 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
             oneRunAtATime(installing(asked, script)),
         }
       );
+
+    const setUpBackups = (settings: string) =>
+      start(
+        "backup",
+        "the hub asked to turn nightly backups on, running devbox backup setup",
+        () => ["backup", "setup"],
+        nothingFirst,
+        settings
+      );
+
+    const turnBackupsOn = (settings: string | undefined) =>
+      Effect.gen(function* () {
+        const { place, timer } = yield* backupSetupHere(home);
+
+        if (timer === "none") {
+          return refuse(409, NO_BACKUP_TIMER);
+        }
+
+        if (settings === undefined) {
+          return place === null
+            ? refuse(409, NO_BACKUP_SETTINGS)
+            : yield* setUpBackups("");
+        }
+
+        const key = yield* backupKeyHere(home);
+
+        if (Option.isNone(key)) {
+          return refuse(409, BACKUP_UNOPENED);
+        }
+
+        const opened = yield* Effect.promise(
+          async () => await openPlace(key.value, settings)
+        );
+
+        return Result.isFailure(opened)
+          ? refuse(
+              opened.failure === BACKUP_SETTINGS_REFUSED ? 400 : 409,
+              opened.failure
+            )
+          : yield* setUpBackups(settings);
+      });
+
+    const runBackup = Effect.gen(function* () {
+      const { off, place } = yield* backupSetupHere(home);
+
+      if (place === null || off) {
+        return refuse(409, NO_BACKUP_SETTINGS);
+      }
+
+      if (!(yield* hasBackupTimer(home))) {
+        return refuse(409, NO_BACKUP_TIMER);
+      }
+
+      if (!(yield* startBackupHere(home))) {
+        return refuse(502, BACKUP_NOT_STARTED);
+      }
+
+      yield* out.log(`${who}: the hub asked for a backup, started one`);
+
+      return reply(202, { asked: true });
+    });
+
+    const restoreBackup = (snapshot: string | undefined) =>
+      Effect.gen(function* () {
+        const id = Schema.decodeUnknownOption(SnapshotId)(snapshot);
+
+        if (Option.isNone(id)) {
+          return refuse(400, SNAPSHOT_REFUSED);
+        }
+
+        if ((yield* backupSetupHere(home)).place === null) {
+          return refuse(409, NO_BACKUP_SETTINGS);
+        }
+
+        return yield* start(
+          "restore",
+          `the hub asked to bring snapshot ${id.value} back, running devbox backup restore`,
+          (_, run) => [
+            "backup",
+            "restore",
+            path.join(home, `restored-${run.id}`),
+            "--snapshot",
+            id.value,
+          ],
+          nothingFirst
+        );
+      });
+
+    const turnBackupsOff = Effect.gen(function* () {
+      if ((yield* backupSetupHere(home)).place === null) {
+        return refuse(409, NO_BACKUP_SETTINGS);
+      }
+
+      if (!(yield* hasBackupTimer(home))) {
+        return refuse(409, NO_BACKUP_TIMER);
+      }
+
+      if (yield* anyRunning(runsDir(yield* dataOf(home)))) {
+        return busy;
+      }
+
+      if (!(yield* stopBackupsHere(home))) {
+        return refuse(502, BACKUP_STILL_ON);
+      }
+
+      yield* out.log(`${who}: the hub asked to turn nightly backups off`);
+
+      return reply(200, { asked: true });
+    });
+
+    const backupMemory = ({ fields: { act, settings, snapshot } }: Asked) => {
+      if (!isBackupAct(act)) {
+        return Effect.succeed(refuse(400, BACKUP_ACT_REFUSED));
+      }
+
+      const acts = {
+        "turn-on": turnBackupsOn(settings),
+        run: runBackup,
+        restore: restoreBackup(snapshot),
+        "turn-off": turnBackupsOff,
+      } satisfies Record<BackupAct, Effect.Effect<Reply, never, unknown>>;
+
+      return oneRunAtATime(acts[act]);
+    };
 
     const log = ({ fields }: Asked) =>
       Result.match(logReadOf(fields), {
@@ -483,5 +648,6 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
       ["log", log],
       ["board", board],
       ["leave", leave],
+      ["backup-memory", backupMemory],
     ]) satisfies ReadonlyMap<string, Action>;
   });

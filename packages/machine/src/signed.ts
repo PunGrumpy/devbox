@@ -209,6 +209,7 @@ export type Do =
   | "log"
   | "board"
   | "leave"
+  | "backup-memory"
   | RootOp;
 
 const SignedFields = Schema.Struct({
@@ -242,6 +243,8 @@ const SignedFields = Schema.Struct({
   replace: Schema.optionalKey(Schema.String),
   dump: Schema.optionalKey(Schema.String),
   without: Schema.optionalKey(Schema.String),
+  settings: Schema.optionalKey(Schema.String),
+  snapshot: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -257,6 +260,8 @@ const SignedFields = Schema.Struct({
  * and version, for a connection its project, the env name that gets the address and whether that may
  * replace a value, for a dump to restore its id, in `from` the
  * database it is of and in `without` the projects to leave out, with a comma between, and who asks.
+ * One about the backups of what agents remember says what to do in `act`, and carries the settings
+ * sealed to the machine or the id of the snapshot to bring back.
  */
 export type Fields = typeof SignedFields.Type;
 
