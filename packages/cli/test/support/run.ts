@@ -648,3 +648,11 @@ export const withT3 = (args: readonly string[]) =>
   args.some((arg) => arg === "--apps" || arg.startsWith("--apps="))
     ? args
     : ["--apps", "t3", ...args];
+
+/** Runs `devbox up` with `args` on `m`, with T3 Code unless `args` name apps. */
+export const up = async (m: FakeMachine, ...args: readonly string[]) =>
+  await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    ["up", ...withT3(args)],
+    { machine: m }
+  );

@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { WorkspaceStatus } from "@devbox/machine/vitals.ts";
 import {
   AdoptCheck,
@@ -182,11 +183,8 @@ const NO_HUB = "devboxd has no connection to the hub";
 
 const hubMissingNow = Effect.gen(function* () {
   const host = yield* Host;
-  const fs = yield* FileSystem.FileSystem;
 
-  const connected = yield* fs
-    .exists(hubConnectedIn(runtimeOf(host.rootDir)))
-    .pipe(Effect.orElseSucceed(() => false));
+  const connected = yield* exists(hubConnectedIn(runtimeOf(host.rootDir)));
 
   return connected ? null : NO_HUB;
 });

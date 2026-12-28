@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { makeMachine, ok } from "./support/host.ts";
-import { devbox, withT3 } from "./support/run.ts";
+import { up } from "./support/run.ts";
 
 const machineWithTempCheckout = (
   options: { hubGitTree?: string; buildFails?: boolean } = {}
@@ -34,15 +34,6 @@ const machineWithTempCheckout = (
 
   return { m, checkout, state };
 };
-
-const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
 
 const builds = (m: ReturnType<typeof makeMachine>, from = 0) =>
   m.calls

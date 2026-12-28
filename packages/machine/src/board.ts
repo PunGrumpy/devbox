@@ -3,14 +3,13 @@ import path from "node:path";
 import { Data, Effect, FileSystem, Option, Schema } from "effect";
 
 import type { AppId } from "./app-list.ts";
-import { AppFailed } from "./apps.ts";
+import { AppFailed, failedAs, mustRun } from "./apps.ts";
 import { Host } from "./host.ts";
-import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
 import { owe, readOwed, settle } from "./owed.ts";
+import { exists } from "./paths.ts";
 import {
   processEnv,
-  settingsFor,
   shellQuote,
   SYSTEM_PATH,
   systemctl,
@@ -123,7 +122,7 @@ export const boardUnitFile = (scope: BoardScope, data: string, user: string) =>
     "",
     "[Service]",
     ...(scope === "system" ? [`User=${user}`] : []),
-    ...unitEnvironment(processEnv(settingsFor(data), SYSTEM_PATH)),
+    ...unitEnvironment(processEnv(data, SYSTEM_PATH)),
     `ExecStart=${boardServeArgv(data).map(systemdQuote).join(" ")}`,
     "Restart=always",
     "RestartSec=5",
@@ -167,7 +166,7 @@ export const planBoard = (
     const host = yield* Host;
 
     const node = yield* host.run(["node", "--version"], {
-      env: processEnv(settingsFor(data), SYSTEM_PATH),
+      env: processEnv(data, SYSTEM_PATH),
     });
 
     const version = node.stdout.trim();
@@ -184,21 +183,7 @@ export const planBoard = (
     });
   });
 
-const must = (argv: readonly string[], options?: RunOptions) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-    const ran = yield* host.run(argv, options);
-
-    if (ran.code !== 0) {
-      return yield* new AppFailed({
-        id: "board",
-        message: `${argv.join(" ")} exited with ${ran.code}`,
-        hint: ran.stderr.trim() || undefined,
-      });
-    }
-
-    return ran;
-  });
+const must = mustRun("board");
 
 const tooOld = (found: Option.Option<string>, tools: readonly ToolId[]) =>
   new AppFailed({
@@ -367,7 +352,7 @@ export const ensureBoard = (at: At, added: boolean) =>
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
-    const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
+    const env = processEnv(at.data);
 
     if (at.board._tag === "Off") {
       return 0;
@@ -451,11 +436,7 @@ export const ensureBoard = (at: At, added: boolean) =>
     }
 
     return changes + (yield* keepRunning(at.board.scope, at));
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "board", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("board")));
 
 const BOARD_SCOPES: readonly BoardScope[] = ["user", "system"];
 
@@ -490,10 +471,7 @@ export const removeBoard = (
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
-    const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+    const env = processEnv(at.data);
 
     let changes = 0;
 
@@ -556,8 +534,4 @@ export const removeBoard = (
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "board", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("board")));

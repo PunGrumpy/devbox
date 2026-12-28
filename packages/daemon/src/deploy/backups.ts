@@ -10,6 +10,7 @@ import {
 } from "@devbox/machine/backup-run.ts";
 import type { Repository } from "@devbox/machine/backup-run.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import {
   BACKUP_RUNNING,
   NO_BACKUP,
@@ -225,7 +226,6 @@ export const verifyProject = (places: BackupPlaces, project: string) =>
 
 const sayWhereTo = (project: string, target: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
 
     const volumes = yield* volumesOf(project).pipe(
@@ -239,9 +239,7 @@ const sayWhereTo = (project: string, target: string) =>
 
       const restored = path.join(target, live);
 
-      const isThere =
-        live !== "" &&
-        (yield* fs.exists(restored).pipe(Effect.orElseSucceed(() => false)));
+      const isThere = live !== "" && (yield* exists(restored));
 
       if (isThere) {
         yield* out.log(`  ${restored} holds ${at}, from the volume ${volume}`);

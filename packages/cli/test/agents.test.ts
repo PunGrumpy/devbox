@@ -355,12 +355,12 @@ describe("--agents", () => {
   });
 
   test("parseAgentsFlag reads pick, none and lists", () => {
-    expect(parseAgentsFlag("pick")._tag).toBe("Success");
+    expect(parseAgentsFlag("pick")).toMatchObject({ success: "pick" });
     expect(parseAgentsFlag(" none ")).toMatchObject({
-      success: { _tag: "Set", ids: [] },
+      success: [],
     });
     expect(parseAgentsFlag("opencode, claude")).toMatchObject({
-      success: { _tag: "Set", ids: ["claude", "opencode"] },
+      success: ["claude", "opencode"],
     });
     expect(parseAgentsFlag("claude,pick")._tag).toBe("Failure");
   });

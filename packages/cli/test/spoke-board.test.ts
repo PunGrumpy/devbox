@@ -5,57 +5,29 @@ import path from "node:path";
 import { boardTokenFile } from "@devbox/daemon/board.ts";
 import { BOARD_REPLY_BYTES, BoardRead } from "@devbox/machine/board-read.ts";
 import { BOARD_URL } from "@devbox/machine/board.ts";
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
-import { Effect, Schema } from "effect";
 
-import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { dashedHubKey } from "./support/keys.ts";
-import { start, waitForSpoke } from "./support/run.ts";
+import { ask, running } from "./support/spoke.ts";
 
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
 const TOKEN = "made-up-board-token-0123456789";
 
 const withSpoke = async (
   m: FakeMachine,
   check: (base: string) => Promise<void>
 ) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), `--trust=${KEY}`],
-    { machine: m }
-  );
-
-  await waitForSpoke(spoke);
+  const { spoke, base } = await running(m);
 
   try {
-    await check(`http://127.0.0.1:${port}`);
+    await check(base);
   } finally {
     await spoke.stop();
   }
 };
 
 const askBoard = async (base: string) => {
-  const challenge = await fetch(`${base}/api/challenge`);
-
-  const { nonce } = readJson(
-    Schema.Struct({ nonce: Schema.String }),
-    await challenge.text()
-  );
-
-  const signed = signRequest(hubKey, new Date(), nonce, "board");
-
-  const response = await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signed.headers },
-    body: signed.body,
-  });
-
+  const response = await ask(base, "board");
   const text = await response.text();
 
   return { text, status: response.status, read: readJson(BoardRead, text) };

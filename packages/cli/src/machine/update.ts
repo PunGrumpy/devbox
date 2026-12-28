@@ -1,5 +1,5 @@
 import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
-import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
+import { checkoutOf, firstLine, headOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
@@ -8,8 +8,9 @@ import {
   readOwed,
   settle,
 } from "@devbox/machine/owed.ts";
-import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
-import { Effect, FileSystem, Option, Result, Schema } from "effect";
+import { exists } from "@devbox/machine/paths.ts";
+import { processEnv } from "@devbox/machine/settings.ts";
+import { Effect, Option, Result, Schema } from "effect";
 import { Command } from "effect/cli";
 
 export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
@@ -19,8 +20,6 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
     hint: Schema.optional(Schema.String),
   }
 ) {}
-
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 const PULL_MS = 5 * 60 * 1000;
 
@@ -150,16 +149,15 @@ const updateMise = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
-    const fs = yield* FileSystem.FileSystem;
     const { mise } = pathsOf(data);
 
-    if (!(yield* fs.exists(mise).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(mise))) {
       yield* out.log(`mise: not at ${mise}, skipped`);
 
       return;
     }
 
-    const env = processEnv(settingsFor(data), host.path);
+    const env = processEnv(data, host.path);
     const self = yield* host.run([mise, "self-update", "--yes"], { env });
 
     yield* out.log(

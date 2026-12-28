@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { AGENTS } from "@devbox/machine/agent-list.ts";
 import { DEFAULT_AGENTS, parseAgentsFlag } from "@devbox/machine/agents.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
-import { defaultApps, parseAppsFlag } from "@devbox/machine/apps.ts";
+import {
+  defaultApps,
+  normalizeApps,
+  parseAppsFlag,
+} from "@devbox/machine/apps.ts";
 import { skillRefOf } from "@devbox/machine/fields.ts";
 import {
   normalizeRefs,
@@ -12,7 +16,11 @@ import {
 } from "@devbox/machine/skill-refs.ts";
 import { NO_SKILLS } from "@devbox/machine/skills.ts";
 import { TOOLS } from "@devbox/machine/tool-list.ts";
-import { DEFAULT_TOOLS, parseToolsFlag } from "@devbox/machine/tools.ts";
+import {
+  DEFAULT_TOOLS,
+  normalizeTools,
+  parseToolsFlag,
+} from "@devbox/machine/tools.ts";
 import { Result } from "effect";
 
 import {
@@ -79,7 +87,7 @@ describe("the hub page's New machine", () => {
     expect(flagAfter(built.command, "--apps")).toBe("none");
     expect(
       Result.getOrThrow(parseAppsFlag(flagAfter(built.command, "--apps")))
-    ).toMatchObject({ _tag: "Set", ids: [] });
+    ).toEqual(normalizeApps([]));
   });
 
   test("offers the apps devbox up sets up", () => {
@@ -134,13 +142,12 @@ describe("the hub page's New machine", () => {
     ).toBe(true);
     expect(
       Result.getOrThrow(parseSkillsFlag(flagAfter(built.command, "--skills")))
-    ).toMatchObject({
-      _tag: "Set",
-      refs: normalizeRefs([
+    ).toEqual(
+      normalizeRefs([
         { repo: "vercel/turborepo", skill: null },
         { repo: "acme/skills", skill: "grill-me" },
-      ]),
-    });
+      ])
+    );
   });
 
   test("a recipe with no tools says none, which devbox up reads as no tools", () => {
@@ -159,6 +166,6 @@ describe("the hub page's New machine", () => {
 
     expect(
       Result.getOrThrow(parseToolsFlag(flagAfter(built.command, "--tools")))
-    ).toMatchObject({ _tag: "Set", ids: [] });
+    ).toEqual(normalizeTools([]));
   });
 });

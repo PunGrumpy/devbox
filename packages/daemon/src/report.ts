@@ -6,7 +6,7 @@ import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
 import type { Devbox, Run, SelfKind } from "@devbox/machine/vitals.ts";
 import { keepable, WorkspaceFrame } from "@devbox/machine/wire.ts";
-import { MAX_AGENT_LINE_BYTES } from "@devbox/machine/workspace.ts";
+import { MAX_AGENT_LINE_BYTES, bytesOf } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { appsOf, probeApps } from "./apps.ts";
@@ -181,8 +181,6 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
 
     return frameOf(fitRuns(runs, (kept) => keepable(frameOf(kept))));
   });
-
-const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
 /**
  * The workspace's half as the line the agent sends devboxd, its oldest run lines dropped first until

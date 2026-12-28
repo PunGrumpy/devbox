@@ -36,6 +36,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { recordUp } from "./support/files.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine, FakeSocket } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -63,20 +64,6 @@ const recordTrade = (m: FakeMachine, hub: string, token: string) => {
       hub,
       codeSha256: sha256("made-up-code"),
       tokenSha256: sha256(token),
-    })
-  );
-};
-
-const recordSetUp = (m: FakeMachine) => {
-  writeFileSync(
-    path.join(m.home, ".config", "devbox", "machine.json"),
-    JSON.stringify({
-      name: "edge-7",
-      port: 3773,
-      data: path.join(m.base, "data"),
-      baseDir: path.join(m.base, "data", ".t3"),
-      t3: path.join(m.base, "data", ".local", "bin", "t3"),
-      up: SET_UP,
     })
   );
 };
@@ -147,7 +134,7 @@ const joinedMachine = () => {
   };
 
   saveJoinToken(m);
-  recordSetUp(m);
+  recordUp(m, SET_UP);
 
   return m;
 };

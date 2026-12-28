@@ -485,15 +485,15 @@ const isSkills = (value: string | undefined, text: string | undefined) => {
     return value === text;
   }
 
-  const flag = Result.getOrThrow(parseSkillsFlag(value));
+  const refs = Result.getOrThrow(parseSkillsFlag(value));
   const meant = refsMeant(text);
 
   return (
-    flag._tag === "Set" &&
+    refs !== "pick" &&
     holds(
       isWord(value),
       refsMeant(value).every((ref) => meant.includes(ref)),
-      byRepo(flag.refs).every((group) => isAddedAndRemoved(group, meant))
+      byRepo(refs).every((group) => isAddedAndRemoved(group, meant))
     )
   );
 };

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Effect, FileSystem, Option } from "effect";
 
-import { AppFailed } from "./apps.ts";
+import { AppFailed, failedAs } from "./apps.ts";
 import { Host } from "./host.ts";
 import type { Ran } from "./host.ts";
 import { Output } from "./output.ts";
@@ -220,11 +220,7 @@ export const ensureCapy = (home: string) =>
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "capy", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("capy")));
 
 /**
  * Has Capy stop its service and delete the unit it wrote, then deletes the dock. Each step runs
@@ -295,8 +291,4 @@ export const removeCapy = (home: string, own: ReadonlySet<string>) =>
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "capy", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("capy")));

@@ -3,7 +3,6 @@ import path from "node:path";
 import {
   Brand,
   Config,
-  Data,
   Effect,
   FileSystem,
   Option,
@@ -40,19 +39,10 @@ export const DEFAULT_TOOLS = normalizeTools(
   TOOLS.flatMap((tool) => (tool.byDefault ? [tool.id] : []))
 );
 
-export type ToolsFlag = Data.TaggedEnum<{
-  Pick: {};
-  Set: { readonly ids: ToolIds };
-}>;
-
-export const ToolsFlag = Data.taggedEnum<ToolsFlag>();
-
 /** `--tools`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseToolsFlag = (text: string) =>
   Result.map(parseIdsFlag(TOOL_REGISTRY, text), (ids) =>
-    ids === "pick"
-      ? ToolsFlag.Pick()
-      : ToolsFlag.Set({ ids: normalizeTools(ids) })
+    ids === "pick" ? ids : normalizeTools(ids)
   );
 
 const TOOL_SOURCES = ["flag", "picked", "saved", "default"] as const;
@@ -228,13 +218,13 @@ export const toolsOnDisk = (data: string, home: string) =>
 
 /** The flag wins, then the saved list, then the defaults. Only `--tools pick` asks. */
 export const chooseTools = (
-  flag: Option.Option<ToolsFlag>,
+  flag: Option.Option<"pick" | ToolIds>,
   saved: Option.Option<ToolIds>
 ) =>
   Effect.gen(function* () {
     if (Option.isSome(flag)) {
-      if (flag.value._tag === "Set") {
-        return { ids: flag.value.ids, from: "flag" } satisfies ToolChoice;
+      if (flag.value !== "pick") {
+        return { ids: flag.value, from: "flag" } satisfies ToolChoice;
       }
 
       const picked = yield* pickIds(

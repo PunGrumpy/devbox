@@ -20,6 +20,7 @@ import { Effect, Option } from "effect";
 
 import { postStart } from "../../src/machine/setup.ts";
 import { SOURCED_BY_DEVBOX } from "../../src/machine/shell.ts";
+import { write } from "../support/files.ts";
 import { makeMachine, ok } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
 import { dashedHubKey } from "../support/keys.ts";
@@ -276,11 +277,6 @@ const ONE_SESSION = (() => {
 const textOf = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : "";
 
-const put = (file: string, text: string) => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, text);
-};
-
 const ownFiles: Readonly<Record<Own, Readonly<Record<string, string>>>> = {
   browser: {
     ".local/bin/agent-browser": "my own agent-browser\n",
@@ -338,10 +334,13 @@ class Played {
     this.data = this.first;
     m.self = ["/opt/bun", path.join(this.checkout, "packages/cli/src/cli.ts")];
     mkdirSync(path.join(this.checkout, "apps/hub/out"), { recursive: true });
-    put(path.join(m.etc, "passwd"), "agent:x:1000:1000::/home:/usr/bin/zsh\n");
+    write(
+      path.join(m.etc, "passwd"),
+      "agent:x:1000:1000::/home:/usr/bin/zsh\n"
+    );
 
     for (const data of [this.first, this.second]) {
-      put(path.join(data, ".local/bin/mise"), "");
+      write(path.join(data, ".local/bin/mise"), "");
     }
 
     if (world.sessions) {
@@ -356,11 +355,11 @@ class Played {
       }
     }
 
-    put(path.join(m.home, ".capy/dock/credential.json"), "{}");
+    write(path.join(m.home, ".capy/dock/credential.json"), "{}");
 
     for (const what of world.own) {
       for (const [file, text] of Object.entries(ownFiles[what])) {
-        put(path.join(m.home, file), text);
+        write(path.join(m.home, file), text);
       }
     }
 

@@ -6,6 +6,7 @@ import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
 import { owe, readOwed, settle } from "./owed.ts";
+import { exists } from "./paths.ts";
 import { shellQuote } from "./settings.ts";
 import { runSystemctl, userManagerAnswers, userManagerEnv } from "./systemd.ts";
 import { rexDevice } from "./vitals.ts";
@@ -175,15 +176,11 @@ const joinAtStart = (
 export const ensureRex = (name: string, home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const device = rexDevice(name);
     const userEnv = yield* userManagerEnv;
 
     const run = (argv: readonly string[]) => host.run(argv, { env: userEnv });
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     const must = mustWith(userEnv);
 
@@ -358,9 +355,6 @@ export const removeRex = (home: string, own: ReadonlySet<string>) =>
     if (host.platform !== "linux") {
       return 0;
     }
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     const ownServer = rexServerParts(home).some((part) => own.has(part));
 

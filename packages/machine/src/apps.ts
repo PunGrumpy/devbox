@@ -1,14 +1,6 @@
 import path from "node:path";
 
-import {
-  Brand,
-  Data,
-  Effect,
-  FileSystem,
-  Option,
-  Result,
-  Schema,
-} from "effect";
+import { Brand, Effect, Option, Result, Schema } from "effect";
 
 import { APP_IDS, appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
@@ -20,6 +12,9 @@ import {
   readSavedIds,
 } from "./choice.ts";
 import type { Registry } from "./choice.ts";
+import { Host } from "./host.ts";
+import type { RunOptions } from "./host.ts";
+import { exists } from "./paths.ts";
 
 export const APP_REGISTRY: Registry<AppId> = {
   noun: "app",
@@ -39,17 +34,10 @@ export const normalizeApps = (ids: Iterable<AppId>) => {
   return AppIds(APP_IDS.filter((id) => wanted.has(id)));
 };
 
-export type AppsFlag = Data.TaggedEnum<{
-  Pick: {};
-  Set: { readonly ids: AppIds };
-}>;
-
-export const AppsFlag = Data.taggedEnum<AppsFlag>();
-
 /** `--apps`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseAppsFlag = (text: string) =>
   Result.map(parseIdsFlag(APP_REGISTRY, text), (ids) =>
-    ids === "pick" ? AppsFlag.Pick() : AppsFlag.Set({ ids: normalizeApps(ids) })
+    ids === "pick" ? ids : normalizeApps(ids)
   );
 
 const APP_SOURCES = ["flag", "picked", "saved", "rex", "default"] as const;
@@ -110,8 +98,6 @@ export type T3Here = "none" | "unlisted" | "listed";
 
 export const t3Here = (data: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     const recorded = yield* readSavedIds(
       APP_REGISTRY,
       installedFile(APP_REGISTRY, data)
@@ -121,9 +107,7 @@ export const t3Here = (data: string) =>
       return "listed" satisfies T3Here;
     }
 
-    const installed = yield* fs
-      .exists(t3PackageFile(data))
-      .pipe(Effect.orElseSucceed(() => false));
+    const installed = yield* exists(t3PackageFile(data));
 
     return (installed ? "unlisted" : "none") satisfies T3Here;
   });
@@ -206,7 +190,7 @@ export const chosenApps = (
  * a run without the flag would set up ticked, and the answer counts as the flag.
  */
 export const chooseApps = (
-  flag: Option.Option<AppsFlag>,
+  flag: Option.Option<"pick" | AppIds>,
   saved: Option.Option<AppIds>,
   rex: boolean,
   data: string
@@ -219,20 +203,20 @@ export const chooseApps = (
     const t3 = yield* t3Here(data);
 
     const ids =
-      flag.value._tag === "Set"
-        ? flag.value.ids
-        : normalizeApps(
+      flag.value === "pick"
+        ? normalizeApps(
             yield* pickIds(
               APP_REGISTRY,
               "Which apps should this machine run?",
               decideApps({ flag: Option.none(), saved, rex, t3 }).ids
             )
-          );
+          )
+        : flag.value;
 
     return decideApps({
       flag: Option.some({
         ids,
-        from: flag.value._tag === "Set" ? "flag" : "picked",
+        from: flag.value === "pick" ? "picked" : "flag",
       }),
       saved,
       rex,
@@ -246,3 +230,26 @@ export class AppFailed extends Schema.TaggedError<AppFailed>()("AppFailed", {
   message: Schema.String,
   hint: Schema.optional(Schema.String),
 }) {}
+
+export const failedAs =
+  (id: AppId) =>
+  ({ message }: { readonly message: string }) =>
+    Effect.fail(new AppFailed({ id, message }));
+
+/** Runs a command the app is not set up without. */
+export const mustRun =
+  (id: AppId) => (argv: readonly string[], options?: RunOptions) =>
+    Effect.gen(function* () {
+      const host = yield* Host;
+      const ran = yield* host.run(argv, options);
+
+      if (ran.code !== 0) {
+        return yield* new AppFailed({
+          id,
+          message: `${argv.join(" ")} exited with ${ran.code}`,
+          hint: ran.stderr.trim() || undefined,
+        });
+      }
+
+      return ran;
+    });

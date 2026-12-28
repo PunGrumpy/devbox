@@ -50,7 +50,7 @@ import {
   settle,
   writeOwed,
 } from "@devbox/machine/owed.ts";
-import { AbsolutePath, isUnderRoot } from "@devbox/machine/paths.ts";
+import { AbsolutePath, exists, isUnderRoot } from "@devbox/machine/paths.ts";
 import { whileSettingUp } from "@devbox/machine/setting-up.ts";
 import {
   gitEntries,
@@ -92,6 +92,7 @@ import {
   DEVBOX_UNITS,
   installedHere,
   scopeInUse,
+  SCOPES,
   STOPPED,
 } from "@devbox/machine/unit-scope.ts";
 import type { Installed, Scope } from "@devbox/machine/unit-scope.ts";
@@ -126,7 +127,6 @@ import {
   dropInPath,
   machineInfoPath,
   profilePath,
-  SCOPES,
   ServeState,
   Supervisor,
   T3Runner,
@@ -270,19 +270,16 @@ const resolveRunner = (supervisor: Supervisor, config: MachineConfig) =>
       return T3Runner.T3Service({ sandbox: unshare.code === 0 });
     }
 
-    return T3Runner.Devbox({ supervisor });
+    return T3Runner.Devbox();
   });
 
 const resolveNpm = (config: MachineConfig, home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { mise, npmShim } = pathsOf(config.data);
 
-    const shimReady = fs
-      .exists(npmShim)
-      .pipe(Effect.orElseSucceed(() => false));
+    const shimReady = exists(npmShim);
 
     if (yield* host.which("npm")) {
       return "npm";
@@ -292,7 +289,7 @@ const resolveNpm = (config: MachineConfig, home: string) =>
       return npmShim;
     }
 
-    const env = processEnv(settingsFor(config.data), process.env.PATH ?? "");
+    const env = processEnv(config.data);
     yield* out.log("node: npm is missing, installing Node LTS with mise");
 
     if ((yield* host.run(["dpkg", "-s", "libatomic1"])).code === 1) {
@@ -426,7 +423,7 @@ const gather = (
       ? Option.none<string>()
       : yield* Effect.map(
           host.run([npm, "view", `t3@${config.channel}`, "version"], {
-            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+            env: processEnv(config.data),
           }),
           (view) =>
             Option.filter(
@@ -477,32 +474,31 @@ const gather = (
     const strays =
       Supervisor.$is("Detached")(supervisor) || unitServes ? [] : detached;
 
-    const devboxServe = (supervised: Supervisor) =>
-      Supervisor.$match(supervised, {
-        Systemd: ({ scope }) => Effect.map(unitRunning(scope, UNIT), servedBy),
-        Detached: () =>
-          Effect.map(detachedServes, (ours) => {
-            const want = [...ctx.self, ...serveArgs(config)];
-            const pids = ours.map((p) => p.pid);
+    const detachedServe = Effect.map(detachedServes, (ours) => {
+      const want = [...ctx.self, ...serveArgs(config)];
+      const pids = ours.map((p) => p.pid);
 
-            if (ours.length === 0) {
-              return ServeState.Stopped();
-            }
+      if (ours.length === 0) {
+        return ServeState.Stopped();
+      }
 
-            return ours.length === 1 &&
-              ours[0]?.argv.join("\0") === want.join("\0")
-              ? ServeState.Running({ pids })
-              : ServeState.Stale({ pids });
-          }),
-      });
+      return ours.length === 1 && ours[0]?.argv.join("\0") === want.join("\0")
+        ? ServeState.Running({ pids })
+        : ServeState.Stale({ pids });
+    });
 
     const serve = yield* T3Runner.$match(runner, {
-      Devbox: ({ supervisor: supervised }) => devboxServe(supervised),
+      Devbox: () =>
+        Supervisor.$match(supervisor, {
+          Systemd: ({ scope }) =>
+            Effect.map(unitRunning(scope, UNIT), servedBy),
+          Detached: () => detachedServe,
+        }),
       T3Service: () => Effect.map(unitRunning("user", T3_UNIT), servedBy),
       Off: () =>
         Supervisor.$match(supervisor, {
           Systemd: () => Effect.succeed(ServeState.Stopped()),
-          Detached: () => devboxServe(supervisor),
+          Detached: () => detachedServe,
         }),
     });
 
@@ -613,9 +609,7 @@ const gather = (
     const tunnel = config.tunnel
       ? {
           running: yield* running(TUNNEL_UNIT),
-          cloudflared: yield* fs
-            .exists(cloudflaredPath(ctx.home))
-            .pipe(Effect.orElseSucceed(() => false)),
+          cloudflared: yield* exists(cloudflaredPath(ctx.home)),
         }
       : { running: false, cloudflared: false };
 
@@ -831,18 +825,14 @@ const apply = (
         Detached: () => Effect.void,
       });
 
-    const t3Env = {
-      ...processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-      T3CODE_HOME: config.baseDir,
-    };
+    const env = processEnv(config.data);
+    const t3Env = { ...env, T3CODE_HOME: config.baseDir };
 
     const uninstallT3Service = (dropIn: string, refused: string) =>
       Effect.gen(function* () {
         const { t3 } = pathsOf(ranFrom.data);
 
-        const isThere = yield* fs
-          .exists(t3)
-          .pipe(Effect.orElseSucceed(() => false));
+        const isThere = yield* exists(t3);
 
         const uninstalled = yield* must(
           [
@@ -909,27 +899,21 @@ const apply = (
             pathsOf(config.data).prefix,
             `t3@${to}`,
           ],
-          {
-            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-          }
+          { env }
         ),
       InstallAgent: ({ id }) =>
         installAgent(id, config.data, npm).pipe(
           Effect.flatMap((ran) =>
-            Effect.flatMap(
-              fs
-                .exists(agentBin(config.data, id))
-                .pipe(Effect.orElseSucceed(() => false)),
-              (installed) =>
-                installed
-                  ? Effect.void
-                  : Effect.fail(
-                      new AgentInstallFailed({
-                        id,
-                        code: ran.code,
-                        detail: ran.stderr.trim().split("\n").at(-1) ?? "",
-                      })
-                    )
+            Effect.flatMap(exists(agentBin(config.data, id)), (installed) =>
+              installed
+                ? Effect.void
+                : Effect.fail(
+                    new AgentInstallFailed({
+                      id,
+                      code: ran.code,
+                      detail: ran.stderr.trim().split("\n").at(-1) ?? "",
+                    })
+                  )
             )
           )
         ),
@@ -961,34 +945,14 @@ const apply = (
             ...packages,
           ])
         ),
-      EnableTimer: () =>
-        Supervisor.$match(supervisor, {
-          Systemd: ({ scope }) =>
-            Effect.all(
-              [
-                must(systemctl(scope, ["daemon-reload"])),
-                must(systemctl(scope, ["enable", BACKUP_TIMER])),
-                must(systemctl(scope, ["restart", BACKUP_TIMER])),
-              ],
-              { discard: true }
-            ),
-          Detached: () => Effect.void,
-        }),
+      EnableTimer: () => enable(BACKUP_TIMER),
       Start: ({ stop }) =>
         Effect.andThen(
           Effect.forEach(stop, host.stop, { discard: true }),
           T3Runner.$match(runner, {
-            Devbox: ({ supervisor: supervised }) =>
-              Supervisor.$match(supervised, {
-                Systemd: ({ scope }) =>
-                  Effect.all(
-                    [
-                      must(systemctl(scope, ["daemon-reload"])),
-                      must(systemctl(scope, ["enable", UNIT])),
-                      must(systemctl(scope, ["restart", UNIT])),
-                    ],
-                    { discard: true }
-                  ),
+            Devbox: () =>
+              Supervisor.$match(supervisor, {
+                Systemd: () => enable(UNIT),
                 Detached: () =>
                   host.spawnDetached([...ctx.self, ...serveArgs(config)], {
                     env: {},
@@ -1032,11 +996,6 @@ const apply = (
       Restart: ({ unit }) => enable(unit),
       InstallCloudflared: ({ path: file }) =>
         Effect.gen(function* () {
-          const env = processEnv(
-            settingsFor(config.data),
-            process.env.PATH ?? ""
-          );
-
           if (!(yield* ensureMise(config.data, env))) {
             return yield* new UpFailed({
               message: "cannot download mise to install cloudflared",
@@ -1047,9 +1006,7 @@ const apply = (
           const { file: miseFile } = yield* miseGlobalConfig(ctx.home);
           yield* must(
             [mise, "use", "--path", miseFile, "--yes", "cloudflared"],
-            {
-              env,
-            }
+            { env }
           );
           const which = yield* must([mise, "which", "cloudflared"], { env });
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -1090,12 +1047,7 @@ const apply = (
           if (Option.isSome(version)) {
             yield* must(
               [npm, "rm", "-g", "--prefix", pathsOf(config.data).prefix, "t3"],
-              {
-                env: processEnv(
-                  settingsFor(config.data),
-                  process.env.PATH ?? ""
-                ),
-              }
+              { env }
             );
           }
         }),
@@ -1181,10 +1133,9 @@ const setUp = (config: MachineConfig, home: string) =>
 
 const keptBaseDir = (baseDir: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
 
-    if (yield* fs.exists(baseDir).pipe(Effect.orElseSucceed(() => false))) {
+    if (yield* exists(baseDir)) {
       yield* out.note(
         `kept T3 Code's threads and settings in ${baseDir}. \`rm -rf ${shellQuote(baseDir)}\` deletes them`
       );
@@ -1405,15 +1356,11 @@ const listsDir = (
   data: string
 ) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     if (Option.isNone(was)) {
       return data;
     }
 
-    const isThere = yield* fs
-      .exists(was.value.data)
-      .pipe(Effect.orElseSucceed(() => false));
+    const isThere = yield* exists(was.value.data);
 
     return isThere ? was.value.data : data;
   });
@@ -1429,16 +1376,12 @@ const noteLeft = (
       return;
     }
 
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const root = AbsolutePath.make(left);
 
     const behind = yield* Effect.filter(
       [".t3", ".claude"].map((name) => path.join(left, name)),
-      (dir) =>
-        dir === config.baseDir
-          ? Effect.succeed(false)
-          : fs.exists(dir).pipe(Effect.orElseSucceed(() => false))
+      (dir) => (dir === config.baseDir ? Effect.succeed(false) : exists(dir))
     );
 
     const used =
@@ -1495,7 +1438,6 @@ export const up = Command.make("up", upFlags, (given) =>
     const { home } = yield* Locations;
     const host = yield* Host;
     const out = yield* Output;
-    const fs = yield* FileSystem.FileSystem;
     const carried = yield* carriesThisUser;
     yield* noJoinWhen(carried, given.join);
 
@@ -1510,9 +1452,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const served = yield* serveConfig(flags, home);
 
-    const setUpBefore = yield* fs
-      .exists(machineFile(home))
-      .pipe(Effect.orElseSucceed(() => false));
+    const setUpBefore = yield* exists(machineFile(home));
 
     const listsIn = yield* listsDir(was, served.data);
 
@@ -1580,11 +1520,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const token = tunnelTokenFile(home);
 
-    if (
-      config.tunnel &&
-      apps.ids.includes("t3") &&
-      !(yield* fs.exists(token).pipe(Effect.orElseSucceed(() => false)))
-    ) {
+    if (config.tunnel && apps.ids.includes("t3") && !(yield* exists(token))) {
       return yield* new UpFailed({
         message: `--tunnel needs the tunnel's token in ${token}, and there is none`,
         hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in docs/remote-access.md",
@@ -1624,8 +1560,8 @@ export const up = Command.make("up", upFlags, (given) =>
 
     yield* out.log(
       `supervisor: ${T3Runner.$match(facts.runner, {
-        Devbox: ({ supervisor }) =>
-          Supervisor.$match(supervisor, {
+        Devbox: () =>
+          Supervisor.$match(facts.supervisor, {
             Systemd: ({ scope }) => `systemd ${scope} unit ${UNIT}`,
             Detached: () => "detached process",
           }),
@@ -1724,10 +1660,10 @@ export const up = Command.make("up", upFlags, (given) =>
       });
 
     const answered = yield* T3Runner.$match(facts.runner, {
-      Devbox: ({ supervisor }) =>
+      Devbox: () =>
         t3Answers(
           config.host,
-          Supervisor.$match(supervisor, {
+          Supervisor.$match(facts.supervisor, {
             Systemd: ({ scope }) =>
               `see journalctl ${scope === "user" ? "--user " : ""}-u ${UNIT}`,
             Detached: () => `see ${pathsOf(config.data).logs}/serve.log`,

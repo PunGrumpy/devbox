@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { recordedUp } from "./support/files.ts";
 import { makeMachine, REX_LOGIN } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -17,10 +18,6 @@ import { devbox, killedAt } from "./support/run.ts";
 
 const INSTALLER = "https://pkgs.superlogical.com/rex/install.sh";
 const KEY = "tskey-auth-made-up-0000";
-
-const MachineRecordSchema = Schema.Struct({
-  up: Schema.Array(Schema.String),
-});
 
 const AppsFileSchema = Schema.Struct({ apps: Schema.Array(Schema.String) });
 
@@ -90,12 +87,7 @@ describe("devbox up --rex", () => {
         readFileSync(path.join(m.home, ".config/devbox/apps.json"), "utf-8")
       ).apps
     ).toEqual(["rex"]);
-    expect(
-      readJson(
-        MachineRecordSchema,
-        readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
-      ).up
-    ).not.toContain("--rex");
+    expect(recordedUp(m)).not.toContain("--rex");
   });
 
   test("a second run before anyone signs in changes nothing, restarts nothing, and repeats the link", async () => {
