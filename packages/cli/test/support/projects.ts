@@ -73,19 +73,33 @@ export const serverWith = () => {
 /** A machine `serverWith` made. */
 export type Server = ReturnType<typeof serverWith>;
 
-const Disk = Context.Reference("devbox/test/Disk", {
-  defaultValue: () => ({ asked: 0 }),
+interface Working {
+  opened: number;
+  begun: number;
+  restedAt: number;
+  readonly ran: () => number;
+}
+
+const working = (ran: () => number) => {
+  const work: Working = { opened: 0, begun: 0, restedAt: -1, ran };
+
+  return work;
+};
+
+const Work = Context.Reference("devbox/test/Work", {
+  defaultValue: () => working(() => 0),
 });
 
 const onDisk = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.flatMap(Disk, (disk) =>
+  Effect.flatMap(Work, (work) =>
     Effect.suspend(() => {
-      disk.asked += 1;
+      work.opened += 1;
+      work.begun += 1;
 
       return Effect.ensuring(
         effect,
         Effect.sync(() => {
-          disk.asked -= 1;
+          work.opened -= 1;
         })
       );
     })
@@ -111,20 +125,40 @@ const watchedDisk = Layer.effect(
   }))
 );
 
-const aMoment = Effect.promise(async () => {
+const STILL_TURNS = 4;
+
+const untilStill: (
+  work: Working,
+  before: number,
+  still: number
+) => Promise<void> = async (work, before, still) => {
   await turned();
-});
+  const now = work.begun + work.ran();
+  const isStill = work.opened === 0 && now === before;
+
+  if (isStill && (still === STILL_TURNS || now === work.restedAt)) {
+    work.restedAt = now;
+  } else {
+    await untilStill(work, now, isStill ? still + 1 : 0);
+  }
+};
 
 /**
- * A second goes by, and what waited for it runs. It starts once devboxd waits for nothing on the
- * disk, so a slow one does not make devboxd late by the clock it goes by.
+ * Waits until devboxd has nothing left to do before the clock moves: nothing asked of the disk is
+ * open, and for some turns of the event loop it asks for nothing more. One look is not enough, since
+ * it may come between two things devboxd does.
  */
-export const aSecond = Effect.flatMap(Disk, (disk) =>
-  aMoment.pipe(
-    Effect.repeat({ until: () => disk.asked === 0 }),
-    Effect.andThen(TestClock.adjust(1000))
-  )
+export const atRest = Effect.flatMap(Work, (work) =>
+  Effect.promise(async () => {
+    await untilStill(work, work.begun + work.ran(), 0);
+  })
 );
+
+/**
+ * A second goes by, and what waited for it runs. It starts once devboxd is at rest, so a slow disk
+ * does not make devboxd late by the clock it goes by.
+ */
+export const aSecond = Effect.andThen(atRest, TestClock.adjust(1000));
 
 const WATCHED_S = 40;
 
@@ -193,7 +227,9 @@ const hubOf = (answer: ReturnType<typeof answerer>, list: Projects["list"]) => {
         const now = yield* project(name);
 
         if (now.deployment.next === null && round > watched) {
-          return now;
+          yield* atRest;
+
+          return yield* project(name);
         }
       }
 
@@ -239,7 +275,10 @@ export const daemon = async <A, E>(
     }).pipe(
       Effect.scoped,
       Effect.provide(watchedDisk),
-      Effect.provideService(Disk, { asked: 0 }),
+      Effect.provideService(
+        Work,
+        working(() => m.calls.length)
+      ),
       Effect.provide(TestClock.layer())
     )
   );

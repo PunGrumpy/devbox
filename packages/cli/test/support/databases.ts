@@ -4,7 +4,7 @@ import { databaseImageOf } from "@devbox/daemon/databases/docker.ts";
 import { Effect } from "effect";
 
 import type { Behaviour } from "./docker.ts";
-import { aSecond, errorIn, serverWith } from "./projects.ts";
+import { aSecond, atRest, errorIn, serverWith } from "./projects.ts";
 import type { Hub, Server } from "./projects.ts";
 
 /** The image PostgreSQL 18 comes from. */
@@ -67,6 +67,8 @@ export const settled = (hub: Hub, database = "main") =>
       }
 
       if (now.last.outcome !== "settling" && round > 3) {
+        yield* atRest;
+
         return now;
       }
     }
