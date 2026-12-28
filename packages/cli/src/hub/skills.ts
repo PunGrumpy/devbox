@@ -16,7 +16,7 @@ export const SKILLS_PATH = "/api/skills";
 
 const SEARCH = "https://skills.sh/api/search";
 const SEARCH_MS = 5000;
-export const MAX_FOUND = 20;
+const MAX_FOUND = 20;
 
 const MIN_QUERY = 2;
 const MAX_QUERY = 64;

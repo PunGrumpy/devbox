@@ -117,7 +117,7 @@ export const madeAt = (tunnels: Tunnels) =>
     url: `https://${hostname}`,
   }));
 
-export type Step =
+type Step =
   | "sign in to Cloudflare"
   | "check the hostname"
   | "add the WAF rule"

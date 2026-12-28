@@ -3,7 +3,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import type { GitHubSignIn } from "./github.ts";
 import { MAX_INVITES } from "./invites.ts";
 import type { Invite } from "./invites.ts";
-import { json, refuse, sentIn, signedOut } from "./login.ts";
+import { asksOf, json, refuse, sentIn, signedOut } from "./login.ts";
 import type { GitHubUser, HubRequest, Reply } from "./login.ts";
 import { Login, NOT_SAVED, stillOwner } from "./people.ts";
 import type { People } from "./people.ts";
@@ -11,7 +11,7 @@ import { askedOfHub, recorded, writtenDown } from "./record.ts";
 import type { Asker, Change, RecordBook } from "./record.ts";
 import { Role } from "./roles.ts";
 
-export const INVITES_PATH = "/api/invites";
+const INVITES_PATH = "/api/invites";
 
 /** Where somebody signed in to GitHub, who may not use the hub, takes an invite. */
 export const TAKE_INVITE_PATH = "/api/invites/take";
@@ -60,17 +60,13 @@ export type InvitesAsk =
       readonly user: GitHubUser;
     };
 
-const ASKS: ReadonlySet<string> = new Set<InvitesAsk["ask"]>([
+export const isInvitesAsk = asksOf<InvitesAsk>(
   "invites",
   "add-invite",
   "remove-invite",
   "look-invite",
-  "take-invite",
-]);
-
-export const isInvitesAsk = (asked: {
-  readonly ask: string;
-}): asked is InvitesAsk => ASKS.has(asked.ask);
+  "take-invite"
+);
 
 const NO_INVITE = refuse(404, "No open invite on this hub has that id.");
 
@@ -202,7 +198,7 @@ const shown = ({ expires, id, invited, role }: Invite) => ({
   expiresAt: new Date(expires).toISOString(),
 });
 
-export interface InvitesAsking {
+interface InvitesAsking {
   readonly people: People;
   readonly record: RecordBook;
   readonly github: Option.Option<GitHubSignIn>;

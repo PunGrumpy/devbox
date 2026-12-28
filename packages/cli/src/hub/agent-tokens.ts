@@ -1,15 +1,17 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { AGENT, ProjectName } from "@devbox/machine/project.ts";
 import { Option, Result, Schema } from "effect";
 
 import { sameMachine } from "./act.ts";
+import { hexDigest } from "./digest.ts";
 import { MachineName } from "./enroll.ts";
-import { json, refuse, sentIn } from "./login.ts";
+import { asksOf, json, refuse, sentIn } from "./login.ts";
 import type { HubRequest } from "./login.ts";
 import type { Change, Sql } from "./record.ts";
+import { tableIn } from "./table.ts";
 
-export const AGENT_TOKENS_PATH = "/api/agent-tokens";
+const AGENT_TOKENS_PATH = "/api/agent-tokens";
 
 const ONE_PATH = /^\/api\/agent-tokens\/(?<id>[^/]+)$/u;
 
@@ -52,15 +54,11 @@ export type AgentTokensAsk =
   | AgentTokenChange
   | { readonly ask: "agent-tokens" };
 
-const CHANGES: ReadonlySet<string> = new Set<AgentTokenChange["ask"]>([
+export const isAgentTokenChange = asksOf<AgentTokenChange>(
   "add-agent-token",
   "change-agent-token",
-  "remove-agent-token",
-]);
-
-export const isAgentTokenChange = (asked: {
-  readonly ask: string;
-}): asked is AgentTokenChange => CHANGES.has(asked.ask);
+  "remove-agent-token"
+);
 
 const Adding = Schema.fromJsonString(
   Schema.Struct({ name: Name, deploys: Deploys })
@@ -148,12 +146,9 @@ const TABLE = `CREATE TABLE IF NOT EXISTS agent_tokens (
   deploys TEXT NOT NULL
 )`;
 
-const Rows = Schema.Array(Row);
+const rowsOf = Schema.decodeUnknownSync(Schema.Array(Row));
 
 const COLUMNS = "CAST(id AS TEXT) AS id, name, deploys";
-
-const digestOf = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 
 export interface AgentTokens {
   /** Nothing when the hub cannot read them. */
@@ -173,23 +168,7 @@ export interface AgentTokens {
 }
 
 export const agentTokensIn = (sql: Sql) => {
-  let isMade = false;
-
-  const reading = (...asked: Parameters<Sql>) => {
-    if (!isMade) {
-      sql(TABLE);
-      isMade = true;
-    }
-
-    return sql(...asked);
-  };
-
-  const asking = (...asked: Parameters<Sql>) =>
-    Schema.decodeUnknownSync(Rows)(reading(...asked));
-
-  const one = (...asked: Parameters<Sql>) =>
-    Option.fromUndefinedOr(asking(...asked).at(0));
-
+  const { asking, one, reading } = tableIn(sql, TABLE, rowsOf);
   const found = Option.liftThrowable(one);
 
   return {
@@ -202,7 +181,7 @@ export const agentTokensIn = (sql: Sql) => {
       Option.flatten(
         found(
           `SELECT ${COLUMNS} FROM agent_tokens WHERE digest = ?`,
-          digestOf(bearer)
+          hexDigest(bearer)
         )
       ),
     find: (id) =>
@@ -216,7 +195,7 @@ export const agentTokensIn = (sql: Sql) => {
         one(
           `INSERT INTO agent_tokens (name, digest, deploys) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
           name,
-          digestOf(token),
+          hexDigest(token),
           JSON.stringify(deploys)
         ),
         (made) => ({ ...made, token })

@@ -1,9 +1,10 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 
 import { Http, okBody } from "@devbox/machine/http.ts";
 import { Clock, Effect, Option, Result, Schedule } from "effect";
 import { Base64 } from "effect/encoding";
 
+import { hexDigest } from "./digest.ts";
 import { sentence, webhookBody } from "./watch.ts";
 import type { Notice } from "./watch.ts";
 
@@ -54,7 +55,7 @@ export const hookOf = (
 };
 
 const idOf = (notice: Notice) =>
-  `msg_${createHash("sha256").update(JSON.stringify(notice)).digest("hex").slice(0, 32)}`;
+  `msg_${hexDigest(JSON.stringify(notice)).slice(0, 32)}`;
 
 const signed = (key: Uint8Array, id: string, body: string) =>
   Effect.map(Clock.currentTimeMillis, (ms) => {
