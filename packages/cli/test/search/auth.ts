@@ -543,7 +543,7 @@ const started = (
 
   const tokens = tokensOf(
     { HUB_READ_TOKEN: READ_TOKEN, HUB_DEPLOY_TOKEN: DEPLOY_TOKEN },
-    agentTokensIn(sql)
+    agentTokensIn(sql, Date.now)
   );
 
   return {
@@ -585,14 +585,19 @@ const newWorld = () => {
   const kv = memoryKv();
   const asked: string[] = [];
   const sql = memorySql();
-  const made = agentTokensIn(sql);
+  const made = agentTokensIn(sql, Date.now);
 
   const agentOf = (project: "web" | "api") =>
     Option.getOrThrow(
-      made.add({
-        name: project,
-        deploys: [{ project, machine: KNOWN_MACHINE }],
-      })
+      made.add(
+        {
+          name: project,
+          machines: "all",
+          deploys: [{ project, machine: KNOWN_MACHINE }],
+          days: null,
+        },
+        "octocat"
+      )
     ).token;
 
   const { token } = Option.getOrThrow(

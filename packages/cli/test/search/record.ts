@@ -10,6 +10,7 @@ import {
 } from "../../src/hub/record.ts";
 import type { Asker, Sql } from "../../src/hub/record.ts";
 import { databaseOver, memorySql } from "../support/record.ts";
+import { agentToken } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
 
@@ -22,7 +23,7 @@ const personOf = (id: string) =>
 const agentOf = (id: string) =>
   ({
     kind: "agent",
-    held: Option.some({ id, name: `Codex ${id}`, deploys: [] }),
+    held: Option.some(agentToken({ id, name: `Codex ${id}` })),
   }) satisfies Asker;
 
 const ASKERS: readonly [Asker, ...Asker[]] = [

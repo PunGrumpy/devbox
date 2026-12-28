@@ -228,7 +228,7 @@ Keep the single quotes. Claude Code then saves the variable's name and not the t
 
 | Tool | What it reads |
 | --- | --- |
-| `list_machines` | Every machine in brief: its state, system, load, CPU, memory, fullest disk, agents and apps |
+| `list_machines` | Every machine the token reads, in brief: its state, system, load, CPU, memory, fullest disk, agents and apps |
 | `get_machine` | One machine: its disks, updates, services with the failed ones first, what it chose and has installed, its last 5 runs, its outages and the ops it allows |
 | `read_journal` | The last lines of one service's journal, 100 unless the agent asks for up to 500 |
 | `list_projects` | Every project: its machine, source, domains, whether it answers and why not, the names of its secrets, and its last 5 releases |
@@ -262,19 +262,32 @@ An agent cannot set up, change or remove a project, or write a secret or read it
 An owner makes it on the page, and it works at once.
 
 1. Open **Settings**, **Agent access** and choose **New token**.
-2. Name the agent, and choose the projects it may deploy, 50 at most. With none it only reads.
-3. Copy the token. The page shows it once, with the command that adds the hub to Claude Code.
+2. Name the agent, and choose when its token ends: in 30 days, 90 days or a year, or never. It is 90 days unless you pick another.
+3. Choose the machines it reads: all, with those that join later, or up to 50 by name.
+4. Choose the projects it may deploy on them, 50 at most. With none it only reads.
+5. Copy the token. The page shows it once, with the command that adds the hub to Claude Code.
 
-It reads all the [read token](#let-an-agent-read-the-hub) does, on every machine, so give it to nobody who may not see that. It [deploys and rolls back](#let-an-agent-deploy) only the projects you chose. The record and each release name the agent. **Change** gives a token other projects and **Remove** ends it, at the agent's next request. A lost token cannot be read back, so remove it and make another.
+It reads all the [read token](#let-an-agent-read-the-hub) does, on the machines you chose, so give it to nobody who may not see that. To the agent any other machine is one that does not exist. A log it may read can still name another machine. It [deploys and rolls back](#let-an-agent-deploy) only the projects you chose. The record and each release name the agent.
 
-A removed project stays on a token until an owner takes it out there, and the token may deploy a new one of the same name on that machine.
+The page says who made each token and when, when it ends or ended, and when it was last used, to the hour. A token made before the hub kept these reads all machines, has no end date, and its maker is not known.
+
+- **Change** gives a token other machines and projects, from the agent's next request on.
+- **Replace** gives the agent a new token with a new end, for one that was lost, leaked or has ended. The one before opens nothing from then on.
+- **Remove** ends it.
+
+A token that ended opens nothing, and **Replace** is the only way to use it again. If the hub's clock was set back before the hub saw the end, the token lasts until the clock gets there again. If the clock ran ahead, tokens that ended by it stay ended.
+
+A token knows a machine by its name. One that was renamed is no longer read until an owner chooses its new name, and a new machine that takes the old name is. A removed project stays on a token until an owner takes it out there, and the token may deploy a new one of the same name on that machine.
 
 | Request | What it does |
 | --- | --- |
-| `GET /api/agent-tokens` | Lists each token's id, its name and what it may deploy, and never the token |
-| `POST /api/agent-tokens` with `{"name": "Codex on edge-7", "deploys": [{"machine": "edge-7", "project": "web"}]}` | Makes a token, and shows it in the answer's `token` |
-| `PUT /api/agent-tokens/<id>` with `{"deploys": []}` | Changes what it may deploy |
+| `GET /api/agent-tokens` | Lists the tokens, and never a token's secret |
+| `POST /api/agent-tokens` with `{"name": "Codex on edge-7", "machines": ["edge-7"], "deploys": [{"machine": "edge-7", "project": "web"}], "days": 90}` | Makes a token, and shows it in the answer's `token` |
+| `PUT /api/agent-tokens/<id>` with `{"machines": "all", "deploys": []}` | Changes what it reads and deploys |
+| `POST /api/agent-tokens/<id>/replace` with `{"days": 365}` | Gives it a new secret and end, and shows the secret in the answer's `token` |
 | `DELETE /api/agent-tokens/<id>` | Removes it |
+
+`days` is 30, 90 or 365, or null for no end, and 90 when it is left out. Each token in the list has its `id`, `name`, `machines` and `deploys`, and `ended`, which is true once it opens nothing. `madeBy`, `madeAt`, `endsAt` and `usedAt` are null where there is nothing to say.
 
 ## Ask what a repo says
 

@@ -787,7 +787,7 @@ const driveAgentToken = async (cookie: string) => {
   const reply = await postJson(
     BASE,
     "/api/agent-tokens",
-    { deploys, name: "smoke agent" },
+    { deploys, machines: "all", name: "smoke agent" },
     cookie
   );
 
@@ -806,19 +806,45 @@ const driveAgentToken = async (cookie: string) => {
   const changed = await fetch(one, {
     method: "PUT",
     headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify({ deploys: [] }),
+    body: JSON.stringify({ deploys: [], machines: ["edge-8"] }),
   });
 
   const reads = await askMcp("tools/list", {}, bearer);
 
+  const hidden = await askMcp(
+    "tools/call",
+    { name: "get_machine", arguments: { machine: "edge-7" } },
+    bearer
+  );
+
   check(
-    changed.status === 200 && !reads.body.includes("deploy_project"),
+    changed.status === 200 &&
+      !reads.body.includes("deploy_project") &&
+      hidden.body.includes("No machine has that name."),
     "a change to an agent's token holds at its next request",
-    `${changed.status} ${reads.body}`
+    `${changed.status} ${reads.body} ${hidden.body}`
+  );
+
+  const replaced = await postJson(
+    BASE,
+    `/api/agent-tokens/${id}/replace`,
+    { days: 30 },
+    cookie
+  );
+
+  const { token: second } = readJson(Made, await replaced.text());
+  const next = { authorization: `Bearer ${second}` };
+  const before = await askMcp("tools/list", {}, bearer);
+  const after = await askMcp("tools/list", {}, next);
+
+  check(
+    replaced.status === 200 && before.status === 401 && after.status === 200,
+    "a new secret for an agent's token ends the one before",
+    `${replaced.status} ${before.status} ${after.status}`
   );
 
   const removed = await fetch(one, { method: "DELETE", headers: { cookie } });
-  const gone = await askMcp("tools/list", {}, bearer);
+  const gone = await askMcp("tools/list", {}, next);
 
   check(
     removed.status === 200 && gone.status === 401,
@@ -826,7 +852,7 @@ const driveAgentToken = async (cookie: string) => {
     `${removed.status} ${gone.status}`
   );
 
-  return token;
+  return [token, second];
 };
 
 const driveAccess = async (cookie: string) => {
@@ -1427,7 +1453,7 @@ try {
   check(worker.ready, "wrangler dev starts the Worker");
   await drive();
   await driveMcp(await signedInCookie(BASE));
-  const agentToken = await driveAgentToken(await signedInCookie(BASE));
+  const agentTokens = await driveAgentToken(await signedInCookie(BASE));
   await driveAccess(await signedInCookie(BASE));
   await driveSpoke(await signedInCookie(BASE), home);
   await driveDaemon(await signedInCookie(BASE), daemonDir);
@@ -1450,7 +1476,7 @@ try {
     "wrangler dev never says the client secret, the session key or an access token"
   );
   check(
-    ![READ_TOKEN, DEPLOY_TOKEN, agentToken].some((token) =>
+    ![READ_TOKEN, DEPLOY_TOKEN, ...agentTokens].some((token) =>
       worker.said().includes(token)
     ),
     "wrangler dev never says the read token, the deploy token or an agent's"

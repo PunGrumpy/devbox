@@ -37,7 +37,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(40);
+    expect(RECORDED).toHaveLength(41);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -135,6 +135,29 @@ describe("what a change says it was", () => {
       "May deploy web on edge-7 and api on edge-7",
       "May deploy nothing",
     ]);
+    expect(
+      changeDetail(
+        change(1, {
+          about: {
+            agent: "Codex",
+            days: "90",
+            deploys: "edge-7/web",
+            machines: "edge-7,core-4",
+          },
+          action: "add-agent-token",
+        })
+      )
+    ).toBe(
+      "Reads edge-7 and core-4. May deploy web on edge-7. Ends after 90 days"
+    );
+    expect(
+      changeDetail(
+        change(1, {
+          about: { agent: "Codex", days: "none" },
+          action: "replace-agent-token",
+        })
+      )
+    ).toBe("No end date");
   });
 });
 

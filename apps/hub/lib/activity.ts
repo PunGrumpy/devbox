@@ -315,6 +315,9 @@ export const exactTime = (iso: string) => {
     : `${EXACT_DAY.format(at)}, ${EXACT_MINUTE.format(at)}`;
 };
 
+/** The day of `iso`, such as `Dec 2, 2026`. */
+export const longDay = (iso: string) => LONG_DAY.format(new Date(iso));
+
 /**
  * When something that began at `since` ended, to the minute: the minute alone, such as `11:05 AM`,
  * on the day it began, and as `exactTime` says it on a later day.

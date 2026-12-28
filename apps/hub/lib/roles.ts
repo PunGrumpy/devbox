@@ -61,6 +61,7 @@ const LEAST = {
   "remove-notice-place": owner,
   "remove-person": owner,
   "remove-project": owner,
+  "replace-agent-token": owner,
   "restart-unit": member,
   "take-down": owner,
   "test-notice-place": owner,
