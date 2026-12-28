@@ -52,7 +52,7 @@ const FOR_OWNERS = [
   { body: { role: "viewer" }, method: "PUT", path: "/api/people/1" },
   { method: "DELETE", path: "/api/people/1" },
   {
-    body: { deploys: [], name: "made here" },
+    body: { deploys: [], machines: "all", name: "made here" },
     method: "POST",
     path: "/api/agent-tokens",
   },
@@ -108,6 +108,7 @@ const WRONG = [
   { body: {}, method: "POST", path: "/api/agent-tokens" },
   { body: {}, method: "PUT", path: "/api/agent-tokens/none" },
   { method: "DELETE", path: "/api/agent-tokens/none" },
+  { body: {}, method: "POST", path: "/api/agent-tokens/none/replace" },
   { body: {}, method: "POST", path: "/api/notice-places" },
   { body: PLACE, method: "PUT", path: "/api/notice-places/none" },
   { method: "DELETE", path: "/api/notice-places/none" },
@@ -147,7 +148,7 @@ const SIGNED_IN = [
     ...WRONG,
     { body: { name: "edge-20" }, method: "POST", path: "/api/enroll" },
     {
-      body: { deploys: [], name: "made here" },
+      body: { deploys: [], machines: "all", name: "made here" },
       method: "POST",
       path: "/api/agent-tokens",
     },

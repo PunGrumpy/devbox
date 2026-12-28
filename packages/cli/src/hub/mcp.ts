@@ -209,9 +209,20 @@ const instructionsFor = ({ held, tools }: Holder) => {
       deploys.map(({ machine, project }) => `${project} on ${machine}`),
   });
 
-  return projects.length === 0
-    ? INSTRUCTIONS[tools]
-    : `${INSTRUCTIONS[tools]} This token deploys and rolls back only ${projects.join(", ")}.`;
+  const readsAll = Option.match(held, {
+    onNone: () => true,
+    onSome: ({ machines }) => machines === "all",
+  });
+
+  return [
+    INSTRUCTIONS[tools],
+    ...(readsAll
+      ? []
+      : ["This token reads only the machines list_machines names."]),
+    ...(projects.length === 0
+      ? []
+      : [`This token deploys and rolls back only ${projects.join(", ")}.`]),
+  ].join(" ");
 };
 
 const initialized = (id: Id, params: Schema.Json | undefined, holder: Holder) =>
@@ -325,12 +336,13 @@ const admitted = (request: Received, tokens: McpTokens) => {
  * POST stands alone and gets one JSON answer. Only the hub's tokens open it, and which one says which
  * tools there are. Who GitHub says the caller is never counts here, so no page a browser shows can
  * read through it, and no token opens anything else on the hub. A hub with none has nothing at this
- * path.
+ * path. A token that is removed or replaced, or that ends, while its request runs gets no answer to
+ * it.
  */
 export const answerMcp = <R>(
   request: Received,
   tokens: McpTokens,
-  reachesFor: (agent: AskingAgent) => Reaches<R>
+  reachesFor: (asking: () => Option.Option<AskingAgent>) => Reaches<R>
 ) =>
   Effect.gen(function* () {
     const held = admitted(request, tokens);
@@ -338,6 +350,8 @@ export const answerMcp = <R>(
     if (Result.isFailure(held)) {
       return held.failure;
     }
+
+    Option.map(held.success.held, tokens.agents.used);
 
     const refused = refusedBefore(request);
 
@@ -359,11 +373,27 @@ export const answerMcp = <R>(
 
     const message = Schema.decodeUnknownOption(Message)(parsed.value);
 
-    return Option.isNone(message)
-      ? failing(400, null, INVALID_REQUEST, "Send one JSON-RPC 2.0 message.")
-      : yield* answerMessage(
-          message.value,
-          held.success,
-          reachesFor({ kind: "agent", held: held.success.held })
-        );
+    if (Option.isNone(message)) {
+      return failing(
+        400,
+        null,
+        INVALID_REQUEST,
+        "Send one JSON-RPC 2.0 message."
+      );
+    }
+
+    const answered = yield* answerMessage(
+      message.value,
+      held.success,
+      reachesFor(() =>
+        Option.map(heldBy(request, tokens), (holder) => ({
+          kind: "agent",
+          held: holder.held,
+        }))
+      )
+    );
+
+    const after = admitted(request, tokens);
+
+    return Result.isFailure(after) ? after.failure : answered;
   });
