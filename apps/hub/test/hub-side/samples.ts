@@ -86,9 +86,13 @@ const walk = async (seed: number) => {
       here = NAMES.filter(() => random() < 0.7);
     } else if (roll < 0.23) {
       minute += 700;
+    } else if (roll < 0.26) {
+      minute -= 2;
     }
 
-    if (roll < 0.9) {
+    if (roll > 0.85) {
+      minute += 3;
+    } else {
       minute += roll < 0.6 ? 1 : 3;
       tick(kv, heard(), T0 + minute * MINUTE);
     }

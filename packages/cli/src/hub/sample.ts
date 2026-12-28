@@ -508,7 +508,11 @@ const seenAt = (
   );
 
   return {
-    day: { end, kept: resumed?.history },
+    day: {
+      end,
+      isSampled: Option.contains(sampled, Math.floor(end / SAMPLE_MS)),
+      kept: resumed?.history,
+    },
     machines: {
       ...snapshot,
       machines: snapshot.machines.map((m) => ({
@@ -574,7 +578,9 @@ export const served = (
 
 /**
  * `served` with its history marked, for a page that asks later for only the samples after it. The
- * number of a sample is its minute, and a run is the minute the hub took its first sample in.
+ * number of a sample is its minute, and a run is the minute the hub took its first sample in. There
+ * is no mark while the last minutes are blank for want of a sample, since a clock that is set back
+ * can still bring one.
  */
 export const servedMarked = (
   kv: Kv,
@@ -585,6 +591,11 @@ export const servedMarked = (
 ) => {
   const seen = seenAt(kv, attachments, now, signer, saved);
   const { newest, shown } = withDay(kv, seen);
+
+  if (!seen.day.isSampled) {
+    return shown;
+  }
+
   const first = Date.parse(shown.history.startedAt);
 
   return {

@@ -33,8 +33,8 @@ const Samples = Schema.Array(Schema.NullOr(Schema.Number));
 
 const Machines = Schema.Struct({
   history: Schema.Struct({
-    mark: Schema.String,
-    samples: Schema.Number,
+    mark: Schema.optional(Schema.String),
+    samples: Schema.optional(Schema.Number),
     since: Schema.optional(Schema.String),
     states: Schema.Record(Schema.String, Schema.String),
     vitals: Schema.Record(Schema.String, Schema.Struct({ load: Samples })),
@@ -63,6 +63,9 @@ const hubWith = async (name: string) => {
   const { end } = await hub.dial(readJson(Token, await taken.text()).token);
 
   return {
+    clockAt: (minute: number) => {
+      clock = T0 + minute * MINUTE;
+    },
     machines: async (since?: string) => {
       const reply = await send(
         since === undefined
@@ -104,6 +107,7 @@ describe("a hub asked for the samples after a mark", () => {
     const hub = await hubWith("edge-7");
     await hub.sampleAt(1);
     const whole = await hub.machines();
+    hub.clockAt(1.9);
     const again = await hub.machines(whole.mark);
 
     expect(again.since).toBe(whole.mark);
@@ -111,12 +115,25 @@ describe("a hub asked for the samples after a mark", () => {
     expect(again.vitals["edge-7"]?.load).toEqual([]);
   });
 
+  test("marks nothing while its last minutes are blank, which a clock set back can still fill", async () => {
+    const hub = await hubWith("edge-7");
+    await hub.sampleAt(1);
+    hub.clockAt(4);
+    const blank = await hub.machines();
+    await hub.sampleAt(3);
+    const filled = await hub.machines(blank.mark);
+
+    expect(blank.states["edge-7"]).toEndWith("1  ");
+    expect(blank).not.toHaveProperty("mark");
+    expect(filled.vitals["edge-7"]?.load.slice(-3)).toEqual([1, null, 3]);
+  });
+
   test("sends all of them for a mark that is not its own", async () => {
     const hub = await hubWith("edge-7");
     await hub.sampleAt(1);
     await hub.sampleAt(2);
     const whole = await hub.machines();
-    const [run, taken] = whole.mark.split(".");
+    const [run, taken] = whole.mark?.split(".") ?? [];
 
     const others = [
       "",
@@ -126,7 +143,7 @@ describe("a hub asked for the samples after a mark", () => {
       `${run}.`,
       `1.${taken}`,
       `${run}.${Number(taken) + 1}`,
-      `${run}.${Number(taken) - whole.samples}`,
+      `${run}.${Number(taken) - (whole.samples ?? 0)}`,
     ];
 
     const answers = await Promise.all(others.map(hub.machines));
