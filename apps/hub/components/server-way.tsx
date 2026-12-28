@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useId, useReducer, useRef, useState } from "react";
 import type { Dispatch, ReactNode, Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
 
@@ -29,7 +22,7 @@ import { OpTicks } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
 import { dockerInstall, dockerOn } from "@/lib/docker";
 import type { DockerInstall } from "@/lib/docker";
-import { joinCommand, withheldOf } from "@/lib/host";
+import { joinCommand, takesProjects } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { DOCS } from "@/lib/integrations";
 import { machineNamed } from "@/lib/machines";
@@ -198,9 +191,6 @@ const NoDocker = ({
   </div>
 );
 
-const takesProjects = (machine: Machine) =>
-  withheldOf(machine, ["project"]) === null;
-
 interface NextLinkProps {
   className: string;
   machine: Machine | null;
@@ -357,7 +347,7 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
   const act = useRef<HTMLButtonElement>(null);
   const copy = useRef<HTMLButtonElement>(null);
   const top = useRef<HTMLElement>(null);
-  const mint = useJoinCode(dispatch, machines);
+  const { expire, mint } = useJoinCode(dispatch, machines);
   const { draft, phase } = state;
   const name = draft.name.trim();
   const problem = nameProblem(name);
@@ -376,14 +366,6 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
       : null;
 
   useFocusNext(top, phase.kind !== "arrived");
-
-  useEffect(() => {
-    dispatch({ machines, type: "listed" });
-  }, [machines]);
-
-  const expire = useCallback((code: string) => {
-    dispatch({ code, type: "expired" });
-  }, []);
 
   const goToName = () => {
     document.querySelector<HTMLElement>(`#${CSS.escape(nameId)}`)?.focus();

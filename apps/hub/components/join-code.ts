@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { Dispatch } from "react";
 
 import { requestEnroll } from "@/lib/actions";
@@ -7,7 +7,10 @@ import { holderOf } from "@/lib/provision";
 import type { ProvisionEvent } from "@/lib/provision";
 import { markSignedOut } from "@/lib/store";
 
-/** Asks the hub for the one-time code a machine joins with, and tells `dispatch` how that goes. */
+/**
+ * What `dispatch` hears while a machine joins with a one-time code: what the hub says as `mint` asks
+ * for one, that it ran out, by `expire`, and which machines the hub lists.
+ */
 export const useJoinCode = (
   dispatch: Dispatch<ProvisionEvent>,
   machines: readonly Machine[]
@@ -17,9 +20,17 @@ export const useJoinCode = (
 
   useEffect(() => {
     latest.current = machines;
-  }, [machines]);
+    dispatch({ machines, type: "listed" });
+  }, [dispatch, machines]);
 
-  return async (name: string) => {
+  const expire = useCallback(
+    (code: string) => {
+      dispatch({ code, type: "expired" });
+    },
+    [dispatch]
+  );
+
+  const mint = async (name: string) => {
     asks.current += 1;
     const ask = asks.current;
     dispatch({ ask, type: "minting" });
@@ -44,4 +55,6 @@ export const useJoinCode = (
       dispatch({ ask, message: outcome.message, type: "failed" });
     }
   };
+
+  return { expire, mint };
 };

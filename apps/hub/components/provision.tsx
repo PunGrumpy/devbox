@@ -4,14 +4,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useId, useReducer, useRef, useState } from "react";
 import type { Dispatch, RefObject } from "react";
 import { flushSync } from "react-dom";
 
@@ -616,19 +609,11 @@ const Wizard = ({ hub, machines }: WizardProps) => {
   const base = useId();
   const [state, dispatch] = useReducer(provisionReducer, START);
   const [tried, setTried] = useState(false);
-  const mint = useJoinCode(dispatch, machines);
+  const { expire, mint } = useJoinCode(dispatch, machines);
   const { draft, phase } = state;
   const problems = problemsNow(state, { hub, machines });
   const file = fileNameOf(draft);
   const { signIn } = PROVIDERS[draft.provider];
-
-  useEffect(() => {
-    dispatch({ machines, type: "listed" });
-  }, [machines]);
-
-  const expire = useCallback((code: string) => {
-    dispatch({ code, type: "expired" });
-  }, []);
 
   const idOf = (place: string) => `${base}-${place}`;
 
