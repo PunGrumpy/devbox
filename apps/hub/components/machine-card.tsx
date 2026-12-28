@@ -7,6 +7,7 @@ import {
 } from "@/components/actions";
 import { eligibleActions } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
+import { copyChoices } from "@/lib/copy-menu";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { LatencyDay } from "@/lib/readings";
 import { may } from "@/lib/roles";
@@ -67,10 +68,11 @@ const LEADS = [
  */
 export const MachineRowMenu = ({
   controls: { action, actions },
-  machine: { host, name, role, t3 },
+  machine,
   shown = null,
   tabIndex,
 }: RowMenuProps) => {
+  const { host, name, role, t3 } = machine;
   const url = t3?.url ?? null;
 
   return (
@@ -102,6 +104,7 @@ export const MachineRowMenu = ({
                 },
               ]
         ),
+        ...copyChoices(machine),
       ]}
       tabIndex={tabIndex}
     />

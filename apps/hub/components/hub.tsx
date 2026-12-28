@@ -13,6 +13,7 @@ import type { PropsWithChildren, ReactNode, RefObject } from "react";
 import { FleetAgents } from "@/components/agents";
 import { BackupSetup } from "@/components/backup-setup";
 import { FleetBackups } from "@/components/backups";
+import { CopySetup } from "@/components/copy-setup";
 import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { FOLD_KEY, useChords, useHeldKey } from "@/components/go-keys";
@@ -89,8 +90,14 @@ import type { ProjectsState } from "@/lib/projects-store";
 import { latencyReadouts } from "@/lib/readout";
 import { recordStore } from "@/lib/record-store";
 import type { Role } from "@/lib/roles";
-import { hasActions, hrefOf, isDatabases, router } from "@/lib/route";
-import type { DatabasesRoute, Route } from "@/lib/route";
+import {
+  hasActions,
+  hrefOf,
+  isBackups,
+  isDatabases,
+  router,
+} from "@/lib/route";
+import type { BackupsRoute, DatabasesRoute, Route } from "@/lib/route";
 import { remember } from "@/lib/same";
 import { anchorOf, offersOf } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
@@ -478,11 +485,6 @@ const Deployed = ({ now, route, snapshot, state }: DeployedProps) => {
   );
 };
 
-type BackupsRoute = Extract<Route, { kind: "backup-setup" | "backups" }>;
-
-const isBackups = (route: Route): route is BackupsRoute =>
-  route.kind === "backup-setup" || route.kind === "backups";
-
 interface BackupsProps {
   now: number;
   projects: ProjectsState;
@@ -537,6 +539,31 @@ const useTitle = (route: Route, viewing: Machine | null) => {
     };
   }, [title]);
 };
+
+interface SetUpProps {
+  now: number;
+  route: Extract<Route, { kind: "copy-setup" | "provision" }>;
+  snapshot: Snapshot;
+}
+
+const SetUp = ({ now, route, snapshot }: SetUpProps) =>
+  route.kind === "provision" ? (
+    <NewMachine
+      box={route.box}
+      enroll={snapshot.enroll}
+      hubKey={snapshot.key}
+      machines={snapshot.machines}
+      way={route.way}
+    />
+  ) : (
+    <CopySetup
+      from={route.from}
+      hubKey={snapshot.key}
+      machines={snapshot.machines}
+      now={now}
+      to={route.to}
+    />
+  );
 
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
@@ -638,7 +665,7 @@ export const HubPage = ({
       machines.length === 0 &&
       (isBackups(route) ||
         isDatabases(route) ||
-        ["agents", "look", "topology"].includes(route.kind))
+        ["agents", "copy-setup", "look", "topology"].includes(route.kind))
     ) {
       return <NoMachines />;
     }
@@ -699,16 +726,8 @@ export const HubPage = ({
       );
     }
 
-    if (route.kind === "provision") {
-      return (
-        <NewMachine
-          box={route.box}
-          enroll={snapshot.enroll}
-          hubKey={snapshot.key}
-          machines={machines}
-          way={route.way}
-        />
-      );
+    if (route.kind === "copy-setup" || route.kind === "provision") {
+      return <SetUp now={now} route={route} snapshot={snapshot} />;
     }
 
     if (route.kind === "topology") {

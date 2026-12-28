@@ -110,6 +110,13 @@ export const stepsOf = (
       ] satisfies Step[];
     }
 
+    case "copy-setup": {
+      return [
+        MACHINES_STEP,
+        { href: null, label: "Copy a setup", title: true },
+      ] satisfies Step[];
+    }
+
     case "database": {
       return [
         DATABASES_STEP,

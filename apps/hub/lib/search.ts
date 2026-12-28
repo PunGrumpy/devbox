@@ -117,6 +117,7 @@ export const anchorOf = (name: string) => `machine-${name}`;
 /** A page only some hubs have, or something only some roles make. */
 export type Offer =
   | "backup-setup"
+  | "copy-setup"
   | "new-database"
   | "new-machine"
   | "new-project"
@@ -151,6 +152,10 @@ export const offersOf = (
 
   if (may(role, "backup-memory")) {
     has.add("backup-setup");
+  }
+
+  if (may(role, "copy")) {
+    has.add("copy-setup");
   }
 
   return has satisfies Offers;
@@ -228,6 +233,22 @@ const PAGES: readonly Page[] = [
     offer: "new-machine",
     title: "New machine",
     to: { kind: "provision" },
+  },
+  {
+    excerpt: "Give one machine the agents, apps, tools and skills of another.",
+    keywords: [
+      "sync",
+      "clone",
+      "same",
+      "mirror",
+      "move",
+      "accounts",
+      "sign in",
+      "like",
+    ],
+    offer: "copy-setup",
+    title: "Copy a setup",
+    to: { kind: "copy-setup" },
   },
   {
     excerpt: "What you deploy, where it runs and what visitors get.",

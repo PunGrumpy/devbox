@@ -194,6 +194,7 @@ describe("the page before the hub has answered", () => {
     ["#/", "Fullest memory"],
     ["#/agents", "Accounts"],
     ["#/backups/setup", "Where they go"],
+    ["#/copy?from=edge-7&to=edge-9", "edge-9"],
     ["#/integrations", "Integrations"],
     ["#/integrations/slack", INTEGRATIONS.slack.about],
     ["#/integrations/cloudflare", TOKEN_NOTE],

@@ -35,6 +35,8 @@ export const ADDRESSES = [
   "backups",
   "backups/setup",
   "backups/setup?machine=node-10",
+  "copy",
+  "copy?from=edge-7&to=node-9",
   "look",
   "activity",
   "agents",

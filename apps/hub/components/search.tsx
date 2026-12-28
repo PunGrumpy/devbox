@@ -193,6 +193,7 @@ const PAGE_ICON = {
   agents: "agents",
   "backup-setup": "backups",
   backups: "backups",
+  "copy-setup": "machines",
   database: "database",
   "database-form": "database",
   databases: "database",
