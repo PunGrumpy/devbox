@@ -283,6 +283,18 @@ const Results = ({
   );
 };
 
+const isOver = (
+  element: Element,
+  { clientX, clientY }: Pick<MouseEvent, "clientX" | "clientY">
+) => {
+  const { height, left, top, width } = element.getBoundingClientRect();
+
+  return (
+    Math.abs(clientX - left - width / 2) < width / 2 &&
+    Math.abs(clientY - top - height / 2) < height / 2
+  );
+};
+
 interface SearchProps extends Searched {
   now: number;
   /** The pages this hub has beyond those every hub does: none when left out. */
@@ -301,6 +313,7 @@ export const Search = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const isClosing = useRef(false);
   const [shown, setShown] = useState<"moving" | "still" | null>(null);
 
   const close = (animate: boolean) => {
@@ -312,6 +325,8 @@ export const Search = ({
     }
 
     const shut = () => {
+      isClosing.current = false;
+
       if (button) {
         button.style.visibility = "";
       }
@@ -320,6 +335,8 @@ export const Search = ({
     };
 
     if (animate && button) {
+      isClosing.current = true;
+
       const foldThenShut = async () => {
         if (await fold(panel, button)) {
           shut();
@@ -334,6 +351,7 @@ export const Search = ({
 
   const open = (animate: boolean) => {
     if (dialog.current?.open === true) {
+      isClosing.current = false;
       stop(dialog.current);
       input.current?.focus();
       input.current?.select();
@@ -377,7 +395,11 @@ export const Search = ({
   });
 
   const dismiss = useEffectEvent((event: MouseEvent) => {
-    if (event.target === dialog.current) {
+    const button = trigger.current;
+
+    if (isClosing.current && button !== null && isOver(button, event)) {
+      open(true);
+    } else if (event.target === dialog.current) {
       close(true);
     }
   });
