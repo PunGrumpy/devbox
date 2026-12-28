@@ -200,7 +200,8 @@ interface AskProps {
   onCancel: () => void;
   onConfirm: () => void;
   open: boolean;
-  sending: boolean;
+  /** Whether `anchor` is disabled now that the request is on its way, and cannot take focus. */
+  sending?: boolean;
 }
 
 /**
@@ -216,7 +217,7 @@ export const Ask = ({
   onCancel,
   onConfirm,
   open,
-  sending,
+  sending = false,
 }: AskProps) => {
   const cancel = useRef<HTMLButtonElement>(null);
 

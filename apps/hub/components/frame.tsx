@@ -164,6 +164,15 @@ export const QUIET_LINK =
 export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /**
+ * A `PRIMARY` that waits as `aria-disabled` says. A browser takes focus from a button that turns
+ * `disabled`, so one that waits after its own press keeps it this way, and ignores a press itself.
+ */
+export const PRIMARY_WAITS = `${PRIMARY} aria-disabled:hover:bg-fg aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-40`;
+
+/** An `ACTION` that waits as {@link PRIMARY_WAITS} does. */
+export const ACTION_WAITS = `${ACTION} aria-disabled:hover:bg-transparent aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-50 aria-busy:cursor-progress`;
+
+/**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
  * picker does, and out over 100, and never grows.
  */
