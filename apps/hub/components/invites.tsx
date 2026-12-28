@@ -31,8 +31,14 @@ import type { Invite } from "@/lib/invites";
 import { createKept, useKeptWords } from "@/lib/kept";
 import { linkOf, madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
-import { catchFocus } from "@/lib/page-focus";
-import { ROLE_ABOUT, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
+import { catchFocus, isFocusLost } from "@/lib/page-focus";
+import {
+  ROLE_ABOUT,
+  ROLE_LABEL,
+  ROLE_OPTIONS,
+  roleNamed,
+  ROLES,
+} from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { getNow } from "@/lib/store";
 
@@ -160,7 +166,9 @@ export const InviteForm = ({
       onMade(outcome.value);
     }
 
-    catchFocus(input.current);
+    if (isFocusLost()) {
+      input.current?.focus({ preventScroll: true });
+    }
   };
 
   const edited = () => {
