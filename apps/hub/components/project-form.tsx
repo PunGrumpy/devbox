@@ -4,7 +4,6 @@ import { useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { useFocusBack } from "@/components/actions";
 import { ActionRow, ARRIVE, Input } from "@/components/form";
 import {
   ACTION,
@@ -534,6 +533,9 @@ const More = ({
   </details>
 );
 
+const isHeld = (project: Project | null) =>
+  project !== null && project.deployment.next !== null;
+
 interface SendProps extends Omit<NoteProps, "held"> {
   act: RefObject<HTMLButtonElement | null>;
   blocked: boolean;
@@ -541,17 +543,16 @@ interface SendProps extends Omit<NoteProps, "held"> {
 }
 
 const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
-  const held = !busy && project !== null && project.deployment.next !== null;
+  const held = !busy && isHeld(project);
   const isTaken = rest.sending.phase === "taken";
-
-  useFocusBack(held);
 
   return (
     <ActionRow note={<Note {...rest} held={held} project={project} />}>
       <button
         aria-busy={busy}
+        aria-disabled={held || isTaken}
         className={PRIMARY}
-        disabled={blocked || held || isTaken}
+        disabled={blocked}
         ref={act}
         type="submit"
       >
@@ -617,7 +618,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   };
 
   const submit = () => {
-    if (!resting || look.reading) {
+    if (!resting || look.reading || isHeld(project)) {
       return;
     }
 

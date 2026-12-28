@@ -4,12 +4,12 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import {
-  ACTION_WAITS,
+  ACTION,
   BusyLabel,
   Card,
   CardFoot,
   Frame,
-  PRIMARY_WAITS,
+  PRIMARY,
 } from "@/components/frame";
 import { LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
@@ -207,7 +207,7 @@ const RollBack = ({
         aria-busy={busy}
         aria-describedby={note}
         aria-disabled={held}
-        className={ACTION_WAITS}
+        className={ACTION}
         onClick={() => {
           if (held) {
             return;
@@ -279,7 +279,7 @@ export const DeployFoot = ({ control, now, project }: DeployFootProps) => {
         aria-busy={busy}
         aria-describedby={note}
         aria-disabled={held}
-        className={PRIMARY_WAITS}
+        className={PRIMARY}
         onClick={() => {
           if (!held) {
             send(null);

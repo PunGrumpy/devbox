@@ -112,6 +112,7 @@ export const RetryView = ({
   const { name } = machine;
   const chosen = chosenSpec(machine);
   const { phase } = state.request;
+  const isOff = chosen === null || !canApply(machine, state);
   const status = setupStatus(machine, state);
 
   const text =
@@ -122,10 +123,10 @@ export const RetryView = ({
       <span className={cells.act}>
         <button
           aria-busy={phase === "sending"}
+          aria-disabled={isOff}
           className={cells.button}
-          disabled={chosen === null || !canApply(machine, state)}
           onClick={() => {
-            if (chosen !== null) {
+            if (!isOff) {
               onRetry(chosen);
             }
           }}
