@@ -161,7 +161,7 @@ const projects = new Map<string, Project>(
             why: 'the build stopped at "RUN bun run build" with code 1',
           }),
           release("shop", 3, 50, { askedBy: "sam" }),
-          release("shop", 2, 120, { askedBy: "agent over MCP" }),
+          release("shop", 2, 120, { askedBy: "agent Codex on edge-7" }),
           release("shop", 1, 400),
         ],
         secrets: ["DATABASE_URL", "PAYMENTS_KEY", "SESSION_SECRET"],
@@ -176,7 +176,7 @@ const projects = new Map<string, Project>(
         secrets: ["API_DATABASE_URL"],
         releases: [
           release("docs", 3, 1, {
-            askedBy: "agent over MCP",
+            askedBy: "agent Codex on edge-7",
             outcome: "failed",
             step: "check",
             why: "/healthz answered 503 for 60 seconds",
@@ -527,7 +527,8 @@ const listIn = (dataset: Dataset) => {
     }
 
     case "empty":
-    case "few": {
+    case "few":
+    case "yours": {
       return [];
     }
 

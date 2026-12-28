@@ -312,11 +312,18 @@ interface ToolSearchProps {
   /** What the field finds, which is also its placeholder, such as `Search machines`. */
   label: string;
   onChange: (value: string) => void;
+  /** What Enter does, where the page has one best thing to do with the words. */
+  onEnter?: () => void;
   value: string;
 }
 
 /** A toolbar's search field, 260 by 32 and narrower where the row has less, with Rex's search glyph. Enter in it sends no form. */
-export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
+export const ToolSearch = ({
+  label,
+  onChange,
+  onEnter,
+  value,
+}: ToolSearchProps) => {
   const id = useId();
 
   return (
@@ -338,8 +345,9 @@ export const ToolSearch = ({ label, onChange, value }: ToolSearchProps) => {
           onChange(event.target.value);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
+            onEnter?.();
           }
         }}
         placeholder={label}

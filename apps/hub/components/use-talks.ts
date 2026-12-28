@@ -5,18 +5,21 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import type { SiteTalks } from "@/components/topology-talks";
 import { untoldOf } from "@/lib/connections";
 import { connectionsStore, getServerAnswers } from "@/lib/connections-store";
+import type { Answer } from "@/lib/connections-store";
 import { rowsOf } from "@/lib/talk-words";
-import { tailnetText, talksOf, thingsAt } from "@/lib/talks";
-import { idOf } from "@/lib/topology";
-import type { Fleet, Graph, ThingName } from "@/lib/topology";
+import type { TalkRow } from "@/lib/talk-words";
+import { tailnetText, talksOf } from "@/lib/talks";
+import type { Fleet, Graph, PickName } from "@/lib/topology";
 
-export const NOT_ASKED: SiteTalks = { answer: null, rows: [] };
+/** What is known of the talks of one machine, or of one thing on it. */
+export interface SiteTalks {
+  readonly answer: Answer | null;
+  readonly rows: readonly TalkRow[];
+}
 
-const machineId = (name: string) =>
-  idOf({ kind: "machine", machine: name, name });
+const NOT_ASKED: SiteTalks = { answer: null, rows: [] };
 
 interface TalksOver {
   readonly graph: Graph;
@@ -24,7 +27,7 @@ interface TalksOver {
   readonly isFew: boolean;
   readonly machines: Fleet["machines"];
   readonly mayAsk: boolean;
-  readonly pick: ThingName | undefined;
+  readonly pick: PickName | undefined;
 }
 
 const useAnswers = (names: string) => {
@@ -44,7 +47,7 @@ const useAnswers = (names: string) => {
 
 /**
  * Whom the machines of the map talk to. The hub asks each of a few machines, and of many only the
- * one a person picked something on. `near` is what the picked thing talked to.
+ * one a person picked something on. `picked` is what the picked thing talked to.
  */
 export const useTalks = ({
   graph,
@@ -54,9 +57,8 @@ export const useTalks = ({
   mayAsk,
   pick,
 }: TalksOver) => {
-  const asked = isFew
-    ? machines
-    : machines.filter(({ name }) => name === pick?.machine);
+  const on = pick !== undefined && "machine" in pick ? pick.machine : null;
+  const asked = isFew ? machines : machines.filter(({ name }) => name === on);
 
   const answers = useAnswers(
     asked
@@ -79,27 +81,9 @@ export const useTalks = ({
     [answers, mayAsk, tailnet]
   );
 
-  const names = isFew ? machines.map(({ name }) => name).join("\n") : "";
-
-  const bySite = useMemo(
-    () =>
-      new Map(
-        names.split("\n").map((name) => [
-          name,
-          {
-            answer: answers.get(name) ?? null,
-            rows: rowsOf(talks, name, null),
-          } satisfies SiteTalks,
-        ])
-      ),
-    [answers, names, talks]
-  );
-
-  const on = pick?.machine;
-
   const picked = useMemo(
     () =>
-      on === undefined || id === null
+      on === null || id === null
         ? NOT_ASKED
         : {
             answer: answers.get(on) ?? null,
@@ -108,27 +92,8 @@ export const useTalks = ({
     [answers, id, on, talks]
   );
 
-  const near = useMemo(
-    () =>
-      picked.rows.length === 0
-        ? null
-        : new Set(
-            picked.rows.flatMap(({ other }) =>
-              other.kind === "machine"
-                ? [machineId(other.machine), ...thingsAt(other)]
-                : []
-            )
-          ),
-    [picked]
-  );
-
   const ids = isFew ? [...graph.things.keys()].join("\n") : "";
   const kept = useMemo(() => new Set(ids.split("\n")), [ids]);
 
-  return {
-    bySite: isFew && mayAsk ? bySite : null,
-    onMap: isFew ? kept : graph.things,
-    near,
-    picked,
-  };
+  return { onMap: isFew ? kept : graph.things, picked, talks };
 };

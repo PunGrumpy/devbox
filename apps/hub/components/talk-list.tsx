@@ -211,7 +211,7 @@ const Fold = ({
         type="button"
       >
         <span className="flex-1">
-          {`${group.label}, ${countWords(group.addresses ?? 0, "address", "addresses")}`}
+          {`${group.label}, ${countWords(group.addresses, "address", "addresses")}`}
           <Ports rows={group.rows} />
         </span>
         <ChevronIcon
@@ -234,8 +234,7 @@ const WAYS = [
   { isIn: true, says: "connected from, at port", sign: "←" },
 ] as const;
 
-/** The ports of some talks, those this side connected to apart from those it was reached at. */
-export const Ports = ({ rows }: { rows: readonly TalkRow[] }) => (
+const Ports = ({ rows }: { rows: readonly TalkRow[] }) => (
   <span className="text-muted flex shrink-0 gap-x-2 font-mono text-xs">
     {WAYS.map(({ isIn, says, sign }) => {
       const ports = portsOf(rows, isIn);
@@ -256,29 +255,24 @@ export const Ports = ({ rows }: { rows: readonly TalkRow[] }) => (
   </span>
 );
 
-const isFolded = ({ addresses }: TalkGroup) =>
-  addresses !== null && addresses > FOLDS_OVER;
+const isFolded = ({ addresses }: TalkGroup) => addresses > FOLDS_OVER;
 
 const PARTS = [
   { isOpen: true, title: "Open now" },
   { isOpen: false, title: "Seen in the last day" },
 ] as const;
 
-interface TalkListProps extends ListProps {
-  folds: boolean;
-}
-
 const newestFirst = (a: TalkRow, b: TalkRow) => a.agoMs - b.agoMs;
 
 /**
- * Talks in words, those open now apart from those seen before. Where it `folds`, many addresses of
- * one kind stand as their count, which a press opens.
+ * Talks in words, those open now apart from those seen before. Many addresses of one kind stand as
+ * their count, which a press opens.
  */
-export const TalkList = ({ folds, rows, ...line }: TalkListProps) =>
+export const TalkList = ({ rows, ...line }: ListProps) =>
   PARTS.map(({ isOpen, title }) => {
     const part = rows.filter(({ open }) => open > 0 === isOpen);
 
-    const folded = folds ? groupsOf(line.machine, part).filter(isFolded) : [];
+    const folded = groupsOf(part).filter(isFolded);
 
     const under = new Set(folded.flatMap((group) => group.rows));
 
@@ -290,7 +284,7 @@ export const TalkList = ({ folds, rows, ...line }: TalkListProps) =>
           rows={part.filter((row) => !under.has(row)).toSorted(newestFirst)}
         />
         {folded.map((group) => (
-          <Fold {...line} group={group} key={group.key} />
+          <Fold {...line} group={group} key={group.label} />
         ))}
       </div>
     );

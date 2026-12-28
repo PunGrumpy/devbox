@@ -32,10 +32,7 @@ const NOTHING = {
   agents: 0,
   cloudflare: null,
   places: [],
-  settings: {
-    notices: null,
-    tokens: { deploy: false, read: false },
-  },
+  settings: { notices: null },
 } satisfies Connections;
 
 const listed = (over: Partial<Connections> = {}, role: Role = "owner") =>
@@ -130,9 +127,9 @@ describe("the Integrations page", () => {
   test("shows the webhook of the hub's settings under the service at its host", () => {
     const rows = rowsOf(
       listed({
+        agents: 1,
         settings: {
           notices: { host: "ntfy.sh", programs: true, signed: false },
-          tokens: { deploy: false, read: true },
         },
       })
     );
@@ -219,10 +216,10 @@ describe("an integration's page", () => {
     const steps = html.slice(0, html.indexOf("<pre"));
 
     expect(steps).toContain(
-      "Make the agent a token of its own, or set HUB_READ_TOKEN on the hub."
+      "Make the agent a token of its own under Agent access."
     );
     expect(steps).toContain(
-      "Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with"
+      "Put the token in DEVBOX_HUB_TOKEN in the environment Claude Code starts with"
     );
   });
 });

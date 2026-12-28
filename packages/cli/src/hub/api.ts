@@ -13,6 +13,14 @@ import type { Up, WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
+import {
+  accessAsk,
+  answerAccess,
+  GUEST_ASKS,
+  isAccess,
+  isAccessAsk,
+} from "./access-ask.ts";
+import type { AccessAsk } from "./access-ask.ts";
 import { admit, decodedName, fieldsFor, machineAction } from "./act.ts";
 import {
   agentTokensAsk,
@@ -20,7 +28,11 @@ import {
   changeToAgentTokens,
   isAgentTokens,
 } from "./agent-tokens.ts";
-import type { AgentTokenChange, AgentTokensAsk } from "./agent-tokens.ts";
+import type {
+  AgentTokenChange,
+  AgentTokens,
+  AgentTokensAsk,
+} from "./agent-tokens.ts";
 import {
   answerCloudflare,
   cloudflareAsk,
@@ -37,7 +49,6 @@ import {
   invitesAsk,
   isInvites,
   isInvitesAsk,
-  LINK_ASKS,
 } from "./invite-ask.ts";
 import type { InvitesAsk } from "./invite-ask.ts";
 import {
@@ -52,7 +63,6 @@ import {
 import type { HubRequest, Reply } from "./login.ts";
 import { reachesOf } from "./mcp-tools.ts";
 import { answerMcp, isMcp } from "./mcp.ts";
-import type { McpTokens } from "./mcp.ts";
 import { MONTH_PATH, monthReply } from "./month.ts";
 import {
   answerNoticePlaces,
@@ -156,6 +166,7 @@ export type Routed =
   | { readonly ask: "agent-tokens" }
   | { readonly ask: "notice-places" }
   | InvitesAsk
+  | AccessAsk
   | RepoAsk
   | RecordAsk;
 
@@ -387,6 +398,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
     return invitesAsk(request);
   }
 
+  if (isAccess(pathname)) {
+    return accessAsk(request);
+  }
+
   if (isAgentTokens(pathname)) {
     return agentTokensRoute(request);
   }
@@ -502,10 +517,10 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
     return request.method === "GET" ? spoke(request, hub) : onlyGet;
   }
 
-  const linkAsk = LINK_ASKS.get(pathname);
+  const guestAsk = GUEST_ASKS.get(pathname);
 
-  if (linkAsk !== undefined) {
-    return linkAsk(request);
+  if (guestAsk !== undefined) {
+    return guestAsk(request);
   }
 
   if (!signedIn(request)) {
@@ -518,8 +533,8 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
 /**
  * The reply to a request to the hub on Cloudflare. How the page signs in, a one-time code and a
  * spoke's socket need no login, so machines join and report whether or not GitHub sign-in is set
- * up. `LINK_ASKS` says what an invite's link needs, and everything else a GitHub user with a role. Nothing
- * that changes something is taken from a page on another site.
+ * up. `GUEST_ASKS` says what an invite's link and asking to join need, and everything else a GitHub
+ * user with a role. Nothing that changes something is taken from a page on another site.
  */
 export const route = (request: HubRequest, hub: EdgeHub) => {
   const routed: Routed = routeOf(request, hub);
@@ -531,7 +546,7 @@ export const route = (request: HubRequest, hub: EdgeHub) => {
 export interface Edge {
   readonly signer: Signer | null;
   readonly sealer: Option.Option<Sealer>;
-  readonly tokens: McpTokens;
+  readonly tokens: AgentTokens;
   /** How the hub is set up, which the page shows and which holds no secret. */
   readonly settings: HubSettings;
   readonly kv: Kv;
@@ -681,7 +696,7 @@ const askedBy = (doing: Doing, { noticePlaces, people, tokens }: Edge) => {
   }
 
   if ("agentTokens" in doing) {
-    return askedOfHub(changeToAgentTokens(doing.agentTokens, tokens.agents));
+    return askedOfHub(changeToAgentTokens(doing.agentTokens, tokens));
   }
 
   if ("noticePlaces" in doing) {
@@ -755,7 +770,7 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
 
   if ("agentTokens" in asked) {
     return Effect.sync(() =>
-      answerAgentTokens(asked.agentTokens, edge.tokens.agents, loginOf(by))
+      answerAgentTokens(asked.agentTokens, edge.tokens, loginOf(by))
     );
   }
 
@@ -839,8 +854,12 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
         return yield* answerInvites(routed, { ...edge, by });
       }
 
+      if (isAccessAsk(routed)) {
+        return yield* answerAccess(routed, { ...edge, by });
+      }
+
       if (routed.ask === "agent-tokens") {
-        return answerAgentTokens(routed, edge.tokens.agents, loginOf(by));
+        return answerAgentTokens(routed, edge.tokens, loginOf(by));
       }
 
       if (routed.ask === "notice-places") {

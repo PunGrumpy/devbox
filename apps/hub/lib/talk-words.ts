@@ -1,6 +1,6 @@
 import type { Connections, Holder, Untold } from "@/lib/connections";
 import { countText, listed } from "@/lib/count";
-import { countWords, withheldSentence } from "@/lib/host";
+import { withheldSentence } from "@/lib/host";
 import { span } from "@/lib/machines";
 import { thingsAt } from "@/lib/talks";
 import type { End, Outside, Talk } from "@/lib/talks";
@@ -16,7 +16,7 @@ export const holderText = ({ kind, name }: Holder) => {
   return kind === "service" ? name.replace(/\.service$/u, "") : name;
 };
 
-export const OUTSIDE_LABEL = {
+const OUTSIDE_LABEL = {
   internet: "Internet",
   private: "Private network",
 } satisfies Record<Outside, string>;
@@ -92,40 +92,15 @@ export const rowsOf = (
         collator.compare(a.id, b.id)
     );
 
-const KINDS = ["machine", "itself", "private", "internet", "visitors"] as const;
+const OUTSIDES = ["private", "internet"] as const satisfies readonly Outside[];
 
-/** All that one machine has to do with one other end, or with one kind of address. */
+/** The talks of one machine with every address of one kind. */
 export interface TalkGroup {
-  /** How many addresses it is, where it is of those. */
-  readonly addresses: number | null;
-  readonly isOpen: boolean;
-  readonly key: string;
-  readonly kind: (typeof KINDS)[number];
+  /** How many addresses it is. */
+  readonly addresses: number;
   readonly label: string;
   readonly rows: readonly TalkRow[];
 }
-
-const groupKey = (machine: string, { other, port, way }: TalkRow) => {
-  if (other.kind === "address") {
-    return other.where;
-  }
-
-  if (other.kind === "visitors") {
-    return `visitors ${port}`;
-  }
-
-  return way === "within" || other.machine === machine
-    ? "itself"
-    : `machine ${other.machine}`;
-};
-
-const visitorsText = (rows: readonly TalkRow[]) => {
-  const [first] = rows;
-
-  return rows.length === 1 && first?.other.kind === "visitors"
-    ? countWords(first.other.count, "visitor")
-    : "Visitors";
-};
 
 const addressesIn = (rows: readonly TalkRow[]) =>
   new Set(
@@ -134,36 +109,23 @@ const addressesIn = (rows: readonly TalkRow[]) =>
     )
   ).size;
 
-const groupOf = (key: string, rows: readonly TalkRow[]) => {
-  const kind = KINDS.find((each) => key.startsWith(each)) ?? "machine";
-
-  const label = {
-    internet: OUTSIDE_LABEL.internet,
-    itself: "Itself",
-    machine: key.slice("machine ".length),
-    private: OUTSIDE_LABEL.private,
-    visitors: visitorsText(rows),
-  }[kind];
-
-  return {
-    addresses: kind in OUTSIDE_LABEL ? addressesIn(rows) : null,
-    isOpen: rows.some(({ open }) => open > 0),
-    key,
-    kind,
-    label,
-    rows,
-  } satisfies TalkGroup;
-};
-
-/** What `rows` are with, in one order: machines by name, `machine` itself, and then the outside. */
-export const groupsOf = (machine: string, rows: readonly TalkRow[]) =>
-  [...Map.groupBy(rows, (row) => groupKey(machine, row))]
-    .map(([key, own]) => groupOf(key, own))
-    .toSorted(
-      (a, b) =>
-        KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) ||
-        collator.compare(a.label, b.label)
+/** The talks of `rows` that are with an address, by its kind. */
+export const groupsOf = (rows: readonly TalkRow[]) =>
+  OUTSIDES.flatMap((outside) => {
+    const own = rows.filter(
+      ({ other }) => other.kind === "address" && other.where === outside
     );
+
+    return own.length === 0
+      ? []
+      : [
+          {
+            addresses: addressesIn(own),
+            label: OUTSIDE_LABEL[outside],
+            rows: own,
+          } satisfies TalkGroup,
+        ];
+  });
 
 /** The ports of `rows` that go one way, each once, from the lowest. */
 export const portsOf = (rows: readonly TalkRow[], isIn: boolean) =>
@@ -227,21 +189,6 @@ export const noneText = (
 
 /** What a person reads who may not see what a machine talks to. */
 export const OWNERS_ONLY = "An owner of this hub also sees what talks to what.";
-
-const BRIEF = {
-  "no-daemon": "It runs no devboxd as root.",
-  "not-allowed": "It does not let the hub ask.",
-  offline: "It is offline.",
-  role: OWNERS_ONLY,
-  silent: "It does not trust this hub yet.",
-  untrusted: "It does not trust this hub's key.",
-} satisfies Record<Exclude<Untold["why"], "too-old">, string>;
-
-/** `untold` in a few words, for one line on the map after what stands there. */
-export const untoldBrief = (untold: Untold) =>
-  untold.why === "too-old"
-    ? `Its devboxd ${untold.version} cannot tell.`
-    : BRIEF[untold.why];
 
 /** Why the hub does not ask `name` what it talks to, and what root there does about an old devboxd. */
 export const untoldSentence = (name: string, untold: Untold) =>

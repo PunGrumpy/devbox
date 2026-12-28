@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
-import type { Machine } from "@/lib/machines";
+import type { Host, Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
+import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
-import { idOf } from "@/lib/topology";
+import { pickIdOf } from "@/lib/topology";
 
 import { database, databaseMachine } from "./support/databases";
 import { livePage, machine } from "./support/live-page";
@@ -13,33 +14,47 @@ import { step } from "./support/step";
 
 const { show } = livePage(1280);
 
+const onTailnet = (name: string, at: number) => ({
+  dns: `${name}.tail1234.ts.net`,
+  ip: `tailscale-ip-${at}`,
+  lastSeen: null,
+  online: true,
+  os: "linux",
+});
+
 const peer = machine("desk", {
   kind: "windows",
   spoke: null,
-  tailscale: {
-    dns: "desk.tail1234.ts.net",
-    ip: "tailscale-ip-21",
-    lastSeen: null,
-    online: true,
-    os: "windows",
-  },
+  tailscale: { ...onTailnet("desk", 21), os: "windows" },
 });
 
 const HOST = {
   disks: [],
-  ops: [],
+  ops: ["journal", "restart-unit"],
+  ports: [],
   processes: [],
   receivedAt: "2026-12-02T09:59:30Z",
   root: true,
+  services: [],
   swap: null,
   updates: null,
-};
+} satisfies Host;
 
 const socket = (process: string, port: number, address = "*") => ({
   address,
   port,
   process,
   protocol: "tcp",
+});
+
+const running = (unit: string, port: number) => ({
+  active: "active",
+  description: "",
+  ports: [{ protocol: "tcp", port }],
+  restarts: 0,
+  since: "2026-12-01T00:00:00Z",
+  sub: "running",
+  unit,
 });
 
 const listening = (name: string, over: Partial<Machine> = {}) =>
@@ -51,8 +66,21 @@ const listening = (name: string, over: Partial<Machine> = {}) =>
         socket("caddy", 2019, "localhost"),
         socket("redis", 6379, "localhost"),
       ],
-      services: [],
     },
+    ...over,
+  });
+
+const server = (name: string, over: Partial<Machine> = {}) =>
+  machine(name, {
+    host: {
+      ...HOST,
+      disks: [
+        { device: "/dev/vda1", fs: "ext4", mount: "/", total: 100, used: 91 },
+      ],
+      ports: [socket("sshd", 22)],
+      services: [running("ssh.service", 22)],
+    },
+    tailscale: onTailnet(name, 3),
     ...over,
   });
 
@@ -64,30 +92,60 @@ const EDGE = databaseMachine("edge-7", [
 ]);
 
 const things = () => [
-  ...document.querySelectorAll<HTMLElement>("main [data-thing]"),
+  ...document.querySelectorAll<HTMLElement>("main .topology-map [data-thing]"),
 ];
 
 const thing = (id: string) =>
   document.querySelector<HTMLElement>(`main [data-thing="${id}"]`);
 
+const machineAt = (name: string) => thing(`machine/${name}/${name}`);
+
 const panel = () => document.querySelector("main .topology-panel");
 
-const lit = () =>
-  things().flatMap((each) =>
-    each.dataset.lit === undefined ? [] : [each.dataset.thing]
+const textOf = (element: Element | null | undefined) =>
+  element?.textContent.replaceAll(/\s+/gu, " ") ?? "";
+
+const having = (mark: "found" | "lit") =>
+  things().flatMap(({ dataset }) =>
+    dataset[mark] === undefined ? [] : [dataset.thing ?? ""]
   );
+
+const actions = () =>
+  [
+    ...(panel()?.querySelectorAll<HTMLElement>(
+      ".topology-part:first-of-type :is(a, button), .topology-panel-head + .topology-part :is(a, button)"
+    ) ?? []),
+  ].map((each) => each.getAttribute("aria-label") ?? each.textContent);
+
+const buttonOf = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>("main button")].find(
+    ({ textContent }) => textContent.includes(words)
+  );
+
+const box = () =>
+  document.querySelector<HTMLInputElement>("main input[type=search]");
 
 const search = async (query: string) => {
   await step(() => {
-    const box = document.querySelector("main input[type=search]");
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(box(), query);
+    box()?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
 
-    if (box instanceof HTMLInputElement) {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value"
-      )?.set?.call(box, query);
-      box.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+const press = async (element: Element | null | undefined, key: string) => {
+  await step(() => {
+    element?.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key })
+    );
+  });
+};
+
+const click = async (element: HTMLElement | null | undefined) => {
+  await step(() => {
+    element?.click();
   });
 };
 
@@ -96,178 +154,123 @@ const ready = (projects: readonly Project[]) =>
 
 const SHOP = ready([project("shop"), project("wiki")]);
 
-const press = async (element: Element | null) => {
-  await step(() => {
-    element?.dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })
-    );
-  });
-};
-
-const found = () =>
-  things().flatMap((each) =>
-    each.dataset.found === undefined ? [] : [each.dataset.thing]
-  );
-
-const order = () =>
-  things().flatMap(({ dataset }) =>
-    dataset.thing?.startsWith("machine/") === true
-      ? [dataset.thing.split("/").at(-1) ?? ""]
-      : []
-  );
-
-const lineOf = (name: string) =>
-  thing(`machine/${name}/${name}`)?.closest("li")?.textContent;
-
 const at = async (
   address: string,
   machines: readonly Machine[] = [EDGE, peer],
-  projects: ProjectsState = SHOP
+  projects: ProjectsState = SHOP,
+  role?: Role
 ) => {
-  await show(address, machines, [], "signed-in", undefined, projects);
+  await show(address, machines, [], "signed-in", role, projects);
 };
+
+const YOURS = [server("cloud-2"), listening("box-1"), peer];
 
 afterEach(() => {
   location.hash = "";
 });
 
 describe("the map", () => {
-  test("has the machines that tell something first, and a line for each other one", async () => {
-    await at("#/topology", [
-      peer,
-      listening("edge-7", { here: true }),
-      machine("desk-wsl", { kind: "wsl", latencyMs: 0 }),
-      machine("far-3", { state: "offline" }),
-      listening("away-1", { state: "offline" }),
+  test("has the ways in on one side and the machines on the other", async () => {
+    await at("#/topology", YOURS);
+
+    const [ways, machines] = ["Ways in", "Machines"].map((label) =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `main ul[aria-label="${label}"] [data-thing]`
+        ),
+      ].map((each) => each.dataset.thing)
+    );
+
+    expect(ways).toEqual(["internet", "tailscale", "machine/desk/desk"]);
+    expect(machines).toEqual([
+      "machine/box-1/box-1",
+      "service/box-1/caddy",
+      "machine/cloud-2/cloud-2",
+      "service/cloud-2/ssh.service",
     ]);
-
-    expect(order()).toEqual(["away-1", "edge-7", "desk", "desk-wsl", "far-3"]);
-
-    const [, edge, desk, wsl, far] = order().map(lineOf);
-
-    expect(edge).toContain("Hub");
-    expect(edge).toContain("Every addresscaddy:443 +1 and 1 more port");
-    expect(edge).toContain("This machine onlyredis:6379");
-    expect(desk).toBe(
-      "deskOnlineTailscale only. devboxd does not run on Windows."
-    );
-    expect(wsl).toBe(
-      "desk-wslOnline0 msIts daemon is not root. Install devboxd as root on desk-wsl"
-    );
-    expect(far).toContain("OfflineNever told what runs on it.");
   });
 
-  test("holds each machine where it is when it tells more or goes offline", async () => {
-    const quiet = machine("away-1");
+  test("says in words who reaches each thing, to who cannot see the lines", async () => {
+    await at("#/topology", YOURS);
 
-    await at("#/topology", [EDGE, peer, quiet]);
-    expect(order()).toEqual(["edge-7", "away-1", "desk"]);
-
-    await at("#/topology", [
-      { ...EDGE, state: "offline" },
-      peer,
-      listening("away-1"),
-    ]);
-    expect(order()).toEqual(["edge-7", "away-1", "desk"]);
-    expect(lineOf("away-1")).toBe(
-      "away-1OnlineIt has told more since. Show it of away-1"
+    expect(textOf(thing("service/box-1/caddy"))).toContain(
+      "The internet may reach it"
     );
+    expect(textOf(machineAt("cloud-2"))).toContain("Tailscale");
 
-    await step(() => {
-      [...document.querySelectorAll<HTMLElement>("main button")]
-        .find(({ textContent }) => textContent === "Show it of away-1")
-        ?.click();
-    });
-    expect(order()).toEqual(["away-1", "edge-7", "desk"]);
-    expect(lineOf("away-1")).toContain("caddy:443");
-    expect(document.activeElement).toBe(thing("machine/away-1/away-1"));
-  });
-
-  test("shows what a link leads to on a machine that has told since", async () => {
-    await at("#/topology", [EDGE, machine("away-1")]);
-    await at("#/topology/service/away-1/caddy", [EDGE, listening("away-1")]);
-
-    expect(order()).toEqual(["away-1", "edge-7"]);
-    expect(thing("service/away-1/caddy")?.getAttribute("aria-current")).toBe(
-      "true"
-    );
-  });
-
-  test("counts who answers the hub, and does not mistake a silent machine for one that does", async () => {
-    const remembered = {
-      ...peer,
-      lastHeard: "2026-12-02T09:59:30Z",
-      name: "build-2",
-    };
-
-    await at("#/topology", [EDGE, peer, remembered]);
-
-    const main = document.querySelector("main")?.textContent;
-
-    expect(main).toContain("1 answers the hub");
-    expect(main).toContain("1 on Tailscale only");
-    expect(main).toContain("1 does not report");
-  });
-
-  test("says what leads to what in words, also to who cannot see the lines", async () => {
     await at("#/topology");
-
-    expect(thing("domain/edge-7/shop.example.com")?.textContent).toBe(
-      "shop.example.com, Certificate valid. Leads to shop"
+    expect(textOf(thing("project/edge-7/shop"))).toContain(
+      "The internet, at shop.example.com"
     );
-    expect(thing("project/edge-7/shop")?.textContent).toBe(
-      "shop, Live. Uses shop-db"
-    );
+    expect(textOf(thing("database/edge-7/shop-db"))).toContain("Only shop");
   });
 
-  test("puts what is broken first, with its machine", async () => {
-    await at(
-      "#/topology",
-      [EDGE],
-      ready([project("shop", { running: false }), project("wiki")])
-    );
+  test("counts what is on it, and leads to what needs a look", async () => {
+    await at("#/topology", YOURS);
 
-    expect(panel()?.querySelector("h2")?.textContent).toBe("Broken or waiting");
-    expect(panel()?.querySelector("a")?.textContent).toBe(
-      "shop on edge-7Not running"
+    const [sum] = document.querySelectorAll("main .topology-sum");
+    const wanted = sum?.parentElement?.querySelector("a");
+
+    expect(textOf(sum?.parentElement)).toBe(
+      "2 machines, 1 other device,1 needs a look"
     );
+    expect(wanted?.getAttribute("href")).toBe(
+      machineAt("cloud-2")?.getAttribute("href")
+    );
+    expect(textOf(machineAt("cloud-2"))).toContain("91%, ");
+  });
+
+  test("folds what only the machine itself reaches, and opens it", async () => {
+    await at("#/topology", YOURS);
+    expect(thing("service/box-1/redis")).toBeNull();
+
+    const fold = buttonOf("1 more, for this machine only");
+
+    expect(fold?.getAttribute("aria-expanded")).toBe("false");
+
+    await click(fold);
+    expect(thing("service/box-1/redis")).not.toBeNull();
+    expect(fold?.getAttribute("aria-expanded")).toBe("true");
+
+    await click(fold);
+    expect(thing("service/box-1/redis")).toBeNull();
+  });
+
+  test("shrinks machines with nothing wrong once there are many", async () => {
+    const fleet = Array.from({ length: 9 }, (_, i) => listening(`build-${i}`));
+
+    await at("#/topology", [...fleet, server("cloud-2")]);
+
+    expect(thing("service/cloud-2/ssh.service")).not.toBeNull();
+    expect(thing("service/build-4/caddy")).toBeNull();
+    expect(textOf(document.querySelector("main h2"))).toBe("Machines");
+
+    await at("#/topology/machine/build-4/build-4", [
+      ...fleet,
+      server("cloud-2"),
+    ]);
+    expect(thing("service/build-4/caddy")).not.toBeNull();
+    expect(thing("service/build-5/caddy")).toBeNull();
   });
 
   test("says so when the hub could not list its projects", async () => {
     await at("#/topology", [EDGE], { phase: "failed", projects: null });
 
-    expect(document.querySelector("main")?.textContent).toContain(
+    expect(textOf(document.querySelector("main"))).toContain(
       "The hub could not list its projects, so they are not on the map."
     );
   });
-});
 
-describe("a map whose projects are still to come", () => {
-  const asking = { phase: "asking", projects: null } satisfies ProjectsState;
-
-  test("waits for them, so nothing on it moves when they are there", async () => {
-    await at("#/topology", [EDGE, peer], asking);
+  test("waits for its projects, so nothing on it moves when they are there", async () => {
+    await at("#/topology", [EDGE, peer], { phase: "asking", projects: null });
 
     expect(things()).toEqual([]);
     expect(document.querySelector("main output")?.textContent).toBe(
       "Asking the hub for its projects."
     );
 
-    await at("#/topology", [EDGE, peer]);
-
+    await at("#/topology");
     expect(thing("project/edge-7/shop")).not.toBeNull();
-  });
-
-  test("goes to what the address names once they are there", async () => {
-    const scroll = spyOn(HTMLElement.prototype, "scrollIntoView");
-
-    await at("#/topology/project/edge-7/shop", [EDGE, peer], asking);
-    expect(scroll).not.toHaveBeenCalled();
-
-    await at("#/topology/project/edge-7/shop", [EDGE, peer]);
-    expect(scroll.mock.contexts).toEqual([thing("project/edge-7/shop")]);
-
-    scroll.mockRestore();
   });
 });
 
@@ -275,16 +278,17 @@ describe("a pick", () => {
   test("lights what the thing needs and what needs it, and says what stops", async () => {
     await at("#/topology/database/edge-7/shop-db");
 
-    expect(lit()).toEqual([
+    expect(having("lit").toSorted()).toEqual([
+      "database/edge-7/shop-db",
+      "domain/edge-7/shop.example.com",
+      "internet",
       "machine/edge-7/edge-7",
       "project/edge-7/shop",
-      "domain/edge-7/shop.example.com",
-      "database/edge-7/shop-db",
     ]);
     expect(thing("database/edge-7/shop-db")?.getAttribute("aria-current")).toBe(
       "true"
     );
-    expect(panel()?.textContent).toContain(
+    expect(textOf(panel())).toContain(
       "If shop-db stops, 1 domain and 1 project may stop with it."
     );
   });
@@ -293,7 +297,7 @@ describe("a pick", () => {
     await at("#/topology", [EDGE, listening("edge-8"), peer]);
 
     const links = things().map((each) => ({
-      id: each.dataset.thing,
+      id: each.dataset.thing ?? "",
       to: each.getAttribute("href") ?? "",
     }));
 
@@ -304,27 +308,45 @@ describe("a pick", () => {
 
       expect(
         route.kind === "topology" && route.pick !== undefined
-          ? idOf(route.pick)
+          ? pickIdOf(route.pick)
           : null
-      ).toBe(id ?? "");
+      ).toBe(id);
     }
   });
 
   test.each([
+    "internet",
+    "tailscale",
     "machine/edge-7/edge-7",
+    "machine/desk/desk",
     "domain/edge-7/shop.example.com",
     "project/edge-7/shop",
     "database/edge-7/shop-db",
     "service/edge-8/caddy",
-  ])("marks %s where its link leads", async (id) => {
-    const fleet = [EDGE, listening("edge-8"), peer];
+  ])(
+    "marks %s where its link leads, and lets go at a second press",
+    async (id) => {
+      const fleet = [EDGE, listening("edge-8"), peer];
 
-    await at("#/topology", fleet);
-    await at(thing(id)?.getAttribute("href") ?? "", fleet);
+      await at("#/topology", fleet);
+      await at(thing(id)?.getAttribute("href") ?? "", fleet);
 
-    expect(
-      document.querySelector<HTMLElement>("[aria-current=true]")?.dataset.thing
-    ).toBe(id);
+      expect(
+        document.querySelector<HTMLElement>("main .topology-map [aria-current]")
+          ?.dataset.thing
+      ).toBe(id);
+      expect(thing(id)?.getAttribute("href")).toBe("#/topology");
+      expect(panel()?.querySelector("h2")).not.toBeNull();
+    }
+  );
+
+  test("brings a folded thing out of its fold", async () => {
+    await at("#/topology/service/box-1/redis", YOURS);
+
+    expect(thing("service/box-1/redis")?.getAttribute("aria-current")).toBe(
+      "true"
+    );
+    expect(textOf(panel())).toContain("This machine only");
   });
 
   test("takes the focus to its words, and gives it back to the thing", async () => {
@@ -344,25 +366,25 @@ describe("a pick", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  test("is left with Escape, and with nothing typed in the search", async () => {
+  test("is left with Escape, and not while a person types in the search", async () => {
     await at("#/topology");
     location.hash = "#/topology/project/edge-7/shop";
     await at("#/topology/project/edge-7/shop");
 
-    await press(document.querySelector("main input"));
+    await press(box(), "Escape");
     expect(location.hash).toBe("#/topology/project/edge-7/shop");
 
-    await press(panel());
+    await press(panel(), "Escape");
     expect(location.hash).toBe("#/topology");
   });
 
   test("of what is not there says so, with the way back", async () => {
     await at("#/topology/project/edge-7/gone");
 
-    expect(panel()?.textContent).toContain(
+    expect(textOf(panel())).toContain(
       "The map has no project of this name on edge-7."
     );
-    expect(lit()).toEqual([]);
+    expect(having("lit")).toEqual([]);
     expect(
       [...(panel()?.querySelectorAll("a") ?? [])].map((link) =>
         link.getAttribute("href")
@@ -374,10 +396,104 @@ describe("a pick", () => {
     await at("#/topology/service/edge-8/caddy", [listening("edge-8")]);
 
     expect(
-      document.querySelector("main")?.textContent.split("A firewall may").length
-    ).toBe(2);
-    expect(panel()?.textContent).toContain("Every address:443");
-    expect(panel()?.textContent).toContain("This machine only:2019");
+      textOf(document.querySelector("main")).split("A firewall may")
+    ).toHaveLength(2);
+    expect(textOf(panel())).toContain(":443");
+    expect(textOf(panel())).toContain(":2019");
+  });
+
+  test("of a device says which machines it can reach over Tailscale", async () => {
+    await at("#/topology/machine/desk/desk", YOURS);
+
+    expect(textOf(panel())).toContain("Can reach over Tailscale");
+    expect(
+      panel()?.querySelector(
+        `a[href="${machineAt("cloud-2")?.getAttribute("href")}"]`
+      )
+    ).not.toBeNull();
+    expect(textOf(panel())).toContain("desk.tail1234.ts.net");
+  });
+});
+
+describe("what a person can do about a pick", () => {
+  const SSH = "#/topology/service/cloud-2/ssh.service";
+
+  test("is what the machine allows and the role may do", async () => {
+    await at(SSH, [server("cloud-2", { role: "owner" })]);
+    expect(actions()).toEqual(["Open services", "Logs", "Restart"]);
+
+    await at(SSH, [server("cloud-2", { role: "viewer" })]);
+    expect(actions()).not.toContain("Restart");
+    expect(actions()).toContain("Open services");
+  });
+
+  test("leaves out what root on the machine does not allow", async () => {
+    const mute = server("cloud-2", { role: "owner" });
+
+    await at(SSH, [{ ...mute, host: { ...HOST, ...mute.host, ops: [] } }]);
+
+    expect(actions()).toEqual(["Open services"]);
+  });
+
+  test("asks before it restarts a service, as its own page does", async () => {
+    await at(SSH, [server("cloud-2", { role: "owner" })]);
+    await click(buttonOf("Restart"));
+
+    expect(textOf(document.body)).toContain("Restart ssh.service on cloud-2?");
+  });
+
+  test("leads to a project, a database and a domain", async () => {
+    await at("#/topology/project/edge-7/shop");
+    expect(
+      panel()?.querySelector('a[href="#/projects/edge-7/shop"]')
+    ).not.toBeNull();
+
+    await at("#/topology/database/edge-7/shop-db");
+    expect(
+      panel()?.querySelector('a[href="#/databases/edge-7/shop-db"]')
+    ).not.toBeNull();
+
+    await at("#/topology/domain/edge-7/shop.example.com");
+    expect(
+      panel()?.querySelector('a[href="https://shop.example.com"]')
+    ).not.toBeNull();
+  });
+});
+
+describe("the keyboard", () => {
+  test("steps through the map with the arrows, and to its ends", async () => {
+    await at("#/topology", YOURS);
+
+    const stops: (Element | null)[] = [
+      ...document.querySelectorAll("main .topology-map :is(a, button)"),
+    ];
+
+    const [first] = stops;
+    const last = stops.length - 1;
+
+    const walked = [
+      { key: "ArrowDown", to: 1 },
+      { key: "ArrowDown", to: 2 },
+      { key: "ArrowUp", to: 1 },
+      { key: "End", to: last },
+      { key: "ArrowDown", to: last },
+      { key: "Home", to: 0 },
+      { key: "ArrowUp", to: 0 },
+    ];
+
+    if (first instanceof HTMLElement) {
+      first.focus();
+    }
+
+    expect(
+      walked.map(({ key }) => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { bubbles: true, key })
+        );
+
+        return stops.indexOf(document.activeElement);
+      })
+    ).toEqual(walked.map(({ to }) => to));
   });
 });
 
@@ -389,7 +505,7 @@ describe("a poll", () => {
     await at("#/topology", [first, second]);
 
     const before = things();
-    const held = thing("service/lab-1/redis");
+    const held = thing("service/lab-1/caddy");
     held?.focus();
 
     await at("#/topology", [second, { ...first, state: "offline" }]);
@@ -398,17 +514,64 @@ describe("a poll", () => {
     expect(document.activeElement).toBe(held);
   });
 
-  test("keeps the focus while the fleet outgrows the map that names each service", async () => {
+  test("draws no line again when only a number moved", async () => {
+    await at("#/topology", YOURS);
+
+    const lines = document.querySelector("main .topology-wires");
+    const seen: MutationRecord[] = [];
+
+    const watch = new MutationObserver((records) => {
+      seen.push(...records);
+    });
+
+    expect(lines?.querySelectorAll("path").length).toBeGreaterThan(0);
+
+    if (lines !== null) {
+      watch.observe(lines, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+    }
+
+    await at("#/topology", [
+      server("cloud-2", { latencyMs: 12 }),
+      listening("box-1", { latencyMs: 31 }),
+      { ...peer },
+    ]);
+
+    seen.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(seen).toEqual([]);
+  });
+
+  test("keeps the focus while the fleet outgrows the map that names each service, and back", async () => {
     const fleet = Array.from({ length: 8 }, (_, i) => listening(`build-${i}`));
 
     await at("#/topology", fleet);
 
-    const held = thing("machine/build-4/build-4");
-    held?.focus();
+    machineAt("build-4")?.focus();
 
-    await at("#/topology", [...fleet, peer]);
-    expect(thing("service/build-4/redis")).toBeNull();
-    expect(document.activeElement).toBe(held);
+    await at("#/topology", [...fleet, listening("build-8")]);
+    expect(thing("service/build-4/caddy")).toBeNull();
+    expect(document.activeElement).toBe(machineAt("build-4"));
+
+    const failing = listening("build-4", {
+      host: {
+        ...HOST,
+        services: [
+          { ...running("caddy.service", 443), active: "failed", sub: "failed" },
+        ],
+      },
+    });
+
+    await at("#/topology", [
+      ...fleet.filter(({ name }) => name !== "build-4"),
+      listening("build-8"),
+      failing,
+    ]);
+    expect(thing("service/build-4/caddy.service")).not.toBeNull();
+    expect(document.activeElement).toBe(machineAt("build-4"));
   });
 
   test("does not take the focus to what is picked", async () => {
@@ -419,6 +582,18 @@ describe("a poll", () => {
 
     expect(document.activeElement).toBe(thing("project/edge-7/wiki"));
   });
+
+  test("moves the page to a pick once, and not again", async () => {
+    const scroll = spyOn(HTMLElement.prototype, "scrollIntoView");
+
+    await at("#/topology/project/edge-7/shop");
+    const times = scroll.mock.calls.length;
+
+    await at("#/topology/project/edge-7/shop", [{ ...EDGE }, peer]);
+    expect(scroll.mock.calls).toHaveLength(times);
+
+    scroll.mockRestore();
+  });
 });
 
 describe("the search", () => {
@@ -428,38 +603,72 @@ describe("the search", () => {
     peer,
   ];
 
-  test("finds a machine by its name, and gives the map back", async () => {
+  test("finds a thing on the map and leaves the others where they are", async () => {
     await at("#/topology", fleet);
-    const before = things().length;
+    const before = things();
 
     await search(" DESK ");
-    expect(found()).toEqual(["machine/desk/desk"]);
-    expect(things()).toHaveLength(1);
+    expect(having("found")).toEqual(["machine/desk/desk"]);
+    expect(things()).toEqual(before);
+    expect(textOf(document.querySelector("main .topology"))).toContain(
+      "1 thing found"
+    );
 
     await search("missing");
-    expect(things()).toHaveLength(0);
+    expect(having("found")).toEqual([]);
+    expect(textOf(document.querySelector("main"))).toContain(
+      "No name or port on the map holds “missing”."
+    );
 
-    const clear = [
-      ...document.querySelectorAll<HTMLElement>("main button"),
-    ].find((button) => button.textContent === "Clear the search");
-
-    await step(() => {
-      clear?.click();
-    });
-    expect(things()).toHaveLength(before);
+    await click(buttonOf("Clear the search"));
+    expect(box()?.value).toBe("");
+    expect(things()).toEqual(before);
   });
 
-  test("finds a project, a database, and a service by its port", async () => {
+  test("finds a project with what it leads to, and a folded service by its port", async () => {
     await at("#/topology", fleet);
 
     await search("shop");
-    expect(found()).toEqual([
-      "project/edge-7/shop",
-      "domain/edge-7/shop.example.com",
+    expect(having("found").toSorted()).toEqual([
       "database/edge-7/shop-db",
+      "domain/edge-7/shop.example.com",
+      "project/edge-7/shop",
     ]);
 
     await search("6379");
-    expect(found()).toHaveLength(12);
+    expect(having("found")).toHaveLength(12);
+  });
+
+  test("picks the first it found with Enter", async () => {
+    await at("#/topology", YOURS);
+
+    await press(box(), "Enter");
+    expect(location.hash).toBe("");
+
+    await search("22");
+    await press(box(), "Enter");
+    expect(location.hash).toBe("#/topology/service/cloud-2/ssh.service");
+  });
+
+  test("gives focus to what it picked, and not to where the person was before", async () => {
+    await at("#/topology", YOURS);
+    thing("service/box-1/caddy")?.focus();
+    box()?.focus();
+    await search("22");
+    await press(box(), "Enter");
+    await at("#/topology/service/cloud-2/ssh.service", YOURS);
+    expect(document.activeElement).toBe(panel());
+
+    await at("#/topology", YOURS);
+    expect(document.activeElement).toBe(thing("service/cloud-2/ssh.service"));
+  });
+
+  test("lets go of what is picked", async () => {
+    await at("#/topology", YOURS);
+    location.hash = "#/topology/tailscale";
+    await at("#/topology/tailscale", YOURS);
+
+    await search("caddy");
+    expect(location.hash).toBe("#/topology");
   });
 });

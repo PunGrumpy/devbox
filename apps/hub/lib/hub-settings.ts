@@ -12,7 +12,6 @@ const settingsSchema = z.object({
     tokens: z.array(z.string()),
   }),
   runsOn: z.enum(["cloudflare", "machine"]),
-  tokens: z.object({ deploy: z.boolean(), read: z.boolean() }),
 });
 
 /** How the hub is set up, as `GET /api/settings` says it. It holds no secret. */

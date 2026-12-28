@@ -48,6 +48,7 @@ import { Switcher } from "@/components/switcher";
 import { HubActivity } from "@/components/timeline";
 import { Topology } from "@/components/topology";
 import { UnwrittenSecrets } from "@/components/unwritten";
+import { accessStore } from "@/lib/access-store";
 import { reachOf } from "@/lib/actions";
 import { offerToAgents } from "@/lib/agent";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
@@ -148,6 +149,7 @@ const onRefresh = async () => {
     recordStore.refresh(),
     peopleStore.refresh(),
     invitesStore.refresh(),
+    accessStore.refresh(),
     agentTokensStore.refresh(),
     noticePlacesStore.refresh(),
     meStore.refresh(),
@@ -576,12 +578,10 @@ export const HubPage = ({
 
   const deploys = projects.phase !== "absent";
 
-  const looks = useLooks(snapshot, items, projects, minute);
+  const role = user?.role;
+  const looks = useLooks(snapshot, items, projects, { now: minute, role });
 
-  const offers = useMemo(
-    () => offersOf({ deploys }, user?.role),
-    [deploys, user?.role]
-  );
+  const offers = useMemo(() => offersOf({ deploys }, role), [deploys, role]);
 
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
@@ -683,13 +683,11 @@ export const HubPage = ({
     if (route.kind === "topology") {
       return (
         <Topology
-          enroll={snapshot.enroll}
-          hubKey={snapshot.key}
           machines={machines}
           phase={projects.phase}
           pick={route.pick}
           projects={projects.projects}
-          tunnels={snapshot.tunnels}
+          snapshot={snapshot}
         />
       );
     }

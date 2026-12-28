@@ -4,7 +4,7 @@ import type { Fleet } from "@/lib/topology";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
 import { database } from "./databases";
-import { machine } from "./live-page";
+import { machine } from "./machine";
 import { project, release } from "./projects";
 
 type Port = Host["ports"][number];

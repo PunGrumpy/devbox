@@ -12,14 +12,24 @@ export interface GitHubUser {
 }
 
 /**
+ * How a guest stands with asking to join: the hub takes no requests, they may ask, they wait for an
+ * answer, or an owner said no to them or took them out.
+ */
+export type Standing = "closed" | "open" | "sent" | "refused";
+
+/**
  * Who a request is from, which only the gate says. Nobody can sign in while the hub has no valid
  * GitHub sign-in settings. A guest is signed in to GitHub and has no role on the hub, so all they may
- * do is take an invite.
+ * do is take an invite and ask to join.
  */
 export type Caller =
   | { readonly kind: "not-set-up" }
   | { readonly kind: "signed-out" }
-  | { readonly kind: "guest"; readonly user: GitHubUser }
+  | {
+      readonly kind: "guest";
+      readonly user: GitHubUser;
+      readonly request: Standing;
+    }
   | {
       readonly kind: "signed-in";
       readonly user: GitHubUser;
@@ -160,7 +170,10 @@ const signInWay = ({ caller }: HubRequest) =>
       caller.kind === "signed-in"
         ? { ...caller.user, role: caller.role }
         : null,
-    guest: caller.kind === "guest" ? { ...caller.user } : null,
+    guest:
+      caller.kind === "guest"
+        ? { ...caller.user, request: caller.request }
+        : null,
   });
 
 /**

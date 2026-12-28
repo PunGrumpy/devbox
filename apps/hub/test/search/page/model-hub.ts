@@ -2,6 +2,8 @@ import { createECDH } from "node:crypto";
 
 import { z } from "zod";
 
+import { allowedIn } from "@/lib/access";
+import type { Allowed, Door, Waiting } from "@/lib/access";
 import { DATABASE_VERSIONS } from "@/lib/databases";
 import type { Invite } from "@/lib/invites";
 import type { Database } from "@/lib/machines";
@@ -42,7 +44,6 @@ const SETTINGS = {
   notices: null,
   problems: { notices: [], tokens: [] },
   runsOn: "cloudflare",
-  tokens: { deploy: false, read: false },
 };
 
 /** What the hub answers a body with that it cannot read. */
@@ -115,6 +116,9 @@ const roleAsk = z.enum(["viewer", "member", "owner"]);
 const roleOnly = z.object({ role: roleAsk });
 const inviteAsk = z.object({ for: z.string(), role: roleAsk });
 
+const allowAsk = z.object({ for: z.string().max(254), role: roleAsk });
+const doorAsk = z.object({ door: z.enum(["invited", "requests"]) });
+
 const deployAsk = z.object({
   project: z.string(),
   release: z.string().optional(),
@@ -127,13 +131,17 @@ const secretAsk = z.object({
 });
 
 const ASKS = new Map<string, Ask>([
+  ["DELETE /access/allowed", "remove-allowed"],
+  ["DELETE /access/requests", "refuse-request"],
   ["DELETE /invites", "remove-invite"],
   ["DELETE /notice-places", "remove-notice-place"],
   ["DELETE /people", "remove-person"],
   ["DELETE database", "remove-database"],
   ["DELETE project", "remove-project"],
+  ["GET /access", "add-allowed"],
   ["GET /invites", "add-invite"],
   ["GET project-log", "project-log"],
+  ["POST /access/allowed", "add-allowed"],
   ["POST /invites", "add-invite"],
   ["POST /notice-places", "add-notice-place"],
   ["POST backup-database", "backup-database"],
@@ -143,6 +151,8 @@ const ASKS = new Map<string, Ask>([
   ["POST project", "project"],
   ["POST project-secret", "project-secret"],
   ["POST test", "test-notice-place"],
+  ["PUT /access", "change-door"],
+  ["PUT /access/requests", "accept-request"],
   ["PUT /notice-places", "change-notice-place"],
   ["PUT /people", "change-role"],
 ]);
@@ -150,8 +160,12 @@ const ASKS = new Map<string, Ask>([
 const PATH =
   /^\/api\/(?:machines\/(?<machine>[^/]+)\/(?<op>[^/]+)|(?<list>[a-z-]+)(?:\/(?<id>[^/]+)(?<test>\/test)?)?)$/u;
 
+const ACCESS =
+  /^\/api\/(?<list>access\/(?:allowed|requests))(?:\/(?<id>[^/]+))?$/u;
+
 const partsOf = (path: string) => {
-  const { id, list, machine, op, test } = PATH.exec(path)?.groups ?? {};
+  const { id, list, machine, op, test } =
+    (ACCESS.exec(path) ?? PATH.exec(path))?.groups ?? {};
 
   return {
     id: id === undefined ? null : decodeURIComponent(id),
@@ -208,12 +222,15 @@ const isBusy = ({ backup, last }: Database) =>
   last.outcome === "settling" || backup?.running === true;
 
 interface Held {
+  allowed: readonly Allowed[];
   databases: ReadonlyMap<string, readonly Database[]>;
+  door: Door;
   invites: readonly Invite[];
   machines: readonly { readonly name: string; readonly online: boolean }[];
   people: readonly Person[];
   places: readonly NoticePlace[];
   projects: readonly Project[];
+  requests: readonly Waiting[];
 }
 
 const finished = (each: Project, works: boolean) => {
@@ -270,10 +287,12 @@ const restedDatabase = (each: Database, works: boolean) =>
  */
 export const createModelHub = () => {
   let held: Held = {
+    allowed: [],
     databases: new Map([
       ["edge-7", [database("shop-db"), database("blog-db")]],
       ["edge-8", []],
     ]),
+    door: "invited",
     invites: [],
     machines: [
       { name: "edge-7", online: true },
@@ -294,6 +313,7 @@ export const createModelHub = () => {
       }),
       project("blog"),
     ],
+    requests: [],
   };
 
   let told: Held | null = null;
@@ -764,7 +784,7 @@ export const createModelHub = () => {
     }
 
     if (role === null) {
-      held.people = held.people.filter((each) => each !== found);
+      takeOut(found.id);
 
       return says(JSON.stringify(found));
     }
@@ -774,6 +794,111 @@ export const createModelHub = () => {
     held.people = held.people.map((each) => (each === found ? changed : each));
 
     return says(JSON.stringify(changed));
+  };
+
+  const takeOut = (id: string) => {
+    const login = held.people.find((each) => each.id === id)?.login;
+
+    held.people = held.people.filter((each) => each.id !== id);
+    held.allowed = held.allowed.filter(
+      (each) => each.kind !== "account" || each.for !== login
+    );
+  };
+
+  const allow = (body: Json) => {
+    const { for: text, role } = allowAsk.parse(body);
+    const row = allowedIn(text);
+
+    if (row === null || (row.kind !== "account" && role === "owner")) {
+      return refuses(HTTP_UNREADABLE, "The hub cannot read that.");
+    }
+
+    if (
+      row.kind === "account" &&
+      held.people.some(({ login }) => login === row.for)
+    ) {
+      return refuses(409, `${row.for} may use this hub already.`);
+    }
+
+    if (held.allowed.some((each) => each.for === row.for)) {
+      return refuses(409, `${row.for} is on the allow list already.`);
+    }
+
+    const isAccount = row.kind === "account";
+    const added = { ...row, id: nextId(), people: isAccount ? 1 : 0, role };
+
+    held.allowed = [...held.allowed, added];
+
+    if (isAccount) {
+      held.people = [...held.people, { id: nextId(), login: row.for, role }];
+    }
+
+    return says(JSON.stringify(added), 201);
+  };
+
+  const disallow = (id: string | null) => {
+    const found = held.allowed.find((each) => each.id === id);
+
+    if (found === undefined) {
+      return refuses(404, "No row of the allow list has that id.");
+    }
+
+    const person =
+      found.kind === "account"
+        ? held.people.find(({ login }) => login === found.for)
+        : undefined;
+
+    if (person !== undefined) {
+      takeOut(person.id);
+    }
+
+    held.allowed = held.allowed.filter((each) => each !== found);
+
+    return says(JSON.stringify(found));
+  };
+
+  const ofRequests = ({ body, method, path }: Asked) => {
+    const { id } = partsOf(path);
+    const role = method === "DELETE" ? null : roleOnly.parse(body).role;
+    const found = held.requests.find((each) => each.id === id);
+
+    if (found === undefined) {
+      return refuses(404, "Nobody with that id waits for an answer.");
+    }
+
+    held.requests = held.requests.filter((each) => each !== found);
+
+    if (role === null) {
+      return says(JSON.stringify({ id: found.id, login: found.login }));
+    }
+
+    const person = { id: found.id, login: found.login, role };
+
+    held.people = [...held.people, person];
+
+    return says(JSON.stringify(person));
+  };
+
+  const ofAccess = (asked: Asked) => {
+    const { id, list } = partsOf(asked.path);
+
+    if (list === "access/requests") {
+      return ofRequests(asked);
+    }
+
+    if (list === "access/allowed") {
+      return asked.method === "POST" ? allow(asked.body) : disallow(id);
+    }
+
+    if (asked.method === "PUT") {
+      held.door = doorAsk.parse(asked.body).door;
+
+      return says(JSON.stringify({ door: held.door }));
+    }
+
+    const { allowed, door, requests } = held;
+
+    return says(JSON.stringify({ allowed, door, requests }));
   };
 
   const you = () => held.people.find(({ id }) => id === YOU) ?? null;
@@ -895,6 +1020,10 @@ export const createModelHub = () => {
 
     if (list === "notice-places") {
       return ofPlaces(asked);
+    }
+
+    if (list?.startsWith("access") === true) {
+      return ofAccess(asked);
     }
 
     if (list === "invites") {

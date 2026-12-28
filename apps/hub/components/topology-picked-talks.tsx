@@ -2,7 +2,8 @@ import { DocsLink } from "@/components/docs-link";
 import { OpsNote } from "@/components/host";
 import { SeverityMark } from "@/components/mark";
 import { TalkList } from "@/components/talk-list";
-import type { TalksProps } from "@/components/topology-talks";
+import type { OnMap } from "@/components/talk-list";
+import type { SiteTalks } from "@/components/use-talks";
 import { untoldOf } from "@/lib/connections";
 import type { Answer } from "@/lib/connections-store";
 import type { DaemonHub } from "@/lib/host";
@@ -58,10 +59,13 @@ const Why = ({
   );
 };
 
-interface AskedProps extends TalksProps {
+interface AskedProps {
   hub: DaemonHub | null;
   isWhole: boolean;
+  machine: Machine;
   name: string;
+  onMap: OnMap;
+  talks: SiteTalks;
 }
 
 const Told = ({
@@ -102,7 +106,6 @@ const Asked = ({
         <p>{`Other machines told this of ${machine.name}:`}</p>
       )}
       <TalkList
-        folds
         isWhole={isWhole}
         machine={machine.name}
         onMap={onMap}
@@ -132,9 +135,5 @@ const Asked = ({
 export const PickedTalks = ({
   mayAsk,
   ...asked
-}: AskedProps & { mayAsk: boolean }) => (
-  <div className="border-line flex flex-col gap-3 border-t pt-4">
-    <h3 className="text-muted text-xs">Talks with</h3>
-    {mayAsk ? <Asked {...asked} /> : <p>{OWNERS_ONLY}</p>}
-  </div>
-);
+}: AskedProps & { mayAsk: boolean }) =>
+  mayAsk ? <Asked {...asked} /> : <p>{OWNERS_ONLY}</p>;

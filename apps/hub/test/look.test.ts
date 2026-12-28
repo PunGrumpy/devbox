@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Waiting } from "@/lib/access";
 import type { Item } from "@/lib/attention";
 import { idOf, looksOf, urgentCount } from "@/lib/look";
 import type { Look } from "@/lib/look";
@@ -76,6 +77,10 @@ const nameOf = (look: Look) => {
       return look.project.name;
     }
 
+    case "requests": {
+      return look.sentence;
+    }
+
     default: {
       return look satisfies never;
     }
@@ -86,6 +91,24 @@ const backedUp = (at: string) =>
   project("shop", {
     backup: { last: { at, last: "ok" }, running: false },
     data: [{ path: "/data", volume: "devbox-shop-data-1" }],
+  });
+
+const waiting = (id: string, login: string, askedAt: string) =>
+  ({
+    id,
+    login,
+    askedAt,
+    expiresAt: "2026-12-20T10:00:00Z",
+    note: "",
+  }) satisfies Waiting;
+
+const asked = (requests: readonly Waiting[]) =>
+  looksOf({
+    items: [],
+    machines: [machine("edge-7")],
+    now: NOW,
+    projects: [],
+    requests,
   });
 
 describe("what needs a look", () => {
@@ -102,6 +125,26 @@ describe("what needs a look", () => {
 
     expect(looks.map(nameOf)).toEqual(["edge-9", "shop", "edge-7", "web"]);
     expect(urgentCount(looks)).toBe(2);
+  });
+
+  test("is one row for everybody who asked to join, however many, since the longest wait", () => {
+    const jo = waiting("7", "octo-friend", "2026-12-02T09:00:00Z");
+    const sam = waiting("8", "", "2026-12-02T09:30:00Z");
+
+    expect(asked([jo, sam])).toMatchObject([
+      {
+        at: jo.askedAt,
+        sentence: "2 people ask to join.",
+        severity: "warning",
+      },
+    ]);
+    expect(asked([jo])).toMatchObject([
+      { sentence: "octo-friend asks to join." },
+    ]);
+    expect(asked([sam])).toMatchObject([
+      { sentence: "GitHub id 8 asks to join." },
+    ]);
+    expect(asked([])).toEqual([]);
   });
 
   test("says where a deploy failed, why, and what visitors get all the same", () => {

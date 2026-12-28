@@ -288,26 +288,22 @@ const wideIn = (random: Random) =>
   );
 
 describe("the talks of one machine", () => {
-  test("each stand under one end, and none is lost", () => {
+  test("are each on it once, and those with an address stand under its kind", () => {
     for (const seed of SEEDS) {
       const said = telling(wideIn(seeded(seed)));
       const talks = talksOf(new Map([["edge-7", said]]), TAILNET);
       const rows = rowsOf(talks, "edge-7", null);
-      const groups = groupsOf("edge-7", rows);
+      const groups = groupsOf(rows);
+      const outside = rows.filter(({ other }) => other.kind === "address");
 
       expect(rows).toHaveLength(talks.length);
-      expect(
-        groups
-          .flatMap((group) => group.rows)
-          .map(({ id }) => id)
-          .toSorted()
-      ).toEqual(rows.map(({ id }) => id).toSorted());
-      expect(new Set(groups.map(({ key }) => key)).size).toBe(groups.length);
+      expect(new Set(groups.flatMap((group) => group.rows))).toEqual(
+        new Set(outside)
+      );
 
-      for (const { addresses, isOpen, rows: own } of groups) {
-        expect(own.length).toBeGreaterThan(0);
-        expect(isOpen).toBe(own.some(({ open }) => open > 0));
-        expect(addresses ?? 0).toBeLessThanOrEqual(own.length);
+      for (const { addresses, rows: own } of groups) {
+        expect(addresses).toBeGreaterThan(0);
+        expect(addresses).toBeLessThanOrEqual(own.length);
         expect(
           new Set([...portsOf(own, true), ...portsOf(own, false)])
         ).toEqual(new Set(own.map(({ port }) => port)));
@@ -336,15 +332,13 @@ describe("the talks of one machine", () => {
     );
 
     expect(
-      groupsOf("edge-7", rowsOf(talks, "edge-7", null)).map(
-        ({ addresses, label }) => [label, addresses]
-      )
+      groupsOf(rowsOf(talks, "edge-7", null)).map(({ addresses, label }) => [
+        label,
+        addresses,
+      ])
     ).toEqual([
-      ["edge-8", null],
-      ["Itself", null],
       ["Private network", 1],
       ["Internet", 3],
-      ["1 visitor", null],
     ]);
   });
 });

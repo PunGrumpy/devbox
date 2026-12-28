@@ -140,6 +140,12 @@ GlobalRegistrator.register({
             invites = invites.filter(({ id }) => !pathname.endsWith(`/${id}`));
           }
 
+          if (pathname === "/api/access") {
+            return new window.Response(
+              JSON.stringify({ allowed: [], door: "invited", requests: [] })
+            );
+          }
+
           return new window.Response(
             JSON.stringify(
               pathname === "/api/invites" ? { invites } : { people }
@@ -196,9 +202,13 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
+const isOfAccess = (each: Element) => each.closest("section section") !== null;
+
 const rows = () =>
   [...document.querySelectorAll("li")].flatMap((row) =>
-    row.querySelector("form") === null ? [row.textContent] : []
+    row.querySelector("form") === null && !isOfAccess(row)
+      ? [row.textContent]
+      : []
   );
 
 const picker = () =>
@@ -206,7 +216,7 @@ const picker = () =>
     ...document.querySelectorAll<HTMLButtonElement>(
       "button[aria-haspopup=listbox]"
     ),
-  ].at(-1);
+  ].findLast((each) => !isOfAccess(each));
 
 const add = async (login: string) => {
   await settledStep(() => {

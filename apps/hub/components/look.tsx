@@ -10,6 +10,7 @@ import {
   SMALL_ACTION,
   WHOLE_LINK,
 } from "@/components/frame";
+import { Outline } from "@/components/icons";
 import {
   MachineRowMenu,
   MachineRowNotice,
@@ -39,6 +40,14 @@ import type { Subject as Named } from "@/lib/subject";
 import { whatItIs } from "@/lib/summary";
 
 const saysOf = (look: Look) => {
+  if (look.kind === "requests") {
+    return {
+      detail: look.detail,
+      href: hrefOf({ kind: "settings", section: "people" }),
+      sentence: look.sentence,
+    };
+  }
+
   if (look.kind === "notice-place") {
     return {
       detail: look.detail,
@@ -94,6 +103,10 @@ const saysOf = (look: Look) => {
 };
 
 const namesOf = (look: Look) => {
+  if (look.kind === "requests") {
+    return ["People", "Who may use this hub"];
+  }
+
   if (look.kind === "notice-place") {
     return [
       look.place.name,
@@ -110,7 +123,7 @@ const namesOf = (look: Look) => {
     : [look.project.name, `Project on ${look.project.machine}`];
 };
 
-const subjectOf = (look: Look) => {
+const subjectOf = (look: Exclude<Look, { readonly kind: "requests" }>) => {
   if (look.kind === "notice-place") {
     return { id: look.place.service, kind: "integration" } satisfies Named;
   }
@@ -125,7 +138,11 @@ const Subject = ({ look }: { look: Look }) => {
 
   return (
     <div className="flex min-w-0 items-center gap-3 @max-4xl:pr-10">
-      <SubjectMark className="size-5" subject={subjectOf(look)} />
+      {look.kind === "requests" ? (
+        <Outline className="text-muted size-5 shrink-0" name="people" />
+      ) : (
+        <SubjectMark className="size-5" subject={subjectOf(look)} />
+      )}
       <div className="min-w-0 flex-1">
         <h3 className="font-heading text-sm leading-5.25">
           <Clipped>{name}</Clipped>
@@ -297,7 +314,9 @@ const LookRowView = ({ look, now, reach }: LookRowProps) => {
     return <DatabaseRow look={look} now={now} />;
   }
 
-  return look.kind === "notice-place" || look.known === null ? (
+  return look.kind === "notice-place" ||
+    look.kind === "requests" ||
+    look.known === null ? (
     <Shell act={null} look={look} menu={null} now={now} />
   ) : (
     <KnownLook known={look.known} look={look} now={now} />
@@ -326,7 +345,7 @@ interface NeedsALookProps {
 
 /**
  * Everything on the hub that needs a look, one row each: what a machine raises, and a project or a
- * database that is down or failed, or a place notices do not reach, by how soon it wants the person. Home says one thing for each machine;
+ * database that is down or failed, a place notices do not reach, or people who asked to join, by how soon it wants the person. Home says one thing for each machine;
  * this page says them all, and is where a link about any of them can lead.
  */
 export const NeedsALook = ({ looks, now, reach }: NeedsALookProps) =>

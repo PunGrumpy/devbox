@@ -263,7 +263,26 @@ describe("what only the hub on Cloudflare is asked", () => {
     });
 
     expect(record.read(null, Date.now())).toMatchObject([
-      { by: { kind: "agent" }, action: "deploy", about: { project: "web" } },
+      {
+        by: { kind: "agent", name: "Deployer" },
+        action: "deploy",
+        about: { project: "web" },
+      },
+    ]);
+  });
+
+  test("a row from before each agent had a token of its own names no agent", () => {
+    const sql = memorySql();
+    const record = recordIn(databaseOver(sql));
+    expect(record.read(null, Date.now())).toEqual([]);
+
+    sql(
+      "INSERT INTO record (at, action, machine, about, status) VALUES (?, 'deploy', 'edge-7', '{}', 202)",
+      Date.now()
+    );
+
+    expect(record.read(null, Date.now())).toMatchObject([
+      { by: { kind: "agent" }, action: "deploy", outcome: "started" },
     ]);
   });
 

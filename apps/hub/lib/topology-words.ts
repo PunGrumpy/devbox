@@ -1,52 +1,15 @@
-import { countText, listed } from "@/lib/count";
+import { listed } from "@/lib/count";
 import { countWords, isUnread } from "@/lib/host";
 import { isTailscaleOnly, t3Answers } from "@/lib/machines";
-import type { Machine } from "@/lib/machines";
+import type { Host, Machine } from "@/lib/machines";
 import { interfaceIn, REACHES, REACH_LABEL } from "@/lib/reach";
-import type { Reach, Socket } from "@/lib/reach";
+import type { Listener, Reach, Socket } from "@/lib/reach";
+import { remember } from "@/lib/same";
 import { listedSockets } from "@/lib/services";
 import { THING_KINDS, walk } from "@/lib/topology";
-import type { Graph, Site, Thing } from "@/lib/topology";
-
-/** Each reach in running words, after how many things have it. */
-export const REACH_WORDS = {
-  every: "on every address",
-  machine: "on this machine only",
-  some: "on some addresses",
-  tailnet: "on Tailscale",
-} satisfies Record<Reach, string>;
-
-/** How the hub knows of a machine, in the order the page counts them. */
-export const ANSWERS = ["answers", "tailscale", "silent"] as const;
-
-export type Answer = (typeof ANSWERS)[number];
-
-const ANSWER_LABEL = {
-  answers: ["answers the hub", "answer the hub"],
-  silent: ["does not report", "do not report"],
-  tailscale: ["on Tailscale only", "on Tailscale only"],
-} satisfies Record<Answer, readonly [string, string]>;
-
-/** How many machines the hub hears from in one way: `3 answer the hub`. */
-export const answersText = (count: number, answer: Answer) =>
-  `${countText(count)} ${ANSWER_LABEL[answer][count === 1 ? 0 : 1]}`;
-
-/** How the hub hears from `machine`, and what of it answers. */
-export const answerOf = (machine: Machine) => {
-  if (isTailscaleOnly(machine)) {
-    return { answer: "tailscale" as const, by: "Tailscale only" };
-  }
-
-  const hasDaemon = machine.daemon !== undefined || machine.spoke !== null;
-
-  if (machine.state === "online" && hasDaemon) {
-    return { answer: "answers" as const, by: "Daemon answers" };
-  }
-
-  return t3Answers(machine)
-    ? { answer: "answers" as const, by: "T3 Code answers" }
-    : { answer: "silent" as const, by: "Not reporting" };
-};
+import type { Graph, Site, Thing, WayIn } from "@/lib/topology";
+import { isOnTailnet } from "@/lib/topology-links";
+import type { Link } from "@/lib/topology-links";
 
 /** What the page calls a kind of thing, before its name. */
 export const KIND_LABEL = {
@@ -56,6 +19,12 @@ export const KIND_LABEL = {
   project: "Project",
   service: "Service",
 } satisfies Record<Thing["kind"], string>;
+
+/** What the map calls a way in. */
+export const WAY_LABEL = {
+  internet: "Internet",
+  tailscale: "Tailscale",
+} satisfies Record<WayIn, string>;
 
 /** How many of each kind `things` are, in running words: `2 projects and 3 domains`. */
 export const countsText = (things: readonly Pick<Thing, "kind">[]) =>
@@ -164,8 +133,6 @@ export const stopText = (graph: Graph, thing: Thing) => {
 /** Why the hub cannot say what runs on a machine, and whether devboxd there would tell it. */
 export interface Unknown {
   readonly canInstall: boolean;
-  /** `why` in a few words, for a line that has the machine's name and state already. */
-  readonly brief: string;
   readonly why: string;
 }
 
@@ -173,30 +140,20 @@ const unknownWhy = (machine: Machine) => {
   const { name, spoke, state } = machine;
 
   if (isTailscaleOnly(machine)) {
-    return {
-      brief: "Tailscale only.",
-      why: `The hub knows ${name} only from Tailscale, and not what runs on it.`,
-    };
+    return `The hub knows ${name} only from Tailscale, and not what runs on it.`;
   }
 
   if (state === "offline") {
-    return {
-      brief: "Never told what runs on it.",
-      why: `${name} is offline, and never told the hub what runs on it.`,
-    };
+    return `${name} is offline, and never told the hub what runs on it.`;
   }
 
-  return spoke === null
-    ? {
-        brief: t3Answers(machine)
-          ? "T3 Code answers, but no daemon."
-          : "No daemon reports.",
-        why: `No daemon on ${name} reports to the hub, so it does not know what runs there.`,
-      }
-    : {
-        brief: "Its daemon is not root.",
-        why: `The daemon on ${name} does not run as root, so it cannot tell the hub all that runs there.`,
-      };
+  if (spoke !== null) {
+    return `The daemon on ${name} does not run as root, so it cannot tell the hub all that runs there.`;
+  }
+
+  return t3Answers(machine)
+    ? `T3 Code on ${name} answers, but no daemon there tells the hub what else runs.`
+    : `No daemon on ${name} reports to the hub, so it does not know what runs there.`;
 };
 
 /** What stands in the place of the things on a machine that has told of none, or null where one has. */
@@ -204,19 +161,68 @@ export const unknownOn = (machine: Machine) =>
   machine.host === undefined
     ? ({
         canInstall: machine.kind !== "windows" && machine.kind !== "mac",
-        ...unknownWhy(machine),
+        why: unknownWhy(machine),
       } satisfies Unknown)
     : null;
 
+const isSilent = ({ machine: { of }, things }: Site) =>
+  of.host !== undefined && !things.some(({ kind }) => kind === "service");
+
+const hasListed = (host: Host) =>
+  !isUnread(host, "ports") && listedSockets(host);
+
 /** What the map says where a machine that reports has nothing that listens on it, or null where it has. */
-export const silenceOn = ({ machine: { of }, things }: Site) => {
-  if (of.host === undefined || things.some(({ kind }) => kind === "service")) {
+export const silenceOn = (site: Site) => {
+  const { host, name } = site.machine.of;
+
+  if (host === undefined || !isSilent(site)) {
     return null;
   }
 
-  return isUnread(of.host, "ports") || !listedSockets(of.host)
-    ? `The daemon on ${of.name} could not list its sockets, so the hub does not know what listens there.`
-    : `Nothing listens on ${of.name}.`;
+  return hasListed(host)
+    ? `Nothing listens on ${name}.`
+    : `The daemon on ${name} could not list its sockets, so the hub does not know what listens there.`;
+};
+
+/** What a machine's card says in the place of the rows the hub cannot give it, in a few words. */
+export const notesOn = (site: Site) => {
+  const { host } = site.machine.of;
+
+  if (host === undefined) {
+    return ["What runs here is not known"];
+  }
+
+  if (!isSilent(site)) {
+    return [];
+  }
+
+  return [hasListed(host) ? "Nothing listens here" : "Its ports are not known"];
+};
+
+const openOn = (thing: Thing | undefined) =>
+  thing?.kind === "service"
+    ? thing.of.sockets.filter(({ reach }) => reach === "every").length
+    : 0;
+
+/** What the card of the internet says it leads to, as counts. */
+export const internetNotes = (
+  { things }: Pick<Graph, "things">,
+  links: readonly Link[]
+) => {
+  const leading = links.filter(({ from }) => from === "internet");
+  const known = leading.filter(({ look }) => look !== "may").length;
+
+  const open = leading.reduce(
+    (sum, { look, to }) => sum + (look === "may" ? openOn(things.get(to)) : 0),
+    0
+  );
+
+  return known + open === 0
+    ? ["No way in that the hub knows"]
+    : [
+        ...(known === 0 ? [] : [countWords(known, "domain")]),
+        ...(open === 0 ? [] : [`${countWords(open, "port")} may be open`]),
+      ];
 };
 
 /** A port as people write it, with its protocol where that is not TCP. */
@@ -225,6 +231,90 @@ export const portText = ({
   protocol,
 }: Pick<Socket, "port" | "protocol">) =>
   protocol === "tcp" ? `:${port}` : `:${port}/${protocol}`;
+
+const PORTS_SHOWN = 3;
+
+/** The first ports of `listener` from where it can be reached the widest, and how many more it has. */
+export const portsText = ({ reach, sockets }: Listener) => {
+  const shown = sockets
+    .filter((socket) => socket.reach === reach)
+    .slice(0, PORTS_SHOWN);
+
+  return {
+    more: sockets.length - shown.length,
+    shown: shown.map(portText).join(" "),
+  };
+};
+
+const SERVICE_REACH = {
+  every: "The internet may reach it",
+  machine: REACH_LABEL.machine,
+  some: "On some addresses only",
+  tailnet: "Over Tailscale only",
+} satisfies Record<Reach, string>;
+
+const domainsBy = remember((lines: Site["lines"], things: Site["things"]) => {
+  const names = new Map(things.map(({ id, name }) => [id, name]));
+
+  return Map.groupBy(
+    lines.flatMap(({ from, kind, to }) =>
+      kind === "serves" ? [{ name: names.get(from) ?? "", to }] : []
+    ),
+    ({ to }) => to
+  );
+});
+
+const domainsOf = ({ lines, things }: Site, id: string) =>
+  (domainsBy(lines, things).get(id) ?? []).map(({ name }) => name);
+
+const usersOf = ({ lines, things }: Site, id: string) =>
+  things.flatMap((thing) =>
+    lines.some(
+      ({ from, holds, kind, to }) =>
+        holds && kind === "uses" && from === thing.id && to === id
+    )
+      ? [thing.name]
+      : []
+  );
+
+/** Who reaches `thing` on `site`, in a few words: what the lines to its row say. Null for nobody. */
+export const reachedText = (site: Site, thing: Thing) => {
+  switch (thing.kind) {
+    case "machine": {
+      return thing.isUp && thing.of.tailscale?.online === true
+        ? "Over Tailscale"
+        : null;
+    }
+
+    case "service": {
+      return SERVICE_REACH[thing.of.reach];
+    }
+
+    case "domain": {
+      return "Anyone on the internet";
+    }
+
+    case "database": {
+      const users = usersOf(site, thing.id);
+
+      return users.length === 0
+        ? "No project is connected to it"
+        : `Only ${listed(users)}`;
+    }
+
+    case "project": {
+      const domains = domainsOf(site, thing.id);
+
+      return domains.length === 0
+        ? "No domain leads to it"
+        : `The internet, at ${listed(domains)}`;
+    }
+
+    default: {
+      return thing satisfies never;
+    }
+  }
+};
 
 /** How something is reached: from where, and what to use there. */
 export interface Door {
@@ -284,10 +374,8 @@ const machineDoors = ({ things }: Site) =>
     { isTyped: false }
   );
 
-const domainDoors = (graph: Graph, { lines }: Site, { id }: Thing) => {
-  const names = lines.flatMap(({ from, kind, to }) =>
-    kind === "serves" && to === id ? [graph.things.get(from)?.name ?? ""] : []
-  );
+const domainDoors = (site: Site, { id }: Thing) => {
+  const names = domainsOf(site, id);
 
   return names.length === 0
     ? []
@@ -297,13 +385,13 @@ const domainDoors = (graph: Graph, { lines }: Site, { id }: Thing) => {
 const ONLY_HERE = REACH_LABEL.machine;
 
 /** From where `thing` on `site` can be reached, the widest first. */
-export const doorsOf = (graph: Graph, site: Site, thing: Thing) => {
+export const doorsOf = (site: Site, thing: Thing) => {
   switch (thing.kind) {
     case "machine": {
       const { tailscale } = thing.of;
 
       return [
-        ...domainDoors(graph, site, thing),
+        ...domainDoors(site, thing),
         ...machineDoors(site),
         ...(tailscale === null
           ? []
@@ -332,11 +420,15 @@ export const doorsOf = (graph: Graph, site: Site, thing: Thing) => {
     }
 
     case "database": {
-      return [doorTo(ONLY_HERE, ["Projects connected to it"])];
+      const users = usersOf(site, thing.id);
+
+      return [
+        doorTo(ONLY_HERE, users.length === 0 ? ["No project yet"] : users),
+      ];
     }
 
     case "project": {
-      const doors = domainDoors(graph, site, thing);
+      const doors = domainDoors(site, thing);
 
       return doors.length === 0 ? [doorTo(ONLY_HERE, ["No domain"])] : doors;
     }
@@ -345,4 +437,39 @@ export const doorsOf = (graph: Graph, site: Site, thing: Thing) => {
       return thing satisfies never;
     }
   }
+};
+
+const PEERS_NAMED = 2;
+
+const HEARD_THERE: ReadonlySet<Reach> = new Set(["every", "tailnet"]);
+
+const isHeardThere = (thing: Thing) =>
+  thing.kind === "service"
+    ? thing.isUp && HEARD_THERE.has(thing.of.reach)
+    : thing.kind === "machine";
+
+/**
+ * Which other machines and devices are on the tailnet now, so that they can reach `thing` over it,
+ * or null where it is not reached that way.
+ */
+export const peersText = ({ sites }: Graph, thing: Thing) => {
+  const on = sites.find(({ machine }) => machine.name === thing.machine);
+
+  if (!isHeardThere(thing) || on === undefined || !isOnTailnet(on.machine)) {
+    return null;
+  }
+
+  const peers = sites.flatMap(({ machine }) =>
+    machine !== on.machine && isOnTailnet(machine) ? [machine.name] : []
+  );
+
+  if (peers.length === 0) {
+    return "Nothing else on it is online";
+  }
+
+  const rest = peers.length - PEERS_NAMED;
+
+  return listed(
+    rest > 0 ? [...peers.slice(0, PEERS_NAMED), `${rest} more`] : peers
+  );
 };

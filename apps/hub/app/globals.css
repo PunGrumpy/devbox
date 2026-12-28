@@ -373,191 +373,283 @@
 }
 
 @layer components {
-  /* The map in one column with what it says above it, or beside it where there is room. */
+  /*
+   * The map. `lib/topology-map.ts` says where everything on it stands and `lib/stage.ts` moves it,
+   * so nothing here has a place of its own. Under 40rem it is a column in the page.
+   */
   .topology {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
-    align-items: start;
+    container-type: inline-size;
+    background: var(--page);
   }
 
-  .topology-panel {
-    max-height: calc(100dvh - 3rem);
-    overflow-y: auto;
-  }
-
-  .topology-heads,
-  .topology-wide {
-    display: none;
-  }
-
-  .topology-flow {
-    --pitch: 2.25rem;
+  .topology-room {
     position: relative;
-    height: calc(var(--rows-narrow) * var(--pitch));
+    display: grid;
+    padding: 1rem 0.75rem;
 
-    @media (pointer: coarse) {
-      --pitch: 2.75rem;
+    > .topology-map,
+    > .topology-panel {
+      grid-area: 2 / 1;
     }
   }
 
-  .topology-lines {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    stroke-width: 1.5;
-    pointer-events: none;
-  }
+  .topology-map > div > ul,
+  .topology-bones {
+    display: grid;
+    gap: 0.75rem;
 
-  /* The lines end where these columns do: `wideOf` and `narrowOf` hold the same shares. */
-  .topology-node {
-    position: absolute;
-    top: calc((var(--y-narrow) + 0.5) * var(--pitch));
-    translate: 0 -50%;
-    left: 0;
-    width: 54%;
-
-    &[data-kind="domain"] {
-      left: 6%;
-      width: 48%;
-    }
-
-    &[data-kind="database"] {
-      left: 62%;
-      width: 38%;
+    & + ul {
+      margin-top: 0.75rem;
     }
   }
 
-  /* Clear of the names and focus rings that stand a little outside the machine's own box. */
-  .topology-site {
-    content-visibility: auto;
-    overflow-clip-margin: 0.75rem;
+  .topology-card {
+    background: var(--surface);
   }
 
   .topology-thing {
-    scroll-margin-block: 5rem var(--under, 5rem);
-
-    &[data-found] {
-      background: color-mix(in srgb, var(--fg) 8%, transparent);
-    }
-
-    &[data-lit] {
-      border-color: var(--muted);
-    }
+    scroll-margin-block: 5rem 5rem;
+    outline-offset: -2px;
+    transition: opacity var(--speed-pop);
 
     &[aria-current] {
-      border-color: var(--fg);
-      box-shadow: inset 0 0 0 1px var(--fg);
+      background: color-mix(in srgb, var(--fg) 5%, transparent);
+      box-shadow: inset 2px 0 0 var(--fg);
+    }
+
+    &[data-found] {
+      background: color-mix(in srgb, var(--fg) 5%, transparent);
     }
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        border-color: var(--muted);
+        background: color-mix(in srgb, var(--fg) 5%, transparent);
       }
     }
   }
 
-  .topology-map[data-picked] {
-    .topology-thing:not([data-lit], [data-near]) {
-      color: var(--muted);
-    }
+  .topology-map[data-dim] .topology-thing:not([data-lit]) {
+    opacity: 0.32;
+  }
 
-    .topology-lines path:not([data-lit]) {
-      opacity: 0.35;
-    }
+  .topology-sum {
+    @apply sr-only;
+  }
 
-    .topology-lines path[data-lit] {
-      stroke-width: 2.5;
+  /* The panel stands over the foot of the column, which ends above it. */
+  .topology-panel {
+    position: sticky;
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+    z-index: 10;
+    align-self: end;
+    max-height: 72dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .topology-panel-head {
+    position: sticky;
+    top: 0;
+  }
+
+  @container (width < 40rem) {
+    .topology-room:has(.topology-panel) .topology-map {
+      padding-bottom: 72dvh;
+
+      .topology-thing {
+        scroll-margin-bottom: 76dvh;
+      }
     }
   }
 
-  /* What is picked stands over the foot of the map, which ends above it. */
-  @container (width < 56rem) {
-    .topology:has(.topology-picked) {
-      --under: 50dvh;
+  @container (width >= 40rem) {
+    .topology-sum {
+      @apply not-sr-only;
+    }
 
-      > * {
-        grid-area: 1 / 1;
+    .topology-room {
+      display: block;
+      height: max(42.5rem, 100dvh - 10.5rem);
+      padding: 0;
+      overflow: clip;
+      cursor: grab;
+      user-select: none;
+      touch-action: pan-y pinch-zoom;
+
+      &[data-tall] {
+        touch-action: pinch-zoom;
       }
 
-      > :last-child {
-        padding-bottom: var(--under);
+      &[data-dragged] {
+        cursor: grabbing;
+      }
+
+      &[data-moving] :is(.topology-map, .topology-grid) {
+        will-change: transform;
       }
     }
 
-    .topology-picked {
-      position: sticky;
-      bottom: max(1rem, env(safe-area-inset-bottom));
-      z-index: 10;
-      align-self: end;
-      max-height: 45dvh;
+    /* Dots 20 px apart, cut out of one flat colour. It is a step larger than the stage on each side. */
+    .topology-grid {
+      position: absolute;
+      inset: -20px;
+      background: color-mix(in srgb, var(--line) 70%, var(--page));
+      mask: radial-gradient(circle at 1px 1px, black 1px, transparent 1.2px) 0
+        0 / 20px 20px;
+      pointer-events: none;
     }
-  }
 
-  @container (width >= 56rem) {
-    .topology {
-      grid-template-columns: minmax(0, 1fr) 18rem;
+    .topology-map {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+
+      > div > ul {
+        display: contents;
+      }
+    }
+
+    :is(.topology-map, .topology-grid)[data-glide] {
+      transition: transform 220ms var(--ease-open);
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    /* A card has its height from the drawing, so one off the stage is not laid out or painted. */
+    .topology-map .topology-card {
+      position: absolute;
+      cursor: default;
+      content-visibility: auto;
+    }
+
+    .topology-bones {
+      grid-template-columns: 12.5rem 23.75rem;
+      gap: 5rem;
+      place-content: center;
+      align-items: center;
+      height: 100%;
     }
 
     .topology-panel {
-      order: 1;
-      position: sticky;
-      top: 1.5rem;
+      position: absolute;
+      inset: auto 0.75rem 0.75rem;
+      max-height: 14.75rem;
+      cursor: default;
+      user-select: text;
+    }
+
+    .topology-panel-head {
+      z-index: 1;
+    }
+
+    .topology-parts {
+      columns: 12.5rem;
+      column-gap: 0;
+      box-shadow: inset 0 1px var(--line);
+    }
+
+    .topology-part {
+      break-inside: avoid;
+    }
+
+    .topology-room:has(.topology-panel) .topology-tool {
+      visibility: hidden;
     }
   }
 
-  /* A database has room for its name and its mark there. Its words are a press away, and heard. */
-  @container (width < 34rem) {
-    .topology-node[data-kind="database"] .topology-state > :last-child {
-      @apply sr-only;
+  @container (width >= 62.5rem) {
+    .topology-room {
+      height: max(38.75rem, 100dvh - 10.5rem);
+    }
+
+    .topology-bones {
+      grid-template-columns: 14.5rem 26.25rem;
+      gap: 8rem;
+    }
+
+    .topology-panel {
+      inset: 0.75rem 0.75rem auto auto;
+      width: 20rem;
+      max-height: calc(100% - 1.5rem);
+    }
+
+    .topology-parts {
+      columns: auto;
+    }
+
+    .topology-room:has(.topology-panel) .topology-tool:is(ul) {
+      visibility: visible;
     }
   }
 
-  @container (width >= 34rem) {
-    .topology-heads {
-      display: block;
-      position: relative;
-      height: 1.5rem;
+  .topology-tool {
+    display: flex;
+    cursor: default;
 
-      span {
-        position: absolute;
-      }
-
-      span:nth-child(2) {
-        left: 31%;
-      }
-
-      span:nth-child(3) {
-        left: 69%;
-      }
-    }
-
-    .topology-wide {
-      display: block;
-    }
-
-    .topology-narrow {
+    @container (width < 40rem) {
       display: none;
     }
+  }
 
-    .topology-flow {
-      height: calc(var(--rows) * var(--pitch));
+  .topology-none {
+    grid-area: 1 / 1;
+    margin-bottom: 0.75rem;
+
+    @container (width >= 40rem) {
+      position: absolute;
+      top: 0.75rem;
+      left: 0.75rem;
+      margin: 0;
+      background: var(--surface);
+      border-radius: var(--radius-panel);
+      cursor: default;
+    }
+  }
+
+  .topology-wires {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  :is(.topology-wires, .topology-tool) {
+    --wire: color-mix(in srgb, var(--muted) 45%, var(--page));
+    fill: none;
+
+    [data-look] path {
+      stroke: var(--wire);
+      stroke-width: 1.25;
     }
 
-    .topology-node {
-      top: calc((var(--y) + 0.5) * var(--pitch));
-      left: 31%;
-      width: 34%;
+    [data-look="may"] path {
+      stroke-dasharray: 3 4;
+    }
 
-      &[data-kind="domain"] {
-        left: 0;
-        width: 27%;
-      }
+    [data-look="broken"] {
+      --wire: var(--destructive);
+    }
 
-      &[data-kind="database"] {
-        left: 69%;
-        width: 31%;
+    .topology-dots {
+      fill: var(--wire);
+    }
+
+    [data-look="may"] .topology-dots {
+      fill: var(--page);
+      stroke-dasharray: none;
+    }
+
+    [data-lit] {
+      --wire: var(--fg);
+
+      path {
+        stroke-width: 1.5;
       }
     }
   }

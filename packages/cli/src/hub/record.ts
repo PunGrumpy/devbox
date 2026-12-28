@@ -47,8 +47,7 @@ type By =
 
 export interface AskingAgent {
   readonly kind: "agent";
-  /** None when it asked with a token the settings hold. */
-  readonly held: Option.Option<AgentToken>;
+  readonly held: AgentToken;
 }
 
 export type Asker =
@@ -57,9 +56,12 @@ export type Asker =
 
 type Doer = Extract<By, { readonly kind: "person" }> | AskingAgent;
 
-/** One change as the record holds it. `take-invite` is what somebody with no role yet does. */
+/** What the record holds of somebody whom no role lets ask for it. */
+type OwnAction = "take-invite" | "ask-to-join" | "come-in" | "go-out";
+
+/** One change as the record holds it. */
 export interface Written {
-  readonly action: Action | HubAction | "take-invite";
+  readonly action: Action | HubAction | OwnAction;
   /** The machine it is for, or null when it is for the hub itself. */
   readonly machine: string | null;
   readonly about: About;
@@ -75,6 +77,11 @@ export interface Asked {
   readonly least: Role;
   readonly change: Option.Option<Change>;
 }
+
+const ENDS = /^(?<first>.)[^@]*@/u;
+
+/** `named` as everybody with a role may read it: of an email the first letter and the domain. */
+export const forRecord = (named: string) => named.replace(ENDS, "$<first>…@");
 
 const naming =
   (...names: readonly (keyof Fields)[]) =>
@@ -181,16 +188,19 @@ export const loginOf = (by: Option.Option<Asker>) =>
     onSome: (asker) => (asker.kind === "person" ? asker.login : ""),
   });
 
-const TABLE = `CREATE TABLE IF NOT EXISTS record (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  at INTEGER NOT NULL,
-  person TEXT,
-  login TEXT,
-  action TEXT NOT NULL,
-  machine TEXT,
-  about TEXT NOT NULL,
-  status INTEGER
-)`;
+export const RECORD_TABLES = [
+  `CREATE TABLE IF NOT EXISTS record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    person TEXT,
+    login TEXT,
+    action TEXT NOT NULL,
+    machine TEXT,
+    about TEXT NOT NULL,
+    status INTEGER
+  )`,
+  "CREATE INDEX IF NOT EXISTS record_at ON record (at)",
+];
 
 const TRIM = `DELETE FROM record WHERE id IN (
   SELECT id FROM record
@@ -198,8 +208,6 @@ const TRIM = `DELETE FROM record WHERE id IN (
   ORDER BY id
   LIMIT MAX(0, (SELECT COUNT(*) FROM record) - ?)
 )`;
-
-const BY_TIME = "CREATE INDEX IF NOT EXISTS record_at ON record (at)";
 
 const Row = Schema.Struct({
   id: Schema.Number,
@@ -246,10 +254,7 @@ const keptAs = (by: Doer) => {
     return { person: by.id, login: by.login };
   }
 
-  return Option.match(by.held, {
-    onNone: () => ({ person: null, login: null }),
-    onSome: ({ id, name }) => ({ person: `${AGENT_ID}${id}`, login: name }),
-  });
+  return { person: `${AGENT_ID}${by.held.id}`, login: by.held.name };
 };
 
 const byIn = (person: string | null, login: string) => {
@@ -298,8 +303,9 @@ export const recordIn = ({ atomically, sql }: HubDatabase) => {
   const open = new Set<number>();
 
   const ready = madeOnce(() => {
-    sql(TABLE);
-    sql(BY_TIME);
+    for (const statement of RECORD_TABLES) {
+      sql(statement);
+    }
   });
 
   return {
@@ -371,17 +377,17 @@ const refusalOf = (asker: Asker, { change, least }: Asked) => {
       : Option.some(notAllowed(asker.role, least));
   }
 
-  return Option.flatMap(
-    Option.all({ change, held: asker.held }),
-    ({ change: { about, action, machine }, held }) =>
-      action === "deploy" && mayDeploy(held, machine, about.project)
-        ? Option.none()
-        : Option.some(
-            refuse(
-              403,
-              `The token of ${held.name} may not deploy ${about.project ?? "that"} on ${machine ?? "this hub"}. An owner of this hub can let it.`
-            )
+  const { held } = asker;
+
+  return Option.flatMap(change, ({ about, action, machine }) =>
+    action === "deploy" && mayDeploy(held, machine, about.project)
+      ? Option.none()
+      : Option.some(
+          refuse(
+            403,
+            `The token of ${held.name} may not deploy ${about.project ?? "that"} on ${machine ?? "this hub"}. An owner of this hub can let it.`
           )
+        )
   );
 };
 
@@ -417,10 +423,7 @@ export const writtenDown = <E, R>(
     );
   });
 
-/**
- * A token the settings hold is not checked here, since its tools are all it can ask for. A change
- * goes through `writtenDown`.
- */
+/** Runs `run` only for somebody who may ask for it. A change goes through `writtenDown`. */
 export const recorded = <E, R>(
   book: RecordBook,
   {

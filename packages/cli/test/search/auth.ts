@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { Option, Schema } from "effect";
 
+import { ASK_PATH } from "../../src/hub/access-ask.ts";
 import { agentTokensIn } from "../../src/hub/agent-tokens.ts";
 import { CODE_MS, enroll, take } from "../../src/hub/enroll.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
@@ -41,7 +42,6 @@ import type { Hub } from "../support/hubs.ts";
 import { readJson } from "../support/json.ts";
 import { memoryKv } from "../support/kv.ts";
 import { databaseOver, memorySql } from "../support/record.ts";
-import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
 
@@ -49,6 +49,7 @@ const START = Date.parse("2026-12-02T10:00:00.000Z");
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const SESSION_MS = 7 * DAY_MS;
+const REQUEST_MS = 14 * DAY_MS;
 const STATE_MS = 10 * MINUTE_MS;
 
 const ORIGIN = "https://hub.example.com";
@@ -115,7 +116,7 @@ const BEARERS = [
   "none",
   "none",
   "read",
-  "deploy",
+  "ended",
   "join",
   "code",
   "client secret",
@@ -247,6 +248,7 @@ type Step =
       readonly to: (typeof ACCOUNTS)[number];
       readonly role: (typeof ROLES)[number];
     }
+  | { readonly do: "open the door"; readonly open: boolean }
   | { readonly do: "rename"; readonly login: string }
   | { readonly do: "break GitHub"; readonly broken: boolean };
 
@@ -263,6 +265,7 @@ const KINDS = [
   "wait",
   "give a role",
   "give a role",
+  "open the door",
   "restart",
   "rename",
   "break GitHub",
@@ -324,6 +327,8 @@ const TAKE_AN_INVITE = {
   body: "right",
 } as const satisfies Ask;
 
+const ASK_TO_JOIN = { ...TAKE_AN_INVITE, at: ASK_PATH } as const satisfies Ask;
+
 const START_AND_FINISH = { from: 0, browser: 0 } as const;
 
 const STEPS: Readonly<Record<Step["do"], (random: Random) => readonly Step[]>> =
@@ -371,8 +376,25 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => readonly Step[]>> =
       const asks = [straight(random), straight(random)];
 
       return given.role === null
-        ? [...signedIn, given, TAKE_AN_INVITE, ...asks]
+        ? [...signedIn, given, TAKE_AN_INVITE, ASK_TO_JOIN, ...asks]
         : [given, ...signedIn, ...asks];
+    },
+    "open the door": (random) => {
+      const opened = {
+        do: "open the door",
+        open: random.chance(0.7),
+      } satisfies Step;
+
+      return random.chance(0.4)
+        ? [opened]
+        : [
+            opened,
+            { do: "sign-in", as: random.pick(ACCOUNTS), landing: "/" },
+            { do: "come back", ...START_AND_FINISH },
+            { ...ASK_TO_JOIN, hub: random.pick(HUBS) },
+            straight(random),
+            { ...ASK_TO_JOIN, session: random.int(2) },
+          ];
     },
     restart: (random) => [
       {
@@ -409,8 +431,6 @@ const NEVER_SAID = [
   ...SIGN_IN_SECRETS,
   accessTokenOf(17),
   `${CLIENT_SECRET}-new`,
-  READ_TOKEN,
-  DEPLOY_TOKEN,
   CLOUDFLARE_TOKEN,
   PRIVATE,
 ];
@@ -427,6 +447,10 @@ const TAKE = "/api/enroll/take";
 const SPOKE = "/api/spoke";
 
 const NO_TO_AN_INVITE: ReadonlySet<number> = new Set([400, 404, 405, 413]);
+
+const NO_TO_JOINING: ReadonlySet<number> = new Set([400, 403, 405, 409, 413]);
+
+const GUEST_PATHS: ReadonlySet<string> = new Set([ASK_PATH, TAKE_INVITE_PATH]);
 
 const OPEN_ON_CLOUDFLARE: ReadonlySet<string> = new Set([TAKE, SPOKE]);
 
@@ -484,9 +508,16 @@ interface Who {
   readonly is: "in" | "out" | "maybe";
   readonly may: readonly Session[];
   readonly guest: "yes" | "no" | "maybe";
+  readonly guestAs: readonly number[];
 }
 
-const SIGNED_OUT: Who = { sent: null, is: "out", may: [], guest: "no" };
+const SIGNED_OUT: Who = {
+  sent: null,
+  is: "out",
+  may: [],
+  guest: "no",
+  guestAs: [],
+};
 
 const only = (cookies: string, name: string) =>
   cookies
@@ -507,10 +538,7 @@ const started = (
     GITHUB_CLIENT_SECRET: secret,
   });
 
-  const tokens = tokensOf(
-    { HUB_READ_TOKEN: READ_TOKEN, HUB_DEPLOY_TOKEN: DEPLOY_TOKEN },
-    agentTokensIn(sql, Date.now)
-  );
+  const tokens = agentTokensIn(sql, Date.now);
 
   return {
     people,
@@ -531,12 +559,15 @@ interface World {
   readonly sql: Sql;
   readonly lowered: Set<number>;
   readonly roles: Map<number, Role>;
+  readonly takenOut: Set<number>;
+  readonly requestEnds: Map<number, number>;
+  isOpen: boolean;
   readonly coming: Coming[];
   readonly sessions: Session[];
   readonly code: string;
   codeLeft: "yes" | "no" | "maybe";
   joinToken: string;
-  readonly agents: Readonly<Record<"web" | "api", string>>;
+  readonly agents: Readonly<Record<"read" | "ended" | "web" | "api", string>>;
   now: number;
   secret: string;
   gate: Gate;
@@ -548,16 +579,22 @@ const newWorld = () => {
   const kv = memoryKv();
   const asked: string[] = [];
   const sql = memorySql();
-  const made = agentTokensIn(sql, Date.now);
 
-  const agentOf = (project: "web" | "api") =>
+  const agentOf = (
+    name: string,
+    projects: readonly string[] = [],
+    days: 30 | null = null
+  ) =>
     Option.getOrThrow(
-      made.add(
+      agentTokensIn(sql, () => START - 30 * DAY_MS).add(
         {
-          name: project,
+          days,
+          name,
           machines: "all",
-          deploys: [{ project, machine: KNOWN_MACHINE }],
-          days: null,
+          deploys: projects.map((project) => ({
+            project,
+            machine: KNOWN_MACHINE,
+          })),
         },
         "octocat"
       )
@@ -574,12 +611,20 @@ const newWorld = () => {
     ...started({ asked, kv, sql }, LISTS[0], CLIENT_SECRET),
     lowered: new Set(),
     roles: new Map(LISTS[0].map((id) => [id, "owner"])),
+    takenOut: new Set(),
+    requestEnds: new Map(),
+    isOpen: false,
     coming: [],
     sessions: [],
     code: enroll(kv, KNOWN_MACHINE, START).code,
     codeLeft: "yes",
     joinToken: token,
-    agents: { web: agentOf("web"), api: agentOf("api") },
+    agents: {
+      read: agentOf("read"),
+      ended: agentOf("ended", ["web"], 30),
+      web: agentOf("web", ["web"]),
+      api: agentOf("api", ["api"]),
+    },
     now: START,
   } satisfies World;
 };
@@ -623,10 +668,16 @@ const whoAsks = (world: World, { cookies, session }: Ask) => {
       ...SIGNED_OUT,
       sent,
       guest: sure ? "yes" : "maybe",
+      guestAs: lasting.map(({ id }) => id),
     } satisfies Who;
   }
 
-  return { sent, may, is: sure ? "in" : "maybe", guest: "no" } satisfies Who;
+  return {
+    ...SIGNED_OUT,
+    sent,
+    may,
+    is: sure ? "in" : "maybe",
+  } satisfies Who;
 };
 
 const CHOICES = { agents: ["claude"], apps: [], tools: [] };
@@ -647,6 +698,9 @@ const rightBody = (world: World, asked: string, tool: Ask["tool"]) => {
   const bodies = new Map<string, Schema.Json>([
     [`POST ${TAKE}`, { code: world.code }],
     [`POST ${TAKE_INVITE_PATH}`, { token: NO_INVITE }],
+    [`POST ${ASK_PATH}`, { note: "made-up note" }],
+    ["POST /api/access/allowed", { for: "nobody.example" }],
+    ["PUT /api/access", { door: "requests" }],
     ["POST /api/enroll", { name: "edge-8" }],
     ["PUT /api/cloudflare", { token: CLOUDFLARE_TOKEN }],
     ["POST /api/machines/edge-7/apply", CHOICES],
@@ -691,12 +745,12 @@ const rightBody = (world: World, asked: string, tool: Ask["tool"]) => {
 const bearerOf = (world: World, { bearer }: Ask) =>
   ({
     none: null,
-    read: READ_TOKEN,
-    deploy: DEPLOY_TOKEN,
+    read: world.agents.read,
+    ended: world.agents.ended,
     join: world.joinToken,
     code: world.code,
     "client secret": world.secret,
-    "part of read": READ_TOKEN.slice(0, -1),
+    "part of read": world.agents.read.slice(0, -1),
     "agent of web": world.agents.web,
     "agent of api": world.agents.api,
   })[bearer];
@@ -758,10 +812,28 @@ const firstOf = (rules: readonly Rule[]) =>
 
 const MAY_ASK: ReadonlyMap<Ask["bearer"], readonly string[]> = new Map([
   ["read", ["journal", "project-log"]],
-  ["deploy", ["journal", "project-log", "deploy"]],
   ["agent of web", ["journal", "project-log", "deploy"]],
   ["agent of api", ["journal", "project-log"]],
 ]);
+
+const mayAskToJoin = (
+  { isOpen, now, requestEnds, takenOut }: World,
+  { guestAs }: Who
+) =>
+  isOpen &&
+  guestAs.some((id) => !takenOut.has(id) && (requestEnds.get(id) ?? 0) <= now);
+
+const guestRights = (
+  world: World,
+  { body, method }: Ask,
+  who: Who,
+  pathname: string
+) => {
+  const asGuest = GUEST_PATHS.has(pathname) && who.guest !== "no";
+  const asks = pathname === ASK_PATH && method === "POST" && body === "right";
+
+  return { asGuest, asksToJoin: asGuest && asks && mayAskToJoin(world, who) };
+};
 
 const rightsOf = (world: World, step: Ask, who: Who) => {
   const { pathname } = new URL(step.at, ORIGIN);
@@ -786,7 +858,7 @@ const rightsOf = (world: World, step: Ask, who: Who) => {
     open,
     roles,
     user,
-    asGuest: pathname === TAKE_INVITE_PATH && !foreign && who.guest !== "no",
+    ...guestRights(world, step, foreign ? SIGNED_OUT : who, pathname),
     over:
       !foreign && asked === `POST ${MCP_PATH}`
         ? MAY_ASK.get(step.bearer)
@@ -808,8 +880,10 @@ interface Seen {
 }
 
 const clipped = ({ agents, answer, asked, rights, saved, who }: Seen) => {
-  const { dials, foreign, asGuest, joins, open, over, pathname, roles, user } =
-    rights;
+  const { dials, foreign, asGuest, asksToJoin, joins, open } = rights;
+  const { over, pathname, roles, user } = rights;
+  const saves = [roles.includes("owner"), joins, dials, asksToJoin];
+  const no = pathname === ASK_PATH ? NO_TO_JOINING : NO_TO_AN_INVITE;
 
   const { accepted, body, headers, status } = answer;
   const shut = pathname.startsWith("/api/") && !open;
@@ -838,7 +912,7 @@ const clipped = ({ agents, answer, asked, rights, saved, who }: Seen) => {
     },
     {
       why: "saved something for somebody who may not",
-      broken: saved && ![roles.includes("owner"), joins, dials].some(Boolean),
+      broken: saved && !saves.some(Boolean),
     },
     {
       why: "showed a machine to somebody who may not see it",
@@ -855,8 +929,8 @@ const clipped = ({ agents, answer, asked, rights, saved, who }: Seen) => {
       broken: shut && who.is === "out" && !asGuest && !refused,
     },
     {
-      why: "gave a guest more than a no to an invite nobody made",
-      broken: asGuest && !refused && !NO_TO_AN_INVITE.has(status),
+      why: "gave a guest more than a no",
+      broken: asGuest && !refused && !asksToJoin && !no.has(status),
     },
     {
       why: "took an invite nobody made",
@@ -901,8 +975,12 @@ const locked = (world: World, seen: Seen) => {
       broken: held && (status === 401 || (refused && roles.includes("owner"))),
     },
     {
-      why: "refused a guest who asked to take an invite",
+      why: "refused a guest what a guest may ask",
       broken: rights.asGuest && who.guest === "yes" && status === 401,
+    },
+    {
+      why: "did not keep a request to join",
+      broken: rights.asksToJoin && who.guest === "yes" && status !== 201,
     },
     { why: "refused a token of /mcp", broken: reads && refused },
     {
@@ -931,7 +1009,17 @@ const ask = async (world: World, step: Ask) => {
     "too long": null,
   }[step.body];
 
-  const saved = () => JSON.stringify([world.kv.list(""), world.people.all()]);
+  const saved = () => {
+    const { access, all } = world.people;
+
+    return JSON.stringify([
+      world.kv.list(""),
+      all(),
+      access.door(),
+      access.all(),
+      access.requests(world.now),
+    ]);
+  };
 
   const before = saved();
   world.asked.length = 0;
@@ -960,6 +1048,16 @@ const ask = async (world: World, step: Ask) => {
 
   if (rights.joins && answer.status === 200) {
     world.joinToken = readJson(Joined, answer.body).token;
+  }
+
+  if (answer.status === 200 && rights.asked === "PUT /api/access") {
+    world.isOpen = true;
+  }
+
+  if (answer.status === 201 && rights.asksToJoin) {
+    for (const id of who.guestAs) {
+      world.requestEnds.set(id, world.now + REQUEST_MS);
+    }
   }
 
   if (rights.user && step.method === "DELETE" && world.codeLeft === "yes") {
@@ -1028,10 +1126,12 @@ const comeBack = async (
   const cookies = cookiesOf(answer);
   const got = cookies.includes("session");
 
+  const isWelcome = roleOf(world, from.as) !== undefined || world.isOpen;
+
   const may =
     from === browser &&
     from.secret === world.secret &&
-    roleOf(world, from.as) !== undefined &&
+    isWelcome &&
     !github.broken;
 
   const must = may && !from.used && world.now - from.at < STATE_MS;
@@ -1093,22 +1193,28 @@ const restart = (
 
   Object.assign(world, started(world, list, secret));
 
+  const own = (id: number) => {
+    world.roles.set(id, "owner");
+    world.takenOut.delete(id);
+    world.requestEnds.delete(id);
+  };
+
   for (const id of list) {
     if (!world.lowered.has(id)) {
-      world.roles.set(id, "owner");
+      own(id);
     }
   }
 
   if (!isOwned(world)) {
     for (const id of list) {
       world.lowered.delete(id);
-      world.roles.set(id, "owner");
+      own(id);
     }
   }
 };
 
 const giveRole = (
-  { lowered, people, roles }: World,
+  { lowered, people, requestEnds, roles, takenOut }: World,
   { role, to }: Extract<Step, { readonly do: "give a role" }>
 ) => {
   const id = String(to);
@@ -1139,8 +1245,14 @@ const giveRole = (
 
   if (role === null) {
     roles.delete(to);
+
+    if (was !== undefined) {
+      takenOut.add(to);
+    }
   } else {
     roles.set(to, role);
+    takenOut.delete(to);
+    requestEnds.delete(to);
   }
 };
 
@@ -1173,6 +1285,13 @@ const play = async (world: World, step: Step) => {
 
     case "give a role": {
       giveRole(world, step);
+
+      return null;
+    }
+
+    case "open the door": {
+      world.isOpen = step.open;
+      world.people.access.setDoor(step.open ? "requests" : "invited");
 
       return null;
     }
@@ -1230,12 +1349,13 @@ let last: Promise<string | null> = Promise.resolve(null);
  * Only an account the hub gives a role gets a session, and only in the browser that
  * began the sign-in. It asks a machine only for what the account's role is for at that moment, and
  * only an owner's saves anything. A session opens /api/ for 7 days, while its account may use the
- * hub and the client secret is the one it was made with, and nothing else on the hub. The read token
- * opens /mcp and nothing else, and a join token its own socket. A guest, signed in to GitHub with no
- * role, may ask to take an invite, and gets nothing for one nobody made. Nothing a request without
- * one of them asks shows a machine, asks a machine or saves anything, whatever way it writes the
- * path, and no answer or log holds a secret. Both forms of the hub are asked. One sequence plays at a
- * time, because each sets the clock.
+ * hub and the client secret is the one it was made with, and nothing else on the hub. An agent's
+ * token opens /mcp until it ends and nothing else, and a join token its own socket. A guest, signed
+ * in to GitHub with no role, may ask to take an invite, and gets nothing for one nobody made. While
+ * an owner lets people ask, an account with no role gets a session too, and may ask to join once.
+ * Nothing a request without one of them asks shows a machine, asks a machine or saves anything,
+ * whatever way it writes the path, and no answer or log holds a secret. Both forms of the hub are
+ * asked. One sequence plays at a time, because each sets the clock.
  */
 export const auth: Search<Step> = {
   steps: (random) =>

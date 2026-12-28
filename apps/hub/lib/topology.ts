@@ -1,7 +1,9 @@
-import { databaseStanding } from "@/lib/databases";
+import { hasMark, serviceBrand } from "@/lib/brands";
+import { databaseStanding, isBackupFailed } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
+import { fullestDisk, storageOf } from "@/lib/disks";
 import { hostnameIn, STATE_LABEL } from "@/lib/machines";
-import type { Database, Host, Machine, Snapshot } from "@/lib/machines";
+import type { Database, Host, Level, Machine, Snapshot } from "@/lib/machines";
 import {
   addressOf,
   certificateText,
@@ -12,6 +14,7 @@ import type { Domain, Project, Standing } from "@/lib/projects";
 import { listenersOn, unitsIn } from "@/lib/reach";
 import type { Listener } from "@/lib/reach";
 import { remember } from "@/lib/same";
+import { stateOf } from "@/lib/services";
 import {
   DATABASE_STANDING,
   databaseStandingText,
@@ -37,6 +40,14 @@ export interface ThingName {
   /** Its own name, which for a machine is the machine's. */
   readonly name: string;
 }
+
+/** The two ways in to a machine that are no machine: each has a card on the map, and an address. */
+export const WAYS_IN = ["internet", "tailscale"] as const;
+
+export type WayIn = (typeof WAYS_IN)[number];
+
+/** What an address of the map picks: a thing, or a way in. */
+export type PickName = ThingName | { readonly kind: WayIn };
 
 /** How a thing stands, in words, and whether it wants the person. */
 export interface Stand {
@@ -123,6 +134,10 @@ const byName = (a: string, b: string) =>
 export const idOf = ({ kind, machine, name }: ThingName) =>
   [kind, machine, name].map(encodeURIComponent).join("/");
 
+/** What the map knows a pick by: a way in by its own name, which no thing has. */
+export const pickIdOf = (pick: PickName) =>
+  "machine" in pick ? idOf(pick) : pick.kind;
+
 /** What names `thing` in an address. A service goes by its unit there, which no process shares. */
 export const nameOf = (thing: Thing) => {
   const { kind, machine, name } = thing;
@@ -130,7 +145,7 @@ export const nameOf = (thing: Thing) => {
   return {
     kind,
     machine,
-    name: kind === "service" ? (thing.of.unit ?? name) : name,
+    name: kind === "service" ? (thing.of.unit ?? thing.of.name) : name,
   } satisfies ThingName;
 };
 
@@ -141,14 +156,29 @@ const inOrder = (a: Thing, b: Thing) =>
 
 const AWAY = { isUp: false, text: "Offline", trouble: null } satisfies Stand;
 
-const machineStand = ({ state }: Machine) =>
-  ({
-    isUp: state === "online",
-    text: STATE_LABEL[state],
-    trouble: null,
-  }) satisfies Stand;
-
 type Trouble = Stand["trouble"];
+
+const LEVEL_TROUBLE = {
+  high: "failed",
+  ok: null,
+  warning: "look",
+} satisfies Record<Level, Trouble>;
+
+const machineStand = (machine: Machine) => {
+  const { state } = machine;
+  const isUp = state === "online";
+  const disk = isUp ? fullestDisk(storageOf(machine)?.disks ?? []) : null;
+  const trouble = disk === null ? null : LEVEL_TROUBLE[disk.meter.level];
+
+  return {
+    text:
+      disk === null || trouble === null
+        ? STATE_LABEL[state]
+        : `Disk ${disk.meter.percent} full`,
+    isUp,
+    trouble,
+  } satisfies Stand;
+};
 
 const TROUBLE = new Map<string, Trouble>([
   ["failed", "failed"],
@@ -173,12 +203,15 @@ const databaseStand = (database: FleetDatabase) => {
   }
 
   const standing = databaseStanding(database);
+  const isUp = database.running && database.image !== null;
 
-  return {
-    isUp: database.running && database.image !== null,
-    text: databaseStandingText(database),
-    trouble: TROUBLE.get(DATABASE_STANDING[standing].mark) ?? null,
-  } satisfies Stand;
+  return standing === "up" && isBackupFailed(database)
+    ? ({ text: "Last backup failed", trouble: "look", isUp } satisfies Stand)
+    : ({
+        text: databaseStandingText(database),
+        trouble: TROUBLE.get(DATABASE_STANDING[standing].mark) ?? null,
+        isUp,
+      } satisfies Stand);
 };
 
 const domainStand = (domain: Domain, project: ProjectThing) => {
@@ -237,11 +270,72 @@ const databaseThing = (database: Database, { name, state }: Keeper) => {
   } satisfies DatabaseThing;
 };
 
-const serviceThing = (listener: Listener, { name, state }: Keeper) =>
+const brokenIn = (services: Host["services"]) =>
+  services
+    .flatMap((service) => {
+      const { group, tone, word } = stateOf(service);
+
+      return group === "problem"
+        ? [`${tone === "urgent" ? "failed" : "look"} ${word} ${service.unit}`]
+        : [];
+    })
+    .toSorted()
+    .join("\n");
+
+const LISTENS = {
+  isUp: true,
+  text: "Listening",
+  trouble: null,
+} satisfies Stand;
+
+const standsIn = (broken: string) =>
+  new Map<string, Stand>(
+    broken
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [trouble = "", text = "", unit = ""] = line.split(" ");
+
+        return [
+          unit,
+          { isUp: false, trouble: TROUBLE.get(trouble) ?? null, text },
+        ];
+      })
+  );
+
+const unheard = (
+  stands: ReadonlyMap<string, Stand>,
+  listeners: readonly Listener[]
+) => {
+  const heard = new Set(listeners.map(({ unit }) => unit));
+
+  return [...stands.keys()].flatMap((unit) =>
+    heard.has(unit)
+      ? []
+      : [
+          {
+            name: unit.replace(/\.service$/u, ""),
+            reach: "machine",
+            sockets: [],
+            unit,
+          } satisfies Listener,
+        ]
+  );
+};
+
+const labelOf = ({ name, unit }: Listener) => {
+  const brand = serviceBrand(unit ?? name);
+
+  return hasMark(brand) || brand.kind === "ssh" ? brand.name : name;
+};
+
+const serviceThing = (
+  listener: Listener,
+  { name, state }: Keeper,
+  stand: Stand
+) =>
   ({
-    isUp: state === "online",
-    text: state === "online" ? "Listening" : AWAY.text,
-    trouble: null,
+    ...(state === "online" ? stand : AWAY),
     id: idOf({
       kind: "service",
       machine: name,
@@ -249,7 +343,7 @@ const serviceThing = (listener: Listener, { name, state }: Keeper) =>
     }),
     kind: "service",
     machine: name,
-    name: listener.name,
+    name: labelOf(listener),
     of: listener,
   }) satisfies ServiceThing;
 
@@ -290,6 +384,7 @@ const heldBy = remember(
     _key: Host["ports"] | Machine,
     open: Host["ports"] | undefined,
     units: string,
+    broken: string,
     reported: Host["databases"],
     name: string,
     state: Machine["state"],
@@ -316,12 +411,19 @@ const heldBy = remember(
       .filter(Boolean)
       .map((hostname) => tunnelThing(hostname, machine));
 
-    const services =
-      open === undefined
-        ? []
-        : listenersOn(open, units, tailnet).map((listener) =>
-            serviceThing(listener, machine)
-          );
+    const listeners =
+      open === undefined ? [] : listenersOn(open, units, tailnet);
+
+    const stands = standsIn(broken);
+
+    const services = [...listeners, ...unheard(stands, listeners)].map(
+      (listener) =>
+        serviceThing(
+          listener,
+          machine,
+          stands.get(listener.unit ?? "") ?? LISTENS
+        )
+    );
 
     const things = new Map<string, Exclude<Thing, MachineThing>>(
       [
@@ -434,6 +536,7 @@ export const graphOf = (fleet: Fleet) => {
         host?.ports ?? machine,
         host?.ports,
         unitsIn(host?.services ?? []),
+        brokenIn(host?.services ?? []),
         host?.databases,
         name,
         state,
@@ -488,14 +591,16 @@ const portWords = ({ port, protocol }: { port: number; protocol: string }) =>
 
 const wordsOf = (thing: Thing) =>
   thing.kind === "service"
-    ? `${thing.name} ${thing.of.sockets.map(portWords).join(" ")}`
+    ? `${thing.name} ${thing.of.name} ${thing.of.sockets.map(portWords).join(" ")}`
     : thing.name;
 
-/** The things on `site` a search for `words` finds, by name or port, or null where it finds none. */
-export const foundOn = ({ machine, things }: Site, words: string) => {
-  const found = [machine, ...things].filter((thing) =>
-    wordsOf(thing).toLocaleLowerCase("en").includes(words)
-  );
-
-  return found.length === 0 ? null : new Set(found.map(({ id }) => id));
-};
+/** What a search for `words` finds on the map, by id: a thing by its name or its port, or a way in. */
+export const foundIn = ({ sites }: Pick<Graph, "sites">, words: string) =>
+  new Set([
+    ...WAYS_IN.filter((way) => way.includes(words)),
+    ...sites.flatMap(({ machine, things }) =>
+      [machine, ...things].flatMap((thing) =>
+        wordsOf(thing).toLocaleLowerCase("en").includes(words) ? [thing.id] : []
+      )
+    ),
+  ]);

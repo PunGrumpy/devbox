@@ -23,14 +23,14 @@ const personOf = (id: string) =>
 const agentOf = (id: string) =>
   ({
     kind: "agent",
-    held: Option.some(agentToken({ id, name: `Codex ${id}` })),
+    held: agentToken({ id, name: `Codex ${id}` }),
   }) satisfies Asker;
 
 const ASKERS: readonly [Asker, ...Asker[]] = [
   personOf("17"),
   personOf("4242"),
   agentOf("17"),
-  { kind: "agent", held: Option.none() },
+  agentOf("4242"),
 ];
 
 const STATUSES = [200, 201, 202, 204, 403, 404, 502, 503, 504, null] as const;
@@ -51,6 +51,11 @@ type Step =
       readonly back: number;
       readonly status: (typeof STATUSES)[number];
     }
+  | {
+      readonly do: "with a change";
+      readonly by: number;
+      readonly undone: boolean;
+    }
   | { readonly do: "fill"; readonly by: number; readonly room: number }
   | { readonly do: "fail"; readonly after: number }
   | { readonly do: "wait"; readonly ms: number }
@@ -64,6 +69,8 @@ const DOES = [
   "end",
   "end",
   "end",
+  "with a change",
+  "with a change",
   "fail",
   "fail",
   "wait",
@@ -80,6 +87,11 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
     do: "end",
     back: random.int(4),
     status: random.pick(STATUSES),
+  }),
+  "with a change": (random) => ({
+    do: "with a change",
+    by: random.int(ASKERS.length),
+    undone: random.chance(0.5),
   }),
   fill: (random) => ({
     do: "fill",
@@ -130,15 +142,16 @@ const WHO: readonly [Who, ...Who[]] = [
   { kind: "person", id: "17", login: "user-17" },
   { kind: "person", id: "4242", login: "user-4242" },
   { kind: "agent", id: "17", name: "Codex 17" },
-  { kind: "agent" },
+  { kind: "agent", id: "4242", name: "Codex 4242" },
 ];
 
-const PERSON = ["17", "4242", "agent:17", null] as const;
+const PERSON = ["17", "4242", "agent:17", "agent:4242"] as const;
 
 /**
  * The record holds each change that the hub said it wrote down, once, under who asked and with how
  * it ended, for 90 days and at most 10,000 of them, and none it said it could not write down. Past
- * the limit the oldest of whoever has the most goes. It holds whichever write fails and whatever
+ * the limit the oldest of whoever has the most goes. A row written with a change goes with it when
+ * the change is undone. It holds whichever write fails and whatever
  * the clock is set to, and a restart leaves what was under way as unknown.
  */
 export const record: Search<Step> = {
@@ -224,6 +237,32 @@ export const record: Search<Step> = {
       }
     };
 
+    const withChange = (by: number, undone: boolean) => {
+      const write = Option.liftThrowable(() =>
+        databaseOver(sql).atomically(() => {
+          const written = book.begin(
+            ASKERS[by] ?? ASKERS[0],
+            { action: "come-in", machine: null, about: {} },
+            now
+          );
+
+          book.end(written, 200);
+
+          if (undone) {
+            throw new Error("the change it says could not be kept");
+          }
+
+          return written;
+        })
+      );
+
+      for (const id of Option.toArray(write())) {
+        newest = id;
+        makeRoom();
+        rows.push({ id, by, at: now, status: 200, open: false });
+      }
+    };
+
     const look = () => {
       const failing = failsAfter;
       failsAfter = null;
@@ -283,6 +322,12 @@ export const record: Search<Step> = {
 
         case "end": {
           end(step.back, step.status);
+
+          return null;
+        }
+
+        case "with a change": {
+          withChange(step.by, step.undone);
 
           return null;
         }

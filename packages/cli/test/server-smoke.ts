@@ -30,12 +30,13 @@ import {
 import type { LocalWorker } from "./support/local-worker.ts";
 import { ran, stdoutOf, sudo, sudoSays } from "./support/root.ts";
 import { textOf } from "./support/run.ts";
+import { madeOnPage } from "./support/tokens.ts";
 
 const NAME = "smoke-server";
 const PROJECT = "web";
 const DOMAIN = "app.example.com";
 const TOKEN = randomBytes(24).toString("hex");
-const DEPLOY_TOKEN = randomBytes(32).toString("base64");
+const AGENT = "smoke agent";
 const PEM = dashedHubKey();
 
 // WARNING: sshd names this user in every address of the kind git@host:path, so no other name works.
@@ -145,6 +146,7 @@ const until: <T>(
 };
 
 interface Hub {
+  readonly agent: string;
   readonly base: string;
   readonly cookie: string;
 }
@@ -317,12 +319,12 @@ const Said = Schema.Struct({
   }),
 });
 
-const byAgent = async ({ base }: Hub, tool: string) => {
+const byAgent = async ({ agent, base }: Hub, tool: string) => {
   const answered = await fetch(`${base}/mcp`, {
     method: "POST",
     headers: {
       accept: "application/json, text/event-stream",
-      authorization: `Bearer ${DEPLOY_TOKEN}`,
+      authorization: `Bearer ${agent}`,
       "content-type": "application/json",
     },
     body: JSON.stringify({
@@ -434,7 +436,7 @@ const checkSecret = async (hub: Hub, sealTo: string, id: number) => {
   await untilProject(
     hub,
     "the agent's release goes live",
-    liveBy("agent over MCP", String(id + 1))
+    liveBy(`agent ${AGENT}`, String(id + 1))
   );
   await checkVisitors(
     "the new release has the secret, and the data of the one before it",
@@ -506,7 +508,7 @@ const checkRollback = async (hub: Hub, id: number) => {
   await untilProject(
     hub,
     "the rollback goes live as a release of its own",
-    liveBy("agent over MCP", String(id + 4))
+    liveBy(`agent ${AGENT}`, String(id + 4))
   );
   await checkVisitors("visitors get the version before", "version=one");
 };
@@ -690,7 +692,14 @@ const checkSecretUnsaid = async (worker: LocalWorker) => {
 };
 
 const drive = async (base: string, worker: LocalWorker, work: string) => {
-  const hub = { base, cookie: await signedInCookie(base) };
+  const cookie = await signedInCookie(base);
+
+  const { token: agent } = await madeOnPage(base, cookie, {
+    name: AGENT,
+    deploys: [{ machine: NAME, project: PROJECT }],
+  });
+
+  const hub = { agent, base, cookie };
   await startGitHost(work);
   await push(work, "First version", serving("one"));
   await install(hub);
@@ -764,7 +773,6 @@ const dir = await mkdtemp(path.join(tmpdir(), "devbox-server-smoke-"));
 const port = await Effect.runPromise(freePort);
 
 const worker = await startWorker(port, {
-  HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
   HUB_KEY: PEM.export({ format: "pem", type: "pkcs8" }),
 });
 

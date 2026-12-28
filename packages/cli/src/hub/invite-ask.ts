@@ -7,7 +7,7 @@ import { asksOf, json, refuse, sentIn, signedOut } from "./login.ts";
 import type { GitHubUser, HubRequest, Reply } from "./login.ts";
 import { Login, NOT_SAVED, stillOwner } from "./people.ts";
 import type { People } from "./people.ts";
-import { askedOfHub, recorded, writtenDown } from "./record.ts";
+import { askedOfHub, forRecord, recorded, writtenDown } from "./record.ts";
 import type { Asker, Change, RecordBook } from "./record.ts";
 import { Role } from "./roles.ts";
 
@@ -186,10 +186,6 @@ const TOO_MANY = refuse(
   409,
   `This hub has ${MAX_INVITES} open invites, the most it keeps. Withdraw one first.`
 );
-
-const ENDS = /^(?<first>.)[^@]*@/u;
-
-const forRecord = (invited: string) => invited.replace(ENDS, "$<first>…@");
 
 const shown = ({ expires, id, invited, role }: Invite) => ({
   id,

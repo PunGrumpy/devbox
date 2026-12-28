@@ -21,7 +21,6 @@ import { Refresh } from "@/components/pages";
 import { People } from "@/components/people";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
-import { TabSection } from "@/components/tab-parts";
 import { Keys } from "@/components/tip";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
 import type { SignedIn } from "@/lib/auth";
@@ -254,6 +253,12 @@ const General = ({ settings: { address, runsOn } }: HubPartProps) => (
 
 const PeoplePart = ({ user }: HubPartProps) => (
   <People
+    accessNote={
+      <>
+        The hub looks at addresses when somebody signs in.{" "}
+        <Docs page="hub.md#the-allow-list">How the allow list works</Docs>
+      </>
+    }
     note={
       <>
         The hub always keeps one owner.{" "}
@@ -264,30 +269,10 @@ const PeoplePart = ({ user }: HubPartProps) => (
   />
 );
 
-const AgentAccess = ({
-  settings: { problems, runsOn, tokens },
-}: HubPartProps) => (
+const AgentAccess = ({ settings: { problems } }: HubPartProps) => (
   <>
     <Problems said={problems.tokens} />
     <AgentTokens />
-    <TabSection title="Tokens in the hub’s settings">
-      <SettingCard
-        note={howToSet(runsOn, "HUB_READ_TOKEN or HUB_DEPLOY_TOKEN")}
-      >
-        <Setting
-          about="Lets an agent read machines, projects and logs, and change nothing."
-          name="Read token"
-        >
-          {tokens.read ? "Set" : "Not set"}
-        </Setting>
-        <Setting
-          about="Lets it also deploy a project you set up, and roll it back."
-          name="Deploy token"
-        >
-          {tokens.deploy ? "Set" : "Not set"}
-        </Setting>
-      </SettingCard>
-    </TabSection>
     <div>
       <PageLink
         className={PILL}

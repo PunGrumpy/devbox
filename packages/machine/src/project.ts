@@ -118,11 +118,8 @@ export const SecretName = text(SECRET, "expected a name such as DATABASE_URL");
 
 const Sealed = text(SEALED, "expected what `seal` gives");
 
-/** Who asked for a release: a GitHub login, `AGENT` or `PUSH`. */
+/** Who asked for a release: a GitHub login, `agent` and the name of its token, or `PUSH`. */
 export const AskedBy = text(ASKED_BY, "expected who asks");
-
-/** Who asked, for a release a coding agent asked for over MCP. */
-export const AGENT = "agent over MCP";
 
 /** Who asked, for a release the machine deployed by itself because its branch moved. */
 export const PUSH = "a push";

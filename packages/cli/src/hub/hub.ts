@@ -34,6 +34,12 @@ import {
 import { Command, Flag } from "effect/cli";
 
 import {
+  accessAsk,
+  GUEST_ASKS,
+  isAccess,
+  MAX_ACCESS_BYTES,
+} from "./access-ask.ts";
+import {
   admit,
   fieldsFor,
   MAX_APPLY_BYTES,
@@ -71,25 +77,12 @@ import {
   SAMPLE_SECONDS,
 } from "./history.ts";
 import type { MarkedHistory } from "./history.ts";
-import {
-  invitesAsk,
-  isInvites,
-  LINK_ASKS,
-  MAX_INVITES_BYTES,
-} from "./invite-ask.ts";
+import { invitesAsk, isInvites, MAX_INVITES_BYTES } from "./invite-ask.ts";
 import { latestT3, latestT3os } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { reachesOf } from "./mcp-tools.ts";
-import {
-  answerMcp,
-  isMcp,
-  MAX_MCP_BYTES,
-  MCP_PATH,
-  mcpTokensOf,
-  opensMcp,
-} from "./mcp.ts";
-import type { McpTokens } from "./mcp.ts";
+import { answerMcp, isMcp, MAX_MCP_BYTES, MCP_PATH, opensMcp } from "./mcp.ts";
 import { emptyMonth, MONTH_PATH, monthReply } from "./month.ts";
 import type { Month } from "./month.ts";
 import {
@@ -232,6 +225,10 @@ const bodyLimitOf = (method: string, pathname: string) => {
     return MAX_INVITES_BYTES;
   }
 
+  if (isAccess(pathname)) {
+    return MAX_ACCESS_BYTES;
+  }
+
   if (isAgentTokens(pathname)) {
     return MAX_AGENT_TOKENS_BYTES;
   }
@@ -335,6 +332,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
     return invitesAsk(request);
   }
 
+  if (isAccess(pathname)) {
+    return accessAsk(request);
+  }
+
   if (isAgentTokens(pathname)) {
     return agentTokensAsk(request);
   }
@@ -368,10 +369,10 @@ const replyOrAsk = (
     return loginRoute(request);
   }
 
-  const linkAsk = LINK_ASKS.get(pathname);
+  const guestAsk = GUEST_ASKS.get(pathname);
 
-  if (linkAsk !== undefined) {
-    return linkAsk(request);
+  if (guestAsk !== undefined) {
+    return guestAsk(request);
   }
 
   const wanted = machineAction(pathname, method);
@@ -444,7 +445,7 @@ const replyOrAsk = (
 
 /**
  * The reply to a request, or what to ask a machine's spoke when only it can answer. Every path
- * under /api/ but `GET /api/login` and those in `LINK_ASKS` needs a GitHub user the hub gives
+ * under /api/ but `GET /api/login` and those in `GUEST_ASKS` needs a GitHub user the hub gives
  * a role, and nothing that changes something is taken from a page on another site.
  */
 export const route = (
@@ -518,16 +519,6 @@ const webhook = (env: HubEnvironment) =>
     yield* out.warn(hooked.failure);
 
     return Option.none<Hook>();
-  });
-
-const mcpTokens = (env: HubEnvironment) =>
-  Effect.gen(function* () {
-    const out = yield* Output;
-    const { tokens, warnings } = mcpTokensOf(env);
-
-    yield* Effect.forEach(warnings, (why) => out.warn(why));
-
-    return tokens;
   });
 
 const mcpReaches = (
@@ -716,11 +707,6 @@ export const hub = Command.make(
       const agentTokens = agentTokensIn(sql, Date.now);
       const noticePlaces = noticePlacesIn(sql, Option.some(PLAIN));
 
-      const tokens: McpTokens = {
-        ...(yield* mcpTokens(env)),
-        agents: agentTokens,
-      };
-
       const settings = settingsOf(env, "machine");
       const record = recordIn(database);
 
@@ -848,7 +834,7 @@ export const hub = Command.make(
           (pathname === MCP_PATH &&
             !opensMcp(
               { headers: { authorization: header(req, "authorization") } },
-              tokens
+              agentTokens
             ));
 
         if (method !== "GET" && unread) {
@@ -902,7 +888,7 @@ export const hub = Command.make(
           };
 
           if (isMcp(gated)) {
-            return yield* answerMcp(gated, tokens, (agent) =>
+            return yield* answerMcp(gated, agentTokens, (agent) =>
               mcpReaches(snapshot, asking, agent)
             );
           }

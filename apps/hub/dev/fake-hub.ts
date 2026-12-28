@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { Machine } from "@/lib/machines";
 
+import { accessRoute, askRoute, standingIn } from "./access";
 import { agentTokensRoute } from "./agent-tokens";
 import { connectionsOf } from "./connections";
 import {
@@ -79,11 +80,10 @@ const SETTINGS = {
   problems: {
     notices: [],
     tokens: [
-      "HUB_DEPLOY_TOKEN takes 32 or more characters with no space among them, so it opens no deploys. Make one with openssl rand -base64 32",
+      "HUB_DEPLOY_TOKEN no longer opens anything. Make each agent a token of its own, then take it out of the hub's settings",
     ],
   },
   runsOn: "cloudflare",
-  tokens: { deploy: false, read: true },
 };
 
 let cloudflare: { kind: "token"; zone: string } | null = null;
@@ -1995,11 +1995,12 @@ const loginRoute = (request: Request) => {
 
   const role = roleIn(request);
   const account = userOf(datasetOf(request), USER);
+  const guest = { ...account, request: standingIn(request) };
 
   return Response.json(
     SET_UP
       ? {
-          guest: signedIn && role === null ? account : null,
+          guest: signedIn && role === null ? guest : null,
           signIn: "ready",
           user: signedIn && role !== null ? { ...account, role } : null,
         }
@@ -2036,6 +2037,7 @@ const READS = new Map<
 ]);
 
 const LISTS = new Map([
+  ["access", accessRoute],
   ["agent-tokens", agentTokensRoute],
   ["invites", invitesRoute],
   ["notice-places", noticePlacesRoute],
@@ -2050,6 +2052,10 @@ const beforeRole = async (
     const { login } = userOf(datasetOf(request), USER);
 
     return await linkRoute(request, what, signedIn ? login : null);
+  }
+
+  if (head === "access" && what === "ask" && signedIn) {
+    return await askRoute(request, userOf(datasetOf(request), USER));
   }
 
   return signedIn && roleIn(request) !== null
