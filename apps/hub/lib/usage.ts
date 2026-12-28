@@ -266,36 +266,27 @@ const HORIZON_DAYS = 14;
 const FRESH_SECONDS = 1800;
 const STEADY_SHARE = 0.4;
 
-const slopeOf = (samples: Series, from: number, to: number) => {
-  let count = 0;
-  let indexes = 0;
-  let values = 0;
+interface Point {
+  readonly index: number;
+  readonly value: number;
+}
 
-  for (let index = from; index <= to; index += 1) {
-    const value = samples[index] ?? null;
+const slopeOf = (points: readonly Point[]) => {
+  const meanIndex = meanOf(points.map(({ index }) => index));
+  const meanValue = meanOf(points.map(({ value }) => value));
 
-    if (isReading(value)) {
-      count += 1;
-      indexes += index;
-      values += value;
-    }
-  }
+  const spread = points.reduce(
+    (sum, { index }) => sum + (index - meanIndex) ** 2,
+    0
+  );
 
-  const meanIndex = indexes / count;
-  const meanValue = values / count;
-  let spread = 0;
-  let rise = 0;
-
-  for (let index = from; index <= to; index += 1) {
-    const value = samples[index] ?? null;
-
-    if (isReading(value)) {
-      spread += (index - meanIndex) ** 2;
-      rise += (index - meanIndex) * (value - meanValue);
-    }
-  }
-
-  return spread === 0 ? 0 : rise / spread;
+  return spread === 0
+    ? 0
+    : points.reduce(
+        (sum, { index, value }) =>
+          sum + (index - meanIndex) * (value - meanValue),
+        0
+      ) / spread;
 };
 
 /**
@@ -307,41 +298,46 @@ const slopeOf = (samples: Series, from: number, to: number) => {
  * highest, or the rise is under 2 points.
  */
 export const diskForecast = (samples: Series, sampleSeconds: number) => {
-  const first = samples.findIndex(isReading);
-  const last = samples.findLastIndex(isReading);
-  const newest = samples[last] ?? null;
+  const points = samples.flatMap((value, index) =>
+    isReading(value) ? [{ index, value } satisfies Point] : []
+  );
 
-  if (newest === null) {
+  const newest = points.at(-1);
+  const [oldest] = points;
+
+  if (newest === undefined || oldest === undefined) {
     return null;
   }
 
-  const span = last - first;
-  const middle = first + span / 2;
+  const span = newest.index - oldest.index;
+  const middle = oldest.index + span / 2;
 
   if (
     span * sampleSeconds < MIN_HOURS * HOUR_SECONDS ||
-    (samples.length - 1 - last) * sampleSeconds > FRESH_SECONDS ||
-    newest >= PERCENT ||
-    samples.some((value) => isReading(value) && value > newest)
+    (samples.length - 1 - newest.index) * sampleSeconds > FRESH_SECONDS ||
+    newest.value < Math.max(...points.map(({ value }) => value)) ||
+    newest.value >= PERCENT
   ) {
     return null;
   }
 
-  const slope = slopeOf(samples, first, last);
-
-  if (slope * span < MIN_RISE) {
-    return null;
-  }
+  const slope = slopeOf(points);
 
   const slowerHalf = Math.min(
-    slopeOf(samples, first, Math.floor(middle)),
-    slopeOf(samples, Math.ceil(middle), last)
+    slopeOf(points.filter(({ index }) => index <= middle)),
+    slopeOf(points.filter(({ index }) => index >= middle))
   );
 
   const perDay = (slope * DAY_SECONDS) / sampleSeconds;
-  const days = (PERCENT - newest) / perDay;
+  const days = (PERCENT - newest.value) / perDay;
 
-  return slowerHalf < slope * STEADY_SHARE || days > HORIZON_DAYS
-    ? null
-    : { days: Math.max(1, Math.round(days)), now: newest, perDay };
+  if (
+    slope * span < MIN_RISE ||
+    slowerHalf < slope * STEADY_SHARE ||
+    days > HORIZON_DAYS
+  ) {
+    return null;
+  }
+
+  return { days: Math.max(1, Math.round(days)), now: newest.value, perDay };
 };
