@@ -166,8 +166,8 @@ const fitAccounts = (
 /**
  * As much of `said` as takes no more than `most` by `sizeOf`: the accounts first, then the threads
  * in their order. The accounts go without their plan and limits before any is left out, since a copy
- * of the machine needs each by name. The counts by status stay whole, so they still tell how many threads there are, and
- * `copying` says how many accounts were left out.
+ * of the machine needs each by name. The counts by status stay whole, so they still tell how many
+ * threads there are, and `copying` says how many accounts were left out.
  */
 export const fitT3 = (
   { accounts, copying, t3Work }: T3Said,
