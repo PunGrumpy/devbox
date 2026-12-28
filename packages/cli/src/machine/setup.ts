@@ -13,6 +13,7 @@ import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import {
   claimSetup,
   setUpElsewhere,
@@ -74,10 +75,9 @@ import {
 export const ensureMise = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const { mise } = pathsOf(data);
 
-    if (yield* fs.exists(mise).pipe(Effect.orElseSucceed(() => false))) {
+    if (yield* exists(mise)) {
       return true;
     }
 
@@ -250,7 +250,6 @@ const removeTool = (
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { mise } = pathsOf(data);
     const config = yield* miseGlobalConfig(home);
@@ -275,7 +274,7 @@ const removeTool = (
       return 0;
     }
 
-    if (!(yield* fs.exists(mise).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(mise))) {
       return yield* new ToolRemovalFailed({
         id,
         message: `there is no mise at ${mise} to remove it with`,
@@ -364,12 +363,11 @@ const CAFE = "@gitcafe/cli";
 const cafe = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { bunHome } = pathsOf(data);
     const bun = path.join(bunHome, "bin", "bun");
 
-    if (!(yield* fs.exists(bun).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(bun))) {
       return yield* out.log(`tools: no bun at ${bun}, cafe skipped`);
     }
 
@@ -758,9 +756,7 @@ export const linkSkills = (
 
             const now = {
               target: yield* fs.readLink(linkPath).pipe(Effect.option),
-              there: yield* fs
-                .exists(linkPath)
-                .pipe(Effect.orElseSucceed(() => false)),
+              there: yield* exists(linkPath),
             };
 
             return yield* SkillLink.$match(

@@ -12,6 +12,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { snapshotFlags } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import {
   isRootOp,
   moment,
@@ -443,11 +444,6 @@ const whySpokeStays = (spoke: Spoke, hub: string, trust: readonly string[]) => {
 };
 
 const SCOPES = ["user", "system"] as const;
-
-const exists = (file: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) =>
-    fs.exists(file).pipe(Effect.orElseSucceed(() => false))
-  );
 
 const unitAnywhere = (unit: string) =>
   Effect.gen(function* () {

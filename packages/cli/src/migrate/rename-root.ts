@@ -1,9 +1,14 @@
 import { UsageError } from "@devbox/machine/errors.ts";
 import { Output, plural } from "@devbox/machine/output.ts";
-import { absolutePath, isUnderRoot, rebase } from "@devbox/machine/paths.ts";
+import {
+  absolutePath,
+  exists,
+  isUnderRoot,
+  rebase,
+} from "@devbox/machine/paths.ts";
 import type { AbsolutePath } from "@devbox/machine/paths.ts";
 import { assertT3Closed } from "@devbox/machine/t3-process.ts";
-import { Effect, FileSystem, Predicate, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SqlClient } from "effect/sql";
 
@@ -127,7 +132,6 @@ export const renameRoot = Command.make(
       Effect.gen(function* () {
         const out = yield* Output;
         const sql = yield* SqlClient.SqlClient;
-        const fs = yield* FileSystem.FileSystem;
         const claudeFiles = yield* ClaudeFiles;
 
         if (toFlag === "") {
@@ -170,7 +174,7 @@ export const renameRoot = Command.make(
           });
         }
 
-        if (!(yield* fs.exists(to).pipe(Effect.orElseSucceed(() => false)))) {
+        if (!(yield* exists(to))) {
           yield* out.warn(`${to} does not exist on this machine`);
         }
 

@@ -15,6 +15,7 @@ import {
 import type { Registry } from "./choice.ts";
 import { Host } from "./host.ts";
 import { Output } from "./output.ts";
+import { exists } from "./paths.ts";
 import { processEnv } from "./settings.ts";
 
 const agentOf = (id: AgentId) => {
@@ -133,14 +134,11 @@ export const chooseAgents = (
 export const presentAgents = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
 
     return new Map(
       yield* Effect.forEach(AGENTS, ({ id, bin }) =>
         Effect.gen(function* () {
-          const installed = yield* fs
-            .exists(agentBin(data, id))
-            .pipe(Effect.orElseSucceed(() => false));
+          const installed = yield* exists(agentBin(data, id));
 
           return [id, installed || (yield* host.which(bin))] as const;
         })
@@ -270,7 +268,7 @@ const removeAgent = (data: string, npm: string, id: AgentId) =>
     const out = yield* Output;
     const bin = agentBin(data, id);
 
-    if (!(yield* fs.exists(bin).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(bin))) {
       return 0;
     }
 
@@ -327,10 +325,8 @@ interface Ids {
  */
 export const recordChosenAgents = (data: string, ids: Ids) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     const present = yield* Effect.filter(ids.chosen, (id) =>
-      fs.exists(agentBin(data, id)).pipe(Effect.orElseSucceed(() => false))
+      exists(agentBin(data, id))
     );
 
     yield* recordChosen(REGISTRY, data, ids, present);

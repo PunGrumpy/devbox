@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { Brand, Effect, FileSystem, Option, Result, Schema } from "effect";
+import { Brand, Effect, Option, Result, Schema } from "effect";
 
 import { APP_IDS, appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
@@ -12,6 +12,7 @@ import {
   readSavedIds,
 } from "./choice.ts";
 import type { Registry } from "./choice.ts";
+import { exists } from "./paths.ts";
 
 export const APP_REGISTRY: Registry<AppId> = {
   noun: "app",
@@ -95,8 +96,6 @@ export type T3Here = "none" | "unlisted" | "listed";
 
 export const t3Here = (data: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     const recorded = yield* readSavedIds(
       APP_REGISTRY,
       installedFile(APP_REGISTRY, data)
@@ -106,9 +105,7 @@ export const t3Here = (data: string) =>
       return "listed" satisfies T3Here;
     }
 
-    const installed = yield* fs
-      .exists(t3PackageFile(data))
-      .pipe(Effect.orElseSucceed(() => false));
+    const installed = yield* exists(t3PackageFile(data));
 
     return (installed ? "unlisted" : "none") satisfies T3Here;
   });

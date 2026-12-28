@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { Effect, FileSystem, Option, Schema } from "effect";
 
+import { exists } from "./paths.ts";
 import { runSystemctl } from "./systemd.ts";
 
 const Own = Schema.fromJsonString(
@@ -75,8 +76,6 @@ export const recordOwn = (
   parts: ReadonlyMap<string, readonly string[]>
 ) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     const enabled = [...parts.values()].flat().some(isUnit)
       ? yield* enabledUnits
       : new Set<string | undefined>();
@@ -86,9 +85,7 @@ export const recordOwn = (
     const found = yield* Effect.forEach(parts, ([id, names]) =>
       Effect.map(
         Effect.filter(names, (name) =>
-          isUnit(name)
-            ? Effect.succeed(enabled.has(name))
-            : fs.exists(name).pipe(Effect.orElseSucceed(() => false))
+          isUnit(name) ? Effect.succeed(enabled.has(name)) : exists(name)
         ),
         (there) => [id, there] as const
       )

@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { exists } from "@devbox/machine/paths.ts";
 import { PROJECT_UNWRITTEN } from "@devbox/machine/project.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
@@ -89,12 +90,9 @@ const readText = (file: string) =>
  */
 export const envOf = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const file = envFile(places, project);
 
-    const isThere = yield* fs
-      .exists(file)
-      .pipe(Effect.orElseSucceed(() => false));
+    const isThere = yield* exists(file);
 
     if (!isThere) {
       return null;

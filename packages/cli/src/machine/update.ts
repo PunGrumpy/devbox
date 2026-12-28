@@ -8,8 +8,9 @@ import {
   readOwed,
   settle,
 } from "@devbox/machine/owed.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { processEnv } from "@devbox/machine/settings.ts";
-import { Effect, FileSystem, Option, Result, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import { Command } from "effect/cli";
 
 export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
@@ -150,10 +151,9 @@ const updateMise = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
-    const fs = yield* FileSystem.FileSystem;
     const { mise } = pathsOf(data);
 
-    if (!(yield* fs.exists(mise).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(mise))) {
       yield* out.log(`mise: not at ${mise}, skipped`);
 
       return;

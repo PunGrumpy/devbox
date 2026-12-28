@@ -8,6 +8,7 @@ import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
 import { owe, readOwed, settle } from "./owed.ts";
+import { exists } from "./paths.ts";
 import {
   processEnv,
   shellQuote,
@@ -490,9 +491,6 @@ export const removeBoard = (
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const env = processEnv(at.data);
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     let changes = 0;
 

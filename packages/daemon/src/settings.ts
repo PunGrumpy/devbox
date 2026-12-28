@@ -8,6 +8,7 @@ import {
 import type { Workspace } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { lockFile } from "@devbox/machine/lock.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 
 import { writeSecret } from "./dial.ts";
@@ -115,10 +116,7 @@ export const markUnloaded = (state: string) =>
   );
 
 /** Whether an `enroll` before this one changed something and never saw devboxd start on it. */
-export const isUnloaded = (state: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) =>
-    fs.exists(daemonUnloadedFile(state)).pipe(Effect.orElseSucceed(() => false))
-  );
+export const isUnloaded = (state: string) => exists(daemonUnloadedFile(state));
 
 /** Says on disk that devboxd has started on everything `enroll` changed. */
 export const markLoaded = (state: string) =>

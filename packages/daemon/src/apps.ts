@@ -9,6 +9,7 @@ import { lastSetUp } from "@devbox/machine/config.ts";
 import { herdrBin } from "@devbox/machine/herdr.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { ORCA_UNIT, orcaBin } from "@devbox/machine/orca.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { rexBin } from "@devbox/machine/rex.ts";
 import { runSystemctl, userManagerAnswers } from "@devbox/machine/systemd.ts";
 import type { AppStatus, Rex } from "@devbox/machine/vitals.ts";
@@ -68,9 +69,6 @@ export const probeApps = (home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
-
-    const exists = (file: string) =>
-      fs.exists(file).pipe(Effect.orElseSucceed(() => false));
 
     const located = (bin: string, file: string) =>
       Effect.gen(function* () {

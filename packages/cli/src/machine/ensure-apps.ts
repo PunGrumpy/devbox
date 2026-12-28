@@ -36,6 +36,7 @@ import { ensureOrca, ORCA_UNIT, removeOrca } from "@devbox/machine/orca.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { settle } from "@devbox/machine/owed.ts";
 import { forgetOwn, readOwn, recordOwn } from "@devbox/machine/own.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import {
   ensureRex,
   removeRex,
@@ -44,7 +45,8 @@ import {
 } from "@devbox/machine/rex.ts";
 import type { RexFailed } from "@devbox/machine/rex.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
-import { Effect, FileSystem, Option } from "effect";
+import { Effect, Option } from "effect";
+import type { FileSystem } from "effect";
 
 interface Places {
   readonly home: string;
@@ -139,8 +141,6 @@ export const recordChosenApps = (
   ids: { readonly chosen: AppIds; readonly before: AppIds }
 ) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     const moves = from !== at.data;
     const own = yield* readOwn(from);
     const ownThere = yield* readOwn(at.data);
@@ -154,9 +154,7 @@ export const recordChosenApps = (
       });
     }
 
-    const herdr = yield* fs
-      .exists(herdrBin(at.home))
-      .pipe(Effect.orElseSucceed(() => false));
+    const herdr = yield* exists(herdrBin(at.home));
 
     const had = yield* readInstalled(APP_REGISTRY, at.data, ids.before);
     const added = ids.chosen.filter((id) => !had.includes(id));

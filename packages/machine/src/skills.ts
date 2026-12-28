@@ -4,6 +4,7 @@ import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { UsageError } from "./errors.ts";
 import { Output } from "./output.ts";
+import { exists } from "./paths.ts";
 import {
   ALL_SKILLS,
   byRepo,
@@ -203,10 +204,7 @@ export const readSavedSkills = (data: string) =>
   );
 
 /** Whether devbox put every skill on this machine before they were a choice. */
-export const hadEverySkill = (data: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) =>
-    fs.exists(oldSkillsStamp(data)).pipe(Effect.orElseSucceed(() => false))
-  );
+export const hadEverySkill = (data: string) => exists(oldSkillsStamp(data));
 
 const savedOrKept = (saved: Option.Option<SavedSkills>, hadAll: boolean) =>
   Option.match(saved, {

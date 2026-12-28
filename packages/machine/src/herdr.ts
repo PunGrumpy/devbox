@@ -5,6 +5,7 @@ import { Effect, FileSystem } from "effect";
 import { AppFailed } from "./apps.ts";
 import { Host } from "./host.ts";
 import { Output } from "./output.ts";
+import { exists } from "./paths.ts";
 
 export const HERDR_INSTALLER = "https://herdr.dev/install.sh";
 
@@ -18,7 +19,6 @@ export const herdrBin = (home: string) =>
 export const ensureHerdr = (home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
 
     const present = Effect.gen(function* () {
@@ -26,9 +26,7 @@ export const ensureHerdr = (home: string) =>
         return true;
       }
 
-      return yield* fs
-        .exists(herdrBin(home))
-        .pipe(Effect.orElseSucceed(() => false));
+      return yield* exists(herdrBin(home));
     });
 
     if (yield* present) {
@@ -79,11 +77,7 @@ export const removeHerdr = (home: string) =>
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
 
-    if (
-      !(yield* fs
-        .exists(herdrBin(home))
-        .pipe(Effect.orElseSucceed(() => false)))
-    ) {
+    if (!(yield* exists(herdrBin(home)))) {
       return 0;
     }
 

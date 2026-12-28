@@ -50,7 +50,7 @@ import {
   settle,
   writeOwed,
 } from "@devbox/machine/owed.ts";
-import { AbsolutePath, isUnderRoot } from "@devbox/machine/paths.ts";
+import { AbsolutePath, exists, isUnderRoot } from "@devbox/machine/paths.ts";
 import { whileSettingUp } from "@devbox/machine/setting-up.ts";
 import {
   gitEntries,
@@ -276,13 +276,10 @@ const resolveRunner = (supervisor: Supervisor, config: MachineConfig) =>
 const resolveNpm = (config: MachineConfig, home: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { mise, npmShim } = pathsOf(config.data);
 
-    const shimReady = fs
-      .exists(npmShim)
-      .pipe(Effect.orElseSucceed(() => false));
+    const shimReady = exists(npmShim);
 
     if (yield* host.which("npm")) {
       return "npm";
@@ -613,9 +610,7 @@ const gather = (
     const tunnel = config.tunnel
       ? {
           running: yield* running(TUNNEL_UNIT),
-          cloudflared: yield* fs
-            .exists(cloudflaredPath(ctx.home))
-            .pipe(Effect.orElseSucceed(() => false)),
+          cloudflared: yield* exists(cloudflaredPath(ctx.home)),
         }
       : { running: false, cloudflared: false };
 
@@ -840,9 +835,7 @@ const apply = (
       Effect.gen(function* () {
         const { t3 } = pathsOf(ranFrom.data);
 
-        const isThere = yield* fs
-          .exists(t3)
-          .pipe(Effect.orElseSucceed(() => false));
+        const isThere = yield* exists(t3);
 
         const uninstalled = yield* must(
           [
@@ -916,20 +909,16 @@ const apply = (
       InstallAgent: ({ id }) =>
         installAgent(id, config.data, npm).pipe(
           Effect.flatMap((ran) =>
-            Effect.flatMap(
-              fs
-                .exists(agentBin(config.data, id))
-                .pipe(Effect.orElseSucceed(() => false)),
-              (installed) =>
-                installed
-                  ? Effect.void
-                  : Effect.fail(
-                      new AgentInstallFailed({
-                        id,
-                        code: ran.code,
-                        detail: ran.stderr.trim().split("\n").at(-1) ?? "",
-                      })
-                    )
+            Effect.flatMap(exists(agentBin(config.data, id)), (installed) =>
+              installed
+                ? Effect.void
+                : Effect.fail(
+                    new AgentInstallFailed({
+                      id,
+                      code: ran.code,
+                      detail: ran.stderr.trim().split("\n").at(-1) ?? "",
+                    })
+                  )
             )
           )
         ),
@@ -1175,10 +1164,9 @@ const setUp = (config: MachineConfig, home: string) =>
 
 const keptBaseDir = (baseDir: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
 
-    if (yield* fs.exists(baseDir).pipe(Effect.orElseSucceed(() => false))) {
+    if (yield* exists(baseDir)) {
       yield* out.note(
         `kept T3 Code's threads and settings in ${baseDir}. \`rm -rf ${shellQuote(baseDir)}\` deletes them`
       );
@@ -1399,15 +1387,11 @@ const listsDir = (
   data: string
 ) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     if (Option.isNone(was)) {
       return data;
     }
 
-    const isThere = yield* fs
-      .exists(was.value.data)
-      .pipe(Effect.orElseSucceed(() => false));
+    const isThere = yield* exists(was.value.data);
 
     return isThere ? was.value.data : data;
   });
@@ -1423,16 +1407,12 @@ const noteLeft = (
       return;
     }
 
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const root = AbsolutePath.make(left);
 
     const behind = yield* Effect.filter(
       [".t3", ".claude"].map((name) => path.join(left, name)),
-      (dir) =>
-        dir === config.baseDir
-          ? Effect.succeed(false)
-          : fs.exists(dir).pipe(Effect.orElseSucceed(() => false))
+      (dir) => (dir === config.baseDir ? Effect.succeed(false) : exists(dir))
     );
 
     const used =
@@ -1489,7 +1469,6 @@ export const up = Command.make("up", upFlags, (given) =>
     const { home } = yield* Locations;
     const host = yield* Host;
     const out = yield* Output;
-    const fs = yield* FileSystem.FileSystem;
     const carried = yield* carriesThisUser;
     yield* noJoinWhen(carried, given.join);
 
@@ -1504,9 +1483,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const served = yield* serveConfig(flags, home);
 
-    const setUpBefore = yield* fs
-      .exists(machineFile(home))
-      .pipe(Effect.orElseSucceed(() => false));
+    const setUpBefore = yield* exists(machineFile(home));
 
     const listsIn = yield* listsDir(was, served.data);
 
@@ -1574,11 +1551,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const token = tunnelTokenFile(home);
 
-    if (
-      config.tunnel &&
-      apps.ids.includes("t3") &&
-      !(yield* fs.exists(token).pipe(Effect.orElseSucceed(() => false)))
-    ) {
+    if (config.tunnel && apps.ids.includes("t3") && !(yield* exists(token))) {
       return yield* new UpFailed({
         message: `--tunnel needs the tunnel's token in ${token}, and there is none`,
         hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in docs/remote-access.md",

@@ -7,6 +7,7 @@ import { browserLibraries } from "./browser-libraries.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
+import { exists } from "./paths.ts";
 import { processEnv, shellQuote } from "./settings.ts";
 import { skillsAddArgs, skillsRemoveArgs } from "./skills.ts";
 
@@ -77,11 +78,6 @@ const must = (argv: readonly string[], options?: RunOptions) =>
 
     return ran;
   });
-
-const exists = (file: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(file)).pipe(
-    Effect.orElseSucceed(() => false)
-  );
 
 /**
  * agent-browser from npm into `<data>/.local`, its skill for the chosen agents, and its Chrome for

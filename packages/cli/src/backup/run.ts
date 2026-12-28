@@ -30,7 +30,7 @@ import {
 import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output, plural } from "@devbox/machine/output.ts";
-import { AbsolutePath, isUnderRoot } from "@devbox/machine/paths.ts";
+import { AbsolutePath, exists, isUnderRoot } from "@devbox/machine/paths.ts";
 import {
   Cause,
   DateTime,
@@ -496,7 +496,6 @@ const unlisted = (target: AbsolutePath, stage: AbsolutePath) =>
 export const restoreBackup = (targetDir: string, snapshot: string) =>
   Effect.gen(function* () {
     const out = yield* Output;
-    const fs = yield* FileSystem.FileSystem;
     yield* mustNameSnapshot(snapshot);
     const { home, paths, repository } = yield* session(["restic"]);
 
@@ -522,11 +521,7 @@ export const restoreBackup = (targetDir: string, snapshot: string) =>
     yield* out.log("Stop the agents, then move what you need into place:");
 
     for (const root of roots) {
-      if (
-        yield* fs
-          .exists(path.join(target, root))
-          .pipe(Effect.orElseSucceed(() => false))
-      ) {
+      if (yield* exists(path.join(target, root))) {
         yield* out.log(`  ${path.join(target, root)} -> ${root}`);
       }
     }

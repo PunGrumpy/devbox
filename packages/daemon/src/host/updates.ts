@@ -2,8 +2,9 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import type { Updates } from "@devbox/machine/inventory.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { moment } from "@devbox/machine/signed.ts";
-import { DateTime, Effect, FileSystem } from "effect";
+import { DateTime, Effect } from "effect";
 
 /** How long an answer from the package manager is sent again before it is asked again. */
 export const UPDATES_EVERY_MS = 60 * 60_000;
@@ -96,12 +97,11 @@ export const dnfSecurityOf = (listed: string) =>
 
 const apt = Effect.gen(function* () {
   const host = yield* Host;
-  const fs = yield* FileSystem.FileSystem;
   const ran = yield* host.run(APT, ENGLISH);
 
-  const rebootRequired = yield* fs
-    .exists(path.join(host.rootDir, "var", "run", "reboot-required"))
-    .pipe(Effect.orElseSucceed(() => false));
+  const rebootRequired = yield* exists(
+    path.join(host.rootDir, "var", "run", "reboot-required")
+  );
 
   return ran.code === 0
     ? { ...aptPendingOf(ran.stdout), rebootRequired }
