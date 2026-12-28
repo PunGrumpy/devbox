@@ -2,30 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { Http } from "@devbox/machine/http.ts";
-import type { Request } from "@devbox/machine/http.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
-import { Effect, Layer, Option, Schema, Semaphore } from "effect";
+import { Effect, Schema } from "effect";
 
-import { answerRequest } from "../src/hub/api.ts";
-import type { Edge } from "../src/hub/api.ts";
-import type { Caller } from "../src/hub/login.ts";
-import { Calls } from "../src/hub/relay.ts";
-import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
+import { HUB, hubOnCloudflare } from "./support/hub-on-cloudflare.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { memoryKv } from "./support/kv.ts";
-import { nobody } from "./support/people.ts";
-import { noNoticePlaces } from "./support/places.ts";
 import { writeRoot } from "./support/proc.ts";
-import { emptyRecord } from "./support/record.ts";
 import { devboxd, devboxdKilledAt, devboxOnTestClock } from "./support/run.ts";
-import { NOTHING_SET } from "./support/settings.ts";
-import { NO_TOKENS } from "./support/tokens.ts";
 
-const HUB = "https://hub.example.com";
 const KEY = publicKeyOf(dashedHubKey());
 const USER = "agent";
 const DAEMON = "system:devboxd.service";
@@ -35,98 +22,6 @@ const T3 = "user:t3code.service";
 const ASKS_HUB = 3;
 const KEEPS_TOKEN = 12;
 const MOST_STEPS = 40;
-
-const Code = Schema.Struct({ code: Schema.String });
-const Token = Schema.Struct({ token: Schema.String });
-
-const noHttp = Layer.succeed(Http, {
-  request: () => Effect.succeed(Option.none()),
-  fetchText: () => Effect.succeed(Option.none()),
-  post: () => Effect.succeed(Option.none()),
-  dial: () => Effect.die("the hub on Cloudflare dials nothing"),
-});
-
-const hubOnCloudflare = () => {
-  const closed: string[] = [];
-
-  const edge: Edge = {
-    kv: memoryKv(),
-    calls: new Calls(),
-    signer: null,
-    sealer: Option.none(),
-    tokens: NO_TOKENS,
-    settings: NOTHING_SET,
-    attachments: () => [],
-    linesOf: () => [],
-    close: (name) => {
-      closed.push(name);
-    },
-    atomically: (write) => write(),
-    tunnels: Semaphore.makeUnsafe(1),
-    record: emptyRecord(),
-    people: nobody(),
-    github: Option.none(),
-    noticePlaces: noNoticePlaces(),
-    now: Date.now,
-  };
-
-  const ask = (
-    method: string,
-    url: string,
-    body: string,
-    headers: Readonly<Record<string, string>> = {},
-    caller: Caller = SIGNED_OUT
-  ) =>
-    Effect.runSync(
-      answerRequest({ method, url, body, caller, headers }, edge).pipe(
-        Effect.provide(noHttp)
-      )
-    );
-
-  const replied = (asked: ReturnType<typeof ask>) => {
-    if ("accept" in asked) {
-      throw new Error("a request that is no socket opened one");
-    }
-
-    return { status: asked.status, body: String(asked.body) };
-  };
-
-  const answer = (url: string, { method, body = "" }: Request) =>
-    url.startsWith(HUB)
-      ? replied(ask(method, url.slice(HUB.length), body))
-      : undefined;
-
-  const makeCode = (name: string) =>
-    readJson(
-      Code,
-      replied(
-        ask("POST", "/api/enroll", JSON.stringify({ name }), {}, SIGNED_IN)
-      ).body
-    ).code;
-
-  const join = (name: string) =>
-    readJson(
-      Token,
-      replied(
-        ask(
-          "POST",
-          "/api/enroll/take",
-          JSON.stringify({ code: makeCode(name) })
-        )
-      ).body
-    ).token;
-
-  const nameOf = (token: string) => {
-    const dialed = ask("GET", "/api/spoke", "", {
-      authorization: `Bearer ${token}`,
-      upgrade: "websocket",
-    });
-
-    return "accept" in dialed ? dialed.accept : null;
-  };
-
-  return { answer, closed, join, makeCode, nameOf };
-};
 
 const readOr = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : null;
