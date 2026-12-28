@@ -25,7 +25,7 @@ The hub checks every minute. It keeps the last 24 hours, and a month of each mac
 
 ## Sign in with GitHub
 
-The page signs in with GitHub alone, through [Better Auth](https://www.better-auth.com). The hub keeps who may use it in its own list, and the accounts you name here are its first owners. You name them by numeric user id, which stays with the account when its login changes. From then on you [let people in, change them and take them out](#let-other-people-in) on the page. The hub is never open to any GitHub account.
+The page signs in with GitHub alone, through [Better Auth](https://www.better-auth.com). The hub keeps who may use it in its own list, and the accounts you name here are its first owners. You name them by numeric user id, which stays with the account when its login changes. From then on you [let people in, change them and take them out](#let-other-people-in) on the page. The hub is open to no other GitHub account until an owner [lets it in](#choose-who-comes-in).
 
 1. On GitHub, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App**. Set **Homepage URL** to the address you open the hub at, and **Authorization callback URL** to that address followed by `/api/auth/callback/github`: `https://hub.example.com/api/auth/callback/github` for the Worker, or `http://edge-7.tail1234.ts.net:3780/api/auth/callback/github` for a hub machine. An OAuth app takes one callback URL, so each hub needs its own app.
 2. Select **Generate a new client secret**.
@@ -50,13 +50,13 @@ HUB_GITHUB_USERS=1234567,7654321
 
 When a setting is missing or wrong, or the hub has no owner and `HUB_GITHUB_USERS` names none, the hub still starts, and says why nobody can sign in to the page until it is fixed: once on a hub machine, and in the Worker's logs each time its Durable Object starts. The reason never holds the client secret. Until then the page says GitHub sign-in is not set up, the sign-in answers 503, and every request under `/api/` that needs a login answers 401. Machines still join and report, on the Worker too. A hub that has an owner only logs a wrong `HUB_GITHUB_USERS`, and people go on signing in.
 
-The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub, and that no open [invite](#invite-somebody-by-a-link) is for, comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET` and the address of its GitHub, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
+The page shows **Sign in with GitHub**, and the account's login beside **Sign out**. An account that may not use the hub, that no open [invite](#invite-somebody-by-a-link) is for, and that [nothing else lets in](#choose-who-comes-in), comes back to the page with "That GitHub account may not use this hub." and no session. The session lives in two cookies, encrypted with a key the hub derives from `GITHUB_CLIENT_SECRET` and the address of its GitHub, so the hub keeps no list of sessions and a restart signs nobody out. They last 7 days and are `HttpOnly`, `SameSite=Strict`, and `Secure` when `HUB_URL` starts with `https`. The cookie that holds the sign-in's state while GitHub asks is `SameSite=Lax` and lasts 10 minutes, because it has to come back on the redirect from GitHub's site.
 
 Treat `GITHUB_CLIENT_SECRET` as the key to the hub. Anyone who holds it can make a session for any account that may use the hub without GitHub, and so do everything the page can. Keep it where only the hub reads it.
 
 To sign everyone out, select **Generate a new client secret** on the OAuth app, give the hub the new `GITHUB_CLIENT_SECRET`, and restart it. Every session made with the old secret ends. To shut out one account, [take it out on the page](#let-other-people-in). The hub checks who may use it on every request, so that account is out at its next one.
 
-`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", "role": "owner", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. `guest` names a GitHub account that is signed in and has no role on the hub, and is null otherwise. It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account may no longer use the hub.
+`GET /api/login` needs no login and says whether the page can sign in, as in `{"signIn": "ready", "user": {"id": "1234567", "login": "octocat", "role": "owner", ...}}`, with `user` null until you sign in and `signIn` `"not-set-up"` while the settings are missing. `guest` names a GitHub account that is signed in and has no role on the hub, and is null otherwise. Its `request` says how the account stands with [asking to join](#choose-who-comes-in). It takes GET only, so `POST /api/login` answers 405. `POST /api/logout` clears the session's cookies in that browser. The hub keeps no list of sessions to end, so a copy of the cookies taken before then works until its 7 days are up, the client secret changes, or its account may no longer use the hub.
 
 ## See how the hub is set up
 
@@ -76,7 +76,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## Let other people in
 
-The People page, under Settings, shows who may use the hub and what each of them may do. There an owner [invites somebody by a link](#invite-somebody-by-a-link), changes a role and takes a person out. A request can also add a person by their GitHub login, without a link. The hub keeps the numeric id GitHub gives for a login, so a login that changes hands lets nobody in. The page follows the role: it leaves out what yours does not reach, and says so where you would look for it. These requests need the session of an owner signed in to the page, too.
+The People page, under Settings, shows who may use the hub and what each of them may do. There an owner [invites somebody by a link](#invite-somebody-by-a-link), changes a role and takes a person out. An owner can also [keep a list of who comes in and take requests](#choose-who-comes-in). A request can also add a person by their GitHub login, without a link. The hub keeps the numeric id GitHub gives for a login, so a login that changes hands lets nobody in. The page follows the role: it leaves out what yours does not reach, and says so where you would look for it. These requests need the session of an owner signed in to the page, too.
 
 | Role | May |
 | --- | --- |
@@ -89,7 +89,7 @@ The People page, under Settings, shows who may use the hub and what each of them
 | `GET /api/people` | Lists the people. `login` is `null` for an owner from `HUB_GITHUB_USERS` until GitHub has said it |
 | `POST /api/people` with `{"login": "octocat", "role": "member"}` | Adds a person |
 | `PUT /api/people/<id>` with `{"role": "viewer"}` | Changes what a person may do |
-| `DELETE /api/people/<id>` | Takes a person out |
+| `DELETE /api/people/<id>` | Takes a person out, for good until an owner names them again or they take an [invite](#invite-somebody-by-a-link) |
 
 The settings know an owner by id alone, so the hub asks GitHub for the login when somebody opens the list, and shows the id while GitHub does not say it within 2 seconds.
 
@@ -129,9 +129,57 @@ The link is `https://hub.example.com/#/invite/<token>`. The token is 32 random b
 
 A look answers with `login`, `role`, `expiresAt` and `by`, and changes and records nothing. `login` is the account the invite is for. It is `null` when the invite names an email, which the hub does not show to whoever holds the link. `by` is the login of the owner who made it, or `null` while the hub does not know it.
 
-**While an invite for an email is open, anybody with a GitHub account can sign in to the hub as a guest**, whether they hold the link or not, since the hub cannot tell whose email it is. An invite for a login lets only that account in as a guest. A guest can ask `GET /api/login` who they are, look at an invite, take it and sign out. Every other request answers 401. With no invite open that an account may take, its sign-in is refused, so a hub that has invited nobody keeps no session of a stranger. A person who was taken out is a guest too, until their session ends.
+**While an invite for an email is open, anybody with a GitHub account can sign in to the hub as a guest**, whether they hold the link or not, since the hub cannot tell whose email it is. An invite for a login lets only that account in as a guest. A guest can ask `GET /api/login` who they are, look at an invite, take it, [ask to join](#choose-who-comes-in) and sign out. Every other request answers 401. With no invite open that an account may take, its sign-in is refused, so a hub that has invited nobody and takes no requests keeps no session of a stranger. A person who was taken out is a guest too, until their session ends.
 
 An invite that is used, withdrawn, replaced, expired or unknown answers 404 in the same words. One for another account answers 403. The record holds each invite made, withdrawn and taken. Everybody with a role reads it, so of an email it holds the first letter and the domain, as in `f…@example.com`, and of a request it refused no name. It does not hold a look, or a try with a token that opens nothing, and the hub does not count those: nobody can guess 32 random bytes, and a try costs one read.
+
+## Choose who comes in
+
+An owner can let people in without a link for each: by an allow list, and by letting them ask. Nothing in the hub's settings names them. An owner's session makes these requests.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/access` | Gives the switch as `door`, the allow list as `allowed`, and who waits for an answer as `requests` |
+| `PUT /api/access` with `{"door": "requests"}` | Lets anybody with a GitHub account ask to join. `"invited"` stops that, and is what a hub starts with |
+| `POST /api/access/allowed` with `{"for": "example.com", "role": "member"}` | Adds a row to the allow list. `for` is a GitHub login, an email or a domain. Without `role` it is `viewer` |
+| `DELETE /api/access/allowed/<id>` | Takes a row out, and with it whoever is in by it |
+| `PUT /api/access/requests/<account id>` with `{"role": "viewer"}` | Lets in somebody who asked |
+| `DELETE /api/access/requests/<account id>` | Says no |
+| `POST /api/access/ask` with `{"note": "<one line>"}` | Asks to join, for the GitHub account that is signed in and has no role |
+
+### The allow list
+
+- **A GitHub login** makes that account a person at once. The hub looks its numeric id up once and matches by that. Taking the row out takes the person out, and taking the person out takes the row out.
+- **An email or a domain** lets somebody in when they sign in, and only by an address GitHub says is verified. An email matches the whole address, and a domain the whole of what comes after `@`: `example.com` lets in nobody at `sub.example.com`. Upper and lower case are the same. An address with a letter outside ASCII matches nothing.
+- An email or a domain never makes an owner. Name a login for that.
+- The addresses at `users.noreply.github.com` match nothing, since GitHub gives every account one.
+- When more than one row matches, an email comes before a domain, and of two alike the greater role counts.
+- The hub holds 100 rows at most.
+
+> [!WARNING]
+> A domain lets in everybody who can get an address there. Name one your team controls, and never one of a public mail service.
+
+The hub asks GitHub for a person's addresses only while the list has an email or a domain. GitHub then asks them to allow it. The hub holds the addresses against the list and keeps none, so it stores only what an owner typed. When GitHub does not say them, a sign-in that turns on them fails, and nothing changes.
+
+The list is checked at two times:
+
+- **At every request** the hub reads the role of whoever asks. Taking a row out takes out everybody who is in by it, also when an owner has since changed their role, and it counts at their next request. When another row matches them too, they come in by that one at their next sign-in. Whoever an owner made an owner by hand is no longer in by the row, and stays.
+- **At every sign-in** the hub looks at the addresses again. Somebody whose address no longer matches the row they came in by is taken out, unless another row matches. Until they sign in again, for 7 days at most, they keep their role, because the hub keeps no way to ask GitHub in between.
+
+Somebody who signed in before the list had a row for them keeps what they had. The row counts once they sign out and sign in again. A role an owner gave by hand is never changed by a row.
+
+Rows stay when the owner who added them is taken out, so look through the list then.
+
+### Requests to join
+
+With `"door": "requests"`, any GitHub account can sign in as a [guest](#invite-somebody-by-a-link), who sees nothing of the hub. A guest can ask to join once, with a note of one line and 200 characters at most, or an empty one. `guest.request` in `GET /api/login` is `"open"` when they may ask, `"sent"` while they wait, `"refused"` after a no, and `"closed"` when the hub takes no requests.
+
+- A request ends after 14 days, and then they can ask again. 50 wait at most, and one more is answered 503.
+- After a no, or once an owner took them out, an account cannot ask again, and no email or domain lets it in. That holds until an owner adds the account by its login, or it takes an invite.
+- With the switch back at `"invited"`, nobody new can ask or sign in to ask. The requests that wait stay, and an owner can still answer them.
+- When two owners answer one request, the first counts and the second is answered 404.
+
+The [record](#see-who-asked-for-what) holds each change to the list and the switch, each request and its answer, and each time somebody came in or was taken out by an email or a domain. Of an email it holds the first letter and the domain, and of a request who asked and never the note. An ask the hub refused is not in it.
 
 ## See who asked for what
 
