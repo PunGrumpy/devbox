@@ -5,12 +5,12 @@ import type { Dispatch, PropsWithChildren } from "react";
 
 import { ACTION } from "@/components/frame";
 import { LogView } from "@/components/log-view";
-import { pollDelay, requestLog } from "@/lib/install";
+import { pollDelay } from "@/lib/install";
 import type { Job, Log } from "@/lib/install";
+import { readLogSoon } from "@/lib/read-log";
 import { hrefOf } from "@/lib/route";
 import { isLost } from "@/lib/sheet";
 import type { Progress, SheetEvent } from "@/lib/sheet";
-import { markSignedOut } from "@/lib/store";
 
 interface ReaderProps {
   dispatch: Dispatch<SheetEvent>;
@@ -19,34 +19,11 @@ interface ReaderProps {
 }
 
 const LogReader = ({ dispatch, job, log }: ReaderProps) => {
-  useEffect(() => {
-    let live = true;
-
-    const read = async () => {
-      const answer = await requestLog(job, log.next);
-
-      if (!live) {
-        return;
-      }
-
-      if (answer.ok) {
-        dispatch({ chunk: answer.chunk, type: "logged" });
-      } else if (answer.signedOut) {
-        markSignedOut();
-      } else {
-        dispatch({ message: answer.message, type: "unread" });
-      }
-    };
-
-    const timer = window.setTimeout(() => {
-      void read();
-    }, pollDelay(log));
-
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, [dispatch, job, log]);
+  useEffect(
+    () =>
+      readLogSoon({ dispatch, job, from: log.next, waitMs: pollDelay(log) }),
+    [dispatch, job, log]
+  );
 
   return null;
 };

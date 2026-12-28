@@ -5,11 +5,10 @@ import { useEffect, useReducer } from "react";
 import { ACTION } from "@/components/frame";
 import { LogView } from "@/components/log-view";
 import { RoleText } from "@/components/role";
-import { requestLog } from "@/lib/install";
 import { useMay } from "@/lib/my-role";
+import { readLogSoon } from "@/lib/read-log";
 import { delayOf, FOLLOW_START, followReducer } from "@/lib/run-log";
 import type { Follow } from "@/lib/run-log";
-import { markSignedOut } from "@/lib/store";
 
 interface RunLogProps {
   machine: string;
@@ -81,40 +80,18 @@ const FollowedLog = ({ machine, run, tail }: RunLogProps) => {
   const [follow, dispatch] = useReducer(followReducer, FOLLOW_START);
   const { log, phase } = follow;
 
-  useEffect(() => {
-    let live = true;
-    let timer: number | undefined;
-
-    const read = async () => {
-      const answer = await requestLog({ installer: machine, run }, log.next);
-
-      if (!live) {
-        return;
-      }
-
-      if (answer.ok) {
-        dispatch({ chunk: answer.chunk, type: "logged" });
-      } else if (answer.signedOut) {
-        markSignedOut();
-      } else {
-        dispatch({ message: answer.message, type: "unread" });
-      }
-    };
-
-    if (phase === "reading") {
-      timer = window.setTimeout(() => {
-        void read();
-      }, delayOf(follow));
-    }
-
-    return () => {
-      live = false;
-
-      if (timer !== undefined) {
-        window.clearTimeout(timer);
-      }
-    };
-  }, [dispatch, follow, log.next, machine, phase, run]);
+  useEffect(
+    () =>
+      phase === "reading"
+        ? readLogSoon({
+            dispatch,
+            from: log.next,
+            job: { installer: machine, run },
+            waitMs: delayOf(follow),
+          })
+        : undefined,
+    [dispatch, follow, log.next, machine, phase, run]
+  );
 
   return (
     <RunLogView
