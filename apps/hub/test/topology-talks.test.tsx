@@ -313,7 +313,7 @@ describe("why it is not known", () => {
 
     expect(asked).toEqual(["edge-7"]);
     expect(textOf(panel())).toContain(
-      "lab-1 needs devboxd 0.3.0 or newer, and it runs 0.2.0."
+      "devboxd 0.2.0 on lab-1 cannot tell what it talks to, and a newer one can."
     );
     expect(textOf(panel())).not.toContain("--ops");
   });

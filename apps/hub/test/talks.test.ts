@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { z } from "zod";
 
-import { TELLS_SINCE, untoldOf } from "@/lib/connections";
+import { SILENT_UNTIL, untoldOf } from "@/lib/connections";
 import type { Connections, Holder } from "@/lib/connections";
 import {
   gapsOf,
@@ -397,13 +397,13 @@ describe("what a machine could not tell", () => {
 
 describe("a machine the hub does not ask", () => {
   test.each([
-    ["0.2.0", [], "too-old"],
+    ["0.1.0", [], "too-old"],
     ["0.2.0", ["journal"], "too-old"],
-    [TELLS_SINCE, [], "not-allowed"],
+    [SILENT_UNTIL, [], "too-old"],
+    ["0.2.1", [], "not-allowed"],
     ["1.0.0", ["journal"], "not-allowed"],
     ["dev", [], "not-allowed"],
-    ["0.2.0", ["connections"], null],
-    [TELLS_SINCE, ["connections"], null],
+    [SILENT_UNTIL, ["connections"], null],
   ] as const)("runs devboxd %s and allows %j: %p", (version, ops, why) => {
     expect(
       untoldOf(teller("edge-7", ipOf("edge-7"), { ops, version }))?.why ?? null

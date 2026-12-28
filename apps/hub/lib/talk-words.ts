@@ -1,4 +1,3 @@
-import { TELLS_SINCE } from "@/lib/connections";
 import type { Connections, Holder, Untold } from "@/lib/connections";
 import { countText, listed } from "@/lib/count";
 import { countWords, withheldSentence } from "@/lib/host";
@@ -241,13 +240,13 @@ const BRIEF = {
 /** `untold` in a few words, for one line on the map after what stands there. */
 export const untoldBrief = (untold: Untold) =>
   untold.why === "too-old"
-    ? `It needs devboxd ${TELLS_SINCE} and runs ${untold.version}.`
+    ? `Its devboxd ${untold.version} cannot tell.`
     : BRIEF[untold.why];
 
 /** Why the hub does not ask `name` what it talks to, and what root there does about an old devboxd. */
 export const untoldSentence = (name: string, untold: Untold) =>
   untold.why === "too-old"
-    ? `To tell what it talks to, ${name} needs devboxd ${TELLS_SINCE} or newer, and it runs ${untold.version}. Root on ${name} updates it with daemon.sh, and then allows connections with devboxd enroll.`
+    ? `devboxd ${untold.version} on ${name} cannot tell what it talks to, and a newer one can. Root on ${name} updates it with daemon.sh, and then allows connections with devboxd enroll.`
     : withheldSentence(name, untold);
 
 /** When a talk was last seen, in the words that stand at its end. */
