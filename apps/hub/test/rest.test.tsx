@@ -58,13 +58,6 @@ const sliding = (scrolled = 0, slides = true) => {
   const { promise, resolve } = Promise.withResolvers<undefined>();
 
   const boxOf = (element: Element) => {
-    if (element.matches("[data-gap]")) {
-      const top = (rows().length - scrolled) * ROW;
-      const height = gapHeight();
-
-      return { bottom: top + height, width: 900, height, top };
-    }
-
     if (element instanceof HTMLTableRowElement) {
       const top = (rows().indexOf(element) - scrolled) * ROW;
 
@@ -273,8 +266,7 @@ describe("while a list still fills", () => {
         fold(slide);
       }
 
-      expect(restingRows().length).toBeGreaterThan(0);
-      expect(document.querySelector("[data-gap][data-rest]")).toBeNull();
+      expect(document.querySelectorAll("[data-rest]")).toHaveLength(0);
       expect(rows().map(nameOf)).toEqual(drawn);
       expect(tall() + gapHeight()).toBe(COUNT * ROW);
 
