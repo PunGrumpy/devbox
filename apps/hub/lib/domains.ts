@@ -1,5 +1,5 @@
 import { hostnameIn, machineNamed, strayTunnels } from "@/lib/machines";
-import type { Snapshot } from "@/lib/machines";
+import type { Machine, Made, Snapshot } from "@/lib/machines";
 import {
   addressOf,
   certificateText,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
+import { remember } from "@/lib/same";
 import type { Subject } from "@/lib/subject";
 
 /** The columns of the list of domains. */
@@ -38,40 +39,32 @@ export interface DomainRow {
 
 const collator = new Intl.Collator("en", { numeric: true });
 
-const ofProjects = (projects: readonly Project[]) =>
-  projects.flatMap((project) => {
-    const { domains, machine, name, online } = project;
-    const answers = online && standingOf(project).kind !== "none";
+const ofProject = remember((project: Project) => {
+  const { domains, machine, name, online } = project;
+  const answers = online && standingOf(project).kind !== "none";
 
-    return domains.map(
-      (domain) =>
-        ({
-          machine,
-          certificate: online ? certificateText(domain) : "Offline",
-          href:
-            answers && project.deployment.live !== null
-              ? addressOf(domain)
-              : null,
-          isAway: !online,
-          isOpen: online && !isSettled(domain),
-          leadsTo: name,
-          name: domain.name,
-          subject: { project, kind: "project" },
-          to: { machine, name, kind: "project", tab: "overview" },
-        }) satisfies DomainRow
-    );
-  });
+  return domains.map(
+    (domain) =>
+      ({
+        machine,
+        certificate: online ? certificateText(domain) : "Offline",
+        href:
+          answers && project.deployment.live !== null
+            ? addressOf(domain)
+            : null,
+        isAway: !online,
+        isOpen: online && !isSettled(domain),
+        leadsTo: name,
+        name: domain.name,
+        subject: { project, kind: "project" },
+        to: { machine, name, kind: "project", tab: "overview" },
+      }) satisfies DomainRow
+  );
+});
 
-const ofTunnels = (
-  snapshot: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">
-) => {
-  const strays = new Set(strayTunnels(snapshot).map(({ url }) => url));
-
-  return (snapshot.tunnels ?? []).map((made) => {
-    const isStray = strays.has(made.url);
-    const known = machineNamed(snapshot.machines, made.name);
-
-    return {
+const ofTunnel = remember(
+  (made: Made, isStray: boolean, known: Machine | null) =>
+    ({
       certificate: isStray ? "May still answer" : "At Cloudflare",
       href: made.url,
       isAway: false,
@@ -84,8 +77,21 @@ const ofTunnels = (
         isStray || known === null
           ? { integration: "cloudflare", kind: "integrations" }
           : { kind: "machine", name: known.name, tab: "overview" },
-    } satisfies DomainRow;
-  });
+    }) satisfies DomainRow
+);
+
+const ofTunnels = (
+  snapshot: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">
+) => {
+  const strays = new Set(strayTunnels(snapshot).map(({ url }) => url));
+
+  return (snapshot.tunnels ?? []).map((made) =>
+    ofTunnel(
+      made,
+      strays.has(made.url),
+      machineNamed(snapshot.machines, made.name)
+    )
+  );
 };
 
 /**
@@ -96,7 +102,10 @@ export const domainRows = (
   projects: readonly Project[],
   snapshot: Pick<Snapshot, "cloudflare" | "machines" | "tunnels">
 ) =>
-  [...ofProjects(projects), ...ofTunnels(snapshot)].toSorted(
+  [
+    ...projects.flatMap((project) => ofProject(project)),
+    ...ofTunnels(snapshot),
+  ].toSorted(
     (a, b) =>
       Number(b.isOpen) - Number(a.isOpen) || collator.compare(a.name, b.name)
   );

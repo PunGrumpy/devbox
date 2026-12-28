@@ -6,6 +6,7 @@ import type { Backup, Machine, Snapshot } from "@/lib/machines";
 import { foldersOf } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
+import { remember } from "@/lib/same";
 import type { Subject } from "@/lib/subject";
 
 /** The columns of the list of backups. */
@@ -80,87 +81,86 @@ const foldersText = (project: Project) => {
   return `${count} ${count === 1 ? "folder" : "folders"}, on ${project.machine}`;
 };
 
-const projectRow = (
-  project: Project,
-  machine: Machine | null,
-  troubles: Snapshot["projectTroubles"]
-) => {
-  const { backup, name, online } = project;
+const projectRow = remember(
+  (project: Project, machine: Machine | null, stale: boolean) => {
+    const { backup, name, online } = project;
 
-  const state = () => {
-    if (!online) {
-      return "offline" as const;
-    }
+    const state = () => {
+      if (!online) {
+        return "offline" as const;
+      }
 
-    return backup?.running === true
-      ? ("running" as const)
-      : stateOf(backup?.last, isStale(project, troubles));
-  };
+      return backup?.running === true
+        ? ("running" as const)
+        : stateOf(backup?.last, stale);
+    };
 
-  return {
-    machine,
-    name,
-    project,
-    about: foldersText(project),
-    database: null,
-    state: state(),
-    subject: { project, kind: "project" },
-    to: { name, kind: "project", machine: project.machine, tab: "data" },
-    worked: backup === null ? null : workedAt(backup.last),
-  } satisfies BackupRow;
-};
+    return {
+      machine,
+      name,
+      project,
+      about: foldersText(project),
+      database: null,
+      state: state(),
+      subject: { project, kind: "project" },
+      to: { name, kind: "project", machine: project.machine, tab: "data" },
+      worked: backup === null ? null : workedAt(backup.last),
+    } satisfies BackupRow;
+  }
+);
 
-const machineRow = (
-  machine: Machine,
-  trouble: "failed" | "stale" | undefined
-) =>
-  ({
-    machine,
-    about: "Agent memory",
-    database: null,
-    name: machine.name,
-    project: null,
-    state:
-      machine.state === "offline"
-        ? "offline"
-        : stateOf(machine.backup, trouble === "stale"),
-    subject: { machine, kind: "machine" },
-    to: { kind: "machine", name: machine.name, tab: "overview" },
-    worked:
-      machine.backup === null || machine.backup === undefined
-        ? null
-        : workedAt(machine.backup),
-  }) satisfies BackupRow;
+const machineRow = remember(
+  (machine: Machine, trouble: "failed" | "stale" | undefined) =>
+    ({
+      machine,
+      about: "Agent memory",
+      database: null,
+      name: machine.name,
+      project: null,
+      state:
+        machine.state === "offline"
+          ? "offline"
+          : stateOf(machine.backup, trouble === "stale"),
+      subject: { machine, kind: "machine" },
+      to: { kind: "machine", name: machine.name, tab: "overview" },
+      worked:
+        machine.backup === null || machine.backup === undefined
+          ? null
+          : workedAt(machine.backup),
+    }) satisfies BackupRow
+);
 
-const databaseRow = (database: FleetDatabase, machine: Machine | null) => {
-  const { backup, machine: on, name, online } = database;
+const databaseRow = remember(
+  (database: FleetDatabase, machine: Machine | null) => {
+    const { backup, machine: on, name, online } = database;
 
-  const state = () => {
-    if (!online) {
-      return "offline" as const;
-    }
+    const state = () => {
+      if (!online) {
+        return "offline" as const;
+      }
 
-    if (backup === undefined) {
-      return "old" as const;
-    }
+      if (backup === undefined) {
+        return "old" as const;
+      }
 
-    return backup?.running === true
-      ? ("running" as const)
-      : stateOf(backup?.last, false);
-  };
+      return backup?.running === true
+        ? ("running" as const)
+        : stateOf(backup?.last, false);
+    };
 
-  return {
-    database,
-    machine,
-    name,
-    about: `${engineText(database)}, on ${on}`,
-    project: null,
-    state: state(),
-    subject: { database, kind: "database" },
-    to: { name, kind: "database", machine: on, tab: "backups" },
-    worked: databaseWorkedAt(database),
-  } satisfies BackupRow;
-};
+    return {
+      database,
+      machine,
+      name,
+      about: `${engineText(database)}, on ${on}`,
+      project: null,
+      state: state(),
+      subject: { database, kind: "database" },
+      to: { name, kind: "database", machine: on, tab: "backups" },
+      worked: databaseWorkedAt(database),
+    } satisfies BackupRow;
+  }
+);
 
 const collator = new Intl.Collator("en", { numeric: true });
 
@@ -186,7 +186,7 @@ export const backupRows = (
             projectRow(
               project,
               byName.get(project.machine) ?? null,
-              projectTroubles
+              isStale(project, projectTroubles)
             ),
           ]
         : []

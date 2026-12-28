@@ -2,6 +2,7 @@ import { span } from "@/lib/machines";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import { dayTime } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";
+import { remember } from "@/lib/same";
 
 /** How many days the uptime strip covers, one bar each. */
 export const DAYS = 30;
@@ -47,29 +48,38 @@ interface Span {
   readonly to: number;
 }
 
-const sameName = (one: string, other: string) =>
-  one.toLowerCase() === other.toLowerCase();
+const outagesByName = remember((outages: readonly Outage[]) =>
+  Map.groupBy(outages, ({ machine }) => machine.toLowerCase())
+);
+
+const outagesOf = (machine: string, outages: readonly Outage[] | undefined) =>
+  outages === undefined
+    ? []
+    : (outagesByName(outages).get(machine.toLowerCase()) ?? []);
+
+const watchedByName = remember(
+  (watched: Watched) =>
+    new Map(
+      Object.entries(watched).map(([name, at]) => [name.toLowerCase(), at])
+    )
+);
 
 const spansOf = (
   machine: string,
   outages: readonly Outage[] | undefined,
   now: number
 ) =>
-  (outages ?? []).flatMap(({ machine: name, since, until }) => {
+  outagesOf(machine, outages).flatMap(({ since, until }) => {
     const from = Date.parse(since);
     const to = until === null ? now : Date.parse(until);
 
-    return sameName(name, machine) && Number.isFinite(from + to)
-      ? [{ from, to } satisfies Span]
-      : [];
+    return Number.isFinite(from + to) ? [{ from, to } satisfies Span] : [];
   });
 
 const watchedAt = (machine: string, watched: Watched) => {
-  const found = Object.entries(watched).find(([name]) =>
-    sameName(name, machine)
+  const at = Date.parse(
+    watchedByName(watched).get(machine.toLowerCase()) ?? ""
   );
-
-  const at = found === undefined ? Number.NaN : Date.parse(found[1]);
 
   return Number.isFinite(at) ? at : null;
 };
@@ -156,7 +166,9 @@ export const dayReadouts = ({ days }: Uptime) =>
   days.map(
     (day) =>
       ({
-        head: `${dayTime(day.from)} to ${dayTime(day.to)}`,
+        get head() {
+          return `${dayTime(day.from)} to ${dayTime(day.to)}`;
+        },
         lines: [DAY_SAID[day.state](day)],
       }) satisfies Readout
   );
@@ -183,9 +195,7 @@ export const heldFor = (
   watched: Watched | undefined,
   now: number
 ) => {
-  const mine = (outages ?? []).filter(({ machine: name }) =>
-    sameName(name, machine.name)
-  );
+  const mine = outagesOf(machine.name, outages);
 
   if (machine.state === "offline") {
     const began = newest(

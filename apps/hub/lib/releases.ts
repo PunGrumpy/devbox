@@ -1,6 +1,7 @@
 import { roleOf, shortOf } from "@/lib/projects";
 import type { Project, Release } from "@/lib/projects";
 import type { ReleaseFilter } from "@/lib/route";
+import { remember } from "@/lib/same";
 
 /** The columns of the list of releases. */
 export const RELEASE_HEADS = [
@@ -27,13 +28,16 @@ export interface ReleaseRow {
   readonly release: Release;
 }
 
+const releaseRow = remember(
+  (release: Release, project: Project) =>
+    ({ project, release }) satisfies ReleaseRow
+);
+
 /** Every release every machine remembers, newest first. */
 export const releaseRows = (projects: readonly Project[]) =>
   projects
     .flatMap((project) =>
-      project.releases.map(
-        (release) => ({ project, release }) satisfies ReleaseRow
-      )
+      project.releases.map((release) => releaseRow(release, project))
     )
     .toSorted(
       (a, b) => Date.parse(b.release.askedAt) - Date.parse(a.release.askedAt)

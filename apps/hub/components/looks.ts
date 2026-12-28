@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import type { Item } from "@/lib/attention";
 import { looksOf } from "@/lib/look";
@@ -41,13 +41,19 @@ export const useLooks = (
 ) => {
   const { places } = useNoticePlaces(generatedAt);
 
-  return looksOf({
-    items,
-    machines,
-    now,
-    troubles,
-    places: places ?? [],
-    isWhole: phase === "ready",
-    projects: projects ?? [],
-  });
+  const isWhole = phase === "ready";
+
+  return useMemo(
+    () =>
+      looksOf({
+        isWhole,
+        items,
+        machines,
+        now,
+        troubles,
+        places: places ?? [],
+        projects: projects ?? [],
+      }),
+    [isWhole, items, machines, now, places, projects, troubles]
+  );
 };

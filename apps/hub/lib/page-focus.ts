@@ -28,6 +28,16 @@ export const catchFocus = (element: HTMLElement | null) => {
   }
 };
 
+let left: string | null = null;
+
+/** Notes the machine whose page a person is on, for the list they may go back to. */
+export const noteMachine = (name: string | null) => {
+  left = name;
+};
+
+/** The machine whose page a person has just left, or null when they came from elsewhere. */
+export const leftMachine = () => left;
+
 const SETTLED_MS = 100;
 
 const isGone = (element: Element) =>

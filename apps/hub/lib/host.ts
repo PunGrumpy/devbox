@@ -4,6 +4,7 @@ import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { leastFor, may, ROLES, roleSentence } from "@/lib/roles";
 import type { Ask, Role } from "@/lib/roles";
+import { remember } from "@/lib/same";
 
 export const ROOT_OPS = [
   "restart-unit",
@@ -272,8 +273,10 @@ export const enrollAgain = (
 };
 
 /** The ops this hub would take for `machine` now, as {@link withheldOf} decides each. */
-export const allowedOps = (machine: Machine) =>
-  new Set<RootOp>(ROOT_OPS.filter((op) => withheldOf(machine, [op]) === null));
+export const allowedOps: (machine: Machine) => ReadonlySet<RootOp> = remember(
+  (machine: Machine) =>
+    new Set(ROOT_OPS.filter((op) => withheldOf(machine, [op]) === null))
+);
 
 /** A dump takes a lower role than a restore, though both are `backup-database`. */
 export const canDump = (machine: Machine) =>

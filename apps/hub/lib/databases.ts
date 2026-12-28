@@ -3,6 +3,7 @@ import { machineNamed, workedAt } from "@/lib/machines";
 import type { Database, Machine, Snapshot } from "@/lib/machines";
 import { isProject, whyText } from "@/lib/projects";
 import type { Project, ProjectName } from "@/lib/projects";
+import { remember } from "@/lib/same";
 import { nameIn } from "@/lib/typed-name";
 
 /** A database with the machine it is on, and whether that one is online. */
@@ -26,19 +27,21 @@ const collator = new Intl.Collator("en", { numeric: true });
 export const databasesOn = (machine: Pick<Machine, "host"> | null) =>
   machine?.host?.databases ?? null;
 
+const fleetDatabasesOn = remember((machine: Machine) =>
+  (databasesOn(machine) ?? []).map(
+    (database) =>
+      ({
+        ...database,
+        machine: machine.name,
+        online: machine.state === "online",
+      }) satisfies FleetDatabase
+  )
+);
+
 /** Every database the machines report, by name and then by machine. */
 export const databasesIn = (machines: readonly Machine[]) =>
   machines
-    .flatMap((machine) =>
-      (databasesOn(machine) ?? []).map(
-        (database) =>
-          ({
-            ...database,
-            machine: machine.name,
-            online: machine.state === "online",
-          }) satisfies FleetDatabase
-      )
-    )
+    .flatMap((machine) => fleetDatabasesOn(machine))
     .toSorted(
       (a, b) =>
         collator.compare(a.name, b.name) ||

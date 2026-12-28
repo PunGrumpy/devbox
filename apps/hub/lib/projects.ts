@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import { backupSchema } from "@/lib/machines";
+import { ago, backupSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { hostAndPath, isSshRepo } from "@/lib/repo";
+import { readOnce, remember } from "@/lib/same";
 
 /** The steps of a deploy, in the order devboxd takes them. */
 export const DEPLOY_STEPS = [
@@ -102,7 +103,9 @@ export type Project = z.infer<typeof projectSchema>;
 export type Domain = Project["domains"][number];
 
 /** What `GET /api/projects` answers. */
-export const fleetSchema = z.object({ projects: z.array(projectSchema) });
+export const fleetSchema = z.object({
+  projects: z.array(readOnce(projectSchema)),
+});
 
 /** What names one project: its name is its own only on its machine. */
 export type ProjectName = Pick<Project, "machine" | "name">;
@@ -155,6 +158,14 @@ export const releaseNamed = (
   { releases }: Pick<Project, "releases">,
   id: string | null
 ) => releases.find((release) => release.id === id) ?? null;
+
+/** How long ago the releases a project's row speaks of were asked for: the live one and the one before. */
+export const releaseAges = (project: Project, now: number) =>
+  [project.deployment.live, project.deployment.kept].map((id) => {
+    const release = releaseNamed(project, id);
+
+    return release === null ? null : ago(release.askedAt, now);
+  });
 
 /** Whether a list of projects has the release `id` of the one `named`. */
 export const hasRelease =
@@ -387,6 +398,11 @@ export interface ProjectRow {
 
 const collator = new Intl.Collator("en", { numeric: true });
 
+const projectRow = remember(
+  (project: Project, machine: Machine | null) =>
+    ({ machine, project, standing: standingOf(project) }) satisfies ProjectRow
+);
+
 /** Every project with how it stands and its machine, by name and then by machine. */
 export const projectRows = (
   projects: readonly Project[],
@@ -395,14 +411,7 @@ export const projectRows = (
   const byName = new Map(machines.map((machine) => [machine.name, machine]));
 
   return projects
-    .map(
-      (project) =>
-        ({
-          project,
-          machine: byName.get(project.machine) ?? null,
-          standing: standingOf(project),
-        }) satisfies ProjectRow
-    )
+    .map((project) => projectRow(project, byName.get(project.machine) ?? null))
     .toSorted(
       (a, b) =>
         collator.compare(a.project.name, b.project.name) ||
