@@ -3,6 +3,7 @@ import { auth } from "./auth.ts";
 import { backup } from "./backup.ts";
 import { cloudflareLogin } from "./cloudflare-login.ts";
 import { cloudflare } from "./cloudflare.ts";
+import { connections } from "./connections.ts";
 import { daemon } from "./daemon.ts";
 import { databases, restores } from "./databases.ts";
 import { disks } from "./disks.ts";
@@ -25,6 +26,7 @@ import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
 import { storage } from "./storage.ts";
 import { up } from "./up.ts";
+import { visitors } from "./visitors.ts";
 import { worker } from "./worker.ts";
 import { workspace } from "./workspace.ts";
 
@@ -56,6 +58,8 @@ const SEARCHES = new Map<string, Look>([
   ["disks", searching(disks)],
   ["repo", searching(repo)],
   ["storage", searching(storage)],
+  ["connections", searching(connections)],
+  ["visitors", searching(visitors)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

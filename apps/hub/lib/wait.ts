@@ -14,6 +14,7 @@ export const WAIT_MS = {
   "backup-project": LONG_MS,
   board: SHORT_MS,
   connect: LONG_MS,
+  connections: LONG_MS,
   database: LONG_MS,
   deploy: LONG_MS,
   disconnect: SHORT_MS,

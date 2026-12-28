@@ -243,7 +243,7 @@ describe("devboxd enroll", () => {
 
     expect(code).toBe(1);
     expect(err).toBe(
-      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, project, remove-project, deploy, project-log, project-secret, backup-project, database, backup-database, remove-database, workspace, with a comma between, or none alone\n'
+      'Error: --ops names "nonsense", which is not an op devboxd does\n> name any of restart-unit, reboot, updates, journal, project, remove-project, deploy, project-log, project-secret, backup-project, database, backup-database, remove-database, connections, workspace, with a comma between, or none alone\n'
     );
     expect(m.requests).toEqual([]);
     expect(existsSync(places.state)).toBe(false);

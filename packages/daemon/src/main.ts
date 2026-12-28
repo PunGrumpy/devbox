@@ -28,6 +28,7 @@ import { carryWorkspace, hubConnectedIn } from "./agent-socket.ts";
 import { answerer } from "./answer.ts";
 import type { Allowing, Carried } from "./answer.ts";
 import { backup } from "./backup-command.ts";
+import { connectionsHere, NO_CONNECTIONS } from "./connections/connections.ts";
 import { databasesHere } from "./databases/databases.ts";
 import { VISITOR_PORTS } from "./deploy/files.ts";
 import { projectsHere } from "./deploy/projects.ts";
@@ -224,6 +225,10 @@ const run = Command.make(
 
       const databases = yield* databasesHere({ etc, state }, projects);
 
+      const connections = settings.ops.includes("connections")
+        ? yield* connectionsHere
+        : NO_CONNECTIONS;
+
       const kind = yield* kindHere;
       const inventory = inventoryReader();
       let { trust } = settings;
@@ -245,7 +250,7 @@ const run = Command.make(
 
       const allowing: Allowing = {
         trust,
-        runs: { databases, projects },
+        runs: { connections, databases, projects },
         ops: settings.ops,
         log: actionLogFile(host.rootDir),
         untrust: (key) =>

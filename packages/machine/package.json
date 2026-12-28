@@ -20,6 +20,7 @@
     "./capy.ts": "./src/capy.ts",
     "./choice.ts": "./src/choice.ts",
     "./config.ts": "./src/config.ts",
+    "./connections.ts": "./src/connections.ts",
     "./daemon-config.ts": "./src/daemon-config.ts",
     "./database.ts": "./src/database.ts",
     "./errors.ts": "./src/errors.ts",

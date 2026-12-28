@@ -133,6 +133,7 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
   database: spokeAnswers("database"),
   "backup-database": spokeAnswers("backup-database"),
   "remove-database": spokeAnswers("remove-database"),
+  connections: spokeAnswers("connections"),
   tunnel: (machine, context) =>
     context.tunnels.withPermits(1)(publish(tunnelJob(machine, context))),
   untunnel: (machine, context) =>

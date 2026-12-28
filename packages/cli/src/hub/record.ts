@@ -130,6 +130,7 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
   database: naming("act", "database", "project"),
   "backup-database": naming("act", "database", "from", "dump"),
   "remove-database": naming("database"),
+  connections: null,
 };
 
 /**

@@ -9,6 +9,7 @@ import type { Databases } from "@devbox/daemon/databases/databases.ts";
 import { VISITOR_PORTS } from "@devbox/daemon/deploy/files.ts";
 import { projectsHere } from "@devbox/daemon/deploy/projects.ts";
 import type { Projects } from "@devbox/daemon/deploy/projects.ts";
+import { RUNS_NOTHING } from "@devbox/daemon/ops.ts";
 import type { Host } from "@devbox/machine/host.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import {
@@ -262,7 +263,7 @@ export const daemon = async <A, E>(
 
       const answer = answerer({
         ops,
-        runs: { databases, projects },
+        runs: { ...RUNS_NOTHING, databases, projects },
         trust: [publicKeyOf(HUB_KEY)],
         log: actionLogFile(m.base),
       });

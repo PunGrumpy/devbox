@@ -16,6 +16,7 @@ import {
   fingerprint,
   KEY_HEADER,
   publicKeyOf,
+  ROOT_OPS,
   SIGNATURE_HEADER,
   signRequest,
   WORKSPACE_ENTRY,
@@ -25,6 +26,7 @@ import { Option, Schema } from "effect";
 
 import packageJson from "../../daemon/package.json" with { type: "json" };
 import { connectAgent, halfLine, HELLO } from "./support/agent.ts";
+import { containing, holding } from "./support/connections.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine, FakeSocket } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -266,6 +268,52 @@ describe("devboxd run", () => {
         body: JSON.stringify({ error: "the request is not signed" }),
       });
       expect(m.calls.filter((argv) => argv.includes("restart"))).toEqual([]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+});
+
+const machineWithDocker = () => {
+  const m = dialedMachine();
+  holding(m, [{ pid: 1, namespace: "machine" }]);
+  containing(m, {});
+
+  return m;
+};
+
+describe("devboxd run and this machine's connections", () => {
+  const LOOKS = "docker ps --quiet --no-trunc --filter name=devbox-";
+
+  const looksOn = (m: FakeMachine) =>
+    m.calls.filter((argv) => argv.join(" ") === LOOKS).length;
+
+  test("looks at them where daemon.json allows connections", async () => {
+    const m = machineWithDocker();
+
+    const dirs = settle(
+      m,
+      JSON.stringify({ ...SETTINGS, ops: ["connections"] })
+    );
+
+    const { daemon } = await running(m, dirs);
+
+    try {
+      expect(await poll(() => looksOn(m) || undefined, 100, 20)).toBe(1);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("never looks where it does not, as in a file written before there were any", async () => {
+    const m = machineWithDocker();
+    const ops = ROOT_OPS.filter((op) => op !== "connections");
+    const dirs = settle(m, JSON.stringify({ ...SETTINGS, ops }));
+    const { daemon, socket } = await running(m, dirs);
+
+    try {
+      expect(decoded(HostFrame, socket)[0]?.host.ops).toEqual(ops);
+      expect(looksOn(m)).toBe(0);
     } finally {
       await daemon.stop();
     }
