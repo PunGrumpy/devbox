@@ -14,12 +14,7 @@ import {
   sameRef,
   uniqueRefs,
 } from "./skill-refs.ts";
-import type {
-  RepoRefs,
-  SkillRef,
-  SkillRefs,
-  SkillsFlag,
-} from "./skill-refs.ts";
+import type { RepoRefs, SkillRef, SkillRefs } from "./skill-refs.ts";
 import { writeWhole } from "./write-whole.ts";
 
 /** A repo `npx skills` adds from, and the skills in it. No skills adds every one, or for a repo `skills` cannot list, the one named after it. */
@@ -279,7 +274,7 @@ const pickSkills = (offered: readonly SkillRef[], ticked: SkillRefs) =>
  * the flag would install ticked.
  */
 export const chooseSkills = (
-  flag: Option.Option<SkillsFlag>,
+  flag: Option.Option<"pick" | SkillRefs>,
   saved: Option.Option<SavedSkills>,
   hadAll: boolean
 ) =>
@@ -302,9 +297,9 @@ export const chooseSkills = (
       }) satisfies SkillChoice;
 
     if (Option.isSome(flag)) {
-      return flag.value._tag === "Set"
-        ? choice(flag.value.refs, "flag")
-        : choice(yield* pickSkills(known, current), "picked");
+      return flag.value === "pick"
+        ? choice(yield* pickSkills(known, current), "picked")
+        : choice(flag.value, "flag");
     }
 
     if (Option.isSome(saved)) {

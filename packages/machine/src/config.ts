@@ -6,21 +6,21 @@ import { Flag } from "effect/cli";
 
 import { AGENTS } from "./agent-list.ts";
 import { agentsFile, parseAgentsFlag } from "./agents.ts";
-import type { AgentChoice, AgentsFlag } from "./agents.ts";
+import type { AgentChoice, AgentIds } from "./agents.ts";
 import { APP_IDS } from "./app-list.ts";
 import { appsFile, parseAppsFlag, t3Here, t3PackageFile } from "./apps.ts";
-import type { AppChoice, AppsFlag } from "./apps.ts";
+import type { AppChoice, AppIds } from "./apps.ts";
 import { UsageError } from "./errors.ts";
 import { absolutePath } from "./paths.ts";
 import type { AbsolutePath } from "./paths.ts";
 import { PublicKey } from "./signed.ts";
 import { parseSkillsFlag } from "./skill-refs.ts";
-import type { SkillsFlag } from "./skill-refs.ts";
+import type { SkillRefs } from "./skill-refs.ts";
 import { skillsFile } from "./skills.ts";
 import type { SkillChoice } from "./skills.ts";
 import { TOOL_IDS } from "./tool-list.ts";
 import { parseToolsFlag, toolsFile } from "./tools.ts";
-import type { ToolChoice, ToolsFlag } from "./tools.ts";
+import type { ToolChoice, ToolIds } from "./tools.ts";
 
 export const Name = Schema.String.pipe(
   Schema.check(
@@ -372,16 +372,16 @@ export type UpFlags = ServeFlags & {
   readonly name: Option.Option<string>;
   readonly channel: string;
   readonly supervisor: Supervisor;
-  readonly agents: Option.Option<AgentsFlag>;
+  readonly agents: Option.Option<"pick" | AgentIds>;
   readonly hub: boolean;
   readonly spoke: boolean;
   readonly trust: readonly string[];
   readonly hubUrl: Option.Option<string>;
   readonly join: Option.Option<string>;
   readonly tunnel: boolean;
-  readonly apps: Option.Option<AppsFlag>;
-  readonly tools: Option.Option<ToolsFlag>;
-  readonly skills: Option.Option<SkillsFlag>;
+  readonly apps: Option.Option<"pick" | AppIds>;
+  readonly tools: Option.Option<"pick" | ToolIds>;
+  readonly skills: Option.Option<"pick" | SkillRefs>;
   readonly rex: boolean;
 };
 

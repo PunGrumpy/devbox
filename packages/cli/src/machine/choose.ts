@@ -1,7 +1,6 @@
 import { AGENTS } from "@devbox/machine/agent-list.ts";
 import type { AgentId } from "@devbox/machine/agent-list.ts";
 import {
-  AgentsFlag,
   agentName,
   agentsBefore,
   chooseAgents,
@@ -13,7 +12,6 @@ import {
 import { APP_IDS, appName } from "@devbox/machine/app-list.ts";
 import type { AppId } from "@devbox/machine/app-list.ts";
 import {
-  AppsFlag,
   chooseApps,
   chosenApps,
   normalizeApps,
@@ -26,12 +24,11 @@ import {
   covers,
   normalizeRefs,
   refText,
-  SkillsFlag,
   refsOfWord,
   sameRef,
   skillsFlagValue,
 } from "@devbox/machine/skill-refs.ts";
-import type { SkillRef } from "@devbox/machine/skill-refs.ts";
+import type { SkillRef, SkillRefs } from "@devbox/machine/skill-refs.ts";
 import {
   chooseSkills,
   hadEverySkill,
@@ -46,7 +43,6 @@ import {
   normalizeTools,
   readSavedTools,
   TOOL_REGISTRY,
-  ToolsFlag,
   toolsBefore,
 } from "@devbox/machine/tools.ts";
 import { Effect, Option, Result } from "effect";
@@ -102,46 +98,39 @@ const removalOf = (text: Option.Option<string>) =>
     return { agents, apps, tools, skills } satisfies Removal;
   });
 
-interface List<Item, Flag> {
+interface List<Item, Items extends readonly Item[]> {
   readonly name: string;
-  readonly asked: Option.Option<Flag>;
-  readonly named: readonly Item[] | null;
+  readonly asked: Option.Option<"pick" | Items>;
   readonly remove: readonly Item[];
   readonly has: (items: readonly Item[], item: Item) => boolean;
   readonly same: (a: Item, b: Item) => boolean;
   readonly nameOf: (item: Item) => string;
   readonly wordsOf: (items: readonly Item[]) => string;
-  readonly set: (items: readonly Item[]) => Flag;
+  readonly normalize: (items: readonly Item[]) => Items;
 }
 
-const ofIds = <
-  Id extends string,
-  Flag extends
-    | { readonly _tag: "Pick" }
-    | { readonly _tag: "Set"; readonly ids: readonly Id[] },
->(
-  list: Pick<List<Id, Flag>, "name" | "asked" | "remove" | "nameOf" | "set">
+const ofIds = <Id extends string, Ids extends readonly Id[]>(
+  list: Pick<
+    List<Id, Ids>,
+    "name" | "asked" | "remove" | "nameOf" | "normalize"
+  >
 ) =>
   ({
     ...list,
-    named: Option.match(list.asked, {
-      onNone: () => null,
-      onSome: (flag) => (flag._tag === "Set" ? flag.ids : null),
-    }),
     has: (ids, id) => ids.includes(id),
     same: Object.is,
     wordsOf: (ids) => ids.join(","),
-  }) satisfies List<Id, Flag>;
+  }) satisfies List<Id, Ids>;
 
-const without = <Item, Flag>(
-  list: List<Item, Flag>,
+const without = <Item, Items extends readonly Item[]>(
+  list: List<Item, Items>,
   current: readonly Item[]
 ) =>
   Effect.gen(function* () {
-    const { asked, has, name, named, remove, same, set, wordsOf } = list;
+    const { asked, has, name, remove, same, wordsOf } = list;
 
-    if (named !== null) {
-      const both = named.find((item) =>
+    if (Option.isSome(asked) && asked.value !== "pick") {
+      const both = asked.value.find((item) =>
         remove.some((gone) => same(gone, item))
       );
 
@@ -157,7 +146,7 @@ const without = <Item, Flag>(
 
     return Option.isSome(asked) || left.length === current.length
       ? asked
-      : Option.some(set(left));
+      : Option.some(list.normalize(left));
   });
 
 /** What a list this run names leaves out, of what the machine chose before. */
@@ -169,8 +158,8 @@ export interface Loss {
   readonly keep: string;
 }
 
-const lossOf = <Item, Flag>(
-  list: List<Item, Flag>,
+const lossOf = <Item, Items extends readonly Item[]>(
+  list: List<Item, Items>,
   before: readonly Item[],
   from: string,
   chosen: readonly Item[]
@@ -228,7 +217,7 @@ export const chooseLists = (
       asked: flags.agents,
       remove: removal.agents,
       nameOf: agentName,
-      set: (ids) => AgentsFlag.Set({ ids: normalize(ids) }),
+      normalize,
     });
 
     const appList = ofIds({
@@ -236,7 +225,7 @@ export const chooseLists = (
       asked: flags.apps,
       remove: removal.apps,
       nameOf: appName,
-      set: (ids) => AppsFlag.Set({ ids: normalizeApps(ids) }),
+      normalize: normalizeApps,
     });
 
     const toolList = ofIds({
@@ -244,23 +233,19 @@ export const chooseLists = (
       asked: flags.tools,
       remove: removal.tools,
       nameOf: TOOL_REGISTRY.nameOf,
-      set: (ids) => ToolsFlag.Set({ ids: normalizeTools(ids) }),
+      normalize: normalizeTools,
     });
 
     const skillList = {
       name: "--skills",
       asked: flags.skills,
-      named: Option.match(flags.skills, {
-        onNone: () => null,
-        onSome: (flag) => (flag._tag === "Set" ? flag.refs : null),
-      }),
       remove: removal.skills,
       has: covers,
       same: sameRef,
       nameOf: refText,
       wordsOf: (refs) => skillsFlagValue(normalizeRefs(refs)),
-      set: (refs) => SkillsFlag.Set({ refs: normalizeRefs(refs) }),
-    } satisfies List<SkillRef, SkillsFlag>;
+      normalize: normalizeRefs,
+    } satisfies List<SkillRef, SkillRefs>;
 
     const had = {
       agents: agentsBefore(savedAgents, setUpBefore),

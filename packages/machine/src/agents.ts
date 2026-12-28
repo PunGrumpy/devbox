@@ -1,14 +1,6 @@
 import path from "node:path";
 
-import {
-  Brand,
-  Data,
-  Effect,
-  FileSystem,
-  Option,
-  Result,
-  Schema,
-} from "effect";
+import { Brand, Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { AGENT_IDS, AGENTS, Install } from "./agent-list.ts";
 import type { Agent, AgentId } from "./agent-list.ts";
@@ -64,17 +56,10 @@ export const DEFAULT_AGENTS = normalize(
   AGENTS.flatMap((agent) => (agent.byDefault ? [agent.id] : []))
 );
 
-export type AgentsFlag = Data.TaggedEnum<{
-  Pick: {};
-  Set: { readonly ids: AgentIds };
-}>;
-
-export const AgentsFlag = Data.taggedEnum<AgentsFlag>();
-
 /** `--agents`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseAgentsFlag = (text: string) =>
   Result.map(parseIdsFlag(REGISTRY, text), (ids) =>
-    ids === "pick" ? AgentsFlag.Pick() : AgentsFlag.Set({ ids: normalize(ids) })
+    ids === "pick" ? ids : normalize(ids)
   );
 
 const CHOICE_SOURCES = ["flag", "picked", "saved", "default"] as const;
@@ -119,15 +104,15 @@ const pickAgents = (ticked: AgentIds) =>
 
 /** The flag wins, then the saved list. With neither, a terminal gets the picker and no terminal gets the defaults. */
 export const chooseAgents = (
-  flag: Option.Option<AgentsFlag>,
+  flag: Option.Option<"pick" | AgentIds>,
   saved: Option.Option<AgentIds>
 ) =>
   Effect.gen(function* () {
     const ticked = Option.getOrElse(saved, () => DEFAULT_AGENTS);
 
     if (Option.isSome(flag)) {
-      if (flag.value._tag === "Set") {
-        return { ids: flag.value.ids, from: "flag" as const };
+      if (flag.value !== "pick") {
+        return { ids: flag.value, from: "flag" as const };
       }
 
       return { ids: yield* pickAgents(ticked), from: "picked" as const };

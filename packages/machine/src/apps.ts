@@ -1,14 +1,6 @@
 import path from "node:path";
 
-import {
-  Brand,
-  Data,
-  Effect,
-  FileSystem,
-  Option,
-  Result,
-  Schema,
-} from "effect";
+import { Brand, Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { APP_IDS, appName } from "./app-list.ts";
 import type { AppId } from "./app-list.ts";
@@ -39,17 +31,10 @@ export const normalizeApps = (ids: Iterable<AppId>) => {
   return AppIds(APP_IDS.filter((id) => wanted.has(id)));
 };
 
-export type AppsFlag = Data.TaggedEnum<{
-  Pick: {};
-  Set: { readonly ids: AppIds };
-}>;
-
-export const AppsFlag = Data.taggedEnum<AppsFlag>();
-
 /** `--apps`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseAppsFlag = (text: string) =>
   Result.map(parseIdsFlag(APP_REGISTRY, text), (ids) =>
-    ids === "pick" ? AppsFlag.Pick() : AppsFlag.Set({ ids: normalizeApps(ids) })
+    ids === "pick" ? ids : normalizeApps(ids)
   );
 
 const APP_SOURCES = ["flag", "picked", "saved", "rex", "default"] as const;
@@ -206,7 +191,7 @@ export const chosenApps = (
  * a run without the flag would set up ticked, and the answer counts as the flag.
  */
 export const chooseApps = (
-  flag: Option.Option<AppsFlag>,
+  flag: Option.Option<"pick" | AppIds>,
   saved: Option.Option<AppIds>,
   rex: boolean,
   data: string
@@ -219,20 +204,20 @@ export const chooseApps = (
     const t3 = yield* t3Here(data);
 
     const ids =
-      flag.value._tag === "Set"
-        ? flag.value.ids
-        : normalizeApps(
+      flag.value === "pick"
+        ? normalizeApps(
             yield* pickIds(
               APP_REGISTRY,
               "Which apps should this machine run?",
               decideApps({ flag: Option.none(), saved, rex, t3 }).ids
             )
-          );
+          )
+        : flag.value;
 
     return decideApps({
       flag: Option.some({
         ids,
-        from: flag.value._tag === "Set" ? "flag" : "picked",
+        from: flag.value === "pick" ? "picked" : "flag",
       }),
       saved,
       rex,

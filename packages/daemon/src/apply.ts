@@ -24,27 +24,21 @@ const FLAGS = ["--agents", "--apps", "--tools", "--skills"] as const;
 
 const named = (arg: string | undefined) => FLAGS.some((flag) => arg === flag);
 
-type Parsed = Result.Result<
-  | { readonly _tag: "Pick" }
-  | { readonly _tag: "Set"; readonly ids: readonly string[] },
-  string
->;
-
 const flagValue = (
   key: keyof Choices,
   text: string | undefined,
-  parse: (text: string) => Parsed
+  parse: (text: string) => Result.Result<"pick" | readonly string[], string>
 ) => {
   if (text === undefined) {
     return Result.fail<string>("the hub names agents, apps and tools");
   }
 
-  return Result.flatMap(parse(text), (flag) =>
-    flag._tag === "Pick"
+  return Result.flatMap(parse(text), (ids) =>
+    ids === "pick"
       ? Result.fail(
           `the hub names the ${key}; it cannot ask this machine to pick`
         )
-      : Result.succeed(flag.ids.join(",") || "none")
+      : Result.succeed(ids.join(",") || "none")
   );
 };
 
@@ -53,12 +47,12 @@ const skillsValue = (text: string | undefined) => {
     return Result.succeed<string | null>(null);
   }
 
-  return Result.flatMap(parseSkillsFlag(text), (flag) =>
-    flag._tag === "Pick"
+  return Result.flatMap(parseSkillsFlag(text), (refs) =>
+    refs === "pick"
       ? Result.fail(
           "the hub names the skills; it cannot ask this machine to pick"
         )
-      : Result.succeed<string | null>(skillsFlagValue(flag.refs))
+      : Result.succeed<string | null>(skillsFlagValue(refs))
   );
 };
 
