@@ -93,6 +93,7 @@ const restingTable = (
   const rows = [
     ...body.querySelectorAll<HTMLTableRowElement>("tr:not([data-gap])"),
   ];
+
   const widest = widestIn(rows, boxOf);
 
   const resting: Record<Side, RestingRow[]> = { above: [], below: [] };

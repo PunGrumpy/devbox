@@ -62,7 +62,7 @@ const sliding = (scrolled = 0, slides = true) => {
       const top = (rows().length - scrolled) * ROW;
       const height = gapHeight();
 
-      return { bottom: top + height, height, width: 900, top };
+      return { bottom: top + height, width: 900, height, top };
     }
 
     if (element instanceof HTMLTableRowElement) {

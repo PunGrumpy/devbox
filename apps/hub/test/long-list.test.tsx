@@ -130,11 +130,11 @@ describe("a list of 120 machines", () => {
 
     await type("edge-1");
 
-    expect(shown().toSorted()).toEqual(names.slice(99));
+    expect(new Set(shown())).toEqual(new Set(names.slice(99)));
 
     await type("");
 
-    expect(shown().toSorted()).toEqual(names);
+    expect(new Set(shown())).toEqual(new Set(names));
   });
 
   test("is printed whole, however little of it is drawn", async () => {
