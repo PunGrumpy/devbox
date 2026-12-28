@@ -204,9 +204,9 @@ describe("the map", () => {
 
     const main = document.querySelector("main")?.textContent;
 
-    expect(main).toContain("1 answer the hub");
+    expect(main).toContain("1 answers the hub");
     expect(main).toContain("1 on Tailscale only");
-    expect(main).toContain("1 do not report");
+    expect(main).toContain("1 does not report");
   });
 
   test("says what leads to what in words, also to who cannot see the lines", async () => {

@@ -5,7 +5,6 @@ import { TopologySkeleton } from "@/components/skeleton";
 import { PickedPanel, WholePanel } from "@/components/topology-panel";
 import { QuietSite } from "@/components/topology-quiet";
 import { TopologySite } from "@/components/topology-site";
-import { countText } from "@/lib/count";
 import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
@@ -17,7 +16,7 @@ import type { Fleet, Site, ThingName } from "@/lib/topology";
 import { heightOf, QUIET_PX } from "@/lib/topology-flow";
 import { placesOf } from "@/lib/topology-order";
 import type { Places } from "@/lib/topology-order";
-import { ANSWER_LABEL, ANSWERS, answerOf } from "@/lib/topology-words";
+import { ANSWERS, answerOf, answersText } from "@/lib/topology-words";
 
 const FEW_MACHINES = 8;
 
@@ -83,7 +82,7 @@ const Answers = ({ machines }: { machines: readonly Machine[] }) => (
 
       return count === 0
         ? []
-        : [<li key={each}>{`${countText(count)} ${ANSWER_LABEL[each]}`}</li>];
+        : [<li key={each}>{answersText(count, each)}</li>];
     })}
   </ul>
 );
