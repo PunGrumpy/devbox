@@ -3,12 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
-import {
-  Ask,
-  useAnchor,
-  useFocusBack,
-  useFocusNext,
-} from "@/components/actions";
+import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import {
   ACTION,
   BusyLabel,
@@ -216,7 +211,6 @@ export const ActButton = ({
     setAsking(false);
   }
 
-  useFocusBack(busy);
   useFocusNext(ref, question !== null && (asking || busy));
 
   return (
@@ -224,11 +218,15 @@ export const ActButton = ({
       <button
         aria-busy={busy}
         aria-describedby={describedBy}
+        aria-disabled={isOff}
         aria-expanded={question === null ? undefined : asking}
         aria-label={label}
         className={className}
-        disabled={isOff}
         onClick={() => {
+          if (isOff) {
+            return;
+          }
+
           if (question === null) {
             onAct();
           } else {
@@ -253,7 +251,6 @@ export const ActButton = ({
             onAct();
           }}
           open={asking}
-          sending={busy}
         />
       )}
     </>

@@ -529,7 +529,7 @@ describe("a database's page", () => {
       databaseMachine("edge-7", [connected])
     );
 
-    expect(button("Remove")?.disabled).toBe(true);
+    expect(button("Remove")?.getAttribute("aria-disabled")).toBe("true");
     expect(said()).toContain("devbox--db-shop-db");
     expect(said()).toContain("its dumps stay in the repository");
   });

@@ -25,6 +25,7 @@ afterAll(async () => {
 });
 
 const DISABLED = 'disabled=""';
+const WAITS = 'aria-disabled="true"';
 
 const unclicked = () => {
   throw new Error("nothing is clicked in this test");
@@ -271,14 +272,14 @@ describe("Try again in Needs a look", () => {
     const html = retry([]);
 
     expect(textOf(html)).toBe("Try again");
-    expect(html).not.toContain(DISABLED);
+    expect(html).not.toContain(WAITS);
   });
 
   test("cannot be sent twice while the hub is asked", () => {
     const html = retry([SENDING]);
 
     expect(textOf(html)).toBe("Applying…Asking edge-9 to change what it has…");
-    expect(html).toContain(DISABLED);
+    expect(html).toContain(WAITS);
   });
 
   test("says why it failed and can be tried again", () => {
@@ -296,7 +297,7 @@ describe("Try again in Needs a look", () => {
     expect(textOf(html)).toBe(
       "Try againedge-9 refused the change or did not answer."
     );
-    expect(html).not.toContain(DISABLED);
+    expect(html).not.toContain(WAITS);
   });
 
   test("stays off once the hub takes it", () => {
@@ -312,6 +313,6 @@ describe("Try again in Needs a look", () => {
     ]);
 
     expect(textOf(html)).toBe("Try againAsked edge-9 to set itself up again.");
-    expect(html).toContain(DISABLED);
+    expect(html).toContain(WAITS);
   });
 });

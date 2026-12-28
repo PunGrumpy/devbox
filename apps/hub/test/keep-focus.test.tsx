@@ -9,6 +9,7 @@ import type { Machine, Run } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
+import { project } from "./support/projects";
 import { settledStep } from "./support/step";
 
 const asked: string[] = [];
@@ -39,7 +40,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { useFocusBack } = await import("@/components/actions");
+const { RetryView } = await import("@/components/attention");
 const { AddMachineSheet } = await import("@/components/add-machine");
+const { ConnectNote } = await import("@/components/database-connect");
 const { LogView } = await import("@/components/log-view");
 const { SetupSection, useApply } = await import("@/components/setup");
 
@@ -161,6 +164,18 @@ test("Install starts one install however often it is pressed, and keeps the keyb
 const HAS = { agents: [], apps: [], skills: [], tools: [] };
 const WANTS = { ...HAS, apps: ["herdr"] } satisfies Machine["chosen"];
 
+const HOST = {
+  disks: [],
+  ops: ["deploy"],
+  ports: [],
+  processes: [],
+  receivedAt: "2026-12-02T12:00:00Z",
+  root: true,
+  services: [],
+  swap: null,
+  updates: null,
+} satisfies Machine["host"];
+
 const applyRun = (status: string) =>
   ({
     endedAt: status === "running" ? null : "2026-12-02T10:21:00Z",
@@ -212,6 +227,99 @@ test("Apply sends one change however often it is pressed, and keeps the keyboard
 
   expect(document.body.textContent).not.toContain("setting itself up");
   expect(applies()).toHaveLength(1);
+  expect(heldBy(button)).toBe(true);
+});
+
+const buttonOf = (name: string) => {
+  const button = [...document.querySelectorAll("button")].find(
+    ({ textContent }) => textContent === name
+  );
+
+  if (button === undefined) {
+    throw new Error(`no button ${name}`);
+  }
+
+  return button;
+};
+
+const Retry = ({ on }: { on: Machine }) => {
+  const { apply, state } = useApply(on);
+
+  return (
+    <RetryView
+      machine={on}
+      onRetry={(spec) => {
+        void apply(spec);
+      }}
+      state={state}
+    />
+  );
+};
+
+test("Try again on a machine sends one change however often it is pressed, and keeps the keyboard when the hub refuses", async () => {
+  await show(
+    <Retry
+      on={machine("edge-7", {
+        chosen: { ...HAS, agents: ["claude"] },
+        installed: { agents: [], tools: [] },
+        runs: [],
+      })}
+    />
+  );
+
+  const button = buttonOf("Try again");
+
+  await settledStep(() => {
+    button.focus();
+    button.click();
+  });
+  await settledStep(() => {
+    button.click();
+  });
+
+  expect(applies()).toHaveLength(1);
+  expect(heldBy(button)).toBe(true);
+
+  await settledStep(() => {
+    replies[0]?.("not json");
+  });
+
+  expect(button.textContent).toBe("Try again");
+  expect(heldBy(button)).toBe(true);
+});
+
+test("Deploy beside a new connection keeps the keyboard through the deploy it starts, and asks for no other", async () => {
+  const shop = project("shop");
+
+  const connected = (next: string | null) => (
+    <ConnectNote
+      connect={{
+        asked: { env: "DATABASE_URL", project: "shop", replace: false },
+        database: { machine: "edge-7", name: "shop-db" },
+        message: null,
+        newest: shop.releases.at(0)?.id ?? null,
+        phase: "sent",
+        seenAt: null,
+      }}
+      machine={machine("edge-7", { host: HOST })}
+      projects={[{ ...shop, deployment: { ...shop.deployment, next } }]}
+    />
+  );
+
+  await show(connected(null));
+
+  const button = buttonOf("Deploy");
+
+  await settledStep(() => {
+    button.focus();
+  });
+  await show(connected("9"));
+  await settledStep(() => {
+    button.click();
+  });
+
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(asked).toEqual([]);
   expect(heldBy(button)).toBe(true);
 });
 
