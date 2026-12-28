@@ -12,6 +12,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
   WidestRows,
 } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
@@ -116,7 +117,7 @@ export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
   );
 
   const found = domainsFound(rows, query);
-  const { shown, widest } = useFilled(found, query, { words: domainWords });
+  const fill = useFilled(found, { words: domainWords });
 
   const draw = (row: DomainRow) => (
     <Row
@@ -154,8 +155,8 @@ export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
       ) : (
         <FlushTable label="Domains">
           <FlushHead heads={DOMAIN_HEADS} menu />
-          <tbody>{shown.map(draw)}</tbody>
-          <WidestRows of={widest}>{draw}</WidestRows>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

@@ -8,6 +8,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
   WidestRows,
 } from "@/components/list";
 import { Logo } from "@/components/logo";
@@ -142,7 +143,7 @@ export const FleetAgents = ({
 
   const found = agentsFound(inTab, query);
 
-  const { shown, widest } = useFilled(found, `${machine} ${status} ${query}`, {
+  const fill = useFilled(found, {
     words: widthWords,
   });
 
@@ -201,8 +202,8 @@ export const FleetAgents = ({
           ) : (
             <FlushTable label="Agents">
               <FlushHead heads={AGENT_HEADS} />
-              <tbody>{shown.map(draw)}</tbody>
-              <WidestRows of={widest}>{draw}</WidestRows>
+              <ListRows fill={fill}>{draw}</ListRows>
+              <WidestRows of={fill.widest}>{draw}</WidestRows>
             </FlushTable>
           )}
         </>

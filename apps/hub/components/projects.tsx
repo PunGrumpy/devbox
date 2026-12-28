@@ -15,6 +15,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
   WidestRows,
 } from "@/components/list";
 import { PageLink } from "@/components/page-link";
@@ -243,7 +244,7 @@ const ProjectList = ({
   const counts = projectCounts(rows, troubles);
   const found = projectsFound(projectsUnder(rows, state, troubles), query);
 
-  const { shown, widest } = useFilled(found, `${state} ${query}`, {
+  const fill = useFilled(found, {
     words: widthWords,
   });
 
@@ -310,8 +311,8 @@ const ProjectList = ({
       ) : (
         <FlushTable label={state === null ? "Projects" : FILTER_TITLE[state]}>
           <FlushHead heads={PROJECT_HEADS} menu />
-          <tbody>{shown.map(draw)}</tbody>
-          <WidestRows of={widest}>{draw}</WidestRows>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

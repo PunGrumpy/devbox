@@ -24,19 +24,22 @@ const linksIn = () => [
 
 const shown = () => linksIn().map((link) => link.getAttribute("aria-label"));
 
+const room = () => {
+  let machines = linksIn().length;
+
+  for (const gap of document.querySelectorAll<HTMLElement>("main [data-gap]")) {
+    machines += Number(gap.dataset.gap);
+  }
+
+  return machines;
+};
+
 const focused = () => document.activeElement?.getAttribute("aria-label");
 
 const passTurn = async () => {
   await step(() => {
     jest.advanceTimersByTime(1);
   });
-};
-
-const drawAll: (turns?: number) => Promise<void> = async (turns = 60) => {
-  if (shown().length < FLEET && turns > 0) {
-    await passTurn();
-    await drawAll(turns - 1);
-  }
 };
 
 const press = async (key: string) => {
@@ -75,49 +78,78 @@ afterEach(() => {
 });
 
 describe("a list of 120 machines", () => {
-  test("draws the first screen at once, and every machine in order soon after", async () => {
+  test("draws the first screen at once with room for all, and every machine in order right after", async () => {
     await open("#/machines");
 
     expect(shown()).toEqual(names.slice(0, FIRST_SCREEN));
+    expect(room()).toBe(FLEET);
 
-    await drawAll();
+    await passTurn();
 
     expect(shown()).toEqual(names);
   });
 
-  test("goes to its last machine on End, drawn yet or not", async () => {
+  test("goes on under Arrow Down past the last one drawn, and to the very last on End", async () => {
     await open("#/machines");
     await step(() => {
-      linksIn()[0]?.focus();
+      linksIn().at(-1)?.focus();
     });
+    await press("ArrowDown");
+
+    expect(focused()).toBe(names[FIRST_SCREEN]);
+
     await press("End");
+
+    expect(focused()).toBe(names.at(-1));
+    expect(room()).toBe(FLEET);
+
     await passTurn();
 
     expect(focused()).toBe(names.at(-1));
+    expect(shown()).toEqual(names);
   });
 
-  test("puts a person who comes back from a machine far down on its row", async () => {
-    await open("#/machines/edge-110");
+  test("puts a person who comes back from a machine far down on its row, among those around it", async () => {
+    await open("#/machines/edge-100");
     await open("#/machines");
 
-    expect(focused()).toBe("edge-110");
-    expect(shown()).toEqual(names.slice(0, shown().length));
+    expect(focused()).toBe("edge-100");
+    expect(shown()).toContain("edge-090");
+    expect(shown()).toContain("edge-110");
+    expect(room()).toBe(FLEET);
   });
 
-  test("starts over with the first screen when a search is cleared, and does not when it narrows what is drawn", async () => {
+  test("keeps every machine drawn when it is sorted and when a search is cleared", async () => {
     await open("#/machines");
-    await drawAll();
+    await passTurn();
+    await step(() => {
+      document.querySelector<HTMLElement>("main thead button")?.click();
+    });
+
+    expect(shown()).toHaveLength(FLEET);
+
     await type("edge-1");
 
-    expect(shown()).toEqual(names.slice(99));
+    expect(shown().toSorted()).toEqual(names.slice(99));
 
     await type("");
 
-    expect(shown()).toEqual(names.slice(0, FIRST_SCREEN));
+    expect(shown().toSorted()).toEqual(names);
+  });
 
-    await drawAll();
+  test("is printed whole, however little of it is drawn", async () => {
+    await open("#/machines");
+    await step(() => {
+      window.dispatchEvent(new Event("beforeprint"));
+    });
 
-    expect(shown()).toEqual(names);
+    const printed = shown();
+
+    await step(() => {
+      window.dispatchEvent(new Event("afterprint"));
+    });
+
+    expect(printed).toEqual(names);
   });
 });
 
@@ -148,7 +180,7 @@ test("a list holds the room of its widest row from the first draw, out of sight 
     held[0]?.closest("tbody")?.matches(".collapse[aria-hidden=true]")
   ).toBe(true);
 
-  await drawAll(5);
+  await passTurn();
 
   expect(shown()).toEqual(uneven);
   expect(heldRows()).toEqual([]);

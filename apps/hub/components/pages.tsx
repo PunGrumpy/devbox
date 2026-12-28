@@ -294,7 +294,6 @@ export const MachineList = ({
           </NoneShown>
         ) : (
           <MachineTable
-            list={`${state} ${query}`}
             marks={marks}
             now={now}
             onSort={(key) => {

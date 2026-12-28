@@ -23,6 +23,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
   WidestRows,
 } from "@/components/list";
 import { RunMark } from "@/components/mark";
@@ -202,7 +203,7 @@ const RowView = ({ each, machines, now, open, projects }: RowProps) => {
   return (
     <>
       <tr
-        className={`relative [&>td]:h-11.25 ${to === null && withLog === null ? "" : "hover:bg-fg/6 transition-[background-color] duration-(--speed-quick)"}`}
+        className={`relative ${to === null && withLog === null ? "" : "hover:bg-fg/6 transition-[background-color] duration-(--speed-quick)"}`}
       >
         <td>
           <RowTime at={each.at} now={now} />
@@ -401,11 +402,9 @@ export const ActivityList = ({
     [all, query, show]
   );
 
-  const { shown, widest } = useFilled(found, `${show} ${query}`, {
+  const fill = useFilled(found, {
     words: happeningWords,
   });
-
-  const drawn = new Set(shown);
 
   const draw = (each: Happening) => (
     <Row
@@ -428,9 +427,7 @@ export const ActivityList = ({
     );
   }
 
-  const days = happeningDays(found, now).filter(({ rows: [first] }) =>
-    first === undefined ? false : drawn.has(first)
-  );
+  const days = happeningDays(found, now);
 
   const trouble =
     why === null ? null : (
@@ -470,16 +467,23 @@ export const ActivityList = ({
         <FlushTable label="Activity">
           <FlushHead heads={ACTIVITY_HEADS} />
           {days.map((day) => (
-            <tbody key={day.key}>
-              <DayHead
-                columns={ACTIVITY_HEADS.length}
-                count={changeCount(day.rows.length)}
-                label={day.label}
-              />
-              {day.rows.map((each) => (drawn.has(each) ? draw(each) : null))}
-            </tbody>
+            <ListRows
+              className="[--row:45px]"
+              fill={fill}
+              head={
+                <DayHead
+                  columns={ACTIVITY_HEADS.length}
+                  count={changeCount(day.rows.length)}
+                  label={day.label}
+                />
+              }
+              key={day.key}
+              of={day.rows}
+            >
+              {draw}
+            </ListRows>
           ))}
-          <WidestRows of={widest}>{draw}</WidestRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
       {found.some(

@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
@@ -13,6 +14,7 @@ import {
   FlushTable,
   MenuCell,
   MenuHead,
+  ListRows,
   WidestRows,
 } from "@/components/list";
 import {
@@ -378,8 +380,6 @@ const RowPeek = ({ item, now, row: { held, machine } }: RowPeekProps) => {
 };
 
 interface MachineTableProps {
-  /** Which machines `rows` are, by the filter and the search that chose them. */
-  list?: string;
   marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (key: SortKey) => void;
@@ -396,7 +396,6 @@ interface MachineTableProps {
  * column's head sorts by it.
  */
 export const MachineTable = ({
-  list = "",
   marks,
   now,
   onSort,
@@ -406,8 +405,7 @@ export const MachineTable = ({
 }: MachineTableProps) => {
   const sorted = sortRows(rows, sort);
 
-  const { all, isWhole, shown, widest } = useFilled(sorted, list, {
-    order: `${sort.key} ${sort.direction}`,
+  const fill = useFilled(sorted, {
     reach: sorted.findIndex(({ machine }) => machine.name === leftMachine()),
     words: (row) => widthWords(row, now),
   });
@@ -432,20 +430,12 @@ export const MachineTable = ({
     }
   }, []);
 
-  const last = useRef({ isWhole, peeking });
+  const { show } = fill;
+  const last = useRef({ peeking, sorted });
 
   useLayoutEffect(() => {
-    last.current = { isWhole, peeking };
-  }, [isWhole, peeking]);
-
-  const toLast = useCallback(() => {
-    all();
-    setTimeout(() => {
-      [...(body.current?.querySelectorAll<HTMLElement>("a[data-row]") ?? [])]
-        .at(-1)
-        ?.focus();
-    }, 0);
-  }, [all]);
+    last.current = { peeking, sorted };
+  }, [peeking, sorted]);
 
   const moveFrom = useCallback(
     (event: KeyboardEvent<HTMLAnchorElement>) => {
@@ -467,32 +457,40 @@ export const MachineTable = ({
         return;
       }
 
-      if (event.key === "End" && !last.current.isWhole) {
-        event.preventDefault();
-        toLast();
-
-        return;
-      }
-
-      const links = [
-        ...(body.current?.querySelectorAll<HTMLAnchorElement>("a[data-row]") ??
-          []),
-      ];
-
+      const names = last.current.sorted.map(({ machine }) => machine.name);
       const row = event.currentTarget.closest("tr");
 
       const next = rowAfter(
         event.key,
-        links.findIndex((link) => link.closest("tr") === row),
-        links.length
+        names.findIndex((name) => anchorOf(name) === row?.id),
+        names.length
       );
 
-      if (next !== null) {
-        event.preventDefault();
-        links[next]?.focus();
+      if (next === null) {
+        return;
       }
+
+      event.preventDefault();
+
+      const link = () =>
+        body.current?.querySelector<HTMLElement>(
+          `#${CSS.escape(anchorOf(names[next] ?? ""))} a[data-row]`
+        );
+
+      const drawn = link();
+
+      if (drawn) {
+        drawn.focus();
+
+        return;
+      }
+
+      flushSync(() => {
+        show(next, next + 1);
+      });
+      link()?.focus();
     },
-    [toLast]
+    [show]
   );
 
   const draw = (row: Row) => {
@@ -567,10 +565,10 @@ export const MachineTable = ({
             <MenuHead />
           </tr>
         </thead>
-        <tbody data-rests ref={body}>
-          {shown.map(draw)}
-        </tbody>
-        <WidestRows of={widest}>{draw}</WidestRows>
+        <ListRows data-rests fill={fill} ref={body}>
+          {draw}
+        </ListRows>
+        <WidestRows of={fill.widest}>{draw}</WidestRows>
       </FlushTable>
     </>
   );

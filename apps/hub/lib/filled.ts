@@ -1,14 +1,22 @@
-import { startTransition, useCallback, useEffect, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 const ROW_PX = 45;
-const MORE = 12;
-const EVERY = Number.POSITIVE_INFINITY;
+const AROUND = 12;
 
 const onFirstScreen = () =>
-  "innerHeight" in globalThis ? Math.ceil(window.innerHeight / ROW_PX) : EVERY;
+  "innerHeight" in globalThis
+    ? Math.ceil(window.innerHeight / ROW_PX)
+    : Number.POSITIVE_INFINITY;
 
 interface FilledOptions<Item> {
-  order?: string;
+  list?: string;
   reach?: number;
   words?: (item: Item) => readonly string[];
 }
@@ -42,49 +50,66 @@ const widestOf = <Item>(
 
 const NO_WORDS = () => [];
 
+type Part = readonly [from: number, to: number];
+
+const joined = ([from, to]: Part, [start, end]: Part) => {
+  const touches = start <= to && end >= from;
+
+  return [
+    touches ? Math.min(from, start) : start,
+    touches ? Math.max(to, end) : end,
+  ] satisfies Part;
+};
+
+const press = { isRunning: false };
+
+const onPrint = (tell: () => void) => {
+  const turn = (isRunning: boolean) => () => {
+    press.isRunning = isRunning;
+    tell();
+  };
+
+  const [begin, end] = [turn(true), turn(false)];
+
+  window.addEventListener("beforeprint", begin);
+  window.addEventListener("afterprint", end);
+
+  return () => {
+    window.removeEventListener("beforeprint", begin);
+    window.removeEventListener("afterprint", end);
+  };
+};
+
+const isPrinting = () => press.isRunning;
+const isServerPrinting = () => false;
+
 /**
- * The part of `items` that is drawn so far: the first screen at once, then a few more each time the
- * page has a moment, until every one is there. So a long list shows at once, and find in page, the
- * keyboard and a screen reader still have all of it. Another `list`, as a search or a filter makes,
- * starts over, unless as many items as it has are drawn already. Another `order` always does, since
- * that is less work than moving every one. The first screen reaches at least the item at `reach`,
- * for a page that puts a person back on it. `all` draws the rest now.
+ * Draws a long list in two goes: at once the first screen and what is around the item at `reach`,
+ * where a page puts a person back, and then every other item, giving way to whatever the person does
+ * meanwhile. `ListRows` keeps the room of the ones to come, and asks with `show` for those the
+ * person has scrolled to. A list that had every one keeps to that however it is sorted, searched or
+ * filtered, unless `list` is another, as what a search finds is.
  *
  * A table is as wide in each column as its widest row, so one that came late would move the columns
- * under a person who reads. `widest` is those of the rows not drawn yet, by the room their
- * `words` take, for `WidestRows` to hold their room.
+ * under a person who reads. `widest` is those of the rows not drawn yet, by the room their `words`
+ * take.
  */
 export const useFilled = <Item>(
   items: readonly Item[],
-  list: string,
-  { order = "", reach = 0, words = NO_WORDS }: FilledOptions<Item> = {}
+  { list = "", reach = -1, words = NO_WORDS }: FilledOptions<Item> = {}
 ) => {
-  const count = items.length;
+  const first = useMemo(() => onFirstScreen(), []);
+  const [whole, setWhole] = useState<string | null>(null);
 
-  const [filled, setFilled] = useState(() => ({
-    count,
-    list,
-    order,
-    drawn: Math.max(onFirstScreen(), reach + MORE),
-  }));
+  const [near, setNear] = useState<Part>(() =>
+    reach === -1 ? [0, 0] : [reach - AROUND, reach + AROUND]
+  );
 
-  if (filled.list !== list || filled.order !== order) {
-    const isDrawn =
-      filled.order === order && count <= Math.min(filled.count, filled.drawn);
+  const isPrinted = useSyncExternalStore(onPrint, isPrinting, isServerPrinting);
+  const isWhole = isPrinted || whole === list || first >= items.length;
 
-    setFilled({
-      count,
-      list,
-      order,
-      drawn: isDrawn ? EVERY : onFirstScreen(),
-    });
-  }
-
-  const { drawn } = filled;
-  const isWhole = drawn >= count;
-
-  const draw = useCallback((upTo: number) => {
-    setFilled((before) => ({ ...before, drawn: upTo }));
+  const show = useCallback((from: number, to: number) => {
+    setNear((before) => joined(before, [from, to]));
   }, []);
 
   useEffect(() => {
@@ -94,29 +119,35 @@ export const useFilled = <Item>(
 
     const soon = setTimeout(() => {
       startTransition(() => {
-        draw(drawn + MORE);
+        setWhole(list);
       });
     }, 0);
 
     return () => {
       clearTimeout(soon);
     };
-  }, [draw, drawn, isWhole]);
+  }, [isWhole, list]);
 
-  const all = useCallback(() => {
-    draw(EVERY);
-  }, [draw]);
+  const isDrawn = (index: number) =>
+    index < first || (index >= near[0] && index < near[1]);
 
-  if (isWhole) {
-    return { all, isWhole, shown: items, widest: [] };
-  }
+  const left = new Map(
+    isWhole
+      ? []
+      : items.flatMap((item, index) =>
+          isDrawn(index) ? [] : [[item, index] as const]
+        )
+  );
 
-  const wide = widestOf(items, words);
+  const wide = isWhole ? new Set<Item>() : widestOf(items, words);
 
   return {
-    all,
-    isWhole,
-    shown: items.slice(0, drawn),
-    widest: items.slice(drawn).filter((item) => wide.has(item)),
+    items,
+    left,
+    show,
+    widest: [...left.keys()].filter((item) => wide.has(item)),
   };
 };
+
+/** What `useFilled` gives: every item, and by its place in the list each that is not drawn yet. */
+export type Filled<Item> = ReturnType<typeof useFilled<Item>>;

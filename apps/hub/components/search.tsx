@@ -290,12 +290,10 @@ const Results = ({
 }: ResultsProps) => {
   const classes = PLACES[place];
 
-  const { shown } = useFilled(
+  const { left } = useFilled(
     useMemo(() => found.groups.flatMap(({ hits }) => hits), [found]),
-    query
+    { list: query }
   );
-
-  const upTo = Math.max(shown.length, active + 1);
 
   const none = found.count === 0 && query.trim() !== "";
 
@@ -314,7 +312,7 @@ const Results = ({
             <div key={key} {...groupOf(label)}>
               <p className="text-muted px-3 pt-3 pb-1 text-xs">{label}</p>
               {hits.map((hit) =>
-                hit.index < upTo ? (
+                hit.index <= active || !left.has(hit) ? (
                   <Hit
                     active={hit.index === active}
                     hit={hit}

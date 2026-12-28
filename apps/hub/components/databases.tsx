@@ -14,6 +14,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
   WidestRows,
 } from "@/components/list";
 import { NoSuch } from "@/components/no-such";
@@ -177,7 +178,7 @@ const DatabaseList = ({ machines, now }: ListProps) => {
   const databases = useMemo(() => databasesIn(machines), [machines]);
   const found = databasesFound(databases, query);
 
-  const { shown, widest } = useFilled(found, query, {
+  const fill = useFilled(found, {
     words: (database) => widthWords(database, now),
   });
 
@@ -216,8 +217,8 @@ const DatabaseList = ({ machines, now }: ListProps) => {
       ) : (
         <FlushTable label="Databases">
           <FlushHead heads={DATABASE_HEADS} />
-          <tbody>{shown.map(draw)}</tbody>
-          <WidestRows of={widest}>{draw}</WidestRows>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

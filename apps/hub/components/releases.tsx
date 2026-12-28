@@ -10,6 +10,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  ListRows,
   WidestRows,
 } from "@/components/list";
 import { PageLink } from "@/components/page-link";
@@ -143,11 +144,7 @@ export const FleetReleases = ({
   const counts = releaseCounts(rows);
   const found = releasesFound(releasesUnder(rows, state), query);
 
-  const { shown, widest } = useFilled(
-    found.slice(0, NEWEST),
-    `${state} ${query}`,
-    { words: widthWords }
-  );
+  const fill = useFilled(found.slice(0, NEWEST), { words: widthWords });
 
   const draw = (row: ReleaseRow) => (
     <Row
@@ -207,8 +204,8 @@ export const FleetReleases = ({
       ) : (
         <FlushTable label="Releases">
           <FlushHead heads={RELEASE_HEADS} />
-          <tbody>{shown.map(draw)}</tbody>
-          <WidestRows of={widest}>{draw}</WidestRows>
+          <ListRows fill={fill}>{draw}</ListRows>
+          <WidestRows of={fill.widest}>{draw}</WidestRows>
         </FlushTable>
       )}
       {found.length > NEWEST ? (
