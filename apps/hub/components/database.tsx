@@ -13,7 +13,7 @@ import { DatabaseBackups } from "@/components/database-backups";
 import {
   ConnectForm,
   ConnectionRow,
-  ConnectNote,
+  ConnectNotes,
   useConnectsOf,
 } from "@/components/database-connect";
 import { DatabaseStandingText } from "@/components/database-parts";
@@ -454,18 +454,7 @@ const Connected = ({
           ))}
         </ul>
       )}
-      {connects.length === 0 ? null : (
-        <div className="border-line flex flex-col gap-3 border-t p-4 empty:hidden">
-          {connects.map((connect) => (
-            <ConnectNote
-              connect={connect}
-              key={connect.asked.project}
-              machine={machine}
-              projects={projects}
-            />
-          ))}
-        </div>
-      )}
+      <ConnectNotes connects={connects} machine={machine} projects={projects} />
       {open && canConnect ? (
         <ConnectForm
           databases={databasesIn(machines)}
