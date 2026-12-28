@@ -482,12 +482,6 @@ const noHistory = (startedAt: string) =>
     vitals: {},
   }) satisfies History;
 
-const endOf = (kv: Kv, now: number) =>
-  Option.match(sampledMinute(kv), {
-    onNone: () => now,
-    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
-  });
-
 const seenAt = (
   kv: Kv,
   attachments: readonly Attachment[],
@@ -497,7 +491,11 @@ const seenAt = (
 ) => {
   const sampled = sampledMinute(kv);
 
-  const end = endOf(kv, now);
+  const end = Option.match(sampled, {
+    onNone: () => now,
+    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
+  });
+
   const kept = readAt(kv, end);
   const resumed = Option.isSome(sampled) ? kept : undefined;
   const halves = halvesIn(kv);
@@ -545,6 +543,20 @@ export const servedNow = (
   saved: Saved = NOTHING_SAVED
 ) => seenAt(kv, attachments, now, signer, saved).machines;
 
+const withDay = (
+  kv: Kv,
+  { day: { end, kept }, machines }: ReturnType<typeof seenAt>
+) => {
+  const newest = Math.floor(end / SAMPLE_MS);
+
+  const history: History =
+    kept === undefined
+      ? noHistory(machines.generatedAt)
+      : dayAt(kv, kept, newest);
+
+  return { newest, shown: { ...machines, history } satisfies Served };
+};
+
 /**
  * The machines whose sockets are open, as their reports say, and every other machine the hub
  * remembers, as offline, each with the latest inventory the hub kept of it, the history of the
@@ -558,32 +570,25 @@ export const served = (
   now: number,
   signer: Pick<Signer, "key" | "fingerprint"> | null = null,
   saved: Saved = NOTHING_SAVED
-) => {
-  const { day, machines } = seenAt(kv, attachments, now, signer, saved);
-
-  const history: History =
-    day.kept === undefined
-      ? noHistory(machines.generatedAt)
-      : dayAt(kv, day.kept, Math.floor(day.end / SAMPLE_MS));
-
-  return { ...machines, history } satisfies Served;
-};
+) => withDay(kv, seenAt(kv, attachments, now, signer, saved)).shown;
 
 /**
  * `served` with its history marked, for a page that asks later for only the samples after it. The
  * number of a sample is its minute, and a run is the minute the hub took its first sample in.
  */
-export const servedMarked = (...asked: Parameters<typeof served>) => {
-  const shown = served(...asked);
-  const [kv, , now] = asked;
+export const servedMarked = (
+  kv: Kv,
+  attachments: readonly Attachment[],
+  now: number,
+  signer: Pick<Signer, "key" | "fingerprint"> | null = null,
+  saved: Saved = NOTHING_SAVED
+) => {
+  const seen = seenAt(kv, attachments, now, signer, saved);
+  const { newest, shown } = withDay(kv, seen);
   const first = Date.parse(shown.history.startedAt);
 
   return {
     ...shown,
-    history: marked(
-      shown.history,
-      Math.floor(first / SAMPLE_MS),
-      Math.floor(endOf(kv, now) / SAMPLE_MS)
-    ),
+    history: marked(shown.history, Math.floor(first / SAMPLE_MS), newest),
   };
 };
