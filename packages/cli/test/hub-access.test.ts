@@ -571,7 +571,7 @@ describe.each(HUBS)("the allow list on %s", (_hub, over) => {
     expect(
       await played.status(SIGNED_IN, "DELETE", `${ALLOWED}/${ada.id}`)
     ).toBe(200);
-    expect(roleOf(played, ADA)).toBe(null);
+    expect(roleOf(played, ADA)).toBeNull();
     expect(await played.status(SIGNED_IN, "DELETE", `/api/people/${BOB}`)).toBe(
       200
     );
@@ -596,7 +596,7 @@ describe.each(HUBS)("the allow list on %s", (_hub, over) => {
     expect(
       await played.status(ownerCalled(ADA), "DELETE", `${ALLOWED}/${id}`)
     ).toBe(200);
-    expect(roleOf(played, ADA)).toBe(null);
+    expect(roleOf(played, ADA)).toBeNull();
   });
 
   test("somebody whose address no longer matches is out at their next sign-in, or in by another row", async () => {
@@ -685,7 +685,7 @@ describe.each(HUBS)("the allow list on %s", (_hub, over) => {
     expect(cookie).not.toContain("session");
     await played.allow("ada@home.example");
     await played.signIn(ADA);
-    expect(roleOf(played, ADA)).toBe(null);
+    expect(roleOf(played, ADA)).toBeNull();
 
     await played.allow("ada", "member");
     expect(roleOf(played, ADA)).toBe("member");
@@ -1078,7 +1078,7 @@ describe.each(HUBS)("who may change who comes in to %s", (_hub, over) => {
         role: "owner",
       })
     ).toBe(403);
-    expect(roleOf(played, ADA)).toBe(null);
+    expect(roleOf(played, ADA)).toBeNull();
     expect(played.people.access.all()).toEqual([]);
   });
 
@@ -1287,7 +1287,7 @@ test.each([
     const { cookie } = await played.signIn(ADA);
 
     expect(cookie).not.toContain("session");
-    expect(roleOf(played, ADA)).toBe(null);
+    expect(roleOf(played, ADA)).toBeNull();
 
     played.sql("DROP TRIGGER fail");
     await played.signIn(ADA);
@@ -1313,7 +1313,7 @@ test("a first sign-in by the list that fails leaves the next one to work", async
   people.allow({ ...domain, named: domain.who, role: "viewer" }, 0);
   const { signIn } = signingIn(people, SIGN_IN);
   await signIn(ADA);
-  expect(roleOf({ people }, ADA)).toBe(null);
+  expect(roleOf({ people }, ADA)).toBeNull();
 
   isFull = false;
   await signIn(ADA);
