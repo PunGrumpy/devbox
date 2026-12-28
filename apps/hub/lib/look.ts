@@ -1,3 +1,5 @@
+import { waitingName } from "@/lib/access";
+import type { Waiting } from "@/lib/access";
 import { keyOf, staleText } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import {
@@ -89,13 +91,23 @@ interface NoticeLook {
   readonly severity: Severity;
 }
 
+interface RequestsLook {
+  readonly at: string | null;
+  readonly detail: string;
+  readonly kind: "requests";
+  readonly sentence: string;
+  readonly severity: Severity;
+}
+
 /**
  * Something that needs a look: an item a machine raises, a project or a database that stands badly,
- * or a place the hub's notices do not reach.
+ * a place the hub's notices do not reach, or people who asked to join. All who asked are one, so
+ * strangers cannot fill the page.
  */
 export type Look =
   | DatabaseLook
   | NoticeLook
+  | RequestsLook
   | {
       readonly at: string | null;
       readonly item: Item;
@@ -301,6 +313,8 @@ interface Heard {
   /** Where the hub sends its notices, or nothing while it has not said. */
   readonly places?: readonly NoticePlace[];
   readonly projects: readonly Project[];
+  /** Who asked to join, or nothing while the hub has not said, or for somebody who may not answer. */
+  readonly requests?: readonly Waiting[];
   readonly troubles?: Snapshot["projectTroubles"];
 }
 
@@ -531,6 +545,25 @@ const placeLooks = (place: NoticePlace) => {
       ];
 };
 
+const requestLooks = (requests: readonly Waiting[]) => {
+  const [first] = requests;
+
+  return first === undefined
+    ? []
+    : [
+        {
+          at: first.askedAt,
+          detail: "Let them in with a role, or say no.",
+          kind: "requests",
+          sentence:
+            requests.length === 1
+              ? `${waitingName(first)} asks to join.`
+              : `${requests.length} people ask to join.`,
+          severity: "warning",
+        } satisfies RequestsLook,
+      ];
+};
+
 const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
 
 const looksOfProject = remember(
@@ -555,7 +588,7 @@ const lookOfItem = remember(
 
 /**
  * Everything that needs a look, newest first: what each machine raises, every place the last notice
- * did not reach, and every project that is down, waits for its deploy key, or whose last deploy or
+ * did not reach, who asked to join, and every project that is down, waits for its deploy key, or whose last deploy or
  * backup failed. The hub finds project `troubles` itself, and those stand for each project the page
  * has not read, or could not, and for none once it has read them all. Backups that stopped working are always its word. It sends none for databases, so those are read from what
  * their machine reports: one that failed, does not run, or whose last backup failed. A device that is
@@ -570,6 +603,7 @@ export const looksOf = ({
   now,
   places = [],
   projects,
+  requests = [],
   troubles,
 }: Heard) => {
   if (machines.length === 0) {
@@ -602,6 +636,7 @@ export const looksOf = ({
       return machine === undefined ? [] : databaseLooks(database, machine, now);
     }),
     ...places.flatMap<Look>(placeLooks),
+    ...requestLooks(requests),
     ...items.flatMap<Look>((item) => {
       const machine = reporting.get(item.machine);
 
@@ -644,6 +679,10 @@ export const idOf = (look: Look) => {
 
   if (look.kind === "notice-place") {
     return `${look.kind} ${look.place.id}`;
+  }
+
+  if (look.kind === "requests") {
+    return look.kind;
   }
 
   const { machine, name } =
