@@ -1,7 +1,9 @@
 import {
   fittedOn,
   keptOn,
+  LEAST_ZOOM,
   middleOf,
+  READABLE_ZOOM,
   showing,
   wheeled,
   ZOOM_STEP,
@@ -55,6 +57,7 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
   let cover: Cover = { bottom: 0, right: 0 };
   let view: View = { x: 0, y: 0, zoom: 1 };
   let isFitted = true;
+  let least: number = READABLE_ZOOM;
   let still = 0;
 
   const measured = () =>
@@ -91,7 +94,7 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
 
   const fit = (isGlide = false) => {
     isFitted = true;
-    place(fittedOn(stage), isGlide);
+    place(fittedOn(stage, least), isGlide);
   };
 
   const moving = () => {
@@ -239,7 +242,7 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
     stage = next;
 
     if (!isSame) {
-      place(isFitted ? fittedOn(stage) : keptOn(view, stage));
+      place(isFitted ? fittedOn(stage, least) : keptOn(view, stage));
     }
   });
 
@@ -288,6 +291,7 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
 
   return {
     fit: () => {
+      least = LEAST_ZOOM;
       fit(true);
     },
     stop: () => {

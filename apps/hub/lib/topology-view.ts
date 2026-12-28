@@ -23,15 +23,17 @@ export interface Stage {
   readonly room: Size;
 }
 
-export const LEAST_ZOOM = 0.4;
+export const LEAST_ZOOM = 0.2;
 export const MOST_ZOOM = 1.6;
+
+/** The least that the map opens at. Smaller letters are hard to read. */
+export const READABLE_ZOOM = 0.85;
 
 /** How much one press makes the map larger. */
 export const ZOOM_STEP = 1.2;
 
 const EDGE = 24;
 const FOOT = 44;
-const READABLE = 0.7;
 const BESIDE = 12;
 const UNDER_BAR = 16;
 const KEPT = 64;
@@ -40,17 +42,17 @@ const clamp = (value: number, least: number, most: number) =>
   Math.max(least, Math.min(most, value));
 
 /**
- * The whole map on the stage, no larger than it is. It stays large enough to read, so of a tall one
- * the top shows. It leaves the room that the panel covers.
+ * The whole map on the stage, no larger than it is. A tall one gets no smaller than `least`, so its
+ * top shows. It leaves the room that the panel covers.
  */
-export const fittedOn = ({ cover, map, room }: Stage) => {
+export const fittedOn = ({ cover, map, room }: Stage, least: number) => {
   const free = room.width - cover.right;
   const tall = room.height - FOOT;
 
   const whole = Math.min(
     1,
     (room.width - EDGE * 2) / map.width,
-    Math.max(READABLE, (tall - EDGE) / map.height)
+    Math.max(least, (tall - EDGE) / map.height)
   );
 
   const zoom = clamp(

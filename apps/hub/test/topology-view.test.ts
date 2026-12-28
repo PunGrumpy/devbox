@@ -6,6 +6,7 @@ import {
   LEAST_ZOOM,
   middleOf,
   MOST_ZOOM,
+  READABLE_ZOOM,
   showing,
   wheeled,
   zoomedAt,
@@ -22,26 +23,36 @@ const stage = (over: Partial<Stage> = {}) =>
     ...over,
   }) satisfies Stage;
 
+const opened = (on: Stage) => fittedOn(on, READABLE_ZOOM);
+
 const TALL = stage({ map: { height: 4000, width: 780 } });
 
 describe("a map that is fitted", () => {
   test("stands in the middle at its own size where there is room", () => {
-    expect(fittedOn(stage())).toEqual({ x: 190, y: 78, zoom: 1 });
+    expect(opened(stage())).toEqual({ x: 190, y: 78, zoom: 1 });
   });
 
   test("leaves the panel its room, and shrinks for it", () => {
-    const { x, zoom } = fittedOn(stage({ cover: { bottom: 0, right: 332 } }));
+    const { x, zoom } = opened(stage({ cover: { bottom: 0, right: 332 } }));
 
     expect(x).toBeGreaterThanOrEqual(12);
     expect(x + 780 * zoom).toBeLessThanOrEqual(1160 - 332);
   });
 
   test("stays large enough to read and shows its top where it is tall", () => {
-    expect(fittedOn(TALL)).toMatchObject({ y: 24, zoom: 0.7 });
+    expect(opened(TALL)).toMatchObject({ y: 24, zoom: READABLE_ZOOM });
+  });
+
+  test("shows all of a tall one to somebody who asks for it", () => {
+    const tall = stage({ map: { height: 1200, width: 780 } });
+    const { y, zoom } = fittedOn(tall, LEAST_ZOOM);
+
+    expect(y).toBe(24);
+    expect(y + 1200 * zoom).toBeLessThanOrEqual(620);
   });
 
   test("is as wide as a narrow stage at most", () => {
-    const { x, zoom } = fittedOn(
+    const { x, zoom } = opened(
       stage({
         map: { height: 420, width: 700 },
         room: { height: 680, width: 640 },
@@ -86,18 +97,18 @@ describe("a map that is moved", () => {
   });
 
   test("lets the page scroll on where the wheel can move it no further", () => {
-    const top = fittedOn(TALL);
+    const top = opened(TALL);
     const down = wheeled(top, { x: 0, y: 120 }, TALL);
 
     expect(wheeled(top, { x: 0, y: -120 }, TALL)).toBeNull();
     expect(down).toMatchObject({ x: top.x, y: top.y - 120 });
-    expect(wheeled(fittedOn(stage()), { x: 0, y: 120 }, stage())).toBeNull();
+    expect(wheeled(opened(stage()), { x: 0, y: 120 }, stage())).toBeNull();
   });
 
   test("reaches its foot with the wheel", () => {
-    const end = wheeled(fittedOn(TALL), { x: 0, y: 90_000 }, TALL);
+    const end = wheeled(opened(TALL), { x: 0, y: 90_000 }, TALL);
 
-    expect(end?.y).toBeCloseTo(620 - 44 - 4000 * 0.7);
+    expect(end?.y).toBeCloseTo(620 - 44 - 4000 * READABLE_ZOOM);
   });
 
   test("moves by the least that shows a thing, and not at all where it shows", () => {
