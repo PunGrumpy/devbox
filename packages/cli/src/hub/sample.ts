@@ -43,8 +43,9 @@ export type ServedHost = Inventory & { readonly receivedAt: string };
 /**
  * What the hub says of the half it merged into a machine: when it received that half, as an ISO
  * time, or null before it has read one, and why it passed over the latest half it was sent, or null
- * when it read it. Once the machine's devboxd says the half is missing, the hub takes no `t3` from
- * the half it kept, so a workspace that stopped answering never reads as running T3 Code.
+ * when it read it. Once the machine's devboxd says the half is missing, the hub takes neither `t3`
+ * nor `t3Work` from the half it kept, so a workspace that stopped answering never reads as running
+ * T3 Code or an agent in it.
  */
 export interface ServedHalf {
   readonly receivedAt: string | null;
@@ -307,6 +308,7 @@ const withHalves = (halves: Halves, attachments: readonly Attachment[]) =>
               ...report,
               ...half,
               t3: heardOfT3 && half.t3 !== undefined ? half.t3 : report.t3,
+              t3Work: heardOfT3 ? half.t3Work : undefined,
             },
           },
         }) satisfies Attachment,
