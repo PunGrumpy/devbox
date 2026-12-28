@@ -6,7 +6,13 @@ import {
   PopoverContent,
   PopoverTitle,
 } from "@ui-sdk/react/popover";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { RefObject } from "react";
 
 import { CopyLabel, CopyLink, useCopied } from "@/components/copy";
@@ -208,6 +214,8 @@ interface AskProps {
  * the page does not move. Focus lands on Cancel, so a second Enter does not confirm by accident;
  * Escape and a press outside cancel, and a press on `anchor` is left to it, which takes the
  * question back. Focus goes back to `anchor` unless a request is on its way, while it is disabled.
+ * Every row of a list has one, so there is nothing until its first question, which finds it closed
+ * and opens it: one that starts open loses its focus to the menu it was asked from.
  */
 export const Ask = ({
   anchor,
@@ -219,6 +227,16 @@ export const Ask = ({
   sending,
 }: AskProps) => {
   const cancel = useRef<HTMLButtonElement>(null);
+  const [hasAsked, setHasAsked] = useState(open);
+  const isThere = useDeferredValue(hasAsked);
+
+  if (open && !hasAsked) {
+    setHasAsked(true);
+  }
+
+  if (!hasAsked) {
+    return null;
+  }
 
   return (
     <Popover
@@ -241,7 +259,7 @@ export const Ask = ({
 
         onCancel();
       }}
-      open={open}
+      open={open && isThere}
     >
       <PopoverContent
         align="end"
