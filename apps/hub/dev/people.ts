@@ -21,6 +21,7 @@ const COOKIE = /(?:^|;\s*)devbox-role=(?<role>[a-z]+)/u;
 const YOU = {
   demo: ["4242", "made-up-user"],
   empty: ["4242", "made-up-user"],
+  few: ["4242", "made-up-user"],
   many: ["4242", "made-up-user"],
   one: ["7", "jo"],
   worst: ["4242", "aleksandra-wisniewska-kowalczyk-dev-ops"],

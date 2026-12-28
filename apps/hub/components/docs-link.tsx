@@ -1,8 +1,9 @@
+import type { PropsWithChildren } from "react";
+
 import { UNDERLINED_LINK } from "@/components/frame";
 import { DOCS } from "@/lib/integrations";
 
-interface DocsLinkProps {
-  children: string;
+interface DocsLinkProps extends PropsWithChildren {
   /** The page of the docs and the part of it, such as `databases.md#back-it-up`. */
   to: string;
 }

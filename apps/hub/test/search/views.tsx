@@ -277,6 +277,8 @@ const ADDRESSES = [
   "#/machines/%E0%A4%A",
   "#/machines/ghost/logs?unit=%00",
   "#/topology",
+  "#/topology/machine/edge-7",
+  "#/topology/project/edge-7/ghost",
 ] as const;
 
 const addressOf = (random: Random) =>

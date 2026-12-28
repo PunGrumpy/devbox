@@ -235,9 +235,11 @@ const databaseSchema = z.object({
 });
 
 const hostSchema = z.object({
-  databases: z
-    .array(databaseSchema.nullable().catch(null))
-    .transform((databases) => databases.filter((each) => each !== null))
+  databases: readOnce(
+    z
+      .array(databaseSchema.nullable().catch(null))
+      .transform((databases) => databases.filter((each) => each !== null))
+  )
     .optional()
     .catch(undefined),
   disks: z.array(
@@ -249,13 +251,15 @@ const hostSchema = z.object({
       used: z.number().nonnegative(),
     })
   ),
-  ports: z.array(
-    z.object({
-      address: z.string(),
-      port: z.number().int(),
-      process: z.string().nullable(),
-      protocol: z.string(),
-    })
+  ports: readOnce(
+    z.array(
+      z.object({
+        address: z.string(),
+        port: z.number().int(),
+        process: z.string().nullable(),
+        protocol: z.string(),
+      })
+    )
   ),
   processes: z.array(
     z.object({

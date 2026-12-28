@@ -255,11 +255,31 @@ describe("route", () => {
       { kind: "releases" },
       { kind: "releases", state: "failed" },
       { kind: "topology" },
+      {
+        kind: "topology",
+        pick: { kind: "machine", machine: "lab/7", name: "lab/7" },
+      },
+      {
+        kind: "topology",
+        pick: { kind: "service", machine: "lab/7", name: "a b.service" },
+      },
       { kind: "activity", show: "all" },
       { kind: "activity", show: "setup" },
       { kind: "activity", show: "failed" },
     ] as const) {
       expect(parseRoute(hrefOf(route))).toEqual(route);
+    }
+  });
+
+  test("an address that names nothing the map has opens the whole map", () => {
+    for (const hash of [
+      "#/topology/",
+      "#/topology/ghost/edge-7/shop",
+      "#/topology/project/edge-7",
+      "#/topology/project",
+      "#/topology/machine/",
+    ]) {
+      expect(parseRoute(hash)).toEqual({ kind: "topology" });
     }
   });
 

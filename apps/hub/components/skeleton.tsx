@@ -51,7 +51,6 @@ import {
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
 import { ProjectMark, SubjectMark } from "@/components/subject-mark";
-import { HUB_TILE } from "@/components/topology";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
 import { LOOK_BANDS } from "@/lib/look";
@@ -445,36 +444,22 @@ const NewMachine = ({
   );
 };
 
-const BANKS = ["above", "below"];
+const SITES = FEW.slice(0, 4);
 
-const PEERS = FEW.slice(0, 4);
-
-const Topology = () => (
-  <div className="@container">
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <p className="font-heading text-lg">Hub connections</p>
-      <span className="h-4 @max-xl:order-last @max-xl:w-full" />
-      <SearchBox>Search machines</SearchBox>
-    </div>
-    <div className="topology-switch">
-      <span className="topology-hub">
-        <span className={HUB_TILE}>
-          <HubLogo className="size-9" />
-          <Word letters={6} />
-        </span>
-      </span>
-      {BANKS.map((bank) => (
-        <span className="topology-bank" key={bank}>
-          {PEERS.map((peer) => (
-            <span className="topology-tile" key={peer}>
-              <span className={`${PANEL} block h-full p-2`}>
-                <span className="topology-device" />
-                <span className="topology-caption min-h-14 text-sm">
-                  <Word letters={peer} />
-                </span>
-              </span>
-            </span>
-          ))}
+export const TopologySkeleton = () => (
+  <div className="flex flex-col gap-4">
+    <Toolbar>
+      <SearchBox>Search the map</SearchBox>
+    </Toolbar>
+    <div>
+      {SITES.map((site, index) => (
+        <span
+          className="border-line flex flex-col gap-3 border-t py-4 text-sm"
+          key={site}
+          style={fadeAt(index, SITES.length)}
+        >
+          <Word letters={site} />
+          <Word letters={site + 24} />
         </span>
       ))}
     </div>
@@ -593,7 +578,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "topology": {
-      return <Topology />;
+      return <TopologySkeleton />;
     }
 
     default: {
