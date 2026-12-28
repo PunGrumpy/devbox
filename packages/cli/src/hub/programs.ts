@@ -3,7 +3,7 @@ import type { ProgramState } from "@devbox/machine/vitals.ts";
 
 import { own } from "./own.ts";
 
-export type Alarming = Extract<ProgramState, "blocked" | "failed">;
+type Alarming = Extract<ProgramState, "blocked" | "failed">;
 
 export interface Programs {
   readonly [machine: string]: Readonly<Record<string, Alarming>>;

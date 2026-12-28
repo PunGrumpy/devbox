@@ -11,7 +11,7 @@ import type { HubRequest } from "./login.ts";
 import type { Change, Sql } from "./record.ts";
 import { tableIn } from "./table.ts";
 
-export const AGENT_TOKENS_PATH = "/api/agent-tokens";
+const AGENT_TOKENS_PATH = "/api/agent-tokens";
 
 const ONE_PATH = /^\/api\/agent-tokens\/(?<id>[^/]+)$/u;
 

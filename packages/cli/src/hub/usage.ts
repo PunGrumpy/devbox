@@ -3,9 +3,9 @@ import type { DiskedSnapshot, Watched } from "./disks.ts";
 import { usageOf } from "./history.ts";
 import { own } from "./own.ts";
 
-export type Reading = "disk" | "memory" | "load";
+type Reading = "disk" | "memory" | "load";
 
-export type Level = "ok" | "warning" | "high";
+type Level = "ok" | "warning" | "high";
 
 /** What was last said about one reading, and a level seen since that has not yet held. */
 export interface Told {

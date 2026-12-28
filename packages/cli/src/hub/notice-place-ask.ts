@@ -12,7 +12,7 @@ import type {
 import type { Change } from "./record.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 
-export const NOTICE_PLACES_PATH = "/api/notice-places";
+const NOTICE_PLACES_PATH = "/api/notice-places";
 
 const ONE_PATH = /^\/api\/notice-places\/(?<id>[^/]+)$/u;
 

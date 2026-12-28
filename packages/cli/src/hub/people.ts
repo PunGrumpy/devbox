@@ -16,7 +16,7 @@ import type { Asker, Change, HubDatabase, Sql } from "./record.ts";
 import { Role } from "./roles.ts";
 import { madeOnce } from "./table.ts";
 
-export const PEOPLE_PATH = "/api/people";
+const PEOPLE_PATH = "/api/people";
 
 const PERSON_PATH = /^\/api\/people\/(?<id>[^/]+)$/u;
 
@@ -519,7 +519,7 @@ export const NOT_SAVED = refuse(
 const listOf = (people: People) =>
   Effect.map(people.learnLogins, () => json(200, { people: people.all() }));
 
-export interface Asking {
+interface Asking {
   readonly people: People;
   readonly by: Option.Option<Asker>;
   readonly now: number;

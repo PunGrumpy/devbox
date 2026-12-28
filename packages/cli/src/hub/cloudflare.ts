@@ -124,7 +124,7 @@ const PER_PAGE = 50;
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
 
-export type Named = typeof Named.Type;
+type Named = typeof Named.Type;
 
 const Verified = Schema.Struct({ status: Schema.String });
 
@@ -135,7 +135,7 @@ const Rule = Schema.Struct({
   enabled: Schema.optional(Schema.Boolean),
 });
 
-export type Rule = typeof Rule.Type;
+type Rule = typeof Rule.Type;
 
 const Ruleset = Schema.Struct({
   id: Schema.String,
@@ -150,7 +150,7 @@ const Tunnel = Schema.Struct({
   config_src: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-export type Tunnel = typeof Tunnel.Type;
+type Tunnel = typeof Tunnel.Type;
 
 const DnsRecord = Schema.Struct({
   id: Schema.String,
@@ -332,7 +332,7 @@ export const cloudflareApi = (bearer: string) => {
   };
 };
 
-export type CloudflareApi = ReturnType<typeof cloudflareApi>;
+type CloudflareApi = ReturnType<typeof cloudflareApi>;
 
 /** A refusal as an error a command prints, which says what Cloudflare said. */
 export const failed = (doing: string) => (error: CloudflareRefused) =>

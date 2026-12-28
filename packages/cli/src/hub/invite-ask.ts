@@ -11,7 +11,7 @@ import { askedOfHub, recorded, writtenDown } from "./record.ts";
 import type { Asker, Change, RecordBook } from "./record.ts";
 import { Role } from "./roles.ts";
 
-export const INVITES_PATH = "/api/invites";
+const INVITES_PATH = "/api/invites";
 
 /** Where somebody signed in to GitHub, who may not use the hub, takes an invite. */
 export const TAKE_INVITE_PATH = "/api/invites/take";
@@ -198,7 +198,7 @@ const shown = ({ expires, id, invited, role }: Invite) => ({
   expiresAt: new Date(expires).toISOString(),
 });
 
-export interface InvitesAsking {
+interface InvitesAsking {
   readonly people: People;
   readonly record: RecordBook;
   readonly github: Option.Option<GitHubSignIn>;
