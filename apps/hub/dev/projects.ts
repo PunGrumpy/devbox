@@ -524,7 +524,8 @@ const listIn = (dataset: Dataset) => {
       return worst();
     }
 
-    case "empty": {
+    case "empty":
+    case "few": {
       return [];
     }
 

@@ -405,6 +405,10 @@ export const databasesIn = (
   machine: string,
   databases: readonly Database[]
 ) => {
+  if (dataset === "few") {
+    return [];
+  }
+
   if (dataset === "worst") {
     return databases.map(worst);
   }
