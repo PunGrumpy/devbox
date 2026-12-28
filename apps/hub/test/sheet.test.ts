@@ -99,7 +99,11 @@ describe("the sheet", () => {
 
     expect(sameSpec(edited, DEFAULTS)).toBe(false);
 
-    const back = sheetReducer(edited, { type: "defaults" });
+    const back = sheetReducer(edited, {
+      like: null,
+      spec: DEFAULTS,
+      type: "like",
+    });
 
     expect(back).toMatchObject({
       agents: ["claude", "codex"],
@@ -650,7 +654,7 @@ describe("installing from one of your machines", () => {
         { field: "host", type: "target", value: "edge-9" },
         { type: "installer", value: "edge-2" },
         { tick: { id: "go", kind: "tools" }, type: "tick" },
-        { type: "defaults" },
+        { like: null, spec: DEFAULTS, type: "like" },
         { type: "starting" },
         { type: "back" },
       ] as const) {
@@ -908,7 +912,7 @@ describe("watching for a pasted machine", () => {
 
     for (const event of [
       { tick: { id: "node", kind: "tools" }, type: "tick" },
-      { type: "defaults" },
+      { like: null, spec: DEFAULTS, type: "like" },
       { type: "way", value: "install" },
     ] as const) {
       expect(copied(event).phase).toEqual({ kind: "minted", minted: MINTED });

@@ -27,13 +27,16 @@ import {
 import { ACTION, PRIMARY } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
+import { AccountsFollow, LikeStep } from "@/components/like-machine";
 import { RunMark } from "@/components/mark";
 import { AllowedOps } from "@/components/op-ticks";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
+import { canCopyFrom } from "@/lib/copy-setup";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
+import { specLike } from "@/lib/like";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, sameSpec } from "@/lib/recipe";
@@ -216,7 +219,15 @@ const pasteNote = (enroll: boolean, run: Run, phase: Phase) => {
     : null;
 };
 
-interface CommandStepProps {
+/** What the two ways to put devbox on a machine share as a step. */
+interface WayStepProps {
+  /** Chooses between the two ways, where there are two. */
+  methods?: ReactNode;
+  /** Which step it is: the first, unless one before it asks what the machine is like. */
+  number?: number;
+}
+
+interface CommandStepProps extends WayStepProps {
   copyRef: Ref<HTMLButtonElement>;
   enroll: boolean;
   /** The name field, which the form draws so it can find a field that needs fixing. */
@@ -226,13 +237,15 @@ interface CommandStepProps {
 }
 
 /**
- * The first step of One command: the machine's name, then the command to run there, how long its
+ * The step of One command: the machine's name, then the command to run there, how long its
  * code works, and the button that makes the command, or copies it once there is one.
  */
 export const CommandStep = ({
   copyRef,
   enroll,
   fields,
+  methods,
+  number = 1,
   run,
   sheet,
 }: CommandStepProps) => {
@@ -243,9 +256,10 @@ export const CommandStep = ({
 
   return (
     <Step
-      number={1}
+      number={number}
       title={`Run this on ${sheet.name.trim() === "" ? "the machine" : sheet.name.trim()}`}
     >
+      {methods}
       {fields}
       {shows ? (
         <div className={ARRIVE}>
@@ -270,7 +284,7 @@ export const CommandStep = ({
   );
 };
 
-interface InstallStepProps {
+interface InstallStepProps extends WayStepProps {
   dispatch: Dispatch<SheetEvent>;
   /** The fields, which the form draws so it can find one that needs fixing. */
   fields: ReactNode;
@@ -307,7 +321,7 @@ const From = ({
 );
 
 /**
- * The first step of Over SSH: the name, how one of your machines reaches the new one, the button
+ * The step of Over SSH: the name, how one of your machines reaches the new one, the button
  * that starts the install and which machine runs it, then the install's log as it goes.
  */
 export const InstallStep = ({
@@ -315,6 +329,8 @@ export const InstallStep = ({
   fields,
   installers,
   machines,
+  methods,
+  number = 1,
   run,
   sheet,
 }: InstallStepProps) => {
@@ -322,8 +338,9 @@ export const InstallStep = ({
   const installer = installerOf(sheet, installers);
 
   return (
-    <Step number={1} title="Install it from one of yours">
-      <p className="text-muted -mt-2 text-sm">
+    <Step number={number} title="Install it from one of yours">
+      {methods}
+      <p className="text-muted text-sm">
         {`${installer} connects over ssh with its own key, so the new machine must already accept it.`}
       </p>
       {fields}
@@ -365,22 +382,46 @@ const Waiting = ({ name }: { name: string }) => (
   </div>
 );
 
+const openMachine = (name: string) =>
+  ({
+    label: `Open ${name}`,
+    route: { name, kind: "machine", tab: "overview" },
+  }) as const;
+
+const NO_MACHINES: readonly Machine[] = [];
+
 interface ArrivalStepProps {
   dispatch: Dispatch<SheetEvent>;
+  /** The machine the new one starts out like, or null for devbox's defaults. */
+  from?: Machine | null;
+  machines?: readonly Machine[];
+  number?: number;
   sheet: Sheet;
 }
 
 /**
- * The second step: the page watches for the new machine, says so live, and once it reports says
- * that and leads to it.
+ * The last step: the page watches for the new machine, says so live, and once it reports says
+ * that and leads to it. One that starts out like another gets the accounts of that one then, and the
+ * page leads to what is left to do for them.
  */
-export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
+export const ArrivalStep = ({
+  dispatch,
+  from = null,
+  machines = NO_MACHINES,
+  number = 2,
+  sheet,
+}: ArrivalStepProps) => {
   const arrival = arrivalOf(sheet);
   const leads = arrival.kind === "arrived" || arrival.kind === "unsure";
 
+  const to =
+    arrival.kind === "arrived" ? machineNamed(machines, arrival.name) : null;
+
+  const next = leads ? openMachine(arrival.name) : null;
+
   return (
-    <Step number={2} title="It connects to this hub">
-      <output aria-live="polite" className="block">
+    <Step number={number} title="It connects to this hub">
+      <output aria-live="polite" className="flex flex-col gap-2">
         {arrival.kind === "waiting" ? <Waiting name={arrival.name} /> : null}
         {arrival.kind === "unsure" ? (
           <span
@@ -393,12 +434,22 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
             {`${arrival.name} is connected`}
           </span>
         ) : null}
+        {from === null || to === null ? null : (
+          <AccountsFollow from={from} sheet={sheet} to={to} />
+        )}
       </output>
       {leads || sheet.phase.kind === "waiting" || isLost(sheet.phase) ? (
         <NextSteps
           again="Add another machine"
           dispatch={dispatch}
-          to={leads ? arrival.name : null}
+          to={
+            from === null || to === null
+              ? next
+              : {
+                  label: "See what is left",
+                  route: { from: from.name, kind: "copy-setup", to: to.name },
+                }
+          }
         />
       ) : null}
     </Step>
@@ -407,14 +458,17 @@ export const ArrivalStep = ({ dispatch, sheet }: ArrivalStepProps) => {
 
 interface GetsProps {
   dispatch: Dispatch<SheetEvent>;
+  from: Machine | null;
   fleet: readonly SkillRef[];
   sheet: Sheet;
 }
 
-const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
+const Gets = ({ dispatch, fleet, from, sheet }: GetsProps) => {
   const [open, setOpen] = useState(false);
   const pickerId = useId();
-  const usual = sameSpec(sheet, DEFAULTS);
+  const like = from === null ? null : specLike(from);
+  const spec = like ?? DEFAULTS;
+  const usual = sameSpec(sheet, spec);
 
   return (
     <div className="bg-fg/4 border-line flex flex-col gap-4 border-t px-4 py-3">
@@ -441,11 +495,11 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
             <button
               className={QUIET_BUTTON}
               onClick={() => {
-                dispatch({ type: "defaults" });
+                dispatch({ spec, like: from?.name ?? null, type: "like" });
               }}
               type="button"
             >
-              Reset to defaults
+              {from === null ? "Reset to defaults" : `Reset to ${from.name}`}
             </button>
           </div>
         )}
@@ -566,6 +620,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const base = useId();
   const waiting = withoutSpoke(machines).map(({ name }) => name);
   const installers = installersOf(machines);
+  const sources = machines.filter(canCopyFrom);
 
   const [sheet, dispatch] = useReducer(
     sheetReducer,
@@ -675,6 +730,20 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   };
 
   const fieldProps = { dispatch, ids, problems, sheet, tried: triedIn === way };
+  const from = sheet.like === null ? null : machineNamed(sources, sheet.like);
+  const first = sources.length === 0 ? 1 : 2;
+
+  const wayProps = {
+    methods:
+      installers.length === 0 ? null : (
+        <fieldset className="min-w-0" disabled={!editable(sheet)}>
+          <Methods dispatch={dispatch} way={way} />
+        </fieldset>
+      ),
+    number: first,
+    run,
+    sheet,
+  };
 
   return (
     <form
@@ -685,12 +754,15 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       }}
     >
       <div className="bg-page flex flex-col gap-4 px-4 pt-4 pb-4">
-        {installers.length === 0 ? null : (
-          <fieldset className="min-w-0" disabled={!editable(sheet)}>
-            <Methods dispatch={dispatch} way={way} />
-          </fieldset>
-        )}
         <ol className="flex flex-col gap-6">
+          {sources.length === 0 ? null : (
+            <LikeStep
+              dispatch={dispatch}
+              from={from}
+              machines={sources}
+              sheet={sheet}
+            />
+          )}
           {way === "install" ? (
             <InstallStep
               dispatch={dispatch}
@@ -705,8 +777,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
               }
               installers={installers}
               machines={machines}
-              run={run}
-              sheet={sheet}
+              {...wayProps}
             />
           ) : (
             <CommandStep
@@ -717,15 +788,25 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
                   <NameField {...fieldProps} waiting={waiting} />
                 </fieldset>
               }
-              run={run}
-              sheet={sheet}
+              {...wayProps}
             />
           )}
-          <ArrivalStep dispatch={dispatch} sheet={sheet} />
+          <ArrivalStep
+            dispatch={dispatch}
+            from={from}
+            machines={machines}
+            number={first + 1}
+            sheet={sheet}
+          />
         </ol>
       </div>
       <fieldset className="min-w-0" disabled={!editable(sheet)}>
-        <Gets dispatch={dispatch} fleet={fleetSkills(machines)} sheet={sheet} />
+        <Gets
+          dispatch={dispatch}
+          fleet={fleetSkills(machines)}
+          from={from}
+          sheet={sheet}
+        />
         {enroll && way === "paste" ? (
           <div className="bg-fg/4 border-line border-t px-4 py-3">
             <AllowedOps
