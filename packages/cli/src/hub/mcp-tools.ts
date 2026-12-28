@@ -152,16 +152,18 @@ const lastSeenOf = ({ lastHeard, state, tailscale }: ReadMachine) =>
         .at(-1) ?? null)
     : null;
 
-const platformOf = ({ host, kind, tailscale }: ReadMachine) => ({
-  kind,
-  os:
-    host?.os === undefined
-      ? (tailscale?.os ?? null)
-      : [host.os.name, host.os.version]
-          .filter((part) => part !== null)
-          .join(" "),
-  t3os: host?.os?.t3os ?? null,
-});
+const platformOf = ({ host, kind, os: said, tailscale }: ReadMachine) => {
+  const os = said === undefined ? host?.os : { ...said, ...host?.os };
+
+  return {
+    kind,
+    os:
+      os === undefined
+        ? (tailscale?.os ?? null)
+        : [os.name, os.version].filter((part) => part !== null).join(" "),
+    t3os: os?.t3os ?? null,
+  };
+};
 
 const summaryOf = (machine: ReadMachine) => {
   const { vitals } = machine;

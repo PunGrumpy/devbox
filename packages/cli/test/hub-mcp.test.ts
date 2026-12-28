@@ -141,7 +141,7 @@ const saidIn = (body: string) => {
   return { text: result.content[0]?.text ?? "", isError: result.isError };
 };
 
-const reporting = (name: string, trusts: readonly string[]) =>
+const reporting = (name: string, trusts: readonly string[], t3os: string) =>
   ({
     name,
     latest: {
@@ -159,6 +159,7 @@ const reporting = (name: string, trusts: readonly string[]) =>
         },
         t3: null,
         platform: "linux",
+        os: { id: "ubuntu", name: "Ubuntu", version: "26.04", t3os },
         links: [],
         tailnet: {
           self: {
@@ -317,8 +318,8 @@ const workerHub = ({
     tokens: tokensOf({ HUB_READ_TOKEN: token }),
     settings: NOTHING_SET,
     attachments: () => [
-      reporting("edge-7", [SIGNER.fingerprint]),
-      reporting("edge-8", ["someone-else"]),
+      reporting("edge-7", [SIGNER.fingerprint], "0.0.4"),
+      reporting("edge-8", ["someone-else"], "0.0.8"),
     ],
     linesOf: (name) => (name === "edge-7" ? [line] : []),
     close: (name) => {
@@ -594,6 +595,10 @@ describe("reading machines over MCP", () => {
       diskPercent: 61,
       agents: ["claude", "codex"],
       apps: [{ id: "rex", version: "0.1.0", running: true }],
+    });
+    expect(named("edge-8")).toMatchObject({
+      os: "Ubuntu 26.04",
+      t3os: "0.0.8",
     });
     expect(named("edge-9")).toMatchObject({
       state: "offline",
