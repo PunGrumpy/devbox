@@ -3,11 +3,16 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { z } from "zod";
+
+import { WITHOUT_ROOT } from "@/lib/host";
+import { OPS } from "@/lib/provision";
 import {
   AGENTS,
   APPS,
   commandFor,
   INSTALL_URL,
+  rootCommand,
   targetProblems,
   TOOLS,
 } from "@/lib/recipe";
@@ -246,6 +251,55 @@ describe("commandFor, every combination", () => {
       }
     }
   }
+});
+
+const devboxUp = z
+  .object({ ops: z.array(z.string()), says: z.string() })
+  .parse(
+    await new Response(
+      Bun.spawn([
+        process.execPath,
+        path.join(import.meta.dir, "hub-side", "without-root.ts"),
+      ]).stdout
+    ).json()
+  );
+
+describe("the page's words and ops for devboxd", () => {
+  test("say what a hub misses without it as devbox up does", () => {
+    expect(WITHOUT_ROOT).toBe(devboxUp.says);
+  });
+
+  test("are ops that devbox up takes in --ops, whichever are ticked", () => {
+    const [, ops = ""] =
+      rootCommand(
+        CODE,
+        OPS.map(({ op }) => op)
+      )?.split(" --ops ") ?? [];
+
+    expect(ops.split(",").filter((op) => !devboxUp.ops.includes(op))).toEqual(
+      []
+    );
+  });
+});
+
+describe("rootCommand", () => {
+  test("installs the newest devbox, and adds root and its ops to the flags the machine has", () => {
+    expect(rootCommand(CODE, ["project"])).toBe(
+      `curl -fsSL ${INSTALL_URL} | DEVBOX_JOIN=${CODE} sh -s -- up --root --ops project,workspace`
+    );
+    expect(rootCommand(CODE, [])).toEndWith(" up --root --ops workspace");
+  });
+
+  test.each(["", "a code", "code;id", "$(id)"])(
+    "refuses the code %j",
+    (code) => {
+      expect(rootCommand(code, [])).toBeNull();
+    }
+  );
+
+  test.each(["", "a op", "op;id", "$(id)"])("refuses the op %j", (op) => {
+    expect(rootCommand(CODE, ["project", op])).toBeNull();
+  });
 });
 
 const refused = (input: Recipe) => {

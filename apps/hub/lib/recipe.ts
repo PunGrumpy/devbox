@@ -343,3 +343,13 @@ export const commandFor = (recipe: Recipe) => {
 
   return { ok: true, command: pasteCommand(recipe) } satisfies Built;
 };
+
+/**
+ * The command that adds devboxd, as root, to a machine set up without it, or null for a code or
+ * an op that could carry a shell word. It installs the newest devbox first, since the one there may not know
+ * `--root`. devbox up keeps every flag it is not given, so no other is named.
+ */
+export const rootCommand = (code: string, ops: readonly string[]) =>
+  TOKEN.test(code) && opsFit(ops)
+    ? `${joining(code)} --root ${opsFlag(ops)}`
+    : null;

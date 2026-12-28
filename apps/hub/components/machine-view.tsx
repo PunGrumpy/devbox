@@ -481,6 +481,7 @@ export const MachineView = ({
       <TabPanel base={idBase} current={tab} tab="overview">
         <MachineOverview
           cloudflare={cloudflare}
+          enroll={enroll}
           items={items}
           latency={latency}
           latestT3os={latestT3os}
