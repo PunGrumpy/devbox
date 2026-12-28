@@ -2,10 +2,9 @@ import path from "node:path";
 
 import { Effect, FileSystem, Option } from "effect";
 
-import { AppFailed } from "./apps.ts";
+import { AppFailed, failedAs, mustRun } from "./apps.ts";
 import { browserLibraries } from "./browser-libraries.ts";
 import { Host } from "./host.ts";
-import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
 import { exists } from "./paths.ts";
 import { processEnv, shellQuote } from "./settings.ts";
@@ -63,21 +62,7 @@ interface At {
   readonly setup: boolean;
 }
 
-const must = (argv: readonly string[], options?: RunOptions) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-    const ran = yield* host.run(argv, options);
-
-    if (ran.code !== 0) {
-      return yield* new AppFailed({
-        id: "agent-browser",
-        message: `${argv.join(" ")} exited with ${ran.code}`,
-        hint: ran.stderr.trim() || undefined,
-      });
-    }
-
-    return ran;
-  });
+const must = mustRun("agent-browser");
 
 /**
  * agent-browser from npm into `<data>/.local`, its skill for the chosen agents, and its Chrome for
@@ -232,13 +217,7 @@ export const ensureAgentBrowser = (at: At) =>
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(
-        new AppFailed({ id: "agent-browser", message: error.message })
-      )
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("agent-browser")));
 
 /** Where agent-browser keeps what it downloads and what its users set, `~/.agent-browser`. */
 export const agentBrowserHome = (home: string) =>
@@ -263,12 +242,12 @@ export const removeAgentBrowser = (
     const out = yield* Output;
     const env = processEnv(at.data);
 
-    const installed = (part: string) =>
-      own.has(part) ? Effect.succeed(false) : exists(part);
-
     let changes = 0;
 
-    if (yield* installed(agentBrowserBin(at.data))) {
+    if (
+      !own.has(agentBrowserBin(at.data)) &&
+      (yield* exists(agentBrowserBin(at.data)))
+    ) {
       yield* must(
         [
           at.npm,
@@ -303,7 +282,10 @@ export const removeAgentBrowser = (
       yield* out.check(true, "removed agent-browser's skill from your agents");
     }
 
-    if (yield* installed(agentBrowserBrowsers(at.home))) {
+    if (
+      !own.has(agentBrowserBrowsers(at.home)) &&
+      (yield* exists(agentBrowserBrowsers(at.home)))
+    ) {
       yield* fs.remove(agentBrowserBrowsers(at.home), { recursive: true });
       changes += 1;
       yield* out.check(
@@ -323,10 +305,4 @@ export const removeAgentBrowser = (
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(
-        new AppFailed({ id: "agent-browser", message: error.message })
-      )
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("agent-browser")));

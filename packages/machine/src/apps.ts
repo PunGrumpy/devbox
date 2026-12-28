@@ -12,6 +12,8 @@ import {
   readSavedIds,
 } from "./choice.ts";
 import type { Registry } from "./choice.ts";
+import { Host } from "./host.ts";
+import type { RunOptions } from "./host.ts";
 import { exists } from "./paths.ts";
 
 export const APP_REGISTRY: Registry<AppId> = {
@@ -228,3 +230,26 @@ export class AppFailed extends Schema.TaggedError<AppFailed>()("AppFailed", {
   message: Schema.String,
   hint: Schema.optional(Schema.String),
 }) {}
+
+export const failedAs =
+  (id: AppId) =>
+  ({ message }: { readonly message: string }) =>
+    Effect.fail(new AppFailed({ id, message }));
+
+/** Runs a command the app is not set up without. */
+export const mustRun =
+  (id: AppId) => (argv: readonly string[], options?: RunOptions) =>
+    Effect.gen(function* () {
+      const host = yield* Host;
+      const ran = yield* host.run(argv, options);
+
+      if (ran.code !== 0) {
+        return yield* new AppFailed({
+          id,
+          message: `${argv.join(" ")} exited with ${ran.code}`,
+          hint: ran.stderr.trim() || undefined,
+        });
+      }
+
+      return ran;
+    });

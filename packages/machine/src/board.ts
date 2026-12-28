@@ -3,9 +3,8 @@ import path from "node:path";
 import { Data, Effect, FileSystem, Option, Schema } from "effect";
 
 import type { AppId } from "./app-list.ts";
-import { AppFailed } from "./apps.ts";
+import { AppFailed, failedAs, mustRun } from "./apps.ts";
 import { Host } from "./host.ts";
-import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
 import { owe, readOwed, settle } from "./owed.ts";
 import { exists } from "./paths.ts";
@@ -184,21 +183,7 @@ export const planBoard = (
     });
   });
 
-const must = (argv: readonly string[], options?: RunOptions) =>
-  Effect.gen(function* () {
-    const host = yield* Host;
-    const ran = yield* host.run(argv, options);
-
-    if (ran.code !== 0) {
-      return yield* new AppFailed({
-        id: "board",
-        message: `${argv.join(" ")} exited with ${ran.code}`,
-        hint: ran.stderr.trim() || undefined,
-      });
-    }
-
-    return ran;
-  });
+const must = mustRun("board");
 
 const tooOld = (found: Option.Option<string>, tools: readonly ToolId[]) =>
   new AppFailed({
@@ -451,11 +436,7 @@ export const ensureBoard = (at: At, added: boolean) =>
     }
 
     return changes + (yield* keepRunning(at.board.scope, at));
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "board", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("board")));
 
 const BOARD_SCOPES: readonly BoardScope[] = ["user", "system"];
 
@@ -553,8 +534,4 @@ export const removeBoard = (
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "board", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("board")));

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Effect, FileSystem } from "effect";
 
-import { AppFailed } from "./apps.ts";
+import { AppFailed, failedAs } from "./apps.ts";
 import { Host } from "./host.ts";
 import { Output } from "./output.ts";
 import { exists } from "./paths.ts";
@@ -88,8 +88,4 @@ export const removeHerdr = (home: string) =>
     );
 
     return 1;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "herdr", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("herdr")));
