@@ -62,6 +62,7 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   tunnel: owner,
   untunnel: owner,
   apply: owner,
+  copy: owner,
   install: owner,
   leave: owner,
   reboot: owner,

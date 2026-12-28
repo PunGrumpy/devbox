@@ -3,6 +3,7 @@ import { z } from "zod";
 import { picksText } from "@/lib/activity";
 import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
+import { countWords } from "@/lib/host";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { isProject } from "@/lib/projects";
@@ -153,6 +154,7 @@ const WHAT = new Map<string, (about: About) => string>([
       `Come in as ${roleIn(about)}, with ${allowedIn(about)} on the allow list`,
   ],
   ["connect-cloudflare", () => "Connect Cloudflare"],
+  ["copy", () => "Add what another machine has"],
   ["database", onDatabase],
   [
     "deploy",
@@ -247,15 +249,27 @@ const tokenText = ({ days, deploys, machines }: About) =>
     .filter((part) => part !== null)
     .join(". ");
 
+const copiedText = (lists: Parameters<typeof picksText>[0], count: number) => {
+  const accounts = countWords(count, "agent account");
+
+  return Object.values(lists).every((ids) => ids.length === 0)
+    ? accounts
+    : `${picksText(lists)} · ${accounts}`;
+};
+
 /** What a change was for beyond its title, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
-  if (action === "apply") {
-    return picksText({
+  if (action === "apply" || action === "copy") {
+    const lists = {
       agents: idsIn(about.agents),
       apps: idsIn(about.apps),
       skills: idsIn(about.skills),
       tools: idsIn(about.tools),
-    });
+    };
+
+    return about.accounts === undefined
+      ? picksText(lists)
+      : copiedText(lists, idsIn(about.accounts).length);
   }
 
   if (about.deploys !== undefined || about.days !== undefined) {
@@ -319,6 +333,7 @@ const HUB_PAGES = new Map<string, Route>([
 
 const RUNS: ReadonlySet<string> = new Set([
   "apply",
+  "copy",
   "install",
   "tunnel",
   "untunnel",

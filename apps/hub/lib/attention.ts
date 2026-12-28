@@ -576,6 +576,7 @@ export const SEVERITY_LABEL = {
 
 const FAILED = new Map([
   ["apply", "Could not change its agents, apps, tools and skills."],
+  ["copy", "Could not add everything the other machine has."],
   ["leave", "Could not leave the hub."],
   ["tunnel", "Could not go public."],
   ["untunnel", "Could not leave the internet."],

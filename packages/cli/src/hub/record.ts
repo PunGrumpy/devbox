@@ -114,12 +114,34 @@ const secretWritten = (fields: Fields) =>
     act: fields.sealed === undefined ? "remove" : "write",
   }) satisfies About;
 
+const Copied = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ id: Schema.String }))
+);
+
+const accountIds = ({ accounts }: Fields) =>
+  Option.match(Schema.decodeUnknownOption(Copied)(accounts), {
+    onNone: () => "",
+    onSome: (all) => all.map(({ id }) => id).join(","),
+  });
+
+const copied = (fields: Fields) => {
+  const about: About = Object.fromEntries(
+    Object.entries({
+      ...naming("agents", "apps", "tools", "skills")(fields),
+      accounts: accountIds(fields),
+    }).filter(([, list]) => list !== "" && list !== "none")
+  );
+
+  return about;
+};
+
 const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
   update: naming(),
   pair: naming(),
   tunnel: naming(),
   untunnel: naming(),
   apply: naming("agents", "apps", "tools", "skills"),
+  copy: copied,
   install: naming("name"),
   log: null,
   board: null,
@@ -143,7 +165,7 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
 
 /**
  * Of `fields` only those `ABOUT` names for the action are kept, so one added to a request stays out
- * until someone names it.
+ * until someone names it. An agent account goes by its id, as its name may be an email.
  */
 export const askedOf = (machine: string, action: Action, fields: Fields) =>
   ({

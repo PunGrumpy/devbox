@@ -128,6 +128,12 @@ const Asked = Schema.Struct({
   without: Schema.optionalKey(Schema.String),
   settings: Schema.optionalKey(Schema.String),
   snapshot: Schema.optionalKey(Schema.String),
+  agents: Schema.optionalKey(Schema.String),
+  apps: Schema.optionalKey(Schema.String),
+  tools: Schema.optionalKey(Schema.String),
+  skills: Schema.optionalKey(Schema.String),
+  accounts: Schema.optionalKey(Schema.String),
+  restart: Schema.optionalKey(Schema.String),
 });
 
 const SignedBody = Schema.Struct({

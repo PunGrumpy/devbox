@@ -28,6 +28,9 @@ const RECORDED = entriesOf(new URL("roles.ts", HUB), "LEAST").flatMap(
 const titled = (action: string, about: Change["about"] = {}) =>
   changeTitle(change(1, { about, action }));
 
+const copied = (about: Change["about"]) =>
+  changeDetail(change(1, { about, action: "copy" }));
+
 describe("what a change says it was", () => {
   test("has words for every action the hub writes down", () => {
     expect([...READS].toSorted()).toEqual([
@@ -37,7 +40,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(42);
+    expect(RECORDED).toHaveLength(43);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -119,6 +122,11 @@ describe("what a change says it was", () => {
         })
       )
     ).toBe("Claude Code, Codex");
+    expect([
+      copied({ accounts: "claude_work,codex_team", tools: "node" }),
+      copied({ accounts: "claude_work" }),
+      copied({ agents: "codex" }),
+    ]).toEqual(["Node.js · 2 agent accounts", "1 agent account", "Codex"]);
     expect(
       changeDetail(
         change(1, {
@@ -211,6 +219,7 @@ describe("where a change leads", () => {
     ],
     [{ about: { act: "run" }, action: "backup-memory" }, "#/backups"],
     [{ action: "update" }, "#/machines/edge-7/activity"],
+    [{ action: "copy" }, "#/machines/edge-7/activity"],
     [{ action: "add-person", machine: null }, "#/settings/people"],
     [
       { action: "connect-cloudflare", machine: null },
