@@ -40,6 +40,9 @@ export type Step =
   | { readonly do: "settle"; readonly release: string }
   | { readonly do: "stop"; readonly release: string };
 
+/** A step of a deploy, or one that puts the live release back. */
+export type Deploying = Exclude<Step, { readonly do: "stop" }>;
+
 const towards: (release: string, seen: Seen) => Step = (release, seen) => {
   if (!seen.built.includes(release)) {
     return { do: "build", release };
@@ -70,7 +73,8 @@ const isServed = ({ live, next }: Deployment, seen: Seen) =>
  * and not a list of what was done, so a step that was cut off is found undone and done again.
  *
  * Visitors go to `live`, or to `next` while it runs. `live` keeps running until `next` is settled,
- * so when `next` exits or fails they go back to it before anything slower happens.
+ * so when `next` exits or fails they go back to it before anything slower happens. A release that is
+ * neither then stops before anything is built or started, since a build may take minutes.
  */
 export const stepOf: (deployment: Deployment, seen: Seen) => Step | null = (
   deployment,
@@ -82,17 +86,21 @@ export const stepOf: (deployment: Deployment, seen: Seen) => Step | null = (
     return { do: "switch", release: live };
   }
 
+  const stray = seen.running.find(
+    (release) => release !== live && release !== next
+  );
+
+  if (stray !== undefined) {
+    return { do: "stop", release: stray };
+  }
+
   if (next !== null) {
     return towards(next, seen);
   }
 
-  if (live !== null && !seen.running.includes(live)) {
-    return { do: seen.built.includes(live) ? "start" : "build", release: live };
-  }
-
-  const stray = seen.running.find((release) => release !== live);
-
-  return stray === undefined ? null : { do: "stop", release: stray };
+  return live === null || seen.running.includes(live)
+    ? null
+    : { do: seen.built.includes(live) ? "start" : "build", release: live };
 };
 
 /** `deployment` once someone asks for `release`, or null when it is refused. */

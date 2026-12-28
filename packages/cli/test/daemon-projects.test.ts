@@ -292,6 +292,45 @@ describe("a deploy of a project", () => {
     }
   );
 
+  test("goes on though a release that failed before it will not stop, and stops that one once it can", async () => {
+    const server = serverWith();
+    await deployed(server);
+    push(server.docker, "b", "answers-500");
+    const { respond } = server.m;
+    server.m.respond = (argv, env) =>
+      argv.includes("stop") && argv.at(-1) === "devbox-web-2"
+        ? { code: 1, stderr: "did not receive an exit event", stdout: "" }
+        : respond(argv, env);
+
+    const { err, value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.deploy();
+        yield* hub.settled();
+        push(server.docker, "c");
+        yield* hub.deploy();
+        const after = yield* hub.settled();
+        const during = runningOn(server.docker);
+        server.m.respond = respond;
+        yield* goBy(31);
+
+        return { after, during };
+      })
+    );
+
+    expect(value.after.deployment).toEqual({
+      live: "3",
+      kept: "1",
+      next: null,
+    });
+    expect(value.during).toEqual([
+      "devbox-proxy",
+      "devbox-web-2",
+      "devbox-web-3",
+    ]);
+    expect(err).toContain("did not receive an exit event");
+    expect(runningOn(server.docker)).toEqual(["devbox-proxy", "devbox-web-3"]);
+  });
+
   test("that fails leaves what its container last said in its log, for whoever fixes it", async () => {
     const server = serverWith();
     server.docker.said = "Error: DATABASE_URL is not set\n";

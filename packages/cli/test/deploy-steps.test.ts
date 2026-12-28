@@ -149,6 +149,30 @@ describe("a deploy", () => {
     ).toEqual({ do: "switch", release: "one" });
   });
 
+  const STRAY: Seen = {
+    built: ["one", "two"],
+    running: ["one", "two"],
+    proxied: "one",
+    isFiled: true,
+    passed: null,
+  };
+
+  test("a release that was given up stops before the next one builds", () => {
+    expect(stepOf({ live: "one", kept: null, next: "three" }, STRAY)).toEqual({
+      do: "stop",
+      release: "two",
+    });
+  });
+
+  test("a release that was given up stops before the live one starts again", () => {
+    expect(
+      stepOf(
+        { live: "one", kept: null, next: null },
+        { ...STRAY, running: ["two"] }
+      )
+    ).toEqual({ do: "stop", release: "two" });
+  });
+
   test("a site file that names another release than the proxy reached is put right first", () => {
     const seen = { ...BARE, isFiled: false };
 
