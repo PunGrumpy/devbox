@@ -415,8 +415,9 @@ interface ProgressProps {
 }
 
 const Progress = ({ copying, now, to }: ProgressProps) => {
-  const [isOpen, setIsOpen] = useState(false);
   const run = "run" in copying ? copying.run : null;
+  const [opened, setOpened] = useState<string | null>(null);
+  const isOpen = run !== null && opened === run;
   const said = saidOf(copying, to.name, now);
 
   return (
@@ -437,7 +438,7 @@ const Progress = ({ copying, now, to }: ProgressProps) => {
             aria-expanded={isOpen}
             className={SMALL_ACTION}
             onClick={() => {
-              setIsOpen(!isOpen);
+              setOpened(isOpen ? null : run);
             }}
             type="button"
           >
@@ -450,7 +451,7 @@ const Progress = ({ copying, now, to }: ProgressProps) => {
           {`The hub cannot say how it goes just now: ${copying.trouble} ${to.name} goes on by itself.`}
         </p>
       ) : null}
-      {isOpen && run !== null ? (
+      {isOpen ? (
         <RunLog
           key={run}
           machine={to.name}

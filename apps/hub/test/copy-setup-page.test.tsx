@@ -40,6 +40,7 @@ const FULL = {
 
 let ends = DONE;
 let refusal: string | null = null;
+let run = RUN;
 
 const logBody = () =>
   JSON.stringify({
@@ -69,7 +70,7 @@ const answers = async (path: string, { body }: Asked) => {
 
   return refusal === null
     ? {
-        body: JSON.stringify({ asked: true, run: RUN }),
+        body: JSON.stringify({ run, asked: true }),
         status: HTTP_ACCEPTED,
       }
     : { body: JSON.stringify({ error: refusal }), status: HTTP_CONFLICT };
@@ -89,6 +90,7 @@ afterEach(() => {
   asks.length = 0;
   ends = DONE;
   refusal = null;
+  run = RUN;
 });
 
 const main = () => document.querySelector("main");
@@ -250,6 +252,22 @@ describe("Copy a setup", () => {
     await press("Try again");
 
     expect(asks[0]).toMatchObject({ agents: ["codex"], restart: true });
+  });
+
+  test("puts the log away when the next copy starts, so the button moves only once", async () => {
+    const name = fresh();
+    ends = FULL;
+    await open(setUp(name));
+    await press(`Copy to ${name}`);
+    await press("See the log");
+
+    expect(named("Hide the log")).toBeDefined();
+
+    run = "20261202-101700-0a1c";
+    await press("Try again");
+
+    expect(named("Hide the log")).toBeUndefined();
+    expect(named("See the log")).toBeDefined();
   });
 
   test("reads a copy that another page started the same way", async () => {
