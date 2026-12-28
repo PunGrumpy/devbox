@@ -101,6 +101,19 @@ describe("the lines of a log", () => {
     }
   });
 
+  test("a long paste is marked where it is, past letters that grow in lower case", () => {
+    const paste = "One two ".repeat(200);
+
+    expect(
+      logRows(log({ lines: [`İİ ${paste}<`] }), paste.toUpperCase())[0]?.pieces
+    ).toEqual([
+      { found: false, text: "İİ " },
+      { found: true, text: paste },
+      { found: false, text: "<" },
+    ]);
+    expect(logRows(log({ lines: [`İ${paste}`] }), `İ${paste}`)).toHaveLength(1);
+  });
+
   test("the line still being written can be found too", () => {
     expect(texts(logRows(log({ live: "Linking the shell" }), "link"))).toEqual([
       "Linking the shell",

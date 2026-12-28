@@ -18,6 +18,14 @@ export const linesOf = ({ lines, live }: Log) =>
 
 const MOST_PATTERN = 1000;
 
+const GROWS = "İ";
+
+const foldCase = (text: string) =>
+  text
+    .split(GROWS)
+    .map((part) => part.toLowerCase())
+    .join(GROWS);
+
 const matchesOf = (find: string) => {
   if (find.length <= MOST_PATTERN) {
     const wanted = new RegExp(find.replaceAll(SPECIAL, String.raw`\$&`), "giu");
@@ -29,10 +37,10 @@ const matchesOf = (find: string) => {
       }));
   }
 
-  const lower = find.toLowerCase();
+  const folded = foldCase(find);
 
   return (text: string) => {
-    const index = text.toLowerCase().indexOf(lower);
+    const index = foldCase(text).indexOf(folded);
 
     return index === -1 ? [] : [{ index, length: find.length }];
   };
