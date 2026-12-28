@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { endRun, makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
+import { writeRoot } from "./support/proc.ts";
 import { devbox, killedAt, statusOf, up } from "./support/run.ts";
 import { KEY, ask, readAnswer, running } from "./support/spoke.ts";
 
@@ -126,8 +127,8 @@ describe("what a unit starts devbox with", () => {
     );
 
     const spoke = readFileSync(userUnit(m, "devbox-spoke.service"), "utf-8");
-    mkdirSync(path.join(m.etc, "devbox"), { recursive: true });
-    writeFileSync(path.join(m.etc, "devbox/workspace"), `${m.host.user}\n`);
+    writeRoot(m, "etc/devbox/workspace", `${m.host.user}\n`);
+    writeRoot(m, "run/devboxd/hub-connected", "");
     await up(m);
 
     const units = [

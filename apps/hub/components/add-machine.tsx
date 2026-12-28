@@ -28,6 +28,7 @@ import { ACTION, PRIMARY } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { RunMark } from "@/components/mark";
+import { AllowedOps } from "@/components/op-ticks";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
@@ -462,14 +463,20 @@ const Gets = ({ dispatch, fleet, sheet }: GetsProps) => {
   );
 };
 
-const FinePrint = () => (
+const AS_YOU =
+  "It runs as you, not root, and puts devbox in your home directory.";
+
+const RUNS_AS = {
+  install: `${AS_YOU} On Linux with systemd, where sudo asks for no password, it also installs devboxd, which runs as root and tells this hub about the whole machine. T3 Code and the agents run as you.`,
+  paste:
+    "It puts devbox in your home directory. On Linux with systemd it then asks whether to install devboxd, which runs as root and does what the hub may do above. T3 Code, the agents and the tools run as you, not root.",
+} satisfies Record<Way, string>;
+
+const FinePrint = ({ enroll, way }: { enroll: boolean; way: Way }) => (
   <p className="text-muted border-line flex gap-2 border-t px-4 py-4 text-xs leading-normal">
     <Solid className="text-muted mt-px size-3.5 shrink-0" name="info" />
     <span>
-      Needs Linux or macOS with curl. It runs as you, not root, and puts devbox
-      in your home directory. Its daemon trusts this hub&apos;s key, so the hub
-      can update devbox there, change what it has, and have it install devbox on
-      another machine over ssh.{" "}
+      {`Needs Linux or macOS with curl. ${enroll ? RUNS_AS[way] : AS_YOU} Its daemon trusts this hub's key, so the hub can update devbox there, change what it has, and have it install devbox on another machine over ssh. `}
       <a
         className="text-fg decoration-line hover:decoration-muted underline underline-offset-2"
         href={INSTALL_SCRIPT}
@@ -719,8 +726,19 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       </div>
       <fieldset className="min-w-0" disabled={!editable(sheet)}>
         <Gets dispatch={dispatch} fleet={fleetSkills(machines)} sheet={sheet} />
+        {enroll && way === "paste" ? (
+          <div className="bg-fg/4 border-line border-t px-4 py-3">
+            <AllowedOps
+              onPress={(op) => {
+                dispatch({ op, type: "op" });
+              }}
+              ops={sheet.ops}
+              place="machine"
+            />
+          </div>
+        ) : null}
       </fieldset>
-      <FinePrint />
+      <FinePrint enroll={enroll} way={way} />
       {minted === null ? null : (
         <Expiry
           code={minted.code}

@@ -11,11 +11,12 @@ import { ChartPeek, Clipped } from "@/components/popover";
 import { DayStrip } from "@/components/strip";
 import { T3osSection } from "@/components/t3os";
 import { Usage } from "@/components/usage";
+import { WithoutRoot } from "@/components/without-root";
 import { runTitle } from "@/lib/activity";
 import { appsWithT3Of } from "@/lib/apps";
 import type { Item } from "@/lib/attention";
 import { latelyOf } from "@/lib/home";
-import { staleNote } from "@/lib/host";
+import { lacksRoot, staleNote } from "@/lib/host";
 import { ago, isTailscaleOnly } from "@/lib/machines";
 import type { Cloudflare, Machine, Outage } from "@/lib/machines";
 import { outagePanel } from "@/lib/outages";
@@ -228,6 +229,8 @@ const Lately = ({ machine, now }: { machine: Machine; now: number }) => {
 
 interface MachineOverviewProps {
   cloudflare: Cloudflare | null;
+  /** Whether this is a hub on Cloudflare, the one devboxd reports to. */
+  enroll: boolean;
   items: readonly Item[];
   latency: LatencyDay;
   /** The newest t3os, or null while the hub does not know it. */
@@ -252,6 +255,7 @@ interface MachineOverviewProps {
  */
 export const MachineOverview = ({
   cloudflare,
+  enroll,
   items,
   latency,
   latestT3os,
@@ -271,6 +275,9 @@ export const MachineOverview = ({
           {stale === null ? null : (
             <p className="text-muted text-sm leading-normal">{stale}</p>
           )}
+          {enroll && lacksRoot(machine) ? (
+            <WithoutRoot key={machine.name} machine={machine} />
+          ) : null}
           <MachineAttention items={items} machine={machine} now={now} />
           {isTailscaleOnly(machine) ? (
             <p className="text-muted text-sm leading-normal">

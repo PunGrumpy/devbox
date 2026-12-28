@@ -17,6 +17,7 @@ import { t3Reader } from "../src/machine/t3-reader.ts";
 import { recordFile, recordedUp } from "./support/files.ts";
 import { makeMachine, ok, SELF, UNIT_SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
+import { writeRoot } from "./support/proc.ts";
 import { devbox, devboxInTrouble, runWith, up } from "./support/run.ts";
 
 const KEY = "eN47Xx9wEgNy7CJFc9o3REKX-XBSbhtNPy5WCk-LSD8";
@@ -50,8 +51,8 @@ const startedFile = (m: FakeMachine) =>
   path.join(m.home, ".config", "devbox", "workspace-started");
 
 const carry = (m: FakeMachine, user: string) => {
-  mkdirSync(path.join(m.etc, "devbox"), { recursive: true });
-  writeFileSync(path.join(m.etc, "devbox", "workspace"), `${user}\n`);
+  writeRoot(m, "etc/devbox/workspace", `${user}\n`);
+  writeRoot(m, "run/devboxd/hub-connected", "");
 };
 
 const restarted = (m: FakeMachine, from: number) =>
@@ -294,7 +295,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
     const r = await up(m, ...recordedUp(m), "--join", "made-up-join-code-4711");
     expect(r.code).toBe(1);
     expect(r.err).toContain(
-      "devboxd carries this machine, so there is no spoke here to spend --join"
+      "devboxd carries this machine, so only root can spend this join code"
     );
     expect(m.requests).toEqual([]);
     expect(whatUpTouches(m)).toEqual(before);
@@ -312,7 +313,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
     expect(r.code).toBe(1);
     expect(r.err).toContain(
-      "devboxd carries this machine, so there is no spoke here to spend --join"
+      "devboxd carries this machine, so only root can spend this join code"
     );
     expect(m.requests).toEqual([]);
     expect(whatUpTouches(m)).toEqual(before);

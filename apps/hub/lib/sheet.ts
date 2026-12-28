@@ -1,3 +1,4 @@
+import type { RootOp } from "@/lib/host";
 import {
   appendChunk,
   EMPTY_LOG,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/install";
 import type { InstallRequest, Job, Log, LogChunk } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
+import { SERVER_OPS, toggledOp } from "@/lib/provision";
 import {
   AGENTS,
   APPS,
@@ -102,6 +104,8 @@ export interface Sheet extends Spec {
   readonly target: TargetFields;
   /** Which of your machines installs it. */
   readonly installer: string;
+  /** What a hub on Cloudflare may ask root for there, where a pasted command installs devboxd. */
+  readonly ops: readonly RootOp[];
   readonly phase: Phase;
 }
 
@@ -116,6 +120,7 @@ type EditEvent =
     }
   | { readonly type: "installer"; readonly value: string }
   | { readonly type: "tick"; readonly tick: Tick }
+  | { readonly type: "op"; readonly op: RootOp }
   | { readonly type: "defaults" };
 
 /** How making a command's one-time code goes. `ask` tells one try from the next, whose answers may come in any order. */
@@ -164,6 +169,7 @@ export const startSheet = (name: string, installer = "") => {
     name,
     installer,
     ...DEFAULTS,
+    ops: SERVER_OPS,
     phase: EDITING,
     target: { host: "", jump: "", port: "", user: "" },
     way: "paste",
@@ -251,6 +257,14 @@ const edited = (sheet: Sheet, event: EditEvent) => {
       return {
         ...sheet,
         ...toggled(sheet, event.tick),
+        phase: unwatched(sheet.phase),
+      };
+    }
+
+    case "op": {
+      return {
+        ...sheet,
+        ops: toggledOp(sheet.ops, event.op),
         phase: unwatched(sheet.phase),
       };
     }
@@ -503,6 +517,19 @@ const reported = (sheet: Sheet, event: ReportEvent) => {
   }
 };
 
+const EDITS = {
+  defaults: true,
+  installer: true,
+  name: true,
+  op: true,
+  target: true,
+  tick: true,
+  way: true,
+} satisfies Record<EditEvent["type"], true>;
+
+const isEdit = (event: SheetEvent): event is EditEvent =>
+  Object.hasOwn(EDITS, event.type);
+
 /**
  * The one state machine of adding a machine someone codes on. Edits change the sheet only while it is
  * editable; each other event moves the phase only from the phases it names, and is ignored in any
@@ -512,16 +539,11 @@ export const sheetReducer: (sheet: Sheet, event: SheetEvent) => Sheet = (
   sheet,
   event
 ) => {
-  switch (event.type) {
-    case "name":
-    case "way":
-    case "target":
-    case "installer":
-    case "tick":
-    case "defaults": {
-      return editable(sheet) ? edited(sheet, event) : sheet;
-    }
+  if (isEdit(event)) {
+    return editable(sheet) ? edited(sheet, event) : sheet;
+  }
 
+  switch (event.type) {
     case "minting":
     case "minted":
     case "expired":
@@ -589,6 +611,7 @@ const recipeOf = (sheet: Sheet, key: string) => {
       key,
     },
     name: sheet.name.trim(),
+    ops: sheet.ops,
   } satisfies Recipe;
 };
 

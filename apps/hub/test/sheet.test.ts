@@ -66,6 +66,9 @@ const commandOf = (sheet: Sheet, enroll = false) => {
   return run.kind === "ready" ? run.command : run.kind;
 };
 
+const opsIn = (sheet: Sheet) =>
+  commandOf(sheet, true).split(" --ops ").at(-1)?.split(",");
+
 describe("the sheet", () => {
   test("starts with devbox's defaults ticked: Claude Code and Codex, Go and Rust, and no app", () => {
     expect(startSheet("edge-7")).toMatchObject({
@@ -165,8 +168,23 @@ describe("the sheet", () => {
     const run = runOf(after(...MINT), KEY, true);
 
     expect(run).toMatchObject({ expiresAt: MINTED.expiresAt, kind: "ready" });
-    expect(commandOf(after(...MINT), true)).toEndWith(
-      `--hub-url ${MINTED.url} --join=${MINTED.code}`
+    expect(commandOf(after(...MINT), true)).toContain(
+      `| DEVBOX_JOIN=${MINTED.code} sh -s -- up --name edge-7 `
+    );
+    expect(commandOf(after(...MINT), true)).toContain(
+      ` --hub-url ${MINTED.url} --ops `
+    );
+  });
+
+  test("the hub may ask root for all but a reboot until the person unticks it, and the code stays", () => {
+    const usual = opsIn(after(...MINT));
+    const fewer = opsIn(after(...MINT, { op: "project", type: "op" }));
+
+    expect(usual).toContain("project");
+    expect(usual).not.toContain("reboot");
+    expect(fewer).toEqual(usual?.filter((op) => op !== "project"));
+    expect(opsIn(after(...MINT, { op: "reboot", type: "op" }))).toContain(
+      "reboot"
     );
   });
 
@@ -217,7 +235,7 @@ describe("the sheet", () => {
   test("a name typed with spaces around it keeps the code made for it", () => {
     expect(
       commandOf(after({ type: "name", value: " edge-7 " }, ...MINT), true)
-    ).toContain(`--join=${MINTED.code}`);
+    ).toContain(`DEVBOX_JOIN=${MINTED.code} `);
   });
 
   test("once its code expires, the sheet says so and asks for a new one", () => {
@@ -711,7 +729,7 @@ describe("watching for a pasted machine", () => {
       minted: MINTED,
       watch: { name: "edge-7", report: "none" },
     });
-    expect(commandOf(sheet, true)).toContain(`--join=${MINTED.code}`);
+    expect(commandOf(sheet, true)).toContain(`DEVBOX_JOIN=${MINTED.code} `);
     expect(runOf(sheet, KEY, true)).toMatchObject({
       expiresAt: MINTED.expiresAt,
     });
@@ -734,6 +752,12 @@ describe("watching for a pasted machine", () => {
     expect(sheetReducer(sheet, { machines: [EDGE_7], type: "copied" })).toBe(
       sheet
     );
+  });
+
+  test("an op unticked after the command was copied makes it a new one to copy, with the same code", () => {
+    const sheet = copied({ op: "project", type: "op" });
+
+    expect(sheet.phase).toEqual({ kind: "minted", minted: MINTED });
   });
 
   test("there is nothing to watch for while the code is still being made", () => {

@@ -288,6 +288,27 @@ export const enrollAgain = (
     : null;
 };
 
+/** What a hub misses on a machine that reports by its spoke. `devbox up` says it with the same words. */
+export const WITHOUT_ROOT =
+  "devbox runs here as one user, so the hub cannot see this machine's services, ports and updates, or run projects and databases on it.";
+
+const NOT_LINUX: ReadonlySet<Machine["kind"]> = new Set(["mac", "windows"]);
+
+/**
+ * Whether `machine` is Linux and reports by its spoke alone, so devboxd would add what
+ * {@link WITHOUT_ROOT} says. One that does not trust the hub takes nothing from it either way.
+ */
+export const lacksRoot = ({
+  host,
+  kind,
+  spoke,
+  state,
+}: Pick<Machine, "host" | "kind" | "spoke" | "state">) =>
+  host === undefined &&
+  spoke === "trusted" &&
+  state !== "offline" &&
+  !NOT_LINUX.has(kind);
+
 const opsOn: (machine: Machine) => ReadonlySet<RootOp> = remember(
   (machine: Machine) =>
     new Set(ROOT_OPS.filter((op) => withheldOf(machine, [op]) === null))
