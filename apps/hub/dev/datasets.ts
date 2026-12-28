@@ -3,10 +3,18 @@ import type { FakeMachine, Snapshot } from "./fake-hub";
 /**
  * The fake hub's other datasets, which the page's dev-only switch picks with the `devbox-data`
  * cookie: the demo as it is, the worst a real fleet sends, no machine at all, one machine with
- * every count at one, and a fleet of 240. Each is made from the demo's snapshot at the same
- * boundary the page reads, so nothing in the page knows which it got.
+ * every count at one, four with no project and two of them without devboxd, and a fleet of 240. Each
+ * is made from the demo's snapshot at the same boundary the page reads, so nothing in the page knows
+ * which it got.
  */
-export const DATASETS = ["demo", "worst", "empty", "one", "many"] as const;
+export const DATASETS = [
+  "demo",
+  "worst",
+  "empty",
+  "one",
+  "few",
+  "many",
+] as const;
 
 export type Dataset = (typeof DATASETS)[number];
 
@@ -364,6 +372,22 @@ const one = (snapshot: Snapshot) => {
   } satisfies Snapshot;
 };
 
+const FEW = new Set(["edge-7", "node-9", "build-2", "desk-9"]);
+
+const few = (snapshot: Snapshot) => {
+  const four = kept(snapshot, FEW);
+
+  return {
+    ...four,
+    backupTroubles: {},
+    machines: four.machines.map((machine) =>
+      machine.name === "node-9"
+        ? { ...machine, tunnel: { url: "https://node-9.example.net" } }
+        : machine
+    ),
+  } satisfies Snapshot;
+};
+
 const FLEET = 240;
 
 const everyDay = <Day extends object>(
@@ -429,6 +453,10 @@ export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
 
     case "one": {
       return one(snapshot);
+    }
+
+    case "few": {
+      return few(snapshot);
     }
 
     case "many": {

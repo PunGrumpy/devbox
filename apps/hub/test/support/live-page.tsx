@@ -8,6 +8,7 @@ import { HubSkeleton } from "@/components/skeleton";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import { RoleContext } from "@/lib/my-role";
 import { NO_PROJECTS } from "@/lib/projects-store";
+import type { ProjectsState } from "@/lib/projects-store";
 import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
 import type { HubStatus } from "@/lib/store";
@@ -125,7 +126,10 @@ export const livePage = (width: number, height = 768) => {
     machines: readonly Machine[] = SNAPSHOT.machines,
     outages: readonly Outage[] = [],
     status: HubStatus = "signed-in",
-    role?: Role
+    role?: Role,
+    projects: ProjectsState = role === undefined
+      ? NO_PROJECTS
+      : { phase: "ready", projects: [] }
   ) => {
     const shown = await rootHere();
 
@@ -139,11 +143,7 @@ export const livePage = (width: number, height = 768) => {
       shown.render(
         <RoleContext value={role ?? null}>
           <HubPage
-            projects={
-              role === undefined
-                ? NO_PROJECTS
-                : { phase: "ready", projects: [] }
-            }
+            projects={projects}
             route={route}
             snapshot={{
               ...SNAPSHOT,

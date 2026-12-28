@@ -211,6 +211,7 @@ const worst = (change: Change) =>
 const HELD = {
   demo: () => withSetups(changesOf(230)),
   empty: () => [],
+  few: () => [],
   many: () => changesOf(1000),
   one: () => changesOf(1),
   worst: () => withSetups(changesOf(40)).map(worst),

@@ -7,6 +7,7 @@ const DATASETS = [
   ["worst", "Worst case"],
   ["empty", "Empty"],
   ["one", "One"],
+  ["few", "Four, no project"],
   ["many", "240 machines"],
 ] as const;
 
