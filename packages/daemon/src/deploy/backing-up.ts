@@ -34,13 +34,8 @@ import {
   Semaphore,
 } from "effect";
 
-import {
-  BACKED_UP,
-  backupDir,
-  envHere,
-  isSetUp,
-  whyOf,
-} from "./backup-files.ts";
+import { whyOf } from "../backup-why.ts";
+import { BACKED_UP, backupDir, envHere, isSetUp } from "./backup-files.ts";
 import type { BackupPlaces } from "./backup-files.ts";
 import { nowIso } from "./files.ts";
 import { stopJail } from "./jail.ts";

@@ -295,6 +295,7 @@ const MACHINE_ASKS = new Map<string, Ask>([
   ["GET project-log", "project-log"],
   ["POST apply", "apply"],
   ["POST backup-database", "backup-database"],
+  ["POST backup-memory", "backup-memory"],
   ["POST backup-project", "backup-project"],
   ["POST deploy", "deploy"],
   ["POST leave", "leave"],
@@ -338,7 +339,12 @@ const askIn = (
     : HUB_ASKS.get(`${method} ${head}`);
 };
 
-const actSchema = z.object({ act: z.literal("dump") });
+const actSchema = z.object({ act: z.enum(["dump", "run"]) });
+
+const WITH_ACTS: ReadonlySet<Ask> = new Set([
+  "backup-database",
+  "backup-memory",
+]);
 
 /** The hub's 403 where the person's role does not reach what `request` asks for, or null. */
 export const notAllowed = async (
@@ -354,8 +360,9 @@ export const notAllowed = async (
 
   const unit = new URL(request.url).searchParams.get("unit") ?? "";
 
-  const body: unknown =
-    ask === "backup-database" ? await request.clone().json() : null;
+  const body: unknown = WITH_ACTS.has(ask)
+    ? await request.clone().json()
+    : null;
 
   const fields = { unit, ...actSchema.safeParse(body).data };
 

@@ -24,7 +24,7 @@ import {
 import type { AppId } from "@devbox/machine/app-list.ts";
 import { AppFailed, appsBefore } from "@devbox/machine/apps.ts";
 import type { KeptT3 } from "@devbox/machine/apps.ts";
-import { backupPaths } from "@devbox/machine/backup.ts";
+import { backupPaths, isTurnedOff } from "@devbox/machine/backup.ts";
 import { planBoard } from "@devbox/machine/board.ts";
 import { bringInstalled, recordChosen } from "@devbox/machine/choice.ts";
 import {
@@ -111,6 +111,7 @@ import { Command } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import { resticRepositoryOf } from "../backup/config.ts";
 import { mayTakeOff, sparingSessions } from "./agree.ts";
+import { aptInstall } from "./apt.ts";
 import { chooseLists } from "./choose.ts";
 import {
   ensureApps,
@@ -326,6 +327,11 @@ const backupOff = (envPath: string) =>
     why: `off. Run \`devbox backup sources\` to create ${envPath}, set RESTIC_REPOSITORY in it, then run \`devbox up\` again`,
   });
 
+const backupTurnedOff = (turnedOff: string) =>
+  BackupFact.Off({
+    why: `turned off on the hub. Set them up again there, or delete ${turnedOff} and run \`devbox up\` again`,
+  });
+
 const textIn = (files: Facts["files"], file: string) =>
   Option.flatten(Option.fromUndefinedOr(files.get(file)));
 
@@ -529,15 +535,18 @@ const gather = (
       Detached: () => Effect.succeed(Option.none<boolean>()),
     });
 
-    const envPath = backupPaths(ctx.home).env;
+    const { env: envPath, turnedOff } = backupPaths(ctx.home);
+    const isOff = yield* isTurnedOff(ctx.home);
 
     const backup = yield* Option.match(
       Option.flatten(Option.fromUndefinedOr(files.get(envPath))),
       {
         onNone: () => Effect.succeed(backupOff(envPath)),
         onSome: (text) =>
-          resticRepositoryOf(text) === undefined
-            ? Effect.succeed(backupOff(envPath))
+          resticRepositoryOf(text) === undefined || isOff
+            ? Effect.succeed(
+                isOff ? backupTurnedOff(turnedOff) : backupOff(envPath)
+              )
             : Effect.gen(function* () {
                 const missing = yield* Effect.filter(
                   ["restic", "sqlite3"],
@@ -938,21 +947,9 @@ const apply = (
             )
           ),
       InstallTools: ({ packages }) =>
-        Effect.andThen(
-          must(["sudo", "-n", "apt-get", "update", "-qq"]),
-          must([
-            "sudo",
-            "-n",
-            "env",
-            "DEBIAN_FRONTEND=noninteractive",
-            "apt-get",
-            "install",
-            "-y",
-            "-qq",
-            "--no-install-recommends",
-            ...packages,
-          ])
-        ),
+        Effect.forEach(aptInstall(packages), (argv) => must(argv), {
+          discard: true,
+        }),
       EnableTimer: () => enable(BACKUP_TIMER),
       Start: ({ stop }) =>
         Effect.andThen(

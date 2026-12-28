@@ -169,10 +169,12 @@ describe("summaryOf", () => {
     const facts = summaryOf(machine({ backup }), NOW, null, [
       {
         at: null,
+        isAskable: true,
         kind: "backup",
         machine: "edge-7",
         severity: "warning",
         trouble: "failed",
+        why: null,
         worked: null,
       },
     ]);

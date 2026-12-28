@@ -1,5 +1,15 @@
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
+import { SnapshotId } from "@devbox/machine/backup-plan.ts";
+import {
+  BACKUP_NOT_STARTED,
+  BACKUP_SETTINGS_REFUSED,
+  BACKUP_STILL_ON,
+  BACKUP_UNOPENED,
+  MOST_SEALED_CHARS,
+  NO_BACKUP_SETTINGS,
+  NO_BACKUP_TIMER,
+} from "@devbox/machine/backup-settings.ts";
 import { BoardRead } from "@devbox/machine/board-read.ts";
 import {
   NOT_LOOKED,
@@ -150,6 +160,7 @@ const PATHS: MethodsByPath = {
   "backup-project": { POST: "backup-project" },
   database: { POST: "database", DELETE: "remove-database" },
   "backup-database": { POST: "backup-database" },
+  "backup-memory": { POST: "backup-memory" },
   connections: { GET: "connections" },
 };
 
@@ -157,7 +168,7 @@ const READ_PATH =
   /^\/api\/machines\/(?<name>[^/]+)\/(?<last>log|board|journal|project-log|connections)$/u;
 
 const ACT_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -304,6 +315,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "backup-project",
   "database",
   "backup-database",
+  "backup-memory",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -690,6 +702,36 @@ const databaseBackupFieldsIn = (body: string, by: string) =>
     },
   });
 
+const Sealed = Schema.String.pipe(
+  Schema.check(
+    Schema.isPattern(/^[A-Za-z0-9_-]+$/u),
+    Schema.isMaxLength(MOST_SEALED_CHARS)
+  )
+);
+
+const MemoryBackupAsked = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({
+      act: Schema.Literal("turn-on"),
+      settings: Schema.optionalKey(Sealed),
+    }),
+    Schema.Struct({ act: Schema.Literals(["run", "turn-off"]) }),
+    Schema.Struct({ act: Schema.Literal("restore"), snapshot: SnapshotId }),
+  ])
+);
+
+const memoryBackupFieldsIn = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(MemoryBackupAsked)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"act": "turn-on", "settings": "<sealed settings>"}, {"act": "run"}, {"act": "restore", "snapshot": "<id>"} or {"act": "turn-off"}. A turn-on without "settings" uses the ones the machine kept.'
+        )
+      ),
+    onSome: (asked) => Result.succeed<Fields>(asked),
+  });
+
 const removeDatabaseFields = (url: string) => {
   const query = new URL(url, "http://hub").searchParams;
 
@@ -765,6 +807,10 @@ export const fieldsFor = (
 
   if (action === "backup-database") {
     return databaseBackupFieldsIn(request.body, askedBy(request.caller));
+  }
+
+  if (action === "backup-memory") {
+    return memoryBackupFieldsIn(request.body);
   }
 
   return action === "install"
@@ -1010,6 +1056,11 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} did not start that.`,
   },
+  "backup-memory": {
+    timeoutMs: 8000,
+    took: startedReply,
+    failed: (name) => `${name} did not take that.`,
+  },
   "remove-database": {
     timeoutMs: 70_000,
     took: (body) =>
@@ -1061,6 +1112,8 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
     "it may have started. The databases it reports show whether it did.",
   "backup-database":
     "it may have started. The databases it reports show whether it did.",
+  "backup-memory":
+    "it may have started. Its row here shows within a minute whether it did.",
   "remove-database":
     "it may have removed the database. It leaves the machine's report once it is gone.",
 };
@@ -1167,6 +1220,47 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: (name) =>
       `${name} has no record of how devbox up set it up. Run devbox up on ${name} once, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(BACKUP_UNOPENED),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} changed the key these settings were sealed to. This page gets the new one within a minute, then try again.`,
+  },
+  {
+    status: BAD_REQUEST,
+    is: saying(BACKUP_SETTINGS_REFUSED),
+    reply: BAD_REQUEST,
+    say: (name) =>
+      `${name} opened the settings and found something in them a backup cannot use. Check each field, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_BACKUP_SETTINGS),
+    reply: CONFLICT,
+    say: (name) => `${name} has no backups set up.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(NO_BACKUP_TIMER),
+    reply: CONFLICT,
+    say: (name) =>
+      `Nothing on ${name} can start a backup for the hub, since devbox set up no systemd timer there. Run devbox backup run on it.`,
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(BACKUP_NOT_STARTED),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `systemd on ${name} did not start the backup. Run devbox backup run on it to see why.`,
+  },
+  {
+    status: BAD_GATEWAY,
+    is: saying(BACKUP_STILL_ON),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name} could not stop its backup timer, so its backups are still on. Try again.`,
   },
   {
     status: UNAUTHORIZED,

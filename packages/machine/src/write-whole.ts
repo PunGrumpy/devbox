@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { Effect, FileSystem, Option } from "effect";
@@ -41,5 +42,32 @@ export const writeWhole = (
         Effect.tapError(() =>
           fs.remove(temp, { force: true }).pipe(Effect.ignore)
         )
+      );
+  });
+
+/**
+ * Writes `text` to `file`, which its owner alone reads, all at once, where there is no such file, and
+ * says whether it did. One that is there stays as it is, also when it came while this wrote.
+ */
+export const writeNew = (file: string, text: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const temp = `${file}.${randomBytes(9).toString("base64url")}`;
+
+    yield* fs.makeDirectory(path.dirname(file), {
+      recursive: true,
+      mode: 0o700,
+    });
+
+    return yield* fs
+      .writeFileString(temp, text, { flag: "wx", mode: 0o600 })
+      .pipe(
+        Effect.andThen(fs.link(temp, file)),
+        Effect.as(true),
+        Effect.catchIf(
+          ({ reason }) => reason._tag === "AlreadyExists",
+          () => Effect.succeed(false)
+        ),
+        Effect.ensuring(fs.remove(temp, { force: true }).pipe(Effect.ignore))
       );
   });

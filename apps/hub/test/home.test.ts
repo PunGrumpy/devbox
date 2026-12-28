@@ -173,10 +173,12 @@ describe("what Home's row says a machine did last", () => {
 
   const stale = {
     at: null,
+    isAskable: true,
     kind: "backup",
     machine: "node-8",
     severity: "warning",
     trouble: "stale",
+    why: null,
     worked: "4d",
   } satisfies Item;
 

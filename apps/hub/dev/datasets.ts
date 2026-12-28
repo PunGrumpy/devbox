@@ -199,9 +199,34 @@ const worstWork = ({ counts, threads }: FakeWork) =>
     })),
   }) satisfies FakeWork;
 
+const LONG_WHY =
+  "unable to save snapshot: client.PutObject: XMinioStorageFull:storage_backend_has_reached_its_minimum_free_drive_threshold_please_delete_a_few_objects_to_proceed";
+
+const worstBackups = ({ backupSetup }: FakeMachine) =>
+  backupSetup === undefined
+    ? {}
+    : {
+        backup: {
+          at: hoursAgo(6),
+          last: "failed",
+          workedAt: hoursAgo(9000),
+        } as const,
+        backupSetup: {
+          ...backupSetup,
+          place: "other",
+          snapshots: backupSetup.snapshots.map((each) => ({
+            ...each,
+            at: hoursAgo(9000),
+            bytes: 1.284e12,
+          })),
+          why: LONG_WHY,
+        },
+      };
+
 const worstEdge = (machine: FakeMachine) =>
   ({
     ...machine,
+    ...worstBackups(machine),
     accounts: machine.accounts?.map((account, index) =>
       index === 0
         ? {
@@ -284,6 +309,7 @@ const worstEdge = (machine: FakeMachine) =>
 
 const bare = ({
   accounts: _accounts,
+  backupSetup: _backups,
   host: _sent,
   t3Work: _threads,
   users: _users,

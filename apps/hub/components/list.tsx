@@ -694,14 +694,17 @@ export const MenuCell = ({ children }: PropsWithChildren) => (
   </td>
 );
 
-/** What came of what a row asked, across the table under that row. */
+/**
+ * What came of what a row asked, across the table under that row. It stays in sight however far the
+ * table is scrolled, and ends before the part that fades out at the right.
+ */
 export const AnswerRow = ({
   children,
   columns,
 }: PropsWithChildren<{ columns: number }>) => (
   <tr>
     <td colSpan={columns}>
-      <div className="sticky left-(--page-x) max-w-(--measure) pb-4 whitespace-normal">
+      <div className="clear-of-fade sticky left-(--page-x) pb-4 whitespace-normal">
         {children}
       </div>
     </td>

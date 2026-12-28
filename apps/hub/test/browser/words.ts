@@ -33,6 +33,8 @@ export const ADDRESSES = [
   "releases",
   "domains",
   "backups",
+  "backups/setup",
+  "backups/setup?machine=node-10",
   "look",
   "activity",
   "agents",
@@ -84,6 +86,11 @@ export const FITTING = [
   [/address/iu, "https://ntfy.sh/made-up-topic"],
   [/name/iu, "shop-2"],
   [/port/iu, "8080"],
+  [/account id/iu, "0123456789abcdef0123456789abcdef"],
+  [/bucket/iu, "agent-backup"],
+  [/endpoint/iu, "https://s3.example.com"],
+  [/region/iu, "eu-central-1"],
+  [/access key/iu, "made-up-key"],
 ] as const;
 
 export const NASTY_WORDS = [

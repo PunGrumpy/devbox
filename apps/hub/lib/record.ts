@@ -86,6 +86,13 @@ const onDatabase = ({ act = "", database, from, project }: About) =>
     project: project ?? "a project",
   }) ?? `Change database ${database ?? "with no name"}`;
 
+const MEMORY = new Map([
+  ["restore", "Restore agent memory"],
+  ["run", "Back up agent memory"],
+  ["turn-off", "Turn off the backups of agent memory"],
+  ["turn-on", "Turn on the backups of agent memory"],
+]);
+
 const projectIn = ({ project }: About) => project ?? "a project";
 
 const personIn = ({ person }: About) => person ?? "someone";
@@ -122,6 +129,10 @@ const WHAT = new Map<string, (about: About) => string>([
   ["apply", () => "Change agents, apps, tools and skills"],
   ["ask-to-join", () => "Ask to join"],
   ["backup-database", onDatabase],
+  [
+    "backup-memory",
+    ({ act = "" }) => MEMORY.get(act) ?? "Change the backups of agent memory",
+  ],
   ["backup-project", (about) => `Back up ${projectIn(about)}`],
   [
     "change-agent-token",
@@ -255,7 +266,9 @@ export const changeDetail = ({ about, action }: Change) => {
     return `About ${listed(about.kinds.split(","))}`;
   }
 
-  return about.dump === undefined ? null : `Backup ${about.dump}`;
+  const backup = about.dump ?? about.snapshot;
+
+  return backup === undefined ? null : `Backup ${backup}`;
 };
 
 /** An agent has no name in a row from before each had a token of its own. */
@@ -346,6 +359,10 @@ const onMachine = (
       name: project.name,
       tab: action === "deploy" ? "releases" : "overview",
     } satisfies Route;
+  }
+
+  if (action === "backup-memory") {
+    return { kind: "backups" } satisfies Route;
   }
 
   return isRunAction(action)

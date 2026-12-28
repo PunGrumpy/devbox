@@ -53,7 +53,7 @@ To see and run the machine from a hub on Cloudflare, select **New machine**, the
 - **Apps, languages and skills.** Pick [apps](./docs/apps.md) such as T3 Code and Rex Server, [languages](./docs/agents.md#tools), and [skills](./docs/agents.md#skills) from any GitHub repo.
 - **Changes without ssh.** Tick an agent or an app on a machine's page and select **Apply**.
 - **Machines from a file.** [`devbox provision`](./docs/provision.md) makes one at Hetzner, DigitalOcean or an OpenStack cloud.
-- **Backups of agent memory.** A nightly run copies threads and memory to an [encrypted restic repository](./docs/backup.md) you own.
+- **Backups of agent memory.** A nightly run copies threads and memory to an [encrypted restic repository](./docs/backup.md) you own. You turn it on for every machine at once on the hub's page.
 
 ## How it works
 

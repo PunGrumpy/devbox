@@ -193,6 +193,7 @@ describe("the page before the hub has answered", () => {
   test.each([
     ["#/", "Fullest memory"],
     ["#/agents", "Accounts"],
+    ["#/backups/setup", "Where they go"],
     ["#/integrations", "Integrations"],
     ["#/integrations/slack", INTEGRATIONS.slack.about],
     ["#/integrations/cloudflare", TOKEN_NOTE],

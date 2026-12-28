@@ -32,6 +32,7 @@ import { Command, Flag } from "effect/cli";
 import { actionsHere, NOT_DONE, refuse, reply } from "./actions.ts";
 import type { Action, Asked, Reply } from "./actions.ts";
 import { appsOf, probeApps } from "./apps.ts";
+import { backupSetupHere } from "./backup-here.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { dial, hubJoinFile } from "./dial.ts";
 import { doctorHere } from "./doctor.ts";
@@ -219,6 +220,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 t3Seen,
                 os,
                 users,
+                backupSetup,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -233,6 +235,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   t3Said(t3Reader, home),
                   osHere,
                   usersHere(home),
+                  backupSetupHere(home),
                 ],
                 { concurrency: 10 }
               );
@@ -255,6 +258,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 settingUp,
                 units,
                 backup,
+                backupSetup,
                 devbox,
               });
             }

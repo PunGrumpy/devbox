@@ -99,6 +99,7 @@ const MEMBERS_MAY = [
   ["POST", "deploy", { ...RELEASE, release: "2" }],
   ["POST", "backup-project", RELEASE],
   ["POST", "backup-database", DUMP],
+  ["POST", "backup-memory", { act: "run" }],
 ] as const;
 
 const ONLY_OWNERS_MAY = [
@@ -107,6 +108,10 @@ const ONLY_OWNERS_MAY = [
   ["GET", "journal?unit=t3code.service&lines=5", null],
   ["GET", "journal?unit=user@1000.service&lines=5", null],
   ["POST", "backup-database", RESTORE],
+  ["POST", "backup-memory", { act: "turn-on", settings: "made-up" }],
+  ["POST", "backup-memory", { act: "turn-on" }],
+  ["POST", "backup-memory", { act: "restore", snapshot: "1a2b3c4d" }],
+  ["POST", "backup-memory", { act: "turn-off" }],
   ["POST", "update", null],
   ["POST", "pair", null],
   ["POST", "apply", CHOICES],

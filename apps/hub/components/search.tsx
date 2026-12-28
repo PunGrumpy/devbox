@@ -191,6 +191,7 @@ const KEY = "text-muted border-line rounded border px-1 font-sans text-xs";
 const PAGE_ICON = {
   activity: "activity",
   agents: "agents",
+  "backup-setup": "backups",
   backups: "backups",
   database: "database",
   "database-form": "database",

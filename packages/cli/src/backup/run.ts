@@ -2,9 +2,18 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 import {
+  backupNotes,
+  noteFailed,
+  noteTaken,
+} from "@devbox/daemon/backup-here.ts";
+import { whyWithoutPaths } from "@devbox/daemon/backup-why.ts";
+import {
   backupArgs,
   excludeLine,
   MANIFEST,
+  sizeArgs,
+  SnapshotId,
+  snapshotsArgs,
 } from "@devbox/machine/backup-plan.ts";
 import type { Source } from "@devbox/machine/backup-plan.ts";
 import {
@@ -31,6 +40,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output, plural } from "@devbox/machine/output.ts";
 import { AbsolutePath, exists, isUnderRoot } from "@devbox/machine/paths.ts";
+import { NonNegative } from "@devbox/machine/vitals.ts";
 import {
   Cause,
   DateTime,
@@ -329,12 +339,103 @@ export const loadSources = Effect.gen(function* () {
   return { sources, unread, caches: claudeCaches(found) };
 });
 
+const Listed = Schema.fromJsonString(
+  Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        short_id: SnapshotId,
+        time: Schema.String,
+        summary: Schema.optional(
+          Schema.Struct({ total_bytes_processed: Schema.optional(NonNegative) })
+        ),
+      })
+    )
+  )
+);
+
+const Stats = Schema.fromJsonString(Schema.Struct({ total_size: NonNegative }));
+
+const LIST_MS = 2 * 60_000;
+
+const newestSnapshots = (home: string, repository: Repository) =>
+  Effect.gen(function* () {
+    const host = yield* Host;
+    const { snapshots: before } = yield* backupNotes(home);
+
+    const ask = (argv: readonly string[]) =>
+      Effect.map(
+        host.run(argv, { env: repository.env, timeoutMs: LIST_MS }),
+        ({ stdout }) => stdout
+      );
+
+    const listed = Option.flatMap(
+      Schema.decodeUnknownOption(Listed)(yield* ask(snapshotsArgs(repository))),
+      Option.fromNullishOr
+    );
+
+    if (Option.isNone(listed)) {
+      return before;
+    }
+
+    const newest = listed.value
+      .filter(({ time }) => !Number.isNaN(Date.parse(time)))
+      .map(({ short_id: id, summary, time }) => ({
+        id,
+        at: new Date(time).toISOString(),
+        bytes:
+          summary?.total_bytes_processed ??
+          before.find((each) => each.id === id)?.bytes ??
+          null,
+      }))
+      .toSorted((a, b) => b.at.localeCompare(a.at));
+
+    const [first, ...older] = newest;
+
+    if (first === undefined || first.bytes !== null) {
+      return newest;
+    }
+
+    const stats = Schema.decodeUnknownOption(Stats)(
+      yield* ask(sizeArgs(first.id))
+    );
+
+    return [
+      {
+        ...first,
+        bytes: Option.getOrNull(
+          Option.map(stats, ({ total_size: size }) => size)
+        ),
+      },
+      ...older,
+    ];
+  });
+
 const neverEnded = (cause: Cause.Cause<BackupFailed | BackupRefused>) =>
   Cause.hasInterrupts(cause) ||
   Option.exists(
     Cause.findErrorOption(cause),
     (error) => error instanceof BackupRefused
   );
+
+const envHere = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(backupPaths(home).env)
+      .pipe(Effect.orElseSucceed(() => ""));
+
+    return parseEnv(text).values;
+  });
+
+const whyIn = (
+  cause: Cause.Cause<BackupFailed | BackupRefused>,
+  env: Readonly<Record<string, string>>
+) =>
+  Option.match(Cause.findErrorOption(cause), {
+    onNone: () => "devbox stopped before it was done",
+    onSome: (error) => whyWithoutPaths(error, env),
+  });
 
 const recorded = <A, R>(
   run: Effect.Effect<A, BackupFailed | BackupRefused, R>
@@ -347,6 +448,12 @@ const recorded = <A, R>(
 
       const { home } = yield* Locations;
       const out = yield* Output;
+
+      if (Exit.isFailure(exit)) {
+        const env = yield* envHere(home);
+        yield* noteFailed(home, whyIn(exit.cause, env)).pipe(Effect.ignore);
+      }
+
       const at = DateTime.formatIso(yield* DateTime.now);
 
       yield* recordRun(backupPaths(home).last, Exit.isSuccess(exit), at).pipe(
@@ -421,6 +528,11 @@ const backUp = Effect.gen(function* () {
         ])
       );
       yield* forgetOld(repository);
+      yield* noteTaken(
+        home,
+        plan.sources,
+        yield* newestSnapshots(home, repository)
+      ).pipe(Effect.ignore);
 
       if (Option.isSome(unread)) {
         return yield* new BackupFailed({

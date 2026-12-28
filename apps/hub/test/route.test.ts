@@ -286,6 +286,8 @@ describe("route", () => {
       { kind: "integrations" },
       { integration: "cloudflare", kind: "integrations" },
       { kind: "backups" },
+      { kind: "backup-setup" },
+      { kind: "backup-setup", machine: "lab/7" },
       { kind: "domains" },
       { kind: "releases" },
       { kind: "releases", state: "failed" },

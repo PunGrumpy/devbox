@@ -74,6 +74,15 @@ const FOR_OWNERS = [
   { method: "DELETE", path: "/api/machines/edge-7" },
   { method: "POST", path: "/api/machines/edge-7/reboot" },
   { method: "POST", path: "/api/machines/edge-7/updates" },
+  ...[
+    { act: "turn-on" },
+    { act: "turn-off" },
+    { act: "restore", snapshot: "1a2b3c4d" },
+  ].map((body) => ({
+    body,
+    method: "POST",
+    path: "/api/machines/edge-7/backup-memory",
+  })),
 ];
 
 const SEARCHED = new Set([
@@ -121,6 +130,11 @@ const FOR_MEMBERS = [
     method: "POST",
     path: "/api/machines/edge-7/backup-project",
   },
+  {
+    body: { act: "run" },
+    method: "POST",
+    path: "/api/machines/edge-7/backup-memory",
+  },
 ];
 
 const WRONG = [
@@ -158,13 +172,27 @@ const WRONG = [
   { body: {}, method: "POST", path: "/api/machines/nowhere/apply" },
   { method: "GET", path: "/api/machines/edge-7/journal" },
   { method: "GET", path: "/api/machines/nowhere/connections" },
-  ...["project", "deploy", "project-secret", "database", "backup-database"].map(
-    (act) => ({
-      body: {},
-      method: "POST",
-      path: `/api/machines/edge-7/${act}`,
-    })
-  ),
+  ...[
+    "project",
+    "deploy",
+    "project-secret",
+    "database",
+    "backup-database",
+    "backup-memory",
+  ].map((act) => ({
+    body: {},
+    method: "POST",
+    path: `/api/machines/edge-7/${act}`,
+  })),
+  ...[
+    { act: "restore" },
+    { act: "restore", snapshot: "--help" },
+    { act: "run", settings: "x" },
+  ].map((body) => ({
+    body,
+    method: "POST",
+    path: "/api/machines/edge-7/backup-memory",
+  })),
   { method: "GET", path: "/api/nothing" },
 ];
 

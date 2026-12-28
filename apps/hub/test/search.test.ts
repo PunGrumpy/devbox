@@ -349,6 +349,7 @@ describe("what a hub offers", () => {
 
   test("is everything to an owner, and to a person whose role the hub does not say", () => {
     const everything = [
+      "backup-setup",
       "new-database",
       "new-machine",
       "new-project",
@@ -370,7 +371,10 @@ describe("what a hub offers", () => {
   });
 
   test("leaves out what a hub that deploys nothing cannot do", () => {
-    expect([...offersOf({ deploys: false }, "owner")]).toEqual(["new-machine"]);
+    expect([...offersOf({ deploys: false }, "owner")]).toEqual([
+      "new-machine",
+      "backup-setup",
+    ]);
   });
 });
 

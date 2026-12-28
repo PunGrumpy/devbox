@@ -559,6 +559,16 @@ describe("devbox backup run", () => {
         "6",
         "--prune",
       ],
+      [
+        "restic",
+        "snapshots",
+        "--json",
+        "--host",
+        "box-1.example.internal",
+        "--tag",
+        "agent-backup",
+      ],
+      ["restic", "stats", "--json", "--mode", "restore-size", "00000001"],
     ]);
     expect(repo.exists).toBe(true);
 
@@ -570,6 +580,8 @@ describe("devbox backup run", () => {
       "cat",
       "backup",
       "forget",
+      "snapshots",
+      "stats",
     ]);
   });
 
@@ -886,6 +898,8 @@ describe("after restic was killed part way and left its lock in the repository",
       "cat",
       "backup",
       "forget",
+      "snapshots",
+      "stats",
     ]);
   });
 

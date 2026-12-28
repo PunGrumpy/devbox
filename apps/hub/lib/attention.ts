@@ -7,6 +7,7 @@ import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
 import { allowedOps, mayReadJournal, countWords, glanceOf } from "@/lib/host";
 import { lastSeenAt, span, vitalsMeters, workedAt } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
+import { whyText } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { remember } from "@/lib/same";
@@ -78,7 +79,11 @@ type Fact =
   | { readonly kind: "reboot" }
   | {
       readonly kind: "backup";
+      /** Whether the hub can have the machine make another, as its row on Backups does. */
+      readonly isAskable: boolean;
       readonly trouble: "failed" | "stale";
+      /** Why the last one failed, as the machine says it, or null where it does not. */
+      readonly why: string | null;
       /** How long since a backup worked, or null when none has. */
       readonly worked: string | null;
     }
@@ -216,7 +221,7 @@ const backups = (
   trouble: Trouble | undefined,
   now: number
 ) => {
-  const { backup } = machine;
+  const { backup, backupSetup } = machine;
 
   if (trouble === undefined || backup === null || backup === undefined) {
     return [];
@@ -227,8 +232,10 @@ const backups = (
   return [
     {
       ...about(machine, "backup", backup.last === "failed" ? backup.at : null),
+      isAskable: backupSetup !== undefined,
       kind: "backup",
       trouble,
+      why: backup.last === "failed" ? (backupSetup?.why ?? null) : null,
       worked: worked === null ? null : span(now - Date.parse(worked)),
     } satisfies Item,
   ];
@@ -632,6 +639,16 @@ export const staleText = (worked: string | null) =>
     ? "No backup has worked yet."
     : `No backup has worked for ${worked}.`;
 
+const backupNext = ({ isAskable, machine, why }: Of<"backup">) => {
+  if (why !== null) {
+    return whyText(why);
+  }
+
+  return isAskable
+    ? "Make another one now on the Backups page."
+    : `Run devbox backup run on ${machine} to see why.`;
+};
+
 const backupSays = ({ trouble, worked }: Of<"backup">) =>
   trouble === "failed" ? "Its last backup failed." : staleText(worked);
 
@@ -648,12 +665,18 @@ const SAID: Sayings = {
     sentence: `${item.sentence}.`,
   }),
   backup: (item) => ({
-    action: link(item.machine),
+    action: item.isAskable
+      ? {
+          href: hrefOf({ kind: "backups" }),
+          kind: "link",
+          label: "View backups",
+        }
+      : link(item.machine),
     detail: `${
       item.trouble === "failed" && item.worked !== null
         ? `The last one that worked was ${item.worked} ago. `
         : ""
-    }Run devbox backup run on ${item.machine} to see why.`,
+    }${backupNext(item)}`,
     sentence: backupSays(item),
   }),
   failed: (item) => ({

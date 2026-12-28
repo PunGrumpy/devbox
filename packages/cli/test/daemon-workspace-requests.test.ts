@@ -41,6 +41,7 @@ const TRUSTED = publicKeyOf(HUB_KEY);
 const OTHER = publicKeyOf(OTHER_KEY);
 const RUN = "20261210T100000000Z-abcdef";
 const TUNNEL_TOKEN = "made-up-tunnel-token-0123456789";
+const SEALED_SETTINGS = "made-up-sealed-settings";
 const JOIN_CODE = "made-up-join-code-0123456789";
 const PAIRING_LINK = "https://edge-7.example.com/pair#made-up-pairing-token";
 
@@ -558,6 +559,7 @@ describe("every request a hub may make, with the workspace agent connected", () 
       "install",
       "log",
       "board",
+      "backup-memory",
       "made-up-op",
     ];
 
@@ -626,7 +628,7 @@ describe("every request a hub may make, with the workspace agent connected", () 
 });
 
 describe("the action log of a forwarded request", () => {
-  test("holds a tunnel's url and no token, an install's target and no join code, and a pair's status and no link", async () => {
+  test("holds a tunnel's url and no token, an install's target and no join code, what a backup is asked and no sealed settings, and a pair's status and no link", async () => {
     const m = rootMachine();
 
     await onMachine(m, {}, ({ answer }) =>
@@ -648,6 +650,10 @@ describe("the action log of a forwarded request", () => {
           name: "edge-8",
           agents: "none",
         });
+        yield* asking(answer, "backup-memory", {
+          act: "turn-on",
+          settings: SEALED_SETTINGS,
+        });
         const paired = yield* asking(answer, "pair");
         expect(paired.body).toContain(PAIRING_LINK);
       })
@@ -665,12 +671,14 @@ describe("the action log of a forwarded request", () => {
         name: "edge-8",
         agents: "none",
       },
+      { act: "turn-on" },
       {},
     ]);
 
     const text = logText(m);
     expect(text).not.toContain(TUNNEL_TOKEN);
     expect(text).not.toContain(JOIN_CODE);
+    expect(text).not.toContain(SEALED_SETTINGS);
     expect(text).not.toContain(PAIRING_LINK);
     expect(text).not.toContain("made-up-pairing-token");
   });

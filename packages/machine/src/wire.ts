@@ -6,6 +6,7 @@ import {
   Account,
   AppStatus,
   Backup,
+  BackupSetup,
   Chosen,
   Devbox,
   Doctor,
@@ -109,6 +110,7 @@ export const WorkspaceHalf = Schema.Struct({
   os: Schema.optionalKey(Os),
   doctor: Schema.optionalKey(Doctor),
   users: Schema.optionalKey(Users),
+  backupSetup: Schema.optionalKey(BackupSetup),
 });
 
 export type WorkspaceHalf = typeof WorkspaceHalf.Type;

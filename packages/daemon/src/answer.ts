@@ -157,7 +157,7 @@ const isRead = (op: string) => WORKSPACE_READS.some((read) => read === op);
 const isUnlimited = (op: string) =>
   op === "leave" || op === "project-log" || isRead(op);
 
-const SECRET_FIELDS = new Set(["token", "join"]);
+const SECRET_FIELDS = new Set(["token", "join", "settings"]);
 
 const loggedParams = (fields: Fields) =>
   Object.fromEntries(

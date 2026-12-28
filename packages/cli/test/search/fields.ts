@@ -1,4 +1,10 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import { actionsHere } from "@devbox/daemon/actions.ts";
@@ -9,6 +15,7 @@ import type { Done } from "@devbox/daemon/ops.ts";
 import { filesOf, runsDir } from "@devbox/daemon/runs.ts";
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
+import { backupPaths } from "@devbox/machine/backup.ts";
 import { machineFile } from "@devbox/machine/config.ts";
 import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -124,6 +131,7 @@ const GOOD = {
   unit: ["nginx.service", "a@b.service", "x_1:y.service", "getty@tty1.service"],
   lines: ["1", "50", "500", "007"],
   from: ["0", "17", "999999999999"],
+  snapshot: ["1a2b3c4d", "00000007", "ffffffff", "0"],
 } as const;
 
 const REFS = [
@@ -178,7 +186,7 @@ interface Install extends Sent {
 }
 
 interface Up extends Sent {
-  readonly do: "apply" | "tunnel";
+  readonly do: "apply" | "restore" | "tunnel";
 }
 
 interface Root extends Sent {
@@ -277,6 +285,7 @@ const KINDS = [
   "apply",
   "tunnel",
   "untunnel",
+  "restore",
   "restart",
   "journal",
   "log",
@@ -313,6 +322,10 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
     }),
   }),
   untunnel: () => ({ do: "untunnel" }),
+  restore: (random) => ({
+    do: "restore",
+    ...sent(random, { snapshot: random.pick(GOOD.snapshot) }),
+  }),
   restart: (random) => ({
     do: "restart",
     ...sent(random, {
@@ -634,6 +647,9 @@ const world = async () => {
         }
       : undefined;
 
+  const { dir, env } = backupPaths(m.home);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(env, "RESTIC_REPOSITORY=/srv/made-up\n");
   mkdirSync(runsDir(m.home), { recursive: true });
   const decoy = filesOf(runsDir(m.home), "../decoy");
   writeFileSync(decoy.log, "decoy\n");
@@ -658,7 +674,7 @@ const rootedSince = (m: FakeMachine, before: number) =>
 
 /**
  * Whatever values a hub signs, each one a machine takes is one word of the ssh, `devbox up`,
- * systemctl, journalctl or `npx skills` it goes to, as the hub sent it, and never an option or a
+ * `devbox backup restore`, systemctl, journalctl or `npx skills` it goes to, as the hub sent it, and never an option or a
  * second command. A shell that reads the script an install sends runs the installer once, with
  * those words. A machine that refuses a request runs nothing, and it refuses no request whose
  * values are all as docs/manage-machines.md asks.
@@ -793,6 +809,30 @@ export const fields: Search<Step> = {
       );
     };
 
+    const restore = async (step: Sent) =>
+      await judged(
+        step.isWhole,
+        async () =>
+          await asks("backup-memory", { act: "restore", ...step.fields }),
+        () => {
+          const { snapshot = "" } = step.fields;
+          const folder = path.join(m.home, `restored-${runs.at(-1)}`);
+
+          return holds(
+            isWord(snapshot),
+            !existsSync(folder),
+            same(m.detached.at(-1)?.argv ?? [], [
+              ...SELF,
+              "backup",
+              "restore",
+              folder,
+              "--snapshot",
+              snapshot,
+            ])
+          );
+        }
+      );
+
     const restart = async (step: Sent) => {
       const { unit = "" } = step.fields;
       const isOwn = unit === DAEMON_UNIT || unit === UPDATES_UNIT;
@@ -894,6 +934,10 @@ export const fields: Search<Step> = {
             async () => await asks("untunnel", {}),
             () => isUp(PUBLISHED, (rest) => rest.length === 0)
           );
+        }
+
+        case "restore": {
+          return await restore(step);
         }
 
         case "restart": {

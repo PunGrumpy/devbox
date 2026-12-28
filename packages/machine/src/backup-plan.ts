@@ -203,6 +203,16 @@ export const SnapshotId = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[A-Za-z0-9]+$/u))
 );
 
+/** What says how many bytes `snapshot` brings back. */
+export const sizeArgs = (snapshot: string) => [
+  "restic",
+  "stats",
+  "--json",
+  "--mode",
+  "restore-size",
+  snapshot,
+];
+
 export const restoreArgs = (
   { host, tag }: Filed,
   snapshot: string,

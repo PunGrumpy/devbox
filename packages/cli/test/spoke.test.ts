@@ -31,6 +31,7 @@ import {
   signedFor,
   startSpoke,
 } from "./support/spoke.ts";
+import { sealToOf } from "./support/storage.ts";
 
 interface MachineRecord {
   name: string;
@@ -181,6 +182,16 @@ describe("devbox spoke", () => {
       runs: [],
       settingUp: false,
       units: [],
+      backupSetup: {
+        off: false,
+        place: null,
+        running: false,
+        sealTo: await sealToOf(m),
+        snapshots: [],
+        takes: [],
+        timer: "none",
+        why: null,
+      },
       devbox: { version: packageJson.version, commit: m.head },
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);

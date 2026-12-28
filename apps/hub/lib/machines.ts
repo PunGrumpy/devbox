@@ -227,6 +227,23 @@ export const backupSchema = z.discriminatedUnion("last", [
   }),
 ]);
 
+const backupSetupSchema = z.object({
+  off: z.boolean(),
+  place: z.string().nullable(),
+  running: z.boolean(),
+  sealTo: z.string().optional(),
+  snapshots: z.array(
+    z.object({
+      at: z.string(),
+      bytes: z.number().nonnegative().nullable(),
+      id: z.string(),
+    })
+  ),
+  takes: z.array(z.string()),
+  timer: z.string(),
+  why: z.string().nullable(),
+});
+
 const devboxSchema = z.object({
   commit: z.string().nullable().catch(null),
   version: z.string(),
@@ -412,6 +429,7 @@ const machineSchema = z.object({
     .catch([])
     .transform((apps) => apps.filter((app) => app !== null)),
   backup: backupSchema.nullish().catch(null),
+  backupSetup: backupSetupSchema.optional().catch(undefined),
   chosen: chosenSchema.nullable().catch(null),
   daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
@@ -594,6 +612,12 @@ export type Database = z.infer<typeof databaseSchema>;
 
 /** How a machine's backups stand, by the last run that ended. */
 export type Backup = z.infer<typeof backupSchema>;
+
+/**
+ * How a machine backs up what its agents remember, absent from one whose devbox is too old to say.
+ * `sealTo` is what new settings are sealed to, and `snapshots` are the newest ones, newest first.
+ */
+export type BackupSetup = z.infer<typeof backupSetupSchema>;
 
 export type Rex = z.infer<typeof rexSchema>;
 
@@ -1049,27 +1073,31 @@ const LABELS = {
   network: "Network",
 } satisfies Record<VitalKey, string>;
 
-const RATE_UNITS = ["B/s", "kB/s", "MB/s", "GB/s"] as const;
+const BYTE_UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
 const THOUSAND = 1000;
 const WHOLE_RATE = 10;
 
 /**
- * Bytes a second in the largest unit that keeps the number at 1 or more, in thousands as network
- * speeds are counted, with one decimal under 10: `0 B/s`, `57 kB/s`, `1.2 MB/s`.
+ * Bytes in the largest unit that keeps the number at 1 or more, in thousands, with one decimal
+ * under 10: `0 B`, `57 kB`, `1.2 MB`.
  */
-export const formatRate = (bytesPerSecond: number) => {
-  let value = Math.max(0, bytesPerSecond);
+export const formatBytes = (bytes: number) => {
+  let value = Math.max(0, bytes);
   let unit = 0;
 
-  while (Math.round(value) >= THOUSAND && unit < RATE_UNITS.length - 1) {
+  while (Math.round(value) >= THOUSAND && unit < BYTE_UNITS.length - 1) {
     value /= THOUSAND;
     unit += 1;
   }
 
   const rounded = Math.round(value * TENTHS) / TENTHS;
 
-  return `${unit > 0 && rounded < WHOLE_RATE ? rounded.toFixed(1) : String(Math.round(value))} ${RATE_UNITS[unit]}`;
+  return `${unit > 0 && rounded < WHOLE_RATE ? rounded.toFixed(1) : String(Math.round(value))} ${BYTE_UNITS[unit]}`;
 };
+
+/** Bytes a second as `formatBytes` has them, in thousands as network speeds are counted. */
+export const formatRate = (bytesPerSecond: number) =>
+  `${formatBytes(bytesPerSecond)}/s`;
 
 /**
  * One sample of a usage series as the page says it: a whole percent, or for network a rate, which

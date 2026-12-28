@@ -221,11 +221,20 @@ describe("the Backups page", () => {
           data: [FOLDER, { path: "/more", volume: "devbox-forum-more" }],
         }),
       ],
-      { machines: [machine("edge-7"), machine("lab-3", { state: "offline" })] }
+      {
+        machines: [
+          machine("build-2", {
+            backup: { at: "2026-12-02T04:00:00Z", last: "ok" },
+          }),
+          machine("edge-7"),
+          machine("lab-3", { state: "offline" }),
+        ],
+      }
     );
 
     expect(rows(html)).toEqual([
       "forum2 folders, on edge-7The last one failedLet the hub act31h ago",
+      "build-2Agent memoryBacked up6h ago",
       "edge-7Agent memoryNot set upNone",
       "lab-3Agent memoryOfflineNone",
       "shop1 folder, on edge-7Backed up7h ago",
@@ -258,7 +267,17 @@ describe("the Backups page", () => {
   });
 
   test("says so when the hub did not say what it deploys, and still lists the machines", () => {
-    const html = backups([], { machines: [machine("edge-7")] }, "failed");
+    const html = backups(
+      [],
+      {
+        machines: [
+          machine("edge-7", {
+            backup: { at: "2026-12-02T04:00:00Z", last: "ok" },
+          }),
+        ],
+      },
+      "failed"
+    );
 
     expect(textOf(html)).toContain("The hub did not say what it deploys");
     expect(textOf(html)).toContain("Try again");

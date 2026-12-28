@@ -43,7 +43,8 @@ export interface RunOptions {
   readonly env?: Readonly<Record<string, string>>;
   readonly cwd?: string;
   readonly stdin?: string;
-  readonly inherit?: boolean;
+  /** Whether what it prints goes to this process's own output: all of it, or its stdout alone. */
+  readonly inherit?: boolean | "stdout";
   readonly timeoutMs?: number;
   /**
    * The most bytes of each of stdout and stderr to read. Once either reaches it, reading stops and
@@ -100,6 +101,8 @@ export const KILL_AFTER_MS = 5000;
 const GIVE_UP_MS = 1000;
 
 const KILLED = 137;
+
+const pipeUnless = (inherited: boolean) => (inherited ? "inherit" : "pipe");
 
 const stopper = (child: Bun.Subprocess) => {
   const gone = Promise.withResolvers<number>();
@@ -350,8 +353,6 @@ export class Host extends Context.Service<
     run: (argv, options = {}) =>
       Effect.promise(async () => {
         try {
-          const output = options.inherit === true ? "inherit" : "pipe";
-
           const child = Bun.spawn([...argv], {
             env: { ...process.env, ...options.env },
             cwd: options.cwd ?? "/",
@@ -359,8 +360,8 @@ export class Host extends Context.Service<
               options.stdin === undefined
                 ? "ignore"
                 : new Blob([options.stdin]),
-            stdout: output,
-            stderr: output,
+            stdout: pipeUnless(Boolean(options.inherit)),
+            stderr: pipeUnless(options.inherit === true),
           });
 
           const { stop: kill, exited } = stopper(child);

@@ -74,7 +74,7 @@ A machine does only the ops `--ops` names, with a comma between. One that was ne
 | `connections` | Read [what the machine talks to](#what-the-machine-talks-to). devboxd 0.2.0 and older do not have this op, and `enroll` refuses the whole list when it names one |
 | `updates` | Install security updates, with `unattended-upgrade` or `dnf upgrade --security` |
 | `reboot` | Reboot the machine |
-| `workspace` | Ask the user `--workspace` names for what a [spoke](manage-machines.md) does, such as Apply and Update |
+| `workspace` | Ask the user `--workspace` names for what a [spoke](manage-machines.md) does, such as Apply, Update and [backups of what agents remember](backup.md) |
 
 Each request needs a signature from a trusted key over a nonce devboxd handed out in the last minute.
 

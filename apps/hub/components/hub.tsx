@@ -11,6 +11,7 @@ import {
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { FleetAgents } from "@/components/agents";
+import { BackupSetup } from "@/components/backup-setup";
 import { FleetBackups } from "@/components/backups";
 import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
@@ -477,6 +478,34 @@ const Deployed = ({ now, route, snapshot, state }: DeployedProps) => {
   );
 };
 
+type BackupsRoute = Extract<Route, { kind: "backup-setup" | "backups" }>;
+
+const isBackups = (route: Route): route is BackupsRoute =>
+  route.kind === "backup-setup" || route.kind === "backups";
+
+interface BackupsProps {
+  now: number;
+  projects: ProjectsState;
+  route: BackupsRoute;
+  snapshot: Snapshot;
+}
+
+const Backups = ({ now, projects, route, snapshot }: BackupsProps) =>
+  route.kind === "backups" ? (
+    <FleetBackups
+      now={now}
+      onRetry={onAskProjects}
+      projects={projects}
+      snapshot={snapshot}
+    />
+  ) : (
+    <BackupSetup
+      key={route.machine ?? ""}
+      machine={route.machine}
+      machines={snapshot.machines}
+    />
+  );
+
 const useLeaving = () => {
   const [refusals, setRefusals] = useState(0);
   const notice = useRef<HTMLDivElement>(null);
@@ -607,8 +636,9 @@ export const HubPage = ({
   const page = () => {
     if (
       machines.length === 0 &&
-      (isDatabases(route) ||
-        ["agents", "backups", "look", "topology"].includes(route.kind))
+      (isBackups(route) ||
+        isDatabases(route) ||
+        ["agents", "look", "topology"].includes(route.kind))
     ) {
       return <NoMachines />;
     }
@@ -658,12 +688,12 @@ export const HubPage = ({
       );
     }
 
-    if (route.kind === "backups") {
+    if (isBackups(route)) {
       return (
-        <FleetBackups
+        <Backups
           now={now}
-          onRetry={onAskProjects}
           projects={projects}
+          route={route}
           snapshot={snapshot}
         />
       );

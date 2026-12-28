@@ -134,6 +134,7 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
   "backup-project": spokeAnswers("backup-project"),
   database: spokeAnswers("database"),
   "backup-database": spokeAnswers("backup-database"),
+  "backup-memory": spokeAnswers("backup-memory"),
   "remove-database": spokeAnswers("remove-database"),
   connections: spokeAnswers("connections"),
   tunnel: (machine, context) =>

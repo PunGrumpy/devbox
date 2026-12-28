@@ -339,13 +339,18 @@ export const restic = (
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
+    const out = yield* Output;
 
     const ran = yield* onceUnlocked(
       { env },
-      host.run(argv, { env, inherit: shows })
+      host.run(argv, { env, inherit: shows ? "stdout" : false })
     );
 
     yield* mustHaveRun(argv, ran);
+
+    if (shows && ran.stderr.trim() !== "") {
+      yield* out.log(ran.stderr.trimEnd());
+    }
   });
 
 const NO_REPOSITORY = "Is there a repository at the following location?";
@@ -393,7 +398,7 @@ export const forgetOld = (repository: Repository, within?: string) =>
 
     const ran = yield* onceUnlocked(
       repository,
-      host.run(argv, { env, inherit: shows }),
+      host.run(argv, { env, inherit: shows ? "stdout" : false }),
       PRUNE_WAIT_MS
     );
 
