@@ -197,6 +197,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
       m,
       halfHere({
         devbox: { version: "0.1.0", commit: null },
+        doctor: Option.none,
         home: m.home,
         t3: Option.some(path.join(m.home, ".local", "bin", "t3")),
         t3Host: "127.0.0.1",

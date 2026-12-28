@@ -196,6 +196,8 @@ const reported = (report: Report) =>
       units: report.units,
       backup: report.backup,
       devbox: report.devbox,
+      os: report.os,
+      doctor: report.doctor,
     },
     rex: null,
     daemon: report.daemon,

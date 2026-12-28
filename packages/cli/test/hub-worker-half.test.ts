@@ -102,6 +102,11 @@ const HALF = {
     at: "2026-12-10T03:40:00.000Z",
     workedAt: "2026-12-09T03:41:00.000Z",
   },
+  os: { id: "ubuntu", name: "Ubuntu", version: "26.04", t3os: "0.0.5" },
+  doctor: {
+    checkedAt: "2026-12-10T11:40:00.000Z",
+    failed: [{ check: "limits.swap", status: "WARN", detail: "no swap" }],
+  },
 } satisfies WorkspaceHalf;
 
 const frameOf = (half: WorkspaceHalf) =>
@@ -154,6 +159,8 @@ describe("a workspace's half", () => {
       installed: HALF.installed,
       runs: HALF.runs,
       units: HALF.units,
+      os: HALF.os,
+      doctor: HALF.doctor,
       half: { receivedAt: "2026-12-10T12:00:30.000Z", passedOver: null },
     });
   });

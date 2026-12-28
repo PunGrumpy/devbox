@@ -14,6 +14,7 @@ import {
   tradedFile,
 } from "@devbox/daemon/dial.ts";
 import type { Dialing } from "@devbox/daemon/dial.ts";
+import { FIRST_LOOK_MS } from "@devbox/daemon/doctor.ts";
 import { daemonReport } from "@devbox/daemon/main.ts";
 import { AGENT_IDS, AGENTS } from "@devbox/machine/agent-list.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
@@ -30,17 +31,21 @@ import type { Do } from "@devbox/machine/signed.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Down, HEARD, MAX_FRAME_BYTES, Up } from "@devbox/machine/wire.ts";
 import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
+import type { Clock } from "effect";
 import { TestClock } from "effect/testing";
 
 import packageJson from "../package.json" with { type: "json" };
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { clockAt } from "./support/clock.ts";
 import { recordUp } from "./support/files.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine, FakeSocket } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
+import { writeRoot } from "./support/proc.ts";
 import { machineLayer, poll, runWith, start } from "./support/run.ts";
+import { readAnswer } from "./support/spoke.ts";
 
 const HUB = "https://hub.example.com";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
@@ -153,7 +158,7 @@ const answersOn = (socket: FakeSocket) =>
     return up._tag === "Some" ? [up.value] : [];
   });
 
-const spokeDialing = async (m: FakeMachine) => {
+const spokeDialing = async (m: FakeMachine, clock?: Clock.Clock) => {
   const port = await Effect.runPromise(freePort);
   m.onDial = (socket) => {
     socket.open();
@@ -162,7 +167,7 @@ const spokeDialing = async (m: FakeMachine) => {
   const spoke = start(
     { HOME: m.home },
     ["spoke", "--port", String(port), `--trust=${KEY}`, "--hub-url", HUB],
-    { machine: m }
+    clock === undefined ? { machine: m } : { machine: m, clock }
   );
 
   const socket = await poll(
@@ -182,7 +187,7 @@ const spokeDialing = async (m: FakeMachine) => {
     throw new Error(`the spoke sent no report: ${spoke.err()}`);
   }
 
-  return { spoke, socket };
+  return { spoke, socket, base: `http://127.0.0.1:${port}` };
 };
 
 const answerTo = async (socket: FakeSocket, id: string) =>
@@ -353,6 +358,61 @@ describe("devbox spoke --hub-url", () => {
       });
       expect(spoke.err()).toContain(`spoke: reporting to ${HUB}`);
       expect(spoke.err()).not.toContain(JOIN_TOKEN);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("says what t3os doctor found, to the hub and to who asks it, once the doctor has answered", async () => {
+    const m = joinedMachine();
+    const { respond } = m;
+    writeRoot(m, "etc/os-release", "ID=ubuntu\n");
+    writeRoot(
+      m,
+      "var/lib/t3os/history.jsonl",
+      JSON.stringify({ kind: "install", version: "0.0.5" })
+    );
+    m.respond = (argv, env) =>
+      argv[0] === "t3os"
+        ? said(
+            JSON.stringify([
+              { checks: { "limits.swap": { status: "WARN", detail: "none" } } },
+            ])
+          )
+        : respond(argv, env);
+
+    const time = clockAt(Date.now());
+    const { spoke, socket, base } = await spokeDialing(m, time.clock);
+
+    const FOUND = [{ check: "limits.swap", status: "WARN", detail: "none" }];
+
+    try {
+      expect(reportsOn(socket)[0]).not.toHaveProperty("doctor");
+      expect(await readAnswer(base)).not.toHaveProperty("doctor");
+
+      await time.asleepFor(FIRST_LOOK_MS);
+      time.skip(FIRST_LOOK_MS);
+
+      const answered = await poll(
+        () => (m.calls.some((argv) => argv[0] === "t3os") ? true : undefined),
+        100,
+        20
+      );
+
+      expect(answered).toBe(true);
+      await time.asleepFor(60_000);
+      time.skip(60_000);
+
+      const report = await poll(
+        () => reportsOn(socket).find(({ doctor }) => doctor !== undefined),
+        100,
+        20
+      );
+
+      expect(report?.doctor?.failed).toEqual(FOUND);
+
+      const { doctor } = await readAnswer(base);
+      expect(doctor?.failed).toEqual(FOUND);
     } finally {
       await spoke.stop();
     }

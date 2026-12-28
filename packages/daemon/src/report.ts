@@ -4,8 +4,10 @@ import { Host } from "@devbox/machine/host.ts";
 import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
-import type { Devbox, Run, SelfKind } from "@devbox/machine/vitals.ts";
+import { osHere } from "@devbox/machine/system.ts";
+import type { Devbox, Doctor, Run, SelfKind } from "@devbox/machine/vitals.ts";
 import { keepable, WorkspaceFrame } from "@devbox/machine/wire.ts";
+import type { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { MAX_AGENT_LINE_BYTES, bytesOf } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
@@ -26,6 +28,8 @@ export interface ReportOptions {
   readonly t3Port: number;
   /** The `t3` that lists this machine's links, or none to find one. */
   readonly t3: Option.Option<string>;
+  /** What `t3os doctor` last found, as `doctorHere` keeps it. */
+  readonly doctor: () => Option.Option<Doctor>;
 }
 
 const withoutOldest = (runs: readonly Run[], lines: number) => {
@@ -89,7 +93,7 @@ export const rosterOf = (seen: readonly Seen[]) => {
 /** What the workspace half is read with: the devbox that sends it, and where T3 Code answers. */
 export type HalfOptions = Pick<
   ReportOptions,
-  "devbox" | "home" | "t3Host" | "t3Port" | "t3"
+  "devbox" | "doctor" | "home" | "t3Host" | "t3Port" | "t3"
 >;
 
 const workspaceRead = (options: HalfOptions) =>
@@ -105,6 +109,7 @@ const workspaceRead = (options: HalfOptions) =>
       settingUp,
       units,
       backup,
+      os,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -117,8 +122,9 @@ const workspaceRead = (options: HalfOptions) =>
         settingUpHere(options.home),
         unitsHere,
         backupHere(options.home),
+        osHere,
       ],
-      { concurrency: 10 }
+      { concurrency: 11 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -145,22 +151,29 @@ const workspaceRead = (options: HalfOptions) =>
       }),
     };
 
+    const backedUp = backup === undefined ? half : { ...half, backup };
+
     return {
       roster,
       runs,
-      half: backup === undefined ? half : { ...half, backup },
+      half: os === null ? backedUp : { ...backedUp, os },
+      doctor: options.doctor(),
     };
   });
 
+const encodeReport = Schema.encodeSync(Report);
+
 /**
  * What this machine tells the hub each minute, as the frame it sends, with how long the hub took
- * to answer the last report it answered.
+ * to answer the last report it answered. What `t3os doctor` found is left out where it makes the
+ * report too long for the hub, which would take the machine offline. A report that is too long for
+ * its tailnet's devices alone is measured without them, since the hub keeps those apart.
  */
 export const reportHere = (options: ReportOptions, hubMs: number | null) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const [vitals, { roster, runs, half }] = yield* Effect.all(
+    const [vitals, { roster, runs, half, doctor }] = yield* Effect.all(
       [host.vitals(options.home), workspaceRead(options)],
       { concurrency: 2 }
     );
@@ -176,27 +189,46 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
       runs: [],
     } satisfies Report;
 
+    const checked = Option.match(doctor, {
+      onNone: () => report,
+      onSome: (found) => ({ ...report, doctor: found }),
+    });
+
+    const measured = keepable(encodeReport(report))
+      ? checked
+      : { ...checked, tailnet: null };
+
+    const sent = keepable(encodeReport(measured)) ? checked : report;
+
     const frameOf = (kept: readonly Run[]) =>
-      Schema.encodeSync(Report)({ ...report, runs: kept });
+      encodeReport({ ...sent, runs: kept });
 
     return frameOf(fitRuns(runs, (kept) => keepable(frameOf(kept))));
   });
 
+const encodeHalf = (workspace: WorkspaceHalf) =>
+  Schema.encodeSync(WorkspaceFrame)({ kind: "workspace", workspace });
+
+const isShort = (line: string) => bytesOf(line) <= MAX_AGENT_LINE_BYTES;
+
 /**
  * The workspace's half as the line the agent sends devboxd, its oldest run lines dropped first until
- * it fits `MAX_AGENT_LINE_BYTES`, or none when it does not fit even without them.
+ * it fits `MAX_AGENT_LINE_BYTES`, then what `t3os doctor` found, or none when it does not fit even
+ * without them.
  */
 export const halfHere = (options: HalfOptions) =>
-  Effect.map(workspaceRead(options), ({ runs, half }) => {
+  Effect.map(workspaceRead(options), ({ runs, half, doctor }) => {
+    const checked = Option.match(doctor, {
+      onNone: () => half,
+      onSome: (found) => ({ ...half, doctor: found }),
+    });
+
+    const sent = isShort(encodeHalf({ ...checked, runs: [] })) ? checked : half;
+
     const lineOf = (kept: readonly Run[]) =>
-      Schema.encodeSync(WorkspaceFrame)({
-        kind: "workspace",
-        workspace: { ...half, runs: kept },
-      });
+      encodeHalf({ ...sent, runs: kept });
 
-    const fits = (kept: readonly Run[]) =>
-      bytesOf(lineOf(kept)) <= MAX_AGENT_LINE_BYTES;
-
+    const fits = (kept: readonly Run[]) => isShort(lineOf(kept));
     const kept = fitRuns(runs, fits);
 
     return fits(kept) ? Option.some(lineOf(kept)) : Option.none<string>();

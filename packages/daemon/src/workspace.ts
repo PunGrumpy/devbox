@@ -57,6 +57,7 @@ import { constVoid } from "effect/Function";
 import { actionsHere, NOT_DONE, refuse } from "./actions.ts";
 import type { Action, Reply } from "./actions.ts";
 import { hubJoinFile, tradedFile } from "./dial.ts";
+import { doctorHere } from "./doctor.ts";
 import { flagValue, sameOrigin, withoutHub } from "./leave.ts";
 import { halfHere } from "./report.ts";
 import type { HalfOptions } from "./report.ts";
@@ -230,7 +231,7 @@ const isHeld = (socket: string) =>
   });
 
 /** What `devbox workspace` runs: the half it reads, and the socket devboxd listens on. */
-export interface AgentOptions extends HalfOptions {
+export interface AgentOptions extends Omit<HalfOptions, "doctor"> {
   readonly socket: string;
 }
 
@@ -247,6 +248,7 @@ export interface AgentOptions extends HalfOptions {
 export const agent = (options: AgentOptions) =>
   Effect.gen(function* () {
     const answers = yield* Effect.scope;
+    const doctor = yield* doctorHere;
 
     const all = yield* actionsHere({
       home: options.home,
@@ -261,7 +263,7 @@ export const agent = (options: AgentOptions) =>
     const say = yield* logNews;
 
     const sendHalf = (line: Line) =>
-      Effect.flatMap(halfHere(options), (half) =>
+      Effect.flatMap(halfHere({ ...options, doctor }), (half) =>
         Option.match(half, {
           onNone: () =>
             say(

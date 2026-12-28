@@ -21,6 +21,7 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Challenges } from "@devbox/machine/signed.ts";
 import { BARE_METAL } from "@devbox/machine/snapshot.ts";
+import { osHere } from "@devbox/machine/system.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import type { Devbox, SelfKind } from "@devbox/machine/vitals.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
@@ -33,6 +34,7 @@ import type { Action, Asked, Reply } from "./actions.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { dial, hubJoinFile } from "./dial.ts";
+import { doctorHere } from "./doctor.ts";
 import { stillTrusted } from "./leave.ts";
 import { reportHere } from "./report.ts";
 import { runsHere } from "./runs.ts";
@@ -129,6 +131,7 @@ export const spoke = (version: string) =>
         const { home } = yield* Locations;
         const kind = yield* kindHere;
         const devbox = yield* devboxHere(version);
+        const doctor = yield* doctorHere;
         let trusted = yield* stillTrusted(home, trust);
         const trusts = () => trusted.map(fingerprint);
 
@@ -210,6 +213,7 @@ export const spoke = (version: string) =>
                 settingUp,
                 units,
                 backup,
+                os,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -221,14 +225,17 @@ export const spoke = (version: string) =>
                   settingUpHere(home),
                   unitsHere,
                   backupHere(home),
+                  osHere,
                 ],
-                { concurrency: 9 }
+                { concurrency: 10 }
               );
 
               const apps = appsOf(probed, rex);
 
               return reply(200, {
                 trusts: trusts(),
+                os: os ?? undefined,
+                doctor: Option.getOrUndefined(doctor()),
                 kind,
                 vitals,
                 rex,
@@ -313,7 +320,16 @@ export const spoke = (version: string) =>
               hub: hubUrl.value,
               report: (hubMs) =>
                 reportHere(
-                  { kind, devbox, trusts, home, t3Port, t3, t3Host: host },
+                  {
+                    kind,
+                    devbox,
+                    doctor,
+                    trusts,
+                    home,
+                    t3Port,
+                    t3,
+                    t3Host: host,
+                  },
                   hubMs
                 ),
               answer: answerDown,

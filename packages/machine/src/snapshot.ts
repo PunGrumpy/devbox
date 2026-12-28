@@ -7,7 +7,9 @@ import type {
   Chosen,
   Daemon,
   Devbox,
+  Doctor,
   Installed,
+  Os,
   Run,
   Rex,
   SpokeAnswer,
@@ -22,7 +24,9 @@ export type {
   Chosen,
   Daemon,
   Devbox,
+  Doctor,
   Installed,
+  Os,
   Rex,
   Run,
   UnitStatus,
@@ -107,6 +111,10 @@ export interface Machine {
   readonly backup: Backup | null;
   /** The devbox the machine's spoke runs, or null when no spoke answered or it did not say. */
   readonly devbox: Devbox | null;
+  /** The system the machine's spoke read. Absent when it did not say. */
+  readonly os?: Os;
+  /** What `t3os doctor` last found there. Absent without t3os, and when the spoke did not say. */
+  readonly doctor?: Doctor;
   /**
    * When the hub last heard from the machine's spoke or a direct T3 Code probe, for a machine
    * no longer answering. Null while it answers and for a machine the hub never heard from.
@@ -313,6 +321,8 @@ export const merge = (
         | "units"
         | "backup"
         | "devbox"
+        | "os"
+        | "doctor"
         | "lastHeard"
       >
     ]: Machine[K];
@@ -416,6 +426,8 @@ const said = (spoke: SpokeAnswer | null) =>
     units: spoke?.units ?? null,
     backup: spoke?.backup ?? null,
     devbox: spoke?.devbox ?? null,
+    os: spoke?.os,
+    doctor: spoke?.doctor,
   }) satisfies Partial<Machine>;
 
 const trustOf = (spoke: SpokeAnswer | null, hubKey: string | undefined) => {

@@ -537,6 +537,26 @@ export const Os = Schema.Struct({
 
 export type Os = typeof Os.Type;
 
+/**
+ * What t3os's own check of a machine, `t3os doctor`, last found: when it was read, as an ISO time,
+ * and the checks that did not pass, the failed ones first. `status` is the doctor's own word,
+ * `FAIL` or `WARN`, as any string on the wire, for the reason AppStatus gives. `detail` is its own
+ * sentence with names, users, addresses and keys masked, and empty where it said none or where too
+ * many checks before it have one.
+ */
+export const Doctor = Schema.Struct({
+  checkedAt: Schema.String,
+  failed: Schema.Array(
+    Schema.Struct({
+      check: Schema.String,
+      status: Schema.String,
+      detail: Schema.String,
+    })
+  ),
+});
+
+export type Doctor = typeof Doctor.Type;
+
 /** The devboxd that sends a machine's report: the version `devboxd --version` prints. */
 export const Daemon = Schema.Struct({ version: Schema.String });
 
@@ -591,6 +611,10 @@ export const SpokeFields = Schema.Struct({
   backup: Schema.optional(Backup),
   /** Absent from a spoke too old to say. */
   devbox: Schema.optional(Devbox),
+  /** Absent where the machine has no os-release, as a Mac, and from a spoke too old to say. */
+  os: Schema.optional(Os),
+  /** Absent without t3os, before its doctor has answered, and from a spoke too old to ask it. */
+  doctor: Schema.optional(Doctor),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */
