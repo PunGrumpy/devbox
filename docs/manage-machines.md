@@ -82,7 +82,7 @@ A new machine by the name of the one you pick takes its place on the hub, and it
 **Copy a setup to it**, in the **More actions** menu of a machine, gives it what another one has. `#/copy?from=desk-1&to=box-2` opens it at two machines.
 
 1. Pick the machine to copy **From** and the one to copy **To**. The page lists what the second lacks.
-2. Untick what it should not get, then select **Copy to box-2**. You can leave the page while it runs.
+2. Untick what it should not get, then start the copy with the button at the top. You can leave the page while it runs.
 3. Sign in to each account under **Left for you**, in T3 Code on that machine or with the command the page shows.
 
 A copy only adds. What that machine has stays, and it changes no account there. When a copy stops halfway, what it added stays, and **Try again** goes on with the rest.
@@ -100,7 +100,7 @@ How it goes:
 
 - Each account it adds signs in to a folder of its own, `~/.agent-accounts/<id>`. The page only names an account. The machine makes the folder.
 - When that machine has another account by the same id, the page says so and copies the rest.
-- Installing an agent or Board restarts T3 Code, which ends the agent sessions open there. The page names what does so before you select **Copy**. For any other restart, the copy stops while sessions are open and asks first.
+- Installing an agent or Board restarts T3 Code, which ends the agent sessions open there. The page names what does so before you start. For any other restart, the copy stops while sessions are open and asks first.
 - A copy runs `devbox up`. Something you dropped there earlier that devbox could not remove yet [comes off then](machine.md#what-stays-when-you-run-it-again), as in any run.
 - The machine has to trust the hub and run a devbox that can copy. The page says which of the two is missing.
 
