@@ -86,7 +86,7 @@ Write a value on the project's page, then deploy again, since a container gets i
 The browser seals the value to a key only that machine holds, so the hub passes on what it cannot open. The hub and its agents see the names. They also read the project's log, where devboxd hides only what it can tell is a secret, so do not print one.
 
 > [!IMPORTANT]
-> Sealing does not protect you from a hub someone has taken over. That hub serves the page you type in, and can run an image that reads every secret the project has.
+> Sealing does not protect you from a hub someone has taken over. That hub serves the page you type in, and can run an image that reads every secret the project has. It can also point the [backups of what agents remember](backup.md#on-the-hubs-page) at storage of its own.
 
 On the machine, the values are in `/etc/devbox/projects/<project>.env`, one `NAME=value` to a line, with empty lines and `#` comments between. To write the file yourself:
 

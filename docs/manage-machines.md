@@ -115,7 +115,7 @@ While a machine is still setting itself up, the page marks nothing and says so. 
 
 ## Activity
 
-The **Activity** tab of a machine's page lists the last 5 runs the hub asked for: an update, a change, a publish, an install or a leave. A run you start in a terminal is not listed. Each shows when it started, how it went and the last lines it printed. Open one to read its whole log.
+The **Activity** tab of a machine's page lists the last 5 runs the hub asked for: an update, a change, a publish, an install, a leave, or turning on or restoring a backup. A run you start in a terminal is not listed. Each shows when it started, how it went and the last lines it printed. Open one to read its whole log.
 
 A machine does one run at a time. While one goes, the hub answers another with 409. A machine where `devbox up` was never run gets 409 too.
 
@@ -134,6 +134,10 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 | `POST /api/machines/<name>/pair` | Makes a pairing link | 200 with the link |
 | `POST /api/machines/<name>/apply` with `{"agents": ["claude"], "apps": ["t3"], "tools": [], "skills": ["vercel/turborepo"]}` | Changes what the machine has. Without `skills` it keeps those it has | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<installer>/install` with `{"name", "user", "host", "port", "jump", "agents", "apps", "tools", "skills"}` | Has `<installer>` install devbox on another machine | 202 `{"run": "<id>"}` |
+| `POST /api/machines/<name>/backup-memory` with `{"act": "turn-on", "settings": "<sealed settings>"}` | Turns on the nightly [backups](backup.md) of what agents remember. Without `settings` it uses the ones the machine kept | 202 `{"asked": true, "run": "<id>"}` |
+| `POST /api/machines/<name>/backup-memory` with `{"act": "run"}` | Starts a backup now | 202 `{"asked": true}` |
+| `POST /api/machines/<name>/backup-memory` with `{"act": "restore", "snapshot": "<id>"}` | Restores one into a new folder, `~/restored-<run>` | 202 `{"asked": true, "run": "<id>"}` |
+| `POST /api/machines/<name>/backup-memory` with `{"act": "turn-off"}` | Turns the nightly backups off, and leaves every backup and the settings | 200 `{"asked": true}` |
 | `GET /api/machines/<name>/log?run=<id>&from=<byte>` | Reads up to 8 KB of a run's log | 200 |
 | `POST /api/machines/<name>/leave` | Has the machine leave this hub | 200 `{"left": true, "run": "<id>"}` |
 | `DELETE /api/machines/<name>` | Has a hub on Cloudflare forget the machine, without telling it | 204 |

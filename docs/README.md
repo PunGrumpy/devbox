@@ -27,7 +27,7 @@ What do you want to do?
 - [Apps](apps.md): T3 Code, Rex Server, herdr, Orca, agent-browser, Board and Capy
 - [Set up a hosted box](hosted-boxes.md): Upstash Box and instabox
 - [Reach T3 Code from another device](remote-access.md): Tailscale, Cloudflare Tunnel, T3 Connect and links
-- [Back up agent memory](backup.md): nightly restic backups, and how to restore one
+- [Back up agent memory](backup.md): nightly restic backups of every machine, and how to restore one
 - [Maintain T3 Code's state](t3-state.md): `devbox migrate`
 
 ## Change devbox
