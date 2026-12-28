@@ -16,8 +16,7 @@ import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { RestoreDraft } from "@/lib/route";
 
-/** What a machine takes for the newest dump of a database, which it finds out itself. */
-export const NEWEST_DUMP = "latest";
+const NEWEST_DUMP = "latest";
 
 const NAME_LENGTH = 32;
 
@@ -112,14 +111,7 @@ export const mayHaveBackups = (
   return stand === "ready" || stand === "unknown";
 };
 
-/**
- * Whether a restore can take the place of `database`: a restore itself that never worked, which
- * holds no data, on a machine that lets the hub remove it.
- */
-export const canReplace = (
-  database: FleetDatabase,
-  allowed: ReadonlySet<RootOp>
-) => {
+const canReplace = (database: FleetDatabase, allowed: ReadonlySet<RootOp>) => {
   const { online, projects = [] } = database;
 
   if (!online || !allowed.has("remove-database")) {

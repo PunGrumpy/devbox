@@ -157,8 +157,7 @@ interface Asked {
 
 const ASKING: Asked = { refused: null, way: { signIn: "loading" } };
 
-/** How this hub signs the page in, asked once, and why GitHub sent the browser back, if it did. */
-export const useSignInWay = () => {
+const useSignInWay = () => {
   const [asked, setAsked] = useState<Asked>(ASKING);
 
   useEffect(() => {

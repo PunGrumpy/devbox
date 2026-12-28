@@ -257,9 +257,6 @@ export const removalQuestion = (
     : `${asked} Unless the hub's own settings name a webhook, ${left}`;
 };
 
-/** Whether the hub refused for want of the key it seals addresses with. */
-export const wantsStoreKey = (said: string) => said.includes("HUB_STORE_KEY");
-
 export const STORE_KEY_COMMAND =
   "openssl rand -base64 32 | npx wrangler secret put HUB_STORE_KEY";
 
@@ -305,7 +302,7 @@ const savedIn = (
     } satisfies Saved;
   }
 
-  if (status === HTTP_UNAVAILABLE && wantsStoreKey(error)) {
+  if (status === HTTP_UNAVAILABLE && error.includes("HUB_STORE_KEY")) {
     return { kind: "no-key" } satisfies Saved;
   }
 
@@ -314,9 +311,9 @@ const savedIn = (
   return place === null ? null : ({ kind: "saved", place } satisfies Saved);
 };
 
-export const requestNoticePlaces = async (request: FetchLike = askOnce) =>
+export const requestNoticePlaces = async () =>
   await settle(
-    request(PATH, {
+    askOnce(PATH, {
       cache: "no-store",
       signal: AbortSignal.timeout(WAIT_MS["notice-places"]),
     }),
@@ -329,26 +326,19 @@ export const requestNoticePlaces = async (request: FetchLike = askOnce) =>
   );
 
 /** Adds a place, or changes `place`, which keeps its address when `wanted` has none. */
-export const requestPlace = async (
-  place: NoticePlace | null,
-  wanted: Wanted,
-  request: FetchLike = askOnce
-) =>
+export const requestPlace = async (place: NoticePlace | null, wanted: Wanted) =>
   await settle<Saved>(
     place === null
-      ? request(PATH, send("POST", wanted))
-      : request(pathOf(place), send("PUT", wanted)),
+      ? askOnce(PATH, send("POST", wanted))
+      : askOnce(pathOf(place), send("PUT", wanted)),
     savedIn,
     `The hub did not save ${wanted.name}.`,
     `may have saved ${wanted.name}. This page shows whether it did.`
   );
 
-export const requestTest = async (
-  place: NoticePlace,
-  request: FetchLike = askOnce
-) =>
+export const requestTest = async (place: NoticePlace) =>
   await settle(
-    request(`${pathOf(place)}/test`, send("POST")),
+    askOnce(`${pathOf(place)}/test`, send("POST")),
     (status, _, body) => placeIn(status, body),
     `The hub did not send a test to ${place.name}.`,
     `may have sent a test to ${place.name}.`

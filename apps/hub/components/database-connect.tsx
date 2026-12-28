@@ -251,8 +251,7 @@ interface ConnectionActsProps {
   database: FleetDatabase;
 }
 
-/** Disconnects a project from a database, and finishes a connection that was cut off. */
-export const ConnectionActs = ({
+const ConnectionActs = ({
   connection: { connected, env, project },
   database,
 }: ConnectionActsProps) => {

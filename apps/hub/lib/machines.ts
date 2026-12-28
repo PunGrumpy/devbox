@@ -608,8 +608,7 @@ export const workedAt = (backup: Backup) => {
 
 export const BAR_COUNT = 48;
 
-/** The character that stands for each state in a machine's line of samples. */
-export const SAMPLE = {
+const SAMPLE = {
   offline: "0",
   online: "1",
   unknown: " ",
@@ -710,20 +709,15 @@ export const t3Status = (machine: Machine) => {
 };
 
 /**
- * How long a machine that is online has been up since it booted, in the page's short units such
- * as `12d`, or null when it is not online or its spoke does not say when it booted.
+ * How long a machine that is online has been up since it booted, such as `Up 12d`, or null when it
+ * is not online or its spoke does not say when it booted.
  */
-export const upSpan = ({ state, vitals }: Machine, now: number) => {
+export const upFor = ({ state, vitals }: Machine, now: number) => {
   const booted = Date.parse(vitals?.bootedAt ?? "");
 
-  return isOnline(state) && Number.isFinite(booted) ? span(now - booted) : null;
-};
-
-/** How long a machine has been up, such as `Up 12d`, as `upSpan` tells it. */
-export const upFor = (machine: Machine, now: number) => {
-  const up = upSpan(machine, now);
-
-  return up === null ? null : `Up ${up}`;
+  return isOnline(state) && Number.isFinite(booted)
+    ? `Up ${span(now - booted)}`
+    : null;
 };
 
 /** How long ago an offline machine was last seen, as `lastSeenAt` has it, such as `10h ago`, or null. */
