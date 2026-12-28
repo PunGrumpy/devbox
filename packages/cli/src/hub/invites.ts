@@ -1,7 +1,8 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { Option, Schema } from "effect";
 
+import { hexDigest } from "./digest.ts";
 import type { Sql } from "./record.ts";
 import { Role } from "./roles.ts";
 
@@ -48,9 +49,6 @@ const MADE_BY_AN_OWNER = `EXISTS (
 )`;
 
 const OPEN = `github = ? AND ${MADE_BY_AN_OWNER}`;
-
-const digestOf = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 
 /**
  * The invites nobody has taken yet. One is open for 3 days, and only while whoever made it still
@@ -133,7 +131,7 @@ export const invitesIn = (sql: Sql, github: string) => {
           account,
           role,
           maker,
-          digestOf(token),
+          hexDigest(token),
           now + INVITE_MS,
           github,
           who,
@@ -154,14 +152,14 @@ export const invitesIn = (sql: Sql, github: string) => {
         now,
         `SELECT ${COLUMNS} FROM invites WHERE ${OPEN} AND digest = ?`,
         github,
-        digestOf(token)
+        hexDigest(token)
       ),
     take: (token, account, now) =>
       one(
         now,
         `DELETE FROM invites WHERE ${OPEN} AND digest = ? AND (account IS NULL OR account = ?) RETURNING ${COLUMNS}`,
         github,
-        digestOf(token),
+        hexDigest(token),
         account
       ),
     dropFor: (account) => {

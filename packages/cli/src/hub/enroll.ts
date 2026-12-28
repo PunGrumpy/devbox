@@ -1,6 +1,8 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { Option, Schema } from "effect";
+
+import { urlDigest } from "./digest.ts";
 
 /** Text the hub keeps under a key, such as a Durable Object's storage. */
 export interface Kv {
@@ -72,9 +74,6 @@ const UNDIALED = "undialed:";
 
 const undialedKey = (name: string) => `${UNDIALED}${name.toLowerCase()}`;
 
-const sha256 = (text: string) =>
-  createHash("sha256").update(text).digest("base64url");
-
 const secret = (bytes: number) => randomBytes(bytes).toString("base64url");
 
 const pending = (text: string) => Schema.decodeUnknownOption(Pending)(text);
@@ -98,7 +97,7 @@ export const enroll = (kv: Kv, name: string, now: number) => {
   const code = secret(16);
   const expiresAt = now + CODE_MS;
   kv.put(
-    `${CODE}${sha256(code)}`,
+    `${CODE}${urlDigest(code)}`,
     Schema.encodeSync(Pending)({ name, expiresAt })
   );
 
@@ -120,7 +119,7 @@ export interface Taken {
  * one too. Only the code decides the name, so a token never takes another machine's.
  */
 export const take = (kv: Kv, code: string, now: number, replaces?: string) => {
-  const key = `${CODE}${sha256(code)}`;
+  const key = `${CODE}${urlDigest(code)}`;
   const found = Option.flatMap(Option.fromNullishOr(kv.get(key)), pending);
   kv.delete(key);
 
@@ -139,11 +138,11 @@ export const take = (kv: Kv, code: string, now: number, replaces?: string) => {
       replaces === undefined ? Option.none<string>() : joined(kv, replaces);
 
     if (replaces !== undefined) {
-      kv.delete(`${JOIN}${sha256(replaces)}`);
+      kv.delete(`${JOIN}${urlDigest(replaces)}`);
     }
 
     const token = secret(32);
-    kv.put(`${JOIN}${sha256(token)}`, name);
+    kv.put(`${JOIN}${urlDigest(token)}`, name);
     kv.put(undialedKey(name), "");
 
     return Option.some({ name, token, left });
@@ -199,4 +198,4 @@ export const stillJoined = <A extends { readonly name: string }>(
 
 /** The machine a join token was given to, if it still holds. */
 export const joined = (kv: Kv, token: string) =>
-  Option.fromNullishOr(kv.get(`${JOIN}${sha256(token)}`));
+  Option.fromNullishOr(kv.get(`${JOIN}${urlDigest(token)}`));

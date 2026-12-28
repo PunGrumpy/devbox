@@ -1,9 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { AGENT, ProjectName } from "@devbox/machine/project.ts";
 import { Option, Result, Schema } from "effect";
 
 import { sameMachine } from "./act.ts";
+import { hexDigest } from "./digest.ts";
 import { MachineName } from "./enroll.ts";
 import { json, refuse, sentIn } from "./login.ts";
 import type { HubRequest } from "./login.ts";
@@ -152,9 +153,6 @@ const Rows = Schema.Array(Row);
 
 const COLUMNS = "CAST(id AS TEXT) AS id, name, deploys";
 
-const digestOf = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
-
 export interface AgentTokens {
   /** Nothing when the hub cannot read them. */
   readonly areThere: () => Option.Option<boolean>;
@@ -202,7 +200,7 @@ export const agentTokensIn = (sql: Sql) => {
       Option.flatten(
         found(
           `SELECT ${COLUMNS} FROM agent_tokens WHERE digest = ?`,
-          digestOf(bearer)
+          hexDigest(bearer)
         )
       ),
     find: (id) =>
@@ -216,7 +214,7 @@ export const agentTokensIn = (sql: Sql) => {
         one(
           `INSERT INTO agent_tokens (name, digest, deploys) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
           name,
-          digestOf(token),
+          hexDigest(token),
           JSON.stringify(deploys)
         ),
         (made) => ({ ...made, token })
