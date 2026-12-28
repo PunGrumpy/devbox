@@ -270,7 +270,7 @@ const resolveRunner = (supervisor: Supervisor, config: MachineConfig) =>
       return T3Runner.T3Service({ sandbox: unshare.code === 0 });
     }
 
-    return T3Runner.Devbox({ supervisor });
+    return T3Runner.Devbox();
   });
 
 const resolveNpm = (config: MachineConfig, home: string) =>
@@ -474,32 +474,31 @@ const gather = (
     const strays =
       Supervisor.$is("Detached")(supervisor) || unitServes ? [] : detached;
 
-    const devboxServe = (supervised: Supervisor) =>
-      Supervisor.$match(supervised, {
-        Systemd: ({ scope }) => Effect.map(unitRunning(scope, UNIT), servedBy),
-        Detached: () =>
-          Effect.map(detachedServes, (ours) => {
-            const want = [...ctx.self, ...serveArgs(config)];
-            const pids = ours.map((p) => p.pid);
+    const detachedServe = Effect.map(detachedServes, (ours) => {
+      const want = [...ctx.self, ...serveArgs(config)];
+      const pids = ours.map((p) => p.pid);
 
-            if (ours.length === 0) {
-              return ServeState.Stopped();
-            }
+      if (ours.length === 0) {
+        return ServeState.Stopped();
+      }
 
-            return ours.length === 1 &&
-              ours[0]?.argv.join("\0") === want.join("\0")
-              ? ServeState.Running({ pids })
-              : ServeState.Stale({ pids });
-          }),
-      });
+      return ours.length === 1 && ours[0]?.argv.join("\0") === want.join("\0")
+        ? ServeState.Running({ pids })
+        : ServeState.Stale({ pids });
+    });
 
     const serve = yield* T3Runner.$match(runner, {
-      Devbox: ({ supervisor: supervised }) => devboxServe(supervised),
+      Devbox: () =>
+        Supervisor.$match(supervisor, {
+          Systemd: ({ scope }) =>
+            Effect.map(unitRunning(scope, UNIT), servedBy),
+          Detached: () => detachedServe,
+        }),
       T3Service: () => Effect.map(unitRunning("user", T3_UNIT), servedBy),
       Off: () =>
         Supervisor.$match(supervisor, {
           Systemd: () => Effect.succeed(ServeState.Stopped()),
-          Detached: () => devboxServe(supervisor),
+          Detached: () => detachedServe,
         }),
     });
 
@@ -826,10 +825,8 @@ const apply = (
         Detached: () => Effect.void,
       });
 
-    const t3Env = {
-      ...processEnv(config.data),
-      T3CODE_HOME: config.baseDir,
-    };
+    const env = processEnv(config.data);
+    const t3Env = { ...env, T3CODE_HOME: config.baseDir };
 
     const uninstallT3Service = (dropIn: string, refused: string) =>
       Effect.gen(function* () {
@@ -902,9 +899,7 @@ const apply = (
             pathsOf(config.data).prefix,
             `t3@${to}`,
           ],
-          {
-            env: processEnv(config.data),
-          }
+          { env }
         ),
       InstallAgent: ({ id }) =>
         installAgent(id, config.data, npm).pipe(
@@ -950,34 +945,14 @@ const apply = (
             ...packages,
           ])
         ),
-      EnableTimer: () =>
-        Supervisor.$match(supervisor, {
-          Systemd: ({ scope }) =>
-            Effect.all(
-              [
-                must(systemctl(scope, ["daemon-reload"])),
-                must(systemctl(scope, ["enable", BACKUP_TIMER])),
-                must(systemctl(scope, ["restart", BACKUP_TIMER])),
-              ],
-              { discard: true }
-            ),
-          Detached: () => Effect.void,
-        }),
+      EnableTimer: () => enable(BACKUP_TIMER),
       Start: ({ stop }) =>
         Effect.andThen(
           Effect.forEach(stop, host.stop, { discard: true }),
           T3Runner.$match(runner, {
-            Devbox: ({ supervisor: supervised }) =>
-              Supervisor.$match(supervised, {
-                Systemd: ({ scope }) =>
-                  Effect.all(
-                    [
-                      must(systemctl(scope, ["daemon-reload"])),
-                      must(systemctl(scope, ["enable", UNIT])),
-                      must(systemctl(scope, ["restart", UNIT])),
-                    ],
-                    { discard: true }
-                  ),
+            Devbox: () =>
+              Supervisor.$match(supervisor, {
+                Systemd: () => enable(UNIT),
                 Detached: () =>
                   host.spawnDetached([...ctx.self, ...serveArgs(config)], {
                     env: {},
@@ -1021,8 +996,6 @@ const apply = (
       Restart: ({ unit }) => enable(unit),
       InstallCloudflared: ({ path: file }) =>
         Effect.gen(function* () {
-          const env = processEnv(config.data);
-
           if (!(yield* ensureMise(config.data, env))) {
             return yield* new UpFailed({
               message: "cannot download mise to install cloudflared",
@@ -1033,9 +1006,7 @@ const apply = (
           const { file: miseFile } = yield* miseGlobalConfig(ctx.home);
           yield* must(
             [mise, "use", "--path", miseFile, "--yes", "cloudflared"],
-            {
-              env,
-            }
+            { env }
           );
           const which = yield* must([mise, "which", "cloudflared"], { env });
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -1076,9 +1047,7 @@ const apply = (
           if (Option.isSome(version)) {
             yield* must(
               [npm, "rm", "-g", "--prefix", pathsOf(config.data).prefix, "t3"],
-              {
-                env: processEnv(config.data),
-              }
+              { env }
             );
           }
         }),
@@ -1591,8 +1560,8 @@ export const up = Command.make("up", upFlags, (given) =>
 
     yield* out.log(
       `supervisor: ${T3Runner.$match(facts.runner, {
-        Devbox: ({ supervisor }) =>
-          Supervisor.$match(supervisor, {
+        Devbox: () =>
+          Supervisor.$match(facts.supervisor, {
             Systemd: ({ scope }) => `systemd ${scope} unit ${UNIT}`,
             Detached: () => "detached process",
           }),
@@ -1691,10 +1660,10 @@ export const up = Command.make("up", upFlags, (given) =>
       });
 
     const answered = yield* T3Runner.$match(facts.runner, {
-      Devbox: ({ supervisor }) =>
+      Devbox: () =>
         t3Answers(
           config.host,
-          Supervisor.$match(supervisor, {
+          Supervisor.$match(facts.supervisor, {
             Systemd: ({ scope }) =>
               `see journalctl ${scope === "user" ? "--user " : ""}-u ${UNIT}`,
             Detached: () => `see ${pathsOf(config.data).logs}/serve.log`,

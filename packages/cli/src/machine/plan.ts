@@ -75,7 +75,7 @@ export const SCOPES = ["system", "user"] as const;
  * which starts the proxy that --public-url needs. A machine whose apps leave out T3 Code runs none.
  */
 export type T3Runner = Data.TaggedEnum<{
-  Devbox: { readonly supervisor: Supervisor };
+  Devbox: {};
   /** `sandbox` is whether user namespaces work here, which Chrome's sandbox needs. */
   T3Service: { readonly sandbox: boolean };
   Off: {};
@@ -666,9 +666,9 @@ const leaveOldPlaces = (config: MachineConfig, ctx: Context, facts: Facts) => {
   return { leaving, skips };
 };
 
-const runsAs = (runner: T3Runner) =>
+const runsAs = ({ runner, supervisor }: Facts) =>
   T3Runner.$match(runner, {
-    Devbox: ({ supervisor }) =>
+    Devbox: () =>
       Supervisor.$match(supervisor, {
         Systemd: ({ scope }) => `the ${scope} unit ${UNIT}`,
         Detached: () => "a detached process",
@@ -923,8 +923,8 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   let startsAlone = false;
 
   const unitChanged = T3Runner.$match(facts.runner, {
-    Devbox: ({ supervisor }) =>
-      Supervisor.$match(supervisor, {
+    Devbox: () =>
+      Supervisor.$match(facts.supervisor, {
         Systemd: ({ scope }) => {
           const file = unitPath(scope, ctx);
 
@@ -1050,7 +1050,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     Stopped: () =>
       movedFrom === undefined
         ? "it was not running"
-        : `it moved from ${movedFrom} to ${runsAs(facts.runner)}, which ends every agent session once`,
+        : `it moved from ${movedFrom} to ${runsAs(facts)}, which ends every agent session once`,
   });
 
   const stop = [
