@@ -65,6 +65,7 @@ import {
   stopBackupsHere,
 } from "./backup-here.ts";
 import { readBoard } from "./board.ts";
+import { copyAskOf, copyInput } from "./copy.ts";
 import { writeSecret } from "./dial.ts";
 import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
 import type { Install } from "./install.ts";
@@ -98,9 +99,9 @@ export type ReplyBody =
       /** Left out of the answer where no backups are set up. */
       readonly backup: Backup | undefined;
       readonly backupSetup: BackupSetup;
+      readonly copying: Copying;
       readonly devbox: Devbox;
       /** Left out of the answer on a machine with no os-release. */
-      readonly copying: Copying;
       readonly os: Os | undefined;
       /** Left out of the answer without t3os, and before its doctor has answered. */
       readonly doctor: Doctor | undefined;
@@ -182,7 +183,7 @@ const singleFlight = <A>(whileRunning: A) => {
 /**
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
- * read a run's log or the Board, back up what agents remember, and leave. One run at a time: a second
+ * add what another machine has, read a run's log or the Board, back up what agents remember, and leave. One run at a time: a second
  * while one goes is refused. One that was taken goes to its end, though the socket it came over
  * drops.
  */
@@ -560,6 +561,21 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
       return oneRunAtATime(acts[act]);
     };
 
+    const copy = ({ fields }: Asked) =>
+      Result.match(copyAskOf(fields), {
+        onFailure: (why) => Effect.succeed(refuse(400, why)),
+        onSuccess: (asked) =>
+          oneRunAtATime(
+            start(
+              "copy",
+              "the hub asked to add what another machine has, running devbox copy",
+              () => ["copy"],
+              nothingFirst,
+              copyInput(asked)
+            )
+          ),
+      });
+
     const log = ({ fields }: Asked) =>
       Result.match(logReadOf(fields), {
         onFailure: (why) => Effect.succeed(refuse(400, why)),
@@ -651,5 +667,6 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
       ["board", board],
       ["leave", leave],
       ["backup-memory", backupMemory],
+      ["copy", copy],
     ]) satisfies ReadonlyMap<string, Action>;
   });
