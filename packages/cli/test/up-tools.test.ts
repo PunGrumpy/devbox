@@ -15,6 +15,7 @@ import { TOOLS } from "@devbox/machine/tool-list.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { postStart } from "../src/machine/setup.ts";
+import { recordedUp } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -23,8 +24,6 @@ import { devbox, runWith, withT3 } from "./support/run.ts";
 const TOOL_LIST = TOOLS.map((tool) => tool.id).join(", ");
 
 const ToolsFile = Schema.Struct({ tools: Schema.Array(Schema.String) });
-
-const MachineRecord = Schema.Struct({ up: Schema.Array(Schema.String) });
 
 const withMise = (overrides: Partial<FakeMachine> = {}) => {
   const m = makeMachine({ userBus: true, ...overrides });
@@ -74,12 +73,6 @@ const saveTools = (m: FakeMachine, tools: readonly string[]) => {
   mkdirSync(path.dirname(toolsFile(m)), { recursive: true });
   writeFileSync(toolsFile(m), JSON.stringify({ tools }));
 };
-
-const recordedUp = (m: FakeMachine) =>
-  readJson(
-    MachineRecord,
-    readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
-  ).up;
 
 const installs = (m: FakeMachine, name: string) =>
   path.join(m.home, ".local/share/mise/installs", name);

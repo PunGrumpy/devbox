@@ -19,12 +19,11 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schema } from "effect";
 
 import { heard } from "../src/hub/api.ts";
+import { dataOf, recordUp } from "./support/files.ts";
 import { endRun, makeMachine, REX_LOGIN } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { machineLayer, statusOf } from "./support/run.ts";
 import { ask, readAnswer, running } from "./support/spoke.ts";
-
-const dataOf = (m: FakeMachine) => path.join(m.base, "data");
 
 const runsDirOf = (m: FakeMachine) =>
   path.join(dataOf(m), ".devbox-logs", "runs");
@@ -36,18 +35,7 @@ const setUpMachine = () => {
       ? { code: 0, stdout: "kvm\n", stderr: "" }
       : undefined;
 
-  mkdirSync(path.join(m.home, ".config", "devbox"), { recursive: true });
-  writeFileSync(
-    path.join(m.home, ".config", "devbox", "machine.json"),
-    JSON.stringify({
-      name: "edge-7",
-      port: 3773,
-      data: dataOf(m),
-      baseDir: path.join(dataOf(m), ".t3"),
-      t3: path.join(dataOf(m), ".local", "bin", "t3"),
-      up: ["--spoke", "--name", "edge-7"],
-    })
-  );
+  recordUp(m, ["--spoke", "--name", "edge-7"]);
 
   return m;
 };

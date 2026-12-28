@@ -16,6 +16,7 @@ import { lastSetUp } from "@devbox/machine/config.ts";
 import { Effect, FileSystem, Layer, Option } from "effect";
 
 import { runCli } from "../src/cli.ts";
+import { write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import {
@@ -31,11 +32,6 @@ const up = async (m: FakeMachine, ...args: readonly string[]) =>
     machine: m,
   });
 
-const put = (file: string, text: string) => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, text);
-};
-
 const copyIn = (data: string) => path.join(data, ".local/opt/orca-server");
 
 const NOTHING_ELSE = ["--agents", "none", "--tools", "none"];
@@ -45,7 +41,7 @@ describe("devbox up with a new --data", () => {
     const m = makeMachine({ userBus: true });
     const herdr = path.join(m.home, ".local/bin/herdr");
     const data = path.join(m.base, "volume");
-    put(herdr, "my own herdr\n");
+    write(herdr, "my own herdr\n");
     await up(m, ...NOTHING_ELSE, "--apps", "herdr");
     await up(m, "--data", data);
 
@@ -129,9 +125,9 @@ const inOne = async () => {
   const one = path.join(m.base, "it's one");
   const two = path.join(m.base, "two $HOME");
   const notes = path.join(one, ".agents/notes.md");
-  put(notes, NOTE);
-  put(path.join(one, ".config/gh/hosts.yml"), "github.com: {}\n");
-  put(path.join(one, ".config/git/config"), "[user]\n");
+  write(notes, NOTE);
+  write(path.join(one, ".config/gh/hosts.yml"), "github.com: {}\n");
+  write(path.join(one, ".config/git/config"), "[user]\n");
   chmodSync(notes, 0o600);
   symlinkSync("notes.md", path.join(one, ".agents/near"));
   await up(m, ...NOTHING_ELSE, "--apps", "orca", "--data", one);
@@ -178,7 +174,7 @@ describe("once the printed commands ran", () => {
     mkdirSync(path.join(one, ".agents/fixed"), { mode: 0o555 });
     const { err } = await up(m, "--data", two);
     writeFileSync(notes, "newer\n");
-    put(path.join(two, ".agents.devbox-part/notes.md"), "cut o");
+    write(path.join(two, ".agents.devbox-part/notes.md"), "cut o");
     ran = [paste(err)];
 
     m.git.clear();
@@ -248,7 +244,7 @@ const NEW = "volume";
 const killedFirstMove = async (at: number) => {
   const m = makeMachine({ userBus: true });
   const data = path.join(m.base, NEW);
-  put(path.join(m.home, ".agents/notes.md"), NOTE);
+  write(path.join(m.home, ".agents/notes.md"), NOTE);
   await up(m, ...NOTHING);
 
   await devboxInTrouble(
@@ -266,7 +262,7 @@ describe("the first --data other than the home", () => {
     const m = makeMachine({ userBus: true });
     const data = path.join(m.base, NEW);
     const notes = path.join(m.home, ".agents/notes.md");
-    put(notes, NOTE);
+    write(notes, NOTE);
     mkdirSync(path.join(m.home, ".agents/fixed"), { mode: 0o555 });
     const { ino } = lstatSync(notes);
     const moved = await up(m, ...NOTHING, "--data", data);
@@ -280,7 +276,7 @@ describe("the first --data other than the home", () => {
   test("stops when that is on another disk, and changes nothing", async () => {
     const m = makeMachine({ userBus: true });
     const data = path.join(m.base, NEW);
-    put(path.join(m.home, ".agents/notes.md"), NOTE);
+    write(path.join(m.home, ".agents/notes.md"), NOTE);
     mkdirSync(data);
     const before = filesIn(m.base);
     const { err, output } = capture();
@@ -315,8 +311,8 @@ describe("the first --data other than the home", () => {
   test("leaves a folder that is in the way aside, and names it", async () => {
     const m = makeMachine({ userBus: true });
     const data = path.join(m.base, NEW);
-    put(path.join(m.home, ".agents/notes.md"), NOTE);
-    put(path.join(data, ".agents/notes.md"), "copied\n");
+    write(path.join(m.home, ".agents/notes.md"), NOTE);
+    write(path.join(data, ".agents/notes.md"), "copied\n");
     const moved = await up(m, ...NOTHING, "--data", data);
     expect(text(m.home, ".agents/notes.md")).toBe("copied\n");
     expect(text(m.home, asideIn(m.home), "notes.md")).toBe(NOTE);
@@ -326,7 +322,7 @@ describe("the first --data other than the home", () => {
   test("stops when the folder cannot be renamed after all", async () => {
     const m = makeMachine({ userBus: true });
     const agents = path.join(m.home, ".agents");
-    put(path.join(agents, "notes.md"), NOTE);
+    write(path.join(agents, "notes.md"), NOTE);
     chmodSync(agents, 0o555);
 
     const stopped = await up(m, ...NOTHING, "--data", path.join(m.base, NEW));
@@ -358,7 +354,7 @@ test("a move says what of the old --data is still in use and what did not come a
   const m = makeMachine({ userBus: true });
   const [one, two] = places(m);
   const work = path.join(one, "work");
-  put(path.join(one, ".claude/history.jsonl"), "{}\n");
+  write(path.join(one, ".claude/history.jsonl"), "{}\n");
   await up(m, ...NOTHING, "--data", one, "--workspace", work);
 
   const moved = await up(m, "--data", two);

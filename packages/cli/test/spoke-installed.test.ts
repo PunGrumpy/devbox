@@ -2,35 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox } from "./support/run.ts";
 import { answerOf } from "./support/spoke.ts";
 
-const dataOf = (m: FakeMachine) => path.join(m.base, "data");
-
 const setUp = () => {
   const m = makeMachine({ userBus: true });
-  const record = path.join(m.home, ".config/devbox/machine.json");
-  mkdirSync(path.dirname(record), { recursive: true });
-  writeFileSync(
-    record,
-    JSON.stringify({
-      name: "edge-7",
-      port: 3773,
-      data: dataOf(m),
-      baseDir: path.join(dataOf(m), ".t3"),
-      t3: path.join(dataOf(m), ".local/bin/t3"),
-      up: ["--data", dataOf(m)],
-    })
-  );
+  recordUp(m);
 
   return m;
-};
-
-const put = (file: string) => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, "");
 };
 
 const installs = (m: FakeMachine, name: string) =>
@@ -46,7 +28,7 @@ const miseGlobal = (m: FakeMachine, tools: readonly string[]) => {
 describe("what a spoke reports installed", () => {
   test("an agent whose binary is in <data>/.local/bin or on the PATH, and none other", async () => {
     const m = setUp();
-    put(path.join(dataOf(m), ".local/bin/claude"));
+    write(path.join(dataOf(m), ".local/bin/claude"));
     m.binaries.add("opencode");
 
     const answer = await answerOf(m);
@@ -56,7 +38,7 @@ describe("what a spoke reports installed", () => {
 
   test("a tool mise's global config names and has a version of under <data>, and not one tools.json names that mise does not have", async () => {
     const m = setUp();
-    put(path.join(dataOf(m), ".config/devbox/tools.json"));
+    write(path.join(dataOf(m), ".config/devbox/tools.json"));
     writeFileSync(
       path.join(dataOf(m), ".config/devbox/tools.json"),
       JSON.stringify({ tools: ["node", "go"] })
@@ -114,7 +96,7 @@ describe("what a spoke reports installed", () => {
 
   test("a machine set up with --no-setup judges no tools, since a run the hub starts installs none there", async () => {
     const m = makeMachine({ userBus: true });
-    put(path.join(dataOf(m), ".local/bin/mise"));
+    write(path.join(dataOf(m), ".local/bin/mise"));
 
     const up = await devbox(
       { HOME: m.home, PATH: "/usr/bin:/bin" },
@@ -142,7 +124,7 @@ describe("what a spoke reports installed", () => {
 
   test("what devbox up installed is reported, and an agent whose binary is removed since is not", async () => {
     const m = makeMachine({ userBus: true });
-    put(path.join(dataOf(m), ".local/bin/mise"));
+    write(path.join(dataOf(m), ".local/bin/mise"));
 
     const up = await devbox(
       { HOME: m.home, PATH: "/usr/bin:/bin" },

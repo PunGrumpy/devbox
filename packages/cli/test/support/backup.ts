@@ -1,15 +1,10 @@
 import { Database } from "bun:sqlite";
-import {
-  cpSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 import type { Ran } from "@devbox/machine/host.ts";
 
+import { write } from "./files.ts";
 import { ok } from "./host.ts";
 import type { FakeMachine } from "./host.ts";
 
@@ -31,11 +26,6 @@ export const makeSqlite = (file: string, rows: number, wal = false) => {
   }
 
   db.close();
-};
-
-export const write = (file: string, content: string) => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, content);
 };
 
 export const sourcesFile = (home: string, text: string) => {

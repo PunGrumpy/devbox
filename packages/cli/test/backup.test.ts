@@ -37,8 +37,8 @@ import {
   makeSqlite,
   sourcesFile,
   withBackupTools,
-  write,
 } from "./support/backup.ts";
+import { write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, runWith, start } from "./support/run.ts";

@@ -6,36 +6,18 @@ import { fleetSnapshot, Report } from "@devbox/machine/fleet.ts";
 import type { AppStatus } from "@devbox/machine/vitals.ts";
 import { DateTime, Schema } from "effect";
 
+import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { answerOf } from "./support/spoke.ts";
 
 const NOW = DateTime.makeUnsafe("2026-11-30T12:00:00.000Z");
 
-const dataOf = (m: FakeMachine) => path.join(m.base, "data");
-
 const setUp = () => {
   const m = makeMachine({ userBus: true });
-  const record = path.join(m.home, ".config/devbox/machine.json");
-  mkdirSync(path.dirname(record), { recursive: true });
-  writeFileSync(
-    record,
-    JSON.stringify({
-      name: "edge-7",
-      port: 3773,
-      data: dataOf(m),
-      baseDir: path.join(dataOf(m), ".t3"),
-      t3: path.join(dataOf(m), ".local/bin/t3"),
-      up: ["--data", dataOf(m)],
-    })
-  );
+  recordUp(m);
 
   return m;
-};
-
-const put = (file: string) => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, "");
 };
 
 const appsOf = async (m: FakeMachine) => {
@@ -47,8 +29,8 @@ const appsOf = async (m: FakeMachine) => {
 describe("the apps a spoke reports", () => {
   test("lists each app installed here with its version and whether it runs, and nothing else", async () => {
     const m = setUp();
-    put(path.join(m.home, ".local/bin/herdr"));
-    put(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
+    write(path.join(m.home, ".local/bin/herdr"));
+    write(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
     m.units.set("user:orca-serve.service", { active: true, enabled: true });
 
     expect(await appsOf(m)).toEqual([
@@ -60,7 +42,7 @@ describe("the apps a spoke reports", () => {
   test("Rex installed and not answering, and Orca's unit stopped, are reported as not running", async () => {
     const m = setUp();
     m.binaries.add("rex");
-    put(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
+    write(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
 
     expect(await appsOf(m)).toEqual([
       { id: "rex", version: null, running: false },
@@ -72,7 +54,7 @@ describe("the apps a spoke reports", () => {
     const m = setUp();
     m.env = {};
     m.binaries.add("rex");
-    put(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
+    write(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
     m.units.set("user:orca-serve.service", { active: true, enabled: true });
 
     expect(await appsOf(m)).toEqual([
@@ -86,7 +68,7 @@ describe("the apps a spoke reports", () => {
     m.env = {};
     m.runUserDir = false;
     m.binaries.add("rex");
-    put(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
+    write(path.join(dataOf(m), ".local/opt/orca-server/bin/orca-ide"));
     m.units.set("user:orca-serve.service", { active: true, enabled: true });
 
     expect(await appsOf(m)).toEqual([
@@ -97,7 +79,7 @@ describe("the apps a spoke reports", () => {
 
   test("agent-browser installed under <data> is reported with its version, and as not running, since it keeps no server", async () => {
     const m = setUp();
-    put(path.join(dataOf(m), ".local/bin/agent-browser"));
+    write(path.join(dataOf(m), ".local/bin/agent-browser"));
 
     expect(await appsOf(m)).toEqual([
       { id: "agent-browser", version: "0.45.0", running: false },
@@ -143,7 +125,7 @@ describe("the apps a spoke reports", () => {
       pkg,
       JSON.stringify({ name: "@vercel/board", version: "0.57.0" })
     );
-    put(path.join(m.etc, "systemd/system/devbox-board.service"));
+    write(path.join(m.etc, "systemd/system/devbox-board.service"));
     m.units.set("system:devbox-board.service", {
       active: true,
       enabled: true,

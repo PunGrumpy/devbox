@@ -12,6 +12,7 @@ import path from "node:path";
 import { APPS } from "@devbox/machine/app-list.ts";
 import { Effect, Schema } from "effect";
 
+import { recordedUp, write } from "./support/files.ts";
 import { FAKE_CHROME, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -24,8 +25,6 @@ const HERDR = "https://herdr.dev/install.sh";
 const ORCA = "https://github.com/stablyai/orca/releases/latest/download";
 
 const AppsFile = Schema.Struct({ apps: Schema.Array(Schema.String) });
-
-const MachineRecord = Schema.Struct({ up: Schema.Array(Schema.String) });
 
 const up = async (
   m: FakeMachine,
@@ -62,12 +61,6 @@ const saveApps = (m: FakeMachine, apps: readonly string[]) => {
   mkdirSync(path.dirname(appsFile(m)), { recursive: true });
   writeFileSync(appsFile(m), JSON.stringify({ apps }));
 };
-
-const recordedUp = (m: FakeMachine) =>
-  readJson(
-    MachineRecord,
-    readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
-  ).up;
 
 const fetched = (m: FakeMachine, url: string) =>
   m.calls.some((argv) => argv[0] === "curl" && argv.at(-1) === url);
@@ -332,18 +325,13 @@ describe("herdr", () => {
   });
 });
 
-const place = (file: string, text = "mine") => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, text);
-};
-
 describe("what the person had before devbox set an app up stays once the app is dropped", () => {
   test("Rex and its server, without devbox's drop-in", async () => {
     const m = makeMachine({ userBus: true });
     const bin = path.join(m.home, ".local/bin/rex");
     const unit = path.join(m.home, ".config/systemd/user/rex.service");
-    place(bin);
-    place(unit, "[Service]\nExecStart=/usr/bin/rex server run\n");
+    write(bin, "mine");
+    write(unit, "[Service]\nExecStart=/usr/bin/rex server run\n");
     m.units.set("user:rex.socket", { active: true, enabled: true });
 
     await up(m, ["--apps", "rex", "--name", "edge-7"]);
@@ -370,7 +358,7 @@ describe("what the person had before devbox set an app up stays once the app is 
   test("Rex's program alone, when devbox set its server up", async () => {
     const m = makeMachine({ userBus: true });
     const bin = path.join(m.home, ".local/bin/rex");
-    place(bin);
+    write(bin, "mine");
     m.rex.installed = "user";
 
     await up(m, ["--apps", "rex", "--name", "edge-7"]);
@@ -384,8 +372,8 @@ describe("what the person had before devbox set an app up stays once the app is 
 
   test("agent-browser and its Chrome", async () => {
     const m = makeMachine({ userBus: true });
-    place(agentBrowser(m));
-    place(chrome(m));
+    write(agentBrowser(m), "mine");
+    write(chrome(m), "mine");
 
     await up(m, ["--apps", "agent-browser"]);
     await up(m, []);
@@ -401,9 +389,9 @@ describe("what the person had before devbox set an app up stays once the app is 
   test("Capy and its service", async () => {
     const m = makeMachine({ userBus: true });
     pairCapy(m);
-    place(capy(m), m.capyLatest ?? "");
-    place(path.join(m.home, ".capy/dock-install/mine"));
-    place(capyUnit(m));
+    write(capy(m), m.capyLatest ?? "");
+    write(path.join(m.home, ".capy/dock-install/mine"), "mine");
+    write(capyUnit(m), "mine");
     m.units.set("user:capy-dock.service", { active: true, enabled: true });
 
     await up(m, ["--apps", "capy"]);
@@ -420,7 +408,7 @@ describe("what the person had before devbox set an app up stays once the app is 
   test("an Orca server of the person's own, without devbox's copy", async () => {
     const m = makeMachine({ userBus: true });
     const unit = path.join(m.home, ".config/systemd/user/orca-serve.service");
-    place(unit);
+    write(unit, "mine");
     m.units.set("user:orca-serve.service", { active: true, enabled: true });
 
     await up(m, ["--apps", "orca"]);

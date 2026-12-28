@@ -20,6 +20,7 @@ import path from "node:path";
 import type { Fields } from "@devbox/machine/signed.ts";
 import { Schema } from "effect";
 
+import { recordedUp } from "./support/files.ts";
 import { endRun, makeMachine, ok, SELF } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
@@ -83,9 +84,6 @@ const tokenPath = (m: Machine) =>
 const machineJson = (m: Machine) =>
   readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8");
 
-const recorded = (m: Machine) =>
-  readJson(MachineRecordSchema, machineJson(m)).up;
-
 const seen = new WeakMap<Machine, number>();
 
 const started = (m: Machine) => {
@@ -121,7 +119,7 @@ const finish = async (m: Machine, flags: readonly string[]) => {
 
 const startTunnelFixture = async () => {
   const m = await setUpMachine();
-  const before = [...recorded(m), "--public-url", "https://old.example.com"];
+  const before = [...recordedUp(m), "--public-url", "https://old.example.com"];
   writeFileSync(
     path.join(m.home, ".config/devbox/machine.json"),
     JSON.stringify({ ...JSON.parse(machineJson(m)), up: before })
@@ -196,7 +194,7 @@ describe("a tunnel request", () => {
       active: true,
       enabled: true,
     });
-    expect(recorded(m)).toContain("--tunnel");
+    expect(recordedUp(m)).toContain("--tunnel");
     expect(readJson(MachineRecordSchema, machineJson(m)).url).toBe(URL);
   });
 

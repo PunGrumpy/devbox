@@ -8,6 +8,7 @@ import type { Fields } from "@devbox/machine/signed.ts";
 import { Chosen } from "@devbox/machine/vitals.ts";
 import { Result, Schema } from "effect";
 
+import { recordFile, recordedUp } from "./support/files.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
@@ -196,9 +197,6 @@ describe("what an apply may ask for", () => {
   });
 });
 
-const machineFile = (m: FakeMachine) =>
-  path.join(m.home, ".config/devbox/machine.json");
-
 const appsFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/apps.json");
 
@@ -254,10 +252,7 @@ describe("an apply a trusted hub signed", () => {
   test("runs devbox up with the machine's own flags and the new choices, and the spoke then reports them", async () => {
     const m = await setUp();
 
-    const recorded = readJson(
-      Schema.Struct({ up: Schema.Array(Schema.String) }),
-      readFileSync(machineFile(m), "utf-8")
-    ).up;
+    const recorded = recordedUp(m);
 
     const { spoke, base } = await running(m);
 
@@ -568,13 +563,13 @@ describe("an apply a trusted hub signed", () => {
 
     const record = readJson(
       Schema.Struct({ up: Schema.Array(Schema.String) }),
-      readFileSync(machineFile(m), "utf-8")
+      readFileSync(recordFile(m), "utf-8")
     );
 
     writeFileSync(
-      machineFile(m),
+      recordFile(m),
       JSON.stringify({
-        ...JSON.parse(readFileSync(machineFile(m), "utf-8")),
+        ...JSON.parse(readFileSync(recordFile(m), "utf-8")),
         up: [...record.up, "--rex"],
       })
     );
@@ -657,10 +652,7 @@ describe("the apps a spoke reports as chosen", () => {
     rmSync(appsFile(m));
     expect(await chosenAppsOn(m)).toEqual(["t3"]);
 
-    const recorded = readJson(
-      Schema.Struct({ up: Schema.Array(Schema.String) }),
-      readFileSync(machineFile(m), "utf-8")
-    ).up;
+    const recorded = recordedUp(m);
 
     const replayed = await devbox(
       { HOME: m.home, PATH: "/usr/bin:/bin" },

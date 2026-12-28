@@ -15,12 +15,11 @@ import {
   Layer,
   Option,
   PlatformError,
-  Schema,
 } from "effect";
 
+import { recordFile, recordedUp } from "./support/files.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
-import { readJson } from "./support/json.ts";
 import { capture, devbox, machineLayer, statusOf, up } from "./support/run.ts";
 import { KEY, ask, running } from "./support/spoke.ts";
 
@@ -30,11 +29,6 @@ const OTHER = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
 const HUB = "https://hub.example.com";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
 
-const RecordSchema = Schema.Struct({ up: Schema.Array(Schema.String) });
-
-const machineFile = (m: Machine) =>
-  path.join(m.home, ".config/devbox/machine.json");
-
 const joinFile = (m: Machine) => path.join(m.home, ".config/devbox/hub-join");
 
 const spokeUnit = (m: Machine) =>
@@ -42,9 +36,6 @@ const spokeUnit = (m: Machine) =>
 
 const t3Unit = (m: Machine) =>
   path.join(m.home, ".config/systemd/user/t3code.service");
-
-const recorded = (m: Machine) =>
-  readJson(RecordSchema, readFileSync(machineFile(m), "utf-8")).up;
 
 const setUp = async (...flags: readonly string[]) => {
   const m = makeMachine({ userBus: true });
@@ -60,10 +51,10 @@ const setUp = async (...flags: readonly string[]) => {
 
 const recordHubUrl = (m: Machine) => {
   writeFileSync(
-    machineFile(m),
+    recordFile(m),
     JSON.stringify({
-      ...JSON.parse(readFileSync(machineFile(m), "utf-8")),
-      up: [...recorded(m), "--hub-url", HUB],
+      ...JSON.parse(readFileSync(recordFile(m), "utf-8")),
+      up: [...recordedUp(m), "--hub-url", HUB],
     })
   );
   writeFileSync(joinFile(m), `${JOIN_TOKEN}\n`, { mode: 0o600 });
@@ -98,7 +89,7 @@ const fullDisk = Layer.effect(
 describe("a hub that asks a spoke to leave", () => {
   test("is no longer trusted, recorded or kept by a spoke unit, and T3 Code stays", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
-    const before = recorded(m);
+    const before = recordedUp(m);
     const t3 = readFileSync(t3Unit(m), "utf-8");
     const { spoke, base } = await running(m);
 
@@ -109,7 +100,7 @@ describe("a hub that asks a spoke to leave", () => {
         (arg) => arg !== `--trust=${KEY}` && arg !== "--spoke"
       );
 
-      expect(recorded(m)).toEqual(flags);
+      expect(recordedUp(m)).toEqual(flags);
       expect(startedUps(m)).toEqual([flags]);
       expect(spoke.err()).toContain("a hub asked this machine to leave it");
 
@@ -120,7 +111,7 @@ describe("a hub that asks a spoke to leave", () => {
       expect(done.err).toContain("removed devbox-spoke.service");
       expect(existsSync(spokeUnit(m))).toBe(false);
       expect(readFileSync(t3Unit(m), "utf-8")).toBe(t3);
-      expect(recorded(m)).toEqual(flags);
+      expect(recordedUp(m)).toEqual(flags);
     } finally {
       await spoke.stop();
     }
@@ -132,9 +123,9 @@ describe("a hub that asks a spoke to leave", () => {
 
     try {
       expect(await statusOf(ask(base, "leave"))).toBe(202);
-      expect(recorded(m)).toContain("--spoke");
-      expect(recorded(m)).toContain(`--trust=${OTHER}`);
-      expect(recorded(m)).not.toContain(`--trust=${KEY}`);
+      expect(recordedUp(m)).toContain("--spoke");
+      expect(recordedUp(m)).toContain(`--trust=${OTHER}`);
+      expect(recordedUp(m)).not.toContain(`--trust=${KEY}`);
 
       const [flags = []] = startedUps(m);
       endRun(m, 0);
@@ -168,7 +159,7 @@ describe("a hub that asks a spoke to leave", () => {
   test("keeps its join token when the disk has no room to drop its flags", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
     recordHubUrl(m);
-    const before = recorded(m);
+    const before = recordedUp(m);
 
     const forgot = await Effect.runPromise(
       forgetHub(m.home, before, { key: KEY, hubUrl: Option.some(HUB) }).pipe(
@@ -178,7 +169,7 @@ describe("a hub that asks a spoke to leave", () => {
     );
 
     expect(Option.isNone(forgot)).toBe(true);
-    expect(recorded(m)).toEqual(before);
+    expect(recordedUp(m)).toEqual(before);
     expect(readFileSync(joinFile(m), "utf-8").trim()).toBe(JOIN_TOKEN);
   });
 
@@ -243,7 +234,7 @@ describe("a hub that asks a spoke to leave", () => {
     );
 
     expect(untrusted).toEqual([KEY]);
-    expect(startedUps(m)).toEqual([[...recorded(m)]]);
+    expect(startedUps(m)).toEqual([[...recordedUp(m)]]);
     expect(existsSync(joinFile(m))).toBe(false);
   });
 
@@ -300,7 +291,7 @@ describe("a hub that asks a spoke to leave", () => {
     );
 
     expect(untrusted).toEqual([KEY]);
-    expect(recorded(m)).not.toContain(`--trust=${KEY}`);
+    expect(recordedUp(m)).not.toContain(`--trust=${KEY}`);
     expect(existsSync(joinFile(m))).toBe(false);
     expect(startedUps(m)).toEqual([]);
     expect(reply).toEqual({ status: 200, body: { left: true } });
@@ -308,13 +299,13 @@ describe("a hub that asks a spoke to leave", () => {
 
   test("while a devbox up runs, it changes nothing and still trusts the hub", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
-    const before = readFileSync(machineFile(m), "utf-8");
+    const before = readFileSync(recordFile(m), "utf-8");
     const { spoke, base } = await running(m);
 
     try {
       expect(await statusOf(ask(base, "update"))).toBe(202);
       expect(await statusOf(ask(base, "leave"))).toBe(409);
-      expect(readFileSync(machineFile(m), "utf-8")).toBe(before);
+      expect(readFileSync(recordFile(m), "utf-8")).toBe(before);
       endRun(m, 0);
       expect(await statusOf(ask(base, "leave"))).toBe(202);
     } finally {
@@ -340,7 +331,7 @@ describe("devbox leave", () => {
 
     expect(r.code).toBe(0);
     expect(existsSync(joinFile(m))).toBe(false);
-    const flags = recorded(m);
+    const flags = recordedUp(m);
     expect(flags.join(" ")).not.toMatch(/--trust|--hub-url|--spoke/u);
     expect(m.calls).toContainEqual([...SELF, "up", ...flags]);
     expect(`${r.out}${r.err}`).not.toContain(JOIN_TOKEN);
@@ -365,14 +356,14 @@ describe("devbox leave", () => {
     expect(again.err).not.toContain("already does not trust that hub");
 
     expect(m.calls.filter((argv) => argv[SELF.length] === "up")).toEqual([
-      [...SELF, "up", ...recorded(m)],
-      [...SELF, "up", ...recorded(m)],
+      [...SELF, "up", ...recordedUp(m)],
+      [...SELF, "up", ...recordedUp(m)],
     ]);
   });
 
   test("while a run a hub asked for goes, it changes nothing", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
-    const before = readFileSync(machineFile(m), "utf-8");
+    const before = readFileSync(recordFile(m), "utf-8");
     const { spoke, base } = await running(m, `--trust=${OTHER}`);
 
     try {
@@ -387,12 +378,12 @@ describe("devbox leave", () => {
 
     expect(r.code).toBe(1);
     expect(r.err).toContain("a run a hub asked for is still going here");
-    expect(readFileSync(machineFile(m), "utf-8")).toBe(before);
+    expect(readFileSync(recordFile(m), "utf-8")).toBe(before);
   });
 
   test("run again, it says the machine already left and runs nothing", async () => {
     const m = await setUp("--spoke", `--trust=${OTHER}`);
-    const before = readFileSync(machineFile(m), "utf-8");
+    const before = readFileSync(recordFile(m), "utf-8");
     const calls = m.calls.length;
 
     const r = await devbox({ HOME: m.home }, ["leave", `--trust=${KEY}`], {
@@ -401,7 +392,7 @@ describe("devbox leave", () => {
 
     expect(r.code).toBe(0);
     expect(r.err).toContain("already does not trust that hub");
-    expect(readFileSync(machineFile(m), "utf-8")).toBe(before);
+    expect(readFileSync(recordFile(m), "utf-8")).toBe(before);
     expect(m.calls.slice(calls)).not.toContainEqual(
       expect.arrayContaining(["up"])
     );
