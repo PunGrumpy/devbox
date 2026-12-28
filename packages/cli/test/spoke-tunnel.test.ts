@@ -17,27 +17,22 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
-import type { Do, Fields, Signed } from "@devbox/machine/signed.ts";
-import { Effect, Schema } from "effect";
+import type { Fields } from "@devbox/machine/signed.ts";
+import { Schema } from "effect";
 
-import { freePort } from "../src/machine/proxy.ts";
+import { recordedUp } from "./support/files.ts";
 import { endRun, makeMachine, ok, SELF } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
-import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
+import { up } from "./support/run.ts";
+import { KEY, ask, running, send, signedFor } from "./support/spoke.ts";
 
-const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
 
 const MachineRecordSchema = Schema.Struct({
   up: Schema.Array(Schema.String),
   url: Schema.optional(Schema.String),
 });
-
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
 
 const TOKEN = Buffer.from(
   JSON.stringify({ a: "made-up", t: "made-up", s: "made-up" })
@@ -83,56 +78,11 @@ const setUpMachine = async () => {
   return m;
 };
 
-const up = async (m: Machine, ...args: readonly string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
-
-const running = async (m: Machine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), `--trust=${KEY}`],
-    {
-      machine: m,
-    }
-  );
-
-  await waitForSpoke(spoke);
-
-  return { spoke, base: `http://127.0.0.1:${port}` };
-};
-
-const signedFor = async (base: string, action: Do, fields: Fields = {}) => {
-  const response = await fetch(`${base}/api/challenge`);
-  const { nonce } = readJson(ChallengeSchema, await response.text());
-
-  return signRequest(hubKey, new Date(), nonce, action, fields);
-};
-
-const send = async (base: string, signed: Signed) =>
-  await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signed.headers },
-    body: signed.body,
-  });
-
-const ask = async (base: string, action: Do, fields: Fields = {}) =>
-  await send(base, await signedFor(base, action, fields));
-
 const tokenPath = (m: Machine) =>
   path.join(m.home, ".config", "cloudflared", "token");
 
 const machineJson = (m: Machine) =>
   readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8");
-
-const recorded = (m: Machine) =>
-  readJson(MachineRecordSchema, machineJson(m)).up;
 
 const seen = new WeakMap<Machine, number>();
 
@@ -169,7 +119,7 @@ const finish = async (m: Machine, flags: readonly string[]) => {
 
 const startTunnelFixture = async () => {
   const m = await setUpMachine();
-  const before = [...recorded(m), "--public-url", "https://old.example.com"];
+  const before = [...recordedUp(m), "--public-url", "https://old.example.com"];
   writeFileSync(
     path.join(m.home, ".config/devbox/machine.json"),
     JSON.stringify({ ...JSON.parse(machineJson(m)), up: before })
@@ -244,7 +194,7 @@ describe("a tunnel request", () => {
       active: true,
       enabled: true,
     });
-    expect(recorded(m)).toContain("--tunnel");
+    expect(recordedUp(m)).toContain("--tunnel");
     expect(readJson(MachineRecordSchema, machineJson(m)).url).toBe(URL);
   });
 

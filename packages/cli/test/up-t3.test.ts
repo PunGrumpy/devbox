@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { recordedUp } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -93,16 +94,10 @@ const machineThatGotT3AsTheDefault = async (
   return m;
 };
 
-const recordedFlags = (m: FakeMachine) =>
-  readJson(
-    Schema.Struct({ up: Schema.Array(Schema.String) }),
-    readFileSync(configFile(m, "machine.json"), "utf-8")
-  ).up;
-
 const upWithRecordedFlagsAsUpdateRuns = async (m: FakeMachine) =>
   await devbox(
     { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...recordedFlags(m)],
+    ["up", ...recordedUp(m)],
     { machine: m }
   );
 
@@ -312,9 +307,7 @@ describe("a machine without T3 Code", () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "none", "--name", "edge-7", "--spoke"]);
 
-    expect(recordedFlags(m).some((arg) => arg.startsWith("--apps"))).toBe(
-      false
-    );
+    expect(recordedUp(m).some((arg) => arg.startsWith("--apps"))).toBe(false);
 
     const replayed = await upWithRecordedFlagsAsUpdateRuns(m);
 

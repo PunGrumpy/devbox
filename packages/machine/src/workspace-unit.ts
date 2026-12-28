@@ -3,12 +3,7 @@ import path from "node:path";
 import { Effect, Option, Schema } from "effect";
 
 import { checkoutOf, Host, unitCommand } from "./host.ts";
-import {
-  processEnv,
-  settingsFor,
-  SYSTEM_PATH,
-  systemdQuote,
-} from "./settings.ts";
+import { processEnv, SYSTEM_PATH, systemdQuote } from "./settings.ts";
 
 /** What the workspace agent's unit runs with. */
 export interface WorkspaceUnit {
@@ -52,7 +47,7 @@ export const workspaceUnitFile = (
   scope: "system" | "user",
   unit: WorkspaceUnit
 ) => {
-  const searchPath = `PATH=${processEnv(settingsFor(unit.data), SYSTEM_PATH).PATH}`;
+  const searchPath = `PATH=${processEnv(unit.data, SYSTEM_PATH).PATH}`;
 
   return [
     "[Unit]",

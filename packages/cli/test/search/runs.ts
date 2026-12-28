@@ -21,6 +21,7 @@ import { Effect, Option, Schema } from "effect";
 import type { FileSystem } from "effect";
 
 import { runCli } from "../../src/cli.ts";
+import { recordFile } from "../support/files.ts";
 import { makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
 import { readJson } from "../support/json.ts";
@@ -269,9 +270,6 @@ const restOf = (up: readonly string[]) =>
     .join(" ");
 
 const homeEnv = (m: FakeMachine) => ({ HOME: m.home, PATH: "/usr/bin:/bin" });
-
-const recordFile = (m: FakeMachine) =>
-  path.join(m.home, ".config", "devbox", "machine.json");
 
 const readOr = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : "";

@@ -12,17 +12,14 @@ import { recordChosen, removeUnchosen } from "@devbox/machine/choice.ts";
 import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { inWords, Output } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import {
   claimSetup,
   setUpElsewhere,
   whileSettingUp,
 } from "@devbox/machine/setting-up.ts";
-import {
-  miseDataDir,
-  processEnv,
-  settingsFor,
-} from "@devbox/machine/settings.ts";
+import { miseDataDir, processEnv } from "@devbox/machine/settings.ts";
 import {
   byRepo,
   covers,
@@ -78,10 +75,9 @@ import {
 export const ensureMise = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const { mise } = pathsOf(data);
 
-    if (yield* fs.exists(mise).pipe(Effect.orElseSucceed(() => false))) {
+    if (yield* exists(mise)) {
       return true;
     }
 
@@ -99,11 +95,6 @@ export const ensureMise = (data: string, env: Record<string, string>) =>
 
     return ran.code === 0;
   });
-
-const inWords = (words: readonly string[]) =>
-  words.length < 2
-    ? words.join("")
-    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
 const extraTools = Effect.gen(function* () {
   const host = yield* Host;
@@ -232,12 +223,7 @@ export const installAddedTools = (
 
     const ready = yield* whileSettingUp(
       config.data,
-      installTools(
-        config.data,
-        home,
-        processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-        chosen
-      )
+      installTools(config.data, home, processEnv(config.data), chosen)
     );
 
     return ready ? 1 : 0;
@@ -259,7 +245,6 @@ const removeTool = (
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { mise } = pathsOf(data);
     const config = yield* miseGlobalConfig(home);
@@ -284,7 +269,7 @@ const removeTool = (
       return 0;
     }
 
-    if (!(yield* fs.exists(mise).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(mise))) {
       return yield* new ToolRemovalFailed({
         id,
         message: `there is no mise at ${mise} to remove it with`,
@@ -294,7 +279,7 @@ const removeTool = (
     const argv = [mise, "unuse", "--path", config.file, miseName(id)];
 
     const ran = yield* host.run(argv, {
-      env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+      env: processEnv(data),
       timeoutMs: FIVE_MINUTES,
     });
 
@@ -373,12 +358,11 @@ const CAFE = "@gitcafe/cli";
 const cafe = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
     const { bunHome } = pathsOf(data);
     const bun = path.join(bunHome, "bin", "bun");
 
-    if (!(yield* fs.exists(bun).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(bun))) {
       return yield* out.log(`tools: no bun at ${bun}, cafe skipped`);
     }
 
@@ -508,12 +492,7 @@ export const installAddedSkills = (
     ? Effect.succeed(0)
     : whileSettingUp(
         config.data,
-        installSkills(
-          config.data,
-          processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-          agents,
-          chosen
-        )
+        installSkills(config.data, processEnv(config.data), agents, chosen)
       );
 
 const removeRepoSkills = (
@@ -547,7 +526,7 @@ const removeRepoSkills = (
 
     const ran = yield* host.run(argv, {
       cwd,
-      env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+      env: processEnv(data),
       timeoutMs: FIVE_MINUTES,
     });
 
@@ -620,12 +599,7 @@ export const removeDroppedSkills = (
       removed.changes +
       (yield* whileSettingUp(
         config.data,
-        installSkills(
-          config.data,
-          processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-          agents,
-          refs.chosen
-        )
+        installSkills(config.data, processEnv(config.data), agents, refs.chosen)
       ))
     );
   });
@@ -777,9 +751,7 @@ export const linkSkills = (
 
             const now = {
               target: yield* fs.readLink(linkPath).pipe(Effect.option),
-              there: yield* fs
-                .exists(linkPath)
-                .pipe(Effect.orElseSucceed(() => false)),
+              there: yield* exists(linkPath),
             };
 
             return yield* SkillLink.$match(
@@ -843,7 +815,7 @@ export const linkAddedSkills = (
 export const postStart = (config: ServeConfig, home: string) =>
   Effect.gen(function* () {
     const out = yield* Output;
-    const env = processEnv(settingsFor(config.data), process.env.PATH ?? "");
+    const env = processEnv(config.data);
     yield* out.log("setup: starting");
     yield* browserLibraries;
     yield* installTools(

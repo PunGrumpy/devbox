@@ -35,7 +35,8 @@ import {
   runBackup,
   verifyBackup,
 } from "../../src/backup/run.ts";
-import { envFile, sourcesFile, write } from "../support/backup.ts";
+import { envFile, sourcesFile } from "../support/backup.ts";
+import { write } from "../support/files.ts";
 import { makeMachine, ok } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
 import { firstBroken } from "./search.ts";

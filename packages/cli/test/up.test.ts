@@ -20,7 +20,7 @@ import { Option, Schema } from "effect";
 import { t3Bind } from "../src/machine/serve.ts";
 import { makeMachine, SELF, t3ServiceUnit } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, killedAt, withT3 } from "./support/run.ts";
+import { devbox, killedAt, up } from "./support/run.ts";
 
 const MachineRecordSchema = Schema.Struct({
   url: Schema.optional(Schema.String),
@@ -28,15 +28,6 @@ const MachineRecordSchema = Schema.Struct({
 });
 
 const NO_RELEASE = Option.getOrUndefined(Option.none<string>());
-
-const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
 
 const MUTATING =
   /^(?:<detached>|<stop>|tee|npm install|git config --global (?:--add|--unset-all)|systemctl (?:enable|restart|daemon-reload)|loginctl enable-linger)/u;

@@ -1,7 +1,8 @@
 import { Output, plural } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { T3Process } from "@devbox/machine/t3-process.ts";
 import type { RunningServer } from "@devbox/machine/t3-process.ts";
-import { Data, Effect, FileSystem, Option, Predicate, Schema } from "effect";
+import { Data, Effect, Option, Predicate, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SqlClient } from "effect/sql";
 
@@ -74,7 +75,6 @@ const strings = (rows: readonly { readonly cwd: unknown }[]) =>
 
 const inspect = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fs = yield* FileSystem.FileSystem;
   const out = yield* Output;
 
   const counts = new Map(
@@ -87,15 +87,12 @@ const inspect = Effect.gen(function* () {
   );
 
   const projects = yield* Effect.forEach(yield* listProjects, (project) =>
-    Effect.map(
-      fs.exists(project.workspaceRoot).pipe(Effect.orElseSucceed(() => false)),
-      (rootExists) => ({
-        ...project,
-        threads: counts.get(project.projectId)?.threads ?? 0,
-        deleted: counts.get(project.projectId)?.deleted ?? 0,
-        rootExists,
-      })
-    )
+    Effect.map(exists(project.workspaceRoot), (rootExists) => ({
+      ...project,
+      threads: counts.get(project.projectId)?.threads ?? 0,
+      deleted: counts.get(project.projectId)?.deleted ?? 0,
+      rootExists,
+    }))
   );
 
   const sessionColumns = yield* columnsOf(Tables.sessions);
@@ -132,10 +129,7 @@ const inspect = Effect.gen(function* () {
   );
 
   const missingCwds = yield* Effect.filter(cwds, (cwd) =>
-    Effect.map(
-      fs.exists(cwd).pipe(Effect.orElseSucceed(() => false)),
-      (found) => !found
-    )
+    Effect.map(exists(cwd), (found) => !found)
   );
 
   const events = yield* eventCount;

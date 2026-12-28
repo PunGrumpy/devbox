@@ -4,7 +4,7 @@ import path from "node:path";
 import { HubUrl } from "@devbox/machine/config.ts";
 import { Http } from "@devbox/machine/http.ts";
 import type { Ended } from "@devbox/machine/http.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { logNews } from "@devbox/machine/output.ts";
 import { BUSY, moment, newNonce } from "@devbox/machine/signed.ts";
 import { Down, Heard } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
@@ -584,21 +584,9 @@ const afterDial = (
  */
 export const dial = <RReport, RAnswer>(options: Dialing<RReport, RAnswer>) =>
   Effect.gen(function* () {
-    const out = yield* Output;
     const answering: Answering = { scope: yield* Effect.scope, going: 0 };
-    let said: string | undefined;
+    const say = yield* logNews;
     let attempt = 0;
-
-    const say = (line: string) =>
-      Effect.suspend(() => {
-        if (line === said) {
-          return Effect.void;
-        }
-
-        said = line;
-
-        return out.log(line);
-      });
 
     yield* options.connected?.(false) ?? Effect.void;
 

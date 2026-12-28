@@ -125,7 +125,7 @@ export type AgentLine =
   | { readonly kind: "half-too-long" }
   | { readonly kind: "unreadable" };
 
-const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+export const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
 const halfLine = (workspace: typeof Opaque.Type) => {
   const frame = Schema.encodeSync(OpaqueFrame)({

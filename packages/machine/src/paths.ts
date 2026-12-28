@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { Schema } from "effect";
+import { Effect, FileSystem, Schema } from "effect";
 
 export const AbsolutePath = Schema.String.pipe(
   Schema.check(
@@ -15,6 +15,12 @@ export type AbsolutePath = typeof AbsolutePath.Type;
 
 export const absolutePath = (target: string, from = process.cwd()) =>
   AbsolutePath.make(path.resolve(from, target));
+
+/** Whether a file is there. One that cannot be looked at counts as absent. */
+export const exists = (file: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs.exists(file).pipe(Effect.orElseSucceed(() => false))
+  );
 
 /** Whether `candidate` is `root` or inside it. SQLite's LIKE ignores ASCII case, so this match runs here instead of in SQL. */
 export const isUnderRoot = (candidate: string, root: AbsolutePath) =>

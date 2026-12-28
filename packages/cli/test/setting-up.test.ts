@@ -1,11 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
@@ -14,93 +8,51 @@ import { absolutePath } from "@devbox/machine/paths.ts";
 import { claimSetup, setupMarker } from "@devbox/machine/setting-up.ts";
 import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
-import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
-import { freePort } from "../src/machine/proxy.ts";
 import {
   installSkills,
   installTools,
   removeDroppedTools,
 } from "../src/machine/setup.ts";
 import { launch } from "./search/process.ts";
+import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox, machineLayer, poll, runWith, start } from "./support/run.ts";
+import { answerOf } from "./support/spoke.ts";
 
 const Marker = Schema.Struct({
   pid: Schema.Number,
   argv: Schema.Array(Schema.String),
 });
 
-const dataOf = (m: FakeMachine) => path.join(m.base, "data");
-
 const SERVE = [...SELF, "serve"];
 
-const put = (file: string, text = "") => {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, text);
-};
-
-const recorded = (m: FakeMachine) => {
-  put(
-    path.join(m.home, ".config/devbox/machine.json"),
-    JSON.stringify({
-      name: "edge-7",
-      port: 3773,
-      data: dataOf(m),
-      baseDir: path.join(dataOf(m), ".t3"),
-      t3: path.join(dataOf(m), ".local/bin/t3"),
-      up: ["--data", dataOf(m)],
-    })
-  );
-};
-
 const noteBy = (data: string, pid: number, argv: readonly string[]) => {
-  put(setupMarker(data), JSON.stringify({ pid, argv }));
+  write(setupMarker(data), JSON.stringify({ pid, argv }));
 };
 
 const endedOk = (m: FakeMachine) => {
   const runs = path.join(dataOf(m), ".devbox-logs/runs");
   const id = "20261202T100000000Z-a1b2c3";
-  put(
+  write(
     path.join(runs, `${id}.json`),
     JSON.stringify({ what: "apply", startedAt: "2026-12-02T10:00:00.000Z" })
   );
-  put(path.join(runs, `${id}.log`), "T3 Code answers\n");
-  put(
+  write(path.join(runs, `${id}.log`), "T3 Code answers\n");
+  write(
     path.join(runs, `${id}.exit`),
     JSON.stringify({ code: 0, endedAt: "2026-12-02T10:01:00Z" })
   );
 };
 
-const answerOf = async (m: FakeMachine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start({ HOME: m.home }, ["spoke", "--port", String(port)], {
-    machine: m,
-  });
-
-  try {
-    await poll(
-      () => (spoke.err().includes("spoke:") ? true : undefined),
-      100,
-      20
-    );
-    const response = await fetch(`http://127.0.0.1:${port}/api/spoke`);
-
-    return Schema.decodeUnknownSync(SpokeAnswer)(await response.text());
-  } finally {
-    await spoke.stop();
-  }
-};
-
 describe("a machine setting itself up", () => {
   test("after a run ended ok, the setup it left running keeps the machine setting itself up until that process is gone", async () => {
     const m = makeMachine({ userBus: true });
-    recorded(m);
+    recordUp(m);
     endedOk(m);
     noteBy(dataOf(m), 5555, SERVE);
     m.processes.push({ pid: 5555, argv: SERVE });
@@ -116,7 +68,7 @@ describe("a machine setting itself up", () => {
 
   test("a note whose process id another program took since says nothing", async () => {
     const m = makeMachine({ userBus: true });
-    recorded(m);
+    recordUp(m);
     noteBy(dataOf(m), 5555, SERVE);
     m.processes.push({ pid: 5555, argv: ["/usr/bin/vim", "notes.txt"] });
 
@@ -128,9 +80,9 @@ describe("a machine setting itself up", () => {
     const m = makeMachine({ userBus: true });
     const argv = [...SERVE, "--data", m.home];
     m.processes.push({ pid: m.pid, argv });
-    put(path.join(m.home, ".local/bin/mise"));
+    write(path.join(m.home, ".local/bin/mise"));
     const t3 = path.join(m.home, ".local/bin/t3");
-    put(t3, "#!/bin/sh\nexit 0\n");
+    write(t3, "#!/bin/sh\nexit 0\n");
     chmodSync(t3, 0o755);
 
     const seen: string[] = [];
@@ -175,9 +127,9 @@ describe("a machine setting itself up", () => {
     const argv = [...SERVE, "--data", m.home];
     m.processes.push({ argv, pid: m.pid }, { pid: 5555, argv: SERVE });
     noteBy(m.home, 5555, SERVE);
-    put(path.join(m.home, ".local/bin/mise"));
+    write(path.join(m.home, ".local/bin/mise"));
     const t3 = path.join(m.home, ".local/bin/t3");
-    put(t3, "#!/bin/sh\nexit 0\n");
+    write(t3, "#!/bin/sh\nexit 0\n");
     chmodSync(t3, 0o755);
     const seen: string[] = [];
 
@@ -236,7 +188,7 @@ describe("a machine setting itself up", () => {
 
   test("a tool chosen while another process sets the machine up is left to that process, so two `mise use` never run at once", async () => {
     const m = makeMachine({ userBus: true });
-    put(path.join(m.home, ".local/bin/mise"));
+    write(path.join(m.home, ".local/bin/mise"));
     const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
     await devbox(env, ["up", "--agents", "none", "--tools", "go"], {
       machine: m,
@@ -275,7 +227,7 @@ describe("a machine setting itself up", () => {
     async (_, before) => {
       const m = makeMachine({ userBus: true });
       const pids = [5001, 5002, 5003];
-      put(path.join(m.home, ".local/bin/mise"));
+      write(path.join(m.home, ".local/bin/mise"));
       m.processes.push(...pids.map((pid) => ({ pid, argv: SERVE })));
       before(m);
 
@@ -362,7 +314,7 @@ describe("a machine setting itself up", () => {
 
   test("a tool dropped while another process still installs it comes off once that process is done", async () => {
     const m = makeMachine({ userBus: true });
-    put(path.join(m.home, ".local/bin/mise"));
+    write(path.join(m.home, ".local/bin/mise"));
     const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
     const base = ["up", "--agents", "none"];
     await devbox(env, [...base, "--tools", "node,go"], { machine: m });
@@ -427,7 +379,7 @@ describe("a machine setting itself up", () => {
 
   test("the note a killed run left under the id and command line this run has now does not keep a dropped tool on", async () => {
     const m = makeMachine({ userBus: true });
-    put(path.join(m.home, ".local/bin/mise"));
+    write(path.join(m.home, ".local/bin/mise"));
     const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
     const base = ["up", "--agents", "none"];
     await devbox(env, [...base, "--tools", "node,go"], { machine: m });

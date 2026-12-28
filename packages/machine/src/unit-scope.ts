@@ -51,7 +51,7 @@ export interface Installed {
   readonly serving: Option.Option<Scope>;
 }
 
-const SCOPES = ["system", "user"] as const;
+export const SCOPES = ["system", "user"] as const;
 
 const unitIn = (installed: Installed, scope: Scope, unit: string) =>
   installed.units[scope].find((state) => state.unit === unit);

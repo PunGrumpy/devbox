@@ -8,9 +8,10 @@ import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { claimSetup, releaseSetup } from "@devbox/machine/setting-up.ts";
-import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
-import { Effect, FileSystem, Option, Schedule, Schema } from "effect";
+import { processEnv } from "@devbox/machine/settings.ts";
+import { Effect, Option, Schedule, Schema } from "effect";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -54,18 +55,17 @@ export const serve = Command.make("serve", serveFlags, (flags) =>
     const config = yield* serveConfig(flags, home);
     const host = yield* Host;
     const out = yield* Output;
-    const fs = yield* FileSystem.FileSystem;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const { t3 } = pathsOf(config.data);
 
-    if (!(yield* fs.exists(t3).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(t3))) {
       return yield* new T3Missing({ path: t3 });
     }
 
     const sandbox = (yield* host.run(["unshare", "-Ur", "true"])).code === 0;
 
     const env = {
-      ...processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+      ...processEnv(config.data),
       T3CODE_HOME: config.baseDir,
       SHELL: "/bin/bash",
       ...browserSandboxEnv(sandbox),

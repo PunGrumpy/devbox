@@ -38,7 +38,8 @@ import { workedAt } from "@devbox/machine/vitals.ts";
 import { Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 
-import { makeSqlite, write } from "./support/backup.ts";
+import { makeSqlite } from "./support/backup.ts";
+import { write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import {
   askBackup,

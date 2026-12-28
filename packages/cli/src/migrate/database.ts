@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Locations } from "@devbox/machine/locations.ts";
 import { formatBytes } from "@devbox/machine/output.ts";
-import { absolutePath } from "@devbox/machine/paths.ts";
+import { absolutePath, exists } from "@devbox/machine/paths.ts";
 import type { AbsolutePath } from "@devbox/machine/paths.ts";
 import { shellQuote } from "@devbox/machine/settings.ts";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
@@ -167,9 +167,7 @@ export const resolveTarget = Effect.fn("resolveTarget")(function* (
 export const databaseLayer = (file: AbsolutePath, access: "read" | "write") =>
   Layer.unwrap(
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-
-      if (!(yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false)))) {
+      if (!(yield* exists(file))) {
         return yield* new DatabaseNotFound({ path: file });
       }
 

@@ -1,14 +1,6 @@
 import path from "node:path";
 
-import {
-  Brand,
-  Data,
-  Effect,
-  FileSystem,
-  Option,
-  Result,
-  Schema,
-} from "effect";
+import { Brand, Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { AGENT_IDS, AGENTS, Install } from "./agent-list.ts";
 import type { Agent, AgentId } from "./agent-list.ts";
@@ -23,7 +15,8 @@ import {
 import type { Registry } from "./choice.ts";
 import { Host } from "./host.ts";
 import { Output } from "./output.ts";
-import { processEnv, settingsFor } from "./settings.ts";
+import { exists } from "./paths.ts";
+import { processEnv } from "./settings.ts";
 
 const agentOf = (id: AgentId) => {
   const agent: Agent | undefined = AGENTS.find(
@@ -64,17 +57,10 @@ export const DEFAULT_AGENTS = normalize(
   AGENTS.flatMap((agent) => (agent.byDefault ? [agent.id] : []))
 );
 
-export type AgentsFlag = Data.TaggedEnum<{
-  Pick: {};
-  Set: { readonly ids: AgentIds };
-}>;
-
-export const AgentsFlag = Data.taggedEnum<AgentsFlag>();
-
 /** `--agents`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseAgentsFlag = (text: string) =>
   Result.map(parseIdsFlag(REGISTRY, text), (ids) =>
-    ids === "pick" ? AgentsFlag.Pick() : AgentsFlag.Set({ ids: normalize(ids) })
+    ids === "pick" ? ids : normalize(ids)
   );
 
 const CHOICE_SOURCES = ["flag", "picked", "saved", "default"] as const;
@@ -119,15 +105,15 @@ const pickAgents = (ticked: AgentIds) =>
 
 /** The flag wins, then the saved list. With neither, a terminal gets the picker and no terminal gets the defaults. */
 export const chooseAgents = (
-  flag: Option.Option<AgentsFlag>,
+  flag: Option.Option<"pick" | AgentIds>,
   saved: Option.Option<AgentIds>
 ) =>
   Effect.gen(function* () {
     const ticked = Option.getOrElse(saved, () => DEFAULT_AGENTS);
 
     if (Option.isSome(flag)) {
-      if (flag.value._tag === "Set") {
-        return { ids: flag.value.ids, from: "flag" as const };
+      if (flag.value !== "pick") {
+        return { ids: flag.value, from: "flag" as const };
       }
 
       return { ids: yield* pickAgents(ticked), from: "picked" as const };
@@ -148,14 +134,11 @@ export const chooseAgents = (
 export const presentAgents = (data: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
 
     return new Map(
       yield* Effect.forEach(AGENTS, ({ id, bin }) =>
         Effect.gen(function* () {
-          const installed = yield* fs
-            .exists(agentBin(data, id))
-            .pipe(Effect.orElseSucceed(() => false));
+          const installed = yield* exists(agentBin(data, id));
 
           return [id, installed || (yield* host.which(bin))] as const;
         })
@@ -169,7 +152,7 @@ const FIVE_MINUTES = 300_000;
 export const installAgent = (id: AgentId, data: string, npm: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const env = processEnv(settingsFor(data), process.env.PATH ?? "");
+    const env = processEnv(data);
 
     return yield* Install.$match(agentOf(id).install, {
       Npm: ({ pkg }) =>
@@ -214,7 +197,7 @@ const updateAgent = (
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
-    const env = processEnv(settingsFor(data), process.env.PATH ?? "");
+    const env = processEnv(data);
     const { name, install } = agentOf(id);
 
     if (!installed) {
@@ -285,7 +268,7 @@ const removeAgent = (data: string, npm: string, id: AgentId) =>
     const out = yield* Output;
     const bin = agentBin(data, id);
 
-    if (!(yield* fs.exists(bin).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(bin))) {
       return 0;
     }
 
@@ -302,7 +285,7 @@ const removeAgent = (data: string, npm: string, id: AgentId) =>
       ];
 
       const ran = yield* host.run(argv, {
-        env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+        env: processEnv(data),
         timeoutMs: FIVE_MINUTES,
       });
 
@@ -342,10 +325,8 @@ interface Ids {
  */
 export const recordChosenAgents = (data: string, ids: Ids) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     const present = yield* Effect.filter(ids.chosen, (id) =>
-      fs.exists(agentBin(data, id)).pipe(Effect.orElseSucceed(() => false))
+      exists(agentBin(data, id))
     );
 
     yield* recordChosen(REGISTRY, data, ids, present);

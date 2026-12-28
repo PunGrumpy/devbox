@@ -6,7 +6,6 @@ import { fitRuns } from "@devbox/daemon/report.ts";
 import { beginRun } from "@devbox/daemon/runs.ts";
 import { Report } from "@devbox/machine/fleet.ts";
 import { recordingExit } from "@devbox/machine/host.ts";
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import type { Run } from "@devbox/machine/vitals.ts";
@@ -20,19 +19,11 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schema } from "effect";
 
 import { heard } from "../src/hub/api.ts";
-import { freePort } from "../src/machine/proxy.ts";
+import { dataOf, recordUp } from "./support/files.ts";
 import { endRun, makeMachine, REX_LOGIN } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { readJson } from "./support/json.ts";
-import { dashedHubKey } from "./support/keys.ts";
-import { machineLayer, start, waitForSpoke } from "./support/run.ts";
-
-const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
-
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
-
-const dataOf = (m: FakeMachine) => path.join(m.base, "data");
+import { machineLayer, statusOf } from "./support/run.ts";
+import { ask, readAnswer, running } from "./support/spoke.ts";
 
 const runsDirOf = (m: FakeMachine) =>
   path.join(dataOf(m), ".devbox-logs", "runs");
@@ -44,63 +35,20 @@ const setUpMachine = () => {
       ? { code: 0, stdout: "kvm\n", stderr: "" }
       : undefined;
 
-  mkdirSync(path.join(m.home, ".config", "devbox"), { recursive: true });
-  writeFileSync(
-    path.join(m.home, ".config", "devbox", "machine.json"),
-    JSON.stringify({
-      name: "edge-7",
-      port: 3773,
-      data: dataOf(m),
-      baseDir: path.join(dataOf(m), ".t3"),
-      t3: path.join(dataOf(m), ".local", "bin", "t3"),
-      up: ["--spoke", "--name", "edge-7"],
-    })
-  );
+  recordUp(m, ["--spoke", "--name", "edge-7"]);
 
   return m;
 };
 
-const running = async (m: FakeMachine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), `--trust=${KEY}`],
-    { machine: m }
-  );
-
-  await waitForSpoke(spoke);
-
-  return { spoke, base: `http://127.0.0.1:${port}` };
-};
-
 const CHOICES = { agents: "claude", apps: "none", tools: "none" };
 
-const ask = async (base: string, action: Do = "update") => {
-  const challenge = await fetch(`${base}/api/challenge`);
-  const { nonce } = readJson(ChallengeSchema, await challenge.text());
-
-  const signed = signRequest(
-    hubKey,
-    new Date(),
-    nonce,
-    action,
-    action === "apply" ? CHOICES : {}
-  );
-
-  const response = await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signed.headers },
-    body: signed.body,
-  });
-
-  return response.status;
-};
+const askStatus = async (base: string, action: Do) =>
+  await statusOf(ask(base, action, action === "apply" ? CHOICES : {}));
 
 const runsOf = async (base: string) => {
-  const response = await fetch(`${base}/api/spoke`);
+  const { runs } = await readAnswer(base);
 
-  return Schema.decodeUnknownSync(SpokeAnswer)(await response.text()).runs;
+  return runs;
 };
 
 const withSpoke = async (
@@ -137,7 +85,7 @@ const runEach: (
     return ids;
   }
 
-  expect(await ask(base, "update")).toBe(202);
+  expect(await askStatus(base, "update")).toBe(202);
   const [newest] = (await runsOf(base)) ?? [];
   endRun(m, 0, `run ${ids.length}\n`);
 
@@ -160,7 +108,7 @@ describe("the runs a spoke reports", () => {
 
   test("a run that ends with 0 is ok, with when it ended and what it printed last", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
 
       const [started] = (await runsOf(base)) ?? [];
       expect(started?.what).toBe("update");
@@ -185,9 +133,9 @@ describe("the runs a spoke reports", () => {
 
   test("a run that ends with another code failed, and the next run is listed first", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
       endRun(m, 1, "error: npm install t3 failed\n");
-      expect(await ask(base, "untunnel")).toBe(202);
+      expect(await askStatus(base, "untunnel")).toBe(202);
 
       const runs = (await runsOf(base)) ?? [];
       expect(runs.map((r) => [r.what, r.status])).toEqual([
@@ -201,14 +149,14 @@ describe("the runs a spoke reports", () => {
 
   test("a run whose process is gone without an exit record failed, ended without saying how, and does not block the next", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
       m.processes = [];
 
       const [gone] = (await runsOf(base)) ?? [];
       expect(gone?.status).toBe("failed");
       expect(gone?.endedAt).toBeNull();
 
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
     });
   });
 
@@ -217,7 +165,7 @@ describe("the runs a spoke reports", () => {
     const first = await running(m);
 
     try {
-      expect(await ask(first.base, "update")).toBe(202);
+      expect(await askStatus(first.base, "update")).toBe(202);
     } finally {
       await first.spoke.stop();
     }
@@ -227,11 +175,11 @@ describe("the runs a spoke reports", () => {
     try {
       const runs = await runsOf(second.base);
       expect(runs?.map((r) => r.status)).toEqual(["running"]);
-      expect(await ask(second.base, "update")).toBe(409);
+      expect(await askStatus(second.base, "update")).toBe(409);
       expect(m.detached).toHaveLength(1);
 
       endRun(m, 0);
-      expect(await ask(second.base, "update")).toBe(202);
+      expect(await askStatus(second.base, "update")).toBe(202);
     } finally {
       await second.spoke.stop();
     }
@@ -239,22 +187,22 @@ describe("the runs a spoke reports", () => {
 
   test("a run still going refuses a second, though five newer ids sit beside it and its record no longer parses", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
 
       for (const n of [1, 2, 3, 4, 5]) {
         pastRecord(runsDirOf(m), `20991231T00000${n}000Z-later${n}`);
       }
 
-      expect(await ask(base, "update")).toBe(409);
+      expect(await askStatus(base, "update")).toBe(409);
 
       const [live] = m.detached;
       writeFileSync((live?.exit ?? "").replace(/\.exit$/u, ".json"), "{");
 
-      expect(await ask(base, "update")).toBe(409);
+      expect(await askStatus(base, "update")).toBe(409);
       expect(m.detached).toHaveLength(1);
 
       endRun(m, 0);
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
     });
   });
 
@@ -353,7 +301,7 @@ describe("the runs a spoke reports", () => {
 
   test("a tail comes from the end of a log far longer than a report reads, without the line the read cut into", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
 
       const printed = Array.from(
         { length: 40_000 },
@@ -372,7 +320,7 @@ describe("the runs a spoke reports", () => {
 
   test("a log shorter than a report reads keeps its first line", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "update")).toBe(202);
+      expect(await askStatus(base, "update")).toBe(202);
       endRun(m, 0, "only line");
 
       const [run] = (await runsOf(base)) ?? [];
@@ -383,7 +331,7 @@ describe("the runs a spoke reports", () => {
 
   test("a tail leaves out one-time sign-in and pairing links, which stay in the log on the machine", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "apply")).toBe(202);
+      expect(await askStatus(base, "apply")).toBe(202);
 
       const printed = [
         `sign Rex Server in to Tailscale at ${REX_LOGIN}`,
@@ -415,7 +363,7 @@ describe("the runs a spoke reports", () => {
 
   test("a tail is the last 20 lines with something in them, each at most 200 characters, without terminal codes", async () => {
     await withSpoke(async (m, base) => {
-      expect(await ask(base, "apply")).toBe(202);
+      expect(await askStatus(base, "apply")).toBe(202);
 
       const printed = Array.from(
         { length: 50 },

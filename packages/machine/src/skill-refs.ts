@@ -1,4 +1,4 @@
-import { Brand, Data, Option, Result } from "effect";
+import { Brand, Option, Result } from "effect";
 
 import { skillRefOf } from "./fields.ts";
 import type { SkillRef } from "./fields.ts";
@@ -143,13 +143,6 @@ export const skillsFlagValue = (refs: SkillRefs) => {
   });
 };
 
-export type SkillsFlag = Data.TaggedEnum<{
-  Pick: {};
-  Set: { readonly refs: SkillRefs };
-}>;
-
-export const SkillsFlag = Data.taggedEnum<SkillsFlag>();
-
 const EXPECTED =
   "Expected pick, none, or a comma list of owner/repo, for every skill in a repo, and owner/repo@skill, for one.";
 
@@ -160,13 +153,11 @@ const EXPECTED =
  */
 export const parseSkillsFlag = (text: string) => {
   if (text.trim() === "pick") {
-    return Result.succeed<SkillsFlag>(SkillsFlag.Pick());
+    return Result.succeed<"pick" | SkillRefs>("pick");
   }
 
   if (text.trim() === "none") {
-    return Result.succeed<SkillsFlag>(
-      SkillsFlag.Set({ refs: normalizeRefs([]) })
-    );
+    return Result.succeed<"pick" | SkillRefs>(normalizeRefs([]));
   }
 
   const words = text.split(",").map((word) => word.trim());
@@ -181,7 +172,7 @@ export const parseSkillsFlag = (text: string) => {
     return Result.fail(`${EXPECTED} ${parsed.failure}.`);
   }
 
-  return Result.succeed<SkillsFlag>(
-    SkillsFlag.Set({ refs: normalizeRefs(parsed.success.flat()) })
+  return Result.succeed<"pick" | SkillRefs>(
+    normalizeRefs(parsed.success.flat())
   );
 };

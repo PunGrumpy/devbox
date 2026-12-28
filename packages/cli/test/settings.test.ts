@@ -41,7 +41,7 @@ describe("one settings list, three sinks", () => {
   });
 
   test("the process env keeps tool data in --data and prepends its bins to PATH", () => {
-    expect(processEnv(settings, "/usr/bin")).toEqual({
+    expect(processEnv("/data", "/usr/bin")).toEqual({
       MISE_DATA_DIR: "/data/.local/share/mise",
       RUSTUP_HOME: "/data/.rustup",
       CARGO_HOME: "/data/.cargo",

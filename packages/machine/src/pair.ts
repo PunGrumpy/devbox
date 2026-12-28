@@ -5,7 +5,7 @@ import { MachineFile, machineFile, originFlag } from "./config.ts";
 import { Host } from "./host.ts";
 import { Locations } from "./locations.ts";
 import { Output } from "./output.ts";
-import { processEnv, settingsFor } from "./settings.ts";
+import { processEnv } from "./settings.ts";
 
 export const Pairing = Schema.Struct({
   url: Schema.String.pipe(Schema.check(Schema.isPattern(/^https?:\/\/\S+$/u))),
@@ -100,7 +100,7 @@ export const pair = Command.make(
         ],
         {
           env: {
-            ...processEnv(settingsFor(machine.data), process.env.PATH ?? ""),
+            ...processEnv(machine.data),
             T3CODE_HOME: machine.baseDir,
           },
         }

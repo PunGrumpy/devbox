@@ -30,6 +30,7 @@ import { Effect, Fiber, Option, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
+import { dataOf, recordFile, recordUp, recordedUp } from "./support/files.ts";
 import { endRun, makeMachine, SELF, UNIT_SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -114,25 +115,12 @@ const devboxdAt = (socket: string, onOpen?: (c: Connection) => void) => {
   return devboxd;
 };
 
-const dataOf = (m: FakeMachine) => path.join(m.base, "data");
-
 const runsDirOf = (m: FakeMachine) =>
   path.join(dataOf(m), ".devbox-logs", "runs");
 
 const setUpMachine = (up: readonly string[] = ["--name", "edge-7"]) => {
   const m = makeMachine();
-  mkdirSync(path.join(m.home, ".config", "devbox"), { recursive: true });
-  writeFileSync(
-    path.join(m.home, ".config", "devbox", "machine.json"),
-    JSON.stringify({
-      name: "edge-7",
-      port: 3773,
-      data: dataOf(m),
-      baseDir: path.join(dataOf(m), ".t3"),
-      t3: path.join(dataOf(m), ".local", "bin", "t3"),
-      up,
-    })
-  );
+  recordUp(m, up);
 
   return m;
 };
@@ -796,9 +784,6 @@ describe("when the connection to devboxd drops", () => {
 const OTHER_KEY = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
 const JOIN_TOKEN = "made-up-join-token-0123456789";
 
-const recordFile = (m: FakeMachine) =>
-  path.join(m.home, ".config", "devbox", "machine.json");
-
 const joinFile = (m: FakeMachine) =>
   path.join(m.home, ".config", "devbox", "hub-join");
 
@@ -872,11 +857,6 @@ const whatAdoptTouches = (m: FakeMachine) => ({
   units: [...m.units.entries()].toSorted(([a], [b]) => a.localeCompare(b)),
 });
 
-const recordedFlags = (m: FakeMachine) =>
-  Schema.decodeUnknownSync(
-    Schema.fromJsonString(Schema.Struct({ up: Schema.Array(Schema.String) }))
-  )(readFileSync(recordFile(m), "utf-8")).up;
-
 const recordAgain = (
   m: FakeMachine,
   up: (was: readonly string[]) => readonly string[]
@@ -887,7 +867,7 @@ const recordAgain = (
 
   writeFileSync(
     recordFile(m),
-    JSON.stringify({ ...record, up: up(recordedFlags(m)) })
+    JSON.stringify({ ...record, up: up(recordedUp(m)) })
   );
 };
 
@@ -1213,7 +1193,7 @@ describe("devbox workspace adopt", () => {
     });
     expect(existsSync(joinFile(m))).toBe(false);
 
-    const flags = recordedFlags(m);
+    const flags = recordedUp(m);
     expect(flags).not.toContain("--spoke");
     expect(flags).not.toContain("--hub-url");
     expect(flags.some((flag) => flag.startsWith("--trust"))).toBe(false);
@@ -1367,7 +1347,7 @@ describe("a failed adopt or release, run again", () => {
     expect(refused.code).not.toBe(0);
     expect(refused.err).toContain("a run the spoke started is still going");
     expect(m.units.get(`user:${SPOKE}`)?.active).toBe(false);
-    expect(recordedFlags(m)).toContain("--spoke");
+    expect(recordedUp(m)).toContain("--spoke");
     expect(readOr(joinFile(m))).toBe(JOIN_TOKEN);
     expect(m.units.get(`user:${AGENT}`)?.active).toBe(true);
 
@@ -1378,7 +1358,7 @@ describe("a failed adopt or release, run again", () => {
 
     endGoingRun(m);
     await adopted(m);
-    expect(recordedFlags(m)).not.toContain("--spoke");
+    expect(recordedUp(m)).not.toContain("--spoke");
     expect(existsSync(joinFile(m))).toBe(false);
     expect(existsSync(userUnit(m, SPOKE))).toBe(false);
   });

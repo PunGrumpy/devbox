@@ -314,8 +314,29 @@ export const formatBytes = (bytes: number) => {
   return `${Number(value.toFixed(1))} ${units[unit]}`;
 };
 
+/** Logs a line only when it differs from the last one it was given. */
+export const logNews = Effect.map(Output, (out) => {
+  let said: string | undefined;
+
+  return (line: string) =>
+    Effect.suspend(() => {
+      if (line === said) {
+        return Effect.void;
+      }
+
+      said = line;
+
+      return out.log(line);
+    });
+});
+
 export const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+export const inWords = (words: readonly string[]) =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
 const isHelp = (error: unknown): error is CliError.ShowHelp =>
   CliError.isCliError(error) && error._tag === "ShowHelp";

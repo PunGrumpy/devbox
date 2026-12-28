@@ -6,21 +6,21 @@ import { Flag } from "effect/cli";
 
 import { AGENTS } from "./agent-list.ts";
 import { agentsFile, parseAgentsFlag } from "./agents.ts";
-import type { AgentChoice, AgentsFlag } from "./agents.ts";
+import type { AgentChoice, AgentIds } from "./agents.ts";
 import { APP_IDS } from "./app-list.ts";
 import { appsFile, parseAppsFlag, t3Here, t3PackageFile } from "./apps.ts";
-import type { AppChoice, AppsFlag } from "./apps.ts";
+import type { AppChoice, AppIds } from "./apps.ts";
 import { UsageError } from "./errors.ts";
 import { absolutePath } from "./paths.ts";
 import type { AbsolutePath } from "./paths.ts";
 import { PublicKey } from "./signed.ts";
 import { parseSkillsFlag } from "./skill-refs.ts";
-import type { SkillsFlag } from "./skill-refs.ts";
+import type { SkillRefs } from "./skill-refs.ts";
 import { skillsFile } from "./skills.ts";
 import type { SkillChoice } from "./skills.ts";
 import { TOOL_IDS } from "./tool-list.ts";
 import { parseToolsFlag, toolsFile } from "./tools.ts";
-import type { ToolChoice, ToolsFlag } from "./tools.ts";
+import type { ToolChoice, ToolIds } from "./tools.ts";
 
 export const Name = Schema.String.pipe(
   Schema.check(
@@ -78,7 +78,10 @@ export const BindHost = Schema.String.pipe(
  */
 export const ALL_INTERFACES = "0.0.0.0";
 
-/** Where to knock to see whether T3 answers: a wildcard address is not one you can connect to. */
+/**
+ * One address in place of every interface: the one to knock on to see whether T3 answers, and the
+ * one that what is not for the network listens on.
+ */
 export const probeHost = (bind: string) =>
   bind === ALL_INTERFACES || bind === "::" ? "127.0.0.1" : bind;
 
@@ -149,31 +152,37 @@ export const serveFlags = {
   ),
 };
 
-const addressOrNone = (
+const parsedFlag = <A>(
   name: string,
   description: string,
-  schema: typeof PublicUrl
-) => {
-  const parsed = (text: string) =>
-    text === "none"
-      ? Result.succeed(Option.none<string>())
-      : Result.map(Schema.decodeUnknownResult(schema)(text), (url) =>
-          Option.some(url.replace(/\/$/u, ""))
-        );
-
-  return Flag.String(name).pipe(
+  parse: (text: string) => Result.Result<A, string>
+) =>
+  Flag.String(name).pipe(
     Flag.withDescription(description),
     Flag.filterMap(
-      (text) => Result.getSuccess(parsed(text)),
+      (text) => Result.getSuccess(parse(text)),
       (text) =>
-        Result.match(parsed(text), {
+        Result.match(parse(text), {
           onSuccess: () => "",
-          onFailure: ({ message }) => message,
+          onFailure: (why) => why,
         })
     ),
     Flag.optional
   );
-};
+
+const addressOrNone = (
+  name: string,
+  description: string,
+  schema: typeof PublicUrl
+) =>
+  parsedFlag(name, description, (text) =>
+    text === "none"
+      ? Result.succeed(Option.none<string>())
+      : Schema.decodeUnknownResult(schema)(text).pipe(
+          Result.map((url) => Option.some(url.replace(/\/$/u, ""))),
+          Result.mapError(({ message }) => message)
+        )
+  );
 
 /**
  * The flags of `devbox up`. One the command line leaves out has no value here, so that a run can
@@ -268,61 +277,25 @@ export const upFlags = {
     ),
     Flag.withDefault(false)
   ),
-  agents: Flag.String("agents").pipe(
-    Flag.withDescription(
-      `agent CLIs to install: pick, none, or a comma list of ${AGENTS.map(({ id }) => id).join(", ")}. Saved in <data>, so later runs ask nothing (default ask once on a terminal)`
-    ),
-    Flag.filterMap(
-      (text) => Result.getSuccess(parseAgentsFlag(text)),
-      (text) =>
-        Result.match(parseAgentsFlag(text), {
-          onSuccess: () => "",
-          onFailure: (why) => why,
-        })
-    ),
-    Flag.optional
+  agents: parsedFlag(
+    "agents",
+    `agent CLIs to install: pick, none, or a comma list of ${AGENTS.map(({ id }) => id).join(", ")}. Saved in <data>, so later runs ask nothing (default ask once on a terminal)`,
+    parseAgentsFlag
   ),
-  apps: Flag.String("apps").pipe(
-    Flag.withDescription(
-      `apps to run: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs keep it (default none)`
-    ),
-    Flag.filterMap(
-      (text) => Result.getSuccess(parseAppsFlag(text)),
-      (text) =>
-        Result.match(parseAppsFlag(text), {
-          onSuccess: () => "",
-          onFailure: (why) => why,
-        })
-    ),
-    Flag.optional
+  apps: parsedFlag(
+    "apps",
+    `apps to run: pick, none, or a comma list of ${APP_IDS.join(", ")}. Saved in <data>, so later runs keep it (default none)`,
+    parseAppsFlag
   ),
-  tools: Flag.String("tools").pipe(
-    Flag.withDescription(
-      `languages and tools mise installs: pick, none, or a comma list of ${TOOL_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default go, rust)`
-    ),
-    Flag.filterMap(
-      (text) => Result.getSuccess(parseToolsFlag(text)),
-      (text) =>
-        Result.match(parseToolsFlag(text), {
-          onSuccess: () => "",
-          onFailure: (why) => why,
-        })
-    ),
-    Flag.optional
+  tools: parsedFlag(
+    "tools",
+    `languages and tools mise installs: pick, none, or a comma list of ${TOOL_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default go, rust)`,
+    parseToolsFlag
   ),
-  skills: Flag.String("skills").pipe(
-    Flag.withDescription(
-      "agent skills on GitHub to install for the chosen agents: pick, none, or a comma list of owner/repo for every skill in a repo and owner/repo@skill for one, which `npx skills find <word>` searches for. The ids it took before, such as tstack, still mean what they did. Saved in <data>, so later runs ask nothing (default none)"
-    ),
-    Flag.filterMap(
-      (text) => Result.getSuccess(parseSkillsFlag(text)),
-      (text) =>
-        Result.match(parseSkillsFlag(text), {
-          onSuccess: () => "",
-          onFailure: (why) => why,
-        })
-    ),
-    Flag.optional
+  skills: parsedFlag(
+    "skills",
+    "agent skills on GitHub to install for the chosen agents: pick, none, or a comma list of owner/repo for every skill in a repo and owner/repo@skill for one, which `npx skills find <word>` searches for. The ids it took before, such as tstack, still mean what they did. Saved in <data>, so later runs ask nothing (default none)",
+    parseSkillsFlag
   ),
 };
 
@@ -372,16 +345,16 @@ export type UpFlags = ServeFlags & {
   readonly name: Option.Option<string>;
   readonly channel: string;
   readonly supervisor: Supervisor;
-  readonly agents: Option.Option<AgentsFlag>;
+  readonly agents: Option.Option<"pick" | AgentIds>;
   readonly hub: boolean;
   readonly spoke: boolean;
   readonly trust: readonly string[];
   readonly hubUrl: Option.Option<string>;
   readonly join: Option.Option<string>;
   readonly tunnel: boolean;
-  readonly apps: Option.Option<AppsFlag>;
-  readonly tools: Option.Option<ToolsFlag>;
-  readonly skills: Option.Option<SkillsFlag>;
+  readonly apps: Option.Option<"pick" | AppIds>;
+  readonly tools: Option.Option<"pick" | ToolIds>;
+  readonly skills: Option.Option<"pick" | SkillRefs>;
   readonly rex: boolean;
 };
 

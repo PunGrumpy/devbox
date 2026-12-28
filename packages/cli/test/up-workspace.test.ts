@@ -13,10 +13,10 @@ import { recordingExit } from "@devbox/machine/host.ts";
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
+import { recordFile, recordedUp } from "./support/files.ts";
 import { makeMachine, ok, SELF, UNIT_SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { readJson } from "./support/json.ts";
-import { devbox, devboxInTrouble, runWith, withT3 } from "./support/run.ts";
+import { devbox, devboxInTrouble, runWith, up } from "./support/run.ts";
 
 const KEY = "eN47Xx9wEgNy7CJFc9o3REKX-XBSbhtNPy5WCk-LSD8";
 const HUB = "https://hub.example.com";
@@ -39,18 +39,6 @@ const QUIET = [
 ];
 
 const env = (m: FakeMachine) => ({ HOME: m.home, PATH: "/usr/bin:/bin" });
-
-const up = async (m: FakeMachine, ...args: readonly string[]) =>
-  await devbox(env(m), ["up", ...withT3(args)], { machine: m });
-
-const recordFile = (m: FakeMachine) =>
-  path.join(m.home, ".config", "devbox", "machine.json");
-
-const recorded = (m: FakeMachine) =>
-  readJson(
-    Schema.Struct({ up: Schema.Array(Schema.String) }),
-    readFileSync(recordFile(m), "utf-8")
-  ).up;
 
 const unitFile = (m: FakeMachine, scope: "user" | "system", unit: string) =>
   scope === "user"
@@ -160,7 +148,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
   for (const scope of ["user", "system"] as const) {
     test(`writes and starts the workspace agent in ${scope} units, removes the spoke, and records the flags without it`, async () => {
       const { m } = await carriedSpoke(scope);
-      const r = await up(m, ...recorded(m));
+      const r = await up(m, ...recordedUp(m));
       expect(r.code).toBe(0);
 
       expect(r.err).toContain(
@@ -186,9 +174,9 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
       expect(existsSync(unitFile(m, scope, SPOKE))).toBe(false);
       expect(m.units.get(`${scope}:${SPOKE}`)?.active).not.toBe(true);
-      expect(recorded(m)).not.toContain("--spoke");
-      expect(recorded(m).join(" ")).not.toContain("--trust");
-      expect(recorded(m)).not.toContain("--hub-url");
+      expect(recordedUp(m)).not.toContain("--spoke");
+      expect(recordedUp(m).join(" ")).not.toContain("--trust");
+      expect(recordedUp(m)).not.toContain("--hub-url");
     });
   }
 
@@ -203,7 +191,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("the agent's half lists its unit among the units devbox keeps running", async () => {
     const { m } = await carriedSpoke("user", { systemd: true });
-    await up(m, ...recorded(m));
+    await up(m, ...recordedUp(m));
 
     const { value: line } = await runWith(
       m,
@@ -232,10 +220,10 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("a second run changes nothing", async () => {
     const { m } = await carriedSpoke("user");
-    await up(m, ...recorded(m));
+    await up(m, ...recordedUp(m));
     const before = whatUpTouches(m);
     const from = m.calls.length;
-    const again = await up(m, ...recorded(m));
+    const again = await up(m, ...recordedUp(m));
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
     expect(restarted(m, from)).toEqual([]);
@@ -244,7 +232,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("a run with the flags that still name the spoke, as devbox update gives it, changes nothing more", async () => {
     const { m } = await carriedSpoke("user");
-    const withSpoke = recorded(m);
+    const withSpoke = recordedUp(m);
     await up(m, ...withSpoke);
     const before = whatUpTouches(m);
     const again = await up(m, ...withSpoke);
@@ -255,11 +243,11 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("new devbox code restarts the agent and not T3 Code", async () => {
     const { m, code } = await carriedSpoke("user");
-    await up(m, ...recorded(m));
+    await up(m, ...recordedUp(m));
     const t3Unit = readOr(unitFile(m, "user", "t3code.service"));
     code.tree = NEW;
     const from = m.calls.length;
-    const updated = await up(m, ...recorded(m));
+    const updated = await up(m, ...recordedUp(m));
     expect(updated.code).toBe(0);
     expect(updated.err).toContain(
       `restarted ${AGENT}, because devbox was updated`
@@ -275,7 +263,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("an adopt after it restarts nothing", async () => {
     const { m } = await carriedSpoke("user");
-    await up(m, ...recorded(m));
+    await up(m, ...recordedUp(m));
     const before = whatUpTouches(m);
     const from = m.calls.length;
 
@@ -290,7 +278,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
     expect(await adopted(m)).toBe(0);
     const before = whatUpTouches(m);
     const from = m.calls.length;
-    const again = await up(m, ...recorded(m));
+    const again = await up(m, ...recordedUp(m));
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
     expect(restarted(m, from)).toEqual([]);
@@ -300,7 +288,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
   test("refuses --join, and changes nothing", async () => {
     const { m } = await carriedSpoke("user");
     const before = whatUpTouches(m);
-    const r = await up(m, ...recorded(m), "--join", "made-up-join-code-4711");
+    const r = await up(m, ...recordedUp(m), "--join", "made-up-join-code-4711");
     expect(r.code).toBe(1);
     expect(r.err).toContain(
       "devboxd carries this machine, so there is no spoke here to spend --join"
@@ -315,7 +303,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
     const r = await devbox(
       { ...env(m), DEVBOX_JOIN: "made-up-join-code-4711" },
-      ["up", ...recorded(m)],
+      ["up", ...recordedUp(m)],
       { machine: m }
     );
 
@@ -329,10 +317,10 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("refuses while a run is going in the data folder the record names, whatever --data this run gives", async () => {
     const { m } = await carriedSpoke("user");
-    goingRun(m, 4321, [...SELF, "up", ...recorded(m)]);
+    goingRun(m, 4321, [...SELF, "up", ...recordedUp(m)]);
     const before = whatUpTouches(m);
 
-    const flags = recorded(m);
+    const flags = recordedUp(m);
     const at = flags.indexOf("--data");
 
     const r = await up(
@@ -350,9 +338,9 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("refuses while a run the spoke started is going, and changes nothing", async () => {
     const { m } = await carriedSpoke("user");
-    goingRun(m, 4321, [...SELF, "up", ...recorded(m)]);
+    goingRun(m, 4321, [...SELF, "up", ...recordedUp(m)]);
     const before = whatUpTouches(m);
-    const r = await up(m, ...recorded(m));
+    const r = await up(m, ...recordedUp(m));
     expect(r.code).toBe(1);
     expect(r.err).toContain(
       "devboxd carries this machine, and a run the spoke or the workspace agent started is still going"
@@ -363,12 +351,12 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
   test("goes on when it is the run the spoke started", async () => {
     const { m } = await carriedSpoke("user");
-    goingRun(m, 4321, [...SELF, "up", ...recorded(m)]);
+    goingRun(m, 4321, [...SELF, "up", ...recordedUp(m)]);
     parents(m, [
       [m.pid, 4321],
       [4321, 1],
     ]);
-    const r = await up(m, ...recorded(m));
+    const r = await up(m, ...recordedUp(m));
     expect(r.code).toBe(0);
     expect(existsSync(unitFile(m, "user", AGENT))).toBe(true);
   });
@@ -382,7 +370,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
       [4400, 4321],
       [4321, 1],
     ]);
-    const r = await up(m, ...recorded(m));
+    const r = await up(m, ...recordedUp(m));
     expect(r.code).toBe(0);
     expect(existsSync(unitFile(m, "user", AGENT))).toBe(true);
   });
@@ -394,7 +382,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
       [m.pid, 4500],
       [4500, 1],
     ]);
-    const r = await up(m, ...recorded(m));
+    const r = await up(m, ...recordedUp(m));
     expect(r.code).toBe(1);
     expect(r.err).toContain("is still going");
   });
@@ -407,7 +395,7 @@ describe("devbox up on a machine with an agent that devboxd does not carry for t
   ] as const) {
     test(`leaves the agent's unit as it is ${name}, and says how to remove it`, async () => {
       const { m } = await carriedSpoke("user");
-      await up(m, ...recorded(m));
+      await up(m, ...recordedUp(m));
       const agent = readOr(unitFile(m, "user", AGENT));
 
       if (change === "gone") {
@@ -416,7 +404,7 @@ describe("devbox up on a machine with an agent that devboxd does not carry for t
         carry(m, "someone-else");
       }
 
-      const r = await up(m, ...recorded(m));
+      const r = await up(m, ...recordedUp(m));
       expect(r.code).toBe(0);
       expect(r.err).toContain(
         `devboxd does not carry this user here, so devbox up leaves ${AGENT} as it is. \`devbox workspace release\`, run as the user it runs as, removes it`

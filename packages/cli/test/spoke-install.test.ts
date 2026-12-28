@@ -11,28 +11,27 @@ import {
   takeLines,
 } from "@devbox/daemon/log.ts";
 import { targetOf } from "@devbox/machine/fields.ts";
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
-import type { Do, Fields } from "@devbox/machine/signed.ts";
-import { SpokeAnswer } from "@devbox/machine/vitals.ts";
+import { signRequest } from "@devbox/machine/signed.ts";
+import type { Fields } from "@devbox/machine/signed.ts";
 import { Effect, Option, Result, Schema } from "effect";
 
 import { targetProblems } from "../../../apps/hub/lib/recipe.ts";
 import type { Field } from "../../../apps/hub/lib/recipe.ts";
-import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import {
-  devbox,
-  start,
-  statusOf,
-  textOf,
-  waitForSpoke,
-} from "./support/run.ts";
+import { devbox, statusOf, textOf } from "./support/run.ts";
 import { REFUSED_SKILLS } from "./support/skills.ts";
+import {
+  KEY,
+  ask,
+  readAnswer,
+  running,
+  send,
+  signedFor,
+} from "./support/spoke.ts";
 
-const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
 const Started = Schema.Struct({ asked: Schema.Boolean, run: Schema.String });
 
@@ -46,8 +45,6 @@ const Chunk = Schema.Struct({
   code: Schema.NullOr(Schema.Number),
 });
 
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
 const JOIN = "made-up-join-code-0123456789";
 const HUB = "https://hub.example.com";
 
@@ -446,42 +443,6 @@ const setUp = async () => {
   return m;
 };
 
-const running = async (m: FakeMachine, ...flags: readonly string[]) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), `--trust=${KEY}`, ...flags],
-    { machine: m }
-  );
-
-  await waitForSpoke(spoke);
-
-  return { spoke, base: `http://127.0.0.1:${port}` };
-};
-
-const signed = async (base: string, action: Do, fields: Fields) => {
-  const challenge = await fetch(`${base}/api/challenge`);
-  const { nonce } = readJson(ChallengeSchema, await challenge.text());
-
-  return signRequest(hubKey, new Date(), nonce, action, fields);
-};
-
-const ask = async (base: string, action: Do, fields: Fields) => {
-  const request = await signed(base, action, fields);
-
-  return await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...request.headers },
-    body: request.body,
-  });
-};
-
-const reportOf = async (base: string) =>
-  Schema.decodeUnknownSync(SpokeAnswer)(
-    await textOf(fetch(`${base}/api/spoke`))
-  );
-
 const runsDirOf = (m: FakeMachine) => path.join(m.home, ".devbox-logs/runs");
 
 const sshRuns = (m: FakeMachine) =>
@@ -493,7 +454,7 @@ describe("an install a trusted hub signed", () => {
     const { spoke, base } = await running(m);
 
     try {
-      const request = await signed(base, "install", TARGET);
+      const request = await signedFor(base, "install", TARGET);
 
       const unsigned = await fetch(`${base}/api/do`, {
         method: "POST",
@@ -509,15 +470,10 @@ describe("an install a trusted hub signed", () => {
         TARGET
       );
 
-      const untrusted = await fetch(`${base}/api/do`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...stranger.headers },
-        body: stranger.body,
-      });
+      const untrusted = await send(base, stranger);
 
-      const forged = await fetch(`${base}/api/do`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...request.headers },
+      const forged = await send(base, {
+        ...request,
         body: request.body.replace("edge-8.example.com", "edge-9.example.com"),
       });
 
@@ -579,7 +535,7 @@ describe("an install a trusted hub signed", () => {
         "spoke: the hub asked to install devbox on pun@edge-8.example.com as edge-8, running ssh"
       );
 
-      const { runs } = await reportOf(base);
+      const { runs } = await readAnswer(base);
       expect(runs?.[0]).toMatchObject({
         id: run,
         what: "install",
@@ -599,7 +555,7 @@ describe("an install a trusted hub signed", () => {
 
       endRun(m, 0, "devbox: cloning\n✔ T3 Code answers on edge-8\n");
 
-      const after = await reportOf(base);
+      const after = await readAnswer(base);
       expect(after.runs?.[0]).toMatchObject({ id: run, status: "ok" });
     } finally {
       await spoke.stop();
@@ -623,7 +579,7 @@ describe("an install a trusted hub signed", () => {
         "--tools 'node' --skills 'emil,grilling' --spoke"
       );
 
-      const { runs } = await reportOf(base);
+      const { runs } = await readAnswer(base);
       expect(runs?.[0]?.install?.skills).toEqual(["emil", "grilling"]);
     } finally {
       await spoke.stop();
@@ -647,7 +603,7 @@ describe("an install a trusted hub signed", () => {
         "--tools 'node' --skills 'acme/skills@two,mattpocock/skills@grilling' --spoke"
       );
 
-      const { runs } = await reportOf(base);
+      const { runs } = await readAnswer(base);
       expect(runs?.[0]?.install?.skills).toEqual([
         "acme/skills@two",
         "mattpocock/skills@grilling",
@@ -701,7 +657,7 @@ describe("an install a trusted hub signed", () => {
       );
 
       expect(record).not.toContain(JOIN);
-      expect(JSON.stringify(await reportOf(base))).not.toContain(JOIN);
+      expect(JSON.stringify(await readAnswer(base))).not.toContain(JOIN);
 
       endRun(m, 0, "joined the hub at https://hub.example.com as edge-8\n");
       const read = await ask(base, "log", { run, from: "0" });
@@ -881,7 +837,7 @@ describe("a hub reading a run's log", () => {
       m,
       spoke,
       read: reader(base, run),
-      report: async () => await reportOf(base),
+      report: async () => await readAnswer(base),
       write: (text: string) => {
         appendFileSync(path.join(runsDirOf(m), `${run}.log`), text);
       },
