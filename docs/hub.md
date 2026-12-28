@@ -134,7 +134,15 @@ An invite that is used, withdrawn, replaced, expired or unknown answers 404 in t
 
 ## Choose who comes in
 
-An owner can let people in without a link for each: by an allow list, and by letting them ask. Nothing in the hub's settings names them. An owner's session makes these requests.
+An owner can let people in without a link for each: by an allow list, and by letting them ask. Nothing in the hub's settings names them. Both are on the People page, under Settings:
+
+- **Who may sign in** is a switch. With **Invited people only**, which a hub starts with, a stranger is turned away. With **Invited people and requests**, anybody with a GitHub account can sign in and ask to join.
+- **Asked to join** stands first on the page while somebody waits. Choose what they may do, then press **Accept** or **Say no**. Who waits is also under **Needs a look**, in one row for all of them, once the hub has a machine.
+- **Add to list** takes a GitHub login, an email or a domain, with a role. A domain asks you to confirm who that lets in. **Take off** ends a row.
+
+Somebody who may ask sees a field for a note and one button. After that the page says that they wait, that an owner said no, or that this hub takes no requests, and they can sign out. A page left open lets them in within 15 seconds of a yes.
+
+The page asks for these. All but the last need an owner's session.
 
 | Request | What it does |
 | --- | --- |
@@ -351,6 +359,6 @@ These work as a project's requests do. `host.databases` in `GET /api/machines` s
 | --- | --- |
 | `POST /api/machines/<name>/restart-unit` with `{"unit": "<name>.service"}` | [Restarts](daemon.md#what-a-restart-does) a service |
 | `GET /api/machines/<name>/journal?unit=<name>.service&lines=<1 to 500>` | Reads its journal |
-| `GET /api/machines/<name>/connections` | Tells [what the machine talks to](daemon.md#what-the-machine-talks-to). Only an owner may ask, and an agent has no tool for it. The Topology page asks each machine at most once a minute while it is seen, and with more than 8 machines only the one that is picked |
+| `GET /api/machines/<name>/connections` | Tells [what the machine talks to](daemon.md#what-the-machine-talks-to). Only an owner may ask, and an agent has no tool for it. The Topology page asks each machine at most once a minute while it is seen, and with more than 8 machines, those it knows only from Tailscale aside, just the one that is picked |
 | `POST /api/machines/<name>/updates` | Installs security updates |
 | `POST /api/machines/<name>/reboot` | Reboots the machine |

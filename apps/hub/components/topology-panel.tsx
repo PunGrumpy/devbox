@@ -1,175 +1,168 @@
 import { useId, useState } from "react";
-import type { PropsWithChildren, RefObject } from "react";
+import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
-import { PILL, UNDERLINED_LINK } from "@/components/frame";
+import { DocsLink } from "@/components/docs-link";
+import { UNDERLINED_LINK } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import type { OnMap } from "@/components/talk-list";
+import { Acts } from "@/components/topology-acts";
+import { ThingMark, TroubleMark, WayMark } from "@/components/topology-mark";
 import { PickedTalks } from "@/components/topology-picked-talks";
-import { TroubleMark } from "@/components/topology-site";
-import type { SiteTalks } from "@/components/topology-talks";
+import type { SiteTalks } from "@/components/use-talks";
 import { countText } from "@/lib/count";
-import { countWords } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
+import type { Cloudflare } from "@/lib/machines";
 import { FIREWALL_NOTE } from "@/lib/reach";
 import { hrefOf, pickHref } from "@/lib/route";
-import type { Route } from "@/lib/route";
-import { OWNERS_ONLY } from "@/lib/talk-words";
+import { APART } from "@/lib/stage";
+import { getNow } from "@/lib/store";
 import { walk } from "@/lib/topology";
-import type { Graph, Thing, ThingName } from "@/lib/topology";
-import { doorsOf, KIND_LABEL, stopText } from "@/lib/topology-words";
+import type { Graph, PickName, Site, Thing, ThingName } from "@/lib/topology";
+import { isOnTailnet, partsOf } from "@/lib/topology-links";
+import type { Link } from "@/lib/topology-links";
+import { atText, nowText, TROUBLE_TONE } from "@/lib/topology-rows";
+import {
+  doorsOf,
+  KIND_LABEL,
+  peersText,
+  silenceOn,
+  stopText,
+  unknownOn,
+  WAY_LABEL,
+} from "@/lib/topology-words";
 
 const WHOLE = hrefOf({ kind: "topology" });
 
-interface ThingsProps {
-  few: number;
-  isPlaced?: boolean;
+const FEW = 6;
+
+const Part = ({ children, title }: PropsWithChildren<{ title?: string }>) => (
+  <div className="topology-part border-line flex flex-col gap-2 border-t px-4 py-3">
+    {title === undefined ? null : (
+      <h3 className="text-muted text-xs">{title}</h3>
+    )}
+    {children}
+  </div>
+);
+
+const Fact = ({ end, thing }: { end: string; thing: Thing }) => (
+  <PageLink
+    className="hover:bg-fg/4 rounded-chip -mx-2 flex min-w-0 items-start gap-2 px-2 py-1 pointer-coarse:py-3"
+    href={pickHref(thing)}
+  >
+    <span className="flex h-5 items-center">
+      <ThingMark thing={thing} />
+    </span>
+    <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+      <span className="min-w-0 wrap-anywhere">{thing.name}</span>
+      <span
+        className={`min-w-0 text-xs wrap-anywhere ${thing.trouble === null ? "text-muted" : TROUBLE_TONE[thing.trouble]}`}
+      >
+        {thing.trouble === null ? end : thing.text}
+      </span>
+    </span>
+  </PageLink>
+);
+
+interface FactsProps {
+  endOf: (thing: Thing) => string;
   things: readonly Thing[];
-  title?: string;
 }
 
-const Things = ({ few, isPlaced = false, things, title }: ThingsProps) => {
+const Facts = ({ endOf, things }: FactsProps) => {
   const [isAll, setIsAll] = useState(false);
-  const shown = isAll ? things : things.slice(0, few);
 
-  return things.length === 0 ? null : (
-    <div>
-      {title === undefined ? null : (
-        <h3 className="text-muted mb-1 text-xs">{title}</h3>
-      )}
+  return (
+    <>
       <ul className="flex flex-col">
-        {shown.map((thing) => (
+        {(isAll ? things : things.slice(0, FEW)).map((thing) => (
           <li key={thing.id}>
-            <PageLink
-              className="hover:bg-fg/4 rounded-chip -mx-2 flex min-w-0 flex-wrap items-center gap-x-2 px-2 py-1 pointer-coarse:py-3"
-              href={pickHref(thing)}
-            >
-              <span className="max-w-full wrap-anywhere">
-                {thing.name}
-                {isPlaced ? (
-                  <span className="text-muted text-xs">{` on ${thing.machine}`}</span>
-                ) : null}
-              </span>
-              <span className="text-muted ml-auto flex shrink-0 items-center gap-1 text-xs">
-                <TroubleMark trouble={thing.trouble} />
-                {thing.trouble === null ? KIND_LABEL[thing.kind] : thing.text}
-              </span>
-            </PageLink>
+            <Fact end={endOf(thing)} thing={thing} />
           </li>
         ))}
       </ul>
-      {things.length > few ? (
+      {things.length > FEW ? (
         <button
-          className={`${TEXT_LINK} mt-1 text-xs`}
+          className={`${TEXT_LINK} self-start text-xs`}
           onClick={() => {
             setIsAll(!isAll);
           }}
           type="button"
         >
-          {isAll ? `Show ${few}` : `Show all ${countText(things.length)}`}
+          {isAll ? `Show ${FEW}` : `Show all ${countText(things.length)}`}
         </button>
       ) : null}
-    </div>
+    </>
   );
 };
 
-const pageOf = (thing: Thing) => {
-  const { kind, machine, name } = thing;
-
-  switch (kind) {
-    case "machine": {
-      return { kind, name, tab: "overview" } satisfies Route;
-    }
-
-    case "project": {
-      return { kind, machine, name, tab: "overview" } satisfies Route;
-    }
-
-    case "database": {
-      return { kind, machine, name, tab: "overview" } satisfies Route;
-    }
-
-    case "service": {
-      return { kind: "machine", name: machine, tab: "network" } satisfies Route;
-    }
-
-    case "domain": {
-      return null;
-    }
-
-    default: {
-      return kind satisfies never;
-    }
-  }
-};
-
-const Leave = ({ thing }: { thing: Thing }) => {
-  const page = pageOf(thing);
-
-  if (page === null) {
-    return thing.kind === "domain" ? (
-      <a className={PILL} href={thing.href} rel="noreferrer" target="_blank">
-        Visit
-      </a>
-    ) : null;
-  }
-
-  return (
-    <PageLink className={PILL} href={hrefOf(page)}>
-      {`Open ${thing.kind === "service" ? thing.machine : thing.name}`}
-    </PageLink>
+const Named = ({
+  things,
+  title,
+}: Omit<FactsProps, "endOf"> & { title: string }) =>
+  things.length === 0 ? null : (
+    <Part title={title}>
+      <Facts endOf={({ kind }) => KIND_LABEL[kind]} things={things} />
+    </Part>
   );
-};
 
 interface BoxProps extends PropsWithChildren {
-  className?: string;
+  about?: ReactNode;
+  mark?: ReactNode;
   says?: string;
-  spot?: RefObject<HTMLElement | null>;
+  spot: RefObject<HTMLElement | null>;
   title: string;
 }
 
-const Box = ({ children, className = "", says, spot, title }: BoxProps) => {
+const Box = ({ about, children, mark, says, spot, title }: BoxProps) => {
   const id = useId();
 
   return (
     <section
       aria-describedby={says}
       aria-labelledby={id}
-      className={`topology-panel edge rounded-panel flex flex-col gap-4 p-4 text-sm outline-none [--fill:var(--surface)] ${className}`}
+      className="topology-panel enter bg-surface border-line rounded-panel border text-sm outline-none"
       ref={spot}
       tabIndex={-1}
+      {...{ [APART]: "" }}
     >
-      <div className="flex items-start gap-2">
-        <h2 className="font-heading min-w-0 flex-1 wrap-anywhere" id={id}>
-          {title}
-        </h2>
-        {spot === undefined ? null : (
-          <PageLink
-            aria-label="Show the whole map"
-            className="text-muted hover:text-fg relative after:absolute after:-inset-3"
-            href={WHOLE}
-          >
-            <CloseIcon className="size-3.5" />
-          </PageLink>
-        )}
+      <div className="topology-panel-head bg-surface flex items-start gap-2 px-4 py-3">
+        <span className="flex h-6 items-center">{mark}</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+          <h2 className="font-heading text-base wrap-anywhere" id={id}>
+            {title}
+          </h2>
+          {about}
+        </div>
+        <PageLink
+          aria-label="Close"
+          className="text-muted hover:text-fg relative mt-1 grid size-4 shrink-0 place-items-center after:absolute after:-inset-3"
+          href={WHOLE}
+        >
+          <CloseIcon className="size-3.5" />
+        </PageLink>
       </div>
-      {children}
+      <div className="topology-parts">{children}</div>
     </section>
   );
 };
 
-const Reach = ({ graph, thing }: { graph: Graph; thing: Thing }) => {
-  const site = graph.sites.find(
-    ({ machine }) => machine.name === thing.machine
-  );
+const Reach = ({
+  graph,
+  site,
+  thing,
+}: {
+  graph: Graph;
+  site: Site;
+  thing: Thing;
+}) => {
+  const doors = doorsOf(site, thing);
+  const peers = peersText(graph, thing);
 
-  const doors = site === undefined ? [] : doorsOf(graph, site, thing);
-
-  return doors.length === 0 ? null : (
-    <div>
-      <h3 className="text-muted text-xs">Reached from</h3>
-      <dl className="mt-1 grid gap-2">
+  return doors.length === 0 && peers === null ? null : (
+    <Part title="Who can reach it">
+      <dl className="grid gap-2">
         {doors.map(({ at, from, isTyped }) => (
           <div key={from}>
             <dt>{from}</dt>
@@ -180,148 +173,377 @@ const Reach = ({ graph, thing }: { graph: Graph; thing: Thing }) => {
             </dd>
           </div>
         ))}
+        {peers === null ? null : (
+          <div>
+            <dt>Over Tailscale</dt>
+            <dd className="text-muted text-xs wrap-anywhere">{peers}</dd>
+          </div>
+        )}
       </dl>
       {doors.some(({ isOpen }) => isOpen) ? (
-        <p className="text-muted mt-2 text-xs">{FIREWALL_NOTE}</p>
+        <p className="text-muted text-xs">{FIREWALL_NOTE}</p>
       ) : null}
-    </div>
+    </Part>
   );
 };
 
-interface PickedProps {
-  graph: Graph;
-  hub: DaemonHub | null;
-  mayAsk: boolean;
-  onMap: OnMap;
-  pick: ThingName;
-  spot: RefObject<HTMLElement | null>;
-  talks: SiteTalks;
-  thing: Thing | undefined;
-}
+const Runs = ({ site }: { site: Site }) => {
+  const unknown = unknownOn(site.machine.of);
+  const silence = silenceOn(site);
 
-/** What the map says of the one thing a person picked, in words. */
-export const PickedPanel = ({
-  graph,
-  hub,
-  mayAsk,
-  onMap,
-  pick,
-  spot,
-  talks,
-  thing,
-}: PickedProps) => {
-  const says = useId();
-
-  if (thing === undefined) {
-    const on = pick.kind === "machine" ? "" : ` on ${pick.machine}`;
-
-    return (
-      <Box className="topology-picked" spot={spot} title={pick.name}>
-        <p>
-          {`The map has no ${pick.kind} of this name${on}. `}
-          <PageLink className={UNDERLINED_LINK} href={WHOLE}>
-            Show the whole map
-          </PageLink>
-        </p>
-      </Box>
+  if (unknown === null) {
+    return silence === null ? null : (
+      <Part title="What runs here">
+        <p className="text-muted text-pretty">{silence}</p>
+      </Part>
     );
   }
 
-  const { id, kind, machine, name, text, trouble } = thing;
-  const on = graph.sites.find((site) => site.machine.name === machine)?.machine;
+  return (
+    <Part title="What runs here">
+      <p className="text-muted text-pretty">
+        {`${unknown.why} `}
+        {unknown.canInstall ? (
+          <>
+            <DocsLink to="daemon.md#install-the-daemon-as-root">
+              Install devboxd as root
+            </DocsLink>
+            {" on Linux with systemd to see it here."}
+          </>
+        ) : (
+          "devboxd, which tells it, runs only on Linux with systemd."
+        )}
+      </p>
+    </Part>
+  );
+};
+
+const About = ({ thing }: { thing: Thing }) => {
+  if (thing.kind === "machine") {
+    return (
+      <span className="text-muted text-xs">
+        {thing.trouble === null ? nowText(thing, getNow()) : "Online"}
+      </span>
+    );
+  }
+
+  const at = atText(thing);
 
   return (
-    <Box className="topology-picked" says={says} spot={spot} title={name}>
-      <div id={says}>
-        <p className="text-muted flex flex-wrap items-center gap-x-2 text-xs">
-          {kind === "machine" ? "Machine" : `${KIND_LABEL[kind]} on ${machine}`}
-          <span className="flex items-center gap-1">
-            <TroubleMark trouble={trouble} />
-            {text}
-          </span>
-        </p>
-        <p className="mt-2 text-pretty wrap-anywhere">
+    <span className="text-muted flex flex-wrap items-baseline gap-x-2 text-xs">
+      {`${KIND_LABEL[thing.kind]} on ${thing.machine}`}
+      {at === null ? null : <span className="font-mono">{at}</span>}
+    </span>
+  );
+};
+
+const Trouble = ({ thing: { text, trouble } }: { thing: Thing }) =>
+  trouble === null ? null : (
+    <p className={`flex items-center gap-2 ${TROUBLE_TONE[trouble]}`}>
+      <TroubleMark trouble={trouble} />
+      {text}
+    </p>
+  );
+
+interface AskedProps {
+  cloudflare: Cloudflare | null;
+  graph: Graph;
+  hub: DaemonHub | null;
+  latest: string | null;
+  mayAsk: boolean;
+  onMap: OnMap;
+  talks: SiteTalks;
+}
+
+interface ThingProps extends AskedProps {
+  site: Site;
+  spot: RefObject<HTMLElement | null>;
+  thing: Thing;
+}
+
+const ThingPanel = ({
+  cloudflare,
+  graph,
+  hub,
+  latest,
+  mayAsk,
+  onMap,
+  site,
+  spot,
+  talks,
+  thing,
+}: ThingProps) => {
+  const says = useId();
+  const { machine } = site;
+  const { id, kind, name } = thing;
+
+  return (
+    <Box
+      about={<About thing={thing} />}
+      mark={<ThingMark thing={thing} />}
+      says={says}
+      spot={spot}
+      title={name}
+    >
+      <Part>
+        <Trouble thing={thing} />
+        <Acts
+          cloudflare={cloudflare}
+          latest={latest}
+          machine={machine.of}
+          thing={thing}
+        />
+      </Part>
+      <Reach graph={graph} site={site} thing={thing} />
+      <Part title="What stops with it">
+        <p className="text-pretty wrap-anywhere" id={says}>
           {stopText(graph, thing)}
         </p>
-      </div>
-      <Things
-        few={6}
+      </Part>
+      <Named
         things={walk(graph, id, "neededBy").filter(
           (each) => each.kind !== "service"
         )}
         title="What needs it"
       />
-      <Things few={6} things={walk(graph, id, "needs")} title="What it needs" />
-      <Reach graph={graph} thing={thing} />
-      <div className="flex">
-        <Leave thing={thing} />
-      </div>
-      {kind === "domain" || on === undefined ? null : (
-        <PickedTalks
-          hub={hub}
-          isWhole={kind === "machine"}
-          machine={on.of}
-          mayAsk={mayAsk}
-          name={name}
-          onMap={onMap}
-          talks={talks}
-        />
+      <Named things={walk(graph, id, "needs")} title="What it needs" />
+      {kind === "machine" ? <Runs site={site} /> : null}
+      {kind === "domain" ? null : (
+        <Part title="Talks with">
+          <PickedTalks
+            hub={hub}
+            isWhole={kind === "machine"}
+            machine={machine.of}
+            mayAsk={mayAsk}
+            name={name}
+            onMap={onMap}
+            talks={talks}
+          />
+        </Part>
       )}
     </Box>
   );
 };
 
-const TALKS_NOTE = {
-  few: "The last line of a machine says whom it talks to. A full dot is open now, an empty one was seen in the last day.",
-  many: "The hub asks a machine whom it talks to once you pick it.",
-};
+const stateText = (thing: Thing) => nowText(thing, getNow()) ?? thing.text;
 
-const RANK = { failed: 0, look: 1 };
+const TAILSCALE_NOTE =
+  "Tailscale has access rules of its own, which may still stop some of it.";
 
-/** What the map says before a person picks anything: what is broken now, and what listens widest. */
-export const WholePanel = ({
-  graph: { sites },
-  isFew,
+const DevicePanel = ({
+  cloudflare,
+  graph,
+  hub,
+  latest,
   mayAsk,
-}: {
-  graph: Graph;
-  isFew: boolean;
-  mayAsk: boolean;
-}) => {
-  const things = sites.flatMap((site) => site.things);
+  onMap,
+  site,
+  spot,
+  talks,
+}: Omit<ThingProps, "thing">) => {
+  const { machine: device } = site;
+  const says = useId();
 
-  const broken = things
-    .filter(({ trouble }) => trouble !== null)
-    .toSorted((a, b) => RANK[a.trouble ?? "look"] - RANK[b.trouble ?? "look"]);
-
-  const open = things.filter(
-    (thing) => thing.kind === "service" && thing.of.reach === "every"
+  const reached = partsOf(graph).servers.flatMap(({ machine }) =>
+    isOnTailnet(machine) ? [machine] : []
   );
-
-  const on = new Set(open.map(({ machine }) => machine)).size;
 
   return (
     <Box
-      title={
-        broken.length === 0
-          ? "Nothing that reports is broken"
-          : "Broken or waiting"
-      }
+      about={<About thing={device} />}
+      mark={<ThingMark thing={device} />}
+      says={says}
+      spot={spot}
+      title={device.name}
     >
-      {broken.length === 0 ? null : <Things few={4} isPlaced things={broken} />}
-      {open.length === 0 ? null : (
-        <p>
-          {`${countWords(open.length, "service")} on ${countWords(on, "machine")} ${open.length === 1 ? "listens" : "listen"} on every address. `}
-          <span className="text-muted">{FIREWALL_NOTE}</span>
+      <Part>
+        <Acts
+          cloudflare={cloudflare}
+          latest={latest}
+          machine={device.of}
+          thing={device}
+        />
+      </Part>
+      <Part title="Can reach over Tailscale">
+        {reached.length === 0 ? (
+          <p>No machine that is online now.</p>
+        ) : (
+          <Facts endOf={stateText} things={reached} />
+        )}
+        <p className="text-muted text-xs" id={says}>
+          {TAILSCALE_NOTE}
         </p>
+      </Part>
+      {talks.rows.length === 0 ? null : (
+        <Part title="Talks with">
+          <PickedTalks
+            hub={hub}
+            isWhole
+            machine={device.of}
+            mayAsk={mayAsk}
+            name={device.name}
+            onMap={onMap}
+            talks={talks}
+          />
+        </Part>
       )}
-      <p className="text-muted">
-        Pick anything on the map to see what stops with it and how it is
-        reached.
-      </p>
-      <p className="text-muted">
-        {mayAsk ? TALKS_NOTE[isFew ? "few" : "many"] : OWNERS_ONLY}
-      </p>
+      {device.of.tailscale === null ? null : (
+        <Part title="Its name on Tailscale">
+          <p className="font-mono text-xs wrap-anywhere">
+            {device.of.tailscale.dns}
+          </p>
+        </Part>
+      )}
+      <Runs site={site} />
     </Box>
+  );
+};
+
+const placeText = (thing: Thing) => {
+  const at = thing.kind === "service" ? atText(thing) : null;
+
+  return at === null ? thing.machine : `${thing.machine} ${at}`;
+};
+
+const InternetPanel = ({
+  graph: { things },
+  links,
+  spot,
+}: Pick<ThingProps, "graph" | "spot"> & { links: readonly Link[] }) => {
+  const leading = links.filter(({ from }) => from === "internet");
+
+  const [known, open] = [false, true].map((isOpen) =>
+    leading.flatMap(({ look, to }) => {
+      const thing = things.get(to);
+
+      return thing !== undefined && (look === "may") === isOpen ? [thing] : [];
+    })
+  );
+
+  return (
+    <Box
+      about={<span className="text-muted text-xs">Anyone, from anywhere</span>}
+      mark={<WayMark way="internet" />}
+      spot={spot}
+      title={WAY_LABEL.internet}
+    >
+      <Part title="What leads in">
+        {known === undefined || known.length === 0 ? (
+          <p>No domain the hub knows of.</p>
+        ) : (
+          <Facts endOf={placeText} things={known} />
+        )}
+      </Part>
+      <Part title="What may be open">
+        {open === undefined || open.length === 0 ? (
+          <p>Nothing listens on every address.</p>
+        ) : (
+          <>
+            <Facts endOf={placeText} things={open} />
+            <p className="text-muted text-xs">{FIREWALL_NOTE}</p>
+          </>
+        )}
+      </Part>
+    </Box>
+  );
+};
+
+const TailscalePanel = ({
+  graph,
+  spot,
+}: Pick<ThingProps, "graph" | "spot">) => {
+  const on = graph.sites.flatMap(({ machine }) =>
+    machine.of.tailscale === null ? [] : [machine]
+  );
+
+  const online = on.filter(isOnTailnet).length;
+
+  return (
+    <Box
+      about={
+        <span className="text-muted text-xs">
+          {`${countText(online)} of ${countText(on.length)} online`}
+        </span>
+      }
+      mark={<WayMark way="tailscale" />}
+      spot={spot}
+      title={WAY_LABEL.tailscale}
+    >
+      <Part title="On it">
+        <Facts endOf={stateText} things={on} />
+      </Part>
+      <Part title="What reaches what">
+        <p className="text-pretty">
+          Each of these can reach the others while both are online.
+        </p>
+        <p className="text-muted text-xs">{TAILSCALE_NOTE}</p>
+      </Part>
+    </Box>
+  );
+};
+
+const missingText = ({ kind, machine }: ThingName) => {
+  const on = kind === "machine" ? "" : ` on ${machine}`;
+
+  return `The map has no ${kind} of this name${on}. `;
+};
+
+interface PickedProps extends AskedProps {
+  links: readonly Link[];
+  pick: PickName;
+  spot: RefObject<HTMLElement | null>;
+  thing: Thing | undefined;
+}
+
+/**
+ * What the map says of the one thing a person picked, in words: how it stands, what they can do
+ * about it, who reaches it, what stops with it and whom it talks to.
+ */
+export const PickedPanel = ({
+  graph,
+  links,
+  pick,
+  spot,
+  thing,
+  ...asked
+}: PickedProps) => {
+  if (!("machine" in pick)) {
+    return pick.kind === "internet" ? (
+      <InternetPanel graph={graph} links={links} spot={spot} />
+    ) : (
+      <TailscalePanel graph={graph} spot={spot} />
+    );
+  }
+
+  const site =
+    thing === undefined
+      ? undefined
+      : graph.sites.find(({ machine }) => machine.name === thing.machine);
+
+  if (thing === undefined || site === undefined) {
+    return (
+      <Box spot={spot} title={pick.name}>
+        <Part>
+          <p>
+            {missingText(pick)}
+            <PageLink className={UNDERLINED_LINK} href={WHOLE}>
+              Show the whole map
+            </PageLink>
+          </p>
+        </Part>
+      </Box>
+    );
+  }
+
+  return partsOf(graph).devices.some(({ id }) => id === thing.id) ? (
+    <DevicePanel graph={graph} site={site} spot={spot} {...asked} />
+  ) : (
+    <ThingPanel
+      graph={graph}
+      site={site}
+      spot={spot}
+      thing={thing}
+      {...asked}
+    />
   );
 };

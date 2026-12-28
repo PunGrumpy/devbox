@@ -138,6 +138,12 @@ export const PlusIcon = (props: IconProps) => (
   </Glyph>
 );
 
+export const MinusIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <path d="M3.5 8h9" />
+  </Glyph>
+);
+
 export const RefreshIcon = (props: IconProps) => (
   <Glyph {...props}>
     <path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89" />

@@ -1,12 +1,13 @@
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import type { FakeWork } from "./t3-work";
+import { YOURS, yoursFrom } from "./yours";
 
 /**
  * The fake hub's other datasets, which the page's dev-only switch picks with the `devbox-data`
  * cookie: the demo as it is, the worst a real fleet sends, no machine at all, one machine with
- * every count at one, four with no project and two of them without devboxd, and a fleet of 240. Each
- * is made from the demo's snapshot at the same boundary the page reads, so nothing in the page knows
- * which it got.
+ * every count at one, four with no project and two of them without devboxd, two servers with no
+ * project beside a laptop and a desktop, and a fleet of 240. Each is made from the demo's snapshot
+ * at the same boundary the page reads, so nothing in the page knows which it got.
  */
 export const DATASETS = [
   "demo",
@@ -14,6 +15,7 @@ export const DATASETS = [
   "empty",
   "one",
   "few",
+  "yours",
   "many",
 ] as const;
 
@@ -60,17 +62,20 @@ const WORST_NAMES = new Map([
   ["lab-3", "staging-db-replica-ap-southeast-1c"],
 ]);
 
+const CALLED = new Map<Dataset, ReadonlyMap<string, string>>([
+  ["worst", WORST_NAMES],
+  ["yours", YOURS],
+]);
+
 /** What the worst case calls the demo's machine `name`. */
 export const worstNameOf = (name: string) => WORST_NAMES.get(name) ?? name;
 
-/** The name the demo knows a machine by, for an address the worst case wrote. */
+/** The name the demo knows a machine by, for an address another dataset wrote. */
 export const demoNameOf = (dataset: Dataset, name: string) => {
-  if (dataset !== "worst") {
-    return name;
-  }
+  const names = CALLED.get(dataset) ?? [];
 
-  for (const [demo, worst] of WORST_NAMES) {
-    if (worst === name) {
+  for (const [demo, called] of names) {
+    if (called === name) {
       return demo;
     }
   }
@@ -442,6 +447,24 @@ const few = (snapshot: Snapshot) => {
   } satisfies Snapshot;
 };
 
+const yours = (snapshot: Snapshot) => {
+  const from = snapshot.machines.find(({ name }) => name === "edge-7");
+
+  const servers = renamed(
+    snapshot,
+    (name) => [YOURS.get(name)].filter((each) => each !== undefined),
+    snapshot.machines
+  );
+
+  return {
+    ...servers,
+    backupTroubles: {},
+    looping: {},
+    machines: from === undefined ? [] : yoursFrom(from),
+    outages: [],
+  } satisfies Snapshot;
+};
+
 const FLEET = 240;
 
 const everyDay = <Day extends object>(
@@ -511,6 +534,10 @@ export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
 
     case "few": {
       return few(snapshot);
+    }
+
+    case "yours": {
+      return yours(snapshot);
     }
 
     case "many": {

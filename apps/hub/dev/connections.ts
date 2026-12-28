@@ -101,6 +101,11 @@ const ofProjects = () => [
   to(documented(200), { of: project("shop"), port: 443 }),
 ];
 
+const onServer = () => [
+  from(onTailnet("laptop"), { of: service("ssh"), port: 22 }),
+  to(documented(10), { of: service("devboxd"), port: 443 }),
+];
+
 const HOSTILE = [
   "<img src=x>",
   "../../etc/shado",
@@ -204,9 +209,14 @@ const refuse = (name: string) => {
 
 /**
  * What a made-up machine talks to. node-10 tells the most one answer holds, of processes named to
- * break a page, and could not read all. node-11 refuses each time for another reason.
+ * break a page, and could not read all. node-11 refuses each time for another reason. A server of
+ * `yours` has the laptop on its ssh.
  */
 export const connectionsOf = (name: string, dataset: Dataset) => {
+  if (dataset === "yours") {
+    return told(onServer());
+  }
+
   switch (name) {
     case "edge-7": {
       return told([...onEdge(), ...(dataset === "few" ? [] : ofProjects())]);

@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
-import { Ask, useFocusNext } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
 import {
   BusyLabel,
@@ -13,16 +12,13 @@ import {
 } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { OpsNote, PortChip } from "@/components/host";
-import {
-  ChevronIcon,
-  CloseIcon,
-  RefreshIcon,
-  UpDownIcon,
-} from "@/components/icons";
+import { ChevronIcon, RefreshIcon, UpDownIcon } from "@/components/icons";
 import { ToolSearch } from "@/components/list";
-import { SeverityMark, StatusMark } from "@/components/mark";
+import { StatusMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { RestartAsk, RestartNotice, useRestart } from "@/components/restart";
+import type { Restart } from "@/components/restart";
 import { Select } from "@/components/select";
 import {
   FilterRow,
@@ -38,7 +34,6 @@ import {
   canRestart,
   isUnread,
   mayReadJournal,
-  restartQuestion,
   staleNote,
   unreadText,
 } from "@/lib/host";
@@ -46,7 +41,6 @@ import type { DaemonHub, Service } from "@/lib/host";
 import { createKept, useKeptWords } from "@/lib/kept";
 import { ago } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
-import { requestRestart } from "@/lib/ops";
 import { may } from "@/lib/roles";
 import { hrefOf } from "@/lib/route";
 import {
@@ -60,94 +54,6 @@ import {
   servicesNote,
 } from "@/lib/services";
 import type { ServiceFilter, ServiceRow, ServiceSort } from "@/lib/services";
-import { markSignedOut } from "@/lib/store";
-
-type Restart =
-  | { readonly phase: "asking"; readonly unit: string }
-  | { readonly phase: "sending"; readonly unit: string }
-  | {
-      readonly message: string;
-      readonly ok: boolean;
-      readonly phase: "done";
-      readonly unit: string;
-    };
-
-const useRestart = (name: string) => {
-  const [restart, setRestart] = useState<Restart | null>(null);
-  const anchor = useRef<HTMLButtonElement | null>(null);
-  const [element, setElement] = useState<HTMLButtonElement | null>(null);
-  const turn = useRef(0);
-  const sending = useRef<number | null>(null);
-  const live = useRef(true);
-
-  useEffect(() => {
-    live.current = true;
-
-    return () => {
-      live.current = false;
-    };
-  }, []);
-
-  useFocusNext(
-    anchor,
-    restart?.phase === "asking" || restart?.phase === "sending"
-  );
-
-  const send = async (unit: string) => {
-    if (sending.current !== null) {
-      return;
-    }
-
-    turn.current += 1;
-    const mine = turn.current;
-    sending.current = mine;
-    setRestart({ phase: "sending", unit });
-
-    const outcome = await requestRestart(name, unit);
-
-    if (sending.current === mine) {
-      sending.current = null;
-    }
-
-    if (!live.current || mine !== turn.current) {
-      return;
-    }
-
-    if (!outcome.ok && outcome.signedOut) {
-      setRestart(null);
-      markSignedOut();
-
-      return;
-    }
-
-    setRestart({
-      message: outcome.ok ? outcome.value : outcome.message,
-      ok: outcome.ok,
-      phase: "done",
-      unit,
-    });
-  };
-
-  return {
-    ask: (unit: string, button: HTMLButtonElement) => {
-      anchor.current = button;
-      setElement(button);
-      setRestart({ phase: "asking", unit });
-    },
-    cancel: () => {
-      turn.current += 1;
-      sending.current = null;
-      setRestart(null);
-    },
-    confirm: () => {
-      if (restart?.phase === "asking") {
-        void send(restart.unit);
-      }
-    },
-    element,
-    restart,
-  };
-};
 
 const ROW_ACTION = `edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-3 py-1 whitespace-nowrap [--fill:var(--page)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
@@ -502,44 +408,6 @@ const ServiceTable = ({
   );
 };
 
-const RestartNotice = ({
-  machine,
-  onClose,
-  restart,
-}: {
-  machine: string;
-  onClose: () => void;
-  restart: Restart | null;
-}) => {
-  if (restart?.phase === "sending") {
-    return (
-      <p aria-live="polite" className="text-muted text-sm wrap-anywhere">
-        {`Asking ${machine} to restart ${restart.unit}…`}
-      </p>
-    );
-  }
-
-  return restart?.phase === "done" ? (
-    <div
-      aria-live="polite"
-      className="enter flex items-start gap-3 text-sm leading-normal wrap-anywhere"
-    >
-      {restart.ok ? null : <SeverityMark severity="urgent" />}
-      <p className={`min-w-0 flex-1 ${restart.ok ? "text-muted" : "text-fg"}`}>
-        {restart.message}
-      </p>
-      <button
-        aria-label="Close"
-        className="text-muted hover:text-fg -mt-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick)"
-        onClick={onClose}
-        type="button"
-      >
-        <CloseIcon className="size-3.5" />
-      </button>
-    </div>
-  ) : null;
-};
-
 const noneText = (host: Host, name: string) => {
   if (isUnread(host, "services")) {
     return unreadText(name, "services");
@@ -601,7 +469,8 @@ export const Services = ({
   const [query, setQuery] = useKeptWords("search", "");
   const [sort, setSort] = useKeptSort("services", "need");
   const ops = allowedOps(machine);
-  const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
+  const control = useRestart(machine.name);
+  const { ask, cancel, restart } = control;
   const usage = reportsUsage(host);
   const ports = usage && listedSockets(host);
   const unread = isUnread(host, "services");
@@ -725,17 +594,7 @@ export const Services = ({
             usage={usage}
           />
         )}
-        <Ask
-          anchor={element}
-          confirmLabel="Restart"
-          message={
-            restart === null ? "" : restartQuestion(machine.name, restart.unit)
-          }
-          onCancel={cancel}
-          onConfirm={confirm}
-          open={restart?.phase === "asking"}
-          sending={restart?.phase === "sending"}
-        />
+        <RestartAsk control={control} machine={machine.name} />
       </TabSection>
       <NoT3 host={host} machine={machine} />
     </>

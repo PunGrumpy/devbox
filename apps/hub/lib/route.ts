@@ -9,8 +9,8 @@ import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
 import { ACTIVITY_SHOWS } from "@/lib/timeline";
 import type { ActivityShow } from "@/lib/timeline";
-import { nameOf, THING_KINDS } from "@/lib/topology";
-import type { Thing, ThingName } from "@/lib/topology";
+import { nameOf, THING_KINDS, WAYS_IN } from "@/lib/topology";
+import type { PickName, Thing, WayIn } from "@/lib/topology";
 
 const MACHINE_FILTERS = [...STATES, "look"] as const;
 
@@ -199,7 +199,7 @@ export type Route =
   | {
       kind: "topology";
       /** The one thing the map is about, or the whole of it when it is left out. */
-      pick?: ThingName;
+      pick?: PickName;
     };
 
 /** A page about databases. */
@@ -512,6 +512,12 @@ const settingsOf = (text: string) =>
 
 const topologyOf = (text: string) => {
   const [first = "", machine = "", own = ""] = text.split("/").map(decoded);
+  const way = WAYS_IN.find((each) => each === text);
+
+  if (way !== undefined) {
+    return { kind: "topology", pick: { kind: way } } satisfies Route;
+  }
+
   const kind = THING_KINDS.find((each) => each === first);
   const name = kind === "machine" ? machine : own;
 
@@ -693,6 +699,10 @@ const topologyPath = ({ pick }: Extract<Route, { kind: "topology" }>) => {
     return TOPOLOGY;
   }
 
+  if (!("machine" in pick)) {
+    return `${TOPOLOGY_PICK}${pick.kind}`;
+  }
+
   const { kind, machine, name } = pick;
   const parts = kind === "machine" ? [kind, machine] : [kind, machine, name];
 
@@ -790,6 +800,10 @@ export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
 /** Where the map goes to pick `thing`. */
 export const pickHref = (thing: Thing) =>
   hrefOf({ kind: "topology", pick: nameOf(thing) });
+
+/** Where the map goes to pick a way in. */
+export const wayHref = (way: WayIn) =>
+  hrefOf({ kind: "topology", pick: { kind: way } });
 
 /** Whether a page has actions of its own in the top bar, which on a phone take the place of New. */
 export const hasActions = ({ kind }: Route) =>

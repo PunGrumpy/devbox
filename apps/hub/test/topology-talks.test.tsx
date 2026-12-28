@@ -7,14 +7,16 @@ import type { Role } from "@/lib/roles";
 
 import { connection, holder, teller, telling, v4 } from "./support/connections";
 import { database, databaseMachine } from "./support/databases";
-import { livePage } from "./support/live-page";
+import { livePage, machine } from "./support/live-page";
 import { project } from "./support/projects";
 import { settledStep } from "./support/step";
 
 const SHOP = holder("project", "shop");
-const SHOP_DB = holder("database", "shop-db");
+const SPARE = holder("database", "spare");
 
-const [EDGE_IP, LAB_IP] = [v4(100, 64, 0, 1), v4(100, 64, 0, 2)];
+const EDGE_IP = v4(100, 64, 0, 1);
+const LAB_IP = v4(100, 64, 0, 2);
+const LAPTOP_IP = v4(100, 64, 0, 3);
 
 const edgeWith = (...ops: readonly string[]) =>
   ({
@@ -25,6 +27,7 @@ const edgeWith = (...ops: readonly string[]) =>
         database("shop-db", {
           projects: [{ connected: true, env: "DATABASE_URL", project: "shop" }],
         }),
+        database("spare"),
       ],
       ops
     ).host,
@@ -106,16 +109,6 @@ const at = async (
   await settledStep();
 };
 
-const siteOf = (name: string) =>
-  document
-    .querySelector(`main [data-thing="machine/${name}/${name}"]`)
-    ?.closest("li");
-
-const why = () =>
-  siteOf("edge-7")
-    ?.querySelector('a[href="#/topology/machine/edge-7"]:not([data-thing])')
-    ?.closest("span");
-
 const panel = () => document.querySelector("main .topology-panel");
 
 const textOf = (element: Element | null | undefined) =>
@@ -125,88 +118,59 @@ const buttonsIn = (element: Element | null | undefined) => [
   ...(element?.querySelectorAll("button") ?? []),
 ];
 
-const chips = () =>
-  buttonsIn(siteOf("edge-7")).filter(
-    (button) => button.getAttribute("aria-expanded") !== null
-  );
-
 const press = async (button: HTMLElement | undefined) => {
   await settledStep(() => {
     button?.click();
   });
 };
 
-const marked = (as: "lit" | "near") =>
-  [
-    ...document.querySelectorAll<HTMLElement>(`main [data-${as}][data-thing]`),
-  ].map(({ dataset }) => dataset.thing);
+const things = () => [
+  ...document.querySelectorAll<HTMLElement>("main .topology-map [data-thing]"),
+];
+
+const places = () =>
+  [...document.querySelectorAll("main .topology-card")].map((card) =>
+    card.getAttribute("style")
+  );
+
+const lit = () =>
+  things()
+    .flatMap(({ dataset }) =>
+      dataset.lit === undefined ? [] : [dataset.thing ?? ""]
+    )
+    .toSorted();
+
+const lines = () =>
+  [...document.querySelectorAll("main .topology-wires path")]
+    .map((path) => path.getAttribute("d"))
+    .join(" ").length;
 
 describe("the map of a few machines", () => {
-  test("has room for whom each talks to before any answer, and loses none when it comes", async () => {
+  test("asks each of them, and moves nothing when they answer", async () => {
     hold();
     await at("#/topology");
 
-    const before = [...document.querySelectorAll("main [data-thing]")];
-    const roomOf = () => siteOf("edge-7")?.childElementCount;
-    const room = roomOf();
+    const before = things();
+    const [stood, drawn] = [places(), lines()];
 
     expect(asked).toEqual(["edge-7", "lab-1"]);
-    expect(textOf(siteOf("edge-7"))).toContain("Talks withAsking edge-7");
 
     await release();
 
-    expect(textOf(siteOf("edge-7"))).not.toContain("Asking");
-    expect([...document.querySelectorAll("main [data-thing]")]).toEqual(before);
-    expect(roomOf()).toBe(room);
-  });
-
-  test("names a machine, counts addresses and visitors, and says which way and what port", async () => {
-    await at("#/topology");
-
-    expect(chips().map(textOf)).toEqual([
-      "Open now: lab-1, connects to port → :5432",
-      "Seen in the last day: Internet 5 addresses, connects to port → :443",
-      "Open now: 12 visitors, connected from, at port ← :443",
-    ]);
-    expect(textOf(siteOf("edge-7"))).not.toContain(LAB_IP);
-  });
-
-  test("opens one end at a time, below, with what connected to it", async () => {
-    await at("#/topology");
-    await press(chips()[0]);
-
-    expect(textOf(siteOf("edge-7"))).toContain(
-      "Open nowshop →to lab-1 at port :54324 open"
-    );
-
-    await press(chips()[1]);
-    expect(textOf(siteOf("edge-7"))).toContain(v4(203, 0, 113, 5));
-    expect(textOf(siteOf("edge-7"))).not.toContain("4 open");
-
-    await press(chips()[1]);
-    expect(textOf(siteOf("edge-7"))).not.toContain(v4(203, 0, 113, 5));
-  });
-
-  test("leads to why a machine does not tell itself", async () => {
-    const mute = edgeWith("database");
-
-    await at("#/topology", [mute, teller("lab-1", LAB_IP, { ops: [] })]);
-    expect(textOf(why())).toStartWith(
-      "Unknown. It does not let the hub ask. Why"
-    );
-
-    told.set(
-      "lab-1",
-      telling([connection("in", null, { address: EDGE_IP }, 22)])
-    );
-    await at("#/topology", [mute, LAB]);
-    expect(textOf(why())).toStartWith("Other machines told this. Why");
+    expect(things()).toEqual(before);
+    expect(places()).toEqual(stood);
+    expect(lines()).toBeGreaterThan(drawn);
   });
 
   test("keeps every address out of the page's address and storage", async () => {
-    await at("#/topology");
-    await press(chips()[1]);
+    await at("#/topology/project/edge-7/shop");
+    await press(
+      buttonsIn(panel()).find((button) =>
+        textOf(button).startsWith("Internet, 5 addresses")
+      )
+    );
 
+    expect(textOf(panel())).toContain(v4(203, 0, 113, 5));
     expect(
       JSON.stringify([
         location.href,
@@ -229,14 +193,13 @@ describe("the map of a few machines", () => {
 });
 
 describe("a pick", () => {
-  test("says whom it talks to, and leaves what stops as it was", async () => {
+  test("says whom it talks to and lights it, and leaves what stops as it was", async () => {
     hold();
     await at("#/topology/project/edge-7/shop");
 
-    const lit = marked("lit");
     const [stops] = textOf(panel()).split("Talks with");
 
-    expect(marked("near")).toEqual([]);
+    expect(lit()).not.toContain("machine/lab-1/lab-1");
 
     await release();
 
@@ -245,9 +208,7 @@ describe("a pick", () => {
     );
     expect(textOf(panel()).split("Talks with")[0]).toBe(stops ?? "");
     expect(textOf(panel())).toContain("It does not say what stops.");
-    expect(marked("lit")).toEqual(lit);
-    expect(marked("near")).toEqual(["machine/lab-1/lab-1"]);
-    expect(lit).not.toContain("machine/lab-1/lab-1");
+    expect(lit()).toContain("machine/lab-1/lab-1");
   });
 
   test("folds many addresses into their count, which opens", async () => {
@@ -264,16 +225,44 @@ describe("a pick", () => {
     expect(textOf(panel())).toContain(v4(203, 0, 113, 5));
   });
 
-  test("marks a thing on the same machine that it talked to", async () => {
+  test("lights a thing on the same machine that it talked to", async () => {
     told.set(
       "edge-7",
-      telling([connection("out", SHOP, { here: SHOP_DB }, 5432)])
+      telling([connection("out", SHOP, { here: SPARE }, 5432)])
     );
     await at("#/topology/project/edge-7/wiki");
-    expect(marked("near")).toEqual([]);
+    expect(lit()).not.toContain("database/edge-7/spare");
 
     await at("#/topology/project/edge-7/shop");
-    expect(marked("near")).toContain("database/edge-7/shop-db");
+    expect(lit()).toContain("database/edge-7/spare");
+  });
+
+  test("of a laptop says which service it is connected to", async () => {
+    const laptop = machine("laptop", {
+      kind: "mac",
+      spoke: null,
+      tailscale: teller("laptop", LAPTOP_IP).tailscale,
+    });
+
+    told.set(
+      "edge-7",
+      telling([
+        connection(
+          "in",
+          holder("service", "caddy"),
+          { address: LAPTOP_IP },
+          443
+        ),
+      ])
+    );
+    await at("#/topology/machine/laptop/laptop", [EDGE, laptop]);
+
+    expect(asked).toEqual(["edge-7"]);
+    expect(textOf(panel())).toContain("Can reach over Tailscale");
+    expect(textOf(panel())).toContain("Talks with");
+    expect(textOf(panel())).toContain(
+      "laptop →to caddy on edge-7 at port :443"
+    );
   });
 
   test("shows the names processes gave themselves as text", async () => {
@@ -353,14 +342,6 @@ describe("why it is not known", () => {
   test.each(["member", "viewer"] as const)(
     "a %s asks nothing, and reads that an owner sees it",
     async (role) => {
-      await at("#/topology", [EDGE, LAB], role);
-      expect(textOf(document.querySelector("main"))).toContain(
-        "An owner of this hub also sees what talks to what."
-      );
-      expect(textOf(document.querySelector("main"))).not.toContain(
-        "Talks with"
-      );
-
       await at(PICKED, [EDGE, LAB], role);
       expect(textOf(panel())).toContain(
         "Talks withAn owner of this hub also sees what talks to what."
@@ -381,7 +362,6 @@ describe("the map of many machines", () => {
   test("asks only the one that is picked", async () => {
     await at("#/topology", fleet);
     expect(asked).toEqual([]);
-    expect(textOf(siteOf("edge-7"))).not.toContain("Talks with");
 
     await at("#/topology/project/edge-7/shop", fleet);
     expect(asked).toEqual(["edge-7"]);

@@ -263,6 +263,8 @@ describe("route", () => {
         kind: "topology",
         pick: { kind: "service", machine: "lab/7", name: "a b.service" },
       },
+      { kind: "topology", pick: { kind: "internet" } },
+      { kind: "topology", pick: { kind: "tailscale" } },
       { kind: "activity", show: "all" },
       { kind: "activity", show: "setup" },
       { kind: "activity", show: "failed" },
@@ -278,6 +280,7 @@ describe("route", () => {
       "#/topology/project/edge-7",
       "#/topology/project",
       "#/topology/machine/",
+      "#/topology/internet/edge-7",
     ]) {
       expect(parseRoute(hash)).toEqual({ kind: "topology" });
     }
