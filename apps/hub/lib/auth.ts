@@ -18,10 +18,15 @@ const accountSchema = z.object({
   name: z.string(),
 });
 
+const REQUESTS = ["closed", "open", "refused", "sent"] as const;
+
 const signInSchema = z.discriminatedUnion("signIn", [
   z.object({
     signIn: z.literal("ready"),
-    guest: accountSchema.nullable().optional(),
+    guest: accountSchema
+      .extend({ request: z.enum(REQUESTS).catch("closed") })
+      .nullable()
+      .optional(),
     user: accountSchema
       .extend({ role: z.enum(ROLES).optional().catch(undefined) })
       .nullable(),
@@ -32,7 +37,7 @@ const signInSchema = z.discriminatedUnion("signIn", [
 /**
  * How the page signs in: still asking the hub, ready to sign in with GitHub (and the GitHub user
  * it is signed in as, if any), or not set up, so nobody can sign in. A `guest` is signed in to GitHub
- * and may only take an invite.
+ * and may only take an invite, or ask to join: `request` says whether they may, or how it stands.
  */
 export type SignInWay = z.infer<typeof signInSchema> | { signIn: "loading" };
 
@@ -47,11 +52,13 @@ const UNSAID = {
   user: null,
 } as const satisfies SignInWay;
 
-/**
- * How the hub signs the page in. A hub that does not say gets the GitHub button, since a press on
- * it says what goes wrong.
- */
-export const requestSignInWay = async (get: FetchLike = fetch) => {
+/** Somebody signed in to GitHub who has no role on the hub. */
+export type Guest = NonNullable<
+  Extract<SignInWay, { signIn: "ready" }>["guest"]
+>;
+
+/** How the hub signs the page in, or null when it does not say. */
+export const readSignInWay = async (get: FetchLike = fetch) => {
   try {
     const response = await get("/api/login", {
       cache: "no-store",
@@ -59,16 +66,23 @@ export const requestSignInWay = async (get: FetchLike = fetch) => {
     });
 
     if (!response.ok) {
-      return UNSAID;
+      return null;
     }
 
     const parsed = signInSchema.safeParse(await response.json());
 
-    return parsed.success ? parsed.data : UNSAID;
+    return parsed.success ? parsed.data : null;
   } catch {
-    return UNSAID;
+    return null;
   }
 };
+
+/**
+ * How the hub signs the page in. A hub that does not say gets the GitHub button, since a press on
+ * it says what goes wrong.
+ */
+export const requestSignInWay = async (get: FetchLike = fetch) =>
+  (await readSignInWay(get)) ?? UNSAID;
 
 const startedSchema = z.object({ url: z.url() });
 

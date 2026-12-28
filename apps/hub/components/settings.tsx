@@ -253,6 +253,12 @@ const General = ({ settings: { address, runsOn } }: HubPartProps) => (
 
 const PeoplePart = ({ user }: HubPartProps) => (
   <People
+    accessNote={
+      <>
+        The hub looks at addresses when somebody signs in.{" "}
+        <Docs page="hub.md#the-allow-list">How the allow list works</Docs>
+      </>
+    }
     note={
       <>
         The hub always keeps one owner.{" "}

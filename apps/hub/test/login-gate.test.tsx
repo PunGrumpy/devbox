@@ -103,6 +103,9 @@ describe("the sign-in gate", () => {
   test("on a hub that is ready, offers only Sign in with GitHub", () => {
     const html = renderToStaticMarkup(
       <SignIn
+        onAgain={async () => {
+          await Promise.resolve();
+        }}
         origin="https://hub.example.com"
         refused={null}
         way={{ signIn: "ready", user: null }}
@@ -119,6 +122,9 @@ describe("the sign-in gate", () => {
   test("says when GitHub sent back an account the hub does not let in", () => {
     const html = renderToStaticMarkup(
       <SignIn
+        onAgain={async () => {
+          await Promise.resolve();
+        }}
         origin="https://hub.example.com"
         refused="not_allowed"
         way={{ signIn: "ready", user: null }}
@@ -133,6 +139,9 @@ describe("the sign-in gate", () => {
   test("on a hub without GitHub sign-in, says nobody can sign in, and offers no button that signs in", () => {
     const text = renderToStaticMarkup(
       <SignIn
+        onAgain={async () => {
+          await Promise.resolve();
+        }}
         origin="https://hub.example.com"
         refused={null}
         way={{ signIn: "not-set-up" }}
@@ -148,6 +157,9 @@ describe("the sign-in gate", () => {
     const html = textOf(
       renderToStaticMarkup(
         <SignIn
+          onAgain={async () => {
+            await Promise.resolve();
+          }}
           origin="https://hub.example.com"
           refused={null}
           way={{ signIn: "not-set-up" }}

@@ -18,6 +18,7 @@ interface AskAs extends Ask {
 }
 
 const READS = [
+  "access",
   "agent-tokens",
   "invites",
   "login",
@@ -49,6 +50,19 @@ const FOR_OWNERS = [
     path: "/api/invites",
   },
   { method: "DELETE", path: "/api/invites/999" },
+  { body: { door: "invited" }, method: "PUT", path: "/api/access" },
+  {
+    body: { for: "example.com", role: "viewer" },
+    method: "POST",
+    path: "/api/access/allowed",
+  },
+  { method: "DELETE", path: "/api/access/allowed/999" },
+  {
+    body: { role: "viewer" },
+    method: "PUT",
+    path: "/api/access/requests/999",
+  },
+  { method: "DELETE", path: "/api/access/requests/999" },
   { body: { role: "viewer" }, method: "PUT", path: "/api/people/1" },
   { method: "DELETE", path: "/api/people/1" },
   {
@@ -74,12 +88,17 @@ const SEARCHED = new Set([
     "project",
     "project-secret",
   ].map((act) => `POST /api/machines/edge-7/${act}`),
+  "DELETE /api/access/allowed/999",
+  "DELETE /api/access/requests/999",
   "DELETE /api/invites/999",
   "DELETE /api/notice-places/none",
   "DELETE /api/people/1",
+  "POST /api/access/allowed",
   "POST /api/invites",
   "POST /api/notice-places",
   "POST /api/notice-places/none/test",
+  "PUT /api/access",
+  "PUT /api/access/requests/999",
   "PUT /api/notice-places/none",
   "PUT /api/people/1",
 ]);
@@ -116,6 +135,18 @@ const WRONG = [
   { body: {}, method: "POST", path: "/api/people" },
   { body: { role: "none" }, method: "PUT", path: "/api/people/1" },
   { body: {}, method: "POST", path: "/api/invites" },
+  { body: { door: "open" }, method: "PUT", path: "/api/access" },
+  { body: {}, method: "POST", path: "/api/access/allowed" },
+  {
+    body: { for: "example.com", role: "owner" },
+    method: "POST",
+    path: "/api/access/allowed",
+  },
+  {
+    body: { role: "none" },
+    method: "PUT",
+    path: "/api/access/requests/999",
+  },
   { body: {}, method: "POST", path: "/api/enroll" },
   { body: { name: "edge 20" }, method: "POST", path: "/api/enroll" },
   { method: "GET", path: "/api/cloudflare" },
@@ -160,6 +191,7 @@ const SIGNED_OUT = as("nobody", [
   ...READS,
   LOOK,
   { ...LOOK, path: "/api/invites/take" },
+  { body: { note: "" }, method: "POST", path: "/api/access/ask" },
   ...FOR_OWNERS,
   ...FOR_MEMBERS,
 ]);

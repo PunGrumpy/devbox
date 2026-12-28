@@ -102,7 +102,7 @@ interface InviteFormProps {
   links: readonly MadeLink[];
   onEdit: () => void;
   onMade: (made: Copying) => void;
-  onSettled: (outcome: InviteOutcome, about: null) => Promise<void>;
+  onSettled: (outcome: InviteOutcome) => Promise<void>;
   refusal: string | null;
 }
 
@@ -151,7 +151,7 @@ export const InviteForm = ({
       letGoOfRole();
     }
 
-    await onSettled(outcome, null);
+    await onSettled(outcome);
     setPhase("idle");
 
     if (outcome.ok) {

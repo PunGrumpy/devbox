@@ -3,11 +3,12 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { AllowList, Requests } from "@/components/access";
 import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { ACTION, Badge, BusyLabel } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { InviteForm, InviteRow } from "@/components/invites";
-import type { Copying, InviteOutcome } from "@/components/invites";
+import type { Copying } from "@/components/invites";
 import { Refusal } from "@/components/mark";
 import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
@@ -16,6 +17,8 @@ import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { PersonMark } from "@/components/sidebar";
 import { useStillRows } from "@/components/still-rows";
 import { TOOL_SELECT } from "@/components/tab-parts";
+import { aboutAllowed, aboutWaiting, ALLOW_FORM, DOOR } from "@/lib/access";
+import { accessStore } from "@/lib/access-store";
 import type { SignedIn } from "@/lib/auth";
 import { ranOut } from "@/lib/invites";
 import type { Invite } from "@/lib/invites";
@@ -24,6 +27,7 @@ import { linkOf, madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
+import type { OpOutcome } from "@/lib/ops";
 import { catchFocus } from "@/lib/page-focus";
 import {
   leaveQuestion,
@@ -38,11 +42,11 @@ import { may, ROLE_LABEL, ROLE_OPTIONS, roleNamed } from "@/lib/roles";
 import type { Role } from "@/lib/roles";
 import { getNow, getServerNow, markSignedOut, subscribe } from "@/lib/store";
 
-const FORM = "form";
+const INVITE_FORM = "invite";
 
-type Outcome =
-  | Awaited<ReturnType<typeof requestLeave | typeof requestRole>>
-  | InviteOutcome;
+const KEPT: ReadonlySet<string> = new Set([ALLOW_FORM, DOOR, INVITE_FORM]);
+
+type Outcome = OpOutcome<unknown>;
 
 type Asking =
   | { readonly kind: "leave" }
@@ -214,12 +218,18 @@ const PersonRow = ({ onSettled, person, refusal, you }: PersonRowProps) => {
 };
 
 interface PeopleProps {
+  /** What the foot of the allow list says. */
+  accessNote?: ReactNode;
   note: ReactNode;
   user: SignedIn | null;
 }
 
 const refreshLists = async () => {
-  await Promise.all([peopleStore.refresh(), invitesStore.refresh()]);
+  await Promise.all([
+    peopleStore.refresh(),
+    invitesStore.refresh(),
+    accessStore.refresh(),
+  ]);
 };
 
 const subscribeNothing = () => () => null;
@@ -229,6 +239,13 @@ const useInvites = (mayInvite: boolean) =>
     mayInvite ? invitesStore.subscribe : subscribeNothing,
     invitesStore.getState,
     invitesStore.getServerState
+  );
+
+const useAccess = (mayRead: boolean) =>
+  useSyncExternalStore(
+    mayRead ? accessStore.subscribe : subscribeNothing,
+    accessStore.getState,
+    accessStore.getServerState
   );
 
 const useMadeInvites = () =>
@@ -245,7 +262,7 @@ interface InviteRowsProps {
   links: readonly MadeLink[];
   onMade: (made: Copying) => void;
   onSettled: (outcome: Outcome, about: string) => Promise<void>;
-  refused: ReadonlyMap<string, string>;
+  refused: Refused;
   uncopied: string | null;
 }
 
@@ -298,12 +315,24 @@ const Behind = ({ children, why }: PropsWithChildren<UnreadProps>) => (
   </div>
 );
 
-const STORES = [peopleStore, invitesStore];
+const STORES = [peopleStore, invitesStore, accessStore];
 
 const aboutsNow = () => [
   ...(peopleStore.getState().rows ?? []).map(({ id }) => id),
   ...(invitesStore.getState().rows ?? []).map(aboutInvite),
+  ...(accessStore.getState().rows?.requests ?? []).map(aboutWaiting),
+  ...(accessStore.getState().rows?.allowed ?? []).map(aboutAllowed),
 ];
+
+type Refused = ReadonlyMap<string, string>;
+
+const partOf = (about: string) => {
+  if (about.startsWith("request ")) {
+    return "requests";
+  }
+
+  return about === DOOR || about.startsWith("allow") ? "access" : "people";
+};
 
 const shownInvites = (
   { rows, why }: ReturnType<typeof invitesStore.getState>,
@@ -319,89 +348,122 @@ const shownInvites = (
       ];
 };
 
-const LIST_WORDS = [7, 9, 8];
-
-export const People = ({ note, user }: PeopleProps) => {
+const useLists = (mayInvite: boolean) => {
   const people = useSyncExternalStore(
     peopleStore.subscribe,
     peopleStore.getState,
     peopleStore.getServerState
   );
 
+  const invites = useInvites(mayInvite);
+  const access = useAccess(mayInvite);
+  const links = useMadeInvites();
+  const read = mayInvite ? [people, invites, access] : [people];
+
+  return {
+    links,
+    access: mayInvite ? access.rows : null,
+    invited: mayInvite ? shownInvites(invites, links) : [],
+    isAsking: read.some(({ rows, why }) => rows === null && why === null),
+    people: people.rows,
+    why: read.find(({ why }) => why !== null)?.why ?? null,
+  };
+};
+
+type Lists = ReturnType<typeof useLists>;
+
+const placedIn = ({ access, invited, people }: Lists) =>
+  new Set([
+    ...(people ?? []).map(({ id }) => id),
+    ...invited.map(aboutInvite),
+    ...(access === null ? [] : [DOOR]),
+    ...(access?.requests ?? []).map(aboutWaiting),
+    ...(access?.allowed ?? []).map(aboutAllowed),
+  ]);
+
+const looseIn = (refused: Refused, placed: ReadonlySet<string>) => {
+  const loose = [...refused].filter(([about]) => !placed.has(about));
+
+  const saidOf = (part: ReturnType<typeof partOf> | null) => {
+    const said = new Set(
+      loose.flatMap(([about, message]) =>
+        part === null || partOf(about) === part ? [message] : []
+      )
+    );
+
+    return said.size === 0 ? null : [...said].join(" ");
+  };
+
+  return {
+    all: saidOf(null),
+    ofAccess: saidOf("access"),
+    ofPeople: saidOf("people"),
+    ofRequests: saidOf("requests"),
+  };
+};
+
+const LIST_WORDS = [7, 9, 8];
+
+export const People = ({ accessNote, note, user }: PeopleProps) => {
   const mayChange = useMay();
   const mayInvite = mayChange("add-invite");
-  const invites = useInvites(mayInvite);
-
-  const [refused, setRefused] = useState<ReadonlyMap<string, string>>(
-    new Map()
-  );
+  const lists = useLists(mayInvite);
+  const { access, invited, isAsking, links, why } = lists;
+  const [refused, setRefused] = useState<Refused>(new Map());
 
   const [uncopied, setUncopied] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const still = useStillRows(list, STORES);
-  const links = useMadeInvites();
 
   const keepUncopied = ({ copied, id }: Copying) => {
     setUncopied(copied ? null : id);
   };
 
-  const refuse = (about: string, why: string | null) => {
+  const refuse = (about: string, message: string | null) => {
     setRefused((was) => {
       const others = [...was].filter(([key]) => key !== about);
 
-      return new Map(why === null ? others : [...others, [about, why]]);
+      return new Map(message === null ? others : [...others, [about, message]]);
     });
   };
 
-  const settle = async (outcome: Outcome, about: string | null) => {
+  const settle = async (outcome: Outcome, about: string) => {
     if (!outcome.ok && outcome.signedOut) {
       markSignedOut();
 
       return;
     }
 
-    refuse(about ?? FORM, outcome.ok ? null : outcome.message);
+    refuse(about, outcome.ok ? null : outcome.message);
     await Promise.all([refreshLists(), meStore.refresh()]);
 
     const mayStill = may(meStore.getState().user?.role, "change-role");
 
-    if (!mayStill || (about !== null && !aboutsNow().includes(about))) {
+    if (!mayStill || !(KEPT.has(about) || aboutsNow().includes(about))) {
       catchFocus(list.current);
     }
   };
 
-  const rows = people.rows ?? [];
-  const invited = mayInvite ? shownInvites(invites, links) : [];
-  const why = people.why ?? invites.why;
-  const isBehind = why !== null && people.rows !== null;
+  const rows = lists.people ?? [];
+  const isBehind = why !== null && lists.people !== null;
+  const placed = placedIn(lists);
+  const { all, ofAccess, ofPeople, ofRequests } = looseIn(refused, placed);
+  const shownAlone = mayInvite ? ofRequests : all;
 
-  const isAsking = [people, mayInvite ? invites : people].some(
-    (each) => each.rows === null && each.why === null
-  );
-
-  const placed = new Set([
-    ...rows.map(({ id }) => id),
-    ...invited.map(aboutInvite),
-  ]);
-
-  const loose = [
-    ...new Set(
-      [...refused].flatMap(([about, message]) =>
-        placed.has(about) ? [] : [message]
-      )
-    ),
-  ];
-
-  const looseText = loose.length === 0 ? null : loose.join(" ");
+  const letGo = () => {
+    setRefused(
+      (was) => new Map([...was].filter(([about]) => placed.has(about)))
+    );
+  };
 
   return (
     <>
       {mayInvite ? null : (
         <RoleNote ask="add-invite" what="Letting people in" />
       )}
-      {mayInvite || looseText === null ? null : (
+      {shownAlone === null ? null : (
         <p className="text-sm">
-          <Refusal>{looseText}</Refusal>
+          <Refusal>{shownAlone}</Refusal>
         </p>
       )}
       {why === null || isBehind ? null : <Unread why={why} />}
@@ -409,11 +471,19 @@ export const People = ({ note, user }: PeopleProps) => {
       {isAsking || (rows.length === 0 && !mayInvite) ? null : (
         <section
           aria-label="Who may use this hub"
-          className="outline-none"
+          className="flex flex-col gap-6 outline-none"
           ref={list}
           tabIndex={-1}
           {...still}
         >
+          {access === null ? null : (
+            <Requests
+              onAct={letGo}
+              onSettled={settle}
+              refused={refused}
+              requests={access.requests}
+            />
+          )}
           <SettingCard
             note={isBehind ? <Behind why={why}>{note}</Behind> : note}
           >
@@ -421,15 +491,12 @@ export const People = ({ note, user }: PeopleProps) => {
               <InviteForm
                 invites={invited}
                 links={links}
-                onEdit={() => {
-                  setRefused(
-                    (was) =>
-                      new Map([...was].filter(([about]) => placed.has(about)))
-                  );
-                }}
+                onEdit={letGo}
                 onMade={keepUncopied}
-                onSettled={settle}
-                refusal={looseText}
+                onSettled={async (outcome) => {
+                  await settle(outcome, INVITE_FORM);
+                }}
+                refusal={ofPeople}
               />
             ) : null}
             <InviteRows
@@ -450,6 +517,17 @@ export const People = ({ note, user }: PeopleProps) => {
               />
             ))}
           </SettingCard>
+          {access === null ? null : (
+            <AllowList
+              access={access}
+              note={accessNote}
+              onEdit={letGo}
+              onSettled={settle}
+              refusal={ofAccess}
+              refused={refused}
+              user={user}
+            />
+          )}
         </section>
       )}
     </>
