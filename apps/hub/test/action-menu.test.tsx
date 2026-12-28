@@ -1,14 +1,23 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import type { Item } from "@/lib/attention";
 import type { Cloudflare, Machine } from "@/lib/machines";
 
+import {
+  buttonNamed,
+  heldHub,
+  inQuestion,
+  outsideQuestion,
+  pageText,
+  press,
+  pressEscape,
+  question,
+} from "./support/held-hub";
 import { machine as machineNamed } from "./support/machine";
+import { settledStep } from "./support/step";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const LATEST = "0.9.4";
@@ -37,60 +46,9 @@ const machine = (over: Partial<Machine> = {}) =>
     ...over,
   });
 
-interface Sent {
-  method: string;
-  path: string;
-}
-
-const sent: Sent[] = [];
-const replies: ((status: number) => void)[] = [];
-
-const answer = (status: number) => {
-  for (const reply of replies.splice(0)) {
-    reply(status);
-  }
-};
+const { answer, replies, sent } = heldHub();
 
 let root: Root | null = null;
-
-const step = async (run: () => void) => {
-  await act(async () => {
-    run();
-    const settled = Promise.withResolvers<undefined>();
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        settled.resolve(undefined);
-      }, 0);
-    });
-    await settled.promise;
-  });
-};
-
-GlobalRegistrator.register({
-  settings: {
-    fetch: {
-      interceptor: {
-        beforeAsyncRequest: async ({ request, window }) => {
-          const { promise, resolve } = Promise.withResolvers<number>();
-
-          sent.push({
-            method: request.method,
-            path: new URL(request.url).pathname,
-          });
-          replies.push(resolve);
-
-          return new window.Response("{}", {
-            headers: { "content-type": "application/json" },
-            status: await promise,
-          });
-        },
-      },
-    },
-  },
-  url: "https://hub.example.com/",
-});
-
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { ActionMenu } = await import("@/components/actions");
@@ -102,23 +60,19 @@ const { MachineNotice, useMachineControls } =
 const { RemoveMachine } = await import("@/components/remove");
 
 afterEach(async () => {
-  await step(() => {
+  await settledStep(() => {
     root?.unmount();
   });
   root = null;
-  await step(() => {
+  await settledStep(() => {
     answer(503);
   });
   sent.length = 0;
   document.body.replaceChildren();
 });
 
-afterAll(async () => {
-  await GlobalRegistrator.unregister();
-});
-
 const render = async (page: ReactNode) => {
-  await step(() => {
+  await settledStep(() => {
     root?.render(page);
   });
 };
@@ -186,7 +140,7 @@ const items = () => [
 ];
 
 const openMenu = async () => {
-  await step(() => {
+  await settledStep(() => {
     trigger().click();
   });
 };
@@ -199,112 +153,8 @@ const choose = async (label: string) => {
     throw new Error(`no ${label} in the menu`);
   }
 
-  await step(() => {
+  await settledStep(() => {
     item.click();
-  });
-};
-
-const buttonsNamed = (name: string) =>
-  [...document.querySelectorAll("button")].filter(
-    (button) => button.textContent === name
-  );
-
-const buttonNamed = (name: string) => {
-  const [found] = buttonsNamed(name);
-
-  if (found === undefined) {
-    throw new Error(`no ${name} button`);
-  }
-
-  return found;
-};
-
-const pageText = () => document.body.textContent ?? "";
-
-const question = () => {
-  const found = document.querySelector<HTMLElement>('[role="dialog"]');
-
-  if (found === null) {
-    return null;
-  }
-
-  const name = found.getAttribute("aria-labelledby");
-
-  return {
-    element: found,
-    name:
-      name === null
-        ? null
-        : (document.querySelector(`#${name}`)?.textContent ?? null),
-  };
-};
-
-const inQuestion = (name: string) => {
-  const found = [
-    ...(question()?.element.querySelectorAll("button") ?? []),
-  ].find((button) => button.textContent === name);
-
-  if (found === undefined) {
-    throw new Error(`no ${name} in the question`);
-  }
-
-  return found;
-};
-
-const outsideQuestion = (name: string) =>
-  buttonsNamed(name).filter(
-    (button) => !(question()?.element.contains(button) ?? false)
-  );
-
-const pointer = (target: EventTarget, type: string) =>
-  target.dispatchEvent(
-    new window.PointerEvent(type, {
-      bubbles: true,
-      button: 0,
-      cancelable: true,
-      composed: true,
-      pointerType: "mouse",
-    })
-  );
-
-const mouse = (target: EventTarget, type: string) =>
-  target.dispatchEvent(
-    new window.MouseEvent(type, {
-      bubbles: true,
-      button: 0,
-      cancelable: true,
-      composed: true,
-    })
-  );
-
-const press = async (target: HTMLElement) => {
-  await step(() => {
-    pointer(target, "pointerdown");
-    mouse(target, "mousedown");
-
-    if (target instanceof HTMLButtonElement) {
-      target.focus();
-    }
-  });
-  await step(() => {
-    pointer(target, "pointerup");
-    mouse(target, "mouseup");
-    target.click();
-  });
-  await act(async () => {
-    await Bun.sleep(0);
-  });
-};
-
-const pressEscape = async () => {
-  await step(() => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new window.KeyboardEvent("keydown", {
-        bubbles: true,
-        cancelable: true,
-        key: "Escape",
-      })
-    );
   });
 };
 
@@ -384,7 +234,7 @@ describe("a machine's menu", () => {
     expect(question()).toBeNull();
     expect(pageText()).toContain("Asking edge-7 to update…");
 
-    await step(() => {
+    await settledStep(() => {
       answer(202);
     });
 
@@ -408,13 +258,13 @@ describe("a machine's menu", () => {
       "true",
     ]);
 
-    await step(() => {
+    await settledStep(() => {
       items()[0]?.click();
     });
 
     expect(sent).toHaveLength(1);
 
-    await step(() => {
+    await settledStep(() => {
       answer(502);
     });
 
@@ -566,7 +416,7 @@ describe("an action that asks from its own button", () => {
     await removeSection(true);
     await press(buttonNamed("Remove from hub"));
     await press(inQuestion("Remove from hub"));
-    await step(() => {
+    await settledStep(() => {
       answer(502);
     });
     await press(buttonNamed("Forget on the hub only"));

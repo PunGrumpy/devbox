@@ -1,11 +1,20 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
 import type { Root } from "react-dom/client";
 
 import type { Cloudflare } from "@/lib/machines";
 
+import {
+  buttonNamed,
+  buttonsNamed,
+  heldHub,
+  inQuestion,
+  outsideQuestion,
+  pageText,
+  press,
+  pressEscape,
+  question,
+} from "./support/held-hub";
 import { step } from "./support/step";
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
@@ -13,47 +22,9 @@ const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
 const SENTENCE =
   "Machines that are public stay public, but the hub can no longer publish or unpublish.";
 
-interface Sent {
-  method: string;
-  path: string;
-}
-
-const sent: Sent[] = [];
-const replies: ((status: number) => void)[] = [];
-
-const answer = (status: number) => {
-  for (const reply of replies.splice(0)) {
-    reply(status);
-  }
-};
+const { answer, replies, sent } = heldHub();
 
 let root: Root | null = null;
-
-GlobalRegistrator.register({
-  settings: {
-    fetch: {
-      interceptor: {
-        beforeAsyncRequest: async ({ request, window }) => {
-          const { promise, resolve } = Promise.withResolvers<number>();
-
-          sent.push({
-            method: request.method,
-            path: new URL(request.url).pathname,
-          });
-          replies.push(resolve);
-
-          return new window.Response("{}", {
-            headers: { "content-type": "application/json" },
-            status: await promise,
-          });
-        },
-      },
-    },
-  },
-  url: "https://hub.example.com/",
-});
-
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { IntegrationPage } = await import("@/components/integrations");
@@ -69,10 +40,6 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-afterAll(async () => {
-  await GlobalRegistrator.unregister();
-});
-
 const shown = async (cloudflare: Cloudflare | null) => {
   const host = document.createElement("div");
 
@@ -86,110 +53,6 @@ const shown = async (cloudflare: Cloudflare | null) => {
 
 const connected = async () => {
   await shown(CLOUDFLARE);
-};
-
-const buttonsNamed = (name: string) =>
-  [...document.querySelectorAll("button")].filter(
-    (button) => button.textContent === name
-  );
-
-const buttonNamed = (name: string) => {
-  const [found] = buttonsNamed(name);
-
-  if (found === undefined) {
-    throw new Error(`no ${name} button`);
-  }
-
-  return found;
-};
-
-const pageText = () => document.body.textContent ?? "";
-
-const question = () => {
-  const found = document.querySelector<HTMLElement>('[role="dialog"]');
-
-  if (found === null) {
-    return null;
-  }
-
-  const name = found.getAttribute("aria-labelledby");
-
-  return {
-    element: found,
-    name:
-      name === null
-        ? null
-        : (document.querySelector(`#${name}`)?.textContent ?? null),
-  };
-};
-
-const inQuestion = (name: string) => {
-  const found = [
-    ...(question()?.element.querySelectorAll("button") ?? []),
-  ].find((button) => button.textContent === name);
-
-  if (found === undefined) {
-    throw new Error(`no ${name} in the question`);
-  }
-
-  return found;
-};
-
-const outsideQuestion = (name: string) =>
-  buttonsNamed(name).filter(
-    (button) => !(question()?.element.contains(button) ?? false)
-  );
-
-const pointer = (target: EventTarget, type: string) =>
-  target.dispatchEvent(
-    new window.PointerEvent(type, {
-      bubbles: true,
-      button: 0,
-      cancelable: true,
-      composed: true,
-      pointerType: "mouse",
-    })
-  );
-
-const mouse = (target: EventTarget, type: string) =>
-  target.dispatchEvent(
-    new window.MouseEvent(type, {
-      bubbles: true,
-      button: 0,
-      cancelable: true,
-      composed: true,
-    })
-  );
-
-const press = async (target: HTMLElement) => {
-  await step(() => {
-    pointer(target, "pointerdown");
-    mouse(target, "mousedown");
-
-    if (target instanceof HTMLButtonElement) {
-      target.focus();
-    }
-  });
-  await step(() => {
-    pointer(target, "pointerup");
-    mouse(target, "mouseup");
-    target.click();
-  });
-  await act(async () => {
-    await Bun.sleep(0);
-  });
-};
-
-const pressEscape = async () => {
-  await step(() => {
-    (document.activeElement ?? document.body).dispatchEvent(
-      new window.KeyboardEvent("keydown", {
-        bubbles: true,
-        cancelable: true,
-        key: "Escape",
-      })
-    );
-  });
 };
 
 const takesBack = async (
