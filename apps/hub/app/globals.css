@@ -234,6 +234,14 @@
   }
 }
 
+/* As wide as text may be under a row of such a table, and no wider than what never fades. */
+@utility clear-of-fade {
+  width: min(
+    var(--measure),
+    calc(100cqw - var(--page-x) - 2.5rem - var(--pinned, 0px))
+  );
+}
+
 /* Only the scroller itself uses them, so a scroll does not style every row in it again. */
 @property --fade-start {
   syntax: "<length>";
