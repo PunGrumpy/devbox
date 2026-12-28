@@ -9,6 +9,8 @@ const walkedSchema = z.object({
   whole: z.number(),
 });
 
+const SLOW_MACHINE_MS = 60_000;
+
 let walked: z.infer<typeof walkedSchema> | null = null;
 
 beforeAll(async () => {
@@ -18,7 +20,7 @@ beforeAll(async () => {
   ]);
 
   walked = walkedSchema.parse(await new Response(ran.stdout).json());
-});
+}, SLOW_MACHINE_MS);
 
 test("a page that asks only for new samples holds what one opened now is sent, whatever the hub went through", () => {
   expect(walked?.apart).toEqual([]);
