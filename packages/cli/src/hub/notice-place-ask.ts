@@ -1,6 +1,6 @@
 import { Clock, Effect, Option, Result, Schema } from "effect";
 
-import { json, refuse, sentIn } from "./login.ts";
+import { asksOf, json, refuse, sentIn } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { Kinds, KINDS, NOT_OPENED, opened, tried } from "./notice-places.ts";
 import type {
@@ -71,16 +71,12 @@ export type NoticePlacesAsk =
   | NoticePlaceChange
   | { readonly ask: "notice-places" };
 
-const CHANGES: ReadonlySet<string> = new Set<NoticePlaceChange["ask"]>([
+export const isNoticePlaceChange = asksOf<NoticePlaceChange>(
   "add-notice-place",
   "change-notice-place",
   "remove-notice-place",
-  "test-notice-place",
-]);
-
-export const isNoticePlaceChange = (asked: {
-  readonly ask: string;
-}): asked is NoticePlaceChange => CHANGES.has(asked.ask);
+  "test-notice-place"
+);
 
 const Adding = Schema.fromJsonString(
   Schema.Struct({ name: Name, kinds: Kinds, address: Address })

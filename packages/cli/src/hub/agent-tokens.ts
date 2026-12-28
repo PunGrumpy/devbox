@@ -6,7 +6,7 @@ import { Option, Result, Schema } from "effect";
 import { sameMachine } from "./act.ts";
 import { hexDigest } from "./digest.ts";
 import { MachineName } from "./enroll.ts";
-import { json, refuse, sentIn } from "./login.ts";
+import { asksOf, json, refuse, sentIn } from "./login.ts";
 import type { HubRequest } from "./login.ts";
 import type { Change, Sql } from "./record.ts";
 import { tableIn } from "./table.ts";
@@ -54,15 +54,11 @@ export type AgentTokensAsk =
   | AgentTokenChange
   | { readonly ask: "agent-tokens" };
 
-const CHANGES: ReadonlySet<string> = new Set<AgentTokenChange["ask"]>([
+export const isAgentTokenChange = asksOf<AgentTokenChange>(
   "add-agent-token",
   "change-agent-token",
-  "remove-agent-token",
-]);
-
-export const isAgentTokenChange = (asked: {
-  readonly ask: string;
-}): asked is AgentTokenChange => CHANGES.has(asked.ask);
+  "remove-agent-token"
+);
 
 const Adding = Schema.fromJsonString(
   Schema.Struct({ name: Name, deploys: Deploys })

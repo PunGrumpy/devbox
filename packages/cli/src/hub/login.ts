@@ -69,6 +69,16 @@ export const json = (
     body: `${JSON.stringify(body)}\n`,
   }) satisfies Reply;
 
+/** Tells whether what is asked is one of `asks`. */
+export const asksOf = <Asked extends { readonly ask: string }>(
+  ...asks: readonly Asked["ask"][]
+) => {
+  const known: ReadonlySet<string> = new Set(asks);
+
+  return (asked: { readonly ask: string }): asked is Asked =>
+    known.has(asked.ask);
+};
+
 export const refuse = (
   status: number,
   error: string,
