@@ -1,3 +1,5 @@
+import { memo, useMemo } from "react";
+
 import { SystemMark } from "@/components/brand";
 import { FleetDomains } from "@/components/domains";
 import { EmptyCard } from "@/components/frame";
@@ -36,6 +38,7 @@ import {
 import { StandingText } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
 import { exactTime } from "@/lib/activity";
+import { useFilled } from "@/lib/filled";
 import { allowedOps } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
@@ -55,6 +58,7 @@ import {
   PROJECT_HEADS,
   projectRows,
   projectsFound,
+  releaseAges,
   releaseNamed,
   shortOf,
   sourceText,
@@ -63,6 +67,7 @@ import type { Project, ProjectRow } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import type { ProjectFilter, Route } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
 
 const Domains = ({ domains }: Pick<Project, "domains">) => {
   const [first] = domains;
@@ -122,7 +127,7 @@ interface RowProps {
   row: ProjectRow;
 }
 
-const Row = ({ now, row: { machine, project, standing } }: RowProps) => {
+const RowView = ({ now, row: { machine, project, standing } }: RowProps) => {
   const control = useProjectActs(project);
 
   return (
@@ -177,6 +182,11 @@ const Row = ({ now, row: { machine, project, standing } }: RowProps) => {
   );
 };
 
+const Row = memo(
+  RowView,
+  saysTheSame(({ now, row: { project } }) => releaseAges(project, now))
+);
+
 const NEW_PROJECT = hrefOf({ kind: "project-form", of: null });
 
 interface ListProps {
@@ -210,9 +220,15 @@ const ProjectList = ({
 }: ListProps) => {
   const [query, setQuery] = useKeptWords("search", "");
   const may = useMay();
-  const rows = projectRows(projects, machines);
+
+  const rows = useMemo(
+    () => projectRows(projects, machines),
+    [machines, projects]
+  );
+
   const counts = projectCounts(rows, troubles);
-  const shown = projectsFound(projectsUnder(rows, state, troubles), query);
+  const found = projectsFound(projectsUnder(rows, state, troubles), query);
+  const { shown } = useFilled(found, `${state} ${query}`);
 
   if (rows.length === 0) {
     return (
@@ -246,7 +262,7 @@ const ProjectList = ({
       <Toolbar>
         <ToolSearch label="Search projects" onChange={setQuery} value={query} />
       </Toolbar>
-      {shown.length === 0 ? (
+      {found.length === 0 ? (
         <NoneShown
           onClear={() => {
             setQuery("");

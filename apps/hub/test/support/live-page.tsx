@@ -59,7 +59,7 @@ const SNAPSHOT = {
  * deploys projects too, and has none.
  * Every request it makes is answered 503 inside the window, so nothing leaves the test.
  */
-export const livePage = (width: number) => {
+export const livePage = (width: number, height = 768) => {
   let root: Root | null = null;
   let at = { address: "", route: parseRoute("") };
 
@@ -77,6 +77,7 @@ export const livePage = (width: number) => {
         },
       },
       url: "https://hub.example.com/",
+      height,
       width,
     });
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

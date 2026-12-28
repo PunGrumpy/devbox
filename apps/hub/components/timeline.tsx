@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
 import { DayHead, RowTime, WhyFailed } from "@/components/activity";
 import { SystemMark } from "@/components/brand";
@@ -23,6 +30,7 @@ import { Clipped } from "@/components/popover";
 import { RunLog } from "@/components/run-log";
 import { ActivitySkeleton } from "@/components/skeleton";
 import {
+  clockOf,
   hasLog,
   noRunsFrom,
   openTails,
@@ -32,8 +40,9 @@ import {
   silentSentences,
 } from "@/lib/activity";
 import type { FleetRun } from "@/lib/activity";
+import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
-import { machineNamed } from "@/lib/machines";
+import { ago, machineNamed } from "@/lib/machines";
 import { catchFocus } from "@/lib/page-focus";
 import {
   askerName,
@@ -45,6 +54,7 @@ import type { Change, Known } from "@/lib/record";
 import { getServerRecord, recordStore } from "@/lib/record-store";
 import type { RecordState } from "@/lib/record-store";
 import { hrefOf } from "@/lib/route";
+import { saysTheSame } from "@/lib/same";
 import {
   ACTIVITY_HEADS,
   ACTIVITY_SHOWS,
@@ -180,7 +190,7 @@ interface RowProps extends Known {
   open: boolean;
 }
 
-const Row = ({ each, machines, now, open, projects }: RowProps) => {
+const RowView = ({ each, machines, now, open, projects }: RowProps) => {
   const log = useId();
   const { change, ran } = each;
   const to = placeOf(each, { machines, projects });
@@ -241,6 +251,15 @@ const Row = ({ each, machines, now, open, projects }: RowProps) => {
     </>
   );
 };
+
+const Row = memo(
+  RowView,
+  saysTheSame(({ each: { at, ran }, now }) => [
+    clockOf(at, now),
+    ago(at, now),
+    ran === null ? null : runLength(ran.run, now),
+  ])
+);
 
 const NOTE = "text-muted max-w-(--measure) text-sm";
 
@@ -375,6 +394,14 @@ export const ActivityList = ({
     [machines, next, rows, show]
   );
 
+  const found = useMemo(
+    () => happeningsFound(all, show, query),
+    [all, query, show]
+  );
+
+  const { shown } = useFilled(found, `${show} ${query}`);
+  const drawn = new Set(shown);
+
   if (rows === null && why === null) {
     return (
       <div aria-busy="true" className="contents" inert>
@@ -383,7 +410,9 @@ export const ActivityList = ({
     );
   }
 
-  const found = happeningsFound(all, show, query);
+  const days = happeningDays(found, now).filter(({ rows: [first] }) =>
+    first === undefined ? false : drawn.has(first)
+  );
 
   const trouble =
     why === null ? null : (
@@ -422,26 +451,28 @@ export const ActivityList = ({
       ) : (
         <FlushTable label="Activity">
           <FlushHead heads={ACTIVITY_HEADS} />
-          {happeningDays(found, now).map((day) => (
+          {days.map((day) => (
             <tbody key={day.key}>
               <DayHead
                 columns={ACTIVITY_HEADS.length}
                 count={changeCount(day.rows.length)}
                 label={day.label}
               />
-              {day.rows.map((each) => (
-                <Row
-                  each={each}
-                  key={each.key}
-                  machines={machines}
-                  now={now}
-                  open={
-                    each.ran !== null &&
-                    open.has(runKey(each.ran.machine, each.ran.run))
-                  }
-                  projects={projects}
-                />
-              ))}
+              {day.rows.map((each) =>
+                drawn.has(each) ? (
+                  <Row
+                    each={each}
+                    key={each.key}
+                    machines={machines}
+                    now={now}
+                    open={
+                      each.ran !== null &&
+                      open.has(runKey(each.ran.machine, each.ran.run))
+                    }
+                    projects={projects}
+                  />
+                ) : null
+              )}
             </tbody>
           ))}
         </FlushTable>

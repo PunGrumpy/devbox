@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { MenuIcon } from "@/components/icons";
@@ -122,9 +128,17 @@ export const Menu = ({
     };
   }, [open]);
 
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
-  };
+  }, []);
+
+  const go = useCallback(
+    (to: Route) => {
+      flushSync(close);
+      onJump(to);
+    },
+    [close, onJump]
+  );
 
   return (
     <>
@@ -158,10 +172,7 @@ export const Menu = ({
             machines={nav.machines}
             now={now}
             offers={nav.offers}
-            onJump={(to) => {
-              flushSync(close);
-              onJump(to);
-            }}
+            onJump={go}
             projects={projects ?? undefined}
           >
             <Nav {...nav} onNavigate={close} />

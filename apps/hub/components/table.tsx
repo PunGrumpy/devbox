@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
 
 import { AppMarks } from "@/components/apps";
@@ -24,9 +24,11 @@ import { appsWithT3Of } from "@/lib/apps";
 import { saidOf } from "@/lib/attention";
 import type { Item, Severity } from "@/lib/attention";
 import { systemBrand } from "@/lib/brands";
+import { useFilled } from "@/lib/filled";
 import { lastOf } from "@/lib/home";
 import { ago, isTailscaleOnly, lastSeen, LEVEL_WORD } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { leftMachine } from "@/lib/page-focus";
 import { vitalReadout } from "@/lib/readout";
 import { hrefOf } from "@/lib/route";
 import { anchorOf } from "@/lib/search";
@@ -352,6 +354,8 @@ const RowPeek = ({ item, now, row: { held, machine } }: RowPeekProps) => {
 };
 
 interface MachineTableProps {
+  /** Which machines `rows` are, by the filter and the search that chose them. */
+  list?: string;
   marks: ReadonlyMap<string, Item>;
   now: number;
   onSort: (key: SortKey) => void;
@@ -368,6 +372,7 @@ interface MachineTableProps {
  * column's head sorts by it.
  */
 export const MachineTable = ({
+  list = "",
   marks,
   now,
   onSort,
@@ -376,6 +381,12 @@ export const MachineTable = ({
   sort,
 }: MachineTableProps) => {
   const sorted = sortRows(rows, sort);
+
+  const { all, isWhole, shown } = useFilled(sorted, list, {
+    order: `${sort.key} ${sort.direction}`,
+    reach: sorted.findIndex(({ machine }) => machine.name === leftMachine()),
+  });
+
   const body = useRef<HTMLTableSectionElement>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const marked = rows.some(({ machine }) => marks.has(machine.name));
@@ -396,6 +407,21 @@ export const MachineTable = ({
     }
   }, []);
 
+  const last = useRef({ isWhole, peeking });
+
+  useLayoutEffect(() => {
+    last.current = { isWhole, peeking };
+  }, [isWhole, peeking]);
+
+  const toLast = useCallback(() => {
+    all();
+    setTimeout(() => {
+      [...(body.current?.querySelectorAll<HTMLElement>("a[data-row]") ?? [])]
+        .at(-1)
+        ?.focus();
+    }, 0);
+  }, [all]);
+
   const moveFrom = useCallback(
     (event: KeyboardEvent<HTMLAnchorElement>) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -404,14 +430,21 @@ export const MachineTable = ({
 
       if (event.key === " ") {
         event.preventDefault();
-        setPeeking(!peeking);
+        setPeeking((was) => !was);
 
         return;
       }
 
-      if (event.key === "Escape" && peeking) {
+      if (event.key === "Escape" && last.current.peeking) {
         event.preventDefault();
         setPeeking(false);
+
+        return;
+      }
+
+      if (event.key === "End" && !last.current.isWhole) {
+        event.preventDefault();
+        toLast();
 
         return;
       }
@@ -434,7 +467,7 @@ export const MachineTable = ({
         links[next]?.focus();
       }
     },
-    [peeking]
+    [toLast]
   );
 
   return (
@@ -487,7 +520,7 @@ export const MachineTable = ({
           </tr>
         </thead>
         <tbody data-rests ref={body}>
-          {sorted.map((row) => {
+          {shown.map((row) => {
             const { machine } = row;
 
             const mark = marks.get(machine.name) ?? null;

@@ -23,6 +23,7 @@ import {
   silentSentences,
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
+import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -132,7 +133,8 @@ export const FleetAgents = ({
   const inTab =
     status === null ? all : all.filter((each) => each.status === status);
 
-  const shown = agentsFound(inTab, query);
+  const found = agentsFound(inTab, query);
+  const { shown } = useFilled(found, `${machine} ${status} ${query}`);
   const byName = new Map(machines.map((each) => [each.name, each]));
 
   return (
@@ -161,7 +163,7 @@ export const FleetAgents = ({
               value={query}
             />
           </Toolbar>
-          {shown.length === 0 ? (
+          {found.length === 0 ? (
             <NoneShown
               onClear={() => {
                 setQuery("");
