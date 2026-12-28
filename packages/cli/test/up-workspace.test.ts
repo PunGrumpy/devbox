@@ -16,7 +16,7 @@ import { Option, Schema } from "effect";
 import { makeMachine, ok, SELF, UNIT_SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, devboxInTrouble, runWith, withT3 } from "./support/run.ts";
+import { devbox, devboxInTrouble, runWith, up } from "./support/run.ts";
 
 const KEY = "eN47Xx9wEgNy7CJFc9o3REKX-XBSbhtNPy5WCk-LSD8";
 const HUB = "https://hub.example.com";
@@ -39,9 +39,6 @@ const QUIET = [
 ];
 
 const env = (m: FakeMachine) => ({ HOME: m.home, PATH: "/usr/bin:/bin" });
-
-const up = async (m: FakeMachine, ...args: readonly string[]) =>
-  await devbox(env(m), ["up", ...withT3(args)], { machine: m });
 
 const recordFile = (m: FakeMachine) =>
   path.join(m.home, ".config", "devbox", "machine.json");

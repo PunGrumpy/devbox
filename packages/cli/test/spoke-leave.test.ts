@@ -29,8 +29,8 @@ import {
   devbox,
   machineLayer,
   start,
+  up,
   waitForSpoke,
-  withT3,
 } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
@@ -43,15 +43,6 @@ const JOIN_TOKEN = "made-up-join-token-0123456789";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const RecordSchema = Schema.Struct({ up: Schema.Array(Schema.String) });
-
-const up = async (m: Machine, ...args: readonly string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
 
 const machineFile = (m: Machine) =>
   path.join(m.home, ".config/devbox/machine.json");

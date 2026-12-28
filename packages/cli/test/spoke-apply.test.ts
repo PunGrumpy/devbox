@@ -15,7 +15,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
+import { devbox, start, up, waitForSpoke } from "./support/run.ts";
 import { REFUSED_SKILLS } from "./support/skills.ts";
 
 const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
@@ -200,15 +200,6 @@ describe("what an apply may ask for", () => {
     }
   });
 });
-
-const up = async (m: FakeMachine, ...args: readonly string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
 
 const machineFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/machine.json");

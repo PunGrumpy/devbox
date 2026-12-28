@@ -14,7 +14,7 @@ import { constVoid } from "effect/Function";
 import { makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, withT3 } from "./support/run.ts";
+import { up } from "./support/run.ts";
 
 const KEY = "eN47Xx9wEgNy7CJFc9o3REKX-XBSbhtNPy5WCk-LSD8";
 const HUB = "https://hub.example.com";
@@ -85,14 +85,9 @@ const seen = (m: FakeMachine, from: number, said: string) => {
   };
 };
 
-const up = async (m: FakeMachine, args: readonly string[]) => {
+const upSeen = async (m: FakeMachine, args: readonly string[]) => {
   const from = m.calls.length;
-
-  const ran = await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    { machine: m }
-  );
+  const ran = await up(m, ...args);
 
   const run: typeof Run.Type = { code: ran.code, ...seen(m, from, ran.err) };
 
@@ -116,9 +111,9 @@ const FLAGS = [
 const twice = async (scope: Scope, carried: (m: FakeMachine) => void) => {
   const { m, code } = spokeMachine(scope);
   carried(m);
-  const first = await up(m, FLAGS);
+  const first = await upSeen(m, FLAGS);
   code.tree = NEW;
-  const second = await up(m, FLAGS);
+  const second = await upSeen(m, FLAGS);
 
   return { first, second };
 };
