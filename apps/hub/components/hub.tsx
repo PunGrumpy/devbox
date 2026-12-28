@@ -14,7 +14,7 @@ import { FleetAgents } from "@/components/agents";
 import { FleetBackups } from "@/components/backups";
 import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
-import { FOLD_KEY, useChords } from "@/components/go-keys";
+import { FOLD_KEY, useChords, useHeldKey } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { IntegrationsPart } from "@/components/integrations";
 import { Invited } from "@/components/invited";
@@ -553,6 +553,7 @@ export const HubPage = ({
 
   usePlaceOnRoute(route);
   useChords();
+  useHeldKey();
 
   useTitle(route, viewing);
 

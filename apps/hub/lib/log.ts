@@ -17,17 +17,47 @@ const SPECIAL = /[.*+?^${}()|[\]\\]/gu;
 export const linesOf = ({ lines, live }: Log) =>
   live === null ? lines : [...lines, live];
 
-const piecesOf = (text: string, wanted: RegExp) => {
+const MOST_PATTERN = 1000;
+
+const GROWS = "İ";
+
+const foldCase = (text: string) =>
+  text
+    .split(GROWS)
+    .map((part) => part.toLowerCase())
+    .join(GROWS);
+
+const matchesOf = (find: string) => {
+  if (find.length <= MOST_PATTERN) {
+    const wanted = new RegExp(find.replaceAll(SPECIAL, String.raw`\$&`), "giu");
+
+    return (text: string) =>
+      [...text.matchAll(wanted)].map(({ 0: { length }, index }) => ({
+        index,
+        length,
+      }));
+  }
+
+  const folded = foldCase(find);
+
+  return (text: string) => {
+    const index = foldCase(text).indexOf(folded);
+
+    return index === -1 ? [] : [{ index, length: find.length }];
+  };
+};
+
+const piecesOf = (text: string, matches: ReturnType<typeof matchesOf>) => {
   const pieces: LogPiece[] = [];
   let from = 0;
 
-  for (const match of text.matchAll(wanted)) {
-    if (match.index > from) {
-      pieces.push({ found: false, text: text.slice(from, match.index) });
+  for (const { index, length } of matches(text)) {
+    if (index > from) {
+      pieces.push({ found: false, text: text.slice(from, index) });
     }
 
-    pieces.push({ found: true, text: match[0] });
-    from = match.index + match[0].length;
+    from = index + length;
+    pieces.push({ found: true, text: text.slice(index, from) });
   }
 
   if (pieces.length > 0 && from < text.length) {
@@ -41,8 +71,8 @@ const piecesOf = (text: string, wanted: RegExp) => {
  * The lines to show. With nothing to find that is every line. With something to find it is the
  * lines that hold it, in any case, each cut where it matches. A line keeps its number either way,
  * counted from the first line the machine wrote, so a found line can be found again in the whole.
- * A browser throws on a pattern of some 32,000 characters, and a paste may be one, so what is longer
- * than every line is never made a pattern.
+ * A browser throws on a pattern of some 32,000 characters, and a paste may be one, so a long one is
+ * looked for as plain text, once in each line.
  */
 export const logRows = (log: Log, find: string) => {
   const numbered = linesOf(log).map((text, index) => ({
@@ -57,14 +87,10 @@ export const logRows = (log: Log, find: string) => {
     );
   }
 
-  if (numbered.every(({ text }) => text.length < find.length)) {
-    return [];
-  }
-
-  const wanted = new RegExp(find.replaceAll(SPECIAL, String.raw`\$&`), "giu");
+  const matches = matchesOf(find);
 
   return numbered.flatMap(({ number, text }) => {
-    const pieces = piecesOf(text, wanted);
+    const pieces = piecesOf(text, matches);
 
     return pieces.length === 0 ? [] : [{ number, pieces } satisfies LogRow];
   });

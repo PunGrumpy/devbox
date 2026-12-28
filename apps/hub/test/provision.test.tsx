@@ -327,7 +327,7 @@ describe("the form", () => {
     await press("Make a code");
 
     expect(document.querySelector("[role=alert]")?.textContent).toBe(
-      "The hub answered with status 503."
+      "The hub did not give an answer this page can read. Try again."
     );
     expect(document.querySelector("button[type=submit]")?.textContent).toBe(
       "Make a code"

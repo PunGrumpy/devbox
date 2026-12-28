@@ -261,7 +261,8 @@ describe("requestInstall", () => {
     const odd = recorder(() => Response.json({}, { status: 202 }));
 
     expect(await requestInstall(REQUEST, odd.request)).toMatchObject({
-      message: "The hub answered with status 202.",
+      message:
+        "The hub did not give an answer this page can read, and edge-1 may have acted on the request. Activity on its page shows whether a run started.",
       ok: false,
     });
   });
@@ -294,7 +295,7 @@ describe("requestLog", () => {
     const odd = recorder(() => Response.json({ lines: "no" }));
 
     expect(await requestLog(JOB, 0, odd.request)).toMatchObject({
-      message: "The hub answered with status 200.",
+      message: "The hub did not give an answer this page can read.",
       ok: false,
     });
   });

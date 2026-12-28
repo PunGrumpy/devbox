@@ -303,6 +303,7 @@ const hostSchema = z.object({
     })
   ),
   swap: usageSchema.nullable(),
+  unread: z.array(z.string().catch("")).optional().catch(undefined),
   updates: z
     .object({
       checkedAt: z.string(),

@@ -144,6 +144,20 @@ describe("a machine's inventory, as a snapshot holds it", () => {
     ]);
   });
 
+  test("names the parts the daemon could not send, and none where it cannot be read", () => {
+    const unread = ["services", "ports"];
+
+    expect(
+      hostsOf([
+        { ...machineNamed("edge-7"), host: { ...HOST, unread } },
+        { ...machineNamed("edge-8"), host: { ...HOST, unread: "all" } },
+      ])
+    ).toEqual([
+      ["edge-7", { ...HOST, unread }],
+      ["edge-8", HOST],
+    ]);
+  });
+
   test("keeps the ops its devboxd allows, and reads a list it cannot as none, keeping the rest", () => {
     const ops = ["restart-unit", "journal"];
 
