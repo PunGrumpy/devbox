@@ -24,6 +24,7 @@ const noAnswer = () => Response.error();
 const following = () => {
   let answer: () => Response = noAnswer;
   let heard = 0;
+  let startedOver = 0;
 
   const store = createMeStore(
     async () => {
@@ -31,7 +32,12 @@ const following = () => {
 
       return answer();
     },
-    { pollMs: 60_000 }
+    {
+      pollMs: 60_000,
+      startOver: () => {
+        startedOver += 1;
+      },
+    }
   );
 
   const stop = store.subscribe(() => {
@@ -44,6 +50,7 @@ const following = () => {
       answer = next;
     },
     heard: () => heard,
+    startedOver: () => startedOver,
     stop,
   };
 };
@@ -102,4 +109,42 @@ test("reads a person whose role is one it does not know as one without a role", 
   expect(me.getState().user?.login).toBe("octocat");
   expect(me.getState().user?.role).toBeUndefined();
   me.stop();
+});
+
+const otherAccount = () =>
+  Response.json({
+    signIn: "ready",
+    user: { ...user("owner"), id: "5151", login: "hubot" },
+  });
+
+test("shows nobody and starts the page over once another account answers", async () => {
+  const me = following();
+
+  me.answer(signedIn("owner"));
+  await me.refresh();
+  me.answer(noAnswer);
+  await me.refresh();
+  expect(me.startedOver()).toBe(0);
+
+  me.answer(otherAccount);
+  await me.refresh();
+
+  expect(me.startedOver()).toBe(1);
+  expect(me.getState()).toEqual({ asked: false, user: null });
+  expect(me.heard()).toBe(2);
+  me.stop();
+});
+
+test("starts over for another account after a session that ended on the page too", async () => {
+  const me = following();
+
+  me.answer(signedIn("owner"));
+  await me.refresh();
+  me.stop();
+
+  me.answer(otherAccount);
+  await me.refresh();
+
+  expect(me.startedOver()).toBe(1);
+  expect(me.getState().user).toBeNull();
 });

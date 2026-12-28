@@ -18,16 +18,32 @@ const isSame = (one: SignedIn | null, other: SignedIn | null) =>
 
 /**
  * An owner can change a role while the page is open, so this asks again. The page waits for the
- * first answer, so it is given up on early.
+ * first answer, so it is given up on early. Another account may sign in from another tab. The page
+ * then waits as it did at first and loads again, since its memory holds what the one before typed.
  */
 export const createMeStore = (
   request: FetchLike = fetch,
-  { pollMs = POLL_MS, timeoutMs = TIMEOUT_MS } = {}
+  {
+    pollMs = POLL_MS,
+    startOver = () => {
+      window.location.reload();
+    },
+    timeoutMs = TIMEOUT_MS,
+  } = {}
 ) => {
   const listeners = new Set<() => void>();
   const turns = createTurns();
   let state = ASKING;
+  let account: string | null = null;
   let poll: ReturnType<typeof setInterval> | undefined;
+
+  const show = (next: Me) => {
+    state = next;
+
+    for (const listener of listeners) {
+      listener();
+    }
+  };
 
   const refresh = async () => {
     const turn = turns.ask();
@@ -45,12 +61,17 @@ export const createMeStore = (
 
     const user = said ?? state.user;
 
-    if (!state.asked || !isSame(user, state.user)) {
-      state = { asked: true, user };
+    if (user !== null && account !== null && user.id !== account) {
+      show(ASKING);
+      startOver();
 
-      for (const listener of listeners) {
-        listener();
-      }
+      return;
+    }
+
+    account = user?.id ?? account;
+
+    if (!state.asked || !isSame(user, state.user)) {
+      show({ asked: true, user });
     }
   };
 
