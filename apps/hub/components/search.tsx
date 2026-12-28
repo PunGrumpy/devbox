@@ -16,7 +16,7 @@ import type { OutlineName } from "@/components/icons";
 import { SubjectMark } from "@/components/subject-mark";
 import { Tip } from "@/components/tip";
 import { chordTo, isField, keyOf } from "@/lib/chords";
-import { fold, unfold } from "@/lib/morph";
+import { fold, stop, unfold } from "@/lib/morph";
 import { focusPage, isFocusLost } from "@/lib/page-focus";
 import type { Route } from "@/lib/route";
 import { NO_OFFERS, quoted, search, suggest } from "@/lib/search";
@@ -334,6 +334,8 @@ export const Search = ({
 
   const open = (animate: boolean) => {
     if (dialog.current?.open === true) {
+      stop(dialog.current);
+      input.current?.focus();
       input.current?.select();
     } else {
       setShown(animate ? "moving" : "still");
