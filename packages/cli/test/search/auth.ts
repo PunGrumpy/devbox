@@ -9,7 +9,10 @@ import type { Kv } from "../../src/hub/enroll.ts";
 import { gateOf, SIGN_IN_PATH } from "../../src/hub/github.ts";
 import type { Gate } from "../../src/hub/github.ts";
 import { assetsIn } from "../../src/hub/hub.ts";
-import { LOOK_INVITE_PATH } from "../../src/hub/invite-ask.ts";
+import {
+  LOOK_INVITE_PATH,
+  TAKE_INVITE_PATH,
+} from "../../src/hub/invite-ask.ts";
 import type { Received, Reply } from "../../src/hub/login.ts";
 import { MCP_PATH } from "../../src/hub/mcp.ts";
 import { membersIn } from "../../src/hub/people.ts";
@@ -51,6 +54,7 @@ const STATE_MS = 10 * MINUTE_MS;
 const ORIGIN = "https://hub.example.com";
 const CLOUDFLARE_TOKEN = "made-up-cloudflare-token-0123456789abcdef";
 const PRIVATE = "made-up private file";
+const NO_INVITE = "made-up-invite-that-nobody-made-0123456789a";
 
 const ACCOUNTS = [17, 17, 4242, 4242, 4242, STRANGER_ID] as const;
 const LISTS = [[17, 4242], [17, 4242], [4242], [17]] as const;
@@ -312,6 +316,14 @@ const WHO_AM_I = {
   tool: "list_machines",
 } as const satisfies Ask;
 
+const TAKE_AN_INVITE = {
+  ...WHO_AM_I,
+  method: "POST",
+  at: TAKE_INVITE_PATH,
+  origin: "own",
+  body: "right",
+} as const satisfies Ask;
+
 const START_AND_FINISH = { from: 0, browser: 0 } as const;
 
 const STEPS: Readonly<Record<Step["do"], (random: Random) => readonly Step[]>> =
@@ -347,15 +359,20 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => readonly Step[]>> =
         role: random.pick(ROLES),
       } satisfies Step;
 
-      return random.chance(0.5)
-        ? [given]
-        : [
-            given,
-            { do: "sign-in", as: given.to, landing: "/" },
-            { do: "come back", ...START_AND_FINISH },
-            straight(random),
-            straight(random),
-          ];
+      if (random.chance(0.5)) {
+        return [given];
+      }
+
+      const signedIn = [
+        { do: "sign-in", as: given.to, landing: "/" },
+        { do: "come back", ...START_AND_FINISH },
+      ] as const;
+
+      const asks = [straight(random), straight(random)];
+
+      return given.role === null
+        ? [...signedIn, given, TAKE_AN_INVITE, ...asks]
+        : [given, ...signedIn, ...asks];
     },
     restart: (random) => [
       {
@@ -408,6 +425,8 @@ const OPEN: ReadonlySet<string> = new Set([
 
 const TAKE = "/api/enroll/take";
 const SPOKE = "/api/spoke";
+
+const NO_TO_AN_INVITE: ReadonlySet<number> = new Set([400, 404, 405, 413]);
 
 const OPEN_ON_CLOUDFLARE: ReadonlySet<string> = new Set([TAKE, SPOKE]);
 
@@ -464,9 +483,10 @@ interface Who {
   readonly sent: string | null;
   readonly is: "in" | "out" | "maybe";
   readonly may: readonly Session[];
+  readonly guest: "yes" | "no" | "maybe";
 }
 
-const SIGNED_OUT: Who = { sent: null, is: "out", may: [] };
+const SIGNED_OUT: Who = { sent: null, is: "out", may: [], guest: "no" };
 
 const only = (cookies: string, name: string) =>
   cookies
@@ -561,10 +581,8 @@ const newWorld = () => {
 
 const roleOf = (world: World, id: number) => world.roles.get(id);
 
-const holds = (world: World, { at, id, secret }: Session) =>
-  roleOf(world, id) !== undefined &&
-  secret === world.secret &&
-  world.now - at <= SESSION_MS;
+const lasts = (world: World, { at, secret }: Session) =>
+  secret === world.secret && world.now - at <= SESSION_MS;
 
 const whoAsks = (world: World, { cookies, session }: Ask) => {
   const mine = session === null ? undefined : world.sessions.at(-1 - session);
@@ -584,17 +602,26 @@ const whoAsks = (world: World, { cookies, session }: Ask) => {
     changed: changed(mine.cookies),
   }[cookies];
 
-  const may = (cookies === "mixed" ? [mine, other] : [mine]).filter((each) =>
-    holds(world, each)
+  const lasting = (cookies === "mixed" ? [mine, other] : [mine]).filter(
+    (each) => lasts(world, each)
   );
 
-  if (cookies === "changed" || may.length === 0) {
-    return { sent, is: "out", may: [] } satisfies Who;
+  if (cookies === "changed" || lasting.length === 0) {
+    return { ...SIGNED_OUT, sent } satisfies Who;
   }
 
+  const may = lasting.filter(({ id }) => roleOf(world, id) !== undefined);
   const sure = cookies === "all" && world.now - mine.at < SESSION_MS;
 
-  return { sent, may, is: sure ? "in" : "maybe" } satisfies Who;
+  if (may.length === 0) {
+    return {
+      ...SIGNED_OUT,
+      sent,
+      guest: sure ? "yes" : "maybe",
+    } satisfies Who;
+  }
+
+  return { sent, may, is: sure ? "in" : "maybe", guest: "no" } satisfies Who;
 };
 
 const CHOICES = { agents: ["claude"], apps: [], tools: [] };
@@ -614,6 +641,7 @@ const TOOL_ARGUMENTS = {
 const rightBody = (world: World, asked: string, tool: Ask["tool"]) => {
   const bodies = new Map<string, Schema.Json>([
     [`POST ${TAKE}`, { code: world.code }],
+    [`POST ${TAKE_INVITE_PATH}`, { token: NO_INVITE }],
     ["POST /api/enroll", { name: "edge-8" }],
     ["PUT /api/cloudflare", { token: CLOUDFLARE_TOKEN }],
     ["POST /api/machines/edge-7/apply", CHOICES],
@@ -753,6 +781,7 @@ const rightsOf = (world: World, step: Ask, who: Who) => {
     open,
     roles,
     user,
+    asGuest: pathname === TAKE_INVITE_PATH && !foreign && who.guest !== "no",
     over:
       !foreign && asked === `POST ${MCP_PATH}`
         ? MAY_ASK.get(step.bearer)
@@ -774,9 +803,12 @@ interface Seen {
 }
 
 const clipped = ({ agents, answer, asked, rights, saved, who }: Seen) => {
-  const { dials, foreign, joins, open, over, pathname, roles, user } = rights;
+  const { dials, foreign, asGuest, joins, open, over, pathname, roles, user } =
+    rights;
+
   const { accepted, body, headers, status } = answer;
   const shut = pathname.startsWith("/api/") && !open;
+  const refused = status === (foreign ? 403 : 401);
 
   return firstOf([
     {
@@ -815,7 +847,21 @@ const clipped = ({ agents, answer, asked, rights, saved, who }: Seen) => {
     },
     {
       why: "told somebody signed out more than to sign in",
-      broken: shut && who.is === "out" && status !== (foreign ? 403 : 401),
+      broken: shut && who.is === "out" && !asGuest && !refused,
+    },
+    {
+      why: "gave a guest more than a no to an invite nobody made",
+      broken: asGuest && !refused && !NO_TO_AN_INVITE.has(status),
+    },
+    {
+      why: "took an invite nobody made",
+      broken: pathname === TAKE_INVITE_PATH && status < 400,
+    },
+    {
+      why: "named an account to a guest",
+      broken:
+        asGuest &&
+        [...github.logins.values()].some((login) => body.includes(login)),
     },
   ]);
 };
@@ -835,7 +881,7 @@ const namesWho = ({ answer, who }: Seen) => {
 };
 
 const locked = (world: World, seen: Seen) => {
-  const { answer, rights, step } = seen;
+  const { answer, rights, step, who } = seen;
   const { asked, held, joins, over, roles } = rights;
   const reads = over !== undefined;
   const { status } = answer;
@@ -848,6 +894,10 @@ const locked = (world: World, seen: Seen) => {
     {
       why: "refused a session that holds",
       broken: held && (status === 401 || (refused && roles.includes("owner"))),
+    },
+    {
+      why: "refused a guest who asked to take an invite",
+      broken: rights.asGuest && who.guest === "yes" && status === 401,
     },
     { why: "refused a token of /mcp", broken: reads && refused },
     {
@@ -1176,10 +1226,11 @@ let last: Promise<string | null> = Promise.resolve(null);
  * began the sign-in. It asks a machine only for what the account's role is for at that moment, and
  * only an owner's saves anything. A session opens /api/ for 7 days, while its account may use the
  * hub and the client secret is the one it was made with, and nothing else on the hub. The read token
- * opens /mcp and nothing else, and a join token its own socket. Nothing a request without one of them
- * asks shows a machine, asks a machine or saves anything, whatever way it writes the path, and no
- * answer or log holds a secret. Both forms of the hub are asked. One sequence plays at a time,
- * because each sets the clock.
+ * opens /mcp and nothing else, and a join token its own socket. A guest, signed in to GitHub with no
+ * role, may ask to take an invite, and gets nothing for one nobody made. Nothing a request without
+ * one of them asks shows a machine, asks a machine or saves anything, whatever way it writes the
+ * path, and no answer or log holds a secret. Both forms of the hub are asked. One sequence plays at a
+ * time, because each sets the clock.
  */
 export const auth: Search<Step> = {
   steps: (random) =>
