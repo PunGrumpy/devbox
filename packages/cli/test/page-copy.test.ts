@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   ACCOUNT_DRIVERS,
+  accountHome,
   AccountToAdd,
   parseAccounts,
 } from "@devbox/machine/accounts.ts";
@@ -12,6 +13,7 @@ import {
   accountToAsk,
   copyAsks,
   isAccountId,
+  signInCommand,
   waitsForRestart,
   whyStopped,
 } from "../../../apps/hub/lib/copy-ask.ts";
@@ -119,6 +121,33 @@ describe("the hub page's copy", () => {
         }).toEqual({ asked, takes: true });
       }
     }
+  });
+
+  test("signs an account in to the home the machine made for it, by an id a shell reads as one word", () => {
+    for (const id of IDS.filter(isAccountId)) {
+      expect(
+        signInCommand({ driver: "claudeAgent", home: "account", id })
+      ).toBe(`CLAUDE_CONFIG_DIR=${accountHome(id)} claude auth login`);
+      expect(signInCommand({ driver: "codex", home: "account", id })).toBe(
+        `CODEX_HOME=${accountHome(id)} codex login --device-auth`
+      );
+    }
+
+    for (const id of [...IDS.filter((each) => !isAccountId(each)), "a;b1"]) {
+      expect(
+        signInCommand({ driver: "claudeAgent", home: "account", id })
+      ).toBeNull();
+    }
+  });
+
+  test("knows no command for a home that devbox did not make, or for another agent", () => {
+    const id = "claudeAgent_2";
+
+    expect(signInCommand({ driver: "claudeAgent", home: "default", id })).toBe(
+      "claude auth login"
+    );
+    expect(signInCommand({ driver: "claudeAgent", id })).toBeNull();
+    expect(signInCommand({ driver: "cursor", home: "default", id })).toBeNull();
   });
 
   test("asks for everything in requests the hub takes, however much there is", () => {

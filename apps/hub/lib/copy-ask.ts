@@ -72,6 +72,42 @@ export const accountToAsk = (
   return color !== undefined && COLOR.test(color) ? { ...asked, color } : asked;
 };
 
+// WARNING: this is `accountHome` in packages/machine/src/accounts.ts, and page-copy.test.ts holds the two together.
+const homeOf = (id: string) => `~/.agent-accounts/${id}`;
+
+const SIGN_IN = {
+  claudeAgent: { command: "claude auth login", home: "CLAUDE_CONFIG_DIR" },
+  codex: { command: "codex login --device-auth", home: "CODEX_HOME" },
+} satisfies Record<AccountDriver, { command: string; home: string }>;
+
+/**
+ * The command that signs an account in on its own machine, or null for one whose home devbox did not
+ * make and the page does not know. An id a shell could read as more than a word gets none.
+ */
+export const signInCommand = ({
+  driver,
+  home,
+  id,
+}: {
+  driver: string;
+  home?: "account" | "default";
+  id: string;
+}) => {
+  const known = accountDriverOf(driver);
+
+  if (known === null || home === undefined) {
+    return null;
+  }
+
+  const { command, home: variable } = SIGN_IN[known];
+
+  if (home === "default") {
+    return command;
+  }
+
+  return isAccountId(id) ? `${variable}=${homeOf(id)} ${command}` : null;
+};
+
 const MOST_ACCOUNTS = 32;
 const MOST_BODY_BYTES = 4096;
 const MOST_FIELD_BYTES = 3840;
