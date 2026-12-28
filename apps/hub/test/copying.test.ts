@@ -222,6 +222,52 @@ describe("a copy this page asked for", () => {
   });
 });
 
+describe("a copy this page did not ask for", () => {
+  const seenGoing = { line: "installing", run: "run-1" };
+
+  test("is followed to its end from the line the machine reported", async () => {
+    const { asked, said, seen, store } = storeWith([], {
+      "run-1": ended(0, "installed Claude Code"),
+    });
+
+    store.join("build-2", seenGoing);
+    await settled(store);
+
+    const keys = new Set<string>();
+
+    expect(seen).toEqual([
+      { ...seenGoing, keys, phase: "going", trouble: null },
+      {
+        keys,
+        line: "installed Claude Code",
+        phase: "going",
+        run: "run-1",
+        trouble: null,
+      },
+      { keys, phase: "done", run: "run-1" },
+    ]);
+    expect(asked).toEqual([]);
+    expect(said).toEqual(["build-2 run-1"]);
+  });
+
+  test("is followed once, and never over one this page asked for", async () => {
+    const { seen, store } = storeWith([taken("run-1")]);
+
+    start(store, FIRST);
+    store.join("build-2", seenGoing);
+    await settled(store);
+    const { length } = seen;
+    store.join("build-2", seenGoing);
+
+    expect(seen).toHaveLength(length);
+    expect(store.getCopyings().get("build-2")).toEqual({
+      keys: KEYS,
+      phase: "done",
+      run: "run-1",
+    });
+  });
+});
+
 const run = (id: string, status: string, over: Partial<Run> = {}) =>
   ({
     endedAt: null,

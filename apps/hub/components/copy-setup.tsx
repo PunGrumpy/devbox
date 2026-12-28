@@ -55,13 +55,26 @@ type Keys = ReadonlySet<string>;
 const NONE: Keys = new Set();
 
 const useCopying = (to: Machine) => {
+  const mayRead = useMay()("log");
+
   const copyings = useSyncExternalStore(
     copyingStore.subscribe,
     copyingStore.getCopyings,
     getServerCopyings
   );
 
-  return copyingTo(copyings.get(to.name), to);
+  const copying = copyingTo(copyings.get(to.name), to);
+
+  const { line, run } =
+    copying?.phase === "going" ? copying : { line: null, run: null };
+
+  useEffect(() => {
+    if (mayRead && run !== null) {
+      copyingStore.join(to.name, { line, run });
+    }
+  }, [line, mayRead, run, to.name]);
+
+  return copying;
 };
 
 const optionOf = (machine: Machine) => ({

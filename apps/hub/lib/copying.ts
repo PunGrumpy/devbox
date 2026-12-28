@@ -12,8 +12,8 @@ type Keys = ReadonlySet<string>;
 
 /**
  * How far a machine is with a copy. `keys` are the rows it brings, none for a copy this page did not
- * ask for and knows only from what the machine reports. `done` ended well by its log, and the machine
- * has not said yet what it has now. `ended` is by the machine's own report, which then says it too.
+ * ask for. `done` ended well by its log, and the machine has not said yet what it has now. `ended` is
+ * by the machine's own report, which then says it too.
  */
 export type Copying =
   | { readonly keys: Keys; readonly phase: "asking" }
@@ -54,6 +54,11 @@ export interface CopyAsked {
   readonly to: string;
 }
 
+interface Seen {
+  readonly line: string | null;
+  readonly run: string;
+}
+
 interface Hub {
   readonly copy: typeof requestCopy;
   readonly onSignedOut: () => void;
@@ -71,10 +76,14 @@ const NO_KEYS: Keys = new Set();
 export const isCopying = (copying: Copying | null | undefined) =>
   copying?.phase === "asking" || copying?.phase === "going";
 
+const runOf = (copying: Copying) => ("run" in copying ? copying.run : null);
+
 /**
  * The copies this page asks for, by the machine they go to, as a store React can follow. A copy goes
  * on wherever in the hub the person goes meanwhile. One too big for a request is asked for in turn:
- * the next part goes once the one before it ended well, and none after one that did not.
+ * the next part goes once the one before it ended well, and none after one that did not. `join`
+ * follows one that runs there already, asked for before a reload or by another page: a machine
+ * reports now and then, and its log tells each line and the end as they come.
  */
 export const createCopying = (hub: Hub) => {
   const listeners = new Set<() => void>();
@@ -103,8 +112,13 @@ export const createCopying = (hub: Hub) => {
     hub.onSignedOut();
   };
 
-  const follow = (to: string, keys: Keys, run: string, onDone: () => void) => {
-    put(to, { keys, run, line: null, phase: "going", trouble: null });
+  const follow = (
+    to: string,
+    keys: Keys,
+    { line, run }: Seen,
+    onDone: () => void
+  ) => {
+    put(to, { keys, line, run, phase: "going", trouble: null });
 
     const stop = followRun({
       machine: to,
@@ -163,7 +177,7 @@ export const createCopying = (hub: Hub) => {
       put(to, { keys, message, phase: "refused" });
       hub.refresh(to, null);
     } else {
-      follow(to, keys, run, () => {
+      follow(to, keys, { run, line: null }, () => {
         if (later.length === 0) {
           put(to, { keys, run, phase: "done" });
         } else {
@@ -180,6 +194,20 @@ export const createCopying = (hub: Hub) => {
       }
     },
     getCopyings: () => copyings,
+    join: (to: string, seen: Seen) => {
+      const followed = copyings.get(to);
+
+      if (
+        isCopying(followed) ||
+        (followed !== undefined && runOf(followed) === seen.run)
+      ) {
+        return;
+      }
+
+      follow(to, NO_KEYS, seen, () => {
+        put(to, { keys: NO_KEYS, phase: "done", run: seen.run });
+      });
+    },
     start: ({ asks, keys, to }: CopyAsked) => {
       if (asks.length > 0 && !isCopying(copyings.get(to))) {
         const brought = new Set(keys);
@@ -227,8 +255,6 @@ const reported = (to: Machine) => {
       } satisfies Copying)
     : ({ run, at: endedAt, keys: NO_KEYS, phase: "ended" } satisfies Copying);
 };
-
-const runOf = (copying: Copying) => ("run" in copying ? copying.run : null);
 
 /**
  * How `to` stands with a copy: as this page follows it, or as the machine reports it when the page

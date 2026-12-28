@@ -26,6 +26,11 @@ const askSchema = z.object({
 
 const asks: (z.infer<typeof askSchema> & { readonly to: string })[] = [];
 
+interface End {
+  readonly code: number | null;
+  readonly lines: readonly string[];
+}
+
 const DONE = { code: 0, lines: ["Installing Codex", "Done"] };
 const RUN = "20261202-101500-0a1b";
 
@@ -38,19 +43,29 @@ const FULL = {
   ],
 };
 
-let ends = DONE;
+const GOING = { code: null, lines: ["Installing Go", "Installing Node.js"] };
+
+let ends: End = DONE;
 let refusal: string | null = null;
 let run = RUN;
+
+const statusOf = (code: number | null) => {
+  if (code === null) {
+    return "running";
+  }
+
+  return code === 0 ? "ok" : "failed";
+};
 
 const logBody = () =>
   JSON.stringify({
     ...ends,
-    endedAt: "2026-12-02T10:16:00Z",
+    endedAt: ends.code === null ? null : "2026-12-02T10:16:00Z",
     from: 0,
     live: null,
     more: false,
     next: 100,
-    status: ends.code === 0 ? "ok" : "failed",
+    status: statusOf(ends.code),
   });
 
 const answers = async (path: string, { body }: Asked) => {
@@ -270,16 +285,37 @@ describe("Copy a setup", () => {
     expect(named("See the log")).toBeDefined();
   });
 
-  test("reads a copy that another page started the same way", async () => {
+  test("follows a copy that another page started as it goes", async () => {
     const name = fresh();
+    ends = GOING;
     await open(setUp(name, {}, { runs: [ran("running", ["Installing Go"])] }));
 
-    expect(said()).toContain("Installing Go");
+    expect(said()).toContain("Installing Node.js");
     expect(named("Copying")?.getAttribute("aria-disabled")).toBe("true");
 
     await press("Copying");
 
     expect(asks).toEqual([]);
+  });
+
+  test("says that such a copy ended before the machine reports it", async () => {
+    const name = fresh();
+    await open(setUp(name, {}, { runs: [ran("running", ["Installing Go"])] }));
+
+    expect(said()).toContain(
+      `Done there. Waiting for ${name} to say what it has now…`
+    );
+    expect(asks).toEqual([]);
+  });
+
+  test("keeps to what the machine reports for someone who may not read its log", async () => {
+    const name = fresh();
+    await open(setUp(name, {}, { runs: [ran("running", ["Installing Go"])] }), {
+      role: "viewer",
+    });
+
+    expect(said()).toContain("Installing Go");
+    expect(copyingStore.getCopyings().get(name)).toBeUndefined();
   });
 
   test("asks before it ends agent sessions that hold a restart up", async () => {
