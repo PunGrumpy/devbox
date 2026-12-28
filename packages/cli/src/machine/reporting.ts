@@ -10,6 +10,7 @@ import {
   writeSecret,
 } from "@devbox/daemon/dial.ts";
 import { sameOrigin } from "@devbox/daemon/leave.ts";
+import { mayTakeOver } from "@devbox/daemon/workspace.ts";
 import type { MachineConfig, UpFlags } from "@devbox/machine/config.ts";
 import { LocalUser } from "@devbox/machine/daemon-config.ts";
 import { UsageError } from "@devbox/machine/errors.ts";
@@ -91,9 +92,9 @@ type Cannot = keyof typeof CANNOT;
 /**
  * Why a machine reports by its spoke, which sees and does what its user may, and not by devboxd:
  * `--no-root` asked for it, the person said no, the machine was set up so and nobody was there to
- * ask, or root cannot be here.
+ * ask, devboxd would not take it over as it is, or root cannot be here.
  */
-export type Why = "asked" | "declined" | "kept" | Cannot;
+export type Why = "asked" | "declined" | "held" | "kept" | Cannot;
 
 const Wanted = Schema.Struct({
   codeSha256: Schema.String,
@@ -310,6 +311,54 @@ const joiningOf = ({ asked, before, given, home }: Run) =>
         });
   });
 
+interface Reason {
+  readonly message: string;
+  readonly hint?: string | undefined;
+}
+
+const refusalOf = (
+  { hint, message }: Reason,
+  { carried, must }: { readonly carried: boolean; readonly must: boolean }
+) => {
+  if (carried) {
+    const instead = `leave out --join and ${JOIN_VARIABLE}`;
+
+    return Option.some(
+      new RootFailed({
+        message: `devboxd carries this machine, so only root can spend this join code, and ${message}. Nothing changed`,
+        hint:
+          hint === undefined || hint === LEAVE_OUT_ROOT
+            ? instead
+            : `${hint}, or ${instead}`,
+      })
+    );
+  }
+
+  return must
+    ? Option.some(
+        new RootFailed({ hint, message: `${message}. Nothing changed` })
+      )
+    : Option.none<RootFailed>();
+};
+
+const warnOnTheSpoke = (why: Why, { message }: Reason) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (why === "held") {
+      yield* out.warn(message);
+    }
+
+    if (why === "is-root") {
+      yield* out.warn(
+        `this is root, so T3 Code and every agent would run as root. To run them as a user, stop this now, ${AS_A_USER}`
+      );
+    }
+  });
+
+const heldBack = ({ hub, trust }: Wanted) =>
+  mayTakeOver(hub, trust).pipe(Effect.flip, Effect.option);
+
 /**
  * How this machine reports to its hub, asked and decided before the run changes anything. A person's
  * yes or `--root` alone moves a machine off its spoke. With neither flag, a machine that reports
@@ -372,36 +421,17 @@ export const howToReport = (run: Run) =>
       return yield* stays("kept");
     }
 
-    const cannot = (why: Cannot) => {
-      const { hint, message } = CANNOT[why];
+    const refuse = (why: Why, reason: Reason) =>
+      Option.match(refusalOf(reason, { carried, must }), {
+        onNone: () => Effect.andThen(warnOnTheSpoke(why, reason), stays(why)),
+        onSome: (refusal) => Effect.fail(refusal),
+      });
 
-      if (carried) {
-        const instead = `leave out --join and ${JOIN_VARIABLE}`;
-
-        return Effect.fail(
-          new RootFailed({
-            message: `devboxd carries this machine, so only root can spend this join code, and ${message}. Nothing changed`,
-            hint: hint === LEAVE_OUT_ROOT ? instead : `${hint}, or ${instead}`,
-          })
-        );
-      }
-
-      return must
-        ? Effect.fail(
-            new RootFailed({ hint, message: `${message}. Nothing changed` })
-          )
-        : stays(why);
-    };
+    const cannot = (why: Cannot) => refuse(why, CANNOT[why]);
 
     const here = yield* whyNotHere(asked);
 
     if (Option.isSome(here)) {
-      if (here.value === "is-root" && !must) {
-        yield* out.warn(
-          `this is root, so T3 Code and every agent would run as root. To run them as a user, stop this now, ${AS_A_USER}`
-        );
-      }
-
       return yield* cannot(here.value);
     }
 
@@ -417,6 +447,12 @@ export const howToReport = (run: Run) =>
 
     if (!must && !carried && isOnSpoke(up) && !out.interactive) {
       return yield* stays("kept");
+    }
+
+    const held = yield* heldBack(joining.value.wanted);
+
+    if (Option.isSome(held)) {
+      return yield* refuse("held", held.value);
     }
 
     return (yield* mayInstall(joining.value.wanted, ask.value, !must))

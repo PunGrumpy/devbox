@@ -554,6 +554,13 @@ const gate = (hub: string, trust: readonly string[]) =>
     };
   });
 
+/**
+ * Fails with what `devboxd enroll --workspace` would refuse this machine for, so that nobody is
+ * asked for root, and nothing is written, on the way to a no.
+ */
+export const mayTakeOver = (hub: string, trust: readonly string[]) =>
+  Effect.asVoid(gate(hub, trust));
+
 const carriesMe = Effect.gen(function* () {
   const host = yield* Host;
 

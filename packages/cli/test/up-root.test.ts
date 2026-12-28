@@ -36,10 +36,13 @@ const everythingOf = ({ m, hub }: RootMachine) => ({
   closed: hub.closed.length,
 });
 
-const onSpoke = async (overrides: Partial<FakeMachine> = {}) => {
+const onSpoke = async (
+  overrides: Partial<FakeMachine> = {},
+  ...more: readonly string[]
+) => {
   const f = machineWithRoot(overrides);
 
-  const ran = await f.run([...PASTED, "--no-root"], {
+  const ran = await f.run([...PASTED, "--no-root", ...more], {
     code: f.hub.makeCode(NAME),
   });
 
@@ -49,6 +52,11 @@ const onSpoke = async (overrides: Partial<FakeMachine> = {}) => {
 
   return f;
 };
+
+const ON_TAILNET = ["--host", "100.64.0.5"] as const;
+
+const READ_BY_ANOTHER =
+  "devboxd cannot take this machine over: the spoke here listens on 100.64.0.5, where a hub on another machine reads it over HTTP";
 
 const t3Of = ({ m }: RootMachine) =>
   ["user:t3code.service", "system:devbox.service"].flatMap((unit) => {
@@ -259,6 +267,21 @@ describe("a machine that reports by its spoke", () => {
     await expectStays(f, ["up"], { answers: [] });
   });
 
+  test("stays on it where another hub may read it, and a person is told so and not asked", async () => {
+    const f = await onSpoke({ sudo: true }, ...ON_TAILNET);
+
+    const ran = await f.run(["up"], {
+      code: f.hub.makeCode(NAME),
+      answers: ["y\n"],
+    });
+
+    expect(ran.code).toBe(0);
+    expect(ran.err).toContain(READ_BY_ANOTHER);
+    expect(ran.err).not.toContain(QUESTION);
+    expect(f.root.runs).toEqual([]);
+    expect(f.heardFrom(NAME)).toEqual(["spoke"]);
+  });
+
   test("stays on it through a run the hub started, whatever that one has", async () => {
     const f = await onSpoke({ sudo: true });
     const id = "20261211T090000000Z-abcdef";
@@ -436,6 +459,11 @@ describe("--root on a machine that cannot", () => {
     [
       "sudo is not here, or needs a password and has no terminal",
       async () => await onSpoke(),
+      ["up", "--root"],
+    ],
+    [
+      `${READ_BY_ANOTHER}. Nothing changed`,
+      async () => await onSpoke({ sudo: true }, ...ON_TAILNET),
       ["up", "--root"],
     ],
   ];
