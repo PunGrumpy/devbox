@@ -89,7 +89,14 @@ In a journal, devboxd puts `[redacted]` for what it can tell is a password, a to
 
 With `connections` in `--ops`, devboxd looks once a minute at the TCP connections the machine's own kernel knows. It reads `/proc`, for the machine and for each container, and asks docker which container is whose. It sends nothing to find a host or a port, and asks no DNS server.
 
-For each connection it keeps who holds it here, the address at the other end, the port, and when it last saw it. The holder is a project, a database, devbox's proxy, a systemd service, or else a process by the name it gave itself. A visitor of a site on ports 80 and 443 is counted, and the address of one never leaves the machine. A connection shorter than a minute can come and go unseen.
+For each connection it keeps who holds it here, the address at the other end, the port, and when it last saw it. The holder is a project, a database, devbox's proxy, a systemd service, or else a process by the name it gave itself. A connection shorter than a minute can come and go unseen.
+
+The address of a visitor never leaves the machine. devboxd only counts them, whoever serves the site:
+
+- Whoever comes in at port 80 or 443 is a visitor, whatever the address.
+- Whoever comes in at a container from a public address is a visitor too, at any port, since docker may have moved it. An address is public when it is not loopback, private, a carrier's or a tailnet's, link-local or unique local.
+
+Every other address is told: whoever comes in at another port of the machine, as with ssh, a private or tailnet address at a container, and all that goes out. So a site the machine itself serves at another port, such as 8080, does tell who visits it.
 
 devboxd keeps this for 24 hours in memory and never on disk, so a restart of devboxd forgets it. It keeps at most 500 entries, and one answer holds about 300 of them. The answer says when some were left out. Those open now come first, then the newest. The hub stores none of it, and only an [owner](hub.md#let-other-people-in) can ask.
 

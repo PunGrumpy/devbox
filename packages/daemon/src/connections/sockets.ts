@@ -1,3 +1,5 @@
+import { isIPv4 } from "node:net";
+
 /** One end of a TCP connection. */
 export interface End {
   readonly address: string;
@@ -127,3 +129,41 @@ export const socketOf = (line: string) => {
 /** Whether `address` leads back to the machine, or the container, that uses it. */
 export const isLoopback = (address: string) =>
   address === "::1" || address.startsWith("127.");
+
+const V4_NOT_PUBLIC = [
+  { first: 10, second: [0, 255] },
+  { first: 100, second: [64, 127] },
+  { first: 127, second: [0, 255] },
+  { first: 169, second: [254, 254] },
+  { first: 172, second: [16, 31] },
+  { first: 192, second: [168, 168] },
+] as const;
+
+const V6_NOT_PUBLIC = [
+  [0xfc_00, 0xfd_ff],
+  [0xfe_80, 0xfe_bf],
+] as const;
+
+const isWithin = (number: number, [from, to]: readonly [number, number]) =>
+  from <= number && number <= to;
+
+/**
+ * Whether `address`, as `addressOf` writes it, may be anybody's on the internet: neither loopback,
+ * private, a carrier's or a tailnet's, link-local nor unique local. One it does not know is public.
+ */
+export const isPublic = (address: string) => {
+  if (isIPv4(address)) {
+    const [one = 0, two = 0] = address.split(".").map(Number);
+
+    return !V4_NOT_PUBLIC.some(
+      ({ first, second }) => first === one && isWithin(two, second)
+    );
+  }
+
+  const group = Number.parseInt(address, HEX);
+
+  return (
+    !isLoopback(address) &&
+    !V6_NOT_PUBLIC.some((range) => isWithin(group, range))
+  );
+};

@@ -16,8 +16,8 @@ export type Holder = typeof Holder.Type;
 
 /**
  * The other end of a connection: an address, without its port. `here` is a holder on the same machine.
- * `visitors` is how many different addresses came in at devbox's proxy at the last look that saw any,
- * since a visitor's own address never leaves the machine.
+ * `visitors` is how many different addresses came in at port 80 or 443, or from the internet at a
+ * container, at the last look that saw any, since a visitor's own address never leaves the machine.
  */
 export const Peer = Schema.Union([
   Schema.Struct({ address: Schema.String }),

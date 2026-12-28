@@ -26,6 +26,7 @@ import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
 import { storage } from "./storage.ts";
 import { up } from "./up.ts";
+import { visitors } from "./visitors.ts";
 import { worker } from "./worker.ts";
 import { workspace } from "./workspace.ts";
 
@@ -58,6 +59,7 @@ const SEARCHES = new Map<string, Look>([
   ["repo", searching(repo)],
   ["storage", searching(storage)],
   ["connections", searching(connections)],
+  ["visitors", searching(visitors)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

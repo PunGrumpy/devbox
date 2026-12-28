@@ -283,7 +283,7 @@ const machineWithDocker = () => {
 };
 
 describe("devboxd run and this machine's connections", () => {
-  const LOOKS = "docker ps --all --quiet --no-trunc --filter name=devbox-";
+  const LOOKS = "docker ps --quiet --no-trunc --filter name=devbox-";
 
   const looksOn = (m: FakeMachine) =>
     m.calls.filter((argv) => argv.join(" ") === LOOKS).length;

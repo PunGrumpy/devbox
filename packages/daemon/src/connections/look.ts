@@ -5,13 +5,12 @@ import { Host } from "@devbox/machine/host.ts";
 import { moment } from "@devbox/machine/signed.ts";
 import { Effect, FileSystem, Option } from "effect";
 
-import { VISITOR_PORTS } from "../deploy/files.ts";
 import { cgroupRootOf, serviceOfCgroup } from "../host/ports.ts";
-import { containersHere, PROXY_HOLDER } from "./containers.ts";
+import { containersByPid, PROXY_HOLDER } from "./containers.ts";
 import type { Look } from "./memory.ts";
 import { findHolders, namespacesHere, socketsOf } from "./namespaces.ts";
 import type { Namespace } from "./namespaces.ts";
-import { seenIn } from "./seen.ts";
+import { isAtSite, isDockers, seenIn } from "./seen.ts";
 import type { Held } from "./seen.ts";
 import { isLoopback } from "./sockets.ts";
 import type { End, Socket } from "./sockets.ts";
@@ -22,10 +21,7 @@ export const LOOK_MS = 15_000;
 /** The most sockets one look reads. One namespace takes at most half of what is left of them. */
 export const MOST_SOCKETS = 200_000;
 
-const SITE_PORTS: ReadonlySet<number> = new Set([
-  VISITOR_PORTS.http,
-  VISITOR_PORTS.https,
-]);
+const FIRST_LENT_PORT = 32_768;
 
 const WILDCARDS = ["0.0.0.0", "::"];
 
@@ -149,7 +145,6 @@ interface Reading {
   readonly owner: Holder | null;
   readonly isMachine: boolean;
   readonly site: Holder | null;
-  readonly mayBeSite: boolean;
   readonly root: string;
   readonly unheldBefore: ReadonlySet<string>;
 }
@@ -168,7 +163,7 @@ const claim = (
 
 const gather = (
   into: Gathered,
-  { isMachine, mayBeSite, namespace, owner, root, site, unheldBefore }: Reading,
+  { isMachine, namespace, owner, root, site, unheldBefore }: Reading,
   inTime: InTime
 ) =>
   Effect.gen(function* () {
@@ -201,15 +196,21 @@ const gather = (
         ? yield* holdersIn(namespace.pids, made, root, inTime)
         : new Map<string, Holder | null>();
 
-    const holderAt = (inode: string, isAtSite: boolean) => {
-      const whole = owner ?? (isAtSite ? site : null);
+    const holderAt = (inode: string, local: End) => {
+      const whole = owner ?? (isMachine && isAtSite(local) ? site : null);
 
       return whole ?? holders.get(inode) ?? null;
     };
 
+    const isServedAt = (local: End, isContainer: boolean) =>
+      isAtSite(local) ||
+      isListener(local) ||
+      (isContainer && local.port < FIRST_LENT_PORT);
+
     for (const { inode, local, remote } of made) {
       const isUnheld = owner === null && !holders.has(inode);
-      const isAtSite = mayBeSite && SITE_PORTS.has(local.port);
+      const of = holderAt(inode, local);
+      const isContainer = !isMachine || of === null || isDockers(of);
 
       if (isUnheld) {
         into.unheld.add(inode);
@@ -217,12 +218,12 @@ const gather = (
 
       if (!isUnheld || unheldBefore.has(inode)) {
         into.held.push({
+          isContainer,
           local,
+          of,
           remote,
           namespace: namespace.id,
-          of: holderAt(inode, isAtSite),
-          isIn: isAtSite || isListener(local),
-          isSite: isAtSite || owner === PROXY_HOLDER,
+          isIn: isServedAt(local, isContainer),
         });
       }
     }
@@ -236,9 +237,9 @@ const NOTHING: Look = { cut: false, seen: [], unread: ["machine"] };
  * the project's, the database's or the proxy's, whatever its processes call themselves. Anywhere else
  * the socket's own process tells its service, or its name.
  *
- * A visitor's address is told to nobody, also where this cannot say which namespace is the proxy's,
- * as while the proxy starts: it then counts whoever comes in at a port 80 or 443 that may be the
- * proxy's, and names the socket's own process.
+ * A socket on the machine that docker holds, or whose holder it cannot see, counts as a container's,
+ * since it may be docker's relay to one. In a container, one at a port the kernel lends to nobody who
+ * connects came in, though nothing listens there any more, as while a release ends its last requests.
  *
  * Between looks it keeps which namespace is whose, for when docker does not answer, and leaves out the
  * ones it cannot place then. It also keeps which sockets no process it can see held. It tells such
@@ -260,11 +261,11 @@ export const connectionsReader = () => {
     const { isHidden, namespaces, own } = here.value;
 
     const containers = Option.getOrNull(
-      Option.flatten(yield* inTime(Effect.option(containersHere)))
+      Option.flatten(yield* inTime(Effect.option(containersByPid)))
     );
 
     if (containers !== null) {
-      owners = ownersOf(namespaces, containers.byPid, own);
+      owners = ownersOf(namespaces, containers, own);
     }
 
     const placed = namespaces.filter(
@@ -286,15 +287,11 @@ export const connectionsReader = () => {
     };
 
     const isPlaced = [...owners.values()].includes(PROXY_HOLDER);
-    const mayHaveProxy = containers?.hasProxy ?? true;
     const root = cgroupRootOf(yield* textIn("1/cgroup"));
-
-    const isUnplaced = mayHaveProxy && !isPlaced;
 
     for (const namespace of placed.toSorted(byImportance(own, owners))) {
       const isMachine = namespace.id === own;
       const owner = owners.get(namespace.id) ?? null;
-      const mayLead = isMachine ? mayHaveProxy : isUnplaced && owner === null;
 
       const reading: Reading = {
         isMachine,
@@ -303,7 +300,6 @@ export const connectionsReader = () => {
         root,
         unheldBefore,
         site: isPlaced ? PROXY_HOLDER : null,
-        mayBeSite: owner === PROXY_HOLDER || mayLead,
       };
 
       yield* gather(into, reading, inTime);

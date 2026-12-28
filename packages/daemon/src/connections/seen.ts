@@ -1,11 +1,27 @@
 import type { Holder } from "@devbox/machine/connections.ts";
 
+import { VISITOR_PORTS } from "../deploy/files.ts";
 import { keyOf } from "./memory.ts";
 import type { Seen } from "./memory.ts";
-import { isLoopback } from "./sockets.ts";
+import { isLoopback, isPublic } from "./sockets.ts";
 import type { End } from "./sockets.ts";
 
-const DOCKER_SERVICE = "docker.service";
+const DOCKER_SERVICES: ReadonlySet<string> = new Set([
+  "docker.service",
+  "snap.docker.dockerd.service",
+]);
+
+const SITE_PORTS: ReadonlySet<number> = new Set([
+  VISITOR_PORTS.http,
+  VISITOR_PORTS.https,
+]);
+
+/** Whether `end` is at a port sites are served on, where whoever comes in is a visitor. */
+export const isAtSite = ({ port }: End) => SITE_PORTS.has(port);
+
+/** Whether `of` is docker itself, which relays to a container what comes in at the machine. */
+export const isDockers = ({ kind, name }: Holder) =>
+  kind === "service" && DOCKER_SERVICES.has(name);
 
 /** One end of a connection here, with who holds it and which way it went. */
 export interface Held {
@@ -15,8 +31,8 @@ export interface Held {
   readonly local: End;
   readonly remote: End;
   readonly isIn: boolean;
-  /** Whether whoever is at the other end may be a visitor of a site. */
-  readonly isSite: boolean;
+  /** Whether it is at a container, or at docker's relay to one. */
+  readonly isContainer: boolean;
 }
 
 type Told = Omit<Seen, "open">;
@@ -31,8 +47,8 @@ const isNamed = (of: Holder | null): of is Holder =>
 
 const isSame = (a: Holder, b: Holder) => a.kind === b.kind && a.name === b.name;
 
-const isDockers = ({ kind, name }: Holder) =>
-  kind === "service" && name === DOCKER_SERVICE;
+const isVisitor = ({ isContainer, local, remote }: Held) =>
+  isAtSite(local) || (isContainer && isPublic(remote.address));
 
 const between = (caller: Holder | null, of: Holder | null, port: number) => {
   const areTwo = isNamed(caller) && isNamed(of) && !isSame(caller, of);
@@ -99,10 +115,8 @@ const outOf = (
       } satisfies Told);
 };
 
-const inOf = (
-  { isSite, local, namespace, of, remote }: Held,
-  { callers, own }: Ends
-) => {
+const inOf = (held: Held, { callers, own }: Ends) => {
+  const { local, namespace, of, remote } = held;
   const caller = callers.get(endKey(namespace, remote));
 
   if (caller !== undefined) {
@@ -114,7 +128,7 @@ const inOf = (
     : ({
         of,
         direction: "in",
-        peer: isSite ? { visitors: 0 } : { address: remote.address },
+        peer: isVisitor(held) ? { visitors: 0 } : { address: remote.address },
         port: local.port,
       } satisfies Told);
 };
@@ -129,8 +143,11 @@ interface Counted {
  * One entry for each direction, holder, other end and port among `held`, every connection a look read.
  * A connection with both ends here is told once, as the `out` of the end that connected, and only
  * where it joins two of devbox's or systemd's that are not the same. The relays docker runs between
- * the two ends of one connection tell nothing. A visitor of a site is counted, and their address goes no
- * further than this. A connection whose other end was not read, but is at an address in `own`, is told
+ * the two ends of one connection tell nothing.
+ *
+ * Whoever comes in at port 80 or 443 is a visitor, and so is whoever comes in at a container from a
+ * public address, at any port, since docker may have moved it. A visitor is counted, whoever holds the
+ * socket, and their address goes no further than this. A connection whose other end was not read, but is at an address in `own`, is told
  * as between the two where that address is one holder's, and is otherwise left out.
  */
 export const seenIn = (held: readonly Held[], own: Own) => {

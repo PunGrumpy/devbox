@@ -157,8 +157,8 @@ export const holding = (m: FakeMachine, holders: readonly FakeHolder[]) => {
 export const inService = (unit: string) => `0::/system.slice/${unit}\n`;
 
 /**
- * Has docker on the fake machine run a container for each name, with the process it started. One whose
- * process is 0 does not run. Gives a switch for whether docker answers.
+ * Has docker on the fake machine run a container for each name, with the process it started, or 0 for
+ * one docker does not say runs. Gives a switch for whether docker answers.
  */
 export const containing = (
   m: FakeMachine,
@@ -183,10 +183,12 @@ export const containing = (
       };
     }
 
-    if (line === "docker ps --all --quiet --no-trunc --filter name=devbox-") {
+    if (line === "docker ps --quiet --no-trunc --filter name=devbox-") {
       return ok(
-        Object.keys(docker.containers)
-          .filter((name) => name.includes("devbox-"))
+        Object.entries(docker.containers)
+          .flatMap(([name, pid]) =>
+            name.includes("devbox-") && pid > 0 ? [name] : []
+          )
           .join("\n")
       );
     }

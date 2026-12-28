@@ -38,26 +38,19 @@ export const holderNamed = (name: string) => {
     : ({ kind: "project", name: project } satisfies Holder);
 };
 
-/** devbox's containers, as docker has them now. */
-export interface Containers {
-  /** Whose each one that runs is, by the process docker started it with. */
-  readonly byPid: ReadonlyMap<number, Holder>;
-  /** Whether the machine has the proxy, running or not. */
-  readonly hasProxy: boolean;
-}
-
-const NO_CONTAINERS: Containers = { byPid: new Map(), hasProxy: false };
-
-/** devbox's containers here, and none on a machine without docker. It fails where docker does not answer. */
-export const containersHere = Effect.gen(function* () {
+/**
+ * Whose each of devbox's containers that run now is, by the process docker started it with. None on a
+ * machine without docker. It fails where docker does not answer.
+ */
+export const containersByPid = Effect.gen(function* () {
   const host = yield* Host;
 
   if (!(yield* host.which("docker"))) {
-    return NO_CONTAINERS;
+    return new Map<number, Holder>();
   }
 
   const ids = yield* docker(
-    ["ps", "--all", "--quiet", "--no-trunc", "--filter", "name=devbox-"],
+    ["ps", "--quiet", "--no-trunc", "--filter", "name=devbox-"],
     DOCKER_MS
   );
 
@@ -75,15 +68,14 @@ export const containersHere = Effect.gen(function* () {
           DOCKER_MS
         );
 
-  const holders = printed.split("\n").flatMap((line) => {
-    const [pid = "", name = ""] = line.split(" /");
-    const holder = holderNamed(name);
+  return new Map(
+    printed.split("\n").flatMap((line) => {
+      const [pid = "", name = ""] = line.split(" /");
+      const holder = holderNamed(name);
 
-    return holder === null ? [] : [[Number(pid), holder] as const];
-  });
-
-  return {
-    byPid: new Map(holders.filter(([pid]) => pid > 0)),
-    hasProxy: holders.some(([, holder]) => holder === PROXY_HOLDER),
-  } satisfies Containers;
+      return holder === null || Number(pid) <= 0
+        ? []
+        : [[Number(pid), holder] as const];
+    })
+  );
 });

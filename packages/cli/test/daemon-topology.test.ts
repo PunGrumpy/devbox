@@ -13,7 +13,7 @@ import {
   toldOf,
 } from "@devbox/daemon/connections/memory.ts";
 import type { Look, Memory, Seen } from "@devbox/daemon/connections/memory.ts";
-import { addressOf } from "@devbox/daemon/connections/sockets.ts";
+import { addressOf, isPublic } from "@devbox/daemon/connections/sockets.ts";
 import { packed, unpacked } from "@devbox/machine/connections.ts";
 import type { Connections, Holder } from "@devbox/machine/connections.ts";
 import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
@@ -184,7 +184,7 @@ describe("what devboxd reads of who talks to whom", () => {
     await looking(m);
 
     expect(m.calls.map((argv) => argv.slice(0, 3).join(" "))).toEqual([
-      "docker ps --all",
+      "docker ps --quiet",
       "docker container inspect",
     ]);
     expect(m.probes).toEqual([]);
@@ -372,8 +372,6 @@ describe("a name made to deceive", () => {
 });
 
 describe("a visitor's address", () => {
-  const IN = { local: `${MACHINE} 443`, remote: "2001:db8::77 50000" };
-
   const RELAY: FakeHolder = {
     pid: 60,
     namespace: "machine",
@@ -422,8 +420,9 @@ describe("a visitor's address", () => {
     );
   });
 
-  test("is told at port 443 of a machine without the proxy, whose sites are not devbox's", async () => {
+  test("is not told at a site the machine's own nginx serves, nor is a private one there", async () => {
     const m = makeMachine();
+
     holding(m, [
       INIT,
       {
@@ -432,15 +431,165 @@ describe("a visitor's address", () => {
         name: "nginx",
         cgroup: inService("nginx.service"),
         sockets: [
+          { local: "0.0.0.0 80" },
           { local: "0.0.0.0 443" },
-          { ...IN, remote: "192.0.2.10 50000" },
+          { local: `${MACHINE} 80`, remote: "203.0.113.7 50000" },
+          { local: `${MACHINE} 443`, remote: "203.0.113.7 50001" },
+          { local: `${MACHINE} 443`, remote: "2001:db8::77 50002" },
+          { local: `${MACHINE} 443`, remote: "100.64.0.40 50003" },
         ],
       },
     ]);
 
     expect(linesOf(await looking(m))).toEqual([
-      "service nginx.service in 192.0.2.10 443 x1",
+      "service nginx.service in 1 visitors 80 x1",
+      "service nginx.service in 3 visitors 443 x3",
     ]);
+  });
+
+  test("is not told at a stranger's container whose port docker moved, and a private one there is", async () => {
+    const m = makeMachine();
+
+    holding(m, [
+      INIT,
+      {
+        pid: 700,
+        namespace: "stranger",
+        name: "caddy",
+        sockets: [
+          { local: ":: 8080" },
+          {
+            local: "100.64.0.33 8080",
+            remote: "203.0.113.7 50000",
+            mapped: true,
+          },
+          { local: "2001:db8::33 8080", remote: "2001:db8::77 50001" },
+          { local: "100.64.0.33 8080", remote: "100.64.0.40 50002" },
+          { local: "100.64.0.33 41000", remote: "198.51.100.9 443" },
+        ],
+      },
+    ]);
+
+    containing(m, { stranger: 700 });
+
+    expect(linesOf(await looking(m))).toEqual([
+      "process caddy in 100.64.0.40 8080 x1",
+      "process caddy in 2 visitors 8080 x2",
+      "process caddy out 198.51.100.9 443 x1",
+    ]);
+  });
+
+  test("is not told by docker's relay to a container at another port", async () => {
+    const m = makeMachine();
+
+    holding(m, [
+      INIT,
+      {
+        ...RELAY,
+        sockets: [
+          { local: ":: 8443" },
+          { local: "2001:db8::5 8443", remote: "2001:db8::77 50000" },
+        ],
+      },
+    ]);
+
+    expect(linesOf(await looking(m))).toEqual([
+      "service docker.service in 1 visitors 8443 x1",
+    ]);
+  });
+
+  test("is not told as where a container connects to, once it stopped listening to end what is open", async () => {
+    const m = makeMachine();
+
+    holding(m, [
+      INIT,
+      {
+        pid: 400,
+        namespace: "web",
+        sockets: [{ local: `${WEB} 3000`, remote: "203.0.113.7 50000" }],
+      },
+    ]);
+
+    containing(m, { "devbox-web-3": 400 });
+
+    expect(linesOf(await looking(m))).toEqual([
+      "project web in 1 visitors 3000 x1",
+    ]);
+  });
+
+  test("is told at any other port of the machine, as ssh's is", async () => {
+    const m = makeMachine();
+
+    holding(m, [
+      INIT,
+      {
+        pid: 20,
+        namespace: "machine",
+        name: "sshd",
+        cgroup: inService("ssh.service"),
+        sockets: [
+          { local: ":: 22" },
+          { local: `${MACHINE} 22`, remote: "203.0.113.7 50000", mapped: true },
+          { local: "2001:db8::5 22", remote: "2001:db8::77 50001" },
+        ],
+      },
+    ]);
+
+    expect(linesOf(await looking(m))).toEqual([
+      "service ssh.service in 2001:db8::77 22 x1",
+      "service ssh.service in 203.0.113.7 22 x1",
+    ]);
+  });
+});
+
+describe("an address on the internet", () => {
+  test.each([
+    [9, 255, true],
+    [10, 0, false],
+    [10, 255, false],
+    [11, 0, true],
+    [100, 63, true],
+    [100, 64, false],
+    [100, 127, false],
+    [100, 128, true],
+    [127, 1, false],
+    [169, 253, true],
+    [169, 254, false],
+    [172, 15, true],
+    [172, 16, false],
+    [172, 31, false],
+    [172, 32, true],
+    [192, 167, true],
+    [192, 168, false],
+    [203, 0, true],
+  ])("%d.%d is one: %p, written as IPv4 or as IPv6", (one, two, told) => {
+    const hex = [7, 0, two, one]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase();
+
+    const written = [hex, `0000000000000000FFFF0000${hex}`].map(addressOf);
+
+    expect(written.map((address) => isPublic(address ?? ""))).toEqual([
+      told,
+      told,
+    ]);
+  });
+
+  test.each([
+    ["::1", false],
+    ["::2", true],
+    ["fbff::1", true],
+    ["fc00::1", false],
+    ["fdff::1", false],
+    ["fe7f::1", true],
+    ["fe80::1", false],
+    ["febf::1", false],
+    ["fec0::1", true],
+    ["2001:db8::1", true],
+    ["fc::1", true],
+  ])("%s is one: %p", (address, told) => {
+    expect(isPublic(address)).toBe(told);
   });
 });
 
