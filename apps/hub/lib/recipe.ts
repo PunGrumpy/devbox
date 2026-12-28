@@ -196,6 +196,11 @@ export interface RecipeHub {
 /** What the command pasted on the machine itself sets up. */
 export interface Recipe extends Spec {
   readonly name: string;
+  /**
+   * What a hub on Cloudflare may ask root for there. The command names `workspace` after them, which
+   * is what the hub may ask of a spoke, since devboxd does nothing a list leaves out.
+   */
+  readonly ops: readonly string[];
   readonly hub: RecipeHub;
 }
 
@@ -216,6 +221,7 @@ const HOP =
   /^(?:[A-Za-z_][A-Za-z0-9._-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?::\d{1,5})?$/u;
 
 const TOKEN = /^[A-Za-z0-9_-]+$/u;
+const OP = /^[a-z][a-z-]{0,62}$/u;
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/u;
 const MAX_PORT = 65_535;
 const MAX_HOPS = 4;
@@ -223,24 +229,41 @@ const MAX_HOPS = 4;
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : ids.join(",");
 
-const pasteCommand = ({ agents, apps, hub, name, skills, tools }: Recipe) =>
+const SPOKE_OP = "workspace";
+
+const opsFlag = (ops: readonly string[]) =>
+  `--ops ${[...ops, SPOKE_OP].join(",")}`;
+
+const FETCH = `curl -fsSL ${INSTALL_URL} |`;
+
+const joining = (code: string) => `${FETCH} DEVBOX_JOIN=${code} sh -s -- up`;
+
+const pasteCommand = ({
+  agents,
+  apps,
+  hub,
+  name,
+  ops,
+  skills,
+  tools,
+}: Recipe) =>
   [
-    `curl -fsSL ${INSTALL_URL} | sh -s -- up`,
+    hub.join === null ? `${FETCH} sh -s -- up` : joining(hub.join.code),
     `--name ${name}`,
     `--agents ${listed(agents)}`,
     `--apps ${listed(apps)}`,
     `--tools ${listed(tools)}`,
     `--skills ${listed(skills)}`,
     `--spoke --trust=${hub.key}`,
-    hub.join === null
-      ? null
-      : `--hub-url ${hub.join.url} --join=${hub.join.code}`,
+    hub.join === null ? null : `--hub-url ${hub.join.url} ${opsFlag(ops)}`,
   ]
     .filter((part) => part !== null)
     .join(" ");
 
 const isPort = (port: number) =>
   Number.isInteger(port) && port >= 1 && port <= MAX_PORT;
+
+const opsFit = (ops: readonly string[]) => ops.every((op) => OP.test(op));
 
 const hopFits = (hop: string) => {
   const [, port] = hop.split(":");
@@ -299,8 +322,9 @@ export const targetProblems = (target: Target) => {
   return problems;
 };
 
-const joinFits = (join: RecipeHub["join"]) =>
-  join === null || (ORIGIN.test(join.url) && TOKEN.test(join.code));
+const joinFits = ({ hub: { join }, ops }: Recipe) =>
+  join === null ||
+  (ORIGIN.test(join.url) && TOKEN.test(join.code) && opsFit(ops));
 
 /**
  * The one command, pasted on the machine, that installs devbox there and joins it to the hub, or
@@ -309,7 +333,7 @@ const joinFits = (join: RecipeHub["join"]) =>
 export const commandFor = (recipe: Recipe) => {
   const problems = nameProblems(recipe.name);
 
-  if (!TOKEN.test(recipe.hub.key) || !joinFits(recipe.hub.join)) {
+  if (!TOKEN.test(recipe.hub.key) || !joinFits(recipe)) {
     problems.hub = "The hub gave a key, address or code this page cannot use.";
   }
 

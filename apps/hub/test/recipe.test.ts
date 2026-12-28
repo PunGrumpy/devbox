@@ -35,6 +35,7 @@ const recipe = (fields: Partial<Recipe> = {}) => {
     apps: [],
     hub: JOIN,
     name: "edge-7",
+    ops: ["project", "deploy"],
     skills: [],
     tools: [],
     ...fields,
@@ -67,7 +68,7 @@ const built = (input: Recipe) => {
 };
 
 const stubs = mkdtempSync(path.join(tmpdir(), "recipe-"));
-const PRINT_WORDS = String.raw`printf '%s\0' "$@"`;
+const PRINT_WORDS = String.raw`printf '%s\0' "$@" "in DEVBOX_JOIN: $DEVBOX_JOIN"`;
 
 const stub = (name: string, body: string) => {
   const file = path.join(stubs, name);
@@ -120,15 +121,17 @@ describe("commandFor on the machine", () => {
 
   test("installs devbox, names the machine, and joins the hub with its code", () => {
     expect(built(recipe())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools none --skills none --spoke --trust=${KEY} --hub-url ${URL} --join=${CODE}`
+      `curl -fsSL ${INSTALL_URL} | DEVBOX_JOIN=${CODE} sh -s -- up --name edge-7 --agents claude,codex --apps none --tools none --skills none --spoke --trust=${KEY} --hub-url ${URL} --ops project,deploy,workspace`
     );
   });
 
-  test("a code that starts with '-' stays one word with --join, so devbox reads it as the code", () => {
+  test("the code goes in the environment, which no process list shows, whatever it starts with", () => {
     const words = dashedCode();
 
-    expect(words).toContain("--join=-made-up-code");
-    expect(words).not.toContain("--join");
+    expect(words.at(-1)).toBe("in DEVBOX_JOIN: -made-up-code");
+    expect(
+      words.slice(0, -1).filter((word) => word.includes("made-up-code"))
+    ).toEqual([]);
   });
 
   test("on a hub without Cloudflare, it trusts the hub's key and joins nothing", () => {
@@ -146,6 +149,7 @@ describe("commandFor on the machine", () => {
       "none",
       "--spoke",
       `--trust=${KEY}`,
+      "in DEVBOX_JOIN: ",
     ]);
   });
 
@@ -188,7 +192,15 @@ const SKILL_SETS: readonly (readonly SkillRef[])[] = [
   refsOf(["vercel/turborepo", "acme/skills@grill-me", "acme/skills@one"]),
 ];
 
-const expectedUp = ({ agents, apps, hub, name, skills, tools }: Recipe) => [
+const expectedUp = ({
+  agents,
+  apps,
+  hub,
+  name,
+  ops,
+  skills,
+  tools,
+}: Recipe) => [
   "up",
   "--name",
   name,
@@ -204,7 +216,8 @@ const expectedUp = ({ agents, apps, hub, name, skills, tools }: Recipe) => [
   `--trust=${hub.key}`,
   ...(hub.join === null
     ? []
-    : ["--hub-url", hub.join.url, `--join=${hub.join.code}`]),
+    : ["--hub-url", hub.join.url, "--ops", [...ops, "workspace"].join(",")]),
+  `in DEVBOX_JOIN: ${hub.join?.code ?? ""}`,
 ];
 
 describe("commandFor, every combination", () => {
@@ -265,6 +278,10 @@ describe("commandFor refuses what could carry a shell word", () => {
     { key: KEY, join: { code: CODE, url: "ftp://hub.example.com" } },
   ])("hub %j", (hub) => {
     expect(refused(recipe({ hub }))).toEqual(["hub"]);
+  });
+
+  test("an op", () => {
+    expect(refused(recipe({ ops: ["project", "op;id"] }))).toEqual(["hub"]);
   });
 });
 

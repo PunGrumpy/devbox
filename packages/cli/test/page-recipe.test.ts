@@ -78,6 +78,7 @@ describe("the hub page's New machine", () => {
       ...DEFAULTS,
       hub: { join: null, key: "made-up-key" },
       name: "edge-7",
+      ops: [],
     });
 
     if (!built.ok) {
@@ -123,6 +124,7 @@ describe("the hub page's New machine", () => {
       apps: ["herdr", "orca"],
       hub: { join: null, key: "made-up-key" },
       name: "edge-7",
+      ops: [],
       tools: ["node", "uv"],
       skills: refsOf(["vercel/turborepo", "acme/skills@grill-me"]),
     });
@@ -156,6 +158,7 @@ describe("the hub page's New machine", () => {
       apps: [],
       hub: { join: null, key: "made-up-key" },
       name: "edge-7",
+      ops: [],
       tools: [],
       skills: [],
     });

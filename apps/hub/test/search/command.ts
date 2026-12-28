@@ -1,3 +1,4 @@
+import { OPS } from "@/lib/provision";
 import {
   AGENTS,
   APPS,
@@ -125,11 +126,20 @@ const typedOf = (steps: readonly CommandStep[]) => {
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : ids.join(",");
 
-const wantedWords = ({ agents, apps, hub, name, skills, tools }: Recipe) => [
+const wantedWords = ({
+  agents,
+  apps,
+  hub,
+  name,
+  ops,
+  skills,
+  tools,
+}: Recipe) => [
   "curl",
   "-fsSL",
   INSTALL_URL,
   "|",
+  `DEVBOX_JOIN=${hub.join?.code}`,
   "sh",
   "-s",
   "--",
@@ -148,7 +158,8 @@ const wantedWords = ({ agents, apps, hub, name, skills, tools }: Recipe) => [
   `--trust=${hub.key}`,
   "--hub-url",
   hub.join?.url,
-  `--join=${hub.join?.code}`,
+  "--ops",
+  [...ops, "workspace"].join(","),
 ];
 
 const ONE_WORD = /^[A-Za-z0-9@:/.,_-]+$/u;
@@ -183,6 +194,7 @@ export const command: Search<CommandStep> = {
       apps: APPS.flatMap(({ id }) => (ticked.has(id) ? [id] : [])),
       hub: { join: { code: typed.code, url: typed.url }, key: typed.key },
       name: typed.name,
+      ops: OPS.flatMap(({ op }) => (steps.length % 2 === 0 ? [op] : [])),
       skills: refsOf([typed.skill]),
       tools: TOOLS.flatMap(({ id }) => (ticked.has(id) ? [id] : [])),
     } satisfies Recipe;

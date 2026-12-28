@@ -30,6 +30,7 @@ import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
 import { refsOf } from "@/lib/skills";
 
 import { machine } from "./support/machine";
+import { textOf } from "./support/markup";
 import { step } from "./support/step";
 
 const KEY = "-pub-key-123";
@@ -78,6 +79,26 @@ describe("A machine I code on", () => {
     expect(html).not.toContain('role="radiogroup"');
     expect(html).not.toContain("Install over ssh");
     expect(html).not.toContain(">Install<");
+  });
+
+  test("a hub on Cloudflare says what root runs there, that it asks first, and what the hub may ask root for", () => {
+    const html = sheet(true);
+
+    expect(html).toContain(
+      "On Linux with systemd it then asks whether to install devboxd, which runs as root"
+    );
+    expect(html).toContain(
+      "T3 Code, the agents and the tools run as you, not root"
+    );
+    expect(html).toContain("On this machine the hub may run projects");
+    expect(html).toContain('aria-label="Change what the hub may do there"');
+  });
+
+  test("a hub on a machine, which reaches no devboxd, says nothing of root's", () => {
+    const html = sheet(false);
+
+    expect(html).not.toContain("devboxd");
+    expect(html).not.toContain("On this machine the hub may");
   });
 
   test("a hub on a machine shows the command at once: install, name, devbox's defaults, and trust in its key", () => {
@@ -368,7 +389,7 @@ describe("A machine I code on, by its command", () => {
     const html = pasted(play(...MINT));
 
     expect(html).toContain("Run this on edge-7<");
-    expect(html).toContain(`--join=${MINTED.code}`);
+    expect(textOf(html)).toContain(`DEVBOX_JOIN=${MINTED.code} sh -s -- up`);
     expect(html).toMatch(
       /One use · works for <span class="tabular-nums">9:41<\/span> more/u
     );
@@ -384,7 +405,7 @@ describe("A machine I code on, by its command", () => {
       "Waiting for edge-7 to connect… Keep this open."
     );
     expect(html).toContain("motion-safe:animate-[working");
-    expect(html).toContain(`--join=${MINTED.code}`);
+    expect(textOf(html)).toContain(`DEVBOX_JOIN=${MINTED.code} sh -s -- up`);
     expect(html).toContain('aria-label="Copy command"');
     expect(html).toContain("9:41");
     expect(html).not.toContain("Open edge-7");
