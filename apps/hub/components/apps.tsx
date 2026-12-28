@@ -1,3 +1,5 @@
+import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar";
+
 import { Logo } from "@/components/logo";
 import { Clipped, MetricPeek } from "@/components/popover";
 import { appsWithT3Of, attentionShown, circlesOf } from "@/lib/apps";
@@ -65,11 +67,13 @@ export const AppMarks = ({
           key={circle.id}
           style={{ zIndex: circles.length - index }}
         >
-          <span
+          <Avatar
             className={`grid size-5 place-items-center overflow-hidden rounded-full ${index === 0 ? "" : "mask-[radial-gradient(circle_at_-4px_50%,transparent_11px,black_11.5px)]"} ${MARK[circle.stopped ? "stopped" : "running"]}`}
           >
-            <Logo fit id={circle.id} name={circle.name} size={11} />
-          </span>
+            <AvatarFallback className="contents">
+              <Logo fit id={circle.id} name={circle.name} size={11} />
+            </AvatarFallback>
+          </Avatar>
           {circle.attention ? (
             <span
               aria-hidden="true"
