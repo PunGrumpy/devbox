@@ -36,7 +36,7 @@ import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { canCopyFrom } from "@/lib/copy-setup";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
-import { specLike } from "@/lib/like";
+import { joiningOf, specLike, takesPlaceOf } from "@/lib/like";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, sameSpec } from "@/lib/recipe";
@@ -619,13 +619,18 @@ const useWatchCopy = (
 const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
   const base = useId();
   const waiting = withoutSpoke(machines).map(({ name }) => name);
-  const installers = installersOf(machines);
-  const sources = machines.filter(canCopyFrom);
 
   const [sheet, dispatch] = useReducer(
     sheetReducer,
-    { installer: installers[0] ?? "", name: waiting[0] ?? "" },
+    { installer: installersOf(machines)[0] ?? "", name: waiting[0] ?? "" },
     ({ installer, name }) => startSheet(name, installer)
+  );
+
+  const joining = joiningOf(machines, sheet);
+  const installers = installersOf(machines.filter((one) => one !== joining));
+
+  const sources = machines.filter(
+    (one) => canCopyFrom(one) && (one !== joining || one.name === sheet.like)
   );
 
   const asks = useRef(0);
@@ -793,7 +798,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
           )}
           <ArrivalStep
             dispatch={dispatch}
-            from={from}
+            from={from === null || takesPlaceOf(from, sheet) ? null : from}
             machines={machines}
             number={first + 1}
             sheet={sheet}

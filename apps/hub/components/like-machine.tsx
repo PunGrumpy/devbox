@@ -20,7 +20,7 @@ import {
 } from "@/lib/copy-setup";
 import { copyingStore, copyingTo, getServerCopyings } from "@/lib/copying";
 import { countWords } from "@/lib/host";
-import { accountsLike, followingOf, specLike } from "@/lib/like";
+import { accountsLike, followingOf, specLike, takesPlaceOf } from "@/lib/like";
 import type { Following } from "@/lib/like";
 import { osOf } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -37,6 +37,14 @@ const Comes = ({ from, sheet }: { from: Machine; sheet: Sheet }) => {
 
   if (all === 0) {
     return null;
+  }
+
+  if (takesPlaceOf(from, sheet)) {
+    return (
+      <p className="text-muted text-sm leading-normal">
+        {`By the name ${from.name} the new machine takes the place of the first on this hub, and none of its accounts come. Another name keeps both, and brings them.`}
+      </p>
+    );
   }
 
   return (

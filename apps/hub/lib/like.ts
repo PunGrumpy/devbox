@@ -1,10 +1,13 @@
 import { onlyAccounts, pickedKeys, setupCopy } from "@/lib/copy-setup";
 import { standingOf } from "@/lib/copy-standing";
 import type { Copying } from "@/lib/copying";
+import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS } from "@/lib/recipe";
 import type { Spec } from "@/lib/recipe";
 import { chosenSpec, shownTicks } from "@/lib/setup";
+import { arrivalOf } from "@/lib/sheet";
+import type { Sheet } from "@/lib/sheet";
 
 /** What a new machine starts out with to be like `machine`, or null where that one does not say. */
 export const specLike = (machine: Machine) => {
@@ -12,6 +15,22 @@ export const specLike = (machine: Machine) => {
 
   return spec === null ? null : shownTicks(machine, spec);
 };
+
+/**
+ * The new machine, once the hub has it. The form leaves it out of what it offers, so that nothing
+ * moves on it as that machine joins and says what it has.
+ */
+export const joiningOf = (machines: readonly Machine[], sheet: Sheet) => {
+  const arrival = arrivalOf(sheet);
+
+  return arrival.kind === "arrived" || arrival.kind === "waiting"
+    ? machineNamed(machines, arrival.name)
+    : null;
+};
+
+/** Whether the new machine gets the name of `from`, and with it the place of `from` on the hub. */
+export const takesPlaceOf = (from: Machine, { name }: Pick<Sheet, "name">) =>
+  machineNamed([from], name.trim()) !== null;
 
 const madeWith = (from: Machine, { agents, apps, skills, tools }: Spec) =>
   ({

@@ -257,4 +257,58 @@ describe("A machine like one you have", () => {
     );
     expect(asks).toEqual([]);
   });
+
+  test("keeps its steps as they were when the new machine joins and says what it has", async () => {
+    await see(machine("edge-7"));
+
+    await nameIt("build-2");
+
+    const before = steps();
+    const fields = main()?.querySelectorAll("fieldset").length;
+
+    await press("Copy command");
+    await see(machine("edge-7"), setUp("build-2", { agents: ["claude"] }));
+
+    expect(said()).toContain("build-2 is connected");
+    expect(steps()).toEqual(before);
+    expect(main()?.querySelectorAll("fieldset")).toHaveLength(fields ?? 0);
+  });
+
+  test("offers no machine to start from that is only now joining", async () => {
+    await see(edge());
+    await press("edge-7");
+    await nameIt("build-2");
+    await press("Copy command");
+    await see(edge(), setUp("build-2", { agents: ["claude"] }));
+
+    expect(buttons().map(({ textContent }) => textContent)).not.toContain(
+      "build-2"
+    );
+    expect(chosen()[0]).toStartWith("edge-7");
+  });
+
+  test("promises no accounts to one that takes the name of the first", async () => {
+    const gone = edge({ state: "offline", spoke: null });
+
+    await see(gone);
+    await press("edge-7");
+    await nameIt("EDGE-7");
+
+    expect(said()).toContain(
+      "By the name edge-7 the new machine takes the place of the first on this hub, and none of its accounts come. Another name keeps both, and brings them."
+    );
+    expect(said()).not.toContain("come too");
+
+    await press("Copy command");
+
+    expect(chosen()[0]).toStartWith("edge-7");
+
+    await see(edge({ accounts: [] }));
+
+    expect(said()).toContain("EDGE-7 is connected");
+    expect(chosen()[0]).toStartWith("edge-7");
+    expect(said()).not.toContain("Over SSH");
+    expect(said()).not.toContain("See what is left");
+    expect(asks).toEqual([]);
+  });
 });
