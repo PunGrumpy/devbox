@@ -76,6 +76,11 @@ export interface Asked {
   readonly change: Option.Option<Change>;
 }
 
+const ENDS = /^(?<first>.)[^@]*@/u;
+
+/** `named` as everybody with a role may read it: of an email the first letter and the domain. */
+export const forRecord = (named: string) => named.replace(ENDS, "$<first>…@");
+
 const naming =
   (...names: readonly (keyof Fields)[]) =>
   (fields: Fields) => {
@@ -181,16 +186,19 @@ export const loginOf = (by: Option.Option<Asker>) =>
     onSome: (asker) => (asker.kind === "person" ? asker.login : ""),
   });
 
-const TABLE = `CREATE TABLE IF NOT EXISTS record (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  at INTEGER NOT NULL,
-  person TEXT,
-  login TEXT,
-  action TEXT NOT NULL,
-  machine TEXT,
-  about TEXT NOT NULL,
-  status INTEGER
-)`;
+export const RECORD_TABLES = [
+  `CREATE TABLE IF NOT EXISTS record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    person TEXT,
+    login TEXT,
+    action TEXT NOT NULL,
+    machine TEXT,
+    about TEXT NOT NULL,
+    status INTEGER
+  )`,
+  "CREATE INDEX IF NOT EXISTS record_at ON record (at)",
+];
 
 const TRIM = `DELETE FROM record WHERE id IN (
   SELECT id FROM record
@@ -198,8 +206,6 @@ const TRIM = `DELETE FROM record WHERE id IN (
   ORDER BY id
   LIMIT MAX(0, (SELECT COUNT(*) FROM record) - ?)
 )`;
-
-const BY_TIME = "CREATE INDEX IF NOT EXISTS record_at ON record (at)";
 
 const Row = Schema.Struct({
   id: Schema.Number,
@@ -298,8 +304,9 @@ export const recordIn = ({ atomically, sql }: HubDatabase) => {
   const open = new Set<number>();
 
   const ready = madeOnce(() => {
-    sql(TABLE);
-    sql(BY_TIME);
+    for (const statement of RECORD_TABLES) {
+      sql(statement);
+    }
   });
 
   return {
