@@ -4,6 +4,7 @@ import path from "node:path";
 import { formatBytes, Output, plural } from "@devbox/machine/output.ts";
 import {
   absolutePath,
+  exists,
   isUnderRoot,
   rebase,
   slugOf,
@@ -460,9 +461,6 @@ const slugMoves = Effect.fn("slugMoves")(function* (move: RootMove) {
 const scan = (homes: readonly ClaudeHome[], moves: readonly SlugMove[]) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-
-    const exists = (dir: string) =>
-      fs.exists(dir).pipe(Effect.orElseSucceed(() => false));
 
     const realOrSelf = (dir: string) =>
       fs.realPath(dir).pipe(Effect.orElseSucceed(() => dir));

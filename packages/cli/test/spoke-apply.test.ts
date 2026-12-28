@@ -4,26 +4,22 @@ import path from "node:path";
 
 import { choicesOf, withChoices } from "@devbox/daemon/apply.ts";
 import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import { Chosen, SpokeAnswer } from "@devbox/machine/vitals.ts";
-import { Effect, Result, Schema } from "effect";
+import { Chosen } from "@devbox/machine/vitals.ts";
+import { Result, Schema } from "effect";
 
-import { freePort } from "../src/machine/proxy.ts";
+import { recordFile, recordedUp } from "./support/files.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
-import { dashedHubKey } from "./support/keys.ts";
-import { devbox, start, waitForSpoke, withT3 } from "./support/run.ts";
+import { devbox, up } from "./support/run.ts";
 import { REFUSED_SKILLS } from "./support/skills.ts";
+import { KEY, ask, readAnswer, running } from "./support/spoke.ts";
 
-const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
 const AppsFile = Schema.Struct({ apps: Schema.Array(Schema.String) });
 
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
 const HERDR = "https://herdr.dev/install.sh";
 
 const CHOICES = {
@@ -201,18 +197,6 @@ describe("what an apply may ask for", () => {
   });
 });
 
-const up = async (m: FakeMachine, ...args: readonly string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
-
-const machineFile = (m: FakeMachine) =>
-  path.join(m.home, ".config/devbox/machine.json");
-
 const appsFile = (m: FakeMachine) =>
   path.join(m.home, ".config/devbox/apps.json");
 
@@ -245,36 +229,10 @@ const setUp = async (...args: readonly string[]) => {
   return m;
 };
 
-const running = async (m: FakeMachine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), `--trust=${KEY}`],
-    { machine: m }
-  );
-
-  await waitForSpoke(spoke);
-
-  return { spoke, base: `http://127.0.0.1:${port}` };
-};
-
-const apply = async (base: string, fields: Fields) => {
-  const challenge = await fetch(`${base}/api/challenge`);
-  const { nonce } = readJson(ChallengeSchema, await challenge.text());
-  const signed = signRequest(hubKey, new Date(), nonce, "apply", fields);
-
-  return await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signed.headers },
-    body: signed.body,
-  });
-};
-
 const chosenOf = async (base: string) => {
-  const response = await fetch(`${base}/api/spoke`);
+  const { chosen } = await readAnswer(base);
 
-  return Schema.decodeUnknownSync(SpokeAnswer)(await response.text()).chosen;
+  return chosen;
 };
 
 const startedUps = (m: FakeMachine) => {
@@ -294,10 +252,7 @@ describe("an apply a trusted hub signed", () => {
   test("runs devbox up with the machine's own flags and the new choices, and the spoke then reports them", async () => {
     const m = await setUp();
 
-    const recorded = readJson(
-      Schema.Struct({ up: Schema.Array(Schema.String) }),
-      readFileSync(machineFile(m), "utf-8")
-    ).up;
+    const recorded = recordedUp(m);
 
     const { spoke, base } = await running(m);
 
@@ -310,7 +265,7 @@ describe("an apply a trusted hub signed", () => {
         skillRefs: [],
       });
 
-      const response = await apply(base, {
+      const response = await ask(base, "apply", {
         agents: "none",
         apps: "t3,herdr",
         tools: "none",
@@ -323,12 +278,7 @@ describe("an apply a trusted hub signed", () => {
       )(await response.json());
 
       expect(asked).toBe(true);
-      const reportResponse = await fetch(`${base}/api/spoke`);
-
-      const report = Schema.decodeUnknownSync(SpokeAnswer)(
-        await reportResponse.text()
-      );
-
+      const report = await readAnswer(base);
       const reportedRun = report.runs?.[0]?.id;
 
       if (reportedRun === undefined) {
@@ -374,7 +324,7 @@ describe("an apply a trusted hub signed", () => {
     const { spoke, base } = await running(m);
 
     try {
-      const response = await apply(base, {
+      const response = await ask(base, "apply", {
         agents: "none",
         apps: "t3",
         tools: "none",
@@ -405,7 +355,7 @@ describe("an apply a trusted hub signed", () => {
     const { spoke, base } = await running(m);
 
     try {
-      const response = await apply(base, {
+      const response = await ask(base, "apply", {
         agents: "none",
         apps: "t3",
         tools: "none",
@@ -440,7 +390,7 @@ describe("an apply a trusted hub signed", () => {
     try {
       const statuses = await Promise.all(
         REFUSED_SKILLS.map(async (skills) => {
-          const response = await apply(base, {
+          const response = await ask(base, "apply", {
             agents: "none",
             apps: "t3",
             tools: "none",
@@ -463,7 +413,7 @@ describe("an apply a trusted hub signed", () => {
     const { spoke, base } = await running(m);
 
     try {
-      const response = await apply(base, {
+      const response = await ask(base, "apply", {
         agents: "none",
         apps: "t3",
         tools: "none",
@@ -489,7 +439,7 @@ describe("an apply a trusted hub signed", () => {
     const { spoke, base } = await running(m);
 
     try {
-      const response = await apply(base, {
+      const response = await ask(base, "apply", {
         agents: "none",
         apps: "orca",
         tools: "none",
@@ -520,8 +470,8 @@ describe("an apply a trusted hub signed", () => {
 
     try {
       const fields = { agents: "claude", apps: "none", tools: "none" };
-      const first = await apply(base, fields);
-      const second = await apply(base, fields);
+      const first = await ask(base, "apply", fields);
+      const second = await ask(base, "apply", fields);
       expect([first.status, second.status]).toEqual([202, 409]);
       expect(startedUps(m)).toHaveLength(1);
     } finally {
@@ -549,7 +499,7 @@ describe("an apply a trusted hub signed", () => {
             { agents: "claude", apps: "none", tools: "none", skills: "vim" },
           ] satisfies Fields[]
         ).map(async (fields) => {
-          const response = await apply(base, fields);
+          const response = await ask(base, "apply", fields);
           readJson(ErrorSchema, await response.text());
 
           return response.status;
@@ -570,7 +520,7 @@ describe("an apply a trusted hub signed", () => {
     const { spoke, base } = await running(m);
 
     try {
-      const response = await apply(base, {
+      const response = await ask(base, "apply", {
         agents: "none",
         apps: "herdr",
         tools: "none",
@@ -613,13 +563,13 @@ describe("an apply a trusted hub signed", () => {
 
     const record = readJson(
       Schema.Struct({ up: Schema.Array(Schema.String) }),
-      readFileSync(machineFile(m), "utf-8")
+      readFileSync(recordFile(m), "utf-8")
     );
 
     writeFileSync(
-      machineFile(m),
+      recordFile(m),
       JSON.stringify({
-        ...JSON.parse(readFileSync(machineFile(m), "utf-8")),
+        ...JSON.parse(readFileSync(recordFile(m), "utf-8")),
         up: [...record.up, "--rex"],
       })
     );
@@ -630,7 +580,7 @@ describe("an apply a trusted hub signed", () => {
       const before = await chosenOf(base);
       expect(before?.apps).toEqual(["t3", "rex"]);
 
-      const response = await apply(base, {
+      const response = await ask(base, "apply", {
         agents: "none",
         apps: "t3",
         tools: "none",
@@ -702,10 +652,7 @@ describe("the apps a spoke reports as chosen", () => {
     rmSync(appsFile(m));
     expect(await chosenAppsOn(m)).toEqual(["t3"]);
 
-    const recorded = readJson(
-      Schema.Struct({ up: Schema.Array(Schema.String) }),
-      readFileSync(machineFile(m), "utf-8")
-    ).up;
+    const recorded = recordedUp(m);
 
     const replayed = await devbox(
       { HOME: m.home, PATH: "/usr/bin:/bin" },

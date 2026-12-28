@@ -12,16 +12,10 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { Schema } from "effect";
-
+import { recordedUp } from "./support/files.ts";
 import { makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { readJson } from "./support/json.ts";
-import { devbox, withT3 } from "./support/run.ts";
-
-const MachineRecordSchema = Schema.Struct({
-  up: Schema.Array(Schema.String),
-});
+import { up } from "./support/run.ts";
 
 const TOKEN = Buffer.from(
   JSON.stringify({ a: "made-up", t: "made-up", s: "made-up" })
@@ -76,18 +70,6 @@ const unitPath = (m: ReturnType<typeof makeMachine>) =>
 
 const machineJson = (m: ReturnType<typeof makeMachine>) =>
   readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8");
-
-const recordedUp = (m: ReturnType<typeof makeMachine>) =>
-  readJson(MachineRecordSchema, machineJson(m)).up;
-
-const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
 
 const docsUnit = () => {
   const page = readFileSync(

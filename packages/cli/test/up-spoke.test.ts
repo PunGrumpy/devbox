@@ -11,28 +11,14 @@ import {
 import path from "node:path";
 
 import { publicKeyOf } from "@devbox/machine/signed.ts";
-import { Schema } from "effect";
 
+import { recordedUp } from "./support/files.ts";
 import { makeMachine, UNIT_SELF } from "./support/host.ts";
-import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
-import { devbox, withT3 } from "./support/run.ts";
+import { devbox, up } from "./support/run.ts";
 
 const KEY_A = publicKeyOf(dashedHubKey());
 const KEY_B = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
-
-const MachineRecordSchema = Schema.Struct({
-  up: Schema.Array(Schema.String),
-});
-
-const up = async (m: ReturnType<typeof makeMachine>, ...args: string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
 
 const HUB = "https://hub.example.com";
 const OTHER_HUB = "https://other-hub.example.com";
@@ -64,12 +50,6 @@ const hubThatTakes = (m: ReturnType<typeof makeMachine>) => {
 
 const unitPath = (m: ReturnType<typeof makeMachine>) =>
   path.join(m.home, ".config/systemd/user/devbox-spoke.service");
-
-const recorded = (m: ReturnType<typeof makeMachine>) =>
-  readJson(
-    MachineRecordSchema,
-    readFileSync(path.join(m.home, ".config/devbox/machine.json"), "utf-8")
-  ).up;
 
 describe("devbox up --spoke", () => {
   test("keeps the spoke running on loopback, and then has nothing to do", async () => {
@@ -110,7 +90,7 @@ describe("devbox up --spoke", () => {
     expect(readFileSync(unitPath(m), "utf-8")).toContain(
       `spoke --host 100.64.0.21 --port 3782 --trust=${KEY_A} --trust=${KEY_B}\n`
     );
-    expect(recorded(m)).toEqual([
+    expect(recordedUp(m)).toEqual([
       "--data",
       m.home,
       "--port",
@@ -143,7 +123,7 @@ describe("devbox up --spoke", () => {
       "edge-7",
       "--no-setup"
     );
-    const again = await up(m, ...recorded(m));
+    const again = await up(m, ...recordedUp(m));
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
   });
@@ -223,7 +203,7 @@ describe("devbox up --spoke", () => {
       `spoke --host 127.0.0.1 --port 3782 --trust=${KEY_A} --hub-url ${HUB} --t3 ${m.home}/.local/bin/t3 --t3-port 3773\n`
     );
 
-    for (const said of [r.out, r.err, unit, JSON.stringify(recorded(m))]) {
+    for (const said of [r.out, r.err, unit, JSON.stringify(recordedUp(m))]) {
       expect(said).not.toContain(JOIN_TOKEN);
       expect(said).not.toContain(CODE);
     }
@@ -256,7 +236,7 @@ describe("devbox up --spoke", () => {
     expect(r.code).toBe(0);
     expect(r.err).toContain(`joined the hub at ${HUB} as edge-7`);
     expect(readFileSync(joinFile(m), "utf-8")).toBe(JOIN_TOKEN);
-    expect(JSON.stringify(recorded(m))).not.toContain(CODE);
+    expect(JSON.stringify(recordedUp(m))).not.toContain(CODE);
   });
 
   test("the recorded flags carry --hub-url and not --join, so an update runs again cleanly", async () => {
@@ -272,11 +252,11 @@ describe("devbox up --spoke", () => {
       CODE
     );
 
-    expect(recorded(m)).toContain("--hub-url");
-    expect(recorded(m)).toContain(HUB);
-    expect(recorded(m)).not.toContain("--join");
+    expect(recordedUp(m)).toContain("--hub-url");
+    expect(recordedUp(m)).toContain(HUB);
+    expect(recordedUp(m)).not.toContain("--join");
 
-    const again = await up(m, ...recorded(m));
+    const again = await up(m, ...recordedUp(m));
     expect(again.code).toBe(0);
     expect(again.err).toContain("No changes.");
     expect(m.requests).toHaveLength(1);
@@ -325,7 +305,7 @@ describe("devbox up --spoke", () => {
     hubThatTakes(m);
     await up(m, "--spoke", "--hub-url", HUB, "--join", CODE);
     const unit = readFileSync(unitPath(m), "utf-8");
-    const flags = recorded(m);
+    const flags = recordedUp(m);
 
     const r = await up(m, "--spoke", "--hub-url", OTHER_HUB);
 
@@ -334,7 +314,7 @@ describe("devbox up --spoke", () => {
     expect(r.err).toContain("--join");
     expect(r.err).not.toContain(JOIN_TOKEN);
     expect(readFileSync(unitPath(m), "utf-8")).toBe(unit);
-    expect(recorded(m)).toEqual(flags);
+    expect(recordedUp(m)).toEqual(flags);
     expect(readFileSync(joinFile(m), "utf-8")).toBe(JOIN_TOKEN);
   });
 

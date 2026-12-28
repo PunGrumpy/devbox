@@ -9,6 +9,7 @@ import {
 } from "@devbox/machine/daemon-config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { exists } from "@devbox/machine/paths.ts";
 import { DAEMON_UNIT } from "@devbox/machine/unit-names.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
@@ -30,11 +31,8 @@ import {
 
 const stopUnit = Effect.gen(function* () {
   const host = yield* Host;
-  const fs = yield* FileSystem.FileSystem;
 
-  const installed = yield* fs
-    .exists(daemonUnitPath(host.etc))
-    .pipe(Effect.orElseSucceed(() => false));
+  const installed = yield* exists(daemonUnitPath(host.etc));
 
   if (installed) {
     yield* systemctl("disable", "--now", DAEMON_UNIT);
@@ -69,9 +67,7 @@ const removeIfThere = (
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
 
-    const there = yield* fs
-      .exists(target)
-      .pipe(Effect.orElseSucceed(() => false));
+    const there = yield* exists(target);
 
     if (there) {
       yield* fs.remove(target, { recursive, force: true }).pipe(

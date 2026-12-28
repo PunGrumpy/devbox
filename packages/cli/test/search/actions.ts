@@ -34,6 +34,7 @@ import type { Attachment } from "../../src/hub/sample.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { freePort } from "../../src/machine/proxy.ts";
 import { SIGNED_IN, SIGNED_OUT } from "../support/callers.ts";
+import { recordFile } from "../support/files.ts";
 import { endRun, makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine, FakeSocket } from "../support/host.ts";
 import { memoryKv } from "../support/kv.ts";
@@ -346,9 +347,6 @@ const diskOf = (box: Pick<Box, "room">) =>
       } satisfies FileSystem.FileSystem;
     })
   );
-
-const recordFile = (m: FakeMachine) =>
-  path.join(m.home, ".config", "devbox", "machine.json");
 
 const setUp = (m: FakeMachine, name: string, token: string) => {
   const dir = path.dirname(recordFile(m));

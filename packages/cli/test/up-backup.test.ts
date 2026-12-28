@@ -4,18 +4,9 @@ import path from "node:path";
 
 import { envFile } from "./support/backup.ts";
 import { makeMachine, UNIT_SELF } from "./support/host.ts";
-import { devbox, withT3 } from "./support/run.ts";
+import { up } from "./support/run.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
-
-const up = async (m: Machine, ...args: string[]) =>
-  await devbox(
-    { HOME: m.home, PATH: "/usr/bin:/bin" },
-    ["up", ...withT3(args)],
-    {
-      machine: m,
-    }
-  );
 
 const MUTATING =
   /^(?:<detached>|<stop>|tee|npm install|apt-get|git config --global (?:--add|--unset-all)|systemctl (?:enable|restart|daemon-reload)|loginctl enable-linger)/u;

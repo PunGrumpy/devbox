@@ -1,35 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
 import { fleetSnapshot, Report, ReportFields } from "@devbox/machine/fleet.ts";
-import { SpokeAnswer } from "@devbox/machine/vitals.ts";
-import { DateTime, Effect, Schema } from "effect";
+import { DateTime, Schema } from "effect";
 
-import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { poll, start } from "./support/run.ts";
+import { answerOf } from "./support/spoke.ts";
 
 const NOW = DateTime.makeUnsafe("2026-12-06T12:00:00.000Z");
 
 const unitsOf = async (m: FakeMachine) => {
-  const port = await Effect.runPromise(freePort);
+  const { units } = await answerOf(m);
 
-  const spoke = start({ HOME: m.home }, ["spoke", "--port", String(port)], {
-    machine: m,
-  });
-
-  try {
-    await poll(
-      () => (spoke.err().includes("spoke:") ? true : undefined),
-      100,
-      20
-    );
-    const response = await fetch(`http://127.0.0.1:${port}/api/spoke`);
-
-    return Schema.decodeUnknownSync(SpokeAnswer)(await response.text()).units;
-  } finally {
-    await spoke.stop();
-  }
+  return units;
 };
 
 const running = (restarts: number) => ({

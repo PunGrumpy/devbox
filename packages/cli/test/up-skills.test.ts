@@ -15,6 +15,7 @@ import { absolutePath } from "@devbox/machine/paths.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { postStart } from "../src/machine/setup.ts";
+import { recordedUp } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -39,8 +40,6 @@ const SkillsFile = Schema.Struct({
   dropped: Schema.optional(Schema.Array(Schema.String)),
 });
 
-const MachineRecord = Schema.Struct({ up: Schema.Array(Schema.String) });
-
 const up = async (
   m: FakeMachine,
   args: readonly string[],
@@ -63,10 +62,6 @@ const savedFile = (m: FakeMachine) =>
   readJson(SkillsFile, readFileSync(skillsFile(m), "utf-8"));
 
 const savedSkills = (m: FakeMachine) => savedFile(m).skills;
-
-const recordedUp = (m: FakeMachine) =>
-  readJson(MachineRecord, readFileSync(configFile(m, "machine.json"), "utf-8"))
-    .up;
 
 const skillCalls = (m: FakeMachine, verb: "add" | "remove", from = 0) =>
   m.calls

@@ -504,7 +504,7 @@ export class Host extends Context.Service<
   }));
 }
 
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
+export const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 /** The short commit `checkout` is at, or why git could not say. */
 export const headOf = (checkout: string) =>

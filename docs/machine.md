@@ -12,8 +12,6 @@ curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | 
 
 `install.sh` installs Bun when it is missing, clones this repo into `$DEVBOX_HOME` (default `~/.devbox`), puts `devbox` in `~/.local/bin`, and runs `devbox` with its arguments. `DEVBOX_REPO` clones from somewhere else.
 
-To update, run `devbox update`. It keeps the flags and apps you chose.
-
 It needs `git`, and Bun's installer needs `unzip`. Without one of them and without passwordless sudo, `install.sh` stops and prints the command for an admin to run.
 
 > [!WARNING]

@@ -3,9 +3,8 @@ import path from "node:path";
 
 import { Effect, FileSystem, Option } from "effect";
 
-import { AppFailed } from "./apps.ts";
+import { AppFailed, failedAs, mustRun } from "./apps.ts";
 import { Host } from "./host.ts";
-import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
 import {
   runSystemctl,
@@ -65,18 +64,7 @@ export const ensureOrca = (data: string) =>
     const out = yield* Output;
     const bin = orcaBin(data);
 
-    const must = (argv: readonly string[], options?: RunOptions) =>
-      Effect.flatMap(host.run(argv, options), (r) =>
-        r.code === 0
-          ? Effect.succeed(r)
-          : Effect.fail(
-              new AppFailed({
-                id: "orca",
-                message: `${argv.join(" ")} exited with ${r.code}`,
-                hint: r.stderr.trim() || undefined,
-              })
-            )
-      );
+    const must = mustRun("orca");
 
     const skip = (why: string) =>
       Effect.as(out.note(`skipped Orca: ${why}`), 0);
@@ -210,11 +198,7 @@ export const ensureOrca = (data: string) =>
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "orca", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("orca")));
 
 /**
  * Stops Orca's server and has Orca delete the unit it wrote, then deletes the server's directory.
@@ -278,8 +262,4 @@ export const removeOrca = (data: string, own: ReadonlySet<string>) =>
     }
 
     return changes;
-  }).pipe(
-    Effect.catchTag("PlatformError", (error) =>
-      Effect.fail(new AppFailed({ id: "orca", message: error.message }))
-    )
-  );
+  }).pipe(Effect.catchTag("PlatformError", failedAs("orca")));

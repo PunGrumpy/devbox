@@ -20,7 +20,6 @@ import {
   gitEntries,
   processEnv,
   profileScript,
-  settingsFor,
   shellQuote,
   SYSTEM_PATH,
   systemdQuote,
@@ -39,7 +38,11 @@ import {
   UNIT,
   WORKSPACE_UNIT,
 } from "@devbox/machine/unit-names.ts";
-import { DEVBOX_UNITS, unitFilePath } from "@devbox/machine/unit-scope.ts";
+import {
+  DEVBOX_UNITS,
+  SCOPES,
+  unitFilePath,
+} from "@devbox/machine/unit-scope.ts";
 import type { Scope } from "@devbox/machine/unit-scope.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import {
@@ -54,10 +57,6 @@ import type { HomeLink } from "./home-links.ts";
 
 export const HUB_PORT = 3780;
 
-export { scopeInUse } from "@devbox/machine/unit-scope.ts";
-
-export type { Installed } from "@devbox/machine/unit-scope.ts";
-
 export const otherScope = (scope: Scope) =>
   scope === "system" ? "user" : "system";
 
@@ -68,15 +67,13 @@ export type Supervisor = Data.TaggedEnum<{
 
 export const Supervisor = Data.taggedEnum<Supervisor>();
 
-export const SCOPES = ["system", "user"] as const;
-
 /**
  * What keeps T3 Code running. T3 Connect opens only under T3's own service launcher, so a systemd
  * user box without --public-url runs T3 as t3code.service. Everything else runs `devbox serve`,
  * which starts the proxy that --public-url needs. A machine whose apps leave out T3 Code runs none.
  */
 export type T3Runner = Data.TaggedEnum<{
-  Devbox: { readonly supervisor: Supervisor };
+  Devbox: {};
   /** `sandbox` is whether user namespaces work here, which Chrome's sandbox needs. */
   T3Service: { readonly sandbox: boolean };
   Off: {};
@@ -321,7 +318,7 @@ export const withPrettyHostname = (current: string, name: string) =>
     .join("");
 
 const pathLine = (config: MachineConfig) => {
-  const assignment = `PATH=${processEnv(settingsFor(config.data), SYSTEM_PATH).PATH}`;
+  const assignment = `PATH=${processEnv(config.data, SYSTEM_PATH).PATH}`;
 
   return `Environment=${systemdQuote(assignment)}`;
 };
@@ -426,16 +423,10 @@ export const backupServiceFile = (
 export const hubEnvPath = (home: string) =>
   path.join(home, ".config", "devbox", "hub", "env");
 
-const neverAllInterfaces = (bind: string) =>
-  bind === ALL_INTERFACES || bind === "::" ? "127.0.0.1" : bind;
-
-export const hubHost = (config: MachineConfig) =>
-  neverAllInterfaces(config.host);
-
 export const hubArgs = (config: MachineConfig) => [
   "hub",
   "--host",
-  hubHost(config),
+  probeHost(config.host),
   "--port",
   String(HUB_PORT),
   "--t3-port",
@@ -472,7 +463,7 @@ export const hubUnitFile = (
 export const spokeArgs = (config: MachineConfig) => [
   "spoke",
   "--host",
-  neverAllInterfaces(config.host),
+  probeHost(config.host),
   "--port",
   String(SPOKE_PORT),
   ...config.trust.map((key) => `--trust=${key}`),
@@ -586,8 +577,6 @@ export const machineJson = (config: MachineConfig) => {
 const sameValues = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
-const UPDATED = "devbox was updated";
-
 const presentIn = (facts: Facts, file: string) =>
   Option.isSome(facts.files.get(file) ?? Option.none());
 
@@ -667,9 +656,9 @@ const leaveOldPlaces = (config: MachineConfig, ctx: Context, facts: Facts) => {
   return { leaving, skips };
 };
 
-const runsAs = (runner: T3Runner) =>
+const runsAs = ({ runner, supervisor }: Facts) =>
   T3Runner.$match(runner, {
-    Devbox: ({ supervisor }) =>
+    Devbox: () =>
       Supervisor.$match(supervisor, {
         Systemd: ({ scope }) => `the ${scope} unit ${UNIT}`,
         Detached: () => "a detached process",
@@ -823,22 +812,27 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
       Option.flatMap(current(file), revisionIn)
     );
 
-  const writeDevboxUnit = (
-    file: string,
+  const keepDevboxUnit = (
+    scope: Scope,
+    unit: string,
+    running: boolean,
     render: (revision: Option.Option<string>) => string,
-    privileged: boolean
+    enable: Change
   ) => {
-    const before = current(file);
+    const file = unitPath(scope, ctx, unit);
 
-    if (!write(file, render(revisionFor(file)), privileged)) {
-      return Option.none<string>();
-    }
-
-    return Option.some(
-      Option.exists(before, (text) => render(revisionIn(text)) === text)
-        ? UPDATED
-        : "the unit changed"
+    const onlyUpdated = Option.exists(
+      current(file),
+      (text) => render(revisionIn(text)) === text
     );
+
+    const wrote = write(file, render(revisionFor(file)), scope === "system");
+
+    if (running && wrote && onlyUpdated) {
+      changes.push(Change.Restart({ unit, why: "devbox was updated" }));
+    } else if (wrote || !running) {
+      changes.push(enable);
+    }
   };
 
   const settings = gitEntries(ctx.settings)
@@ -924,8 +918,8 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   let startsAlone = false;
 
   const unitChanged = T3Runner.$match(facts.runner, {
-    Devbox: ({ supervisor }) =>
-      Supervisor.$match(supervisor, {
+    Devbox: () =>
+      Supervisor.$match(facts.supervisor, {
         Systemd: ({ scope }) => {
           const file = unitPath(scope, ctx);
 
@@ -1051,7 +1045,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     Stopped: () =>
       movedFrom === undefined
         ? "it was not running"
-        : `it moved from ${movedFrom} to ${runsAs(facts.runner)}, which ends every agent session once`,
+        : `it moved from ${movedFrom} to ${runsAs(facts)}, which ends every agent session once`,
   });
 
   const stop = [
@@ -1104,19 +1098,13 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         return;
       }
 
-      const rewrote = writeDevboxUnit(
-        unitAt,
+      keepDevboxUnit(
+        scope,
+        HUB_UNIT,
+        facts.hub.running,
         (revision) => hubUnitFile(scope, config, ctx, revision),
-        scope === "system"
+        Change.EnableHub({ address: `${probeHost(config.host)}:${HUB_PORT}` })
       );
-
-      if (facts.hub.running && Option.contains(rewrote, UPDATED)) {
-        changes.push(Change.Restart({ unit: HUB_UNIT, why: UPDATED }));
-      } else if (Option.isSome(rewrote) || !facts.hub.running) {
-        changes.push(
-          Change.EnableHub({ address: `${hubHost(config)}:${HUB_PORT}` })
-        );
-      }
 
       if (!facts.hub.built) {
         Option.match(facts.hub.checkout, {
@@ -1144,8 +1132,6 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
           });
         },
         Systemd: ({ scope }) => {
-          const unitAt = unitPath(scope, ctx, WORKSPACE_UNIT);
-
           const render = (revision: Option.Option<string>) =>
             workspaceUnitFile(scope, {
               user: ctx.user,
@@ -1157,19 +1143,16 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
               revision,
             });
 
-          const rewrote = writeDevboxUnit(unitAt, render, scope === "system");
-
-          if (running && Option.contains(rewrote, UPDATED)) {
-            changes.push(
-              Change.Restart({ unit: WORKSPACE_UNIT, why: UPDATED })
-            );
-          } else if (Option.isSome(rewrote) || !running) {
-            changes.push(Change.EnableWorkspace());
-          }
-
+          keepDevboxUnit(
+            scope,
+            WORKSPACE_UNIT,
+            running,
+            render,
+            Change.EnableWorkspace()
+          );
           write(
             workspaceStartedFile(ctx.home),
-            render(revisionFor(unitAt)),
+            render(revisionFor(unitPath(scope, ctx, WORKSPACE_UNIT))),
             false
           );
         },
@@ -1199,19 +1182,15 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         return;
       }
 
-      const rewrote = writeDevboxUnit(
-        unitAt,
+      keepDevboxUnit(
+        scope,
+        SPOKE_UNIT,
+        facts.spoke.running,
         (revision) => spokeUnitFile(scope, config, ctx, revision),
-        scope === "system"
+        Change.EnableSpoke({
+          address: `${probeHost(config.host)}:${SPOKE_PORT}`,
+        })
       );
-
-      if (facts.spoke.running && Option.contains(rewrote, UPDATED)) {
-        changes.push(Change.Restart({ unit: SPOKE_UNIT, why: UPDATED }));
-      } else if (Option.isSome(rewrote) || !facts.spoke.running) {
-        changes.push(
-          Change.EnableSpoke({ address: `${hubHost(config)}:${SPOKE_PORT}` })
-        );
-      }
     },
   });
 

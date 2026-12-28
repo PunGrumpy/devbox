@@ -1,8 +1,8 @@
 import path from "node:path";
 
 import { plural } from "@devbox/machine/output.ts";
-import { absolutePath } from "@devbox/machine/paths.ts";
-import { Effect, FileSystem, Option } from "effect";
+import { absolutePath, exists } from "@devbox/machine/paths.ts";
+import { Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { count, databaseLayer, Tables } from "../migrate/database.ts";
@@ -13,11 +13,9 @@ import { count, databaseLayer, Tables } from "../migrate/database.ts";
  */
 export const openSessions = (baseDir: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
     const file = absolutePath(path.join(baseDir, "userdata", "statev2.sqlite"));
 
-    if (!(yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false)))) {
+    if (!(yield* exists(file))) {
       return Option.some(0);
     }
 

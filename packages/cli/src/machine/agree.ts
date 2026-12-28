@@ -1,17 +1,12 @@
 import type { MachineConfig } from "@devbox/machine/config.ts";
 import { Aborted, UsageError } from "@devbox/machine/errors.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { inWords, Output } from "@devbox/machine/output.ts";
 import { Effect, Option } from "effect";
 
 import type { Loss } from "./choose.ts";
 import { Change, plan } from "./plan.ts";
 import type { Context, Facts } from "./plan.ts";
 import { openSessions, sessionsInWords } from "./sessions.ts";
-
-const inWords = (names: readonly string[]) =>
-  names.length < 2
-    ? names.join("")
-    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 const agree = (
   what: string,
