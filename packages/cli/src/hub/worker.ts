@@ -351,7 +351,7 @@ export class Hub {
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       noticePlaces: noticePlacesIn(sql, vaultOf(sealer)),
-      tokens: { ...tokensFor(env), agents: agentTokensIn(sql) },
+      tokens: { ...tokensFor(env), agents: agentTokensIn(sql, now) },
       settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
       atomically: database.atomically,

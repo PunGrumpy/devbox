@@ -2079,7 +2079,7 @@ const route = async (request: Request) => {
   const list = LISTS.get(head);
 
   if (list !== undefined) {
-    return await list(request, asked[0]);
+    return await list(request, asked[0], asked[1]);
   }
 
   if (head === "enroll" && request.method === "POST") {

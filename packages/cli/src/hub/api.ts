@@ -13,13 +13,7 @@ import type { Up, WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Semaphore } from "effect";
 
-import {
-  admit,
-  admitMachine,
-  decodedName,
-  fieldsFor,
-  machineAction,
-} from "./act.ts";
+import { admit, decodedName, fieldsFor, machineAction } from "./act.ts";
 import {
   agentTokensAsk,
   answerAgentTokens,
@@ -609,45 +603,36 @@ const forgetHere = (edge: Edge, name: string) => {
   edge.close(name);
 };
 
-const mcpReaches = (edge: Edge, agent: AskingAgent) => {
+const mcpReaches = (edge: Edge, asking: () => Option.Option<AskingAgent>) => {
   const snapshot = Effect.map(savedNow, (saved) =>
     servedNow(edge.kv, edge.attachments(), edge.now(), edge.signer, saved)
   );
 
-  return reachesOf(snapshot, agent, (name, action, fields) =>
-    Effect.gen(function* () {
-      const { signer } = edge;
+  return reachesOf(snapshot, asking, ({ agent, ask, fields, machine }) => {
+    const { signer } = edge;
 
-      if (signer === null) {
-        return NO_KEY;
-      }
+    if (signer === null) {
+      return Effect.succeed(NO_KEY);
+    }
 
-      const admitted = admitMachine({ name, action }, yield* snapshot);
-
-      if ("status" in admitted) {
-        return admitted;
-      }
-
-      const relayed: Relayed = {
-        action: admitted.ask,
-        name: admitted.machine.name,
-        fields,
-        signer,
-      };
-
-      return yield* recorded(
-        edge.record,
-        {
-          by: Option.some(agent),
-          asked: askedOf(relayed.name, action, fields),
-          now: edge.now,
-        },
-        Effect.promise(
-          async () => await relay(edge.calls, edge.linesOf, relayed, edge.now)
-        )
-      );
-    })
-  );
+    return recorded(
+      edge.record,
+      {
+        by: Option.some(agent),
+        asked: askedOf(machine.name, ask, fields),
+        now: edge.now,
+      },
+      Effect.promise(
+        async () =>
+          await relay(
+            edge.calls,
+            edge.linesOf,
+            { action: ask, name: machine.name, fields, signer },
+            edge.now
+          )
+      )
+    );
+  });
 };
 
 type Doing = Extract<
@@ -770,7 +755,7 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
 
   if ("agentTokens" in asked) {
     return Effect.sync(() =>
-      answerAgentTokens(asked.agentTokens, edge.tokens.agents)
+      answerAgentTokens(asked.agentTokens, edge.tokens.agents, loginOf(by))
     );
   }
 
@@ -800,8 +785,8 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
 export const answerRequest = (request: HubRequest, edge: Edge) =>
   Effect.gen(function* () {
     if (isMcp(request)) {
-      return yield* answerMcp(request, edge.tokens, (agent) =>
-        mcpReaches(edge, agent)
+      return yield* answerMcp(request, edge.tokens, (asking) =>
+        mcpReaches(edge, asking)
       );
     }
 
@@ -855,7 +840,7 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       }
 
       if (routed.ask === "agent-tokens") {
-        return answerAgentTokens(routed, edge.tokens.agents);
+        return answerAgentTokens(routed, edge.tokens.agents, loginOf(by));
       }
 
       if (routed.ask === "notice-places") {

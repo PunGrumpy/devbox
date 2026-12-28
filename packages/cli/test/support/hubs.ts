@@ -10,7 +10,6 @@ import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
 
-import { admitMachine } from "../../src/hub/act.ts";
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import type { AskContext } from "../../src/hub/ask.ts";
@@ -180,6 +179,9 @@ export interface Answered {
   readonly accepted: string | null;
 }
 
+/** Takes the name of each action a hub signs for the machine, before the machine answers it. */
+export type Heard = Pick<string[], "push">;
+
 /** Answers a request the gate said the caller of. */
 export type Hub = (request: HubRequest) => Promise<Answered>;
 
@@ -187,7 +189,7 @@ export type Hub = (request: HubRequest) => Promise<Answered>;
 export const workerHub = (
   kv: Kv,
   tokens: McpTokens,
-  asked: string[],
+  asked: Heard,
   people = nobody()
 ) => {
   const calls = new Calls();
@@ -253,7 +255,7 @@ const noStore = Layer.succeed(HubStore, {
   remove: () => Effect.succeed(true),
 });
 
-const overHttp = (asked: string[]) => {
+const overHttp = (asked: Heard) => {
   const challenges = newChallenges();
 
   return Layer.succeed(Http, {
@@ -278,7 +280,7 @@ const overHttp = (asked: string[]) => {
 /** `devbox hub` with the page's files from `asset`. Each action it signs goes in `asked`. */
 export const machineHub = (
   tokens: McpTokens,
-  asked: string[],
+  asked: Heard,
   asset: (pathname: string) => Asset | undefined,
   people = nobody()
 ) => {
@@ -305,17 +307,10 @@ export const machineHub = (
     };
 
     if (isMcp(request)) {
-      const reachesFor = (agent: AskingAgent) =>
-        reachesOf(Effect.succeed(snapshot), agent, (name, action, fields) => {
-          const admitted = admitMachine({ name, action }, snapshot);
-
-          return "status" in admitted
-            ? Effect.succeed(admitted)
-            : answer(
-                { ...admitted, fields },
-                { ...context, by: Option.some(agent) }
-              );
-        });
+      const reachesFor = (asking: () => Option.Option<AskingAgent>) =>
+        reachesOf(Effect.succeed(snapshot), asking, ({ agent, ...known }) =>
+          answer(known, { ...context, by: Option.some(agent) })
+        );
 
       const reply = await Effect.runPromise(
         answerMcp(request, tokens, reachesFor).pipe(Effect.provide(services))

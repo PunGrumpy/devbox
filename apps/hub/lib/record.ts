@@ -104,7 +104,10 @@ const WHAT = new Map<string, (about: About) => string>([
   ["apply", () => "Change agents, apps, tools and skills"],
   ["backup-database", onDatabase],
   ["backup-project", (about) => `Back up ${projectIn(about)}`],
-  ["change-agent-token", (about) => `Change what ${agentIn(about)} may deploy`],
+  [
+    "change-agent-token",
+    (about) => `Change what ${agentIn(about)} reads and deploys`,
+  ],
   ["change-notice-place", (about) => `Change the notices of ${placeIn(about)}`],
   ["change-role", (about) => `Make ${personIn(about)} ${roleIn(about)}`],
   ["connect-cloudflare", () => "Connect Cloudflare"],
@@ -143,6 +146,7 @@ const WHAT = new Map<string, (about: About) => string>([
     "remove-project",
     ({ project }) => `Remove project ${project ?? "with no name"}`,
   ],
+  ["replace-agent-token", (about) => `Replace the token of ${agentIn(about)}`],
   ["restart-unit", ({ unit }) => `Restart ${unit ?? "a service"}`],
   ["take-down", () => "Take its tunnel down"],
   [
@@ -180,6 +184,21 @@ const deploysText = (list: string) => {
   return `May deploy ${deploys.length === 0 ? "nothing" : listed(deploys)}`;
 };
 
+const machinesText = (list: string) =>
+  `Reads ${list === "all" ? "all machines" : listed(list.split(","))}`;
+
+const daysText = (days: string) =>
+  days === "none" ? "No end date" : `Ends after ${days} days`;
+
+const tokenText = ({ days, deploys, machines }: About) =>
+  [
+    machines === undefined ? null : machinesText(machines),
+    deploys === undefined ? null : deploysText(deploys),
+    days === undefined ? null : daysText(days),
+  ]
+    .filter((part) => part !== null)
+    .join(". ");
+
 /** What a change was for beyond its title, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
   if (action === "apply") {
@@ -191,8 +210,8 @@ export const changeDetail = ({ about, action }: Change) => {
     });
   }
 
-  if (about.deploys !== undefined) {
-    return deploysText(about.deploys);
+  if (about.deploys !== undefined || about.days !== undefined) {
+    return tokenText(about);
   }
 
   if (about.kinds !== undefined) {
@@ -233,6 +252,7 @@ const HUB_PAGES = new Map<string, Route>([
   ["remove-invite", { kind: "settings", section: "people" }],
   ["remove-notice-place", { kind: "integrations" }],
   ["remove-person", { kind: "settings", section: "people" }],
+  ["replace-agent-token", { kind: "settings", section: "agents" }],
   ["take-invite", { kind: "settings", section: "people" }],
   ["test-notice-place", { kind: "integrations" }],
 ]);

@@ -234,6 +234,11 @@ const AGENT_TOKEN_ASKS = new Map<string, Ask>([
   ["PUT", "change-agent-token"],
 ]);
 
+const agentTokenAsk = (method: string, what: string) =>
+  method === "POST" && what === "replace"
+    ? "replace-agent-token"
+    : AGENT_TOKEN_ASKS.get(method);
+
 const noticePlaceAsk = (method: string, what: string) =>
   method === "POST" && what === "test"
     ? "test-notice-place"
@@ -284,7 +289,7 @@ const askIn = (
   }
 
   if (head === "agent-tokens") {
-    return AGENT_TOKEN_ASKS.get(method);
+    return agentTokenAsk(method, what);
   }
 
   if (head === "notice-places") {
