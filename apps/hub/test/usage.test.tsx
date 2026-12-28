@@ -11,13 +11,11 @@ import type { LatencyDay } from "@/lib/readings";
 import { latencyReadouts } from "@/lib/readout";
 import { machineUsage, usageBuckets } from "@/lib/usage";
 
-import { machine as machineNamed } from "./support/machine";
+import { machine } from "./support/machine";
+import { flat, lineOf, NO_LATENCY } from "./support/usage";
 
 const DAY = 1440;
 const GENERATED_AT = new Date(2026, 11, 2, 14, 32).toISOString();
-
-const flat = (length: number, value: number | null) =>
-  Array.from({ length }, () => value);
 
 const snapshotOf = (
   load: readonly (number | null)[],
@@ -47,15 +45,6 @@ const snapshotOf = (
     },
   }) satisfies Pick<Snapshot, "generatedAt" | "history">;
 
-const machine = (over: Partial<Machine> = {}) => machineNamed("edge-7", over);
-
-const NO_LATENCY = {
-  bands: latencyBands([[]], 60),
-  note: NO_HISTORY,
-  percentiles: null,
-  readouts: [],
-};
-
 interface Shown {
   latency?: LatencyDay;
   machine?: Machine;
@@ -63,7 +52,7 @@ interface Shown {
 
 const panel = (
   snapshot: Pick<Snapshot, "generatedAt" | "history">,
-  { latency = NO_LATENCY, machine: shown = machine() }: Shown = {}
+  { latency = NO_LATENCY, machine: shown = machine("edge-7") }: Shown = {}
 ) =>
   renderToStaticMarkup(
     <Usage
@@ -83,9 +72,6 @@ const textOf = (html: string) =>
     .replaceAll(/\s+/gu, " ")
     .replaceAll("&#x27;", "'")
     .trim();
-
-const lineOf = (html: string) =>
-  /<path class="stroke-current" d="(?<d>[^"]*)"/u.exec(html)?.groups?.d ?? "";
 
 describe("usage buckets", () => {
   test("keep each half hour's mean and peak, and skip samples with no reading", () => {
@@ -269,7 +255,7 @@ describe("a machine's Usage", () => {
           ["edge-7"]
         ),
       },
-      machine: machine({ latencyMs: 41 }),
+      machine: machine("edge-7", { latencyMs: 41 }),
     });
 
     expect(textOf(html)).toContain("Latency 41 ms Median 40 ms, p95 40 ms");
@@ -284,7 +270,7 @@ describe("a machine's Usage", () => {
         disk: flat(DAY, null),
         memory: flat(DAY, null),
       }),
-      { machine: machine({ state: "offline" }) }
+      { machine: machine("edge-7", { state: "offline" }) }
     );
 
     expect(textOf(html)).toBe(
@@ -305,7 +291,7 @@ describe("a machine's Usage", () => {
         },
       },
       {
-        machine: machine({
+        machine: machine("edge-7", {
           vitals: {
             cpu: 12,
             disk: { total: 100, used: 40 },
@@ -326,7 +312,7 @@ describe("a machine's Usage", () => {
     const drawn = panel(memoryOf(flat(DAY, 30)));
 
     const empty = panel(memoryOf([]), {
-      machine: machine({
+      machine: machine("edge-7", {
         vitals: {
           cpu: 12,
           disk: { total: 100, used: 40 },
@@ -347,7 +333,7 @@ describe("a machine's Usage", () => {
     const left = [...flat(DAY - 120, 30), ...flat(120, null)];
 
     const html = panel(memoryOf(left), {
-      machine: machine({ state: "offline" }),
+      machine: machine("edge-7", { state: "offline" }),
     });
 
     expect(textOf(html)).toContain("Memory – Unknown");
@@ -357,7 +343,7 @@ describe("a machine's Usage", () => {
 });
 
 describe("what is behind a reading", () => {
-  const m = machine({ host: HOST });
+  const m = machine("edge-7", { host: HOST });
 
   const namesOf = (key: Parameters<typeof behindOf>[1]) =>
     behindOf(m, key)?.lines.map(({ name, value }) => [name, value]);
@@ -375,9 +361,9 @@ describe("what is behind a reading", () => {
   });
 
   test("is nothing where devboxd sends none of it", () => {
-    expect(behindOf(machine(), "cpu")).toBeNull();
+    expect(behindOf(machine("edge-7"), "cpu")).toBeNull();
     expect(
-      behindOf(machine({ host: { ...HOST, ports: [] } }), "network")
+      behindOf(machine("edge-7", { host: { ...HOST, ports: [] } }), "network")
     ).toBeNull();
     expect(behindOf(m, "latency")).toBeNull();
   });

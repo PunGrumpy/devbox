@@ -7,7 +7,8 @@ import type { Root } from "react-dom/client";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
-import { machine } from "./support/machine";
+import { agree, question } from "./support/buttons";
+import { allowing } from "./support/machine";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
 
@@ -110,21 +111,6 @@ const { parseRoute, router } = await import("@/lib/route");
 
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 
-const allowing = (...ops: readonly string[]) =>
-  machine("edge-7", {
-    host: {
-      disks: [],
-      ops: [...ops],
-      ports: [],
-      processes: [],
-      receivedAt: "2026-12-02T12:00:00Z",
-      root: true,
-      services: [],
-      swap: null,
-      updates: null,
-    },
-  });
-
 const AT = "#/projects/edge-7/shop";
 
 const Page = ({ on }: { on: Machine }) => {
@@ -220,7 +206,7 @@ const ENDED_AGAIN = {
 
 describe("Deploy", () => {
   test("asks for the newest version, then shows the deploy its machine is at", async () => {
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Deploy");
 
     expect(sent).toContain(
@@ -235,7 +221,7 @@ describe("Deploy", () => {
   });
 
   test("waits, with Roll back, while a deploy is on its way, and says why", async () => {
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Deploy");
 
     expect(waits("Deploy")).toBe(true);
@@ -247,17 +233,17 @@ describe("Deploy", () => {
     await press("Roll back");
 
     expect(sent.filter((each) => each.startsWith("POST"))).toEqual(before);
-    expect(said()).not.toContain("Send the visitors of shop back");
+    expect(question()).toBeNull();
   });
 
   test.each(["Deploy", "Roll back"])(
     "%s keeps the focus from its press until the deploy has ended",
     async (name) => {
-      await mount(allowing("deploy", "project-log"));
+      await mount(allowing("edge-7", "deploy", "project-log"));
       await press(name);
 
       if (name === "Roll back") {
-        await press(name);
+        await agree();
       }
 
       expect(sent.some((each) => each.startsWith("POST"))).toBe(true);
@@ -273,7 +259,7 @@ describe("Deploy", () => {
   );
 
   test("leaves the focus where the person went while it was on its way", async () => {
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Deploy");
 
     const field = document.createElement("input");
@@ -290,7 +276,7 @@ describe("Deploy", () => {
     const error = "Docker does not answer on edge-7, so it runs no projects.";
 
     answers = { ...TAKEN, deploy: { body: { error }, status: 409 } };
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Deploy");
 
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(error);
@@ -301,7 +287,7 @@ describe("Deploy", () => {
     const error = "The hub restarts.";
 
     answers = { ...TAKEN, deploy: { body: { error }, status: 503 } };
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Deploy");
 
     expect(said()).toContain(error);
@@ -322,7 +308,7 @@ describe("Deploy", () => {
       deploy: { body: { error }, status: 409 },
       now: DEPLOYING,
     };
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Deploy");
     await becomes(DEPLOYING);
 
@@ -341,7 +327,7 @@ describe("Deploy", () => {
         releases: [release("4"), ...SHOP.releases],
       },
     };
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     taken = true;
     await press("Deploy");
 
@@ -363,7 +349,7 @@ describe("Deploy", () => {
     "still says why one that %s did not start, when the read after it fails and the next has an earlier release",
     async (_, error, status) => {
       answers = { deploy: { body: { error }, status }, now: ENDED };
-      await mount(allowing("deploy", "project-log"));
+      await mount(allowing("edge-7", "deploy", "project-log"));
       isUnread = true;
       await press("Deploy");
       isUnread = false;
@@ -385,7 +371,7 @@ describe("Deploy", () => {
       },
       now: DEPLOYING,
     };
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Deploy");
 
     expect(said()).toContain("did not start the deploy");
@@ -397,7 +383,7 @@ describe("Deploy", () => {
   });
 
   test("shows how far it is even where the page may not read what it says", async () => {
-    await mount(allowing("deploy"));
+    await mount(allowing("edge-7", "deploy"));
     await press("Deploy");
 
     expect(said()).toContain("Deploying release 4");
@@ -408,7 +394,7 @@ describe("Deploy", () => {
 
 describe("a release that fails after one the page followed", () => {
   test("is the one it shows", async () => {
-    await mount(allowing("deploy"));
+    await mount(allowing("edge-7", "deploy"));
     await press("Deploy");
     await becomes({
       ...SHOP,
@@ -426,16 +412,19 @@ describe("a release that fails after one the page followed", () => {
 
 describe("Roll back", () => {
   test("asks no more once the release it named is not the one kept, and deploys nothing", async () => {
-    await mount(allowing("deploy"));
+    await mount(allowing("edge-7", "deploy"));
     await press("Roll back");
+
+    expect(question()).not.toBeNull();
+
     await becomes({ ...SHOP, deployment: { ...SHOP.deployment, kept: null } });
 
-    expect(said()).not.toContain("Send the visitors of shop back");
+    expect(question()).toBeNull();
     expect(button("Roll back")).toBeUndefined();
 
     await becomes(SHOP);
 
-    expect(said()).not.toContain("Send the visitors of shop back");
+    expect(question()).toBeNull();
     expect(sent.some((each) => each.startsWith("POST"))).toBe(false);
   });
 
@@ -456,13 +445,15 @@ describe("Roll back", () => {
         ],
       },
     };
-    await mount(allowing("deploy", "project-log"));
+    await mount(allowing("edge-7", "deploy", "project-log"));
     await press("Roll back");
 
-    expect(said()).toContain("Send the visitors of shop back to release 2");
+    expect(question()?.textContent).toContain(
+      "Send the visitors of shop back to release 2"
+    );
     expect(sent.some((each) => each.startsWith("POST"))).toBe(false);
 
-    await press("Roll back");
+    await agree();
 
     expect(sent).toContain(
       'POST /api/machines/edge-7/deploy {"project":"shop","release":"2"}'
@@ -475,7 +466,7 @@ describe("Roll back", () => {
 
 describe("a machine that takes no deploys from the hub", () => {
   test("has neither button, and says how root allows them", async () => {
-    await mount(allowing("journal"));
+    await mount(allowing("edge-7", "journal"));
 
     expect(button("Deploy")).toBeUndefined();
     expect(button("Roll back")).toBeUndefined();
@@ -504,7 +495,7 @@ const link = (name: string) =>
 
 describe("the Logs tab", () => {
   test("reads what the app prints once it opens, and again when asked", async () => {
-    await mount(allowing("project-log"));
+    await mount(allowing("edge-7", "project-log"));
 
     expect(reads()).toEqual([]);
 
@@ -520,7 +511,7 @@ describe("the Logs tab", () => {
   });
 
   test("reads the deploy of the release its address names, which a row of Releases links to", async () => {
-    await mount(allowing("project-log"), `${AT}/releases`);
+    await mount(allowing("edge-7", "project-log"), `${AT}/releases`);
 
     const to = link("View the log of release 2")?.getAttribute("href") ?? "";
 
@@ -540,14 +531,14 @@ describe("the Logs tab", () => {
   });
 
   test("says so when its machine no longer has the release, and reads the app instead", async () => {
-    await mount(allowing("project-log"), `${AT}/logs?release=1`);
+    await mount(allowing("edge-7", "project-log"), `${AT}/logs?release=1`);
 
     expect(said()).toContain("edge-7 no longer has release 1.");
     expect(reads().at(0)).toContain("log=app");
   });
 
   test("reads nothing where its machine does not allow it, and says how root does", async () => {
-    await mount(allowing("deploy"), `${AT}/logs`);
+    await mount(allowing("edge-7", "deploy"), `${AT}/logs`);
 
     expect(reads()).toEqual([]);
     expect(said()).toContain("does not allow project-log");
@@ -557,12 +548,14 @@ describe("the Logs tab", () => {
 
 describe("the Releases tab", () => {
   test("goes back to the kept release, and then shows it on its way", async () => {
-    await mount(allowing("deploy"), `${AT}/releases`);
+    await mount(allowing("edge-7", "deploy"), `${AT}/releases`);
     await press("Roll back");
 
-    expect(said()).toContain("Send the visitors of shop back to release 2");
+    expect(question()?.textContent).toContain(
+      "Send the visitors of shop back to release 2"
+    );
 
-    await press("Roll back");
+    await agree();
 
     expect(sent).toContain(
       'POST /api/machines/edge-7/deploy {"project":"shop","release":"2"}'
@@ -576,7 +569,7 @@ describe("the Releases tab", () => {
   });
 
   test("has a mark on its tab while a deploy runs and another tab shows", async () => {
-    await mount(allowing("deploy"), `${AT}/data`);
+    await mount(allowing("edge-7", "deploy"), `${AT}/data`);
     await becomes(DEPLOYING);
 
     const tab = document.querySelector('[data-tab="releases"]');

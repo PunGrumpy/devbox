@@ -13,6 +13,8 @@ import {
 import type { Person } from "@/lib/people";
 import { createPeopleStore } from "@/lib/people-store";
 
+import { hub, late } from "./support/asks";
+
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 afterAll(async () => {
@@ -26,27 +28,6 @@ const OCTOCAT: Person = {
 };
 
 const UNNAMED: Person = { id: "4242", login: null, role: "owner" };
-
-const hub = (answer: Response) => {
-  const asked: unknown[] = [];
-
-  return {
-    asked,
-    request: async (url: string, init?: RequestInit) => {
-      const { body: sent = null, method = "GET" } = init ?? {};
-
-      asked.push([method, url, sent]);
-      await Promise.resolve();
-
-      return answer.clone();
-    },
-  };
-};
-
-const late = async () => {
-  await Promise.resolve();
-  throw new DOMException("late", "TimeoutError");
-};
 
 describe("a GitHub login someone types", () => {
   test("is read with an @ or spaces around it, and nothing else is", () => {

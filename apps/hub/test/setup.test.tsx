@@ -24,16 +24,7 @@ import type { SkillRef } from "@/lib/skills";
 
 import { machine as machineNamed } from "./support/machine";
 import { textOf } from "./support/markup";
-
-const refOf = (text: string) => {
-  const ref = skillRefOf(text);
-
-  if (ref === null) {
-    throw new Error(`${text} is no ref`);
-  }
-
-  return ref;
-};
+import { refOf } from "./support/skills";
 
 type Chosen = NonNullable<Machine["chosen"]> & Spec;
 

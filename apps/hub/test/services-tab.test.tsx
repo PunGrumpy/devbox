@@ -8,20 +8,11 @@ import type { Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
 import { machine as machineNamed } from "./support/machine";
+import { service } from "./support/reports";
 import { step } from "./support/step";
 
 const NOW = Date.parse("2026-12-09T12:00:00.000Z");
 const MIB = 1024 ** 2;
-
-const service = (over: Partial<Service> & Pick<Service, "unit">) =>
-  ({
-    active: "active",
-    description: "",
-    restarts: 0,
-    since: "2026-12-01T00:00:00.000Z",
-    sub: "running",
-    ...over,
-  }) satisfies Service;
 
 const HOST: Host = {
   disks: [],

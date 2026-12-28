@@ -24,17 +24,8 @@ import { skillRefOf, toggledRef } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 import { getHubState } from "@/lib/store";
 
+import { refOf } from "./support/skills";
 import { settle, step } from "./support/step";
-
-const refOf = (text: string) => {
-  const ref = skillRefOf(text);
-
-  if (ref === null) {
-    throw new Error(`${text} is not a ref`);
-  }
-
-  return ref;
-};
 
 const FOUND = {
   grill: [{ installs: 3120, ref: "acme-tools/agent-skills@grill-me" }],

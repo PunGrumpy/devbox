@@ -20,16 +20,8 @@ import type { Sheet, SheetEvent } from "@/lib/sheet";
 import { skillRefOf } from "@/lib/skills";
 
 import { machine as machineNamed } from "./support/machine";
-
-const refOf = (text: string) => {
-  const ref = skillRefOf(text);
-
-  if (ref === null) {
-    throw new Error(`${text} is no ref`);
-  }
-
-  return ref;
-};
+import { chunk } from "./support/reports";
+import { refOf } from "./support/skills";
 
 const KEY = "-pub-key-123";
 
@@ -63,19 +55,6 @@ const JOB: Job = {
   run: "20261203T101500Z-0a1b2c",
   target: "pun@edge-8.example.com",
 };
-
-const chunk = (fields: Partial<LogChunk> = {}) =>
-  ({
-    code: null,
-    endedAt: null,
-    from: 0,
-    lines: [],
-    live: null,
-    more: false,
-    next: 0,
-    status: "running",
-    ...fields,
-  }) satisfies LogChunk;
 
 const machine = (fields: Partial<Machine>) =>
   machineNamed("edge-8", { kind: "computer", ...fields });

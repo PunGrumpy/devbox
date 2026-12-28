@@ -21,22 +21,10 @@ import type { Machine } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 
 import { machine as machineNamed } from "./support/machine";
+import { chunk } from "./support/reports";
 
 const machine = (fields: Partial<Machine>) =>
   machineNamed("edge-1", { kind: "computer", ...fields });
-
-const chunk = (fields: Partial<LogChunk> = {}) =>
-  ({
-    code: null,
-    endedAt: null,
-    from: 0,
-    lines: [],
-    live: null,
-    more: false,
-    next: 0,
-    status: "running",
-    ...fields,
-  }) satisfies LogChunk;
 
 const JOB: Job = {
   installer: "edge 1",

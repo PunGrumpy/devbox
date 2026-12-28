@@ -21,3 +21,19 @@ export const machine = (name: string, over: Partial<Machine> = {}) =>
     name,
     ...over,
   }) satisfies Machine;
+
+/** A machine whose root allows the hub `ops`. */
+export const allowing = (name: string, ...ops: readonly string[]) =>
+  machine(name, {
+    host: {
+      disks: [],
+      ops: [...ops],
+      ports: [],
+      processes: [],
+      receivedAt: "2026-12-02T12:00:00Z",
+      root: true,
+      services: [],
+      swap: null,
+      updates: null,
+    },
+  });

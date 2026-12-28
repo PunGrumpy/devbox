@@ -30,6 +30,7 @@ import { machineUsage } from "@/lib/usage";
 
 import { machine as machineNamed } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
+import { run } from "./support/reports";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const LATEST = "0.9.4";
@@ -82,17 +83,6 @@ const HOST: Host = {
   swap: null,
   updates: null,
 };
-
-const run = (over: Partial<Run> = {}) =>
-  ({
-    endedAt: "2026-12-02T09:48:00Z",
-    id: "20261202T094600000Z-aaa",
-    startedAt: "2026-12-02T09:46:00Z",
-    status: "ok",
-    tail: [],
-    what: "apply",
-    ...over,
-  }) satisfies Run;
 
 interface Heard {
   cloudflare?: Cloudflare | null;
