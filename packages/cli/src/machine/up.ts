@@ -120,7 +120,7 @@ import {
   mendLinks,
   placeLink,
 } from "./home-links.ts";
-import { isHubsRun, sinceLastRun } from "./last-flags.ts";
+import { isHubsRun, namedAsBefore, sinceLastRun } from "./last-flags.ts";
 import type { AskedFlags } from "./last-flags.ts";
 import {
   BackupFact,
@@ -1546,10 +1546,11 @@ export const up = Command.make("up", upFlags, (given) =>
     const byHub = yield* isHubsRun(home);
     const last = byHub ? Option.none() : yield* lastSetUp(home);
 
-    const { ended, flags, kept, was } = sinceLastRun(given, last, {
-      home,
-      hostname: host.hostname,
-    });
+    const { ended, flags, kept, was } = sinceLastRun(
+      yield* namedAsBefore(given, last),
+      last,
+      { home, hostname: host.hostname }
+    );
 
     const served = yield* serveConfig(flags, home);
 

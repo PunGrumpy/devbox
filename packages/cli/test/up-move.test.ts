@@ -300,6 +300,27 @@ test("a move says what of the old --data is still in use and what did not come a
   );
 });
 
+test("a --data that is the last one under another name moves nothing", async () => {
+  const m = makeMachine({ userBus: true });
+  const [one, alias] = places(m);
+  await up(m, ...NOTHING_ELSE, "--apps", "orca,t3", "--data", one);
+  symlinkSync(one, alias);
+
+  const same = await up(
+    m,
+    "--data",
+    alias,
+    "--base-dir",
+    path.join(alias, ".t3")
+  );
+
+  expect(same.err).toContain("No changes.");
+  expect(await recordedData(m)).toBe(one);
+
+  await up(m, "--data", alias, "--remove", "orca");
+  expect(m.units.get("user:orca-serve.service")?.active).toBe(false);
+});
+
 test("a move that T3 Code's own service stops is not recorded, and no other place is taken until it ended", async () => {
   const m = makeMachine({ userBus: true });
   const [one, two] = places(m);
