@@ -7,8 +7,6 @@ import { Host } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { Effect, FileSystem, Option } from "effect";
 
-import { printable } from "../enroll-check.ts";
-import { redactLines } from "../redact.ts";
 import type { ProjectPlaces } from "./files.ts";
 
 /** Where the backups of projects are set up, and where devboxd keeps what it writes for them. */
@@ -62,76 +60,9 @@ export const databaseBackupFiles = (places: BackupPlaces, database: string) => {
 
 const PASSWORD_FILE = "RESTIC_PASSWORD_FILE";
 
-const NOT_SECRET = new Set([
-  "AWS_DEFAULT_REGION",
-  "RESTIC_HOST",
-  PASSWORD_FILE,
-]);
-
 const TAKEN = /^(?:\/|local:\/|(?:azure|b2|rest|s3|swift):)/u;
 
-const ADDRESS = /\b(?:[a-z0-9]+:)?https?:\/\/[^\s"']+/giu;
-
-const IP = /\b\d{1,3}(?:\.\d{1,3}){3}\b|\[[0-9a-f:]+\]/giu;
-
-const KIND = /^(?:azure|b2|rest|s3|swift):/u;
-
-const SCHEME = /^https?:\/\//iu;
-
-const USER = /^[^/@]*@/u;
-
-const HIDDEN = "[hidden]";
-
-const REASON_CHARS = 400;
-
 type Env = Readonly<Record<string, string>>;
-
-const HOST_AND_BUCKET = 2;
-
-const placesIn = (repository: string) =>
-  KIND.test(repository)
-    ? repository
-        .replace(KIND, "")
-        .replace(SCHEME, "")
-        .replace(USER, "")
-        .split(/[/:]/u)
-        .filter((each) => !/^\d*$/u.test(each))
-        .slice(0, HOST_AND_BUCKET)
-    : [];
-
-const hiddenIn = (env: Env) => {
-  const values = Object.entries(env).flatMap(([name, value]) =>
-    NOT_SECRET.has(name) || value === "" ? [] : [value]
-  );
-
-  return [...values, ...placesIn(env.RESTIC_REPOSITORY ?? "")].toSorted(
-    (a, b) => b.length - a.length
-  );
-};
-
-/** Why a backup failed, on one line, without the repository's address or anything else `env` holds. */
-export const whyOf = (
-  {
-    hint,
-    message,
-  }: { readonly message: string; readonly hint?: string | undefined },
-  env: Env
-) => {
-  const said = hint === undefined ? message : `${message}: ${hint}`;
-
-  let without = said.replaceAll(ADDRESS, HIDDEN).replaceAll(IP, HIDDEN);
-
-  for (const value of hiddenIn(env)) {
-    without = without.replaceAll(value, HIDDEN);
-  }
-
-  const [shown = ""] = redactLines(
-    [{ text: printable(without), opensBefore: false }],
-    false
-  );
-
-  return shown.slice(0, REASON_CHARS);
-};
 
 const envText = (places: BackupPlaces) =>
   Effect.gen(function* () {

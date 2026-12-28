@@ -11,6 +11,7 @@
     "./agent-socket.ts": "./src/agent-socket.ts",
     "./answer.ts": "./src/answer.ts",
     "./apply.ts": "./src/apply.ts",
+    "./backup-why.ts": "./src/backup-why.ts",
     "./board.ts": "./src/board.ts",
     "./connections/connections.ts": "./src/connections/connections.ts",
     "./connections/containers.ts": "./src/connections/containers.ts",
