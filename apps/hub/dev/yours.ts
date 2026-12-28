@@ -1,5 +1,6 @@
 import type { FakeMachine } from "./fake-hub";
 import { namedAccounts, otherAccounts, otherThreads } from "./t3-work";
+import { threeUsers, twoUsers } from "./users";
 
 type Host = NonNullable<FakeMachine["host"]>;
 
@@ -162,9 +163,8 @@ export const YOURS = new Map([
 
 /**
  * Two Linux servers with devboxd and no project, one with t3os and one with a disk almost full,
- * and a laptop and a desktop that only Tailscale knows. Both have T3 Code, with accounts and threads
- * of their own. The servers are made from the demo's
- * machine `from`.
+ * and a laptop and a desktop that only Tailscale knows. Both have T3 Code, with accounts, threads
+ * and users of their own. The servers are made from the demo's machine `from`.
  */
 export const yoursFrom = ({
   doctor: _doctor,
@@ -174,6 +174,7 @@ export const yoursFrom = ({
   {
     ...server(from, "box-1", { cpu: 12, memory: 41, rootUsed: 315 }),
     accounts: namedAccounts(Date.now()),
+    users: threeUsers(Date.now()),
     t3Work,
   },
   {
@@ -185,6 +186,7 @@ export const yoursFrom = ({
     }),
     accounts: otherAccounts(Date.now()),
     t3Work: otherThreads(Date.now()),
+    users: twoUsers(Date.now()),
   },
   device("laptop", "mac", true),
   device("desktop", "windows", false),

@@ -30,6 +30,7 @@ import {
   UNKNOWN_DATABASE,
 } from "./t3-work";
 import type { FakeWork } from "./t3-work";
+import { threeUsers } from "./users";
 
 const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
 
@@ -785,6 +786,7 @@ const machines = new Map<string, FakeMachine>([
         unit("devbox-spoke.service"),
         unit("rex.service"),
       ],
+      users: threeUsers(started),
       vitals: {
         ...vitals(0.3, 18, 210, 21.4, { received: 310_000, sent: 90_000 }),
         bootedAt: iso(started - 12 * 24 * 60 * MINUTE),
@@ -835,6 +837,11 @@ const machines = new Map<string, FakeMachine>([
       vitals: {
         ...vitals(0.7, 27, 430, 63.2, { received: 2_400_000, sent: 180_000 }),
         cores: 16,
+      },
+      workspace: {
+        heardAt: iso(started - MINUTE),
+        missing: null,
+        user: "dev",
       },
     },
   ],
