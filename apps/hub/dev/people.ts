@@ -251,6 +251,7 @@ const MACHINE_ASKS = new Map<string, Ask>([
   ["DELETE project", "remove-project"],
   ["DELETE tunnel", "untunnel"],
   ["GET board", "board"],
+  ["GET connections", "connections"],
   ["GET journal", "journal"],
   ["GET log", "log"],
   ["GET project-log", "project-log"],

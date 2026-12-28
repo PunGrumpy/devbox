@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Machine } from "@/lib/machines";
 
 import { agentTokensRoute } from "./agent-tokens";
+import { connectionsOf } from "./connections";
 import {
   DATABASE_OPS,
   databaseOp,
@@ -613,7 +614,12 @@ const ALL_OPS = [
   "reboot",
   ...PROJECT_OPS,
   ...DATABASE_OPS,
+  "connections",
 ];
+
+const TELLS = { version: "0.3.0" };
+
+const TOO_OLD = { version: "0.2.0" };
 
 const REPORTED_MS = 20 * SECOND;
 
@@ -627,10 +633,15 @@ type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
 
 export type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
 
-const newNode = (name: string, ops: readonly string[] = ALL_OPS) =>
+const newNode = (
+  name: string,
+  ops: readonly string[] = ALL_OPS,
+  daemon: FakeMachine["daemon"] = TELLS
+) =>
   [
     name,
     {
+      daemon,
       name,
       apps: [],
       chosen: null,
@@ -683,6 +694,7 @@ const machines = new Map<string, FakeMachine>([
           "acme-tools/agent-skills@write-tests",
         ],
       },
+      daemon: TELLS,
       devbox: DAEMON,
       here: true,
       host: host({
@@ -830,6 +842,7 @@ const machines = new Map<string, FakeMachine>([
       apps: [],
       backup: { at: iso(started - 4 * 24 * 60 * MINUTE), last: "ok" },
       chosen: null,
+      daemon: TELLS,
       devbox: DAEMON,
       here: false,
       host: host({
@@ -858,7 +871,12 @@ const machines = new Map<string, FakeMachine>([
       },
     },
   ],
-  ...["node-9", "node-10", "node-11"].map((name) => newNode(name)),
+  newNode(
+    "node-9",
+    ALL_OPS.filter((op) => op !== "connections"),
+    TOO_OLD
+  ),
+  ...["node-10", "node-11"].map((name) => newNode(name)),
   newNode("node-12", ["database", "remove-database"]),
   [
     "box-6",
@@ -1702,6 +1720,10 @@ const rootOp = async (
     const dataset = datasetOf(request);
 
     return await projectOp(request, url, { dataset, op, machine: name });
+  }
+
+  if (op === "connections") {
+    return connectionsOf(name, datasetOf(request));
   }
 
   if (op === "journal") {
