@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { z } from "zod";
 
 import { useRepoLook } from "@/components/repo-look";
-import { createKept } from "@/lib/kept";
+import { carry, createKept, createMemory } from "@/lib/kept";
 import {
   draftOf,
   EMPTY_SPEC,
   nameFor,
   sentOf,
+  specDraftSchema,
   specOf,
   specProblems,
 } from "@/lib/project-spec";
@@ -70,7 +72,16 @@ interface KeptDraft {
   readonly typed: Partial<SpecDraft>;
 }
 
-const useKeptDraft = createKept<KeptDraft>();
+const keptSchema = z.object({
+  from: specDraftSchema.nullable(),
+  machine: z.string(),
+  sent: z.array(specDraftSchema),
+  typed: specDraftSchema.partial(),
+}) satisfies z.ZodType<KeptDraft>;
+
+const useKeptDraft = createKept(
+  carry(createMemory<KeptDraft>(), "project", keptSchema)
+);
 
 const draftOfWhat = (project: ProjectName | null) =>
   project === null ? "new" : `${project.machine}/${project.name}`;

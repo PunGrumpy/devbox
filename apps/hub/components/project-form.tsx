@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
+import { z } from "zod";
 
 import { useFocusBack } from "@/components/actions";
 import { ActionRow, ARRIVE, Input } from "@/components/form";
@@ -29,7 +30,7 @@ import type { Rows } from "@/components/secret-editor";
 import { Notice } from "@/components/tab-parts";
 import { withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
-import { createMemory, useKeep } from "@/lib/kept";
+import { carry, createMemory, useKeep } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { FOLLOWS, HTTPS, SPEC_PLACES, specOf } from "@/lib/project-spec";
@@ -127,7 +128,7 @@ interface ProjectFormProps {
   projects: readonly Project[];
 }
 
-const typedSecrets = createMemory<boolean>();
+const typedSecrets = carry(createMemory<boolean>(), "had", z.boolean());
 
 const HAD_SECRETS = "secrets";
 

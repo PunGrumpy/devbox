@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Ref } from "react";
+import { z } from "zod";
 
 import { Ask, useAnchor, useFocusNext } from "@/components/actions";
 import { Command } from "@/components/command";
@@ -28,7 +29,7 @@ import {
   requestWithdrawal,
 } from "@/lib/invites";
 import type { Invite } from "@/lib/invites";
-import { createKept, useKeptWords } from "@/lib/kept";
+import { carry, createKept, createMemory, useKeptWords } from "@/lib/kept";
 import { linkOf, madeInvitesStore } from "@/lib/made-invites";
 import type { MadeLink } from "@/lib/made-invites";
 import { catchFocus, isFocusLost } from "@/lib/page-focus";
@@ -89,7 +90,9 @@ const problemOf = (typed: string, role: Role, invites: readonly Invite[]) => {
   return role === "owner" && isEmail(invited) ? OWNER_BY_EMAIL : null;
 };
 
-const useKeptRole = createKept<Role>();
+const useKeptRole = createKept(
+  carry(createMemory<Role>(), "role", z.enum(ROLES))
+);
 
 const NOTED = {
   held: ", and the link is copied. It is below too.",
