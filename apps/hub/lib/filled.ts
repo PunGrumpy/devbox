@@ -9,6 +9,7 @@ import {
 
 const ROW_PX = 45;
 const AROUND = 12;
+const CALM_MS = 500;
 
 const onFirstScreen = () =>
   "innerHeight" in globalThis
@@ -86,7 +87,8 @@ const isServerPrinting = () => false;
 /**
  * Draws a long list in two goes: at once the first screen and what is around the item at `reach`,
  * where a page puts a person back, and then every other item, giving way to whatever the person does
- * meanwhile. `ListRows` keeps the room of the ones to come, and asks with `show` for those the
+ * meanwhile. On a slow computer the clock and each poll would start that second go over, so after
+ * half a second it gives way no more. `ListRows` keeps the room of the ones to come, and asks with `show` for those the
  * person has scrolled to. A list that had every one keeps to that however it is sorted, searched or
  * filtered, unless `list` is another, as what a search finds is.
  *
@@ -123,8 +125,13 @@ export const useFilled = <Item>(
       });
     }, 0);
 
+    const late = setTimeout(() => {
+      setWhole(list);
+    }, CALM_MS);
+
     return () => {
       clearTimeout(soon);
+      clearTimeout(late);
     };
   }, [isWhole, list]);
 
