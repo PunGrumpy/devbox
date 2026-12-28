@@ -8,6 +8,7 @@ import {
 import path from "node:path";
 
 import {
+  backupDir,
   backupEnvFile,
   backupFiles,
 } from "@devbox/daemon/deploy/backup-files.ts";
@@ -15,6 +16,7 @@ import { volumeOf } from "@devbox/daemon/deploy/docker.ts";
 import { JAIL_UNIT } from "@devbox/daemon/deploy/jail.ts";
 import { parseEnv } from "@devbox/machine/backup.ts";
 import type { Ran, Host } from "@devbox/machine/host.ts";
+import { lockFile } from "@devbox/machine/lock.ts";
 import type { ProjectSpec } from "@devbox/machine/project.ts";
 import { Effect } from "effect";
 import type { FileSystem } from "effect";
@@ -89,6 +91,23 @@ export const beforeSetUp = <A, E, R>(
     () => move(held, file)
   );
 };
+
+/**
+ * Runs `during` while another backup runs on the machine, so devboxd starts none of its own, however
+ * many seconds go by in there.
+ */
+export const whileAnotherRuns = <A, E, R>(
+  server: Server,
+  during: Effect.Effect<A, E, R>
+) =>
+  Effect.acquireUseRelease(
+    Effect.orDie(lockFile(path.join(backupDir(server), "lock"))),
+    () => during,
+    (lock) =>
+      Effect.sync(() => {
+        lock.close();
+      })
+  );
 
 /** Leaves `projects` backed up when the clock began, so none is due before the first night. */
 export const backedUpBefore = (

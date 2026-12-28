@@ -313,8 +313,9 @@ export const devboxdKilledAt = async (
 };
 
 /**
- * What goes wrong once while a command runs. `kill` ends it as `kill -9` would, with no finalizer
- * run, when it is about to change the machine for the `at`-th time. `fail` has its `at`-th step, a
+ * What goes wrong once while a command runs. `kill` ends it as `kill -9` would, letting go of its
+ * locks and changing nothing more, when it is about to change the machine for the `at`-th time.
+ * `fail` has its `at`-th step, a
  * read or a change, fail: a command exits 1, an HTTP request gets no answer and a write is refused.
  * With `half` the step gets part of the way first: a file it writes is left empty, as a full disk
  * or a lost power supply leaves one, a copy holds only its directory, and a command that fails did
@@ -388,7 +389,7 @@ export const devboxInTrouble = async (
   ) =>
     Effect.suspend(() => {
       if (over) {
-        return Effect.never;
+        return Effect.die("killed");
       }
 
       steps.fail += 1;
@@ -415,7 +416,7 @@ export const devboxInTrouble = async (
         Effect.suspend(() => {
           killed.resolve(null);
 
-          return Effect.never;
+          return Effect.die("killed");
         })
       );
     });
@@ -436,8 +437,16 @@ export const devboxInTrouble = async (
       makeDirectory: (dir, options) =>
         change("makeDirectory", dir, fs.makeDirectory(dir, options)),
       makeTempDirectoryScoped: (options) =>
-        Effect.tap(fs.makeTempDirectoryScoped(options), (dir) =>
-          Effect.sync(() => temporary.add(dir))
+        Effect.acquireRelease(
+          Effect.tap(fs.makeTempDirectory(options), (dir) =>
+            Effect.sync(() => temporary.add(dir))
+          ),
+          (dir) =>
+            Effect.suspend(() =>
+              over
+                ? Effect.void
+                : Effect.ignore(fs.remove(dir, { recursive: true }))
+            )
         ),
       writeFileString: (file, text, options) =>
         change(
@@ -496,15 +505,20 @@ export const devboxInTrouble = async (
     })
   ).pipe(Layer.provideMerge(layerFor(env, output, { machine })));
 
+  const run = Effect.runFork(
+    runCli(args).pipe(
+      Effect.provide(services),
+      Effect.provideService(Clock.Clock, atOnce)
+    )
+  );
+
   const code = await Promise.race([
     killed.promise,
-    Effect.runPromise(
-      runCli(args).pipe(
-        Effect.provide(services),
-        Effect.provideService(Clock.Clock, atOnce)
-      )
-    ),
+    Effect.runPromise(Fiber.join(run)),
   ]);
+
+  const said = { out: out.join(""), err: err.join("") };
+  await Effect.runPromise(Fiber.interrupt(run));
 
   for (const dir of temporary) {
     if (code === null && !isWithin(machine.base, dir)) {
@@ -512,7 +526,7 @@ export const devboxInTrouble = async (
     }
   }
 
-  return { code, steps, out: out.join(""), err: err.join("") };
+  return { code, steps, ...said };
 };
 
 /** A `respond` for the fake machine that ends the run where it would run the command `at` names. */
