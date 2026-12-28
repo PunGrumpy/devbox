@@ -49,7 +49,8 @@ export const replyOf = (body: string) => {
   ) satisfies Reply;
 };
 
-type OpOutcome<Value> =
+/** What came of something the hub was asked to do. */
+export type OpOutcome<Value> =
   | { readonly ok: true; readonly value: Value }
   | {
       readonly message: string;
