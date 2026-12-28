@@ -8,7 +8,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
 import { databaseFile, databaseIn } from "../src/hub/database-file.ts";
-import { gateOf, githubSignInOf } from "../src/hub/github.ts";
+import { githubSignInOf } from "../src/hub/github.ts";
 import type { Invite } from "../src/hub/invites.ts";
 import type { Caller } from "../src/hub/login.ts";
 import { peopleIn } from "../src/hub/people.ts";
@@ -25,9 +25,9 @@ import {
   STRANGER_ID,
   walkSignIn,
 } from "./support/github.ts";
-import { received } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
 import { databaseOver, memorySql } from "./support/record.ts";
+import { signingIn } from "./support/signing-in.ts";
 import "./support/tmp.ts";
 
 const HUBS = [
@@ -720,32 +720,6 @@ describe.each(HUBS)("invites on %s", (_hub, over) => {
   });
 });
 
-const signingIn = (people: ReturnType<typeof peopleOver>) => {
-  const gate = gateOf(SIGN_IN, people);
-
-  return {
-    signIn: async (id: number) =>
-      await walkSignIn(
-        async (method, url, headers, body) => {
-          const answer = await gate(received(method, url, headers, body));
-
-          if (!(answer instanceof Response)) {
-            throw new TypeError(`the hub routed ${method} ${url}`);
-          }
-
-          return answer;
-        },
-        ORIGIN,
-        id
-      ),
-    caller: async (cookie: string) => {
-      const answer = await gate(received("GET", "/api/login", { cookie }));
-
-      return answer instanceof Response ? null : answer.caller;
-    },
-  };
-};
-
 test("an invite for one account is not used up by another, nor by somebody with a role", () => {
   const people = peopleOver(memorySql());
   const { token } = madeIn(people, { account: FRIEND.id }, 0);
@@ -872,7 +846,9 @@ describe("a GitHub account the hub gives no role", () => {
     invite(sql);
     const people = peopleOver(sql);
 
-    const { cookie, returned } = await signingIn(people).signIn(STRANGER_ID);
+    const { cookie, returned } = await signingIn(people, SIGN_IN).signIn(
+      STRANGER_ID
+    );
 
     expect(returned.headers.get("location")).toContain("error=not_allowed");
     expect(cookie).not.toContain("session");
@@ -885,7 +861,7 @@ describe("a GitHub account the hub gives no role", () => {
     "comes in as a guest while an invite is open that %s, and not after",
     async (_which, account) => {
       const people = peopleOver(memorySql());
-      const { caller, signIn } = signingIn(people);
+      const { caller, signIn } = signingIn(people, SIGN_IN);
 
       const { invite } = madeIn(people, { account });
 
