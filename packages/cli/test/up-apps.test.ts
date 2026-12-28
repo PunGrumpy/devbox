@@ -16,7 +16,7 @@ import { recordedUp, write } from "./support/files.ts";
 import { FAKE_CHROME, makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
-import { devbox, killedAt } from "./support/run.ts";
+import { devbox, devboxOnTestClock, killedAt } from "./support/run.ts";
 
 const APP_LIST = APPS.map((app) => app.id).join(", ");
 
@@ -506,7 +506,12 @@ describe("Orca", () => {
     await up(m, ["--apps", "t3,orca"]);
     m.units.set("user:orca-serve.service", { active: false, enabled: true });
 
-    const r = await up(m, []);
+    const r = await devboxOnTestClock(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", "--agents", "none"],
+      m
+    );
+
     expect(r.code).toBe(0);
     expect(r.err).toContain("started Orca's server, orca-serve.service");
     expect(m.units.get("user:orca-serve.service")).toEqual({

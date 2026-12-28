@@ -5,12 +5,14 @@ import path from "node:path";
 
 import type { MachineState, Snapshot } from "@devbox/machine/snapshot.ts";
 import { Effect, Option, Schema } from "effect";
+import type { Clock } from "effect";
 
 import { HISTORY_LIMIT } from "../src/hub/history.ts";
 import { restore, serialize } from "../src/hub/saved.ts";
 import { nextWatch, sentence, webhookBody } from "../src/hub/watch.ts";
 import type { Watch } from "../src/hub/watch.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { clockAt } from "./support/clock.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
@@ -273,7 +275,8 @@ const ServedWatched = Schema.Struct({
 
 const running = async (
   m: ReturnType<typeof makeMachine>,
-  env: Record<string, string> = {}
+  env: Record<string, string> = {},
+  clock?: Clock.Clock
 ) => {
   const port = await Effect.runPromise(freePort);
   const empty = mkdtempSync(path.join(tmpdir(), "devbox-hub-ui-"));
@@ -282,9 +285,7 @@ const running = async (
   const hub = start(
     { HOME: m.home, ...githubSettings(base), ...env },
     ["hub", "--port", String(port), "--ui", empty],
-    {
-      machine: m,
-    }
+    { clock, machine: m }
   );
 
   await untilListening(hub);
@@ -588,9 +589,18 @@ describe("devbox hub over a restart", () => {
       )
     );
 
-    const { hub, json } = await running(m, {
-      DEVBOX_HUB_NOTIFY: "https://ntfy.example.com/secret",
-    });
+    const time = clockAt(Date.now());
+
+    const { hub, json } = await running(
+      m,
+      { DEVBOX_HUB_NOTIFY: "https://ntfy.example.com/secret" },
+      time.clock
+    );
+
+    await time.asleepFor(1000);
+    time.skip(1000);
+    await time.asleepFor(2000);
+    time.skip(2000);
 
     const logged = await poll(
       () =>
