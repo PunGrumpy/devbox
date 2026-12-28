@@ -1,6 +1,8 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { DateTime, Effect, Option, Schema } from "effect";
+
+import { urlDigest } from "./digest.ts";
 
 /** What a Cloudflare OAuth login holds. None of it is ever printed or logged. */
 export interface OAuthTokens {
@@ -50,11 +52,7 @@ export const redirectUri = (port: number) =>
 
 const randomText = () => randomBytes(32).toString("base64url");
 
-/** The S256 challenge for a PKCE verifier (RFC 7636). */
-export const challengeOf = (verifier: string) =>
-  createHash("sha256").update(verifier).digest("base64url");
-
-export interface Pkce {
+interface Pkce {
   readonly verifier: string;
   readonly challenge: string;
 }
@@ -63,7 +61,7 @@ export interface Pkce {
 export const makePkce = () => {
   const verifier = randomText();
 
-  return { verifier, challenge: challengeOf(verifier) } satisfies Pkce;
+  return { verifier, challenge: urlDigest(verifier) } satisfies Pkce;
 };
 
 /** The state that ties Cloudflare's answer to this login. */
@@ -287,11 +285,10 @@ export const exchange = (
 /** New tokens for a login close to its end. A refusal means the owner signs in again. */
 export const renew = (
   post: PostForm,
-  login: { readonly clientId: string; readonly refreshToken: string },
-  token = CLOUDFLARE.token
+  login: { readonly clientId: string; readonly refreshToken: string }
 ) =>
   Effect.flatMap(
-    post(token, {
+    post(CLOUDFLARE.token, {
       grant_type: "refresh_token",
       refresh_token: login.refreshToken,
       client_id: login.clientId,

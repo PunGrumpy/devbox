@@ -10,12 +10,13 @@ import {
 import type { GitHubSettings, GitHubSignIn, Members } from "./github.ts";
 import { INVITES_TABLE, invitesIn } from "./invites.ts";
 import type { Invites } from "./invites.ts";
-import { json, refuse } from "./login.ts";
+import { asksOf, json, refuse } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import type { Asker, Change, HubDatabase, Sql } from "./record.ts";
 import { Role } from "./roles.ts";
+import { madeOnce } from "./table.ts";
 
-export const PEOPLE_PATH = "/api/people";
+const PEOPLE_PATH = "/api/people";
 
 const PERSON_PATH = /^\/api\/people\/(?<id>[^/]+)$/u;
 
@@ -41,15 +42,11 @@ export type PeopleChange =
 /** Every signed-in person may read the list, whatever their role. */
 export type PeopleAsk = PeopleChange | { readonly ask: "people" };
 
-const CHANGES: ReadonlySet<string> = new Set<PeopleChange["ask"]>([
+export const isPeopleChange = asksOf<PeopleChange>(
   "add-person",
   "change-role",
-  "remove-person",
-]);
-
-export const isPeopleChange = (asked: {
-  readonly ask: string;
-}): asked is PeopleChange => CHANGES.has(asked.ask);
+  "remove-person"
+);
 
 const Adding = Schema.fromJsonString(
   Schema.Struct({ login: Login, role: Role })
@@ -267,8 +264,6 @@ export const peopleIn = (
     onSome: ({ hosts }) => hosts.web,
   });
 
-  let isReady = false;
-
   const owned = () =>
     sql(
       "SELECT 1 FROM people WHERE github = ? AND role = 'owner' LIMIT 1",
@@ -304,21 +299,17 @@ export const peopleIn = (
     }
   };
 
-  const ready = () => {
-    if (!isReady) {
-      atomically(() => {
-        sql(TABLE);
-        sql(LOWERED);
-        sql(INVITES_TABLE);
+  const ready = madeOnce(() => {
+    atomically(() => {
+      sql(TABLE);
+      sql(LOWERED);
+      sql(INVITES_TABLE);
 
-        if (Option.isSome(signIn)) {
-          bringIn();
-        }
-      });
-
-      isReady = true;
-    }
-  };
+      if (Option.isSome(signIn)) {
+        bringIn();
+      }
+    });
+  });
 
   const reading = (...asked: Parameters<Sql>) => {
     ready();
@@ -528,7 +519,7 @@ export const NOT_SAVED = refuse(
 const listOf = (people: People) =>
   Effect.map(people.learnLogins, () => json(200, { people: people.all() }));
 
-export interface Asking {
+interface Asking {
   readonly people: People;
   readonly by: Option.Option<Asker>;
   readonly now: number;

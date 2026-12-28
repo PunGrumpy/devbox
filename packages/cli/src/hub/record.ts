@@ -9,6 +9,7 @@ import { json, refuse } from "./login.ts";
 import type { Caller, Reply } from "./login.ts";
 import { leastFor, reaches } from "./roles.ts";
 import type { HubAction, Role } from "./roles.ts";
+import { madeOnce } from "./table.ts";
 
 /** Runs one statement on the hub's SQLite and gives the rows it answers with. */
 export type Sql = (
@@ -293,16 +294,12 @@ export interface RecordBook {
 
 /** The record in `database`, which makes its table when it is first used. */
 export const recordIn = ({ atomically, sql }: HubDatabase) => {
-  let isMade = false;
   const open = new Set<number>();
 
-  const ready = () => {
-    if (!isMade) {
-      sql(TABLE);
-      sql(BY_TIME);
-      isMade = true;
-    }
-  };
+  const ready = madeOnce(() => {
+    sql(TABLE);
+    sql(BY_TIME);
+  });
 
   return {
     begin: (by, { about, action, machine }, now) => {

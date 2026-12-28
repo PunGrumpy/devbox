@@ -14,7 +14,6 @@ import { Command } from "effect/cli";
 import {
   authorizeUrl,
   CALLBACK_PORT,
-  challengeOf,
   CLOUDFLARE,
   exchange,
   makePkce,
@@ -29,6 +28,7 @@ import {
 import type { Answer, PostForm } from "../src/hub/cloudflare-oauth.ts";
 import { CLOUDFLARE_FLOW, loginCommand } from "../src/hub/cloudflare-signin.ts";
 import type { Flow, SignedIn } from "../src/hub/cloudflare-signin.ts";
+import { urlDigest } from "../src/hub/digest.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { poll, statusOf } from "./support/run.ts";
 
@@ -90,7 +90,7 @@ const fails = async <A>(effect: Effect.Effect<A, OAuthFailed>) => {
 
 describe("PKCE", () => {
   test("the challenge is the S256 of the verifier, as in RFC 7636 appendix B", () => {
-    expect(challengeOf("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe(
+    expect(urlDigest("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe(
       "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     );
   });
@@ -99,7 +99,7 @@ describe("PKCE", () => {
     const one = makePkce();
     const two = makePkce();
     expect(one.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-    expect(one.challenge).toBe(challengeOf(one.verifier));
+    expect(one.challenge).toBe(urlDigest(one.verifier));
     expect(two.verifier).not.toBe(one.verifier);
     expect(makeState()).not.toBe(makeState());
   });

@@ -215,7 +215,7 @@ const JSON_SERVICES: MessageFieldByHost = {
   "hooks.slack.com": "text",
 };
 
-export interface WebhookBody {
+interface WebhookBody {
   readonly body: string;
   readonly contentType: string;
 }

@@ -8,13 +8,10 @@ import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
-export class SecretFailed extends Schema.TaggedError<SecretFailed>()(
-  "SecretFailed",
-  {
-    message: Schema.String,
-    hint: Schema.optional(Schema.String),
-  }
-) {}
+class SecretFailed extends Schema.TaggedError<SecretFailed>()("SecretFailed", {
+  message: Schema.String,
+  hint: Schema.optional(Schema.String),
+}) {}
 
 const stateDir = (home: string) => path.join(home, ".local", "state", "devbox");
 export const keyFile = (home: string) => path.join(stateDir(home), "hub-key");
@@ -60,7 +57,7 @@ export interface HubSecrets {
   readonly fingerprint: string;
 }
 
-export const hubKey = (home: string) =>
+const hubKey = (home: string) =>
   Effect.gen(function* () {
     const file = keyFile(home);
 
