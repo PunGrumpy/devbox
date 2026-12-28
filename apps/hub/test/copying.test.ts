@@ -252,7 +252,10 @@ describe("how a machine stands with a copy", () => {
 
   test("is what the machine reports when this page asked for nothing", () => {
     expect(copyingTo(undefined, to())).toBeNull();
-    expect(copyingTo(undefined, to(run("run-1", "ok")))).toBeNull();
+    expect(copyingTo(undefined, to(run("run-1", "ok")))).toMatchObject({
+      phase: "ended",
+      run: "run-1",
+    });
     expect(
       copyingTo(undefined, to(run("run-1", "running", { tail: ["at it"] })))
     ).toMatchObject({ line: "at it", phase: "going", run: "run-1" });
@@ -274,7 +277,10 @@ describe("how a machine stands with a copy", () => {
     expect(copyingTo(going, to())).toBe(going);
     expect(copyingTo(going, to(run("run-1", "ok")))).toBe(going);
     expect(copyingTo(done, to(run("run-2", "running")))).toBe(done);
-    expect(copyingTo(done, to(run("run-2", "ok")))).toBeNull();
+    expect(copyingTo(done, to(run("run-2", "ok")))).toMatchObject({
+      phase: "ended",
+      run: "run-2",
+    });
   });
 
   test("is what came after, once another run did", () => {
@@ -287,7 +293,9 @@ describe("how a machine stands with a copy", () => {
     } satisfies Copying;
 
     expect(copyingTo(stopped, to(run("run-2", "failed")))).toBe(stopped);
-    expect(copyingTo(stopped, to(run("run-3", "ok")))).toBeNull();
+    expect(
+      copyingTo(stopped, to(run("run-3", "ok", { what: "update" })))
+    ).toBeNull();
     expect(copyingTo(done, to(run("run-3", "running")))).toMatchObject({
       phase: "going",
       run: "run-3",

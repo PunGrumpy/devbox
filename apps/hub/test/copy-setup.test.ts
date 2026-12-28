@@ -177,13 +177,13 @@ describe("what the other machine has", () => {
     for (const key of ["agents/claude", "apps/herdr", "tools/go"]) {
       expect(standOf(copy, key)).toMatchObject({
         kind: "gets",
-        note: "chosen there, not installed",
+        note: "Chosen there, but not installed",
       });
     }
 
     expect(standOf(copy, "apps/t3")).toMatchObject({
       kind: "gets",
-      note: "chosen there, not running",
+      note: "Chosen there, but not running",
     });
   });
 
@@ -194,7 +194,7 @@ describe("what the other machine has", () => {
     for (const key of ["agents/claude", "tools/go"]) {
       expect(standOf(copy, key)).toMatchObject({
         kind: "gets",
-        note: "there already, and stays from now on",
+        note: "There already, and stays from now on",
       });
     }
   });
@@ -238,14 +238,14 @@ describe("an account", () => {
   test("that is there by the same id stays as it is, also by another name", () => {
     expect(work(to([account("claudeAgent_2", "Private")]))).toEqual({
       kind: "has",
-      note: "called Private there",
+      note: "Called Private there",
     });
   });
 
   test("that is turned off there is there", () => {
     expect(
       work(to([], { copying: { off: ["claudeAgent_2"], unlisted: 0 } }))
-    ).toEqual({ kind: "has", note: "turned off there" });
+    ).toEqual({ kind: "has", note: "Turned off there" });
   });
 
   test("whose id another agent or another case has there is not brought", () => {
@@ -263,7 +263,7 @@ describe("an account", () => {
   test("may be there already where the other machine has more than it tells", () => {
     expect(work(to([], { copying: { off: [], unlisted: 2 } }))).toMatchObject({
       kind: "gets",
-      note: "stays as it is if it is there",
+      note: "Stays as it is if it is there already",
     });
   });
 
@@ -325,7 +325,7 @@ describe("an account", () => {
 
     expect(standOf(copy, "accounts/claudeAgent_2")).toMatchObject({
       kind: "gets",
-      note: "called claudeAgent_2 there",
+      note: "Called claudeAgent_2 there",
     });
   });
 });
@@ -428,8 +428,8 @@ describe("a machine that takes no copy", () => {
     expect(cannotTake({ ...fits, runs: [run("update", "running")] })).toBe(
       "busy"
     );
-    expect(cannotTake({ ...fits, runs: [run("install", "running")] })).toBe(
-      null
-    );
+    expect(
+      cannotTake({ ...fits, runs: [run("install", "running")] })
+    ).toBeNull();
   });
 });

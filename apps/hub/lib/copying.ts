@@ -12,7 +12,8 @@ type Keys = ReadonlySet<string>;
 
 /**
  * How far a machine is with a copy. `keys` are the rows it brings, none for a copy this page did not
- * ask for and knows only from what the machine reports.
+ * ask for and knows only from what the machine reports. `done` ended well by its log, and the machine
+ * has not said yet what it has now. `ended` is by the machine's own report, which then says it too.
  */
 export type Copying =
   | { readonly keys: Keys; readonly phase: "asking" }
@@ -38,7 +39,13 @@ export type Copying =
       readonly waits: boolean;
       readonly why: string | null;
     }
-  | { readonly keys: Keys; readonly phase: "done"; readonly run: string };
+  | { readonly keys: Keys; readonly phase: "done"; readonly run: string }
+  | {
+      readonly at: string | null;
+      readonly keys: Keys;
+      readonly phase: "ended";
+      readonly run: string;
+    };
 
 /** A copy to start: the requests that carry it, one after the other, and the rows they bring. */
 export interface CopyAsked {
@@ -198,7 +205,7 @@ const reported = (to: Machine) => {
     return null;
   }
 
-  const { id: run, status, tail } = newest;
+  const { endedAt, id: run, status, tail } = newest;
 
   if (status === "running") {
     return {
@@ -218,15 +225,14 @@ const reported = (to: Machine) => {
         waits: waitsForRestart(tail),
         why: whyStopped(tail),
       } satisfies Copying)
-    : null;
+    : ({ run, at: endedAt, keys: NO_KEYS, phase: "ended" } satisfies Copying);
 };
 
 const runOf = (copying: Copying) => ("run" in copying ? copying.run : null);
 
 /**
  * How `to` stands with a copy: as this page follows it, or as the machine reports it when the page
- * asked for none, was closed meanwhile, or another run came after. Null when there is nothing to say,
- * as once the machine reports that the copy ended well: from then on its rows say what it has.
+ * asked for none, was closed meanwhile, or another run came after. Null when its newest run is no copy.
  */
 export const copyingTo = (followed: Copying | undefined, to: Machine) => {
   if (followed === undefined) {
@@ -245,7 +251,7 @@ export const copyingTo = (followed: Copying | undefined, to: Machine) => {
   }
 
   return followed.phase === "done" && newest.status !== "running"
-    ? null
+    ? reported(to)
     : followed;
 };
 

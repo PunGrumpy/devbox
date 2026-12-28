@@ -31,6 +31,16 @@ export const COPY_KINDS = [
 
 export type CopyKind = (typeof COPY_KINDS)[number];
 
+/** What each group of a copy is called. */
+export const COPY_TITLE = {
+  accounts: "Agent accounts",
+  agents: "Agents",
+  apps: "Apps",
+  skills: "Skills",
+  system: "System",
+  tools: "Tools",
+} satisfies Record<CopyKind, string>;
+
 type Thing =
   | Tick
   | { readonly account: AccountAsked; readonly kind: "accounts" };
@@ -92,6 +102,25 @@ const LINUX_ONLY = new Set<AppId>(["rex", "orca"]);
 const hasT3 = ({ chosen, t3 }: Machine) =>
   t3 !== null || chosen?.apps.includes("t3") === true;
 
+type System = NonNullable<ReturnType<typeof osOf>>;
+
+const systemText = ({ name, version }: System) =>
+  version === null ? name : `${name} ${version}`;
+
+/** What sets the machine apart from another as a start: its system, then how many accounts and skills it has. */
+export const setupWords = (machine: Machine) => {
+  const { accounts = [], chosen, copying } = machine;
+  const os = osOf(machine);
+  const held = accounts.length + (copying?.unlisted ?? 0);
+  const skills = chosen?.skills?.length ?? 0;
+
+  return [
+    os === undefined ? null : systemText(os),
+    held === 0 ? null : countWords(held, "account"),
+    skills === 0 ? null : countWords(skills, "skill"),
+  ].flatMap((words) => words ?? []);
+};
+
 /** Whether the machine says what it has, so that a copy can start from it. */
 export const canCopyFrom = ({ chosen }: Machine) => chosen !== null;
 
@@ -146,10 +175,10 @@ const agentRows = ({ from, leftOut, to }: Between) => {
 
 const noteOf = (isMissing: boolean, isThere: boolean) => {
   if (isMissing) {
-    return "chosen there, not installed";
+    return "Chosen there, but not installed";
   }
 
-  return isThere ? "there already, and stays from now on" : undefined;
+  return isThere ? "There already, and stays from now on" : undefined;
 };
 
 const appStand = (
@@ -166,7 +195,7 @@ const appStand = (
           { id, kind: "apps" },
           key,
           leftOut,
-          isChosen ? "chosen there, not running" : undefined
+          isChosen ? "Chosen there, but not running" : undefined
         );
   }
 
@@ -175,7 +204,7 @@ const appStand = (
   if (isChosen && there !== undefined) {
     return {
       kind: "has",
-      note: there.state === "stopped" ? "not running" : null,
+      note: there.state === "stopped" ? "Not running there" : null,
     } satisfies Stand;
   }
 
@@ -275,7 +304,7 @@ const skillRows = ({ from, leftOut, to }: Between) => {
               { id: ref, kind: "skills" },
               key,
               leftOut,
-              isChosen ? "chosen there, but its last run failed" : undefined
+              isChosen ? "Chosen there, but its last run failed" : undefined
             ),
       key,
     } satisfies CopyRow;
@@ -296,7 +325,7 @@ const thereAlready = (
 
   if (there === undefined) {
     return to.copying?.off.includes(account.id) === true
-      ? ({ kind: "has", note: "turned off there" } satisfies Stand)
+      ? ({ kind: "has", note: "Turned off there" } satisfies Stand)
       : null;
   }
 
@@ -309,7 +338,7 @@ const thereAlready = (
 
   return {
     kind: "has",
-    note: there.name === account.name ? null : `called ${there.name} there`,
+    note: there.name === account.name ? null : `Called ${there.name} there`,
   } satisfies Stand;
 };
 
@@ -414,13 +443,13 @@ const accountStand = (
     key,
     leftOut,
     (to.copying?.unlisted ?? 0) > 0
-      ? "stays as it is if it is there"
+      ? "Stays as it is if it is there already"
       : renamed(account, asked)
   );
 };
 
 const renamed = (account: Account, asked: AccountAsked) =>
-  asked.name === account.name ? undefined : `called ${asked.name} there`;
+  asked.name === account.name ? undefined : `Called ${asked.name} there`;
 
 const offRow = ({ from, to }: Between, id: string) =>
   ({
@@ -460,11 +489,6 @@ const accountRows = (between: Between, others: readonly CopyRow[]) => {
 
   return [...on, ...off.map((id) => offRow(between, id))];
 };
-
-type System = NonNullable<ReturnType<typeof osOf>>;
-
-const systemText = ({ name, version }: System) =>
-  version === null ? name : `${name} ${version}`;
 
 const thereRuns = (there: System | undefined) =>
   there === undefined
@@ -681,9 +705,11 @@ export const asksOf = (copy: Pick<SetupCopy, "groups">, restart: boolean) => {
 };
 
 /** The accounts alone, for a machine that has just joined with the rest. */
-export const onlyAccounts = ({ groups }: Pick<SetupCopy, "groups">) => ({
-  groups: groups.filter(({ kind }) => kind === "accounts"),
-});
+export const onlyAccounts = (copy: SetupCopy) => {
+  const groups = copy.groups.filter(({ kind }) => kind === "accounts");
+
+  return { ...copy, groups, verdict: verdictOf(groups) } satisfies SetupCopy;
+};
 
 /**
  * What of this copy has T3 Code restart on `to`, by name, which ends the agent sessions open in it.
