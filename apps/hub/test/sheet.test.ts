@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { EMPTY_LOG } from "@/lib/install";
-import type { Job, LogChunk } from "@/lib/install";
+import type { Job } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, INSTALL_URL, sameSpec } from "@/lib/recipe";
 import {
@@ -17,7 +17,6 @@ import {
   wayOf,
 } from "@/lib/sheet";
 import type { Sheet, SheetEvent } from "@/lib/sheet";
-import { skillRefOf } from "@/lib/skills";
 
 import { machine as machineNamed } from "./support/machine";
 import { chunk } from "./support/reports";

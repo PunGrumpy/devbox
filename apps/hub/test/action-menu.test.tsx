@@ -46,7 +46,7 @@ const machine = (over: Partial<Machine> = {}) =>
     ...over,
   });
 
-const { answer, replies, sent } = heldHub();
+const { answer, sent } = heldHub();
 
 let root: Root | null = null;
 

@@ -3,9 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { UsageView } from "@/components/usage";
-import { latencyBands } from "@/lib/latency";
-import { NO_HISTORY } from "@/lib/machines";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Snapshot } from "@/lib/machines";
 import { requestMonth } from "@/lib/month";
 import type { Month, MonthAnswer } from "@/lib/month";
 import {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { attention, keyOf, saidOf, worstOf } from "@/lib/attention";
 import { isSampled, snapshotSchema } from "@/lib/machines";
-import type { Host, Machine, Run, Snapshot } from "@/lib/machines";
+import type { Host, Machine, Snapshot } from "@/lib/machines";
 
 import { machine } from "./support/machine";
 import { run, t3 } from "./support/reports";

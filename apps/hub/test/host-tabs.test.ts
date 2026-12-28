@@ -27,7 +27,6 @@ import {
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type { Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
 import { machine } from "./support/machine";

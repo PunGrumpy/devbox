@@ -9,16 +9,17 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { ReactNode } from "react";
-import type { Root } from "react-dom/client";
 
 import type { AgentToken } from "@/lib/agent-tokens";
 import { RoleContext } from "@/lib/my-role";
 import type { Role } from "@/lib/roles";
 
+import { agree, button, press, point } from "./support/buttons";
+import { createDrawing } from "./support/drawing";
 import { loseFocus } from "./support/focus";
 import { project } from "./support/projects";
 import { settledStep } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const TOKENS: readonly AgentToken[] = [
   {
@@ -109,31 +110,14 @@ GlobalRegistrator.register({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
 const { AgentTokens } = await import("@/components/agent-tokens");
 const { agentTokensStore } = await import("@/lib/agent-tokens-store");
 const { SignedInRole } = await import("./support/signed-in");
 
-let root: Root | null = null;
-
-const render = async (page: ReactNode) => {
-  if (root === null) {
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-  }
-
-  const shown = root;
-
-  await settledStep(() => {
-    shown.render(page);
-  });
-  await settledStep();
-};
+const { draw, leave } = createDrawing();
 
 const show = async (role: Role) => {
-  await render(
+  await draw(
     <RoleContext value={role}>
       <AgentTokens />
     </RoleContext>
@@ -150,11 +134,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   jest.useRealTimers();
-  await settledStep(() => {
-    root?.unmount();
-  });
-  root = null;
-  document.body.replaceChildren();
+  await leave();
 });
 
 afterAll(async () => {
@@ -162,19 +142,6 @@ afterAll(async () => {
 });
 
 const text = () => document.body.textContent;
-
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find(
-    (each) => (each.getAttribute("aria-label") ?? each.textContent) === name
-  );
-
-const press = async (name: string) => {
-  await settledStep(() => {
-    button(name)?.focus();
-    button(name)?.click();
-  });
-  await settledStep();
-};
 
 const choice = (named: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("[aria-pressed]")].find(
@@ -187,24 +154,9 @@ const choose = async (named: string) => {
   });
 };
 
-const agree = async () => {
-  await settledStep(() => {
-    [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")]
-      .at(-1)
-      ?.click();
-  });
-  await settledStep();
-};
-
 const type = async (typed: string, field = document.querySelector("input")) => {
   await settledStep(() => {
-    if (field !== null) {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value"
-      )?.set?.call(field, typed);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    typeIn(field, typed);
   });
 };
 
@@ -264,16 +216,6 @@ describe("which agents have a token", () => {
     expect(text()).toContain("Codex on edge-7");
   });
 });
-
-const point = async (target: Element | null | undefined) => {
-  await settledStep(() => {
-    target?.dispatchEvent(
-      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
-    );
-    jest.advanceTimersByTime(1);
-  });
-  await settledStep();
-};
 
 test("the rows stay under a pointer while others change them, and catch up after", async () => {
   jest.useFakeTimers();
@@ -492,7 +434,7 @@ describe("changing and removing a token", () => {
 
   test("keeps the keyboard on the list when its buttons go with the role", async () => {
     refusal = { error: "Yours is viewer.", status: 403 };
-    await render(
+    await draw(
       <SignedInRole>
         <AgentTokens />
       </SignedInRole>

@@ -8,14 +8,16 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { Root } from "react-dom/client";
 
 import type { IntegrationId } from "@/lib/integrations";
 import { RoleContext } from "@/lib/my-role";
 import type { Role } from "@/lib/roles";
 
+import { agree, button, press, question } from "./support/buttons";
+import { createDrawing } from "./support/drawing";
 import { brokenPlace, placeOf } from "./support/places";
 import { settledStep } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const ADDRESS = "https://hooks.slack.com/services/made-up/address";
 
@@ -81,32 +83,19 @@ GlobalRegistrator.register({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
 const { IntegrationsPart } = await import("@/components/integrations");
 
-let root: Root | null = null;
+const { draw, leave } = createDrawing();
 
 const show = async (id: IntegrationId, role: Role = "owner") => {
-  if (root === null) {
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-  }
-
-  const shown = root;
-
-  await settledStep(() => {
-    shown.render(
-      <RoleContext value={role}>
-        <IntegrationsPart
-          id={id}
-          snapshot={{ cloudflare: null, generatedAt: "2026-12-02T10:00:00Z" }}
-        />
-      </RoleContext>
-    );
-  });
-  await settledStep();
+  await draw(
+    <RoleContext value={role}>
+      <IntegrationsPart
+        id={id}
+        snapshot={{ cloudflare: null, generatedAt: "2026-12-02T10:00:00Z" }}
+      />
+    </RoleContext>
+  );
 };
 
 beforeEach(() => {
@@ -120,11 +109,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await settledStep(() => {
-    root?.unmount();
-  });
-  root = null;
-  document.body.replaceChildren();
+  await leave();
 });
 
 afterAll(async () => {
@@ -132,18 +117,6 @@ afterAll(async () => {
 });
 
 const text = () => document.body.textContent ?? "";
-
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find(
-    (each) => (each.getAttribute("aria-label") ?? each.textContent) === name
-  );
-
-const press = async (name: string) => {
-  await settledStep(() => {
-    button(name)?.click();
-  });
-  await settledStep();
-};
 
 const field = (label: string) => {
   const id = [...document.querySelectorAll("label")].find(
@@ -166,11 +139,7 @@ const type = async (label: string, typed: string) => {
 
   await settledStep(() => {
     input.focus();
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(input, typed);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(input, typed);
   });
 };
 
@@ -182,15 +151,6 @@ const submit = async () => {
 };
 
 const focused = () => document.activeElement?.getAttribute("aria-label");
-
-const question = () => document.querySelector("[role=dialog]");
-
-const agree = async () => {
-  await settledStep(() => {
-    [...(question()?.querySelectorAll("button") ?? [])].at(-1)?.click();
-  });
-  await settledStep();
-};
 
 const news = () =>
   document.querySelector("section > [aria-live=polite]")?.textContent;

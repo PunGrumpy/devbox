@@ -16,7 +16,7 @@ import {
   requestInstall,
   requestLog,
 } from "@/lib/install";
-import type { InstallRequest, Job, LogChunk } from "@/lib/install";
+import type { InstallRequest, Job } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 

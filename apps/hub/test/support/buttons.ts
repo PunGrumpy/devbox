@@ -1,3 +1,5 @@
+import { jest } from "bun:test";
+
 import { settledStep } from "./step";
 
 /** The button a screen reader calls `name`. */
@@ -20,6 +22,17 @@ export const question = () => document.querySelector("[role=dialog]");
 export const agree = async () => {
   await settledStep(() => {
     [...(question()?.querySelectorAll("button") ?? [])].at(-1)?.click();
+  });
+  await settledStep();
+};
+
+/** Puts the mouse over `target`, in a test whose clock stands still. */
+export const point = async (target: Element | null | undefined) => {
+  await settledStep(() => {
+    target?.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
+    );
+    jest.advanceTimersByTime(1);
   });
   await settledStep();
 };

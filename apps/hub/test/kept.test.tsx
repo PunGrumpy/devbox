@@ -4,6 +4,7 @@ import { createMemory } from "@/lib/kept";
 
 import { livePage } from "./support/live-page";
 import { step } from "./support/step";
+import { typeIn } from "./support/type-in";
 import { endVisits, visit } from "./support/visit";
 
 const { show } = livePage(1280);
@@ -22,11 +23,7 @@ const field = () => {
 
 const type = async (text: string) => {
   await step(() => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(field(), text);
-    field().dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(field(), text);
   });
 };
 

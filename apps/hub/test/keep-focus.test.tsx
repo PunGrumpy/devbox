@@ -11,6 +11,7 @@ import { loseFocus } from "./support/focus";
 import { machine } from "./support/machine";
 import { project } from "./support/projects";
 import { settledStep } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const asked: string[] = [];
 const replies: ((body: string) => void)[] = [];
@@ -87,11 +88,7 @@ const type = async (placeholder: string, text: string) => {
   const field = document.querySelector(`input[placeholder="${placeholder}"]`);
 
   await settledStep(() => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(field, text);
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(field, text);
   });
 };
 

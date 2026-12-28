@@ -9,8 +9,6 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { ReactNode } from "react";
-import type { Root } from "react-dom/client";
 import { z } from "zod";
 
 import type { Invite } from "@/lib/invites";
@@ -18,7 +16,10 @@ import { RoleContext } from "@/lib/my-role";
 import type { Person } from "@/lib/people";
 import type { Role } from "@/lib/roles";
 
+import { agree, button, press, question, point } from "./support/buttons";
+import { createDrawing } from "./support/drawing";
 import { settledStep } from "./support/step";
+import { typeIn } from "./support/type-in";
 import { endVisits, visit } from "./support/visit";
 
 const YOU = {
@@ -153,32 +154,15 @@ GlobalRegistrator.register({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
 const { People } = await import("@/components/people");
 const { madeInvitesStore } = await import("@/lib/made-invites");
 const { peopleStore } = await import("@/lib/people-store");
 const { SignedInRole } = await import("./support/signed-in");
 
-let root: Root | null = null;
-
-const render = async (page: ReactNode) => {
-  if (root === null) {
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-  }
-
-  const shown = root;
-
-  await settledStep(() => {
-    shown.render(page);
-  });
-  await settledStep();
-};
+const { draw, leave } = createDrawing();
 
 const show = async (role: Role) => {
-  await render(
+  await draw(
     <RoleContext value={role}>
       <People note="Where the settings are." user={{ ...YOU, role }} />
     </RoleContext>
@@ -199,11 +183,7 @@ beforeEach(() => {
 afterEach(async () => {
   jest.useRealTimers();
   setClipboard("granted");
-  await settledStep(() => {
-    root?.unmount();
-  });
-  root = null;
-  document.body.replaceChildren();
+  await leave();
 
   for (const { id } of madeInvitesStore.getState()) {
     madeInvitesStore.drop(id);
@@ -221,27 +201,6 @@ const rows = () =>
     row.querySelector("form") === null ? [row.textContent] : []
   );
 
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find(
-    (each) => (each.getAttribute("aria-label") ?? each.textContent) === name
-  );
-
-const press = async (name: string) => {
-  await settledStep(() => {
-    button(name)?.click();
-  });
-  await settledStep();
-};
-
-const question = () => document.querySelector("[role=dialog]");
-
-const agree = async () => {
-  await settledStep(() => {
-    [...(question()?.querySelectorAll("button") ?? [])].at(-1)?.click();
-  });
-  await settledStep();
-};
-
 const picker = () =>
   [
     ...document.querySelectorAll<HTMLButtonElement>(
@@ -250,16 +209,8 @@ const picker = () =>
   ].at(-1);
 
 const add = async (login: string) => {
-  const input = document.querySelector("input");
-
   await settledStep(() => {
-    if (input !== null) {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value"
-      )?.set?.call(input, login);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    typeIn(document.querySelector("input"), login);
   });
   await settledStep(() => {
     document.querySelector("form")?.requestSubmit();
@@ -379,10 +330,7 @@ describe("inviting somebody", () => {
     await add("octocat");
     await add("hubot");
 
-    await settledStep(() => {
-      root?.unmount();
-    });
-    root = null;
+    await leave();
     await show("owner");
 
     expect(rows()[0]).toContain(`${LINK}2`);
@@ -642,16 +590,6 @@ const lookAgain = async () => {
 const aWhile = async () => {
   await settledStep(() => {
     jest.advanceTimersByTime(15_000);
-  });
-  await settledStep();
-};
-
-const point = async (target: Element | null | undefined) => {
-  await settledStep(() => {
-    target?.dispatchEvent(
-      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
-    );
-    jest.advanceTimersByTime(1);
   });
   await settledStep();
 };
@@ -934,7 +872,7 @@ describe("taking a person out", () => {
 
   test("keeps the keyboard on the list when the form goes with the role", async () => {
     refusal = { error: REFUSED, status: 403 };
-    await render(
+    await draw(
       <SignedInRole>
         <People
           note="Where the settings are."
@@ -952,14 +890,6 @@ describe("taking a person out", () => {
     );
   });
 });
-
-const leave = async () => {
-  await settledStep(() => {
-    root?.unmount();
-  });
-  root = null;
-  document.body.replaceChildren();
-};
 
 describe("a login that was typed, on the way back", () => {
   test("is there while the hub has not taken it", async () => {

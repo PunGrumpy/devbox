@@ -1,14 +1,13 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { ReactNode } from "react";
-import type { Root } from "react-dom/client";
 
 import { exactTime } from "@/lib/activity";
 import { daemonHubOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
+import { createDrawing } from "./support/drawing";
 import { machine as machineNamed } from "./support/machine";
 import { step } from "./support/step";
 
@@ -48,8 +47,6 @@ const HOST: Host = {
 
 const machine = (over: Partial<Machine> = {}, host: Partial<Host> = {}) =>
   machineNamed("edge-7", { host: { ...HOST, ...host }, ...over });
-
-let root: Root | null = null;
 
 const sent: string[] = [];
 
@@ -98,36 +95,22 @@ GlobalRegistrator.register({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
 const { StaleNote, Updates } = await import("@/components/host");
 const { Journal } = await import("@/components/journal");
 const { Services } = await import("@/components/services");
 
+const { draw, leave } = createDrawing();
+
 afterEach(async () => {
-  await step(() => {
-    root?.unmount();
-  });
-  root = null;
+  await leave();
   sent.length = 0;
   answer = ACCEPTED;
   held = Promise.resolve(true);
-  document.body.replaceChildren();
 });
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
-
-const mount = async (page: ReactNode) => {
-  const box = document.createElement("div");
-
-  document.body.append(box);
-  root = createRoot(box);
-
-  await step(() => {
-    root?.render(page);
-  });
-};
 
 const text = () => document.body.textContent ?? "";
 
@@ -155,7 +138,7 @@ const openRow = async (unit: string) => {
 };
 
 const services = async (m: Machine, open: readonly string[] = []) => {
-  await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
+  await draw(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
 
   for (const unit of open) {
     // oxlint-disable-next-line no-await-in-loop -- a person opens one row after another
@@ -166,13 +149,11 @@ const services = async (m: Machine, open: readonly string[] = []) => {
 const KEY = "k".repeat(43);
 
 const updates = async (m: Machine, hub: DaemonHub | null = null) => {
-  await mount(
-    <Updates host={m.host ?? HOST} hub={hub} machine={m} now={NOW} />
-  );
+  await draw(<Updates host={m.host ?? HOST} hub={hub} machine={m} now={NOW} />);
 };
 
 const logs = async (m: Machine, unit?: string) => {
-  await mount(<Journal host={m.host ?? HOST} machine={m} unit={unit} />);
+  await draw(<Journal host={m.host ?? HOST} machine={m} unit={unit} />);
 };
 
 const UNTRUSTED = machine({ spoke: "untrusted" });
@@ -272,9 +253,7 @@ describe("the Logs tab", () => {
 
     expect(text()).toContain("edge-7 does not trust this hub's key");
 
-    await step(() => {
-      root?.unmount();
-    });
+    await leave();
     await logs(machine({}, { ops: ["updates"] }));
 
     expect(text()).toContain("edge-7 does not allow journal");
@@ -289,22 +268,20 @@ describe("a host the hub received long ago", () => {
       { receivedAt: new Date(NOW - 20 * 60_000).toISOString() }
     );
 
-    await mount(<StaleNote machine={stale} now={NOW} />);
+    await draw(<StaleNote machine={stale} now={NOW} />);
 
     expect(text()).toContain(
       "The daemon on edge-7 has sent nothing new for 20m"
     );
 
-    await step(() => {
-      root?.unmount();
-    });
+    await leave();
     await updates(stale);
 
     expect(labelled("Install security updates")).toHaveLength(1);
   });
 
   test("is not said over one the hub received within the last reports", async () => {
-    await mount(<StaleNote machine={machine()} now={NOW} />);
+    await draw(<StaleNote machine={machine()} now={NOW} />);
 
     expect(text()).toBe("");
   });
@@ -473,11 +450,9 @@ describe("a journal read again", () => {
     await logs(machine(), "ssh.service");
     await settle();
     hold();
-    await step(() => {
-      root?.render(
-        <Journal host={HOST} machine={machine()} unit="nginx.service" />
-      );
-    });
+    await draw(
+      <Journal host={HOST} machine={machine()} unit="nginx.service" />
+    );
 
     expect(text()).toContain("Reading the journal of nginx.service…");
     expect(text()).not.toContain("a line of ssh");

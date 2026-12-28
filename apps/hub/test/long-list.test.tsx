@@ -3,6 +3,7 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
 import { step } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const FLEET = 120;
 const SCREEN_PX = 900;
@@ -61,11 +62,7 @@ const type = async (text: string) => {
       throw new Error("no search over the list");
     }
 
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(field, text);
   });
 };
 
@@ -201,11 +198,7 @@ test("search draws the first screen of what it finds, and the one the arrow keys
   const field = document.querySelector<HTMLInputElement>("dialog input");
 
   await step(() => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(field, "edge");
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(field, "edge");
   });
 
   expect(hits()).toBe(FIRST_SCREEN);

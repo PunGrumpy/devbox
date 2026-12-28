@@ -17,7 +17,6 @@ import type {
   Host,
   Machine,
   Outage,
-  Run,
   Snapshot,
 } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";

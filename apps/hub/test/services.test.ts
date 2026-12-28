@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { cpuGauge, litOf, SEGMENTS } from "@/lib/gauge";
 import { uptimeText } from "@/lib/host";
-import type { Service } from "@/lib/host";
 import {
   countsOf,
   reportsUsage,

@@ -1,15 +1,14 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { ReactNode } from "react";
-import type { Root } from "react-dom/client";
 
-import type { Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
+import { createDrawing } from "./support/drawing";
 import { machine as machineNamed } from "./support/machine";
 import { service } from "./support/reports";
 import { step } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const NOW = Date.parse("2026-12-09T12:00:00.000Z");
 const MIB = 1024 ** 2;
@@ -29,38 +28,22 @@ const HOST: Host = {
 const machine = (host: Partial<Host>) =>
   machineNamed("edge-7", { host: { ...HOST, ...host } });
 
-let root: Root | null = null;
-
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
 const { Ports, Processes } = await import("@/components/host");
 const { Services } = await import("@/components/services");
 
+const { draw, leave } = createDrawing();
+
 afterEach(async () => {
-  await step(() => {
-    root?.unmount();
-  });
-  root = null;
-  document.body.replaceChildren();
+  await leave();
 });
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
-
-const mount = async (page: ReactNode) => {
-  const box = document.createElement("div");
-
-  document.body.append(box);
-  root = createRoot(box);
-
-  await step(() => {
-    root?.render(page);
-  });
-};
 
 const text = () => document.body.textContent ?? "";
 
@@ -70,11 +53,11 @@ const columns = () =>
   );
 
 const services = async (m: Machine) => {
-  await mount(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
+  await draw(<Services host={m.host ?? HOST} machine={m} now={NOW} />);
 };
 
 const network = async (m: Machine) => {
-  await mount(<Ports host={m.host ?? HOST} name={m.name} />);
+  await draw(<Ports host={m.host ?? HOST} name={m.name} />);
 };
 
 const UNLISTED = machine({
@@ -131,7 +114,7 @@ describe("a machine whose daemon could not send a part of it", () => {
   });
 
   test("is not said to run no processes", async () => {
-    await mount(
+    await draw(
       <Processes cores={null} host={UNREAD.host ?? HOST} name="edge-7" />
     );
 
@@ -305,15 +288,7 @@ const choose = async (label: string) => {
 
 const search = async (query: string) => {
   await step(() => {
-    const box = document.querySelector("input[type=search]");
-
-    if (box instanceof HTMLInputElement) {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value"
-      )?.set?.call(box, query);
-      box.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    typeIn(document.querySelector("input[type=search]"), query);
   });
 };
 

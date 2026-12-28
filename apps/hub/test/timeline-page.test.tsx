@@ -13,6 +13,7 @@ import { machine } from "./support/machine";
 import { project } from "./support/projects";
 import { change } from "./support/record";
 import { step } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 GlobalRegistrator.register({
   settings: {
@@ -109,14 +110,8 @@ const run = (id: string, over: Partial<Run> = {}) =>
   }) satisfies Run;
 
 const search = async (text: string) => {
-  const field = document.querySelector("input");
-
   await step(() => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(field, text);
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(document.querySelector("input"), text);
   });
 };
 

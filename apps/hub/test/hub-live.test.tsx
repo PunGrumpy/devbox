@@ -4,16 +4,9 @@ import { act } from "react";
 
 import { livePage } from "./support/live-page";
 import { step } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const { show } = livePage(390);
-
-const type = (field: HTMLInputElement, text: string) => {
-  Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value"
-  )?.set?.call(field, text);
-  field.dispatchEvent(new Event("input", { bubbles: true }));
-};
 
 const toggle = () => {
   const found = document.querySelector<HTMLButtonElement>(
@@ -85,7 +78,7 @@ describe("the phone menu", () => {
     }
 
     await step(() => {
-      type(field, "edge");
+      typeIn(field, "edge");
     });
     await step(() => {
       const clear = document.querySelector<HTMLElement>(
