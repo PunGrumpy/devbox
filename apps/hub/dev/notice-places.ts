@@ -10,6 +10,7 @@ import type { NoticePlace } from "@/lib/notice-places";
 
 import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { refuse } from "./refuse";
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -125,9 +126,6 @@ const kept = new Map<Dataset, readonly Kept[]>([
     ),
   ],
 ]);
-
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status });
 
 const changingSchema = z.object({
   address: z.string().optional(),

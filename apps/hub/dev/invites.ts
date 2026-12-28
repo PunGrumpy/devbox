@@ -7,6 +7,7 @@ import { ROLES } from "@/lib/roles";
 import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
 import { join, loginsIn, roleIn } from "./people";
+import { refuse } from "./refuse";
 
 const HTTP_CREATED = 201;
 const HTTP_BAD_REQUEST = 400;
@@ -73,9 +74,6 @@ const links = new Map<string, string>();
 
 const randomToken = () =>
   crypto.randomUUID().replaceAll("-", "").padEnd(43, "x");
-
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status });
 
 const makingSchema = z.object({ for: z.string(), role: z.enum(ROLES) });
 

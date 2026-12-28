@@ -6,6 +6,7 @@ import type { Ask, Role } from "@/lib/roles";
 
 import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { refuse } from "./refuse";
 
 const HTTP_CREATED = 201;
 const HTTP_BAD_REQUEST = 400;
@@ -126,9 +127,6 @@ const change = (request: Request, person: Person, role: Role | null) => {
     })
   );
 };
-
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status });
 
 const addingSchema = z.object({ login: z.string(), role: z.enum(ROLES) });
 const changingSchema = z.object({ role: z.enum(ROLES) });

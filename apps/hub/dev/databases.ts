@@ -5,12 +5,18 @@ import type { DatabaseStep } from "@/lib/databases";
 import type { Database } from "@/lib/machines";
 
 import type { Dataset } from "./datasets";
-import { demoName, LONG_PROJECT, putAddress, takeAddress } from "./projects";
+import {
+  ago,
+  BACKUP_MS,
+  demoName,
+  LONG_PROJECT,
+  putAddress,
+  takeAddress,
+} from "./projects";
+import { refuse } from "./refuse";
 
 const SECOND = 1000;
-const HOUR = 60 * 60 * SECOND;
 const STEP_MS = 3 * SECOND;
-const BACKUP_MS = 6 * SECOND;
 
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
@@ -20,10 +26,6 @@ const HTTP_CONFLICT = 409;
 
 /** What a hub may ask of a machine's databases. */
 export const DATABASE_OPS = ["database", "backup-database", "remove-database"];
-
-const started = Math.floor(performance.timeOrigin);
-
-const ago = (hours: number) => new Date(started - hours * HOUR).toISOString();
 
 const hash = (seed: string) =>
   new Bun.CryptoHasher("sha256").update(seed).digest("hex");
@@ -432,9 +434,6 @@ export const databasesIn = (
 
 const demoDatabase = (name: string) =>
   name === LONG_DATABASE ? "shop-db" : name;
-
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status });
 
 const databaseName = z
   .string()

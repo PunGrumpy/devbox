@@ -18,6 +18,7 @@ import { noticePlacesRoute } from "./notice-places";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
+import { refuse } from "./refuse";
 import { repoReply } from "./repo";
 
 const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
@@ -1473,9 +1474,6 @@ const BOARD = {
   ],
   v: 1,
 };
-
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status });
 
 const updating = new Map<string, number>();
 
