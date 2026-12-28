@@ -2,13 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { SpokeAnswer } from "@devbox/machine/vitals.ts";
-import { Effect, Schema } from "effect";
-
-import { freePort } from "../src/machine/proxy.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox, poll, start } from "./support/run.ts";
+import { devbox } from "./support/run.ts";
+import { answerOf } from "./support/spoke.ts";
 
 const dataOf = (m: FakeMachine) => path.join(m.base, "data");
 
@@ -44,27 +41,6 @@ const miseGlobal = (m: FakeMachine, tools: readonly string[]) => {
   mkdirSync(path.dirname(config), { recursive: true });
   const lines = tools.map((name) => `${name} = "latest"\n`);
   writeFileSync(config, `[tools]\n${lines.join("")}`);
-};
-
-const answerOf = async (m: FakeMachine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start({ HOME: m.home }, ["spoke", "--port", String(port)], {
-    machine: m,
-  });
-
-  try {
-    await poll(
-      () => (spoke.err().includes("spoke:") ? true : undefined),
-      100,
-      20
-    );
-    const response = await fetch(`http://127.0.0.1:${port}/api/spoke`);
-
-    return Schema.decodeUnknownSync(SpokeAnswer)(await response.text());
-  } finally {
-    await spoke.stop();
-  }
 };
 
 describe("what a spoke reports installed", () => {

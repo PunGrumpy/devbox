@@ -14,12 +14,10 @@ import { absolutePath } from "@devbox/machine/paths.ts";
 import { claimSetup, setupMarker } from "@devbox/machine/setting-up.ts";
 import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
-import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
-import { freePort } from "../src/machine/proxy.ts";
 import {
   installSkills,
   installTools,
@@ -29,6 +27,7 @@ import { launch } from "./search/process.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox, machineLayer, poll, runWith, start } from "./support/run.ts";
+import { answerOf } from "./support/spoke.ts";
 
 const Marker = Schema.Struct({
   pid: Schema.Number,
@@ -74,27 +73,6 @@ const endedOk = (m: FakeMachine) => {
     path.join(runs, `${id}.exit`),
     JSON.stringify({ code: 0, endedAt: "2026-12-02T10:01:00Z" })
   );
-};
-
-const answerOf = async (m: FakeMachine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start({ HOME: m.home }, ["spoke", "--port", String(port)], {
-    machine: m,
-  });
-
-  try {
-    await poll(
-      () => (spoke.err().includes("spoke:") ? true : undefined),
-      100,
-      20
-    );
-    const response = await fetch(`http://127.0.0.1:${port}/api/spoke`);
-
-    return Schema.decodeUnknownSync(SpokeAnswer)(await response.text());
-  } finally {
-    await spoke.stop();
-  }
 };
 
 describe("a machine setting itself up", () => {

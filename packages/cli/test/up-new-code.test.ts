@@ -2,23 +2,14 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
-import { SpokeAnswer } from "@devbox/machine/vitals.ts";
-import { Effect, Schema } from "effect";
-
-import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, ok } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { readJson } from "./support/json.ts";
-import { dashedHubKey } from "./support/keys.ts";
-import { devbox, killedAt, poll, start, up } from "./support/run.ts";
+import { devbox, killedAt, statusOf, up } from "./support/run.ts";
+import { KEY, ask, readAnswer, running } from "./support/spoke.ts";
 
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
 const HUB_TREE = "3".repeat(40);
-
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
 
 interface Checkout {
   tree: string | null;
@@ -399,46 +390,6 @@ describe("devbox up after new devbox code", () => {
   });
 });
 
-const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
-
-const askUpdate = async (base: string) => {
-  const challenge = await fetch(`${base}/api/challenge`);
-  const { nonce } = readJson(ChallengeSchema, await challenge.text());
-  const signed = signRequest(hubKey, new Date(), nonce, "update", {});
-
-  const response = await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signed.headers },
-    body: signed.body,
-  });
-
-  return response.status;
-};
-
-const runsOf = async (base: string) => {
-  const response = await fetch(`${base}/api/spoke`);
-
-  return Schema.decodeUnknownSync(SpokeAnswer)(await response.text()).runs;
-};
-
-const spokeOn = async (m: FakeMachine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), `--trust=${KEY}`],
-    { machine: m }
-  );
-
-  await poll(
-    () => (spoke.err().includes("spoke:") ? true : undefined),
-    100,
-    20
-  );
-
-  return { spoke, base: `http://127.0.0.1:${port}` };
-};
-
 describe("an update that could not install devbox's new dependencies", () => {
   test("leaves them to the next update, though a devbox up ran in between", async () => {
     const { m, code } = onCode({ userBus: true });
@@ -474,11 +425,11 @@ describe("an update the hub asks for, on new devbox code", () => {
     const { m, code } = onCode({ userBus: true });
     await up(m, "--spoke", `--trust=${KEY}`, "--no-setup");
 
-    const old = await spokeOn(m);
+    const old = await running(m);
     let run: FakeMachine["detached"][number] | undefined;
 
     try {
-      expect(await askUpdate(old.base)).toBe(202);
+      expect(await statusOf(ask(old.base, "update"))).toBe(202);
       run = m.detached.at(-1);
     } finally {
       await old.spoke.stop();
@@ -516,10 +467,11 @@ describe("an update the hub asks for, on new devbox code", () => {
     expect(m.processes.map((p) => p.pid)).toContain(run.pid);
 
     endRun(m, 0, `${updated.err}${ran.err}`);
-    const fresh = await spokeOn(m);
+    const fresh = await running(m);
 
     try {
-      const [reported] = (await runsOf(fresh.base)) ?? [];
+      const { runs } = await readAnswer(fresh.base);
+      const [reported] = runs ?? [];
       expect(reported?.what).toBe("update");
       expect(reported?.status).toBe("ok");
       expect(reported?.tail).toContain(

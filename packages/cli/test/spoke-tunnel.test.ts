@@ -17,27 +17,21 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
-import type { Do, Fields, Signed } from "@devbox/machine/signed.ts";
-import { Effect, Schema } from "effect";
+import type { Fields } from "@devbox/machine/signed.ts";
+import { Schema } from "effect";
 
-import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, ok, SELF } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
-import { dashedHubKey } from "./support/keys.ts";
-import { start, up, waitForSpoke } from "./support/run.ts";
+import { up } from "./support/run.ts";
+import { KEY, ask, running, send, signedFor } from "./support/spoke.ts";
 
-const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const ErrorSchema = Schema.Struct({ error: Schema.String });
 
 const MachineRecordSchema = Schema.Struct({
   up: Schema.Array(Schema.String),
   url: Schema.optional(Schema.String),
 });
-
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
 
 const TOKEN = Buffer.from(
   JSON.stringify({ a: "made-up", t: "made-up", s: "made-up" })
@@ -82,39 +76,6 @@ const setUpMachine = async () => {
 
   return m;
 };
-
-const running = async (m: Machine) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), `--trust=${KEY}`],
-    {
-      machine: m,
-    }
-  );
-
-  await waitForSpoke(spoke);
-
-  return { spoke, base: `http://127.0.0.1:${port}` };
-};
-
-const signedFor = async (base: string, action: Do, fields: Fields = {}) => {
-  const response = await fetch(`${base}/api/challenge`);
-  const { nonce } = readJson(ChallengeSchema, await response.text());
-
-  return signRequest(hubKey, new Date(), nonce, action, fields);
-};
-
-const send = async (base: string, signed: Signed) =>
-  await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signed.headers },
-    body: signed.body,
-  });
-
-const ask = async (base: string, action: Do, fields: Fields = {}) =>
-  await send(base, await signedFor(base, action, fields));
 
 const tokenPath = (m: Machine) =>
   path.join(m.home, ".config", "cloudflared", "token");

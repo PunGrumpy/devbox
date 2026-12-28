@@ -6,8 +6,7 @@ import path from "node:path";
 import { actionsHere } from "@devbox/daemon/actions.ts";
 import { forgetHub } from "@devbox/daemon/leave.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
-import type { Do } from "@devbox/machine/signed.ts";
+import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { BunServices } from "@effect/platform-bun";
 import {
   Effect,
@@ -19,29 +18,18 @@ import {
   Schema,
 } from "effect";
 
-import { freePort } from "../src/machine/proxy.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
 import { readJson } from "./support/json.ts";
-import { dashedHubKey } from "./support/keys.ts";
-import {
-  capture,
-  devbox,
-  machineLayer,
-  start,
-  up,
-  waitForSpoke,
-} from "./support/run.ts";
+import { capture, devbox, machineLayer, statusOf, up } from "./support/run.ts";
+import { KEY, ask, running } from "./support/spoke.ts";
 
 type Machine = ReturnType<typeof makeMachine>;
 
-const hubKey = dashedHubKey();
-const KEY = publicKeyOf(hubKey);
 const OTHER = publicKeyOf(generateKeyPairSync("ed25519").privateKey);
 const HUB = "https://hub.example.com";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
 
-const ChallengeSchema = Schema.Struct({ nonce: Schema.String });
 const RecordSchema = Schema.Struct({ up: Schema.Array(Schema.String) });
 
 const machineFile = (m: Machine) =>
@@ -68,34 +56,6 @@ const setUp = async (...flags: readonly string[]) => {
   expect(r.code).toBe(0);
 
   return m;
-};
-
-const running = async (m: Machine, keys: readonly string[]) => {
-  const port = await Effect.runPromise(freePort);
-
-  const spoke = start(
-    { HOME: m.home },
-    ["spoke", "--port", String(port), ...keys.map((k) => `--trust=${k}`)],
-    { machine: m }
-  );
-
-  await waitForSpoke(spoke);
-
-  return { spoke, base: `http://127.0.0.1:${port}` };
-};
-
-const ask = async (base: string, action: Do) => {
-  const challenge = await fetch(`${base}/api/challenge`);
-  const { nonce } = readJson(ChallengeSchema, await challenge.text());
-  const signed = signRequest(hubKey, new Date(), nonce, action);
-
-  const answered = await fetch(`${base}/api/do`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signed.headers },
-    body: signed.body,
-  });
-
-  return answered.status;
 };
 
 const recordHubUrl = (m: Machine) => {
@@ -140,10 +100,10 @@ describe("a hub that asks a spoke to leave", () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
     const before = recorded(m);
     const t3 = readFileSync(t3Unit(m), "utf-8");
-    const { spoke, base } = await running(m, [KEY]);
+    const { spoke, base } = await running(m);
 
     try {
-      expect(await ask(base, "leave")).toBe(202);
+      expect(await statusOf(ask(base, "leave"))).toBe(202);
 
       const flags = before.filter(
         (arg) => arg !== `--trust=${KEY}` && arg !== "--spoke"
@@ -154,7 +114,7 @@ describe("a hub that asks a spoke to leave", () => {
       expect(spoke.err()).toContain("a hub asked this machine to leave it");
 
       endRun(m, 0);
-      expect(await ask(base, "update")).toBe(403);
+      expect(await statusOf(ask(base, "update"))).toBe(403);
 
       const done = await inHubsRun(m, async () => await up(m, ...flags));
       expect(done.err).toContain("removed devbox-spoke.service");
@@ -168,10 +128,10 @@ describe("a hub that asks a spoke to leave", () => {
 
   test("keeps the spoke and every other hub's key", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
-    const { spoke, base } = await running(m, [KEY, OTHER]);
+    const { spoke, base } = await running(m, `--trust=${OTHER}`);
 
     try {
-      expect(await ask(base, "leave")).toBe(202);
+      expect(await statusOf(ask(base, "leave"))).toBe(202);
       expect(recorded(m)).toContain("--spoke");
       expect(recorded(m)).toContain(`--trust=${OTHER}`);
       expect(recorded(m)).not.toContain(`--trust=${KEY}`);
@@ -189,17 +149,17 @@ describe("a hub that asks a spoke to leave", () => {
 
   test("stays left when the devbox up of the leave failed and the spoke starts again", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
-    const first = await running(m, [KEY, OTHER]);
-    expect(await ask(first.base, "leave")).toBe(202);
+    const first = await running(m, `--trust=${OTHER}`);
+    expect(await statusOf(ask(first.base, "leave"))).toBe(202);
     endRun(m, 1);
     await first.spoke.stop();
     expect(readFileSync(spokeUnit(m), "utf-8")).toContain(KEY);
 
-    const { spoke, base } = await running(m, [KEY, OTHER]);
+    const { spoke, base } = await running(m, `--trust=${OTHER}`);
 
     try {
       expect(spoke.err()).toContain("taking requests from 1 hub key");
-      expect(await ask(base, "update")).toBe(403);
+      expect(await statusOf(ask(base, "update"))).toBe(403);
     } finally {
       await spoke.stop();
     }
@@ -349,14 +309,14 @@ describe("a hub that asks a spoke to leave", () => {
   test("while a devbox up runs, it changes nothing and still trusts the hub", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`);
     const before = readFileSync(machineFile(m), "utf-8");
-    const { spoke, base } = await running(m, [KEY]);
+    const { spoke, base } = await running(m);
 
     try {
-      expect(await ask(base, "update")).toBe(202);
-      expect(await ask(base, "leave")).toBe(409);
+      expect(await statusOf(ask(base, "update"))).toBe(202);
+      expect(await statusOf(ask(base, "leave"))).toBe(409);
       expect(readFileSync(machineFile(m), "utf-8")).toBe(before);
       endRun(m, 0);
-      expect(await ask(base, "leave")).toBe(202);
+      expect(await statusOf(ask(base, "leave"))).toBe(202);
     } finally {
       await spoke.stop();
     }
@@ -413,10 +373,10 @@ describe("devbox leave", () => {
   test("while a run a hub asked for goes, it changes nothing", async () => {
     const m = await setUp("--spoke", `--trust=${KEY}`, `--trust=${OTHER}`);
     const before = readFileSync(machineFile(m), "utf-8");
-    const { spoke, base } = await running(m, [KEY, OTHER]);
+    const { spoke, base } = await running(m, `--trust=${OTHER}`);
 
     try {
-      expect(await ask(base, "update")).toBe(202);
+      expect(await statusOf(ask(base, "update"))).toBe(202);
     } finally {
       await spoke.stop();
     }
