@@ -7,11 +7,11 @@ import {
   agentTokensIn,
   MAX_AGENT_TOKENS_BYTES,
 } from "../src/hub/agent-tokens.ts";
-import type { AgentToken } from "../src/hub/agent-tokens.ts";
+import type { AgentToken, AgentTokens } from "../src/hub/agent-tokens.ts";
 import { hexDigest } from "../src/hub/digest.ts";
 import type { Caller } from "../src/hub/login.ts";
+import { LISTED_TOOLS } from "../src/hub/mcp-tools.ts";
 import { MCP_PATH } from "../src/hub/mcp.ts";
-import type { McpSettings } from "../src/hub/mcp.ts";
 import { recordIn } from "../src/hub/record.ts";
 import type { Sql } from "../src/hub/record.ts";
 import type { Role } from "../src/hub/roles.ts";
@@ -22,7 +22,6 @@ import type { Heard } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
 import { memoryKv } from "./support/kv.ts";
 import { databaseOver, fillingSql, memorySql } from "./support/record.ts";
-import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "./support/tokens.ts";
 
 const HUBS = [
   ["devbox hub", machineOver],
@@ -121,7 +120,7 @@ describe.each(HUBS)("the tokens of agents, on %s", (_hub, over) => {
   const playing = (sql: Sql = memorySql()) => {
     const { clock, now } = clockAt();
     const agents = agentTokensIn(sql, now);
-    const { ask } = over({ tokens: tokensOf({}, agents) });
+    const { ask } = over({ tokens: agents });
 
     const send = async (
       role: Role,
@@ -461,12 +460,10 @@ const Named = Schema.fromJsonString(
   })
 );
 
-type Tokens = ReturnType<typeof tokensOf>;
-
-const onMachine = (tokens: Tokens, asked: Heard) =>
+const onMachine = (tokens: AgentTokens, asked: Heard) =>
   machineHub(tokens, asked, constUndefined);
 
-const onCloudflare = (tokens: Tokens, asked: Heard) =>
+const onCloudflare = (tokens: AgentTokens, asked: Heard) =>
   workerHub(memoryKv(), tokens, asked);
 
 interface During {
@@ -481,13 +478,13 @@ const MCP_HUBS = [
 describe.each(MCP_HUBS)(
   "an agent with a token of its own, on %s",
   (_hub, over) => {
-    const playing = (settings: McpSettings = {}, sql: Sql = memorySql()) => {
+    const playing = (sql: Sql = memorySql()) => {
       const asked: string[] = [];
       const { clock, now } = clockAt();
       const agents = agentTokensIn(sql, now);
       const during: During = { act: constVoid };
 
-      const hub = over(tokensOf(settings, agents), {
+      const hub = over(agents, {
         push: (...actions) => {
           during.act();
 
@@ -601,16 +598,14 @@ describe.each(MCP_HUBS)(
       ]);
     });
 
-    test("that may deploy nothing has the read token's tools", async () => {
-      const { make, tools } = playing({
-        HUB_READ_TOKEN: READ_TOKEN,
-        HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
-      });
+    test("that may deploy nothing has only the tools that read", async () => {
+      const { make, tools } = playing();
+      const reads = LISTED_TOOLS.read.map(({ name }) => name);
+      const deploys = LISTED_TOOLS.deploy.map(({ name }) => name);
 
-      const reads = await tools(make({ deploys: [] }, "reader").token);
-
-      expect(reads).toEqual(await tools(READ_TOKEN));
-      expect(await tools(make().token)).toEqual(await tools(DEPLOY_TOKEN));
+      expect(await tools(make({ deploys: [] }, "reader").token)).toEqual(reads);
+      expect(await tools(make().token)).toEqual(deploys);
+      expect(deploys.length).toBeGreaterThan(reads.length);
     });
 
     test("hears which projects it may deploy, and no other agent's", async () => {
@@ -626,10 +621,8 @@ describe.each(MCP_HUBS)(
     });
 
     test("feels a change at its next request, and loses all once it is removed", async () => {
-      const { agents, asked, calling, make, pinged } = playing({
-        HUB_READ_TOKEN: READ_TOKEN,
-      });
-
+      const { agents, asked, calling, make, pinged } = playing();
+      const { id: other } = make({}, "another");
       const { id, token } = make();
       agents.change(id, { machines: "all", deploys: [API] });
       await calling(token, "deploy_project", "web");
@@ -637,6 +630,9 @@ describe.each(MCP_HUBS)(
 
       agents.remove(id);
       expect(await pinged(token)).toBe(401);
+
+      agents.remove(other);
+      expect(await pinged(token)).toBe(404);
     });
 
     test("opens nothing from the very millisecond it ends", async () => {
@@ -678,7 +674,7 @@ describe.each(MCP_HUBS)(
       const inner = memorySql();
       const writes: string[] = [];
 
-      const { agents, clock, make, pinged } = playing({}, (asked, ...rest) => {
+      const { agents, clock, make, pinged } = playing((asked, ...rest) => {
         if (asked.includes("SET used_at")) {
           writes.push(asked);
         }
@@ -705,7 +701,7 @@ describe.each(MCP_HUBS)(
 
     test("opens the hub while its disk is full", async () => {
       const { fill, sql } = fillingSql();
-      const { agents, clock, make, pinged } = playing({}, sql);
+      const { agents, clock, make, pinged } = playing(sql);
       const { token } = make();
 
       const ending = Option.getOrThrow(
@@ -845,20 +841,16 @@ describe.each(MCP_HUBS)(
       expect(asked).toEqual(["project-log"]);
     });
 
-    test("is what makes /mcp be there on a hub whose settings hold no token", async () => {
+    test("is what makes /mcp be there", async () => {
       const { make, pinged } = playing();
-      expect(await pinged(READ_TOKEN)).toBe(404);
+      expect(await pinged("made-up")).toBe(404);
 
       make();
-      expect(await pinged(READ_TOKEN)).toBe(401);
+      expect(await pinged("made-up")).toBe(401);
     });
 
-    test("is told when the hub cannot read its tokens, and the settings' own still open it", async () => {
-      expect(await playing({}, broken).pinged(READ_TOKEN)).toBe(503);
-
-      const { pinged } = playing({ HUB_READ_TOKEN: READ_TOKEN }, broken);
-      expect(await pinged(DEPLOY_TOKEN)).toBe(503);
-      expect(await pinged(READ_TOKEN)).toBe(200);
+    test("is told when the hub cannot read its tokens", async () => {
+      expect(await playing(broken).pinged("made-up")).toBe(503);
     });
   }
 );
@@ -869,7 +861,7 @@ test("a release says which agent asked for it", async () => {
 
   const { ask, asked } = workerOver({
     says: saying(202, { project: "web", release: "5" }),
-    tokens: tokensOf({}, agents),
+    tokens: agents,
   });
 
   await ask("POST", MCP_PATH, {
@@ -891,7 +883,7 @@ test("nothing the hub keeps holds the token", async () => {
 
   const { ask } = workerOver({
     record: recordIn(databaseOver(sql)),
-    tokens: tokensOf({}, agentTokensIn(sql, Date.now)),
+    tokens: agentTokensIn(sql, Date.now),
   });
 
   const reply = await ask("POST", TOKENS, { body: JSON.stringify(CODEX) });

@@ -217,11 +217,11 @@ const BAD = {
     gate: gateWith({}),
     headers: { cookie },
   },
-  "the read token": {
+  "the token of an agent that reads": {
     gate: GATE,
     headers: WITH_READ_TOKEN,
   },
-  "the deploy token": {
+  "the token of an agent that deploys": {
     gate: GATE,
     headers: WITH_DEPLOY_TOKEN,
   },

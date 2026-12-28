@@ -133,7 +133,7 @@ export interface Connections {
   readonly agents: number | null;
   readonly cloudflare: Cloudflare | null;
   readonly places: readonly NoticePlace[] | null;
-  readonly settings: Pick<HubSettings, "notices" | "tokens"> | null;
+  readonly settings: Pick<HubSettings, "notices"> | null;
 }
 
 /** How the hub stands with one integration. */
@@ -210,28 +210,14 @@ const agentsText = (count: number) =>
     ? "1 agent has a token of its own."
     : `${countText(count)} agents have a token of their own.`;
 
-const mcpStanding = ({
-  agents,
-  settings,
-}: Pick<Connections, "agents" | "settings">) => {
-  const own = agents ?? 0;
-
-  const shared =
-    settings?.tokens.read === true || settings?.tokens.deploy === true;
-
-  if (own === 0 && !shared) {
-    return { id: "mcp", kind: "open", said: null } satisfies Standing;
-  }
-
-  return {
-    id: "mcp",
-    kind: "connected",
-    said:
-      own === 0
-        ? "Agents share the token in the hub’s settings."
-        : agentsText(own),
-  } satisfies Standing;
-};
+const mcpStanding = (agents: Connections["agents"]) =>
+  agents === null || agents === 0
+    ? ({ id: "mcp", kind: "open", said: null } satisfies Standing)
+    : ({
+        id: "mcp",
+        kind: "connected",
+        said: agentsText(agents),
+      } satisfies Standing);
 
 const BROKEN_FIRST = ["broken", "connected", "open"] as const;
 
@@ -251,7 +237,7 @@ export const standingsOf = ({
       ? []
       : NOTICE_SERVICES.map((id) => noticeStanding(id, places, settings))),
     cloudflareStanding(cloudflare),
-    mcpStanding({ agents, settings }),
+    mcpStanding(agents),
   ];
 
   return all.toSorted(
@@ -265,10 +251,10 @@ export const TOKEN_NOTE =
   "Make an API token with Cloudflare Tunnel Edit, Zone Read, DNS Edit and Zone WAF Edit, for one zone.";
 
 export const MCP_ADD =
-  "Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
+  "Put the token in DEVBOX_HUB_TOKEN in the environment Claude Code starts with, then add the hub to it.";
 
-export const MCP_STEPS = `Make the agent a token of its own, or set HUB_READ_TOKEN on the hub. Until the hub has a token, /mcp answers 404. ${MCP_ADD}`;
+export const MCP_STEPS = `Make the agent a token of its own under Agent access. Until the hub has a token, /mcp answers 404. ${MCP_ADD}`;
 
 /** The command that gives Claude Code this hub's MCP, which leaves the token's variable for Claude Code to read. */
 export const mcpCommand = (origin: string) =>
-  `claude mcp add --scope user --transport http devbox ${origin}/mcp --header 'Authorization: Bearer \${DEVBOX_HUB_READ_TOKEN}'`;
+  `claude mcp add --scope user --transport http devbox ${origin}/mcp --header 'Authorization: Bearer \${DEVBOX_HUB_TOKEN}'`;

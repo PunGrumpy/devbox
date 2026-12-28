@@ -60,19 +60,18 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## See how the hub is set up
 
-**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address, which agent tokens are set and where notices go. You change those where the hub runs, so the page only reads them. Under **Integrations**, an owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: a token is only set or not set, and of the webhook it names the host.
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address and where notices go. You change those where the hub runs, so the page only reads them. Under **Integrations**, an owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: of the webhook it names the host.
 
 ```json
 {
   "address": "https://hub.example.com",
   "notices": { "host": "ntfy.sh", "programs": true, "signed": false },
   "problems": { "notices": [], "tokens": [] },
-  "runsOn": "cloudflare",
-  "tokens": { "deploy": false, "read": true }
+  "runsOn": "cloudflare"
 }
 ```
 
-`problems` says why the hub cannot use a token or the webhook it was given, in the words of its log.
+`problems` says why the hub cannot use the webhook it was given, and names a [setting for tokens](#give-an-agent-a-token-of-its-own) that no longer does anything.
 
 ## Let other people in
 
@@ -204,24 +203,21 @@ The hub writes down each change someone asks for: when, who, what, on which mach
 }
 ```
 
-- **`by`** is a person, an agent with [a token of its own](#give-an-agent-a-token-of-its-own) as `{"kind": "agent", "id": "3", "name": "Codex on edge-7"}`, or `{"kind": "agent"}` for whoever holds `HUB_DEPLOY_TOKEN`.
+- **`by`** is a person, or an agent by its [token](#give-an-agent-a-token-of-its-own) as `{"kind": "agent", "id": "3", "name": "Codex on edge-7"}`. A row from before each agent had its own says only `{"kind": "agent"}`.
 - **`about`** names a project, a database, a service, a secret or what else the change was for. It never holds a secret's value, a project's source, a one-time code or a pairing link.
 - **`outcome`** is `under-way` until the hub has an answer, `done`, `started` when the machine took it and works on it, `refused` when the person's [role](#let-other-people-in), the agent's token or the machine does not allow it, `failed`, or `unknown` when no clear answer came or the hub stopped meanwhile. The machine may have done an `unknown` one.
 
-The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own. An agent with a token of its own counts as one person, and so does whoever holds `HUB_DEPLOY_TOKEN`. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. While the hub cannot read them, nobody can use the page. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
+The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own. An agent's token counts as one person. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. While the hub cannot read them, nobody can use the page. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.
 
 ## Let an agent read the hub
 
-A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what a service logged, and which projects run where. Give each agent [a token of its own](#give-an-agent-a-token-of-its-own). That needs no change to the hub's settings.
+A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what a service logged, and which projects run where.
 
-The hub also takes one read token for all agents, from its settings:
-
-1. Make a token with `openssl rand -base64 32`. The hub takes none shorter than 32 characters.
-2. Give it to the hub as `HUB_READ_TOKEN`. On a hub machine, add it to `~/.config/devbox/hub/env`, run `chmod 600` on that file, and restart `devbox-hub.service`. On the Worker, run `npx wrangler secret put HUB_READ_TOKEN`.
-3. Put the token in `DEVBOX_HUB_READ_TOKEN` in the environment the agent starts with, and add the hub to the agent. **Integrations**, **MCP** on the hub page gives this command with the hub's own address:
+1. Make the agent [a token of its own](#give-an-agent-a-token-of-its-own) on the page. Until the hub has a token, `/mcp` answers 404.
+2. Put the token in `DEVBOX_HUB_TOKEN` in the environment the agent starts with, and add the hub to the agent. **Integrations**, **MCP** on the hub page gives this command with the hub's own address:
 
 ```sh
-claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_READ_TOKEN}'
+claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_TOKEN}'
 ```
 
 Keep the single quotes. Claude Code then saves the variable's name and not the token.
@@ -231,22 +227,20 @@ Keep the single quotes. Claude Code then saves the variable's name and not the t
 | `list_machines` | Every machine the token reads, in brief: its state, system, load, CPU, memory, fullest disk, agents and apps |
 | `get_machine` | One machine: its disks, updates, services with the failed ones first, how many T3 Code threads wait, run, failed or are idle, what it chose and has installed, its last 5 runs, its outages and the ops it allows |
 | `read_journal` | The last lines of one service's journal, 100 unless the agent asks for up to 500 |
-| `list_projects` | Every project: its machine, source, domains, whether it answers and why not, the names of its secrets, and its last 5 releases |
+| `list_projects` | Every project on them: its machine, source, domains, whether it answers and why not, the names of its secrets, and its last 5 releases |
 | `read_project_log` | The last lines of a project's deploy log or its app's own, 100 unless the agent asks for up to 200 |
 
 Services, updates, journals and projects come from [devboxd](daemon.md), so a hub on a machine has none of them. A machine whose `--ops` leaves out `journal` or `project-log` refuses that read.
 
 > [!WARNING]
-> Whoever holds the token reads every journal and project log a machine allows, so keep it as you keep a password. A log can hold a secret devboxd could not tell, and text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them.
-
-To take the token back, set a new one, and restart the hub on a hub machine.
+> Whoever holds a token reads every journal and project log its machines allow, so keep it as you keep a password. A log can hold a secret devboxd could not tell, and text meant to steer an agent. The hub marks those lines as untrusted output, and no mark makes an agent safe from them.
 
 ## Let an agent deploy
 
-`HUB_DEPLOY_TOKEN` opens all the read token opens, and lets an agent deploy every project. Set it in the same place, to another value than the read token, and give it to the agent in place of that one. [A token of its own](#give-an-agent-a-token-of-its-own) is safer, since it names the projects.
+A token that names projects lets its agent deploy those and roll them back, and no others. An owner chooses them when they [make the token](#give-an-agent-a-token-of-its-own), and can change them later.
 
 > [!WARNING]
-> Give `HUB_DEPLOY_TOKEN` only to an agent that may change what your visitors get, and never to one that works on code you do not trust.
+> Choose a project only for an agent that may change what your visitors get, and never for one that works on code you do not trust.
 
 | Tool | What it does |
 | --- | --- |
@@ -267,7 +261,7 @@ An owner makes it on the page, and it works at once.
 4. Choose the projects it may deploy on them, 50 at most. With none it only reads.
 5. Copy the token. The page shows it once, with the command that adds the hub to Claude Code.
 
-It reads all the [read token](#let-an-agent-read-the-hub) does, on the machines you chose, so give it to nobody who may not see that. To the agent any other machine is one that does not exist. A log it may read can still name another machine. It [deploys and rolls back](#let-an-agent-deploy) only the projects you chose. The record and each release name the agent.
+It opens every [tool that reads](#let-an-agent-read-the-hub), for the machines you chose, so give it to nobody who may not see that. To the agent any other machine is one that does not exist. A log it may read can still name another machine. It [deploys and rolls back](#let-an-agent-deploy) only the projects you chose. The record and each release name the agent.
 
 The page says who made each token and when, when it ends or ended, and when it was last used, to the hour. A token made before the hub kept these reads all machines, has no end date, and its maker is not known.
 
@@ -288,6 +282,8 @@ A token knows a machine by its name. One that was renamed is no longer read unti
 | `DELETE /api/agent-tokens/<id>` | Removes it |
 
 `days` is 30, 90 or 365, or null for no end, and 90 when it is left out. Each token in the list has its `id`, `name`, `machines` and `deploys`, and `ended`, which is true once it opens nothing. `madeBy`, `madeAt`, `endsAt` and `usedAt` are null where there is nothing to say.
+
+The settings `HUB_READ_TOKEN` and `HUB_DEPLOY_TOKEN` open nothing any more, and **Agent access** says so while a hub still has one. Take it out of `~/.config/devbox/hub/env` on a hub machine and restart `devbox-hub.service`, or run `npx wrangler secret delete <NAME>` for the Worker.
 
 ## Ask what a repo says
 

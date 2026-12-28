@@ -127,8 +127,8 @@ export const Projects = () => (
         <FailedMock />
       </Card>
       <Feature mock={<AgentMock />} title="An agent can ship the fix">
-        With a deploy token it deploys, reads the log, fixes the code and
-        deploys again. It cannot remove a project or read a secret.
+        Give it a token for the project. It deploys, reads the log, fixes the
+        code and deploys again. It cannot remove a project or read a secret.
       </Feature>
       <Feature mock={<PushesMock />} title="A push can go live by itself">
         Turn it on, and the machine looks at the branch once a minute. The repo
