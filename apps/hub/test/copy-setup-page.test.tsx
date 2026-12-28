@@ -409,6 +409,18 @@ describe("What is left for you", () => {
     expect(link?.getAttribute("href")).toBe("https://t3.example.com");
   });
 
+  test("names no command when T3 Code is the only way in", async () => {
+    const editor = signedOut("cursor_1", "Editor", { driver: "cursor" });
+
+    await open(edge({ accounts: [editor], name: fresh() }));
+
+    expect(rowsUnder("Left for you")).toEqual([
+      "EditorNot signed inSign in to it in T3 Code.",
+    ]);
+    expect(said()).toContain("open Settings, then Providers.");
+    expect(said()).not.toContain("in a terminal");
+  });
+
   test("is not there when every account is signed in", async () => {
     await open(edge({ name: fresh() }));
 

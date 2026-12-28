@@ -88,6 +88,7 @@ export const SignIns = ({
   const left = new Set(waiting.map(({ id }) => id));
   const done = listed.length - left.size;
   const url = t3?.url ?? null;
+  const hasCommand = listed.some((account) => signInCommand(account) !== null);
 
   return (
     <div className="scroll-mt-16 outline-none" ref={headRef} tabIndex={-1}>
@@ -101,23 +102,23 @@ export const SignIns = ({
       >
         <div className="flex flex-col gap-3">
           <p className="text-muted text-sm leading-normal">
-            {`Sign in to each account on ${name}. `}
-            {url === null ? null : (
-              <>
-                {"In "}
-                <a
-                  className={UNDERLINED_LINK}
-                  href={url}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  its T3 Code
-                </a>
-                , open Settings, then Providers. Or run
-              </>
+            {`Sign in to each account on ${name}. In `}
+            {url === null ? (
+              "its T3 Code"
+            ) : (
+              <a
+                className={UNDERLINED_LINK}
+                href={url}
+                rel="noreferrer"
+                target="_blank"
+              >
+                its T3 Code
+              </a>
             )}
-            {url === null ? "Run" : ""}
-            {` the account’s command in a terminal on ${name}.`}
+            , open Settings, then Providers.
+            {hasCommand
+              ? ` Or run the account’s command in a terminal on ${name}.`
+              : ""}
           </p>
           <ul className={`${PANEL} divide-line divide-y`}>
             {listed.map((account) => (

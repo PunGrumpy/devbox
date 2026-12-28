@@ -12,7 +12,7 @@ export const PickList = ({
 }: PropsWithChildren<{ full?: boolean }>) => (
   <ul
     className={
-      full ? BOX : `${BOX} max-h-66 overflow-y-auto overscroll-contain`
+      full ? BOX : `${BOX} max-h-64 overflow-y-auto overscroll-contain`
     }
   >
     {children}

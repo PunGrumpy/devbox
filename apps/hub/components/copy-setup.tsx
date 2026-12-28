@@ -85,7 +85,7 @@ const pick = (from: string | undefined, to: string | undefined) => {
 
 /** Where the two machines stand: one under the other where it is narrow, with their labels in line. */
 export const PAIR_GRID =
-  "grid grid-cols-[auto_minmax(0,1fr)] items-center justify-items-start gap-x-3 gap-y-3 p-4 @xl:grid-cols-[auto_auto_auto_minmax(0,1fr)] @xl:gap-x-4";
+  "grid grid-cols-[auto_minmax(0,1fr)] items-center justify-items-start gap-x-3 gap-y-3 p-4 @xl:grid-cols-[auto_fit-content(45%)_auto_minmax(0,1fr)] @xl:gap-x-4";
 
 const PairPicker = ({ from, machines, to }: PairPickerProps) => (
   <div className={PAIR_GRID}>
@@ -186,7 +186,7 @@ const RowWords = ({ row, word }: { row: CopyRow; word: string }) => {
         <span className="flex min-w-0 items-center gap-2">
           <Clipped>{row.name}</Clipped>
           {row.of === null ? null : (
-            <span className="text-muted min-w-0 shrink-[9] truncate text-xs">
+            <span className="text-muted min-w-0 shrink-0 grow basis-12 truncate text-xs">
               {row.of}
             </span>
           )}
