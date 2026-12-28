@@ -204,7 +204,7 @@ describe("A machine like one you have", () => {
 
     expect(said()).toContain("build-2 is connected");
     expect(said()).toContain(
-      "2 accounts of edge-7 come next, once build-2 says that T3 Code runs there."
+      "2 accounts of edge-7 come next, once T3 Code runs there. Keep this open."
     );
     expect(asks).toEqual([]);
 

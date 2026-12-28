@@ -182,10 +182,9 @@ interface Said {
   readonly count: string;
   readonly from: Machine;
   readonly isOne: boolean;
-  readonly to: Machine;
 }
 
-const saidOf = (following: Following, { count, from, isOne, to }: Said) => {
+const saidOf = (following: Following, { count, from, isOne }: Said) => {
   switch (following) {
     case "added": {
       return `${count} of ${from.name} added. Now sign in to ${isOne ? "it" : "each one"} there.`;
@@ -197,7 +196,7 @@ const saidOf = (following: Following, { count, from, isOne, to }: Said) => {
     }
 
     case "waiting": {
-      return `${count} of ${from.name} ${isOne ? "comes" : "come"} next, once ${to.name} says that T3 Code runs there. Keep this open.`;
+      return `${count} of ${from.name} ${isOne ? "comes" : "come"} next, once T3 Code runs there. Keep this open.`;
     }
 
     case "stuck": {
@@ -253,12 +252,12 @@ export const AccountsFollow = ({ from, sheet, to }: AccountsFollowProps) => {
 
   return (
     <span
-      className={`flex items-start gap-2 text-sm ${BUSY.has(following) ? "text-muted" : "text-fg"}`}
+      className={`flex min-h-10 items-start gap-2 text-sm ${BUSY.has(following) ? "text-muted" : "text-fg"}`}
     >
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
         <FollowMark following={following} />
       </span>
-      {saidOf(following, { from, to, count, isOne: keys.length === 1 })}
+      {saidOf(following, { count, from, isOne: keys.length === 1 })}
     </span>
   );
 };
