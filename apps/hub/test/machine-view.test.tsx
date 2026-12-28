@@ -114,7 +114,7 @@ const snapshot = (
       states: states === "" ? {} : { [m.name]: states },
     },
     key: "hub-key-1",
-    latest: { t3: LATEST },
+    latest: { t3: LATEST, t3os: null },
     machines: [m],
     outages: outages === undefined ? undefined : [...outages],
     tailscale: true,

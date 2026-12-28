@@ -696,6 +696,21 @@ const machines = new Map<string, FakeMachine>([
       },
       daemon: TELLS,
       devbox: DAEMON,
+      doctor: {
+        checkedAt: iso(started - 25 * MINUTE),
+        failed: [
+          {
+            check: "sandbox.firewall",
+            detail: "no t3os rules are loaded",
+            status: "FAIL",
+          },
+          {
+            check: "limits.disk",
+            detail: "/ has 9% of its 500 GB left",
+            status: "WARN",
+          },
+        ],
+      },
       here: true,
       host: host({
         extraDisks: [
@@ -783,11 +798,13 @@ const machines = new Map<string, FakeMachine>([
         ],
       },
       devbox: DAEMON,
+      doctor: { checkedAt: iso(started - 40 * MINUTE), failed: [] },
       here: false,
       installed: { agents: ["claude"], tools: ["node"] },
       kind: "vm",
       latencyMs: 34,
       name: "build-2",
+      os: { id: "ubuntu", name: "Ubuntu", t3os: "0.0.8", version: "26.04" },
       rex: null,
       runs: [],
       spoke: "trusted",
@@ -1385,7 +1402,7 @@ const snapshot = () => {
       ),
     },
     key: FAKE_KEY,
-    latest: { t3: "0.0.30" },
+    latest: { t3: "0.0.30", t3os: "0.0.8" },
     looping: Object.fromEntries([["build-2", ["t3code.service"]]]),
     machines: list,
     outages: OUTAGES,

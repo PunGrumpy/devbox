@@ -52,7 +52,7 @@ const marksOf = (machines: readonly Machine[], now = NOW) =>
         generatedAt: "2026-12-02T10:00:00Z",
         history: HISTORY,
         key: null,
-        latest: { t3: "0.9.4" },
+        latest: { t3: "0.9.4", t3os: null },
         looping: {},
         machines: [...machines],
         tailscale: true,

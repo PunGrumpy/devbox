@@ -31,7 +31,7 @@ const snapshotOf = (machines: readonly Machine[]) =>
       vitals: {},
     },
     key: "pub-key-123",
-    latest: { t3: null },
+    latest: { t3: null, t3os: null },
     looping: {},
     machines: [...machines],
     tailscale: true,

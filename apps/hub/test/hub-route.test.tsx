@@ -25,7 +25,7 @@ const SNAPSHOT = {
     states: {},
   },
   key: null,
-  latest: { t3: null },
+  latest: { t3: null, t3os: null },
   looping: {},
   machines: [machine("edge-7")],
   tailscale: true,

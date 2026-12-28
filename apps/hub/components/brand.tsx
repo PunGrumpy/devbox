@@ -141,7 +141,7 @@ export const SystemMark = ({
 }: {
   className?: string;
   /** Null for one the hub does not list, or has not told of yet. */
-  machine: Pick<Machine, "host" | "kind" | "tailscale"> | null;
+  machine: Pick<Machine, "host" | "kind" | "os" | "tailscale"> | null;
 }) => (
   <BrandMark
     brand={machine === null ? null : systemBrand(machine)}
