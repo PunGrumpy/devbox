@@ -5,6 +5,7 @@ import { auth } from "./search/auth.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
+import { connections } from "./search/connections.ts";
 import { daemon } from "./search/daemon.ts";
 import { databases, restores } from "./search/databases.ts";
 import { disks } from "./search/disks.ts";
@@ -240,5 +241,9 @@ describe("whatever happens in between", () => {
 
   test("a request the hub on Cloudflare cannot write whole leaves what it stored as it was", async () => {
     expect(await foundBy(storage, [6, 18, 138, 261, 386])).toEqual([]);
+  });
+
+  test("devboxd remembers a connection for 24 hours and no longer, and no closed one in the place of an open one", async () => {
+    expect(await foundBy(connections, seedsFrom(30))).toEqual([]);
   });
 });

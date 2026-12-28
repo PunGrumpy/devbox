@@ -9,7 +9,8 @@ export const MAX_LINE_CHARS = 1000;
  */
 export const MAX_LOG_BYTES = MAX_FRAME_BYTES - 256;
 
-const inFrame = (json: string) =>
+/** The bytes `json` takes as a string inside the frame that carries it. */
+export const inFrame = (json: string) =>
   new TextEncoder().encode(JSON.stringify(json)).length - 2;
 
 const shortened = (line: string) => line.slice(0, MAX_LINE_CHARS);
