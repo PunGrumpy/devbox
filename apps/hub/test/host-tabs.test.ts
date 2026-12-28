@@ -320,6 +320,24 @@ describe("what a host shows of its disks, ports and updates", () => {
     ).toBe("A reboot is required");
   });
 
+  test("does not say whether a reboot is needed where the daemon could not", () => {
+    const updates = {
+      checkedAt: "2026-12-09T09:00:00.000Z",
+      pending: 2,
+      rebootRequired: false,
+      security: 1,
+    };
+
+    const unread = ["reboot"];
+
+    expect(updatesOf({ unread, updates }, NOW)?.sentence).toBe(
+      "1 for security"
+    );
+    expect(
+      updatesOf({ unread, updates: { ...updates, pending: 0 } }, NOW)?.sentence
+    ).toBeNull();
+  });
+
   test("writes a thousand updates and more with a comma", () => {
     const updates =
       HOST.updates === null
@@ -474,6 +492,19 @@ describe("why the hub would refuse an op", () => {
     );
     expect(enrollAgain("edge-7", { why: "offline" }, ["journal"])).toBeNull();
   });
+
+  test("keeps an op the page never asks for itself, and nothing a shell could read as more", () => {
+    const host = {
+      ...HOST,
+      ops: ["workspace", "journal", "x; reboot", "$(id)", "--hub"],
+    };
+
+    expect(opsWith({ host }, ["updates"])).toEqual([
+      "journal",
+      "updates",
+      "workspace",
+    ]);
+  });
 });
 
 const receivedBefore = (ms: number) => ({
@@ -492,19 +523,6 @@ describe("how old a host is", () => {
     expect(staleNote(receivedBefore(30_000), NOW)).toBeNull();
     expect(staleNote(receivedBefore(STALE_AFTER_MS), NOW)).toBeNull();
     expect(staleNote({ ...NO_HOST, state: "offline" }, NOW)).toBeNull();
-
-  test("keeps an op the page never asks for itself, and nothing a shell could read as more", () => {
-    const host = {
-      ...HOST,
-      ops: ["workspace", "journal", "x; reboot", "$(id)", "--hub"],
-    };
-
-    expect(opsWith({ host }, ["updates"])).toEqual([
-      "journal",
-      "updates",
-      "workspace",
-    ]);
-  });
   });
 
   test("says how long devboxd has sent nothing on a machine that is still online", () => {

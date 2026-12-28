@@ -15,6 +15,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Fill } from "@/components/vitals";
 import { storageOf } from "@/lib/disks";
+import { isUnread, unreadText } from "@/lib/host";
 import { LEVEL_WORD } from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import { MONTH_POLL_MS, requestMonth } from "@/lib/month";
@@ -81,7 +82,12 @@ const LEVEL_TEXT = {
   warning: "text-severity-warning",
 } satisfies Record<Level, string>;
 
-const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
+interface DisksProps {
+  machine: Machine;
+  storage: Storage;
+}
+
+const Disks = ({ machine, storage: { disks, swap } }: DisksProps) => (
   <>
     <h3 className="font-heading mb-1 text-sm">Disks</h3>
     <ul>
@@ -116,6 +122,11 @@ const Disks = ({ storage: { disks, swap } }: { storage: Storage }) => (
         </li>
       ))}
     </ul>
+    {machine.host !== undefined && isUnread(machine.host, "disks") ? (
+      <p className="text-muted mt-1 text-xs leading-normal">
+        {unreadText(machine.name, "other disks")}
+      </p>
+    ) : null}
   </>
 );
 
@@ -153,7 +164,9 @@ const besideOf = (machine: Machine, key: ReadingKey) => {
   if (key === "disk") {
     const storage = storageOf(machine);
 
-    return storage === null ? null : <Disks storage={storage} />;
+    return storage === null ? null : (
+      <Disks machine={machine} storage={storage} />
+    );
   }
 
   const behind = behindOf(machine, key);

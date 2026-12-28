@@ -521,6 +521,19 @@ export const sortPorts = (ports: readonly Port[]) => {
   return [...rows].map(([key, port]) => ({ ...port, key }));
 };
 
+/** The parts of a host its daemon names in `unread` when it could not send them. */
+type HostPart = "disks" | "ports" | "processes" | "reboot" | "services";
+
+/** Whether the daemon could not send `part` of a host, whose empty list then says nothing. */
+export const isUnread = (
+  { unread = [] }: Pick<Host, "unread">,
+  part: HostPart
+) => unread.includes(part);
+
+/** What stands in place of a list the daemon on `name` could not send. */
+export const unreadText = (name: string, what: string) =>
+  `The daemon on ${name} could not send its ${what}, so the hub does not know them.`;
+
 /** A host's swap as a meter, or null on a machine with none. */
 export const swapOf = ({ swap }: Pick<Host, "swap">) =>
   swap === null || swap.total <= 0
@@ -534,18 +547,27 @@ const counted = (count: number, one: string, many = `${one}s`) =>
  * What a host's package manager has to install, or null where devboxd could not tell: how many
  * wait, how many of them fix security, whether the machine waits for a reboot, and when it looked.
  */
-export const updatesOf = ({ updates }: Pick<Host, "updates">, now: number) => {
-  if (updates === null) {
+export const updatesOf = (
+  host: Pick<Host, "unread" | "updates">,
+  now: number
+) => {
+  if (host.updates === null) {
     return null;
   }
 
-  const { checkedAt, pending, rebootRequired, security: fixes } = updates;
+  const { checkedAt, pending, security: fixes } = host.updates;
 
   const told = [
     ...(pending === 0
       ? []
       : [`${fixes === 0 ? "none" : countText(fixes)} for security`]),
-    rebootRequired ? "a reboot is required" : "no reboot needed",
+    ...(isUnread(host, "reboot")
+      ? []
+      : [
+          host.updates.rebootRequired
+            ? "a reboot is required"
+            : "no reboot needed",
+        ]),
   ].join(", ");
 
   return {
@@ -553,7 +575,8 @@ export const updatesOf = ({ updates }: Pick<Host, "updates">, now: number) => {
     checked: `Checked ${ago(checkedAt, now)}`,
     headline:
       pending === 0 ? "Up to date" : `${counted(pending, "update")} waiting`,
-    sentence: `${told.charAt(0).toUpperCase()}${told.slice(1)}`,
+    sentence:
+      told === "" ? null : `${told.charAt(0).toUpperCase()}${told.slice(1)}`,
   };
 };
 

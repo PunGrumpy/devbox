@@ -36,9 +36,11 @@ import { countText } from "@/lib/count";
 import {
   allowedOps,
   canRestart,
+  isUnread,
   mayReadJournal,
   restartQuestion,
   staleNote,
+  unreadText,
 } from "@/lib/host";
 import type { DaemonHub, Service } from "@/lib/host";
 import { createKept, useKeptWords } from "@/lib/kept";
@@ -538,10 +540,21 @@ const RestartNotice = ({
   ) : null;
 };
 
+const noneText = (host: Host, name: string) => {
+  if (isUnread(host, "services")) {
+    return unreadText(name, "services");
+  }
+
+  return host.services.length === 0
+    ? "The daemon reported no system services."
+    : "No service matches.";
+};
+
 const T3_UNIT = "t3code.service";
 
 const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
   machine.t3 !== null ||
+  isUnread(host, "services") ||
   host.services.some(({ unit }) => unit === T3_UNIT) ? null : (
     <TabSection title="T3 Code">
       <EmptyCard>
@@ -696,11 +709,7 @@ export const Services = ({
           />
         </Notice>
         {rows.length === 0 ? (
-          <EmptyCard>
-            {host.services.length === 0
-              ? "The daemon reported no system services."
-              : "No service matches."}
-          </EmptyCard>
+          <EmptyCard>{noneText(host, machine.name)}</EmptyCard>
         ) : (
           <ServiceTable
             journal={(row) =>
