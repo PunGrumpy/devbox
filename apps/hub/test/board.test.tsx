@@ -183,7 +183,7 @@ describe("requestBoard", () => {
         answering(200, JSON.stringify({ board: "read", v: 2 }))
       )
     ).toEqual({
-      message: "The hub answered with status 200.",
+      message: "The hub did not give an answer this page can read.",
       ok: false,
       signedOut: false,
     });

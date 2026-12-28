@@ -36,9 +36,11 @@ import { countText } from "@/lib/count";
 import {
   allowedOps,
   canRestart,
+  isUnread,
   mayReadJournal,
   restartQuestion,
   staleNote,
+  unreadText,
 } from "@/lib/host";
 import type { DaemonHub, Service } from "@/lib/host";
 import { createKept, useKeptWords } from "@/lib/kept";
@@ -538,10 +540,21 @@ const RestartNotice = ({
   ) : null;
 };
 
+const noneText = (host: Host, name: string) => {
+  if (isUnread(host, "services")) {
+    return unreadText(name, "services");
+  }
+
+  return host.services.length === 0
+    ? "The daemon reported no system services."
+    : "No service matches.";
+};
+
 const T3_UNIT = "t3code.service";
 
 const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
   machine.t3 !== null ||
+  isUnread(host, "services") ||
   host.services.some(({ unit }) => unit === T3_UNIT) ? null : (
     <TabSection title="T3 Code">
       <EmptyCard>
@@ -591,6 +604,7 @@ export const Services = ({
   const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
   const usage = reportsUsage(host);
   const ports = usage && listedSockets(host);
+  const unread = isUnread(host, "services");
   const counts = countsOf(host.services);
 
   const rows = serviceRows(
@@ -637,7 +651,7 @@ export const Services = ({
             ? `Last report ${ago(host.receivedAt, now)}`
             : undefined
         }
-        meta={servicesNote(usage, ports)}
+        meta={unread ? undefined : servicesNote(usage, ports)}
         title="Services"
       >
         <FilterRow
@@ -674,7 +688,7 @@ export const Services = ({
             label="Show"
             onChoose={setFilter}
             options={SERVICE_FILTERS.map(({ key, label }) => ({
-              count: counts[key],
+              count: unread ? undefined : counts[key],
               key,
               label,
             }))}
@@ -696,11 +710,7 @@ export const Services = ({
           />
         </Notice>
         {rows.length === 0 ? (
-          <EmptyCard>
-            {host.services.length === 0
-              ? "The daemon reported no system services."
-              : "No service matches."}
-          </EmptyCard>
+          <EmptyCard>{noneText(host, machine.name)}</EmptyCard>
         ) : (
           <ServiceTable
             journal={(row) =>

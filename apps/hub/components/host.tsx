@@ -28,6 +28,7 @@ import {
   ENROLL_CAVEAT,
   enrollAgain,
   enrollCommand,
+  isUnread,
   formatMemory,
   nextProcessSort,
   opsWith,
@@ -37,6 +38,7 @@ import {
   sortProcesses,
   staleNote,
   UPDATES_UNIT,
+  unreadText,
   updatesOf,
   updatesQuestion,
   withheldOf,
@@ -231,11 +233,19 @@ export const Processes = ({
 
   return (
     <TabSection
-      meta={`The ${countWords(host.processes.length, "busiest process", "busiest processes")} the daemon sent`}
+      meta={
+        isUnread(host, "processes")
+          ? undefined
+          : `The ${countWords(host.processes.length, "busiest process", "busiest processes")} the daemon sent`
+      }
       title="Processes"
     >
       {host.processes.length === 0 ? (
-        <EmptyCard>The daemon reported no processes.</EmptyCard>
+        <EmptyCard>
+          {isUnread(host, "processes")
+            ? unreadText(name, "processes")
+            : "The daemon reported no processes."}
+        </EmptyCard>
       ) : (
         <FrameTable>
           <caption className="sr-only">
@@ -299,7 +309,7 @@ export const PortChip = ({ children }: { children: string }) => (
 /** The sockets a host listens on in a framed table, by port, each with the process that holds it. */
 export const Ports = ({ host, name }: { host: Host; name: string }) => {
   const ports = sortPorts(host.ports);
-  const listed = listedSockets(host);
+  const listed = !isUnread(host, "ports") && listedSockets(host);
 
   return (
     <TabSection
@@ -416,7 +426,7 @@ export const Updates = ({
               `The daemon on ${machine.name} could not tell what its package manager has to install.`
             ) : (
               <>
-                {`${updates.sentence} · `}
+                {updates.sentence === null ? null : `${updates.sentence} · `}
                 <time
                   dateTime={updates.checkedAt}
                   title={exactTime(updates.checkedAt)}

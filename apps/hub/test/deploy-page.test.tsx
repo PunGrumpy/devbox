@@ -7,7 +7,6 @@ import type { Root } from "react-dom/client";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
-import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
@@ -173,6 +172,9 @@ const button = (name: string) =>
       (firstElementChild?.textContent ?? textContent) === name
   );
 
+const waits = (name: string) =>
+  button(name)?.getAttribute("aria-disabled") === "true";
+
 const press = async (name: string) => {
   await step(() => {
     button(name)?.focus();
@@ -236,26 +238,52 @@ describe("Deploy", () => {
     await mount(allowing("deploy", "project-log"));
     await press("Deploy");
 
-    expect(button("Deploy")?.disabled).toBe(true);
-    expect(button("Roll back")?.disabled).toBe(true);
+    expect(waits("Deploy")).toBe(true);
+    expect(waits("Roll back")).toBe(true);
     expect(said()).toContain("One deploy at a time.");
+
+    const before = sent.filter((each) => each.startsWith("POST"));
+    await press("Deploy");
+    await press("Roll back");
+
+    expect(sent.filter((each) => each.startsWith("POST"))).toEqual(before);
+    expect(said()).not.toContain("Send the visitors of shop back");
   });
 
-  test("takes the focus back once the deploy it asked for ends", async () => {
+  test.each(["Deploy", "Roll back"])(
+    "%s keeps the focus from its press until the deploy has ended",
+    async (name) => {
+      await mount(allowing("deploy", "project-log"));
+      await press(name);
+
+      if (name === "Roll back") {
+        await press(name);
+      }
+
+      expect(sent.some((each) => each.startsWith("POST"))).toBe(true);
+      expect(said()).toContain("One deploy at a time.");
+      expect(document.activeElement).toBe(button(name) ?? null);
+      expect(button(name)?.disabled).toBe(false);
+
+      await becomes(ENDED);
+
+      expect(document.activeElement).toBe(button(name) ?? null);
+      expect(waits(name)).toBe(false);
+    }
+  );
+
+  test("leaves the focus where the person went while it was on its way", async () => {
     await mount(allowing("deploy", "project-log"));
-    await step(() => {
-      button("Deploy")?.focus();
-    });
     await press("Deploy");
-    await step(loseFocus);
 
-    await becomes({
-      ...SHOP,
-      deployment: { kept: "3", live: "4", next: null },
-      releases: [release("4"), ...SHOP.releases],
+    const field = document.createElement("input");
+    document.body.append(field);
+    await step(() => {
+      field.focus();
     });
+    await becomes(ENDED);
 
-    expect(document.activeElement).toBe(button("Deploy") ?? null);
+    expect(document.activeElement).toBe(field);
   });
 
   test("says the hub's own words when it is refused, and can be pressed again", async () => {
@@ -266,7 +294,7 @@ describe("Deploy", () => {
     await press("Deploy");
 
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(error);
-    expect(button("Deploy")?.disabled).toBe(false);
+    expect(waits("Deploy")).toBe(false);
   });
 
   test("says no more why one was refused once a newer one has ended", async () => {
@@ -349,7 +377,7 @@ describe("Deploy", () => {
     }
   );
 
-  test("takes back that it did not start once the page shows the deploy, and gives the focus back at its end", async () => {
+  test("takes back that it did not start once the page shows the deploy", async () => {
     answers = {
       deploy: {
         body: { error: "edge-7 did not start the deploy." },
@@ -366,15 +394,6 @@ describe("Deploy", () => {
 
     expect(said()).toContain("Deploying release 4");
     expect(said()).not.toContain("did not start the deploy");
-
-    await step(loseFocus);
-    await becomes({
-      ...SHOP,
-      deployment: { kept: "3", live: "4", next: null },
-      releases: [release("4"), ...SHOP.releases],
-    });
-
-    expect(document.activeElement).toBe(button("Deploy") ?? null);
   });
 
   test("shows how far it is even where the page may not read what it says", async () => {

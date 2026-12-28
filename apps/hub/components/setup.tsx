@@ -11,7 +11,7 @@ import {
   EmptyCard,
   Frame,
   Panel,
-  PRIMARY,
+  PRIMARY_WAITS,
 } from "@/components/frame";
 import { Logo } from "@/components/logo";
 import { ChosenMark } from "@/components/mark";
@@ -225,7 +225,7 @@ const ApplyPanel = ({ children, machine, state, ticks }: ApplyPanelProps) => {
           <button
             aria-busy={state.request.phase === "sending"}
             aria-disabled={!canApply(machine, state)}
-            className={`${PRIMARY} aria-disabled:hover:bg-fg aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-40`}
+            className={PRIMARY_WAITS}
             type="submit"
           >
             <BusyLabel

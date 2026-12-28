@@ -4,7 +4,13 @@ import type { FetchLike } from "@/lib/auth";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { leastFor, may, roleSentence } from "@/lib/roles";
-import { LATE_READ, noAnswer, unreadable, WAIT_MS } from "@/lib/wait";
+import {
+  GARBLED_READ,
+  LATE_READ,
+  noAnswer,
+  unreadable,
+  WAIT_MS,
+} from "@/lib/wait";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -167,11 +173,7 @@ export const requestBoard = async (
 
     const refused = errorSchema.safeParse(answer);
 
-    return failed(
-      refused.success
-        ? refused.data.error
-        : `The hub answered with status ${response.status}.`
-    );
+    return failed(refused.success ? refused.data.error : GARBLED_READ);
   } catch (error) {
     return failed(noAnswer(error, LATE_READ));
   }

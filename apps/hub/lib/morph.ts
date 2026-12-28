@@ -15,7 +15,8 @@ const fieldClip = (panel: HTMLElement, field: HTMLElement) => {
   return `inset(${inner.top - outer.top}px ${outer.right - inner.right}px ${outer.bottom - inner.bottom}px ${inner.left - outer.left}px round 0.75rem)`;
 };
 
-const stop = (panel: HTMLElement) => {
+/** Ends an `unfold` or a `fold` where it is, with the panel open. A `fold` it ends says it did not get there. */
+export const stop = (panel: HTMLElement) => {
   for (const animation of panel.getAnimations({ subtree: true })) {
     animation.cancel();
   }
