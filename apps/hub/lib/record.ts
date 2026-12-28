@@ -92,21 +92,52 @@ const personIn = ({ person }: About) => person ?? "someone";
 
 const inviteIn = ({ invite }: About) => invite ?? "someone";
 
+const allowedIn = ({ allowed }: About) => {
+  if (allowed === undefined) {
+    return "someone";
+  }
+
+  return allowed.includes(".") && !allowed.includes("@")
+    ? `everyone at ${allowed}`
+    : allowed;
+};
+
 const agentIn = ({ agent }: About) => agent ?? "an agent";
 
 const placeIn = ({ place }: About) => place ?? "a place";
 
 const WHAT = new Map<string, (about: About) => string>([
+  [
+    "accept-request",
+    (about) => `Let ${personIn(about)} join as ${roleIn(about)}`,
+  ],
   ["add-agent-token", (about) => `Make a token for ${agentIn(about)}`],
+  [
+    "add-allowed",
+    (about) => `Put ${allowedIn(about)} on the allow list as ${roleIn(about)}`,
+  ],
   ["add-invite", (about) => `Invite ${inviteIn(about)} as ${roleIn(about)}`],
   ["add-notice-place", (about) => `Send notices to ${placeIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
   ["apply", () => "Change agents, apps, tools and skills"],
+  ["ask-to-join", () => "Ask to join"],
   ["backup-database", onDatabase],
   ["backup-project", (about) => `Back up ${projectIn(about)}`],
   ["change-agent-token", (about) => `Change what ${agentIn(about)} may deploy`],
+  [
+    "change-door",
+    ({ door }) =>
+      door === "requests"
+        ? "Take requests to join"
+        : "Take no more requests to join",
+  ],
   ["change-notice-place", (about) => `Change the notices of ${placeIn(about)}`],
   ["change-role", (about) => `Make ${personIn(about)} ${roleIn(about)}`],
+  [
+    "come-in",
+    (about) =>
+      `Come in as ${roleIn(about)}, with ${allowedIn(about)} on the allow list`,
+  ],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["database", onDatabase],
   [
@@ -119,6 +150,10 @@ const WHAT = new Map<string, (about: About) => string>([
   ["disconnect-cloudflare", () => "Disconnect Cloudflare"],
   ["enroll", () => "Make a one-time code for it to join"],
   ["forget", () => "Remove the machine from the hub"],
+  [
+    "go-out",
+    (about) => `Lose the way in by ${allowedIn(about)} on the allow list`,
+  ],
   ["install", ({ name }) => `Install devbox on ${name ?? "another machine"}`],
   ["leave", () => "Leave the hub"],
   ["pair", () => "Pair a device with T3 Code"],
@@ -131,7 +166,9 @@ const WHAT = new Map<string, (about: About) => string>([
         : `Set ${about.name ?? "a secret"} of ${projectIn(about)}`,
   ],
   ["reboot", () => "Reboot"],
+  ["refuse-request", (about) => `Say no to ${personIn(about)}`],
   ["remove-agent-token", (about) => `Remove the token of ${agentIn(about)}`],
+  ["remove-allowed", (about) => `Take ${allowedIn(about)} off the allow list`],
   [
     "remove-database",
     ({ database }) => `Remove database ${database ?? "with no name"}`,
@@ -216,24 +253,34 @@ export interface Known {
   readonly projects: readonly Project[];
 }
 
+const PEOPLE_PAGE = { kind: "settings", section: "people" } as const;
+
 const HUB_PAGES = new Map<string, Route>([
+  ["accept-request", PEOPLE_PAGE],
   ["add-agent-token", { kind: "settings", section: "agents" }],
-  ["add-invite", { kind: "settings", section: "people" }],
+  ["add-allowed", PEOPLE_PAGE],
+  ["add-invite", PEOPLE_PAGE],
   ["add-notice-place", { kind: "integrations" }],
-  ["add-person", { kind: "settings", section: "people" }],
+  ["add-person", PEOPLE_PAGE],
+  ["ask-to-join", PEOPLE_PAGE],
   ["change-agent-token", { kind: "settings", section: "agents" }],
   ["change-notice-place", { kind: "integrations" }],
-  ["change-role", { kind: "settings", section: "people" }],
+  ["change-door", PEOPLE_PAGE],
+  ["change-role", PEOPLE_PAGE],
+  ["come-in", PEOPLE_PAGE],
   ["connect-cloudflare", { integration: "cloudflare", kind: "integrations" }],
   [
     "disconnect-cloudflare",
     { integration: "cloudflare", kind: "integrations" },
   ],
+  ["go-out", PEOPLE_PAGE],
+  ["refuse-request", PEOPLE_PAGE],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
-  ["remove-invite", { kind: "settings", section: "people" }],
+  ["remove-allowed", PEOPLE_PAGE],
+  ["remove-invite", PEOPLE_PAGE],
   ["remove-notice-place", { kind: "integrations" }],
-  ["remove-person", { kind: "settings", section: "people" }],
-  ["take-invite", { kind: "settings", section: "people" }],
+  ["remove-person", PEOPLE_PAGE],
+  ["take-invite", PEOPLE_PAGE],
   ["test-notice-place", { kind: "integrations" }],
 ]);
 

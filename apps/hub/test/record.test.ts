@@ -37,7 +37,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(35);
+    expect(RECORDED).toHaveLength(40);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);

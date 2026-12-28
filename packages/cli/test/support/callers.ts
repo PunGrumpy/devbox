@@ -1,4 +1,4 @@
-import type { Caller } from "../../src/hub/login.ts";
+import type { Caller, Standing } from "../../src/hub/login.ts";
 
 /** A made-up allowlisted GitHub user, as the gate names a signed-in request. */
 export const SIGNED_IN = {
@@ -18,11 +18,15 @@ export const SIGNED_OUT = { kind: "signed-out" } as const satisfies Caller;
 export const NOT_SET_UP = { kind: "not-set-up" } as const satisfies Caller;
 
 /** Somebody signed in to GitHub whom the hub gives no role. */
-export const guestOf = (user: {
-  readonly id: string;
-  readonly login: string;
-}) =>
+export const guestOf = (
+  user: {
+    readonly id: string;
+    readonly login: string;
+  },
+  request: Standing = "closed"
+) =>
   ({
+    request,
     kind: "guest",
     user: { ...user, name: "Made Up", image: null },
   }) satisfies Caller;

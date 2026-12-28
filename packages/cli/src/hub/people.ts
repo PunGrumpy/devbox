@@ -1,6 +1,8 @@
 import type { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema } from "effect";
 
+import { ACCESS_TABLES, accessIn } from "./access.ts";
+import type { Access, Allowed, Waiting } from "./access.ts";
 import {
   askGitHub,
   githubSignInOf,
@@ -11,8 +13,9 @@ import type { GitHubSettings, GitHubSignIn, Members } from "./github.ts";
 import { INVITES_TABLE, invitesIn } from "./invites.ts";
 import type { Invites } from "./invites.ts";
 import { asksOf, json, refuse } from "./login.ts";
-import type { HubRequest, Reply } from "./login.ts";
-import type { Asker, Change, HubDatabase, Sql } from "./record.ts";
+import type { GitHubUser, HubRequest, Reply, Standing } from "./login.ts";
+import { forRecord, RECORD_TABLES, recordIn } from "./record.ts";
+import type { Asker, Change, HubDatabase, Sql, Written } from "./record.ts";
 import { Role } from "./roles.ts";
 import { madeOnce } from "./table.ts";
 
@@ -61,6 +64,8 @@ const TOO_LONG = refuse(413, "The hub does not read that much.", {
 });
 
 const NOBODY = refuse(404, "Nobody on this hub has that id.");
+
+const NO_ROW = refuse(404, "No row of the allow list has that id.");
 
 const LAST_OWNER = refuse(
   409,
@@ -193,8 +198,36 @@ export interface People extends Members {
     person: Named,
     now: number
   ) => Option.Option<Role>;
-  /** Fails as `change` does. An open invite for them alone goes too, so it is no way back in. */
+  /**
+   * Fails as `change` does. An open invite and a row of the allow list for them alone go too, and no
+   * other row lets them back in, nor may they ask to join, until an owner names their account.
+   */
   readonly remove: (id: string) => Result.Result<Person, Reply>;
+  readonly access: Access;
+  /** Adds a row to the allow list. One that names an account makes it a person here and then. */
+  readonly allow: (
+    row: Pick<Allowed, "kind" | "named" | "role" | "who">,
+    now: number
+  ) => Option.Option<Allowed>;
+  /**
+   * Takes a row off the allow list and everybody who is in by it out of the hub, or changes nothing
+   * and fails with the reply that says why.
+   */
+  readonly disallow: (id: string) => Result.Result<Allowed, Reply>;
+  /** Gives somebody who asked to join `role`. None when they do not wait any more. */
+  readonly accept: (
+    id: string,
+    role: Role,
+    now: number
+  ) => Option.Option<Person>;
+  /** Says no to somebody who asked to join. None when they do not wait any more. */
+  readonly refuse: (id: string, now: number) => Option.Option<Waiting>;
+  /** Keeps a request to join. False when `user` may not ask, or too many wait. */
+  readonly ask: (
+    user: Pick<GitHubUser, "id" | "login">,
+    note: string,
+    now: number
+  ) => boolean;
   /** Asks GitHub which account `login` names. */
   readonly lookUp: (
     login: string
@@ -248,6 +281,12 @@ const loginAt = (signIn: GitHubSignIn, id: string) =>
 const LEARN_MS = 2000;
 const LEARN_AT_ONCE = 5;
 
+const settledIn = (access: Access, id: string) => {
+  access.welcome(id);
+  access.dropRequest(id);
+  access.forgetRowOf(id);
+};
+
 /**
  * An id means somebody only on the GitHub it came from, so each GitHub has people of its own. Each id
  * in `named` is made an owner, but for one that an owner removed or lowered. That is written down by
@@ -264,6 +303,8 @@ export const peopleIn = (
     onSome: ({ hosts }) => hosts.web,
   });
 
+  const book = recordIn({ atomically, sql });
+
   const owned = () =>
     sql(
       "SELECT 1 FROM people WHERE github = ? AND role = 'owner' LIMIT 1",
@@ -277,6 +318,7 @@ export const peopleIn = (
       id
     );
     sql("DELETE FROM people_lowered WHERE github = ? AND id = ?", github, id);
+    settledIn(accessIn(sql, github), id);
   };
 
   const bringIn = () => {
@@ -305,6 +347,10 @@ export const peopleIn = (
       sql(LOWERED);
       sql(INVITES_TABLE);
 
+      for (const statement of [...RECORD_TABLES, ...ACCESS_TABLES]) {
+        sql(statement);
+      }
+
       if (Option.isSome(signIn)) {
         bringIn();
       }
@@ -320,6 +366,7 @@ export const peopleIn = (
   const asking = (...asked: Parameters<Sql>) => persons(reading(...asked));
 
   const invites = invitesIn(reading, github);
+  const access = accessIn(reading, github);
 
   const get = (id: string) =>
     Option.fromUndefinedOr(
@@ -362,20 +409,133 @@ export const peopleIn = (
   const adding = (
     { id, login, role }: Named & Pick<Person, "role">,
     now: number
-  ) =>
-    asking(
-      `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
+  ) => {
+    const isNew =
+      asking(
+        `INSERT INTO people (github, id, login, role, added) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`,
+        github,
+        id,
+        login,
+        role,
+        now
+      ).length > 0;
+
+    if (isNew) {
+      settledIn(access, id);
+    }
+
+    return isNew;
+  };
+
+  const takingOut = (id: string) => {
+    const gone = asking(
+      `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
       github,
-      id,
-      login,
-      role,
-      now
-    ).length > 0;
+      id
+    );
+
+    if (gone.length > 0) {
+      invites.dropFor(id);
+      access.dropAccount(id);
+      access.forgetRowOf(id);
+    }
+
+    return gone;
+  };
 
   const changed = (id: string, write: () => readonly Person[]) =>
     Result.fromOption(Option.fromUndefinedOr(writing(id, write).at(0)), () =>
       Option.isSome(get(id)) ? LAST_OWNER : NOBODY
     );
+
+  const standingOf = (id: string, now: number) => {
+    if (access.isTurnedAway(id)) {
+      return "refused" satisfies Standing;
+    }
+
+    if (Option.isSome(access.request(id, now))) {
+      return "sent" satisfies Standing;
+    }
+
+    return (
+      access.door() === "requests" ? "open" : "closed"
+    ) satisfies Standing;
+  };
+
+  const written = (
+    { id, login }: Named,
+    { action, about }: Pick<Written, "about" | "action">,
+    now: number
+  ) => {
+    book.end(
+      book.begin(
+        { id, login, kind: "person" },
+        { about, action, machine: null },
+        now
+      ),
+      200
+    );
+  };
+
+  const arriving = (
+    user: Named,
+    addresses: Option.Option<readonly string[]>,
+    now: number
+  ) => {
+    const { id, login } = user;
+    const held = get(id);
+    const row = access.rowOf(id);
+
+    const isSettled = Option.match(held, {
+      onNone: () => access.isTurnedAway(id),
+      onSome: ({ role }) => role === "owner" || Option.isNone(row),
+    });
+
+    if (isSettled) {
+      return true;
+    }
+
+    if (Option.isNone(addresses)) {
+      return (
+        Option.isNone(held) &&
+        (!access.needsAddresses() ||
+          access.door() === "requests" ||
+          invites.isInvited(id, now))
+      );
+    }
+
+    const matching = access.matching(addresses.value);
+
+    if (Option.isSome(held) && Option.isSome(row)) {
+      const { id: cameBy, named: allowed } = row.value;
+
+      if (matching.some((each) => each.id === cameBy)) {
+        return true;
+      }
+
+      takingOut(id);
+      written(
+        user,
+        { action: "go-out", about: { allowed: forRecord(allowed) } },
+        now
+      );
+    }
+
+    const [by] = matching;
+
+    if (by !== undefined) {
+      const { role } = by;
+      adding({ id, login, role }, now);
+      access.cameBy(id, by.id);
+      written(
+        user,
+        { action: "come-in", about: { role, allowed: forRecord(by.named) } },
+        now
+      );
+    }
+
+    return true;
+  };
 
   const all = () =>
     asking(
@@ -402,12 +562,37 @@ export const peopleIn = (
   Option.liftThrowable(ready)();
 
   return {
+    access,
     all,
     find,
     invites,
     isInvited: (id) =>
       Option.getOrElse(
         Option.liftThrowable(() => invites.isInvited(id, Date.now()))(),
+        () => false
+      ),
+    takesRequests: () =>
+      Option.getOrElse(
+        Option.liftThrowable(() => access.door() === "requests")(),
+        () => false
+      ),
+    standingOf: (id) =>
+      Option.getOrElse(
+        Option.liftThrowable(() => standingOf(id, Date.now()))(),
+        () => "closed"
+      ),
+    needsAddresses: () =>
+      Option.getOrElse(
+        Option.liftThrowable(access.needsAddresses)(),
+        () => false
+      ),
+    arrive: (user, addresses) =>
+      Option.getOrElse(
+        Option.liftThrowable(() => {
+          ready();
+
+          return atomically(() => arriving(user, addresses, Date.now()));
+        })(),
         () => false
       ),
     isOwned: Option.liftThrowable(() => {
@@ -428,29 +613,107 @@ export const peopleIn = (
             })
       ),
     change: (id, role) =>
-      changed(id, () =>
-        asking(
+      changed(id, () => {
+        const given = asking(
           `UPDATE people SET role = ? WHERE github = ? AND id = ? AND (? = 'owner' OR ${LEAVES_AN_OWNER}) RETURNING ${COLUMNS}`,
           role,
           github,
           id,
           role
-        )
-      ),
-    remove: (id) =>
-      changed(id, () => {
-        const gone = asking(
-          `DELETE FROM people WHERE github = ? AND id = ? AND ${LEAVES_AN_OWNER} RETURNING ${COLUMNS}`,
-          github,
-          id
         );
 
+        if (role === "owner") {
+          access.forgetRowOf(id);
+        }
+
+        return given;
+      }),
+    remove: (id) =>
+      changed(id, () => {
+        const gone = takingOut(id);
+
         if (gone.length > 0) {
-          invites.dropFor(id);
+          access.turnAway(id);
         }
 
         return gone;
       }),
+    allow: (row, now) =>
+      writing(row.who, () => {
+        const isAccount = row.kind === "account";
+
+        if (isAccount && Option.isSome(get(row.who))) {
+          return Option.none();
+        }
+
+        const added = access.allow(row);
+
+        if (isAccount && Option.isSome(added)) {
+          adding({ id: row.who, login: row.named, role: row.role }, now);
+        }
+
+        return Option.flatMap(added, ({ id }) => access.find(id));
+      }),
+    disallow: (id) => {
+      ready();
+
+      return atomically(() => {
+        const row = access.find(id);
+
+        if (Option.isNone(row)) {
+          return Result.fail(NO_ROW);
+        }
+
+        const { kind, who } = row.value;
+
+        if (kind === "account") {
+          return Result.map(
+            changed(who, () => takingOut(who)),
+            () => row.value
+          );
+        }
+
+        for (const person of access.inBy(id)) {
+          if (!isOwner(person)) {
+            takingOut(person);
+          }
+        }
+
+        access.drop(id);
+
+        return Result.succeed(row.value);
+      });
+    },
+    accept: (id, role, now) =>
+      writing(id, () =>
+        Option.flatMap(access.request(id, now), ({ login }) => {
+          adding({ id, login, role }, now);
+
+          return get(id);
+        })
+      ),
+    refuse: (id, now) => {
+      ready();
+
+      return atomically(() =>
+        Option.map(access.request(id, now), (waiting) => {
+          access.dropRequest(id);
+          access.turnAway(id);
+
+          return waiting;
+        })
+      );
+    },
+    ask: ({ id, login }, note, now) => {
+      ready();
+
+      return atomically(
+        () =>
+          Option.isNone(get(id)) &&
+          standingOf(id, now) === "open" &&
+          access.ask({ id, login, note }, now)
+      );
+    },
     lookUp: (login) =>
       Option.match(signIn, {
         onNone: () => Effect.succeed(notSaid(login)),

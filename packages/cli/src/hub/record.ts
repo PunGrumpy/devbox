@@ -57,9 +57,12 @@ export type Asker =
 
 type Doer = Extract<By, { readonly kind: "person" }> | AskingAgent;
 
-/** One change as the record holds it. `take-invite` is what somebody with no role yet does. */
+/** What the record holds of somebody whom no role lets ask for it. */
+type OwnAction = "take-invite" | "ask-to-join" | "come-in" | "go-out";
+
+/** One change as the record holds it. */
 export interface Written {
-  readonly action: Action | HubAction | "take-invite";
+  readonly action: Action | HubAction | OwnAction;
   /** The machine it is for, or null when it is for the hub itself. */
   readonly machine: string | null;
   readonly about: About;

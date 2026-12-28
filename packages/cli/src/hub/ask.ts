@@ -7,6 +7,8 @@ import type { Machine } from "@devbox/machine/snapshot.ts";
 import { Clock, Effect, Option, Schema } from "effect";
 import type { Semaphore } from "effect";
 
+import { answerAccess, isAccessAsk } from "./access-ask.ts";
+import type { AccessAsk } from "./access-ask.ts";
 import { lost, SPOKE_ACTIONS, spokeReply } from "./act.ts";
 import type { Action, SpokeAction } from "./act.ts";
 import {
@@ -150,6 +152,7 @@ export type Ask =
   | CloudflareAsk
   | PeopleAsk
   | InvitesAsk
+  | AccessAsk
   | AgentTokensAsk
   | NoticePlacesAsk
   | SkillsAsk
@@ -159,6 +162,7 @@ export type Ask =
 type Doing = Exclude<
   Ask,
   | InvitesAsk
+  | AccessAsk
   | SkillsAsk
   | RepoAsk
   | RecordAsk
@@ -231,6 +235,10 @@ export const answer = (asked: Ask, context: AskContext) => {
 
   if (isInvitesAsk(asked)) {
     return answerInvites(asked, { ...context, now: Date.now });
+  }
+
+  if (isAccessAsk(asked)) {
+    return answerAccess(asked, { ...context, now: Date.now });
   }
 
   if (asked.ask === "agent-tokens") {

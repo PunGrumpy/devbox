@@ -1,5 +1,6 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 
+import { ASK_PATH } from "../src/hub/access-ask.ts";
 import { SPOKE_ACTIONS, TUNNELS } from "../src/hub/act.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
 import { CALLBACK_PATH, gateOf, SIGN_IN_PATH } from "../src/hub/github.ts";
@@ -258,7 +259,7 @@ for (const form of FORMS) {
 
         const open: ReadonlySet<string> = new Set([
           ...OPEN[form],
-          ...(GUESTS.has(bad) ? [TAKE_INVITE_PATH] : []),
+          ...(GUESTS.has(bad) ? [ASK_PATH, TAKE_INVITE_PATH] : []),
         ]);
 
         const wrong = answers.filter(
@@ -276,12 +277,13 @@ for (const form of FORMS) {
       });
     }
 
-    test("lets a guest say who they are, ask to take an invite and sign out", async () => {
+    test("lets a guest say who they are, take an invite, ask to join and sign out", async () => {
       const { forms } = hubs();
 
       const asks = [
         ["GET", "/api/login", ""],
         ["POST", TAKE_INVITE_PATH, '{"token":"made-up"}'],
+        ["POST", ASK_PATH, '{"note":""}'],
         ["POST", "/api/logout", ""],
       ] as const;
 
@@ -296,7 +298,7 @@ for (const form of FORMS) {
         )
       );
 
-      expect(answers.map(({ status }) => status)).toEqual([200, 404, 200]);
+      expect(answers.map(({ status }) => status)).toEqual([200, 404, 403, 200]);
       expect(answers[0]?.said).toContain('"guest":{');
       expect(answers[1]?.said).toContain("This invite cannot be used.");
     });

@@ -40,10 +40,15 @@ export const SIGN_IN_SECRETS: readonly string[] = [
   accessTokenOf(STRANGER_ID),
 ];
 
+const WITH_ADDRESSES = "-with-addresses";
+
 const idOf = (text: string | null, prefix: string) =>
   text?.startsWith(prefix) === true
-    ? Number(text.slice(prefix.length))
+    ? Number(text.slice(prefix.length).replace(WITH_ADDRESSES, ""))
     : Number.NaN;
+
+const askedFor = (scopes: string | null) =>
+  scopes?.split(" ").includes("user:email") === true ? WITH_ADDRESSES : "";
 
 const authorize = (asked: URL) => {
   const back = asked.searchParams.get("redirect_uri");
@@ -58,7 +63,10 @@ const authorize = (asked: URL) => {
   }
 
   const to = new URL(back);
-  to.searchParams.set("code", `${CODE}${id}`);
+  to.searchParams.set(
+    "code",
+    `${CODE}${id}${askedFor(asked.searchParams.get("scope"))}`
+  );
   to.searchParams.set("state", asked.searchParams.get("state") ?? "");
 
   return new Response(null, { status: 302, headers: { location: to.href } });
@@ -66,20 +74,29 @@ const authorize = (asked: URL) => {
 
 const exchange = async (asked: Request) => {
   const form = new URLSearchParams(await asked.text());
-  const id = idOf(form.get("code"), CODE);
+  const code = form.get("code");
+  const id = idOf(code, CODE);
+  const more = code?.endsWith(WITH_ADDRESSES) === true ? WITH_ADDRESSES : "";
 
   return form.get("client_id") === CLIENT_ID && Number.isInteger(id)
     ? Response.json({
-        access_token: accessTokenOf(id),
+        access_token: `${accessTokenOf(id)}${more}`,
         token_type: "bearer",
-        scope: "read:user",
+        scope: more === "" ? "read:user" : "read:user,user:email",
       })
     : Response.json({ error: "bad_verification_code" });
 };
 
+interface GitHubAddress {
+  readonly email: string;
+  readonly verified: boolean;
+}
+
 interface GitHubAccount {
   readonly login: string;
   readonly email: string;
+  /** Every address the account has. Its one `email`, verified, when left out, and null for an error. */
+  readonly emails?: readonly GitHubAddress[] | null;
 }
 
 type AccountOf = (id: number) => GitHubAccount | null;
@@ -90,7 +107,8 @@ const madeUpAccount = ((id) => ({
 })) satisfies AccountOf;
 
 const api = (asked: Request, pathname: string, accountOf: AccountOf) => {
-  const id = idOf(asked.headers.get("authorization"), `Bearer ${ACCESS_TOKEN}`);
+  const authorization = asked.headers.get("authorization");
+  const id = idOf(authorization, `Bearer ${ACCESS_TOKEN}`);
 
   if (!Number.isInteger(id)) {
     return new Response(null, { status: 401 });
@@ -102,7 +120,7 @@ const api = (asked: Request, pathname: string, accountOf: AccountOf) => {
     return new Response("<!doctype html>GitHub is having a problem");
   }
 
-  const { email, login } = account;
+  const { email, emails = [{ email, verified: true }], login } = account;
 
   if (pathname === "/user") {
     return Response.json({
@@ -114,15 +132,18 @@ const api = (asked: Request, pathname: string, accountOf: AccountOf) => {
     });
   }
 
-  return pathname === "/user/emails"
-    ? Response.json([{ email, primary: true, verified: true }])
+  return pathname === "/user/emails" &&
+    emails !== null &&
+    authorization?.endsWith(WITH_ADDRESSES) === true
+    ? Response.json(emails.map((each) => ({ ...each, primary: false })))
     : new Response(null, { status: 404 });
 };
 
 /**
  * A fake GitHub on loopback, with what it says of each account, or null for an account whose page
  * is an error in HTML. It answers GitHub's authorize page, its token exchange and what it says of an
- * account. Its authorize page signs in the user whose id the address names in `as`, which the real
+ * account. As on the real one, a token reads an account's addresses only when the sign-in asked for
+ * `user:email`. Its authorize page signs in the user whose id the address names in `as`, which the real
  * one never reads.
  */
 export const fakeGitHub = (accountOf: AccountOf) => {
