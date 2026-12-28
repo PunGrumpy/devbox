@@ -1,380 +1,254 @@
-import { useLayoutEffect, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 
-import { SystemMark } from "@/components/brand";
-import { PANEL } from "@/components/frame";
-import { HubLogo } from "@/components/icons";
-import { NoneShown, ToolSearch } from "@/components/list";
-import { StateMark } from "@/components/mark";
-import { PageLink } from "@/components/page-link";
-import { Clipped } from "@/components/popover";
-import { countText, msText } from "@/lib/count";
+import { NoneShown, Toolbar, ToolSearch } from "@/components/list";
+import { TopologySkeleton } from "@/components/skeleton";
+import { PickedPanel, WholePanel } from "@/components/topology-panel";
+import { TopologySite } from "@/components/topology-site";
+import { countText } from "@/lib/count";
+import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
-import {
-  isTailscaleOnly,
-  latencyOf,
-  STATE_LABEL,
-  t3Answers,
-} from "@/lib/machines";
-import type { Machine, MachineKind } from "@/lib/machines";
-import { hrefOf } from "@/lib/route";
-import { ANSWERING, DISCOVERED, LEGEND, SILENT } from "@/lib/topology";
+import type { Machine } from "@/lib/machines";
+import { isFocusFree } from "@/lib/page-focus";
+import type { ProjectsState } from "@/lib/projects-store";
+import { router } from "@/lib/route";
+import { foundOn, graphOf, idOf, walk } from "@/lib/topology";
+import type { Fleet, Site, ThingName } from "@/lib/topology";
+import { heightOf } from "@/lib/topology-flow";
+import { ANSWER_LABEL, ANSWERS, answerOf } from "@/lib/topology-words";
 
-const names = new Intl.Collator("en", { numeric: true });
+const FEW_MACHINES = 8;
 
-const peerOf = (machine: Machine) => {
-  if (isTailscaleOnly(machine)) {
-    return { machine, line: DISCOVERED, source: DISCOVERED.label };
-  }
+const placeOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-thing="${CSS.escape(id)}"]`);
 
-  if (machine.state === "online" && machine.daemon !== undefined) {
-    return { machine, line: ANSWERING, source: "Daemon" };
-  }
+const usePicked = (id: string | null) => {
+  const spot = useRef<HTMLElement>(null);
+  const last = useRef<string | null | undefined>(undefined);
 
-  if (machine.state === "online" && machine.spoke !== null) {
-    return { machine, line: ANSWERING, source: "Daemon" };
-  }
+  useEffect(() => {
+    const before = last.current;
 
-  if (t3Answers(machine)) {
-    return { machine, line: ANSWERING, source: "T3 Code" };
-  }
+    last.current = id;
 
-  return { machine, line: SILENT, source: SILENT.label };
+    if (before === undefined) {
+      if (id !== null) {
+        placeOf(id)?.scrollIntoView({ block: "center" });
+      }
+    } else if (id !== null) {
+      spot.current?.focus({ preventScroll: true });
+      placeOf(id)?.scrollIntoView({ block: "nearest" });
+    } else if (before !== null && isFocusFree()) {
+      placeOf(before)?.focus({ preventScroll: true });
+    }
+  }, [id]);
+
+  const isPicked = id !== null;
+
+  useEffect(() => {
+    if (!isPicked) {
+      return () => null;
+    }
+
+    const onKey = ({ defaultPrevented, key, target }: KeyboardEvent) => {
+      const isOnMap =
+        target instanceof Element && target.matches("main :not(input)");
+
+      if (key === "Escape" && !defaultPrevented && isOnMap) {
+        router.navigate({ kind: "topology" });
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [isPicked]);
+
+  return spot;
 };
 
-type Peer = ReturnType<typeof peerOf>;
+const Answers = ({ machines }: { machines: readonly Machine[] }) => (
+  <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
+    {ANSWERS.flatMap((each) => {
+      const count = machines.filter(
+        (machine) => answerOf(machine).answer === each
+      ).length;
 
-const machineLink = ({ host, name }: Machine) =>
-  hrefOf({
-    name,
-    kind: "machine",
-    tab: host === undefined ? "overview" : "network",
-  });
-
-const LOGO = <HubLogo className="size-9" />;
-export const HUB_TILE = `${PANEL} topology-center flex items-center justify-center text-sm font-heading`;
-
-const HubNode = ({ local }: { local: Machine | undefined }) =>
-  local === undefined ? (
-    <div className={HUB_TILE}>{LOGO}devbox hub</div>
-  ) : (
-    <PageLink
-      className={`${HUB_TILE} hover:border-muted`}
-      href={machineLink(local)}
-    >
-      {LOGO}
-      <span className="max-w-full min-w-0">
-        <Clipped>{local.name}</Clipped>
-        <span className="text-muted mt-1 block text-xs font-normal">
-          <span className="@max-xl:hidden">devbox </span>hub
-        </span>
-      </span>
-    </PageLink>
-  );
-
-const MachineNode = ({ peer: { machine, source, line } }: { peer: Peer }) => {
-  const latency = latencyOf(machine);
-
-  return (
-    <li className={`topology-peer ${line.color} ${line.branch}`}>
-      <PageLink
-        className={`${PANEL} hover:border-line text-fg flex items-center gap-3 p-3 transition-colors duration-(--speed-quick)`}
-        href={machineLink(machine)}
-      >
-        <SystemMark className="size-5" machine={machine} />
-        <span className="min-w-0 flex-1">
-          <Clipped className="text-sm font-medium">{machine.name}</Clipped>
-          <span className="text-muted mt-1 flex items-center gap-2 text-xs">
-            <span
-              className={`${line.color} size-1.5 rounded-full bg-current`}
-            />
-            {source}
-          </span>
-        </span>
-        <span className="text-muted flex shrink-0 flex-col items-end gap-1 text-xs tabular-nums">
-          <span className="flex items-center gap-1">
-            <StateMark state={machine.state} />
-            {STATE_LABEL[machine.state]}
-          </span>
-          {latency === null ? null : msText(latency)}
-        </span>
-      </PageLink>
-    </li>
-  );
-};
-
-const DEVICES = {
-  computer: "M-10-15h20v30h-20zM-5-10H5M-5-6H5M-5 8h.1M0 8h5",
-  mac: "M-15-7Q-15-10-11-10H11Q15-10 15-7V6Q15 10 11 10H-11Q-15 10-15 6zM-15 2h30M-10 6h6m13 0h1",
-  remote:
-    "M-13-14h26v9h-26zM-13-2h26v9h-26zM-8-10h1m4 0h1M-8 2h1m4 0h1M0 7v6m-7 0H7",
-  vm: "M0-15 14-7 0 1-14-7zM-14-7V7L0 15 14 7V-7M0 1v14M-7-11 7-3",
-  windows: "M-15-12h30v20h-30zM0 8v5m-6 0H6M-15 3h30",
-  wsl: "M-15-12h30v24h-30zM-15-6h30M-9-1l4 4-4 4M0 7h7",
-} satisfies Record<MachineKind, string>;
-
-const Device = ({ machine, line }: Peer) => (
-  <span className="topology-device">
-    <svg
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.75"
-      viewBox="-80 -44 160 88"
-    >
-      <path
-        d="M-80-13H-55Q-49-13-45-7L-43-4Q-40 0-34 0H-23M23 0H34Q40 0 43 4L45 7Q49 13 55 13H80"
-        opacity=".3"
-        strokeDasharray={line.dash}
-      />
-      <circle cx="-23" r="2" />
-      <circle cx="23" r="2" />
-      <path d={DEVICES[machine.kind]} />
-    </svg>
-  </span>
-);
-
-const SwitchTile = ({ peer, port }: { peer: Peer; port: number }) => {
-  const { machine, line, source } = peer;
-  const latency = latencyOf(machine);
-  const outer = Math.abs(port) > 1;
-
-  return (
-    <li className={`topology-tile ${line.color}`} data-port={port}>
-      <PageLink
-        className={`${PANEL} text-fg block h-full p-2`}
-        href={machineLink(machine)}
-      >
-        <Device {...peer} />
-        <span className="topology-caption">
-          <SystemMark className="h-lh w-4" machine={machine} />
-          <span className="min-w-0">
-            <Clipped className="text-sm font-medium">{machine.name}</Clipped>
-            <span className="text-muted mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
-              <span
-                className={
-                  machine.state === "offline" && line === SILENT
-                    ? "@max-xl:sr-only"
-                    : ""
-                }
-              >
-                {source}
-              </span>
-              {latency === null ? null : <span>{msText(latency)}</span>}
-              <span
-                className={
-                  machine.state === "online" && line === ANSWERING
-                    ? "sr-only"
-                    : ""
-                }
-              >
-                {STATE_LABEL[machine.state]}
-              </span>
-            </span>
-          </span>
-        </span>
-      </PageLink>
-      <span className="topology-wire">
-        <svg
-          aria-hidden="true"
-          fill="none"
-          preserveAspectRatio="none"
-          stroke="currentColor"
-          strokeDasharray={line.dash}
-          strokeLinecap="round"
-          strokeWidth="1.6"
-          viewBox="0 0 100 100"
-        >
-          <path
-            d={
-              outer
-                ? "M0 0V45Q0 64 6 64H94Q100 64 100 83V100"
-                : "M0 0V17Q0 36 18 36H82Q100 36 100 55V100"
-            }
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-      </span>
-    </li>
-  );
-};
-
-const Bank = ({ peers }: { peers: readonly Peer[] }) => (
-  <ul className="topology-bank">
-    {peers.map((peer, index) => (
-      <SwitchTile
-        key={peer.machine.name}
-        peer={peer}
-        port={index - (peers.length - 1) / 2}
-      />
-    ))}
+      return count === 0
+        ? []
+        : [<li key={each}>{`${countText(count)} ${ANSWER_LABEL[each]}`}</li>];
+    })}
   </ul>
 );
 
-const Spine = ({ peers }: { peers: readonly Peer[] }) => {
-  const rows = Math.ceil(peers.length / 2);
+const Heads = () => (
+  <div aria-hidden="true" className="topology-heads text-muted text-xs">
+    <span>Domains</span>
+    <span>Projects</span>
+    <span>Databases</span>
+  </div>
+);
+
+interface MapProps {
+  id: string | null;
+  isFull: boolean;
+  isOpen: boolean;
+  lit: ReadonlySet<string> | null;
+  sites: readonly Site[];
+  words: string;
+}
+
+const Sites = ({ id, isFull, isOpen, lit, sites, words }: MapProps) => {
+  const found = useMemo(
+    () =>
+      new Map(
+        words === "" ? [] : sites.map((site) => [site, foundOn(site, words)])
+      ),
+    [sites, words]
+  );
+
+  const reach = sites.findIndex(
+    ({ machine, things }) =>
+      machine.id === id || things.some((thing) => thing.id === id)
+  );
+
+  const { left } = useFilled(sites, { reach });
 
   return (
-    <svg
-      aria-hidden="true"
-      className="topology-lines"
-      fill="none"
-      preserveAspectRatio="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeWidth="2"
-      viewBox={`0 0 100 ${rows * 2}`}
-    >
-      <path
-        className="text-muted"
-        d={`M50 1 V${rows * 2 - 1}`}
-        strokeWidth="1"
-        vectorEffect="non-scaling-stroke"
-      />
-      {peers.map(({ line, machine }, index) => {
-        const y = Math.floor(index / 2) * 2 + 1;
+    <ul className="topology-map" data-picked={lit === null ? undefined : ""}>
+      {sites.map((site) => {
+        const { id: own, name } = site.machine;
+        const isLit = lit?.has(own) === true;
+        const hits = found.get(site) ?? null;
 
-        return (
-          <path
-            className={line.color}
-            d={`M0 ${y} H50`}
-            key={machine.name}
-            strokeDasharray={line.dash}
-            transform={
-              index % 2 === 0 ? undefined : "translate(100 0) scale(-1 1)"
+        return left.has(site) ? (
+          <li key={name} style={{ height: heightOf(site) }} />
+        ) : (
+          <TopologySite
+            found={hits}
+            isFull={
+              isFull ||
+              (isLit && isOpen) ||
+              [...(hits ?? [])].some((hit) => hit.startsWith("service/"))
             }
-            vectorEffect="non-scaling-stroke"
+            key={name}
+            lit={isLit ? lit : null}
+            picked={isLit ? id : null}
+            site={site}
           />
         );
       })}
-    </svg>
+    </ul>
   );
 };
 
-const MAX_SWITCH_PEERS = 8;
+interface TopologyProps extends Pick<Fleet, "machines" | "tunnels"> {
+  phase: ProjectsState["phase"];
+  pick: ThingName | undefined;
+  projects: ProjectsState["projects"];
+}
 
-const ConnectionMap = ({
-  local,
-  peers,
-}: {
-  local: Machine | undefined;
-  peers: readonly Peer[];
-}) => {
-  const hub = (
-    <div className="topology-hub">
-      <HubNode local={local} />
-    </div>
-  );
+const NONE: ProjectsState["projects"] = [];
 
-  if (peers.length > MAX_SWITCH_PEERS) {
-    return (
-      <div className="topology-map rounded-panel border-line border">
-        {hub}
-        <ul className="topology-nodes">
-          {peers.map((peer) => (
-            <MachineNode key={peer.machine.name} peer={peer} />
-          ))}
-        </ul>
-        <Spine peers={peers} />
-      </div>
-    );
-  }
-
-  const split = Math.ceil(peers.length / 2);
-
-  return (
-    <div className="topology-switch">
-      {hub}
-      {split > 0 ? <Bank peers={peers.slice(0, split)} /> : null}
-      {peers.length > split ? <Bank peers={peers.slice(split)} /> : null}
-    </div>
-  );
-};
-
-export const Topology = ({ machines }: { machines: readonly Machine[] }) => {
+const Known = ({ machines, phase, pick, projects, tunnels }: TopologyProps) => {
   const [query, setQuery] = useKeptWords("search", "");
-  const figure = useRef<HTMLElement>(null);
-  const focused = useRef<HTMLAnchorElement | null>(null);
+  const id = pick === undefined ? null : idOf(pick);
+  const spot = usePicked(id);
 
-  useLayoutEffect(() => {
-    const link = focused.current;
+  const graph = useMemo(
+    () => graphOf({ machines, tunnels, projects: projects ?? NONE }),
+    [machines, projects, tunnels]
+  );
 
-    if (link !== null && !link.isConnected) {
-      focused.current = null;
+  const thing = id === null ? undefined : graph.things.get(id);
 
-      if (document.activeElement === document.body) {
-        const links = figure.current?.querySelectorAll("a") ?? [];
-        [...links].find((next) => next.hash === link.hash)?.focus();
-      }
-    }
-  });
+  const lit = useMemo(
+    () =>
+      thing === undefined
+        ? null
+        : new Set([
+            thing.id,
+            ...walk(graph, thing.id, "needs").map((each) => each.id),
+            ...walk(graph, thing.id, "neededBy").map((each) => each.id),
+          ]),
+    [graph, thing]
+  );
 
-  const wanted = query.trim().toLocaleLowerCase("en");
-  const local = machines.find((machine) => machine.here);
+  const words = query.trim().toLocaleLowerCase("en");
 
-  const matches = (machine: Machine) =>
-    machine.name.toLocaleLowerCase("en").includes(wanted);
-
-  const peers = machines
-    .flatMap((machine) =>
-      machine === local || !matches(machine) ? [] : [peerOf(machine)]
-    )
-    .toSorted(
-      (a, b) =>
-        names.compare(a.machine.name, b.machine.name) ||
-        a.machine.name.localeCompare(b.machine.name, "en")
-    );
-
-  const empty = peers.length === 0 && !(local && matches(local));
+  const sites = useMemo(
+    () =>
+      words === ""
+        ? graph.sites
+        : graph.sites.filter((site) => foundOn(site, words) !== null),
+    [graph, words]
+  );
 
   return (
-    <figure
-      className="@container"
-      onBlurCapture={() => {
-        focused.current = null;
-      }}
-      onFocusCapture={({ target }) => {
-        focused.current = target instanceof HTMLAnchorElement ? target : null;
-      }}
-      ref={figure}
-    >
-      <figcaption className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-heading text-lg">Hub connections</h2>
-        <div className="text-muted flex flex-wrap gap-x-4 gap-y-2 text-xs tabular-nums @max-xl:order-last @max-xl:w-full @max-xl:gap-x-2">
-          {LEGEND.map((line) => (
-            <span className="flex items-center gap-2" key={line.label}>
-              <svg
-                aria-hidden="true"
-                className={`${line.color} @max-xl:w-3`}
-                height="4"
-                width="22"
-              >
-                <path
-                  d="M1 2H21"
-                  stroke="currentColor"
-                  strokeDasharray={line.dash}
-                  strokeLinecap="round"
-                  strokeWidth="2"
-                />
-              </svg>
-              {`${countText(peers.filter((peer) => peer.line === line).length)} ${line.label}`}
-            </span>
-          ))}
-        </div>
-        <ToolSearch label="Search machines" onChange={setQuery} value={query} />
-      </figcaption>
-      {empty ? (
-        <NoneShown
-          onClear={() => {
-            setQuery("");
-          }}
-          query={query}
-          searched="machine’s name"
-        />
-      ) : (
-        <ConnectionMap local={local} peers={peers} />
-      )}
-    </figure>
+    <div className="@container flex flex-col gap-4">
+      <Toolbar
+        end={<Answers machines={sites.map(({ machine }) => machine.of)} />}
+      >
+        <ToolSearch label="Search the map" onChange={setQuery} value={query} />
+      </Toolbar>
+      {phase === "failed" && projects === null ? (
+        <p className="text-muted text-sm">
+          The hub could not list its projects, so they are not on the map.
+        </p>
+      ) : null}
+      <div className="topology">
+        {pick === undefined ? (
+          <WholePanel graph={graph} />
+        ) : (
+          <PickedPanel
+            graph={graph}
+            key={id}
+            pick={pick}
+            spot={spot}
+            thing={thing}
+          />
+        )}
+        {sites.length === 0 ? (
+          <NoneShown
+            onClear={() => {
+              setQuery("");
+            }}
+            query={query}
+            searched="name or port on the map"
+          />
+        ) : (
+          <div className="@container min-w-0">
+            {(projects ?? []).length === 0 ? null : <Heads />}
+            <Sites
+              id={id}
+              isFull={graph.sites.length <= FEW_MACHINES}
+              isOpen={thing?.kind === "machine" || thing?.kind === "service"}
+              lit={lit}
+              sites={sites}
+              words={words}
+            />
+          </div>
+        )}
+      </div>
+    </div>
   );
 };
+
+const Shown = (props: TopologyProps) =>
+  props.phase === "asking" && props.projects === null ? (
+    <div aria-busy="true">
+      <output className="sr-only">Asking the hub for its projects.</output>
+      <div inert>
+        <TopologySkeleton />
+      </div>
+    </div>
+  ) : (
+    <Known {...props} />
+  );
+
+/**
+ * The map: every machine with what runs on it, what leads to what, and from where it is reached. One
+ * thing picked shows what stops with it. The address names the thing.
+ */
+export const Topology = memo(Shown);

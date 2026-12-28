@@ -9,6 +9,8 @@ import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
 import { ACTIVITY_SHOWS } from "@/lib/timeline";
 import type { ActivityShow } from "@/lib/timeline";
+import { nameOf, THING_KINDS } from "@/lib/topology";
+import type { Thing, ThingName } from "@/lib/topology";
 
 const MACHINE_FILTERS = [...STATES, "look"] as const;
 
@@ -194,7 +196,11 @@ export type Route =
       state?: ReleaseFilter;
     }
   | { kind: "settings"; section: SettingsSection }
-  | { kind: "topology" };
+  | {
+      kind: "topology";
+      /** The one thing the map is about, or the whole of it when it is left out. */
+      pick?: ThingName;
+    };
 
 /** A page about databases. */
 export type DatabasesRoute = Extract<
@@ -228,6 +234,8 @@ const DATABASE = `${DATABASES}/`;
 const RELEASES = "releases";
 const SETTINGS = "settings";
 const SETTINGS_PART = `${SETTINGS}/`;
+const TOPOLOGY = "topology";
+const TOPOLOGY_PICK = `${TOPOLOGY}/`;
 
 const decoded = (text: string) => {
   try {
@@ -502,6 +510,18 @@ const settingsOf = (text: string) =>
     section: SETTINGS_SECTIONS.find((each) => each === text) ?? "profile",
   }) satisfies Route;
 
+const topologyOf = (text: string) => {
+  const [first = "", machine = "", own = ""] = text.split("/").map(decoded);
+  const kind = THING_KINDS.find((each) => each === first);
+  const name = kind === "machine" ? machine : own;
+
+  return (
+    kind === undefined || machine === "" || name === ""
+      ? { kind: "topology" }
+      : { kind: "topology", pick: { kind, machine, name } }
+  ) satisfies Route;
+};
+
 const PLAIN = new Map<string, Route>([
   ["api", { kind: "integrations" }],
   ["backups", { kind: "backups" }],
@@ -509,7 +529,6 @@ const PLAIN = new Map<string, Route>([
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
   [`${ACTIVITY}/record`, { kind: "activity", show: "all" }],
-  ["topology", { kind: "topology" }],
 ]);
 
 const isUnder = (path: string, page: string, below: string) =>
@@ -550,6 +569,10 @@ const parsePath = (path: string) => {
 
   if (isUnder(path, SETTINGS, SETTINGS_PART)) {
     return settingsOf(path.slice(SETTINGS_PART.length));
+  }
+
+  if (isUnder(path, TOPOLOGY, TOPOLOGY_PICK)) {
+    return topologyOf(path.slice(TOPOLOGY_PICK.length));
   }
 
   const page = PLAIN.get(path);
@@ -663,8 +686,18 @@ const PLAIN_PATH = {
   domains: "domains",
   look: "look",
   overview: "",
-  topology: "topology",
 } satisfies Partial<Record<Route["kind"], string>>;
+
+const topologyPath = ({ pick }: Extract<Route, { kind: "topology" }>) => {
+  if (pick === undefined) {
+    return TOPOLOGY;
+  }
+
+  const { kind, machine, name } = pick;
+  const parts = kind === "machine" ? [kind, machine] : [kind, machine, name];
+
+  return `${TOPOLOGY_PICK}${parts.map(encodeURIComponent).join("/")}`;
+};
 
 const isPlain = (
   route: Route
@@ -742,6 +775,10 @@ const pathOf = (route: Route) => {
       return projectFormPath(route);
     }
 
+    case "topology": {
+      return topologyPath(route);
+    }
+
     default: {
       return route satisfies never;
     }
@@ -749,6 +786,10 @@ const pathOf = (route: Route) => {
 };
 
 export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
+
+/** Where the map goes to pick `thing`. */
+export const pickHref = (thing: Thing) =>
+  hrefOf({ kind: "topology", pick: nameOf(thing) });
 
 /** Whether a page has actions of its own in the top bar, which on a phone take the place of New. */
 export const hasActions = ({ kind }: Route) =>

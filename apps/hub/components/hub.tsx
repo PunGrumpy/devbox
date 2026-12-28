@@ -288,6 +288,10 @@ const isSamePage = (left: Route, route: Route) => {
     return isDatabase(left, route);
   }
 
+  if (left.kind === "topology" && route.kind === "topology") {
+    return true;
+  }
+
   return (
     left.kind === "machine" &&
     route.kind === "machine" &&
@@ -676,7 +680,15 @@ export const HubPage = ({
     }
 
     if (route.kind === "topology") {
-      return <Topology machines={machines} />;
+      return (
+        <Topology
+          machines={machines}
+          phase={projects.phase}
+          pick={route.pick}
+          projects={projects.projects}
+          tunnels={snapshot.tunnels}
+        />
+      );
     }
 
     if (route.kind === "settings") {
