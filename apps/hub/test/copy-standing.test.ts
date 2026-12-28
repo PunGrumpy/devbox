@@ -58,18 +58,20 @@ describe("what a person can do about a copy", () => {
   });
 
   test("is to wait while one runs, and until the machine says what it has now", () => {
-    expect(standing(bare(), { keys, phase: "asking" })).toEqual({
+    expect(standing(bare(), { keys, hasMore: true, phase: "asking" })).toEqual({
+      hasMore: true,
       kind: "going",
     });
     expect(
       standing(bare({ state: "offline" }), {
         keys,
+        hasMore: false,
         line: null,
         phase: "going",
         run: RUN,
         trouble: null,
       })
-    ).toEqual({ kind: "going" });
+    ).toEqual({ hasMore: false, kind: "going" });
     expect(standing(bare(), { keys, phase: "done", run: RUN })).toEqual({
       kind: "reporting",
     });

@@ -82,7 +82,7 @@ A new machine by the name of the one you pick takes its place on the hub, and it
 **Copy a setup to it**, in the **More actions** menu of a machine, gives it what another one has. `#/copy?from=desk-1&to=box-2` opens it at two machines.
 
 1. Pick the machine to copy **From** and the one to copy **To**. The page lists what the second lacks.
-2. Untick what it should not get, then start the copy with the button at the top. You can leave the page while it runs.
+2. Untick what it should not get, then start the copy with the button at the top. You can leave the page while it runs, unless the page asks you to keep it open: a copy of very many accounts or skills goes in parts, and the page asks for each in turn.
 3. Sign in to each account under **Left for you**, in T3 Code on that machine or with the command the page shows.
 
 A copy only adds. What that machine has stays, and it changes no account there. When a copy stops halfway, what it added stays, and **Try again** goes on with the rest.

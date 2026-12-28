@@ -523,7 +523,9 @@ const FootNote = (props: ComparedProps) => {
     }
 
     case "going": {
-      return `You can leave this page. ${to.name} goes on by itself.`;
+      return standing.hasMore
+        ? `Keep this page open. The copy goes in parts, and the page asks ${to.name} for each once the one before it is done.`
+        : `You can leave this page. ${to.name} goes on by itself.`;
     }
 
     case "reporting": {

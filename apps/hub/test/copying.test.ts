@@ -110,9 +110,17 @@ describe("a copy this page asked for", () => {
     await settled(store);
 
     expect(seen).toEqual([
-      { keys: KEYS, phase: "asking" },
-      { keys: KEYS, line: null, phase: "going", run: "run-1", trouble: null },
+      { hasMore: false, keys: KEYS, phase: "asking" },
       {
+        hasMore: false,
+        keys: KEYS,
+        line: null,
+        phase: "going",
+        run: "run-1",
+        trouble: null,
+      },
+      {
+        hasMore: false,
         keys: KEYS,
         line: "installed Claude Code",
         phase: "going",
@@ -136,6 +144,27 @@ describe("a copy this page asked for", () => {
       phase: "done",
       run: "run-2",
     });
+  });
+
+  test("says that more is to come until the last part is asked for", async () => {
+    const { seen, store } = storeWith([taken("run-1"), taken("run-2")]);
+
+    start(store, FIRST, SECOND);
+    await settled(store);
+
+    expect(
+      seen.flatMap((each) =>
+        each !== undefined && "hasMore" in each
+          ? [[each.phase, "run" in each ? each.run : null, each.hasMore]]
+          : []
+      )
+    ).toEqual([
+      ["asking", null, true],
+      ["going", "run-1", true],
+      ["going", "run-1", true],
+      ["going", "run-2", false],
+      ["going", "run-2", false],
+    ]);
   });
 
   test("sends no more after a part that stopped, and says why it did", async () => {
@@ -236,9 +265,10 @@ describe("a copy this page did not ask for", () => {
     const keys = new Set<string>();
 
     expect(seen).toEqual([
-      { ...seenGoing, keys, phase: "going", trouble: null },
+      { ...seenGoing, hasMore: false, keys, phase: "going", trouble: null },
       {
         keys,
+        hasMore: false,
         line: "installed Claude Code",
         phase: "going",
         run: "run-1",
@@ -283,6 +313,7 @@ const to = (...runs: Run[]) => machine("build-2", { runs });
 
 describe("how a machine stands with a copy", () => {
   const going = {
+    hasMore: false,
     keys: KEYS,
     line: null,
     phase: "going",

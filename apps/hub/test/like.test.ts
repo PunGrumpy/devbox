@@ -77,7 +77,9 @@ describe("the accounts of a machine that has just joined", () => {
 
   test("are asked for once it takes them, and are there when it says so", () => {
     expect(following(joined())).toBe("ready");
-    expect(following(joined(), { keys, phase: "asking" })).toBe("adding");
+    expect(following(joined(), { keys, hasMore: false, phase: "asking" })).toBe(
+      "adding"
+    );
     expect(following(joined(), { keys, phase: "done", run: "a-run" })).toBe(
       "adding"
     );

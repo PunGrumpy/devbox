@@ -45,6 +45,8 @@ const FULL = {
 
 const GOING = { code: null, lines: ["Installing Go", "Installing Node.js"] };
 
+const endless = new Set<string>();
+
 let ends: End = DONE;
 let refusal: string | null = null;
 let run = RUN;
@@ -57,22 +59,24 @@ const statusOf = (code: number | null) => {
   return code === 0 ? "ok" : "failed";
 };
 
-const logBody = () =>
+const logBody = (end: End) =>
   JSON.stringify({
-    ...ends,
-    endedAt: ends.code === null ? null : "2026-12-02T10:16:00Z",
+    ...end,
+    endedAt: end.code === null ? null : "2026-12-02T10:16:00Z",
     from: 0,
     live: null,
     more: false,
     next: 100,
-    status: statusOf(ends.code),
+    status: statusOf(end.code),
   });
 
 const answers = async (path: string, { body }: Asked) => {
   await Promise.resolve();
 
-  if (path.endsWith("/log")) {
-    return { body: logBody(), status: 200 };
+  const read = /^\/api\/machines\/(?<of>[^/]+)\/log$/u.exec(path)?.groups?.of;
+
+  if (read !== undefined) {
+    return { body: logBody(endless.has(read) ? GOING : ends), status: 200 };
   }
 
   const to = /^\/api\/machines\/(?<to>[^/]+)\/copy$/u.exec(path)?.groups?.to;
@@ -287,15 +291,38 @@ describe("Copy a setup", () => {
 
   test("follows a copy that another page started as it goes", async () => {
     const name = fresh();
-    ends = GOING;
+    endless.add(name);
     await open(setUp(name, {}, { runs: [ran("running", ["Installing Go"])] }));
 
     expect(said()).toContain("Installing Node.js");
     expect(named("Copying")?.getAttribute("aria-disabled")).toBe("true");
+    expect(said()).toContain(
+      `You can leave this page. ${name} goes on by itself.`
+    );
 
     await press("Copying");
 
     expect(asks).toEqual([]);
+  });
+
+  test("says to keep the page open while a copy too big for one request has parts to ask for", async () => {
+    const name = fresh();
+    endless.add(name);
+
+    const accounts = Array.from({ length: 40 }, (_, at) =>
+      account(`claudeAgent_${at + 1}`, `Account number ${at + 1} of the team`)
+    );
+
+    await open(setUp(name), { from: edge({ accounts }) });
+
+    expect(said()).not.toContain("You can leave this page.");
+
+    await press(`Copy to ${name}`);
+
+    expect(said()).toContain(
+      `Keep this page open. The copy goes in parts, and the page asks ${name} for each once the one before it is done.`
+    );
+    expect(said()).not.toContain("You can leave this page.");
   });
 
   test("says that such a copy ended before the machine reports it", async () => {

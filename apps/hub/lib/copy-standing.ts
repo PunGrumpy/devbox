@@ -9,7 +9,7 @@ import type { Machine } from "@/lib/machines";
  *
  * - `blocked`: the machine takes none, for the reason `why`.
  * - `busy`: it is setting itself up, and takes one after that.
- * - `going`: a copy runs.
+ * - `going`: a copy runs. `hasMore` says that it goes in parts, and that the page has more to ask for.
  * - `reporting`: it ended well, and the machine has not said yet what it has now.
  * - `settled`: there is nothing that a copy brings.
  * - `ready`: a press starts one. `restarts` names what it installs that ends the agent sessions open
@@ -19,7 +19,7 @@ import type { Machine } from "@/lib/machines";
 export type CopyStanding =
   | { readonly kind: "blocked"; readonly why: Exclude<NoCopy, "busy"> }
   | { readonly kind: "busy" }
-  | { readonly kind: "going" }
+  | { readonly hasMore: boolean; readonly kind: "going" }
   | { readonly kind: "reporting" }
   | { readonly kind: "settled" }
   | {
@@ -36,7 +36,7 @@ export const standingOf = (
   copying: Copying | null
 ) => {
   if (isCopying(copying)) {
-    return { kind: "going" } satisfies CopyStanding;
+    return { hasMore: copying.hasMore, kind: "going" } satisfies CopyStanding;
   }
 
   if (copying?.phase === "done") {

@@ -16,8 +16,14 @@ type Keys = ReadonlySet<string>;
  * by the machine's own report, which then says it too.
  */
 export type Copying =
-  | { readonly keys: Keys; readonly phase: "asking" }
   | {
+      /** Whether this page asks for another part once this one is done. */
+      readonly hasMore: boolean;
+      readonly keys: Keys;
+      readonly phase: "asking";
+    }
+  | {
+      readonly hasMore: boolean;
       readonly keys: Keys;
       /** The last line it printed, or null before the first. */
       readonly line: string | null;
@@ -57,6 +63,11 @@ export interface CopyAsked {
 interface Seen {
   readonly line: string | null;
   readonly run: string;
+}
+
+interface Part {
+  readonly hasMore: boolean;
+  readonly keys: Keys;
 }
 
 interface Hub {
@@ -114,11 +125,11 @@ export const createCopying = (hub: Hub) => {
 
   const follow = (
     to: string,
-    keys: Keys,
+    { hasMore, keys }: Part,
     { line, run }: Seen,
     onDone: () => void
   ) => {
-    put(to, { keys, line, run, phase: "going", trouble: null });
+    put(to, { hasMore, keys, line, run, phase: "going", trouble: null });
 
     const stop = followRun({
       machine: to,
@@ -141,6 +152,7 @@ export const createCopying = (hub: Hub) => {
       },
       onRead: ({ lines, live, trouble }) => {
         put(to, {
+          hasMore,
           keys,
           run,
           trouble,
@@ -177,11 +189,13 @@ export const createCopying = (hub: Hub) => {
       put(to, { keys, message, phase: "refused" });
       hub.refresh(to, null);
     } else {
-      follow(to, keys, { run, line: null }, () => {
-        if (later.length === 0) {
-          put(to, { keys, run, phase: "done" });
-        } else {
+      const hasMore = later.length > 0;
+
+      follow(to, { hasMore, keys }, { run, line: null }, () => {
+        if (hasMore) {
           void send(to, keys, later);
+        } else {
+          put(to, { keys, run, phase: "done" });
         }
       });
     }
@@ -204,7 +218,7 @@ export const createCopying = (hub: Hub) => {
         return;
       }
 
-      follow(to, NO_KEYS, seen, () => {
+      follow(to, { hasMore: false, keys: NO_KEYS }, seen, () => {
         put(to, { keys: NO_KEYS, phase: "done", run: seen.run });
       });
     },
@@ -212,7 +226,11 @@ export const createCopying = (hub: Hub) => {
       if (asks.length > 0 && !isCopying(copyings.get(to))) {
         const brought = new Set(keys);
 
-        put(to, { keys: brought, phase: "asking" });
+        put(to, {
+          hasMore: asks.length > 1,
+          keys: brought,
+          phase: "asking",
+        });
         void send(to, brought, asks);
       }
     },
@@ -238,6 +256,7 @@ const reported = (to: Machine) => {
   if (status === "running") {
     return {
       run,
+      hasMore: false,
       keys: NO_KEYS,
       line: tail.at(-1) ?? null,
       phase: "going",
