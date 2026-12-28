@@ -14,6 +14,7 @@ import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
 import { joining } from "./search/joining.ts";
 import { migrate } from "./search/migrate.ts";
+import { people } from "./search/people.ts";
 import { places } from "./search/places.ts";
 import { projects } from "./search/projects.ts";
 import { proxy } from "./search/proxy.ts";
@@ -119,7 +120,7 @@ describe("whatever happens in between", () => {
   });
 
   test("a session, the read token and a join token each open their own part of the hub, and nothing else opens any", async () => {
-    expect(await foundBy(auth, [2, 5, 6, 16])).toEqual([]);
+    expect(await foundBy(auth, [2, 5, 6, 16, 85, 237])).toEqual([]);
   });
 
   test("the hub on Cloudflare keeps each check once, and says each change that held once", async () => {
@@ -228,8 +229,12 @@ describe("whatever happens in between", () => {
     expect(await foundBy(places, [43, 259, 260, 430])).toEqual([]);
   });
 
+  test("somebody is in only as an owner last said, by hand, by the list, by an answer or by an invite", async () => {
+    expect(await foundBy(people, [2, 19, 29, 186, 286])).toEqual([]);
+  });
+
   test("the record holds each change the hub said it wrote down, and no other", async () => {
-    expect(await foundBy(record, [8, 9, 10, 313])).toEqual([]);
+    expect(await foundBy(record, [5, 8, 9, 10, 313])).toEqual([]);
   });
 
   test("a disk that fills is said once at each line and once when it is back, however it is mounted", async () => {
