@@ -21,6 +21,14 @@ import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
 import { refuse } from "./refuse";
 import { repoReply } from "./repo";
+import {
+  manyAccounts,
+  oneAccount,
+  quietThreads,
+  threadsAtWork,
+  UNKNOWN_DATABASE,
+} from "./t3-work";
+import type { FakeWork } from "./t3-work";
 
 const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
 
@@ -631,7 +639,10 @@ type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
   readonly skillRefs?: readonly string[];
 };
 
-export type FakeMachine = Omit<Machine, "chosen"> & { chosen: Chosen | null };
+export type FakeMachine = Omit<Machine, "chosen" | "t3Work"> & {
+  chosen: Chosen | null;
+  t3Work?: FakeWork;
+};
 
 const newNode = (
   name: string,
@@ -678,6 +689,7 @@ const machines = new Map<string, FakeMachine>([
   [
     "edge-7",
     {
+      accounts: manyAccounts(started),
       apps: [
         { id: "rex", running: true, version: "0.4.0" },
         { id: "agent-browser", running: false, version: "0.9.1" },
@@ -750,6 +762,7 @@ const machines = new Map<string, FakeMachine>([
       spoke: "trusted",
       state: "online",
       t3: t3("edge-7", "0.0.30", 42),
+      t3Work: threadsAtWork(started),
       tailscale: tailscale("tailscale-ip-1"),
       tunnel: null,
       units: [
@@ -767,6 +780,7 @@ const machines = new Map<string, FakeMachine>([
   [
     "build-2",
     {
+      accounts: oneAccount(started),
       apps: [],
       backup: {
         at: iso(started - 6 * 60 * MINUTE),
@@ -793,6 +807,7 @@ const machines = new Map<string, FakeMachine>([
       spoke: "trusted",
       state: "online",
       t3: t3("build-2", "0.0.28", 118),
+      t3Work: UNKNOWN_DATABASE,
       tailscale: tailscale("tailscale-ip-2"),
       tunnel: null,
       units: [
@@ -985,6 +1000,7 @@ const machines = new Map<string, FakeMachine>([
   [
     "mini-5",
     {
+      accounts: oneAccount(started),
       apps: [],
       backup: { last: "never" },
       chosen: {
@@ -1003,6 +1019,7 @@ const machines = new Map<string, FakeMachine>([
       spoke: "trusted",
       state: "online",
       t3: t3("mini-5", "0.0.30", 61),
+      t3Work: quietThreads(started),
       tailscale: { ...tailscale("tailscale-ip-5"), os: "macOS" },
       tunnel: null,
       units: [],

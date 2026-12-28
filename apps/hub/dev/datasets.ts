@@ -1,4 +1,5 @@
 import type { FakeMachine, Snapshot } from "./fake-hub";
+import type { FakeWork } from "./t3-work";
 
 /**
  * The fake hub's other datasets, which the page's dev-only switch picks with the `devbox-data`
@@ -155,9 +156,31 @@ const worstHost = (host: NonNullable<FakeMachine["host"]>) => ({
       : { ...host.updates, pending: 1284, security: 1 },
 });
 
+const LONG_TITLE =
+  "ย้ายฐานข้อมูลของทีม billing-reconciliation ไปที่ PostgreSQL 18 without downtime 🚚, then the rest";
+
+const worstWork = ({ counts, threads }: FakeWork) =>
+  ({
+    counts: { ...counts, idle: 1284 },
+    threads: threads.map((thread, index) => ({
+      ...thread,
+      project: "enterprise-monorepo-for-billing-reconciliation",
+      title: index % 2 === 0 ? LONG_TITLE : "x",
+    })),
+  }) satisfies FakeWork;
+
 const worstEdge = (machine: FakeMachine) =>
   ({
     ...machine,
+    accounts: machine.accounts?.map((account, index) =>
+      index === 0
+        ? {
+            ...account,
+            name: "Aleksandra’s account for the billing team",
+            plan: "Claude Max 20x, billed to the platform team",
+          }
+        : account
+    ),
     chosen:
       machine.chosen === null
         ? null
@@ -198,6 +221,8 @@ const worstEdge = (machine: FakeMachine) =>
             label: LONG_NAME,
             version: "0.0.30-nightly.20261214",
           },
+    t3Work:
+      machine.t3Work === undefined ? machine.t3Work : worstWork(machine.t3Work),
     tailscale:
       machine.tailscale === null
         ? null
@@ -220,7 +245,12 @@ const worstEdge = (machine: FakeMachine) =>
           },
   }) satisfies FakeMachine;
 
-const bare = ({ host: _sent, ...machine }: FakeMachine) =>
+const bare = ({
+  accounts: _accounts,
+  host: _sent,
+  t3Work: _threads,
+  ...machine
+}: FakeMachine) =>
   ({
     ...machine,
     apps: [],
@@ -341,6 +371,12 @@ const oneHost = (host: NonNullable<FakeMachine["host"]>) => ({
       : { ...host.updates, pending: 1, security: 1 },
 });
 
+const oneThread = ({ threads }: FakeWork) =>
+  ({
+    counts: { failed: 0, idle: 0, running: 0, waiting: 1 },
+    threads: threads.slice(0, 1),
+  }) satisfies FakeWork;
+
 const one = (snapshot: Snapshot) => {
   const single = kept(snapshot, new Set(["edge-7"]));
 
@@ -350,6 +386,7 @@ const one = (snapshot: Snapshot) => {
       (machine) =>
         ({
           ...machine,
+          accounts: machine.accounts?.slice(0, 1),
           host:
             machine.host === undefined ? machine.host : oneHost(machine.host),
           rex:
@@ -357,13 +394,14 @@ const one = (snapshot: Snapshot) => {
               ? null
               : {
                   ...machine.rex,
-                  sessions: machine.rex.sessions.slice(0, 1).map((each) => ({
-                    ...each,
-                    programs: each.programs.filter(
-                      ({ status }) => status === "blocked"
-                    ),
-                  })),
+                  sessions: machine.rex.sessions
+                    .slice(0, 1)
+                    .map((each) => ({ ...each, programs: [] })),
                 },
+          t3Work:
+            machine.t3Work === undefined
+              ? machine.t3Work
+              : oneThread(machine.t3Work),
           units: (machine.units ?? []).slice(0, 1),
           vitals:
             machine.vitals === null ? null : { ...machine.vitals, cores: 1 },
