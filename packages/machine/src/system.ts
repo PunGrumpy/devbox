@@ -1,8 +1,10 @@
 import path from "node:path";
 
-import { Host } from "@devbox/machine/host.ts";
-import type { Hardware, Os } from "@devbox/machine/inventory.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
+
+import { Host } from "./host.ts";
+import type { Hardware } from "./inventory.ts";
+import type { Os } from "./vitals.ts";
 
 /** The most characters of each thing the firmware says of the machine that devboxd sends. */
 export const MOST_HARDWARE_CHARS = 64;
@@ -90,10 +92,10 @@ export const osHere = Effect.gen(function* () {
     path.join(host.rootDir, "var", "lib", "t3os", "history.jsonl")
   );
 
-  const os = osOf(text.value);
+  const os: Os = osOf(text.value);
   const t3os = Option.isSome(record) ? t3osOf(record.value) : null;
 
-  return t3os === null ? os : ({ ...os, t3os } satisfies Os);
+  return t3os === null ? os : { ...os, t3os };
 });
 
 /**

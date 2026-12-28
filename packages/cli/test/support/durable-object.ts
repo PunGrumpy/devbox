@@ -23,6 +23,7 @@ import { databaseOver, memorySql } from "./record.ts";
 export const ORIGIN = "https://hub.example.com";
 
 const NO_REGISTRY = "http://127.0.0.1:1/t3";
+const NO_RELEASES = "http://127.0.0.1:1/t3os";
 
 /** Makes the next writes fail, as a Durable Object does when its storage will not take them. */
 export interface Breaking {
@@ -117,6 +118,7 @@ export const durableObject = (
   const env = {
     ...githubSettings(ORIGIN),
     HUB_T3_REGISTRY: NO_REGISTRY,
+    HUB_T3OS_RELEASES: NO_RELEASES,
     ...secrets,
   };
 

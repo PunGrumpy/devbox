@@ -229,7 +229,7 @@ Keep the single quotes. Claude Code then saves the variable's name and not the t
 | Tool | What it reads |
 | --- | --- |
 | `list_machines` | Every machine the token reads, in brief: its state, system, load, CPU, memory, fullest disk, agents and apps |
-| `get_machine` | One machine: its disks, updates, services with the failed ones first, what it chose and has installed, its last 5 runs, its outages and the ops it allows |
+| `get_machine` | One machine: its disks, updates, services with the failed ones first, how many T3 Code threads wait, run, failed or are idle, what it chose and has installed, its last 5 runs, its outages and the ops it allows |
 | `read_journal` | The last lines of one service's journal, 100 unless the agent asks for up to 500 |
 | `list_projects` | Every project: its machine, source, domains, whether it answers and why not, the names of its secrets, and its last 5 releases |
 | `read_project_log` | The last lines of a project's deploy log or its app's own, 100 unless the agent asks for up to 200 |

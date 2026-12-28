@@ -22,7 +22,7 @@ import type { Kv } from "./enroll.ts";
 import { gateOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
 import { isInvites, MAX_INVITES_BYTES } from "./invite-ask.ts";
-import { askLatestT3 } from "./latest.ts";
+import { askLatestT3, askLatestT3os } from "./latest.ts";
 import type { Received } from "./login.ts";
 import { isMcp, MAX_MCP_BYTES, mcpTokensOf, opensMcp } from "./mcp.ts";
 import type { McpTokens } from "./mcp.ts";
@@ -114,6 +114,8 @@ export interface HubEnv {
   readonly HUB_GITHUB_API_URL?: string;
   /** Where the hub reads the newest T3 Code, npm's registry when unset. The smoke sets a fake. */
   readonly HUB_T3_REGISTRY?: string;
+  /** Where the hub reads the newest t3os, GitHub's API when unset. The smoke sets a fake. */
+  readonly HUB_T3OS_RELEASES?: string;
 }
 
 const tokensFor = (env: HubEnv) => {
@@ -581,13 +583,17 @@ export class Hub {
 
     try {
       await Effect.runPromise(
-        askLatestT3(this.#kv, now, this.#env.HUB_T3_REGISTRY).pipe(
-          Effect.provide(Http.layer)
-        )
+        Effect.all(
+          [
+            askLatestT3(this.#kv, now, this.#env.HUB_T3_REGISTRY),
+            askLatestT3os(this.#kv, now, this.#env.HUB_T3OS_RELEASES),
+          ],
+          { concurrency: 2 }
+        ).pipe(Effect.provide(Http.layer))
       );
     } catch (error) {
       console.error(
-        `the hub could not read the newest T3 Code: ${String(error)}`
+        `the hub could not read the newest T3 Code and t3os: ${String(error)}`
       );
     }
 

@@ -57,11 +57,13 @@ import { constVoid } from "effect/Function";
 import { actionsHere, NOT_DONE, refuse } from "./actions.ts";
 import type { Action, Reply } from "./actions.ts";
 import { hubJoinFile, tradedFile } from "./dial.ts";
+import { doctorHere } from "./doctor.ts";
 import { flagValue, sameOrigin, withoutHub } from "./leave.ts";
 import { halfHere } from "./report.ts";
 import type { HalfOptions } from "./report.ts";
 import { anyRunning, runsDir } from "./runs.ts";
 import { devboxHere } from "./spoke.ts";
+import type { T3Reader } from "./t3-reader.ts";
 
 /** How often the agent sends devboxd its half. */
 export const HALF_MS = 60_000;
@@ -230,7 +232,7 @@ const isHeld = (socket: string) =>
   });
 
 /** What `devbox workspace` runs: the half it reads, and the socket devboxd listens on. */
-export interface AgentOptions extends HalfOptions {
+export interface AgentOptions extends Omit<HalfOptions, "doctor"> {
   readonly socket: string;
 }
 
@@ -247,6 +249,7 @@ export interface AgentOptions extends HalfOptions {
 export const agent = (options: AgentOptions) =>
   Effect.gen(function* () {
     const answers = yield* Effect.scope;
+    const doctor = yield* doctorHere;
 
     const all = yield* actionsHere({
       home: options.home,
@@ -261,7 +264,7 @@ export const agent = (options: AgentOptions) =>
     const say = yield* logNews;
 
     const sendHalf = (line: Line) =>
-      Effect.flatMap(halfHere(options), (half) =>
+      Effect.flatMap(halfHere({ ...options, doctor }), (half) =>
         Option.match(half, {
           onNone: () =>
             say(
@@ -864,7 +867,7 @@ const release = Command.make("release", {}, () =>
 );
 
 /** `devbox workspace`, which reports `version` as the devbox it runs. */
-export const workspace = (version: string) =>
+export const workspace = (version: string, t3Reader: T3Reader) =>
   Command.make(
     "workspace",
     {
@@ -889,7 +892,15 @@ export const workspace = (version: string) =>
         const { home } = yield* Locations;
         const devbox = yield* devboxHere(version);
 
-        return yield* agent({ socket, home, devbox, t3, t3Port, t3Host });
+        return yield* agent({
+          socket,
+          home,
+          devbox,
+          t3,
+          t3Port,
+          t3Host,
+          t3Reader,
+        });
       })
   ).pipe(
     Command.withDescription(

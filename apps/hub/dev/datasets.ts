@@ -1,4 +1,5 @@
 import type { FakeMachine, Snapshot } from "./fake-hub";
+import type { FakeWork } from "./t3-work";
 
 /**
  * The fake hub's other datasets, which the page's dev-only switch picks with the `devbox-data`
@@ -125,6 +126,26 @@ const LONG_BLOCK =
 const LONG_SKILL =
   "vercel-labs/agent-skills-for-enterprise-monorepos@react-native-performance-optimization";
 
+const HOUR_MS = 60 * 60 * 1000;
+
+const hoursAgo = (hours: number) =>
+  new Date(Date.now() - hours * HOUR_MS).toISOString();
+
+const LONG_DETAIL =
+  "/srv/registry.example.com/overlay-images has 1% of its 8,000 GB left, /var/lib/containers has 2%, /dev/mapper/ubuntu--vg-ubuntu--lv--containers--overlay-images-of-every-build has 3%, and 12 more";
+
+const worstDoctor = {
+  checkedAt: hoursAgo(9 * 24),
+  failed: Array.from({ length: 48 }, (_, at) => ({
+    check:
+      at === 0
+        ? "limits.disk"
+        : `a-part-this-page-does-not-know.${"check-".repeat(8)}${at}`,
+    detail: at < 12 ? LONG_DETAIL : "",
+    status: at < 20 ? "FAIL" : "WARN",
+  })),
+} satisfies FakeMachine["doctor"];
+
 const worstHost = (host: NonNullable<FakeMachine["host"]>) => ({
   ...host,
   disks: [
@@ -155,9 +176,31 @@ const worstHost = (host: NonNullable<FakeMachine["host"]>) => ({
       : { ...host.updates, pending: 1284, security: 1 },
 });
 
+const LONG_TITLE =
+  "ย้ายฐานข้อมูลของทีม billing-reconciliation ไปที่ PostgreSQL 18 without downtime 🚚, then the rest";
+
+const worstWork = ({ counts, threads }: FakeWork) =>
+  ({
+    counts: { ...counts, idle: 1284 },
+    threads: threads.map((thread, index) => ({
+      ...thread,
+      project: "enterprise-monorepo-for-billing-reconciliation",
+      title: index % 2 === 0 ? LONG_TITLE : "x",
+    })),
+  }) satisfies FakeWork;
+
 const worstEdge = (machine: FakeMachine) =>
   ({
     ...machine,
+    accounts: machine.accounts?.map((account, index) =>
+      index === 0
+        ? {
+            ...account,
+            name: "Aleksandra’s account for the billing team",
+            plan: "Claude Max 20x, billed to the platform team",
+          }
+        : account
+    ),
     chosen:
       machine.chosen === null
         ? null
@@ -166,6 +209,7 @@ const worstEdge = (machine: FakeMachine) =>
             skillRefs: [...(machine.chosen.skillRefs ?? []), LONG_SKILL],
           },
     devbox: { commit: "ac202d2", version: "0.1.0-nightly.20261214" },
+    doctor: worstDoctor,
     host: machine.host === undefined ? machine.host : worstHost(machine.host),
     latencyMs: 1284,
     rex:
@@ -198,6 +242,8 @@ const worstEdge = (machine: FakeMachine) =>
             label: LONG_NAME,
             version: "0.0.30-nightly.20261214",
           },
+    t3Work:
+      machine.t3Work === undefined ? machine.t3Work : worstWork(machine.t3Work),
     tailscale:
       machine.tailscale === null
         ? null
@@ -220,7 +266,12 @@ const worstEdge = (machine: FakeMachine) =>
           },
   }) satisfies FakeMachine;
 
-const bare = ({ host: _sent, ...machine }: FakeMachine) =>
+const bare = ({
+  accounts: _accounts,
+  host: _sent,
+  t3Work: _threads,
+  ...machine
+}: FakeMachine) =>
   ({
     ...machine,
     apps: [],
@@ -237,11 +288,6 @@ const bare = ({ host: _sent, ...machine }: FakeMachine) =>
   }) satisfies FakeMachine;
 
 const LONG_LATEST = "0.1.18-nightly.20261223.6656";
-
-const HOUR_MS = 60 * 60 * 1000;
-
-const hoursAgo = (hours: number) =>
-  new Date(Date.now() - hours * HOUR_MS).toISOString();
 
 const ranBefore = (what: string, hours: number) => {
   const at = hoursAgo(hours);
@@ -309,7 +355,7 @@ const worst = (snapshot: Snapshot) =>
     {
       ...snapshot,
       history: sampledAs(snapshot.history, "core-4", "edge-7"),
-      latest: { t3: LONG_LATEST },
+      latest: { t3: LONG_LATEST, t3os: "9999.9999.9999" },
       outages: [
         ...snapshot.outages,
         {
@@ -341,6 +387,12 @@ const oneHost = (host: NonNullable<FakeMachine["host"]>) => ({
       : { ...host.updates, pending: 1, security: 1 },
 });
 
+const oneThread = ({ threads }: FakeWork) =>
+  ({
+    counts: { failed: 0, idle: 0, running: 0, waiting: 1 },
+    threads: threads.slice(0, 1),
+  }) satisfies FakeWork;
+
 const one = (snapshot: Snapshot) => {
   const single = kept(snapshot, new Set(["edge-7"]));
 
@@ -350,6 +402,7 @@ const one = (snapshot: Snapshot) => {
       (machine) =>
         ({
           ...machine,
+          accounts: machine.accounts?.slice(0, 1),
           host:
             machine.host === undefined ? machine.host : oneHost(machine.host),
           rex:
@@ -357,13 +410,14 @@ const one = (snapshot: Snapshot) => {
               ? null
               : {
                   ...machine.rex,
-                  sessions: machine.rex.sessions.slice(0, 1).map((each) => ({
-                    ...each,
-                    programs: each.programs.filter(
-                      ({ status }) => status === "blocked"
-                    ),
-                  })),
+                  sessions: machine.rex.sessions
+                    .slice(0, 1)
+                    .map((each) => ({ ...each, programs: [] })),
                 },
+          t3Work:
+            machine.t3Work === undefined
+              ? machine.t3Work
+              : oneThread(machine.t3Work),
           units: (machine.units ?? []).slice(0, 1),
           vitals:
             machine.vitals === null ? null : { ...machine.vitals, cores: 1 },

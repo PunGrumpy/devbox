@@ -30,7 +30,7 @@ const SNAPSHOT = {
     states: {},
   },
   key: "pub-key-123",
-  latest: { t3: null },
+  latest: { t3: null, t3os: null },
   looping: {},
   machines: [machine("edge-7")],
   tailscale: true,

@@ -65,7 +65,7 @@ The Worker's Durable Object keeps the machines it has heard from until you remov
 
 A spoke's report lists every device on its tailnet but phones, tablets and TVs: its name, addresses and system, and whether it is online. The Worker keeps that list. A device no machine has listed for 150 seconds leaves the page.
 
-A machine that runs `devbox spoke` on a tailnet of more than about 95 devices shows no runs, since its report is full. One that runs `devboxd` does.
+The Worker also keeps the last thing each machine said of [your threads and agent accounts](manage-machines.md#vitals-updates-and-pairing), with the threads' titles. Removing the machine removes them. A machine that runs `devbox spoke` sends as many threads as fit its report, and one that runs `devboxd` sends up to 50.
 
 Each machine writes about two rows a minute. The Free plan allows 100,000 a day, so a fleet of dozens of machines needs Workers Paid.
 

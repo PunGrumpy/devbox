@@ -47,6 +47,22 @@ const pidAlive = (pid: number) => {
   }
 };
 
+/** The T3 server a `RuntimeFile` names, when its process still runs. */
+export const recordedServer = (runtimeFile: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return yield* fs.readFileString(runtimeFile).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(RuntimeFile)),
+      Effect.map(({ pid, serverVersion }) =>
+        pid !== undefined && pidAlive(pid)
+          ? Option.some({ pid, version: serverVersion ?? null })
+          : Option.none()
+      ),
+      Effect.orElseSucceed(Option.none<RunningServer>)
+    );
+  });
+
 export class T3Process extends Context.Service<
   T3Process,
   { readonly running: Effect.Effect<Option.Option<RunningServer>> }
@@ -58,14 +74,8 @@ export class T3Process extends Context.Service<
       const fs = yield* FileSystem.FileSystem;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-      const fromRuntimeFile = fs.readFileString(runtimeFile).pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(RuntimeFile)),
-        Effect.map(({ pid, serverVersion }) =>
-          pid !== undefined && pidAlive(pid)
-            ? Option.some({ pid, version: serverVersion ?? null })
-            : Option.none()
-        ),
-        Effect.orElseSucceed(Option.none<RunningServer>)
+      const fromRuntimeFile = recordedServer(runtimeFile).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs)
       );
 
       const pattern = PROCESS_PATTERNS[process.platform];

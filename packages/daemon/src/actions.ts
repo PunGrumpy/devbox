@@ -24,8 +24,10 @@ import type {
   Backup,
   Chosen,
   Devbox,
+  Doctor,
   Installed,
   Installing,
+  Os,
   Rex,
   Run,
   RunWhat,
@@ -70,6 +72,10 @@ export type ReplyBody =
       /** Left out of the answer where no backups are set up. */
       readonly backup: Backup | undefined;
       readonly devbox: Devbox;
+      /** Left out of the answer on a machine with no os-release. */
+      readonly os: Os | undefined;
+      /** Left out of the answer without t3os, and before its doctor has answered. */
+      readonly doctor: Doctor | undefined;
     };
 
 /** A status and the body that goes with it. */

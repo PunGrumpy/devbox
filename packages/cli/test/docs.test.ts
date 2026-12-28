@@ -276,6 +276,7 @@ describe("the settings", () => {
     expect(names.length).toBeGreaterThan(10);
     expect(names.filter((name) => !docs.includes(name))).toEqual([
       "HUB_T3_REGISTRY",
+      "HUB_T3OS_RELEASES",
     ]);
   });
 });

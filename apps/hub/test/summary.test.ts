@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { storageOf } from "@/lib/disks";
 import type { Host, Machine } from "@/lib/machines";
-import { summaryOf, t3osText, whatItIs } from "@/lib/summary";
+import { summaryOf, whatItIs } from "@/lib/summary";
 
 import { machine as machineNamed } from "./support/machine";
 
@@ -72,23 +72,19 @@ describe("whatItIs", () => {
       })
     ).toBe("Linux · WSL · 8 cores · 8.0 GiB");
   });
-});
 
-describe("t3osText", () => {
-  test("names t3os and its version beside the Ubuntu under it", () => {
-    const on = machine({
-      host: {
-        ...DROPLET,
-        os: { id: "ubuntu", name: "Ubuntu", t3os: "0.0.5", version: "26.04" },
-      },
-    });
+  test("names t3os first and the Ubuntu under it second, with devboxd and without", () => {
+    const os = {
+      id: "ubuntu",
+      name: "Ubuntu",
+      t3os: "0.0.5",
+      version: "26.04",
+    };
 
-    expect(t3osText(on)).toBe("t3os 0.0.5");
-    expect(whatItIs(on)).toStartWith("Ubuntu 26.04 · t3os 0.0.5 · ");
-  });
-
-  test("is null on a machine without it", () => {
-    expect(t3osText(machine())).toBeNull();
+    expect(whatItIs(machine({ host: { ...DROPLET, os } }))).toBe(
+      "t3os 0.0.5 · Ubuntu 26.04 · WSL · DigitalOcean"
+    );
+    expect(whatItIs(machine({ os }))).toBe("t3os 0.0.5 · Ubuntu 26.04 · WSL");
   });
 });
 

@@ -17,6 +17,7 @@ import type {
 } from "@devbox/machine/project.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import type { Machine, Run } from "@devbox/machine/snapshot.ts";
+import type { T3ThreadStatus } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Predicate, Result, Schema } from "effect";
 
 import {
@@ -209,16 +210,18 @@ const lastSeenOf = ({ lastHeard, state, tailscale }: ReadMachine) =>
         .at(-1) ?? null)
     : null;
 
-const platformOf = ({ host, kind, tailscale }: ReadMachine) => ({
-  kind,
-  os:
-    host?.os === undefined
-      ? (tailscale?.os ?? null)
-      : [host.os.name, host.os.version]
-          .filter((part) => part !== null)
-          .join(" "),
-  t3os: host?.os?.t3os ?? null,
-});
+const platformOf = ({ host, kind, os: said, tailscale }: ReadMachine) => {
+  const os = said === undefined ? host?.os : { ...said, ...host?.os };
+
+  return {
+    kind,
+    os:
+      os === undefined
+        ? (tailscale?.os ?? null)
+        : [os.name, os.version].filter((part) => part !== null).join(" "),
+    t3os: os?.t3os ?? null,
+  };
+};
 
 const summaryOf = (machine: ReadMachine) => {
   const { vitals } = machine;
@@ -301,6 +304,24 @@ const programsOf = ({ rex }: ReadMachine) =>
     .slice(0, MOST_LISTED)
     .map(({ app, name, status }) => ({ name: app ?? name, status })) ?? null;
 
+const countAt = (counts: ReadonlyMap<string, number>, status: T3ThreadStatus) =>
+  counts.get(status) ?? 0;
+
+const threadCountsOf = ({ t3Work }: ReadMachine) => {
+  if (t3Work === undefined || t3Work.unread !== undefined) {
+    return null;
+  }
+
+  const counts = new Map(Object.entries(t3Work.counts));
+
+  return {
+    waiting: countAt(counts, "waiting"),
+    running: countAt(counts, "running"),
+    failed: countAt(counts, "failed"),
+    idle: countAt(counts, "idle"),
+  };
+};
+
 const choiceOf = ({ chosen, installed }: ReadMachine) => ({
   chosen:
     chosen === null
@@ -325,6 +346,7 @@ const detailOf = (machine: ReadMachine, snapshot: ReadSnapshot) => ({
   t3: {
     version: machine.t3?.version ?? null,
     newest: snapshot.latest.t3,
+    threads: threadCountsOf(machine),
   },
   devbox: machine.devbox,
   devboxd: machine.daemon ?? null,
@@ -650,7 +672,7 @@ const READ_TOOLS: readonly ReadTool[] = [
     {
       name: "get_machine",
       title: "Get one machine",
-      description: `One machine in full: its vitals, disks, pending updates and whether it waits for a reboot, its system services with the failed ones first, the units that keep restarting, the programs in its terminals and which wait for a person, what it chose and has installed, its last ${MOST_RUNS} devbox runs with how each ended, its recent outages, and the ops it allows. read_journal works only where opsAllowed names journal. ${FROM_THE_MACHINE}`,
+      description: `One machine in full: its vitals, disks, pending updates and whether it waits for a reboot, its system services with the failed ones first, the units that keep restarting, the programs in its terminals and which wait for a person, how many T3 Code threads wait for a person, run, failed or are idle, what it chose and has installed, its last ${MOST_RUNS} devbox runs with how each ended, its recent outages, and the ops it allows. read_journal works only where opsAllowed names journal. ${FROM_THE_MACHINE}`,
     },
     OneMachine,
     ({ machine: name }, { snapshot }) =>

@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { FIRST_LOOK_MS } from "@devbox/daemon/doctor.ts";
 import { agent, HALF_MS } from "@devbox/daemon/workspace.ts";
 import { t3PackageFile } from "@devbox/machine/apps.ts";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@devbox/machine/workspace.ts";
 import { Clock, Effect, Fiber, Option, Schema } from "effect";
 
+import { t3Reader } from "../src/machine/t3-reader.ts";
 import { clockAt } from "./support/clock.ts";
 import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { dataOf, recordFile, recordUp, recordedUp } from "./support/files.ts";
@@ -158,6 +160,7 @@ const withAgent = async (
       const fiber = yield* Effect.forkChild(
         agent({
           socket,
+          t3Reader,
           home: m.home,
           devbox: { version: "0.1.0", commit: "1a2b3c4" },
           t3: Option.none(),
@@ -241,6 +244,56 @@ describe("what the agent says to devboxd", () => {
         expect(yield* growsAt(time, HALF_MS, halves)).toBe(0);
         expect(halves()).toBe(3);
         expect(devboxd.connections).toHaveLength(1);
+      })
+    );
+  });
+
+  test("its halves hold what t3os doctor found, from the first after it answered", async () => {
+    const m = setUpMachine();
+    writeRoot(m, "etc/os-release", 'ID=ubuntu\nVERSION_ID="26.04"\n');
+    writeRoot(
+      m,
+      "var/lib/t3os/history.jsonl",
+      JSON.stringify({ kind: "install", version: "0.0.5" })
+    );
+    m.respond = (argv) =>
+      argv[0] === "t3os"
+        ? {
+            code: 1,
+            stdout: JSON.stringify([
+              { checks: { "limits.swap": { status: "WARN", detail: "none" } } },
+            ]),
+            stderr: "",
+          }
+        : undefined;
+
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+
+    await withAgent(m, socket, (time) =>
+      Effect.gen(function* () {
+        const connection = yield* waitFor(() => devboxd.connections[0]);
+
+        const doctors = () =>
+          halvesOn(connection).map(
+            (half) =>
+              Schema.decodeUnknownSync(WorkspaceFrame)(half).workspace.doctor
+          );
+
+        yield* waitFor(() => (doctors().length === 1 ? true : undefined));
+        yield* asleepFor(time, HALF_MS);
+        yield* asleepFor(time, FIRST_LOOK_MS);
+        expect(yield* growsAt(time, HALF_MS, () => doctors().length)).toBe(0);
+        yield* asleepFor(time, HALF_MS);
+        time.skip(HALF_MS);
+        yield* waitFor(() => m.runs.find(({ argv }) => argv[0] === "t3os"));
+        yield* waitFor(() => (doctors().length === 3 ? true : undefined));
+        yield* growsAt(time, HALF_MS, () => doctors().length);
+
+        expect(doctors()[0]).toBeUndefined();
+        expect(doctors().at(-1)?.failed).toEqual([
+          { check: "limits.swap", status: "WARN", detail: "none" },
+        ]);
       })
     );
   });

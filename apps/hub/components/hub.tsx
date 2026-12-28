@@ -773,6 +773,7 @@ export const HubPage = ({
         items={items.filter(({ machine }) => machine === viewing.name)}
         key={viewing.name}
         latest={snapshot.latest.t3}
+        latestT3os={snapshot.latest.t3os}
         layout={layout}
         machine={viewing}
         now={now}

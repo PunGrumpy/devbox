@@ -89,6 +89,62 @@ const rexSchema = z.object({
   version: z.string(),
 });
 
+const readable = <Item extends z.ZodType>(item: Item) =>
+  z
+    .array(item.nullable().catch(null))
+    .catch([])
+    .transform((items) => items.filter((each) => each !== null));
+
+const threadSchema = z.object({
+  account: z.string().nullable().catch(null),
+  id: z.string(),
+  model: z.string().nullable().catch(null),
+  parent: z.string().nullable().catch(null),
+  project: z.string().nullable().catch(null),
+  pullRequest: z
+    .object({ number: z.number(), state: z.string() })
+    .nullable()
+    .catch(null),
+  status: z
+    .enum(["waiting", "running", "failed", "idle", "unknown"])
+    .catch("unknown"),
+  title: z.string(),
+  updatedAt: z.string(),
+});
+
+const t3WorkSchema = z
+  .object({
+    counts: z.record(z.string(), z.number().catch(0)).catch({}),
+    threads: readable(threadSchema),
+    unread: z.string().nullish().catch(null),
+  })
+  .transform(({ counts, threads, unread }) => ({
+    counts,
+    threads,
+    more: Math.max(
+      0,
+      Object.values(counts).reduce((sum, count) => sum + count, 0) -
+        threads.length
+    ),
+    unread: unread ?? null,
+  }));
+
+const accountSchema = z.object({
+  checkedAt: z.string().nullable().catch(null),
+  driver: z.string(),
+  id: z.string(),
+  limits: readable(
+    z.object({
+      label: z.string(),
+      resetsAt: z.string().nullable().catch(null),
+      usedPercent: z.number(),
+    })
+  ),
+  name: z.string(),
+  plan: z.string().nullable().catch(null),
+  signedIn: z.boolean().nullable().catch(null),
+});
+
 const appSchema = z.object({
   id: z.string(),
   judged: z.boolean().optional().catch(undefined),
@@ -234,6 +290,20 @@ const databaseSchema = z.object({
   volume: z.string(),
 });
 
+const osSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  t3os: z.string().optional().catch(undefined),
+  version: z.string().nullable(),
+});
+
+const doctorSchema = z.object({
+  checkedAt: z.string(),
+  failed: z.array(
+    z.object({ check: z.string(), detail: z.string(), status: z.string() })
+  ),
+});
+
 const hostSchema = z.object({
   databases: readOnce(
     z
@@ -278,15 +348,7 @@ const hostSchema = z.object({
     .optional()
     .catch(undefined),
   ops: z.array(z.string().catch("")).optional().catch(undefined),
-  os: z
-    .object({
-      id: z.string(),
-      name: z.string(),
-      t3os: z.string().optional().catch(undefined),
-      version: z.string().nullable(),
-    })
-    .optional()
-    .catch(undefined),
+  os: osSchema.optional().catch(undefined),
   receivedAt: z.string(),
   root: z.boolean(),
   services: z.array(
@@ -319,6 +381,7 @@ const hostSchema = z.object({
 });
 
 const machineSchema = z.object({
+  accounts: readable(accountSchema).optional(),
   apps: z
     .array(appSchema.nullable().catch(null))
     .catch([])
@@ -327,6 +390,7 @@ const machineSchema = z.object({
   chosen: chosenSchema.nullable().catch(null),
   daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
+  doctor: doctorSchema.optional().catch(undefined),
   half: halfSchema.optional().catch(undefined),
   here: z.boolean(),
   host: hostSchema.optional().catch(undefined),
@@ -337,6 +401,7 @@ const machineSchema = z.object({
   lastHeard: z.string().nullish().catch(null),
   latencyMs: z.number().nonnegative().nullable().optional().catch(undefined),
   name: z.string(),
+  os: osSchema.optional().catch(undefined),
   rex: rexSchema.nullable().catch(null),
   runs: z
     .array(runSchema.nullable().catch(null))
@@ -349,6 +414,7 @@ const machineSchema = z.object({
     .enum(["t3", "online", "offline"])
     .transform((state) => (state === "t3" ? "online" : state)),
   t3: t3Schema.nullable(),
+  t3Work: t3WorkSchema.optional().catch(undefined),
   tailscale: tailnetSchema.nullable(),
   tunnel: tunnelSchema.nullable().default(null),
   units: z
@@ -441,7 +507,12 @@ export const snapshotSchema = z.object({
     vitals: byName(readOnce(usageHistorySchema)).prefault({}),
   }),
   key: z.string().nullable().default(null),
-  latest: z.object({ t3: z.string().nullable() }).catch({ t3: null }),
+  latest: z
+    .object({
+      t3: z.string().nullable(),
+      t3os: z.string().nullable().default(null),
+    })
+    .catch({ t3: null, t3os: null }),
   looping: readOnce(byName(z.array(z.string()))).catch({}),
   machines: z.array(readOnce(machineSchema)),
   /**
@@ -502,6 +573,23 @@ export type Rex = z.infer<typeof rexSchema>;
 
 export type App = z.infer<typeof appSchema>;
 
+/** One thread in a machine's T3 Code. `status` is `unknown` for one this page cannot read. */
+export type T3Thread = z.infer<typeof threadSchema>;
+
+/**
+ * The threads in a machine's T3 Code that are not settled. `more` is how many the machine left out of
+ * `threads`, and `unread` why it could not read any, or null when it could.
+ */
+export type T3Work = z.infer<typeof t3WorkSchema>;
+
+export type Account = z.infer<typeof accountSchema>;
+
+/** Where T3 Code's own page opens a thread, or null for a machine whose T3 Code did not say its id. */
+export const threadLink = ({ t3 }: Machine, { id }: Pick<T3Thread, "id">) =>
+  t3 === null
+    ? null
+    : `https://app.t3.codes/threads/${encodeURIComponent(t3.environmentId)}/${encodeURIComponent(id)}`;
+
 export type MachineState = Machine["state"];
 
 export type MachineKind = Machine["kind"];
@@ -539,6 +627,8 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.tunnel,
     machine.vitals,
     machine.t3,
+    machine.t3Work,
+    machine.accounts,
     machine.rex,
     machine.backup,
   ].every((report) => report === null || report === undefined);
@@ -596,6 +686,18 @@ export const span = (milliseconds: number) => {
   }
 
   return `${Math.round(hours / DAY)}d`;
+};
+
+/**
+ * The system a machine runs: what its devboxd read, else what the devbox of its own user did. An
+ * older devboxd names Ubuntu alone on a machine with t3os, so there the user's still says t3os.
+ */
+export const osOf = ({ host, os }: Pick<Machine, "host" | "os">) => {
+  const read = host?.os ?? os;
+
+  return read === undefined
+    ? undefined
+    : { ...read, t3os: read.t3os ?? os?.t3os };
 };
 
 export const ago = (iso: string, now: number) =>

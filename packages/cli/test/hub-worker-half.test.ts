@@ -97,10 +97,42 @@ const HALF = {
   runs: [RUN],
   settingUp: false,
   units: [{ unit: "t3code.service", active: "active", restarts: 0 }],
+  t3Work: {
+    threads: [
+      {
+        id: "thread-1",
+        title: "Move the invoices",
+        project: "billing",
+        status: "running",
+        account: "claude_work",
+        model: null,
+        updatedAt: "2026-12-10T12:00:00.000Z",
+        pullRequest: null,
+        parent: null,
+      },
+    ],
+    counts: { waiting: 0, running: 1, failed: 0, idle: 0 },
+  },
+  accounts: [
+    {
+      id: "claude_work",
+      driver: "claudeAgent",
+      name: "Work",
+      plan: null,
+      signedIn: false,
+      limits: [],
+      checkedAt: null,
+    },
+  ],
   backup: {
     last: "failed",
     at: "2026-12-10T03:40:00.000Z",
     workedAt: "2026-12-09T03:41:00.000Z",
+  },
+  os: { id: "ubuntu", name: "Ubuntu", version: "26.04", t3os: "0.0.5" },
+  doctor: {
+    checkedAt: "2026-12-10T11:40:00.000Z",
+    failed: [{ check: "limits.swap", status: "WARN", detail: "no swap" }],
   },
 } satisfies WorkspaceHalf;
 
@@ -154,6 +186,10 @@ describe("a workspace's half", () => {
       installed: HALF.installed,
       runs: HALF.runs,
       units: HALF.units,
+      t3Work: HALF.t3Work,
+      accounts: HALF.accounts,
+      os: HALF.os,
+      doctor: HALF.doctor,
       half: { receivedAt: "2026-12-10T12:00:30.000Z", passedOver: null },
     });
   });
@@ -368,13 +404,35 @@ describe("a workspace's half", () => {
 
     tick(kv, [stale], NOW);
 
+    expect(machineOf(kv, stale)?.t3Work).toBeUndefined();
     expect(machineOf(kv, stale)).toMatchObject({
       state: "online",
       t3: null,
+      accounts: HALF.accounts,
       chosen: HALF.chosen,
       half: { receivedAt: "2026-12-10T12:00:30.000Z", passedOver: null },
     });
     expect(served(kv, [stale], NOW).history.states).toEqual({ "edge-7": "1" });
+  });
+
+  test("writes one row a minute with threads in it, as without them", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    const puts: string[] = [];
+
+    const counted = {
+      ...kv,
+      put: (key: string, value: string) => {
+        puts.push(key);
+        kv.put(key, value);
+      },
+    } satisfies Kv;
+
+    for (const minute of [0, 1, 2]) {
+      sends(counted, frameOf(HALF), NOW + minute * MINUTE);
+    }
+
+    expect(puts).toEqual(["half:edge-7", "half:edge-7", "half:edge-7"]);
   });
 
   test("passed over again for the same reason writes nothing more", () => {

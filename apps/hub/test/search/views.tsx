@@ -393,7 +393,7 @@ const snapshotOf = (steps: readonly ViewStep[]) => {
       vitals,
     },
     key: "pub-key-123",
-    latest: { t3: "1.0.0" },
+    latest: { t3: "1.0.0", t3os: null },
     machines: [...machines.values()],
     tailscale: true,
     watched: { "edge-7": new Date(NOW - 40 * DAY).toISOString() },

@@ -1,5 +1,6 @@
 import { Host } from "@devbox/machine/host.ts";
 import type { Inventory } from "@devbox/machine/inventory.ts";
+import { hardwareHere, osHere } from "@devbox/machine/system.ts";
 import { Effect } from "effect";
 import type { Types } from "effect";
 
@@ -8,7 +9,6 @@ import { listeningHere, portsOf, servicePortsOf } from "./ports.ts";
 import { processesReader } from "./processes.ts";
 import { servicesReader } from "./services.ts";
 import { swapHere } from "./swap.ts";
-import { hardwareHere, osHere } from "./system.ts";
 import { updatesReader } from "./updates.ts";
 
 const socketsHere = Effect.gen(function* () {

@@ -53,7 +53,7 @@ const hubShowing = (...shown: readonly Partial<Database>[]) => {
           vitals: {},
         },
         key: "pub-key-123",
-        latest: { t3: null },
+        latest: { t3: null, t3os: null },
         looping: {},
         machines: [databaseMachine("edge-7", [database("shop-db", over)])],
         tailscale: true,

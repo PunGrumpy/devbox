@@ -13,6 +13,10 @@ import type { SqlError, Statement } from "effect/sql";
 export const Tables = {
   projects: "projection_projects",
   threads: "orchestration_v2_projection_threads",
+  runs: "orchestration_v2_projection_runs",
+  runtimeRequests: "orchestration_v2_projection_runtime_requests",
+  turnItems: "orchestration_v2_projection_turn_items",
+  nodes: "orchestration_v2_projection_nodes",
   sessions: "orchestration_v2_projection_provider_sessions",
   providerThreads: "orchestration_v2_projection_provider_threads",
   checkpointScopes: "orchestration_v2_projection_checkpoint_scopes",

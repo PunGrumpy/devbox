@@ -3,13 +3,17 @@ import { Schema } from "effect";
 import { ReportFields } from "./fleet.ts";
 import { Inventory } from "./inventory.ts";
 import {
+  Account,
   AppStatus,
   Backup,
   Chosen,
   Devbox,
+  Doctor,
   Installed,
+  Os,
   Rex,
   Run,
+  T3Work,
   UnitStatus,
 } from "./vitals.ts";
 
@@ -99,6 +103,10 @@ export const WorkspaceHalf = Schema.Struct({
   settingUp: Schema.optionalKey(Schema.Boolean),
   units: Schema.optionalKey(Schema.Array(UnitStatus)),
   backup: Schema.optionalKey(Backup),
+  t3Work: Schema.optionalKey(T3Work),
+  accounts: Schema.optionalKey(Schema.Array(Account)),
+  os: Schema.optionalKey(Os),
+  doctor: Schema.optionalKey(Doctor),
 });
 
 export type WorkspaceHalf = typeof WorkspaceHalf.Type;
