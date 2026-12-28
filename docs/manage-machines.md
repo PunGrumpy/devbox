@@ -11,11 +11,11 @@ It sees and does only what your user may. On Linux, a hub on Cloudflare can have
 It also reports what your coding agents are at, for the **Agents** page:
 
 - From T3 Code, up to 50 threads that are not settled, archived or deleted, those that wait for you, run or failed first. Each has its title, project name, status, model, account, last change, the number and state of its pull request, and which thread started it.
-- The agent accounts set up in T3 Code: the name you gave each, its plan, whether it is signed in, and how much of its limits it has used.
+- The agent accounts set up in T3 Code: the id, name and color of each, its agent, its plan, whether it is signed in, and how much of its limits it has used. Of the folder it signs in to only a word leaves: the agent's own, one [a copy](#copy-a-setup) made, or another. Of an account that is turned off, only its id leaves.
 - From Rex, each session's name and the programs in it.
 
 > [!IMPORTANT]
-> The title of a T3 Code thread leaves the machine, and T3 Code may name a thread after the start of its prompt. devbox hides emails and the secrets it can tell in a title. No message, path, repository owner or account email from T3 Code leaves. Whoever opens the hub's page or reaches port 3782 on the machine can read the titles. An [agent that reads the hub](hub.md#let-an-agent-read-the-hub) gets only how many threads are at each status.
+> The title of a T3 Code thread leaves the machine, and T3 Code may name a thread after the start of its prompt. devbox hides emails and the secrets it can tell in a title. No message, path, repository owner or account email from T3 Code leaves. Whoever opens the hub's page or reaches port 3782 on the machine can read the titles and the names of the accounts. An [agent that reads the hub](hub.md#let-an-agent-read-the-hub) gets only how many threads are at each status.
 
 On Linux it also reports who can log in, for the [**Users** tab](#who-can-log-in-to-a-machine). A Mac sends nothing of its users.
 
@@ -68,6 +68,41 @@ The **Users** tab ticks the agents, apps, tools and skills the machine has, unde
 - Unticking T3 Code ends every agent session there. The page says so first.
 - **Skills** has a row for each repo, with a toggle for each skill, or **Every skill** for the whole repo. The field above finds skills on [skills.sh](https://skills.sh). A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
 - A machine on an older devbox, or one that does not trust the hub, says why **Apply** is off.
+
+## Start a new machine from one you have
+
+**New machine**, **A machine I code on** first asks which of your machines the new one starts out like, once one of them has said what it has. Pick one, and the command brings its agents, apps, tools and skills. **Change** still ticks others. **devbox's defaults** starts from none.
+
+Its agent accounts come once the new machine has joined and T3 Code runs there. Keep the page open until it says so, or [copy them later](#copy-a-setup). **See what is left** then lists the accounts to sign in to.
+
+A new machine by the name of the one you pick takes its place on the hub, and its accounts do not come.
+
+## Copy a setup
+
+**Copy a setup to it**, in the **More actions** menu of a machine, gives it what another one has. `#/copy?from=desk-1&to=box-2` opens it at two machines.
+
+1. Pick the machine to copy **From** and the one to copy **To**. The page lists what the second lacks.
+2. Untick what it should not get, then select **Copy to box-2**. You can leave the page while it runs.
+3. Sign in to each account under **Left for you**, in T3 Code on that machine or with the command the page shows.
+
+A copy only adds. What that machine has stays, and it changes no account there. When a copy stops halfway, what it added stays, and **Try again** goes on with the rest.
+
+A copy brings the agents, apps, tools and skills chosen for devbox, and the Claude Code and Codex accounts in T3 Code, each with its id, name and color.
+
+It leaves out:
+
+- Every login, accounts of other agents, and accounts that are turned off.
+- What you installed yourself.
+- T3 Code's other settings, agent rules, MCP servers and repositories.
+- The system. [t3os](machine.md#a-machine-with-t3os) has an installer of its own, which erases the whole disk.
+
+How it goes:
+
+- Each account it adds signs in to a folder of its own, `~/.agent-accounts/<id>`. The page only names an account. The machine makes the folder.
+- When that machine has another account by the same id, the page says so and copies the rest.
+- Installing an agent or Board restarts T3 Code, which ends the agent sessions open there. The page names what does so before you select **Copy**. For any other restart, the copy stops while sessions are open and asks first.
+- A copy runs `devbox up`. Something you dropped there earlier that devbox could not remove yet [comes off then](machine.md#what-stays-when-you-run-it-again), as in any run.
+- The machine has to trust the hub and run a devbox that can copy. The page says which of the two is missing.
 
 ## Add a machine from one of yours
 
@@ -133,6 +168,7 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 | `POST /api/machines/<name>/update` | Runs `devbox update` | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/pair` | Makes a pairing link | 200 with the link |
 | `POST /api/machines/<name>/apply` with `{"agents": ["claude"], "apps": ["t3"], "tools": [], "skills": ["vercel/turborepo"]}` | Changes what the machine has. Without `skills` it keeps those it has | 202 `{"asked": true, "run": "<id>"}` |
+| `POST /api/machines/<name>/copy` with `{"agents": ["codex"], "apps": [], "tools": [], "skills": [], "accounts": [{"driver": "codex", "id": "codex_1", "name": "Work", "color": "#2563eb"}], "restart": false}` | Adds these to the machine, and takes nothing off. `color` can be left out. `restart` lets it end open agent sessions | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<installer>/install` with `{"name", "user", "host", "port", "jump", "agents", "apps", "tools", "skills"}` | Has `<installer>` install devbox on another machine | 202 `{"run": "<id>"}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "turn-on", "settings": "<sealed settings>"}` | Turns on the nightly [backups](backup.md) of what agents remember. Without `settings` it uses the ones the machine kept | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "run"}` | Starts a backup now | 202 `{"asked": true}` |
