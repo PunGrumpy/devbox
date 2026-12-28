@@ -64,7 +64,11 @@ import {
 } from "@devbox/machine/settings.ts";
 import { normalizeRefs, refText } from "@devbox/machine/skill-refs.ts";
 import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
-import { installedSkills, recordChosenSkills } from "@devbox/machine/skills.ts";
+import {
+  installedSkills,
+  recordChosenSkills,
+  skillsAddedFile,
+} from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
@@ -1319,12 +1323,17 @@ const recordBeforeInstalling = (
   }
 ) =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     const moves = from !== config.data;
 
     yield* recordChosenAgents(config.data, {
       chosen: config.agents.ids,
       before: moves ? [] : before.agents,
     });
+
+    if (moves) {
+      yield* fs.remove(skillsAddedFile(config.data), { force: true });
+    }
 
     if (!config.setup) {
       return;

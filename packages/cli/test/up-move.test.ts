@@ -321,6 +321,38 @@ test("a --data that is the last one under another name moves nothing", async () 
   expect(m.units.get("user:orca-serve.service")?.active).toBe(false);
 });
 
+test("a skill dropped in the new --data and chosen again back in the old one is added", async () => {
+  const m = makeMachine({
+    repos: new Map([["acme/skills", ["one"]]]),
+    userBus: true,
+  });
+
+  const [one, two] = places(m);
+
+  const run = async (data: string, skills: string) =>
+    await up(
+      m,
+      "--agents",
+      "claude",
+      "--apps",
+      "none",
+      "--tools",
+      "none",
+      "--data",
+      data,
+      "--skills",
+      skills
+    );
+
+  await run(one, "acme/skills@one");
+  expect([...m.skills]).toEqual(["one"]);
+  await up(m, "--data", two, "--remove", "acme/skills@one");
+  expect([...m.skills]).toEqual([]);
+
+  await run(one, "acme/skills@one");
+  expect([...m.skills]).toEqual(["one"]);
+});
+
 test("a move that T3 Code's own service stops is not recorded, and no other place is taken until it ended", async () => {
   const m = makeMachine({ userBus: true });
   const [one, two] = places(m);
