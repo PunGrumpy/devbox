@@ -190,6 +190,10 @@ const worstWork = ({ counts, threads }: FakeWork) =>
     threads: threads.map((thread, index) => ({
       ...thread,
       project: "enterprise-monorepo-for-billing-reconciliation",
+      pullRequest:
+        thread.pullRequest === null
+          ? null
+          : { ...thread.pullRequest, number: 128_400 },
       title: index % 2 === 0 ? LONG_TITLE : "x",
     })),
   }) satisfies FakeWork;
@@ -202,6 +206,11 @@ const worstEdge = (machine: FakeMachine) =>
         ? {
             ...account,
             name: "Aleksandra’s account for the billing team",
+            limits: account.limits.map((limit, at) =>
+              at === 0
+                ? { ...limit, label: "Weekly, the largest model only" }
+                : { ...limit, usedPercent: 128.4 }
+            ),
             plan: "Claude Max 20x, billed to the platform team",
           }
         : account
