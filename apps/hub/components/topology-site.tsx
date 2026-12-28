@@ -8,6 +8,9 @@ import { RunMark, SeverityMark, StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { SubjectMark } from "@/components/subject-mark";
+import type { OnMap } from "@/components/talk-list";
+import { Talks } from "@/components/topology-talks";
+import type { SiteTalks } from "@/components/topology-talks";
 import { systemBrand } from "@/lib/brands";
 import { countText, listed, msText } from "@/lib/count";
 import { countWords } from "@/lib/host";
@@ -45,6 +48,8 @@ export const TroubleMark = ({ trouble }: Pick<Thing, "trouble">) => {
 export interface View {
   readonly found: ReadonlySet<string> | null;
   readonly lit: ReadonlySet<string> | null;
+  /** What the thing picked talked to, which says nothing of what stops with it. */
+  readonly near: ReadonlySet<string> | null;
   readonly picked: string | null;
 }
 
@@ -54,18 +59,23 @@ interface PickProps extends PropsWithChildren {
   view: View;
 }
 
+/** Marks the name of a machine that has no border to mark, once what is picked talked to it. */
+export const NEAR_NAME =
+  "not-data-lit:data-near:underline decoration-dashed underline-offset-4";
+
 /** A thing on the map, which a press picks. */
 export const Pick = ({
   children,
   className = "",
   thing,
-  view: { found, lit, picked },
+  view: { found, lit, near, picked },
 }: PickProps) => (
   <PageLink
     aria-current={picked === thing.id ? "true" : undefined}
-    className={`topology-thing ${className}`}
+    className={`topology-thing not-data-lit:data-near:border-fg not-data-lit:data-near:border-dashed ${className}`}
     data-found={found?.has(thing.id) === true ? "" : undefined}
     data-lit={lit?.has(thing.id) === true ? "" : undefined}
+    data-near={near?.has(thing.id) === true ? "" : undefined}
     data-thing={thing.id}
     href={pickHref(thing)}
   >
@@ -371,6 +381,7 @@ const markText = ({ of }: MachineThing) =>
 const isSameView = (had: View, next: View) =>
   had.found === next.found &&
   had.lit === next.lit &&
+  had.near === next.near &&
   had.picked === next.picked;
 
 const readsTheSame = (had: NamedProps, next: NamedProps) =>
@@ -379,12 +390,12 @@ const readsTheSame = (had: NamedProps, next: NamedProps) =>
   markText(had.machine) === markText(next.machine);
 
 const Named = memo(
-  ({ found, lit, machine, picked }: NamedProps) => (
+  ({ found, lit, machine, near, picked }: NamedProps) => (
     <h2 className="font-heading -mx-2 min-w-0 text-sm">
       <Pick
-        className="rounded-chip hover:bg-fg/4 inline-flex min-h-7 max-w-full min-w-0 items-center gap-2 px-2"
+        className={`rounded-chip hover:bg-fg/4 inline-flex min-h-7 max-w-full min-w-0 items-center gap-2 px-2 ${NEAR_NAME}`}
         thing={machine}
-        view={{ found, lit, picked }}
+        view={{ found, lit, near, picked }}
       >
         <SystemMark machine={machine.of} />
         <Clipped>{machine.name}</Clipped>
@@ -417,10 +428,10 @@ const Head = ({ machine, view }: { machine: MachineThing; view: View }) => {
 };
 
 const Held = memo(
-  ({ found, isFull, lines, lit, machine, picked, things }: HeldProps) => {
+  ({ found, isFull, lines, lit, machine, near, picked, things }: HeldProps) => {
     const flow = flowOf(things, lines);
     const { apart, placed, rows, rowsNarrow } = flow;
-    const view = { found, lit, picked } satisfies View;
+    const view = { found, lit, near, picked } satisfies View;
     const room: Vars = { "--rows": rows, "--rows-narrow": rowsNarrow };
 
     const tunnels = things.filter(
@@ -475,24 +486,43 @@ Held.displayName = "Held";
 
 interface SiteProps extends View {
   isFull: boolean;
+  onMap: OnMap;
   site: Site;
+  talks: SiteTalks | null;
 }
 
-const Shown = ({ found, isFull, lit, picked, site }: SiteProps) => (
+const Shown = ({
+  found,
+  isFull,
+  lit,
+  near,
+  onMap,
+  picked,
+  site,
+  talks,
+}: SiteProps) => (
   <li
     className="topology-site border-line flex flex-col gap-3 border-t py-4"
-    style={{ containIntrinsicBlockSize: `auto ${heightOf(site)}px` }}
+    style={{
+      containIntrinsicBlockSize: `auto ${heightOf(site, talks !== null)}px`,
+    }}
   >
-    <Head machine={site.machine} view={{ found, lit, picked }} />
+    <Head machine={site.machine} view={{ found, lit, near, picked }} />
     <Held
       found={found}
       isFull={isFull}
       lines={site.lines}
       lit={lit}
       machine={site.machine.name}
+      near={near}
       picked={picked}
       things={site.things}
     />
+    {talks === null ? null : (
+      <Row label="Talks with">
+        <Talks machine={site.machine.of} onMap={onMap} talks={talks} />
+      </Row>
+    )}
     <Nothing site={site} />
   </li>
 );

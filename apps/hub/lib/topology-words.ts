@@ -1,4 +1,4 @@
-import { listed } from "@/lib/count";
+import { countText, listed } from "@/lib/count";
 import { countWords, isUnread } from "@/lib/host";
 import { isTailscaleOnly, t3Answers } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -21,12 +21,15 @@ export const ANSWERS = ["answers", "tailscale", "silent"] as const;
 
 export type Answer = (typeof ANSWERS)[number];
 
-/** What the page calls each. */
-export const ANSWER_LABEL = {
-  answers: "answer the hub",
-  silent: "do not report",
-  tailscale: "on Tailscale only",
-} satisfies Record<Answer, string>;
+const ANSWER_LABEL = {
+  answers: ["answers the hub", "answer the hub"],
+  silent: ["does not report", "do not report"],
+  tailscale: ["on Tailscale only", "on Tailscale only"],
+} satisfies Record<Answer, readonly [string, string]>;
+
+/** How many machines the hub hears from in one way: `3 answer the hub`. */
+export const answersText = (count: number, answer: Answer) =>
+  `${countText(count)} ${ANSWER_LABEL[answer][count === 1 ? 0 : 1]}`;
 
 /** How the hub hears from `machine`, and what of it answers. */
 export const answerOf = (machine: Machine) => {

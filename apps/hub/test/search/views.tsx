@@ -130,7 +130,9 @@ const hostOf = (random: Random) => ({
     mount: `/${wordOf(random)}${random.int(99)}`,
   })),
   hardware: { product: null, vendor: random.pick(["DigitalOcean", ""]) },
-  ops: ["journal", "restart", "updates"].filter(() => random.chance(0.6)),
+  ops: ["journal", "restart", "updates", "connections"].filter(() =>
+    random.chance(0.6)
+  ),
   os: { id: "ubuntu", name: "Ubuntu", version: null },
   ports: many(random, 3, () => ({
     address: random.pick(["0.0.0.0", "::", "127.0.0.1"]),
@@ -279,6 +281,7 @@ const ADDRESSES = [
   "#/topology",
   "#/topology/machine/edge-7",
   "#/topology/project/edge-7/ghost",
+  "#/topology/machine/edge-8",
 ] as const;
 
 const addressOf = (random: Random) =>

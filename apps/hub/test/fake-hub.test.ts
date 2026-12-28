@@ -125,6 +125,7 @@ const WRONG = [
   { method: "GET", path: "/api/machines/nowhere/log?run=x" },
   { body: {}, method: "POST", path: "/api/machines/nowhere/apply" },
   { method: "GET", path: "/api/machines/edge-7/journal" },
+  { method: "GET", path: "/api/machines/nowhere/connections" },
   ...["project", "deploy", "project-secret", "database", "backup-database"].map(
     (act) => ({
       body: {},

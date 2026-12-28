@@ -459,7 +459,7 @@
   }
 
   .topology-map[data-picked] {
-    .topology-thing:not([data-lit]) {
+    .topology-thing:not([data-lit], [data-near]) {
       color: var(--muted);
     }
 
