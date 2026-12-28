@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
 
+import { DocsLink } from "@/components/docs-link";
 import { ActionRow, ARRIVE, Input } from "@/components/form";
 import {
   ACTION,
@@ -26,7 +27,7 @@ import type { Look } from "@/components/repo-look";
 import { SecretEditor, useRows } from "@/components/secret-editor";
 import type { Rows } from "@/components/secret-editor";
 import { Notice } from "@/components/tab-parts";
-import { withheldOf } from "@/lib/host";
+import { takesProjects, withheldOf } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
 import { createMemory, useKeep } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
@@ -38,12 +39,6 @@ import type { Project } from "@/lib/projects";
 import { namesRepo, sshOf } from "@/lib/repo";
 import { canSeal } from "@/lib/seal";
 import { FEW_SECRETS } from "@/lib/secret-rows";
-
-const DOCS =
-  "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#get-a-machine-ready";
-
-const takesProjects = (machine: Machine) =>
-  withheldOf(machine, ["project"]) === null;
 
 const takesSecrets = (machine: Machine | null) =>
   canSeal() &&
@@ -750,14 +745,9 @@ export const ProjectForm = ({
   return project === null && able.length === 0 ? (
     <EmptyCard>
       No machine here can run a project yet. One needs devboxd, git and Docker.{" "}
-      <a
-        className={UNDERLINED_LINK}
-        href={DOCS}
-        rel="noreferrer"
-        target="_blank"
-      >
+      <DocsLink to="projects.md#get-a-machine-ready">
         Get a machine ready
-      </a>
+      </DocsLink>
     </EmptyCard>
   ) : (
     <Form {...rest} machines={able} project={project} />

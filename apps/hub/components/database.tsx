@@ -635,8 +635,6 @@ const OPS_ON = {
   settings: ["database", "remove-database"],
 } as const satisfies Record<DatabaseTab, readonly RootOp[]>;
 
-const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
-
 interface WithheldProps {
   hub: DaemonHub | null;
   machine: Machine | null;
@@ -744,7 +742,7 @@ export const DatabasePage = ({
   const base = useId();
   const { image, machine: on, name, volume } = database;
   const machine = machines.find((each) => each.name === on) ?? null;
-  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
+  const allowed = allowedOps(machine);
   const canChange = allowed.has("database");
   const canRestore = allowed.has("backup-database");
   const isRestore = useIsRestore(database);

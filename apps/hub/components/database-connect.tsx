@@ -140,7 +140,7 @@ const Offer = ({ connect, machine, project }: OfferProps) => {
   const { asking, send } = useDeploy(project);
   const { deployment, name } = project;
   const isDeploying = deployment.next !== null;
-  const canDeploy = machine !== null && allowedOps(machine).has("deploy");
+  const canDeploy = allowedOps(machine).has("deploy");
 
   const said = () => {
     if (isDeploying) {

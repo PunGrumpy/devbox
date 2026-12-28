@@ -126,9 +126,7 @@ const ProjectRow = ({ now, project, row }: ProjectRowProps) => {
         menu={
           <ProjectMenu
             acts={acts}
-            canChange={
-              row.machine !== null && allowedOps(row.machine).has("project")
-            }
+            canChange={allowedOps(row.machine).has("project")}
             control={control}
             now={now}
             project={project}

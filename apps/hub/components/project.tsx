@@ -250,8 +250,6 @@ const OPS_ON = {
   settings: ["project", "remove-project", "project-secret"],
 } as const satisfies Record<ProjectTab, readonly RootOp[]>;
 
-const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
-
 interface HeldProps {
   hub: DaemonHub | null;
   machine: Machine | null;
@@ -344,7 +342,7 @@ const Known = ({
   troubles,
 }: KnownProps) => {
   const base = useId();
-  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
+  const allowed = allowedOps(machine);
   const readable = allowed.has("project-log");
   const control = useDeploy(project);
   const shown = releaseNamed(project, useShownDeploy(project));
@@ -571,7 +569,7 @@ export const ProjectActions = ({
           <LinkOutIcon />
         </a>
       )}
-      {machine !== undefined && allowedOps(machine).has("project") ? (
+      {allowedOps(machine).has("project") ? (
         <PageLink
           className={PILL}
           href={hrefOf({

@@ -223,8 +223,6 @@ export const restorePlan = (choice: RestoreChoice, around: Around) => {
   };
 };
 
-const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
-
 interface Restoring {
   choice: RestoreChoice;
   /** The machine it runs on, or null while none is chosen. */
@@ -244,7 +242,7 @@ export const restoringOf = ({
   opened,
   there,
 }: Restoring) => {
-  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
+  const allowed = allowedOps(machine);
 
   return {
     choice,

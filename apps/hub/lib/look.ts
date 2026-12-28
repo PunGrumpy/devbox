@@ -387,7 +387,7 @@ const mended = (
   return looks.map((look) => ({
     ...look,
     acts,
-    canChange: machine !== null && allowedOps(machine).has("project"),
+    canChange: allowedOps(machine).has("project"),
     known: project,
     mend:
       isDown && look.trouble === "failed"
