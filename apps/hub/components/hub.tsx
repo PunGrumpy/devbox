@@ -683,13 +683,11 @@ export const HubPage = ({
     if (route.kind === "topology") {
       return (
         <Topology
-          enroll={snapshot.enroll}
-          hubKey={snapshot.key}
           machines={machines}
           phase={projects.phase}
           pick={route.pick}
           projects={projects.projects}
-          tunnels={snapshot.tunnels}
+          snapshot={snapshot}
         />
       );
     }

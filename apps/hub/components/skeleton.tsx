@@ -51,6 +51,7 @@ import {
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
 import { ProjectMark, SubjectMark } from "@/components/subject-mark";
+import { FIND_LABEL, Legend, MapBar } from "@/components/topology-frame";
 import { AGENT_HEADS, AGENT_TABS, agentTabs } from "@/lib/agents";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
 import { LOOK_BANDS } from "@/lib/look";
@@ -444,24 +445,42 @@ const NewMachine = ({
   );
 };
 
-const SITES = FEW.slice(0, 4);
-
-export const TopologySkeleton = () => (
-  <div className="flex flex-col gap-4">
-    <Toolbar>
-      <SearchBox>Search the map</SearchBox>
-    </Toolbar>
-    <div>
-      {SITES.map((site, index) => (
-        <span
-          className="border-line flex flex-col gap-3 border-t py-4 text-sm"
-          key={site}
-          style={fadeAt(index, SITES.length)}
-        >
-          <Word letters={site} />
-          <Word letters={site + 24} />
+const Bones = ({ rows }: { rows: readonly number[] }) => (
+  <span className="topology-card border-line rounded-panel block border text-sm">
+    <span className="flex h-11 items-center px-3">
+      <Word letters={9} />
+    </span>
+    <span className="border-line block border-t py-1">
+      {rows.map((row) => (
+        <span className="flex h-9 items-center px-3" key={row}>
+          <Word letters={row} />
         </span>
       ))}
+    </span>
+  </span>
+);
+
+/** The map's frame at the size it keeps, with a few cards where the ways in and the machines go. */
+export const TopologySkeleton = () => (
+  <div className="topology border-line rounded-panel border">
+    <MapBar>
+      <span className="text-xs">
+        <Word letters={22} />
+      </span>
+      <SearchBox>{FIND_LABEL}</SearchBox>
+    </MapBar>
+    <div className="topology-room">
+      <div className="topology-bones">
+        <span className="grid gap-8">
+          <Bones rows={[14]} />
+          <Bones rows={[10, 12]} />
+        </span>
+        <span className="grid gap-4">
+          <Bones rows={[14, 11, 16]} />
+          <Bones rows={[12, 15, 10]} />
+        </span>
+      </div>
+      <Legend hasBroken={false} />
     </div>
   </div>
 );

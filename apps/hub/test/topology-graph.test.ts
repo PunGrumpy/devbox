@@ -4,17 +4,18 @@ import { snapshotSchema } from "@/lib/machines";
 import { listenersOn, REACHES, reachOf, unitsIn } from "@/lib/reach";
 import { jsonSchema, keepSame } from "@/lib/same";
 import { graphOf, idOf, walk } from "@/lib/topology";
-import type { Fleet, Graph, Site, ThingKind } from "@/lib/topology";
-import { flowOf } from "@/lib/topology-flow";
-import type { Placed } from "@/lib/topology-flow";
-import { hasTold, placesOf } from "@/lib/topology-order";
-import type { Places } from "@/lib/topology-order";
-import { doorsOf, stopText, unknownOn } from "@/lib/topology-words";
+import type { Fleet, Graph, ThingKind } from "@/lib/topology";
+import {
+  doorsOf,
+  reachedText,
+  stopText,
+  unknownOn,
+} from "@/lib/topology-words";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import { database, databaseMachine } from "./support/databases";
 import { fleetIn, listeningIn, shuffled } from "./support/fleet";
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project } from "./support/projects";
 
 const SEEDS = Array.from({ length: 150 }, (_, seed) => seed);
@@ -261,134 +262,11 @@ describe("the graph", () => {
   });
 });
 
-const overlaps = (
-  placed: readonly Placed[],
-  of: (place: Placed) => { column: string; y: number }
-) =>
-  Map.groupBy(placed.map(of), ({ column }) => column)
-    .values()
-    .toArray()
-    .flatMap((column) =>
-      column
-        .toSorted((a, b) => a.y - b.y)
-        .filter(({ y }, at, all) => y - (all[at - 1]?.y ?? -1) < 1)
-    );
-
-const everySite = (check: (site: Site, seed: number) => void) => {
-  everyFleet((fleet, seed) => {
-    for (const site of graphOf(fleet).sites) {
-      check(site, seed);
-    }
-  });
-};
-
-describe("the places of things", () => {
-  test("stand clear of each other, inside the room kept for them", () => {
-    everySite((site, seed) => {
-      const { placed, rows, rowsNarrow } = flowOf(site.things, site.lines);
-
-      expect({
-        seed,
-        narrow: overlaps(placed, ({ thing, yNarrow }) => ({
-          column: thing.kind === "database" ? "right" : "left",
-          y: yNarrow,
-        })),
-        outside: placed.filter(
-          ({ y, yNarrow }) =>
-            y < 0 || y + 1 > rows || yNarrow < 0 || yNarrow + 1 > rowsNarrow
-        ),
-        wide: overlaps(placed, ({ thing, y }) => ({ column: thing.kind, y })),
-      }).toEqual({ seed, narrow: [], outside: [], wide: [] });
-    });
-  });
-
-  test("hold every project, domain of one and database once", () => {
-    everySite((site, seed) => {
-      const { apart, placed } = flowOf(site.things, site.lines);
-
-      const shown = [...apart, ...placed.map(({ thing }) => thing)];
-
-      const served = new Set(
-        site.lines.flatMap(({ from, kind, to }) =>
-          kind === "serves" && to !== site.machine.id ? [from] : []
-        )
-      );
-
-      const all = site.things.filter(
-        ({ id, kind }) =>
-          kind === "project" || kind === "database" || served.has(id)
-      );
-
-      expect({ seed, ids: idsOf(shown).toSorted() }).toEqual({
-        seed,
-        ids: idsOf(all).toSorted(),
-      });
-    });
-  });
-});
-
-const never = () => false;
-
-const orderOf = (places: Places, sites: readonly Site[]) =>
-  [true, false].flatMap((told) =>
-    sites.flatMap(({ machine: { name } }) =>
-      places.get(name) === told ? [name] : []
-    )
-  );
-
 const socketAt = (process: string, port: number, address: string) => ({
   address,
   port,
   process,
   protocol: "tcp",
-});
-
-const quietIn = (sites: readonly Site[]) => (name: string) =>
-  sites.some((site) => site.machine.name === name && !hasTold(site));
-
-describe("the places of the machines", () => {
-  test("are first for those that tell something, and hold whatever a poll says", () => {
-    for (const seed of SEEDS) {
-      const random = seeded(seed);
-      const { sites } = graphOf(fleetIn(random));
-      const places = placesOf(new Map(), sites, never);
-
-      const order = orderOf(places, sites);
-
-      expect({ seed, last: order.findIndex(quietIn(sites)) }).toEqual({
-        seed,
-        last: sites.some((site) => !hasTold(site))
-          ? sites.filter(hasTold).length
-          : -1,
-      });
-
-      const next = graphOf(fleetIn(random)).sites.filter(({ machine: each }) =>
-        places.has(each.name)
-      );
-
-      const after = orderOf(placesOf(places, next, never), next);
-
-      expect({ after, seed }).toEqual({
-        after: order.filter((name) => after.includes(name)),
-        seed,
-      });
-    }
-  });
-
-  test("change for one that has told since, once the person lets it", () => {
-    const quiet = graphOf({ machines: [machine("a")], projects: [] }).sites;
-
-    const told = graphOf({
-      machines: [databaseMachine("a", [])],
-      projects: [],
-    }).sites;
-
-    const places = placesOf(new Map(), quiet, never);
-
-    expect(placesOf(places, told, never)).toBe(places);
-    expect(placesOf(places, quiet, () => true)).toBe(places);
-    expect(placesOf(places, told, () => true).get("a")).toBe(true);
-  });
 });
 
 describe("reach", () => {
@@ -554,14 +432,51 @@ describe("the words", () => {
     expect(stopText(graph, thingIn(graph, kind, name, on))).toBe(said);
   });
 
+  test("say who reaches a thing in a few words, for who sees no lines", () => {
+    const far = graphOf({
+      machines: [
+        databaseMachine("edge-7", [
+          database("shop-db", {
+            projects: [
+              { connected: true, env: "DATABASE_URL", project: "shop" },
+              { connected: false, env: "DATABASE_URL", project: "worker" },
+            ],
+          }),
+          database("spare"),
+        ]),
+      ],
+      projects: [
+        project("shop", {
+          domains: ["a.example", "b.example"].map((name) => ({
+            certificate: "valid",
+            name,
+          })),
+        }),
+        project("worker", { domains: [] }),
+      ],
+    });
+
+    const site = siteNamed(far, "edge-7");
+
+    const said = (kind: ThingKind, name: string) =>
+      reachedText(site, thingIn(far, kind, name));
+
+    expect(said("project", "shop")).toBe(
+      "The internet, at a.example and b.example"
+    );
+    expect(said("project", "worker")).toBe("No domain leads to it");
+    expect(said("domain", "a.example")).toBe("Anyone on the internet");
+    expect(said("database", "shop-db")).toBe("Only shop");
+    expect(said("database", "spare")).toBe("No project is connected to it");
+    expect(said("machine", "edge-7")).toBeNull();
+  });
+
   test("say why a machine shows nothing, and offer devboxd only where it runs", () => {
     expect(unknownOn(machine("lab-1", { kind: "mac", spoke: null }))).toEqual({
-      brief: "No daemon reports.",
       canInstall: false,
       why: "No daemon on lab-1 reports to the hub, so it does not know what runs there.",
     });
     expect(unknownOn(machine("lab-1"))).toEqual({
-      brief: "Its daemon is not root.",
       canInstall: true,
       why: "The daemon on lab-1 does not run as root, so it cannot tell the hub all that runs there.",
     });
@@ -587,11 +502,9 @@ describe("the words", () => {
     });
 
     const doors = (name: string) =>
-      doorsOf(
-        bound,
-        siteNamed(bound, "edge-7"),
-        thingIn(bound, "service", name)
-      ).map(({ at, from, isOpen }) => ({ at, from, isOpen }));
+      doorsOf(siteNamed(bound, "edge-7"), thingIn(bound, "service", name)).map(
+        ({ at, from, isOpen }) => ({ at, from, isOpen })
+      );
 
     expect(doors("dnsmasq")).toEqual([
       { at: [":53 on eth1"], from: "Some addresses", isOpen: false },
@@ -608,7 +521,7 @@ describe("the words", () => {
     });
 
     const doors = (name: string) =>
-      doorsOf(lone, siteNamed(lone, "edge-7"), thingIn(lone, "project", name));
+      doorsOf(siteNamed(lone, "edge-7"), thingIn(lone, "project", name));
 
     expect(doors("shop")).toEqual([
       {

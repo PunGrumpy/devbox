@@ -196,7 +196,7 @@ describe("the page before the hub has answered", () => {
     ["#/integrations", "Integrations"],
     ["#/integrations/slack", INTEGRATIONS.slack.about],
     ["#/integrations/cloudflare", TOKEN_NOTE],
-    ["#/topology", "Search the map"],
+    ["#/topology", "Find on the map"],
     ["#/machines/edge-7", "Usage"],
     ["#/new", opsSaid(SERVER_START.draft.ops)],
     ["#/new/provider", SUMMARY],
