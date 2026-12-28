@@ -48,6 +48,8 @@ How a hub reaches it:
 | `--trust` | none | With `--spoke`, the key of a hub that may [change this machine](manage-machines.md#vitals-updates-and-pairing). Repeatable, and it adds to the keys trusted before. Write it as `--trust=<key>`, since a key can start with `-` |
 | `--hub-url` | none | With `--spoke`, the [hub on Cloudflare](cloudflare.md#join-a-machine-you-code-on) to report to |
 | `--join` | none | The one-time code from that hub. `DEVBOX_JOIN` holds it as well, and keeps it out of the process list |
+| `--root` | ask | With `--hub-url`, installs [`devboxd` as root](#what-runs-as-root) in place of the spoke. `--no-root` keeps the spoke |
+| `--ops` | `workspace` | With devboxd, the [ops](daemon.md#root-ops-a-hub-can-ask-for) that hub may ask for, with a comma between, or `none` |
 | `--hub` | off | Keeps [`devbox hub`](hub.md#see-your-machines) running on this machine |
 
 How T3 Code runs:
@@ -65,6 +67,23 @@ How T3 Code runs:
 | `--restart` | off | Restarts T3 Code without asking when the run has to, which ends the agent sessions open in it |
 
 `--rex` is from before `--apps` and means `--apps rex` on a machine that has saved no apps.
+
+## What runs as root
+
+T3 Code, the agents and the tools run as the user who runs `devbox up`. Beside them, `devbox up` can install [`devboxd`](daemon.md), which runs as root. A [hub on Cloudflare](cloudflare.md#join-a-machine-you-code-on) then sees the machine's services, ports and updates, and can run projects and databases on it.
+
+With `--hub-url` and a join code, on Linux with systemd, `devbox up` settles this before it changes anything:
+
+- On a terminal it says which files devboxd writes and what the hub may ask it for, and asks. Enter is yes. Where sudo needs your password, sudo then asks for it.
+- Without a terminal it installs devboxd where sudo needs no password, and says so. Where sudo needs one, it sets up [`devbox spoke`](manage-machines.md#vitals-updates-and-pairing), which runs as you.
+- With `--root` it asks nothing. When the machine cannot run devboxd, it stops and says why.
+- With `--no-root` it sets up the spoke.
+
+A machine that has a spoke keeps it through `devbox update`, a run from the hub's page and a `devbox up` without a terminal. Only your yes or `--root` [moves it to devboxd](daemon.md#move-a-machine-from-its-spoke-to-devboxd). Until then `devbox up` ends with a warning that says what the hub cannot see there, and the command that adds it. The machine's page has the same warning, with a button that makes the command.
+
+When the install of devboxd fails, the run stops and says why. Run the same command again once that is fixed, code and all. It goes on from where it stopped.
+
+As root, `devbox up` installs no devboxd. T3 Code and every agent would run as root, so it says how to make a user and run it as them.
 
 ## What stays when you run it again
 

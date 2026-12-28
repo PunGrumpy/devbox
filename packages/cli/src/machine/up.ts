@@ -39,6 +39,7 @@ import {
   withoutSpoke,
 } from "@devbox/machine/config.ts";
 import type { MachineConfig } from "@devbox/machine/config.ts";
+import { NotATerminal } from "@devbox/machine/errors.ts";
 import { checkoutOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -104,7 +105,7 @@ import {
 import { carriesThisUser } from "@devbox/machine/workspace.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
 import type { Duration } from "effect";
-import { Effect, FileSystem, Option, Schema } from "effect";
+import { Config, Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -134,6 +135,13 @@ import {
   unitPath,
 } from "./plan.ts";
 import type { Context, Facts } from "./plan.ts";
+import {
+  askedOfRoot,
+  forTheSameHub,
+  howToReport,
+  installDevboxd,
+  noteWithoutRoot,
+} from "./reporting.ts";
 import { answering } from "./serve.ts";
 import {
   ensureMise,
@@ -1182,21 +1190,32 @@ const noteKeptSkills = (skills: SkillChoice) =>
       : Effect.void
   );
 
-const noJoinWhen = (carried: boolean, join: Option.Option<string>) =>
-  carried && Option.isSome(join)
-    ? Effect.fail(
-        new UpFailed({
-          message:
-            "devboxd carries this machine, so there is no spoke here to spend --join",
-          hint: "run devbox up again without --join and without DEVBOX_JOIN",
+const ASKS_OF_ROOT_ALONE = "root";
+
+const pickingOnlyWhenTyped = <A, E, R>(
+  lists: Effect.Effect<A, E, R | Output>,
+  setUpBefore: boolean
+) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    const asks = yield* Config.option(Config.String("DEVBOX_ASK")).pipe(
+      Effect.orElseSucceed(() => Option.none<string>())
+    );
+
+    return yield* !setUpBefore && Option.contains(asks, ASKS_OF_ROOT_ALONE)
+      ? Effect.provideService(lists, Output, {
+          ...out,
+          pick: () => Effect.fail(new NotATerminal()),
         })
-      )
-    : Effect.void;
+      : lists;
+  });
 
-const keptFor = (carried: boolean, asked: MachineConfig) =>
-  carried ? withoutSpoke(asked) : asked;
-
-const keepTheAgent = (carried: boolean, asked: MachineConfig) =>
+const keepTheAgent = (
+  carried: boolean,
+  asked: MachineConfig,
+  join: Option.Option<string>
+) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
@@ -1223,7 +1242,7 @@ const keepTheAgent = (carried: boolean, asked: MachineConfig) =>
       });
     }
 
-    if (asked.spoke) {
+    if (asked.spoke && Option.isNone(join)) {
       yield* out.note(
         "devboxd carries this machine, so devbox up leaves out --spoke, --trust and --hub-url, and records its flags without them"
       );
@@ -1297,7 +1316,7 @@ const mustHoldTokenOf = (hub: string, home: string) =>
         message: Option.isNone(yield* readToken(file))
           ? `--hub-url needs this machine's join token in ${file}, and there is none`
           : `--hub-url needs a join token from the hub at ${hub}, and nothing says the one in ${file} is`,
-        hint: "make a code on the hub's page and pass it with --join",
+        hint: "make a code on the hub's page and give it in DEVBOX_JOIN",
       });
     }
   });
@@ -1422,7 +1441,9 @@ const noteStillAnswering = (
     const out = yield* Output;
     const leaves = Option.exists(given.hubUrl, Option.isNone);
 
-    if (carried && (leaves || Option.contains(given.spoke, false))) {
+    const goes = [given.spoke, given.root].some(Option.contains(false));
+
+    if (carried && (leaves || goes)) {
       yield* out.note(
         "devboxd carries this machine and goes on answering its hub. `sudo devboxd uninstall` takes it off"
       );
@@ -1433,30 +1454,68 @@ const noteStillAnswering = (
     }
   });
 
+const thisRun = (given: AskedFlags, home: string) =>
+  Effect.gen(function* () {
+    const { hostname } = yield* Host;
+    const carried = yield* carriesThisUser;
+    const byHub = yield* isHubsRun(home);
+    const recorded = yield* lastSetUp(home);
+    const last = byHub ? Option.none() : recorded;
+    const usual = { home, hostname };
+    const since = sinceLastRun(yield* namedAsBefore(given, last), last, usual);
+
+    const before = carried
+      ? yield* askedOfRoot(home, given.join)
+      : Option.none();
+
+    return {
+      ...since,
+      before,
+      byHub,
+      carried,
+      flags: forTheSameHub(since.flags, before),
+      up: Option.match(recorded, {
+        onNone: () => [],
+        onSome: ({ up: flags }) => flags,
+      }),
+    };
+  });
+
+const reportToHub = (
+  run: Effect.Success<ReturnType<typeof thisRun>>,
+  given: AskedFlags,
+  asked: MachineConfig,
+  home: string
+) =>
+  Effect.gen(function* () {
+    const reporting = yield* howToReport({ ...run, asked, given, home });
+
+    if (reporting.kind === "root") {
+      yield* installDevboxd(reporting, home);
+    } else if (reporting.kind === "user" && Option.isSome(asked.hubUrl)) {
+      yield* joinOrBeJoined(asked.hubUrl.value, given.join, home);
+    }
+
+    return reporting;
+  });
+
 export const up = Command.make("up", upFlags, (given) =>
   Effect.gen(function* () {
     const { home } = yield* Locations;
     const host = yield* Host;
     const out = yield* Output;
-    const carried = yield* carriesThisUser;
-    yield* noJoinWhen(carried, given.join);
-
-    const byHub = yield* isHubsRun(home);
-    const last = byHub ? Option.none() : yield* lastSetUp(home);
-
-    const { ended, flags, kept, was } = sinceLastRun(
-      yield* namedAsBefore(given, last),
-      last,
-      { home, hostname: host.hostname }
-    );
-
+    const run = yield* thisRun(given, home);
+    const { byHub, carried, ended, flags, kept, was } = run;
     const served = yield* serveConfig(flags, home);
 
     const setUpBefore = yield* exists(machineFile(home));
 
     const listsIn = yield* listsDir(was, served.data);
 
-    const lists = yield* chooseLists(flags, given.remove, listsIn, setUpBefore);
+    const lists = yield* pickingOnlyWhenTyped(
+      chooseLists(flags, given.remove, listsIn, setUpBefore),
+      setUpBefore
+    );
 
     const { agents, apps, had, savedApps, skills, tools } = lists;
 
@@ -1470,7 +1529,6 @@ export const up = Command.make("up", upFlags, (given) =>
       skills
     );
 
-    const config = keptFor(carried, asked);
     const toolsReady = yield* toolsOnDisk(served.data, home);
 
     const ctx: Context = {
@@ -1478,21 +1536,21 @@ export const up = Command.make("up", upFlags, (given) =>
       etc: host.etc,
       user: host.user,
       self: host.self,
-      settings: settingsFor(config.data),
+      settings: settingsFor(asked.data),
     };
 
     yield* out.line(
       `${out.paint("bold", "devbox")} ${out.paint("dim", packageJson.version)}`
     );
     yield* out.pairs([
-      ["name", config.name],
-      ["data", config.data],
-      ["port", String(config.port)],
-      ["host", config.host],
-      ["public url", Option.getOrElse(config.publicUrl, () => "none")],
-      ["base dir", config.baseDir],
-      ["workspace", config.workspace],
-      ["channel", config.channel],
+      ["name", asked.name],
+      ["data", asked.data],
+      ["port", String(asked.port)],
+      ["host", asked.host],
+      ["public url", Option.getOrElse(asked.publicUrl, () => "none")],
+      ["base dir", asked.baseDir],
+      ["workspace", asked.workspace],
+      ["channel", asked.channel],
       ["agents", chosen(agents)],
       ["apps", chosen(apps)],
       ["tools", chosen(tools)],
@@ -1502,15 +1560,15 @@ export const up = Command.make("up", upFlags, (given) =>
     yield* noteChoices(
       lists,
       kept,
-      config.data === home ? "" : ` --data ${config.data}`
+      asked.data === home ? "" : ` --data ${asked.data}`
     );
 
-    yield* keepTheAgent(carried, asked);
-    yield* noteStillAnswering(given, config, carried);
+    yield* keepTheAgent(carried, asked, given.join);
+    yield* noteStillAnswering(given, asked, carried);
 
-    const ranFrom = Option.getOrElse(was, () => config);
+    const ranFrom = Option.getOrElse(was, () => asked);
 
-    const links = yield* linksToPlace(home, config.data, ranFrom.data).pipe(
+    const links = yield* linksToPlace(home, asked.data, ranFrom.data).pipe(
       Effect.catchTag("PlatformError", (error) => Effect.fail(fsFailed(error)))
     );
 
@@ -1520,16 +1578,16 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const token = tunnelTokenFile(home);
 
-    if (config.tunnel && apps.ids.includes("t3") && !(yield* exists(token))) {
+    if (asked.tunnel && apps.ids.includes("t3") && !(yield* exists(token))) {
       return yield* new UpFailed({
         message: `--tunnel needs the tunnel's token in ${token}, and there is none`,
         hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in docs/remote-access.md",
       });
     }
 
-    if (Option.isSome(config.hubUrl)) {
-      yield* joinOrBeJoined(config.hubUrl.value, flags.join, home);
-    }
+    const reporting = yield* reportToHub(run, given, asked, home);
+    const byDevboxd = reporting.kind !== "user";
+    const config = byDevboxd ? withoutSpoke(asked) : asked;
 
     const appsHad = yield* recordChosenApps(
       { home, data: config.data },
@@ -1541,11 +1599,18 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const npm = yield* resolveNpm(config, home);
 
-    const facts = yield* gather(config, ctx, npm, lists.savedAgents, carried, {
-      links,
-      baseDir: ranFrom.baseDir,
-      listsMoved: listsIn !== config.data,
-    });
+    const facts = yield* gather(
+      config,
+      ctx,
+      npm,
+      lists.savedAgents,
+      byDevboxd,
+      {
+        links,
+        baseDir: ranFrom.baseDir,
+        listsMoved: listsIn !== config.data,
+      }
+    );
 
     if (
       !T3Runner.$is("Off")(facts.runner) &&
@@ -1752,7 +1817,8 @@ export const up = Command.make("up", upFlags, (given) =>
     });
 
     const nothing =
-      changes.length +
+      (reporting.kind === "root" ? 1 : 0) +
+        changes.length +
         owed.changes +
         appsLeft +
         appChanges +
@@ -1774,6 +1840,8 @@ export const up = Command.make("up", upFlags, (given) =>
       onNone: () =>
         out.success(`${nothing}${config.name} is set up without T3 Code`),
     });
+
+    yield* noteWithoutRoot(reporting, config.name);
   })
 ).pipe(
   Command.withDescription(

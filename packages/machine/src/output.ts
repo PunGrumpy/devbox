@@ -86,8 +86,12 @@ export class Output extends Context.Service<
       message: string,
       task: Effect.Effect<A, E, R>
     ) => Effect.Effect<A, E, R>;
+    /** Whether there is a terminal to ask on. Without one, `confirm` and `pick` fail. */
+    readonly interactive: boolean;
+    /** Asks for a yes or a no. Enter alone is `enter`, which is no unless it says yes. */
     readonly confirm: (
-      question: string
+      question: string,
+      enter?: "yes" | "no"
     ) => Effect.Effect<boolean, NotATerminal>;
     readonly pick: <A>(
       question: string,
@@ -141,6 +145,7 @@ export class Output extends Context.Service<
       line,
       log,
       stdoutColor: streams.stdoutColor,
+      interactive: streams.interactive,
       stdout: (value) =>
         Effect.sync(() => {
           streams.stdout(value);
@@ -224,7 +229,7 @@ export class Output extends Context.Service<
 
           return result;
         }),
-      confirm: (question) =>
+      confirm: (question, enter = "no") =>
         Effect.gen(function* () {
           if (!streams.interactive) {
             return yield* new NotATerminal();
@@ -232,10 +237,11 @@ export class Output extends Context.Service<
 
           yield* Effect.sync(() => {
             streams.stderr(
-              `${paint("cyan", "?")} ${question} ${paint("dim", "(y/N)")} `
+              `${paint("cyan", "?")} ${question} ${paint("dim", enter === "yes" ? "(Y/n)" : "(y/N)")} `
             );
           });
-          const yes = /^\s*y(?:es)?\s*$/iu.test(yield* streams.readAnswer);
+          const answer = (yield* streams.readAnswer).trim();
+          const yes = /^y(?:es)?$/iu.test(answer === "" ? enter : answer);
           yield* line(paint("dim", yes ? "yes" : "no"));
 
           return yes;

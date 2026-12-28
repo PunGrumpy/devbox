@@ -13,7 +13,7 @@ import type { AppChoice, AppIds } from "./apps.ts";
 import { UsageError } from "./errors.ts";
 import { absolutePath } from "./paths.ts";
 import type { AbsolutePath } from "./paths.ts";
-import { PublicKey } from "./signed.ts";
+import { PublicKey, ROOT_OPS, WORKSPACE_ENTRY } from "./signed.ts";
 import { parseSkillsFlag } from "./skill-refs.ts";
 import type { SkillRefs } from "./skill-refs.ts";
 import { skillsFile } from "./skills.ts";
@@ -184,6 +184,19 @@ const addressOrNone = (
         )
   );
 
+const OPS = [...ROOT_OPS, WORKSPACE_ENTRY];
+
+const parseOpsFlag = (text: string) => {
+  const names = [...new Set(text.split(",").map((name) => name.trim()))];
+  const unknown = names.find((name) => !OPS.includes(name));
+
+  return text === "none" || unknown === undefined
+    ? Result.succeed(names.join(","))
+    : Result.fail(
+        `devboxd does no ${JSON.stringify(unknown)}. Name any of ${OPS.join(", ")}, or none alone`
+      );
+};
+
 /**
  * The flags of `devbox up`. One the command line leaves out has no value here, so that a run can
  * tell it from one that names the default, and keep what the last run set.
@@ -227,6 +240,17 @@ export const upFlags = {
       "also keep `devbox spoke` running, which tells the hub this machine's load, memory and disk (--no-spoke removes it)"
     ),
     Flag.optional
+  ),
+  root: Flag.Boolean("root").pipe(
+    Flag.withDescription(
+      "with --hub-url on Linux, install devboxd as root in place of the spoke, so the hub sees and runs the whole machine. T3 Code and the agents stay this user's (default ask on a terminal, --no-root keeps the spoke)"
+    ),
+    Flag.optional
+  ),
+  ops: parsedFlag(
+    "ops",
+    `with devboxd, what the hub may ask it to do here: none, or a comma list of ${OPS.join(", ")} (default ${WORKSPACE_ENTRY}, which is what it may ask of a spoke)`,
+    parseOpsFlag
   ),
   tunnel: Flag.Boolean("tunnel").pipe(
     Flag.withDescription(
