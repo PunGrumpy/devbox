@@ -101,6 +101,14 @@ const statusOf = (container: FakeContainer | undefined) => {
   return container?.running === true ? "running" : "exited";
 };
 
+const filteredBy = (args: readonly string[]) => {
+  const [filter = ""] = valuesOf(args, "--filter");
+  const [, label = "", value] = filter.split("=");
+
+  return (labels: ReadonlyMap<string, string>) =>
+    value === undefined ? labels.has(label) : labels.get(label) === value;
+};
+
 const SITE = /^(?<domains>[^{]+) \{\n\treverse_proxy (?<to>\S+)\n\}\n$/u;
 
 const loadedFrom = (dir: string) => {
@@ -260,6 +268,24 @@ export const withDocker = (m: FakeMachine, state: string) => {
   };
 
   const containerTo = (verb: string, args: readonly string[]) => {
+    if (verb === "inspect" && !args.includes("--format")) {
+      const gone = args.filter((each) => !docker.containers.has(each));
+
+      return {
+        code: gone.length === 0 ? 0 : 1,
+        stdout: JSON.stringify(
+          args.flatMap((each) =>
+            docker.containers.has(each) ? [described(each)] : []
+          )
+        ),
+        stderr: gone
+          .map(
+            (each) => `Error response from daemon: No such container: ${each}`
+          )
+          .join("\n"),
+      };
+    }
+
     const name = args.at(-1) ?? "";
     const container = docker.containers.get(name);
 
@@ -267,14 +293,10 @@ export const withDocker = (m: FakeMachine, state: string) => {
       return failed(`Error: No such container: ${name}`);
     }
 
-    if (verb === "inspect" && args.includes("--format")) {
+    if (verb === "inspect") {
       const status = container.running ? "running" : "exited";
 
       return ok(`${[status, ...networksOf(name)].join(" ")}\n`);
-    }
-
-    if (verb === "inspect") {
-      return ok(JSON.stringify(args.map(described)));
     }
 
     if (verb === "start" && docker.portHeld) {
@@ -355,6 +377,16 @@ export const withDocker = (m: FakeMachine, state: string) => {
 
   const imageTo = (verb: string, args: readonly string[]) => {
     const image = args.at(-1) ?? "";
+
+    if (verb === "ls" && image === "devbox/*") {
+      return ok(
+        [...docker.images.keys()]
+          .flatMap((tag) =>
+            /^devbox\/[^/@]+$/u.test(tag) ? [`${tag.replace(":", "\t")}\n`] : []
+          )
+          .join("")
+      );
+    }
 
     if (verb === "ls") {
       const tags = [...docker.images.keys()].filter((tag) =>
@@ -554,14 +586,11 @@ export const withDocker = (m: FakeMachine, state: string) => {
   };
 
   const ps = (args: readonly string[]) => {
-    const [filter = ""] = valuesOf(args, "--filter");
-    const [, label = "", value] = filter.split("=");
+    const isAsked = filteredBy(args);
 
     return ok(
       [...docker.containers]
-        .flatMap(([name, { labels }]) =>
-          labels.get(label) === value ? [`${name}\n`] : []
-        )
+        .flatMap(([name, { labels }]) => (isAsked(labels) ? [`${name}\n`] : []))
         .join("")
     );
   };
@@ -608,14 +637,15 @@ export const withDocker = (m: FakeMachine, state: string) => {
       );
     }
 
-    const [filter = ""] = valuesOf(args, "--filter");
-    const [, label = "", value] = filter.split("=");
+    const isAsked = filteredBy(args);
 
     return ok(
       [...docker.volumes]
         .flatMap(([name, labels]) =>
-          labels.get(label) === value
-            ? [`${name}\t${labels.get("devbox.data") ?? ""}\n`]
+          isAsked(labels)
+            ? [
+                `${name}\t${labels.get("devbox.project") ?? ""}\t${labels.get("devbox.data") ?? ""}\n`,
+              ]
             : []
         )
         .join("")

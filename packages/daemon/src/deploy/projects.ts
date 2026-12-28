@@ -26,6 +26,7 @@ import type {
   SecretAsk,
 } from "@devbox/machine/project.ts";
 import { unseal } from "@devbox/machine/seal.ts";
+import { moment } from "@devbox/machine/signed.ts";
 import { Effect, Option, Queue, Redacted, Result, Semaphore } from "effect";
 import type { FileSystem } from "effect";
 
@@ -43,7 +44,7 @@ import {
   writeSecret,
 } from "./files.ts";
 import type { ProjectPlaces } from "./files.ts";
-import { keep, keptOf, takeOff } from "./keeper.ts";
+import { keep, keptOf, seenHere, takeOff } from "./keeper.ts";
 import type { Kept, Shared } from "./keeper.ts";
 import { deployKeyOf, gitEnvOf, sealKeyHere } from "./keys.ts";
 import {
@@ -65,8 +66,38 @@ const LOG_READ_BYTES = 256 * 1024;
 
 const LINES_BEFORE = 300;
 
-/** How often devboxd looks where the branch of each project that follows one is. */
-export const FOLLOW_MS = 60_000;
+/** How long the branch of a project that follows one goes unread, at the least and at the most. */
+export const FOLLOW_MS = { least: 20_000, most: 60_000 };
+
+const READ_EVERY_MS = 1200;
+
+/**
+ * How long devboxd rests between two rounds of reading the branches of `followed` projects: the fewer
+ * there are, the sooner it sees a push. Each read costs the machine a git and the repo's host a visit.
+ * With none to read it rests the longest.
+ */
+export const restOf = (followed: number) =>
+  followed === 0
+    ? FOLLOW_MS.most
+    : Math.min(
+        Math.max(followed * READ_EVERY_MS, FOLLOW_MS.least),
+        FOLLOW_MS.most
+      );
+
+const UNREAD_MOST_MS = 4 * 60_000;
+
+/**
+ * How long a branch goes unread once `times` reads of it in a row failed: twice as long each time. A new
+ * release or key ends the wait, since either may be what lets the machine in.
+ */
+export const waitAfter = (times: number) =>
+  Math.min(FOLLOW_MS.least * 2 ** times, UNREAD_MOST_MS);
+
+interface Failing {
+  readonly releaseAndKey: string;
+  readonly times: number;
+  readonly until: number;
+}
 
 const FOLLOWED_AT_ONCE = 4;
 
@@ -222,6 +253,7 @@ export const projectsHere = (places: ProjectPlaces) =>
     const scope = yield* Effect.scope;
 
     const shared: Shared = {
+      seen: yield* seenHere,
       writing: Semaphore.makeUnsafe(1),
       moving: Semaphore.makeUnsafe(1),
       changes: yield* Queue.sliding<true>(1),
@@ -575,6 +607,45 @@ export const projectsHere = (places: ProjectPlaces) =>
       )
     );
 
+    const failing = new WeakMap<Kept, Failing>();
+
+    const headAt = (
+      kept: Kept,
+      source: NonNullable<ReturnType<typeof followedOf>>
+    ) =>
+      Effect.gen(function* () {
+        const env = yield* gitEnvOf(places, kept.name, source);
+        const key = yield* deployKeyOf(places, kept.name, source);
+        const releaseAndKey = `${kept.record.releases[0].id} ${key}`;
+        const last = failing.get(kept);
+
+        const before =
+          last?.releaseAndKey === releaseAndKey ? last : { times: 0, until: 0 };
+
+        const { steady } = yield* moment;
+
+        if (steady < before.until) {
+          return null;
+        }
+
+        const head = yield* headOf(source, env).pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              const times = before.times + 1;
+              failing.set(kept, {
+                releaseAndKey,
+                times,
+                until: steady + waitAfter(times),
+              });
+            })
+          )
+        );
+
+        failing.delete(kept);
+
+        return head;
+      });
+
     const pull = (kept: Kept) =>
       Effect.gen(function* () {
         const source = followedOf(kept.record);
@@ -584,10 +655,11 @@ export const projectsHere = (places: ProjectPlaces) =>
           return;
         }
 
-        const head = yield* headOf(
-          source,
-          yield* gitEnvOf(places, kept.name, source)
-        );
+        const head = yield* headAt(kept, source);
+
+        if (head === null) {
+          return;
+        }
 
         yield* shared.writing.withPermit(
           Effect.gen(function* () {
@@ -612,9 +684,15 @@ export const projectsHere = (places: ProjectPlaces) =>
         );
       }).pipe(Effect.ignore);
 
+    const followed = Effect.sync(
+      () =>
+        [...kepts.values()].filter(({ record }) => followedOf(record) !== null)
+          .length
+    );
+
     const following = Effect.forever(
       Effect.andThen(
-        Effect.sleep(FOLLOW_MS),
+        Effect.flatMap(followed, (many) => Effect.sleep(restOf(many))),
         Effect.suspend(() =>
           Effect.forEach([...kepts.values()], pull, {
             concurrency: FOLLOWED_AT_ONCE,

@@ -10,6 +10,7 @@ import {
 import path from "node:path";
 
 import { actionLogFile } from "@devbox/daemon/action-log.ts";
+import { FOLLOW_MS, restOf } from "@devbox/daemon/deploy/projects.ts";
 import {
   DOMAIN_TAKEN,
   NO_PROJECT,
@@ -28,6 +29,7 @@ import {
   daemon,
   deployed,
   errorIn,
+  goBy,
   push,
   serverWith,
   URL,
@@ -140,7 +142,144 @@ const followedAfter = async (first: ProjectSpec, second: ProjectSpec) => {
   return value.releases[0]?.askedBy;
 };
 
+const triesIn = ({ m }: Server) =>
+  m.calls.filter((argv) => argv.includes("ls-remote")).length;
+
 describe("a project that follows its branch", () => {
+  test("starts on a push within 25 seconds", async () => {
+    const server = serverWith();
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(FOLLOWING);
+        yield* hub.settled();
+        yield* goBy(20);
+        push(server.docker, "b");
+        yield* goBy(25);
+
+        return yield* hub.project();
+      })
+    );
+
+    expect(value.releases[0]).toMatchObject({
+      askedBy: "a push",
+      of: commitOf("b"),
+    });
+  });
+
+  test("whose repo refuses its key is asked less and less often", async () => {
+    const server = serverWith();
+    push(server.docker, "a", "well", PRIVATE_URL);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(PRIVATE);
+        yield* hub.settled();
+        const before = triesIn(server);
+        yield* minutes(12);
+        const early = triesIn(server) - before;
+        yield* minutes(12);
+
+        return { early, late: triesIn(server) - before - early };
+      })
+    );
+
+    expect(value.early).toBeLessThanOrEqual(6);
+    expect(value.late).toBeGreaterThanOrEqual(2);
+    expect(value.late).toBeLessThanOrEqual(3);
+  });
+
+  test("whose repo refused its key is read at once when asked to deploy, and sees the next push as soon as any", async () => {
+    const server = serverWith();
+    push(server.docker, "a", "well", PRIVATE_URL);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(PRIVATE);
+        const { deployKey } = yield* hub.settled();
+        yield* minutes(20);
+        server.docker.letIn.add(deployKey ?? "");
+        yield* hub.deploy();
+        yield* goBy(20);
+        const asked = yield* hub.project();
+        push(server.docker, "b", "well", PRIVATE_URL);
+        yield* goBy(35);
+
+        return { asked, pushed: yield* hub.project() };
+      })
+    );
+
+    expect(value.asked.deployment.live).toBe("2");
+    expect(value.pushed.releases[0]).toMatchObject({
+      askedBy: "a push",
+      of: commitOf("b"),
+    });
+  });
+
+  test("starts from the shortest wait again after one good read", async () => {
+    const server = serverWith();
+    const { respond } = server.m;
+
+    const isDown = (down: boolean) => {
+      server.m.respond = (argv, env) =>
+        down && argv.includes("ls-remote")
+          ? { code: 128, stdout: "", stderr: "fatal: unable to access" }
+          : respond(argv, env);
+    };
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(FOLLOWING);
+        yield* hub.settled();
+        isDown(true);
+        yield* minutes(20);
+        isDown(false);
+        yield* minutes(5);
+        isDown(true);
+        yield* goBy(25);
+        isDown(false);
+        push(server.docker, "b");
+        yield* goBy(65);
+
+        return yield* hub.project();
+      })
+    );
+
+    expect(value.releases[0]?.askedBy).toBe("a push");
+  });
+
+  test("whose key is made anew on the machine is read within half a minute", async () => {
+    const server = serverWith();
+    push(server.docker, "a", "well", PRIVATE_URL);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(PRIVATE);
+        yield* hub.settled();
+        yield* minutes(20);
+        const key = "ssh-ed25519 made-anew devbox-web";
+        writeFileSync(path.join(server.state, "keys", "web.pub"), `${key}\n`);
+        server.docker.letIn.add(key);
+        yield* goBy(30);
+
+        return yield* hub.project();
+      })
+    );
+
+    expect(value.releases[0]?.askedBy).toBe("a push");
+  });
+
+  test("is read less often the more there are, 50 times a minute for all together at the most", () => {
+    const readsAMinute = [1, 16, 30, 50].map(
+      (followed) => (followed * 60_000) / restOf(followed)
+    );
+
+    expect(restOf(0)).toBe(FOLLOW_MS.most);
+    expect(restOf(1)).toBe(FOLLOW_MS.least);
+    expect(restOf(500)).toBe(FOLLOW_MS.most);
+    expect(Math.max(...readsAMinute)).toBeLessThanOrEqual(50);
+  });
+
   test("deploys a new commit once, and tries one that failed no more", async () => {
     const server = serverWith();
 

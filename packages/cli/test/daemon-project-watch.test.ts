@@ -89,6 +89,28 @@ const downBy = async (breaks: (server: Server) => void) => {
   return value.watch;
 };
 
+const downWhenHangsFrom = async (offset: number) => {
+  const server = serverWith();
+
+  const { value } = await daemon(server, (hub) =>
+    Effect.gen(function* () {
+      yield* deploying(hub);
+      yield* goBy(offset + 1);
+      server.m.answerMs = 60_000;
+      let seconds = 0;
+
+      while ((yield* hub.project()).watch?.up !== false && seconds < 300) {
+        yield* aSecond;
+        seconds += 1;
+      }
+
+      return seconds;
+    })
+  );
+
+  return value;
+};
+
 describe("what devboxd knows of whether a project answers", () => {
   test("is nothing before the first release is live, and that it is up once it is", async () => {
     const server = serverWith();
@@ -143,6 +165,14 @@ describe("what devboxd knows of whether a project answers", () => {
     ]);
     expect(value.seen.length).toBeLessThanOrEqual(3);
     expect(value.last).toMatchObject({ up: true, why: null });
+  });
+
+  test("turns down as soon for an app that hangs as for one that answers badly, whenever it began to", async () => {
+    const all = await Promise.all(
+      Array.from({ length: 6 }, async (_, i) => await downWhenHangsFrom(i * 10))
+    );
+
+    expect(Math.max(...all)).toBeLessThanOrEqual(2 * 60 + 10);
   });
 
   test("says apart that nothing answered, that the container exited, and that docker is silent", async () => {

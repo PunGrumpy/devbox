@@ -92,7 +92,7 @@ import { NO_KEY, relay, tell } from "./relay.ts";
 import type { Calls, Line, Relayed, Signer } from "./relay.ts";
 import { readRepo, REPO_PATH, repoAsk } from "./repo.ts";
 import type { RepoAsk } from "./repo.ts";
-import { dropSent, forget, served, servedMonth } from "./sample.ts";
+import { dropSent, forget, served, servedMonth, servedNow } from "./sample.ts";
 import type { Attachment, Saved } from "./sample.ts";
 import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
@@ -279,7 +279,7 @@ const acting = (
     return NO_KEY;
   }
 
-  const snapshot = served(
+  const snapshot = servedNow(
     hub.kv,
     hub.attachments(),
     hub.now,
@@ -440,7 +440,7 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
   if (pathname === PROJECTS_PATH) {
     return projectsReply(
       method,
-      served(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved)
+      servedNow(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved)
     );
   }
 
@@ -595,7 +595,7 @@ const forgetHere = (edge: Edge, name: string) => {
 
 const mcpReaches = (edge: Edge, agent: AskingAgent) => {
   const snapshot = Effect.map(savedNow, (saved) =>
-    served(edge.kv, edge.attachments(), edge.now(), edge.signer, saved)
+    servedNow(edge.kv, edge.attachments(), edge.now(), edge.signer, saved)
   );
 
   return reachesOf(snapshot, agent, (name, action, fields) =>

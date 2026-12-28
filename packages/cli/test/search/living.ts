@@ -209,14 +209,15 @@ const isSlow = (argv: Argv) =>
  * devboxd's projects and databases on the fake machine, on a clock of its own. It may die between any
  * two things it does to the machine, and starts again once time passes or someone asks it something.
  * What docker is slow at and outlasts its limit is given up on and done all the same, late. `ran`
- * hears of each command as it ends. `calmFor` is how long devboxd has run with a docker that answers
- * at once, but for a pull. A long pull ends with the devboxd that asked for it, as docker gives up one
- * whose client went.
+ * hears of each command as it ends, and `read` of each file as devboxd reads it. `calmFor` is how
+ * long devboxd has run with a docker that answers at once, but for a pull. A long pull ends with the
+ * devboxd that asked for it, as docker gives up one whose client went.
  */
 export const living = (
   { docker, etc, m, state }: Server,
   at: number,
-  ran: (argv: Argv, how: Ran) => void
+  ran: (argv: Argv, how: Ran) => void,
+  read: (file: string) => void = constVoid
 ) => {
   const clocks = makeClocks(at);
   const { err, out, output } = capture();
@@ -395,7 +396,11 @@ export const living = (
         readFile: (...asked) => reads(fs.readFile(...asked)),
         readFileString: (file) =>
           reads(
-            onDisk("readFileString", file, () => readFileSync(file, "utf-8"))
+            onDisk("readFileString", file, () => {
+              read(file);
+
+              return readFileSync(file, "utf-8");
+            })
           ),
         readDirectory: (dir, options) =>
           reads(
@@ -749,7 +754,8 @@ const MOST_UNSEEN_MS = 5 * MINUTE_MS;
 
 /**
  * Whether devboxd leaves something it keeps alone for longer than any step but a pull takes. `ran` is
- * given each command, which looks at a thing where it names `label` and the thing.
+ * given each command, which looks at a thing where it names `label` and the thing. `saw` is told of a
+ * thing devboxd looked at any other way.
  */
 export const looksAt = (
   label: string,
@@ -757,12 +763,17 @@ export const looksAt = (
 ) => {
   const seen = new Map<string, number>();
 
+  const saw = (name: string) => {
+    seen.set(name, clocks.steady());
+  };
+
   return {
+    saw,
     ran: (argv: Argv) => {
       const found = argv.find((word) => word.startsWith(`label=${label}=`));
 
       if (found !== undefined) {
-        seen.set(found.slice(`label=${label}=`.length), clocks.steady());
+        saw(found.slice(`label=${label}=`.length));
       }
     },
     isLate: (name: string) => {

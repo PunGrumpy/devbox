@@ -17,7 +17,8 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { RootOp } from "@devbox/machine/signed.ts";
 import type { SelfKind, WorkspaceStatus } from "@devbox/machine/vitals.ts";
-import { BunRuntime, BunServices } from "@effect/platform-bun";
+import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import * as BunServices from "@effect/platform-bun/BunServices";
 import { Effect, FileSystem, Layer, Option, Schema } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";
 

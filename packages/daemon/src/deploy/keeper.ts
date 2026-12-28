@@ -4,9 +4,12 @@ import type { ProjectData, ProjectSpec } from "@devbox/machine/project.ts";
 import { moment } from "@devbox/machine/signed.ts";
 import { Effect, Option, Queue, Semaphore } from "effect";
 
+import { orApart, together } from "../together.ts";
 import {
   build,
+  builtHere,
   builtOf,
+  containersHere,
   containersOf,
   dockerAnswers,
   DockerError,
@@ -19,6 +22,7 @@ import {
   saidBy,
   start,
   unlessNaming,
+  volumesHere,
   volumesOf,
   whileNaming,
 } from "./docker.ts";
@@ -43,11 +47,14 @@ import { atStep, builtFrom, nowFailed, nowLive, releaseOf } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { stepOf } from "./steps.ts";
 import type { Step } from "./steps.ts";
-import { filedNow, proxiedNow, sendTo } from "./visitors.ts";
+import { filedNow, proxiedHere, sendTo } from "./visitors.ts";
 import { checkedAt, isDue, settledAt } from "./watch.ts";
 import type { Checks } from "./watch.ts";
 
-/** How often devboxd looks at a project nobody asked anything of, or tries again after it could not. */
+/**
+ * How often devboxd looks at a project nobody asked anything of, or tries again after it could not. It
+ * looks at them all at the same time, so they share what it reads.
+ */
 export const LOOK_MS = 30_000;
 
 /** How long a release has to answer its health path once its container runs. */
@@ -68,8 +75,30 @@ interface Passed {
   readonly startedAt: string;
 }
 
-/** What every project devboxd keeps shares, held by one of them at a time. */
+/** What docker and Caddy have for every project, read once for all that ask at the same time. */
+export const seenHere = Effect.gen(function* () {
+  const containers = yield* orApart(containersHere, containersOf);
+  const volumes = yield* orApart(volumesHere, volumesOf);
+  const built = yield* orApart(builtHere, builtOf);
+
+  const everything = Effect.gen(function* () {
+    return {
+      containers: yield* containers,
+      volumes: yield* volumes,
+      proxied: yield* proxiedHere,
+      built: yield* built,
+    };
+  });
+
+  return {
+    containers: yield* together(containers),
+    everything: yield* together(everything),
+  };
+});
+
+/** What every project devboxd keeps shares. A semaphore is held by one of them at a time. */
 export interface Shared {
+  readonly seen: Effect.Success<typeof seenHere>;
   /** Held while a project's record changes, so what is asked and what is done never interleave. */
   readonly writing: Semaphore.Semaphore;
   /** Held while a project's visitors move, since Caddy loads every project's site together. */
@@ -166,7 +195,9 @@ const specOf = (kept: Kept, release: string) =>
 const look = (kept: Kept) =>
   Effect.gen(function* () {
     const { live } = kept.record.deployment;
-    const containers = yield* containersOf(kept.name);
+    const { name } = kept;
+    const seen = yield* kept.shared.seen.everything;
+    const containers = yield* seen.containers(name);
     const up = containers.filter((each) => each.running || each.restarting);
     const { passed } = kept;
 
@@ -181,21 +212,21 @@ const look = (kept: Kept) =>
     kept.isLiveUp = up.some(
       ({ release, running }) => running && release === live
     );
-    kept.data = yield* volumesOf(kept.name);
+    kept.data = yield* seen.volumes(name);
 
     if (kept.isLiveUp !== wasLiveUp) {
       yield* Queue.offer(kept.shared.changes, true);
     }
 
-    const proxied = yield* proxiedNow(kept.name);
+    const proxied = yield* seen.proxied(name);
 
     return {
       containers,
       seen: {
-        built: yield* builtOf(kept.name),
+        built: yield* seen.built(name),
         running: up.map(({ release }) => release),
         passed: stillPassed ? passed.release : null,
-        isFiled: (yield* filedNow(kept.places, kept.name)) === proxied,
+        isFiled: (yield* filedNow(kept.places, name)) === proxied,
         proxied,
       },
     };
@@ -333,7 +364,9 @@ const metBy = (kept: Kept, live: string) =>
   Effect.gen(function* () {
     const spec = yield* specOf(kept, live);
 
-    const container = (yield* containersOf(kept.name)).find(
+    const containers = yield* kept.shared.seen.containers;
+
+    const container = (yield* containers(kept.name)).find(
       ({ release }) => release === live
     );
 
@@ -358,7 +391,9 @@ const watchIt = (kept: Kept) =>
       return;
     }
 
-    if (!isDue(kept.checks, yield* nowIso)) {
+    const begun = yield* nowIso;
+
+    if (!isDue(kept.checks, begun)) {
       return;
     }
 
@@ -368,7 +403,7 @@ const watchIt = (kept: Kept) =>
     const isUnknown = Option.isNone(met) && (yield* dockerAnswers);
 
     if (!isUnknown && isAtRest(kept)) {
-      yield* nowChecked(kept, checkedAt(kept.checks, why, yield* nowIso));
+      yield* nowChecked(kept, checkedAt(kept.checks, why, begun));
     }
   });
 
@@ -569,7 +604,11 @@ const round = (kept: Kept) =>
 
     if (went === "rest") {
       yield* kept.busy.withPermit(watchIt(kept));
-      yield* Queue.take(kept.nudge).pipe(Effect.timeoutOption(LOOK_MS));
+      const { steady } = yield* moment;
+
+      yield* Queue.take(kept.nudge).pipe(
+        Effect.timeoutOption(LOOK_MS - (steady % LOOK_MS))
+      );
     }
 
     return went;

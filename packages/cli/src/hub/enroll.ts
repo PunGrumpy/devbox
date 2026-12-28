@@ -11,6 +11,49 @@ export interface Kv {
   readonly list: (prefix: string) => readonly (readonly [string, string])[];
 }
 
+/**
+ * `kv`, which reads the join tokens once and again only after one is written or deleted, for a hub
+ * that alone writes to it. Every frame and every poll of the page asks who holds one, and each token
+ * read is a row Cloudflare counts. `reread` is for when writes were taken back.
+ */
+export const joinsOnce = (kv: Kv) => {
+  let joins: ReturnType<Kv["list"]> | null = null;
+
+  const reread = () => {
+    joins = null;
+  };
+
+  const written = (key: string) => {
+    if (key.startsWith(JOIN)) {
+      reread();
+    }
+  };
+
+  return {
+    reread,
+    kv: {
+      get: kv.get,
+      put: (key, value) => {
+        written(key);
+        kv.put(key, value);
+      },
+      delete: (key) => {
+        written(key);
+        kv.delete(key);
+      },
+      list: (prefix) => {
+        if (prefix !== JOIN) {
+          return kv.list(prefix);
+        }
+
+        joins ??= kv.list(JOIN);
+
+        return joins;
+      },
+    } satisfies Kv,
+  };
+};
+
 /** How long a one-time code can be exchanged for a join token. */
 export const CODE_MS = 10 * 60 * 1000;
 

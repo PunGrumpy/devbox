@@ -151,6 +151,8 @@ export interface FakeMachine {
   answerPost: (posted: Posted) => PostReply | boolean | undefined;
   /** Answers `http.request`, by default with nothing, as if no server answered. */
   answer: (url: string, request: Request) => Answer | undefined;
+  /** How long each `http.request` waits before it is answered. Its caller gives it up a moment late. */
+  answerMs: number;
   /** Every `http.request`, in order. */
   requests: ({ readonly url: string } & Request)[];
   /** Every socket dialed, in order. */
@@ -1620,6 +1622,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     webhookUp: true,
     answerPost: constUndefined,
     answer: constUndefined,
+    answerMs: 0,
     requests: [],
     sockets: [],
     onDial: constUndefined,
@@ -1884,11 +1887,18 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
             : answered
         );
       }),
-    request: (url, request) =>
-      Effect.sync(() => {
+    request: (url, request, timeoutMs) =>
+      Effect.gen(function* () {
+        const { answerMs } = machine;
         machine.requests.push({ url, ...request });
 
-        return Option.fromUndefinedOr(machine.answer(url, request));
+        if (answerMs > 0) {
+          yield* Effect.sleep(Math.min(answerMs, timeoutMs + 10));
+        }
+
+        return answerMs > timeoutMs
+          ? Option.none()
+          : Option.fromUndefinedOr(machine.answer(url, request));
       }),
     dial: (url, { headers = {}, protocol }, listener) =>
       Effect.sync(() => {

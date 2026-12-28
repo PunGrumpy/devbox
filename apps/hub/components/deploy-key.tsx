@@ -84,7 +84,7 @@ export const DeployKeyPanel = ({
             <p className={`${NOTE} flex items-start gap-2`}>
               <RunMark status="running" />
               <span className="min-w-0">
-                {`${machine} looks again each minute, and deploys ${branch ?? "it"} by itself once it can.`}
+                {`${machine} looks again every few minutes, and deploys ${branch ?? "it"} by itself once it can. Deploy again to have it look at once.`}
               </span>
             </p>
           ) : (

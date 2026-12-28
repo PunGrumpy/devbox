@@ -105,7 +105,8 @@ interface Held {
  * stored with its sockets open, and `restart` does with none. `uncaught` is what a frame made it throw.
  * A key and its value hold `MAX_STORED_BYTES` together, as they do in a SQLite-backed Durable
  * Object, counting two bytes for each character of a value that holds one past Latin-1. `rows`
- * counts the rows written: one for each put, delete and alarm set. `breaking` makes writes fail.
+ * counts the rows written: one for each put, delete and alarm set. `rowsRead` counts the rows read
+ * from what is kept by key: one for each get, and one for each a list finds. `breaking` makes writes fail.
  * `sql` reads and changes what it keeps in SQLite, as nobody but a test can.
  * `writes` counts the writes a crash can come between: those with no await between them are one.
  */
@@ -129,6 +130,7 @@ export const durableObject = (
   let alarmAt: number | null = null;
   let held: readonly Held[] = [];
   let rows = 0;
+  let rowsRead = 0;
   let skipPuts = 0;
   let brokenPuts = 0;
   let brokenAlarms = 0;
@@ -164,7 +166,11 @@ export const durableObject = (
   const state: HubState = {
     storage: {
       kv: {
-        get: (key) => stored.get(key),
+        get: (key) => {
+          rowsRead += 1;
+
+          return stored.get(key);
+        },
         put: (key, value) => {
           putting();
 
@@ -184,8 +190,12 @@ export const durableObject = (
             stored.delete(key);
           });
         },
-        list: ({ prefix }) =>
-          [...stored].filter(([key]) => key.startsWith(prefix)),
+        list: ({ prefix }) => {
+          const found = [...stored].filter(([key]) => key.startsWith(prefix));
+          rowsRead += found.length;
+
+          return found;
+        },
       },
       sql: {
         exec: (statement, ...values) => {
@@ -336,6 +346,7 @@ export const durableObject = (
     value: (key: string) => stored.get(key),
     keys: () => [...stored.keys()].toSorted(),
     rows: () => rows,
+    rowsRead: () => rowsRead,
     breaking: {
       puts: (count, after = 0) => {
         brokenPuts = count;
