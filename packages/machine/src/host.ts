@@ -170,6 +170,18 @@ export const recordingExit = (argv: readonly string[], exit: string) => [
 ];
 
 /**
+ * How a unit starts the devbox `self` names. A user unit starts in the home, and Bun reads a `.env`
+ * and a `bunfig.toml` there unless it is told not to.
+ */
+export const unitCommand = (self: readonly string[]) => {
+  const [bun = "", ...script] = self;
+
+  return script.length === 0
+    ? self
+    : [bun, "--no-env-file", "--config=/dev/null", ...script];
+};
+
+/**
  * The checkout a devbox started as `bun <checkout>/packages/cli/src/cli.ts` runs from. A compiled
  * devbox runs from no checkout.
  */

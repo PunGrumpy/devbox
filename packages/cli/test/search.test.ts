@@ -74,6 +74,13 @@ describe("whatever happens in between", () => {
     expect(await foundBy(up, seedsFrom(2))).toEqual([]);
   });
 
+  test.each([4, 16, 26, 109, 184, 204, 891, 521_904, 950_047])(
+    "so it does after a new --data or --base-dir, as in seed %i",
+    async (seed) => {
+      expect(await foundBy(up, [seed])).toEqual([]);
+    }
+  );
+
   test("no value a hub sends becomes another word, an option or a second command", async () => {
     expect(await foundBy(fields, seedsFrom(20))).toEqual([]);
   });
@@ -217,7 +224,7 @@ describe("whatever happens in between", () => {
   });
 
   test("a disk that fills is said once at each line and once when it is back, however it is mounted", async () => {
-    expect(await foundBy(disks, [42, 86, 308, 476, 574])).toEqual([]);
+    expect(await foundBy(disks, [31, 42, 86, 238, 308, 476, 574])).toEqual([]);
   });
 
   test("what a repo says holds no part of a value from its example env file", async () => {

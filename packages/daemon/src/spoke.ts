@@ -1,7 +1,7 @@
 import type http from "node:http";
 
 import { backupHere } from "@devbox/machine/backup.ts";
-import { BindHost, hubUrlFlag, Port } from "@devbox/machine/config.ts";
+import { BindHost, hubUrlFlag, portFlag } from "@devbox/machine/config.ts";
 import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { header, listen, readBody } from "@devbox/machine/listen.ts";
@@ -106,9 +106,7 @@ export const spoke = (version: string) =>
         Flag.withSchema(BindHost),
         Flag.withDefault("127.0.0.1")
       ),
-      port: Flag.Int("port").pipe(
-        Flag.withDescription(`port to listen on (default ${SPOKE_PORT})`),
-        Flag.withSchema(Port),
+      port: portFlag("port", `port to listen on (default ${SPOKE_PORT})`).pipe(
         Flag.withDefault(SPOKE_PORT)
       ),
       trust: Flag.String("trust").pipe(

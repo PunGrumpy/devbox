@@ -753,27 +753,6 @@ export const removeNetwork = (project: string) =>
     }
   });
 
-/**
- * Takes the image of a release off the machine, and the one it was pulled as, `of`, unless something
- * else there uses that one. Where `inTurn` is `unlessNaming`, both stay while an image is pulled.
- */
-export const removeImage = (
-  project: string,
-  release: string,
-  of: string | null,
-  inTurn: typeof unlessNaming | typeof whileNaming
-) => {
-  const removed = docker(
-    ["image", "rm", "--force", imageOf(project, release)],
-    STOP_MS
-  );
-
-  return of !== null && DIGEST.test(of)
-    ? inTurn(
-        Effect.andThen(
-          removed,
-          docker(["image", "rm", of], STOP_MS).pipe(Effect.ignore)
-        )
-      )
-    : removed;
-};
+/** Takes the image of a release off the machine. The name it was pulled as went when the pull ended. */
+export const removeImage = (project: string, release: string) =>
+  docker(["image", "rm", "--force", imageOf(project, release)], STOP_MS);

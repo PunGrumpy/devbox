@@ -49,6 +49,9 @@ export const ALREADY_RUNNING = "devbox up is already running here";
 export const NOT_RECORDED =
   "devbox up has not recorded how it set this machine up";
 
+/** What a spoke answers, with 404, to a read of a run it has no log of. Older spokes say the same. */
+export const NO_SUCH_RUN = "this spoke recorded no run with that id";
+
 /** What a spoke answers, with 403, to a key it does not trust, as after that hub's leave. */
 export const NOT_TRUSTED = "this spoke does not trust that key";
 

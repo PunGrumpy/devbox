@@ -15,6 +15,7 @@ import {
   upArgs,
 } from "@devbox/machine/config.ts";
 import type { MachineConfig } from "@devbox/machine/config.ts";
+import { unitCommand } from "@devbox/machine/host.ts";
 import {
   gitEntries,
   processEnv,
@@ -48,6 +49,8 @@ import {
   workspaceUnitFile,
 } from "@devbox/machine/workspace-unit.ts";
 import { Data, Option, Schema } from "effect";
+
+import type { HomeLink } from "./home-links.ts";
 
 export const HUB_PORT = 3780;
 
@@ -119,10 +122,8 @@ export interface Facts {
   readonly sudo: boolean;
   readonly files: ReadonlyMap<string, Option.Option<string>>;
   readonly git: ReadonlyMap<string, readonly string[]>;
-  readonly links: ReadonlyMap<string, Option.Option<string>>;
-  readonly dataIsHome: boolean;
-  readonly ghLoginSaved: boolean;
-  readonly gitConfigSaved: boolean;
+  /** The links into `--data` that the home lacks. */
+  readonly links: readonly HomeLink[];
   readonly t3: {
     readonly installed: Option.Option<string>;
     readonly latest: Option.Option<string>;
@@ -162,7 +163,11 @@ export interface Facts {
     /** `~/.local/bin/cloudflared` is there, and a link to it leads somewhere. */
     readonly cloudflared: boolean;
   };
-  /** T3 Code ran on another base dir until now, which T3's own unit names and devbox's part does not. */
+  /**
+   * T3 Code ran on another base dir until now, which T3's own unit names and devbox's part does not.
+   * The machine's record names the old one until T3 Code has left it, so a run that stops halfway
+   * leaves the next one what it needs to stop T3 Code there.
+   */
   readonly baseDirMoved: boolean;
   /** The saved lists came from the `--data` this run leaves, so the new one gets them too. */
   readonly listsMoved: boolean;
@@ -181,13 +186,15 @@ export type Change = Data.TaggedEnum<{
     readonly mode: Option.Option<number>;
   };
   Git: { readonly key: string; readonly values: readonly string[] };
-  Link: { readonly path: string; readonly target: string };
+  Link: HomeLink;
   InstallT3: { readonly from: Option.Option<string>; readonly to: string };
   InstallAgent: { readonly id: AgentId };
   Linger: {};
   InstallTools: { readonly packages: readonly string[] };
   EnableTimer: {};
   Start: { readonly why: string; readonly stop: readonly number[] };
+  /** devbox.service changed only in how Bun starts, which is no reason to end the sessions in it. */
+  Reload: { readonly unit: string };
   /** devbox.service from before T3 ran as t3code.service. It would hold T3's lock. */
   RemoveServe: { readonly path: string };
   BuildHub: { readonly checkout: string };
@@ -337,7 +344,8 @@ export const unitFile = (
   scope: "system" | "user",
   config: MachineConfig,
   ctx: Context,
-  appEnv: Readonly<Record<string, string>>
+  appEnv: Readonly<Record<string, string>>,
+  command = unitCommand(ctx.self)
 ) =>
   [
     "[Unit]",
@@ -349,7 +357,7 @@ export const unitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     ...unitEnvironment(appEnv),
-    `ExecStart=${[...ctx.self, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...command, ...serveArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
@@ -409,7 +417,7 @@ export const backupServiceFile = (
     "Type=oneshot",
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
-    `ExecStart=${[...ctx.self, "backup", "run"].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...unitCommand(ctx.self), "backup", "run"].map(systemdQuote).join(" ")}`,
     "Nice=10",
     "IOSchedulingClass=idle",
     "",
@@ -451,7 +459,7 @@ export const hubUnitFile = (
     pathLine(config),
     `EnvironmentFile=-${hubEnvPath(ctx.home)}`,
     ...revisionLines(revision),
-    `ExecStart=${[...ctx.self, ...hubArgs(config)].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...unitCommand(ctx.self), ...hubArgs(config)].map(systemdQuote).join(" ")}`,
     CLEAN_STOP,
     "Restart=always",
     "RestartSec=5",
@@ -498,7 +506,7 @@ export const spokeUnitFile = (
     ...(scope === "system" ? [`User=${ctx.user}`] : []),
     pathLine(config),
     ...revisionLines(revision),
-    `ExecStart=${[...ctx.self, ...spokeArgs(config)].map(systemdQuote).join(" ")}`,
+    `ExecStart=${[...unitCommand(ctx.self), ...spokeArgs(config)].map(systemdQuote).join(" ")}`,
     "KillMode=process",
     CLEAN_STOP,
     "Restart=always",
@@ -550,51 +558,30 @@ export const backupTimerFile = () =>
     "",
   ].join("\n");
 
-export const machineJson = (config: MachineConfig) =>
-  `${JSON.stringify(
+/**
+ * What `devbox up` records of this run. A machine without T3 Code records no public address and no
+ * tunnel, so T3 Code added back later is private until somebody names them again.
+ */
+export const machineJson = (config: MachineConfig) => {
+  const { publicUrl, tunnel } = config.apps.ids.includes("t3")
+    ? config
+    : { publicUrl: Option.none<string>(), tunnel: false };
+
+  return `${JSON.stringify(
     {
       name: config.name,
-      url: Option.getOrUndefined(config.publicUrl),
+      url: Option.getOrUndefined(publicUrl),
       host: config.host === ALL_INTERFACES ? undefined : config.host,
       port: config.port,
       data: config.data,
       baseDir: config.baseDir,
       t3: path.join(config.data, ".local", "bin", "t3"),
-      up: upArgs(config),
+      up: upArgs({ ...config, publicUrl, tunnel }),
     },
     null,
     2
   )}\n`;
-
-export const persistLinks = (
-  config: MachineConfig,
-  ctx: Context,
-  facts: Facts
-) =>
-  facts.dataIsHome
-    ? []
-    : [
-        {
-          path: path.join(ctx.home, ".agents"),
-          target: path.join(config.data, ".agents"),
-        },
-        ...(facts.ghLoginSaved
-          ? [
-              {
-                path: path.join(ctx.home, ".config", "gh"),
-                target: path.join(config.data, ".config", "gh"),
-              },
-            ]
-          : []),
-        ...(facts.gitConfigSaved
-          ? [
-              {
-                path: path.join(ctx.home, ".config", "git"),
-                target: path.join(config.data, ".config", "git"),
-              },
-            ]
-          : []),
-      ];
+};
 
 const sameValues = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
@@ -775,7 +762,7 @@ const withoutT3 = (config: MachineConfig) => [
     onSome: (url) => [
       {
         what: `serving T3 Code on ${url}`,
-        why: "T3 Code is not one of --apps here",
+        why: "T3 Code is not one of --apps here. Name --public-url again when you add it back",
       },
     ],
   }),
@@ -783,7 +770,7 @@ const withoutT3 = (config: MachineConfig) => [
     ? [
         {
           what: "tunnel",
-          why: "T3 Code is not one of --apps here, so it has nothing to reach",
+          why: "T3 Code is not one of --apps here, so it has nothing to reach. Name --tunnel again when you add it back",
         },
       ]
     : []),
@@ -854,20 +841,12 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     );
   };
 
-  for (const link of persistLinks(config, ctx, facts)) {
-    const now = Option.flatten(
-      Option.fromUndefinedOr(facts.links.get(link.path))
-    );
+  const settings = gitEntries(ctx.settings)
+    .filter(({ key, values }) => !sameValues(facts.git.get(key) ?? [], values))
+    .map((entry) => Change.Git(entry));
 
-    if (!Option.contains(now, link.target)) {
-      changes.push(Change.Link(link));
-    }
-  }
-
-  for (const { key, values } of gitEntries(ctx.settings)) {
-    if (!sameValues(facts.git.get(key) ?? [], values)) {
-      changes.push(Change.Git({ key, values }));
-    }
+  if (facts.links.length === 0) {
+    changes.push(...settings);
   }
 
   const appEnv = boardEnv(facts.board);
@@ -914,7 +893,17 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     write(pathsOf(config.data).skills, skillsJson(config.skills), false);
   }
 
-  write(machineFile(ctx.home), machineJson(config), false);
+  const recordOnce = (hasLeft: boolean) => {
+    if (hasLeft === (facts.baseDirMoved || facts.listsMoved)) {
+      write(machineFile(ctx.home), machineJson(config), false);
+    }
+  };
+
+  recordOnce(false);
+
+  if (facts.links.length > 0) {
+    changes.push(...facts.links.map((link) => Change.Link(link)), ...settings);
+  }
 
   const runsT3 = !T3Runner.$is("Off")(facts.runner);
   const t3Settings = t3SettingsPath(config.baseDir);
@@ -932,15 +921,29 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     });
   }
 
+  let startsAlone = false;
+
   const unitChanged = T3Runner.$match(facts.runner, {
     Devbox: ({ supervisor }) =>
       Supervisor.$match(supervisor, {
-        Systemd: ({ scope }) =>
-          write(
-            unitPath(scope, ctx),
+        Systemd: ({ scope }) => {
+          const file = unitPath(scope, ctx);
+
+          const wrote = write(
+            file,
             unitFile(scope, config, ctx, appEnv),
             scope === "system"
-          ),
+          );
+
+          startsAlone =
+            wrote &&
+            Option.contains(
+              current(file),
+              unitFile(scope, config, ctx, appEnv, ctx.self)
+            );
+
+          return wrote && !startsAlone;
+        },
         Detached: () => false,
       }),
     T3Service: ({ sandbox }) => {
@@ -1060,14 +1063,24 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     }),
   ];
 
+  const startOrReload = () => {
+    if (why !== undefined) {
+      changes.push(Change.Start({ why, stop }));
+    } else if (startsAlone) {
+      changes.push(Change.Reload({ unit: UNIT }));
+    }
+  };
+
   changes.push(...leaving);
 
-  if (!runsT3) {
+  if (runsT3) {
+    startOrReload();
+  } else {
     skips.push(...withoutT3(config));
     changes.push(...removalOf(ctx, facts, stop));
-  } else if (why !== undefined) {
-    changes.push(Change.Start({ why, stop }));
   }
+
+  recordOnce(true);
 
   Supervisor.$match(facts.supervisor, {
     Detached: () => {

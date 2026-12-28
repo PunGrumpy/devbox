@@ -26,7 +26,7 @@ import { AppFailed, appsBefore } from "@devbox/machine/apps.ts";
 import type { KeptT3 } from "@devbox/machine/apps.ts";
 import { backupPaths } from "@devbox/machine/backup.ts";
 import { planBoard } from "@devbox/machine/board.ts";
-import { recordChosen } from "@devbox/machine/choice.ts";
+import { bringInstalled, recordChosen } from "@devbox/machine/choice.ts";
 import {
   machineConfig,
   machineFile,
@@ -50,6 +50,7 @@ import {
   settle,
   writeOwed,
 } from "@devbox/machine/owed.ts";
+import { AbsolutePath, isUnderRoot } from "@devbox/machine/paths.ts";
 import { whileSettingUp } from "@devbox/machine/setting-up.ts";
 import {
   gitEntries,
@@ -59,9 +60,13 @@ import {
   shellQuote,
   systemctl,
 } from "@devbox/machine/settings.ts";
-import { refText } from "@devbox/machine/skill-refs.ts";
+import { normalizeRefs, refText } from "@devbox/machine/skill-refs.ts";
 import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
-import { recordChosenSkills } from "@devbox/machine/skills.ts";
+import {
+  installedSkills,
+  recordChosenSkills,
+  skillsAddedFile,
+} from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
@@ -105,8 +110,15 @@ import packageJson from "../../package.json" with { type: "json" };
 import { resticRepositoryOf } from "../backup/config.ts";
 import { mayTakeOff, sparingSessions } from "./agree.ts";
 import { chooseLists } from "./choose.ts";
-import { ensureApps, OWED_APPS, recordChosenApps } from "./ensure-apps.ts";
-import { isHubsRun, sinceLastRun } from "./last-flags.ts";
+import {
+  ensureApps,
+  leaveApps,
+  OWED_APPS,
+  recordChosenApps,
+} from "./ensure-apps.ts";
+import { linksToPlace, placeLink } from "./home-links.ts";
+import type { HomeLink } from "./home-links.ts";
+import { isHubsRun, namedAsBefore, sinceLastRun } from "./last-flags.ts";
 import type { AskedFlags } from "./last-flags.ts";
 import {
   BackupFact,
@@ -345,7 +357,11 @@ const gather = (
   npm: string,
   saved: Facts["agents"]["saved"],
   carried: boolean,
-  was: { readonly baseDir: string; readonly listsMoved: boolean }
+  was: {
+    readonly baseDir: string;
+    readonly listsMoved: boolean;
+    readonly links: readonly HomeLink[];
+  }
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -399,34 +415,6 @@ const gather = (
       )
     );
 
-    const real = (file: string) =>
-      fs.realPath(file).pipe(Effect.orElseSucceed(() => file));
-
-    const dataIsHome = (yield* real(config.data)) === (yield* real(ctx.home));
-
-    const links = new Map(
-      yield* Effect.forEach(
-        [
-          `${ctx.home}/.agents`,
-          `${ctx.home}/.config/gh`,
-          `${ctx.home}/.config/git`,
-        ],
-        (file) =>
-          Effect.map(
-            fs.readLink(file).pipe(Effect.option),
-            (target) => [file, target] as const
-          )
-      )
-    );
-
-    const ghLoginSaved = yield* fs
-      .exists(`${config.data}/.config/gh/hosts.yml`)
-      .pipe(Effect.orElseSucceed(() => false));
-
-    const gitConfigSaved = yield* fs
-      .exists(`${config.data}/.config/git/config`)
-      .pipe(Effect.orElseSucceed(() => false));
-
     const installed = yield* read(pathsOf(config.data).t3Package).pipe(
       Effect.map(
         Option.flatMap((text) => Schema.decodeUnknownOption(T3Package)(text))
@@ -466,7 +454,9 @@ const gather = (
           ctx.self.every((part, i) => p.argv[i] === part) &&
           p.argv[ctx.self.length] === "serve" &&
           p.argv.some(
-            (arg, i) => baseDirs.has(arg) && p.argv[i - 1] === "--base-dir"
+            (arg, i) =>
+              (p.argv[i - 1] === "--base-dir" && baseDirs.has(arg)) ||
+              (p.argv[i - 1] === "--port" && arg === String(config.port))
           )
       )
     );
@@ -644,10 +634,6 @@ const gather = (
       sudo,
       files,
       git,
-      links,
-      dataIsHome,
-      ghLoginSaved,
-      gitConfigSaved,
       supervisor,
       runner,
       serve,
@@ -661,6 +647,7 @@ const gather = (
       restartOwed: owed.has(OWED_T3),
       baseDirMoved: was.baseDir !== config.baseDir,
       listsMoved: was.listsMoved,
+      links: was.links,
       t3: { installed, latest, waits: false },
       linger: lingering,
     } satisfies Facts;
@@ -693,7 +680,10 @@ const describe = (change: Change) =>
     Write: ({ path: file }) => `wrote ${file}`,
     Git: ({ key, values }) =>
       `git config --global ${key} = ${values.map((v) => JSON.stringify(v)).join(", ")}`,
-    Link: ({ path: file, target }) => `linked ${file} -> ${target}`,
+    Link: ({ path: file, target }) =>
+      file === target
+        ? `made ${file} a folder again`
+        : `linked ${file} -> ${target}`,
     InstallT3: ({ from, to }) =>
       `t3 ${Option.getOrElse(from, () => "none")} -> ${to}`,
     InstallAgent: ({ id }) =>
@@ -703,6 +693,8 @@ const describe = (change: Change) =>
       `installed ${packages.join(" and ")} with apt`,
     EnableTimer: () => `enabled ${BACKUP_TIMER}, daily at 03:30 Asia/Bangkok`,
     Start: ({ why }) => `started T3 Code, because ${why}`,
+    Reload: ({ unit }) =>
+      `reloaded ${unit}. T3 Code goes on running, and starts from the new unit next time`,
     RemoveServe: () => `removed ${UNIT}, because T3 Code runs as ${T3_UNIT}`,
     BuildHub: () => "built the hub page",
     EnableHub: ({ address }) => `enabled ${HUB_UNIT} on ${address}`,
@@ -765,7 +757,8 @@ const apply = (
   ctx: Context,
   supervisor: Supervisor,
   runner: T3Runner,
-  npm: string
+  npm: string,
+  ranFrom: { readonly data: string; readonly baseDir: string }
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -845,15 +838,21 @@ const apply = (
 
     const uninstallT3Service = (dropIn: string, refused: string) =>
       Effect.gen(function* () {
+        const { t3 } = pathsOf(ranFrom.data);
+
+        const isThere = yield* fs
+          .exists(t3)
+          .pipe(Effect.orElseSucceed(() => false));
+
         const uninstalled = yield* must(
           [
-            pathsOf(config.data).t3,
+            isThere ? t3 : pathsOf(config.data).t3,
             "service",
             "uninstall",
             "--base-dir",
-            config.baseDir,
+            ranFrom.baseDir,
           ],
-          { env: t3Env }
+          { env: { ...t3Env, T3CODE_HOME: ranFrom.baseDir } }
         );
 
         const stays = yield* fs
@@ -894,53 +893,8 @@ const apply = (
             }
           )
         ),
-      Link: ({ path: file, target }) =>
-        Effect.gen(function* () {
-          const empty = (dir: string) =>
-            fs.readDirectory(dir).pipe(
-              Effect.map((entries) => entries.length === 0),
-              Effect.orElseSucceed(() => false)
-            );
-
-          const move = (from: string, to: string) =>
-            fs
-              .rename(from, to)
-              .pipe(
-                Effect.catchTag("PlatformError", () =>
-                  fs
-                    .copy(from, to)
-                    .pipe(Effect.andThen(fs.remove(from, { recursive: true })))
-                )
-              );
-
-          const isLink = Option.isSome(
-            yield* fs.readLink(file).pipe(Effect.option)
-          );
-
-          if (isLink) {
-            yield* fs.remove(file);
-          } else if (yield* fs.exists(file)) {
-            if (!(yield* fs.exists(target)) || (yield* empty(target))) {
-              yield* fs.remove(target, { recursive: true, force: true });
-              yield* fs.makeDirectory(path.dirname(target), {
-                recursive: true,
-              });
-              yield* move(file, target);
-            } else if (yield* empty(file)) {
-              yield* fs.remove(file, { recursive: true });
-            } else {
-              const aside = `${file}.devbox-${Date.now()}`;
-              yield* fs.rename(file, aside);
-              yield* out.warn(
-                `${file} and ${target} both held files; kept ${target} and moved the other to ${aside}`
-              );
-            }
-          }
-
-          yield* fs.makeDirectory(target, { recursive: true });
-          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-          yield* fs.symlink(target, file);
-        }).pipe(
+      Link: (link) =>
+        placeLink(link).pipe(
           Effect.catchTag("PlatformError", (error) =>
             Effect.fail(fsFailed(error))
           )
@@ -1062,6 +1016,11 @@ const apply = (
             Off: () => Effect.void,
           })
         ),
+      Reload: () =>
+        Option.match(scopeOf(supervisor), {
+          onNone: () => Effect.void,
+          onSome: (scope) => must(systemctl(scope, ["daemon-reload"])),
+        }),
       RemoveServe: ({ path: file }) => remove(UNIT, file, false),
       EnableHub: () => enable(HUB_UNIT),
       RemoveHub: ({ path: file, privileged }) =>
@@ -1322,6 +1281,7 @@ const keepTheAgent = (carried: boolean, asked: MachineConfig) =>
 
 const recordBeforeInstalling = (
   config: MachineConfig,
+  from: string,
   before: {
     readonly agents: readonly AgentId[];
     readonly tools: ToolIds;
@@ -1329,21 +1289,42 @@ const recordBeforeInstalling = (
   }
 ) =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const moves = from !== config.data;
+
     yield* recordChosenAgents(config.data, {
       chosen: config.agents.ids,
-      before: before.agents,
+      before: moves ? [] : before.agents,
     });
 
-    if (config.setup) {
-      yield* recordChosen(TOOL_REGISTRY, config.data, {
-        chosen: config.tools.ids,
-        before: before.tools,
-      });
-      yield* recordChosenSkills(config.data, {
+    if (moves) {
+      yield* fs.remove(skillsAddedFile(config.data), { force: true });
+    }
+
+    if (!config.setup) {
+      return;
+    }
+
+    if (moves) {
+      yield* bringInstalled(TOOL_REGISTRY, from, config.data);
+      yield* recordChosenSkills(from, {
         chosen: config.skills.refs,
         before: before.skills,
       });
     }
+
+    yield* recordChosen(TOOL_REGISTRY, config.data, {
+      chosen: config.tools.ids,
+      before: before.tools,
+    });
+
+    yield* recordChosenSkills(config.data, {
+      chosen: normalizeRefs([
+        ...config.skills.refs,
+        ...(moves ? yield* installedSkills(from, before.skills) : []),
+      ]),
+      before: before.skills,
+    });
   });
 
 const mustHoldTokenOf = (hub: string, home: string) =>
@@ -1437,6 +1418,47 @@ const listsDir = (
     return isThere ? was.value.data : data;
   });
 
+const noteLeft = (
+  left: string,
+  config: MachineConfig,
+  home: string,
+  self: readonly string[]
+) =>
+  Effect.gen(function* () {
+    if (left === config.data) {
+      return;
+    }
+
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const root = AbsolutePath.make(left);
+
+    const behind = yield* Effect.filter(
+      [".t3", ".claude"].map((name) => path.join(left, name)),
+      (dir) =>
+        dir === config.baseDir
+          ? Effect.succeed(false)
+          : fs.exists(dir).pipe(Effect.orElseSucceed(() => false))
+    );
+
+    const used =
+      left === home
+        ? []
+        : [config.baseDir, config.workspace, ...self].filter((file) =>
+            isUnderRoot(file, root)
+          );
+
+    yield* out.note(
+      [
+        `${left} stays as it is`,
+        ...(behind.length > 0
+          ? [`did not come along: ${behind.join(", ")}`]
+          : []),
+        ...(used.length > 0 ? [`still in use: ${used.join(", ")}`] : []),
+      ].join(". ")
+    );
+  });
+
 const noteStopYourself = (supervisor: Supervisor, ended: readonly string[]) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -1478,10 +1500,11 @@ export const up = Command.make("up", upFlags, (given) =>
     yield* noJoinWhen(carried, given.join);
 
     const byHub = yield* isHubsRun(home);
+    const last = byHub ? Option.none() : yield* lastSetUp(home);
 
     const { ended, flags, kept, was } = sinceLastRun(
-      given,
-      byHub ? Option.none() : yield* lastSetUp(home),
+      yield* namedAsBefore(given, last),
+      last,
       { home, hostname: host.hostname }
     );
 
@@ -1545,6 +1568,12 @@ export const up = Command.make("up", upFlags, (given) =>
     yield* keepTheAgent(carried, asked);
     yield* noteStillAnswering(given, config, carried);
 
+    const ranFrom = Option.getOrElse(was, () => config);
+
+    const links = yield* linksToPlace(home, config.data, ranFrom.data).pipe(
+      Effect.catchTag("PlatformError", (error) => Effect.fail(fsFailed(error)))
+    );
+
     if (!byHub) {
       yield* mayTakeOff(lists.losses);
     }
@@ -1568,20 +1597,17 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const appsHad = yield* recordChosenApps(
       { home, data: config.data },
+      listsIn,
       { chosen: apps.ids, before: appsBefore(savedApps, flags.rex) }
     );
 
-    yield* recordBeforeInstalling(config, had);
+    yield* recordBeforeInstalling(config, listsIn, had);
 
     const npm = yield* resolveNpm(config, home);
 
-    const servedFrom = Option.match(was, {
-      onNone: () => config.baseDir,
-      onSome: ({ baseDir }) => baseDir,
-    });
-
     const facts = yield* gather(config, ctx, npm, lists.savedAgents, carried, {
-      baseDir: servedFrom,
+      links,
+      baseDir: ranFrom.baseDir,
       listsMoved: listsIn !== config.data,
     });
 
@@ -1613,7 +1639,7 @@ export const up = Command.make("up", upFlags, (given) =>
       config,
       ctx,
       facts,
-      servedFrom,
+      ranFrom.baseDir,
       {
         restart: byHub || given.restart,
         remove: byHub || lists.t3Goes,
@@ -1626,6 +1652,13 @@ export const up = Command.make("up", upFlags, (given) =>
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
     }
 
+    const appsLeft = yield* leaveApps(
+      apps.ids,
+      appsHad,
+      { home, npm, data: listsIn },
+      config.data
+    );
+
     const owed = yield* oweChanges(home, config, changes, facts);
     let t3Stuck = Option.none<AppFailed>();
 
@@ -1636,7 +1669,8 @@ export const up = Command.make("up", upFlags, (given) =>
         ctx,
         facts.supervisor,
         facts.runner,
-        npm
+        npm,
+        ranFrom
       ).pipe(
         Effect.catchTag("AgentInstallFailed", (error) =>
           out.check(
@@ -1649,7 +1683,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
       if (Change.$is("RemoveT3")(change)) {
         t3Stuck = yield* applied.pipe(
-          Effect.andThen(keptBaseDir(config.baseDir)),
+          Effect.andThen(keptBaseDir(ranFrom.baseDir)),
           Effect.as(Option.none<AppFailed>()),
           Effect.catch((error) =>
             Effect.succeed(
@@ -1784,6 +1818,7 @@ export const up = Command.make("up", upFlags, (given) =>
     const nothing =
       changes.length +
         owed.changes +
+        appsLeft +
         appChanges +
         toolChanges +
         toolRemovals +
@@ -1794,6 +1829,8 @@ export const up = Command.make("up", upFlags, (given) =>
       0
         ? "No changes. "
         : "";
+
+    yield* noteLeft(listsIn, config, home, host.self);
 
     yield* Option.match(answered, {
       onSome: ({ elapsed, where }) =>

@@ -73,7 +73,8 @@ How T3 Code runs:
 A line you paste changes what it names and nothing else:
 
 - A flag you leave out keeps what the last `devbox up` set, and the run says which. Turn one off by name: `--no-hub`, `--no-spoke`, `--no-tunnel`, `--setup`, `--public-url none` or `--hub-url none`. `--public-url none` turns the tunnel off too.
-- The lists come along to a new `--data`.
+- The lists come along to a new `--data`, and the apps you drop on the way leave the old one. The rest of the old one stays as it is, T3 Code's threads in `.t3` and Claude Code's login and history in `.claude` too. The run says what did not come along and what is still in use there.
+- The first `--data` other than `$HOME` takes `~/.agents` with it when both are on one disk. In every other move `devbox up` copies no folder that agents may be writing to. When the new place lacks what `~/.agents`, `~/.config/gh` or `~/.config/git` lead to, it stops before it changes anything, with exit code 2, and prints the commands that copy it. End the open agent sessions, run them, then run the same `devbox up` again. When both places have the folder, the new one's is used and the other stays.
 - `--agents`, `--apps`, `--tools` and `--skills` each name a whole list. When one leaves out something the machine has, `devbox up` says what would go and asks.
 - When a run has to restart T3 Code while agent sessions are open, it asks. A new T3 Code version alone waits for `devbox update` or `--restart`.
 

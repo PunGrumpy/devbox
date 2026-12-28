@@ -82,9 +82,23 @@ export const ALL_INTERFACES = "0.0.0.0";
 export const probeHost = (bind: string) =>
   bind === ALL_INTERFACES || bind === "::" ? "127.0.0.1" : bind;
 
-export const Port = Schema.Int.pipe(
-  Schema.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }))
+export const PortText = Schema.NumberFromString.pipe(
+  Schema.decodeTo(
+    Schema.Int.pipe(
+      Schema.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }))
+    )
+  )
 );
+
+export const portFlag = (name: string, description: string) =>
+  Flag.String(name).pipe(
+    Flag.withMetavar("port"),
+    Flag.withDescription(description),
+    Flag.filterMap(
+      Schema.decodeUnknownOption(PortText),
+      () => "Expected a port, a whole number from 1 to 65535"
+    )
+  );
 
 const Channel = Schema.String.pipe(
   Schema.check(
@@ -103,9 +117,7 @@ export const serveFlags = {
     Flag.withDescription("directory that survives a rebuild (default $HOME)"),
     Flag.optional
   ),
-  port: Flag.Int("port").pipe(
-    Flag.withDescription("port T3 Code answers on (default 3773)"),
-    Flag.withSchema(Port),
+  port: portFlag("port", "port T3 Code answers on (default 3773)").pipe(
     Flag.withDefault(3773)
   ),
   baseDir: Flag.String("base-dir").pipe(
@@ -169,9 +181,7 @@ const addressOrNone = (
  */
 export const upFlags = {
   ...serveFlags,
-  port: Flag.Int("port").pipe(
-    Flag.withDescription("port T3 Code answers on (default 3773)"),
-    Flag.withSchema(Port),
+  port: portFlag("port", "port T3 Code answers on (default 3773)").pipe(
     Flag.optional
   ),
   publicUrl: addressOrNone(

@@ -852,6 +852,43 @@ describe("two projects on one machine", () => {
     expect(value.after.deployment.live).toBe("1");
   });
 
+  test("are removed while another's pull goes on, and leave no image once it ends", async () => {
+    const server = serverWith();
+    const { docker } = server;
+    const [ours, theirs] = ["ghcr.io/example/web:1", "ghcr.io/example/other:1"];
+    docker.registry.set(ours, `ghcr.io/example/web@sha256:${"d".repeat(64)}`);
+    docker.registry.set(
+      theirs,
+      `ghcr.io/example/other@sha256:${"e".repeat(64)}`
+    );
+    const release = heldPull(server, theirs);
+
+    const { value } = await daemon(server, (hub) =>
+      Effect.gen(function* () {
+        yield* hub.settle(fromImage(ours));
+        yield* hub.settled();
+        yield* hub.settle({
+          ...fromImage(theirs),
+          name: "other",
+          domains: ["other.example.com"],
+        });
+        yield* goBy(5);
+        const removed = yield* hub.ask("remove-project", { project: "web" });
+        const other = yield* hub.project("other");
+        release();
+        yield* hub.settled("other");
+
+        return { other, removed };
+      })
+    );
+
+    expect(value.removed.status).toBe(200);
+    expect(value.other.deployment.next).toBe("1");
+    expect(
+      [...docker.images.keys()].filter((image) => image.includes("web"))
+    ).toEqual([]);
+  });
+
   test("keep their own visitors when the switch of one did not take and the other then moves", async () => {
     const server = serverWith();
     await deployed(server);

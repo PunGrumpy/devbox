@@ -1,7 +1,7 @@
 import { DateTime, Effect, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 
-import { Port, t3EnvHere } from "./config.ts";
+import { portFlag, t3EnvHere } from "./config.ts";
 import { Host } from "./host.ts";
 import { Http } from "./http.ts";
 import { Locations } from "./locations.ts";
@@ -368,18 +368,13 @@ export const snapshotFlags = {
     ),
     Flag.optional
   ),
-  t3Port: Flag.Int("t3-port").pipe(
-    Flag.withDescription("port T3 Code answers on (default 3773)"),
-    Flag.withSchema(Port),
+  t3Port: portFlag("t3-port", "port T3 Code answers on (default 3773)").pipe(
     Flag.withDefault(3773)
   ),
-  spokePort: Flag.Int("spoke-port").pipe(
-    Flag.withDescription(
-      `port each machine's devbox spoke answers on (default ${SPOKE_PORT})`
-    ),
-    Flag.withSchema(Port),
-    Flag.withDefault(SPOKE_PORT)
-  ),
+  spokePort: portFlag(
+    "spoke-port",
+    `port each machine's devbox spoke answers on (default ${SPOKE_PORT})`
+  ).pipe(Flag.withDefault(SPOKE_PORT)),
 };
 
 const NONE = { text: "-", tone: "dim" } as const;

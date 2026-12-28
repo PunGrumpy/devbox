@@ -21,10 +21,8 @@ import {
   sameImage,
   saidBy,
   start,
-  unlessNaming,
   volumesHere,
   volumesOf,
-  whileNaming,
 } from "./docker.ts";
 import type { Container } from "./docker.ts";
 import {
@@ -496,12 +494,7 @@ const tidy = (
 
     for (const release of images) {
       if (!wanted.has(release)) {
-        yield* removeImage(
-          name,
-          release,
-          releaseOf(record, release)?.of ?? null,
-          unlessNaming
-        );
+        yield* removeImage(name, release);
       }
     }
 
@@ -525,12 +518,7 @@ const takenOff = (kept: Kept) =>
     }
 
     for (const release of yield* builtOf(name)) {
-      yield* removeImage(
-        name,
-        release,
-        releaseOf(kept.record, release)?.of ?? null,
-        whileNaming
-      );
+      yield* removeImage(name, release);
     }
 
     yield* removeNetwork(name);

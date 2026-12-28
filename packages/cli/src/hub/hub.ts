@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BindHost, Port } from "@devbox/machine/config.ts";
+import { BindHost, portFlag } from "@devbox/machine/config.ts";
 import { fleetSnapshot } from "@devbox/machine/fleet.ts";
 import type { Known, Roster } from "@devbox/machine/fleet.ts";
 import type { Http } from "@devbox/machine/http.ts";
@@ -679,9 +679,7 @@ export const hub = Command.make(
       Flag.withSchema(BindHost),
       Flag.withDefault("127.0.0.1")
     ),
-    port: Flag.Int("port").pipe(
-      Flag.withDescription("port to listen on (default 3780)"),
-      Flag.withSchema(Port),
+    port: portFlag("port", "port to listen on (default 3780)").pipe(
       Flag.withDefault(3780)
     ),
     ui: Flag.String("ui").pipe(

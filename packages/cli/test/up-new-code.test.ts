@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync } from "node:fs";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { publicKeyOf, signRequest } from "@devbox/machine/signed.ts";
@@ -103,6 +103,103 @@ const restarts = (m: FakeMachine, from: number) =>
     .slice(from)
     .filter((argv) => argv.includes("restart"))
     .map((argv) => argv.at(-1));
+
+const FLAGS = " --no-env-file --config=/dev/null";
+
+describe("what a unit starts devbox with", () => {
+  let said: readonly string[] = [];
+
+  beforeAll(async () => {
+    const { m } = onCode({
+      userBus: true,
+      binaries: new Set(["restic", "sqlite3"]),
+    });
+
+    const script = path.join(m.base, "said.ts");
+    writeFileSync(script, "console.log(process.env.LEFT, globalThis.LEFT);\n");
+    writeFileSync(path.join(m.home, ".env"), "LEFT=env\n");
+    writeFileSync(
+      path.join(m.home, "bunfig.toml"),
+      'preload = ["./left.ts"]\n'
+    );
+    writeFileSync(
+      path.join(m.home, "left.ts"),
+      'globalThis.LEFT = "preload";\n'
+    );
+    m.host = { ...m.host, self: [process.execPath, script] };
+    const { respond } = m;
+    m.respond = (argv) => (argv[0] === process.execPath ? ok() : respond(argv));
+    mkdirSync(path.join(m.home, ".config/devbox/backup"), { recursive: true });
+    writeFileSync(
+      path.join(m.home, ".config/devbox/backup/env"),
+      "RESTIC_REPOSITORY=/srv/restic-repo\nRESTIC_PASSWORD=x\n"
+    );
+
+    await up(
+      m,
+      "--hub",
+      "--spoke",
+      "--public-url",
+      "https://edge-7.example.com"
+    );
+
+    const spoke = readFileSync(userUnit(m, "devbox-spoke.service"), "utf-8");
+    mkdirSync(path.join(m.etc, "devbox"), { recursive: true });
+    writeFileSync(path.join(m.etc, "devbox/workspace"), `${m.host.user}\n`);
+    await up(m);
+
+    const units = [
+      "devbox.service",
+      "devbox-hub.service",
+      "devbox-backup.service",
+      "devbox-workspace.service",
+    ].map((unit) => readFileSync(userUnit(m, unit), "utf-8"));
+
+    const { LEFT: _, ...env } = process.env;
+
+    said = [spoke, ...units].map((unit) => {
+      const argv = /^ExecStart=(?<argv>.+)$/mu.exec(unit)?.groups?.argv ?? "";
+
+      return Bun.spawnSync(argv.split(" "), {
+        env,
+        cwd: m.home,
+      }).stdout.toString();
+    });
+  }, 30_000);
+
+  test("no .env and no bunfig.toml in the home reach it, in any unit", () => {
+    expect(said).toEqual(Array.from(said, () => "undefined undefined\n"));
+    expect(said).toHaveLength(5);
+  });
+
+  test("a machine set up before that gets it at the next devbox up, and T3 Code runs on", async () => {
+    const { m } = onCode({ userBus: true });
+    const flags = ["--spoke", "--public-url", "https://edge-7.example.com"];
+    await up(m, ...flags);
+
+    for (const unit of ["devbox.service", "devbox-spoke.service"]) {
+      const file = userUnit(m, unit);
+      const text = readFileSync(file, "utf-8");
+      expect(text).toContain(FLAGS);
+      writeFileSync(file, text.replace(FLAGS, ""));
+    }
+
+    const before = m.calls.length;
+    const next = await up(m, ...flags);
+    expect(next.code).toBe(0);
+    expect(next.err).toContain("reloaded devbox.service");
+    expect(restarts(m, before)).toEqual(["devbox-spoke.service"]);
+    expect(readFileSync(userUnit(m, "devbox.service"), "utf-8")).toContain(
+      FLAGS
+    );
+    expect(
+      m.calls.slice(before).filter((argv) => argv.includes("daemon-reload"))
+    ).toHaveLength(2);
+
+    const again = await up(m, ...flags);
+    expect(again.err).toContain("No changes.");
+  });
+});
 
 describe("devbox up after new devbox code", () => {
   test("restarts the hub and the spoke under system units, says why, leaves devbox serve and T3 Code running, and then has nothing to do", async () => {

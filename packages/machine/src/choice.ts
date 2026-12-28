@@ -179,6 +179,30 @@ export const readInstalled = <Id extends string>(
   );
 
 /**
+ * What `installedFile` says under `from`, the `--data` this machine leaves, becomes what it says
+ * under `to`. It is for what lives in the home, which a move leaves where it is. What `to` said was
+ * true when the machine last ran there, and may name what is the person's own by now.
+ */
+export const bringInstalled = <Id extends string>(
+  registry: Registry<Id>,
+  from: string,
+  to: string
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = installedFile(registry, to);
+
+    const text = yield* fs
+      .readFileString(installedFile(registry, from))
+      .pipe(Effect.option);
+
+    yield* Option.match(text, {
+      onNone: () => fs.remove(file, { force: true }),
+      onSome: (installed) => writeWhole(file, installed),
+    });
+  });
+
+/**
  * Adds the chosen ids to what the machine has from a registry, before anything installs them, and
  * returns what it had. "Has" is the list in `installedFile`, else `before`, the choice a machine made
  * before that file existed. An id in `present`, which is on the machine already, is the person's own

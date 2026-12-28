@@ -989,6 +989,26 @@ describe("devbox hub with spokes", () => {
     ).toBe(401);
   });
 
+  test("the log of a run the machine no longer keeps: 404 that says so", async () => {
+    m.answerPost = () => ({
+      status: 404,
+      body: JSON.stringify({
+        error: "this spoke recorded no run with that id",
+      }),
+    });
+
+    const response = await fetch(
+      `${base}/api/machines/edge-8/log?run=${RUN}&from=0`,
+      { headers: owner }
+    );
+
+    m.answerPost = constUndefined;
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      error: "edge-8 no longer keeps the log of that run.",
+    });
+  });
+
   test("a Board read: GET only, signed with nothing else, and what the board shows comes back", async () => {
     const read = {
       v: 1,
