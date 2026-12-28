@@ -2,11 +2,11 @@ import path from "node:path";
 
 import { flagValue } from "@devbox/daemon/leave.ts";
 import { anotherRunning, anyRunning, runsDir } from "@devbox/daemon/runs.ts";
-import { lastSetUp, Port, SUPERVISORS } from "@devbox/machine/config.ts";
+import { lastSetUp, PortText, SUPERVISORS } from "@devbox/machine/config.ts";
 import type { UpFlags, upFlags } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
-import { Effect, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 import type { Command } from "effect/cli";
 
 /** The flags of one `devbox up` as its command line gave them. */
@@ -16,8 +16,6 @@ interface LastRun {
   readonly data: string;
   readonly up: readonly string[];
 }
-
-const PortText = Schema.NumberFromString.pipe(Schema.decodeTo(Port));
 
 const readLast = ({ data, up }: LastRun) => {
   const all = (flag: string) =>
@@ -202,6 +200,47 @@ export const sinceLastRun = (
 
   return { flags, kept, ended, was };
 };
+
+/**
+ * `asked` with a `--data` or `--base-dir` that is the last run's under another name, such as a link
+ * to it, named as that run did. Every unit and link names it so, and nothing has to move.
+ */
+export const namedAsBefore = (
+  asked: AskedFlags,
+  last: Option.Option<LastRun>
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const real = (dir: string) => fs.realPath(dir).pipe(Effect.option);
+
+    const named = (dir: Option.Option<string>, before: Option.Option<string>) =>
+      Effect.gen(function* () {
+        if (Option.isNone(dir) || Option.isNone(before)) {
+          return dir;
+        }
+
+        const now = yield* real(absolutePath(dir.value));
+        const then = yield* real(before.value);
+
+        return Option.isSome(now) && Option.contains(then, now.value)
+          ? before
+          : dir;
+      });
+
+    const run = Option.map(last, readLast);
+    const data = Option.flatMap(run, (before) => before.data);
+
+    const baseDir = Option.orElse(
+      Option.flatMap(run, (before) => before.baseDir),
+      () => Option.map(data, (dir) => path.join(dir, ".t3"))
+    );
+
+    return {
+      ...asked,
+      data: yield* named(asked.data, data),
+      baseDir: yield* named(asked.baseDir, baseDir),
+    } satisfies AskedFlags;
+  });
 
 /**
  * Whether a hub started this `devbox up`, or the `devbox update` that did. Its flags are all it

@@ -514,7 +514,7 @@ describe("devbox up converges", () => {
     );
 
     expect(unit).toContain(
-      `ExecStart=/opt/bun /opt/devbox/packages/cli/src/cli.ts serve --data ${m.home} --port 3773 --base-dir ${m.home}/.t3 --workspace ${m.home} --public-url https://edge-7.example.com\n`
+      `ExecStart=/opt/bun --no-env-file --config=/dev/null /opt/devbox/packages/cli/src/cli.ts serve --data ${m.home} --port 3773 --base-dir ${m.home}/.t3 --workspace ${m.home} --public-url https://edge-7.example.com\n`
     );
     expect(unit).toContain(
       `Environment=PATH=${m.home}/.local/bin:${m.home}/.local/share/mise/shims:${m.home}/.bun/bin:${m.home}/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n`
@@ -1061,4 +1061,27 @@ describe("a systemd user box runs T3 as its own t3code.service", () => {
     expect(existsSync(dropIn(m))).toBe(false);
     expect(serviceInstalls(m)).toEqual([]);
   });
+});
+
+test.each([
+  ["up", "--port", "abc"],
+  ["up", "--port", "0"],
+  ["serve", "--port", "1.5"],
+  ["hub", "--port", "70000"],
+  ["spoke", "--port", "-1"],
+  ["machines", "--t3-port", "x"],
+  ["machines", "--spoke-port", "80a"],
+])("%s %s=%p says what a port is", async (command, flag, port) => {
+  const m = makeMachine({});
+
+  const r = await devbox(
+    { HOME: m.home, PATH: "/usr/bin:/bin" },
+    [command, `${flag}=${port}`],
+    { machine: m }
+  );
+
+  expect(r.code).toBe(2);
+  expect(r.err).toContain(
+    `Invalid value for flag ${flag}: "${port}". Expected a port, a whole number from 1 to 65535`
+  );
 });

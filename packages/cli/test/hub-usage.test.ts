@@ -394,6 +394,24 @@ describe("what the hub says about a machine with more than one disk", () => {
     ]);
   });
 
+  test("a disk of the home's own keeps what was said of it once the first inventory names it", () => {
+    const vitals = { "edge-7": { disk: 96 } };
+
+    const named = {
+      "edge-7": {
+        disk: 96,
+        disks: [
+          { mount: "/", percent: 40, size: 50 },
+          { mount: "/home", percent: 96 },
+        ],
+      },
+    };
+
+    expect(said([vitals, vitals, named, named, named]).out).toEqual([
+      [1, "The disk on edge-7 is 96% full"],
+    ]);
+  });
+
   test("warns again of the one disk a machine names no more for an hour", () => {
     const { usage } = said(
       everyMinute(2, [ROOT, { mount: "/data", percent: 40 }])

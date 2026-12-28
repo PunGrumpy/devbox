@@ -13,7 +13,7 @@ import { recordingExit } from "@devbox/machine/host.ts";
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
-import { makeMachine, ok, SELF } from "./support/host.ts";
+import { makeMachine, ok, SELF, UNIT_SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, devboxInTrouble, runWith, withT3 } from "./support/run.ts";
@@ -173,7 +173,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
 
       const agent = readFileSync(unitFile(m, scope, AGENT), "utf-8");
       expect(agent).toContain(
-        `ExecStart=${SELF.join(" ")} workspace --t3 ${m.home}/.local/bin/t3 --t3-port 3773 --t3-host 127.0.0.1\n`
+        `ExecStart=${UNIT_SELF} workspace --t3 ${m.home}/.local/bin/t3 --t3-port 3773 --t3-host 127.0.0.1\n`
       );
       expect(agent).toContain(`Environment=DEVBOX_REVISION=${OLD}\n`);
       expect(agent).toContain("KillMode=process\n");

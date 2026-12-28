@@ -13,7 +13,7 @@ import path from "node:path";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Schema } from "effect";
 
-import { makeMachine, SELF } from "./support/host.ts";
+import { makeMachine, UNIT_SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { devbox, withT3 } from "./support/run.ts";
@@ -78,7 +78,7 @@ describe("devbox up --spoke", () => {
     expect(first.code).toBe(0);
     const unit = readFileSync(unitPath(m), "utf-8");
     expect(unit).toContain(
-      `ExecStart=${SELF.join(" ")} spoke --host 127.0.0.1 --port 3782\n`
+      `ExecStart=${UNIT_SELF} spoke --host 127.0.0.1 --port 3782\n`
     );
     expect(unit).toContain("KillMode=process\n");
     expect(unit).toContain("SuccessExitStatus=130\n");

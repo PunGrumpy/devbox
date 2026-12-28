@@ -7,6 +7,7 @@ import { Output } from "@devbox/machine/output.ts";
 import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
 import {
   ALREADY_RUNNING,
+  NO_SUCH_RUN,
   NOT_RECORDED,
   PAIR_MS,
 } from "@devbox/machine/signed.ts";
@@ -391,8 +392,7 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
             const chunk = yield* readLog(yield* dataOf(home), read);
 
             return Option.match(chunk, {
-              onNone: () =>
-                refuse(404, "this spoke recorded no run with that id"),
+              onNone: () => refuse(404, NO_SUCH_RUN),
               onSome: (found) => reply(200, found),
             });
           }),

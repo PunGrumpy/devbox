@@ -363,6 +363,41 @@ const keptNote = (m: FakeMachine) => {
 };
 
 describe("T3 Code unticked", () => {
+  test("--remove t3 takes the public address and the tunnel with it, so T3 Code added back is private", async () => {
+    const m = makeMachine({ userBus: true });
+    const bin = path.join(m.home, ".local/bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(path.join(bin, "mise"), "");
+    writeFileSync(path.join(bin, "cloudflared"), "");
+    mkdirSync(path.join(m.home, ".config/cloudflared"), { recursive: true });
+    writeFileSync(path.join(m.home, ".config/cloudflared/token"), "made-up");
+
+    const address = "https://edge-7.example.com";
+
+    const tunnelRuns = () =>
+      m.units.get("user:cloudflared-t3.service")?.active === true;
+
+    const first = await up(m, [
+      "--apps",
+      "t3",
+      "--tunnel",
+      "--public-url",
+      address,
+    ]);
+
+    expect(first.code).toBe(0);
+    expect(tunnelRuns()).toBe(true);
+
+    const dropped = await up(m, ["--remove", "t3"]);
+    expect(dropped.code).toBe(0);
+    expect(tunnelRuns()).toBe(false);
+
+    const back = await up(m, ["--apps", "t3"]);
+    expect(back.code).toBe(0);
+    expect(back.err).toContain("public url  none");
+    expect(tunnelRuns()).toBe(false);
+  });
+
   test("where T3 runs its own service, the service, devbox's drop-in and the package go, and the threads stay", async () => {
     const m = makeMachine({ userBus: true });
     await up(m, ["--apps", "t3"]);

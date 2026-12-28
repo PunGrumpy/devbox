@@ -59,7 +59,7 @@ describe("devbox up --hub", () => {
     expect(first.code).toBe(0);
     const unit = readFileSync(unitPath(m), "utf-8");
     expect(unit).toContain(
-      `ExecStart=/opt/bun ${checkout}/packages/cli/src/cli.ts hub --host 127.0.0.1 --port 3780 --t3-port 3773\n`
+      `ExecStart=/opt/bun --no-env-file --config=/dev/null ${checkout}/packages/cli/src/cli.ts hub --host 127.0.0.1 --port 3780 --t3-port 3773\n`
     );
     expect(unit).toContain(
       `EnvironmentFile=-${m.home}/.config/devbox/hub/env\n`

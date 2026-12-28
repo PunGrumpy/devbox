@@ -104,7 +104,7 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 | `POST /api/enroll` with `{"name": "edge-7"}` | Makes a one-time code on a hub on Cloudflare | 200 with the code |
 | `GET /api/skills?q=turborepo` | Searches skills.sh for 2 to 64 characters | 200 `{"skills": [{"ref", "installs"}]}` |
 
-A 409 says why the machine cannot do it now, such as `edge-7 runs an older devbox. Update it, then try again.` A 502 says what the machine refused, and a 504 that it did not answer in time, so it may still have done it.
+A 409 says why the machine cannot do it now, such as `edge-7 runs an older devbox. Update it, then try again.` A 404 for a log says the machine no longer keeps that run. A 502 says what the machine refused, and a 504 that it did not answer in time, so it may still have done it.
 
 ### How a machine knows the hub
 

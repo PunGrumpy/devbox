@@ -332,7 +332,8 @@ interface Refs {
   readonly before: SkillRefs;
 }
 
-const installedSkills = (data: string, before: SkillRefs) =>
+/** What `installedSkillsFile` names, else `before`. */
+export const installedSkills = (data: string, before: SkillRefs) =>
   Effect.map(
     readRefsFile(installedSkillsFile(data)),
     Option.match({

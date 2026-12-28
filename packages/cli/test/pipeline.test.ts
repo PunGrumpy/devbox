@@ -26,6 +26,7 @@ const Job = Schema.Struct({
   if: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
   needs: Schema.optional(Schema.Array(Schema.String)),
+  "runs-on": Schema.String,
   steps: Schema.Array(Step),
   strategy: Schema.optional(
     Schema.Struct({
@@ -239,11 +240,33 @@ beforeAll(() => {
   changeset = bash(checkChangeset);
   git("checkout", "--quiet", "--detach", "start");
   changesetWithoutBase = bash(checkChangeset);
+
+  Bun.spawnSync(["bash", "-e", "-c", commandWith(ci, ".engines.bun")], {
+    cwd: path.join(ROOT, "packages/cli"),
+    env: { ...process.env, GITHUB_OUTPUT: path.join(outputs, "oldest-bun") },
+  });
 }, 60_000);
 
 afterAll(() => {
   rmSync(repo, { force: true, recursive: true });
   rmSync(outputs, { force: true, recursive: true });
+});
+
+test("a job on Linux, which main does not require, runs the CLI on the oldest Bun it promises", () => {
+  const Engines = Schema.Struct({
+    engines: Schema.Struct({ bun: Schema.String }),
+  });
+
+  const { engines } = readJson(Engines, read("packages/cli/package.json"));
+
+  expect(readFileSync(path.join(outputs, "oldest-bun"), "utf-8")).toBe(
+    `bun=${engines.bun.replace(">=", "")}\n`
+  );
+
+  const job = ci.find(({ id }) => id === "cli-oldest-bun");
+
+  expect(job?.["runs-on"]).toBe("ubuntu-latest");
+  expect(Object.keys(REQUIRED_ON_MAIN)).not.toContain(job?.name);
 });
 
 describe("the jobs that install and drive a machine", () => {
