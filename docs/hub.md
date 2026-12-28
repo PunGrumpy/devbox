@@ -166,10 +166,10 @@ The hub shows the last 90 days, keeps 10,000 rows at most, and has no request th
 A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what a service logged, and which projects run where.
 
 1. Make the agent [a token of its own](#give-an-agent-a-token-of-its-own) on the page. Until the hub has a token, `/mcp` answers 404.
-2. Put the token in `DEVBOX_HUB_READ_TOKEN` in the environment the agent starts with, and add the hub to the agent. **Integrations**, **MCP** on the hub page gives this command with the hub's own address:
+2. Put the token in `DEVBOX_HUB_TOKEN` in the environment the agent starts with, and add the hub to the agent. **Integrations**, **MCP** on the hub page gives this command with the hub's own address:
 
 ```sh
-claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_READ_TOKEN}'
+claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_TOKEN}'
 ```
 
 Keep the single quotes. Claude Code then saves the variable's name and not the token.

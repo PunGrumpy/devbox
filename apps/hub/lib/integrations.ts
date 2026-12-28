@@ -251,10 +251,10 @@ export const TOKEN_NOTE =
   "Make an API token with Cloudflare Tunnel Edit, Zone Read, DNS Edit and Zone WAF Edit, for one zone.";
 
 export const MCP_ADD =
-  "Put the token in DEVBOX_HUB_READ_TOKEN in the environment Claude Code starts with, then add the hub to it.";
+  "Put the token in DEVBOX_HUB_TOKEN in the environment Claude Code starts with, then add the hub to it.";
 
 export const MCP_STEPS = `Make the agent a token of its own under Agent access. Until the hub has a token, /mcp answers 404. ${MCP_ADD}`;
 
 /** The command that gives Claude Code this hub's MCP, which leaves the token's variable for Claude Code to read. */
 export const mcpCommand = (origin: string) =>
-  `claude mcp add --scope user --transport http devbox ${origin}/mcp --header 'Authorization: Bearer \${DEVBOX_HUB_READ_TOKEN}'`;
+  `claude mcp add --scope user --transport http devbox ${origin}/mcp --header 'Authorization: Bearer \${DEVBOX_HUB_TOKEN}'`;
