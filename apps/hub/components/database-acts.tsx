@@ -9,7 +9,6 @@ import {
   BusyLabel,
   SMALL_ACTION,
   SMALL_ACTION_LINK,
-  UNDERLINED_LINK,
 } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -344,23 +343,3 @@ export const DatabaseMending = ({
     </>
   );
 };
-
-const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs";
-
-interface DocsLinkProps {
-  children: string;
-  /** The page of the docs and the part of it, such as `databases.md#back-it-up`. */
-  to: string;
-}
-
-/** A way to the part of the docs that says the rest. */
-export const DocsLink = ({ children, to }: DocsLinkProps) => (
-  <a
-    className={UNDERLINED_LINK}
-    href={`${DOCS}/${to}`}
-    rel="noreferrer"
-    target="_blank"
-  >
-    {children}
-  </a>
-);

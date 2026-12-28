@@ -12,33 +12,14 @@ import {
 } from "@/lib/agent-tokens";
 import type { AgentToken } from "@/lib/agent-tokens";
 
+import { hub, late } from "./support/asks";
+
 const WEB = { machine: "edge-7", project: "web" };
 const API = { machine: "core-4", project: "api" };
 
 const CODEX: AgentToken = { deploys: [WEB], id: "3", name: "Codex" };
 
 const MADE = { ...CODEX, token: "devbox_made-up-token" };
-
-const hub = (answer: Response) => {
-  const asked: unknown[] = [];
-
-  return {
-    asked,
-    request: async (url: string, init?: RequestInit) => {
-      const { body: sent = null, method = "GET" } = init ?? {};
-
-      asked.push([method, url, sent]);
-      await Promise.resolve();
-
-      return answer.clone();
-    },
-  };
-};
-
-const late = async () => {
-  await Promise.resolve();
-  throw new DOMException("late", "TimeoutError");
-};
 
 describe("a name for an agent's token", () => {
   test("is what the hub takes, with spaces around it left out", () => {

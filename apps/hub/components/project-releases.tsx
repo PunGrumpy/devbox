@@ -11,18 +11,10 @@ import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Mending, Refused, useProjectActs } from "@/components/project-acts";
-import { exactTime } from "@/lib/activity";
-import { ago } from "@/lib/machines";
+import { When } from "@/components/when";
 import { NEEDED_KEY, roleOf, shortOf, whyText } from "@/lib/projects";
 import type { Project, Release } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
-
-/** When something was, in words that count on, with the exact time on hover. */
-export const When = ({ at, now }: { at: string; now: number }) => (
-  <time className="tabular-nums" dateTime={at} title={exactTime(at)}>
-    {ago(at, now)}
-  </time>
-);
 
 /** What a release was built from: the commit or the digest, cut short. */
 export const Of = ({ release }: { release: Release }) => {

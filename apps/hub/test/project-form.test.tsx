@@ -17,7 +17,7 @@ import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { RepoSaid } from "@/lib/repo-look";
 
-import { machine } from "./support/live-page";
+import { allowing, machine } from "./support/machine";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
 import { endVisits, visit } from "./support/visit";
@@ -154,21 +154,6 @@ const { UnwrittenSecrets } = await import("@/components/unwritten");
 const { unwrittenStore } = await import("@/lib/unwritten");
 
 const NOW = Date.parse("2026-12-02T12:00:00Z");
-
-const allowing = (name: string, ...ops: readonly string[]) =>
-  machine(name, {
-    host: {
-      disks: [],
-      ops: [...ops],
-      ports: [],
-      processes: [],
-      receivedAt: "2026-12-02T12:00:00Z",
-      root: true,
-      services: [],
-      swap: null,
-      updates: null,
-    },
-  });
 
 const Page = ({ on }: { on: readonly Machine[] }) => {
   const route = useSyncExternalStore(router.subscribe, router.getRoute);

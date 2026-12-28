@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { EMPTY_LOG } from "@/lib/install";
-import type { Job, LogChunk } from "@/lib/install";
+import type { Job } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { DEFAULTS, INSTALL_URL, sameSpec } from "@/lib/recipe";
 import {
@@ -17,17 +17,10 @@ import {
   wayOf,
 } from "@/lib/sheet";
 import type { Sheet, SheetEvent } from "@/lib/sheet";
-import { skillRefOf } from "@/lib/skills";
 
-const refOf = (text: string) => {
-  const ref = skillRefOf(text);
-
-  if (ref === null) {
-    throw new Error(`${text} is no ref`);
-  }
-
-  return ref;
-};
+import { machine as machineNamed } from "./support/machine";
+import { chunk } from "./support/reports";
+import { refOf } from "./support/skills";
 
 const KEY = "-pub-key-123";
 
@@ -62,39 +55,8 @@ const JOB: Job = {
   target: "pun@edge-8.example.com",
 };
 
-const chunk = (fields: Partial<LogChunk> = {}) =>
-  ({
-    code: null,
-    endedAt: null,
-    from: 0,
-    lines: [],
-    live: null,
-    more: false,
-    next: 0,
-    status: "running",
-    ...fields,
-  }) satisfies LogChunk;
-
 const machine = (fields: Partial<Machine>) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "computer",
-    name: "edge-8",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...fields,
-  }) satisfies Machine;
+  machineNamed("edge-8", { kind: "computer", ...fields });
 
 const INSTALLER = machine({ here: true, name: "edge-1" });
 

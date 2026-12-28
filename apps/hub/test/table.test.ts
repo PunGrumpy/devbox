@@ -18,6 +18,8 @@ import {
 import type { Sort, SortKey } from "@/lib/table";
 import { percentText } from "@/lib/uptime";
 
+import { machine as machineNamed } from "./support/machine";
+
 const GIB = 1024 ** 3;
 
 const mounted = (mount: string, percent: number, fs = "ext4") => ({
@@ -29,16 +31,9 @@ const mounted = (mount: string, percent: number, fs = "ext4") => ({
 });
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    devbox: null,
-    here: false,
-    rex: null,
+  machineNamed(name, {
     kind: "computer",
-    name,
     spoke: null,
-    state: "online",
-    t3: null,
     tailscale: {
       dns: `${name}.tail1234.ts.net`,
       ip: "tailscale-ip-21",
@@ -46,14 +41,8 @@ const machine = (name: string, over: Partial<Machine> = {}) =>
       online: true,
       os: "linux",
     },
-    chosen: null,
-    installed: null,
-    runs: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 const vitals = (
   load: number,

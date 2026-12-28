@@ -4,12 +4,13 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { AddMachineSheet } from "@/components/add-machine";
 import { CARD, EmptyCard } from "@/components/frame";
 import { Outline } from "@/components/icons";
+import { useOrigin } from "@/components/origin";
 import { ProviderWay } from "@/components/provision";
 import { RoleNote } from "@/components/role";
 import { NoServerWay, ServerWay } from "@/components/server-way";
@@ -73,10 +74,6 @@ const Ways = ({ onChoose, way, ways }: WaysProps) => (
   </SegmentedControl>
 );
 
-const subscribeNever = () => () => null;
-const originNow = () => window.location.origin;
-const originOnServer = () => "";
-
 const NO_KEY =
   "Set the HUB_KEY secret on the Worker first. A new machine has to know the key to trust.";
 
@@ -91,7 +88,7 @@ export interface NewMachineProps {
 }
 
 const Body = ({ box, enroll, hubKey, machines, way }: NewMachineProps) => {
-  const url = useSyncExternalStore(subscribeNever, originNow, originOnServer);
+  const url = useOrigin();
   const ways = waysOf(enroll);
   const [first] = ways;
   const chosen = way ?? first ?? "server";

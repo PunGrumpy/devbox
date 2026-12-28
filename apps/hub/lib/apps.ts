@@ -67,13 +67,10 @@ const attentionOf = (agents: readonly FleetAgent[]) => {
   );
 };
 
-/** At most `limit` programs that need you, and how many more Rex holds. */
-export const attentionShown = (
-  attention: readonly Attention[],
-  limit = ATTENTION_LIMIT
-) => ({
-  more: Math.max(0, attention.length - limit),
-  shown: attention.slice(0, limit),
+/** The first programs that need you, and how many more Rex holds. */
+export const attentionShown = (attention: readonly Attention[]) => ({
+  more: Math.max(0, attention.length - ATTENTION_LIMIT),
+  shown: attention.slice(0, ATTENTION_LIMIT),
 });
 
 const sessionsOf = (count: number) =>

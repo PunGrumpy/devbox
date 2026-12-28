@@ -14,6 +14,7 @@ import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import { dayReadouts, uptimeOf } from "@/lib/uptime";
 import { machineUsage } from "@/lib/usage";
 
+import { machine as machineNamed } from "./support/machine";
 import { elementsOf } from "./support/markup";
 
 const GB = 1024 ** 3;
@@ -29,25 +30,7 @@ const VITALS = {
 } satisfies Machine["vitals"];
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name,
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: VITALS,
-    ...over,
-  }) satisfies Machine;
+  machineNamed(name, { vitals: VITALS, ...over });
 
 const FLEET = [machine("edge-7"), machine("edge-9")];
 

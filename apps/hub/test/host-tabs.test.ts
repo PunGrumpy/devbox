@@ -27,20 +27,12 @@ import {
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type { Service } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
-const NOW = Date.parse("2026-12-09T12:00:00.000Z");
+import { machine } from "./support/machine";
+import { service } from "./support/reports";
 
-const service = (over: Partial<Service> & Pick<Service, "unit">) =>
-  ({
-    active: "active",
-    description: "",
-    restarts: 0,
-    since: "2026-12-01T00:00:00.000Z",
-    sub: "running",
-    ...over,
-  }) satisfies Service;
+const NOW = Date.parse("2026-12-09T12:00:00.000Z");
 
 const HOST: Host = {
   disks: [
@@ -105,25 +97,7 @@ const HOST: Host = {
   },
 };
 
-const MACHINE: Machine = {
-  apps: [],
-  chosen: null,
-  devbox: null,
-  here: false,
-  host: HOST,
-  installed: null,
-  kind: "computer",
-  name: "edge-7",
-  rex: null,
-  runs: null,
-  spoke: "trusted",
-  state: "online",
-  t3: null,
-  tailscale: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+const MACHINE: Machine = machine("edge-7", { host: HOST, kind: "computer" });
 
 const { ops: _ops, ...HOST_WITHOUT_OPS } = HOST;
 const { host: _host, ...NO_HOST } = MACHINE;

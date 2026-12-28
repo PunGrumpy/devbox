@@ -22,17 +22,12 @@ import type { Cloudflare, Machine } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
 
+import { machine } from "./support/machine";
+
 const CLOUDFLARE: Cloudflare = { kind: "token", zone: "example.com" };
 
-const base: Machine = {
-  apps: [],
-  devbox: null,
-  here: false,
-  rex: null,
+const base: Machine = machine("edge-7", {
   kind: "computer",
-  name: "edge-7",
-  spoke: "trusted",
-  state: "online",
   t3: {
     environmentId: "id",
     label: "edge-7",
@@ -41,14 +36,7 @@ const base: Machine = {
     url: "https://edge-7.example.com",
     version: "0.1.13",
   },
-  tailscale: null,
-  chosen: null,
-  installed: null,
-  runs: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+});
 
 const machineWith = (over: Partial<Machine>) => ({ ...base, ...over });
 

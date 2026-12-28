@@ -8,6 +8,7 @@ import {
   useFocusBack,
   useFocusNext,
 } from "@/components/actions";
+import { DocsLink } from "@/components/docs-link";
 import {
   ACTION,
   BusyLabel,
@@ -15,7 +16,6 @@ import {
   Panel,
   PRIMARY,
   QUIET_LINK,
-  UNDERLINED_LINK,
 } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
@@ -28,9 +28,6 @@ import { canSeal } from "@/lib/seal";
 import { checkedRows, problemIn } from "@/lib/secret-rows";
 import { markSignedOut } from "@/lib/store";
 import { unwrittenStore } from "@/lib/unwritten";
-
-const DOCS =
-  "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#give-it-secrets";
 
 type Saving =
   | { readonly phase: "idle" }
@@ -279,14 +276,7 @@ const Note = ({ open, project, saving }: NoteProps) => {
   return (
     <span className="wrap-anywhere">
       {`Your browser seals each value for ${project.machine}, which keeps it out of the hub's storage, logs and traffic. No page shows it again. `}
-      <a
-        className={UNDERLINED_LINK}
-        href={DOCS}
-        rel="noreferrer"
-        target="_blank"
-      >
-        What that covers
-      </a>
+      <DocsLink to="projects.md#give-it-secrets">What that covers</DocsLink>
     </span>
   );
 };

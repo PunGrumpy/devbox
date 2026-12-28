@@ -4,6 +4,8 @@ import { storageOf } from "@/lib/disks";
 import type { Host, Machine } from "@/lib/machines";
 import { summaryOf, t3osText, whatItIs } from "@/lib/summary";
 
+import { machine as machineNamed } from "./support/machine";
+
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const GB = 1024 ** 3;
 
@@ -31,26 +33,13 @@ const DROPLET = {
 } satisfies Host;
 
 const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
+  machineNamed("edge-7", {
     chosen: { agents: [], apps: ["t3"], tools: [], skills: [] },
-    devbox: null,
-    here: false,
-    installed: null,
     kind: "wsl",
     latencyMs: 12,
-    name: "edge-7",
-    rex: null,
     runs: [],
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 const summary = (over: Partial<Machine>) =>
   Object.fromEntries(

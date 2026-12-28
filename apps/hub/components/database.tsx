@@ -5,7 +5,6 @@ import { useId, useState } from "react";
 import { Command } from "@/components/command";
 import {
   ActButton,
-  DocsLink,
   RefusedOr,
   useAct,
   useUpdate,
@@ -14,10 +13,11 @@ import { DatabaseBackups } from "@/components/database-backups";
 import {
   ConnectForm,
   ConnectionRow,
-  ConnectNote,
+  ConnectNotes,
   useConnectsOf,
 } from "@/components/database-connect";
 import { DatabaseStandingText } from "@/components/database-parts";
+import { DocsLink } from "@/components/docs-link";
 import { Fact, Facts, RunsOn } from "@/components/facts";
 import {
   ACTION,
@@ -42,10 +42,10 @@ import {
 } from "@/components/page-tabs";
 import { Clipped } from "@/components/popover";
 import { ProjectBody, ProjectHead } from "@/components/project-frame";
-import { When } from "@/components/project-releases";
 import { Steps } from "@/components/steps";
 import { SubjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
+import { When } from "@/components/when";
 import { isGoing } from "@/lib/connects";
 import { listed } from "@/lib/count";
 import { requestDatabaseRemoval } from "@/lib/database-ops";
@@ -454,18 +454,7 @@ const Connected = ({
           ))}
         </ul>
       )}
-      {connects.length === 0 ? null : (
-        <div className="border-line flex flex-col gap-3 border-t p-4 empty:hidden">
-          {connects.map((connect) => (
-            <ConnectNote
-              connect={connect}
-              key={connect.asked.project}
-              machine={machine}
-              projects={projects}
-            />
-          ))}
-        </div>
-      )}
+      <ConnectNotes connects={connects} machine={machine} projects={projects} />
       {open && canConnect ? (
         <ConnectForm
           databases={databasesIn(machines)}
@@ -635,8 +624,6 @@ const OPS_ON = {
   settings: ["database", "remove-database"],
 } as const satisfies Record<DatabaseTab, readonly RootOp[]>;
 
-const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
-
 interface WithheldProps {
   hub: DaemonHub | null;
   machine: Machine | null;
@@ -744,7 +731,7 @@ export const DatabasePage = ({
   const base = useId();
   const { image, machine: on, name, volume } = database;
   const machine = machines.find((each) => each.name === on) ?? null;
-  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
+  const allowed = allowedOps(machine);
   const canChange = allowed.has("database");
   const canRestore = allowed.has("backup-database");
   const isRestore = useIsRestore(database);

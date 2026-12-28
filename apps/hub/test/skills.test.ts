@@ -15,15 +15,7 @@ import {
   toggledRef,
 } from "@/lib/skills";
 
-const refOf = (text: string) => {
-  const ref = skillRefOf(text);
-
-  if (ref === null) {
-    throw new Error(`${text} is no ref`);
-  }
-
-  return ref;
-};
+import { refOf } from "./support/skills";
 
 describe("a skill ref", () => {
   test("is owner/repo for every skill in a repo, or owner/repo@skill for one", () => {

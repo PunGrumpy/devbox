@@ -4,15 +4,11 @@ import { latencyBands, latencyPercentiles } from "@/lib/latency";
 import { BAR_COUNT, snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 
-const sampleMachine: Machine = {
-  apps: [],
-  devbox: null,
-  here: false,
-  rex: null,
+import { machine } from "./support/machine";
+
+const sampleMachine: Machine = machine("edge-7", {
   kind: "computer",
-  name: "edge-7",
   spoke: null,
-  state: "online",
   t3: {
     environmentId: "id",
     label: "edge-7",
@@ -28,13 +24,7 @@ const sampleMachine: Machine = {
     online: true,
     os: "linux",
   },
-  chosen: null,
-  installed: null,
-  runs: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+});
 
 const repeat = <T>(count: number, value: T) =>
   Array.from({ length: count }, () => value);

@@ -10,8 +10,9 @@ import { loadIcons } from "@/lib/icon-store";
 import type { Machine } from "@/lib/machines";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
+import { t3 } from "./support/reports";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -33,15 +34,6 @@ const HISTORY = {
   startedAt: "2026-12-01T10:00:00Z",
   states: {},
 };
-
-const t3 = (version: string) => ({
-  environmentId: "env-1",
-  label: "T3 Code",
-  latencyMs: 40,
-  link: null,
-  url: null,
-  version,
-});
 
 const vitals = (load: number, diskGb: number) => ({
   load,

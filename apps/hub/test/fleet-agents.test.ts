@@ -11,7 +11,7 @@ import {
 import type { Machine, Rex } from "@/lib/machines";
 import { snapshotSchema } from "@/lib/machines";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 
 type Program = Rex["sessions"][number]["programs"][number];
 

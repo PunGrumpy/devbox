@@ -4,7 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { settledStep } from "./support/step";
 
 const MINUTE = 60_000;

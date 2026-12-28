@@ -10,7 +10,7 @@ import type { Machine } from "@/lib/machines";
 import { provisionReducer, START, takenName } from "@/lib/provision";
 import type { ProvisionEvent } from "@/lib/provision";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { settledStep, step } from "./support/step";
 
 let answer = { body: "{}", status: 503 };

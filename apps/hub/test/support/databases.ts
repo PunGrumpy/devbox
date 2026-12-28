@@ -1,6 +1,6 @@
 import type { Database } from "@/lib/machines";
 
-import { machine } from "./live-page";
+import { machine } from "./machine";
 
 /** A database that runs, with one dump and no project, changed by `over`. */
 export const database = (name: string, over: Partial<Database> = {}) =>

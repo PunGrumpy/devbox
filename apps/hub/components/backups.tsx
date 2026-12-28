@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import type { ReactNode } from "react";
 
 import { DatabaseMending } from "@/components/database-acts";
-import { UNDERLINED_LINK } from "@/components/frame";
+import { DocsLink } from "@/components/docs-link";
 import {
   AnswerRow,
   FlushHead,
@@ -23,10 +23,10 @@ import {
   Refused,
   useProjectActs,
 } from "@/components/project-acts";
-import { When } from "@/components/project-releases";
 import { BackupsSkeleton } from "@/components/skeleton-projects";
 import { Away } from "@/components/standing";
 import { SubjectMark } from "@/components/subject-mark";
+import { When } from "@/components/when";
 import {
   BACKUP_HEADS,
   BACKUP_TEXT,
@@ -49,8 +49,6 @@ import { releaseNamed } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import { saysTheSame } from "@/lib/same";
-
-const DOCS = "https://github.com/PunGrumpy/devbox/blob/main/docs";
 
 const isTrouble = (state: BackupState) =>
   state === "failed" || state === "stale";
@@ -128,9 +126,7 @@ const ProjectRow = ({ now, project, row }: ProjectRowProps) => {
         menu={
           <ProjectMenu
             acts={acts}
-            canChange={
-              row.machine !== null && allowedOps(row.machine).has("project")
-            }
+            canChange={allowedOps(row.machine).has("project")}
             control={control}
             now={now}
             project={project}
@@ -266,23 +262,10 @@ export const FleetBackups = ({
       )}
       <p className="text-muted max-w-(--measure) text-sm">
         Backups are set up once, on the machine, for{" "}
-        <a
-          className={UNDERLINED_LINK}
-          href={`${DOCS}/backup.md#set-it-up`}
-          rel="noreferrer"
-          target="_blank"
-        >
-          agent memory
-        </a>{" "}
-        and for{" "}
-        <a
-          className={UNDERLINED_LINK}
-          href={`${DOCS}/projects.md#set-it-up`}
-          rel="noreferrer"
-          target="_blank"
-        >
+        <DocsLink to="backup.md#set-it-up">agent memory</DocsLink> and for{" "}
+        <DocsLink to="projects.md#set-it-up">
           the folders of projects and databases
-        </a>
+        </DocsLink>
         .
       </p>
     </>

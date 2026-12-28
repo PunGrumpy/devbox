@@ -9,7 +9,8 @@ import { z } from "zod";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
-import { machine } from "./support/live-page";
+import { question } from "./support/buttons";
+import { allowing } from "./support/machine";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
 
@@ -149,21 +150,6 @@ const { router } = await import("@/lib/route");
 const { projectsStore } = await import("@/lib/projects-store");
 
 const NOW = Date.parse("2026-12-02T12:00:00Z");
-
-const allowing = (name: string, ...ops: readonly string[]) =>
-  machine(name, {
-    host: {
-      disks: [],
-      ops: [...ops],
-      ports: [],
-      processes: [],
-      receivedAt: "2026-12-02T12:00:00Z",
-      root: true,
-      services: [],
-      swap: null,
-      updates: null,
-    },
-  });
 
 const Page = ({ on }: { on: readonly Machine[] }) => {
   const route = useSyncExternalStore(router.subscribe, router.getRoute);
@@ -378,7 +364,9 @@ describe("a project's data", () => {
 
     expect(said()).toContain("sudo docker volume rm devbox-shop-data-1");
     await press("Remove");
-    expect(said()).toContain("Its secrets and its data stay there.");
+    expect(question()?.textContent).toContain(
+      "Its secrets and its data stay there."
+    );
   });
 });
 

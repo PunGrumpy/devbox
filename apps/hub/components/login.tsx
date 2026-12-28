@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Command } from "@/components/command";
 import { ACTION, PRIMARY } from "@/components/frame";
 import { Gate, GateWords, useGitHub } from "@/components/gate";
+import { useOrigin } from "@/components/origin";
 import { HubSkeleton } from "@/components/skeleton";
 import { UnwrittenSecrets } from "@/components/unwritten";
 import {
@@ -18,7 +19,6 @@ import {
   takeGitHubError,
 } from "@/lib/auth";
 import type { SignInWay } from "@/lib/auth";
-import { subscribe } from "@/lib/store";
 
 const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
   const { going, problem, start } = useGitHub(describeGitHubError(refused));
@@ -157,8 +157,7 @@ interface Asked {
 
 const ASKING: Asked = { refused: null, way: { signIn: "loading" } };
 
-/** How this hub signs the page in, asked once, and why GitHub sent the browser back, if it did. */
-export const useSignInWay = () => {
+const useSignInWay = () => {
   const [asked, setAsked] = useState<Asked>(ASKING);
 
   useEffect(() => {
@@ -211,12 +210,9 @@ export const SignIn = ({ origin, refused, way }: SignInProps) => {
   }
 };
 
-const getOrigin = () => window.location.origin;
-const getServerOrigin = () => "";
-
 export const LoginGate = () => {
   const { refused, way } = useSignInWay();
-  const origin = useSyncExternalStore(subscribe, getOrigin, getServerOrigin);
+  const origin = useOrigin();
 
   if (way.signIn === "loading") {
     return <HubSkeleton />;

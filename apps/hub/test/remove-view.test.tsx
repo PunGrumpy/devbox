@@ -5,28 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { RemoveMachine } from "@/components/remove";
 import type { Machine } from "@/lib/machines";
 
+import { machine as machineNamed } from "./support/machine";
 import { textOf } from "./support/markup";
 
 const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: [],
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+  machineNamed("edge-7", { runs: [], ...over });
 
 const shown = (m: Machine, enroll = false) =>
   renderToStaticMarkup(

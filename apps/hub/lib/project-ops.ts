@@ -13,8 +13,7 @@ const HTTP_ACCEPTED = 202;
 const HTTP_REFUSED = 400;
 const HTTP_BROKEN = 500;
 
-/** The most lines of a project's log one read takes, as MAX_PROJECT_LINES in packages/machine/src/project.ts. */
-export const LOG_LINES = 200;
+const LOG_LINES = 200;
 
 const takenSchema = z.object({ project: z.string(), release: z.string() });
 
@@ -83,7 +82,10 @@ export interface LogAsked {
   readonly release: string | null;
 }
 
-/** Asks for the last lines of one of a project's logs. */
+/**
+ * Asks for the last lines of one of a project's logs, the most one read takes, as MAX_PROJECT_LINES
+ * in packages/machine/src/project.ts.
+ */
 export const requestProjectLog = async (
   { machine, name }: ProjectName,
   { log, release }: LogAsked,

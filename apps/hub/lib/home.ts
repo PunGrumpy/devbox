@@ -187,8 +187,7 @@ export const lastOf = (machine: Machine) => {
 
 const AT_WORK = new Set(["blocked", "working"]);
 
-/** How many agents and runs a machine's Overview lists beside its facts. */
-export const LATELY = 3;
+const LATELY = 3;
 
 /**
  * What a machine is at and what it did last, for its Overview: its agents that work or wait, those

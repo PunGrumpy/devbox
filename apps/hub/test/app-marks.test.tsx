@@ -5,26 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppMarks } from "@/components/apps";
 import type { Machine } from "@/lib/machines";
 
+import { machine as machineNamed } from "./support/machine";
+
 const machine = (apps: Machine["apps"], over: Partial<Machine> = {}) =>
-  ({
-    apps,
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+  machineNamed("edge-7", { apps, ...over });
 
 const t3 = {
   environmentId: "env-1",

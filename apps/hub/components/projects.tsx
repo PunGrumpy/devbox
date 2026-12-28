@@ -170,7 +170,7 @@ const RowView = ({ now, row: { machine, project, standing } }: RowProps) => {
         <MenuCell>
           <ProjectMenu
             acts={actsOn(project, machine)}
-            canChange={machine !== null && allowedOps(machine).has("project")}
+            canChange={allowedOps(machine).has("project")}
             control={control}
             now={now}
             project={project}

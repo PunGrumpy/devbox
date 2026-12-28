@@ -8,6 +8,7 @@ import type { AgentToken, Deploy } from "@/lib/agent-tokens";
 import { datasetOf, worstNameOf } from "./datasets";
 import type { Dataset } from "./datasets";
 import { LONG_PROJECT } from "./projects";
+import { refuse } from "./refuse";
 
 const HTTP_CREATED = 201;
 const HTTP_BAD_REQUEST = 400;
@@ -68,9 +69,6 @@ const kept = new Map<Dataset, readonly AgentToken[]>([
     ).toReversed(),
   ],
 ]);
-
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status });
 
 const deploysSchema = z
   .array(z.object({ machine: z.string(), project: z.string() }))

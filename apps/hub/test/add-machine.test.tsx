@@ -29,20 +29,14 @@ import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
 import { refsOf } from "@/lib/skills";
 
+import { machine } from "./support/machine";
 import { step } from "./support/step";
 
 const KEY = "-pub-key-123";
 
-const waiting: Machine = {
-  apps: [],
-  devbox: null,
-  here: false,
-  rex: null,
+const waiting: Machine = machine("edge-7", {
   kind: "computer",
-  name: "edge-7",
   spoke: null,
-  state: "online",
-  t3: null,
   tailscale: {
     dns: "edge-7.tail1234.ts.net",
     ip: "tailscale-ip-21",
@@ -50,13 +44,7 @@ const waiting: Machine = {
     online: true,
     os: "linux",
   },
-  chosen: null,
-  installed: null,
-  runs: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+});
 
 const installer: Machine = {
   ...waiting,

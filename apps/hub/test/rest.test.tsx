@@ -2,7 +2,8 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 
 import { restWhile } from "@/lib/rest";
 
-import { livePage, machine } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { machine } from "./support/machine";
 import { settledStep, step } from "./support/step";
 
 const { show } = livePage(1280, 900);

@@ -24,7 +24,7 @@ import type {
   Random,
   Search,
 } from "../../../../packages/cli/test/search/search";
-import { machine } from "../support/live-page";
+import { machine } from "../support/machine";
 
 const MINUTE = 60_000;
 const CODE_MS = 10 * MINUTE;

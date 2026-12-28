@@ -3,9 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { UsageView } from "@/components/usage";
-import { latencyBands } from "@/lib/latency";
-import { NO_HISTORY } from "@/lib/machines";
-import type { Machine, Snapshot } from "@/lib/machines";
+import type { Snapshot } from "@/lib/machines";
 import { requestMonth } from "@/lib/month";
 import type { Month, MonthAnswer } from "@/lib/month";
 import {
@@ -18,12 +16,12 @@ import { dayTime } from "@/lib/readout";
 import { machineUsage, noUsageIn, spanUsage } from "@/lib/usage";
 import type { SpanKey } from "@/lib/usage";
 
+import { machine } from "./support/machine";
+import { flat, lineOf, NO_LATENCY } from "./support/usage";
+
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 11, 2, 14, 32).getTime();
 const HOUR_AT = new Date(2026, 11, 2, 14).getTime();
-
-const flat = (length: number, value: number | null) =>
-  Array.from({ length }, () => value);
 
 const hours = (average: readonly (number | null)[], peak = average) => ({
   average: [...average],
@@ -68,39 +66,11 @@ const day = {
 
 const read = (month: Month) => ({ kind: "read", month }) satisfies MonthAnswer;
 
-const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
-    runs: null,
-    spoke: "trusted",
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
-
-const NO_LATENCY = {
-  bands: latencyBands([[]], 60),
-  note: NO_HISTORY,
-  percentiles: null,
-  readouts: [],
-};
-
 const propsOf = (span: SpanKey, month: MonthAnswer) => ({
   month,
   span,
   latency: NO_LATENCY,
-  machine: machine({ latencyMs: 12 }),
+  machine: machine("edge-7", { latencyMs: 12 }),
   now: NOW,
   sampled: true,
   usage: machineUsage(day, "edge-7"),
@@ -116,9 +86,6 @@ const textOf = (html: string) =>
     .join(" ")
     .replaceAll(/\s+/gu, " ")
     .trim();
-
-const lineOf = (html: string) =>
-  /<path class="stroke-current" d="(?<d>[^"]*)"/u.exec(html)?.groups?.d ?? "";
 
 describe("a week of usage", () => {
   test("is 84 buckets of two hours, each the mean of its hours' means and the highest peak", () => {

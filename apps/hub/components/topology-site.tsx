@@ -2,14 +2,15 @@ import { memo } from "react";
 import type { CSSProperties, PropsWithChildren } from "react";
 
 import { SystemMark } from "@/components/brand";
-import { Badge, UNDERLINED_LINK } from "@/components/frame";
+import { DocsLink } from "@/components/docs-link";
+import { Badge } from "@/components/frame";
 import { RunMark, SeverityMark, StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { SubjectMark } from "@/components/subject-mark";
 import { systemBrand } from "@/lib/brands";
 import { countText, listed, msText } from "@/lib/count";
-import { countWords, DAEMON_DOCS } from "@/lib/host";
+import { countWords } from "@/lib/host";
 import { latencyOf } from "@/lib/machines";
 import { REACHES, REACH_LABEL } from "@/lib/reach";
 import type { Reach } from "@/lib/reach";
@@ -329,15 +330,10 @@ const Reached = ({
 
 /** Where a person reads how a machine comes to tell what runs on it. `on` names it for a screen reader. */
 export const InstallLink = ({ on }: { on?: string }) => (
-  <a
-    className={UNDERLINED_LINK}
-    href={DAEMON_DOCS}
-    rel="noreferrer"
-    target="_blank"
-  >
+  <DocsLink to="daemon.md#install-the-daemon-as-root">
     Install devboxd as root
     {on === undefined ? null : <span className="sr-only">{` on ${on}`}</span>}
-  </a>
+  </DocsLink>
 );
 
 const Nothing = ({ site }: { site: Site }) => {

@@ -38,7 +38,7 @@ export const chosenSpec = ({ chosen }: Machine) =>
 export const fleetSkills = (machines: readonly Machine[]) =>
   machines.flatMap(({ chosen }) => chosen?.skills ?? []);
 
-/** What the Setup section follows of a machine's report. */
+/** What the Workspace tab follows of a machine's report. */
 export const reportOf = (machine: Machine) =>
   ({ chosen: chosenSpec(machine), runs: machine.runs }) satisfies Report;
 
@@ -311,7 +311,7 @@ export const shownDrift = (machine: Machine, { request }: SetupState) =>
   WORKING.has(request.phase) || isSettingUp(machine) ? null : driftOf(machine);
 
 /**
- * What the Setup tab marks, so another tab shows it too: a change on its way from the click on
+ * What the Workspace tab marks, so another tab shows it too: a change on its way from the click on
  * Apply until its run ends, or the last one failed, whether the hub refused it or the run did.
  */
 export const applyMark = ({ message, request }: SetupState) => {

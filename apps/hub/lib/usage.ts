@@ -76,9 +76,9 @@ const known = (values: Series) => values.filter(isReading);
 const meanOf = (values: readonly number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
-const daySlots = (sampleSeconds: number, count: number) =>
+const daySlots = (sampleSeconds: number) =>
   ({
-    count,
+    count: BAR_COUNT,
     slotSeconds: sampleSeconds,
     spanSeconds: DAY_SECONDS,
   }) satisfies Slots;
@@ -105,18 +105,11 @@ const bucketsOf = (
   );
 
 /**
- * The samples of one reading in `count` buckets that together cover a day, as the latency chart
+ * The samples of one reading in `BAR_COUNT` buckets that together cover a day, as the latency chart
  * buckets its own: each bucket's mean and peak, or null for a bucket with no sample.
  */
-export const usageBuckets = (
-  samples: Series,
-  sampleSeconds: number,
-  count: number = BAR_COUNT
-) =>
-  bucketsOf(
-    { average: samples, peak: samples },
-    daySlots(sampleSeconds, count)
-  );
+export const usageBuckets = (samples: Series, sampleSeconds: number) =>
+  bucketsOf({ average: samples, peak: samples }, daySlots(sampleSeconds));
 
 const perOf = (peak: number) =>
   RATE_STEPS.findLast((step) => peak >= step) ?? 1;
@@ -154,49 +147,30 @@ const summaryOf = (
 };
 
 /**
- * What a reading did over the day: its mean and peak, as whole percents or for network whole
- * kilobytes a second, when the peak fell, the newest sample's level, and the top
- * of a scale that holds every sample. A load past 100% raises the scale; CPU, memory and disk
- * never pass it. Network has no level and no 100%: its scale fits its peak, counted in `per`
- * samples to each step of the scale. Null when there is no sample.
- */
-export const usageSummary = (
-  samples: Series,
-  key: VitalKey,
-  {
-    generatedAt,
-    sampleSeconds,
-  }: Pick<Snapshot, "generatedAt"> & Pick<Snapshot["history"], "sampleSeconds">,
-  count: number = BAR_COUNT
-) =>
-  summaryOf(
-    { average: samples, peak: samples },
-    key,
-    Date.parse(generatedAt),
-    daySlots(sampleSeconds, count)
-  );
-
-/**
  * Everything a machine's page draws of each reading over the day: its buckets, what each bucket's
- * popover says, and the day's summary, null when there is no sample.
+ * popover says, and the day's summary, null when there is no sample. A load past 100% raises its
+ * scale. Network has no level and no 100%, so its scale fits its peak, counted in `per`.
  */
 export const machineUsage = (
   snapshot: Pick<Snapshot, "generatedAt" | "history">,
   name: string
 ) => {
   const heads = dayHeads(snapshot);
+  const { sampleSeconds } = snapshot.history;
 
   const dayOf = (key: VitalKey) => {
     const samples = usageOf(snapshot.history, name, key);
-    const buckets = usageBuckets(samples, snapshot.history.sampleSeconds);
+    const buckets = usageBuckets(samples, sampleSeconds);
 
     return {
       buckets,
       readouts: usageReadouts(heads, buckets, key),
-      summary: usageSummary(samples, key, {
-        generatedAt: snapshot.generatedAt,
-        sampleSeconds: snapshot.history.sampleSeconds,
-      }),
+      summary: summaryOf(
+        { average: samples, peak: samples },
+        key,
+        Date.parse(snapshot.generatedAt),
+        daySlots(sampleSeconds)
+      ),
     };
   };
 

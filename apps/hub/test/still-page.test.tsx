@@ -7,7 +7,7 @@ import { createHubStore } from "@/lib/store";
 import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { step } from "./support/step";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });

@@ -5,7 +5,7 @@ import type { Machine } from "@/lib/machines";
 import { actsOn, mendOf } from "@/lib/project-acts";
 import type { Project } from "@/lib/projects";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project, release } from "./support/projects";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");

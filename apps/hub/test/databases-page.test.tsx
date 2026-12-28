@@ -9,6 +9,7 @@ import type { Machine } from "@/lib/machines";
 import { loseFocus } from "./support/focus";
 import { project } from "./support/projects";
 import { settle, settledStep, step } from "./support/step";
+import { typeIn } from "./support/type-in";
 import { endVisits, visit } from "./support/visit";
 
 const HUB = { key: "pub-key-123", url: "https://hub.example.com" };
@@ -174,13 +175,7 @@ const type = async (label: string, text: string) => {
   const input = field(label);
 
   await step(() => {
-    if (input !== undefined) {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value"
-      )?.set?.call(input, text);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    typeIn(input, text);
   });
 };
 

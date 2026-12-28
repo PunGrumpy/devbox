@@ -10,7 +10,6 @@ import {
 } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { NewMachineProps } from "@/components/new-machine";
@@ -26,8 +25,10 @@ import {
 import { hrefOf, parseRoute } from "@/lib/route";
 import { getHubState } from "@/lib/store";
 
-import { machine } from "./support/live-page";
+import { createDrawing } from "./support/drawing";
+import { machine } from "./support/machine";
 import { settledStep } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const KEY = "k".repeat(43);
 const CODE = "made-up-code";
@@ -64,7 +65,6 @@ GlobalRegistrator.register({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
 const { NewMachine } = await import("@/components/new-machine");
 
 const MINUTES_10 = 600_000;
@@ -119,32 +119,21 @@ const server = (
     },
   });
 
-let root: Root | null = null;
+const { draw, leave } = createDrawing();
 
 const show = async (
   machines: readonly Machine[] = [],
   { box, enroll = true, way }: Partial<NewMachineProps> = {}
 ) => {
-  if (root === null) {
-    const host = document.createElement("div");
-
-    document.body.append(host);
-    root = createRoot(host);
-  }
-
-  const shown = root;
-
-  await settledStep(() => {
-    shown.render(
-      <NewMachine
-        enroll={enroll}
-        hubKey={KEY}
-        machines={machines}
-        {...(box === undefined ? {} : { box })}
-        {...(way === undefined ? {} : { way })}
-      />
-    );
-  });
+  await draw(
+    <NewMachine
+      enroll={enroll}
+      hubKey={KEY}
+      machines={machines}
+      {...(box === undefined ? {} : { box })}
+      {...(way === undefined ? {} : { way })}
+    />
+  );
 };
 
 beforeEach(() => {
@@ -154,11 +143,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await settledStep(() => {
-    root?.unmount();
-  });
-  root = null;
-  document.body.replaceChildren();
+  await leave();
   jest.useRealTimers();
   setSystemTime();
 });
@@ -197,11 +182,7 @@ const nameField = () => {
 
 const type = async (typed: string) => {
   await settledStep(() => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(nameField(), typed);
-    nameField().dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(nameField(), typed);
   });
 };
 

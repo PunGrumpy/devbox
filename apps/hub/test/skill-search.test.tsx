@@ -20,21 +20,13 @@ import {
   SearchFailedError,
   typedRef,
 } from "@/lib/skill-search";
-import { skillRefOf, toggledRef } from "@/lib/skills";
+import { toggledRef } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 import { getHubState } from "@/lib/store";
 
+import { refOf } from "./support/skills";
 import { settle, step } from "./support/step";
-
-const refOf = (text: string) => {
-  const ref = skillRefOf(text);
-
-  if (ref === null) {
-    throw new Error(`${text} is not a ref`);
-  }
-
-  return ref;
-};
+import { typeIn } from "./support/type-in";
 
 const FOUND = {
   grill: [{ installs: 3120, ref: "acme-tools/agent-skills@grill-me" }],
@@ -178,11 +170,7 @@ const type = async (text: string) => {
     const input = field();
 
     input.focus();
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(input, text);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    typeIn(input, text);
   });
 };
 

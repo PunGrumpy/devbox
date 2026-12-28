@@ -1,7 +1,7 @@
 import { Unknown } from "@/components/frame";
 import { RunMark, SeverityMark } from "@/components/mark";
-import { When } from "@/components/project-releases";
 import { Offline } from "@/components/standing";
+import { When } from "@/components/when";
 import {
   backupKind,
   databaseStanding,

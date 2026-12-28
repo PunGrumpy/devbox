@@ -59,7 +59,7 @@ const UpdateIt = ({ name }: { name: string }) => (
 
 /**
  * One request to a machine to set itself up with a spec, followed until its run ends. `state`
- * holds what the Setup section shows, and `apply` sends a spec.
+ * holds what the Workspace tab shows, and `apply` sends a spec.
  */
 export const useApply = (machine: Machine) => {
   const [state, dispatch] = useReducer(setupReducer, machine, (first) =>

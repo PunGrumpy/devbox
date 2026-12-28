@@ -11,7 +11,7 @@ import type { Spec } from "@/lib/recipe";
 import { reportOf, setupReducer, setupStart } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { textOf } from "./support/markup";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });

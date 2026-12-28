@@ -9,7 +9,7 @@ import type { Project } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
 import { parseRoute } from "@/lib/route";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { elementsOf } from "./support/markup";
 import { project, release } from "./support/projects";
 

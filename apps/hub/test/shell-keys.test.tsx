@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { Host } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
-import { livePage, machine } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { machine } from "./support/machine";
 import { step } from "./support/step";
+import { typeIn } from "./support/type-in";
 
 const { leave, show } = livePage(1280);
 
@@ -446,13 +448,7 @@ describe("what a screen reader hears of search", () => {
     expect(region?.textContent).toBe("");
 
     await step(() => {
-      const input = field();
-
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value"
-      )?.set?.call(input, "zzz");
-      input?.dispatchEvent(new Event("input", { bubbles: true }));
+      typeIn(field(), "zzz");
     });
 
     expect(region?.textContent).toBe("No results for “zzz”");

@@ -279,19 +279,27 @@ export const enrollAgain = (
     : null;
 };
 
-/** The ops this hub would take for `machine` now, as {@link withheldOf} decides each. */
-export const allowedOps: (machine: Machine) => ReadonlySet<RootOp> = remember(
+const opsOn: (machine: Machine) => ReadonlySet<RootOp> = remember(
   (machine: Machine) =>
     new Set(ROOT_OPS.filter((op) => withheldOf(machine, [op]) === null))
 );
 
+const NO_OPS: ReadonlySet<RootOp> = new Set();
+
+/**
+ * The ops this hub would take for `machine` now, as {@link withheldOf} decides each, and none where
+ * the hub does not list the machine.
+ */
+export const allowedOps = (machine: Machine | null | undefined) =>
+  machine === null || machine === undefined ? NO_OPS : opsOn(machine);
+
+/** Whether the hub can ask `machine` to run a project now. */
+export const takesProjects = (machine: Machine) =>
+  allowedOps(machine).has("project");
+
 /** A dump takes a lower role than a restore, though both are `backup-database`. */
 export const canDump = (machine: Machine) =>
   withheldOf(machine, ["backup-database"], { act: "dump" }) === null;
-
-/** Where the docs say how to install devboxd on a machine and what `enroll` takes. */
-export const DAEMON_DOCS =
-  "https://github.com/PunGrumpy/devbox/blob/main/docs/daemon.md#install-the-daemon-as-root";
 
 /** How often devboxd sends what it reads, as `REPORT_MS` in `packages/daemon/src/dial.ts` says. */
 export const REPORT_MS = 60_000;

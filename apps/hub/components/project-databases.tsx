@@ -5,7 +5,7 @@ import { useState } from "react";
 import {
   ConnectForm,
   ConnectionRow,
-  ConnectNote,
+  ConnectNotes,
   useConnectsTo,
 } from "@/components/database-connect";
 import { DatabaseStandingText } from "@/components/database-parts";
@@ -147,18 +147,11 @@ export const ProjectDatabases = ({
           ))}
         </ul>
       )}
-      {connects.length === 0 ? null : (
-        <div className="border-line flex flex-col gap-3 border-t p-4 empty:hidden">
-          {connects.map((connect) => (
-            <ConnectNote
-              connect={connect}
-              key={connect.database.name}
-              machine={machine}
-              projects={[project]}
-            />
-          ))}
-        </div>
-      )}
+      <ConnectNotes
+        connects={connects}
+        machine={machine}
+        projects={[project]}
+      />
       {open && canConnect ? (
         <ConnectForm
           databases={here}

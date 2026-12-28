@@ -20,11 +20,11 @@ export interface Gauge {
   readonly text: string;
 }
 
-/** How many of `segments` a percent lights, rounded, none at 0 and all from 100. */
-export const litOf = (percent: number, segments = SEGMENTS) =>
+/** How many segments a percent lights, rounded, none at 0 and all from 100. */
+export const litOf = (percent: number) =>
   Math.min(
-    segments,
-    Math.max(0, Math.round((Math.max(0, percent) / PERCENT) * segments))
+    SEGMENTS,
+    Math.max(0, Math.round((Math.max(0, percent) / PERCENT) * SEGMENTS))
   );
 
 /** A percent of one core as the page writes it: `0.4%` under ten, whole from there, `240%` past one core. */

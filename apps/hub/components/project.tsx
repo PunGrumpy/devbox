@@ -9,6 +9,7 @@ import {
   useShownDeploy,
 } from "@/components/deploy";
 import { CopyDeployKey, DeployKeyPanel } from "@/components/deploy-key";
+import { DocsLink } from "@/components/docs-link";
 import { Fact, Facts, RunsOn } from "@/components/facts";
 import { EmptyCard, Panel, PILL, UNDERLINED_LINK } from "@/components/frame";
 import { OpsNote } from "@/components/host";
@@ -36,7 +37,6 @@ import {
   Back,
   NewestReleases,
   Of,
-  When,
 } from "@/components/project-releases";
 import { RemoveProject } from "@/components/remove-project";
 import { Secrets } from "@/components/secrets";
@@ -45,6 +45,7 @@ import { StandingText } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
+import { When } from "@/components/when";
 import { databasesIn, databasesOf, databasesOn } from "@/lib/databases";
 import { allowedOps, unmetOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
@@ -64,9 +65,6 @@ import { hostAndPath, repoPage } from "@/lib/repo";
 import { hrefOf, PROJECT_TAB_LABEL, PROJECT_TABS, router } from "@/lib/route";
 import type { ProjectTab, Route } from "@/lib/route";
 import { tabIdsOf } from "@/lib/tabs";
-
-const OPEN_PORTS =
-  "https://github.com/PunGrumpy/devbox/blob/main/docs/projects.md#open-the-ports-on-t3os";
 
 const Source = ({ project }: { project: Project }) => {
   const { image, url } = project.source;
@@ -122,15 +120,7 @@ const keepsPortsShut = (machine: Machine | null, { domains }: Project) =>
 const PortsShut = () => (
   <p className="text-muted text-xs">
     t3os keeps ports 80 and 443 shut until you{" "}
-    <a
-      className={UNDERLINED_LINK}
-      href={OPEN_PORTS}
-      rel="noreferrer"
-      target="_blank"
-    >
-      open them
-    </a>
-    .
+    <DocsLink to="projects.md#open-the-ports-on-t3os">open them</DocsLink>.
   </p>
 );
 
@@ -260,8 +250,6 @@ const OPS_ON = {
   settings: ["project", "remove-project", "project-secret"],
 } as const satisfies Record<ProjectTab, readonly RootOp[]>;
 
-const NOTHING_ALLOWED: ReadonlySet<RootOp> = new Set();
-
 interface HeldProps {
   hub: DaemonHub | null;
   machine: Machine | null;
@@ -354,7 +342,7 @@ const Known = ({
   troubles,
 }: KnownProps) => {
   const base = useId();
-  const allowed = machine === null ? NOTHING_ALLOWED : allowedOps(machine);
+  const allowed = allowedOps(machine);
   const readable = allowed.has("project-log");
   const control = useDeploy(project);
   const shown = releaseNamed(project, useShownDeploy(project));
@@ -581,7 +569,7 @@ export const ProjectActions = ({
           <LinkOutIcon />
         </a>
       )}
-      {machine !== undefined && allowedOps(machine).has("project") ? (
+      {allowedOps(machine).has("project") ? (
         <PageLink
           className={PILL}
           href={hrefOf({

@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import type { Rex } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
-import { livePage, machine } from "./support/live-page";
+import { livePage } from "./support/live-page";
+import { machine } from "./support/machine";
 import { settledStep } from "./support/step";
 
 const { show } = livePage(1280);

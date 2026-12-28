@@ -140,7 +140,7 @@ const Offer = ({ connect, machine, project }: OfferProps) => {
   const { asking, send } = useDeploy(project);
   const { deployment, name } = project;
   const isDeploying = deployment.next !== null;
-  const canDeploy = machine !== null && allowedOps(machine).has("deploy");
+  const canDeploy = allowedOps(machine).has("deploy");
 
   const said = () => {
     if (isDeploying) {
@@ -246,13 +246,30 @@ export const ConnectNote = ({
   );
 };
 
+interface ConnectNotesProps extends Omit<ConnectNoteProps, "connect"> {
+  connects: readonly Connect[];
+}
+
+/** How each connection this page asked for goes, under the list they join. */
+export const ConnectNotes = ({ connects, ...rest }: ConnectNotesProps) =>
+  connects.length === 0 ? null : (
+    <div className="border-line flex flex-col gap-3 border-t p-4 empty:hidden">
+      {connects.map((connect) => (
+        <ConnectNote
+          {...rest}
+          connect={connect}
+          key={`${connect.asked.project}/${connect.database.name}`}
+        />
+      ))}
+    </div>
+  );
+
 interface ConnectionActsProps {
   connection: Connection;
   database: FleetDatabase;
 }
 
-/** Disconnects a project from a database, and finishes a connection that was cut off. */
-export const ConnectionActs = ({
+const ConnectionActs = ({
   connection: { connected, env, project },
   database,
 }: ConnectionActsProps) => {

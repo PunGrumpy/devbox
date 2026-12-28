@@ -8,6 +8,7 @@ import { isSshRepo } from "@/lib/repo";
 
 import type { Dataset } from "./datasets";
 import { worstNameOf } from "./datasets";
+import { refuse } from "./refuse";
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * SECOND;
@@ -15,7 +16,7 @@ const STALE_MS = 48 * HOUR;
 const STEP_MS = 5 * SECOND;
 const STUCK_MS = 24 * HOUR;
 const LINE_MS = 700;
-const BACKUP_MS = 6 * SECOND;
+export const BACKUP_MS = 6 * SECOND;
 const KEY_ADDED_MS = 20 * SECOND;
 const DAYS = 30;
 const DAY_CHECKS = 1440;
@@ -44,7 +45,8 @@ const commit = (seed: string) =>
 const digest = (seed: string) =>
   `sha256:${new Bun.CryptoHasher("sha256").update(seed).digest("hex")}`;
 
-const ago = (hours: number) => new Date(started - hours * HOUR).toISOString();
+export const ago = (hours: number) =>
+  new Date(started - hours * HOUR).toISOString();
 
 const release = (
   project: string,
@@ -629,9 +631,6 @@ export const troublesIn = (dataset: Dataset) =>
       return troubles.length === 0 ? [] : [[machine, troubles]];
     })
   );
-
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status });
 
 const accept = (project: string, id: string) =>
   Response.json({ project, release: id }, { status: HTTP_ACCEPTED });

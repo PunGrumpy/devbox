@@ -1,3 +1,4 @@
+import { askOnce } from "@/lib/ask-once";
 import { requestSignInWay } from "@/lib/auth";
 import type { FetchLike, SignedIn } from "@/lib/auth";
 import { createTurns } from "@/lib/turns";
@@ -105,8 +106,6 @@ export const createMeStore = (
   return { refresh, subscribe, getState: () => state };
 };
 
-const ask: FetchLike = async (url, init) => await fetch(url, init);
-
-export const meStore = createMeStore(ask);
+export const meStore = createMeStore(askOnce);
 
 export const getServerMe = () => ASKING;

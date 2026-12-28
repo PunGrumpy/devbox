@@ -10,7 +10,7 @@ import {
 import type { Change } from "@/lib/record";
 import { hrefOf } from "@/lib/route";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
 import { project } from "./support/projects";
 import { change } from "./support/record";
 import { entriesOf, HUB } from "./support/table";

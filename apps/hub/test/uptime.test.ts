@@ -5,6 +5,8 @@ import type { Machine, Outage } from "@/lib/machines";
 import { dayReadouts, heldFor, percentText, uptimeOf } from "@/lib/uptime";
 import type { Uptime } from "@/lib/uptime";
 
+import { machine as machineNamed } from "./support/machine";
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = new Date(2026, 11, 8, 12, 0).getTime();
@@ -25,25 +27,7 @@ const states = (month: Uptime | null) =>
   month?.days.map(({ state }) => state) ?? [];
 
 const machine = (name: string, over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
-    chosen: null,
-    devbox: null,
-    here: false,
-    installed: null,
-    kind: "computer",
-    name,
-    rex: null,
-    runs: null,
-    spoke: null,
-    state: "online",
-    t3: null,
-    tailscale: null,
-    tunnel: null,
-    units: null,
-    vitals: null,
-    ...over,
-  }) satisfies Machine;
+  machineNamed(name, { kind: "computer", spoke: null, ...over });
 
 describe("a machine's last 30 days", () => {
   test("are 30 days, oldest first, the one with an outage marked down for how long it lasted", () => {

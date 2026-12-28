@@ -9,6 +9,7 @@ import {
 } from "@/components/actions";
 import { BrandTile } from "@/components/brand";
 import { Command } from "@/components/command";
+import { DocsLink } from "@/components/docs-link";
 import { EmptyCard, PANEL, UNDERLINED_LINK } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { SortArrow } from "@/components/icons";
@@ -24,7 +25,6 @@ import {
   allowedOps,
   BUSIEST,
   countWords,
-  DAEMON_DOCS,
   ENROLL_CAVEAT,
   enrollAgain,
   enrollCommand,
@@ -61,14 +61,9 @@ export const NoDaemon = ({ machine }: { machine: Machine }) =>
   ) : (
     <EmptyCard>
       {`No report from the daemon on ${machine.name}. `}
-      <a
-        className={UNDERLINED_LINK}
-        href={DAEMON_DOCS}
-        rel="noreferrer"
-        target="_blank"
-      >
+      <DocsLink to="daemon.md#install-the-daemon-as-root">
         Install devboxd as root
-      </a>
+      </DocsLink>
       {" on Linux with systemd."}
     </EmptyCard>
   );
@@ -158,14 +153,9 @@ export const OpsNote = ({
         <>
           {" "}
           <Flagged text={again} />{" "}
-          <a
-            className={UNDERLINED_LINK}
-            href={DAEMON_DOCS}
-            rel="noreferrer"
-            target="_blank"
-          >
+          <DocsLink to="daemon.md#install-the-daemon-as-root">
             How to run devboxd enroll
-          </a>
+          </DocsLink>
         </>
       )}
     </p>

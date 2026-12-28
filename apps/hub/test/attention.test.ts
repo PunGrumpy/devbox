@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { attention, keyOf, saidOf, worstOf } from "@/lib/attention";
 import { isSampled, snapshotSchema } from "@/lib/machines";
-import type { Host, Machine, Run, Snapshot } from "@/lib/machines";
+import type { Host, Machine, Snapshot } from "@/lib/machines";
 
-import { machine } from "./support/live-page";
+import { machine } from "./support/machine";
+import { run, t3 } from "./support/reports";
 
 const GB = 1024 ** 3;
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -32,32 +33,12 @@ const snapshot = (
     tailscale: true,
   }) satisfies Snapshot;
 
-const run = (over: Partial<Run> = {}) =>
-  ({
-    endedAt: "2026-12-02T09:48:00Z",
-    id: "20261202T094600000Z-aaa",
-    startedAt: "2026-12-02T09:46:00Z",
-    status: "ok",
-    tail: [],
-    what: "apply",
-    ...over,
-  }) satisfies Run;
-
 const vitals = (load: number, memory: number, disk: number) => ({
   load,
   cpu: null,
   disk: { total: 200 * GB, used: (disk / 100) * 200 * GB },
   memory: { total: 16 * GB, used: (memory / 100) * 16 * GB },
   network: null,
-});
-
-const t3 = (version: string) => ({
-  environmentId: "env-1",
-  label: "T3 Code",
-  latencyMs: 40,
-  link: null,
-  url: null,
-  version,
 });
 
 const lacking = {
@@ -408,7 +389,7 @@ describe("what needs attention", () => {
     ]);
   });
 
-  test("says what a machine chose and lacks, with Try again when the Setup section could send it", () => {
+  test("says what a machine chose and lacks, with Try again when the Workspace tab could send it", () => {
     expect(sentences([machine("edge-9", lacking)])).toEqual([
       {
         action: "retry",

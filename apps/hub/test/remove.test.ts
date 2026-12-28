@@ -9,26 +9,11 @@ import {
 } from "@/lib/actions";
 import type { Machine } from "@/lib/machines";
 
+import { machine } from "./support/machine";
+
 const KEY = "made-up-hub-key-0123456789abcdefghijklmnopq";
 
-const base: Machine = {
-  apps: [],
-  devbox: null,
-  here: false,
-  rex: null,
-  kind: "computer",
-  name: "edge-7",
-  spoke: "trusted",
-  state: "online",
-  t3: null,
-  tailscale: null,
-  chosen: null,
-  installed: null,
-  runs: null,
-  tunnel: null,
-  units: null,
-  vitals: null,
-};
+const base: Machine = machine("edge-7", { kind: "computer" });
 
 const machineWith = (over: Partial<Machine>) => ({ ...base, ...over });
 

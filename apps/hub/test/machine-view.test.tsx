@@ -17,7 +17,6 @@ import type {
   Host,
   Machine,
   Outage,
-  Run,
   Snapshot,
 } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
@@ -28,7 +27,9 @@ import type { SetupEvent, SetupState } from "@/lib/setup";
 import { tableRows } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
 
+import { machine as machineNamed } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
+import { run } from "./support/reports";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 const LATEST = "0.9.4";
@@ -52,25 +53,14 @@ const tailscale = (lastSeen: string | null = null) => ({
 });
 
 const machine = (over: Partial<Machine> = {}) =>
-  ({
-    apps: [],
+  machineNamed("edge-7", {
     chosen: { agents: ["claude"], apps: ["t3"], tools: ["node"], skills: [] },
-    devbox: null,
-    here: false,
     installed: { agents: ["claude"], tools: ["node"] },
-    kind: "vm",
-    name: "edge-7",
-    rex: null,
     runs: [],
-    spoke: "trusted",
-    state: "online",
     t3: t3(),
     tailscale: tailscale(),
-    tunnel: null,
-    units: null,
-    vitals: null,
     ...over,
-  }) satisfies Machine;
+  });
 
 const failing = (unit: string) => ({
   unit,
@@ -92,17 +82,6 @@ const HOST: Host = {
   swap: null,
   updates: null,
 };
-
-const run = (over: Partial<Run> = {}) =>
-  ({
-    endedAt: "2026-12-02T09:48:00Z",
-    id: "20261202T094600000Z-aaa",
-    startedAt: "2026-12-02T09:46:00Z",
-    status: "ok",
-    tail: [],
-    what: "apply",
-    ...over,
-  }) satisfies Run;
 
 interface Heard {
   cloudflare?: Cloudflare | null;

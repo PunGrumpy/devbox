@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import type { FetchLike } from "@/lib/auth";
 import { WAIT_MS } from "@/lib/wait";
 
 const settingsSchema = z.object({
@@ -28,9 +27,9 @@ export type SettingsAnswer =
 const HTTP_UNAUTHORIZED = 401;
 
 /** Asks the hub how it is set up. */
-export const requestHubSettings = async (request: FetchLike = fetch) => {
+export const requestHubSettings = async () => {
   try {
-    const response = await request("/api/settings", {
+    const response = await fetch("/api/settings", {
       cache: "no-store",
       signal: AbortSignal.timeout(WAIT_MS["sign-in"]),
     });

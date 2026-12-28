@@ -15,9 +15,10 @@ import {
 } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { Back, Of, Role, When } from "@/components/project-releases";
+import { Back, Of, Role } from "@/components/project-releases";
 import { Offline } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
+import { When } from "@/components/when";
 import { useFilled } from "@/lib/filled";
 import { allowedOps } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
