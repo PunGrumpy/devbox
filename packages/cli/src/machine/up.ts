@@ -43,13 +43,16 @@ import { checkoutOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
+  moveOwed,
   OWED_DEPENDENCIES,
   OWED_SETUP,
   OWED_T3,
+  owedMove,
   readOwed,
   settle,
   writeOwed,
 } from "@devbox/machine/owed.ts";
+import { AbsolutePath, isUnderRoot } from "@devbox/machine/paths.ts";
 import { whileSettingUp } from "@devbox/machine/setting-up.ts";
 import {
   gitEntries,
@@ -111,6 +114,12 @@ import {
   OWED_APPS,
   recordChosenApps,
 } from "./ensure-apps.ts";
+import {
+  copyBeside,
+  KEPT_IN_DATA,
+  mendLinks,
+  placeLink,
+} from "./home-links.ts";
 import { isHubsRun, sinceLastRun } from "./last-flags.ts";
 import type { AskedFlags } from "./last-flags.ts";
 import {
@@ -350,7 +359,11 @@ const gather = (
   npm: string,
   saved: Facts["agents"]["saved"],
   carried: boolean,
-  was: { readonly baseDir: string; readonly listsMoved: boolean }
+  was: {
+    readonly data: string;
+    readonly baseDir: string;
+    readonly listsMoved: boolean;
+  }
 ) =>
   Effect.gen(function* () {
     const host = yield* Host;
@@ -411,11 +424,7 @@ const gather = (
 
     const links = new Map(
       yield* Effect.forEach(
-        [
-          `${ctx.home}/.agents`,
-          `${ctx.home}/.config/gh`,
-          `${ctx.home}/.config/git`,
-        ],
+        Object.values(KEPT_IN_DATA).map((name) => path.join(ctx.home, name)),
         (file) =>
           Effect.map(
             fs.readLink(file).pipe(Effect.option),
@@ -668,6 +677,7 @@ const gather = (
       restartOwed: owed.has(OWED_T3),
       baseDirMoved: was.baseDir !== config.baseDir,
       listsMoved: was.listsMoved,
+      dataWas: was.data,
       t3: { installed, latest, waits: false },
       linger: lingering,
     } satisfies Facts;
@@ -700,7 +710,10 @@ const describe = (change: Change) =>
     Write: ({ path: file }) => `wrote ${file}`,
     Git: ({ key, values }) =>
       `git config --global ${key} = ${values.map((v) => JSON.stringify(v)).join(", ")}`,
-    Link: ({ path: file, target }) => `linked ${file} -> ${target}`,
+    Link: ({ path: file, target }) =>
+      file === target
+        ? `moved what ${file} led to back into it`
+        : `linked ${file} -> ${target}`,
     InstallT3: ({ from, to }) =>
       `t3 ${Option.getOrElse(from, () => "none")} -> ${to}`,
     InstallAgent: ({ id }) =>
@@ -910,61 +923,7 @@ const apply = (
             }
           )
         ),
-      Link: ({ path: file, target }) =>
-        Effect.gen(function* () {
-          const empty = (dir: string) =>
-            fs.readDirectory(dir).pipe(
-              Effect.map((entries) => entries.length === 0),
-              Effect.orElseSucceed(() => false)
-            );
-
-          const move = (from: string, to: string) =>
-            fs
-              .rename(from, to)
-              .pipe(
-                Effect.catchTag("PlatformError", () =>
-                  fs
-                    .copy(from, to)
-                    .pipe(Effect.andThen(fs.remove(from, { recursive: true })))
-                )
-              );
-
-          const link = yield* fs.readLink(file).pipe(Effect.option);
-
-          const isFree = !(yield* fs.exists(target)) || (yield* empty(target));
-
-          if (Option.isSome(link)) {
-            if (isFree && (yield* fs.exists(file))) {
-              yield* fs.copy(yield* fs.realPath(file), target);
-            }
-
-            yield* fs.remove(file);
-          } else if (yield* fs.exists(file)) {
-            if (isFree) {
-              yield* fs.remove(target, { recursive: true, force: true });
-              yield* fs.makeDirectory(path.dirname(target), {
-                recursive: true,
-              });
-              yield* move(file, target);
-            } else if (yield* empty(file)) {
-              yield* fs.remove(file, { recursive: true });
-            } else {
-              const aside = `${file}.devbox-${Date.now()}`;
-              yield* fs.rename(file, aside);
-              yield* out.warn(
-                `${file} and ${target} both held files; kept ${target} and moved the other to ${aside}`
-              );
-            }
-          }
-
-          yield* fs.makeDirectory(target, { recursive: true });
-          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-          yield* fs.symlink(target, file);
-        }).pipe(
-          Effect.catchTag("PlatformError", (error) =>
-            Effect.fail(fsFailed(error))
-          )
-        ),
+      Link: (link) => placeLink(link).pipe(Effect.mapError(fsFailed)),
       InstallT3: ({ to }) =>
         must(
           [
@@ -1227,7 +1186,12 @@ const oweChanges = (
 
     yield* writeOwed(
       home,
-      new Set([...kept, ...starts, ...(setup ? [OWED_SETUP] : [])])
+      new Set([
+        ...kept,
+        ...starts,
+        ...(setup ? [OWED_SETUP] : []),
+        ...(facts.listsMoved ? [owedMove(config.data)] : []),
+      ])
     );
 
     return {
@@ -1475,6 +1439,70 @@ const listsDir = (
     return isThere ? was.value.data : data;
   });
 
+const finishMoveFirst = (home: string, data: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const to = Option.getOrElse(moveOwed(yield* readOwed(home)), () => data);
+
+    const isThere = yield* fs
+      .exists(to)
+      .pipe(Effect.orElseSucceed(() => false));
+
+    if (to !== data && isThere) {
+      return yield* new UpFailed({
+        message: `devbox up began to move this machine to ${to} and did not finish`,
+        hint: `run \`devbox up --data ${shellQuote(to)}\` first. After that you can move it again`,
+      });
+    }
+  });
+
+const noteLeft = (
+  left: string,
+  config: MachineConfig,
+  home: string,
+  self: readonly string[]
+) =>
+  Effect.gen(function* () {
+    if (left === config.data) {
+      return;
+    }
+
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+    const root = AbsolutePath.make(left);
+
+    const behind = yield* Effect.filter(
+      [
+        { dir: path.join(left, ".t3"), holds: "T3 Code's threads" },
+        {
+          dir: path.join(left, ".claude"),
+          holds: "Claude Code's login and history",
+        },
+      ],
+      ({ dir }) =>
+        dir === config.baseDir
+          ? Effect.succeed(false)
+          : fs.exists(dir).pipe(Effect.orElseSucceed(() => false))
+    );
+
+    const used =
+      left === home
+        ? []
+        : [config.baseDir, config.workspace, ...self].filter((file) =>
+            isUnderRoot(file, root)
+          );
+
+    yield* out.note(
+      [
+        `${left} stays as it is`,
+        ...behind.map(
+          ({ dir, holds }) => `${dir} did not come along: ${holds}`
+        ),
+        ...(used.length > 0 ? [`still in use: ${used.join(", ")}`] : []),
+      ].join(". ")
+    );
+  });
+
 const noteStopYourself = (supervisor: Supervisor, ended: readonly string[]) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -1516,14 +1544,17 @@ export const up = Command.make("up", upFlags, (given) =>
     yield* noJoinWhen(carried, given.join);
 
     const byHub = yield* isHubsRun(home);
+    const last = byHub ? Option.none() : yield* lastSetUp(home);
 
-    const { ended, flags, kept, was } = sinceLastRun(
-      given,
-      byHub ? Option.none() : yield* lastSetUp(home),
-      { home, hostname: host.hostname }
-    );
+    const { ended, flags, kept, was } = sinceLastRun(given, last, {
+      home,
+      hostname: host.hostname,
+    });
 
     const served = yield* serveConfig(flags, home);
+
+    yield* mendLinks(home).pipe(Effect.mapError(fsFailed));
+    yield* finishMoveFirst(home, served.data);
 
     const setUpBefore = yield* fs
       .exists(machineFile(home))
@@ -1617,7 +1648,7 @@ export const up = Command.make("up", upFlags, (given) =>
     const ranFrom = Option.getOrElse(was, () => config);
 
     const facts = yield* gather(config, ctx, npm, lists.savedAgents, carried, {
-      baseDir: ranFrom.baseDir,
+      ...ranFrom,
       listsMoved: listsIn !== config.data,
     });
 
@@ -1661,6 +1692,10 @@ export const up = Command.make("up", upFlags, (given) =>
     for (const skip of skips) {
       yield* out.note(`skipped ${skip.what}: ${skip.why}`);
     }
+
+    yield* Effect.forEach(changes.filter(Change.$is("Link")), copyBeside, {
+      discard: true,
+    }).pipe(Effect.mapError(fsFailed));
 
     const appsLeft = yield* leaveApps(
       apps.ids,
@@ -1711,6 +1746,8 @@ export const up = Command.make("up", upFlags, (given) =>
         yield* applied;
       }
     }
+
+    yield* settle(home, owedMove(config.data));
 
     const t3Answers = (knock: string, hint: string) =>
       Effect.gen(function* () {
@@ -1839,6 +1876,8 @@ export const up = Command.make("up", upFlags, (given) =>
       0
         ? "No changes. "
         : "";
+
+    yield* noteLeft(listsIn, config, home, host.self);
 
     yield* Option.match(answered, {
       onSome: ({ elapsed, where }) =>

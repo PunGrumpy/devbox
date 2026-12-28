@@ -662,6 +662,16 @@ class Played {
         return await tellWhatItAsks({ ...told, uninstall: [] });
       }
 
+      const half = /began to move this machine to (?<data>\S+) and/u.exec(
+        ran.err
+      )?.groups?.data;
+
+      if (half !== undefined && !("half" in told)) {
+        await this.upWith(["--data", half, "--name", "edge-7", "--restart"]);
+
+        return await tellWhatItAsks({ ...told, half: [] });
+      }
+
       const waits = / or --restart installs it$/mu.test(ran.err);
 
       if (waits && trouble === undefined && !("--restart" in told)) {
@@ -731,7 +741,13 @@ class Played {
     }
 
     const now = await this.recorded();
-    const lost = flags.find((each) => !now.includes(each));
+    const isT3Off = !has.includes("--apps t3");
+
+    const lost = flags.find(
+      (each) =>
+        !now.includes(each) &&
+        !(isT3Off && [PUBLIC_URL, "--public-url"].includes(each))
+    );
 
     if (lost !== undefined) {
       return `a pasted line turned off ${lost.replaceAll(m.base, "")}`;
@@ -995,8 +1011,8 @@ const staysBehind = (at: string, flags: Flags, returns: boolean) =>
     at.startsWith("/t3-own/") && flags.baseDir !== "own",
     /^\/home\/(?:\.t3|\.claude|\.config\/mise)\//u.test(at) && flags.moved,
     at.includes("/.t3/") && flags.baseDir === "own",
-    /\/(?:mise\/installs|\.claude\/skills)\//u.test(at) && returns,
-    at.startsWith("/home/.agents") && !flags.moved,
+    /\/(?:mise\/installs|\.claude\/skills|\.agents\.devbox-\d+)\//u.test(at) &&
+      returns,
   ].some(Boolean);
 
 const nodeMayStay = (flags: Flags) =>
@@ -1166,10 +1182,11 @@ const falls = async (
  * sends a hub the join token of another. A line somebody pastes, told nothing more, takes off
  * nothing the machine chose, turns off no flag, and ends no session that is open.
  *
- * A run that was killed while it moved T3 Code, with the next one going to a third place, may stop
- * and name the `t3 service uninstall` to run. The search runs it, and `devbox up` again. A `--data`
- * or `--base-dir` the machine left keeps what `staysBehind` names, and one it is back in also has
- * the tools mise and the skills Claude Code had there the last time.
+ * A run that goes elsewhere than one that was killed while it moved the machine stops, and names the
+ * `devbox up` or the `t3 service uninstall` to run first. The search runs it, and `devbox up` again.
+ * A `--data` or `--base-dir` the machine left keeps what `staysBehind` names, and one it is back in
+ * also has the tools mise and the skills Claude Code had there the last time, and beside the newer
+ * `.agents` the older one.
  *
  * `mayDiffer` leaves out what docs/apps.md and docs/agents.md say stays or depends on what the
  * machine chose before: T3 Code's own files once it is dropped, the network choice T3 keeps, the
