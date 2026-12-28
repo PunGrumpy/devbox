@@ -20,7 +20,6 @@ import {
   gitEntries,
   processEnv,
   profileScript,
-  settingsFor,
   shellQuote,
   SYSTEM_PATH,
   systemdQuote,
@@ -321,7 +320,7 @@ export const withPrettyHostname = (current: string, name: string) =>
     .join("");
 
 const pathLine = (config: MachineConfig) => {
-  const assignment = `PATH=${processEnv(settingsFor(config.data), SYSTEM_PATH).PATH}`;
+  const assignment = `PATH=${processEnv(config.data, SYSTEM_PATH).PATH}`;
 
   return `Environment=${systemdQuote(assignment)}`;
 };

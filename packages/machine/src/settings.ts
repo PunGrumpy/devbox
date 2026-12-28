@@ -44,12 +44,13 @@ export const settingsFor = (data: string) =>
 export const gitEntries = (settings: readonly Setting[]) =>
   settings.flatMap((setting) => (setting._tag === "Git" ? [setting] : []));
 
+/** What devbox sets for a process of its own, with its directories in front of `inheritedPath`. */
 export const processEnv = (
-  settings: readonly Setting[],
-  inheritedPath: string
+  data: string,
+  inheritedPath = process.env.PATH ?? ""
 ) =>
   Object.fromEntries(
-    settings.flatMap((setting) =>
+    settingsFor(data).flatMap((setting) =>
       Setting.$match(setting, {
         Git: () => [],
         Env: ({ name, value }) => [[name, value] satisfies [string, string]],

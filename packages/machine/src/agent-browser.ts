@@ -7,7 +7,7 @@ import { browserLibraries } from "./browser-libraries.ts";
 import { Host } from "./host.ts";
 import type { RunOptions } from "./host.ts";
 import { Output } from "./output.ts";
-import { processEnv, settingsFor, shellQuote } from "./settings.ts";
+import { processEnv, shellQuote } from "./settings.ts";
 import { skillsAddArgs, skillsRemoveArgs } from "./skills.ts";
 
 export const AGENT_BROWSER_SKILL = {
@@ -95,7 +95,7 @@ export const ensureAgentBrowser = (at: At) =>
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
-    const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
+    const env = processEnv(at.data);
 
     const located = Effect.gen(function* () {
       if (yield* host.which("agent-browser")) {
@@ -265,7 +265,7 @@ export const removeAgentBrowser = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
-    const env = processEnv(settingsFor(at.data), process.env.PATH ?? "");
+    const env = processEnv(at.data);
 
     const installed = (part: string) =>
       own.has(part) ? Effect.succeed(false) : exists(part);

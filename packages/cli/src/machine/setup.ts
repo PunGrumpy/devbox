@@ -18,11 +18,7 @@ import {
   setUpElsewhere,
   whileSettingUp,
 } from "@devbox/machine/setting-up.ts";
-import {
-  miseDataDir,
-  processEnv,
-  settingsFor,
-} from "@devbox/machine/settings.ts";
+import { miseDataDir, processEnv } from "@devbox/machine/settings.ts";
 import {
   byRepo,
   covers,
@@ -232,12 +228,7 @@ export const installAddedTools = (
 
     const ready = yield* whileSettingUp(
       config.data,
-      installTools(
-        config.data,
-        home,
-        processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-        chosen
-      )
+      installTools(config.data, home, processEnv(config.data), chosen)
     );
 
     return ready ? 1 : 0;
@@ -294,7 +285,7 @@ const removeTool = (
     const argv = [mise, "unuse", "--path", config.file, miseName(id)];
 
     const ran = yield* host.run(argv, {
-      env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+      env: processEnv(data),
       timeoutMs: FIVE_MINUTES,
     });
 
@@ -508,12 +499,7 @@ export const installAddedSkills = (
     ? Effect.succeed(0)
     : whileSettingUp(
         config.data,
-        installSkills(
-          config.data,
-          processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-          agents,
-          chosen
-        )
+        installSkills(config.data, processEnv(config.data), agents, chosen)
       );
 
 const removeRepoSkills = (
@@ -547,7 +533,7 @@ const removeRepoSkills = (
 
     const ran = yield* host.run(argv, {
       cwd,
-      env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+      env: processEnv(data),
       timeoutMs: FIVE_MINUTES,
     });
 
@@ -620,12 +606,7 @@ export const removeDroppedSkills = (
       removed.changes +
       (yield* whileSettingUp(
         config.data,
-        installSkills(
-          config.data,
-          processEnv(settingsFor(config.data), process.env.PATH ?? ""),
-          agents,
-          refs.chosen
-        )
+        installSkills(config.data, processEnv(config.data), agents, refs.chosen)
       ))
     );
   });
@@ -843,7 +824,7 @@ export const linkAddedSkills = (
 export const postStart = (config: ServeConfig, home: string) =>
   Effect.gen(function* () {
     const out = yield* Output;
-    const env = processEnv(settingsFor(config.data), process.env.PATH ?? "");
+    const env = processEnv(config.data);
     yield* out.log("setup: starting");
     yield* browserLibraries;
     yield* installTools(

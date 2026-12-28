@@ -292,7 +292,7 @@ const resolveNpm = (config: MachineConfig, home: string) =>
       return npmShim;
     }
 
-    const env = processEnv(settingsFor(config.data), process.env.PATH ?? "");
+    const env = processEnv(config.data);
     yield* out.log("node: npm is missing, installing Node LTS with mise");
 
     if ((yield* host.run(["dpkg", "-s", "libatomic1"])).code === 1) {
@@ -426,7 +426,7 @@ const gather = (
       ? Option.none<string>()
       : yield* Effect.map(
           host.run([npm, "view", `t3@${config.channel}`, "version"], {
-            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+            env: processEnv(config.data),
           }),
           (view) =>
             Option.filter(
@@ -832,7 +832,7 @@ const apply = (
       });
 
     const t3Env = {
-      ...processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+      ...processEnv(config.data),
       T3CODE_HOME: config.baseDir,
     };
 
@@ -910,7 +910,7 @@ const apply = (
             `t3@${to}`,
           ],
           {
-            env: processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+            env: processEnv(config.data),
           }
         ),
       InstallAgent: ({ id }) =>
@@ -1032,10 +1032,7 @@ const apply = (
       Restart: ({ unit }) => enable(unit),
       InstallCloudflared: ({ path: file }) =>
         Effect.gen(function* () {
-          const env = processEnv(
-            settingsFor(config.data),
-            process.env.PATH ?? ""
-          );
+          const env = processEnv(config.data);
 
           if (!(yield* ensureMise(config.data, env))) {
             return yield* new UpFailed({
@@ -1091,10 +1088,7 @@ const apply = (
             yield* must(
               [npm, "rm", "-g", "--prefix", pathsOf(config.data).prefix, "t3"],
               {
-                env: processEnv(
-                  settingsFor(config.data),
-                  process.env.PATH ?? ""
-                ),
+                env: processEnv(config.data),
               }
             );
           }

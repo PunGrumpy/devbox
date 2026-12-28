@@ -15,7 +15,7 @@ import {
 import type { Registry } from "./choice.ts";
 import { Host } from "./host.ts";
 import { Output } from "./output.ts";
-import { processEnv, settingsFor } from "./settings.ts";
+import { processEnv } from "./settings.ts";
 
 const agentOf = (id: AgentId) => {
   const agent: Agent | undefined = AGENTS.find(
@@ -154,7 +154,7 @@ const FIVE_MINUTES = 300_000;
 export const installAgent = (id: AgentId, data: string, npm: string) =>
   Effect.gen(function* () {
     const host = yield* Host;
-    const env = processEnv(settingsFor(data), process.env.PATH ?? "");
+    const env = processEnv(data);
 
     return yield* Install.$match(agentOf(id).install, {
       Npm: ({ pkg }) =>
@@ -199,7 +199,7 @@ const updateAgent = (
   Effect.gen(function* () {
     const host = yield* Host;
     const out = yield* Output;
-    const env = processEnv(settingsFor(data), process.env.PATH ?? "");
+    const env = processEnv(data);
     const { name, install } = agentOf(id);
 
     if (!installed) {
@@ -287,7 +287,7 @@ const removeAgent = (data: string, npm: string, id: AgentId) =>
       ];
 
       const ran = yield* host.run(argv, {
-        env: processEnv(settingsFor(data), process.env.PATH ?? ""),
+        env: processEnv(data),
         timeoutMs: FIVE_MINUTES,
       });
 

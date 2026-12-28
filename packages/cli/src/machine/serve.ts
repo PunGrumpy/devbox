@@ -9,7 +9,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { claimSetup, releaseSetup } from "@devbox/machine/setting-up.ts";
-import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
+import { processEnv } from "@devbox/machine/settings.ts";
 import { Effect, FileSystem, Option, Schedule, Schema } from "effect";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -65,7 +65,7 @@ export const serve = Command.make("serve", serveFlags, (flags) =>
     const sandbox = (yield* host.run(["unshare", "-Ur", "true"])).code === 0;
 
     const env = {
-      ...processEnv(settingsFor(config.data), process.env.PATH ?? ""),
+      ...processEnv(config.data),
       T3CODE_HOME: config.baseDir,
       SHELL: "/bin/bash",
       ...browserSandboxEnv(sandbox),

@@ -8,7 +8,7 @@ import {
   readOwed,
   settle,
 } from "@devbox/machine/owed.ts";
-import { processEnv, settingsFor } from "@devbox/machine/settings.ts";
+import { processEnv } from "@devbox/machine/settings.ts";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 import { Command } from "effect/cli";
 
@@ -159,7 +159,7 @@ const updateMise = (data: string) =>
       return;
     }
 
-    const env = processEnv(settingsFor(data), host.path);
+    const env = processEnv(data, host.path);
     const self = yield* host.run([mise, "self-update", "--yes"], { env });
 
     yield* out.log(
