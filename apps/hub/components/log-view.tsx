@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useCopied } from "@/components/copy";
@@ -9,7 +9,45 @@ import { Terminal } from "@/components/tab-parts";
 import { fadesDown, setFades } from "@/lib/fade";
 import { atEnd } from "@/lib/install";
 import type { Log } from "@/lib/install";
-import { lineCount, linesOf, logRows } from "@/lib/log";
+import { isSameRow, lineCount, linesOf, logRows } from "@/lib/log";
+import type { LogRow } from "@/lib/log";
+
+interface LineProps {
+  numberWidth: string | null;
+  row: LogRow;
+}
+
+const Line = memo(
+  ({ numberWidth, row: { number, pieces } }: LineProps) => (
+    <div className="hover:bg-fg/4 flex gap-4 px-4">
+      {numberWidth === null ? null : (
+        <span
+          aria-hidden="true"
+          className="text-muted shrink-0 text-right tabular-nums select-none"
+          style={{ width: numberWidth }}
+        >
+          {number}
+        </span>
+      )}
+      <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
+        {pieces.map(({ found, text }, at) =>
+          found ? (
+            // oxlint-disable-next-line react/no-array-index-key -- the pieces of one line never reorder
+            <mark className="bg-fg/20 rounded-xs" key={at}>
+              {text}
+            </mark>
+          ) : (
+            text
+          )
+        )}
+      </span>
+    </div>
+  ),
+  (had, next) =>
+    had.numberWidth === next.numberWidth && isSameRow(had.row, next.row)
+);
+
+Line.displayName = "Line";
 
 interface LogViewProps {
   className: string;
@@ -122,30 +160,12 @@ export const LogView = ({
           {rows.length === 0 ? (
             <p className="px-4">{finding ? "No line holds that." : empty}</p>
           ) : (
-            rows.map(({ number, pieces }) => (
-              <div className="hover:bg-fg/4 flex gap-4 px-4" key={number}>
-                {numbered ? (
-                  <span
-                    aria-hidden="true"
-                    className="text-muted shrink-0 text-right tabular-nums select-none"
-                    style={{ width: `${digits}ch` }}
-                  >
-                    {number}
-                  </span>
-                ) : null}
-                <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
-                  {pieces.map(({ found, text }, at) =>
-                    found ? (
-                      // oxlint-disable-next-line react/no-array-index-key -- the pieces of one line never reorder
-                      <mark className="bg-fg/20 rounded-xs" key={at}>
-                        {text}
-                      </mark>
-                    ) : (
-                      text
-                    )
-                  )}
-                </span>
-              </div>
+            rows.map((row) => (
+              <Line
+                numberWidth={numbered ? `${digits}ch` : null}
+                key={row.number}
+                row={row}
+              />
             ))
           )}
         </div>

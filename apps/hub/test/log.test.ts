@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { EMPTY_LOG } from "@/lib/install";
 import type { Log } from "@/lib/install";
-import { lineCount, linesOf, logRows } from "@/lib/log";
+import { isSameRow, lineCount, linesOf, logRows } from "@/lib/log";
 
 const log = (over: Partial<Log> = {}) =>
   ({
@@ -93,6 +93,21 @@ describe("the lines of a log", () => {
       "Linking the shell",
     ]);
   });
+});
+
+test("a line reads the same until its text or what is found in it changes", () => {
+  const [first] = logRows(log(), "");
+  const [again] = logRows(log(), "");
+  const [other] = logRows(log({ dropped: 1 }), "");
+  const [found] = logRows(log(), linesOf(log())[0]?.slice(0, 3) ?? "");
+
+  if (!first || !again || !other || !found) {
+    throw new Error("the log has no lines");
+  }
+
+  expect(isSameRow(first, again)).toBe(true);
+  expect(isSameRow(first, other)).toBe(false);
+  expect(isSameRow(first, found)).toBe(false);
 });
 
 describe("the count of a log's lines", () => {
