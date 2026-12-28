@@ -131,7 +131,9 @@ const t3WorkSchema = z
 
 const accountSchema = z.object({
   checkedAt: z.string().nullable().catch(null),
+  color: z.string().optional().catch(undefined),
   driver: z.string(),
+  home: z.enum(["default", "account"]).optional().catch(undefined),
   id: z.string(),
   limits: readable(
     z.object({
@@ -166,6 +168,11 @@ const idsOf = <Id extends string>(items: readonly { id: Id }[]) => {
       })
     );
 };
+
+const copyingSchema = z.object({
+  off: readable(z.string()),
+  unlisted: z.number().int().nonnegative().catch(0),
+});
 
 const chosenSchema = z
   .object({
@@ -431,6 +438,7 @@ const machineSchema = z.object({
   backup: backupSchema.nullish().catch(null),
   backupSetup: backupSetupSchema.optional().catch(undefined),
   chosen: chosenSchema.nullable().catch(null),
+  copying: copyingSchema.optional().catch(undefined),
   daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
   doctor: doctorSchema.optional().catch(undefined),
@@ -632,6 +640,10 @@ export type T3Thread = z.infer<typeof threadSchema>;
  */
 export type T3Work = z.infer<typeof t3WorkSchema>;
 
+/**
+ * An agent account in a machine's T3 Code. `home` is where it signs in: the agent's own place, or one
+ * that devbox made for the account. It is absent for any other place, and from an older devbox.
+ */
 export type Account = z.infer<typeof accountSchema>;
 
 /** Who can log in to a machine: the user devbox runs as, with the keys that let them in, then the others. */

@@ -1,0 +1,268 @@
+import { requestCopy } from "@/lib/actions";
+import { newestRun } from "@/lib/activity";
+import { waitsForRestart, whyStopped } from "@/lib/copy-ask";
+import type { CopyAsk } from "@/lib/copy-ask";
+import { followRun } from "@/lib/follow-run";
+import type { requestLog } from "@/lib/install";
+import { machineNamed } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
+import { markSignedOut, until } from "@/lib/store";
+
+type Keys = ReadonlySet<string>;
+
+/**
+ * How far a machine is with a copy. `keys` are the rows it brings, none for a copy this page did not
+ * ask for and knows only from what the machine reports.
+ */
+export type Copying =
+  | { readonly keys: Keys; readonly phase: "asking" }
+  | {
+      readonly keys: Keys;
+      /** The last line it printed, or null before the first. */
+      readonly line: string | null;
+      readonly phase: "going";
+      readonly run: string;
+      /** Why the page could not read how it goes just now, or null when it could. */
+      readonly trouble: string | null;
+    }
+  | {
+      readonly keys: Keys;
+      readonly message: string;
+      readonly phase: "refused";
+    }
+  | {
+      readonly keys: Keys;
+      readonly phase: "stopped";
+      readonly run: string;
+      /** Whether it waits for a yes to restart T3 Code, with agent sessions open in it. */
+      readonly waits: boolean;
+      readonly why: string | null;
+    }
+  | { readonly keys: Keys; readonly phase: "done"; readonly run: string };
+
+/** A copy to start: the requests that carry it, one after the other, and the rows they bring. */
+export interface CopyAsked {
+  readonly asks: readonly CopyAsk[];
+  readonly keys: readonly string[];
+  readonly to: string;
+}
+
+interface Hub {
+  readonly copy: typeof requestCopy;
+  readonly onSignedOut: () => void;
+  readonly read?: typeof requestLog;
+  /** Reads the machines again until `to` reports that `run` ended, or that it took none. */
+  readonly refresh: (to: string, run: string | null) => void;
+}
+
+type Copyings = ReadonlyMap<string, Copying>;
+
+const NONE: Copyings = new Map();
+const NO_KEYS: Keys = new Set();
+
+/** Whether the machine is still at it, so that nothing asks it again. */
+export const isCopying = (copying: Copying | null | undefined) =>
+  copying?.phase === "asking" || copying?.phase === "going";
+
+/**
+ * The copies this page asks for, by the machine they go to, as a store React can follow. A copy goes
+ * on wherever in the hub the person goes meanwhile. One too big for a request is asked for in turn:
+ * the next part goes once the one before it ended well, and none after one that did not.
+ */
+export const createCopying = (hub: Hub) => {
+  const listeners = new Set<() => void>();
+  const stops = new Map<string, () => void>();
+  let copyings = NONE;
+
+  const set = (next: Copyings) => {
+    copyings = next;
+
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  const put = (to: string, copying: Copying) => {
+    set(new Map([...copyings, [to, copying]]));
+  };
+
+  const signOut = () => {
+    for (const stop of stops.values()) {
+      stop();
+    }
+
+    stops.clear();
+    set(NONE);
+    hub.onSignedOut();
+  };
+
+  const follow = (to: string, keys: Keys, run: string, onDone: () => void) => {
+    put(to, { keys, run, line: null, phase: "going", trouble: null });
+
+    const stop = followRun({
+      machine: to,
+      onEnd: ({ log: { lines }, ok }) => {
+        stops.delete(to);
+
+        if (ok) {
+          onDone();
+        } else {
+          put(to, {
+            keys,
+            run,
+            phase: "stopped",
+            waits: waitsForRestart(lines),
+            why: whyStopped(lines),
+          });
+        }
+
+        hub.refresh(to, run);
+      },
+      onRead: ({ lines, live, trouble }) => {
+        put(to, {
+          keys,
+          run,
+          trouble,
+          line: live ?? lines.at(-1) ?? null,
+          phase: "going",
+        });
+      },
+      onSignedOut: signOut,
+      read: hub.read,
+      run,
+    });
+
+    stops.set(to, stop);
+  };
+
+  const send = async (
+    to: string,
+    keys: Keys,
+    [ask, ...later]: readonly CopyAsk[]
+  ) => {
+    if (ask === undefined) {
+      return;
+    }
+
+    const { message, ok, run, signedOut } = await hub.copy(to, ask);
+
+    if (!isCopying(copyings.get(to))) {
+      return;
+    }
+
+    if (signedOut) {
+      signOut();
+    } else if (!ok || run === null) {
+      put(to, { keys, message, phase: "refused" });
+      hub.refresh(to, null);
+    } else {
+      follow(to, keys, run, () => {
+        if (later.length === 0) {
+          put(to, { keys, run, phase: "done" });
+        } else {
+          void send(to, keys, later);
+        }
+      });
+    }
+  };
+
+  return {
+    forgetRefused: (to: string) => {
+      if (copyings.get(to)?.phase === "refused") {
+        set(new Map([...copyings].filter(([name]) => name !== to)));
+      }
+    },
+    getCopyings: () => copyings,
+    start: ({ asks, keys, to }: CopyAsked) => {
+      if (asks.length > 0 && !isCopying(copyings.get(to))) {
+        const brought = new Set(keys);
+
+        put(to, { keys: brought, phase: "asking" });
+        void send(to, brought, asks);
+      }
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+};
+
+const reported = (to: Machine) => {
+  const newest = newestRun(to);
+
+  if (newest?.what !== "copy") {
+    return null;
+  }
+
+  const { id: run, status, tail } = newest;
+
+  if (status === "running") {
+    return {
+      run,
+      keys: NO_KEYS,
+      line: tail.at(-1) ?? null,
+      phase: "going",
+      trouble: null,
+    } satisfies Copying;
+  }
+
+  return status === "failed"
+    ? ({
+        run,
+        keys: NO_KEYS,
+        phase: "stopped",
+        waits: waitsForRestart(tail),
+        why: whyStopped(tail),
+      } satisfies Copying)
+    : null;
+};
+
+const runOf = (copying: Copying) => ("run" in copying ? copying.run : null);
+
+/**
+ * How `to` stands with a copy: as this page follows it, or as the machine reports it when the page
+ * asked for none, was closed meanwhile, or another run came after. Null when there is nothing to say,
+ * as once the machine reports that the copy ended well: from then on its rows say what it has.
+ */
+export const copyingTo = (followed: Copying | undefined, to: Machine) => {
+  if (followed === undefined) {
+    return reported(to);
+  }
+
+  const run = runOf(followed);
+  const newest = newestRun(to);
+
+  if (run === null || newest === undefined || newest.id < run) {
+    return followed;
+  }
+
+  if (newest.id > run) {
+    return isCopying(followed) ? followed : reported(to);
+  }
+
+  return followed.phase === "done" && newest.status !== "running"
+    ? null
+    : followed;
+};
+
+const hasEnded = (machine: Machine | null, run: string) =>
+  machine?.runs?.some(
+    ({ id, status }) => id === run && status !== "running"
+  ) === true;
+
+export const copyingStore = createCopying({
+  copy: requestCopy,
+  onSignedOut: markSignedOut,
+  refresh: (to, run) => {
+    void until(
+      ({ machines }) =>
+        run === null || hasEnded(machineNamed(machines, to), run)
+    );
+  },
+});
+
+export const getServerCopyings = () => NONE;
