@@ -21,6 +21,7 @@ type Port = Host["ports"][number];
 
 const EVERY = new Set(["*", "::", [0, 0, 0, 0].join(".")]);
 const LOOPBACK = new Set(["::1", "localhost"]);
+const TAILSCALE_INTERFACE = /^tailscale\d+$/u;
 const DOCKER_INTERFACE = /^(?:docker\d+|br-[\da-f]{12})$/u;
 const TAILNET_V6 = "fd7a:115c:a1e0:";
 const MAPPED = "::ffff:";
@@ -41,25 +42,43 @@ const ofV4 = (address: string) => {
     : ("some" satisfies Reach);
 };
 
+const parted = (address: string) => {
+  const [bare = "", zone = ""] = address.split("%");
+
+  return {
+    plain: bare.startsWith(MAPPED) ? bare.slice(MAPPED.length) : bare,
+    zone,
+  };
+};
+
+/** The one interface a socket listens on at every address it has, or null for any other socket. */
+export const interfaceIn = (address: string) => {
+  const { plain, zone } = parted(address);
+
+  return EVERY.has(plain) && zone !== "" ? zone : null;
+};
+
 /**
  * From where a socket at `address` can be reached, as `ss` writes it: with the interface after a
- * `%`, and an IPv4 address inside an IPv6 one. Docker's own bridge is there for the containers of
+ * `%`, which is then the only way in, and an IPv4 address inside an IPv6 one. Docker's own bridge is there for the containers of
  * the one machine. `tailnet` is the machine's own address on Tailscale.
  */
 export const reachOf = (
   { address }: Pick<Port, "address">,
   tailnet: string | null
 ) => {
-  const [bare = "", zone = ""] = address.split("%");
-
-  const plain = bare.startsWith(MAPPED) ? bare.slice(MAPPED.length) : bare;
+  const { plain, zone } = parted(address);
 
   if (LOOPBACK.has(plain) || zone === "lo" || DOCKER_INTERFACE.test(zone)) {
     return "machine" satisfies Reach;
   }
 
+  if (TAILSCALE_INTERFACE.test(zone)) {
+    return "tailnet" satisfies Reach;
+  }
+
   if (EVERY.has(plain)) {
-    return "every" satisfies Reach;
+    return (zone === "" ? "every" : "some") satisfies Reach;
   }
 
   return plain === tailnet || plain.toLowerCase().startsWith(TAILNET_V6)

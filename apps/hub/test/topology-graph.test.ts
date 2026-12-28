@@ -325,6 +325,13 @@ describe("the places of things", () => {
   });
 });
 
+const socketAt = (process: string, port: number, address: string) => ({
+  address,
+  port,
+  process,
+  protocol: "tcp",
+});
+
 describe("reach", () => {
   test.each([
     ["*", "every"],
@@ -345,6 +352,16 @@ describe("reach", () => {
     [v4(100, 63, 0, 1), "some"],
     [v4(192, 0, 2, 7), "some"],
     [`${["fe80", "", "1"].join(":")}%eth0`, "some"],
+    ["*%tailscale0", "tailnet"],
+    [`${v4(0, 0, 0, 0)}%tailscale0`, "tailnet"],
+    [`${["", "", ""].join(":")}%tailscale0`, "tailnet"],
+    [`${["fe80", "", "1"].join(":")}%tailscale0`, "tailnet"],
+    [`${v4(0, 0, 0, 0)}%docker0`, "machine"],
+    ["*%br-0123456789ab", "machine"],
+    ["*%lo", "machine"],
+    [`${v4(0, 0, 0, 0)}%eth0`, "some"],
+    ["*%wg0", "some"],
+    ["*%br-lan", "some"],
   ])("reads %s as %s", (address, reach) => {
     expect(reachOf({ address }, "tailscale-ip-1")).toBe(
       REACHES.find((each) => each === reach) ?? "every"
@@ -488,6 +505,39 @@ describe("the words", () => {
       why: "The daemon on lab-1 does not run as root, so it cannot tell the hub all that runs there.",
     });
     expect(unknownOn(databaseMachine("edge-7", []))).toBeNull();
+  });
+
+  test("name the interface that a socket is bound to, and not every address", () => {
+    const { host } = databaseMachine("edge-7", []);
+
+    const bound = graphOf({
+      machines: [
+        machine("edge-7", {
+          host: host && {
+            ...host,
+            ports: [
+              socketAt("dnsmasq", 53, "*%eth1"),
+              socketAt("sshd", 22, `${v4(0, 0, 0, 0)}%tailscale0`),
+            ],
+          },
+        }),
+      ],
+      projects: [],
+    });
+
+    const doors = (name: string) =>
+      doorsOf(
+        bound,
+        siteNamed(bound, "edge-7"),
+        thingIn(bound, "service", name)
+      ).map(({ at, from, isOpen }) => ({ at, from, isOpen }));
+
+    expect(doors("dnsmasq")).toEqual([
+      { at: [":53 on eth1"], from: "Some addresses", isOpen: false },
+    ]);
+    expect(doors("sshd")).toEqual([
+      { at: [":22 on tailscale0"], from: "Tailscale", isOpen: false },
+    ]);
   });
 
   test("say how a project is reached, or that it is not", () => {

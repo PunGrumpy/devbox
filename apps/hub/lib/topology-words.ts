@@ -2,7 +2,7 @@ import { listed } from "@/lib/count";
 import { countWords, isUnread } from "@/lib/host";
 import { isTailscaleOnly, t3Answers } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { REACHES, REACH_LABEL } from "@/lib/reach";
+import { interfaceIn, REACHES, REACH_LABEL } from "@/lib/reach";
 import type { Reach, Socket } from "@/lib/reach";
 import { listedSockets } from "@/lib/services";
 import { THING_KINDS, walk } from "@/lib/topology";
@@ -227,7 +227,13 @@ const addressText = (socket: Socket) =>
   socket.reach === "every" || socket.reach === "machine"
     ? portText(socket)
     : socket.addresses
-        .map((address) => `${address}${portText(socket)}`)
+        .map((address) => {
+          const name = interfaceIn(address);
+
+          return name === null
+            ? `${address}${portText(socket)}`
+            : `${portText(socket)} on ${name}`;
+        })
         .join(", ");
 
 const byReach = (
