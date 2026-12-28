@@ -36,6 +36,8 @@ import { dial, hubJoinFile } from "./dial.ts";
 import { stillTrusted } from "./leave.ts";
 import { reportHere } from "./report.ts";
 import { runsHere } from "./runs.ts";
+import { t3Said } from "./t3-reader.ts";
+import type { T3Reader } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
 
 /** What this machine is, from what it can see of itself. */
@@ -95,7 +97,7 @@ const respond = (res: http.ServerResponse, answered: Exit.Exit<Reply>) => {
 };
 
 /** `devbox spoke`, which reports `version` as the devbox it runs. */
-export const spoke = (version: string) =>
+export const spoke = (version: string, t3Reader: T3Reader) =>
   Command.make(
     "spoke",
     {
@@ -210,6 +212,7 @@ export const spoke = (version: string) =>
                 settingUp,
                 units,
                 backup,
+                t3Seen,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -221,13 +224,15 @@ export const spoke = (version: string) =>
                   settingUpHere(home),
                   unitsHere,
                   backupHere(home),
+                  t3Said(t3Reader, home),
                 ],
-                { concurrency: 9 }
+                { concurrency: 10 }
               );
 
               const apps = appsOf(probed, rex);
 
               return reply(200, {
+                ...t3Seen,
                 trusts: trusts(),
                 kind,
                 vitals,
@@ -313,7 +318,16 @@ export const spoke = (version: string) =>
               hub: hubUrl.value,
               report: (hubMs) =>
                 reportHere(
-                  { kind, devbox, trusts, home, t3Port, t3, t3Host: host },
+                  {
+                    kind,
+                    devbox,
+                    trusts,
+                    home,
+                    t3Port,
+                    t3,
+                    t3Reader,
+                    t3Host: host,
+                  },
                   hubMs
                 ),
               answer: answerDown,

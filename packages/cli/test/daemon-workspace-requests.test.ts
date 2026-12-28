@@ -23,6 +23,7 @@ import { Clock, Effect, Fiber, Option, Schema } from "effect";
 import type { FileSystem } from "effect";
 import { TestClock } from "effect/testing";
 
+import { t3Reader } from "../src/machine/t3-reader.ts";
 import { connectAgent, HELLO } from "./support/agent.ts";
 import type { FakeAgent, Json } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
@@ -365,6 +366,7 @@ describe("a workspace request devboxd forwards", () => {
             t3: Option.none(),
             t3Port: 3773,
             t3Host: "127.0.0.1",
+            t3Reader,
           })
         );
 

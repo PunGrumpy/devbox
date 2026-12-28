@@ -54,6 +54,7 @@
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
     "./spoke.ts": "./src/spoke.ts",
+    "./t3-reader.ts": "./src/t3-reader.ts",
     "./together.ts": "./src/together.ts",
     "./workspace.ts": "./src/workspace.ts"
   },

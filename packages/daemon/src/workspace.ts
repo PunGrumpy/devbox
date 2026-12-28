@@ -62,6 +62,7 @@ import { halfHere } from "./report.ts";
 import type { HalfOptions } from "./report.ts";
 import { anyRunning, runsDir } from "./runs.ts";
 import { devboxHere } from "./spoke.ts";
+import type { T3Reader } from "./t3-reader.ts";
 
 /** How often the agent sends devboxd its half. */
 export const HALF_MS = 60_000;
@@ -864,7 +865,7 @@ const release = Command.make("release", {}, () =>
 );
 
 /** `devbox workspace`, which reports `version` as the devbox it runs. */
-export const workspace = (version: string) =>
+export const workspace = (version: string, t3Reader: T3Reader) =>
   Command.make(
     "workspace",
     {
@@ -889,7 +890,15 @@ export const workspace = (version: string) =>
         const { home } = yield* Locations;
         const devbox = yield* devboxHere(version);
 
-        return yield* agent({ socket, home, devbox, t3, t3Port, t3Host });
+        return yield* agent({
+          socket,
+          home,
+          devbox,
+          t3,
+          t3Port,
+          t3Host,
+          t3Reader,
+        });
       })
   ).pipe(
     Command.withDescription(

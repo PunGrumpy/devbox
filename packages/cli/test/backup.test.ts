@@ -32,6 +32,7 @@ import { Effect, Option, Schema } from "effect";
 import { DEFAULT_SOURCES } from "../src/backup/config.ts";
 import { excludedBy, expandVars } from "../src/backup/exclude.ts";
 import { parseSources } from "../src/backup/model.ts";
+import { t3Reader } from "../src/machine/t3-reader.ts";
 import {
   envFile,
   makeSqlite,
@@ -912,6 +913,7 @@ const reported = async (m: ReturnType<typeof makeMachine>) => {
     t3: Option.none(),
     t3Host: "127.0.0.1",
     t3Port: 3773,
+    t3Reader,
   };
 
   const { value: report } = await runWith(

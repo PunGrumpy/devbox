@@ -28,6 +28,7 @@ import {
 } from "@devbox/machine/workspace.ts";
 import { Clock, Effect, Fiber, Option, Schema } from "effect";
 
+import { t3Reader } from "../src/machine/t3-reader.ts";
 import { clockAt } from "./support/clock.ts";
 import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { dataOf, recordFile, recordUp, recordedUp } from "./support/files.ts";
@@ -158,6 +159,7 @@ const withAgent = async (
       const fiber = yield* Effect.forkChild(
         agent({
           socket,
+          t3Reader,
           home: m.home,
           devbox: { version: "0.1.0", commit: "1a2b3c4" },
           t3: Option.none(),
