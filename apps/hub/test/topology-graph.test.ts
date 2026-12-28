@@ -7,6 +7,8 @@ import { graphOf, idOf, walk } from "@/lib/topology";
 import type { Fleet, Graph, Site, ThingKind } from "@/lib/topology";
 import { flowOf } from "@/lib/topology-flow";
 import type { Placed } from "@/lib/topology-flow";
+import { hasTold, placesOf } from "@/lib/topology-order";
+import type { Places } from "@/lib/topology-order";
 import { doorsOf, stopText, unknownOn } from "@/lib/topology-words";
 
 import { seeded } from "../../../packages/cli/test/search/search";
@@ -325,11 +327,68 @@ describe("the places of things", () => {
   });
 });
 
+const never = () => false;
+
+const orderOf = (places: Places, sites: readonly Site[]) =>
+  [true, false].flatMap((told) =>
+    sites.flatMap(({ machine: { name } }) =>
+      places.get(name) === told ? [name] : []
+    )
+  );
+
 const socketAt = (process: string, port: number, address: string) => ({
   address,
   port,
   process,
   protocol: "tcp",
+});
+
+const quietIn = (sites: readonly Site[]) => (name: string) =>
+  sites.some((site) => site.machine.name === name && !hasTold(site));
+
+describe("the places of the machines", () => {
+  test("are first for those that tell something, and hold whatever a poll says", () => {
+    for (const seed of SEEDS) {
+      const random = seeded(seed);
+      const { sites } = graphOf(fleetIn(random));
+      const places = placesOf(new Map(), sites, never);
+
+      const order = orderOf(places, sites);
+
+      expect({ seed, last: order.findIndex(quietIn(sites)) }).toEqual({
+        seed,
+        last: sites.some((site) => !hasTold(site))
+          ? sites.filter(hasTold).length
+          : -1,
+      });
+
+      const next = graphOf(fleetIn(random)).sites.filter(({ machine: each }) =>
+        places.has(each.name)
+      );
+
+      const after = orderOf(placesOf(places, next, never), next);
+
+      expect({ after, seed }).toEqual({
+        after: order.filter((name) => after.includes(name)),
+        seed,
+      });
+    }
+  });
+
+  test("change for one that has told since, once the person lets it", () => {
+    const quiet = graphOf({ machines: [machine("a")], projects: [] }).sites;
+
+    const told = graphOf({
+      machines: [databaseMachine("a", [])],
+      projects: [],
+    }).sites;
+
+    const places = placesOf(new Map(), quiet, never);
+
+    expect(placesOf(places, told, never)).toBe(places);
+    expect(placesOf(places, quiet, () => true)).toBe(places);
+    expect(placesOf(places, told, () => true).get("a")).toBe(true);
+  });
 });
 
 describe("reach", () => {
@@ -497,10 +556,12 @@ describe("the words", () => {
 
   test("say why a machine shows nothing, and offer devboxd only where it runs", () => {
     expect(unknownOn(machine("lab-1", { kind: "mac", spoke: null }))).toEqual({
+      brief: "No daemon reports.",
       canInstall: false,
       why: "No daemon on lab-1 reports to the hub, so it does not know what runs there.",
     });
     expect(unknownOn(machine("lab-1"))).toEqual({
+      brief: "Its daemon is not root.",
       canInstall: true,
       why: "The daemon on lab-1 does not run as root, so it cannot tell the hub all that runs there.",
     });

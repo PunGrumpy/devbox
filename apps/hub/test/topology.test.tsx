@@ -109,6 +109,16 @@ const found = () =>
     each.dataset.found === undefined ? [] : [each.dataset.thing]
   );
 
+const order = () =>
+  things().flatMap(({ dataset }) =>
+    dataset.thing?.startsWith("machine/") === true
+      ? [dataset.thing.split("/").at(-1) ?? ""]
+      : []
+  );
+
+const lineOf = (name: string) =>
+  thing(`machine/${name}/${name}`)?.closest("li")?.textContent;
+
 const at = async (
   address: string,
   machines: readonly Machine[] = [EDGE, peer],
@@ -122,35 +132,65 @@ afterEach(() => {
 });
 
 describe("the map", () => {
-  test("has every machine, and what is known of each, by name", async () => {
+  test("has the machines that tell something first, and a line for each other one", async () => {
     await at("#/topology", [
       peer,
       listening("edge-7", { here: true }),
       machine("desk-wsl", { kind: "wsl", latencyMs: 0 }),
       machine("far-3", { state: "offline" }),
+      listening("away-1", { state: "offline" }),
     ]);
 
-    const heads = [...document.querySelectorAll("main .topology-map h2")];
+    expect(order()).toEqual(["away-1", "edge-7", "desk", "desk-wsl", "far-3"]);
 
-    expect(heads.map(({ textContent }) => textContent)).toEqual([
-      "desk",
-      "desk-wsl",
-      "edge-7",
-      "far-3",
-    ]);
+    const [, edge, desk, wsl, far] = order().map(lineOf);
 
-    const [desk, wsl, edge, far] = heads.map(
-      (head) => head.closest("li")?.textContent
-    );
-
-    expect(desk).toContain("OnlineTailscale only");
-    expect(desk).toContain("The hub knows desk only from Tailscale");
-    expect(wsl).toContain("0 ms");
-    expect(wsl).toContain("Install devboxd as root");
     expect(edge).toContain("Hub");
     expect(edge).toContain("Every addresscaddy:443 +1 and 1 more port");
     expect(edge).toContain("This machine onlyredis:6379");
-    expect(far).toContain("far-3 is offline, and never told the hub");
+    expect(desk).toBe(
+      "deskOnlineTailscale only. devboxd does not run on Windows."
+    );
+    expect(wsl).toBe(
+      "desk-wslOnline0 msIts daemon is not root. Install devboxd as root on desk-wsl"
+    );
+    expect(far).toContain("OfflineNever told what runs on it.");
+  });
+
+  test("holds each machine where it is when it tells more or goes offline", async () => {
+    const quiet = machine("away-1");
+
+    await at("#/topology", [EDGE, peer, quiet]);
+    expect(order()).toEqual(["edge-7", "away-1", "desk"]);
+
+    await at("#/topology", [
+      { ...EDGE, state: "offline" },
+      peer,
+      listening("away-1"),
+    ]);
+    expect(order()).toEqual(["edge-7", "away-1", "desk"]);
+    expect(lineOf("away-1")).toBe(
+      "away-1OnlineIt has told more since. Show it of away-1"
+    );
+
+    await step(() => {
+      [...document.querySelectorAll<HTMLElement>("main button")]
+        .find(({ textContent }) => textContent === "Show it of away-1")
+        ?.click();
+    });
+    expect(order()).toEqual(["away-1", "edge-7", "desk"]);
+    expect(lineOf("away-1")).toContain("caddy:443");
+    expect(document.activeElement).toBe(thing("machine/away-1/away-1"));
+  });
+
+  test("shows what a link leads to on a machine that has told since", async () => {
+    await at("#/topology", [EDGE, machine("away-1")]);
+    await at("#/topology/service/away-1/caddy", [EDGE, listening("away-1")]);
+
+    expect(order()).toEqual(["away-1", "edge-7"]);
+    expect(thing("service/away-1/caddy")?.getAttribute("aria-current")).toBe(
+      "true"
+    );
   });
 
   test("counts who answers the hub, and does not mistake a silent machine for one that does", async () => {

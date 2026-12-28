@@ -161,6 +161,8 @@ export const stopText = (graph: Graph, thing: Thing) => {
 /** Why the hub cannot say what runs on a machine, and whether devboxd there would tell it. */
 export interface Unknown {
   readonly canInstall: boolean;
+  /** `why` in a few words, for a line that has the machine's name and state already. */
+  readonly brief: string;
   readonly why: string;
 }
 
@@ -168,16 +170,30 @@ const unknownWhy = (machine: Machine) => {
   const { name, spoke, state } = machine;
 
   if (isTailscaleOnly(machine)) {
-    return `The hub knows ${name} only from Tailscale, and not what runs on it.`;
+    return {
+      brief: "Tailscale only.",
+      why: `The hub knows ${name} only from Tailscale, and not what runs on it.`,
+    };
   }
 
   if (state === "offline") {
-    return `${name} is offline, and never told the hub what runs on it.`;
+    return {
+      brief: "Never told what runs on it.",
+      why: `${name} is offline, and never told the hub what runs on it.`,
+    };
   }
 
   return spoke === null
-    ? `No daemon on ${name} reports to the hub, so it does not know what runs there.`
-    : `The daemon on ${name} does not run as root, so it cannot tell the hub all that runs there.`;
+    ? {
+        brief: t3Answers(machine)
+          ? "T3 Code answers, but no daemon."
+          : "No daemon reports.",
+        why: `No daemon on ${name} reports to the hub, so it does not know what runs there.`,
+      }
+    : {
+        brief: "Its daemon is not root.",
+        why: `The daemon on ${name} does not run as root, so it cannot tell the hub all that runs there.`,
+      };
 };
 
 /** What stands in the place of the things on a machine that has told of none, or null where one has. */
@@ -185,7 +201,7 @@ export const unknownOn = (machine: Machine) =>
   machine.host === undefined
     ? ({
         canInstall: machine.kind !== "windows" && machine.kind !== "mac",
-        why: unknownWhy(machine),
+        ...unknownWhy(machine),
       } satisfies Unknown)
     : null;
 

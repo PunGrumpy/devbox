@@ -219,6 +219,9 @@ export const flowOf = remember(
   }
 );
 
+/** How tall the one line of a machine that tells nothing is, before it is drawn. */
+export const QUIET_PX = 45;
+
 const HEAD_PX = 61;
 const ROW_PX = 40;
 const PITCH_PX = 36;

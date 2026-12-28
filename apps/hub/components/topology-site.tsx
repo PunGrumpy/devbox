@@ -40,7 +40,8 @@ export const TroubleMark = ({ trouble }: Pick<Thing, "trouble">) => {
   );
 };
 
-interface View {
+/** What the map shows of a search and of the thing picked, on one machine. */
+export interface View {
   readonly found: ReadonlySet<string> | null;
   readonly lit: ReadonlySet<string> | null;
   readonly picked: string | null;
@@ -52,7 +53,8 @@ interface PickProps extends PropsWithChildren {
   view: View;
 }
 
-const Pick = ({
+/** A thing on the map, which a press picks. */
+export const Pick = ({
   children,
   className = "",
   thing,
@@ -325,6 +327,19 @@ const Reached = ({
   });
 };
 
+/** Where a person reads how a machine comes to tell what runs on it. `on` names it for a screen reader. */
+export const InstallLink = ({ on }: { on?: string }) => (
+  <a
+    className={UNDERLINED_LINK}
+    href={DAEMON_DOCS}
+    rel="noreferrer"
+    target="_blank"
+  >
+    Install devboxd as root
+    {on === undefined ? null : <span className="sr-only">{` on ${on}`}</span>}
+  </a>
+);
+
 const Nothing = ({ site }: { site: Site }) => {
   const unknown = unknownOn(site.machine.of);
   const silence = silenceOn(site);
@@ -340,14 +355,7 @@ const Nothing = ({ site }: { site: Site }) => {
       {`${unknown.why} `}
       {unknown.canInstall ? (
         <>
-          <a
-            className={UNDERLINED_LINK}
-            href={DAEMON_DOCS}
-            rel="noreferrer"
-            target="_blank"
-          >
-            Install devboxd as root
-          </a>
+          <InstallLink />
           {" on Linux with systemd to see it here."}
         </>
       ) : (

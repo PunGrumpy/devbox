@@ -1,8 +1,9 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { NoneShown, Toolbar, ToolSearch } from "@/components/list";
 import { TopologySkeleton } from "@/components/skeleton";
 import { PickedPanel, WholePanel } from "@/components/topology-panel";
+import { QuietSite } from "@/components/topology-quiet";
 import { TopologySite } from "@/components/topology-site";
 import { countText } from "@/lib/count";
 import { useFilled } from "@/lib/filled";
@@ -13,10 +14,15 @@ import type { ProjectsState } from "@/lib/projects-store";
 import { router } from "@/lib/route";
 import { foundOn, graphOf, idOf, walk } from "@/lib/topology";
 import type { Fleet, Site, ThingName } from "@/lib/topology";
-import { heightOf } from "@/lib/topology-flow";
+import { heightOf, QUIET_PX } from "@/lib/topology-flow";
+import { placesOf } from "@/lib/topology-order";
+import type { Places } from "@/lib/topology-order";
 import { ANSWER_LABEL, ANSWERS, answerOf } from "@/lib/topology-words";
 
 const FEW_MACHINES = 8;
+
+const QUIET_LABEL =
+  "The hub does not know what runs on these. devboxd tells it, as root on Linux with systemd.";
 
 const placeOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-thing="${CSS.escape(id)}"]`);
@@ -99,6 +105,33 @@ interface MapProps {
   words: string;
 }
 
+const holds = ({ machine, things }: Site, id: string | null) =>
+  machine.id === id || things.some((thing) => thing.id === id);
+
+const usePlaces = (sites: readonly Site[], isFree: (site: Site) => boolean) => {
+  const [kept, setKept] = useState<Places>(() => new Map());
+  const raised = useRef<string | null>(null);
+  const places = placesOf(kept, sites, isFree);
+
+  if (places !== kept) {
+    setKept(places);
+  }
+
+  useEffect(() => {
+    if (raised.current !== null) {
+      placeOf(raised.current)?.focus();
+      raised.current = null;
+    }
+  });
+
+  const onShow = useCallback(({ machine: { id, name } }: Site) => {
+    raised.current = id;
+    setKept((before) => new Map([...before, [name, true]]));
+  }, []);
+
+  return { onShow, places };
+};
+
 const Sites = ({ id, isFull, isOpen, lit, sites, words }: MapProps) => {
   const found = useMemo(
     () =>
@@ -108,38 +141,84 @@ const Sites = ({ id, isFull, isOpen, lit, sites, words }: MapProps) => {
     [sites, words]
   );
 
-  const reach = sites.findIndex(
-    ({ machine, things }) =>
-      machine.id === id || things.some((thing) => thing.id === id)
+  const { onShow, places } = usePlaces(
+    sites,
+    (site) => words !== "" || holds(site, id)
   );
 
-  const { left } = useFilled(sites, { reach });
+  const telling = sites.filter(
+    ({ machine }) => places.get(machine.name) === true
+  );
+
+  const quiet = sites.filter(
+    ({ machine }) => places.get(machine.name) !== true
+  );
+
+  const all = [...telling, ...quiet];
+  const reach = all.findIndex((site) => holds(site, id));
+  const { left } = useFilled(all, { reach });
+
+  const viewOf = (site: Site) => {
+    const isLit = lit?.has(site.machine.id) === true;
+
+    return {
+      found: found.get(site) ?? null,
+      lit: isLit ? lit : null,
+      picked: isLit ? id : null,
+    };
+  };
+
+  const isWide = (site: Site) => {
+    const { found: hits, lit: own } = viewOf(site);
+
+    return (
+      isFull ||
+      (own !== null && isOpen) ||
+      [...(hits ?? [])].some((hit) => hit.startsWith("service/"))
+    );
+  };
 
   return (
-    <ul className="topology-map" data-picked={lit === null ? undefined : ""}>
-      {sites.map((site) => {
-        const { id: own, name } = site.machine;
-        const isLit = lit?.has(own) === true;
-        const hits = found.get(site) ?? null;
-
-        return left.has(site) ? (
-          <li key={name} style={{ height: heightOf(site) }} />
-        ) : (
-          <TopologySite
-            found={hits}
-            isFull={
-              isFull ||
-              (isLit && isOpen) ||
-              [...(hits ?? [])].some((hit) => hit.startsWith("service/"))
-            }
-            key={name}
-            lit={isLit ? lit : null}
-            picked={isLit ? id : null}
-            site={site}
-          />
-        );
-      })}
-    </ul>
+    <div className="topology-map" data-picked={lit === null ? undefined : ""}>
+      <ul>
+        {telling.map((site) =>
+          left.has(site) ? (
+            <li key={site.machine.name} style={{ height: heightOf(site) }} />
+          ) : (
+            <TopologySite
+              {...viewOf(site)}
+              isFull={isWide(site)}
+              key={site.machine.name}
+              site={site}
+            />
+          )
+        )}
+      </ul>
+      {quiet.length === 0 ? null : (
+        <section aria-labelledby="topology-quiet">
+          <h2
+            className="text-muted border-line border-t pt-4 pb-2 text-xs"
+            id="topology-quiet"
+          >
+            {QUIET_LABEL}
+          </h2>
+          <ul>
+            {quiet.map((site) =>
+              left.has(site) ? (
+                <li key={site.machine.name} style={{ height: QUIET_PX }} />
+              ) : (
+                <QuietSite
+                  {...viewOf(site)}
+                  key={site.machine.name}
+                  onShow={onShow}
+                  site={site}
+                />
+              )
+            )}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 };
 
