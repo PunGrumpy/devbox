@@ -49,6 +49,7 @@ import {
   BUCKET,
   PASSWORD,
   setUpBackups,
+  whileAnotherRuns,
 } from "./support/project-backup.ts";
 import { aSecond, daemon, goBy, WEB } from "./support/projects.ts";
 import type { Hub } from "./support/projects.ts";
@@ -519,25 +520,39 @@ describe("a database made from a dump", () => {
         keeps(server, "second");
         yield* dumped(hub);
         keeps(server, "third");
-        yield* restore(hub, "newest");
-        yield* restore(hub, "older", { dump: "00000001" });
 
-        return [yield* settled(hub, "newest"), yield* settled(hub, "older")];
+        return yield* whileAnotherRuns(
+          server,
+          Effect.gen(function* () {
+            yield* restore(hub, "newest");
+            yield* restore(hub, "older", { dump: "00000001" });
+
+            return {
+              made: [
+                yield* settled(hub, "newest"),
+                yield* settled(hub, "older"),
+              ],
+              left: namesIn(databaseBackupFiles(server, "older").dir),
+            };
+          })
+        );
       })
     );
 
-    expect(value.map(({ last, running }) => [last.outcome, running])).toEqual([
+    expect(
+      value.made.map(({ last, running }) => [last.outcome, running])
+    ).toEqual([
       ["settled", true],
       ["settled", true],
     ]);
-    expect(value.map(({ from }) => from)).toEqual([
+    expect(value.made.map(({ from }) => from)).toEqual([
       { database: "main", dump: "00000002", without: [] },
       { database: "main", dump: "00000001", without: [] },
     ]);
     expect(rowsOf(server, "newest")).toBe("second");
     expect(rowsOf(server, "older")).toBe("first");
     expect(rowsOf(server, "main")).toBe("third");
-    expect(namesIn(databaseBackupFiles(server, "older").dir)).toEqual([]);
+    expect(value.left).toEqual([]);
   });
 
   test("lets a project in only once it is connected, which then finds its data", async () => {
@@ -547,8 +562,10 @@ describe("a database made from a dump", () => {
       Effect.gen(function* () {
         yield* inUse(server, hub);
         yield* dumped(hub);
-        yield* restore(hub, "copy");
-        yield* settled(hub, "copy");
+        yield* whileAnotherRuns(
+          server,
+          Effect.andThen(restore(hub, "copy"), settled(hub, "copy"))
+        );
       })
     );
 
