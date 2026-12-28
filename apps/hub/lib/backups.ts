@@ -217,13 +217,18 @@ export const troubleIn = ({ project, state }: BackupRow) => {
   return state === "stale" || state === "never" ? ("stale" as const) : null;
 };
 
+/** What a row of the list says of a backup in words. */
+export const backupWords = ({ about, name, state }: BackupRow) => [
+  name,
+  about,
+  BACKUP_TEXT[state],
+];
+
 /** The rows whose name, machine or state holds `query`. */
 export const backupsFound = (rows: readonly BackupRow[], query: string) => {
   const wanted = query.trim().toLowerCase();
 
-  return rows.filter(({ about, name, state }) =>
-    [name, about, BACKUP_TEXT[state]].some((text) =>
-      text.toLowerCase().includes(wanted)
-    )
+  return rows.filter((row) =>
+    backupWords(row).some((text) => text.toLowerCase().includes(wanted))
   );
 };

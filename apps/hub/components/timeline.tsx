@@ -23,6 +23,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  WidestRows,
 } from "@/components/list";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -67,6 +68,7 @@ import {
   machineOf,
   timeline,
   titleOf,
+  happeningWords,
 } from "@/lib/timeline";
 import type { ActivityShow, Happening } from "@/lib/timeline";
 
@@ -399,8 +401,24 @@ export const ActivityList = ({
     [all, query, show]
   );
 
-  const { shown } = useFilled(found, `${show} ${query}`);
+  const { shown, widest } = useFilled(found, `${show} ${query}`, {
+    words: happeningWords,
+  });
+
   const drawn = new Set(shown);
+
+  const draw = (each: Happening) => (
+    <Row
+      each={each}
+      key={each.key}
+      machines={machines}
+      now={now}
+      open={
+        each.ran !== null && open.has(runKey(each.ran.machine, each.ran.run))
+      }
+      projects={projects}
+    />
+  );
 
   if (rows === null && why === null) {
     return (
@@ -458,23 +476,10 @@ export const ActivityList = ({
                 count={changeCount(day.rows.length)}
                 label={day.label}
               />
-              {day.rows.map((each) =>
-                drawn.has(each) ? (
-                  <Row
-                    each={each}
-                    key={each.key}
-                    machines={machines}
-                    now={now}
-                    open={
-                      each.ran !== null &&
-                      open.has(runKey(each.ran.machine, each.ran.run))
-                    }
-                    projects={projects}
-                  />
-                ) : null
-              )}
+              {day.rows.map((each) => (drawn.has(each) ? draw(each) : null))}
             </tbody>
           ))}
+          <WidestRows of={widest}>{draw}</WidestRows>
         </FlushTable>
       )}
       {found.some(

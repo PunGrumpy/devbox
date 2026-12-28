@@ -433,6 +433,14 @@ export const DATABASE_HEADS = [
   "Machine",
 ] as const;
 
+/** What a row of the list says of a database in words, but for its state and its backup. */
+export const databaseWords = (database: FleetDatabase) => [
+  database.name,
+  database.machine,
+  engineText(database),
+  ...(database.projects ?? []).map(({ project }) => project),
+];
+
 /** The databases whose name, machine, version or a project holds `query`. */
 export const databasesFound = (
   databases: readonly FleetDatabase[],
@@ -441,12 +449,7 @@ export const databasesFound = (
   const wanted = query.trim().toLowerCase();
 
   return databases.filter((database) =>
-    [
-      database.name,
-      database.machine,
-      engineText(database),
-      ...(database.projects ?? []).map(({ project }) => project),
-    ].some((text) => text.toLowerCase().includes(wanted))
+    databaseWords(database).some((text) => text.toLowerCase().includes(wanted))
   );
 };
 

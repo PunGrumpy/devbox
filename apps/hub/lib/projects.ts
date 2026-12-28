@@ -419,17 +419,20 @@ export const projectRows = (
     );
 };
 
+/** What a row of the list says of a project in words. */
+export const projectWords = ({ project }: ProjectRow) => [
+  project.name,
+  project.machine,
+  sourceText(project),
+  ...project.domains.map(({ name }) => name),
+];
+
 /** The rows whose name, machine, source or a domain holds `query`. */
 export const projectsFound = (rows: readonly ProjectRow[], query: string) => {
   const wanted = query.trim().toLowerCase();
 
-  return rows.filter(({ project }) =>
-    [
-      project.name,
-      project.machine,
-      sourceText(project),
-      ...project.domains.map(({ name }) => name),
-    ].some((text) => text.toLowerCase().includes(wanted))
+  return rows.filter((row) =>
+    projectWords(row).some((text) => text.toLowerCase().includes(wanted))
   );
 };
 

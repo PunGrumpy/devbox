@@ -12,13 +12,19 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  WidestRows,
 } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Away } from "@/components/standing";
 import { SubjectMark } from "@/components/subject-mark";
-import { DOMAIN_HEADS, domainRows, domainsFound } from "@/lib/domains";
+import {
+  DOMAIN_HEADS,
+  domainRows,
+  domainsFound,
+  domainWords,
+} from "@/lib/domains";
 import type { DomainRow } from "@/lib/domains";
 import { useFilled } from "@/lib/filled";
 import { useKeptWords } from "@/lib/kept";
@@ -110,7 +116,15 @@ export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
   );
 
   const found = domainsFound(rows, query);
-  const { shown } = useFilled(found, query);
+  const { shown, widest } = useFilled(found, query, { words: domainWords });
+
+  const draw = (row: DomainRow) => (
+    <Row
+      key={`${row.machine}/${row.leadsTo}/${row.name}`}
+      machine={machineNamed(snapshot.machines, row.machine)}
+      row={row}
+    />
+  );
 
   if (rows.length === 0) {
     return (
@@ -140,15 +154,8 @@ export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
       ) : (
         <FlushTable label="Domains">
           <FlushHead heads={DOMAIN_HEADS} menu />
-          <tbody>
-            {shown.map((row) => (
-              <Row
-                key={`${row.machine}/${row.leadsTo}/${row.name}`}
-                machine={machineNamed(snapshot.machines, row.machine)}
-                row={row}
-              />
-            ))}
-          </tbody>
+          <tbody>{shown.map(draw)}</tbody>
+          <WidestRows of={widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

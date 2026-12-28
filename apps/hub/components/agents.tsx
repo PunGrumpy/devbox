@@ -8,6 +8,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  WidestRows,
 } from "@/components/list";
 import { Logo } from "@/components/logo";
 import { AgentMark } from "@/components/mark";
@@ -21,6 +22,7 @@ import {
   fleetAgentsView,
   noAgentsFrom,
   silentSentences,
+  agentWords,
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
 import { useFilled } from "@/lib/filled";
@@ -107,6 +109,11 @@ const AgentRow = ({ agent, machine }: AgentRowProps) => {
   );
 };
 
+const widthWords = (agent: FleetAgent) => [
+  STATUS_LABEL[agent.status],
+  ...agentWords(agent),
+];
+
 interface FleetAgentsProps {
   machine: string | null;
   machines: readonly Machine[];
@@ -134,7 +141,19 @@ export const FleetAgents = ({
     status === null ? all : all.filter((each) => each.status === status);
 
   const found = agentsFound(inTab, query);
-  const { shown } = useFilled(found, `${machine} ${status} ${query}`);
+
+  const { shown, widest } = useFilled(found, `${machine} ${status} ${query}`, {
+    words: widthWords,
+  });
+
+  const draw = (agent: FleetAgent) => (
+    <AgentRow
+      agent={agent}
+      key={agent.key}
+      machine={byName.get(agent.machine)}
+    />
+  );
+
   const byName = new Map(machines.map((each) => [each.name, each]));
 
   return (
@@ -182,15 +201,8 @@ export const FleetAgents = ({
           ) : (
             <FlushTable label="Agents">
               <FlushHead heads={AGENT_HEADS} />
-              <tbody>
-                {shown.map((agent) => (
-                  <AgentRow
-                    agent={agent}
-                    key={agent.key}
-                    machine={byName.get(agent.machine)}
-                  />
-                ))}
-              </tbody>
+              <tbody>{shown.map(draw)}</tbody>
+              <WidestRows of={widest}>{draw}</WidestRows>
             </FlushTable>
           )}
         </>

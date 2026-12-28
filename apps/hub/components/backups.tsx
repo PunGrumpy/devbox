@@ -13,6 +13,7 @@ import {
   RowName,
   Toolbar,
   ToolSearch,
+  WidestRows,
 } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";
 import {
@@ -31,6 +32,7 @@ import {
   backupRows,
   backupsFound,
   troubleIn,
+  backupWords,
 } from "@/lib/backups";
 import type { BackupRow, BackupState } from "@/lib/backups";
 import type { FleetDatabase } from "@/lib/databases";
@@ -218,7 +220,11 @@ export const FleetBackups = ({
   );
 
   const found = backupsFound(rows, query);
-  const { shown } = useFilled(found, query);
+  const { shown, widest } = useFilled(found, query, { words: backupWords });
+
+  const draw = (row: BackupRow) => (
+    <Kept key={hrefOf(row.to)} now={now} row={row} />
+  );
 
   if (projects.phase === "asking") {
     return (
@@ -253,11 +259,8 @@ export const FleetBackups = ({
       ) : (
         <FlushTable label="Backups">
           <FlushHead heads={BACKUP_HEADS} menu />
-          <tbody>
-            {shown.map((row) => (
-              <Kept key={hrefOf(row.to)} now={now} row={row} />
-            ))}
-          </tbody>
+          <tbody>{shown.map(draw)}</tbody>
+          <WidestRows of={widest}>{draw}</WidestRows>
         </FlushTable>
       )}
       <p className="text-muted max-w-(--measure) text-sm">

@@ -8,7 +8,13 @@ import { SystemMark } from "@/components/brand";
 import { MissingBadge } from "@/components/drift";
 import { Badge, StateText, Unknown } from "@/components/frame";
 import { SortArrow } from "@/components/icons";
-import { AnswerRow, FlushTable, MenuCell, MenuHead } from "@/components/list";
+import {
+  AnswerRow,
+  FlushTable,
+  MenuCell,
+  MenuHead,
+  WidestRows,
+} from "@/components/list";
 import {
   MachineRowMenu,
   MachineRowNotice,
@@ -26,7 +32,13 @@ import type { Item, Severity } from "@/lib/attention";
 import { systemBrand } from "@/lib/brands";
 import { useFilled } from "@/lib/filled";
 import { lastOf } from "@/lib/home";
-import { ago, isTailscaleOnly, lastSeen, LEVEL_WORD } from "@/lib/machines";
+import {
+  ago,
+  isTailscaleOnly,
+  lastSeen,
+  LEVEL_WORD,
+  STATE_LABEL,
+} from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { leftMachine } from "@/lib/page-focus";
 import { vitalReadout } from "@/lib/readout";
@@ -293,6 +305,18 @@ const PEEK_READINGS = [
   ["disk", "Disk"],
 ] as const;
 
+const widthWords = ({ held, machine }: Row, now: number) => [
+  [
+    machine.name,
+    ...(machine.here ? ["this machine"] : []),
+    ...(isTailscaleOnly(machine) ? ["Tailscale only"] : []),
+  ].join(" "),
+  tailnetName(machine) ?? "",
+  `${STATE_LABEL[machine.state]} ${held ?? lastSeen(machine, now)}`,
+  systemBrand(machine)?.name ?? "",
+  "•".repeat(appsWithT3Of(machine).length),
+];
+
 interface RowPeekProps {
   item: Item | null;
   now: number;
@@ -382,9 +406,10 @@ export const MachineTable = ({
 }: MachineTableProps) => {
   const sorted = sortRows(rows, sort);
 
-  const { all, isWhole, shown } = useFilled(sorted, list, {
+  const { all, isWhole, shown, widest } = useFilled(sorted, list, {
     order: `${sort.key} ${sort.direction}`,
     reach: sorted.findIndex(({ machine }) => machine.name === leftMachine()),
+    words: (row) => widthWords(row, now),
   });
 
   const body = useRef<HTMLTableSectionElement>(null);
@@ -470,6 +495,29 @@ export const MachineTable = ({
     [toLast]
   );
 
+  const draw = (row: Row) => {
+    const { machine } = row;
+
+    const mark = marks.get(machine.name) ?? null;
+
+    return (
+      <MachineRow
+        age={row.held ?? lastSeen(machine, now)}
+        cloudflare={reach.cloudflare}
+        key={machine.name}
+        label={machineLabel(machine, mark)}
+        latest={reach.latest}
+        marked={marked}
+        onBlur={leave}
+        onFocusOf={setCurrent}
+        onKeyDown={moveFrom}
+        row={row}
+        severity={mark?.severity ?? null}
+        tabIndex={machine.name === stop ? 0 : -1}
+      />
+    );
+  };
+
   return (
     <>
       {peeked === undefined ? null : (
@@ -520,29 +568,9 @@ export const MachineTable = ({
           </tr>
         </thead>
         <tbody data-rests ref={body}>
-          {shown.map((row) => {
-            const { machine } = row;
-
-            const mark = marks.get(machine.name) ?? null;
-
-            return (
-              <MachineRow
-                age={row.held ?? lastSeen(machine, now)}
-                cloudflare={reach.cloudflare}
-                key={machine.name}
-                label={machineLabel(machine, mark)}
-                latest={reach.latest}
-                marked={marked}
-                onBlur={leave}
-                onFocusOf={setCurrent}
-                onKeyDown={moveFrom}
-                row={row}
-                severity={mark?.severity ?? null}
-                tabIndex={machine.name === stop ? 0 : -1}
-              />
-            );
-          })}
+          {shown.map(draw)}
         </tbody>
+        <WidestRows of={widest}>{draw}</WidestRows>
       </FlushTable>
     </>
   );

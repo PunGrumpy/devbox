@@ -69,20 +69,25 @@ export const releaseCounts = (rows: readonly ReleaseRow[]) =>
     live: releasesUnder(rows, "live").length,
   }) satisfies Record<ReleaseFilter | "all", number>;
 
+/** What a row of the list says of a release in words. */
+export const releaseWords = (row: ReleaseRow) => {
+  const { project, release } = row;
+
+  return [
+    project.name,
+    project.machine,
+    release.askedBy,
+    release.of ?? "",
+    shortOf(release) ?? "",
+    isAway(row) ? "Offline" : roleOf(release, project),
+  ];
+};
+
 /** The rows whose project, machine, state, commit or asker holds `query`. */
 export const releasesFound = (rows: readonly ReleaseRow[], query: string) => {
   const wanted = query.trim().toLowerCase();
 
-  return rows.filter((row) => {
-    const { project, release } = row;
-
-    return [
-      project.name,
-      project.machine,
-      release.askedBy,
-      release.of ?? "",
-      shortOf(release) ?? "",
-      isAway(row) ? "Offline" : roleOf(release, project),
-    ].some((text) => text.toLowerCase().includes(wanted));
-  });
+  return rows.filter((row) =>
+    releaseWords(row).some((text) => text.toLowerCase().includes(wanted))
+  );
 };

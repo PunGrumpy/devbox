@@ -8,15 +8,8 @@ import {
   databaseWorkedAt,
   isBackupFailed,
 } from "@/lib/databases";
-import type { DatabaseStanding, FleetDatabase } from "@/lib/databases";
-
-const STANDING = {
-  down: { mark: "failed", text: "Not running" },
-  failed: { mark: "failed", text: "Never worked" },
-  held: { mark: "failed", text: "Update failed" },
-  settling: { mark: "running", text: "On its way" },
-  up: { mark: "ok", text: "Running" },
-} satisfies Record<DatabaseStanding, { mark: string; text: string }>;
+import type { FleetDatabase } from "@/lib/databases";
+import { DATABASE_STANDING } from "@/lib/standing";
 
 interface DatabaseStandingProps {
   /** Leaves out the space an empty mark keeps, where no other row lines up with this one. */
@@ -36,7 +29,7 @@ export const DatabaseStandingText = ({
     return <Offline />;
   }
 
-  const { mark, text } = STANDING[databaseStanding(database)];
+  const { mark, text } = DATABASE_STANDING[databaseStanding(database)];
   const isQuiet = mark === "ok";
 
   return (

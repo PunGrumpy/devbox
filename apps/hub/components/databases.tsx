@@ -14,6 +14,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  WidestRows,
 } from "@/components/list";
 import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
@@ -26,6 +27,7 @@ import {
   databasesFound,
   databasesIn,
   databasesOn,
+  databaseWords,
   databaseWorkedAt,
   engineText,
 } from "@/lib/databases";
@@ -40,6 +42,7 @@ import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import type { DatabasesRoute } from "@/lib/route";
 import { saysTheSame } from "@/lib/same";
+import { databaseStandingText, lastBackupText } from "@/lib/standing";
 
 const Projects = ({ projects }: Pick<FleetDatabase, "projects">) => {
   if (projects === undefined) {
@@ -117,6 +120,20 @@ const Row = memo(
   })
 );
 
+const widthWords = (database: FleetDatabase, now: number) => {
+  const [first, ...more] = database.projects ?? [];
+
+  return [
+    databaseStandingText(database),
+    lastBackupText(database, now),
+    [
+      first?.project ?? "None",
+      ...(more.length === 0 ? [] : [`+${more.length}`]),
+    ].join(" "),
+    ...databaseWords(database),
+  ];
+};
+
 const WaysToMake = () => (
   <>
     <PageLink className={TEXT_LINK} href={hrefOf({ kind: "database-form" })}>
@@ -159,7 +176,19 @@ const DatabaseList = ({ machines, now }: ListProps) => {
   const [query, setQuery] = useKeptWords("search", "");
   const databases = useMemo(() => databasesIn(machines), [machines]);
   const found = databasesFound(databases, query);
-  const { shown } = useFilled(found, query);
+
+  const { shown, widest } = useFilled(found, query, {
+    words: (database) => widthWords(database, now),
+  });
+
+  const draw = (database: FleetDatabase) => (
+    <Row
+      database={database}
+      key={`${database.machine}/${database.name}`}
+      machine={machineNamed(machines, database.machine)}
+      now={now}
+    />
+  );
 
   if (databases.length === 0) {
     return <NoneYet machines={machines} />;
@@ -187,16 +216,8 @@ const DatabaseList = ({ machines, now }: ListProps) => {
       ) : (
         <FlushTable label="Databases">
           <FlushHead heads={DATABASE_HEADS} />
-          <tbody>
-            {shown.map((database) => (
-              <Row
-                database={database}
-                key={`${database.machine}/${database.name}`}
-                machine={machineNamed(machines, database.machine)}
-                now={now}
-              />
-            ))}
-          </tbody>
+          <tbody>{shown.map(draw)}</tbody>
+          <WidestRows of={widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

@@ -493,6 +493,22 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
   );
 };
 
+interface WidestRowsProps<Item> {
+  children: (item: Item) => ReactNode;
+  of: readonly Item[];
+}
+
+/**
+ * The rows of a `FlushTable` that decide how wide its columns are, before their turn to be drawn:
+ * they take no height, and nobody can see, hear or reach them.
+ */
+export const WidestRows = <Item,>({ children, of }: WidestRowsProps<Item>) =>
+  of.length === 0 ? null : (
+    <tbody aria-hidden="true" className="collapse" inert>
+      {of.map(children)}
+    </tbody>
+  );
+
 const PINNED =
   "row-menu bg-page sticky right-0 z-20 transition-[background-color] duration-(--speed-quick)";
 

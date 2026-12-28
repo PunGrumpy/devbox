@@ -15,6 +15,7 @@ import {
   TEXT_LINK,
   Toolbar,
   ToolSearch,
+  WidestRows,
 } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -58,6 +59,7 @@ import {
   PROJECT_HEADS,
   projectRows,
   projectsFound,
+  projectWords,
   releaseAges,
   releaseNamed,
   shortOf,
@@ -68,6 +70,7 @@ import type { ProjectsState } from "@/lib/projects-store";
 import { hrefOf } from "@/lib/route";
 import type { ProjectFilter, Route } from "@/lib/route";
 import { saysTheSame } from "@/lib/same";
+import { standingText } from "@/lib/standing";
 
 const Domains = ({ domains }: Pick<Project, "domains">) => {
   const [first] = domains;
@@ -189,6 +192,17 @@ const Row = memo(
 
 const NEW_PROJECT = hrefOf({ kind: "project-form", of: null });
 
+const widthWords = (row: ProjectRow) => {
+  const { project, standing } = row;
+  const live = releaseNamed(project, project.deployment.live);
+
+  return [
+    standingText(project, standing),
+    live === null ? "" : (shortOf(live) ?? ""),
+    ...projectWords(row),
+  ];
+};
+
 interface ListProps {
   machines: readonly Machine[];
   now: number;
@@ -228,7 +242,23 @@ const ProjectList = ({
 
   const counts = projectCounts(rows, troubles);
   const found = projectsFound(projectsUnder(rows, state, troubles), query);
-  const { shown } = useFilled(found, `${state} ${query}`);
+
+  const { shown, widest } = useFilled(found, `${state} ${query}`, {
+    words: widthWords,
+  });
+
+  const draw = (row: ProjectRow) => (
+    <Row
+      key={hrefOf({
+        kind: "project",
+        machine: row.project.machine,
+        name: row.project.name,
+        tab: "overview",
+      })}
+      now={now}
+      row={row}
+    />
+  );
 
   if (rows.length === 0) {
     return (
@@ -280,20 +310,8 @@ const ProjectList = ({
       ) : (
         <FlushTable label={state === null ? "Projects" : FILTER_TITLE[state]}>
           <FlushHead heads={PROJECT_HEADS} menu />
-          <tbody>
-            {shown.map((row) => (
-              <Row
-                key={hrefOf({
-                  kind: "project",
-                  machine: row.project.machine,
-                  name: row.project.name,
-                  tab: "overview",
-                })}
-                now={now}
-                row={row}
-              />
-            ))}
-          </tbody>
+          <tbody>{shown.map(draw)}</tbody>
+          <WidestRows of={widest}>{draw}</WidestRows>
         </FlushTable>
       )}
     </>

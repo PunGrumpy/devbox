@@ -110,13 +110,19 @@ export const domainRows = (
       Number(b.isOpen) - Number(a.isOpen) || collator.compare(a.name, b.name)
   );
 
+/** What a row of the list says of a domain in words. */
+export const domainWords = ({
+  certificate,
+  leadsTo,
+  machine,
+  name,
+}: DomainRow) => [name, leadsTo, machine, certificate];
+
 /** The rows whose name, certificate, machine or what they lead to holds `query`. */
 export const domainsFound = (rows: readonly DomainRow[], query: string) => {
   const wanted = query.trim().toLowerCase();
 
-  return rows.filter(({ certificate, leadsTo, machine, name }) =>
-    [name, leadsTo, machine, certificate].some((text) =>
-      text.toLowerCase().includes(wanted)
-    )
+  return rows.filter((row) =>
+    domainWords(row).some((text) => text.toLowerCase().includes(wanted))
   );
 };

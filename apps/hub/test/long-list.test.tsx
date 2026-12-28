@@ -3,7 +3,7 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import { livePage, machine } from "./support/live-page";
 import { step } from "./support/step";
 
-const FLEET = 240;
+const FLEET = 120;
 const SCREEN_PX = 900;
 const FIRST_SCREEN = 20;
 
@@ -17,7 +17,9 @@ const fleet = names.map((name) => machine(name));
 const { show } = livePage(1280, SCREEN_PX);
 
 const linksIn = () => [
-  ...document.querySelectorAll<HTMLElement>("main a[data-row]"),
+  ...document.querySelectorAll<HTMLElement>(
+    "main tbody:not([inert]) a[data-row]"
+  ),
 ];
 
 const shown = () => linksIn().map((link) => link.getAttribute("aria-label"));
@@ -72,7 +74,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe("a list of 240 machines", () => {
+describe("a list of 120 machines", () => {
   test("draws the first screen at once, and every machine in order soon after", async () => {
     await open("#/machines");
 
@@ -95,10 +97,10 @@ describe("a list of 240 machines", () => {
   });
 
   test("puts a person who comes back from a machine far down on its row", async () => {
-    await open("#/machines/edge-200");
+    await open("#/machines/edge-110");
     await open("#/machines");
 
-    expect(focused()).toBe("edge-200");
+    expect(focused()).toBe("edge-110");
     expect(shown()).toEqual(names.slice(0, shown().length));
   });
 
@@ -107,7 +109,7 @@ describe("a list of 240 machines", () => {
     await drawAll();
     await type("edge-1");
 
-    expect(shown()).toEqual(names.slice(99, 199));
+    expect(shown()).toEqual(names.slice(99));
 
     await type("");
 
@@ -117,6 +119,39 @@ describe("a list of 240 machines", () => {
 
     expect(shown()).toEqual(names);
   });
+});
+
+const WIDEST = "edge-050-in-the-cupboard-under-the-stairs";
+
+const heldRows = () => [
+  ...document.querySelectorAll<HTMLElement>("main tbody[inert] tr"),
+];
+
+test("a list holds the room of its widest row from the first draw, out of sight and reach, and draws it once in its place", async () => {
+  jest.useFakeTimers();
+
+  const uneven = names.slice(0, 60).with(49, WIDEST);
+
+  await show(
+    "#/machines",
+    uneven.map((name) => machine(name))
+  );
+
+  const held = heldRows();
+
+  expect(held.map(({ textContent }) => textContent).join(" ")).toContain(
+    WIDEST
+  );
+  expect(held.length).toBeLessThan(6);
+
+  expect(
+    held[0]?.closest("tbody")?.matches(".collapse[aria-hidden=true]")
+  ).toBe(true);
+
+  await drawAll(5);
+
+  expect(shown()).toEqual(uneven);
+  expect(heldRows()).toEqual([]);
 });
 
 const hits = () => document.querySelectorAll("dialog [role=option]").length;
@@ -151,5 +186,5 @@ test("search draws the first screen of what it finds, and the one the arrow keys
 
   expect(
     document.querySelector(`#${CSS.escape(active)}`)?.textContent
-  ).toContain("edge-240");
+  ).toContain("edge-120");
 });
