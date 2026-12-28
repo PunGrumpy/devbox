@@ -7,6 +7,12 @@ export interface SecretFor {
   readonly name: string;
 }
 
+/** What the settings of a machine's backups are sealed for. No seal for a secret opens as one of these. */
+export const BACKUP_SETTINGS = "backup settings";
+
+/** What a seal is made for, and so all it opens for. */
+export type SealedFor = SecretFor | typeof BACKUP_SETTINGS;
+
 const CURVE = { name: "ECDH", namedCurve: "P-256" } as const;
 
 const POINT_BYTES = 65;
@@ -18,10 +24,13 @@ const TAG_BYTES = 16;
 const bytesOf = (text: string) =>
   Uint8Array.from(new TextEncoder().encode(text));
 
-const INFO = bytesOf("devbox project secret");
-
-const forBytes = ({ name, project }: SecretFor) =>
-  bytesOf(`${project}\n${name}`);
+const purposeOf = (at: SealedFor) =>
+  at === BACKUP_SETTINGS
+    ? { info: bytesOf("devbox backup settings"), held: bytesOf(at) }
+    : {
+        info: bytesOf("devbox project secret"),
+        held: bytesOf(`${at.project}\n${at.name}`),
+      };
 
 const readBytes = (text: string) =>
   Result.map(Base64Url.decode(text), (bytes) => Uint8Array.from(bytes));
@@ -30,6 +39,7 @@ const keyBetween = async (
   own: CryptoKey,
   other: CryptoKey,
   salt: Uint8Array<ArrayBuffer>,
+  info: Uint8Array<ArrayBuffer>,
   use: "decrypt" | "encrypt"
 ) => {
   const shared = await crypto.subtle.deriveBits(
@@ -43,7 +53,7 @@ const keyBetween = async (
   ]);
 
   return await crypto.subtle.deriveKey(
-    { salt, name: "HKDF", hash: "SHA-256", info: INFO },
+    { salt, info, name: "HKDF", hash: "SHA-256" },
     from,
     { name: "AES-GCM", length: 256 },
     false,
@@ -88,11 +98,12 @@ export const newSealKey = async () => {
 };
 
 /**
- * `value` sealed to a machine's `sealTo`, for one secret of one project. Only that machine opens it:
+ * `value` sealed to a machine's `sealTo`, for one thing. Only that machine opens it, for that alone:
  * the hub that passes it on, its logs and its storage hold nothing that does. It is a one-time P-256
  * public key, a 12 byte IV and the AES-256-GCM ciphertext, in base64url.
  */
-export const seal = async (sealTo: string, at: SecretFor, value: string) => {
+export const seal = async (sealTo: string, at: SealedFor, value: string) => {
+  const { held, info } = purposeOf(at);
   const to = Result.getOrThrow(readBytes(sealTo));
   const once = await crypto.subtle.generateKey(CURVE, true, ["deriveBits"]);
 
@@ -104,13 +115,14 @@ export const seal = async (sealTo: string, at: SecretFor, value: string) => {
     once.privateKey,
     await pointOf(to),
     joined(point, to),
+    info,
     "encrypt"
   );
 
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
 
   const ciphertext = await crypto.subtle.encrypt(
-    { iv, name: "AES-GCM", additionalData: forBytes(at) },
+    { iv, name: "AES-GCM", additionalData: held },
     key,
     bytesOf(value)
   );
@@ -121,9 +133,10 @@ export const seal = async (sealTo: string, at: SecretFor, value: string) => {
 /** The value `seal` sealed for `at`, or a rejection where it was sealed for anything else. */
 export const unseal = async (
   { key: kept, sealTo }: SealKey,
-  at: SecretFor,
+  at: SealedFor,
   sealed: string
 ) => {
+  const { held, info } = purposeOf(at);
   const bytes = Result.getOrThrow(readBytes(sealed));
 
   if (bytes.length < POINT_BYTES + IV_BYTES + TAG_BYTES) {
@@ -145,11 +158,12 @@ export const unseal = async (
     own,
     await pointOf(point),
     joined(point, Result.getOrThrow(readBytes(sealTo))),
+    info,
     "decrypt"
   );
 
   const opened = await crypto.subtle.decrypt(
-    { iv, name: "AES-GCM", additionalData: forBytes(at) },
+    { iv, name: "AES-GCM", additionalData: held },
     key,
     bytes.slice(POINT_BYTES + IV_BYTES)
   );

@@ -13,6 +13,7 @@
     "./apps.ts": "./src/apps.ts",
     "./backup-plan.ts": "./src/backup-plan.ts",
     "./backup-run.ts": "./src/backup-run.ts",
+    "./backup-settings.ts": "./src/backup-settings.ts",
     "./backup.ts": "./src/backup.ts",
     "./board-read.ts": "./src/board-read.ts",
     "./board.ts": "./src/board.ts",
