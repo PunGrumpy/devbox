@@ -1,11 +1,17 @@
 import path from "node:path";
 
 import { MOST_THREADS } from "@devbox/daemon/t3-reader.ts";
-import type { T3Reader } from "@devbox/daemon/t3-reader.ts";
+import type { T3Accounts, T3Reader } from "@devbox/daemon/t3-reader.ts";
+import {
+  AccountColor,
+  accountHome,
+  isAccountDriver,
+} from "@devbox/machine/accounts.ts";
+import type { AccountDriver } from "@devbox/machine/accounts.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { recordedServer } from "@devbox/machine/t3-process.ts";
 import { T3Thread } from "@devbox/machine/vitals.ts";
-import type { Account, T3Work } from "@devbox/machine/vitals.ts";
+import type { Account, AccountHome, T3Work } from "@devbox/machine/vitals.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -231,9 +237,68 @@ const Instance = Schema.Struct({
   driver: Schema.String,
   enabled: Schema.optional(Schema.Boolean),
   displayName: Schema.optional(Schema.NullOr(Schema.String)),
+  accentColor: Schema.optional(Schema.Unknown),
+  config: Schema.optional(Schema.Unknown),
+  environment: Schema.optional(Schema.Unknown),
 });
 
 type Instance = typeof Instance.Type;
+
+const Homes = Schema.Struct({
+  homePath: Schema.optional(Schema.NullOr(Schema.String)),
+  shadowHomePath: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const Variables = Schema.Array(Schema.Struct({ name: Schema.String }));
+
+const HOME_VARIABLES = {
+  claudeAgent: "CLAUDE_CONFIG_DIR",
+  codex: "CODEX_HOME",
+} as const satisfies Record<AccountDriver, string>;
+
+const variableOf = (driver: string) =>
+  isAccountDriver(driver) ? HOME_VARIABLES[driver] : null;
+
+const HOME_OF = {
+  account: { home: "account" },
+  default: { home: "default" },
+  own: {},
+} as const satisfies Record<
+  AccountHome | "own",
+  { readonly home?: AccountHome }
+>;
+
+const pathOf = (homePath: string | null | undefined) => homePath?.trim() ?? "";
+
+const homeOf = (
+  id: string,
+  { config = {}, driver, environment = [] }: Instance
+) => {
+  const homes = Schema.decodeUnknownOption(Homes)(config);
+  const variables = Schema.decodeUnknownOption(Variables)(environment);
+  const variable = variableOf(driver);
+
+  if (
+    variable === null ||
+    Option.isNone(homes) ||
+    pathOf(homes.value.shadowHomePath) !== ""
+  ) {
+    return "own";
+  }
+
+  const homePath = pathOf(homes.value.homePath);
+
+  if (homePath !== "") {
+    return homePath === accountHome(id) ? "account" : "own";
+  }
+
+  return Option.exists(
+    variables,
+    (all) => !all.some(({ name }) => name === variable)
+  )
+    ? "default"
+    : "own";
+};
 
 const Text = Schema.optional(Schema.NullOr(Schema.String));
 
@@ -288,25 +353,34 @@ const limitsOf = ({ usageLimits }: Checked) =>
     })
   );
 
-const accountOf = (
-  id: string,
-  { displayName, driver }: Instance,
-  checked: Checked | null
-) =>
-  ({
+const accountOf = (id: string, instance: Instance, checked: Checked | null) => {
+  const { accentColor, displayName, driver } = instance;
+
+  const coloured = Option.match(
+    Schema.decodeUnknownOption(AccountColor)(accentColor),
+    { onNone: () => ({}), onSome: (color) => ({ color }) }
+  );
+
+  return {
     id,
     driver,
     name:
       [displayName, checked?.displayName]
         .map((name) => name?.trim() ?? "")
         .find((name) => name !== "") ?? driver,
+    ...coloured,
+    ...HOME_OF[homeOf(id, instance)],
     plan: checked?.auth?.label ?? checked?.auth?.type ?? null,
     signedIn: signedIn(checked?.auth?.status),
     limits: checked === null ? [] : limitsOf(checked),
     checkedAt: checked?.usageLimits?.checkedAt ?? checked?.checkedAt ?? null,
-  }) satisfies Account;
+  } satisfies Account;
+};
 
 const NO_NAMES: readonly string[] = [];
+
+const isOn = ({ instance }: { readonly instance: Instance }) =>
+  instance.enabled !== false;
 
 const accounts = (baseDir: string) =>
   Effect.gen(function* () {
@@ -322,7 +396,7 @@ const accounts = (baseDir: string) =>
       .pipe(Effect.orElseSucceed(() => NO_NAMES));
 
     if (Option.isNone(settings) && cached.length === 0) {
-      return Option.none<readonly Account[]>();
+      return Option.none<T3Accounts>();
     }
 
     const checkedOf = (id: string) =>
@@ -341,23 +415,24 @@ const accounts = (baseDir: string) =>
       )?.providerInstances ?? {}
     );
 
-    const setUp = yield* Effect.forEach(named, ([id, raw]) =>
-      Effect.gen(function* () {
-        const instance = Option.getOrNull(
-          Schema.decodeUnknownOption(Instance)(raw)
-        );
-
-        if (instance === null || instance.enabled === false) {
-          return [];
-        }
-
-        const checked = Option.filter(
-          yield* checkedOf(id),
-          ({ driver }) => driver === instance.driver
-        );
-
-        return [accountOf(id, instance, Option.getOrNull(checked))];
+    const instances = named.flatMap(([id, raw]) =>
+      Option.match(Schema.decodeUnknownOption(Instance)(raw), {
+        onNone: () => [],
+        onSome: (instance) => [{ id, instance }],
       })
+    );
+
+    const setUp = yield* Effect.forEach(
+      instances.filter(isOn),
+      ({ id, instance }) =>
+        Effect.gen(function* () {
+          const checked = Option.filter(
+            yield* checkedOf(id),
+            ({ driver }) => driver === instance.driver
+          );
+
+          return accountOf(id, instance, Option.getOrNull(checked));
+        })
     );
 
     const inSettings = new Set(named.map(([id]) => id));
@@ -382,7 +457,10 @@ const accounts = (baseDir: string) =>
         )
     );
 
-    return Option.some<readonly Account[]>([...setUp, ...builtIn].flat());
+    return Option.some<T3Accounts>({
+      on: [...setUp, ...builtIn.flat()],
+      off: instances.flatMap((each) => (isOn(each) ? [] : [each.id])),
+    });
   });
 
 /** Reads T3 Code's threads from its database and its accounts from its settings, and writes neither. */

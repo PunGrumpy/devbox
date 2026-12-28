@@ -40,6 +40,7 @@ import type {
   Backup,
   BackupSetup,
   Chosen,
+  Copying,
   Devbox,
   Doctor,
   Installed,
@@ -99,6 +100,7 @@ export type ReplyBody =
       readonly backupSetup: BackupSetup;
       readonly devbox: Devbox;
       /** Left out of the answer on a machine with no os-release. */
+      readonly copying: Copying;
       readonly os: Os | undefined;
       /** Left out of the answer without t3os, and before its doctor has answered. */
       readonly doctor: Doctor | undefined;

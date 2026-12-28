@@ -16,6 +16,15 @@ export type AbsolutePath = typeof AbsolutePath.Type;
 export const absolutePath = (target: string, from = process.cwd()) =>
   AbsolutePath.make(path.resolve(from, target));
 
+/** `dir` with a `~` it starts with read as `home`. */
+export const expandHome = (dir: string, home: string) => {
+  if (dir === "~") {
+    return home;
+  }
+
+  return dir.startsWith("~/") ? path.join(home, dir.slice(2)) : dir;
+};
+
 /** Whether a file is there. One that cannot be looked at counts as absent. */
 export const exists = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>

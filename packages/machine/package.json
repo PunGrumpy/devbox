@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./accounts.ts": "./src/accounts.ts",
     "./agent-browser.ts": "./src/agent-browser.ts",
     "./agent-list.ts": "./src/agent-list.ts",
     "./agents.ts": "./src/agents.ts",
