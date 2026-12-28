@@ -135,7 +135,7 @@ export const Choice = <Key extends string>({
   </SegmentedControl>
 );
 
-const QUIET_ACTION = `${RING} text-fg font-button inline-block shrink-0 cursor-pointer rounded-full text-center whitespace-nowrap hover:bg-fg/8 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+const QUIET_ACTION = `${RING} text-fg font-button inline-block shrink-0 cursor-pointer rounded-full text-center whitespace-nowrap hover:bg-fg/8 off:cursor-default off:opacity-50 off:hover:bg-transparent aria-busy:off:cursor-progress aria-busy:off:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /** A quiet button or link that does one thing to a machine. */
 export const ACTION = `${QUIET_ACTION} text-sm px-4 py-2`;
@@ -160,17 +160,12 @@ export const UNDERLINED_LINK =
 export const QUIET_LINK =
   "text-sm text-muted hover:text-fg shrink-0 whitespace-nowrap transition-[color] duration-(--speed-quick) relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3";
 
-/** The one thing to do next: a pill filled with the text's colour. */
-export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] disabled:cursor-default disabled:opacity-40 disabled:hover:bg-fg aria-busy:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
-
 /**
- * A `PRIMARY` that waits as `aria-disabled` says. A browser takes focus from a button that turns
- * `disabled`, so one that waits after its own press keeps it this way, and ignores a press itself.
+ * The one thing to do next: a pill filled with the text's colour. A browser takes focus from a button
+ * that turns `disabled`, so one that waits for an answer or a deploy is `aria-disabled` in its place
+ * and ignores a press itself.
  */
-export const PRIMARY_WAITS = `${PRIMARY} aria-disabled:hover:bg-fg aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-40`;
-
-/** An `ACTION` that waits as {@link PRIMARY_WAITS} does. */
-export const ACTION_WAITS = `${ACTION} aria-disabled:hover:bg-transparent aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-50 aria-busy:cursor-progress`;
+export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] off:cursor-default off:opacity-40 off:hover:bg-fg aria-busy:cursor-progress aria-busy:off:cursor-progress aria-busy:off:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session

@@ -17,7 +17,6 @@ import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { RepoSaid } from "@/lib/repo-look";
 
-import { loseFocus } from "./support/focus";
 import { machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
@@ -1014,7 +1013,7 @@ describe("changing a project", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  test("gives the keyboard back to its button once the deploy that took it ends", async () => {
+  test("keeps the keyboard on its button through a deploy that somebody else started", async () => {
     const free = { ...BLOG, deployment: { ...BLOG.deployment, next: null } };
 
     listed = [free];
@@ -1023,9 +1022,17 @@ describe("changing a project", () => {
       button("Change and deploy")?.focus();
     });
     await becomes(BLOG);
-    await step(loseFocus);
+
+    expect(button("Change and deploy")?.getAttribute("aria-disabled")).toBe(
+      "true"
+    );
+    expect(button("Change and deploy")?.disabled).toBe(false);
+
     await becomes(free);
 
+    expect(button("Change and deploy")?.getAttribute("aria-disabled")).toBe(
+      "false"
+    );
     expect(document.activeElement).toBe(button("Change and deploy") ?? null);
   });
 
@@ -1045,8 +1052,14 @@ describe("changing a project", () => {
     listed = [BLOG];
     await mount("#/projects/edge-7/blog/change", EDGE);
 
-    expect(button("Change and deploy")?.disabled).toBe(true);
+    expect(button("Change and deploy")?.getAttribute("aria-disabled")).toBe(
+      "true"
+    );
     expect(said()).toContain("A change can start once it ends.");
+
+    await press("Change and deploy");
+
+    expect(posted()).toEqual([]);
   });
 
   test("says when the hub knows no such project", async () => {
