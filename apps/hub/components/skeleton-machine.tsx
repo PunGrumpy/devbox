@@ -1,6 +1,8 @@
 import { IconTile } from "@/components/brand";
 import { Card, EmptyCard, Frame, PANEL, Section } from "@/components/frame";
 import { Logo } from "@/components/logo";
+import { SettingWords } from "@/components/setting";
+import { AccountWords } from "@/components/skeleton-agents";
 import {
   Lines,
   SearchBox,
@@ -11,6 +13,7 @@ import {
 } from "@/components/skeleton-parts";
 import type { Column } from "@/components/skeleton-parts";
 import { FilterRow, FrameTable, TabSection } from "@/components/tab-parts";
+import { USER_COLUMNS, USER_ROW } from "@/components/users";
 import { PROCESS_COLUMNS, PROCESS_HIDES } from "@/lib/host";
 import { READINGS } from "@/lib/readings";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
@@ -18,6 +21,8 @@ import { MACHINE_TABS, TAB_LABEL } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
 import { SERVICE_HIDES } from "@/lib/services";
 import { FEW, MANY, fadeAt } from "@/lib/skeleton";
+
+type MachineRoute = Extract<Route, { kind: "machine" }>;
 
 const Instrument = () => (
   <div className="border-line rounded-panel overflow-hidden border">
@@ -116,14 +121,17 @@ const Logs = ({ unit }: { unit: string | undefined }) => (
   </TabSection>
 );
 
+const ACCOUNTS = 4;
+
 const TILES = [
   ["Agents", AGENTS],
   ["Apps", APPS],
   ["Tools", TOOLS],
 ] as const;
 
-const Workspace = () => (
+const Installed = () => (
   <>
+    <AccountWords count={ACCOUNTS} />
     {TILES.map(([title, items]) => (
       <Frame key={title} title={title}>
         <div className="edge rounded-panel min-w-0 p-2">
@@ -151,6 +159,42 @@ const Workspace = () => (
   </>
 );
 
+const UserRow = ({ name }: { name?: string | undefined }) => (
+  <span className={USER_ROW}>
+    <span className="truncate">{name ?? <Word letters={8} />}</span>
+    <span className="text-xs">
+      <Word letters={11} />
+    </span>
+  </span>
+);
+
+const NotPicked = () => (
+  <div className="@max-2xl:hidden">
+    <UserRow />
+  </div>
+);
+
+const Users = ({ user }: Pick<MachineRoute, "user">) => (
+  <div className="@container">
+    <div className={`grid gap-6 ${USER_COLUMNS}`}>
+      <div className="flex flex-col gap-px">
+        {user === undefined ? null : <NotPicked />}
+        <div className="bg-fg/8 rounded-row">
+          <UserRow name={user} />
+        </div>
+        {user === undefined ? <NotPicked /> : null}
+      </div>
+      <div className="flex min-w-0 flex-col gap-6">
+        {user === undefined ? (
+          <Installed />
+        ) : (
+          <SettingWords names={FEW.slice(0, 2)} />
+        )}
+      </div>
+    </div>
+  </div>
+);
+
 const Runs = () => (
   <Frame title="Runs">
     <Card flush>
@@ -167,9 +211,11 @@ const Runs = () => (
   </Frame>
 );
 
-type MachineRoute = Extract<Route, { kind: "machine" }>;
-
-const TabContent = ({ tab, unit }: Pick<MachineRoute, "tab" | "unit">) => {
+const TabContent = ({
+  tab,
+  unit,
+  user,
+}: Pick<MachineRoute, "tab" | "unit" | "user">) => {
   switch (tab) {
     case "activity": {
       return <Runs />;
@@ -215,8 +261,8 @@ const TabContent = ({ tab, unit }: Pick<MachineRoute, "tab" | "unit">) => {
       );
     }
 
-    case "workspace": {
-      return <Workspace />;
+    case "users": {
+      return <Users user={user} />;
     }
 
     default: {
@@ -231,7 +277,7 @@ const TABS = MACHINE_TABS.map((key: MachineTab) => ({
 }));
 
 /** A machine's page before the hub answers: the name the address gives, its tabs, and the one it opens on. */
-export const MachineSkeleton = ({ name, tab, unit }: MachineRoute) => (
+export const MachineSkeleton = ({ name, tab, unit, user }: MachineRoute) => (
   <>
     <div className="side:gap-3 flex flex-col gap-4">
       <div>
@@ -248,7 +294,7 @@ export const MachineSkeleton = ({ name, tab, unit }: MachineRoute) => (
       <TabWords current={tab} tabs={TABS} />
     </div>
     <div className="flex flex-col gap-6 pt-2">
-      <TabContent tab={tab} unit={unit} />
+      <TabContent tab={tab} unit={unit} user={user} />
     </div>
   </>
 );

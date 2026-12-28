@@ -27,12 +27,12 @@ export type ReleaseFilter = (typeof RELEASE_FILTERS)[number];
 /** The tabs of a machine's page, in the order they show. */
 export const MACHINE_TABS = [
   "overview",
+  "users",
   "services",
   "processes",
   "network",
   "updates",
   "logs",
-  "workspace",
   "activity",
 ] as const;
 
@@ -47,7 +47,7 @@ export const TAB_LABEL = {
   processes: "Processes",
   services: "Services",
   updates: "Updates",
-  workspace: "Workspace",
+  users: "Users",
 } satisfies Record<MachineTab, string>;
 
 /** The tabs of a project's page, in the order they show. */
@@ -112,7 +112,10 @@ const FORMER_SHOWS = new Map<string, ActivityShow>([
   ["running", "setup"],
 ]);
 
-const FORMER_TABS = new Map<string, MachineTab>([["setup", "workspace"]]);
+const FORMER_TABS = new Map<string, MachineTab>([
+  ["setup", "users"],
+  ["workspace", "users"],
+]);
 
 /** A restore as an address holds it, each part left out where the person says it. */
 export interface RestoreDraft {
@@ -160,6 +163,8 @@ export type Route =
       tab: MachineTab;
       /** The unit whose journal Logs reads, which only the Logs tab carries. */
       unit?: string;
+      /** The user Users shows, or the one devbox runs as when it is left out. Only the Users tab carries it. */
+      user?: string;
     }
   | { kind: "machines"; state: MachineFilter | null }
   | { kind: "overview" }
@@ -273,10 +278,9 @@ const machineOf = (rest: string) => {
   const ask = after.indexOf("?");
   const tab = tabOf(ask === -1 ? after : after.slice(0, ask));
 
-  const unit =
-    tab === "logs" && ask !== -1
-      ? (new URLSearchParams(after.slice(ask + 1)).get("unit") ?? "")
-      : "";
+  const asked = new URLSearchParams(ask === -1 ? "" : after.slice(ask + 1));
+  const unit = asked.get("unit") ?? "";
+  const user = asked.get("user") ?? "";
 
   const route: Extract<Route, { kind: "machine" }> = {
     kind: "machine",
@@ -284,8 +288,12 @@ const machineOf = (rest: string) => {
     tab,
   };
 
-  if (unit !== "") {
+  if (tab === "logs" && unit !== "") {
     route.unit = unit;
+  }
+
+  if (tab === "users" && user !== "") {
+    route.user = user;
   }
 
   return route;
@@ -671,14 +679,16 @@ const projectFormPath = ({
 
 const tabPath = (
   tab: DatabaseTab | MachineTab | ProjectTab,
-  logs: Readonly<Record<string, string | undefined>>
+  picked: Readonly<
+    Partial<Record<typeof tab, Record<string, string | undefined>>>
+  >
 ) => {
   if (tab === "overview") {
     return "";
   }
 
-  const named = Object.entries(logs).flatMap(([key, value]) =>
-    tab === "logs" && value !== undefined && value !== "" ? [[key, value]] : []
+  const named = Object.entries(picked[tab] ?? {}).flatMap(([key, value]) =>
+    value === undefined || value === "" ? [] : [[key, value]]
   );
 
   return named.length === 0
@@ -744,7 +754,7 @@ const pathOf = (route: Route) => {
     }
 
     case "machine": {
-      return `${MACHINE}${encodeURIComponent(route.name)}${tabPath(route.tab, { unit: route.unit })}`;
+      return `${MACHINE}${encodeURIComponent(route.name)}${tabPath(route.tab, { logs: { unit: route.unit }, users: { user: route.user } })}`;
     }
 
     case "machines": {
@@ -758,7 +768,7 @@ const pathOf = (route: Route) => {
     }
 
     case "project": {
-      return `${projectPath(route)}${tabPath(route.tab, { release: route.release })}`;
+      return `${projectPath(route)}${tabPath(route.tab, { logs: { release: route.release } })}`;
     }
 
     case "projects": {

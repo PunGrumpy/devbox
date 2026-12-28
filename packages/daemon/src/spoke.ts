@@ -41,6 +41,7 @@ import { runsHere } from "./runs.ts";
 import { t3Said } from "./t3-reader.ts";
 import type { T3Reader } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
+import { usersHere } from "./users.ts";
 
 /** What this machine is, from what it can see of itself. */
 export const kindHere = Effect.gen(function* () {
@@ -217,6 +218,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 backup,
                 t3Seen,
                 os,
+                users,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -230,6 +232,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   backupHere(home),
                   t3Said(t3Reader, home),
                   osHere,
+                  usersHere(home),
                 ],
                 { concurrency: 10 }
               );
@@ -241,6 +244,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 trusts: trusts(),
                 os: os ?? undefined,
                 doctor: Option.getOrUndefined(doctor()),
+                users: users ?? undefined,
                 kind,
                 vitals,
                 rex,

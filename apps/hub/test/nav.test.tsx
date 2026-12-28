@@ -471,10 +471,7 @@ describe("the crumb in the top bar", () => {
   test("on a machine names it after Machines, which links to the list, and adds no title", () => {
     const [edge] = FLEET;
 
-    const html = crumb(
-      { kind: "machine", name: "edge-7", tab: "workspace" },
-      edge
-    );
+    const html = crumb({ kind: "machine", name: "edge-7", tab: "users" }, edge);
 
     expect(steps(html)).toEqual(["devbox", "Machines", "edge-7"]);
     expect(here(html)).toEqual(["edge-7"]);

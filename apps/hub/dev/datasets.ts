@@ -1,5 +1,6 @@
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import type { FakeWork } from "./t3-work";
+import { oneUser, worstUsers } from "./users";
 import { YOURS, yoursFrom } from "./yours";
 
 /**
@@ -266,6 +267,7 @@ const worstEdge = (machine: FakeMachine) =>
       { active: "failed", restarts: 1284, unit: LONG_UNIT },
       ...(machine.units ?? []),
     ],
+    users: worstUsers(Date.now()),
     vitals:
       machine.vitals === null
         ? null
@@ -284,6 +286,7 @@ const bare = ({
   accounts: _accounts,
   host: _sent,
   t3Work: _threads,
+  users: _users,
   ...machine
 }: FakeMachine) =>
   ({
@@ -433,6 +436,7 @@ const one = (snapshot: Snapshot) => {
               ? machine.t3Work
               : oneThread(machine.t3Work),
           units: (machine.units ?? []).slice(0, 1),
+          users: oneUser(Date.now()),
           vitals:
             machine.vitals === null ? null : { ...machine.vitals, cores: 1 },
         }) satisfies FakeMachine

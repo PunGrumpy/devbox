@@ -30,9 +30,10 @@ import {
   Waiting,
 } from "@/components/page-tabs";
 import { Clipped } from "@/components/popover";
-import { RemoveMachine } from "@/components/remove";
+import { Refusal, useRemoval } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
 import { SetupSection, useApply } from "@/components/setup";
+import { UsersTab } from "@/components/users";
 import { newestRun } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
 import { missingCount } from "@/lib/drift";
@@ -50,6 +51,8 @@ import type { MachineUsage } from "@/lib/usage";
 const COMPACT_PX = 56;
 
 type Controls = ReturnType<typeof useMachineControls>;
+
+type Removal = ReturnType<typeof useRemoval>;
 
 interface OpenT3Props {
   away?: boolean;
@@ -118,9 +121,10 @@ interface HeaderProps {
   machine: Machine;
   now: number;
   ref: Ref<HTMLElement> | undefined;
+  removal: Removal;
 }
 
-const Header = ({ controls, machine, now, ref }: HeaderProps) => (
+const Header = ({ controls, machine, now, ref, removal }: HeaderProps) => (
   <header className="flex flex-col gap-3" ref={ref}>
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
@@ -134,29 +138,45 @@ const Header = ({ controls, machine, now, ref }: HeaderProps) => (
         {whatItIs(machine)}
       </p>
     </div>
-    <MachineNotice controls={controls} />
+    <MachineNotice
+      controls={{
+        ...controls,
+        actions:
+          removal.refusal === null
+            ? [...controls.actions, "remove", "forget"]
+            : [...controls.actions, "forget"],
+      }}
+    />
+    <Refusal control={controls.action} name={machine.name} removal={removal} />
   </header>
 );
 
 interface MachineActionsProps {
   controls: Controls;
   machine: Machine;
+  removal: Removal;
   /** Whether the header has scrolled away and the phone's bar stands in for it with its own Open. */
   stuck: boolean;
 }
 
 /**
  * What can be done to a machine, in the top bar's action slot as ServerOS puts Deploy service: the
- * menu of actions that can run, then Open T3 Code. While the phone's bar stands in for the header,
- * its own Open T3 Code is the one in reach.
+ * menu of actions that can run, with its removal last, then Open T3 Code. While the phone's bar
+ * stands in for the header, its own Open T3 Code is the one in reach.
  */
 export const MachineActions = ({
   controls: { action, actions },
   machine,
+  removal: { offered, questions },
   stuck,
 }: MachineActionsProps) => (
   <>
-    <ActionMenu actions={actions} control={action} keepMounted />
+    <ActionMenu
+      actions={[...actions, ...offered]}
+      control={action}
+      keepMounted
+      questions={questions}
+    />
     <OpenT3 away={stuck} url={machine.t3?.url ?? null} />
   </>
 );
@@ -206,7 +226,7 @@ const TabMark = ({ machine, said, setup, tab }: TabMarkProps) => {
     return <HostMark host={machine.host} said={said} tab={tab} />;
   }
 
-  if (tab === "workspace") {
+  if (tab === "users") {
     const mark = applyMark(setup);
     const count = said.has("missing") ? 0 : missingCount(machine);
 
@@ -278,9 +298,18 @@ interface TabsProps {
   setup: SetupState;
   tab: MachineTab;
   unit: string | undefined;
+  user: string | undefined;
 }
 
-const Tabs = ({ idBase, items, machine, setup, tab, unit }: TabsProps) => {
+const Tabs = ({
+  idBase,
+  items,
+  machine,
+  setup,
+  tab,
+  unit,
+  user,
+}: TabsProps) => {
   const said = new Set(tab === "overview" ? items.map(({ kind }) => kind) : []);
 
   const routeOf = (key: MachineTab) => {
@@ -290,8 +319,12 @@ const Tabs = ({ idBase, items, machine, setup, tab, unit }: TabsProps) => {
       tab: key,
     } satisfies Route;
 
-    return key === "logs" && unit !== undefined
-      ? ({ ...route, unit } satisfies Route)
+    if (key === "logs" && unit !== undefined) {
+      return { ...route, unit } satisfies Route;
+    }
+
+    return key === "users" && user !== undefined
+      ? ({ ...route, user } satisfies Route)
       : route;
   };
 
@@ -341,17 +374,20 @@ interface MachineTopProps {
   items: readonly Item[];
   machine: Machine;
   now: number;
+  removal: Removal;
   setup: SetupState;
   stuck: boolean;
   tab: MachineTab;
   /** The service Logs last read, which its tab goes back to. */
   unit?: string;
+  /** The user Users last showed, which its tab goes back to. */
+  user?: string;
 }
 
 /**
  * The top of a machine's page: its header and tab list, and on a phone the one-line bar that
  * stands in for the header once it has scrolled away (`stuck`), with its own Open T3 Code. The
- * Workspace tab marks how the last Apply in `setup` goes, so a change that fails while another tab
+ * Users tab marks how the last Apply in `setup` goes, so a change that fails while another tab
  * shows is not missed, and the Services and Updates tabs mark a failed service and a reboot the
  * machine waits for. While Overview shows, what it says itself has no mark.
  */
@@ -363,16 +399,24 @@ export const MachineTop = ({
   items,
   machine,
   now,
+  removal,
   setup,
   stuck,
   tab,
   unit,
+  user,
 }: MachineTopProps) => (
   <PageTop
     base={idBase}
     current={tab}
     head={
-      <Header controls={controls} machine={machine} now={now} ref={headRef} />
+      <Header
+        controls={controls}
+        machine={machine}
+        now={now}
+        ref={headRef}
+        removal={removal}
+      />
     }
     tabs={
       <>
@@ -384,6 +428,7 @@ export const MachineTop = ({
           setup={setup}
           tab={tab}
           unit={unit}
+          user={user}
         />
       </>
     }
@@ -395,7 +440,7 @@ const NO_SKILLS: readonly SkillRef[] = [];
 interface MachineViewProps extends MachineDetailProps {
   /** Whether this is a hub on Cloudflare, which hands out join tokens and can forget a machine. */
   enroll?: boolean;
-  /** The skills the fleet's machines report, which Workspace offers. */
+  /** The skills the fleet's machines report, which Users offers. */
   fleet?: readonly SkillRef[];
   items: readonly Item[];
   /** The page around the machine's: its top bar, given the machine's actions for its action slot. */
@@ -405,6 +450,8 @@ interface MachineViewProps extends MachineDetailProps {
   tab: MachineTab;
   /** The service the Logs tab reads, from the address. */
   unit?: string;
+  /** The user the Users tab shows, from the address. */
+  user?: string;
   /** The machine's load, CPU, memory, disk and network over the last day. */
   usage: MachineUsage;
 }
@@ -427,10 +474,10 @@ const HostTab = ({ children, machine, now }: HostTabProps) =>
 
 /**
  * One machine's page: a header that stays at the top with its state, address and actions, and
- * eight tabs under it. Overview, Workspace and Activity hold what the spoke reports; Services,
+ * eight tabs under it. Overview, Users and Activity hold what the spoke reports; Services,
  * Processes, Network, Updates and Logs hold what its devboxd reads as root, and say how to install
  * it where it sends nothing. Every tab stays in the page while another shows, so what was ticked
- * in Workspace is still there on the way back.
+ * in Users is still there on the way back.
  */
 export const MachineView = ({
   cloudflare = null,
@@ -450,20 +497,39 @@ export const MachineView = ({
   tab,
   unit,
   usage,
+  user,
 }: MachineViewProps) => {
   const { compact, head, stuck } = useStuck();
   const controls = useMachineControls(machine, latest, cloudflare);
+
+  const removal = useRemoval({
+    enroll,
+    hubKey,
+    machine,
+    control: controls.action,
+  });
+
   const idBase = useId();
   const setup = useApply(machine);
   const hub = daemonHubOf(enroll, hubKey);
   const [logsUnit, setLogsUnit] = useState(unit);
+  const [shownUser, setShownUser] = useState(user);
 
   if (tab === "logs" && unit !== logsUnit) {
     setLogsUnit(unit);
   }
 
+  if (tab === "users" && user !== shownUser) {
+    setShownUser(user);
+  }
+
   return layout(
-    <MachineActions controls={controls} machine={machine} stuck={stuck} />,
+    <MachineActions
+      controls={controls}
+      machine={machine}
+      removal={removal}
+      stuck={stuck}
+    />,
     <>
       <MachineTop
         compactRef={compact}
@@ -473,10 +539,12 @@ export const MachineView = ({
         items={items}
         machine={machine}
         now={now}
+        removal={removal}
         setup={setup.state}
         stuck={stuck}
         tab={tab}
         unit={logsUnit}
+        user={shownUser}
       />
       <TabPanel base={idBase} current={tab} tab="overview">
         <MachineOverview
@@ -492,6 +560,16 @@ export const MachineView = ({
           sampled={sampled}
           usage={usage}
         />
+      </TabPanel>
+      <TabPanel base={idBase} current={tab} tab="users">
+        <UsersTab machine={machine} now={now} user={shownUser}>
+          <SetupSection
+            fleet={fleet}
+            hubKey={hubKey}
+            machine={machine}
+            setup={setup}
+          />
+        </UsersTab>
       </TabPanel>
       <TabPanel base={idBase} current={tab} tab="services">
         <HostTab machine={machine} now={now}>
@@ -529,15 +607,6 @@ export const MachineView = ({
             <Journal host={host} hub={hub} machine={machine} unit={logsUnit} />
           )}
         </HostTab>
-      </TabPanel>
-      <TabPanel base={idBase} current={tab} tab="workspace">
-        <SetupSection
-          fleet={fleet}
-          hubKey={hubKey}
-          machine={machine}
-          setup={setup}
-        />
-        <RemoveMachine enroll={enroll} hubKey={hubKey} machine={machine} />
       </TabPanel>
       <TabPanel base={idBase} current={tab} tab="activity">
         {machine.runs === null ? (

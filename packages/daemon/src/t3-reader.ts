@@ -5,7 +5,7 @@ import type { Account, T3Thread, T3Work } from "@devbox/machine/vitals.ts";
 import { Effect, Option } from "effect";
 import type { FileSystem } from "effect";
 
-import { plain, redact } from "./redact.ts";
+import { sendable } from "./redact.ts";
 
 /** The most threads a report carries. The counts by status cover the rest. */
 export const MOST_THREADS = 50;
@@ -33,19 +33,6 @@ export interface T3Reader {
     FileSystem.FileSystem
   >;
 }
-
-const EMAIL =
-  /[^\s@<>()"',;:]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/giu;
-
-const sendable = (text: string, most: number) => {
-  const clean = redact(plain(text.replaceAll(/\s+/gu, " ")), false)
-    .text.replaceAll(EMAIL, "[redacted]")
-    .trim();
-
-  const chars = clean.match(/./gsu) ?? [];
-
-  return chars.length > most ? `${chars.slice(0, most - 1).join("")}…` : clean;
-};
 
 const named = (text: string | null) =>
   text === null ? null : sendable(text, NAME_CHARS);
@@ -108,7 +95,11 @@ export const t3Said = (reader: T3Reader, home: string) =>
     } satisfies T3Said;
   });
 
-const within = <T>(
+/**
+ * The first of `items` that take no more than `most` by `sizeOf`, up to the first that does not fit,
+ * and what is left of `most`.
+ */
+export const within = <T>(
   items: readonly T[],
   most: number,
   sizeOf: (json: string) => number

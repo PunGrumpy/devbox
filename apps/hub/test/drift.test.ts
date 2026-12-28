@@ -242,7 +242,7 @@ const sentencesOf = (m: Machine) => {
   return drift === null ? null : driftSentences(m, drift);
 };
 
-describe("what the Workspace tab says about drift", () => {
+describe("what the Users tab says about drift", () => {
   const stopped = machine(
     { agents: [], apps: ["herdr", "orca"], tools: ["node"], skills: [] },
     { agents: [], tools: ["go", "rust"] },

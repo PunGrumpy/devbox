@@ -185,7 +185,7 @@ const applyRun = (status: string) =>
 
 const applies = () => asked.filter((path) => path.endsWith("/apply"));
 
-const Workspace = ({ on }: { on: Machine }) => (
+const Installed = ({ on }: { on: Machine }) => (
   <SetupSection
     fleet={[]}
     hubKey="pub-key-123"
@@ -195,7 +195,7 @@ const Workspace = ({ on }: { on: Machine }) => (
 );
 
 test("Apply sends one change however often it is pressed, and keeps the keyboard until its run has ended", async () => {
-  await show(<Workspace on={machine("edge-7", { chosen: HAS, runs: [] })} />);
+  await show(<Installed on={machine("edge-7", { chosen: HAS, runs: [] })} />);
   await press("herdr");
 
   const button = submitButton();
@@ -216,7 +216,7 @@ test("Apply sends one change however often it is pressed, and keeps the keyboard
   expect(heldBy(button)).toBe(true);
 
   await show(
-    <Workspace
+    <Installed
       on={machine("edge-7", { chosen: WANTS, runs: [applyRun("ok")] })}
     />
   );

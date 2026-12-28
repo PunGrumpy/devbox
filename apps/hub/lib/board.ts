@@ -95,7 +95,7 @@ export const boardSilence = ({ chosen, name, role, spoke, state }: Machine) => {
   }
 
   if (chosen !== null && !chosen.apps.includes("board")) {
-    return `${name} does not run Board. ${may(role, "apply") ? "Tick it" : "An owner can tick it"} under Workspace to give its agents a board to post on.`;
+    return `${name} does not run Board. ${may(role, "apply") ? "Tick it" : "An owner can tick it"} on its Users tab to give its agents a board to post on.`;
   }
 
   return null;

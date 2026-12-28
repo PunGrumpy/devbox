@@ -7,7 +7,7 @@ import {
   PopoverTitle,
 } from "@ui-sdk/react/popover";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
+import type { PropsWithChildren, RefObject } from "react";
 
 import { CopyLabel, CopyLink, useCopied } from "@/components/copy";
 import { ACTION, BusyLabel, POPUP_SURFACE, TAP } from "@/components/frame";
@@ -193,9 +193,10 @@ const askingOf = (
     ? state.action
     : null;
 
-interface AskProps {
+interface AskProps extends PropsWithChildren {
   anchor: HTMLButtonElement | null;
-  confirmLabel: string;
+  /** Null where there is nothing to confirm, only something to read. */
+  confirmLabel: string | null;
   message: string;
   onCancel: () => void;
   onConfirm: () => void;
@@ -212,6 +213,7 @@ interface AskProps {
  */
 export const Ask = ({
   anchor,
+  children,
   confirmLabel,
   message,
   onCancel,
@@ -258,27 +260,41 @@ export const Ask = ({
         >
           {message}
         </PopoverTitle>
+        {children}
         <div className="mt-3 flex items-center justify-end gap-2">
           <PopoverClose className={CANCEL} ref={cancel}>
-            Cancel
+            {confirmLabel === null ? "Close" : "Cancel"}
           </PopoverClose>
-          <button className={CONFIRM} onClick={onConfirm} type="button">
-            {confirmLabel}
-          </button>
+          {confirmLabel === null ? null : (
+            <button className={CONFIRM} onClick={onConfirm} type="button">
+              {confirmLabel}
+            </button>
+          )}
         </div>
       </PopoverContent>
     </Popover>
   );
 };
 
+/** What an action asks in place of its own question, where the page knows more. */
+export interface Question {
+  /** What to run on the machine, which follows the words. */
+  readonly command?: string | null;
+  /** Set where the hub can do nothing, so there is only something to read. */
+  readonly isNotice?: boolean;
+  readonly words: string;
+}
+
+type Questions = Partial<Record<MachineAction, Question>>;
+
 interface ActionAskProps {
   anchor: HTMLButtonElement | null;
   control: MachineActionControl;
   owns: readonly MachineAction[];
-  question?: string;
+  questions: Questions;
 }
 
-const ActionAsk = ({ anchor, control, owns, question }: ActionAskProps) => {
+const ActionAsk = ({ anchor, control, owns, questions }: ActionAskProps) => {
   const { handleCancel, handleConfirm, handleGone, name, state, zone } =
     control;
 
@@ -301,16 +317,25 @@ const ActionAsk = ({ anchor, control, owns, question }: ActionAskProps) => {
 
   const spec = shown === null ? null : HUB_ACTIONS[shown];
 
+  const question = shown === null ? undefined : questions[shown];
+  const command = question?.command ?? null;
+
   return (
     <Ask
       anchor={anchor}
-      confirmLabel={spec?.label ?? ""}
-      message={question ?? spec?.confirm?.(name, zone) ?? ""}
+      confirmLabel={question?.isNotice === true ? null : (spec?.label ?? "")}
+      message={question?.words ?? spec?.confirm?.(name, zone) ?? ""}
       onCancel={handleCancel}
       onConfirm={handleConfirm}
       open={asking !== null}
       sending={state?.phase === "sending"}
-    />
+    >
+      {command === null ? null : (
+        <p className="mt-2 text-sm [&_button]:text-left [&_button]:break-all">
+          <CopyLink text={command} />
+        </p>
+      )}
+    </Ask>
   );
 };
 
@@ -318,8 +343,7 @@ interface ActionButtonProps {
   action: MachineAction;
   className?: string;
   control: MachineActionControl;
-  /** What it asks in place of the action's own question, where the caller knows more. */
-  question?: string;
+  question?: Question;
 }
 
 /**
@@ -368,7 +392,7 @@ export const ActionButton = ({
           anchor={element}
           control={control}
           owns={[action]}
-          question={question}
+          questions={{ [action]: question }}
         />
       )}
     </>
@@ -381,8 +405,11 @@ interface ActionMenuProps {
   /** What the menu offers above the actions, such as where the machine opens. */
   first?: readonly Choice[];
   keepMounted?: boolean;
+  questions?: Questions;
   tabIndex?: number;
 }
+
+const NO_QUESTIONS: Questions = {};
 
 /**
  * A machine's actions in a `MoreMenu`. An action that asks first asks from its button, and pressing
@@ -395,6 +422,7 @@ export const ActionMenu = ({
   control,
   first,
   keepMounted,
+  questions = NO_QUESTIONS,
   tabIndex,
 }: ActionMenuProps) => {
   const { handleCancel, handleTrigger, name, state } = control;
@@ -426,7 +454,12 @@ export const ActionMenu = ({
         ref={attach}
         tabIndex={tabIndex}
       />
-      <ActionAsk anchor={element} control={control} owns={actions} />
+      <ActionAsk
+        anchor={element}
+        control={control}
+        owns={actions}
+        questions={questions}
+      />
     </>
   );
 };

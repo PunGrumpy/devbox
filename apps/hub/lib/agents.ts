@@ -306,7 +306,7 @@ const emptyOf = (machines: readonly Machine[], machine: string | null) => {
 
     return machines.length === 0
       ? NO_REX
-      : `${NO_REX} Tick Rex under a machine’s Workspace.`;
+      : `${NO_REX} Tick Rex on a machine’s Users tab.`;
   }
 
   const list = names.format(reporting.map(({ name }) => name));

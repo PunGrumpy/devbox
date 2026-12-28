@@ -431,7 +431,7 @@ export const Updates = ({
           <ActionButton
             action="updates"
             control={control}
-            question={updatesQuestion(machine.name, host.updates)}
+            question={{ words: updatesQuestion(machine.name, host.updates) }}
           />
         ) : null}
       </div>

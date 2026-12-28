@@ -685,7 +685,7 @@ const SAID: Sayings = {
   missing: (item) => ({
     action: item.retry
       ? { kind: "retry" }
-      : link(item.machine, "View workspace", "workspace"),
+      : link(item.machine, "View what is missing", "users"),
     detail: item.detail,
     sentence: thingsChosen(item.count),
   }),
@@ -715,7 +715,7 @@ const SAID: Sayings = {
     sentence: `${item.unit} keeps restarting.`,
   }),
   untrusted: (item) => ({
-    action: link(item.machine, "Show how", "workspace"),
+    action: link(item.machine, "Show how", "users"),
     detail: `One command on ${item.machine} fixes it.`,
     sentence: "Does not trust this hub, so changes from here are off.",
   }),

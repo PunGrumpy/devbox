@@ -52,7 +52,10 @@ const stuckBottom = (blocks: readonly (HTMLElement | null)[]) => {
   return null;
 };
 
-/** Keeps a scroll-padding-top as tall as what stays stuck to the top, so focus never lands under it. */
+/**
+ * Keeps a scroll-padding-top as tall as what stays stuck to the top, so focus never lands under it,
+ * and `--stuck` says the same to a list that sticks below it.
+ */
 export const useScrollPadding = (
   top: RefObject<HTMLDivElement | null>,
   bar: RefObject<HTMLDivElement | null>
@@ -64,6 +67,7 @@ export const useScrollPadding = (
       const bottom = stuckBottom([top.current, bar.current]);
 
       root.style.scrollPaddingTop = bottom === null ? "" : `${bottom}px`;
+      root.style.setProperty("--stuck", bottom === null ? "" : `${bottom}px`);
     };
 
     place();
@@ -78,6 +82,7 @@ export const useScrollPadding = (
     return () => {
       observer.disconnect();
       root.style.scrollPaddingTop = "";
+      root.style.removeProperty("--stuck");
     };
   }, [top, bar]);
 };

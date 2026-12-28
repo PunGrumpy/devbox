@@ -389,7 +389,7 @@ describe("what needs attention", () => {
     ]);
   });
 
-  test("says what a machine chose and lacks, with Try again when the Workspace tab could send it", () => {
+  test("says what a machine chose and lacks, with Try again when the Users tab could send it", () => {
     expect(sentences([machine("edge-9", lacking)])).toEqual([
       {
         action: "retry",
@@ -407,7 +407,7 @@ describe("what needs attention", () => {
     ]);
 
     expect(missing?.sentence).toBe("2 things it chose are missing.");
-    expect(missing?.action).toBe("View workspace");
+    expect(missing?.action).toBe("View what is missing");
   });
 
   test("says nothing missing while a machine sets itself up or a run goes", () => {
@@ -818,8 +818,8 @@ describe("where an item leads", () => {
     expect(
       hrefs([machine("edge-21", { ...lacking, spoke: "untrusted" })])
     ).toEqual([
-      ["View workspace", "#/machines/edge-21/workspace"],
-      ["Show how", "#/machines/edge-21/workspace"],
+      ["View what is missing", "#/machines/edge-21/users"],
+      ["Show how", "#/machines/edge-21/users"],
     ]);
   });
 

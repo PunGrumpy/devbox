@@ -2,7 +2,8 @@ import { stripVTControlCharacters } from "node:util";
 
 import { Option } from "effect";
 
-const HIDDEN = "[redacted]";
+/** What stands in a text for a secret or an email address. */
+export const HIDDEN = "[redacted]";
 
 const AFTER_KEPT = `$<kept>${HIDDEN}`;
 
@@ -438,4 +439,21 @@ export const endsInKey = (lines: readonly string[], cut: boolean) => {
   }
 
   return Option.none<boolean>();
+};
+
+const EMAIL =
+  /[^\s@<>()"',;:]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/giu;
+
+/**
+ * `text` as one line that may leave the machine: no control character, secret or email address, and
+ * `most` characters at most.
+ */
+export const sendable = (text: string, most: number) => {
+  const clean = redact(plain(text.replaceAll(/\s+/gu, " ")), false)
+    .text.replaceAll(EMAIL, HIDDEN)
+    .trim();
+
+  const chars = clean.match(/./gsu) ?? [];
+
+  return chars.length > most ? `${chars.slice(0, most - 1).join("")}…` : clean;
 };

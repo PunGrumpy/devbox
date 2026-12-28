@@ -51,7 +51,7 @@ test("the page takes the keyboard from a filter that leaves with the last machin
 
 test("the page takes the keyboard from a machine's page when the machine leaves", async () => {
   await show("#/machines/edge-7", [machine("edge-7"), machine("edge-9")]);
-  await focusOn("[role=tab]", "Workspace");
+  await focusOn("[role=tab]", "Users");
   await show("#/machines/edge-7", [machine("edge-9")]);
 
   expect(document.body.textContent).toContain("No such machine");

@@ -421,7 +421,7 @@ describe("what the Agents page shows", () => {
 
   test("no machine with Rex says so, and where to turn it on once there is a machine to do it on", () => {
     expect(fleetAgentsView({ machines: [machine("edge-5")] }, null).empty).toBe(
-      "No machine reports Rex, so the hub sees no agents. Tick Rex under a machine’s Workspace."
+      "No machine reports Rex, so the hub sees no agents. Tick Rex on a machine’s Users tab."
     );
     expect(fleetAgentsView({ machines: [] }, null).empty).toBe(
       "No machine reports Rex, so the hub sees no agents."

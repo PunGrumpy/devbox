@@ -199,7 +199,7 @@ describe("the machine list", () => {
       machine("edge-8", { installed: { agents: [], tools: [] } }),
     ]);
 
-    const marks = elementsOf(html, 'a[href$="/workspace"]');
+    const marks = elementsOf(html, 'a[href$="/users"]');
 
     expect(
       marks.map(({ attributes, text }) => [
@@ -208,8 +208,8 @@ describe("the machine list", () => {
         attributes.get("tabindex"),
       ])
     ).toEqual([
-      ["3 missing, open Workspace", "#/machines/edge-7/workspace", "0"],
-      ["3 missing, open Workspace", "#/machines/edge-8/workspace", "-1"],
+      ["3 missing, open Users", "#/machines/edge-7/users", "0"],
+      ["3 missing, open Users", "#/machines/edge-8/users", "-1"],
     ]);
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*<a /u);
   });

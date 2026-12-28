@@ -163,12 +163,11 @@ describe("a machine's page", () => {
   });
 
   test("lets an owner alone change what it has", async () => {
-    await shown("#/machines/edge-7/workspace", "member");
+    await shown("#/machines/edge-7/users", "member");
     expect(text()).toContain(`Changing what edge-7 has ${TAKES_OWNER}`);
-    expect(text()).not.toContain("Adding edge-7 again");
 
-    await shown("#/machines/edge-7/workspace", "owner");
-    expect(text()).toContain("Adding edge-7 again");
+    await shown("#/machines/edge-7/users", "owner");
+    expect(text()).not.toContain(TAKES_OWNER);
 
     await shown("#/machines/edge-7/services", "member");
     expect(text()).toContain("T3 Code is not on edge-7.An owner can");

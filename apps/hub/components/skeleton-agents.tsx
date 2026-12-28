@@ -27,10 +27,11 @@ import { FEW, fadeAt } from "@/lib/skeleton";
 
 const LIMITS = ["session", "weekly"];
 
-const AccountWords = () => (
+/** The accounts that have not come, `count` cards of them. */
+export const AccountWords = ({ count }: { count: number }) => (
   <AccountsBox>
     <div className={ACCOUNT_CARDS}>
-      {Array.from({ length: FIRST_ACCOUNTS }, (_, index) => (
+      {Array.from({ length: count }, (_, index) => (
         <div className={ACCOUNT_CARD} key={index}>
           <span className="flex items-center gap-2 text-sm">
             <Skeleton className="size-4" />
@@ -56,7 +57,7 @@ const AccountWords = () => (
 /** The Agents page before the hub answers: its accounts, but on a phone, then its tabs and its rows. */
 export const AgentsSkeleton = ({ status }: { status: AgentStatus | null }) => (
   <>
-    {useIsPhone() ? null : <AccountWords />}
+    {useIsPhone() ? null : <AccountWords count={FIRST_ACCOUNTS} />}
     <TabWords
       counted
       current={status ?? "all"}

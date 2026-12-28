@@ -279,7 +279,7 @@ describe("the Agents page", () => {
     const text = textOf(html);
 
     expect(text).toContain(
-      "No machine reports Rex, so the hub sees no agents. Tick Rex under a machine’s Workspace."
+      "No machine reports Rex, so the hub sees no agents. Tick Rex on a machine’s Users tab."
     );
     expect(text).not.toContain("Show every machine’s agents");
     expect(html).not.toContain('aria-label="Status"');

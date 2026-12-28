@@ -239,12 +239,12 @@ export const removalOf = (machine: Machine, enroll: boolean) => {
 
 type Removal = "command" | "forget" | "remove" | "unpublish";
 
-/** What the page says about removing `name`, before anyone asks. */
-export const removalSentence = (removal: Removal, name: string) =>
+/** What the page says before `name` comes off the hub. For `command` and `forget`, what to run on the machine follows it. */
+export const removalWords = (removal: Removal, name: string) =>
   ({
     command: `This hub lists every machine on your tailnet. If ${name} trusts this hub, it keeps doing so until you run this on it:`,
-    forget: `${name} does not take requests from this hub, so the hub can only forget it. ${name} keeps its join token and trust until you run this on it:`,
-    remove: `Adding ${name} again takes a new install.`,
+    forget: `The hub forgets ${name}, its history and its join token. ${name} is not told, and keeps trusting this hub until you run this on it:`,
+    remove: `${name} stops trusting this hub and forgets its join token, and its daemon stops once no hub is left. Its agents, apps, tools, skills and files stay on ${name}. Adding it again takes a new install.`,
     unpublish: `${name} is public. Unpublish it first, then remove it.`,
   })[removal];
 
@@ -550,8 +550,7 @@ export const HUB_ACTIONS = {
   },
   forget: {
     busyLabel: "Forgetting…",
-    confirm: (name) =>
-      `The hub forgets ${name}, its history and its join token. ${name} is not told, and keeps trusting this hub until you run the command on it.`,
+    confirm: (name) => removalWords("forget", name),
     label: "Forget on the hub only",
     mayHave: (name) => `it may have forgotten ${name}. Try again to make sure.`,
     method: "DELETE",
@@ -690,8 +689,7 @@ export const HUB_ACTIONS = {
   },
   remove: {
     busyLabel: "Removing…",
-    confirm: (name) =>
-      `${name} stops trusting this hub and forgets its join token, and its daemon stops once no hub is left. Its agents, apps, tools, skills and files stay on ${name}.`,
+    confirm: (name) => removalWords("remove", name),
     label: "Remove from hub",
     mayHave: (name) =>
       `${name} may have left this hub. Try again to make sure.`,

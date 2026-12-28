@@ -33,6 +33,7 @@ import type {
   RunWhat,
   SelfKind,
   UnitStatus,
+  Users,
   Vitals,
 } from "@devbox/machine/vitals.ts";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
@@ -76,6 +77,8 @@ export type ReplyBody =
       readonly os: Os | undefined;
       /** Left out of the answer without t3os, and before its doctor has answered. */
       readonly doctor: Doctor | undefined;
+      /** Left out of the answer on a Mac. */
+      readonly users: Users | undefined;
     };
 
 /** A status and the body that goes with it. */

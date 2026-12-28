@@ -5,7 +5,13 @@ import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
 import { osHere } from "@devbox/machine/system.ts";
-import type { Devbox, Doctor, Run, SelfKind } from "@devbox/machine/vitals.ts";
+import type {
+  Devbox,
+  Doctor,
+  Run,
+  SelfKind,
+  Users,
+} from "@devbox/machine/vitals.ts";
 import {
   keepable,
   MAX_FRAME_BYTES,
@@ -22,6 +28,7 @@ import { runsHere } from "./runs.ts";
 import { fitT3, t3Said } from "./t3-reader.ts";
 import type { T3Reader, T3Said } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
+import { fitUsers, usersHere } from "./users.ts";
 
 export interface ReportOptions {
   readonly kind: SelfKind;
@@ -45,7 +52,13 @@ export const HALF_T3_BYTES = 20 * 1024;
 
 const REPORT_T3_BYTES = 4 * 1024;
 
+const HALF_USERS_BYTES = 8 * 1024;
+const REPORT_USERS_BYTES = 2 * 1024;
+
 const SHARE = 1024;
+
+const sharesOf = (most: number) =>
+  Array.from({ length: most / SHARE + 1 }, (_, i) => most - i * SHARE);
 
 const reportBytes = (json: string) =>
   Math.max(bytesOf(json), storedBytes(json));
@@ -96,19 +109,24 @@ interface Found {
   readonly doctor: Option.Option<Doctor>;
   readonly runs: readonly Run[];
   readonly t3Seen: T3Said;
+  readonly users: Users | null;
 }
 
-type Fitted = Pick<WorkspaceHalf, "accounts" | "doctor" | "runs" | "t3Work">;
+type Fitted = Pick<
+  WorkspaceHalf,
+  "accounts" | "doctor" | "runs" | "t3Work" | "users"
+>;
 
 interface Room {
   readonly t3BeforeRuns: number;
   readonly t3AfterRuns: number;
+  readonly users: number;
   readonly sizeOf: (json: string) => number;
 }
 
 const fitting = (
-  { doctor, runs, t3Seen }: Found,
-  { sizeOf, t3AfterRuns, t3BeforeRuns }: Room,
+  { doctor, runs, t3Seen, users }: Found,
+  { sizeOf, t3AfterRuns, t3BeforeRuns, users: usersBytes }: Room,
   fits: (some: Fitted) => boolean
 ) => {
   const found = Option.match(doctor, {
@@ -118,17 +136,22 @@ const fitting = (
 
   const checked = fits({ ...found, runs: [] }) ? found : {};
 
+  const known =
+    sharesOf(usersBytes)
+      .flatMap((each) =>
+        users === null ? [] : Option.toArray(fitUsers(users, each, sizeOf))
+      )
+      .map((each) => ({ ...checked, users: each }))
+      .find((some) => fits({ ...some, runs: [] })) ?? checked;
+
   const taking = (t3Bytes: number, kept: readonly Run[]) =>
     ({
-      ...checked,
+      ...known,
       ...fitT3(t3Seen, t3Bytes, sizeOf),
       runs: kept,
     }) satisfies Fitted;
 
-  const shares = Array.from(
-    { length: t3AfterRuns / SHARE + 1 },
-    (_, i) => t3AfterRuns - i * SHARE
-  );
+  const shares = sharesOf(t3AfterRuns);
 
   const bare = runs.map((run) => ({ ...run, tail: [] }));
 
@@ -181,6 +204,7 @@ const workspaceRead = (options: HalfOptions) =>
       backup,
       t3Seen,
       os,
+      users,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -195,8 +219,9 @@ const workspaceRead = (options: HalfOptions) =>
         backupHere(options.home),
         t3Said(options.t3Reader, options.home),
         osHere,
+        usersHere(options.home),
       ],
-      { concurrency: 12 }
+      { concurrency: 13 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -229,6 +254,7 @@ const workspaceRead = (options: HalfOptions) =>
       roster,
       runs,
       t3Seen,
+      users,
       half: os === null ? backedUp : { ...backedUp, os },
       doctor: options.doctor(),
     };
@@ -271,6 +297,7 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
         sizeOf: reportBytes,
         t3AfterRuns: MAX_FRAME_BYTES,
         t3BeforeRuns: REPORT_T3_BYTES,
+        users: REPORT_USERS_BYTES,
       },
       (some) => keepable(encodeReport({ ...measured, ...some }))
     );
@@ -283,7 +310,8 @@ const encodeHalf = (workspace: WorkspaceHalf) =>
 
 /**
  * The workspace's half as the line the agent sends devboxd, or none when it does not fit
- * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads and what `t3os doctor` found.
+ * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users and what `t3os doctor`
+ * found.
  */
 export const halfHere = (options: HalfOptions) =>
   Effect.map(workspaceRead(options), ({ half, ...seen }) => {
@@ -296,6 +324,7 @@ export const halfHere = (options: HalfOptions) =>
         sizeOf: bytesOf,
         t3AfterRuns: MAX_AGENT_LINE_BYTES,
         t3BeforeRuns: HALF_T3_BYTES,
+        users: HALF_USERS_BYTES,
       },
       fits
     );

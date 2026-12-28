@@ -627,6 +627,50 @@ export const Doctor = Schema.Struct({
 
 export type Doctor = typeof Doctor.Type;
 
+/**
+ * A key that lets its holder log in over SSH, by what tells it from the others: its type, its
+ * fingerprint as `ssh-keygen -l` prints it, and its comment, or null where it has none that may leave
+ * the machine. Never the key itself.
+ */
+export const SshKey = Schema.Struct({
+  type: Schema.String,
+  fingerprint: Schema.String,
+  comment: Schema.NullOr(Schema.String),
+});
+
+export type SshKey = typeof SshKey.Type;
+
+/**
+ * Someone who can log in to a machine. `admin` is whether they are in the group that may use sudo, or
+ * root. A rule in sudoers may let in someone who is not, and only root can read those.
+ */
+export const User = Schema.Struct({
+  name: Schema.String,
+  admin: Schema.Boolean,
+  /** As an ISO time. Absent where the machine keeps no record that every user can read. */
+  lastLogin: Schema.optionalKey(Schema.String),
+});
+
+export type User = typeof User.Type;
+
+/**
+ * Who can log in to a machine: the user devbox runs as, then the others. `more` counts those left out,
+ * so a machine with hundreds still fits its frame.
+ */
+export const Users = Schema.Struct({
+  own: Schema.Struct({
+    ...User.fields,
+    /** Absent where the files that hold them cannot be read. */
+    keys: Schema.optionalKey(
+      Schema.Struct({ listed: Schema.Array(SshKey), more: NonNegative })
+    ),
+  }),
+  others: Schema.Array(User),
+  more: NonNegative,
+});
+
+export type Users = typeof Users.Type;
+
 /** The devboxd that sends a machine's report: the version `devboxd --version` prints. */
 export const Daemon = Schema.Struct({ version: Schema.String });
 
@@ -689,6 +733,8 @@ export const SpokeFields = Schema.Struct({
   os: Schema.optional(Os),
   /** Absent without t3os, before its doctor has answered, and from a spoke too old to ask it. */
   doctor: Schema.optional(Doctor),
+  /** Absent on a Mac, which keeps no list devbox can read, and from a spoke too old to say. */
+  users: Schema.optional(Users),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

@@ -4,7 +4,7 @@ import {
   eligibleActions,
   leaveCommand,
   removalOf,
-  removalSentence,
+  removalWords,
   requestAction,
 } from "@/lib/actions";
 import type { Machine } from "@/lib/machines";
@@ -29,7 +29,7 @@ describe("how a machine comes off the hub", () => {
     });
 
     expect(removalOf(published, true)).toBe("unpublish");
-    expect(removalSentence("unpublish", "edge-7")).toBe(
+    expect(removalWords("unpublish", "edge-7")).toBe(
       "edge-7 is public. Unpublish it first, then remove it."
     );
   });
@@ -44,7 +44,7 @@ describe("how a machine comes off the hub", () => {
     expect(removalOf(machineWith({ spoke: "untrusted" }), false)).toBeNull();
   });
 
-  test("removing is never offered beside update, pair or publish", () => {
+  test("no row offers to remove its machine", () => {
     expect(eligibleActions(base, null, null)).not.toContain("remove");
     expect(eligibleActions(base, null, null)).not.toContain("forget");
   });
