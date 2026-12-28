@@ -323,7 +323,7 @@ describe("the keys that let a user in", () => {
       'command="/usr/bin/env TOKEN=hunter2-hunter2 \\"run it\\" now"',
       'environment="PASSWORD=hunter2 hunter2"',
       "no-pty",
-      'from="10.0.0.0/8,*.corp.example.com",no-agent-forwarding',
+      'from="10.0.0.1/32,*.corp.example.com",no-agent-forwarding',
     ];
 
     for (const option of options) {
