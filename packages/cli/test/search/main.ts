@@ -1,5 +1,6 @@
 import { actions } from "./actions.ts";
 import { auth } from "./auth.ts";
+import { backupSetup } from "./backup-setup.ts";
 import { backup } from "./backup.ts";
 import { cloudflareLogin } from "./cloudflare-login.ts";
 import { cloudflare } from "./cloudflare.ts";
@@ -40,6 +41,7 @@ const SEARCHES = new Map<string, Look>([
   ["fields", searching(fields)],
   ["redaction", searching(redaction)],
   ["backup", searching(backup)],
+  ["backup-setup", searching(backupSetup)],
   ["cloudflare", searching(cloudflare)],
   ["cloudflare-login", searching(cloudflareLogin)],
   ["auth", searching(auth)],

@@ -1,8 +1,9 @@
 import { UsageError } from "@devbox/machine/errors.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { Effect, Option, Schema, Stdio, Stream } from "effect";
+import { Effect, Option, Schema, Stdio } from "effect";
 import { Command, Flag } from "effect/cli";
 
+import { pipedIn } from "../stdin.ts";
 import {
   CloudflareFailed,
   forgetCloudflare,
@@ -25,18 +26,7 @@ const tokenFromStdin = Effect.gen(function* () {
     yield* out.note("paste the API token, then press Enter and Ctrl-D");
   }
 
-  const decoder = new TextDecoder();
-
-  const text = yield* Stream.runFold(
-    stdio.stdin,
-    () => "",
-    (read, chunk: Uint8Array) =>
-      read.length > MAX_TOKEN_CHARS
-        ? read
-        : read + decoder.decode(chunk, { stream: true })
-  ).pipe(Effect.orElseSucceed(() => ""));
-
-  const token = text.trim();
+  const token = yield* pipedIn(MAX_TOKEN_CHARS);
 
   if (!Schema.is(ApiToken)(token)) {
     return yield* new UsageError({

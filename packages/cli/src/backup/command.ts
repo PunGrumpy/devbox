@@ -1,6 +1,7 @@
 import { Argument, Command, Flag } from "effect/cli";
 
 import { listSources, restoreBackup, runBackup, verifyBackup } from "./run.ts";
+import { setUpBackups } from "./setup.ts";
 
 const run = Command.make("run", {}, () => runBackup).pipe(
   Command.withDescription(
@@ -38,8 +39,14 @@ const sources = Command.make("sources", {}, () => listSources).pipe(
   )
 );
 
+const setup = Command.make("setup", {}, () => setUpBackups).pipe(
+  Command.withDescription(
+    "Turn nightly backups on with the settings the hub's Backups page sealed to this machine, read from the input, or with the ones kept here when the input is empty"
+  )
+);
+
 export const backup = Command.make("backup").pipe(
-  Command.withSubcommands([run, verify, restore, sources]),
+  Command.withSubcommands([run, verify, restore, sources, setup]),
   Command.withDescription(
     "Back up agent memory and threads to a restic repository. Config lives in ~/.config/devbox/backup."
   )

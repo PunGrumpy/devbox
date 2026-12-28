@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { actions } from "./search/actions.ts";
 import { auth } from "./search/auth.ts";
+import { backupSetup } from "./search/backup-setup.ts";
 import { backup } from "./search/backup.ts";
 import { cloudflareLogin } from "./search/cloudflare-login.ts";
 import { cloudflare } from "./search/cloudflare.ts";
@@ -101,6 +102,10 @@ describe("whatever happens in between", () => {
 
   test("one backup runs at a time, none is stuck behind a dead one, and a restore stays in its folder", async () => {
     expect(await foundBy(backup, seedsFrom(10))).toEqual([]);
+  });
+
+  test("a hub's backup settings are whole on a machine or change nothing, no password is ever lost, and what was turned off stays off", async () => {
+    expect(await foundBy(backupSetup, seedsFrom(12))).toEqual([]);
   });
 
   test("no machine is public without its WAF rule, the hub lists all it made at Cloudflare until that is gone, and a publish that stopped half way is finished or undone by the next ask", async () => {
