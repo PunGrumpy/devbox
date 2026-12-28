@@ -115,10 +115,11 @@ exec $(quoted "$bun") --no-env-file --config=/dev/null $(quoted "$cli") \"\$@\""
     mv -f "$command.new" "$command"
   fi
 
-  # Piped into sh, stdin is this script. On a machine that is set up, `devbox up` may have to ask
-  # before it takes something off, so it reads from the terminal its messages go to. A fresh machine
-  # has nothing to lose, and is asked nothing.
-  if [ ! -t 0 ] && [ -t 2 ] && [ -f "$HOME/.config/devbox/machine.json" ]; then
+  # Piped into sh, stdin is this script, so `devbox up` reads its answers from the terminal its
+  # messages go to. On a machine that is set up it asks before it takes something off. On a fresh
+  # one, DEVBOX_ASK=root has it ask one thing alone: whether devboxd may run as root.
+  if [ ! -t 0 ] && [ -t 2 ]; then
+    [ -f "$HOME/.config/devbox/machine.json" ] || export DEVBOX_ASK=root
     exec "$command" "$@" <&2
   fi
   exec "$command" "$@"

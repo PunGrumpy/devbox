@@ -86,7 +86,7 @@ const box = (name = "home") => {
         `if [ "$1" = install ]; then echo "$*" >>'${log}'; ${install}; fi`,
         "if [ -t 0 ]; then from=terminal; else from=$(cat); fi",
         "shift",
-        `echo "devbox $* <$from" >>'${log}'`,
+        `echo "devbox $* <$from\${DEVBOX_ASK:+ asking of $DEVBOX_ASK}" >>'${log}'`,
         "",
       ].join("\n"),
       0o755
@@ -468,8 +468,11 @@ describe("the line a hub shows, pasted into a terminal", () => {
     expect(on.setUp).toEqual({ code: 0, said: `${RAN}terminal` });
   });
 
-  test("on a fresh machine it has no terminal to ask on", () => {
-    expect(on.fresh).toEqual({ code: 0, said: RAN });
+  test("on a fresh machine it can ask there too, about root alone", () => {
+    expect(on.fresh).toEqual({
+      code: 0,
+      said: `${RAN}terminal asking of root`,
+    });
   });
 
   test("over ssh with no terminal it has none either", () => {
