@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import {
   ActionButton,
@@ -9,14 +9,10 @@ import {
 } from "@/components/actions";
 import { CopyLink } from "@/components/copy";
 import { CardFoot, Panel } from "@/components/frame";
+import { useOrigin } from "@/components/origin";
 import { leaveCommand, removalOf, removalSentence } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
 import type { Machine } from "@/lib/machines";
-import { router } from "@/lib/route";
-
-const originHere = () => window.location.origin;
-
-const noOrigin = () => null;
 
 interface RemoveMachineProps {
   enroll: boolean;
@@ -45,7 +41,7 @@ export const RemoveMachine = ({
     setRefused(!state.ok);
   }
 
-  const origin = useSyncExternalStore(router.subscribe, originHere, noOrigin);
+  const origin = useOrigin();
   const removal = removalOf(machine, enroll);
 
   if (removal === null) {
