@@ -22,7 +22,11 @@ export const seeded = (seed: number) => {
 
   return {
     int,
-    pick: (from) => from[int(from.length)] ?? from[0],
+    pick: (from) => {
+      const [picked = from[0]] = from.slice(int(from.length));
+
+      return picked;
+    },
     chance: (of) => next() < of,
   } satisfies Random;
 };

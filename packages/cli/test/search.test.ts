@@ -43,6 +43,13 @@ describe("a search", () => {
     expect(countsTo.steps(seeded(3))).not.toEqual(countsTo.steps(seeded(4)));
   });
 
+  test("picks each of what it is given, a null too", () => {
+    const { pick } = seeded(1);
+    const picked = Array.from({ length: 50 }, () => pick(["a", null, "b"]));
+
+    expect(new Set(picked)).toEqual(new Set(["a", null, "b"]));
+  });
+
   test("leaves out every step the break does not need", async () => {
     const found = await foundBy(countsTo, seedsFrom(20));
 
