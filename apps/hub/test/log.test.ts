@@ -66,7 +66,7 @@ describe("the lines of a log", () => {
     ]);
   });
 
-  test("a paste too long for a browser to make a pattern of is found nowhere", () => {
+  test("a paste too long for a browser to make a pattern of is found as it is written", () => {
     const { RegExp: Whole } = globalThis;
 
     Object.assign(globalThis, {
@@ -81,8 +81,21 @@ describe("the lines of a log", () => {
       },
     });
 
+    const paste = "one two ".repeat(5000);
+    const long = `> ${paste.toUpperCase()}<`;
+
     try {
-      expect(logRows(log(), "one two ".repeat(5000))).toEqual([]);
+      expect(logRows(log(), paste)).toEqual([]);
+      expect(logRows(log({ lines: ["one two", long] }), paste)).toEqual([
+        {
+          number: 2,
+          pieces: [
+            { found: false, text: "> " },
+            { found: true, text: paste.toUpperCase() },
+            { found: false, text: "<" },
+          ],
+        },
+      ]);
     } finally {
       globalThis.RegExp = Whole;
     }
