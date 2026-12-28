@@ -56,6 +56,7 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   deploy: member,
   "backup-project": member,
   "backup-database": ({ act }) => (act === "dump" ? "member" : "owner"),
+  "backup-memory": ({ act }) => (act === "run" ? "member" : "owner"),
   update: owner,
   pair: owner,
   tunnel: owner,

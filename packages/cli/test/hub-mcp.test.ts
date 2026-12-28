@@ -469,6 +469,7 @@ describe("what opens /mcp", () => {
       ["POST", "/api/machines/edge-7/update"],
       ["POST", "/api/machines/edge-7/reboot"],
       ["POST", "/api/machines/edge-7/restart-unit"],
+      ["POST", "/api/machines/edge-7/backup-memory"],
       ["GET", "/api/machines/edge-7/journal?unit=nginx.service&lines=5"],
     ] as const;
 

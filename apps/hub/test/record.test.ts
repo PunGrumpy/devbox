@@ -37,7 +37,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(41);
+    expect(RECORDED).toHaveLength(42);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -74,6 +74,12 @@ describe("what a change says it was", () => {
       "backup-database",
       { act: "restore", database: "shop-copy", from: "shop-db" },
       "Restore a backup of shop-db as shop-copy",
+    ],
+    ["backup-memory", { act: "run" }, "Back up agent memory"],
+    [
+      "backup-memory",
+      { act: "turn-off" },
+      "Turn off the backups of agent memory",
     ],
     [
       "add-person",
@@ -121,6 +127,14 @@ describe("what a change says it was", () => {
         })
       )
     ).toBe("Backup 4f1c2d3e5a6b");
+    expect(
+      changeDetail(
+        change(1, {
+          about: { act: "restore", snapshot: "9b8a7c6d" },
+          action: "backup-memory",
+        })
+      )
+    ).toBe("Backup 9b8a7c6d");
     expect(changeDetail(change(1))).toBeNull();
     expect(
       ["edge-7/web,edge-7/api", "none"].map((deploys) =>
@@ -195,6 +209,7 @@ describe("where a change leads", () => {
       { about: { project: "shop" }, action: "backup-project" },
       "#/projects/edge-7/shop",
     ],
+    [{ about: { act: "run" }, action: "backup-memory" }, "#/backups"],
     [{ action: "update" }, "#/machines/edge-7/activity"],
     [{ action: "add-person", machine: null }, "#/settings/people"],
     [

@@ -4,7 +4,7 @@ export const ROLES = ["viewer", "member", "owner"] as const;
 export type Role = (typeof ROLES)[number];
 
 interface Fields {
-  readonly act?: "dump";
+  readonly act?: "dump" | "run";
   readonly unit?: string;
 }
 
@@ -31,6 +31,7 @@ const LEAST = {
   "add-person": owner,
   apply: owner,
   "backup-database": ({ act }) => (act === "dump" ? "member" : "owner"),
+  "backup-memory": ({ act }) => (act === "run" ? "member" : "owner"),
   "backup-project": member,
   board: member,
   "change-agent-token": owner,

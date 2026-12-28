@@ -11,6 +11,7 @@ export const WAIT_MS = {
   "agent-tokens": SHORT_MS,
   apply: SHORT_MS,
   "backup-database": LONG_MS,
+  "backup-memory": SHORT_MS,
   "backup-project": LONG_MS,
   board: SHORT_MS,
   connect: LONG_MS,
