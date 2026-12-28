@@ -90,7 +90,7 @@ const WANTS: Chosen = { ...HAS, apps: ["herdr"] };
 const TAKEN =
   "edge-7 is setting itself up. The boxes here follow within about a minute.";
 
-describe("the Setup section's state", () => {
+describe("the Workspace tab's state", () => {
   test("starts from what the machine has, and a tick changes only the page", () => {
     const state = after([ADD_HERDR]);
 
@@ -406,7 +406,7 @@ const toggleOf = (html: string, name: string) =>
     "u"
   ).exec(skillsOf(html))?.[0] ?? "";
 
-describe("the skills in the Setup section", () => {
+describe("the skills in the Workspace tab", () => {
   test("come after the tools, one row per repo, from what the machine chose and then the fleet", () => {
     const html = render(
       machine({
@@ -532,7 +532,7 @@ describe("the skills in the Setup section", () => {
   });
 });
 
-describe("the Setup section after Apply, as a devbox up runs it", () => {
+describe("the Workspace tab after Apply, as a devbox up runs it", () => {
   test("keeps the hub's sentence when the machine reports the new choice before its run shows", () => {
     const state = reported(sentWith([EARLIER]), [EARLIER]);
 
@@ -713,7 +713,7 @@ const submitOf = (html: string) => {
     : { attrs: groups.attrs, label: textOf(groups.inner ?? "") };
 };
 
-describe("the Setup section when a machine does not have what it chose", () => {
+describe("the Workspace tab when a machine does not have what it chose", () => {
   test("marks each ticked chip it lacks, says what is missing, and offers to try again", () => {
     const html = render(LACKS);
     const text = textOf(html);

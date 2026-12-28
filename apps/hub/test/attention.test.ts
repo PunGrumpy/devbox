@@ -408,7 +408,7 @@ describe("what needs attention", () => {
     ]);
   });
 
-  test("says what a machine chose and lacks, with Try again when the Setup section could send it", () => {
+  test("says what a machine chose and lacks, with Try again when the Workspace tab could send it", () => {
     expect(sentences([machine("edge-9", lacking)])).toEqual([
       {
         action: "retry",
