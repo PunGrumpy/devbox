@@ -540,7 +540,7 @@ describe("a server someone has", () => {
     await submit();
 
     expect(document.querySelector("form [role=alert]")?.textContent).toBe(
-      "The hub answered with status 503."
+      "The hub did not give an answer this page can read. Try again."
     );
     expect(command()).toBe("");
   });

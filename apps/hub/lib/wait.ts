@@ -69,6 +69,15 @@ export const late = (mayHave?: string) =>
     ? "The hub did not answer in time. Try again."
     : `The hub did not answer in time, and ${mayHave}`;
 
+/**
+ * What the page says of an answer it cannot read, as one from a proxy before the hub is. `mayHave`
+ * says what may have been done all the same, as for {@link late}.
+ */
+export const garbled = (mayHave?: string) =>
+  mayHave === undefined
+    ? "The hub did not give an answer this page can read. Try again."
+    : `The hub did not give an answer this page can read, and ${mayHave}`;
+
 /** What a machine asked to start a run may have done when no answer came. */
 export const mayHaveRun = (name: string) =>
   `${name} may have acted on the request. Activity on its page shows whether a run started.`;
@@ -79,3 +88,7 @@ export const noAnswer = (cause: unknown, said = late()) =>
 
 /** What a read that the page repeats by itself says once the page gave up on it. */
 export const LATE_READ = "The hub did not answer in time.";
+
+/** What a read that the page repeats by itself says of an answer it cannot read. */
+export const GARBLED_READ =
+  "The hub did not give an answer this page can read.";
