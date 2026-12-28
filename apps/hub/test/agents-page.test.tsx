@@ -202,7 +202,7 @@ describe("the Agents page", () => {
   test("starts with its tabs, then its search, then the table, and says below it what it shows, after the line about machines with none", () => {
     const html = page(fleet);
 
-    const foot = "An agent started outside Rex does not show.";
+    const foot = "An agent started outside Rex and T3 Code does not show.";
 
     const order = [
       '<nav aria-label="Status"',

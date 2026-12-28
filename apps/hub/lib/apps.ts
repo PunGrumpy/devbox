@@ -1,4 +1,4 @@
-import { machineAgents } from "@/lib/agents";
+import { rexAgents } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import { msText } from "@/lib/count";
 import { t3Answers, t3Status } from "@/lib/machines";
@@ -127,7 +127,7 @@ export const appsOf = (machine: Machine) => [
             name,
             reported,
             rex,
-            rex === null ? [] : machineAgents(machine)
+            rex === null ? [] : rexAgents(machine)
           ),
         ];
   }),

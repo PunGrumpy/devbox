@@ -89,6 +89,62 @@ const rexSchema = z.object({
   version: z.string(),
 });
 
+const readable = <Item extends z.ZodType>(item: Item) =>
+  z
+    .array(item.nullable().catch(null))
+    .catch([])
+    .transform((items) => items.filter((each) => each !== null));
+
+const threadSchema = z.object({
+  account: z.string().nullable().catch(null),
+  id: z.string(),
+  model: z.string().nullable().catch(null),
+  parent: z.string().nullable().catch(null),
+  project: z.string().nullable().catch(null),
+  pullRequest: z
+    .object({ number: z.number(), state: z.string() })
+    .nullable()
+    .catch(null),
+  status: z
+    .enum(["waiting", "running", "failed", "idle", "unknown"])
+    .catch("unknown"),
+  title: z.string(),
+  updatedAt: z.string(),
+});
+
+const t3WorkSchema = z
+  .object({
+    counts: z.record(z.string(), z.number().catch(0)).catch({}),
+    threads: readable(threadSchema),
+    unread: z.string().nullish().catch(null),
+  })
+  .transform(({ counts, threads, unread }) => ({
+    counts,
+    threads,
+    more: Math.max(
+      0,
+      Object.values(counts).reduce((sum, count) => sum + count, 0) -
+        threads.length
+    ),
+    unread: unread ?? null,
+  }));
+
+const accountSchema = z.object({
+  checkedAt: z.string().nullable().catch(null),
+  driver: z.string(),
+  id: z.string(),
+  limits: readable(
+    z.object({
+      label: z.string(),
+      resetsAt: z.string().nullable().catch(null),
+      usedPercent: z.number(),
+    })
+  ),
+  name: z.string(),
+  plan: z.string().nullable().catch(null),
+  signedIn: z.boolean().nullable().catch(null),
+});
+
 const appSchema = z.object({
   id: z.string(),
   judged: z.boolean().optional().catch(undefined),
@@ -319,6 +375,7 @@ const hostSchema = z.object({
 });
 
 const machineSchema = z.object({
+  accounts: readable(accountSchema).optional(),
   apps: z
     .array(appSchema.nullable().catch(null))
     .catch([])
@@ -349,6 +406,7 @@ const machineSchema = z.object({
     .enum(["t3", "online", "offline"])
     .transform((state) => (state === "t3" ? "online" : state)),
   t3: t3Schema.nullable(),
+  t3Work: t3WorkSchema.optional().catch(undefined),
   tailscale: tailnetSchema.nullable(),
   tunnel: tunnelSchema.nullable().default(null),
   units: z
@@ -502,6 +560,23 @@ export type Rex = z.infer<typeof rexSchema>;
 
 export type App = z.infer<typeof appSchema>;
 
+/** One thread in a machine's T3 Code. `status` is `unknown` for one this page cannot read. */
+export type T3Thread = z.infer<typeof threadSchema>;
+
+/**
+ * The threads in a machine's T3 Code that are not settled. `more` is how many the machine left out of
+ * `threads`, and `unread` why it could not read any, or null when it could.
+ */
+export type T3Work = z.infer<typeof t3WorkSchema>;
+
+export type Account = z.infer<typeof accountSchema>;
+
+/** Where T3 Code's own page opens a thread, or null for a machine whose T3 Code did not say its id. */
+export const threadLink = ({ t3 }: Machine, { id }: Pick<T3Thread, "id">) =>
+  t3 === null
+    ? null
+    : `https://app.t3.codes/threads/${encodeURIComponent(t3.environmentId)}/${encodeURIComponent(id)}`;
+
 export type MachineState = Machine["state"];
 
 export type MachineKind = Machine["kind"];
@@ -539,6 +614,8 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.tunnel,
     machine.vitals,
     machine.t3,
+    machine.t3Work,
+    machine.accounts,
     machine.rex,
     machine.backup,
   ].every((report) => report === null || report === undefined);
