@@ -200,7 +200,9 @@ const doing = (asked: Doing, context: AskContext) => {
   }
 
   if (isAgentTokenChange(asked)) {
-    return Effect.sync(() => answerAgentTokens(asked, context.agentTokens));
+    return Effect.sync(() =>
+      answerAgentTokens(asked, context.agentTokens, loginOf(context.by))
+    );
   }
 
   if (isNoticePlaceChange(asked)) {
@@ -234,7 +236,9 @@ export const answer = (asked: Ask, context: AskContext) => {
   }
 
   if (asked.ask === "agent-tokens") {
-    return Effect.sync(() => answerAgentTokens(asked, context.agentTokens));
+    return Effect.sync(() =>
+      answerAgentTokens(asked, context.agentTokens, loginOf(context.by))
+    );
   }
 
   if (asked.ask === "notice-places") {

@@ -35,7 +35,6 @@ import { Command, Flag } from "effect/cli";
 
 import {
   admit,
-  admitMachine,
   fieldsFor,
   MAX_APPLY_BYTES,
   machineAction,
@@ -531,15 +530,11 @@ const mcpTokens = (env: HubEnvironment) =>
 const mcpReaches = (
   snapshot: HubSnapshot,
   context: AskContext,
-  agent: AskingAgent
+  asking: () => Option.Option<AskingAgent>
 ) =>
-  reachesOf(Effect.succeed(snapshot), agent, (name, action, fields) => {
-    const admitted = admitMachine({ name, action }, snapshot);
-
-    return "status" in admitted
-      ? Effect.succeed(admitted)
-      : answer({ ...admitted, fields }, { ...context, by: Option.some(agent) });
-  });
+  reachesOf(Effect.succeed(snapshot), asking, ({ agent, ...asked }) =>
+    answer(asked, { ...context, by: Option.some(agent) })
+  );
 
 const peerKey = ({ dns, ip }: NonNullable<Known["tailnet"]>) =>
   dns === "" ? `ip:${ip}` : `dns:${dnsKey(dns)}`;
@@ -715,7 +710,7 @@ export const hub = Command.make(
         yield* out.warn(trouble.value);
       }
 
-      const agentTokens = agentTokensIn(sql);
+      const agentTokens = agentTokensIn(sql, Date.now);
       const noticePlaces = noticePlacesIn(sql, Option.some(PLAIN));
 
       const tokens: McpTokens = {

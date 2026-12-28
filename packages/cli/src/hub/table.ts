@@ -1,4 +1,4 @@
-import { Array as Arr } from "effect";
+import { Array as Arr, Schema } from "effect";
 
 import type { Sql } from "./record.ts";
 
@@ -14,14 +14,44 @@ export const madeOnce = (make: () => void) => {
   };
 };
 
-/** Asks a table that `made` makes when it is first used. `one` gives the first row of an answer. */
+const named = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ name: Schema.String }))
+);
+
+/** Columns a table did not have at first, each with its type and what an older row has there. */
+export interface Later {
+  readonly table: string;
+  readonly columns: Readonly<Record<string, string>>;
+}
+
+const addLater = (sql: Sql, { columns, table }: Later) => {
+  const has = new Set(
+    named(sql(`PRAGMA table_info(${table})`)).map(({ name }) => name)
+  );
+
+  for (const [name, kind] of Object.entries(columns)) {
+    if (!has.has(name)) {
+      sql(`ALTER TABLE ${table} ADD COLUMN ${name} ${kind}`);
+    }
+  }
+};
+
+/**
+ * Asks a table that `made` makes when it is first used, and that then gets the columns of `later` it
+ * does not have yet. `one` gives the first row of an answer.
+ */
 export const tableIn = <Row>(
   sql: Sql,
   made: string,
-  rowsOf: (rows: readonly object[]) => readonly Row[]
+  rowsOf: (rows: readonly object[]) => readonly Row[],
+  later?: Later
 ) => {
   const ready = madeOnce(() => {
     sql(made);
+
+    if (later !== undefined) {
+      addLater(sql, later);
+    }
   });
 
   const reading = (...asked: Parameters<Sql>) => {

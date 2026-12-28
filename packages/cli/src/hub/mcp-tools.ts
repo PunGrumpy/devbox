@@ -16,23 +16,26 @@ import type {
   Release,
 } from "@devbox/machine/project.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import type { Run } from "@devbox/machine/snapshot.ts";
+import type { Machine, Run } from "@devbox/machine/snapshot.ts";
 import { Effect, Option, Predicate, Result, Schema } from "effect";
 
 import {
+  admitMachine,
   deployFields,
   JournalLines,
   projectLogFields,
   ProjectLogLines,
 } from "./act.ts";
-import type { Action } from "./act.ts";
-import { releasedBy } from "./agent-tokens.ts";
+import type { Action, Admitting } from "./act.ts";
+import { readsMachine, releasedBy } from "./agent-tokens.ts";
 import { fullestDisk, fullness, watchedDisks } from "./disks.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
+import { refuse } from "./login.ts";
 import type { Reply } from "./login.ts";
 import { projectsOf } from "./projects.ts";
 import type { HeldProject } from "./projects.ts";
 import type { AskingAgent } from "./record.ts";
+import { NO_KEY } from "./relay.ts";
 import type { ServedHalf, ServedHost } from "./sample.ts";
 
 type ReadMachine = HubMachine & {
@@ -78,21 +81,77 @@ export interface Reaches<R> {
 /** The only actions a request over MCP can become. */
 export type McpAction = Extract<Action, "journal" | "project-log" | "deploy">;
 
+/** What an agent asks of a machine its token reads, which trusts this hub. */
+export interface AgentAsk {
+  readonly agent: AskingAgent;
+  readonly ask: McpAction;
+  readonly machine: Machine;
+  readonly fields: Fields;
+}
+
+type Known = Omit<Admitting, "machines"> &
+  ReadSnapshot & { readonly key: string | null };
+
+const seenBy = <Seen extends ReadSnapshot>(
+  agent: Option.Option<AskingAgent>,
+  snapshot: Seen
+) => ({
+  ...snapshot,
+  machines: Option.match(agent, {
+    onNone: () => [],
+    onSome: ({ held }) =>
+      snapshot.machines.filter(({ name }) =>
+        Option.match(held, {
+          onNone: () => true,
+          onSome: (token) => readsMachine(token, name),
+        })
+      ),
+  }),
+});
+
+const NO_LONGER = refuse(401, "This token no longer opens the hub.");
+
+/**
+ * `asking` reads the token again before each thing a tool asks for, so what its owner took from it
+ * meanwhile holds from there on. It gives nothing for one that no longer opens the hub. A tool sees
+ * only the machines the token reads, so any other is as unknown to it as one the hub does not have.
+ */
 export const reachesOf = <R>(
-  snapshot: Reading<R>["snapshot"],
-  { held }: AskingAgent,
-  ask: (
-    machine: string,
-    action: McpAction,
-    fields: Fields
-  ) => Effect.Effect<Reply, never, R>
+  snapshot: Effect.Effect<Known, never, R>,
+  asking: () => Option.Option<AskingAgent>,
+  run: (asked: AgentAsk) => Effect.Effect<Reply, never, R>
 ) => {
+  const ask = (
+    name: string,
+    action: McpAction,
+    fieldsFor: (agent: AskingAgent) => Fields
+  ) =>
+    Effect.gen(function* () {
+      const known = yield* snapshot;
+      const asked = asking();
+
+      if (Option.isNone(asked)) {
+        return NO_LONGER;
+      }
+
+      if (known.key === null) {
+        return NO_KEY;
+      }
+
+      const agent = asked.value;
+      const admitted = admitMachine({ name, action }, seenBy(asked, known));
+
+      return "status" in admitted
+        ? admitted
+        : yield* run({ ...admitted, agent, fields: fieldsFor(agent) });
+    });
+
   const read: Reading<R> = {
-    snapshot,
+    snapshot: Effect.map(snapshot, (known) => seenBy(asking(), known)),
     journal: (machine, { lines, unit }) =>
-      ask(machine, "journal", { unit, lines: String(lines) }),
+      ask(machine, "journal", () => ({ unit, lines: String(lines) })),
     projectLog: (machine, wanted) =>
-      ask(machine, "project-log", projectLogFields(wanted)),
+      ask(machine, "project-log", () => projectLogFields(wanted)),
   };
 
   return {
@@ -100,9 +159,7 @@ export const reachesOf = <R>(
     deploy: {
       ...read,
       deploy: (machine, wanted) =>
-        ask(
-          machine,
-          "deploy",
+        ask(machine, "deploy", ({ held }) =>
           deployFields({ ...wanted, by: releasedBy(held) })
         ),
     },
@@ -583,7 +640,7 @@ const READ_TOOLS: readonly ReadTool[] = [
       name: "list_machines",
       title: "List machines",
       description:
-        "Every machine this devbox hub knows, with its state (t3 when T3 Code answers there, online, or offline), when an offline one was last seen, its system, its load per core, its CPU and memory in percent, its fullest disk in percent with where that disk is mounted and how many disks it has, and its coding agents and apps. A null is something the machine did not report.",
+        "Every machine this token reads, with its state (t3 when T3 Code answers there, online, or offline), when an offline one was last seen, its system, its load per core, its CPU and memory in percent, its fullest disk in percent with where that disk is mounted and how many disks it has, and its coding agents and apps. A null is something the machine did not report.",
     },
     NoArguments,
     (_, { snapshot }) =>
