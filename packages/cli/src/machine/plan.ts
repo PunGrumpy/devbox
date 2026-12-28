@@ -50,7 +50,6 @@ import {
 } from "@devbox/machine/workspace-unit.ts";
 import { Data, Option, Schema } from "effect";
 
-import { KEPT_IN_DATA } from "./home-links.ts";
 import type { HomeLink } from "./home-links.ts";
 
 export const HUB_PORT = 3780;
@@ -123,10 +122,8 @@ export interface Facts {
   readonly sudo: boolean;
   readonly files: ReadonlyMap<string, Option.Option<string>>;
   readonly git: ReadonlyMap<string, readonly string[]>;
-  readonly links: ReadonlyMap<string, Option.Option<string>>;
-  readonly dataIsHome: boolean;
-  readonly ghLoginSaved: boolean;
-  readonly gitConfigSaved: boolean;
+  /** The links into `--data` that the home lacks. */
+  readonly links: readonly HomeLink[];
   readonly t3: {
     readonly installed: Option.Option<string>;
     readonly latest: Option.Option<string>;
@@ -174,8 +171,6 @@ export interface Facts {
   readonly baseDirMoved: boolean;
   /** The saved lists came from the `--data` this run leaves, so the new one gets them too. */
   readonly listsMoved: boolean;
-  /** The `--data` of the last run, which is this one's unless the machine moves. */
-  readonly dataWas: string;
   readonly agents: {
     readonly saved: Option.Option<AgentIds>;
     readonly present: ReadonlyMap<AgentId, boolean>;
@@ -588,27 +583,6 @@ export const machineJson = (config: MachineConfig) => {
   )}\n`;
 };
 
-const homeLinks = (config: MachineConfig, ctx: Context, facts: Facts) =>
-  [
-    { name: KEPT_IN_DATA.agents, isSaved: true, isNewer: true },
-    { name: KEPT_IN_DATA.gh, isSaved: facts.ghLoginSaved, isNewer: false },
-    { name: KEPT_IN_DATA.git, isSaved: facts.gitConfigSaved, isNewer: false },
-  ].flatMap(({ name, isSaved, isNewer }) => {
-    const at = path.join(ctx.home, name);
-    const target = facts.dataIsHome ? at : path.join(config.data, name);
-    const now = Option.flatten(Option.fromUndefinedOr(facts.links.get(at)));
-    const before = path.join(facts.dataWas, name);
-
-    const wasThere = Option.contains(now, before) || (before === at && isNewer);
-
-    const leaves = facts.dataWas !== config.data && wasThere;
-    const isPlaced = facts.dataIsHome || Option.contains(now, target);
-
-    return leaves || (isSaved && !isPlaced)
-      ? [Change.Link({ leaves, target, path: at })]
-      : [];
-  });
-
 const sameValues = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
@@ -867,10 +841,12 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     );
   };
 
-  for (const { key, values } of gitEntries(ctx.settings)) {
-    if (!sameValues(facts.git.get(key) ?? [], values)) {
-      changes.push(Change.Git({ key, values }));
-    }
+  const settings = gitEntries(ctx.settings)
+    .filter(({ key, values }) => !sameValues(facts.git.get(key) ?? [], values))
+    .map((entry) => Change.Git(entry));
+
+  if (facts.links.length === 0) {
+    changes.push(...settings);
   }
 
   const appEnv = boardEnv(facts.board);
@@ -924,7 +900,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   };
 
   recordOnce(false);
-  changes.push(...homeLinks(config, ctx, facts));
+
+  if (facts.links.length > 0) {
+    changes.push(...facts.links.map((link) => Change.Link(link)), ...settings);
+  }
 
   const runsT3 = !T3Runner.$is("Off")(facts.runner);
   const t3Settings = t3SettingsPath(config.baseDir);

@@ -316,8 +316,9 @@ export const devboxdKilledAt = async (
  * What goes wrong once while a command runs. `kill` ends it as `kill -9` would, with no finalizer
  * run, when it is about to change the machine for the `at`-th time. `fail` has its `at`-th step, a
  * read or a change, fail: a command exits 1, an HTTP request gets no answer and a write is refused.
- * With `half` the step gets part of the way first: a file it writes or copies is left empty, as a
- * full disk or a lost power supply leaves one, and a command that fails did its work.
+ * With `half` the step gets part of the way first: a file it writes is left empty, as a full disk
+ * or a lost power supply leaves one, a copy holds only its directory, and a command that fails did
+ * its work.
  */
 export interface Trouble {
   readonly how: "kill" | "fail";
@@ -447,12 +448,12 @@ export const devboxInTrouble = async (
         ),
       chmod: (file, mode) => change("chmod", file, fs.chmod(file, mode)),
       rename: (from, to) => change("rename", from, fs.rename(from, to)),
-      copyFile: (from, to) =>
+      copy: (from, to, options) =>
         change(
-          "copyFile",
+          "copy",
           from,
-          fs.copyFile(from, to),
-          fs.writeFileString(to, "")
+          fs.copy(from, to, options),
+          fs.makeDirectory(to, { recursive: true })
         ),
       symlink: (from, to) => change("symlink", to, fs.symlink(from, to)),
       remove: (file, options) =>

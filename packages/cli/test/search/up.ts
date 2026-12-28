@@ -662,14 +662,12 @@ class Played {
         return await tellWhatItAsks({ ...told, uninstall: [] });
       }
 
-      const half = /began to move this machine to (?<data>\S+) and/u.exec(
-        ran.err
-      )?.groups?.data;
+      const copies = ran.err.match(/^mkdir -p .*$/gmu);
 
-      if (half !== undefined && !("half" in told)) {
-        await this.upWith(["--data", half, "--name", "edge-7", "--restart"]);
+      if (copies !== null && !("copies" in told)) {
+        Bun.spawnSync(["bash", "-c", copies.join("\n")]);
 
-        return await tellWhatItAsks({ ...told, half: [] });
+        return await tellWhatItAsks({ ...told, copies: [] });
       }
 
       const waits = / or --restart installs it$/mu.test(ran.err);
@@ -1011,6 +1009,7 @@ const staysBehind = (at: string, flags: Flags, returns: boolean) =>
     at.startsWith("/t3-own/") && flags.baseDir !== "own",
     /^\/home\/(?:\.t3|\.claude|\.config\/mise)\//u.test(at) && flags.moved,
     at.includes("/.t3/") && flags.baseDir === "own",
+    at === "/home/.agents" && !flags.moved && returns,
     /\/(?:mise\/installs|\.claude\/skills|\.agents\.devbox-\d+)\//u.test(at) &&
       returns,
   ].some(Boolean);
@@ -1182,11 +1181,12 @@ const falls = async (
  * sends a hub the join token of another. A line somebody pastes, told nothing more, takes off
  * nothing the machine chose, turns off no flag, and ends no session that is open.
  *
- * A run that goes elsewhere than one that was killed while it moved the machine stops, and names the
- * `devbox up` or the `t3 service uninstall` to run first. The search runs it, and `devbox up` again.
- * A `--data` or `--base-dir` the machine left keeps what `staysBehind` names, and one it is back in
- * also has the tools mise and the skills Claude Code had there the last time, and beside the newer
- * `.agents` the older one.
+ * A run that was killed while it moved T3 Code, with the next one going to a third place, may stop
+ * and name the `t3 service uninstall` to run, and one that moves the machine may print what to copy
+ * first. The search runs either, and `devbox up` again. A `--data` or `--base-dir` the machine left
+ * keeps what `staysBehind` names, and one it is back in also has the tools mise and the skills
+ * Claude Code had there the last time, and an `.agents` that was in the way. A move out of `$HOME`
+ * that stopped before it was recorded leaves `~/.agents` the link it became.
  *
  * `mayDiffer` leaves out what docs/apps.md and docs/agents.md say stays or depends on what the
  * machine chose before: T3 Code's own files once it is dropped, the network choice T3 keeps, the

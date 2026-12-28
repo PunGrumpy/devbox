@@ -1,210 +1,201 @@
+import { rmdir } from "node:fs/promises";
 import path from "node:path";
 
+import { UsageError } from "@devbox/machine/errors.ts";
 import { Output } from "@devbox/machine/output.ts";
-import { AbsolutePath, isUnderRoot, rebase } from "@devbox/machine/paths.ts";
-import type { PlatformError } from "effect";
+import { shellQuote } from "@devbox/machine/settings.ts";
 import { Effect, FileSystem, Option } from "effect";
 
-/** The folders of the home that a `--data` other than `$HOME` holds, with a link to each. */
-export const KEPT_IN_DATA = {
-  agents: ".agents",
-  gh: path.join(".config", "gh"),
-  git: path.join(".config", "git"),
-} as const;
+const AGENTS = ".agents";
+const GH = path.join(".config", "gh");
 
-/** A folder of the home at `path` that is to be, or be a link to, `target`. */
+const KEPT_IN_DATA = [
+  { name: AGENTS, savedAs: null },
+  { name: GH, savedAs: "hosts.yml" },
+  { name: path.join(".config", "git"), savedAs: "config" },
+] as const;
+
+/** A folder of the home at `path` that is to be a link to `target`, or a folder where they are one. */
 export interface HomeLink {
   readonly path: string;
   readonly target: string;
-  /** What `path` holds is of the `--data` this machine leaves, so it is newer than what `target` does. */
-  readonly leaves: boolean;
 }
 
 interface Copy {
-  readonly from: AbsolutePath;
-  readonly to: AbsolutePath;
+  readonly at: string;
+  readonly from: string;
+  readonly to: string;
 }
 
-const nextTo = (file: string) => AbsolutePath.make(`${file}.devbox-next`);
-const wasAt = (file: string) => `${file}.devbox-was`;
-
-const entriesOf = (dir: string) =>
+const linkAt = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
-    fs.readDirectory(dir).pipe(
-      Effect.catchIf(
-        (error) => error.reason._tag === "NotFound",
-        () => Effect.succeed([])
-      )
-    )
+    fs.readLink(file).pipe(Effect.option)
   );
 
-const isThere = (file: string) =>
+const holds = (dir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
-    return (
-      Option.isSome(yield* fs.readLink(file).pipe(Effect.option)) ||
-      (yield* fs.exists(file))
-    );
+    return (yield* fs.exists(dir)) && (yield* fs.readDirectory(dir)).length > 0;
   });
 
-const leadsTo = (file: string, target: string) =>
+const diskOf = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const real = (at: string) => fs.realPath(at).pipe(Effect.option);
-    const to = yield* real(target);
+    let dir = file;
 
-    return Option.isSome(to) && Option.contains(yield* real(file), to.value);
+    while (!(yield* fs.exists(dir))) {
+      dir = path.dirname(dir);
+    }
+
+    return (yield* fs.stat(dir)).dev;
   });
 
-const setAside = (from: string, file: string, why: string) =>
+const commandOf = ({ at, from, to }: Copy) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const out = yield* Output;
-    const aside = `${file}.devbox-${Date.now()}`;
-    yield* out.warn(`${why}, and moved the other to ${aside}`);
-    yield* fs.rename(from, aside);
+    const part = shellQuote(`${to}.devbox-part`);
+    const isLink = Option.isSome(yield* linkAt(to));
+
+    return [
+      `mkdir -p ${part}`,
+      `cp -a ${shellQuote(from)}/. ${part}`,
+      ...(isLink ? [`rm ${shellQuote(to)}`] : []),
+      ...(!isLink && at !== to && (yield* fs.exists(to))
+        ? [`rmdir ${shellQuote(to)}`]
+        : []),
+      `mv ${part} ${shellQuote(to)}`,
+    ].join(" && ");
   });
 
-const copyWhole: (
-  file: string,
-  all: Copy
-) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem> = (
-  file,
-  all
-) =>
+const copyFirst = (data: string, copies: readonly Copy[]) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const to = rebase(file, all.from, all.to);
-    const link = yield* fs.readLink(file).pipe(Effect.option);
+    const commands = yield* Effect.forEach(copies, commandOf);
+    const froms = copies.map(({ from }) => from).join(", ");
 
-    if (Option.isSome(link)) {
-      const { value } = link;
+    const login = copies.some(({ to }) => to.endsWith(GH))
+      ? "\nThe GitHub login is then in both places"
+      : "";
 
-      return yield* fs.symlink(
-        isUnderRoot(value, all.from)
-          ? path.relative(path.dirname(file), value)
-          : value,
-        to
-      );
-    }
-
-    const { mode, type } = yield* fs.stat(file);
-
-    if (type === "File") {
-      return yield* fs.copyFile(file, to);
-    }
-
-    if (type !== "Directory" || file === all.to) {
-      return;
-    }
-
-    yield* fs.makeDirectory(to, { mode: 0o700 });
-
-    for (const name of yield* fs.readDirectory(file)) {
-      yield* copyWhole(path.join(file, name), all);
-    }
-
-    yield* fs.chmod(to, mode % 0o1_0000);
-  });
-
-/**
- * Copies what a folder of the home holds beside where it will be, so `placeLink` only renames. It
- * changes nothing in use, so a file it cannot read stops the run at no cost. What `target` holds
- * already stays there, unless the machine leaves the `--data` with the newer one.
- */
-export const copyBeside = ({ path: at, target, leaves }: HomeLink) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const next = nextTo(target);
-    yield* fs.remove(next, { recursive: true, force: true });
-
-    const from = yield* fs.realPath(at).pipe(Effect.option);
-
-    if (
-      Option.isNone(from) ||
-      (yield* entriesOf(from.value)).length === 0 ||
-      (!leaves && (yield* entriesOf(target)).length > 0)
-    ) {
-      return;
-    }
-
-    yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-    yield* copyWhole(from.value, {
-      from: AbsolutePath.make(from.value),
-      to: next,
+    return yield* new UsageError({
+      message: `${data} does not have what is in ${froms} yet, and devbox does not copy folders that are in use. Nothing moved`,
+      hint: `end the open agent sessions first, then run this and the same devbox up again:\n${commands.join("\n")}${login}`,
     });
   });
 
-const dropOld = (at: string) =>
+/**
+ * The links from the home that a run with this `data` has to make, `left` being the `--data` of the
+ * last run. It stops, before anything changed, where the new place lacks what the old one holds:
+ * agents may write there at any time, so only the person can copy it. `~/.agents` of a home on the
+ * same disk needs no copy, since `placeLink` renames it.
+ */
+export const linksToPlace = (home: string, data: string, left: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
-    const isLink = (file: string) =>
-      Effect.map(fs.readLink(file).pipe(Effect.option), Option.isSome);
+    const isHome =
+      (yield* fs.realPath(data).pipe(Effect.orElseSucceed(() => data))) ===
+      (yield* fs.realPath(home));
 
-    yield* (yield* isLink(at)) || (yield* isLink(wasAt(at)))
-      ? fs.remove(wasAt(at), { recursive: true, force: true })
-      : setAside(wasAt(at), at, `kept ${at} as it is now`);
+    const links: HomeLink[] = [];
+    const copies: Copy[] = [];
+
+    for (const { name, savedAs } of KEPT_IN_DATA) {
+      const at = path.join(home, name);
+      const target = isHome ? at : path.join(data, name);
+      const before = path.join(left, name);
+      const link = yield* linkAt(at);
+      const isMissing = Option.isNone(link) && !(yield* fs.exists(at));
+
+      const isLeft =
+        left !== data &&
+        (Option.contains(link, before) || (isMissing && name === AGENTS));
+
+      const isWanted =
+        !isHome &&
+        (savedAs === null || (yield* fs.exists(path.join(target, savedAs))));
+
+      if (Option.contains(link, target) || !(isLeft || isWanted)) {
+        continue;
+      }
+
+      const from = isLeft ? before : at;
+
+      const isLacking =
+        (isHome || !(yield* holds(target))) && (yield* holds(from));
+
+      const isFolder = from === at && Option.isNone(link);
+
+      const isOneDisk = (yield* diskOf(at)) === (yield* diskOf(target));
+
+      if (isLacking && !(isFolder && isOneDisk)) {
+        copies.push({ at, from, to: target });
+      }
+
+      links.push({ target, path: at });
+    }
+
+    return copies.length > 0 ? yield* copyFirst(data, copies) : links;
   });
 
-/** Puts what `copyBeside` copied in its place, and the link to it. */
+const outOfTheWay = (at: string, target: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const out = yield* Output;
+
+    if (!(yield* holds(target))) {
+      return yield* fs
+        .rename(at, target)
+        .pipe(
+          Effect.catch(() =>
+            copyFirst(path.dirname(target), [{ at, from: at, to: target }])
+          )
+        );
+    }
+
+    const wasEmpty = yield* Effect.tryPromise(async () => {
+      await rmdir(at);
+    }).pipe(Effect.option);
+
+    if (Option.isNone(wasEmpty)) {
+      const aside = `${at}.devbox-${Date.now()}`;
+      yield* fs.rename(at, aside);
+      yield* out.warn(
+        `${at} and ${target} both held files; kept ${target} and moved the other to ${aside}`
+      );
+    }
+  });
+
+/** Makes one link of `linksToPlace`. A folder in its way is renamed, never deleted. */
 export const placeLink = ({ path: at, target }: HomeLink) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const next = nextTo(target);
-    const isCopied = yield* fs.exists(next);
-    const isLink = at !== target;
+    const out = yield* Output;
+    const link = yield* linkAt(at);
+
+    if (at === target) {
+      yield* fs.remove(at, { force: true });
+
+      return yield* fs.makeDirectory(at, { recursive: true });
+    }
+
+    const led = yield* fs.realPath(at).pipe(Effect.option);
+    const next = `${at}.tmp`;
     yield* fs.makeDirectory(path.dirname(at), { recursive: true });
+    yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+    yield* fs.remove(next, { force: true });
+    yield* fs.symlink(target, next);
 
-    if (isCopied && isLink) {
-      yield* (yield* entriesOf(target)).length > 0
-        ? setAside(target, target, `put what ${at} holds in ${target}`)
-        : fs.remove(target, { recursive: true, force: true });
-    } else if (isLink) {
-      yield* fs.makeDirectory(target, { recursive: true });
+    yield* Option.isNone(link) && (yield* fs.exists(at))
+      ? outOfTheWay(at, target)
+      : fs.makeDirectory(target, { recursive: true });
+    yield* fs.rename(next, at);
 
-      if (!(yield* leadsTo(at, target)) && (yield* entriesOf(at)).length > 0) {
-        yield* setAside(at, at, `kept ${target} for ${at}`);
-      }
-    }
-
-    if (yield* isThere(at)) {
-      yield* fs.rename(at, wasAt(at));
-    }
-
-    if (isLink) {
-      yield* fs.symlink(target, at);
-    }
-
-    if (isCopied) {
-      yield* fs.rename(next, target);
-    } else if (!isLink) {
-      yield* fs.makeDirectory(at);
-    }
-
-    yield* dropOld(at);
-  });
-
-/** Ends what a run that was killed in `placeLink` left half done, so nothing is out of sight. */
-export const mendLinks = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-
-    for (const name of Object.values(KEPT_IN_DATA)) {
-      const at = path.join(home, name);
-      const link = yield* fs.readLink(at).pipe(Effect.option);
-
-      if (
-        Option.isSome(link) &&
-        !(yield* fs.exists(link.value)) &&
-        (yield* fs.exists(nextTo(link.value)))
-      ) {
-        yield* fs.rename(nextTo(link.value), link.value);
-      }
-
-      if (yield* isThere(wasAt(at))) {
-        yield* (yield* isThere(at)) ? dropOld(at) : fs.rename(wasAt(at), at);
-      }
+    if (
+      Option.isSome(link) &&
+      Option.isSome(led) &&
+      (yield* holds(led.value))
+    ) {
+      yield* out.note(`${at} led to ${led.value}, which stays as it is`);
     }
   });
