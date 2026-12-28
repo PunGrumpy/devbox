@@ -26,9 +26,9 @@ import {
   MAX_AGENT_LINE_BYTES,
   ToAgent,
 } from "@devbox/machine/workspace.ts";
-import { Effect, Fiber, Option, Schema } from "effect";
-import { TestClock } from "effect/testing";
+import { Clock, Effect, Fiber, Option, Schema } from "effect";
 
+import { clockAt } from "./support/clock.ts";
 import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { dataOf, recordFile, recordUp, recordedUp } from "./support/files.ts";
 import { endRun, makeMachine, SELF, UNIT_SELF } from "./support/host.ts";
@@ -125,19 +125,22 @@ const setUpMachine = (up: readonly string[] = ["--name", "edge-7"]) => {
   return m;
 };
 
-const settle = Effect.promise(async () => {
-  await Bun.sleep(20);
-});
+type Time = ReturnType<typeof clockAt>;
 
-const growsAt = (ms: number, count: () => number) =>
+const asleepFor = (time: Time, ms: number) =>
+  Effect.promise(async () => {
+    await time.asleepFor(ms);
+  });
+
+const growsAt = (time: Time, ms: number, count: () => number) =>
   Effect.gen(function* () {
+    yield* asleepFor(time, ms);
     const before = count();
-    yield* TestClock.adjust(ms - 1);
-    yield* settle;
+    time.skip(ms - 1);
+    yield* asleepFor(time, 1);
     const early = count() - before;
-    yield* TestClock.adjust(1);
+    time.skip(1);
     yield* waitFor(() => (count() > before ? true : undefined));
-    yield* settle;
 
     return early;
   });
@@ -145,9 +148,11 @@ const growsAt = (ms: number, count: () => number) =>
 const withAgent = async (
   m: FakeMachine,
   socket: string,
-  play: () => Effect.Effect<void>
-) =>
-  await runWith(
+  play: (time: Time, hasEnded: () => boolean) => Effect.Effect<void>
+) => {
+  const time = clockAt(0);
+
+  return await runWith(
     m,
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(
@@ -161,10 +166,11 @@ const withAgent = async (
         })
       );
 
-      yield* play();
+      yield* play(time, () => fiber.pollUnsafe() !== undefined);
       yield* Fiber.interrupt(fiber);
-    }).pipe(Effect.provide(TestClock.layer()))
+    }).pipe(Effect.provideService(Clock.Clock, time.clock))
   );
+};
 
 const halvesOn = (connection: Connection | undefined) =>
   (connection?.lines ?? []).flatMap((line) => {
@@ -210,7 +216,7 @@ describe("what the agent says to devboxd", () => {
     const socket = socketIn();
     const devboxd = devboxdAt(socket);
 
-    await withAgent(m, socket, () =>
+    await withAgent(m, socket, (time) =>
       Effect.gen(function* () {
         const connection = yield* waitFor(() => devboxd.connections[0]);
         yield* waitFor(() => (connection.lines.length >= 2 ? true : undefined));
@@ -231,8 +237,8 @@ describe("what the agent says to devboxd", () => {
 
         const halves = () => halvesOn(connection).length;
         expect(halves()).toBe(1);
-        expect(yield* growsAt(HALF_MS, halves)).toBe(0);
-        expect(yield* growsAt(HALF_MS, halves)).toBe(0);
+        expect(yield* growsAt(time, HALF_MS, halves)).toBe(0);
+        expect(yield* growsAt(time, HALF_MS, halves)).toBe(0);
         expect(halves()).toBe(3);
         expect(devboxd.connections).toHaveLength(1);
       })
@@ -617,14 +623,14 @@ describe("while another agent holds devboxd's socket", () => {
     const devboxd = devboxdAt(socket);
     holding(m, socket, false);
 
-    await withAgent(m, socket, () =>
+    await withAgent(m, socket, (time, hasEnded) =>
       Effect.gen(function* () {
         const mine = yield* waitFor(() => devboxd.connections[0]);
         holding(m, socket, true);
         mine.close();
-        yield* settle;
-        yield* TestClock.adjust(HALF_MS);
-        yield* settle;
+        yield* asleepFor(time, 1000);
+        time.skip(1000);
+        yield* waitFor(() => (hasEnded() ? true : undefined));
 
         expect(devboxd.connections).toHaveLength(1);
       })
@@ -651,11 +657,11 @@ describe("when the connection to devboxd drops", () => {
       }
     });
 
-    await withAgent(m, socket, () =>
+    await withAgent(m, socket, (time) =>
       Effect.gen(function* () {
         yield* waitFor(() => (m.detached.length > 0 ? true : undefined));
-        yield* settle;
-        yield* TestClock.adjust(1000);
+        yield* asleepFor(time, 1000);
+        time.skip(1000);
         const next = yield* waitFor(() => devboxd.connections[1]);
         const half = yield* waitFor(() => halvesOn(next)[0]);
 
@@ -680,15 +686,15 @@ describe("when the connection to devboxd drops", () => {
 
     const dialed = () => devboxd.connections.length;
 
-    await withAgent(m, socket, () =>
+    await withAgent(m, socket, (time) =>
       Effect.gen(function* () {
         yield* waitFor(() => devboxd.connections[0]);
-        yield* settle;
 
         for (const wait of [1000, 2000, 4000, 8000, 15_000, 15_000]) {
-          expect(yield* growsAt(wait, dialed)).toBe(0);
+          expect(yield* growsAt(time, wait, dialed)).toBe(0);
         }
 
+        yield* asleepFor(time, 15_000);
         expect(dialed()).toBe(7);
       })
     );
@@ -707,23 +713,21 @@ describe("when the connection to devboxd drops", () => {
 
     const dialed = () => devboxd.connections.length;
 
-    await withAgent(m, socket, () =>
+    await withAgent(m, socket, (time) =>
       Effect.gen(function* () {
         yield* waitFor(() => devboxd.connections[0]);
-        yield* settle;
 
         for (const wait of [1000, 2000, 4000]) {
-          yield* growsAt(wait, dialed);
+          yield* growsAt(time, wait, dialed);
         }
 
         keep = true;
-        yield* growsAt(8000, dialed);
-        yield* TestClock.adjust(HALF_MS);
-        yield* settle;
+        yield* growsAt(time, 8000, dialed);
+        yield* asleepFor(time, HALF_MS);
+        time.skip(HALF_MS);
         devboxd.connections[4]?.close();
-        yield* settle;
 
-        expect(yield* growsAt(1000, dialed)).toBe(0);
+        expect(yield* growsAt(time, 1000, dialed)).toBe(0);
         expect(dialed()).toBe(6);
       })
     );
@@ -742,21 +746,19 @@ describe("when the connection to devboxd drops", () => {
 
     const dialed = () => devboxd.connections.length;
 
-    await withAgent(m, socket, () =>
+    await withAgent(m, socket, (time) =>
       Effect.gen(function* () {
         yield* waitFor(() => devboxd.connections[0]);
-        yield* settle;
-        yield* growsAt(1000, dialed);
+        yield* growsAt(time, 1000, dialed);
 
         keep = true;
-        yield* growsAt(2000, dialed);
-        yield* TestClock.setTime(-60 * HALF_MS);
-        yield* TestClock.adjust(HALF_MS);
-        yield* settle;
+        yield* growsAt(time, 2000, dialed);
+        yield* asleepFor(time, HALF_MS);
+        time.setTo(-60 * HALF_MS);
+        time.skip(HALF_MS);
         devboxd.connections[2]?.close();
-        yield* settle;
 
-        expect(yield* growsAt(1000, dialed)).toBe(0);
+        expect(yield* growsAt(time, 1000, dialed)).toBe(0);
         expect(dialed()).toBe(4);
       })
     );
@@ -766,13 +768,15 @@ describe("when the connection to devboxd drops", () => {
     const m = setUpMachine();
     const socket = socketIn();
 
-    await withAgent(m, socket, () =>
+    await withAgent(m, socket, (time) =>
       Effect.gen(function* () {
-        yield* settle;
-        yield* TestClock.adjust(1000);
-        yield* settle;
+        yield* asleepFor(time, 1000);
+        time.skip(1000);
+        yield* asleepFor(time, 2000);
         const devboxd = devboxdAt(socket);
-        expect(yield* growsAt(2000, () => devboxd.connections.length)).toBe(0);
+        expect(
+          yield* growsAt(time, 2000, () => devboxd.connections.length)
+        ).toBe(0);
         const connection = yield* waitFor(() => devboxd.connections[0]);
         yield* waitFor(() => (connection.lines.length >= 2 ? true : undefined));
         expect(agentLine(connection.lines[0] ?? "").kind).toBe("hello");

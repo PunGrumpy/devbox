@@ -11,6 +11,7 @@ import path from "node:path";
 import {
   carryWorkspace,
   HALF_GAP_MS,
+  MAX_UNANSWERED,
   LOG_GAP_MS,
   REPORT_GAP_MS,
   STALE_MS,
@@ -904,7 +905,7 @@ describe("a request devboxd forwards", () => {
       Effect.gen(function* () {
         const agent = yield* greeted(m);
 
-        for (let i = 0; i < 300; i += 1) {
+        for (let i = 0; i <= MAX_UNANSWERED; i += 1) {
           agent.lines.length = 0;
           const asked = yield* forwarding(link, "{}");
           const { id } = yield* forwardedOn(agent);
