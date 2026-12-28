@@ -55,8 +55,10 @@
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
     "./spoke.ts": "./src/spoke.ts",
+    "./ssh-keys.ts": "./src/ssh-keys.ts",
     "./t3-reader.ts": "./src/t3-reader.ts",
     "./together.ts": "./src/together.ts",
+    "./users.ts": "./src/users.ts",
     "./workspace.ts": "./src/workspace.ts"
   },
   "scripts": {

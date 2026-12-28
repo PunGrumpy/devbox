@@ -15,6 +15,7 @@ import {
   Run,
   T3Work,
   UnitStatus,
+  Users,
 } from "./vitals.ts";
 
 /**
@@ -107,6 +108,7 @@ export const WorkspaceHalf = Schema.Struct({
   accounts: Schema.optionalKey(Schema.Array(Account)),
   os: Schema.optionalKey(Os),
   doctor: Schema.optionalKey(Doctor),
+  users: Schema.optionalKey(Users),
 });
 
 export type WorkspaceHalf = typeof WorkspaceHalf.Type;

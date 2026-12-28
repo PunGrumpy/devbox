@@ -134,6 +134,25 @@ const HALF = {
     checkedAt: "2026-12-10T11:40:00.000Z",
     failed: [{ check: "limits.swap", status: "WARN", detail: "no swap" }],
   },
+  users: {
+    own: {
+      name: "dev",
+      admin: true,
+      lastLogin: "2026-12-10T09:00:00.000Z",
+      keys: {
+        listed: [
+          {
+            type: "ssh-ed25519",
+            fingerprint: "SHA256:hoCFY4dnmRPLVz0gqQ42XVKdo1YjNLp8POWegBTiwN0",
+            comment: "laptop",
+          },
+        ],
+        more: 0,
+      },
+    },
+    others: [{ name: "mint", admin: false }],
+    more: 2,
+  },
 } satisfies WorkspaceHalf;
 
 const frameOf = (half: WorkspaceHalf) =>
@@ -190,6 +209,7 @@ describe("a workspace's half", () => {
       accounts: HALF.accounts,
       os: HALF.os,
       doctor: HALF.doctor,
+      users: HALF.users,
       half: { receivedAt: "2026-12-10T12:00:30.000Z", passedOver: null },
     });
   });

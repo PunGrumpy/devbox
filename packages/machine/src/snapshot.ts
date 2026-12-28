@@ -16,6 +16,7 @@ import type {
   SpokeAnswer,
   T3Work,
   UnitStatus,
+  Users,
   Vitals,
   WorkspaceStatus,
 } from "./vitals.ts";
@@ -34,6 +35,7 @@ export type {
   Run,
   T3Work,
   UnitStatus,
+  Users,
   Vitals,
   WorkspaceStatus,
 } from "./vitals.ts";
@@ -119,6 +121,8 @@ export interface Machine {
   readonly os?: Os;
   /** What `t3os doctor` last found there. Absent without t3os, and when the spoke did not say. */
   readonly doctor?: Doctor;
+  /** Who can log in there. Absent on a Mac, and when the spoke did not say. */
+  readonly users?: Users;
   /**
    * When the hub last heard from the machine's spoke or a direct T3 Code probe, for a machine
    * no longer answering. Null while it answers and for a machine the hub never heard from.
@@ -333,6 +337,7 @@ export const merge = (
         | "accounts"
         | "os"
         | "doctor"
+        | "users"
         | "lastHeard"
       >
     ]: Machine[K];
@@ -427,13 +432,15 @@ export const merge = (
 };
 
 const said = (spoke: SpokeAnswer | null) => {
-  const { accounts, doctor, os, t3Work }: Partial<SpokeAnswer> = spoke ?? {};
+  const { accounts, doctor, os, t3Work, users }: Partial<SpokeAnswer> =
+    spoke ?? {};
 
   return {
     accounts,
     doctor,
     os,
     t3Work,
+    users,
     apps: spoke?.apps ?? [],
     chosen: spoke?.chosen ?? null,
     installed: spoke?.installed ?? null,
