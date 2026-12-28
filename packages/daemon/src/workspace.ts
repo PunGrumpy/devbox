@@ -11,7 +11,7 @@ import {
 import { Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { snapshotFlags } from "@devbox/machine/machines.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { logNews, Output } from "@devbox/machine/output.ts";
 import { exists } from "@devbox/machine/paths.ts";
 import {
   isRootOp,
@@ -246,7 +246,6 @@ export interface AgentOptions extends HalfOptions {
  */
 export const agent = (options: AgentOptions) =>
   Effect.gen(function* () {
-    const out = yield* Output;
     const answers = yield* Effect.scope;
 
     const all = yield* actionsHere({
@@ -259,18 +258,7 @@ export const agent = (options: AgentOptions) =>
       [...all].filter(([name]) => name !== "leave")
     );
 
-    let said: string | undefined;
-
-    const say = (line: string) =>
-      Effect.suspend(() => {
-        if (line === said) {
-          return Effect.void;
-        }
-
-        said = line;
-
-        return out.log(line);
-      });
+    const say = yield* logNews;
 
     const sendHalf = (line: Line) =>
       Effect.flatMap(halfHere(options), (half) =>

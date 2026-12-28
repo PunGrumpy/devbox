@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { scopeInUse } from "@devbox/machine/unit-scope.ts";
+import type { Installed } from "@devbox/machine/unit-scope.ts";
 import { Option } from "effect";
 
-import { scopeInUse } from "../src/machine/plan.ts";
-import type { Installed } from "../src/machine/plan.ts";
 import { makeMachine } from "./support/host.ts";
 import { devbox, withT3 } from "./support/run.ts";
 

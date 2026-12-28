@@ -1,5 +1,5 @@
 import { lastSetUp, pathsOf } from "@devbox/machine/config.ts";
-import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
+import { checkoutOf, firstLine, headOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
@@ -20,8 +20,6 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()(
     hint: Schema.optional(Schema.String),
   }
 ) {}
-
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 
 const PULL_MS = 5 * 60 * 1000;
 

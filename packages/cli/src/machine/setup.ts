@@ -12,7 +12,7 @@ import { recordChosen, removeUnchosen } from "@devbox/machine/choice.ts";
 import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Host } from "@devbox/machine/host.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { inWords, Output } from "@devbox/machine/output.ts";
 import { exists } from "@devbox/machine/paths.ts";
 import {
   claimSetup,
@@ -95,11 +95,6 @@ export const ensureMise = (data: string, env: Record<string, string>) =>
 
     return ran.code === 0;
   });
-
-const inWords = (words: readonly string[]) =>
-  words.length < 2
-    ? words.join("")
-    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 
 const extraTools = Effect.gen(function* () {
   const host = yield* Host;

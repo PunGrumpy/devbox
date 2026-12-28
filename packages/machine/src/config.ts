@@ -78,7 +78,10 @@ export const BindHost = Schema.String.pipe(
  */
 export const ALL_INTERFACES = "0.0.0.0";
 
-/** Where to knock to see whether T3 answers: a wildcard address is not one you can connect to. */
+/**
+ * One address in place of every interface: the one to knock on to see whether T3 answers, and the
+ * one that what is not for the network listens on.
+ */
 export const probeHost = (bind: string) =>
   bind === ALL_INTERFACES || bind === "::" ? "127.0.0.1" : bind;
 

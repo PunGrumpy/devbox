@@ -92,6 +92,7 @@ import {
   DEVBOX_UNITS,
   installedHere,
   scopeInUse,
+  SCOPES,
   STOPPED,
 } from "@devbox/machine/unit-scope.ts";
 import type { Installed, Scope } from "@devbox/machine/unit-scope.ts";
@@ -126,7 +127,6 @@ import {
   dropInPath,
   machineInfoPath,
   profilePath,
-  SCOPES,
   ServeState,
   Supervisor,
   T3Runner,

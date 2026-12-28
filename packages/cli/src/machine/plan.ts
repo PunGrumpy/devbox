@@ -38,7 +38,11 @@ import {
   UNIT,
   WORKSPACE_UNIT,
 } from "@devbox/machine/unit-names.ts";
-import { DEVBOX_UNITS, unitFilePath } from "@devbox/machine/unit-scope.ts";
+import {
+  DEVBOX_UNITS,
+  SCOPES,
+  unitFilePath,
+} from "@devbox/machine/unit-scope.ts";
 import type { Scope } from "@devbox/machine/unit-scope.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import {
@@ -53,10 +57,6 @@ import type { HomeLink } from "./home-links.ts";
 
 export const HUB_PORT = 3780;
 
-export { scopeInUse } from "@devbox/machine/unit-scope.ts";
-
-export type { Installed } from "@devbox/machine/unit-scope.ts";
-
 export const otherScope = (scope: Scope) =>
   scope === "system" ? "user" : "system";
 
@@ -66,8 +66,6 @@ export type Supervisor = Data.TaggedEnum<{
 }>;
 
 export const Supervisor = Data.taggedEnum<Supervisor>();
-
-export const SCOPES = ["system", "user"] as const;
 
 /**
  * What keeps T3 Code running. T3 Connect opens only under T3's own service launcher, so a systemd
@@ -425,16 +423,10 @@ export const backupServiceFile = (
 export const hubEnvPath = (home: string) =>
   path.join(home, ".config", "devbox", "hub", "env");
 
-const neverAllInterfaces = (bind: string) =>
-  bind === ALL_INTERFACES || bind === "::" ? "127.0.0.1" : bind;
-
-export const hubHost = (config: MachineConfig) =>
-  neverAllInterfaces(config.host);
-
 export const hubArgs = (config: MachineConfig) => [
   "hub",
   "--host",
-  hubHost(config),
+  probeHost(config.host),
   "--port",
   String(HUB_PORT),
   "--t3-port",
@@ -471,7 +463,7 @@ export const hubUnitFile = (
 export const spokeArgs = (config: MachineConfig) => [
   "spoke",
   "--host",
-  neverAllInterfaces(config.host),
+  probeHost(config.host),
   "--port",
   String(SPOKE_PORT),
   ...config.trust.map((key) => `--trust=${key}`),
@@ -1111,7 +1103,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         HUB_UNIT,
         facts.hub.running,
         (revision) => hubUnitFile(scope, config, ctx, revision),
-        Change.EnableHub({ address: `${hubHost(config)}:${HUB_PORT}` })
+        Change.EnableHub({ address: `${probeHost(config.host)}:${HUB_PORT}` })
       );
 
       if (!facts.hub.built) {
@@ -1195,7 +1187,9 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
         SPOKE_UNIT,
         facts.spoke.running,
         (revision) => spokeUnitFile(scope, config, ctx, revision),
-        Change.EnableSpoke({ address: `${hubHost(config)}:${SPOKE_PORT}` })
+        Change.EnableSpoke({
+          address: `${probeHost(config.host)}:${SPOKE_PORT}`,
+        })
       );
     },
   });
