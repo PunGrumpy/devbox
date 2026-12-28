@@ -18,6 +18,7 @@ import {
   HALF_MS,
   MOST_WAIT_MS as AGENT_MOST_WAIT_MS,
 } from "@devbox/daemon/workspace.ts";
+import { backupPaths } from "@devbox/machine/backup.ts";
 import { Output } from "@devbox/machine/output.ts";
 import {
   KEY_HEADER,
@@ -53,6 +54,10 @@ const START = Date.parse("2026-12-02T10:00:00.000Z");
 const MINUTE_MS = 60_000;
 
 const TURNS_BEFORE_QUIET = 6;
+
+const NO_FILES = FileSystem.makeNoop({});
+
+const SEAL_KEY = '{"key":"made-up-key","sealTo":"made-up-point"}';
 
 const LINES = [
   "a hello",
@@ -765,12 +770,19 @@ const play = async (steps: readonly Step[]) => {
 
   const services = daemonLayer(machine, listening, { HOME: machine.home });
 
+  const files = FileSystem.makeNoop({
+    readFileString: (file, encoding) =>
+      file === backupPaths(machine.home).sealKey
+        ? Effect.succeed(SEAL_KEY)
+        : NO_FILES.readFileString(file, encoding),
+  });
+
   const run = <A, E>(
     program: Effect.Effect<A, E, Layer.Success<typeof services>>
   ) =>
     Effect.runFork(
       program.pipe(
-        Effect.provideService(FileSystem.FileSystem, FileSystem.makeNoop({})),
+        Effect.provideService(FileSystem.FileSystem, files),
         Effect.provide(services),
         Effect.provideService(Clock.Clock, clocks.clock)
       )

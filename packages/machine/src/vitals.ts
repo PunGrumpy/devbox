@@ -485,7 +485,9 @@ export type RunWhat =
   | "tunnel"
   | "untunnel"
   | "install"
-  | "leave";
+  | "leave"
+  | "backup"
+  | "restore";
 
 /**
  * Where an install ran devbox's installer and what it chose there, as its run record keeps them. It
@@ -579,6 +581,54 @@ export const workedAt = (backup: Backup) => {
 
   return backup.last === "ok" ? backup.at : backup.workedAt;
 };
+
+const BackupSnapshot = Schema.Struct({
+  id: Schema.String,
+  at: At,
+  bytes: Schema.NullOr(NonNegative),
+});
+
+/**
+ * A snapshot of a machine's backups: its id in the repository, when it was made, and how many bytes
+ * it brings back, or null where restic did not say.
+ */
+export type BackupSnapshot = typeof BackupSnapshot.Type;
+
+/**
+ * How a machine's nightly backups are set up, beside how the last one went. It names no address,
+ * bucket or path. What the last run that worked took and left is written down by that run, so a
+ * report asks no network for it.
+ */
+export const BackupSetup = Schema.Struct({
+  /**
+   * What the hub's page seals new settings to, for this machine alone. It is another one once the
+   * machine kept settings or turned its backups off, so a sealed value opens once. Absent where the
+   * machine could not keep a key.
+   */
+  sealTo: Schema.optionalKey(Schema.String),
+  /**
+   * The kind of place they go to, `r2`, `s3` or `other`, or null with no settings here. It is any
+   * string on the wire, for the reason AppStatus gives.
+   */
+  place: Schema.NullOr(Schema.String),
+  /** Whether someone turned them off. The settings, the password and every backup stay. */
+  off: Schema.Boolean,
+  /**
+   * The timer that starts one each night: `on`, `off`, or `none` where no systemd can run one. It is
+   * any string on the wire, for the reason AppStatus gives.
+   */
+  timer: Schema.String,
+  /** Whether one runs now. */
+  running: Schema.Boolean,
+  /** Why the last run failed, on one line without what the settings hold or any path, or null. */
+  why: Schema.NullOr(Schema.String),
+  /** What the last run that worked took, by the names in `sources`. */
+  takes: Schema.Array(Schema.String),
+  /** The newest snapshots, newest first. */
+  snapshots: Schema.Array(BackupSnapshot),
+});
+
+export type BackupSetup = typeof BackupSetup.Type;
 
 /**
  * The devbox a spoke runs: the version `devbox --version` prints, and the short commit of the
@@ -723,6 +773,8 @@ export const SpokeFields = Schema.Struct({
   units: Schema.optional(Schema.Array(UnitStatus)),
   /** Absent where no backups are set up, and from a spoke too old to say. */
   backup: Schema.optional(Backup),
+  /** Absent from a spoke too old to say, or to be asked for a backup. */
+  backupSetup: Schema.optional(BackupSetup),
   /** Absent from a spoke too old to say. */
   devbox: Schema.optional(Devbox),
   /** Absent while T3 Code does not run, and from a spoke too old to say. */

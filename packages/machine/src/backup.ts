@@ -19,6 +19,10 @@ export const backupPaths = (home: string) => {
     generatedExcludes: path.join(state, "sqlite-excludes"),
     lock: path.join(state, "lock"),
     last: path.join(state, "last.json"),
+    notes: path.join(state, "notes.json"),
+    sealKey: path.join(state, "seal.json"),
+    turnedOff: path.join(state, "turned-off"),
+    settingUp: path.join(state, "setting-up.lock"),
   };
 };
 
@@ -90,10 +94,20 @@ export const lastRun = (file: string) =>
     );
   });
 
+/** Whether someone turned this machine's backups off and no one has turned them on since. */
+export const isTurnedOff = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return yield* fs
+      .exists(backupPaths(home).turnedOff)
+      .pipe(Effect.orElseSucceed(() => false));
+  });
+
 /**
- * How this machine's backups stand, or undefined where none are set up. An env file with a line that
- * cannot be read still counts as set up while it names a repository, and so does an env file this
- * user may not read, since the runs of both fail.
+ * How this machine's backups stand, or undefined where none are set up or someone turned them off. An
+ * env file with a line that cannot be read still counts as set up while it names a repository, and so
+ * does an env file this user may not read, since the runs of both fail.
  */
 export const backupHere = (home: string) =>
   Effect.gen(function* () {
@@ -108,7 +122,9 @@ export const backupHere = (home: string) =>
       onSuccess: (text) => namesRepository(parseEnv(text)),
     });
 
-    return setUp ? yield* lastRun(backupPaths(home).last) : undefined;
+    return setUp && !(yield* isTurnedOff(home))
+      ? yield* lastRun(backupPaths(home).last)
+      : undefined;
   });
 
 /**

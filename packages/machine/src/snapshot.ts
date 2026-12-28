@@ -5,6 +5,7 @@ import type {
   Account,
   AppStatus,
   Backup,
+  BackupSetup,
   Chosen,
   Daemon,
   Devbox,
@@ -25,6 +26,7 @@ export type {
   Account,
   AppStatus,
   Backup,
+  BackupSetup,
   Chosen,
   Daemon,
   Devbox,
@@ -123,6 +125,11 @@ export interface Machine {
   readonly doctor?: Doctor;
   /** Who can log in there. Absent on a Mac, and when the spoke did not say. */
   readonly users?: Users;
+  /**
+   * How its nightly backups are set up, with what the page seals settings to. Absent when the spoke
+   * did not say, as one too old to be asked for a backup.
+   */
+  readonly backupSetup?: BackupSetup;
   /**
    * When the hub last heard from the machine's spoke or a direct T3 Code probe, for a machine
    * no longer answering. Null while it answers and for a machine the hub never heard from.
@@ -338,6 +345,7 @@ export const merge = (
         | "os"
         | "doctor"
         | "users"
+        | "backupSetup"
         | "lastHeard"
       >
     ]: Machine[K];
@@ -432,11 +440,18 @@ export const merge = (
 };
 
 const said = (spoke: SpokeAnswer | null) => {
-  const { accounts, doctor, os, t3Work, users }: Partial<SpokeAnswer> =
-    spoke ?? {};
+  const {
+    accounts,
+    backupSetup,
+    doctor,
+    os,
+    t3Work,
+    users,
+  }: Partial<SpokeAnswer> = spoke ?? {};
 
   return {
     accounts,
+    backupSetup,
     doctor,
     os,
     t3Work,

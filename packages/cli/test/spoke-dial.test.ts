@@ -46,6 +46,7 @@ import { dashedHubKey } from "./support/keys.ts";
 import { writeRoot } from "./support/proc.ts";
 import { machineLayer, poll, runWith, start } from "./support/run.ts";
 import { readAnswer } from "./support/spoke.ts";
+import { sealToOf } from "./support/storage.ts";
 
 const HUB = "https://hub.example.com";
 const JOIN_TOKEN = "made-up-join-token-0123456789";
@@ -325,6 +326,16 @@ describe("devbox spoke --hub-url", () => {
         runs: [],
         settingUp: false,
         units: [],
+        backupSetup: {
+          off: false,
+          place: null,
+          running: false,
+          sealTo: await sealToOf(m),
+          snapshots: [],
+          takes: [],
+          timer: "none",
+          why: null,
+        },
         devbox: { version: packageJson.version, commit: m.head },
         t3: {
           environmentId: "env-edge-7",

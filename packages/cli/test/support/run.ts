@@ -19,6 +19,8 @@ import {
   Option,
   PlatformError,
   Semaphore,
+  Stdio,
+  Stream,
 } from "effect";
 import { constUndefined } from "effect/Function";
 import { TestClock } from "effect/testing";
@@ -113,6 +115,8 @@ export const devbox = async (
     machine?: FakeMachine;
     pick?: readonly (readonly string[])[];
     answers?: readonly string[];
+    /** What is piped into it. */
+    stdin?: string;
   } = {}
 ) => {
   const { out, err, asked, output } = capture(options.pick, options.answers);
@@ -124,11 +128,19 @@ export const devbox = async (
   return { code, asked, out: out.join(""), err: err.join("") } satisfies Result;
 };
 
+const piped = (stdin: string | undefined) =>
+  stdin === undefined
+    ? Layer.empty
+    : Stdio.layerTest({
+        stdin: Stream.make(new TextEncoder().encode(stdin)),
+        stdinIsTerminal: Effect.succeed(false),
+      });
+
 /** Every service `devbox` runs with, on the fake machine and the variables in `env`. */
 export const layerFor = (
   env: Record<string, string>,
   output: Output["Service"],
-  options: { t3?: RunningServer; machine?: FakeMachine }
+  options: { t3?: RunningServer; machine?: FakeMachine; stdin?: string }
 ) =>
   Layer.mergeAll(
     Layer.succeed(Output, output),
@@ -139,7 +151,7 @@ export const layerFor = (
       running: Effect.succeed(Option.fromUndefinedOr(options.t3)),
     })
   ).pipe(
-    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(Layer.merge(BunServices.layer, piped(options.stdin))),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))
   );
 
@@ -373,7 +385,8 @@ export const devboxInTrouble = async (
   machine: FakeMachine,
   env: Record<string, string>,
   args: readonly string[],
-  trouble?: Trouble
+  trouble?: Trouble,
+  stdin?: string
 ) => {
   const { out, err, output } = capture();
   const killed = Promise.withResolvers<null>();
@@ -503,7 +516,7 @@ export const devboxInTrouble = async (
           http.request(url, request, timeoutMs)
         ),
     })
-  ).pipe(Layer.provideMerge(layerFor(env, output, { machine })));
+  ).pipe(Layer.provideMerge(layerFor(env, output, { machine, stdin })));
 
   const run = Effect.runFork(
     runCli(args).pipe(

@@ -6,6 +6,7 @@ import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
 import { osHere } from "@devbox/machine/system.ts";
 import type {
+  BackupSetup,
   Devbox,
   Doctor,
   Run,
@@ -23,6 +24,7 @@ import { MAX_AGENT_LINE_BYTES, bytesOf } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { appsOf, probeApps } from "./apps.ts";
+import { backupSetupHere, briefly } from "./backup-here.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { runsHere } from "./runs.ts";
 import { fitT3, t3Said } from "./t3-reader.ts";
@@ -106,6 +108,7 @@ export const fitRuns = (
 };
 
 interface Found {
+  readonly backupSetup: BackupSetup;
   readonly doctor: Option.Option<Doctor>;
   readonly runs: readonly Run[];
   readonly t3Seen: T3Said;
@@ -114,7 +117,7 @@ interface Found {
 
 type Fitted = Pick<
   WorkspaceHalf,
-  "accounts" | "doctor" | "runs" | "t3Work" | "users"
+  "accounts" | "backupSetup" | "doctor" | "runs" | "t3Work" | "users"
 >;
 
 interface Room {
@@ -125,7 +128,7 @@ interface Room {
 }
 
 const fitting = (
-  { doctor, runs, t3Seen, users }: Found,
+  { backupSetup, doctor, runs, t3Seen, users }: Found,
   { sizeOf, t3AfterRuns, t3BeforeRuns, users: usersBytes }: Room,
   fits: (some: Fitted) => boolean
 ) => {
@@ -134,7 +137,13 @@ const fitting = (
     onSome: (each) => ({ doctor: each }),
   });
 
-  const checked = fits({ ...found, runs: [] }) ? found : {};
+  const backedUp = [backupSetup, briefly(backupSetup)]
+    .map((each) => ({ backupSetup: each }))
+    .find((some) => fits({ ...some, runs: [] }));
+
+  const checked = fits({ ...backedUp, ...found, runs: [] })
+    ? { ...backedUp, ...found }
+    : (backedUp ?? {});
 
   const known =
     sharesOf(usersBytes)
@@ -205,6 +214,7 @@ const workspaceRead = (options: HalfOptions) =>
       t3Seen,
       os,
       users,
+      backupSetup,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -220,8 +230,9 @@ const workspaceRead = (options: HalfOptions) =>
         t3Said(options.t3Reader, options.home),
         osHere,
         usersHere(options.home),
+        backupSetupHere(options.home),
       ],
-      { concurrency: 13 }
+      { concurrency: 14 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -255,6 +266,7 @@ const workspaceRead = (options: HalfOptions) =>
       runs,
       t3Seen,
       users,
+      backupSetup,
       half: os === null ? backedUp : { ...backedUp, os },
       doctor: options.doctor(),
     };
@@ -310,8 +322,8 @@ const encodeHalf = (workspace: WorkspaceHalf) =>
 
 /**
  * The workspace's half as the line the agent sends devboxd, or none when it does not fit
- * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users and what `t3os doctor`
- * found.
+ * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users, what `t3os doctor`
+ * found and how its backups are set up.
  */
 export const halfHere = (options: HalfOptions) =>
   Effect.map(workspaceRead(options), ({ half, ...seen }) => {
