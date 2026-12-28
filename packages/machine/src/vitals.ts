@@ -592,6 +592,41 @@ export const Devbox = Schema.Struct({
 
 export type Devbox = typeof Devbox.Type;
 
+/**
+ * The operating system, as `/etc/os-release` names it: `ID`, `NAME` and `VERSION_ID`, such as
+ * `ubuntu`, `Ubuntu` and `24.04`. `version` is null for a distribution that has none, as a rolling
+ * one. `t3os` is the version of t3os laid over it, which os-release does not name, and is absent on a
+ * machine without it.
+ */
+export const Os = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  version: Schema.NullOr(Schema.String),
+  t3os: Schema.optionalKey(Schema.String),
+});
+
+export type Os = typeof Os.Type;
+
+/**
+ * What t3os's own check of a machine, `t3os doctor`, last found: when it was read, as an ISO time,
+ * and the checks that did not pass, the failed ones first. `status` is the doctor's own word,
+ * `FAIL` or `WARN`, as any string on the wire, for the reason AppStatus gives. `detail` is its own
+ * sentence with names, users, addresses and keys masked, and empty where it said none or where too
+ * many checks before it have one.
+ */
+export const Doctor = Schema.Struct({
+  checkedAt: Schema.String,
+  failed: Schema.Array(
+    Schema.Struct({
+      check: Schema.String,
+      status: Schema.String,
+      detail: Schema.String,
+    })
+  ),
+});
+
+export type Doctor = typeof Doctor.Type;
+
 /** The devboxd that sends a machine's report: the version `devboxd --version` prints. */
 export const Daemon = Schema.Struct({ version: Schema.String });
 
@@ -650,6 +685,10 @@ export const SpokeFields = Schema.Struct({
   t3Work: Schema.optional(T3Work),
   /** Absent where T3 Code has no settings, and from a spoke too old to say. */
   accounts: Schema.optional(Schema.Array(Account)),
+  /** Absent where the machine has no os-release, as a Mac, and from a spoke too old to say. */
+  os: Schema.optional(Os),
+  /** Absent without t3os, before its doctor has answered, and from a spoke too old to ask it. */
+  doctor: Schema.optional(Doctor),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

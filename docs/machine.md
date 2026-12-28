@@ -151,6 +151,8 @@ It does not upgrade the operating system's packages. When devbox cannot start af
 - **The browser's sandbox.** If you lay t3os over a machine devbox had set up, run `devbox up` again, so Chrome gets its sandbox back.
 - **The firewall.** The internet reaches only SSH. To serve a project's domains from the machine, [open ports 80 and 443](projects.md#open-the-ports-on-t3os).
 
+The machine's page on the hub says [which t3os it runs and what its own check found](manage-machines.md#a-machine-with-t3os-on-the-hub).
+
 ## T3's own service
 
 In a user unit without `--public-url`, devbox runs T3 Code as T3's own `t3code.service`, since [T3 Connect](remote-access.md#turn-on-t3-connect) works only there. `systemctl --user status t3code.service` shows it, and its log is `<base dir>/userdata/logs/boot-service.log`.

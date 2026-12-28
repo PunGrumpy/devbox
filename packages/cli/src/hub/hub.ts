@@ -77,7 +77,7 @@ import {
   LINK_ASKS,
   MAX_INVITES_BYTES,
 } from "./invite-ask.ts";
-import { latestT3 } from "./latest.ts";
+import { latestT3, latestT3os } from "./latest.ts";
 import { crossSite, loginRoute, refuse, signedIn, signedOut } from "./login.ts";
 import type { HubRequest, Reply } from "./login.ts";
 import { reachesOf } from "./mcp-tools.ts";
@@ -133,8 +133,11 @@ export type HubMachine = Machine & {
 /** What a check finds, which the hub keeps until the next one. */
 export type Sample = Snapshot & {
   readonly history: MarkedHistory;
-  /** The newest T3 Code on the nightly channel, or null while the registry has not answered. */
-  readonly latest: { readonly t3: string | null };
+  /**
+   * The newest T3 Code on the nightly channel and the newest t3os, each null while who names it has
+   * not answered.
+   */
+  readonly latest: { readonly t3: string | null; readonly t3os: string | null };
   /** The hub's public key in base64url, which a spoke is told to trust. */
   readonly key: string;
   /** The units said to be restarting over and over, by machine, for the machines that have one. */
@@ -738,7 +741,7 @@ export const hub = Command.make(
       let sampledAt: number | null = null;
       let firstAt = 0;
       let taken = 0;
-      let newest: string | null = null;
+      let newest: Sample["latest"] = { t3: null, t3os: null };
       let sendFailed = false;
 
       const send = (to: Hook, notices: readonly Notice[]) =>
@@ -770,7 +773,14 @@ export const hub = Command.make(
           });
 
           if (count % ASK_LATEST_EVERY === 0) {
-            newest = Option.getOrElse(yield* latestT3, () => newest);
+            const [t3Code, t3os] = yield* Effect.all([latestT3, latestT3os], {
+              concurrency: 2,
+            });
+
+            newest = {
+              t3: Option.getOrElse(t3Code, () => newest.t3),
+              t3os: Option.getOrElse(t3os, () => newest.t3os),
+            };
           }
 
           const at = Date.parse(observed.generatedAt);
@@ -809,7 +819,7 @@ export const hub = Command.make(
             ...snapshot,
             machines,
             history: marked(saved.history, firstAt, taken),
-            latest: { t3: newest },
+            latest: newest,
             key: secrets.key,
             looping: loopingOf(saved.units),
             backupTroubles: backupTroublesOf(saved.backups),

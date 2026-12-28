@@ -8,7 +8,9 @@ import {
   Backup,
   Chosen,
   Devbox,
+  Doctor,
   Installed,
+  Os,
   Rex,
   Run,
   T3Work,
@@ -103,6 +105,8 @@ export const WorkspaceHalf = Schema.Struct({
   backup: Schema.optionalKey(Backup),
   t3Work: Schema.optionalKey(T3Work),
   accounts: Schema.optionalKey(Schema.Array(Account)),
+  os: Schema.optionalKey(Os),
+  doctor: Schema.optionalKey(Doctor),
 });
 
 export type WorkspaceHalf = typeof WorkspaceHalf.Type;

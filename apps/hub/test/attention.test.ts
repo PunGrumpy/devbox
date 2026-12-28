@@ -28,7 +28,7 @@ const snapshot = (
       states: {},
     },
     key: null,
-    latest: { t3: latest },
+    latest: { t3: latest, t3os: null },
     machines: [...machines],
     tailscale: true,
   }) satisfies Snapshot;

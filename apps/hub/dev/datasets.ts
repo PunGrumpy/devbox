@@ -126,6 +126,26 @@ const LONG_BLOCK =
 const LONG_SKILL =
   "vercel-labs/agent-skills-for-enterprise-monorepos@react-native-performance-optimization";
 
+const HOUR_MS = 60 * 60 * 1000;
+
+const hoursAgo = (hours: number) =>
+  new Date(Date.now() - hours * HOUR_MS).toISOString();
+
+const LONG_DETAIL =
+  "/srv/registry.example.com/overlay-images has 1% of its 8,000 GB left, /var/lib/containers has 2%, /dev/mapper/ubuntu--vg-ubuntu--lv--containers--overlay-images-of-every-build has 3%, and 12 more";
+
+const worstDoctor = {
+  checkedAt: hoursAgo(9 * 24),
+  failed: Array.from({ length: 48 }, (_, at) => ({
+    check:
+      at === 0
+        ? "limits.disk"
+        : `a-part-this-page-does-not-know.${"check-".repeat(8)}${at}`,
+    detail: at < 12 ? LONG_DETAIL : "",
+    status: at < 20 ? "FAIL" : "WARN",
+  })),
+} satisfies FakeMachine["doctor"];
+
 const worstHost = (host: NonNullable<FakeMachine["host"]>) => ({
   ...host,
   disks: [
@@ -189,6 +209,7 @@ const worstEdge = (machine: FakeMachine) =>
             skillRefs: [...(machine.chosen.skillRefs ?? []), LONG_SKILL],
           },
     devbox: { commit: "ac202d2", version: "0.1.0-nightly.20261214" },
+    doctor: worstDoctor,
     host: machine.host === undefined ? machine.host : worstHost(machine.host),
     latencyMs: 1284,
     rex:
@@ -268,11 +289,6 @@ const bare = ({
 
 const LONG_LATEST = "0.1.18-nightly.20261223.6656";
 
-const HOUR_MS = 60 * 60 * 1000;
-
-const hoursAgo = (hours: number) =>
-  new Date(Date.now() - hours * HOUR_MS).toISOString();
-
 const ranBefore = (what: string, hours: number) => {
   const at = hoursAgo(hours);
 
@@ -339,7 +355,7 @@ const worst = (snapshot: Snapshot) =>
     {
       ...snapshot,
       history: sampledAs(snapshot.history, "core-4", "edge-7"),
-      latest: { t3: LONG_LATEST },
+      latest: { t3: LONG_LATEST, t3os: "9999.9999.9999" },
       outages: [
         ...snapshot.outages,
         {

@@ -839,7 +839,7 @@ export const createModelHub = () => {
               vitals: {},
             },
             key: "pub-key-123",
-            latest: { t3: null },
+            latest: { t3: null, t3os: null },
             looping: {},
             machines: machinesIn(shown),
             outages: [],

@@ -4,13 +4,15 @@ import { Host } from "@devbox/machine/host.ts";
 import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
-import type { Devbox, Run, SelfKind } from "@devbox/machine/vitals.ts";
+import { osHere } from "@devbox/machine/system.ts";
+import type { Devbox, Doctor, Run, SelfKind } from "@devbox/machine/vitals.ts";
 import {
   keepable,
   MAX_FRAME_BYTES,
   storedBytes,
   WorkspaceFrame,
 } from "@devbox/machine/wire.ts";
+import type { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { MAX_AGENT_LINE_BYTES, bytesOf } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
@@ -18,7 +20,7 @@ import { appsOf, probeApps } from "./apps.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { runsHere } from "./runs.ts";
 import { fitT3, t3Said } from "./t3-reader.ts";
-import type { T3Reader } from "./t3-reader.ts";
+import type { T3Reader, T3Said } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
 
 export interface ReportOptions {
@@ -34,6 +36,8 @@ export interface ReportOptions {
   /** The `t3` that lists this machine's links, or none to find one. */
   readonly t3: Option.Option<string>;
   readonly t3Reader: T3Reader;
+  /** What `t3os doctor` last found, as `doctorHere` keeps it. */
+  readonly doctor: () => Option.Option<Doctor>;
 }
 
 /** What T3 Code's threads and accounts may take of a frame before the runs' last lines do. */
@@ -45,8 +49,6 @@ const SHARE = 1024;
 
 const reportBytes = (json: string) =>
   Math.max(bytesOf(json), storedBytes(json));
-
-const fitsAgent = (line: string) => bytesOf(line) <= MAX_AGENT_LINE_BYTES;
 
 const withoutOldest = (runs: readonly Run[], lines: number) => {
   let left = lines;
@@ -90,27 +92,54 @@ export const fitRuns = (
   return bare.slice(0, count);
 };
 
-const fitFrame = (
-  runs: readonly Run[],
-  { first, most }: { readonly first: number; readonly most: number },
-  frameOf: (t3Bytes: number, kept: readonly Run[]) => string,
-  fits: (frame: string) => boolean
+interface Found {
+  readonly doctor: Option.Option<Doctor>;
+  readonly runs: readonly Run[];
+  readonly t3Seen: T3Said;
+}
+
+type Fitted = Pick<WorkspaceHalf, "accounts" | "doctor" | "runs" | "t3Work">;
+
+interface Room {
+  readonly t3BeforeRuns: number;
+  readonly t3AfterRuns: number;
+  readonly sizeOf: (json: string) => number;
+}
+
+const fitting = (
+  { doctor, runs, t3Seen }: Found,
+  { sizeOf, t3AfterRuns, t3BeforeRuns }: Room,
+  fits: (some: Fitted) => boolean
 ) => {
+  const found = Option.match(doctor, {
+    onNone: () => ({}),
+    onSome: (each) => ({ doctor: each }),
+  });
+
+  const checked = fits({ ...found, runs: [] }) ? found : {};
+
+  const taking = (t3Bytes: number, kept: readonly Run[]) =>
+    ({
+      ...checked,
+      ...fitT3(t3Seen, t3Bytes, sizeOf),
+      runs: kept,
+    }) satisfies Fitted;
+
   const shares = Array.from(
-    { length: most / SHARE + 1 },
-    (_, i) => most - i * SHARE
+    { length: t3AfterRuns / SHARE + 1 },
+    (_, i) => t3AfterRuns - i * SHARE
   );
 
   const bare = runs.map((run) => ({ ...run, tail: [] }));
 
   const sure =
-    shares.find((each) => each <= first && fits(frameOf(each, bare))) ??
-    (fits(frameOf(0, [])) ? 0 : first);
+    shares.find((each) => each <= t3BeforeRuns && fits(taking(each, bare))) ??
+    0;
 
-  const kept = fitRuns(runs, (some) => fits(frameOf(sure, some)));
+  const kept = fitRuns(runs, (some) => fits(taking(sure, some)));
 
-  return frameOf(
-    shares.find((each) => each > sure && fits(frameOf(each, kept))) ?? sure,
+  return taking(
+    shares.find((each) => each > sure && fits(taking(each, kept))) ?? sure,
     kept
   );
 };
@@ -134,7 +163,7 @@ export const rosterOf = (seen: readonly Seen[]) => {
 /** What the workspace half is read with: the devbox that sends it, and where T3 Code answers. */
 export type HalfOptions = Pick<
   ReportOptions,
-  "devbox" | "home" | "t3Host" | "t3Port" | "t3" | "t3Reader"
+  "devbox" | "doctor" | "home" | "t3Host" | "t3Port" | "t3" | "t3Reader"
 >;
 
 const workspaceRead = (options: HalfOptions) =>
@@ -151,6 +180,7 @@ const workspaceRead = (options: HalfOptions) =>
       units,
       backup,
       t3Seen,
+      os,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -164,8 +194,9 @@ const workspaceRead = (options: HalfOptions) =>
         unitsHere,
         backupHere(options.home),
         t3Said(options.t3Reader, options.home),
+        osHere,
       ],
-      { concurrency: 11 }
+      { concurrency: 12 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -192,23 +223,29 @@ const workspaceRead = (options: HalfOptions) =>
       }),
     };
 
+    const backedUp = backup === undefined ? half : { ...half, backup };
+
     return {
       roster,
       runs,
       t3Seen,
-      half: backup === undefined ? half : { ...half, backup },
+      half: os === null ? backedUp : { ...backedUp, os },
+      doctor: options.doctor(),
     };
   });
 
+const encodeReport = Schema.encodeSync(Report);
+
 /**
  * What this machine tells the hub each minute, as the frame it sends, with how long the hub took
- * to answer the last report it answered.
+ * to answer the last report it answered. A report that is too long for its tailnet's devices alone is
+ * measured without them, since the hub keeps those apart.
  */
 export const reportHere = (options: ReportOptions, hubMs: number | null) =>
   Effect.gen(function* () {
     const host = yield* Host;
 
-    const [vitals, { roster, runs, t3Seen, half }] = yield* Effect.all(
+    const [vitals, { roster, half, ...seen }] = yield* Effect.all(
       [host.vitals(options.home), workspaceRead(options)],
       { concurrency: 2 }
     );
@@ -224,40 +261,46 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
       runs: [],
     } satisfies Report;
 
-    return fitFrame(
-      runs,
-      { first: REPORT_T3_BYTES, most: MAX_FRAME_BYTES },
-      (t3Bytes, kept) =>
-        Schema.encodeSync(Report)({
-          ...report,
-          ...fitT3(t3Seen, t3Bytes, reportBytes),
-          runs: kept,
-        }),
-      keepable
+    const measured = keepable(encodeReport(report))
+      ? report
+      : { ...report, tailnet: null };
+
+    const fitted = fitting(
+      seen,
+      {
+        sizeOf: reportBytes,
+        t3AfterRuns: MAX_FRAME_BYTES,
+        t3BeforeRuns: REPORT_T3_BYTES,
+      },
+      (some) => keepable(encodeReport({ ...measured, ...some }))
     );
+
+    return encodeReport({ ...report, ...fitted });
   });
+
+const encodeHalf = (workspace: WorkspaceHalf) =>
+  Schema.encodeSync(WorkspaceFrame)({ kind: "workspace", workspace });
 
 /**
  * The workspace's half as the line the agent sends devboxd, or none when it does not fit
- * `MAX_AGENT_LINE_BYTES`. When it is too long, T3 Code's threads past `HALF_T3_BYTES` go first, then
- * the runs' oldest lines.
+ * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads and what `t3os doctor` found.
  */
 export const halfHere = (options: HalfOptions) =>
-  Effect.map(workspaceRead(options), ({ runs, t3Seen, half }) => {
-    const line = fitFrame(
-      runs,
-      { first: HALF_T3_BYTES, most: MAX_AGENT_LINE_BYTES },
-      (t3Bytes, kept) =>
-        Schema.encodeSync(WorkspaceFrame)({
-          kind: "workspace",
-          workspace: {
-            ...half,
-            ...fitT3(t3Seen, t3Bytes, bytesOf),
-            runs: kept,
-          },
-        }),
-      fitsAgent
+  Effect.map(workspaceRead(options), ({ half, ...seen }) => {
+    const fits = (some: Fitted) =>
+      bytesOf(encodeHalf({ ...half, ...some })) <= MAX_AGENT_LINE_BYTES;
+
+    const fitted = fitting(
+      seen,
+      {
+        sizeOf: bytesOf,
+        t3AfterRuns: MAX_AGENT_LINE_BYTES,
+        t3BeforeRuns: HALF_T3_BYTES,
+      },
+      fits
     );
 
-    return fitsAgent(line) ? Option.some(line) : Option.none<string>();
+    return fits(fitted)
+      ? Option.some(encodeHalf({ ...half, ...fitted }))
+      : Option.none<string>();
   });

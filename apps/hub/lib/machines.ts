@@ -290,6 +290,20 @@ const databaseSchema = z.object({
   volume: z.string(),
 });
 
+const osSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  t3os: z.string().optional().catch(undefined),
+  version: z.string().nullable(),
+});
+
+const doctorSchema = z.object({
+  checkedAt: z.string(),
+  failed: z.array(
+    z.object({ check: z.string(), detail: z.string(), status: z.string() })
+  ),
+});
+
 const hostSchema = z.object({
   databases: readOnce(
     z
@@ -334,15 +348,7 @@ const hostSchema = z.object({
     .optional()
     .catch(undefined),
   ops: z.array(z.string().catch("")).optional().catch(undefined),
-  os: z
-    .object({
-      id: z.string(),
-      name: z.string(),
-      t3os: z.string().optional().catch(undefined),
-      version: z.string().nullable(),
-    })
-    .optional()
-    .catch(undefined),
+  os: osSchema.optional().catch(undefined),
   receivedAt: z.string(),
   root: z.boolean(),
   services: z.array(
@@ -384,6 +390,7 @@ const machineSchema = z.object({
   chosen: chosenSchema.nullable().catch(null),
   daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
+  doctor: doctorSchema.optional().catch(undefined),
   half: halfSchema.optional().catch(undefined),
   here: z.boolean(),
   host: hostSchema.optional().catch(undefined),
@@ -394,6 +401,7 @@ const machineSchema = z.object({
   lastHeard: z.string().nullish().catch(null),
   latencyMs: z.number().nonnegative().nullable().optional().catch(undefined),
   name: z.string(),
+  os: osSchema.optional().catch(undefined),
   rex: rexSchema.nullable().catch(null),
   runs: z
     .array(runSchema.nullable().catch(null))
@@ -499,7 +507,12 @@ export const snapshotSchema = z.object({
     vitals: byName(readOnce(usageHistorySchema)).prefault({}),
   }),
   key: z.string().nullable().default(null),
-  latest: z.object({ t3: z.string().nullable() }).catch({ t3: null }),
+  latest: z
+    .object({
+      t3: z.string().nullable(),
+      t3os: z.string().nullable().default(null),
+    })
+    .catch({ t3: null, t3os: null }),
   looping: readOnce(byName(z.array(z.string()))).catch({}),
   machines: z.array(readOnce(machineSchema)),
   /**
@@ -673,6 +686,18 @@ export const span = (milliseconds: number) => {
   }
 
   return `${Math.round(hours / DAY)}d`;
+};
+
+/**
+ * The system a machine runs: what its devboxd read, else what the devbox of its own user did. An
+ * older devboxd names Ubuntu alone on a machine with t3os, so there the user's still says t3os.
+ */
+export const osOf = ({ host, os }: Pick<Machine, "host" | "os">) => {
+  const read = host?.os ?? os;
+
+  return read === undefined
+    ? undefined
+    : { ...read, t3os: read.t3os ?? os?.t3os };
 };
 
 export const ago = (iso: string, now: number) =>

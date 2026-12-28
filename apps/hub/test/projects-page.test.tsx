@@ -69,7 +69,7 @@ const at = (
           vitals: {},
         },
         key: null,
-        latest: { t3: null },
+        latest: { t3: null, t3os: null },
         looping: {},
         machines: [...machines],
         tailscale: true,

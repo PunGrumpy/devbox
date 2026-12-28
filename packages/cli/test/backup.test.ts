@@ -909,6 +909,7 @@ const failing = (m: ReturnType<typeof makeMachine>, stderr = "boom") => {
 const reported = async (m: ReturnType<typeof makeMachine>) => {
   const options = {
     devbox: { version: "0.1.0", commit: null },
+    doctor: Option.none,
     home: m.home,
     t3: Option.none(),
     t3Host: "127.0.0.1",

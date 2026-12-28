@@ -36,6 +36,14 @@ On the machine's page:
 - **Update** runs [`devbox update`](machine.md#update-a-machine) there, with the flags the machine was last set up with. It restarts T3 Code when T3 Code has a new version, which ends every agent session.
 - **Pair this device** signs the device you hold in to T3 Code there. The link works for 15 minutes, and the hub keeps no copy.
 
+## A machine with t3os on the hub
+
+The page of a machine with [t3os](machine.md#a-machine-with-t3os) says which version it runs, whether a newer one is out, and which checks of `t3os doctor` did not pass. A check that did not pass is not in **Needs a look**, since some are normal on a machine set up another way.
+
+- The hub asks GitHub for the newest t3os once an hour. It updates none: the page gives the sentence to tell an agent on the machine.
+- The machine runs `t3os doctor --share` two minutes after devbox starts and once an hour from then. `--share` masks names, users, addresses and keys before they leave the machine. The hub can still see the name of a storage pool, of a mounted folder or of a program that ran out of memory.
+- A machine set up by an older devbox tells none of this. Run `devbox update` there. devboxd stays as it is.
+
 ## Change what a machine has
 
 The **Workspace** tab of a machine's page ticks the agents, apps, tools and skills the machine has. Tick others and select **Apply**. The machine sets itself up again, and the ticks follow within about a minute. What you untick comes off the machine, as [`devbox up`](agents.md) does it.

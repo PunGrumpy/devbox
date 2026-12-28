@@ -21,6 +21,7 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Challenges } from "@devbox/machine/signed.ts";
 import { BARE_METAL } from "@devbox/machine/snapshot.ts";
+import { osHere } from "@devbox/machine/system.ts";
 import { SPOKE_PORT } from "@devbox/machine/vitals.ts";
 import type { Devbox, SelfKind } from "@devbox/machine/vitals.ts";
 import type { Down, Up } from "@devbox/machine/wire.ts";
@@ -33,6 +34,7 @@ import type { Action, Asked, Reply } from "./actions.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { dial, hubJoinFile } from "./dial.ts";
+import { doctorHere } from "./doctor.ts";
 import { stillTrusted } from "./leave.ts";
 import { reportHere } from "./report.ts";
 import { runsHere } from "./runs.ts";
@@ -131,6 +133,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
         const { home } = yield* Locations;
         const kind = yield* kindHere;
         const devbox = yield* devboxHere(version);
+        const doctor = yield* doctorHere;
         let trusted = yield* stillTrusted(home, trust);
         const trusts = () => trusted.map(fingerprint);
 
@@ -213,6 +216,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 units,
                 backup,
                 t3Seen,
+                os,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -225,6 +229,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   unitsHere,
                   backupHere(home),
                   t3Said(t3Reader, home),
+                  osHere,
                 ],
                 { concurrency: 10 }
               );
@@ -234,6 +239,8 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
               return reply(200, {
                 ...t3Seen,
                 trusts: trusts(),
+                os: os ?? undefined,
+                doctor: Option.getOrUndefined(doctor()),
                 kind,
                 vitals,
                 rex,
@@ -321,6 +328,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   {
                     kind,
                     devbox,
+                    doctor,
                     trusts,
                     home,
                     t3Port,

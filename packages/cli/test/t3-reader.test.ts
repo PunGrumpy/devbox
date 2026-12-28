@@ -12,7 +12,7 @@ import {
   WorkspaceFrame,
 } from "@devbox/machine/wire.ts";
 import { agentLine, bytesOf } from "@devbox/machine/workspace.ts";
-import { DateTime, Schema } from "effect";
+import { DateTime, Option, Schema } from "effect";
 
 import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
@@ -29,6 +29,7 @@ import {
   writeT3,
 } from "./support/t3.ts";
 import type { FakeT3, FakeThread } from "./support/t3.ts";
+import { joinTailnet } from "./support/tailnet.ts";
 
 const baseOf = (m: FakeMachine) => path.join(m.home, ".t3");
 
@@ -760,4 +761,36 @@ describe("a half and a report with more threads and run lines than fit", () => {
       expect(accounts).toHaveLength(3);
     });
   }
+
+  test("a report on a large tailnet still has the threads, the runs and what the doctor found, and is short without its devices", async () => {
+    const m = crowded(TITLES.short);
+    joinTailnet(m, 200);
+
+    const doctor = {
+      checkedAt: T3_AT,
+      failed: [{ check: "part.1", status: "FAIL", detail: "It is off." }],
+    };
+
+    const { value: frame } = await runWith(
+      m,
+      reportHere(
+        {
+          ...optionsFor(m),
+          doctor: () => Option.some(doctor),
+          kind: "vm",
+          trusts: () => [],
+        },
+        null
+      )
+    );
+
+    const report = Schema.decodeUnknownSync(Report)(frame);
+    expect(report.tailnet?.peers).toHaveLength(200);
+    expect(report.doctor).toEqual(doctor);
+    expect(report.runs).toHaveLength(5);
+    expect(report.t3Work?.threads.length).toBeGreaterThanOrEqual(2);
+    expect(
+      keepable(Schema.encodeSync(Report)({ ...report, tailnet: null }))
+    ).toBe(true);
+  });
 });

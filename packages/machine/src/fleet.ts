@@ -198,6 +198,8 @@ const reported = (report: Report) =>
       devbox: report.devbox,
       t3Work: report.t3Work,
       accounts: report.accounts,
+      os: report.os,
+      doctor: report.doctor,
     },
     rex: null,
     daemon: report.daemon,

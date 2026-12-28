@@ -39,6 +39,7 @@ import {
   isTailscaleOnly,
   lastSeen,
   LEVEL_WORD,
+  osOf,
   STATE_LABEL,
 } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -52,6 +53,7 @@ import {
   COLUMN_HIDES,
   COLUMNS,
   machineLabel,
+  PLATFORM_BADGE,
   rowAfter,
   sortLabel,
   sortRows,
@@ -162,6 +164,8 @@ const CELLS = {
   (cell: { age: string | null; row: Row }) => ReactNode
 >;
 
+const hasT3os = (machine: Machine) => osOf(machine)?.t3os !== undefined;
+
 const NARROW_BAR = "@max-[54rem]:hidden";
 const NARROW_NAME = "@max-[46rem]:max-w-28";
 
@@ -230,6 +234,11 @@ const NameCell = ({
             </PageLink>
             {machine.here ? <Badge>this machine</Badge> : null}
             {isTailscaleOnly(machine) ? <Badge>Tailscale only</Badge> : null}
+            {hasT3os(machine) ? (
+              <span className={PLATFORM_BADGE}>
+                <Badge>t3os</Badge>
+              </span>
+            ) : null}
             <MissingBadge machine={machine} {...own} />
           </span>
           {address === null ? null : (
@@ -312,6 +321,7 @@ const widthWords = ({ held, machine }: Row, now: number) => [
     machine.name,
     ...(machine.here ? ["this machine"] : []),
     ...(isTailscaleOnly(machine) ? ["Tailscale only"] : []),
+    ...(hasT3os(machine) ? ["t3os"] : []),
   ].join(" "),
   tailnetName(machine) ?? "",
   `${STATE_LABEL[machine.state]} ${held ?? lastSeen(machine, now)}`,

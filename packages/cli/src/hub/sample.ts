@@ -16,7 +16,7 @@ import { nextKept } from "./fold.ts";
 import { HISTORY_LIMIT, marked, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
-import { keptLatestT3 } from "./latest.ts";
+import { keptLatest } from "./latest.ts";
 import { emptyMonth } from "./month.ts";
 import { outagesOf, watchedOf } from "./outages.ts";
 import { projectTroublesOf } from "./project-troubles.ts";
@@ -528,7 +528,7 @@ const seenAt = (
       projectTroubles: projectTroublesOf(resumed?.projects),
       outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
       watched: watchedOf(kept?.watched, snapshot.machines),
-      latest: { t3: keptLatestT3(kv) },
+      latest: keptLatest(kv),
       key: signer?.key ?? null,
       tunnels: madeAt(saved.tunnels),
       cloudflare: saved.cloudflare,
@@ -568,7 +568,7 @@ const withDay = (
  * remembers, as offline, each with the latest inventory the hub kept of it, the history of the
  * samples, the units the last sample found restarting over and over, what it found wrong with their
  * backups and with their projects, the outages of the last 30 days, since when each machine has been watched, and the newest
- * T3 Code the registry last named. With the hub's key, it says which machines trust it.
+ * T3 Code and t3os it was last told of. With the hub's key, it says which machines trust it.
  */
 export const served = (
   kv: Kv,
