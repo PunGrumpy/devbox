@@ -122,6 +122,10 @@ const reportingT3 = ({ state, t3Work }: Machine) =>
     ? null
     : t3Work;
 
+/** The key of the agent in a T3 Code thread, which its helpers name it by. */
+export const threadKey = (machine: string, id: string) =>
+  [machine, "thread", id].join("\n");
+
 const threadAgents = (machine: Machine) => {
   const accounts = new Map(machine.accounts?.map((each) => [each.id, each]));
 
@@ -135,7 +139,7 @@ const threadAgents = (machine: Machine) => {
 
     return {
       app,
-      key: [machine.name, "thread", thread.id].join("\n"),
+      key: threadKey(machine.name, thread.id),
       machine: machine.name,
       name: programName(app, "An agent in T3 Code"),
       session: { id: thread.id, label: thread.title },
