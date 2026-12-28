@@ -673,13 +673,13 @@ const checkManagerGone = async (smoke: Smoke, key: string) => {
   );
 };
 
-const spokeUp = async (
+const hubsCommand = async (
   { base, uid }: Smoke,
   key: string,
   code: string,
-  step: string
-) => {
-  const up = await ran(
+  ...more: readonly string[]
+) =>
+  await ran(
     [
       "sudo",
       "-n",
@@ -691,15 +691,24 @@ const spokeUp = async (
         "--spoke",
         `--trust=${key}`,
         "--hub-url",
-        base
+        base,
+        ...more
       ),
     ],
     { env: { ...process.env, DEVBOX_JOIN: code } }
   );
 
+const spokeUp = async (
+  smoke: Smoke,
+  key: string,
+  code: string,
+  step: string
+) => {
+  const up = await hubsCommand(smoke, key, code, "--no-root");
+
   check(
     up.code === 0,
-    `${step} devbox up --spoke --hub-url --trust, with a code in DEVBOX_JOIN, starts a spoke`,
+    `${step} devbox up --spoke --hub-url --trust --no-root, with a code in DEVBOX_JOIN, starts a spoke`,
     `${up.stdout}${up.stderr}`.replaceAll(code, "<join code>").slice(-1200)
   );
 };
@@ -722,13 +731,13 @@ const checkSpokeShows = async (
   );
 };
 
-const undo = async ({ uid }: Smoke, step: string) => {
+const undo = async ({ uid }: Smoke, step: string, { user }: Person = WS) => {
   const uninstalled = await sudo("devboxd", "uninstall");
   const released = await asUser(uid, theirDevbox("workspace", "release"));
 
   check(
     uninstalled.code === 0 && released.code === 0,
-    `${step} sudo devboxd uninstall, then devbox workspace release as ${SMOKE_USER}`,
+    `${step} sudo devboxd uninstall, then devbox workspace release as ${user}`,
     `${uninstalled.stderr} ${released.stderr}`
   );
 };
@@ -947,6 +956,61 @@ const letSudo = async (scratch: string) => {
   );
 };
 
+const checkSystemWhole = async (
+  { base, cookie }: Smoke,
+  startedAt: number,
+  step: string
+) => {
+  const whole = (entries: readonly Machine[]) => isWhole(entries, SYS.user);
+
+  const entries = await until(
+    async () => await entriesOf(base, cookie, SYS.name),
+    whole,
+    startedAt + ONE_ENTRY_WITHIN_MS
+  );
+
+  check(
+    whole(entries),
+    `${step} /api/machines has one ${SYS.name}, with root's host and ${SYS.user}'s workspace`,
+    JSON.stringify(entries).slice(0, 600)
+  );
+};
+
+const checkOneCommand = async (smoke: Smoke, key: string) => {
+  await undo(smoke, "13.", SYS);
+  const code = await joinCode(smoke.base, smoke.cookie, SYS.name);
+  const startedAt = performance.now();
+  const up = await hubsCommand(smoke, key, code);
+  const said = `${up.stdout}${up.stderr}`;
+
+  check(
+    up.code === 0 && !said.includes(code),
+    `13. the command the hub's page writes, as ${SYS.user} with passwordless sudo and no terminal, ends well and never says the code`,
+    said.replaceAll(code, "<join code>").slice(-1200)
+  );
+
+  await checkAgentIsUser(smoke.uid, SYS.user, "13.");
+  await checkSystemWhole(smoke, startedAt, "13.");
+
+  const kept = await sudo(
+    "grep",
+    "-rlF",
+    "--exclude-dir=node_modules",
+    "-e",
+    code,
+    SYS.home,
+    "/etc/devbox",
+    "/var/lib/devbox",
+    "/var/log/devbox"
+  );
+
+  check(
+    kept.stdout.trim() === "",
+    `13. no file of ${SYS.user}'s or of devboxd's holds the code`,
+    kept.stdout.slice(0, 600)
+  );
+};
+
 const checkSystemUnits = async (
   { base, cookie }: Pick<Smoke, "base" | "cookie">,
   key: string,
@@ -981,20 +1045,8 @@ const checkSystemUnits = async (
     `${there.join(" ")} ${unit}`
   );
   await checkAgentIsUser(uid, SYS.user, "12.");
-
-  const whole = (entries: readonly Machine[]) => isWhole(entries, SYS.user);
-
-  const entries = await until(
-    async () => await entriesOf(base, cookie, SYS.name),
-    whole,
-    startedAt + ONE_ENTRY_WITHIN_MS
-  );
-
-  check(
-    whole(entries),
-    `12. /api/machines has one ${SYS.name}, with root's host and ${SYS.user}'s workspace`,
-    JSON.stringify(entries).slice(0, 600)
-  );
+  await checkSystemWhole(smoke, startedAt, "12.");
+  await checkOneCommand(smoke, key);
 };
 
 const UP_WRITES_AS_ROOT = [
@@ -1035,12 +1087,12 @@ const keepingRootFiles = async (
 };
 
 /**
- * Checks 1 to 12 under "Proven only in CI". It makes a user, puts this checkout in its home, enrolls
+ * Checks 1 to 13 under "Proven only in CI". It makes a user, puts this checkout in its home, enrolls
  * devboxd with `--workspace` and `--ops workspace`, runs `devbox up` as that user so its agent
  * starts, and checks the socket, the files, who runs what, the entry the hub shows, an apply, the
  * secrets, and a restart. It then moves that user's machine from a spoke to devboxd, twice, and back,
- * and moves a second user's, whose devbox runs system units. It leaves devboxd enrolled, for that
- * second user. `cleanUpWorkspace` removes both users, pass or fail.
+ * and moves a second user's, whose devbox runs system units. That user's machine then starts over
+ * with the one command the hub's page writes. It leaves devboxd enrolled, for that second user. `cleanUpWorkspace` removes both users, pass or fail.
  */
 export const driveWorkspace = async (
   base: string,
