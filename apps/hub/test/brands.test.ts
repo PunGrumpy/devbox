@@ -184,6 +184,18 @@ describe("a machine's operating system", () => {
     expect(systemBrand({ kind: "vm", tailscale: null })).toBeNull();
   });
 
+  test("is t3os before the Ubuntu under it, with a mark of its own", () => {
+    const os = { id: "ubuntu", name: "Ubuntu", version: "26.04" };
+    const on = { kind: "vm", tailscale: tailnet("linux") } as const;
+    const t3os = systemBrand({ ...on, os: { ...os, t3os: "0.0.5" } });
+
+    expect(t3os?.name).toBe("t3os 0.0.5");
+    expect(drawnOf(t3os)).not.toBeNull();
+    expect(drawnOf(t3os)?.path).not.toBe(
+      drawnOf(systemBrand({ ...on, os }))?.path
+    );
+  });
+
   test("prefers what devboxd read over what Tailscale says", () => {
     expect(
       systemBrand({

@@ -217,6 +217,7 @@ describe("what a hub takes over when it starts again", () => {
 });
 
 const REGISTRY = "https://registry.npmjs.org/t3/nightly";
+const RELEASES = "https://api.github.com/repos/pingdotgg/t3os/releases/latest";
 
 const node = (name: string, ip: string) => ({
   HostName: name,
@@ -515,11 +516,15 @@ describe("devbox hub over a restart", () => {
     );
   });
 
-  test("it reports the newest T3 Code and saves its history", async () => {
+  test("it reports the newest T3 Code and t3os and saves its history", async () => {
     const m = onlineComputer();
+    m.answer = (url) =>
+      url === RELEASES
+        ? { status: 200, headers: {}, body: '{"tag_name":"v0.0.8"}' }
+        : undefined;
     const { hub, json } = await running(m);
     await hub.stop();
-    expect(json.latest).toEqual({ t3: "0.3.0" });
+    expect(json.latest).toEqual({ t3: "0.3.0", t3os: "0.0.8" });
     const file = readJson(Saved, readFileSync(stateFile(m.home), "utf-8"));
     expect(file.history.states).toEqual({ "edge-7": "1" });
     expect(file.watch.announced).toEqual({ "edge-7": "online" });

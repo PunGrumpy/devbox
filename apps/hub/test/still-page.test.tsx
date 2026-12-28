@@ -35,7 +35,7 @@ const answer = (changed: string | null, over = {}) => ({
     vitals: {},
   },
   key: "pub-key-123",
-  latest: { t3: null },
+  latest: { t3: null, t3os: null },
   looping: {},
   machines: NAMES.map((name) =>
     machine(name, name === changed ? { state: "offline" } : {})

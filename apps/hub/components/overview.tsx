@@ -9,6 +9,7 @@ import { CopyIcon } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped } from "@/components/popover";
 import { DayStrip } from "@/components/strip";
+import { T3osSection } from "@/components/t3os";
 import { Usage } from "@/components/usage";
 import { runTitle } from "@/lib/activity";
 import { appsWithT3Of } from "@/lib/apps";
@@ -229,6 +230,8 @@ interface MachineOverviewProps {
   cloudflare: Cloudflare | null;
   items: readonly Item[];
   latency: LatencyDay;
+  /** The newest t3os, or null while the hub does not know it. */
+  latestT3os: string | null;
   machine: Machine;
   /** Its last 30 days, or null from a hub too old to say since when it watched the machine. */
   month: Uptime | null;
@@ -242,8 +245,8 @@ interface MachineOverviewProps {
 
 /**
  * A machine's Overview, which says each thing once: what needs the person, what the machine uses,
- * how it has stayed up, its apps, and where it answers and what it runs, which a wide page sets in
- * a column of its own at the right. Only Usage has a border, since its tabs and chart are one
+ * how it has stayed up, its apps, and its t3os, where it answers and what it runs, which a wide page
+ * sets in a column of its own at the right. Only Usage has a border, since its tabs and chart are one
  * control. What another tab lists, and what the header already says, such as what the machine is
  * and how big, is left to them.
  */
@@ -251,6 +254,7 @@ export const MachineOverview = ({
   cloudflare,
   items,
   latency,
+  latestT3os,
   machine,
   month,
   now,
@@ -299,6 +303,7 @@ export const MachineOverview = ({
         </div>
         <div className="flex min-w-0 flex-col gap-8 self-start @5xl:sticky @5xl:top-6">
           <Lately machine={machine} now={now} />
+          <T3osSection latest={latestT3os} machine={machine} now={now} />
           <Section title="Machine">
             <dl className="grid gap-x-8 gap-y-4 text-sm @2xs:grid-cols-2 @3xl:grid-cols-4">
               {summaryOf(machine, now, cloudflare, items).map((row) => (

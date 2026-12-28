@@ -20,6 +20,7 @@ import { hub } from "./hub/hub.ts";
 import { HubStore } from "./hub/store.ts";
 import { link } from "./machine/link.ts";
 import { serve } from "./machine/serve.ts";
+import { t3Reader } from "./machine/t3-reader.ts";
 import { up } from "./machine/up.ts";
 import { update } from "./machine/update.ts";
 import { migrateRoot } from "./migrate/command.ts";
@@ -42,8 +43,8 @@ export const devbox = Command.make("devbox").pipe(
     link,
     machines,
     hub,
-    spoke(packageJson.version),
-    workspace(packageJson.version),
+    spoke(packageJson.version, t3Reader),
+    workspace(packageJson.version, t3Reader),
     leave,
     migrateRoot.pipe(
       Command.withSubcommands([doctor, moveThreads, renameRoot])

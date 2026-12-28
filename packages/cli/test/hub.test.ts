@@ -185,7 +185,7 @@ describe("devbox hub", () => {
         [SNEAKY]: unused(1),
       },
     });
-    expect(json.latest).toEqual({ t3: null });
+    expect(json.latest).toEqual({ t3: null, t3os: null });
   });
 
   test("/ serves the built page", async () => {

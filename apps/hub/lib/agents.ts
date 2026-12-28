@@ -1,5 +1,5 @@
-import { machineNamed } from "@/lib/machines";
-import type { Machine, Rex } from "@/lib/machines";
+import { machineNamed, threadLink } from "@/lib/machines";
+import type { Account, Machine, Rex, T3Thread } from "@/lib/machines";
 import { AGENTS } from "@/lib/recipe";
 
 /**
@@ -17,15 +17,26 @@ export const AGENT_STATUSES = [
 
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
-/** One coding agent in a Rex terminal, with the machine and the session it runs in. */
+/**
+ * One coding agent, with its machine and what it works in: the session of a Rex terminal, or a T3 Code
+ * thread, whose title is then the session's label.
+ */
 export interface FleetAgent {
-  /** The app Rex names the program as, such as `claude`, or null when it names none. */
+  /** The app it is, such as `claude`, or null when nothing names one. */
   readonly app: string | null;
   readonly key: string;
   readonly machine: string;
   readonly name: string;
   readonly session: { readonly id: string; readonly label: string | null };
   readonly status: AgentStatus;
+  /** Null for an agent in a Rex terminal. */
+  readonly thread: FleetThread | null;
+}
+
+/** A T3 Code thread, with the account it runs on, where the machine reports it. */
+export interface FleetThread extends Omit<T3Thread, "account"> {
+  readonly account: Account | null;
+  readonly link: string | null;
 }
 
 interface Fleet {
@@ -60,9 +71,9 @@ const reportingRex = ({ rex, state }: Machine) =>
  * The agents Rex reports on one machine, in the order it lists them. An agent is a program Rex
  * names an app or a status for, so a shell or an editor in a terminal is not one. A machine with no
  * Rex, or one that is offline, has none, since what the hub last heard from an offline machine is
- * old. The Agents page, the sidebar's count and Needs attention all read this.
+ * old.
  */
-export const machineAgents = (machine: Machine) => {
+export const rexAgents = (machine: Machine) => {
   const rex = reportingRex(machine);
 
   if (rex === null) {
@@ -85,12 +96,63 @@ export const machineAgents = (machine: Machine) => {
               name: programName(program.app, program.name),
               session: { id, label },
               status: program.status ?? "unknown",
+              thread: null,
             } satisfies FleetAgent,
           ]
         : []
     )
   );
 };
+
+const THREAD_STATUS = {
+  failed: "failed",
+  idle: "idle",
+  running: "working",
+  unknown: "unknown",
+  waiting: "blocked",
+} satisfies Record<T3Thread["status"], AgentStatus>;
+
+const DRIVER_APPS = new Map([
+  ["antigravity", "agy"],
+  ["claudeAgent", "claude"],
+]);
+
+const reportingT3 = ({ state, t3Work }: Machine) =>
+  state === "offline" || t3Work === undefined || t3Work.unread !== null
+    ? null
+    : t3Work;
+
+const threadAgents = (machine: Machine) => {
+  const accounts = new Map(machine.accounts?.map((each) => [each.id, each]));
+
+  return (reportingT3(machine)?.threads ?? []).map((thread) => {
+    const account =
+      thread.account === null ? null : (accounts.get(thread.account) ?? null);
+
+    const driver = account?.driver ?? thread.account;
+
+    const app = driver === null ? null : (DRIVER_APPS.get(driver) ?? driver);
+
+    return {
+      app,
+      key: [machine.name, "thread", thread.id].join("\n"),
+      machine: machine.name,
+      name: programName(app, "An agent in T3 Code"),
+      session: { id: thread.id, label: thread.title },
+      status: THREAD_STATUS[thread.status],
+      thread: { ...thread, account, link: threadLink(machine, thread) },
+    } satisfies FleetAgent;
+  });
+};
+
+/**
+ * Every agent on one machine: those Rex reports, then T3 Code's threads. An offline machine has
+ * none. The Agents page, the sidebar's count and Home all read this.
+ */
+export const machineAgents = (machine: Machine) => [
+  ...rexAgents(machine),
+  ...threadAgents(machine),
+];
 
 /** Every agent across the fleet, as `machineAgents` gives each machine's, by machine name. */
 export const fleetAgents = ({ machines }: Fleet) =>
@@ -175,7 +237,7 @@ const reasonOf = (machine: Machine) => {
     return "offline" satisfies Reason;
   }
 
-  if (machine.rex !== null) {
+  if (machine.rex !== null || reportingT3(machine) !== null) {
     return null;
   }
 
@@ -238,6 +300,11 @@ const NO_REX = "No machine reports Rex, so the hub sees no agents.";
 
 const emptyOf = (machines: readonly Machine[], machine: string | null) => {
   const reporting = machines.filter((each) => reportingRex(each) !== null);
+  const inT3 = machines.filter((each) => reportingT3(each) !== null);
+
+  if (inT3.length > 0) {
+    return `T3 Code has no open thread on ${names.format(inT3.map(({ name }) => name))}.`;
+  }
 
   if (reporting.length === 0) {
     if (machine !== null) {

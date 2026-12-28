@@ -50,6 +50,7 @@ import { databasesIn, databasesOf, databasesOn } from "@/lib/databases";
 import { allowedOps, unmetOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
 import { isStale } from "@/lib/look";
+import { osOf } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
 import { actsOn } from "@/lib/project-acts";
 import {
@@ -113,7 +114,8 @@ const DomainLine = ({ domain }: { domain: Domain }) => (
 );
 
 const keepsPortsShut = (machine: Machine | null, { domains }: Project) =>
-  machine?.host?.os?.t3os !== undefined &&
+  machine !== null &&
+  osOf(machine)?.t3os !== undefined &&
   domains.some(({ certificate }) => certificate === "waiting") &&
   domains.every(({ certificate }) => certificate !== "valid");
 

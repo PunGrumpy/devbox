@@ -1,4 +1,5 @@
 import type { IconName, Icons } from "@/lib/brand-icons";
+import { osOf } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { markOf } from "@/lib/marks";
 
@@ -296,6 +297,15 @@ export const osBrand = (os: Host["os"]) => {
   );
 };
 
+const t3osBrand = (os: Host["os"]) =>
+  os?.t3os === undefined
+    ? null
+    : ({
+        kind: "operating system",
+        mark: fromCatalog("t3"),
+        name: `t3os ${os.t3os}`,
+      } satisfies Brand);
+
 const PLATFORMS = new Map<string, Brand>([
   ["freebsd", brand("FreeBSD", "operating system", "freebsd")],
   ["linux", brand("Linux", "operating system", "linux")],
@@ -315,13 +325,15 @@ const PLATFORMS = new Map<string, Brand>([
 ]);
 
 /**
- * The operating system a machine runs, as well as the hub can tell: what its devboxd read, else
- * what Tailscale says it is, else a Mac by its kind. Null for a machine the hub cannot place.
+ * The operating system a machine runs, as well as the hub can tell: what was read on it, with t3os
+ * before the Ubuntu under it, else what Tailscale says it is, else a Mac by its kind. Null for a
+ * machine the hub cannot place.
  */
 export const systemBrand = (
-  machine: Pick<Machine, "host" | "kind" | "tailscale">
+  machine: Pick<Machine, "host" | "kind" | "os" | "tailscale">
 ) => {
-  const read = osBrand(machine.host?.os);
+  const os = osOf(machine);
+  const read = t3osBrand(os) ?? osBrand(os);
 
   if (read !== null) {
     return read;

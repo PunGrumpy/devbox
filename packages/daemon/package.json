@@ -35,6 +35,7 @@
     "./deploy/visitors.ts": "./src/deploy/visitors.ts",
     "./deploy/watch.ts": "./src/deploy/watch.ts",
     "./dial.ts": "./src/dial.ts",
+    "./doctor.ts": "./src/doctor.ts",
     "./host/disks.ts": "./src/host/disks.ts",
     "./host/frame.ts": "./src/host/frame.ts",
     "./host/inventory.ts": "./src/host/inventory.ts",
@@ -54,6 +55,7 @@
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
     "./spoke.ts": "./src/spoke.ts",
+    "./t3-reader.ts": "./src/t3-reader.ts",
     "./together.ts": "./src/together.ts",
     "./workspace.ts": "./src/workspace.ts"
   },

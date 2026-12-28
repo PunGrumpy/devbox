@@ -123,8 +123,8 @@ interface FleetAgentsProps {
 }
 
 /**
- * Every coding agent Rex reports across the fleet as ServerOS lists a resource: tabs for every
- * agent and each status with their counts, at their own address, a search by name, session or
+ * Every coding agent Rex and T3 Code report across the fleet as ServerOS lists a resource: tabs for
+ * every agent and each status with their counts, at their own address, a search by name, session or
  * machine, then one table flush to the page, waiting for you first. The address can name one
  * machine. Below them, one line names the machines that show none, and opens to say why, and a
  * footnote says where the agents come from.
@@ -233,7 +233,7 @@ export const FleetAgents = ({
         </details>
       )}
       <p className="text-muted max-w-(--measure) text-sm">
-        An agent started outside Rex does not show.
+        An agent started outside Rex and T3 Code does not show.
       </p>
     </>
   );

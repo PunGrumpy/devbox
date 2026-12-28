@@ -135,7 +135,7 @@ const draw = async (
             vitals: {},
           },
           key: null,
-          latest: { t3: "0.9.2" },
+          latest: { t3: "0.9.2", t3os: null },
           looping: {},
           machines: [on],
           tailscale: true,

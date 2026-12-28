@@ -2,29 +2,37 @@ import { Schema } from "effect";
 
 import { dnsKey, rexDevice } from "./vitals.ts";
 import type {
+  Account,
   AppStatus,
   Backup,
   Chosen,
   Daemon,
   Devbox,
+  Doctor,
   Installed,
+  Os,
   Run,
   Rex,
   SpokeAnswer,
+  T3Work,
   UnitStatus,
   Vitals,
   WorkspaceStatus,
 } from "./vitals.ts";
 
 export type {
+  Account,
   AppStatus,
   Backup,
   Chosen,
   Daemon,
   Devbox,
+  Doctor,
   Installed,
+  Os,
   Rex,
   Run,
+  T3Work,
   UnitStatus,
   Vitals,
   WorkspaceStatus,
@@ -107,6 +115,10 @@ export interface Machine {
   readonly backup: Backup | null;
   /** The devbox the machine's spoke runs, or null when no spoke answered or it did not say. */
   readonly devbox: Devbox | null;
+  /** The system the machine's spoke read. Absent when it did not say. */
+  readonly os?: Os;
+  /** What `t3os doctor` last found there. Absent without t3os, and when the spoke did not say. */
+  readonly doctor?: Doctor;
   /**
    * When the hub last heard from the machine's spoke or a direct T3 Code probe, for a machine
    * no longer answering. Null while it answers and for a machine the hub never heard from.
@@ -117,6 +129,10 @@ export interface Machine {
   readonly daemon?: Daemon;
   /** The workspace devboxd keeps there. Absent where devboxd keeps none, and as `daemon` is. */
   readonly workspace?: WorkspaceStatus;
+  /** The threads in its T3 Code. Absent while that does not run, and when its spoke did not say. */
+  readonly t3Work?: T3Work;
+  /** The agent accounts set up in its T3 Code. Absent when its spoke did not say. */
+  readonly accounts?: readonly Account[];
 }
 
 export interface Snapshot {
@@ -313,6 +329,10 @@ export const merge = (
         | "units"
         | "backup"
         | "devbox"
+        | "t3Work"
+        | "accounts"
+        | "os"
+        | "doctor"
         | "lastHeard"
       >
     ]: Machine[K];
@@ -406,8 +426,14 @@ export const merge = (
     );
 };
 
-const said = (spoke: SpokeAnswer | null) =>
-  ({
+const said = (spoke: SpokeAnswer | null) => {
+  const { accounts, doctor, os, t3Work }: Partial<SpokeAnswer> = spoke ?? {};
+
+  return {
+    accounts,
+    doctor,
+    os,
+    t3Work,
     apps: spoke?.apps ?? [],
     chosen: spoke?.chosen ?? null,
     installed: spoke?.installed ?? null,
@@ -416,7 +442,8 @@ const said = (spoke: SpokeAnswer | null) =>
     units: spoke?.units ?? null,
     backup: spoke?.backup ?? null,
     devbox: spoke?.devbox ?? null,
-  }) satisfies Partial<Machine>;
+  } satisfies Partial<Machine>;
+};
 
 const trustOf = (spoke: SpokeAnswer | null, hubKey: string | undefined) => {
   if (spoke === null || hubKey === undefined) {

@@ -440,6 +440,7 @@ export const MachineView = ({
   items,
   latency,
   latest = null,
+  latestT3os = null,
   layout,
   machine,
   month = null,
@@ -482,6 +483,7 @@ export const MachineView = ({
           cloudflare={cloudflare}
           items={items}
           latency={latency}
+          latestT3os={latestT3os}
           machine={machine}
           month={month}
           now={now}

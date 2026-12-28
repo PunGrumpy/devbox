@@ -1,7 +1,7 @@
 import type { Item } from "@/lib/attention";
-import { providerBrand, systemBrand } from "@/lib/brands";
+import { osBrand, providerBrand, systemBrand } from "@/lib/brands";
 import { countText } from "@/lib/count";
-import { ago, formatGb, osLabel, span, workedAt } from "@/lib/machines";
+import { ago, formatGb, osLabel, osOf, span, workedAt } from "@/lib/machines";
 import type { Cloudflare, Machine, MachineKind, Vitals } from "@/lib/machines";
 
 /** One fact about a machine, under Machine on its Overview. */
@@ -60,10 +60,6 @@ const machineSize = (vitals: Vitals | null) => {
     : `${plural(vitals.cores, "core")} · ${memory}`;
 };
 
-/** The t3os laid over a machine's system, with its version, or null on a machine without it. */
-export const t3osText = ({ host }: Pick<Machine, "host">) =>
-  host?.os?.t3os === undefined ? null : `t3os ${host.os.t3os}`;
-
 const systemOf = (machine: Machine) => {
   const brand = systemBrand(machine);
   const kind = KIND_LABEL[machine.kind];
@@ -71,14 +67,16 @@ const systemOf = (machine: Machine) => {
   const named =
     brand?.name ?? (machine.tailscale === null ? null : osLabel(machine));
 
-  return [...new Set([named, t3osText(machine), kind])]
+  const under = osBrand(osOf(machine))?.name ?? null;
+
+  return [...new Set([named, under, kind])]
     .filter((part) => part !== null)
     .join(" · ");
 };
 
 /**
  * What a machine is, in one line: its system, where it runs and how big it is, such as
- * `Ubuntu 26.04 · t3os 0.0.5 · VM · DigitalOcean · 8 cores · 30 GiB`. A machine's header says all three, and
+ * `t3os 0.0.5 · Ubuntu 26.04 · VM · DigitalOcean · 8 cores · 30 GiB`. A machine's header says all three, and
  * Home's card leaves out the provider, which the header says, to keep to one line on a narrow card.
  * What the machine did not send is left out.
  */

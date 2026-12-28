@@ -19,6 +19,8 @@ export interface MachineDetailProps {
   hubKey?: string | null;
   latency: LatencyDay;
   latest?: string | null;
+  /** The newest t3os, or null while the hub does not know it. */
+  latestT3os?: string | null;
   machine: Machine;
   /** Its last 30 days, or null from a hub too old to say since when it watched the machine. */
   month?: Uptime | null;

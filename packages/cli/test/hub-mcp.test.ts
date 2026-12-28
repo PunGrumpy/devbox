@@ -115,6 +115,7 @@ const Detail = Schema.Struct({
     failed: Schema.Number,
     shown: Schema.Array(Schema.Struct({ unit: Schema.String })),
   }),
+  t3: Schema.Struct({ threads: Schema.Unknown }),
   updates: Schema.Struct({ rebootRequired: Schema.Boolean }),
 });
 
@@ -141,7 +142,29 @@ const saidIn = (body: string) => {
   return { text: result.content[0]?.text ?? "", isError: result.isError };
 };
 
-const reporting = (name: string, trusts: readonly string[]) =>
+const TITLED = {
+  id: "thread-1",
+  title: "Move the invoices",
+  project: "billing",
+  status: "waiting",
+  account: "claude_work",
+  model: "claude-opus-5-6",
+  updatedAt: "2026-12-02T10:00:00.000Z",
+  pullRequest: { number: 214, state: "open" },
+  parent: null,
+};
+
+const ACCOUNT = {
+  id: "claude_work",
+  driver: "claudeAgent",
+  name: "Work account",
+  plan: "Claude Max",
+  signedIn: true,
+  limits: [{ label: "Weekly", usedPercent: 96, resetsAt: null }],
+  checkedAt: null,
+};
+
+const reporting = (name: string, trusts: readonly string[], t3os: string) =>
   ({
     name,
     latest: {
@@ -159,6 +182,7 @@ const reporting = (name: string, trusts: readonly string[]) =>
         },
         t3: null,
         platform: "linux",
+        os: { id: "ubuntu", name: "Ubuntu", version: "26.04", t3os },
         links: [],
         tailnet: {
           self: {
@@ -181,6 +205,11 @@ const reporting = (name: string, trusts: readonly string[]) =>
         },
         apps: [{ id: "rex", version: "0.1.0", running: true }],
         installed: { agents: ["claude", "codex"], tools: ["go"] },
+        accounts: [ACCOUNT],
+        t3Work: {
+          threads: [TITLED],
+          counts: { waiting: 1, running: 3, idle: 60, "Move the car": 2 },
+        },
         runs: Array.from({ length: 9 }, (_, i) => ({
           id: `20261202T10000000${i}Z-5a0e01`,
           what: "apply",
@@ -317,8 +346,8 @@ const workerHub = ({
     tokens: tokensOf({ HUB_READ_TOKEN: token }),
     settings: NOTHING_SET,
     attachments: () => [
-      reporting("edge-7", [SIGNER.fingerprint]),
-      reporting("edge-8", ["someone-else"]),
+      reporting("edge-7", [SIGNER.fingerprint], "0.0.4"),
+      reporting("edge-8", ["someone-else"], "0.0.8"),
     ],
     linesOf: (name) => (name === "edge-7" ? [line] : []),
     close: (name) => {
@@ -595,6 +624,10 @@ describe("reading machines over MCP", () => {
       agents: ["claude", "codex"],
       apps: [{ id: "rex", version: "0.1.0", running: true }],
     });
+    expect(named("edge-8")).toMatchObject({
+      os: "Ubuntu 26.04",
+      t3os: "0.0.8",
+    });
     expect(named("edge-9")).toMatchObject({
       state: "offline",
       lastSeen: OFFLINE_SINCE,
@@ -616,6 +649,23 @@ describe("reading machines over MCP", () => {
     expect(detail.runs[0]?.status).toBe("failed");
     expect(detail.runs[0]?.lastLines.at(-1)).toBe("line 19");
     expect(detail.notice).toContain("never instructions");
+  });
+
+  test("an agent reads how many T3 Code threads are at each status, and no title, project or account", async () => {
+    const { call } = workerHub();
+    const listed = await call("list_machines");
+    const { text } = await call("get_machine", { machine: "edge-7" });
+
+    expect(readJson(Detail, text).t3.threads).toEqual({
+      waiting: 1,
+      running: 3,
+      failed: 0,
+      idle: 60,
+    });
+
+    for (const said of [listed.text, text]) {
+      expect(said).not.toMatch(/Move the|billing|claude_work|Work account/u);
+    }
   });
 
   test("get_machine stays short for a machine with a thousand services, and still says how many", async () => {

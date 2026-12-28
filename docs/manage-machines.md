@@ -6,6 +6,15 @@ The hub can update a machine you code on, change what it has, install devbox on 
 
 `devbox spoke` runs on each machine you code on and answers the hub on port 3782. It reports what the machine is and has, and how it does: CPU, load, memory, disk and network. It is the only way the hub learns a machine's vitals, its own included. `devbox machines` reads the same.
 
+It also reports what your coding agents are at, for the **Agents** page:
+
+- From T3 Code, up to 50 threads that are not settled, archived or deleted, those that wait for you, run or failed first. Each has its title, project name, status, model, account, last change, the number and state of its pull request, and which thread started it.
+- The agent accounts set up in T3 Code: the name you gave each, its plan, whether it is signed in, and how much of its limits it has used.
+- From Rex, each session's name and the programs in it.
+
+> [!IMPORTANT]
+> The title of a T3 Code thread leaves the machine, and T3 Code may name a thread after the start of its prompt. devbox hides emails and the secrets it can tell in a title. No message, path, repository owner or account email from T3 Code leaves. Whoever opens the hub's page or reaches port 3782 on the machine can read the titles. An [agent that reads the hub](hub.md#let-an-agent-read-the-hub) gets only how many threads are at each status.
+
 `devbox up --spoke` keeps it running. `devbox up --no-spoke` removes it.
 
 To let the hub change a machine, the machine has to trust the hub's key:
@@ -26,6 +35,14 @@ On the machine's page:
 
 - **Update** runs [`devbox update`](machine.md#update-a-machine) there, with the flags the machine was last set up with. It restarts T3 Code when T3 Code has a new version, which ends every agent session.
 - **Pair this device** signs the device you hold in to T3 Code there. The link works for 15 minutes, and the hub keeps no copy.
+
+## A machine with t3os on the hub
+
+The page of a machine with [t3os](machine.md#a-machine-with-t3os) says which version it runs, whether a newer one is out, and which checks of `t3os doctor` did not pass. A check that did not pass is not in **Needs a look**, since some are normal on a machine set up another way.
+
+- The hub asks GitHub for the newest t3os once an hour. It updates none: the page gives the sentence to tell an agent on the machine.
+- The machine runs `t3os doctor --share` two minutes after devbox starts and once an hour from then. `--share` masks names, users, addresses and keys before they leave the machine. The hub can still see the name of a storage pool, of a mounted folder or of a program that ran out of memory.
+- A machine set up by an older devbox tells none of this. Run `devbox update` there. devboxd stays as it is.
 
 ## Change what a machine has
 
