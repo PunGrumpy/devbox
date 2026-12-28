@@ -88,9 +88,9 @@ const isServerPrinting = () => false;
  * Draws a long list in two goes: at once the first screen and what is around the item at `reach`,
  * where a page puts a person back, and then every other item, giving way to whatever the person does
  * meanwhile. On a slow computer the clock and each poll would start that second go over, so after
- * half a second it gives way no more. `ListRows` keeps the room of the ones to come, and asks with `show` for those the
- * person has scrolled to. A list that had every one keeps to that however it is sorted, searched or
- * filtered, unless `list` is another, as what a search finds is.
+ * half a second it gives way no more. `ListRows` keeps the room of the ones to come, and asks with
+ * `show` for those the person has scrolled to. A list that had every one keeps to that however it is
+ * sorted, searched or filtered, unless `list` is another, as what a search finds is.
  *
  * A table is as wide in each column as its widest row, so one that came late would move the columns
  * under a person who reads. `widest` is those of the rows not drawn yet, by the room their `words`
