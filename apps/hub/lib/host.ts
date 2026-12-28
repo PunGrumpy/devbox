@@ -33,6 +33,8 @@ type Port = Host["ports"][number];
 const isRootOp = (op: string): op is RootOp =>
   ROOT_OPS.some((known) => known === op);
 
+const OP = /^[a-z][a-z-]{0,62}$/u;
+
 const opsOf = ({ host }: Pick<Machine, "host">) =>
   (host?.ops ?? []).filter(isRootOp);
 
@@ -170,14 +172,19 @@ export const unmetOps = (machine: Machine, wanted: readonly RootOp[]) => {
 /**
  * The ops `devboxd enroll --ops` names to let the hub ask for `wanted` on `machine`: the ones its
  * `daemon.json` allows now, so a run of `enroll` takes none away, and `wanted`, in the page's order.
+ * After them come the ones this page does not ask for itself, such as `workspace`.
  */
 export const opsWith = (
-  machine: Pick<Machine, "host">,
+  { host }: Pick<Machine, "host">,
   wanted: readonly RootOp[]
 ) => {
-  const has = new Set([...opsOf(machine), ...wanted]);
+  const allowed = (host?.ops ?? []).filter((op) => OP.test(op));
+  const has = new Set<string>([...allowed, ...wanted]);
 
-  return ROOT_OPS.filter((op) => has.has(op));
+  return [
+    ...ROOT_OPS.filter((op) => has.has(op)),
+    ...allowed.filter((op) => !isRootOp(op)),
+  ];
 };
 
 /** The hub a machine's devboxd reports to, as this page knows it: its address and its key. */
@@ -208,7 +215,7 @@ const CODE = /^[A-Za-z0-9_-]+$/u;
 const fits = (hub: DaemonHub, name: string) =>
   HUB_KEY.test(hub.key) && HUB_URL.test(hub.url) && NAME.test(name);
 
-const enrollFlags = (hub: DaemonHub, name: string, ops: readonly RootOp[]) =>
+const enrollFlags = (hub: DaemonHub, name: string, ops: readonly string[]) =>
   [
     `--hub ${hub.url}`,
     `--trust=${hub.key}`,
@@ -225,7 +232,7 @@ const enrollFlags = (hub: DaemonHub, name: string, ops: readonly RootOp[]) =>
 export const enrollCommand = (
   hub: DaemonHub | null,
   name: string,
-  ops: readonly RootOp[]
+  ops: readonly string[]
 ) =>
   hub === null || ops.length === 0 || !fits(hub, name)
     ? null
@@ -260,7 +267,7 @@ export const ENROLL_CAVEAT =
 export const enrollAgain = (
   name: string,
   withheld: Withheld,
-  ops: readonly RootOp[]
+  ops: readonly string[]
 ) => {
   if (withheld.why === "untrusted") {
     return `Root on ${name} trusts it by running devboxd enroll again with the flags it gave before and --trust with this hub's key.`;

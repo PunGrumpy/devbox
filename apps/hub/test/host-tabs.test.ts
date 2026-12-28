@@ -492,6 +492,19 @@ describe("how old a host is", () => {
     expect(staleNote(receivedBefore(30_000), NOW)).toBeNull();
     expect(staleNote(receivedBefore(STALE_AFTER_MS), NOW)).toBeNull();
     expect(staleNote({ ...NO_HOST, state: "offline" }, NOW)).toBeNull();
+
+  test("keeps an op the page never asks for itself, and nothing a shell could read as more", () => {
+    const host = {
+      ...HOST,
+      ops: ["workspace", "journal", "x; reboot", "$(id)", "--hub"],
+    };
+
+    expect(opsWith({ host }, ["updates"])).toEqual([
+      "journal",
+      "updates",
+      "workspace",
+    ]);
+  });
   });
 
   test("says how long devboxd has sent nothing on a machine that is still online", () => {
