@@ -357,6 +357,76 @@ export const Rex = Schema.Struct({
 export type Rex = typeof Rex.Type;
 
 /**
+ * What a T3 Code thread is at, as this spoke tells it: an agent works in it, it waits for a person
+ * to answer or approve something, its last run failed, or none of these.
+ */
+export type T3ThreadStatus = "waiting" | "running" | "failed" | "idle";
+
+/**
+ * One thread in T3 Code. Its title leaves the machine, and T3 Code may name a thread after the start
+ * of its prompt. No message, path, owner of a repository or email does. `status` and the state of a
+ * pull request are any string on the wire, for the reason AppStatus gives.
+ */
+export const T3Thread = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  /** The last part of its project's name, so `owner/repo` gives `repo`. */
+  project: Schema.NullOr(Schema.String),
+  status: Schema.String,
+  /** The `id` of the `Account` it runs on. */
+  account: Schema.NullOr(Schema.String),
+  model: Schema.NullOr(Schema.String),
+  updatedAt: Schema.String,
+  /** The newest open one linked to it, else the newest. */
+  pullRequest: Schema.NullOr(
+    Schema.Struct({ number: Schema.Number, state: Schema.String })
+  ),
+  /** The `id` of the thread that started it, which may be settled and so not in the list. */
+  parent: Schema.NullOr(Schema.String),
+});
+
+export type T3Thread = typeof T3Thread.Type;
+
+/**
+ * The threads in a machine's T3 Code that are not settled, archived or deleted. `counts` has how many
+ * are at each status, and counts those left out of `threads` for room too. `unread` says why a spoke
+ * could not read them, and is absent when it could: `unknown-database` when T3 Code keeps them in a
+ * way its devbox does not know, or `unreadable`. It is any string on the wire, for the reason
+ * AppStatus gives.
+ */
+export const T3Work = Schema.Struct({
+  threads: Schema.Array(T3Thread),
+  counts: Schema.Record(Schema.String, NonNegative),
+  unread: Schema.optionalKey(Schema.String),
+});
+
+export type T3Work = typeof T3Work.Type;
+
+/**
+ * An agent account set up in T3 Code, by the name its person gave it, never its email. `signedIn` is
+ * null when T3 Code has not looked yet. `limits` is what T3 Code last heard of each of its limits, and
+ * `checkedAt` when.
+ */
+export const Account = Schema.Struct({
+  id: Schema.String,
+  /** The kind of agent, such as `claudeAgent`: any string on the wire, for the reason AppStatus gives. */
+  driver: Schema.String,
+  name: Schema.String,
+  plan: Schema.NullOr(Schema.String),
+  signedIn: Schema.NullOr(Schema.Boolean),
+  limits: Schema.Array(
+    Schema.Struct({
+      label: Schema.String,
+      usedPercent: NonNegative,
+      resetsAt: Schema.NullOr(Schema.String),
+    })
+  ),
+  checkedAt: Schema.NullOr(Schema.String),
+});
+
+export type Account = typeof Account.Type;
+
+/**
  * An app installed beside T3 Code. herdr has no server, so it never runs. The id is any string on the
  * wire: a spoke newer than the hub may report an app the hub does not know, and one unknown id must
  * not make the hub drop the whole report. `judged` is false when the spoke could not tell whether
@@ -576,6 +646,10 @@ export const SpokeFields = Schema.Struct({
   backup: Schema.optional(Backup),
   /** Absent from a spoke too old to say. */
   devbox: Schema.optional(Devbox),
+  /** Absent while T3 Code does not run, and from a spoke too old to say. */
+  t3Work: Schema.optional(T3Work),
+  /** Absent where T3 Code has no settings, and from a spoke too old to say. */
+  accounts: Schema.optional(Schema.Array(Account)),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

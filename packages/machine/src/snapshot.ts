@@ -2,6 +2,7 @@ import { Schema } from "effect";
 
 import { dnsKey, rexDevice } from "./vitals.ts";
 import type {
+  Account,
   AppStatus,
   Backup,
   Chosen,
@@ -11,12 +12,14 @@ import type {
   Run,
   Rex,
   SpokeAnswer,
+  T3Work,
   UnitStatus,
   Vitals,
   WorkspaceStatus,
 } from "./vitals.ts";
 
 export type {
+  Account,
   AppStatus,
   Backup,
   Chosen,
@@ -25,6 +28,7 @@ export type {
   Installed,
   Rex,
   Run,
+  T3Work,
   UnitStatus,
   Vitals,
   WorkspaceStatus,
@@ -117,6 +121,10 @@ export interface Machine {
   readonly daemon?: Daemon;
   /** The workspace devboxd keeps there. Absent where devboxd keeps none, and as `daemon` is. */
   readonly workspace?: WorkspaceStatus;
+  /** The threads in its T3 Code. Absent while that does not run, and when its spoke did not say. */
+  readonly t3Work?: T3Work;
+  /** The agent accounts set up in its T3 Code. Absent when its spoke did not say. */
+  readonly accounts?: readonly Account[];
 }
 
 export interface Snapshot {
@@ -313,6 +321,8 @@ export const merge = (
         | "units"
         | "backup"
         | "devbox"
+        | "t3Work"
+        | "accounts"
         | "lastHeard"
       >
     ]: Machine[K];
@@ -416,6 +426,8 @@ const said = (spoke: SpokeAnswer | null) =>
     units: spoke?.units ?? null,
     backup: spoke?.backup ?? null,
     devbox: spoke?.devbox ?? null,
+    t3Work: spoke?.t3Work,
+    accounts: spoke?.accounts,
   }) satisfies Partial<Machine>;
 
 const trustOf = (spoke: SpokeAnswer | null, hubKey: string | undefined) => {
