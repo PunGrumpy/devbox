@@ -604,6 +604,7 @@ export const Services = ({
   const { ask, cancel, confirm, element, restart } = useRestart(machine.name);
   const usage = reportsUsage(host);
   const ports = usage && listedSockets(host);
+  const unread = isUnread(host, "services");
   const counts = countsOf(host.services);
 
   const rows = serviceRows(
@@ -650,7 +651,7 @@ export const Services = ({
             ? `Last report ${ago(host.receivedAt, now)}`
             : undefined
         }
-        meta={servicesNote(usage, ports)}
+        meta={unread ? undefined : servicesNote(usage, ports)}
         title="Services"
       >
         <FilterRow
@@ -687,7 +688,7 @@ export const Services = ({
             label="Show"
             onChoose={setFilter}
             options={SERVICE_FILTERS.map(({ key, label }) => ({
-              count: counts[key],
+              count: unread ? undefined : counts[key],
               key,
               label,
             }))}

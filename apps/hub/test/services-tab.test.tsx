@@ -148,6 +148,14 @@ describe("a machine whose daemon could not send a part of it", () => {
     expect(text()).not.toContain("T3 Code");
   });
 
+  test("says that alone of its services, with no count and nothing of an old daemon", async () => {
+    await services(UNREAD);
+
+    expect(text()).not.toContain("too old");
+    expect(text()).not.toContain("sockets");
+    expect(text()).toContain("AllRunningStoppedProblems");
+  });
+
   test("is not said to run no processes", async () => {
     await mount(
       <Processes cores={null} host={UNREAD.host ?? HOST} name="edge-7" />
