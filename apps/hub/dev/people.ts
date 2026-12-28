@@ -129,6 +129,29 @@ const change = (request: Request, person: Person, role: Role | null) => {
   );
 };
 
+/** Has `person` use the hub, as an answer to their request or a row of the allow list does. */
+export const letIn = (request: Request, person: Person) => {
+  const dataset = datasetOf(request);
+
+  if (person.id === YOU[dataset][0]) {
+    change(request, person, person.role);
+  } else {
+    others.set(dataset, [...(others.get(dataset) ?? []), person]);
+  }
+
+  return person;
+};
+
+/** Takes out whoever has `login`, as taking their row off the allow list does. */
+export const takeOut = (request: Request, login: string) => {
+  const dataset = datasetOf(request);
+
+  others.set(
+    dataset,
+    (others.get(dataset) ?? []).filter((each) => each.login !== login)
+  );
+};
+
 const addingSchema = z.object({ login: z.string(), role: z.enum(ROLES) });
 const changingSchema = z.object({ role: z.enum(ROLES) });
 
@@ -250,6 +273,15 @@ const HUB_ASKS = new Map<string, Ask>([
   ["PUT cloudflare", "connect-cloudflare"],
 ]);
 
+const ACCESS_ASKS = new Map<string, Ask>([
+  ["DELETE allowed", "remove-allowed"],
+  ["DELETE requests", "refuse-request"],
+  ["GET ", "change-door"],
+  ["POST allowed", "add-allowed"],
+  ["PUT ", "change-door"],
+  ["PUT requests", "accept-request"],
+]);
+
 const MACHINE_ASKS = new Map<string, Ask>([
   ["DELETE ", "forget"],
   ["DELETE database", "remove-database"],
@@ -278,8 +310,12 @@ const MACHINE_ASKS = new Map<string, Ask>([
 
 const askIn = (
   { method }: Request,
-  [head = "", , what = ""]: readonly string[]
+  [head = "", name = "", what = ""]: readonly string[]
 ) => {
+  if (head === "access") {
+    return ACCESS_ASKS.get(`${method} ${name}`);
+  }
+
   if (head === "people") {
     return PEOPLE_ASKS.get(method);
   }

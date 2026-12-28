@@ -47,6 +47,9 @@ test("a page that never left for GitHub lets the person sign in again", async ()
   await settledStep(() => {
     root.render(
       <SignIn
+        onAgain={async () => {
+          await Promise.resolve();
+        }}
         origin="https://hub.example.com"
         refused={null}
         way={{ signIn: "ready", user: null }}
