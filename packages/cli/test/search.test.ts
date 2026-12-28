@@ -119,7 +119,7 @@ describe("whatever happens in between", () => {
     expect(await foundBy(cloudflareLogin, seedsFrom(70))).toEqual([]);
   });
 
-  test("a session, the read token and a join token each open their own part of the hub, and nothing else opens any", async () => {
+  test("a session, an agent's token and a join token each open their own part of the hub, and nothing else opens any", async () => {
     expect(await foundBy(auth, [2, 5, 6, 16, 85, 237])).toEqual([]);
   });
 

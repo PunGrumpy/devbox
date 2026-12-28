@@ -1,12 +1,9 @@
+import { Option, Schema } from "effect";
+
 import { agentTokensIn } from "../../src/hub/agent-tokens.ts";
 import type { AgentToken } from "../../src/hub/agent-tokens.ts";
-import { mcpTokensOf } from "../../src/hub/mcp.ts";
-import type { McpSettings, McpTokens } from "../../src/hub/mcp.ts";
+import { readJson } from "./json.ts";
 import { memorySql } from "./record.ts";
-
-/** Made-up tokens, each long enough for a hub to take. */
-export const READ_TOKEN = "made-up-read-token-0123456789-abcdef";
-export const DEPLOY_TOKEN = "made-up-deploy-token-0123456789-abcdef";
 
 export const noAgentTokens = () => agentTokensIn(memorySql(), Date.now);
 
@@ -25,14 +22,48 @@ export const agentToken = (given: Partial<AgentToken> = {}) =>
     ...given,
   }) satisfies AgentToken;
 
-export const tokensOf = (settings: McpSettings, agents = noAgentTokens()) =>
-  ({ ...mcpTokensOf(settings).tokens, agents }) satisfies McpTokens;
+const twoAgents = () => {
+  const tokens = noAgentTokens();
 
-/** A hub with neither token set, where `/mcp` is not there. */
-export const NO_TOKENS = tokensOf({});
+  const secretOf = (name: string, deploys: AgentToken["deploys"]) =>
+    Option.getOrThrow(
+      tokens.add({ name, deploys, machines: "all", days: null }, "octocat")
+    ).token;
 
-/** A hub with both set. */
-export const BOTH_TOKENS = tokensOf({
-  HUB_READ_TOKEN: READ_TOKEN,
-  HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
-});
+  return {
+    tokens,
+    read: secretOf("Reader", []),
+    deploy: secretOf("Deployer", [{ machine: "edge-7", project: "web" }]),
+  };
+};
+
+const two = twoAgents();
+
+/** What the agent that only reads opens a hub with. */
+export const READ_TOKEN = two.read;
+
+/** What the agent that also deploys `web` on edge-7 opens a hub with. */
+export const DEPLOY_TOKEN = two.deploy;
+
+/** The tokens of a hub with both agents. */
+export const BOTH_TOKENS = two.tokens;
+
+/** Those of a hub with no agent, where `/mcp` is not there. */
+export const NO_TOKENS = noAgentTokens();
+
+const Made = Schema.Struct({ id: Schema.String, token: Schema.String });
+
+/** Makes an agent's token on the hub at `base` as its page does, one that reads all machines. */
+export const madeOnPage = async (
+  base: string,
+  cookie: string,
+  wanted: Pick<AgentToken, "deploys" | "name">
+) => {
+  const reply = await fetch(`${base}/api/agent-tokens`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ machines: "all", ...wanted }),
+  });
+
+  return readJson(Made, await reply.text());
+};

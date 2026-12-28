@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { AGENT, ProjectName } from "@devbox/machine/project.ts";
+import { ProjectName } from "@devbox/machine/project.ts";
 import { Array as Arr, Option, Result, Schema } from "effect";
 
 import { sameMachine } from "./act.ts";
@@ -527,8 +527,4 @@ export const mayDeploy = (
   );
 
 /** A machine takes at most 64 letters, digits, spaces and `._-` here. */
-export const releasedBy = (held: Option.Option<AgentToken>) =>
-  Option.match(held, {
-    onNone: () => AGENT,
-    onSome: ({ name }) => `agent ${name}`,
-  });
+export const releasedBy = ({ name }: AgentToken) => `agent ${name}`;

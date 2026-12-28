@@ -25,7 +25,6 @@ const SETTINGS: HubSettings = {
   notices: { host: "hooks.example.com", programs: true, signed: false },
   problems: { notices: [], tokens: [] },
   runsOn: "cloudflare",
-  tokens: { deploy: false, read: true },
 };
 
 const USER: SignedIn = {
@@ -197,25 +196,30 @@ describe("what is the person's own", () => {
 });
 
 describe("how the hub is set up", () => {
-  test("Agent access says which tokens are set, and what is wrong with one", async () => {
+  test("Agent access says which setting opens nothing any more, and shows no other", async () => {
     settings = {
       ...SETTINGS,
-      problems: { notices: [], tokens: ["HUB_DEPLOY_TOKEN is short"] },
+      problems: {
+        notices: [],
+        tokens: ["HUB_READ_TOKEN no longer opens anything"],
+      },
     };
 
     const page = await opened("agents");
     const said = rows(page);
 
-    expect(said[0]).toBe("HUB_DEPLOY_TOKEN is short.");
-    expect(said[1]).toEndWith("Set");
-    expect(said[1]).not.toEndWith("Not set");
-    expect(said[2]).toEndWith("Not set");
+    expect(said[0]).toBe("HUB_READ_TOKEN no longer opens anything.");
+    expect(page.textContent).not.toContain("Not set");
   });
 
   test("Agent access asks for its two answers at once, and shows neither before the other", async () => {
     const { promise, resolve } = Promise.withResolvers<null>();
 
     slow = { path: "/api/agent-tokens", until: promise };
+    settings = {
+      ...SETTINGS,
+      problems: { notices: [], tokens: ["HUB_READ_TOKEN opens nothing"] },
+    };
 
     const page = await opened("agents");
 
@@ -263,13 +267,13 @@ describe("how the hub is set up", () => {
   });
 
   test("says where to change a setting by where the hub runs", async () => {
-    const onWorker = await opened("agents");
+    const onWorker = await opened("notices");
 
     expect(onWorker.textContent).toContain("Worker");
 
     settings = { ...SETTINGS, runsOn: "machine" };
 
-    const onMachine = await opened("agents");
+    const onMachine = await opened("notices");
 
     expect(onMachine.textContent).toContain("~/.config/devbox/hub/env");
   });

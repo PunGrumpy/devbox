@@ -27,6 +27,7 @@ import type { Edge } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import { enroll, stillJoined, take } from "../../src/hub/enroll.ts";
 import type { HubRequest, Reply } from "../../src/hub/login.ts";
+import { askerOf } from "../../src/hub/record.ts";
 import { Calls, signerOf } from "../../src/hub/relay.ts";
 import type { Later, Line } from "../../src/hub/relay.ts";
 import { served } from "../../src/hub/sample.ts";
@@ -892,8 +893,8 @@ const world = async () => {
           people: edge.people,
           github: edge.github,
           noticePlaces: edge.noticePlaces,
-          agentTokens: edge.tokens.agents,
-          by: Option.some({ kind: "agent", held: Option.none() }),
+          agentTokens: edge.tokens,
+          by: askerOf(SIGNED_IN),
           names: NAMES,
         }
       ).pipe(

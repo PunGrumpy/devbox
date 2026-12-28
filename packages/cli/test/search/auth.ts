@@ -42,7 +42,6 @@ import type { Hub } from "../support/hubs.ts";
 import { readJson } from "../support/json.ts";
 import { memoryKv } from "../support/kv.ts";
 import { databaseOver, memorySql } from "../support/record.ts";
-import { DEPLOY_TOKEN, READ_TOKEN, tokensOf } from "../support/tokens.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
 
@@ -117,7 +116,7 @@ const BEARERS = [
   "none",
   "none",
   "read",
-  "deploy",
+  "ended",
   "join",
   "code",
   "client secret",
@@ -432,8 +431,6 @@ const NEVER_SAID = [
   ...SIGN_IN_SECRETS,
   accessTokenOf(17),
   `${CLIENT_SECRET}-new`,
-  READ_TOKEN,
-  DEPLOY_TOKEN,
   CLOUDFLARE_TOKEN,
   PRIVATE,
 ];
@@ -541,10 +538,7 @@ const started = (
     GITHUB_CLIENT_SECRET: secret,
   });
 
-  const tokens = tokensOf(
-    { HUB_READ_TOKEN: READ_TOKEN, HUB_DEPLOY_TOKEN: DEPLOY_TOKEN },
-    agentTokensIn(sql, Date.now)
-  );
+  const tokens = agentTokensIn(sql, Date.now);
 
   return {
     people,
@@ -573,7 +567,7 @@ interface World {
   readonly code: string;
   codeLeft: "yes" | "no" | "maybe";
   joinToken: string;
-  readonly agents: Readonly<Record<"web" | "api", string>>;
+  readonly agents: Readonly<Record<"read" | "ended" | "web" | "api", string>>;
   now: number;
   secret: string;
   gate: Gate;
@@ -585,16 +579,22 @@ const newWorld = () => {
   const kv = memoryKv();
   const asked: string[] = [];
   const sql = memorySql();
-  const made = agentTokensIn(sql, Date.now);
 
-  const agentOf = (project: "web" | "api") =>
+  const agentOf = (
+    name: string,
+    projects: readonly string[] = [],
+    days: 30 | null = null
+  ) =>
     Option.getOrThrow(
-      made.add(
+      agentTokensIn(sql, () => START - 30 * DAY_MS).add(
         {
-          name: project,
+          days,
+          name,
           machines: "all",
-          deploys: [{ project, machine: KNOWN_MACHINE }],
-          days: null,
+          deploys: projects.map((project) => ({
+            project,
+            machine: KNOWN_MACHINE,
+          })),
         },
         "octocat"
       )
@@ -619,7 +619,12 @@ const newWorld = () => {
     code: enroll(kv, KNOWN_MACHINE, START).code,
     codeLeft: "yes",
     joinToken: token,
-    agents: { web: agentOf("web"), api: agentOf("api") },
+    agents: {
+      read: agentOf("read"),
+      ended: agentOf("ended", ["web"], 30),
+      web: agentOf("web", ["web"]),
+      api: agentOf("api", ["api"]),
+    },
     now: START,
   } satisfies World;
 };
@@ -740,12 +745,12 @@ const rightBody = (world: World, asked: string, tool: Ask["tool"]) => {
 const bearerOf = (world: World, { bearer }: Ask) =>
   ({
     none: null,
-    read: READ_TOKEN,
-    deploy: DEPLOY_TOKEN,
+    read: world.agents.read,
+    ended: world.agents.ended,
     join: world.joinToken,
     code: world.code,
     "client secret": world.secret,
-    "part of read": READ_TOKEN.slice(0, -1),
+    "part of read": world.agents.read.slice(0, -1),
     "agent of web": world.agents.web,
     "agent of api": world.agents.api,
   })[bearer];
@@ -807,7 +812,6 @@ const firstOf = (rules: readonly Rule[]) =>
 
 const MAY_ASK: ReadonlyMap<Ask["bearer"], readonly string[]> = new Map([
   ["read", ["journal", "project-log"]],
-  ["deploy", ["journal", "project-log", "deploy"]],
   ["agent of web", ["journal", "project-log", "deploy"]],
   ["agent of api", ["journal", "project-log"]],
 ]);
@@ -1345,13 +1349,13 @@ let last: Promise<string | null> = Promise.resolve(null);
  * Only an account the hub gives a role gets a session, and only in the browser that
  * began the sign-in. It asks a machine only for what the account's role is for at that moment, and
  * only an owner's saves anything. A session opens /api/ for 7 days, while its account may use the
- * hub and the client secret is the one it was made with, and nothing else on the hub. The read token
- * opens /mcp and nothing else, and a join token its own socket. A guest, signed in to GitHub with no
- * role, may ask to take an invite, and gets nothing for one nobody made. While an owner lets people
- * ask, an account with no role gets a session too, and may ask to join once. Nothing a request without
- * one of them asks shows a machine, asks a machine or saves anything, whatever way it writes the
- * path, and no answer or log holds a secret. Both forms of the hub are asked. One sequence plays at a
- * time, because each sets the clock.
+ * hub and the client secret is the one it was made with, and nothing else on the hub. An agent's
+ * token opens /mcp until it ends and nothing else, and a join token its own socket. A guest, signed
+ * in to GitHub with no role, may ask to take an invite, and gets nothing for one nobody made. While
+ * an owner lets people ask, an account with no role gets a session too, and may ask to join once.
+ * Nothing a request without one of them asks shows a machine, asks a machine or saves anything,
+ * whatever way it writes the path, and no answer or log holds a secret. Both forms of the hub are
+ * asked. One sequence plays at a time, because each sets the clock.
  */
 export const auth: Search<Step> = {
   steps: (random) =>

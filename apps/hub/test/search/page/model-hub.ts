@@ -42,7 +42,6 @@ const SETTINGS = {
   notices: null,
   problems: { notices: [], tokens: [] },
   runsOn: "cloudflare",
-  tokens: { deploy: false, read: false },
 };
 
 /** What the hub answers a body with that it cannot read. */

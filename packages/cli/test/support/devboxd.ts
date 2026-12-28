@@ -7,6 +7,7 @@ import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Result, Schema, Semaphore } from "effect";
 import { constUndefined, constVoid } from "effect/Function";
 
+import type { AgentTokens } from "../../src/hub/agent-tokens.ts";
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
 import { enroll, take } from "../../src/hub/enroll.ts";
@@ -14,7 +15,6 @@ import type { Kv } from "../../src/hub/enroll.ts";
 import { githubSignInOf } from "../../src/hub/github.ts";
 import { route } from "../../src/hub/hub.ts";
 import type { Caller, Reply } from "../../src/hub/login.ts";
-import type { McpTokens } from "../../src/hub/mcp.ts";
 import { emptyMonth } from "../../src/hub/month.ts";
 import type { NoticePlaces } from "../../src/hub/notice-places.ts";
 import type { People } from "../../src/hub/people.ts";
@@ -86,7 +86,7 @@ export const PROJECT = {
       id: "5",
       of: "4f2a9c1",
       askedAt: "2026-12-20T09:00:00.000Z",
-      askedBy: "agent over MCP",
+      askedBy: "agent Codex",
       back: null,
       endedAt: "2026-12-20T09:01:00.000Z",
       outcome: "failed",
@@ -153,7 +153,7 @@ interface Asking {
 interface Playing {
   readonly kv?: Kv;
   readonly says?: Says;
-  readonly tokens?: McpTokens;
+  readonly tokens?: AgentTokens;
   readonly projects?: Readonly<Record<string, readonly Project[]>>;
   readonly record?: RecordBook;
   readonly people?: People;
@@ -361,7 +361,7 @@ export const machineOver = ({
             people,
             record,
             noticePlaces,
-            agentTokens: tokens.agents,
+            agentTokens: tokens,
             github: SIGN_IN,
             secrets: SIGNER,
             spokePort: 3782,

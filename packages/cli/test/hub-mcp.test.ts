@@ -15,11 +15,12 @@ import type { RootOp } from "@devbox/machine/signed.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import { Effect, Option, Schema, Semaphore } from "effect";
 
+import { agentTokensIn } from "../src/hub/agent-tokens.ts";
+import type { AgentToken } from "../src/hub/agent-tokens.ts";
 import { answerRequest } from "../src/hub/api.ts";
 import type { Edge } from "../src/hub/api.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
 import type { Caller, Reply } from "../src/hub/login.ts";
-import { mcpTokensOf } from "../src/hub/mcp.ts";
 import { Calls, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
 import { keepHost } from "../src/hub/sample.ts";
@@ -42,12 +43,12 @@ import { NOTHING_SET } from "./support/settings.ts";
 import {
   BOTH_TOKENS,
   DEPLOY_TOKEN,
-  noAgentTokens,
+  madeOnPage,
+  NO_TOKENS,
   READ_TOKEN,
-  tokensOf,
 } from "./support/tokens.ts";
 
-const SHORT_TOKEN = "made-up-short-token";
+const OLD_TOKEN = "made-up-settings-token-0123456789-abcdef";
 const OFFLINE_SINCE = "2026-12-01T08:00:00.000Z";
 
 const SIGNER = Option.getOrThrow(
@@ -294,13 +295,13 @@ const workerHub = ({
   ops = ["journal"],
   services = 2,
   signer = SIGNER,
-  token = READ_TOKEN,
+  tokens = BOTH_TOKENS,
 }: {
   readonly looping?: string;
   readonly ops?: readonly RootOp[];
   readonly services?: number;
   readonly signer?: Edge["signer"];
-  readonly token?: string;
+  readonly tokens?: Edge["tokens"];
 } = {}) => {
   const kv = memoryKv();
   const calls = new Calls();
@@ -342,8 +343,8 @@ const workerHub = ({
     kv,
     calls,
     signer,
+    tokens,
     sealer: Option.none(),
-    tokens: tokensOf({ HUB_READ_TOKEN: token }),
     settings: NOTHING_SET,
     attachments: () => [
       reporting("edge-7", [SIGNER.fingerprint], "0.0.4"),
@@ -377,7 +378,7 @@ const workerHub = ({
     );
 
     if ("accept" in value) {
-      throw new Error("the read token opened a socket");
+      throw new Error("a token opened a socket");
     }
 
     const reply: Reply = value;
@@ -398,8 +399,8 @@ const errorCodeIn = (reply: Reply) =>
   readJson(Answered, String(reply.body)).error?.code;
 
 describe("what opens /mcp", () => {
-  test("without HUB_READ_TOKEN nothing is there, whoever asks", async () => {
-    const { send } = workerHub({ token: "" });
+  test("on a hub with no agent nothing is there, whoever asks", async () => {
+    const { send } = workerHub({ tokens: NO_TOKENS });
 
     const replies = await Promise.all([
       send(rpc("ping")),
@@ -485,25 +486,6 @@ describe("what opens /mcp", () => {
     expect(replies.map(({ status }) => status)).toEqual(routes.map(() => 401));
     expect(machine.calls).toEqual([]);
   });
-
-  test("a token under 32 characters, or with a space in it, opens nothing and is not named in the warning", () => {
-    for (const setting of ["HUB_READ_TOKEN", "HUB_DEPLOY_TOKEN"] as const) {
-      for (const bad of [SHORT_TOKEN, `${READ_TOKEN} ${READ_TOKEN}`]) {
-        const { tokens, warnings } = mcpTokensOf({ [setting]: bad });
-
-        expect(warnings).toHaveLength(1);
-        expect(warnings[0]).toContain(setting);
-        expect(warnings[0]).not.toContain(bad);
-        expect(Object.values(tokens).some(Option.isSome)).toBe(false);
-      }
-    }
-
-    const opened = [31, 32].map((length) =>
-      Option.isSome(tokensOf({ HUB_READ_TOKEN: "x".repeat(length) }).read)
-    );
-
-    expect(opened).toEqual([false, true]);
-  });
 });
 
 describe("speaking MCP", () => {
@@ -547,7 +529,7 @@ describe("speaking MCP", () => {
     });
   });
 
-  test("the read token's tools are the five that read, each marked read-only", async () => {
+  test("an agent that only reads has the five tools that read, each marked read-only", async () => {
     const reply = await send(rpc("tools/list"));
     const { tools } = readJson(Listed, String(reply.body)).result;
 
@@ -808,11 +790,10 @@ const WEB = { machine: "edge-7", project: "web" };
 
 const projectsOver = (
   says: (asked: string) => { readonly status: number; readonly body: string },
-  tokens = BOTH_TOKENS,
   projects: readonly Project[] = [PROJECT]
 ) => {
   const { ask, asked } = workerOver({
-    tokens,
+    tokens: BOTH_TOKENS,
     projects: { "edge-7": projects },
     says: (signed) => says(signed.do),
   });
@@ -864,7 +845,7 @@ const devboxdSays = (kept: string | null) => (asked: string) =>
     : { status: 202, body: '{"project":"web","release":"6"}' };
 
 describe("what each token can do with projects", () => {
-  test("the deploy token has every tool the read token has and two more, neither read only nor destructive", async () => {
+  test("an agent that deploys has every tool one that reads has and two more, neither read only nor destructive", async () => {
     const { toolsOf } = projectsOver(devboxdSays("3"));
     const read = await toolsOf(READ_TOKEN);
     const deploy = await toolsOf(DEPLOY_TOKEN);
@@ -891,7 +872,7 @@ describe("what each token can do with projects", () => {
     }
   });
 
-  test("the read token is refused both, and no machine is asked", async () => {
+  test("an agent that only reads is refused both, and no machine is asked", async () => {
     const { asked, post } = projectsOver(devboxdSays("3"));
 
     const replies = await Promise.all(
@@ -900,42 +881,6 @@ describe("what each token can do with projects", () => {
 
     expect(replies.map(errorCodeIn)).toEqual([-32_602, -32_602]);
     expect(asked).toEqual([]);
-  });
-
-  test("the deploy token alone opens /mcp, and the read token is then nobody's", async () => {
-    const { post, toolsOf } = projectsOver(
-      devboxdSays("3"),
-      tokensOf({ HUB_DEPLOY_TOKEN: DEPLOY_TOKEN })
-    );
-
-    const { status } = await post(READ_TOKEN, rpc("ping"));
-
-    expect(status).toBe(401);
-    expect(await toolsOf(DEPLOY_TOKEN)).toHaveLength(7);
-  });
-
-  test("one token given as both only reads, and the hub warns without it", async () => {
-    const { tokens, warnings } = mcpTokensOf({
-      HUB_READ_TOKEN: READ_TOKEN,
-      HUB_DEPLOY_TOKEN: ` ${READ_TOKEN}\n`,
-    });
-
-    const { asked, post, toolsOf } = projectsOver(devboxdSays("3"), {
-      ...tokens,
-      agents: noAgentTokens(),
-    });
-
-    const tools = await toolsOf(READ_TOKEN);
-    const names = tools.map(({ name }) => name);
-    const reply = await post(READ_TOKEN, calling("deploy_project", WEB));
-
-    expect(names).not.toContain("deploy_project");
-    expect(names).toContain("read_project_log");
-    expect(errorCodeIn(reply)).toBe(-32_602);
-    expect(asked).toEqual([]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("HUB_DEPLOY_TOKEN");
-    expect(warnings[0]).not.toContain(READ_TOKEN);
   });
 
   test("initialize tells an agent whether its token changes anything", async () => {
@@ -963,7 +908,7 @@ describe("deploying over MCP", () => {
     expect(isError).toBe(false);
     expect(JSON.parse(text)).toEqual({ ...WEB, release: "6" });
     expect(asked).toEqual([
-      { do: "deploy", project: "web", by: "agent over MCP" },
+      { do: "deploy", project: "web", by: "agent Deployer" },
     ]);
   });
 
@@ -999,7 +944,7 @@ describe("deploying over MCP", () => {
     expect(JSON.parse(text)).toEqual({ ...WEB, release: "6" });
     expect(asked).toEqual([
       { do: "project-log", project: "web", log: "deploy", lines: "1" },
-      { do: "deploy", project: "web", release: "4", by: "agent over MCP" },
+      { do: "deploy", project: "web", release: "4", by: "agent Deployer" },
     ]);
   });
 
@@ -1119,44 +1064,39 @@ describe("reading projects over MCP", () => {
   });
 });
 
-const listAs = async (hub: ReturnType<typeof durableObject>, token: string) =>
-  await hub.send(
-    "POST",
-    "/mcp",
-    { authorization: `Bearer ${token}` },
-    rpc("tools/list")
+describe("the settings that held tokens before", () => {
+  test.each(["HUB_READ_TOKEN", "HUB_DEPLOY_TOKEN"] as const)(
+    "%s opens nothing on the Worker, and what it holds is in no warning",
+    async (setting) => {
+      const warn = spyOn(console, "warn");
+      const { send, sql } = durableObject({ [setting]: OLD_TOKEN });
+      const logged = JSON.stringify(warn.mock.calls);
+      warn.mockRestore();
+
+      const listed = async () => {
+        const headers = { authorization: `Bearer ${OLD_TOKEN}` };
+
+        const { status } = await send(
+          "POST",
+          "/mcp",
+          headers,
+          rpc("tools/list")
+        );
+
+        return status;
+      };
+
+      expect(await listed()).toBe(404);
+
+      agentTokensIn(sql, Date.now).add(
+        { name: "Codex", machines: "all", deploys: [], days: 90 },
+        "octocat"
+      );
+
+      expect(await listed()).toBe(401);
+      expect(logged).not.toContain(OLD_TOKEN);
+    }
   );
-
-describe("the Worker's token secrets", () => {
-  test("HUB_READ_TOKEN and HUB_DEPLOY_TOKEN each open their own tools", async () => {
-    const hub = durableObject({
-      HUB_READ_TOKEN: READ_TOKEN,
-      HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
-    });
-
-    const read = await listAs(hub, READ_TOKEN);
-    const deploy = await listAs(hub, DEPLOY_TOKEN);
-
-    expect(await read.text()).not.toContain("deploy_project");
-    expect(await deploy.text()).toContain("deploy_project");
-  });
-
-  test("the same one twice is warned of in the Worker's log without it, and deploys nothing", async () => {
-    const warn = spyOn(console, "warn");
-
-    const hub = durableObject({
-      HUB_READ_TOKEN: READ_TOKEN,
-      HUB_DEPLOY_TOKEN: READ_TOKEN,
-    });
-
-    const logged = JSON.stringify(warn.mock.calls);
-    warn.mockRestore();
-    const read = await listAs(hub, READ_TOKEN);
-
-    expect(logged).toContain("HUB_DEPLOY_TOKEN is the same as HUB_READ_TOKEN");
-    expect(logged).not.toContain(READ_TOKEN);
-    expect(await read.text()).not.toContain("deploy_project");
-  });
 });
 
 const SPOKE_PORT = "3900";
@@ -1170,7 +1110,7 @@ const node = (name: string, ip: string) => ({
   Online: true,
 });
 
-const startHub = async (token: string) => {
+const startHub = async () => {
   const m = makeMachine();
 
   const { out } = await devbox({ HOME: m.home }, ["hub", "key"], {
@@ -1216,8 +1156,8 @@ const startHub = async (token: string) => {
   const hub = start(
     {
       HOME: m.home,
-      HUB_READ_TOKEN: token,
-      HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
+      HUB_READ_TOKEN: OLD_TOKEN,
+      HUB_DEPLOY_TOKEN: OLD_TOKEN,
       ...githubSettings(base),
     },
     [
@@ -1237,26 +1177,40 @@ const startHub = async (token: string) => {
   const post = async (body: string, headers: Record<string, string> = {}) =>
     await fetch(`${base}/mcp`, { method: "POST", headers, body });
 
-  return { base, hub, m, post };
+  const cookie = await signedInCookie(base);
+
+  const bearerOf = async (name: string, deploys: AgentToken["deploys"]) => {
+    const { token } = await madeOnPage(base, cookie, { name, deploys });
+
+    return { authorization: `Bearer ${token}` };
+  };
+
+  return {
+    base,
+    cookie,
+    hub,
+    m,
+    post,
+    reader: await bearerOf("Reader", []),
+    deployer: await bearerOf("Deployer", [
+      { machine: "edge-8", project: "web" },
+    ]),
+  };
 };
 
-const open = await startHub(READ_TOKEN);
-
-const closed = await startHub(SHORT_TOKEN);
+const open = await startHub();
 
 describe("devbox hub on a machine", () => {
-  const { base, hub, m, post } = open;
+  const { base, cookie, deployer, hub, m, post, reader } = open;
 
   afterAll(async () => {
     await hub.stop();
-    await closed.hub.stop();
   });
 
   test("answers the same tools over HTTP with the token, and 401 with only a GitHub session", async () => {
-    const listed = await post(calling("list_machines"), WITH_TOKEN);
+    const listed = await post(calling("list_machines"), reader);
     const { text } = saidIn(await listed.text());
     const { machines } = readJson(Summaries, text);
-    const cookie = await signedInCookie(base);
     const byCookie = await post(calling("list_machines"), { cookie });
 
     expect(listed.status).toBe(200);
@@ -1280,8 +1234,8 @@ describe("devbox hub on a machine", () => {
   });
 
   test("refuses the token on /api/machines, and a GET of /mcp with 405", async () => {
-    const api = await fetch(`${base}/api/machines`, { headers: WITH_TOKEN });
-    const get = await fetch(`${base}/mcp`, { headers: WITH_TOKEN });
+    const api = await fetch(`${base}/api/machines`, { headers: reader });
+    const get = await fetch(`${base}/mcp`, { headers: reader });
 
     expect([api.status, get.status]).toEqual([401, 405]);
   });
@@ -1297,7 +1251,7 @@ describe("devbox hub on a machine", () => {
 
     const read = await post(
       calling("read_journal", { machine: "edge-8", unit: "nginx.service" }),
-      WITH_TOKEN
+      reader
     );
 
     const said = saidIn(await read.text());
@@ -1314,7 +1268,7 @@ describe("devbox hub on a machine", () => {
     });
   });
 
-  test("signs a deploy the deploy token asks for as the agent, and one the read token asks for not at all", async () => {
+  test("signs a deploy as the agent that asks for it, and none for an agent that only reads", async () => {
     const { answerPost } = m;
     const before = m.posts.length;
 
@@ -1328,12 +1282,12 @@ describe("devbox hub on a machine", () => {
       project: "web",
     });
 
-    const refused = await post(body, WITH_TOKEN);
+    const refused = await post(body, reader);
 
     expect(await refused.text()).toContain("has no tool of that name");
     expect(m.posts).toHaveLength(before);
 
-    const taken = await post(body, { authorization: `Bearer ${DEPLOY_TOKEN}` });
+    const taken = await post(body, deployer);
 
     expect(saidIn(await taken.text())).toEqual({
       isError: false,
@@ -1342,19 +1296,32 @@ describe("devbox hub on a machine", () => {
     expect(JSON.parse(m.posts.at(-1)?.body ?? "{}")).toMatchObject({
       do: "deploy",
       project: "web",
-      by: "agent over MCP",
+      by: "agent Deployer",
     });
   });
 
-  test("with a read token too short, says why once without the token, and takes it nowhere", async () => {
-    const reply = await closed.post(rpc("ping"), {
-      authorization: `Bearer ${SHORT_TOKEN}`,
+  test("takes neither token its settings still hold, says so in Settings, and logs no token", async () => {
+    const reply = await post(rpc("ping"), {
+      authorization: `Bearer ${OLD_TOKEN}`,
     });
 
+    const settings = await fetch(`${base}/api/settings`, {
+      headers: { cookie },
+    });
+
+    const said = await settings.text();
+
     expect(reply.status).toBe(401);
-    expect(closed.hub.err()).toContain("HUB_READ_TOKEN takes 32 or more");
-    expect(closed.hub.err()).not.toContain(SHORT_TOKEN);
-    expect(hub.err()).not.toContain(READ_TOKEN);
-    expect(hub.err()).not.toContain(DEPLOY_TOKEN);
+    expect(said).toContain(
+      "HUB_READ_TOKEN and HUB_DEPLOY_TOKEN no longer open anything"
+    );
+
+    for (const secret of [
+      OLD_TOKEN,
+      reader.authorization.slice("Bearer ".length),
+      deployer.authorization.slice("Bearer ".length),
+    ]) {
+      expect(said + hub.err()).not.toContain(secret);
+    }
   });
 });

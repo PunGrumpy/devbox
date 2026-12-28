@@ -56,7 +56,7 @@ import {
   startWorker,
 } from "./support/local-worker.ts";
 import { textOf } from "./support/run.ts";
-import { DEPLOY_TOKEN, READ_TOKEN } from "./support/tokens.ts";
+import { madeOnPage } from "./support/tokens.ts";
 
 const CLI = path.join(ROOT, "packages/cli/src/cli.ts");
 const NO_T3 = "/bin/false";
@@ -693,12 +693,12 @@ const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
   );
 };
 
-const WITH_READ_TOKEN = { authorization: `Bearer ${READ_TOKEN}` };
+const OLD_TOKEN = "made-up-settings-token-0123456789-abcdef";
 
 const askMcp = async (
   method: string,
-  params: Schema.Json = {},
-  headers: Readonly<Record<string, string>> = WITH_READ_TOKEN
+  params: Schema.Json,
+  headers: Readonly<Record<string, string>>
 ) => {
   const response = await fetch(`${BASE}/mcp`, {
     method: "POST",
@@ -714,20 +714,47 @@ const askMcp = async (
 };
 
 const driveMcp = async (cookie: string) => {
-  const initialized = await askMcp("initialize", {
-    protocolVersion: "2025-11-25",
-    capabilities: {},
-    clientInfo: { name: "smoke", version: "1" },
+  const old = { authorization: `Bearer ${OLD_TOKEN}` };
+  const nowhere = await askMcp("tools/list", {}, old);
+
+  const reader = await madeOnPage(BASE, cookie, {
+    name: "reader",
+    deploys: [],
   });
+
+  const deployer = await madeOnPage(BASE, cookie, {
+    name: "deployer",
+    deploys: [{ machine: "edge-7", project: "web" }],
+  });
+
+  const refused = await askMcp("tools/list", {}, old);
+
+  check(
+    nowhere.status === 404 && refused.status === 401,
+    "what HUB_READ_TOKEN and HUB_DEPLOY_TOKEN hold opens nothing",
+    `${nowhere.status} ${refused.status}`
+  );
+
+  const headers = { authorization: `Bearer ${reader.token}` };
+
+  const initialized = await askMcp(
+    "initialize",
+    {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "smoke", version: "1" },
+    },
+    headers
+  );
 
   check(
     initialized.status === 200 &&
       initialized.body.includes('"protocolVersion":"2025-11-25"'),
-    "POST /mcp with the read token initializes",
+    "POST /mcp with the token of an agent that reads initializes",
     `${initialized.status} ${initialized.body}`
   );
 
-  const listed = await askMcp("tools/list");
+  const listed = await askMcp("tools/list", {}, headers);
 
   check(
     [
@@ -738,28 +765,29 @@ const driveMcp = async (cookie: string) => {
       "read_project_log",
     ].every((name) => listed.body.includes(`"name":"${name}"`)) &&
       !listed.body.includes("deploy_project"),
-    "tools/list names the read token the five tools that read, and none that deploys",
+    "tools/list names that agent the five tools that read, and none that deploys",
     listed.body
   );
 
   const deploys = await askMcp(
     "tools/list",
     {},
-    { authorization: `Bearer ${DEPLOY_TOKEN}` }
+    { authorization: `Bearer ${deployer.token}` }
   );
 
   check(
     ["list_projects", "deploy_project", "roll_back_project"].every((name) =>
       deploys.body.includes(`"name":"${name}"`)
     ),
-    "tools/list names the deploy token the tools that deploy too",
+    "tools/list names an agent that deploys the tools that deploy too",
     deploys.body
   );
 
-  const machine = await askMcp("tools/call", {
-    name: "get_machine",
-    arguments: { machine: "edge-7" },
-  });
+  const machine = await askMcp(
+    "tools/call",
+    { name: "get_machine", arguments: { machine: "edge-7" } },
+    headers
+  );
 
   check(
     machine.body.includes('"isError":false') &&
@@ -773,19 +801,20 @@ const driveMcp = async (cookie: string) => {
 
   check(
     anonymous.status === 401 && byCookie.status === 401,
-    "POST /mcp without the read token is 401, with a GitHub session or without",
+    "POST /mcp without a token is 401, with a GitHub session or without",
     `${anonymous.status} ${byCookie.status}`
   );
 
-  const headers = WITH_READ_TOKEN;
   const machines = await fetch(`${BASE}/api/machines`, { headers });
   const stream = await fetch(`${BASE}/mcp`, { headers });
 
   check(
     machines.status === 401 && stream.status === 405,
-    "the read token is refused on /api/machines, and GET /mcp is 405",
+    "an agent's token is refused on /api/machines, and GET /mcp is 405",
     `${machines.status} ${stream.status}`
   );
+
+  return { deployer: deployer.token, reader: reader.token };
 };
 
 const Made = Schema.Struct({ id: Schema.String, token: Schema.String });
@@ -1124,7 +1153,7 @@ const Recorded = Schema.Struct({
   ),
 });
 
-const checkDaemonRefuses = async (cookie: string) => {
+const checkDaemonRefuses = async (cookie: string, agent: string) => {
   const rebooted = await post("/api/machines/smoke-daemon/reboot", {}, cookie);
 
   const rebootSaid = await rebooted.text();
@@ -1164,10 +1193,14 @@ const checkDaemonRefuses = async (cookie: string) => {
     `${read.status} ${readSaid}`
   );
 
-  const overMcp = await askMcp("tools/call", {
-    name: "read_journal",
-    arguments: { machine: "smoke-daemon", unit: "devboxd.service" },
-  });
+  const overMcp = await askMcp(
+    "tools/call",
+    {
+      name: "read_journal",
+      arguments: { machine: "smoke-daemon", unit: "devboxd.service" },
+    },
+    { authorization: `Bearer ${agent}` }
+  );
 
   check(
     overMcp.body.includes('"isError":true') &&
@@ -1219,7 +1252,7 @@ const checkDaemonVersion = (
   );
 };
 
-const driveDaemon = async (cookie: string, dir: string) => {
+const driveDaemon = async (cookie: string, dir: string, agent: string) => {
   const etc = path.join(dir, "etc");
   const state = path.join(dir, "state");
   await mkdir(etc, { recursive: true });
@@ -1258,7 +1291,7 @@ const driveDaemon = async (cookie: string, dir: string) => {
       "    skip  the ops smoke-daemon refuses, since as root it would write /var/log/devbox/actions.log here"
     );
   } else {
-    await checkDaemonRefuses(cookie);
+    await checkDaemonRefuses(cookie, agent);
   }
 
   daemon.kill();
@@ -1459,8 +1492,8 @@ const releases = Bun.serve({
 
 const worker = await startWorker(PORT, {
   HUB_KEY: PEM,
-  HUB_READ_TOKEN: READ_TOKEN,
-  HUB_DEPLOY_TOKEN: DEPLOY_TOKEN,
+  HUB_READ_TOKEN: OLD_TOKEN,
+  HUB_DEPLOY_TOKEN: OLD_TOKEN,
   HUB_T3_REGISTRY: registry.url.href,
   HUB_T3OS_RELEASES: releases.url.href,
 });
@@ -1468,11 +1501,11 @@ const worker = await startWorker(PORT, {
 try {
   check(worker.ready, "wrangler dev starts the Worker");
   await drive();
-  await driveMcp(await signedInCookie(BASE));
+  const { deployer, reader } = await driveMcp(await signedInCookie(BASE));
   const agentTokens = await driveAgentToken(await signedInCookie(BASE));
   await driveAccess(await signedInCookie(BASE));
   await driveSpoke(await signedInCookie(BASE), home);
-  await driveDaemon(await signedInCookie(BASE), daemonDir);
+  await driveDaemon(await signedInCookie(BASE), daemonDir, reader);
   await driveFakeDevboxd(await signedInCookie(BASE));
   const [stored] = storedHostBytes(worker.state);
   check(
@@ -1492,10 +1525,10 @@ try {
     "wrangler dev never says the client secret, the session key or an access token"
   );
   check(
-    ![READ_TOKEN, DEPLOY_TOKEN, ...agentTokens].some((token) =>
+    ![OLD_TOKEN, deployer, reader, ...agentTokens].some((token) =>
       worker.said().includes(token)
     ),
-    "wrangler dev never says the read token, the deploy token or an agent's"
+    "wrangler dev never says an agent's token, or what an old setting holds"
   );
   console.log("smoke passed");
 } finally {
