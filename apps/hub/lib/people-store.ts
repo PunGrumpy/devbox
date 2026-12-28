@@ -1,3 +1,4 @@
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { createListStore, LIST_POLL_MS } from "@/lib/list-store";
 import { requestPeople } from "@/lib/people";
@@ -5,13 +6,10 @@ import { markSignedOut } from "@/lib/store";
 
 export const createPeopleStore = (
   request: FetchLike,
-  onSignedOut = markSignedOut,
-  pollMs = LIST_POLL_MS
+  onSignedOut = markSignedOut
 ) =>
   createListStore(async () => await requestPeople(request), onSignedOut, {
-    pollMs,
+    pollMs: LIST_POLL_MS,
   });
 
-const ask: FetchLike = async (url, init) => await fetch(url, init);
-
-export const peopleStore = createPeopleStore(ask);
+export const peopleStore = createPeopleStore(askOnce);

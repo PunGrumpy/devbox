@@ -1,3 +1,4 @@
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { fleetSchema, isMoving } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
@@ -205,9 +206,7 @@ export const createProjectsStore = (
   };
 };
 
-const ask: FetchLike = async (url, init) => await fetch(url, init);
-
-export const projectsStore = createProjectsStore(ask, {
+export const projectsStore = createProjectsStore(askOnce, {
   onListed: unwrittenStore.see,
 });
 

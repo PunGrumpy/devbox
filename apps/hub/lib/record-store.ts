@@ -1,3 +1,4 @@
+import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { jsonIn, settle } from "@/lib/ops";
 import { recordSchema } from "@/lib/record";
@@ -193,8 +194,6 @@ export const createRecordStore = (
   return { more, refresh, subscribe, getState: () => state };
 };
 
-const ask: FetchLike = async (url, init) => await fetch(url, init);
-
-export const recordStore = createRecordStore(ask);
+export const recordStore = createRecordStore(askOnce);
 
 export const getServerRecord = () => ASKING;

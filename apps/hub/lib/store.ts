@@ -1,3 +1,4 @@
+import { askOnce } from "@/lib/ask-once";
 import { requestLogout } from "@/lib/auth";
 import type { FetchLike } from "@/lib/auth";
 import { isDatabaseMoving } from "@/lib/databases";
@@ -93,8 +94,6 @@ const failedOnAbort = async (signal: AbortSignal) => {
 };
 
 interface Options {
-  againMs?: number;
-  movingMs?: number;
   timeoutMs?: number;
   untilMs?: number;
 }
@@ -108,12 +107,7 @@ interface Options {
  */
 export const createHubStore = (
   request: FetchLike = fetch,
-  {
-    againMs = AGAIN_MS,
-    movingMs = MOVING_MS,
-    timeoutMs = TIMEOUT_MS,
-    untilMs = UNTIL_MS,
-  }: Options = {}
+  { timeoutMs = TIMEOUT_MS, untilMs = UNTIL_MS }: Options = {}
 ) => {
   const listeners = new Set<() => void>();
   const read = createReader(request);
@@ -143,11 +137,11 @@ export const createHubStore = (
 
   const waitMs = () => {
     if (missed > 0) {
-      return Math.min(againMs * 2 ** (missed - 1), POLL_MS);
+      return Math.min(AGAIN_MS * 2 ** (missed - 1), POLL_MS);
     }
 
     return state.snapshot !== null && isDatabaseMoving(state.snapshot)
-      ? movingMs
+      ? MOVING_MS
       : null;
   };
 
@@ -304,9 +298,7 @@ export const createHubStore = (
   };
 };
 
-const ask: FetchLike = async (url, init) => await fetch(url, init);
-
-const defaultStore = createHubStore(ask);
+const defaultStore = createHubStore(askOnce);
 
 export const { refresh } = defaultStore;
 
