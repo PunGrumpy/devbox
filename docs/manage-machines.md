@@ -4,7 +4,9 @@ The hub can update a machine you code on, change what it has, install devbox on 
 
 ## Vitals, updates and pairing
 
-`devbox spoke` runs on each machine you code on and answers the hub on port 3782. It reports what the machine is and has, and how it does: CPU, load, memory, disk and network. It is the only way the hub learns a machine's vitals, its own included. `devbox machines` reads the same.
+`devbox spoke` runs on a machine you code on, as you, and answers the hub on port 3782. It reports what the machine is and has, and how it does: CPU, load, memory, disk and network. `devbox machines` reads the same.
+
+It sees and does only what your user may. On Linux, a hub on Cloudflare can have [`devboxd`](machine.md#what-runs-as-root) in its place, which runs as root. The machine's page warns while it has the spoke alone, and has a button that makes the command to add devboxd.
 
 It also reports what your coding agents are at, for the **Agents** page:
 
@@ -23,7 +25,7 @@ To let the hub change a machine, the machine has to trust the hub's key:
 devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
 ```
 
-You rarely type that yourself. **New machine**, **A machine I code on** writes the whole command, with the hub's key and what the machine gets. On a hub on Cloudflare the command also carries [a one-time code](cloudflare.md#join-a-machine-you-code-on). On a machine you set up before, the flags it does not name stay as they are.
+You rarely type that yourself. **New machine**, **A machine I code on** writes the whole command, with the hub's key and what the machine gets. On a hub on Cloudflare the command also carries [a one-time code](cloudflare.md#join-a-machine-you-code-on), and what the hub may ask root for. On a machine you set up before, the flags it does not name stay as they are.
 
 > [!WARNING]
 > The command names all four lists, and [each names the whole one](agents.md). On a machine you set up before, tick everything it should keep, T3 Code too. It [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out.
@@ -61,6 +63,8 @@ When one of your machines trusts the hub, it can install devbox on another over 
 3. Select **Install**. **From** names the machine that installs.
 
 The new machine must already let that machine in with an ssh key, since ssh never asks for a password here. A host it has not met goes into its `known_hosts` the first time. The page follows the install, and says why when it fails. Exit code 255 is ssh that could not get in.
+
+Nobody can answer a question over ssh here. So on a hub on Cloudflare, a new Linux machine where sudo asks for no password gets [`devboxd` as root](machine.md#what-runs-as-root), with `workspace` as its only op. One where sudo asks for a password gets the spoke.
 
 ## Remove a machine from the hub
 

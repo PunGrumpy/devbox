@@ -50,14 +50,16 @@ To sign in to a Preview, give Previews secrets of their own with `npx wrangler p
 ### Join a machine you code on
 
 1. Select **New machine**, **A machine I code on** on the Worker's page.
-2. Type the machine's name, choose what it gets, and select **Make a command**.
+2. Type the machine's name, choose what it gets and what the hub may ask root for there, and select **Make a command**. The hub starts with all the page offers but `reboot`.
 3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, tick every agent, app, tool and skill it should keep, T3 Code too. The command names all four lists, and it [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out. The other flags stay as they are:
 
 ```sh
-devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --join <code>
+DEVBOX_JOIN=<code> devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --ops project,deploy,journal,workspace
 ```
 
-`devbox up` trades the code for a join token, which it keeps in `~/.config/devbox/hub-join`. The machine then holds a WebSocket to the Worker and reports each minute, so nothing on your tailnet has to be reachable from outside. A new code for the same name stops the token the machine held before.
+`devbox up` [asks whether to install `devboxd`](machine.md#what-runs-as-root), which runs as root and lets the hub see and run the whole machine. T3 Code and the agents run as you either way. On a no, or where devboxd cannot run, [`devbox spoke`](manage-machines.md#vitals-updates-and-pairing) reports to the hub instead, as you.
+
+The code is traded for a join token, which devboxd keeps in `/var/lib/devbox/hub-join` and the spoke in `~/.config/devbox/hub-join`. The machine then holds a WebSocket to the Worker and reports each minute, so nothing on your tailnet has to be reachable from outside. A new code for the same name stops the token the machine held before.
 
 ### What the Worker keeps
 

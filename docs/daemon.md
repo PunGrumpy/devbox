@@ -123,9 +123,17 @@ A machine that was enrolled before devboxd had this op does not get it by an upd
 
 One command moves a machine to devboxd under the name it has. T3 Code and every agent session go on running.
 
-1. Run `devbox update` on the machine if its devbox is old. This restarts T3 Code when T3 Code has a new version.
-2. Make a code for the machine's own name on the hub.
-3. Run this on the machine, where `dev` is the user T3 Code and the agents run as:
+1. Open the machine's page on the hub. Above its overview is a warning that says what the hub cannot see there. Select **Make the command**.
+2. Pick what the hub may do there, with **Change**.
+3. Run the command on the machine within ten minutes, as the user T3 Code and the agents run as:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | DEVBOX_JOIN=<code> sh -s -- up --root --ops project,deploy,journal,workspace
+```
+
+It updates devbox, runs `daemon.sh` through sudo, and keeps every other flag of the last [`devbox up`](machine.md#what-runs-as-root).
+
+When that user may not use sudo, someone who may runs this, where `dev` is the user. Its devbox has to be up to date:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | DEVBOX_JOIN=<code> sudo --preserve-env=DEVBOX_JOIN sh -s -- --hub https://hub.example.com --trust=<hub key> --workspace dev --ops workspace
@@ -145,5 +153,5 @@ To undo the move, make a new code for the same name. Run the first line as any u
 ```sh
 sudo devboxd uninstall
 devbox workspace release
-DEVBOX_JOIN=<new code> devbox up --spoke --hub-url https://hub.example.com --trust=<hub key>
+DEVBOX_JOIN=<new code> devbox up --no-root --spoke --hub-url https://hub.example.com --trust=<hub key>
 ```
