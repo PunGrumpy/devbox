@@ -141,7 +141,9 @@ const pairs = (changes: readonly Change[], runs: readonly FleetRun[]) => {
     );
 
     const matched = inOrder(
-      asked.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+      asked.toSorted(
+        (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id
+      ),
       alike.toSorted((a, b) => startOf(a) - startOf(b))
     );
 
@@ -167,10 +169,33 @@ const timeOf = ({ at }: Happening) => {
   return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
 };
 
+const sure = (
+  matched: ReadonlyMap<Change, FleetRun>,
+  runs: readonly FleetRun[]
+) => {
+  let kept = [...matched];
+  let before = -1;
+
+  while (kept.length !== before) {
+    before = kept.length;
+
+    const paired = new Set(kept.map(([, ran]) => ran));
+    const left = runs.filter((ran) => !paired.has(ran));
+
+    kept = kept.filter(
+      ([change]) => !left.some((ran) => couldStart(change, ran))
+    );
+  }
+
+  return kept;
+};
+
 /**
  * Everything the hub was asked for and every run its machines report, newest first, with a run on
  * the row of the change that started it. While the hub holds older changes, a run from before the
- * oldest of these may be theirs, so it is on the row of none of these. The All tab leaves it out until
+ * oldest of these may be theirs, so it is on the row of none of these. Nor is a
+ * run on the row of a change that could have started another one, which is on no row: its own change may
+ * be one the page has yet to read. The All tab leaves it out until
  * they are read, so that the list has no gap, unless one of these could have started it by a clock
  * that is behind. The other tabs always show it.
  */
@@ -180,7 +205,7 @@ export const timeline = ({ changes, hasOlder, machines, show }: Told) => {
   const isEarly = (ran: FleetRun) => startOf(ran) < oldest;
 
   const runBy = new Map(
-    [...pairs(changes, runs)].filter(([, ran]) => !isEarly(ran))
+    sure(pairs(changes, runs), runs).filter(([, ran]) => !isEarly(ran))
   );
 
   const paired = new Set(runBy.values());

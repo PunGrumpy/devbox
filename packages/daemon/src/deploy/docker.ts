@@ -413,23 +413,42 @@ export interface Labelled {
   readonly addresses: Readonly<Record<string, string>>;
 }
 
-/** The containers whose `label` is `value`, running or not. */
-export const labelled = (label: string, value: string) =>
+const ABSENT =
+  /no such (?:container|image|network|object|volume)|network \S+ not found/iu;
+
+const areAbsent = ({ stderr }: Ran) =>
+  stderr
+    .trim()
+    .split("\n")
+    .every((line) => ABSENT.test(line));
+
+/** The containers with `label`, a name or a `name=value`, running or not. One that goes meanwhile is left out. */
+export const labelled = (label: string) =>
   Effect.gen(function* () {
     const ids = yield* docker([
       "ps",
       "--all",
       "--quiet",
       "--filter",
-      `label=${label}=${value}`,
+      `label=${label}`,
     ]);
 
     if (ids === "") {
       return [];
     }
 
-    const printed = yield* docker(["container", "inspect", ...ids.split("\n")]);
-    const read = Schema.decodeUnknownOption(Containers)(printed);
+    const ran = yield* asked([
+      "docker",
+      "container",
+      "inspect",
+      ...ids.split("\n"),
+    ]);
+
+    if (ran.code !== 0 && !areAbsent(ran)) {
+      return yield* new DockerError({ message: reasonOf(ran) });
+    }
+
+    const read = Schema.decodeUnknownOption(Containers)(ran.stdout);
 
     if (Option.isNone(read)) {
       return yield* new DockerError({
@@ -462,20 +481,45 @@ export interface Container extends Omit<Labelled, "addresses" | "labels"> {
 
 const RELEASE = /^\d+$/u;
 
+const releasesIn = (containers: readonly Labelled[], project: string) =>
+  containers.flatMap(({ addresses, labels, ...container }) => {
+    const release = labels[RELEASE_LABEL] ?? "";
+
+    return labels[PROJECT_LABEL] === project && RELEASE.test(release)
+      ? [
+          {
+            ...container,
+            release,
+            address: addresses[networkOf(project)] ?? "",
+          } satisfies Container,
+        ]
+      : [];
+  });
+
 /** The containers devboxd made for `project`, running or not. */
 export const containersOf = (project: string) =>
-  Effect.map(labelled(PROJECT_LABEL, project), (containers) =>
-    containers
-      .map(
-        ({ addresses, labels, ...container }) =>
-          ({
-            ...container,
-            release: labels[RELEASE_LABEL] ?? "",
-            address: addresses[networkOf(project)] ?? "",
-          }) satisfies Container
-      )
-      .filter(({ release }) => RELEASE.test(release))
+  Effect.map(labelled(`${PROJECT_LABEL}=${project}`), (containers) =>
+    releasesIn(containers, project)
   );
+
+/** `containersOf` for any project, from one look at them all. */
+export const containersHere = Effect.map(
+  labelled(PROJECT_LABEL),
+  (containers) => (project: string) => releasesIn(containers, project)
+);
+
+/** `builtOf` for any project, from one look at them all. */
+export const builtHere = Effect.map(
+  docker(["image", "ls", "--format", "{{.Repository}}\t{{.Tag}}", "devbox/*"]),
+  (printed) => {
+    const images = printed.split("\n").map((line) => line.split("\t"));
+
+    return (project: string) =>
+      images.flatMap(([repo, tag = ""]) =>
+        repo === `devbox/${project}` && RELEASE.test(tag) ? [tag] : []
+      );
+  }
+);
 
 /** The releases of `project` whose image is on the machine. */
 export const builtOf = (project: string) =>
@@ -495,20 +539,23 @@ export const heldOf = (project: string) =>
     ];
   });
 
-const ABSENT =
-  /no such (?:container|image|network|object|volume)|network \S+ not found/iu;
-
-/** Whether docker holds what `args` inspect. It fails, and does not say no, where docker does not answer. */
-export const exists = (args: readonly string[]) =>
+/** What docker prints for `args`, which name one thing it holds, or null when it holds no such thing. */
+export const unlessGone = (args: readonly string[]) =>
   Effect.gen(function* () {
     const ran = yield* asked(["docker", ...args]);
 
-    if (ran.code === 0 || ABSENT.test(ran.stderr)) {
-      return ran.code === 0;
+    if (ran.code === 0) {
+      return ran.stdout.trim();
     }
 
-    return yield* new DockerError({ message: reasonOf(ran) });
+    return ABSENT.test(ran.stderr)
+      ? null
+      : yield* new DockerError({ message: reasonOf(ran) });
   });
+
+/** Whether docker holds what `args` inspect. It fails, and does not say no, where docker does not answer. */
+export const exists = (args: readonly string[]) =>
+  Effect.map(unlessGone(args), (printed) => printed !== null);
 
 /** Leaves `network` on the machine, made with `args` where there is none. */
 export const settleNetwork = (network: string, args: readonly string[] = []) =>
@@ -522,26 +569,37 @@ export const settleNetwork = (network: string, args: readonly string[] = []) =>
 export const settleProjectNetwork = (project: string) =>
   settleNetwork(networkOf(project), ["--label", `${PROJECT_LABEL}=${project}`]);
 
-/** The volumes on the machine that hold folders of `project`'s, by folder. */
-export const volumesOf = (project: string) =>
+const volumesLabelled = (label: string) =>
   Effect.map(
     docker([
       "volume",
       "ls",
       "--filter",
-      `label=${PROJECT_LABEL}=${project}`,
+      `label=${label}`,
       "--format",
-      `{{.Name}}\t{{.Label "${DATA_LABEL}"}}`,
+      `{{.Name}}\t{{.Label "${PROJECT_LABEL}"}}\t{{.Label "${DATA_LABEL}"}}`,
     ]),
-    (printed) =>
-      printed
-        .split("\n")
-        .flatMap((line) => {
-          const [volume = "", at = ""] = line.split("\t");
+    (printed) => {
+      const volumes = printed.split("\n").map((line) => line.split("\t"));
 
-          return at === "" ? [] : [{ path: at, volume } satisfies ProjectData];
-        })
-        .toSorted((a, b) => a.path.localeCompare(b.path))
+      return (project: string) =>
+        volumes
+          .flatMap(([volume = "", of, at = ""]) =>
+            of === project && at !== ""
+              ? [{ path: at, volume } satisfies ProjectData]
+              : []
+          )
+          .toSorted((a, b) => a.path.localeCompare(b.path));
+    }
+  );
+
+/** `volumesOf` for any project, from one look at them all. */
+export const volumesHere = volumesLabelled(PROJECT_LABEL);
+
+/** The volumes on the machine that hold folders of `project`'s, by folder. */
+export const volumesOf = (project: string) =>
+  Effect.map(volumesLabelled(`${PROJECT_LABEL}=${project}`), (of) =>
+    of(project)
   );
 
 /** The folder on the machine that docker keeps `volume` in. */

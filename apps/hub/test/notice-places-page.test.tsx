@@ -299,6 +299,38 @@ describe("connecting a service", () => {
     expect(text()).not.toContain(GONE);
   });
 
+  test("leaves the keyboard in the form somebody types in when the test of another is refused", async () => {
+    const { promise, resolve } = Promise.withResolvers<Reply>();
+
+    places = [placeOf("1")];
+    await show("slack");
+    await press("Change Team chat");
+    await type("New address", ADDRESS);
+    reply = promise;
+    await submit();
+    await press("Add another");
+    await type("Webhook address", `${ADDRESS}2`);
+    resolve({ body: { error: GONE }, status: 422 });
+    await settledStep();
+
+    expect(text()).toContain(GONE);
+    expect(document.activeElement).toBe(field("Webhook address"));
+  });
+
+  test("forgets a typed address at Cancel", async () => {
+    places = [placeOf("1")];
+    await show("slack");
+    await press("Add another");
+    await type("Webhook address", ADDRESS);
+    await press("Cancel");
+    leftAfter = [];
+    await press("Remove Team chat");
+    await agree();
+
+    expect(rows()).toEqual([]);
+    expect(field("Webhook address").value).toBe("");
+  });
+
   test("says why the hub refused a name or a place too many at the form's foot", async () => {
     await show("slack");
     await type("Webhook address", ADDRESS);
@@ -355,7 +387,7 @@ describe("connecting a service", () => {
 
     await press("Check again");
 
-    expect(field("Webhook address").value).toBe("");
+    expect(field("Webhook address").value).toBe(ADDRESS);
   });
 
   test("shows that command from the start when the hub says it cannot save, until it can", async () => {

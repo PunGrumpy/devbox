@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { useFocusBack } from "@/components/actions";
-import { RefusedOr, useAct } from "@/components/database-acts";
+import { RefusedOr } from "@/components/database-acts";
+import type { useAct } from "@/components/database-acts";
 import { ActionRow, ARRIVE, Input } from "@/components/form";
 import { ACTION, BusyLabel, PRIMARY } from "@/components/frame";
 import { Select } from "@/components/select";
@@ -15,18 +16,24 @@ import {
   databasesIn,
   nameProblem,
   sentName,
+  unseenText,
 } from "@/lib/databases";
-import type { DatabaseVersion, FleetDatabase } from "@/lib/databases";
+import type { FleetDatabase } from "@/lib/databases";
 import { freeName, versionsFrom } from "@/lib/from-dump";
+import type { DumpDraft } from "@/lib/from-dump";
 import type { Machine } from "@/lib/machines";
 import { router } from "@/lib/route";
 import { nameIn } from "@/lib/typed-name";
 
 interface RestoreFormProps {
+  /** Held by what opens the form, which outlives it: its machine can go offline and come back. */
+  acts: ReturnType<typeof useAct>;
+  draft: DumpDraft;
   dump: string;
   from: Pick<FleetDatabase, "machine" | "name" | "version">;
   machines: readonly Machine[];
   onCancel: () => void;
+  onDraft: (draft: DumpDraft) => void;
 }
 
 /**
@@ -34,25 +41,24 @@ interface RestoreFormProps {
  * or a newer one. Then it leads to the new database's page, which shows how that goes.
  */
 export const RestoreForm = ({
+  acts: { act, busy, standOf },
+  draft,
   dump,
   from,
   machines,
   onCancel,
+  onDraft,
 }: RestoreFormProps) => {
   const id = useId();
-  const { act, busy, refused } = useAct();
   const { machine } = from;
 
   const there = databasesIn(machines).filter(
     (each) => each.machine === machine
   );
 
-  const [typed, setTyped] = useState(() => freeName(from.name, there));
+  const typed = draft.name ?? freeName(from.name, there);
   const versions = versionsFrom(from.version);
-
-  const [version, setVersion] = useState<DatabaseVersion>(
-    versions[0] ?? DATABASE_VERSIONS[0]
-  );
+  const version = draft.version ?? versions[0] ?? DATABASE_VERSIONS[0];
 
   const isSending = busy !== null;
 
@@ -60,12 +66,14 @@ export const RestoreForm = ({
 
   const name = nameIn(typed);
   const problem = isSending ? null : nameProblem(name, there);
+  const { isTaken, refused } = standOf(name);
+  const isOff = isSending || problem !== null || isTaken;
 
   const send = async () => {
     const database = { machine, name };
-    const here = window.location.hash;
+    const isHere = router.stay();
 
-    const taken = await act({
+    const done = await act({
       ask: async () =>
         await requestRestore(database, {
           dump,
@@ -75,9 +83,10 @@ export const RestoreForm = ({
         }),
       of: name,
       shows: (snapshot) => databaseNamed(snapshot.machines, database) !== null,
+      unseen: unseenText(database),
     });
 
-    if (taken && window.location.hash === here) {
+    if (done === "shown" && isHere()) {
       router.navigate({ ...database, kind: "database", tab: "overview" });
     }
   };
@@ -88,7 +97,7 @@ export const RestoreForm = ({
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (problem === null && !isSending) {
+        if (!isOff) {
           void send();
         }
       }}
@@ -96,9 +105,12 @@ export const RestoreForm = ({
       <Input
         id={id}
         label="Name of the new database"
-        onChange={setTyped}
+        onChange={(next) => {
+          onDraft({ ...draft, name: next });
+        }}
         placeholder={`${from.name}-restored`}
         problem={problem ?? undefined}
+        readOnly={isSending}
         sent={sentName(typed)}
         shown
         value={typed}
@@ -113,7 +125,7 @@ export const RestoreForm = ({
               const chosen = versions.find((each) => each === next);
 
               if (chosen !== undefined) {
-                setVersion(chosen);
+                onDraft({ ...draft, version: chosen });
               }
             }}
             options={versions.map((each) => ({
@@ -142,7 +154,7 @@ export const RestoreForm = ({
         <button
           aria-busy={isSending}
           className={PRIMARY}
-          disabled={isSending || problem !== null}
+          disabled={isOff}
           type="submit"
         >
           <BusyLabel busy={isSending} idle="Restore" working="Asking…" />

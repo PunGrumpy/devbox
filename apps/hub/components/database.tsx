@@ -46,6 +46,7 @@ import { When } from "@/components/project-releases";
 import { Steps } from "@/components/steps";
 import { SubjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
+import { isGoing } from "@/lib/connects";
 import { listed } from "@/lib/count";
 import { requestDatabaseRemoval } from "@/lib/database-ops";
 import {
@@ -367,7 +368,17 @@ const Connected = ({
   const [open, setOpen] = useState(false);
   const connects = useConnectsOf(database);
   const { machine: on, name } = database;
-  const left = projects === null ? [] : projectsLeft(database, projects);
+
+  const going = new Set(
+    connects.flatMap((each) => (isGoing(each) ? [each.asked.project] : []))
+  );
+
+  const left =
+    projects === null
+      ? []
+      : projectsLeft(database, projects).filter(
+          (each) => !going.has(each.name)
+        );
 
   const canConnect =
     allowed &&
@@ -450,7 +461,7 @@ const Connected = ({
               connect={connect}
               key={connect.asked.project}
               machine={machine}
-              projects={projects ?? []}
+              projects={projects}
             />
           ))}
         </div>
@@ -548,16 +559,17 @@ const RemovePanel = ({ database }: { database: FleetDatabase }) => {
     databaseNamed(machines, database) === null;
 
   const remove = async () => {
-    const here = window.location.hash;
+    const isHere = router.stay();
 
-    const isGone =
-      (await act({
-        ask: async () => await requestDatabaseRemoval(database),
-        of: "remove",
-        shows,
-      })) || (await until(shows, 1));
+    const done = await act({
+      ask: async () => await requestDatabaseRemoval(database),
+      of: "remove",
+      shows,
+    });
 
-    if (isGone && window.location.hash === here) {
+    const isGone = done !== "refused" || (await until(shows, 1));
+
+    if (isGone && isHere()) {
       router.navigate({ kind: "databases" });
     }
   };

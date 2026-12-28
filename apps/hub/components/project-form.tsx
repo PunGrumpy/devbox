@@ -542,6 +542,7 @@ interface SendProps extends Omit<NoteProps, "held"> {
 
 const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
   const held = !busy && project !== null && project.deployment.next !== null;
+  const isTaken = rest.sending.phase === "taken";
 
   useFocusBack(held);
 
@@ -550,7 +551,7 @@ const Send = ({ act, blocked, busy, project, ...rest }: SendProps) => {
       <button
         aria-busy={busy}
         className={PRIMARY}
-        disabled={blocked || held}
+        disabled={blocked || held || isTaken}
         ref={act}
         type="submit"
       >

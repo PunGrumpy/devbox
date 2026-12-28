@@ -46,16 +46,29 @@ type Asking =
       readonly release: string | null;
     }
   | { readonly back: boolean; readonly phase: "sending" }
-  | { readonly message: string; readonly phase: "refused" }
+  | {
+      readonly ended: string | null;
+      readonly isRead: () => boolean;
+      readonly message: string;
+      readonly phase: "refused";
+      readonly started: "maybe" | "no";
+    }
   | { readonly id: string; readonly phase: "taken" };
+
+const NONE_ENDED = "none";
+
+const lastEnded = (releases: Project["releases"]) =>
+  releases.find(({ endedAt }) => endedAt !== null)?.id ?? NONE_ENDED;
 
 /**
  * Deploys `project` or takes it back to the release its machine kept, one request at a time. A
  * request counts as taken once the hub lists its release, so what the page then shows is the deploy
  * on its way, and `onTaken` runs before that, as soon as the machine takes it. What it asks about is
  * forgotten once another deploy starts or the machine keeps another release, since the answer would
- * be to another question. A refusal ends there too: an answer that was lost reads as one, and the
- * release then shows that the machine took it. `giveUp` forgets a question that left the page unanswered.
+ * be to another question. A refusal ends once a release ends that had not by the first read after it:
+ * `ended` is the last one that had, or null until then. One whose answer was lost ends as soon as a
+ * deploy starts, which shows that the machine took it. One the hub refused stays beside a deploy that
+ * somebody else started. `giveUp` forgets a question that left the page unanswered.
  */
 export const useDeploy = (project: Project, onTaken?: () => void) => {
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -68,8 +81,18 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
     setAsking(null);
   }
 
-  if (asking?.phase === "refused" && next !== null) {
-    setAsking({ id: next, phase: "taken" });
+  const ended = lastEnded(project.releases);
+
+  if (asking?.phase === "refused") {
+    if (next !== null && asking.started === "maybe") {
+      setAsking({ id: next, phase: "taken" });
+    } else if (asking.ended === null) {
+      if (asking.isRead()) {
+        setAsking({ ...asking, ended });
+      }
+    } else if (asking.ended !== ended) {
+      setAsking(null);
+    }
   }
 
   const live = useRef(true);
@@ -113,7 +136,15 @@ export const useDeploy = (project: Project, onTaken?: () => void) => {
       setAsking(null);
       markSignedOut();
     } else {
-      setAsking({ message: outcome.message, phase: "refused" });
+      const { message, started } = outcome;
+
+      setAsking({
+        message,
+        started,
+        ended: null,
+        isRead: projectsStore.mark(),
+        phase: "refused",
+      });
       void projectsStore.refresh();
     }
   };
@@ -307,15 +338,21 @@ export const DeployLog = ({
 }) => {
   const read = useDeployLog(project, id, following);
 
+  const empty = () => {
+    if (read === null) {
+      return "Reading what the deploy said.";
+    }
+
+    return read.trouble === null
+      ? "The deploy has said nothing yet."
+      : "This page could not read what the deploy said.";
+  };
+
   return (
     <>
       <LogView
         className="max-h-80"
-        empty={
-          read === null
-            ? "Reading what the deploy said."
-            : "The deploy has said nothing yet."
-        }
+        empty={empty()}
         label={`Deploy log of release ${id}`}
         log={{
           ...EMPTY_LOG,

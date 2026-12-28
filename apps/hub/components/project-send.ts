@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { requestProject, requestSecrets } from "@/lib/project-ops";
 import type { SecretValue } from "@/lib/project-ops";
@@ -17,7 +17,12 @@ export type Sending =
   | { readonly phase: "failed"; readonly message: string }
   | { readonly phase: "idle" }
   | { readonly phase: "sending" }
-  | { readonly phase: "taken"; readonly release: string }
+  | {
+      readonly isHere: () => boolean;
+      readonly named: ProjectName;
+      readonly phase: "taken";
+      readonly release: string;
+    }
   | { readonly phase: "writing" };
 
 const writeTo = async (
@@ -34,8 +39,9 @@ const writeTo = async (
   if (there === undefined) {
     unwrittenStore.add({
       ...named,
+      listed: false,
       secrets: secrets.map(({ name }) => name),
-      why: `${named.machine} has not reported ${named.name} yet.`,
+      why: `${named.machine} did not report ${named.name} in time.`,
     });
 
     return;
@@ -46,6 +52,7 @@ const writeTo = async (
   if (lost.length > 0) {
     unwrittenStore.add({
       ...named,
+      listed: true,
       secrets: lost.map(({ name }) => name),
       why: [...new Set(lost.map(({ why }) => why))].join(" "),
     });
@@ -61,6 +68,20 @@ const isThere = (named: ProjectName) => (projects: readonly Project[]) =>
 
 const holds = (named: ProjectName) =>
   isThere(named)(projectsStore.getState().projects ?? []);
+
+const goOnceListed = ({
+  isHere,
+  named,
+  release,
+}: Extract<Sending, { phase: "taken" }>) => {
+  const isListed = hasRelease(named, release);
+
+  return projectsStore.subscribe(() => {
+    if (isListed(projectsStore.getState().projects ?? []) && isHere()) {
+      router.navigate({ kind: "project", ...named, tab: "overview" });
+    }
+  });
+};
 
 interface Heard {
   readonly onSend: (sent: Pick<Project, "spec">) => void;
@@ -78,12 +99,18 @@ export const useSend = ({ onSend, onTaken }: Heard) => {
   const [sending, setSending] = useState<Sending>({ phase: "idle" });
   const turn = useRef(0);
 
+  useEffect(
+    () => (sending.phase === "taken" ? goOnceListed(sending) : undefined),
+    [sending]
+  );
+
   const watch = async (named: ProjectName, secrets: readonly SecretValue[]) => {
     const mine = turn.current;
 
     if ((await projectsStore.until(isThere(named))) && mine === turn.current) {
       unwrittenStore.add({
         ...named,
+        listed: true,
         secrets: secrets.map(({ name }) => name),
         why: `${named.machine} did not say in time that it took ${named.name}, so they were not sent.`,
       });
@@ -99,7 +126,7 @@ export const useSend = ({ onSend, onTaken }: Heard) => {
     setSending({ phase: "sending" });
     turn.current += 1;
 
-    const here = window.location.hash;
+    const isHere = router.stay();
     const named = { machine, name: spec.name };
     const wasThere = holds(named);
     const outcome = await requestProject(machine, spec);
@@ -128,14 +155,10 @@ export const useSend = ({ onSend, onTaken }: Heard) => {
       await writeTo(named, release, secrets);
     }
 
-    if (window.location.hash !== here) {
-      return;
-    }
-
-    if (shown) {
+    if (!shown) {
+      setSending({ phase: "taken", isHere, named, release });
+    } else if (isHere()) {
       router.navigate({ kind: "project", ...named, tab: "overview" });
-    } else {
-      setSending({ phase: "taken", release });
     }
   };
 

@@ -1,6 +1,6 @@
 import { styleText } from "node:util";
 
-import { BunServices } from "@effect/platform-bun";
+import * as BunServices from "@effect/platform-bun/BunServices";
 import {
   Cause,
   Context,

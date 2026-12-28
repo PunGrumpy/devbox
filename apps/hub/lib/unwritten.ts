@@ -2,6 +2,8 @@ import type { ProjectName } from "@/lib/projects";
 
 /** Secrets typed with a new project that its machine does not have, by name. */
 export interface Unwritten extends ProjectName {
+  /** Whether the machine has said that it has the project, so that its page opens. */
+  readonly listed: boolean;
   readonly secrets: readonly string[];
   readonly why: string;
 }
@@ -13,7 +15,8 @@ const isOf = (one: ProjectName, other: ProjectName) =>
 
 /**
  * The secrets no machine took, kept until the person has seen them: they are sent after the form's
- * page may be gone, so no page of its own could say it. It holds names and never a value.
+ * page may be gone, so no page of its own could say it. It holds names and never a value. `see` takes
+ * the projects there are now, and drops what was said of one that was among them and has gone.
  */
 export const createUnwrittenStore = () => {
   const listeners = new Set<() => void>();
@@ -36,6 +39,22 @@ export const createUnwrittenStore = () => {
     },
     getServerState: () => NONE,
     getState: () => state,
+    see: (projects: readonly ProjectName[]) => {
+      const next = state.flatMap((each) => {
+        if (projects.some((one) => isOf(one, each))) {
+          return [each.listed ? each : { ...each, listed: true }];
+        }
+
+        return each.listed ? [] : [each];
+      });
+
+      if (
+        next.length !== state.length ||
+        next.some((each, at) => each !== state[at])
+      ) {
+        set(next);
+      }
+    },
     wrote: (project: ProjectName, name: string) => {
       set(
         state.flatMap((each) => {

@@ -58,6 +58,8 @@ interface InputProps {
   onChange: (value: string) => void;
   placeholder: string;
   problem: string | undefined;
+  /** Set while what is typed is being sent, so nothing typed since is lost with the answer. */
+  readOnly?: boolean;
   /** Set where what is typed must not be read over a shoulder. */
   secret?: boolean;
   /** What it goes in as, where that is not what was typed. */
@@ -87,6 +89,7 @@ export const Input = ({
   onChange,
   placeholder,
   problem,
+  readOnly = false,
   secret = false,
   sent,
   shown,
@@ -111,6 +114,7 @@ export const Input = ({
     spellCheck: false,
     id,
     placeholder,
+    readOnly,
     value,
   };
 

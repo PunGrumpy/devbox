@@ -4,7 +4,8 @@ import { Schema } from "effect";
 
 /**
  * How long after one check of a live release the next is due. devboxd looks at a project every
- * `LOOK_MS`, so the second look after a check, about a minute later, checks again.
+ * `LOOK_MS`, so the second look after a check, about a minute later, checks again. It counts from when
+ * the check began, so an app that hangs is asked as often as one that answers.
  */
 export const WATCH_MS = 55_000;
 
@@ -72,7 +73,7 @@ const countedIn = (
 };
 
 /**
- * `checks` with one more, at `at`, which met `why`, or null where the release answered. A project
+ * `checks` with one more, begun at `at`, which met `why`, or null where the release answered. A project
  * goes down on the second in a row that fails, and up on the first that does not. One that comes
  * long after the last, as when the machine slept, starts the row again.
  */

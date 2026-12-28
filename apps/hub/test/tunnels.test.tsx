@@ -7,6 +7,8 @@ import { HubPage } from "@/components/hub";
 import { requestAction } from "@/lib/actions";
 import type { Machine } from "@/lib/machines";
 import { snapshotSchema } from "@/lib/machines";
+import { RoleContext } from "@/lib/my-role";
+import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
 
 const HOSTNAME = "t3-edge-7.example.com";
@@ -30,27 +32,30 @@ const machine = (name: string, over: Partial<Machine> = {}) => ({
 const page = (
   address: string,
   machines: readonly ReturnType<typeof machine>[],
-  over: Pick<z.input<typeof snapshotSchema>, "cloudflare" | "tunnels"> = {}
+  over: Pick<z.input<typeof snapshotSchema>, "cloudflare" | "tunnels"> = {},
+  role: Role = "owner"
 ) =>
   renderToStaticMarkup(
-    <HubPage
-      route={parseRoute(address)}
-      snapshot={snapshotSchema.parse({
-        cloudflare: LOGIN,
-        enroll: true,
-        generatedAt: "2026-12-02T10:00:00Z",
-        history: {
-          sampleSeconds: 60,
-          startedAt: "2026-12-02T10:00:00Z",
-          states: {},
-        },
-        machines,
-        tailscale: true,
-        tunnels: MADE,
-        ...over,
-      })}
-      status="signed-in"
-    />
+    <RoleContext value={role}>
+      <HubPage
+        route={parseRoute(address)}
+        snapshot={snapshotSchema.parse({
+          cloudflare: LOGIN,
+          enroll: true,
+          generatedAt: "2026-12-02T10:00:00Z",
+          history: {
+            sampleSeconds: 60,
+            startedAt: "2026-12-02T10:00:00Z",
+            states: {},
+          },
+          machines,
+          tailscale: true,
+          tunnels: MADE,
+          ...over,
+        })}
+        status="signed-in"
+      />
+    </RoleContext>
   );
 
 const CLOUDFLARE = "#/integrations/cloudflare";
@@ -71,6 +76,7 @@ describe("a hostname the hub made", () => {
 
         expect(html).toContain(NOTICE);
         expect(html).toContain(`href="${CLOUDFLARE}"`);
+        expect(html).toContain("Take it down");
       }
 
       const html = page(CLOUDFLARE, machines);
@@ -95,6 +101,20 @@ describe("a hostname the hub made", () => {
   test("can still be taken down at Cloudflare when its machine does not take the unpublish", () => {
     expect(page(CLOUDFLARE, [machine("edge-7", PUBLIC)])).toContain(TAKE_DOWN);
   });
+
+  test.each(["viewer", "member"] as const)(
+    "is named to a %s too, who is not offered to take it down",
+    (role) => {
+      const machines = [machine("edge-1")];
+      const overview = page("", machines, {}, role);
+      const cloudflare = page(CLOUDFLARE, machines, {}, role);
+
+      expect(overview).toContain(NOTICE);
+      expect(overview).not.toContain("Take it down");
+      expect(cloudflare).toContain(HOSTNAME);
+      expect(cloudflare).not.toContain(TAKE_DOWN);
+    }
+  );
 
   test("is not listed once it is gone, nor by a hub too old to say", () => {
     for (const tunnels of [[], undefined]) {

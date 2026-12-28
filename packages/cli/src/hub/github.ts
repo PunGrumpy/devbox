@@ -1,8 +1,6 @@
 import { createHmac } from "node:crypto";
 
 import { Http } from "@devbox/machine/http.ts";
-import { betterAuth } from "better-auth";
-import { genericOAuth } from "better-auth/plugins";
 import { Effect, Option, Result, Schema } from "effect";
 
 import { crossSite, NOT_SET_UP, refuse } from "./login.ts";
@@ -293,8 +291,13 @@ export interface Members {
 const mayComeIn = ({ isInvited, roleOf }: Members, id: string) =>
   Option.isSome(roleOf(id)) || isInvited(id);
 
-const authFor = (signIn: GitHubSignIn, members: Members) =>
-  betterAuth({
+const authFor = async (signIn: GitHubSignIn, members: Members) => {
+  const [{ betterAuth }, { genericOAuth }] = await Promise.all([
+    import("better-auth"),
+    import("better-auth/plugins"),
+  ]);
+
+  return betterAuth({
     appName: "devbox hub",
     baseURL: signIn.origin,
     basePath: "/api/auth",
@@ -363,6 +366,7 @@ const authFor = (signIn: GitHubSignIn, members: Members) =>
       cookies: { oauth_state: { attributes: { sameSite: "lax" } } },
     },
   });
+};
 
 /** `reply` as the response a Worker or the sign-in gives. */
 export const responseOf = (reply: Reply) =>
@@ -443,7 +447,7 @@ const notSetUpGate = (async (request) =>
   await Promise.resolve(notSetUpAnswer(request))) satisfies Gate;
 
 const callerOf = async (
-  auth: ReturnType<typeof authFor>,
+  loadAuth: () => ReturnType<typeof authFor>,
   { isOwned, roleOf }: Members,
   cookie: string | undefined
 ) => {
@@ -452,6 +456,8 @@ const callerOf = async (
   if (cookie === undefined) {
     return signedOut;
   }
+
+  const auth = await loadAuth();
 
   const session = await auth.api
     .getSession({ headers: new Headers({ cookie }) })
@@ -505,7 +511,13 @@ export const gateOf = (
   }
 
   const { origin } = signIn.value;
-  const auth = authFor(signIn.value, members);
+  let auth: ReturnType<typeof authFor> | undefined;
+
+  const loadAuth = async () => {
+    auth ??= authFor(signIn.value, members);
+
+    return await auth;
+  };
 
   return (async (request) => {
     if (!Option.getOrElse(members.isOwned(), () => true)) {
@@ -521,7 +533,7 @@ export const gateOf = (
     if (asked === "route") {
       return {
         ...request,
-        caller: await callerOf(auth, members, request.headers.cookie),
+        caller: await callerOf(loadAuth, members, request.headers.cookie),
       };
     }
 
@@ -535,7 +547,9 @@ export const gateOf = (
       );
     }
 
-    return await auth.handler(
+    const { handler } = await loadAuth();
+
+    return await handler(
       webRequest(
         request,
         origin,

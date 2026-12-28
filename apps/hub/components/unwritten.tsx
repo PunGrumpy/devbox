@@ -25,7 +25,7 @@ export const UnwrittenSecrets = ({
     unwrittenStore.getServerState
   );
 
-  return unwritten.map(({ machine, name, secrets, why }) => (
+  return unwritten.map(({ listed, machine, name, secrets, why }) => (
     <div
       className="edge rounded-panel flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
       key={`${machine}/${name}`}
@@ -38,7 +38,7 @@ export const UnwrittenSecrets = ({
           {signedOut ? " Its Settings tab takes them once you are in." : null}
         </p>
       </div>
-      {signedOut ? null : (
+      {signedOut || !listed ? null : (
         <PageLink
           className={QUIET_LINK}
           href={hrefOf({ machine, name, kind: "project", tab: "settings" })}

@@ -12,15 +12,18 @@ export const isFocusLost = () =>
   document.activeElement.matches(":disabled");
 
 /**
- * Gives focus to `element` when an answer comes, where it would otherwise be on nothing or on the
- * page or a list, which hold it only until there is something better. Nobody is moved off a field
- * they type in.
+ * Whether an answer may move focus: it is on nothing, or on the page or a list, which hold it only
+ * until there is something better.
+ */
+export const isFocusFree = () =>
+  isFocusLost() || document.activeElement?.matches("main, section") === true;
+
+/**
+ * Gives focus to `element` when an answer comes, where it is free. Nobody is moved off a field they
+ * type in.
  */
 export const catchFocus = (element: HTMLElement | null) => {
-  if (
-    isFocusLost() ||
-    document.activeElement?.matches("main, section") === true
-  ) {
+  if (isFocusFree()) {
     element?.focus({ preventScroll: true });
   }
 };

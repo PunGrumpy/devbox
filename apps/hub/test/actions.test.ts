@@ -267,6 +267,18 @@ describe("action eligibility", () => {
     expect(eligibleActions(base, "0.1.14", null)).toEqual(["update", "pair"]);
   });
 
+  test("eligibleActions offers none that the person's role may not ask for", () => {
+    expect(
+      (["viewer", "member", "owner"] as const).map((role) =>
+        eligibleActions(
+          machineWith({ host: host(["reboot"]), role }),
+          "0.1.14",
+          CLOUDFLARE
+        )
+      )
+    ).toEqual([[], [], ["update", "pair", "publish", "reboot"]]);
+  });
+
   test("eligibleActions offers Reboot only where the machine's devboxd allows it and the machine is online", () => {
     expect(
       eligibleActions(machineWith({ host: host(["reboot"]) }), null, null)

@@ -61,7 +61,7 @@ import type {
   Saved,
 } from "@/lib/notice-places";
 import { noticePlacesStore } from "@/lib/notice-places-store";
-import { catchFocus } from "@/lib/page-focus";
+import { catchFocus, isFocusFree } from "@/lib/page-focus";
 import { router } from "@/lib/route";
 import { getNow, getServerNow, markSignedOut, subscribe } from "@/lib/store";
 
@@ -100,22 +100,29 @@ const HINTS: Readonly<Record<NoticeService, Hint>> = {
 };
 
 interface Said {
-  readonly about: string | null;
+  readonly at?: string | undefined;
   readonly isFine: boolean;
   readonly message: string;
 }
 
 type Outcome = Awaited<ReturnType<typeof requestRemoval | typeof requestTest>>;
 
+interface Asked {
+  readonly place: NoticePlace;
+  readonly said: Said | null;
+}
+
+interface Notes {
+  readonly asked: ReadonlyMap<string, Asked>;
+  readonly news: News | null;
+}
+
+const NO_NOTES: Notes = { asked: new Map(), news: null };
+
 interface News {
   readonly message: string;
   readonly service: NoticeService;
 }
-
-const toggled = (kinds: readonly NoticeKind[], kind: NoticeKind) =>
-  kinds.includes(kind)
-    ? kinds.filter((each) => each !== kind)
-    : [...kinds, kind];
 
 interface KindPickerProps {
   busy: boolean;
@@ -168,8 +175,18 @@ const AddressHint = ({ keeps, service }: AddressHintProps) => {
   );
 };
 
+interface Draft {
+  readonly address: string;
+  readonly kinds: Partial<Record<NoticeKind, boolean>>;
+  readonly name: string | null;
+}
+
+const NO_DRAFT: Draft = { address: "", kinds: {}, name: null };
+
 interface PlaceFormProps {
   canSave: boolean;
+  draft: Draft;
+  onDraft: (draft: Draft) => void;
   onClose: (() => void) | null;
   onRefused?: () => Promise<void>;
   onSaved: (
@@ -223,6 +240,7 @@ const AddressField = ({
       onChange={onChange}
       placeholder={HINTS[service].placeholder}
       problem={refused ?? problem ?? undefined}
+      readOnly={phase.kind === "sending"}
       secret
       shown={refused !== null || phase.kind === "tried"}
       value={value}
@@ -262,10 +280,12 @@ const noteOf = (
   );
 };
 
-// WARNING: an address is in this component's state alone. It must reach no store, page address or log.
+// WARNING: an address is in the draft that the component with this form holds, and nowhere else. It must reach no store, page address or log.
 const PlaceForm = ({
   canSave,
+  draft,
   onClose,
+  onDraft,
   onRefused,
   onSaved,
   onSignedOut,
@@ -277,14 +297,11 @@ const PlaceForm = ({
   const id = useId();
   const { name: serviceName } = INTEGRATIONS[service];
   const isNew = place === null;
-  const [address, setAddress] = useState("");
+  const { address } = draft;
+  const name = draft.name ?? place?.name ?? freeName(serviceName, others);
 
-  const [name, setName] = useState(
-    place?.name ?? freeName(serviceName, others)
-  );
-
-  const [kinds, setKinds] = useState<readonly NoticeKind[]>(
-    place?.kinds ?? FIRST_KINDS
+  const kinds = NOTICE_KINDS.filter(
+    (kind) => draft.kinds[kind] ?? (place?.kinds ?? FIRST_KINDS).includes(kind)
   );
 
   const newerKinds = place?.newerKinds ?? [];
@@ -339,16 +356,23 @@ const PlaceForm = ({
 
     if (outcome.value.kind === "not-sent") {
       const { why } = outcome.value;
+      const isFree = isFocusFree();
 
       flushSync(() => {
         setPhase({ address: true, kind: "refused", why });
       });
-      goTo("address");
+
+      if (isFree) {
+        goTo("address");
+      }
 
       return;
     }
 
-    setAddress("");
+    if (outcome.value.kind === "saved") {
+      onDraft({ ...draft, address: "" });
+    }
+
     await onSaved(outcome.value);
     setPhase({ kind: "idle" });
   };
@@ -369,11 +393,11 @@ const PlaceForm = ({
       ref={ref}
     >
       <div className="flex flex-col gap-4 p-4">
-        {canSave ? (
+        {canSave || address !== "" ? (
           <AddressField
             id={idOf("address")}
             onChange={(typed) => {
-              setAddress(typed);
+              onDraft({ ...draft, address: typed });
               setPhase({ kind: "idle" });
             }}
             phase={phase}
@@ -388,11 +412,12 @@ const PlaceForm = ({
           id={idOf("name")}
           label="Name"
           onChange={(typed) => {
-            setName(typed);
+            onDraft({ ...draft, name: typed });
             setPhase({ kind: "idle" });
           }}
           placeholder={serviceName}
           problem={problems.name ?? undefined}
+          readOnly={sending}
           shown={phase.kind === "tried"}
           value={name}
         />
@@ -400,7 +425,10 @@ const PlaceForm = ({
           busy={sending}
           kinds={kinds}
           onToggle={(kind) => {
-            setKinds((was) => toggled(was, kind));
+            onDraft({
+              ...draft,
+              kinds: { ...draft.kinds, [kind]: !kinds.includes(kind) },
+            });
           }}
         />
         <p className="text-muted text-xs">
@@ -470,6 +498,7 @@ const NoStoreKey = ({ onAgain }: { onAgain: () => Promise<void> }) => (
 interface PlaceProps {
   canSave: boolean;
   now: number;
+  onOpened: (place: NoticePlace) => void;
   onRefused: (place: NoticePlace) => Promise<void>;
   onSaid: (said: Said | null) => void;
   onSettled: (
@@ -583,12 +612,18 @@ const TestPlace = ({
 
     const outcome = await requestTest(place);
 
-    setPhase("idle");
-    await onSettled(outcome, place, null);
+    const settled = onSettled(outcome, place, null);
 
     if (outcome.ok && troubleOf(outcome.value) === null) {
-      onSaid({ about: place.id, isFine: true, message: "The test arrived." });
+      onSaid({
+        at: outcome.value.last?.at,
+        isFine: true,
+        message: "The test arrived.",
+      });
     }
+
+    setPhase("idle");
+    await settled;
   };
 
   return (
@@ -607,15 +642,45 @@ const TestPlace = ({
   );
 };
 
+const isOlder = ({ at }: Said, { last }: NoticePlace) =>
+  at !== undefined && last !== null && Date.parse(at) < Date.parse(last.at);
+
+const useClosable = () => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [draft, setDraft] = useState(NO_DRAFT);
+
+  return {
+    draft,
+    isOpen,
+    setDraft,
+    close: () => {
+      setIsOpen(false);
+      setDraft(NO_DRAFT);
+    },
+    open: () => {
+      setIsOpen(true);
+    },
+  };
+};
+
 const Place = (props: PlaceProps) => {
-  const { canSave, now, onRefused, onSaved, onSignedOut, place, places, said } =
-    props;
+  const {
+    canSave,
+    now,
+    onOpened,
+    onRefused,
+    onSaved,
+    onSignedOut,
+    place,
+    places,
+    said,
+  } = props;
 
   const may = useMay();
   const change = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const [changing, setChanging] = useState(false);
-  const isChanging = changing && may("change-notice-place");
+  const { close, draft, isOpen, open, setDraft } = useClosable();
+  const isChanging = isOpen && may("change-notice-place");
 
   useFocusNext(change, isChanging);
 
@@ -624,15 +689,18 @@ const Place = (props: PlaceProps) => {
       <li>
         <PlaceForm
           canSave={canSave}
-          onClose={() => {
-            setChanging(false);
-          }}
+          draft={draft}
+          onClose={close}
+          onDraft={setDraft}
           onRefused={async () => {
             await onRefused(place);
           }}
           onSaved={async (saved) => {
             await onSaved(saved);
-            setChanging(false);
+
+            if (saved.kind === "saved") {
+              close();
+            }
           }}
           onSignedOut={onSignedOut}
           others={places.filter(({ id }) => id !== place.id)}
@@ -656,7 +724,8 @@ const Place = (props: PlaceProps) => {
       className={replaces ? SMALL_PRIMARY : SMALL_ACTION}
       onClick={() => {
         openIn(form, () => {
-          setChanging(true);
+          onOpened(place);
+          open();
         });
       }}
       ref={change}
@@ -672,7 +741,7 @@ const Place = (props: PlaceProps) => {
         <p className="font-heading text-fg text-sm">{place.name}</p>
         <p>{`${place.host}, added by ${place.addedBy}. ${hearsText(place.kinds)}`}</p>
         <div aria-live="polite">
-          {said === null ? (
+          {said === null || isOlder(said, place) ? (
             <LastSend now={now} place={place} />
           ) : (
             <SaidLine said={said} />
@@ -699,29 +768,35 @@ const SaidLine = ({ said: { isFine, message } }: { said: Said }) =>
   );
 
 interface NewsLineProps {
-  gone: NoticePlace | null;
+  gone: readonly NoticePlace[];
   news: News | null;
 }
 
 const NewsLine = ({ gone, news }: NewsLineProps) => (
   <div
     aria-live="polite"
-    className={gone === null ? "sr-only" : "text-sm wrap-anywhere"}
+    className={gone.length === 0 ? "sr-only" : "text-sm wrap-anywhere"}
   >
-    {gone === null
+    {gone.length === 0
       ? news?.message
-      : `${gone.name} is no longer on this hub. It was removed while this page was open.`}
+      : gone.map(({ id, name }) => (
+          <p key={id}>
+            {`${name} is no longer on this hub. It was removed while this page was open.`}
+          </p>
+        ))}
   </div>
 );
 
 const goneFrom = (
   places: readonly NoticePlace[],
-  asked: NoticePlace | null,
+  asked: Notes["asked"],
   service: NoticeService
 ) =>
-  asked?.service === service && places.every(({ id }) => id !== asked.id)
-    ? asked
-    : null;
+  [...asked.values()].flatMap(({ place }) =>
+    place.service === service && places.every(({ id }) => id !== place.id)
+      ? [place]
+      : []
+  );
 
 const FromSettings = ({ settings }: { settings: HubSettings }) => (
   <Setting
@@ -767,11 +842,10 @@ export const NoticePlaces = ({
   const page = useRef<HTMLElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const start = useRef<HTMLButtonElement>(null);
-  const [adding, setAdding] = useState(false);
+  const { close, draft, isOpen: adding, open, setDraft } = useClosable();
   const [lacksKey, setLacksKey] = useState(false);
-  const [said, setSaid] = useState<Said | null>(null);
-  const [news, setNews] = useState<News | null>(null);
-  const [asked, setAsked] = useState<NoticePlace | null>(null);
+  const [notes, setNotes] = useState(NO_NOTES);
+  const { asked, news } = notes;
   const { name } = INTEGRATIONS[service];
   const own = brokenFirst(places.filter((each) => each.service === service));
   const host = settings?.notices?.host;
@@ -789,6 +863,22 @@ export const NoticePlaces = ({
   useFocusNext(page, isOpen);
   useFocusNext(page, isKeyless);
 
+  const note = (place: NoticePlace, said: Said | null) => {
+    setNotes((was) => ({
+      asked: new Map([...was.asked, [place.id, { place, said }]]),
+      news: null,
+    }));
+  };
+
+  const forgetGone = () => {
+    const here = new Set(places.map(({ id }) => id));
+
+    setNotes((was) => ({
+      ...was,
+      asked: new Map([...was.asked].filter(([id]) => here.has(id))),
+    }));
+  };
+
   const refreshAfter = async (about: NoticePlace) => {
     await noticePlacesStore.refresh();
 
@@ -802,8 +892,7 @@ export const NoticePlaces = ({
   };
 
   const onRefused = async (about: NoticePlace) => {
-    setNews(null);
-    setAsked(about);
+    note(about, null);
     await refreshAfter(about);
   };
 
@@ -818,13 +907,18 @@ export const NoticePlaces = ({
       return;
     }
 
-    setAsked(removed === null ? about : null);
-    setNews(removed === null ? null : { message: removed, service });
-    setSaid(
-      outcome.ok
-        ? null
-        : { about: about.id, isFine: false, message: outcome.message }
-    );
+    if (removed === null) {
+      note(
+        about,
+        outcome.ok ? null : { isFine: false, message: outcome.message }
+      );
+    } else {
+      setNotes((was) => ({
+        asked: new Map([...was.asked].filter(([id]) => id !== about.id)),
+        news: { message: removed, service },
+      }));
+    }
+
     await refreshAfter(about);
   };
 
@@ -835,21 +929,33 @@ export const NoticePlaces = ({
       return;
     }
 
-    setSaid(null);
-    setNews(null);
-    setAsked(null);
+    forgetGone();
+    setNotes((was) => ({
+      asked: new Map([...was.asked].filter(([id]) => id !== saved.place.id)),
+      news: null,
+    }));
     await noticePlacesStore.refresh();
-    setAdding(false);
-    setNews({
-      message: `Saved ${saved.place.name}.`,
-      service: saved.place.service,
-    });
+    setNotes((was) => ({
+      ...was,
+      news: {
+        message: `Saved ${saved.place.name}.`,
+        service: saved.place.service,
+      },
+    }));
 
     if (saved.place.service !== service) {
       router.navigate({
         integration: saved.place.service,
         kind: "integrations",
       });
+    }
+  };
+
+  const onAdded: PlaceFormProps["onSaved"] = async (saved) => {
+    await onSaved(saved);
+
+    if (saved.kind === "saved") {
+      close();
     }
   };
 
@@ -878,14 +984,10 @@ export const NoticePlaces = ({
     return isOpen ? (
       <PlaceForm
         canSave
-        onClose={
-          isConnected
-            ? () => {
-                setAdding(false);
-              }
-            : null
-        }
-        onSaved={onSaved}
+        draft={draft}
+        onClose={isConnected ? close : null}
+        onDraft={setDraft}
+        onSaved={onAdded}
         onSignedOut={markSignedOut}
         others={places}
         place={null}
@@ -897,9 +999,7 @@ export const NoticePlaces = ({
         <button
           className={ACTION}
           onClick={() => {
-            openIn(form, () => {
-              setAdding(true);
-            });
+            openIn(form, open);
           }}
           ref={start}
           type="button"
@@ -929,14 +1029,24 @@ export const NoticePlaces = ({
                 canSave={canSave}
                 key={place.id}
                 now={now}
+                onOpened={(opened) => {
+                  forgetGone();
+                  note(opened, asked.get(opened.id)?.said ?? null);
+                }}
                 onRefused={onRefused}
-                onSaid={setSaid}
+                onSaid={(told) => {
+                  if (told === null) {
+                    forgetGone();
+                  }
+
+                  note(place, told);
+                }}
                 onSaved={onSaved}
                 onSettled={onSettled}
                 onSignedOut={markSignedOut}
                 place={place}
                 places={places}
-                said={said?.about === place.id ? said : null}
+                said={asked.get(place.id)?.said ?? null}
                 settings={settings}
               />
             ))}

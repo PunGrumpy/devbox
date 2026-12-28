@@ -52,10 +52,11 @@
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
     "./spoke.ts": "./src/spoke.ts",
+    "./together.ts": "./src/together.ts",
     "./workspace.ts": "./src/workspace.ts"
   },
   "scripts": {
-    "build": "bun build src/main.ts --compile --minify --outfile dist/devboxd",
+    "build": "bun build src/main.ts --compile --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/devboxd",
     "release": "bun src/release.ts",
     "typecheck": "tsrs --noEmit",
     "verify": "tla -workers 4 \"models/*.tla.ts\""

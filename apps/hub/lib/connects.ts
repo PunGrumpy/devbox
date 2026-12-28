@@ -21,7 +21,13 @@ export interface Connect {
   /** The project's newest release when it was asked for, which has no address of it yet. */
   readonly newest: string | null;
   readonly phase: ConnectPhase;
+  /** When its machine last sent a list with the database in it, or null while none came. */
+  readonly seenAt: string | null;
 }
+
+/** Whether a connection is on its way, so that nothing asks for the same one again. */
+export const isGoing = ({ phase }: Pick<Connect, "phase">) =>
+  phase === "sending" || phase === "waiting";
 
 const isConnect = (one: Connect, other: Connect) =>
   isDatabase(one.database, other.database) &&
@@ -39,7 +45,9 @@ interface Hub {
 /**
  * What this page connects, as a store React can follow. A new database takes no project until it is
  * up, so its project waits here, wherever in the hub the person goes meanwhile, and is lost with the
- * page. What was sent stays listed, so each page can offer the deploy that brings the address in.
+ * page. The database is gone once a newer list of its machine is without it, and one that no list had
+ * yet is still to come. What was sent stays listed, so each page can offer the deploy that brings the
+ * address in.
  */
 export const createConnects = (request: FetchLike, hub: Hub) => {
   const listeners = new Set<() => void>();
@@ -89,9 +97,53 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
     }
   };
 
+  const goneText = ({ database, seenAt }: Connect, { machines }: Snapshot) => {
+    const machine = machines.find(({ name }) => name === database.machine);
+
+    if (machine === undefined) {
+      return `${database.machine} is no longer on this hub.`;
+    }
+
+    const { host } = machine;
+
+    const isLater =
+      host?.databases !== undefined &&
+      seenAt !== null &&
+      Date.parse(host.receivedAt) > Date.parse(seenAt);
+
+    return isLater
+      ? `${database.machine} has no ${database.name} any more.`
+      : null;
+  };
+
+  const seeAgain = (connect: Connect, { machines }: Snapshot) => {
+    const seenAt = machines.find(
+      ({ name }) => name === connect.database.machine
+    )?.host?.receivedAt;
+
+    if (seenAt !== undefined && seenAt !== connect.seenAt) {
+      put({ ...connect, seenAt });
+    }
+  };
+
+  const lookAt = (connect: Connect, snapshot: Snapshot) => {
+    const database = databaseNamed(snapshot.machines, connect.database);
+
+    if (database === null) {
+      const message = goneText(connect, snapshot);
+
+      if (message !== null) {
+        put({ ...connect, message, phase: "refused" });
+      }
+    } else if (isFree(database)) {
+      void send(connect);
+    } else {
+      seeAgain(connect, snapshot);
+    }
+  };
+
   const look = () => {
     const waiting = connects.filter(({ phase }) => phase === "waiting");
-    const machines = hub.getSnapshot()?.machines ?? [];
 
     if (waiting.length === 0) {
       unwatch?.();
@@ -100,12 +152,14 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
       return;
     }
 
-    for (const connect of waiting) {
-      const database = databaseNamed(machines, connect.database);
+    const snapshot = hub.getSnapshot();
 
-      if (database !== null && isFree(database)) {
-        void send(connect);
-      }
+    if (snapshot === null) {
+      return;
+    }
+
+    for (const connect of waiting) {
+      lookAt(connect, snapshot);
     }
   };
 
@@ -113,18 +167,27 @@ export const createConnects = (request: FetchLike, hub: Hub) => {
     connect: (database: DatabaseName, asked: ConnectAsked) => {
       const { machine, name } = database;
 
-      put({
+      const connect = {
         asked,
         database: { machine, name },
         message: null,
         newest: null,
         phase: "waiting",
-      });
+        seenAt: null,
+      } satisfies Connect;
 
+      if (connects.some((each) => isGoing(each) && isConnect(each, connect))) {
+        return;
+      }
+
+      put(connect);
       unwatch ??= hub.subscribe(look);
       look();
     },
-    forget: drop,
+    forget: (connect: Connect) => {
+      drop(connect);
+      look();
+    },
     getConnects: () => connects,
     subscribe: (listener: () => void) => {
       listeners.add(listener);

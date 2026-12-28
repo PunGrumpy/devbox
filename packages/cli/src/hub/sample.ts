@@ -162,7 +162,10 @@ export const tick = (
     minute
   );
 
-  const received = receivedOf(withPeers(kv, withHalves(kv, attachments), now));
+  const received = receivedOf(
+    withPeers(kv, withHalves(halvesIn(kv), attachments), now)
+  );
+
   const at = DateTime.makeUnsafe(now);
   const roster = nextRoster(before.roster, received, at);
 
@@ -268,7 +271,21 @@ export const passOverHalf = (kv: Kv, name: string, why: string) => {
   }
 };
 
-const withHalves = (kv: Kv, attachments: readonly Attachment[]) =>
+const halvesIn = (kv: Kv) => {
+  const read = new Map<string, ReturnType<typeof halfOf>>();
+
+  return (name: string) => {
+    const key = halfKey(name);
+    const half = read.get(key) ?? halfOf(kv, name);
+    read.set(key, half);
+
+    return half;
+  };
+};
+
+type Halves = ReturnType<typeof halvesIn>;
+
+const withHalves = (halves: Halves, attachments: readonly Attachment[]) =>
   attachments.map((attachment) => {
     const { latest } = attachment;
 
@@ -279,7 +296,7 @@ const withHalves = (kv: Kv, attachments: readonly Attachment[]) =>
     const { report } = latest;
     const heardOfT3 = report.workspace?.missing === null;
 
-    return Option.match(halfOf(kv, attachment.name), {
+    return Option.match(halves(attachment.name), {
       onNone: () => attachment,
       onSome: ({ half }) =>
         ({
@@ -398,7 +415,7 @@ const withPeers = (kv: Kv, attachments: readonly Attachment[], now: number) => {
 const NO_HALF = { receivedAt: null, passedOver: null } satisfies ServedHalf;
 
 const servedHalfOf = (
-  kv: Kv,
+  halves: Halves,
   machine: Pick<HubMachine, "name" | "workspace">
 ) => {
   if (machine.workspace === undefined) {
@@ -406,7 +423,7 @@ const servedHalfOf = (
   }
 
   return {
-    half: Option.match(halfOf(kv, machine.name), {
+    half: Option.match(halves(machine.name), {
       onNone: () => NO_HALF,
       onSome: ({ receivedAt, passedOver }) =>
         ({
@@ -465,6 +482,67 @@ const noHistory = (startedAt: string) =>
     vitals: {},
   }) satisfies History;
 
+const seenAt = (
+  kv: Kv,
+  attachments: readonly Attachment[],
+  now: number,
+  signer: Pick<Signer, "key" | "fingerprint"> | null,
+  saved: Saved
+) => {
+  const sampled = sampledMinute(kv);
+
+  const end = Option.match(sampled, {
+    onNone: () => now,
+    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
+  });
+
+  const kept = readAt(kv, end);
+  const resumed = Option.isSome(sampled) ? kept : undefined;
+  const halves = halvesIn(kv);
+
+  const snapshot = fleetSnapshot(
+    receivedOf(withPeers(kv, withHalves(halves, attachments), now)),
+    DateTime.makeUnsafe(now),
+    signer?.fingerprint,
+    kept?.roster
+  );
+
+  return {
+    day: { end, kept: resumed?.history },
+    machines: {
+      ...snapshot,
+      machines: snapshot.machines.map((m) => ({
+        ...m,
+        tunnel: tunnelOf(saved.tunnels, m.name),
+        ...hostIn(kv, m),
+        ...servedHalfOf(halves, m),
+      })),
+      looping: loopingOf(resumed?.units),
+      backupTroubles: backupTroublesOf(resumed?.backups),
+      projectTroubles: projectTroublesOf(resumed?.projects),
+      outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
+      watched: watchedOf(kept?.watched, snapshot.machines),
+      latest: { t3: keptLatestT3(kv) },
+      key: signer?.key ?? null,
+      tunnels: madeAt(saved.tunnels),
+      cloudflare: saved.cloudflare,
+      enroll: true,
+    } satisfies Omit<Served, "history">,
+  };
+};
+
+/**
+ * `served` without the history of the samples, for what does not show it. The day's samples are most
+ * of what the hub keeps, so reading them is most of what `served` costs.
+ */
+export const servedNow = (
+  kv: Kv,
+  attachments: readonly Attachment[],
+  now: number,
+  signer: Pick<Signer, "key" | "fingerprint"> | null = null,
+  saved: Saved = NOTHING_SAVED
+) => seenAt(kv, attachments, now, signer, saved).machines;
+
 /**
  * The machines whose sockets are open, as their reports say, and every other machine the hub
  * remembers, as offline, each with the latest inventory the hub kept of it, the history of the
@@ -479,46 +557,12 @@ export const served = (
   signer: Pick<Signer, "key" | "fingerprint"> | null = null,
   saved: Saved = NOTHING_SAVED
 ) => {
-  const sampled = sampledMinute(kv);
-
-  const end = Option.match(sampled, {
-    onNone: () => now,
-    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
-  });
-
-  const kept = readAt(kv, end);
-  const resumed = Option.isSome(sampled) ? kept : undefined;
-
-  const snapshot = fleetSnapshot(
-    receivedOf(withPeers(kv, withHalves(kv, attachments), now)),
-    DateTime.makeUnsafe(now),
-    signer?.fingerprint,
-    kept?.roster
-  );
+  const { day, machines } = seenAt(kv, attachments, now, signer, saved);
 
   const history: History =
-    resumed?.history === undefined
-      ? noHistory(snapshot.generatedAt)
-      : dayAt(kv, resumed.history, Math.floor(end / SAMPLE_MS));
+    day.kept === undefined
+      ? noHistory(machines.generatedAt)
+      : dayAt(kv, day.kept, Math.floor(day.end / SAMPLE_MS));
 
-  return {
-    ...snapshot,
-    machines: snapshot.machines.map((m) => ({
-      ...m,
-      tunnel: tunnelOf(saved.tunnels, m.name),
-      ...hostIn(kv, m),
-      ...servedHalfOf(kv, m),
-    })),
-    history,
-    looping: loopingOf(resumed?.units),
-    backupTroubles: backupTroublesOf(resumed?.backups),
-    projectTroubles: projectTroublesOf(resumed?.projects),
-    outages: outagesOf(kept?.outages, resumed?.watch, snapshot.machines),
-    watched: watchedOf(kept?.watched, snapshot.machines),
-    latest: { t3: keptLatestT3(kv) },
-    key: signer?.key ?? null,
-    tunnels: madeAt(saved.tunnels),
-    cloudflare: saved.cloudflare,
-    enroll: true,
-  } satisfies Served;
+  return { ...machines, history } satisfies Served;
 };

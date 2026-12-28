@@ -72,6 +72,13 @@ main() {
     set -- "$@" "$arg"
   done
 
+  # devboxd v0.2.0 and older run what the bunfig.toml of the folder they start in names, as root here.
+  case $binary in
+    "" | /*) ;;
+    *) binary=$PWD/$binary ;;
+  esac
+  cd /
+
   [ -n "$hub" ] || fail "name the hub this machine reports to with --hub: $again"
   [ -n "${DEVBOX_JOIN:-}" ] || [ -n "$state" ] || [ -s "$token" ] ||
     fail "this machine has not joined a hub yet, and no code came in DEVBOX_JOIN. Make one on the hub's page, and keep --preserve-env, which has sudo pass it on: $again"

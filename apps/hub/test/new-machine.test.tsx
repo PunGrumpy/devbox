@@ -39,6 +39,7 @@ const DOCKER_PAGES = "https://docs.docker.com/engine/install/";
 
 let answer = { body: "{}", status: 503 };
 let asked: string[] = [];
+let ready: Promise<unknown> = Promise.resolve();
 
 GlobalRegistrator.register({
   settings: {
@@ -48,6 +49,7 @@ GlobalRegistrator.register({
           asked.push(
             `${new URL(request.url).pathname} ${await request.text()}`.trim()
           );
+          await ready;
 
           return new window.Response(answer.body, {
             headers: { "content-type": "application/json" },
@@ -148,6 +150,7 @@ const show = async (
 beforeEach(() => {
   answer = { body: "{}", status: 503 };
   asked = [];
+  ready = Promise.resolve();
 });
 
 afterEach(async () => {
@@ -458,6 +461,43 @@ describe("a server someone has", () => {
       "Edge-7 is connected already, so this page cannot tell the new server from it until the old one stops."
     );
     expect(command()).toContain(" --name Edge-7 ");
+  });
+
+  test("does not take what came back under the name while the code was made for the new server", async () => {
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    const old = server("edge-7");
+
+    answer = codeFor("edge-7");
+    ready = promise;
+    await show();
+    await type("edge-7");
+    await submit();
+    await show([old]);
+    await settledStep(() => {
+      resolve(undefined);
+    });
+    await show([{ ...old }]);
+
+    expect(text()).toContain("edge-7 is connected already");
+    expect(command()).toBe(JOIN);
+  });
+
+  test("finds the new server when what held the name stopped while the code was made", async () => {
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+
+    answer = codeFor("edge-7");
+    ready = promise;
+    await show([server("edge-7")]);
+    await type("edge-7");
+    await submit();
+    await show();
+    await settledStep(() => {
+      resolve(undefined);
+    });
+    await show([server("edge-7")]);
+
+    expect(links("#/projects/new?machine=edge-7")).toEqual(["New project"]);
+    expect(command()).toBe("");
   });
 
   test("a server that takes no projects leads to its own page, and says nothing of Docker", async () => {

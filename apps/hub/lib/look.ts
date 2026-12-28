@@ -292,6 +292,8 @@ export const needsALook = (
 ) => projectLooks(project, troubles, 0).length > 0;
 
 interface Heard {
+  /** Whether `projects` is all the hub has now, so that one it leaves out has gone. */
+  readonly isWhole?: boolean;
   readonly items: readonly Item[];
   readonly machines: readonly Machine[];
   readonly now: number;
@@ -536,13 +538,14 @@ const timeOf = ({ at }: Look) => (at === null ? 0 : Date.parse(at));
  * Everything that needs a look, newest first: what each machine raises, every place the last notice
  * did not reach, and every project that is down, waits for its deploy key, or whose last deploy or
  * backup failed. The hub finds project `troubles` itself, and those stand for each project the page
- * has not read, or could not. Backups that stopped working are always its word. It sends none for databases, so those are read from what
+ * has not read, or could not, and for none once it has read them all. Backups that stopped working are always its word. It sends none for databases, so those are read from what
  * their machine reports: one that failed, does not run, or whose last backup failed. A device that is
  * only on the tailnet raises nothing here, as on Home, and what an offline machine runs is left to
  * that machine, since what the hub knows of it is old. With no machine at all there is no page to
  * look at any of it on, so nothing does.
  */
 export const looksOf = ({
+  isWhole = false,
   items,
   machines,
   now,
@@ -568,9 +571,11 @@ export const looksOf = ({
         projectLooks(project, troubles, now)
       )
     ),
-    ...unreadLooks({ now, projects, troubles }, reporting).map<Look>(
-      (look) => ({ ...look, ...UNREAD })
-    ),
+    ...(isWhole
+      ? []
+      : unreadLooks({ now, projects, troubles }, reporting).map<Look>(
+          (look) => ({ ...look, ...UNREAD })
+        )),
     ...databasesIn(machines).flatMap<Look>((database) => {
       const machine = reporting.get(database.machine);
 

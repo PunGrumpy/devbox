@@ -50,14 +50,15 @@ A change to any of them is a release too, so going back brings back the port and
 
 1. Name the repo by ssh, as `git@github.com:example/web.git`, and deploy. The first deploy fails, since the repo does not know the machine yet.
 2. Copy the deploy key the project now shows, and add it to the repo as a read-only deploy key.
-3. Deploy again. A project that [deploys each push](#deploy-each-push) does that by itself within a minute.
+3. Deploy again. A project that [deploys each push](#deploy-each-push) does that by itself within a few minutes.
 
 The key is for this project alone, and its private half never leaves the machine. Images from a private registry do not work, and submodules stay empty.
 
 ### Deploy each push
 
-Under **More settings**, set **Deploys** to **On each push**. In the API that is `follow`. The machine then asks the repo once a minute where the branch is, and deploys a commit it has not deployed. The repo needs no webhook.
+Under **More settings**, set **Deploys** to **On each push**. In the API that is `follow`. The machine then asks the repo every 20 seconds where the branch is, and deploys a commit it has not deployed. A machine with more than 16 such projects asks less often, down to once a minute. The repo needs no webhook.
 
+- A repo the machine cannot read is asked less and less often, down to every four minutes. Ask for a deploy to have it read at once.
 - A commit that failed is not tried again by itself. Push a fix, or ask for a deploy.
 - A rollback stays until the next commit.
 - Commits pushed while a deploy runs become one release, of the newest.

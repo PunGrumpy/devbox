@@ -430,7 +430,7 @@ const replyOrAsk = (
   return {
     status: 200,
     headers: { ...NO_STORE, "content-type": "application/json; charset=utf-8" },
-    body: `${JSON.stringify(hub.snapshot, null, 2)}\n`,
+    body: `${JSON.stringify(hub.snapshot)}\n`,
   } satisfies Reply;
 };
 

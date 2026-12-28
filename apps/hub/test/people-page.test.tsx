@@ -242,6 +242,13 @@ const agree = async () => {
   await settledStep();
 };
 
+const picker = () =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      "button[aria-haspopup=listbox]"
+    ),
+  ].at(-1);
+
 const add = async (login: string) => {
   const input = document.querySelector("input");
 
@@ -344,6 +351,7 @@ const setClipboard = (state: PermissionState) => {
 describe("inviting somebody", () => {
   test("one press makes the invite and copies its link, and the field is ready for the next", async () => {
     await show("owner");
+    people = [...PEOPLE, { id: "7171", login: "octocat", role: "viewer" }];
     await add("@octocat");
 
     expect(changes).toEqual([
@@ -650,6 +658,27 @@ const point = async (target: Element | null | undefined) => {
 
 const OTHERS = { ...FRIEND, for: "another@example.com", id: "2" };
 
+test("a new link the browser did not copy leaves the keyboard in the name somebody types meanwhile", async () => {
+  const { promise, resolve } = Promise.withResolvers<null>();
+
+  setClipboard("denied");
+  invites = [FRIEND];
+  await show("owner");
+  await press("Copy a new link for friend@example.com");
+  held = promise;
+  await agree();
+  await settledStep(() => {
+    field()?.focus();
+  });
+  await settledStep(() => {
+    resolve(null);
+  });
+  await settledStep();
+
+  expect(document.body.textContent).toContain("Your browser did not copy it.");
+  expect(document.activeElement).toBe(field());
+});
+
 describe("what others change meanwhile", () => {
   test("comes by itself in 15 seconds, and waits while a pointer is on a row", async () => {
     jest.useFakeTimers();
@@ -785,6 +814,33 @@ describe("what others change meanwhile", () => {
 });
 
 describe("taking a person out", () => {
+  test("offers no second role while one is being given, and keeps the keyboard", async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+
+    held = promise;
+    await show("owner");
+    picker()?.focus();
+    await settledStep(() => {
+      picker()?.click();
+    });
+    await settledStep(() => {
+      [...document.querySelectorAll<HTMLElement>("[role=option]")]
+        .find(({ textContent }) => textContent === "Viewer")
+        ?.click();
+    });
+
+    expect(changes).toEqual(['PUT /api/people/5151 {"role":"viewer"}']);
+    expect(picker()?.disabled).toBe(true);
+
+    await settledStep(() => {
+      resolve(null);
+    });
+    await settledStep();
+
+    expect(picker()?.disabled).toBe(false);
+    expect(document.activeElement).toBe(picker() ?? null);
+  });
+
   test("leaves the keyboard in the invite somebody types meanwhile", async () => {
     const { promise, resolve } = Promise.withResolvers<null>();
 
