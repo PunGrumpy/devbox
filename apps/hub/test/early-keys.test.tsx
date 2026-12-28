@@ -52,6 +52,37 @@ describe("a key pressed while the page still loads", () => {
     expect(menu()).toBe("New");
   });
 
+  test("opens search and not the New menu when what is searched for follows Ctrl K", async () => {
+    await load();
+    await press("k", { ctrlKey: true });
+    await press("d");
+    await press("o");
+    await press("c");
+    await press("s");
+    await show("#/machines");
+
+    expect(search()).toBe(true);
+    expect(menu()).toBeNull();
+  });
+
+  test("opens nothing once Escape let it go, and takes the one after", async () => {
+    await load();
+    await press("c");
+    await press("Escape");
+    await show("#/machines");
+
+    expect(menu()).toBeNull();
+
+    await load();
+    await press("k", { ctrlKey: true });
+    await press("Escape");
+    await press("c");
+    await show("#/machines");
+
+    expect(search()).toBe(false);
+    expect(menu()).toBe("New");
+  });
+
   test("opens nothing for a key that leads nowhere, nor a second time", async () => {
     await load();
     await press("x");

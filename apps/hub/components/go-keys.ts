@@ -54,18 +54,27 @@ type Held = Pick<
 
 let held: Held | null = null;
 
+const isFresh = (pressed: Held | null, at: number) =>
+  pressed !== null && at - pressed.timeStamp < HELD_MS;
+
 const isEarly = (event: KeyboardEvent) =>
   event.metaKey || event.ctrlKey
     ? keyOf(event) === "k"
     : ["/", NEW_KEY].includes(keyOf(event)) && !isTakenElsewhere(event);
 
-/** Holds the key that opens search or the New menu while the page still loads, for {@link useHeldKey}. */
+/**
+ * Holds the key that opens search or the New menu while the page still loads, for
+ * {@link useHeldKey}. The first one counts, since what follows it is typed for what it opens, and
+ * Escape lets it go.
+ */
 export const useEarlyKey = () => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (isEarly(event)) {
+      if (event.key === "Escape") {
+        held = null;
+      } else if (isEarly(event)) {
         event.preventDefault();
-        held = event;
+        held = isFresh(held, event.timeStamp) ? held : event;
       }
     };
 
@@ -86,7 +95,7 @@ export const useHeldKey = () => {
     const pressed = held;
     held = null;
 
-    if (pressed !== null && performance.now() - pressed.timeStamp < HELD_MS) {
+    if (pressed !== null && isFresh(pressed, performance.now())) {
       const { code, ctrlKey, key, metaKey } = pressed;
 
       document.body.dispatchEvent(
