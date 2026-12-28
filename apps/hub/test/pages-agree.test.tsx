@@ -198,7 +198,10 @@ describe("the pages of a hub with something wrong everywhere", () => {
 
     expect(tabs.length).toBeGreaterThan(10);
     expect(
-      tabs.map(({ to }) => elementsOf(draw(to), "main tbody tr").length)
+      tabs.map(
+        ({ to }) =>
+          elementsOf(draw(to), "main tbody tr, main li a[data-row]").length
+      )
     ).toEqual(tabs.map(({ text }) => countIn(text)));
   });
 

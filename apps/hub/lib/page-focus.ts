@@ -94,6 +94,10 @@ export const giveFocusBack = (next: HTMLElement | null) => {
   }
 };
 
+/** What had focus until it left the page, for whoever knows a better place than the page, or null. */
+export const goneFocus = () =>
+  held !== null && isFocusLost() && isGone(held) ? held : null;
+
 /**
  * Gives focus to the page when what had it leaves, as a row does with its machine, or is hidden, as
  * a tab's panel is. It waits a moment, so whoever knows a better place puts focus there first.

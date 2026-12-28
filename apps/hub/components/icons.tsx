@@ -120,6 +120,16 @@ export const MoreIcon = (props: IconProps) => (
   </Glyph>
 );
 
+/** Two lines of work that meet: a pull request, beside its number. */
+export const PullRequestIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <circle cx="4.5" cy="4" r="1.5" />
+    <circle cx="4.5" cy="12" r="1.5" />
+    <circle cx="11.5" cy="12" r="1.5" />
+    <path d="M4.5 5.5v5M8 4h2a1.5 1.5 0 0 1 1.5 1.5v5" />
+  </Glyph>
+);
+
 export const CloseIcon = (props: IconProps) => (
   <Glyph {...props}>
     <path d="m4.5 4.5 7 7m0-7-7 7" />

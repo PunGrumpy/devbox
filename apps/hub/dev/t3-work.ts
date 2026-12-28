@@ -143,6 +143,113 @@ export const quietThreads = (now: number) =>
     ],
   }) satisfies FakeWork;
 
+const called = (accounts: readonly FakeAccount[], names: readonly string[]) =>
+  accounts.map((account, index) => ({
+    ...account,
+    name: names[index] ?? account.name,
+  }));
+
+/** The twelve accounts of `manyAccounts` as a person names them. */
+export const namedAccounts = (now: number) =>
+  called(manyAccounts(now), [
+    "Work",
+    "Personal",
+    "Team A",
+    "Team B",
+    "Nights",
+    "Docs",
+    "Old laptop",
+    "Spare",
+    "Trial",
+    "Side project",
+    "Work",
+    "Personal",
+  ]);
+
+/**
+ * Four accounts of a second machine, two by a name the first has too. The first was read hours ago and
+ * its session has started over since, and the third has no room left this week.
+ */
+export const otherAccounts = (now: number) => {
+  const read = claude(now, 1, 64, 22);
+
+  return called(
+    [
+      {
+        ...read,
+        checkedAt: at(now - 3 * 60 * MINUTE),
+        limits: read.limits.map((limit, index) =>
+          index === 0 ? { ...limit, resetsAt: at(now - 50 * MINUTE) } : limit
+        ),
+      },
+      claude(now, 2, 8, 51),
+      claude(now, 3, 34, 100),
+      codex(now, 1, 40, 13),
+    ],
+    ["Work", "Batch", "Research", "Work"]
+  );
+};
+
+/**
+ * A second machine's threads: one with two helpers, one of them waiting, one that rests while its
+ * helper works, one that failed on an account with no room left, and more at rest than show at first.
+ */
+export const otherThreads = (now: number) =>
+  ({
+    counts: { failed: 1, idle: 8, running: 3, waiting: 1 },
+    threads: [
+      thread(now, "thread-31", "Move the queue to Valkey", "running", 6, {
+        project: "shop",
+        pullRequest: { number: 88, state: "draft" },
+      }),
+      thread(
+        now,
+        "thread-32",
+        "Check the queue keeps its order",
+        "waiting",
+        9,
+        {
+          account: "codex_1",
+          parent: "thread-31",
+          project: "shop",
+        }
+      ),
+      thread(now, "thread-33", "Write the way back", "running", 3, {
+        parent: "thread-31",
+        project: "shop",
+      }),
+      thread(now, "thread-34", "Index the support pages", "failed", 200, {
+        account: "claudeAgent_3",
+        project: "search",
+      }),
+      thread(now, "thread-35", "Plan the next release", "idle", 12, {
+        account: "claudeAgent_2",
+        project: "api",
+      }),
+      thread(now, "thread-36", "Write the release notes", "running", 0, {
+        account: "claudeAgent_2",
+        parent: "thread-35",
+        project: "api",
+      }),
+      ...[
+        "Cache the product list",
+        "Drop the old webhook",
+        "Tidy the log lines",
+        "Name the backup jobs",
+        "Raise the upload limit",
+        "Pin the base image",
+        "Sort the open issues",
+      ].map((title, index) =>
+        thread(now, `thread-${41 + index}`, title, "idle", 300 * (index + 1), {
+          account: "claudeAgent_2",
+          project: index % 2 === 0 ? "shop" : "api",
+          pullRequest:
+            index < 2 ? { number: 80 + index, state: "merged" } : null,
+        })
+      ),
+    ],
+  }) satisfies FakeWork;
+
 /** What a machine says whose T3 Code keeps its threads in a way its devbox does not know. */
 export const UNKNOWN_DATABASE: FakeWork = {
   counts: {},

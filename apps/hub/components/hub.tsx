@@ -637,6 +637,7 @@ export const HubPage = ({
         <FleetAgents
           machine={route.machine}
           machines={machines}
+          now={minute}
           status={route.status ?? null}
         />
       );

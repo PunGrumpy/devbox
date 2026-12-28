@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  agentsFound,
   agentTabs,
   fleetAgents,
   fleetAgentsView,
@@ -99,12 +98,7 @@ const fleet = {
 };
 
 const shown = (view: ReturnType<typeof fleetAgentsView>) =>
-  view.groups
-    .filter(({ agents }) => agents.length > 0)
-    .map(
-      ({ agents, status }) =>
-        `${status}: ${agents.map((agent) => agent.machine).join(", ")}`
-    );
+  view.agents.map(({ machine: name, status }) => `${name} ${status}`);
 
 describe("the fleet's agents", () => {
   test("every program Rex reports, with its machine, its session and its status", () => {
@@ -381,37 +375,29 @@ const empty = (...machines: Machine[]) =>
   fleetAgentsView({ machines }, null).empty;
 
 describe("what the Agents page shows", () => {
-  test("groups agents waiting, failed, working, done, idle, then unknown", () => {
+  test("shows every machine's agents when the address names none", () => {
     const view = fleetAgentsView(fleet, null);
 
-    expect(view.groups.map(({ status }) => status)).toEqual([
-      "blocked",
-      "failed",
-      "working",
-      "done",
-      "idle",
-      "unknown",
-    ]);
     expect(shown(view)).toEqual([
-      "blocked: edge-7",
-      "failed: edge-9",
-      "working: edge-7",
+      "edge-7 working",
+      "edge-7 blocked",
+      "edge-9 failed",
     ]);
-    expect(view.count).toBe(3);
+    expect(view.machines).toEqual(fleet.machines);
     expect(view.empty).toBeNull();
   });
 
   test("shows one machine's agents for its name", () => {
     const view = fleetAgentsView(fleet, "edge-9");
 
-    expect(shown(view)).toEqual(["failed: edge-9"]);
+    expect(shown(view)).toEqual(["edge-9 failed"]);
     expect(view.machine).toBe("edge-9");
   });
 
   test("reads a machine's name without its case, as the machine's own page does", () => {
     const view = fleetAgentsView(fleet, "EDGE-9");
 
-    expect(shown(view)).toEqual(["failed: edge-9"]);
+    expect(shown(view)).toEqual(["edge-9 failed"]);
     expect(view.machine).toBe("edge-9");
     expect(view.unknown).toBeNull();
   });
@@ -421,13 +407,13 @@ describe("what the Agents page shows", () => {
 
     expect(view.unknown).toBe("edge-99");
     expect(view.machine).toBeNull();
-    expect(view.count).toBe(3);
+    expect(view.agents).toHaveLength(3);
   });
 
   test("a machine with nothing to show says so, with why", () => {
     const view = fleetAgentsView(fleet, "edge-3");
 
-    expect(view.count).toBe(0);
+    expect(view.agents).toEqual([]);
     expect(view.empty).toBe(
       "edge-3 is offline, and the hub has no agents for a machine it cannot reach."
     );
@@ -513,23 +499,5 @@ describe("the Agents page's tabs", () => {
       "done 1",
       "idle 0",
     ]);
-  });
-});
-
-const found = (query: string) =>
-  agentsFound(TEAM, query).map(({ machine: name, name: agent }) =>
-    [name, agent].join(" ")
-  );
-
-describe("a search of the agents", () => {
-  test("finds agents by their name, their session or their machine, whatever the case", () => {
-    expect(found(" CLAUDE ")).toEqual([
-      "edge-7 Claude Code",
-      "mac-3 Claude Code",
-    ]);
-    expect(found("refactor")).toEqual(["edge-7 Codex", "edge-7 Claude Code"]);
-    expect(found("mac")).toEqual(["mac-3 Claude Code"]);
-    expect(found("")).toHaveLength(3);
-    expect(found("grok")).toEqual([]);
   });
 });

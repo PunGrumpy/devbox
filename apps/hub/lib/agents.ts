@@ -117,10 +117,17 @@ const DRIVER_APPS = new Map([
   ["claudeAgent", "claude"],
 ]);
 
+/** The app a T3 Code driver runs, such as `claude` for `claudeAgent`. */
+export const appOf = (driver: string) => DRIVER_APPS.get(driver) ?? driver;
+
 const reportingT3 = ({ state, t3Work }: Machine) =>
   state === "offline" || t3Work === undefined || t3Work.unread !== null
     ? null
     : t3Work;
+
+/** The key of the agent in a T3 Code thread, which its helpers name it by. */
+export const threadKey = (machine: string, id: string) =>
+  [machine, "thread", id].join("\n");
 
 const threadAgents = (machine: Machine) => {
   const accounts = new Map(machine.accounts?.map((each) => [each.id, each]));
@@ -131,11 +138,11 @@ const threadAgents = (machine: Machine) => {
 
     const driver = account?.driver ?? thread.account;
 
-    const app = driver === null ? null : (DRIVER_APPS.get(driver) ?? driver);
+    const app = driver === null ? null : appOf(driver);
 
     return {
       app,
-      key: [machine.name, "thread", thread.id].join("\n"),
+      key: threadKey(machine.name, thread.id),
       machine: machine.name,
       name: programName(app, "An agent in T3 Code"),
       session: { id: thread.id, label: thread.title },
@@ -189,29 +196,9 @@ export const agentTabs = (
   }),
 ];
 
-/** What a row of the list says of an agent in words, but for its status. */
-export const agentWords = ({ machine, name, session }: FleetAgent) => [
-  name,
-  session.label ?? "",
-  machine,
-];
-
-/**
- * The agents whose name, session or machine holds `query`, whatever its case and the spaces
- * around it. An empty query finds every agent.
- */
-export const agentsFound = (agents: readonly FleetAgent[], query: string) => {
-  const wanted = query.trim().toLocaleLowerCase("en");
-
-  return agents.filter((agent) =>
-    agentWords(agent).some((text) =>
-      text.toLocaleLowerCase("en").includes(wanted)
-    )
-  );
-};
-
 const REASONS = [
   "offline",
+  "t3Unread",
   "rexStopped",
   "rexSilent",
   "noRex",
@@ -241,6 +228,10 @@ const reasonOf = (machine: Machine) => {
     return null;
   }
 
+  if (machine.t3Work !== undefined) {
+    return "t3Unread" satisfies Reason;
+  }
+
   const rex = rexReason(machine);
 
   if (rex !== null) {
@@ -268,6 +259,8 @@ const SILENCE = {
   rexSilent: (list: string) =>
     `Rex is installed on ${list}, but the hub has no sessions from it.`,
   rexStopped: (list: string) => `Rex is installed on ${list} but not running.`,
+  t3Unread: (list: string) =>
+    `devbox on ${list} cannot read the threads in T3 Code there, so the hub does not show them.`,
 } satisfies Record<Reason, (list: string, one: boolean) => string>;
 
 const whyNoAgents = (machine: Machine) => {
@@ -328,11 +321,10 @@ const emptyOf = (machines: readonly Machine[], machine: string | null) => {
 };
 
 /**
- * What the Agents page shows for one machine or, with null or a name the snapshot does not know,
- * for every machine: the agents by status in the order of `AGENT_STATUSES`, the machines that show
- * none for a reason `whyNoAgents` gives, and what to say when there are none, which for one machine
- * is that reason when it has one. A name the snapshot
- * does not know comes back as `unknown`.
+ * What the Agents page is about: one machine or, with null or a name the snapshot does not know,
+ * every machine. It gives their agents, the machines that show none for a reason `whyNoAgents` gives,
+ * and what to say when there are none, which for one machine is that reason when it has one. A name
+ * the snapshot does not know comes back as `unknown`.
  */
 export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
   const chosen =
@@ -344,16 +336,13 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
   const agents = fleetAgents({ machines });
 
   return {
-    count: agents.length,
+    agents,
+    machines,
     empty:
       agents.length === 0
         ? ((chosen === undefined ? null : whyNoAgents(chosen)) ??
           emptyOf(machines, chosen?.name ?? null))
         : null,
-    groups: AGENT_STATUSES.map((status) => ({
-      agents: agents.filter((agent) => agent.status === status),
-      status,
-    })),
     machine: chosen?.name ?? null,
     silent: machines.filter((each) => reasonOf(each) !== null),
     unknown: chosen === undefined ? machine : null,
@@ -370,6 +359,3 @@ export const AGENT_TABS = {
   unknown: "Status unknown",
   working: "Working",
 } satisfies Record<AgentStatus | "all", string>;
-
-/** The columns of its table. */
-export const AGENT_HEADS = ["Agent", "Status", "Project", "Machine"] as const;
