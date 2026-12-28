@@ -51,6 +51,7 @@
     "./skill-refs.ts": "./src/skill-refs.ts",
     "./skills.ts": "./src/skills.ts",
     "./snapshot.ts": "./src/snapshot.ts",
+    "./system.ts": "./src/system.ts",
     "./systemd.ts": "./src/systemd.ts",
     "./t3-process.ts": "./src/t3-process.ts",
     "./tool-list.ts": "./src/tool-list.ts",
