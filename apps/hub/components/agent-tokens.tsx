@@ -27,31 +27,38 @@ import {
   SMALL_ACTION,
   UNDERLINED_LINK,
 } from "@/components/frame";
+import { MachinePicker } from "@/components/machine-picker";
 import { Refusal } from "@/components/mark";
 import { McpCommand } from "@/components/mcp-command";
 import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
+import { Select } from "@/components/select";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
 import { useStillRows } from "@/components/still-rows";
-import { TabSection } from "@/components/tab-parts";
+import { TabSection, TOOL_SELECT } from "@/components/tab-parts";
 import {
   agentNameIn,
   chosenText,
+  DEFAULT_LASTS,
   deployChoices,
   deployKey,
+  endText,
+  LASTS,
+  lastsNamed,
+  limited,
+  machineChoices,
+  madeText,
   NAME_PROBLEM,
+  reads,
   removalQuestion,
-  requestDeploys,
+  requestLimits,
   requestMake,
   requestRemoval,
+  requestReplacement,
   toggled,
+  usedText,
 } from "@/lib/agent-tokens";
-import type {
-  AgentToken,
-  Deploy,
-  DeployChoice,
-  MadeToken,
-} from "@/lib/agent-tokens";
+import type { AgentToken, Lasts, Limits, MadeToken } from "@/lib/agent-tokens";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
 import { MCP_ADD } from "@/lib/integrations";
 import { meStore } from "@/lib/me-store";
@@ -60,7 +67,14 @@ import { catchFocus } from "@/lib/page-focus";
 import { getServerProjects, projectsStore } from "@/lib/projects-store";
 import type { ProjectsState } from "@/lib/projects-store";
 import { may } from "@/lib/roles";
-import { markSignedOut } from "@/lib/store";
+import {
+  getHubState,
+  getNow,
+  getServerHubState,
+  getServerNow,
+  markSignedOut,
+  subscribe,
+} from "@/lib/store";
 
 interface Said {
   readonly about: string | null;
@@ -68,10 +82,25 @@ interface Said {
 }
 
 type Outcome = Awaited<
-  ReturnType<typeof requestDeploys | typeof requestMake | typeof requestRemoval>
+  ReturnType<
+    | typeof requestLimits
+    | typeof requestMake
+    | typeof requestRemoval
+    | typeof requestReplacement
+  >
 >;
 
-const NO_DEPLOYS: readonly Deploy[] = [];
+const READS_ALL: Limits = { deploys: [], machines: "all" };
+
+const useMachines = () => {
+  const { snapshot } = useSyncExternalStore(
+    subscribe,
+    getHubState,
+    getServerHubState
+  );
+
+  return snapshot?.machines ?? null;
+};
 
 const useFirstFocus = () => {
   const box = useRef<HTMLFormElement>(null);
@@ -84,6 +113,73 @@ const useFirstFocus = () => {
 
   return box;
 };
+
+interface LimitsPickerProps {
+  busy: boolean;
+  chosen: Limits;
+  had: Limits;
+  onChoose: (change: (was: Limits) => Limits) => void;
+  projects: ProjectsState;
+}
+
+const LimitsPicker = ({
+  busy,
+  chosen,
+  had,
+  onChoose,
+  projects,
+}: LimitsPickerProps) => {
+  const machines = useMachines();
+
+  return (
+    <>
+      <MachinePicker
+        busy={busy}
+        choices={machineChoices(had.machines, machines)}
+        chosen={chosen.machines}
+        onChoose={(next) => {
+          onChoose((was) => ({ ...was, machines: next }));
+        }}
+      />
+      <DeployPicker
+        busy={busy}
+        choices={deployChoices(had.deploys, projects.projects).filter(
+          ({ machine }) => reads(chosen.machines, machine)
+        )}
+        chosen={limited(chosen).deploys}
+        onToggle={(deploy) => {
+          onChoose((was) => ({
+            ...was,
+            deploys: toggled(limited(was).deploys, deploy),
+          }));
+        }}
+        phase={projects.phase}
+      />
+    </>
+  );
+};
+
+interface LastsPickerProps {
+  busy: boolean;
+  lasts: Lasts;
+  onChoose: (lasts: Lasts) => void;
+}
+
+const LastsPicker = ({ busy, lasts, onChoose }: LastsPickerProps) => (
+  <div className="flex">
+    <Select
+      className={TOOL_SELECT}
+      disabled={busy}
+      label="When it ends"
+      labelShown={false}
+      onChoose={(value) => {
+        onChoose(lastsNamed(value) ?? lasts);
+      }}
+      options={LASTS}
+      value={lasts}
+    />
+  </div>
+);
 
 interface MakeTokenProps {
   onCancel: () => void;
@@ -103,7 +199,8 @@ const MakeToken = ({
   const id = useId();
   const form = useFirstFocus();
   const [typed, setTyped] = useState("");
-  const [chosen, setChosen] = useState(NO_DEPLOYS);
+  const [chosen, setChosen] = useState(READS_ALL);
+  const [lasts, setLasts] = useState(DEFAULT_LASTS);
   const [phase, setPhase] = useState<"idle" | "sending" | "unread">("idle");
   const sending = phase === "sending";
 
@@ -120,7 +217,7 @@ const MakeToken = ({
     }
 
     setPhase("sending");
-    const outcome = await requestMake(name, chosen);
+    const outcome = await requestMake(name, limited(chosen), lasts);
 
     if (outcome.ok) {
       onMade(outcome.value);
@@ -157,20 +254,19 @@ const MakeToken = ({
           shown={phase === "unread"}
           value={typed}
         />
-        <DeployPicker
+        <LastsPicker busy={sending} lasts={lasts} onChoose={setLasts} />
+        <LimitsPicker
           busy={sending}
-          choices={deployChoices(NO_DEPLOYS, projects.projects)}
           chosen={chosen}
-          onToggle={(deploy) => {
-            setChosen((was) => toggled(was, deploy));
-          }}
-          phase={projects.phase}
+          had={READS_ALL}
+          onChoose={setChosen}
+          projects={projects}
         />
       </div>
       <CardFoot
         note={
           said === null ? (
-            chosenText(chosen.length)
+            chosenText(limited(chosen))
           ) : (
             <Refusal>{said.message}</Refusal>
           )
@@ -187,7 +283,9 @@ const MakeToken = ({
         <button
           aria-busy={sending}
           className={PRIMARY}
-          disabled={sending || typed.trim() === ""}
+          disabled={
+            sending || typed.trim() === "" || chosen.machines.length === 0
+          }
           type="submit"
         >
           <BusyLabel busy={sending} idle="Make token" working="Making…" />
@@ -209,6 +307,10 @@ const NewToken = ({
 
   useEffect(() => {
     catchFocus(box.current);
+
+    if (document.activeElement === box.current) {
+      box.current?.scrollIntoView({ block: "nearest" });
+    }
   }, []);
 
   return (
@@ -232,7 +334,7 @@ const NewToken = ({
         <p className="text-muted mt-2 text-sm">{MCP_ADD}</p>
         <McpCommand />
       </div>
-      <CardFoot note="If it gets lost, remove it below and make another.">
+      <CardFoot note="If it gets lost, replace it below.">
         <button className={ACTION} onClick={onDone} type="button">
           Done
         </button>
@@ -243,22 +345,39 @@ const NewToken = ({
 
 const SHOWN = 4;
 
-const whereOf = ({ isGone, machine, project }: DeployChoice) =>
-  `${project} on ${machine}${isGone ? " (gone)" : ""}`;
+const goneText = (isGone: boolean) => (isGone ? " (gone)" : "");
 
-const Deploys = ({ deploys }: { deploys: readonly DeployChoice[] }) => {
+const deploysOf = ({ deploys }: AgentToken, { projects }: ProjectsState) => {
+  const held = new Set(deploys.map(deployKey));
+
+  return deployChoices(deploys, projects).flatMap(
+    ({ isGone, key, machine, project }) =>
+      held.has(key) ? [`${project} on ${machine}${goneText(isGone)}`] : []
+  );
+};
+
+const readsOf = (
+  { machines }: AgentToken,
+  known: Parameters<typeof machineChoices>[1]
+) =>
+  machineChoices(machines, known).flatMap(({ isGone, name }) =>
+    reads(machines, name) ? [`${name}${goneText(isGone)}`] : []
+  );
+
+const Listed = ({
+  names,
+  what,
+}: {
+  names: readonly string[];
+  what: string;
+}) => {
   const [isWhole, setIsWhole] = useState(false);
-
-  if (deploys.length === 0) {
-    return "Only reads.";
-  }
-
-  const shown = isWhole ? deploys : deploys.slice(0, SHOWN);
+  const shown = isWhole ? names : names.slice(0, SHOWN);
 
   return (
     <span className="wrap-anywhere">
-      {`May deploy ${shown.map(whereOf).join(", ")}`}
-      {deploys.length > SHOWN ? (
+      {`${what} ${shown.join(", ")}`}
+      {names.length > SHOWN ? (
         <>
           {isWhole ? ". " : " "}
           <button
@@ -269,7 +388,7 @@ const Deploys = ({ deploys }: { deploys: readonly DeployChoice[] }) => {
             }}
             type="button"
           >
-            {isWhole ? "Show fewer" : `and ${deploys.length - SHOWN} more`}
+            {isWhole ? "Show fewer" : `and ${names.length - SHOWN} more`}
           </button>
         </>
       ) : (
@@ -280,14 +399,15 @@ const Deploys = ({ deploys }: { deploys: readonly DeployChoice[] }) => {
 };
 
 interface TokenProps {
+  onMade: (made: MadeToken) => void;
   onSettled: (outcome: Outcome, about: string) => Promise<void>;
   projects: ProjectsState;
   said: Said | null;
   token: AgentToken;
 }
 
-interface EditTokenProps extends TokenProps {
-  had: readonly Deploy[];
+interface EditTokenProps extends Omit<TokenProps, "onMade"> {
+  had: Limits;
   onClose: () => void;
 }
 
@@ -308,7 +428,7 @@ const EditToken = ({
 
   const save = async () => {
     setPhase("sending");
-    const outcome = await requestDeploys(token, chosen);
+    const outcome = await requestLimits(token, limited(chosen));
     await onSettled(outcome, token.id);
     setPhase("idle");
 
@@ -320,7 +440,7 @@ const EditToken = ({
   return (
     <li>
       <form
-        aria-label={`What ${token.name} may deploy`}
+        aria-label={`What ${token.name} reads and deploys`}
         className="flex flex-col gap-4 p-4 text-sm"
         onSubmit={(event) => {
           event.preventDefault();
@@ -332,19 +452,98 @@ const EditToken = ({
         ref={form}
       >
         <p className="font-heading wrap-anywhere">{token.name}</p>
-        <DeployPicker
+        <LimitsPicker
           busy={sending}
-          choices={deployChoices(had, projects.projects)}
           chosen={chosen}
-          onToggle={(deploy) => {
-            setChosen((was) => toggled(was, deploy));
-          }}
-          phase={projects.phase}
+          had={had}
+          onChoose={setChosen}
+          projects={projects}
         />
         <ActionRow
           note={
             said === null ? (
-              chosenText(chosen.length)
+              chosenText(limited(chosen))
+            ) : (
+              <Refusal>{said.message}</Refusal>
+            )
+          }
+        >
+          <button
+            className={ACTION}
+            disabled={sending}
+            onClick={onClose}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            aria-busy={sending}
+            className={PRIMARY}
+            disabled={sending || chosen.machines.length === 0}
+            type="submit"
+          >
+            <BusyLabel busy={sending} idle="Save" working="Saving…" />
+          </button>
+        </ActionRow>
+      </form>
+    </li>
+  );
+};
+
+interface ReplaceTokenProps extends Omit<TokenProps, "projects"> {
+  onClose: () => void;
+}
+
+const ReplaceToken = ({
+  onClose,
+  onMade,
+  onSettled,
+  said,
+  token,
+}: ReplaceTokenProps) => {
+  const form = useFirstFocus();
+  const [lasts, setLasts] = useState(DEFAULT_LASTS);
+  const [phase, setPhase] = useState<"idle" | "sending">("idle");
+  const sending = phase === "sending";
+
+  useFocusBack(sending);
+
+  const replace = async () => {
+    setPhase("sending");
+    const outcome = await requestReplacement(token, lasts);
+
+    if (outcome.ok) {
+      onMade(outcome.value);
+    }
+
+    await onSettled(outcome, token.id);
+    setPhase("idle");
+
+    if (outcome.ok) {
+      onClose();
+    }
+  };
+
+  return (
+    <li>
+      <form
+        aria-label={`Replace the token of ${token.name}`}
+        className="flex flex-col gap-4 p-4 text-sm"
+        onSubmit={(event) => {
+          event.preventDefault();
+
+          if (!sending) {
+            void replace();
+          }
+        }}
+        ref={form}
+      >
+        <p className="font-heading wrap-anywhere">{token.name}</p>
+        <LastsPicker busy={sending} lasts={lasts} onChoose={setLasts} />
+        <ActionRow
+          note={
+            said === null ? (
+              "The new token does the same, and the one before opens nothing from then on."
             ) : (
               <Refusal>{said.message}</Refusal>
             )
@@ -364,7 +563,11 @@ const EditToken = ({
             disabled={sending}
             type="submit"
           >
-            <BusyLabel busy={sending} idle="Save" working="Saving…" />
+            <BusyLabel
+              busy={sending}
+              idle="Replace token"
+              working="Replacing…"
+            />
           </button>
         </ActionRow>
       </form>
@@ -421,21 +624,58 @@ const RemoveToken = ({
   );
 };
 
-const TokenRow = ({ onSettled, projects, said, token }: TokenProps) => {
+interface TokenFactsProps {
+  projects: ProjectsState;
+  token: AgentToken;
+}
+
+const TokenFacts = ({ projects, token }: TokenFactsProps) => {
+  const now = useSyncExternalStore(subscribe, getNow, getServerNow);
+  const machines = useMachines();
+  const deploys = deploysOf(token, projects);
+
+  return (
+    <>
+      {token.machines === "all" ? (
+        "Reads all machines."
+      ) : (
+        <Listed names={readsOf(token, machines)} what="Reads" />
+      )}{" "}
+      {deploys.length === 0 ? (
+        "Deploys nothing."
+      ) : (
+        <Listed names={deploys} what="May deploy" />
+      )}
+      <span className="block wrap-anywhere">
+        {[madeText(token), endText(token), usedText(token, now)].join(" ")}
+      </span>
+    </>
+  );
+};
+
+type Opened =
+  | { readonly form: "change"; readonly had: Limits }
+  | { readonly form: "replace" };
+
+const TokenRow = ({ onMade, onSettled, projects, said, token }: TokenProps) => {
   const mayChange = useMay();
-  const [had, setHad] = useState<readonly Deploy[] | null>(null);
+  const [asked, setAsked] = useState<Opened | null>(null);
   const change = useRef<HTMLButtonElement>(null);
-  const isEdited = had !== null && mayChange("change-agent-token");
+  const replace = useRef<HTMLButtonElement>(null);
+  const opened = mayChange("change-agent-token") ? asked : null;
 
-  useFocusNext(change, isEdited);
+  useFocusNext(change, opened?.form === "change");
+  useFocusNext(replace, opened?.form === "replace");
 
-  if (isEdited) {
+  const close = () => {
+    setAsked(null);
+  };
+
+  if (opened?.form === "change") {
     return (
       <EditToken
-        had={had}
-        onClose={() => {
-          setHad(null);
-        }}
+        had={opened.had}
+        onClose={close}
         onSettled={onSettled}
         projects={projects}
         said={said}
@@ -444,17 +684,23 @@ const TokenRow = ({ onSettled, projects, said, token }: TokenProps) => {
     );
   }
 
-  const held = new Set(token.deploys.map(deployKey));
+  if (opened?.form === "replace") {
+    return (
+      <ReplaceToken
+        onClose={close}
+        onMade={onMade}
+        onSettled={onSettled}
+        said={said}
+        token={token}
+      />
+    );
+  }
 
   return (
     <Setting
       about={
         <>
-          <Deploys
-            deploys={deployChoices(token.deploys, projects.projects).filter(
-              ({ key }) => held.has(key)
-            )}
-          />
+          <TokenFacts projects={projects} token={token} />
           {said === null ? null : (
             <span className="mt-1 block">
               <Refusal>{said.message}</Refusal>
@@ -467,15 +713,26 @@ const TokenRow = ({ onSettled, projects, said, token }: TokenProps) => {
       {mayChange("change-agent-token") ? (
         <>
           <button
-            aria-label={`Change what ${token.name} may deploy`}
+            aria-label={`Change what ${token.name} reads and deploys`}
             className={SMALL_ACTION}
             onClick={() => {
-              setHad(token.deploys);
+              setAsked({ form: "change", had: token });
             }}
             ref={change}
             type="button"
           >
             Change
+          </button>
+          <button
+            aria-label={`Replace the token of ${token.name}`}
+            className={SMALL_ACTION}
+            onClick={() => {
+              setAsked({ form: "replace" });
+            }}
+            ref={replace}
+            type="button"
+          >
+            Replace
           </button>
           <RemoveToken onSettled={onSettled} token={token} />
         </>
@@ -486,10 +743,7 @@ const TokenRow = ({ onSettled, projects, said, token }: TokenProps) => {
 
 const LIST_WORDS = [12, 9];
 
-interface TokenListProps extends Pick<
-  TokenProps,
-  "onSettled" | "projects" | "said"
-> {
+interface TokenListProps extends Omit<TokenProps, "token"> {
   isAsking: boolean;
   tokens: readonly AgentToken[] | null;
 }
@@ -596,8 +850,8 @@ export const AgentTokens = () => {
       title="Agents’ own tokens"
     >
       <p className="text-muted text-sm">
-        Each token reads every machine, its services and its logs, and deploys
-        only the projects you choose for it.
+        Each token reads the machines you choose, with their services and logs,
+        and deploys only the projects you choose for it.
       </p>
       {mayChange("add-agent-token") ? null : (
         <RoleNote ask="add-agent-token" what="Giving an agent a token" />
@@ -624,6 +878,7 @@ export const AgentTokens = () => {
       ) : null}
       {made === null ? null : (
         <NewToken
+          key={made.token}
           made={made}
           onDone={() => {
             setMade(null);
@@ -645,6 +900,7 @@ export const AgentTokens = () => {
       >
         <TokenList
           isAsking={tokens === null && why === null}
+          onMade={setMade}
           onSettled={settle}
           projects={projects}
           said={said}

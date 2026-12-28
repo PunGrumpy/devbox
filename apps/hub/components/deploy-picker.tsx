@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { PANEL } from "@/components/frame";
 import { ToolSearch } from "@/components/list";
-import { ChosenMark } from "@/components/mark";
+import { Pick, PickList } from "@/components/pick-list";
 import { choicesFound, deployKey, MAX_DEPLOYS } from "@/lib/agent-tokens";
 import type { Deploy, DeployChoice } from "@/lib/agent-tokens";
 import type { ProjectsState } from "@/lib/projects-store";
@@ -58,36 +58,28 @@ export const DeployPicker = ({
           {choices.length === 0 ? NOTHING[phase] : "No project by that name."}
         </p>
       ) : (
-        <ul
-          className={`${PANEL} divide-line max-h-66 divide-y overflow-y-auto overscroll-contain`}
-        >
+        <PickList>
           {found.map((choice) => (
-            <li key={choice.key}>
-              <button
-                aria-pressed={on.has(choice.key)}
-                className="text-muted hover:text-fg aria-pressed:text-fg hover:bg-fg/4 flex min-h-10 w-full cursor-pointer items-center gap-3 px-3 py-2 text-left text-sm -outline-offset-2 transition-[color,background-color,opacity] duration-(--speed-quick) disabled:cursor-default disabled:opacity-50"
-                disabled={isFull && !on.has(choice.key)}
-                onClick={() => {
-                  onToggle({
-                    machine: choice.machine,
-                    project: choice.project,
-                  });
-                }}
-                type="button"
-              >
-                <ChosenMark on={on.has(choice.key)} />
-                <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
-                  <span className="wrap-anywhere">{choice.project}</span>
-                  <span className="text-muted text-xs wrap-anywhere">
-                    <span className="sr-only">on </span>
-                    {choice.machine}
-                    {choice.isGone ? ", not on the hub now" : ""}
-                  </span>
-                </span>
-              </button>
-            </li>
+            <Pick
+              disabled={isFull && !on.has(choice.key)}
+              key={choice.key}
+              on={on.has(choice.key)}
+              onToggle={() => {
+                onToggle({
+                  machine: choice.machine,
+                  project: choice.project,
+                });
+              }}
+            >
+              <span className="wrap-anywhere">{choice.project}</span>
+              <span className="text-muted text-xs wrap-anywhere">
+                <span className="sr-only">on </span>
+                {choice.machine}
+                {choice.isGone ? ", not on the hub now" : ""}
+              </span>
+            </Pick>
           ))}
-        </ul>
+        </PickList>
       )}
       {phase === "ready" || choices.length === 0 ? null : (
         <p className="text-muted text-xs leading-normal">{NOTHING[phase]}</p>
