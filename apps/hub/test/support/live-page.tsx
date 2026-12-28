@@ -4,6 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 
 import { HubPage } from "@/components/hub";
+import { HubSkeleton } from "@/components/skeleton";
 import type { Machine, Outage, Snapshot } from "@/lib/machines";
 import { RoleContext } from "@/lib/my-role";
 import { NO_PROJECTS } from "@/lib/projects-store";
@@ -56,7 +57,7 @@ const SNAPSHOT = {
 /**
  * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7, or
  * with `machines` and their `outages`, or as `status` says the hub stands. With a `role` the hub
- * deploys projects too, and has none.
+ * deploys projects too, and has none. `load` shows it as it is before the hub has answered.
  * Every request it makes is answered 503 inside the window, so nothing leaves the test.
  */
 export const livePage = (width: number) => {
@@ -98,13 +99,7 @@ export const livePage = (width: number) => {
     await GlobalRegistrator.unregister();
   });
 
-  const show = async (
-    address: string,
-    machines: readonly Machine[] = SNAPSHOT.machines,
-    outages: readonly Outage[] = [],
-    status: HubStatus = "signed-in",
-    role?: Role
-  ) => {
+  const rootHere = async () => {
     if (root === null) {
       const { createRoot } = await import("react-dom/client");
       const host = document.createElement("div");
@@ -113,7 +108,25 @@ export const livePage = (width: number) => {
       root = createRoot(host);
     }
 
-    const shown = root;
+    return root;
+  };
+
+  const load = async () => {
+    const shown = await rootHere();
+
+    await step(() => {
+      shown.render(<HubSkeleton />);
+    });
+  };
+
+  const show = async (
+    address: string,
+    machines: readonly Machine[] = SNAPSHOT.machines,
+    outages: readonly Outage[] = [],
+    status: HubStatus = "signed-in",
+    role?: Role
+  ) => {
+    const shown = await rootHere();
 
     if (at.address !== address) {
       at = { address, route: parseRoute(address) };
@@ -150,5 +163,5 @@ export const livePage = (width: number) => {
     });
   };
 
-  return { leave, show };
+  return { leave, load, show };
 };

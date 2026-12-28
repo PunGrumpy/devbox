@@ -13,7 +13,7 @@ import {
   ROW_GRID,
   SHEET,
 } from "@/components/frame";
-import { useChords } from "@/components/go-keys";
+import { useChords, useEarlyKey } from "@/components/go-keys";
 import {
   ChevronIcon,
   HubLogo,
@@ -631,6 +631,7 @@ export const HubSkeleton = () => {
   const shown = route ?? router.getServerRoute();
 
   useChords();
+  useEarlyKey();
 
   return (
     <div
