@@ -64,8 +64,14 @@ import { cloudflareCommand } from "./cloudflare-command.ts";
 import { databaseFile, databaseIn } from "./database-file.ts";
 import { nextKept } from "./fold.ts";
 import { gateOf, MAX_SIGN_IN_BYTES, SIGN_IN_PATH } from "./github.ts";
-import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
-import type { History } from "./history.ts";
+import {
+  HISTORY_LIMIT,
+  machinesBody,
+  marked,
+  SAMPLE_MS,
+  SAMPLE_SECONDS,
+} from "./history.ts";
+import type { MarkedHistory } from "./history.ts";
 import {
   invitesAsk,
   isInvites,
@@ -109,7 +115,7 @@ import { PROJECTS_PATH, projectsReply } from "./projects.ts";
 import { askerOf, RECORD_PATH, recordAsk, recordIn } from "./record.ts";
 import type { AskingAgent } from "./record.ts";
 import { REPO_PATH, repoAsk } from "./repo.ts";
-import { caughtUp, readIn, serialize } from "./saved.ts";
+import { caughtUp, missedBetween, readIn, serialize } from "./saved.ts";
 import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SETTINGS_PATH, settingsOf, settingsReply } from "./settings.ts";
@@ -127,7 +133,7 @@ export type HubMachine = Machine & {
 
 /** What a check finds, which the hub keeps until the next one. */
 export type Sample = Snapshot & {
-  readonly history: History;
+  readonly history: MarkedHistory;
   /** The newest T3 Code on the nightly channel, or null while the registry has not answered. */
   readonly latest: { readonly t3: string | null };
   /** The hub's public key in base64url, which a spoke is told to trust. */
@@ -430,7 +436,7 @@ const replyOrAsk = (
   return {
     status: 200,
     headers: { ...NO_STORE, "content-type": "application/json; charset=utf-8" },
-    body: `${JSON.stringify(hub.snapshot)}\n`,
+    body: machinesBody(hub.snapshot, request),
   } satisfies Reply;
 };
 
@@ -737,6 +743,8 @@ export const hub = Command.make(
 
       let kept: Kept = {};
       let sampledAt: number | null = null;
+      let firstAt = 0;
+      let taken = 0;
       let newest: string | null = null;
       let sendFailed = false;
 
@@ -787,6 +795,8 @@ export const hub = Command.make(
           const { kept: saved, notices } = nextKept(before, snapshot, roster);
 
           kept = saved;
+          firstAt ||= at;
+          taken += 1 + missedBetween(sampledAt ?? at, at);
           sampledAt = at;
           yield* store
             .put("hub", serialize(saved, snapshot.generatedAt))
@@ -805,7 +815,7 @@ export const hub = Command.make(
           return {
             ...snapshot,
             machines,
-            history: saved.history,
+            history: marked(saved.history, firstAt, taken),
             latest: { t3: newest },
             key: secrets.key,
             looping: loopingOf(saved.units),

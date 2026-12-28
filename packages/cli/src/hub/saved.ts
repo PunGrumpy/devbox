@@ -377,6 +377,12 @@ export const readIn = (text: string, now: number, limit: number) =>
     return kept;
   });
 
+/** How many samples a hub that ran on missed between its last one, at `last`, and the one at `at`. */
+export const missedBetween = (last: number, at: number) =>
+  at - last < SAMPLE_MS * 1.5
+    ? 0
+    : Math.floor(at / SAMPLE_MS) - Math.floor(last / SAMPLE_MS) - 1;
+
 /**
  * `kept` as a hub that ran on has it for its next sample, at `at`, when it took the last one at
  * `last`. The minutes its computer slept become unknown samples, as they do for a hub that starts
@@ -389,12 +395,11 @@ export const caughtUp = (
   limit: number
 ) => {
   const { history, units } = kept;
+  const missed = missedBetween(last, at);
 
-  if (history === undefined || at - last < SAMPLE_MS * 1.5) {
+  if (history === undefined || missed === 0) {
     return kept;
   }
-
-  const missed = Math.floor(at / SAMPLE_MS) - Math.floor(last / SAMPLE_MS) - 1;
 
   return {
     ...kept,

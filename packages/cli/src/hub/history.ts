@@ -2,6 +2,7 @@ import type { MachineState, Vitals } from "@devbox/machine/snapshot.ts";
 
 import { fullestDisk, watchedDisks } from "./disks.ts";
 import type { DiskedMachine, DiskedSnapshot } from "./disks.ts";
+import type { HubRequest } from "./login.ts";
 import { own } from "./own.ts";
 
 /** One value per sample, newest last, null where there was none. */
@@ -167,4 +168,86 @@ export const nextHistory = (
     latency,
     vitals,
   } satisfies History;
+};
+
+/**
+ * A history with where it stands. `mark` names the run of samples it belongs to and the number its
+ * newest sample has in that run. A sample never changes within a run, and a hub that starts its
+ * samples over starts another run.
+ */
+export interface MarkedHistory extends History {
+  readonly mark?: string;
+  /** How many samples the whole history holds. */
+  readonly samples?: number;
+  /** The mark these samples follow, or absent when the history is whole. */
+  readonly since?: string;
+}
+
+/** How many samples a history holds of each machine. */
+export const widthOf = ({ states }: Pick<History, "states">) =>
+  Math.max(0, ...Object.values(states).map((each) => each.length));
+
+/** `history` whole, whose newest sample is number `taken` of `run`. */
+export const marked = (history: History, run: number, taken: number) =>
+  ({
+    ...history,
+    mark: `${run}.${taken}`,
+    samples: widthOf(history),
+  }) satisfies MarkedHistory;
+
+const mapped = <From, To>(
+  record: Readonly<Record<string, From>>,
+  to: (value: From) => To
+) =>
+  Object.fromEntries(
+    Object.entries(record).map(([name, value]) => [name, to(value)] as const)
+  );
+
+/**
+ * What to send someone who has the samples up to the mark `since`: only the samples after it. That
+ * is the whole history when `since` is null, is of another run, or is further back than it goes.
+ */
+export const historyAfter = (history: MarkedHistory, since: string | null) => {
+  const { mark = "", samples = 0 } = history;
+  const [run, taken] = mark.split(".");
+  const [ran, had] = since?.split(".") ?? [];
+  const count = Number(taken) - Number(had);
+
+  const isHeld = Number.isSafeInteger(count) && count >= 0 && count < samples;
+
+  if (since === null || ran !== run || !isHeld) {
+    return history;
+  }
+
+  const newest = (series: Series) =>
+    series.slice(Math.max(0, series.length - count));
+
+  return {
+    ...history,
+    since,
+    states: mapped(history.states, (states) =>
+      states.slice(Math.max(0, states.length - count))
+    ),
+    latency: mapped(history.latency, newest),
+    vitals: mapped(history.vitals, (usage) => ({
+      load: newest(usage.load),
+      cpu: newest(usage.cpu),
+      memory: newest(usage.memory),
+      disk: newest(usage.disk),
+      network: newest(usage.network),
+    })),
+  } satisfies MarkedHistory;
+};
+
+/**
+ * The body of `GET /api/machines`. A page that names the newest sample it has with `?since=`, as
+ * `history.mark` gave it, is sent only the samples after it, where the hub can tell which those are.
+ */
+export const machinesBody = (
+  snapshot: { readonly history: MarkedHistory },
+  { url }: Pick<HubRequest, "url">
+) => {
+  const since = new URL(url, "http://hub").searchParams.get("since");
+
+  return `${JSON.stringify({ ...snapshot, history: historyAfter(snapshot.history, since) })}\n`;
 };

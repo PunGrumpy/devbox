@@ -13,7 +13,7 @@ import { measuredAgain } from "./disks.ts";
 import { revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { nextKept } from "./fold.ts";
-import { HISTORY_LIMIT, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
+import { HISTORY_LIMIT, marked, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
 import type { History } from "./history.ts";
 import type { HubMachine, HubSnapshot } from "./hub.ts";
 import { keptLatestT3 } from "./latest.ts";
@@ -482,6 +482,12 @@ const noHistory = (startedAt: string) =>
     vitals: {},
   }) satisfies History;
 
+const endOf = (kv: Kv, now: number) =>
+  Option.match(sampledMinute(kv), {
+    onNone: () => now,
+    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
+  });
+
 const seenAt = (
   kv: Kv,
   attachments: readonly Attachment[],
@@ -491,11 +497,7 @@ const seenAt = (
 ) => {
   const sampled = sampledMinute(kv);
 
-  const end = Option.match(sampled, {
-    onNone: () => now,
-    onSome: (minute) => Math.max(minute * SAMPLE_MS, now - SAMPLE_MS),
-  });
-
+  const end = endOf(kv, now);
   const kept = readAt(kv, end);
   const resumed = Option.isSome(sampled) ? kept : undefined;
   const halves = halvesIn(kv);
@@ -565,4 +567,23 @@ export const served = (
       : dayAt(kv, day.kept, Math.floor(day.end / SAMPLE_MS));
 
   return { ...machines, history } satisfies Served;
+};
+
+/**
+ * `served` with its history marked, for a page that asks later for only the samples after it. The
+ * number of a sample is its minute, and a run is the minute the hub took its first sample in.
+ */
+export const servedMarked = (...asked: Parameters<typeof served>) => {
+  const shown = served(...asked);
+  const [kv, , now] = asked;
+  const first = Date.parse(shown.history.startedAt);
+
+  return {
+    ...shown,
+    history: marked(
+      shown.history,
+      Math.floor(first / SAMPLE_MS),
+      Math.floor(endOf(kv, now) / SAMPLE_MS)
+    ),
+  };
 };

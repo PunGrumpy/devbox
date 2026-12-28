@@ -530,6 +530,8 @@ describe("the machines the page reads", () => {
         states: {},
         latency: {},
         vitals: {},
+        mark: "29934000.29934000",
+        samples: 0,
       },
       latest: { t3: null },
       looping: {},
