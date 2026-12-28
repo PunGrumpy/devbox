@@ -39,7 +39,11 @@ import { Effect, Layer, Option, Schema } from "effect";
 import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { HALF_TOO_LONG } from "../src/hub/api.ts";
 import { freePort } from "../src/machine/proxy.ts";
-import { SIGN_IN_SECRETS, signedInCookie } from "./support/github.ts";
+import {
+  SIGN_IN_SECRETS,
+  signedInCookie,
+  STRANGER_ID,
+} from "./support/github.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import {
@@ -860,6 +864,79 @@ const driveAgentToken = async (cookie: string) => {
   return [token, second];
 };
 
+const driveAccess = async (cookie: string) => {
+  const statusOf = async (
+    method: string,
+    pathname: string,
+    asking = cookie,
+    body: Schema.Json = null
+  ) => {
+    const { status } = await fetch(`${BASE}${pathname}`, {
+      method,
+      headers: { "content-type": "application/json", cookie: asking },
+      body: body === null ? undefined : JSON.stringify(body),
+    });
+
+    return status;
+  };
+
+  const refused = await signedInCookie(BASE, STRANGER_ID);
+
+  check(
+    !refused.includes("session"),
+    "a stranger gets no session while nothing lets them in"
+  );
+
+  const added = await post(
+    "/api/access/allowed",
+    { for: "example.com", role: "member" },
+    cookie
+  );
+
+  const { id } = readJson(
+    Schema.Struct({ id: Schema.String }),
+    await added.text()
+  );
+
+  const stranger = await signedInCookie(BASE, STRANGER_ID);
+
+  check(
+    (await statusOf("GET", "/api/machines", stranger)) === 200,
+    "a stranger comes in by the domain of their verified address"
+  );
+  check(
+    (await statusOf("DELETE", `/api/access/allowed/${id}`)) === 200 &&
+      (await statusOf("GET", "/api/machines", stranger)) === 401,
+    "with the domain gone from the list, they are out at their next request"
+  );
+  check(
+    (await statusOf("PUT", "/api/access", cookie, { door: "requests" })) ===
+      200 &&
+      (await statusOf("POST", "/api/access/ask", stranger, { note: "" })) ===
+        201,
+    "they ask to join once an owner lets people ask"
+  );
+
+  const request = `/api/access/requests/${STRANGER_ID}`;
+
+  check(
+    (await statusOf("PUT", request, cookie, { role: "viewer" })) === 200 &&
+      (await statusOf("GET", "/api/machines", stranger)) === 200,
+    "an owner lets them in"
+  );
+  check(
+    (await statusOf("DELETE", `/api/people/${STRANGER_ID}`)) === 200 &&
+      (await statusOf("GET", "/api/machines", stranger)) === 401 &&
+      (await statusOf("POST", "/api/access/ask", stranger, { note: "" })) ===
+        403,
+    "somebody an owner took out is out, and may not ask again"
+  );
+  check(
+    (await statusOf("PUT", "/api/access", cookie, { door: "invited" })) === 200,
+    "an owner shuts the door again"
+  );
+};
+
 const driveSpoke = async (cookie: string, home: string) => {
   const enroll = await fetch(`${BASE}/api/enroll`, {
     method: "POST",
@@ -1393,6 +1470,7 @@ try {
   await drive();
   await driveMcp(await signedInCookie(BASE));
   const agentTokens = await driveAgentToken(await signedInCookie(BASE));
+  await driveAccess(await signedInCookie(BASE));
   await driveSpoke(await signedInCookie(BASE), home);
   await driveDaemon(await signedInCookie(BASE), daemonDir);
   await driveFakeDevboxd(await signedInCookie(BASE));

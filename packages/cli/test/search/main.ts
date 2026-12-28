@@ -12,6 +12,7 @@ import { history } from "./history.ts";
 import { hub } from "./hub.ts";
 import { joining } from "./joining.ts";
 import { migrate } from "./migrate.ts";
+import { people } from "./people.ts";
 import { places } from "./places.ts";
 import { projects } from "./projects.ts";
 import { proxy } from "./proxy.ts";
@@ -53,6 +54,7 @@ const SEARCHES = new Map<string, Look>([
   ["proxy", searching(proxy)],
   ["setting-up", searching(settingUp)],
   ["migrate", searching(migrate)],
+  ["people", searching(people)],
   ["places", searching(places)],
   ["record", searching(record)],
   ["disks", searching(disks)],

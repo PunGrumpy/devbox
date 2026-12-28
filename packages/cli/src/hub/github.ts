@@ -10,6 +10,7 @@ import type {
   HubRequest,
   Received,
   Reply,
+  Standing,
 } from "./login.ts";
 import type { Role } from "./roles.ts";
 
@@ -244,24 +245,55 @@ export const askGitHub = (
     );
   });
 
-const userInfoOf = async (hosts: GitHubHosts, accessToken: string) => {
-  const answered = await fetch(`${hosts.api}/user`, {
+const Addresses = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({ email: Schema.String, verified: Schema.Boolean })
+  )
+);
+
+const saidOf = async (hosts: GitHubHosts, path: string, accessToken: string) =>
+  await fetch(`${hosts.api}${path}`, {
     headers: {
       accept: "application/vnd.github+json",
       authorization: `Bearer ${accessToken}`,
       "user-agent": "devbox-hub",
     },
+    signal: AbortSignal.timeout(ASK_MS),
   })
     .then(okText)
     .catch(() => "");
 
-  const profile = Schema.decodeUnknownOption(Profile)(answered);
+const verifiedOf = async (hosts: GitHubHosts, accessToken: string) =>
+  Option.map(
+    Schema.decodeUnknownOption(Addresses)(
+      await saidOf(hosts, "/user/emails?per_page=100", accessToken)
+    ),
+    (addresses) =>
+      addresses.flatMap(({ email, verified }) => (verified ? [email] : []))
+  );
+
+const userInfoOf = async (
+  { hosts }: GitHubSignIn,
+  members: Members,
+  accessToken: string
+) => {
+  const profile = Schema.decodeUnknownOption(Profile)(
+    await saidOf(hosts, "/user", accessToken)
+  );
 
   if (Option.isNone(profile)) {
     return null;
   }
 
   const { id, login, name, avatar_url: image } = profile.value;
+
+  const addresses = members.needsAddresses()
+    ? await verifiedOf(hosts, accessToken)
+    : Option.none();
+
+  if (!members.arrive({ login, id: String(id) }, addresses)) {
+    return null;
+  }
 
   return {
     id: String(id),
@@ -286,10 +318,25 @@ export interface Members {
   readonly isOwned: () => Option.Option<boolean>;
   /** Whether an invite is open that a GitHub user id may take. */
   readonly isInvited: (id: string) => boolean;
+  /** Whether anybody with a GitHub account may ask to join. */
+  readonly takesRequests: () => boolean;
+  /** Whether the allow list names an email or a domain, so a sign-in has to ask for addresses. */
+  readonly needsAddresses: () => boolean;
+  /**
+   * Settles by the allow list whether `user`, who signs in, is a person here. `addresses` are those
+   * GitHub says are theirs and verified, or none when it did not say. False when it turns on them and
+   * GitHub did not say, so nobody signs in by what was true before.
+   */
+  readonly arrive: (
+    user: Pick<GitHubUser, "id" | "login">,
+    addresses: Option.Option<readonly string[]>
+  ) => boolean;
+  /** How somebody with no role stands with asking to join. */
+  readonly standingOf: (id: string) => Standing;
 }
 
-const mayComeIn = ({ isInvited, roleOf }: Members, id: string) =>
-  Option.isSome(roleOf(id)) || isInvited(id);
+const mayComeIn = ({ isInvited, roleOf, takesRequests }: Members, id: string) =>
+  Option.isSome(roleOf(id)) || isInvited(id) || takesRequests();
 
 const authFor = async (signIn: GitHubSignIn, members: Members) => {
   const [{ betterAuth }, { genericOAuth }] = await Promise.all([
@@ -319,7 +366,7 @@ const authFor = async (signIn: GitHubSignIn, members: Members) => {
             getUserInfo: async ({ accessToken }) =>
               accessToken === undefined
                 ? null
-                : await userInfoOf(signIn.hosts, accessToken),
+                : await userInfoOf(signIn, members, accessToken),
             mapProfileToUser: ({ id, login }) => ({
               githubId: String(id),
               githubLogin: String(login),
@@ -373,6 +420,20 @@ export const responseOf = (reply: Reply) =>
   new Response(reply.body === "" ? null : reply.body, {
     status: reply.status,
     headers: reply.headers,
+  });
+
+const Starting = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Unknown)
+);
+
+const startOf = (body: string | null, { needsAddresses }: Members) =>
+  Option.match(Schema.decodeUnknownOption(Starting)(body), {
+    onNone: () => body,
+    onSome: (sent) =>
+      JSON.stringify({
+        ...sent,
+        scopes: needsAddresses() ? ["user:email"] : [],
+      }),
   });
 
 const webRequest = (request: Received, origin: string, pathname: string) => {
@@ -448,7 +509,7 @@ const notSetUpGate = (async (request) =>
 
 const callerOf = async (
   loadAuth: () => ReturnType<typeof authFor>,
-  { isOwned, roleOf }: Members,
+  { isOwned, roleOf, standingOf }: Members,
   cookie: string | undefined
 ) => {
   const signedOut: Caller = { kind: "signed-out" };
@@ -485,7 +546,8 @@ const callerOf = async (
   };
 
   return Option.match(role, {
-    onNone: () => ({ kind: "guest", user }) satisfies Caller,
+    onNone: () =>
+      ({ user, kind: "guest", request: standingOf(githubId) }) satisfies Caller,
     onSome: (held) =>
       ({ kind: "signed-in", role: held, user }) satisfies Caller,
   });
@@ -498,9 +560,11 @@ const callerOf = async (
  * a copied token ends after 7 days too. The session cookies are `SameSite=Strict`. Only the OAuth
  * state cookie is `Lax`, because it has to come back on the navigation from GitHub's site. Better Auth
  * takes two accounts with one email for one person, so the hub gives each account an email made of its
- * id, and never asks GitHub for the real one. `members` is asked on every request, so a change to
- * what an account may do counts at its next one. An account with no role signs in only while an
- * invite is open that it may take, and is then a guest.
+ * id. It asks GitHub for the real ones only while the allow list names an email or a domain, holds
+ * them against the list and keeps none. The hub says which scopes a sign-in asks for, whatever the page
+ * sent. `members` is asked on every request, so a change to what an account may do counts at its next
+ * one. An account with no role signs in only while an invite is open that it may take, or the hub takes
+ * requests to join, and is then a guest.
  */
 export const gateOf = (
   signIn: Option.Option<GitHubSignIn>,
@@ -549,9 +613,14 @@ export const gateOf = (
 
     const { handler } = await loadAuth();
 
+    const sent =
+      pathname === SIGN_IN_PATH
+        ? { ...request, body: startOf(request.body, members) }
+        : request;
+
     return await handler(
       webRequest(
-        request,
+        sent,
         origin,
         asked === "logout" ? "/api/auth/sign-out" : pathname
       )

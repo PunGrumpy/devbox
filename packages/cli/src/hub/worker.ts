@@ -8,6 +8,7 @@ import type {
 import { Http } from "@devbox/machine/http.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
+import { isAccess, MAX_ACCESS_BYTES } from "./access-ask.ts";
 import {
   agentTokensIn,
   isAgentTokens,
@@ -154,6 +155,10 @@ const limitOf = (request: HubAsked) => {
 
   if (isInvites(pathname)) {
     return MAX_INVITES_BYTES;
+  }
+
+  if (isAccess(pathname)) {
+    return MAX_ACCESS_BYTES;
   }
 
   return pathname === CLOUDFLARE_PATH ? MAX_CLOUDFLARE_BYTES : MAX_BODY_BYTES;
