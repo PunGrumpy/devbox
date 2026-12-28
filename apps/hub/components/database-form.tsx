@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
-import { z } from "zod";
 
 import { useFocusBack } from "@/components/actions";
 import { DocsLink, RefusedOr, useAct } from "@/components/database-acts";
@@ -29,7 +28,6 @@ import {
 import {
   canWrite,
   DATABASE_FORM_STEPS,
-  DATABASE_VERSIONS,
   databaseNamed,
   databasesIn,
   databasesOn,
@@ -52,7 +50,7 @@ import {
 import type { RestoreChoice } from "@/lib/from-dump";
 import { allowedOps, withheldOf } from "@/lib/host";
 import type { DaemonHub, RootOp } from "@/lib/host";
-import { carry, createKept, createMemory } from "@/lib/kept";
+import { createKept } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { router } from "@/lib/route";
@@ -73,24 +71,7 @@ interface Draft {
   readonly version: DatabaseVersion;
 }
 
-const draftSchema = z.object({
-  choice: z.object({
-    dump: z.string().nullable(),
-    from: z.string(),
-    name: z.string().nullable(),
-    version: z.enum(DATABASE_VERSIONS).nullable(),
-  }),
-  env: z.object({ env: z.string(), replace: z.boolean() }),
-  name: z.string(),
-  on: z.string(),
-  project: z.string(),
-  start: z.enum(["dump", "empty"]),
-  version: z.enum(DATABASE_VERSIONS),
-}) satisfies z.ZodType<Draft>;
-
-const useKeptDraft = createKept(
-  carry(createMemory<Draft>(), "database", draftSchema)
-);
+const useKeptDraft = createKept<Draft>();
 
 const STARTS = [
   { key: "empty", label: "Empty" },

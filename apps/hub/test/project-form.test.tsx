@@ -151,7 +151,6 @@ const { Projects } = await import("@/components/projects");
 const { router } = await import("@/lib/route");
 const { projectsStore } = await import("@/lib/projects-store");
 const { LOOK_PAUSE_MS } = await import("@/lib/repo-look");
-const { typed } = await import("@/lib/typed");
 const { UnwrittenSecrets } = await import("@/components/unwritten");
 const { unwrittenStore } = await import("@/lib/unwritten");
 
@@ -1121,24 +1120,6 @@ const comeTo = async (key: string, hash: string, on = EDGE) => {
 };
 
 const LOST = "The page never keeps secrets";
-
-test("what the tab holds over a sign-in has the form, and no secret typed in it", async () => {
-  const holds = allowing("edge-7", "project", "project-secret");
-
-  await comeTo("session", "#/projects/new", holds);
-  await fill();
-  await giveValue("made-up-value");
-  await change("Port", "4000");
-  typed.isOf("4242", false);
-  typed.ended();
-
-  const inTab = sessionStorage.getItem("devbox-typed") ?? "";
-  sessionStorage.clear();
-
-  expect(inTab).toContain("https://github.com/example/blog");
-  expect(inTab).toContain("4000");
-  expect(inTab).not.toContain("made-up-value");
-});
 
 describe("a form that was left, on the way back", () => {
   test("has what was typed for a new project, and a new visit has nothing", async () => {

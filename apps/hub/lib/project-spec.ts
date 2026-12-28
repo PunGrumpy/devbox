@@ -99,21 +99,6 @@ export interface SpecDraft {
   readonly url: string;
 }
 
-/** Reads a draft that left this page, as a sign-in has it do. */
-export const specDraftSchema = z.object({
-  branch: z.string(),
-  data: z.string(),
-  domains: z.string(),
-  follow: z.enum(FOLLOWS.map(({ key }) => key)),
-  health: z.string(),
-  https: z.enum(HTTPS.map(({ key }) => key)),
-  image: z.string(),
-  name: z.string(),
-  port: z.string(),
-  source: z.enum(["image", "repo"]),
-  url: z.string(),
-}) satisfies z.ZodType<SpecDraft>;
-
 export const EMPTY_SPEC: SpecDraft = {
   branch: "main",
   data: "",

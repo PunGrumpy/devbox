@@ -1,7 +1,6 @@
 import { requestSignInWay } from "@/lib/auth";
 import type { FetchLike, SignedIn } from "@/lib/auth";
 import { createTurns } from "@/lib/turns";
-import { typed } from "@/lib/typed";
 
 export interface Me {
   /** Whether the hub has answered or was given up on. */
@@ -17,20 +16,13 @@ const TIMEOUT_MS = 5000;
 const isSame = (one: SignedIn | null, other: SignedIn | null) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-interface MeStoreOptions {
-  /** Told of the account before the page shows it. `isOpening` while the page has not shown anything yet. */
-  readonly onUser?: (id: string, isOpening: boolean) => void;
-  readonly pollMs?: number;
-  readonly timeoutMs?: number;
-}
-
 /**
  * An owner can change a role while the page is open, so this asks again. The page waits for the
  * first answer, so it is given up on early.
  */
 export const createMeStore = (
   request: FetchLike = fetch,
-  { onUser, pollMs = POLL_MS, timeoutMs = TIMEOUT_MS }: MeStoreOptions = {}
+  { pollMs = POLL_MS, timeoutMs = TIMEOUT_MS } = {}
 ) => {
   const listeners = new Set<() => void>();
   const turns = createTurns();
@@ -54,10 +46,6 @@ export const createMeStore = (
     const user = said ?? state.user;
 
     if (!state.asked || !isSame(user, state.user)) {
-      if (user !== null) {
-        onUser?.(user.id, !state.asked);
-      }
-
       state = { asked: true, user };
 
       for (const listener of listeners) {
@@ -98,6 +86,6 @@ export const createMeStore = (
 
 const ask: FetchLike = async (url, init) => await fetch(url, init);
 
-export const meStore = createMeStore(ask, { onUser: typed.isOf });
+export const meStore = createMeStore(ask);
 
 export const getServerMe = () => ASKING;

@@ -93,7 +93,6 @@ export const createHubStore = (
   let generation = 0;
   let inFlight: Promise<HubState> | null = null;
   let leaving: Promise<boolean> | null = null;
-  const endings = new Set<() => void>();
   let poll: ReturnType<typeof setInterval> | undefined;
   let clock: ReturnType<typeof setInterval> | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -105,16 +104,7 @@ export const createHubStore = (
     }
   };
 
-  const end = () => {
-    if (leaving === null && state.status !== "signed-out") {
-      for (const listener of endings) {
-        listener();
-      }
-    }
-  };
-
   const markSignedOut = () => {
-    end();
     generation += 1;
     inFlight = null;
     state = { snapshot: null, status: "signed-out" };
@@ -160,7 +150,6 @@ export const createHubStore = (
     inFlight = null;
 
     if (result.kind === "unauthorized") {
-      end();
       state = { snapshot: null, status: "signed-out" };
     } else if (result.kind === "ok") {
       state = { snapshot: result.snapshot, status: "signed-in" };
@@ -275,9 +264,6 @@ export const createHubStore = (
   const getNow = () => now;
 
   return {
-    onSessionEnd: (listener: () => void) => {
-      endings.add(listener);
-    },
     getHubState,
     getNow,
     markSignedOut,
@@ -302,9 +288,6 @@ export const { refreshAfterChange } = defaultStore;
 export const { until } = defaultStore;
 
 export const { markSignedOut } = defaultStore;
-
-/** Runs `listener` just before the page shows that the hub ended the session, and not when the person signs out. */
-export const { onSessionEnd } = defaultStore;
 
 /** Signs this browser out, and says whether it is. */
 export const { signOut } = defaultStore;
