@@ -57,6 +57,9 @@ export const mayTakeOff = (losses: readonly Loss[]) => {
   );
 };
 
+// WARNING: the hub's page finds these words in the log of a copy to tell that it waits for a yes, and page-recipe.test.ts holds the two together.
+export const T3_RUNS_ON = "so T3 Code runs on as it was";
+
 const SESSIONS_END = {
   Start: "restarts T3 Code",
   RemoveT3: "takes T3 Code off",
@@ -124,7 +127,7 @@ export const sparingSessions = (
     const ends = `This run ${does}, because ${why}. That ends ${sessionsInWords(open)}`;
 
     yield* agree(ends, "Go on?", {
-      message: `this run ${does}, because ${why}, and that ends ${sessionsInWords(open)}. There is no terminal to ask on, so T3 Code runs on as it was`,
+      message: `this run ${does}, because ${why}, and that ends ${sessionsInWords(open)}. There is no terminal to ask on, ${T3_RUNS_ON}`,
       hint: Change.$is("Start")(still)
         ? "add --restart to go on all the same"
         : "add t3 to --apps to keep it, or --remove t3 to take it off",
