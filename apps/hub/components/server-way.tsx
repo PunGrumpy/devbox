@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useReducer, useRef, useState } from "react";
-import type { Dispatch, ReactNode, Ref, RefObject } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusNext } from "@/components/actions";
@@ -18,7 +18,7 @@ import {
 import { Solid } from "@/components/icons";
 import { useJoinCode } from "@/components/join-code";
 import { RunMark, SeverityMark } from "@/components/mark";
-import { OpTicks } from "@/components/op-ticks";
+import { AllowedOps } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
 import { dockerInstall, dockerOn } from "@/lib/docker";
 import type { DockerInstall } from "@/lib/docker";
@@ -29,62 +29,15 @@ import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import {
   holderOf,
-  opsSaid,
   provisionReducer,
   SERVER_START,
   watchedOf,
 } from "@/lib/provision";
-import type { Phase, Provision, ProvisionEvent } from "@/lib/provision";
+import type { Phase } from "@/lib/provision";
 import { nameProblem } from "@/lib/recipe";
 import { hrefOf } from "@/lib/route";
 
 const NEEDS = "It needs Linux with systemd, sudo, curl, git and Docker.";
-
-const Allowed = ({
-  dispatch,
-  state,
-}: {
-  dispatch: Dispatch<ProvisionEvent>;
-  state: Provision;
-}) => {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-x-4">
-        <p
-          aria-live="polite"
-          className="text-muted min-w-0 flex-1 text-sm text-pretty"
-        >
-          {opsSaid(state.draft.ops)}
-        </p>
-        <button
-          aria-controls={listId}
-          aria-expanded={open}
-          aria-label={
-            open ? "Done choosing" : "Change what the hub may do there"
-          }
-          className={ACTION}
-          onClick={() => {
-            setOpen(!open);
-          }}
-          type="button"
-        >
-          <BusyLabel busy={open} idle="Change" working="Done" />
-        </button>
-      </div>
-      <div hidden={!open} id={listId}>
-        <OpTicks
-          onPress={(op) => {
-            dispatch({ op, type: "op" });
-          }}
-          ops={state.draft.ops}
-        />
-      </div>
-    </div>
-  );
-};
 
 const Note = ({ phase }: { phase: Phase }) => {
   if (phase.kind === "minted") {
@@ -437,7 +390,13 @@ export const ServerWay = ({ hub, machines }: ServerWayProps) => {
             ) : (
               <Named hint={hint} name={name} onChange={rename} />
             )}
-            <Allowed dispatch={dispatch} state={state} />
+            <AllowedOps
+              onPress={(op) => {
+                dispatch({ op, type: "op" });
+              }}
+              ops={draft.ops}
+              place="server"
+            />
             {phase.kind === "minted" ? (
               <div className={`flex flex-col gap-2 ${ARRIVE}`}>
                 <p className="text-sm wrap-anywhere">{`Run this on ${phase.minted.name}:`}</p>

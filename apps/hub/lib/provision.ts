@@ -87,7 +87,8 @@ const withDraft = (state: Provision, draft: Partial<Draft>) => ({
   draft: { ...state.draft, ...draft },
 });
 
-const toggledOp = ({ ops }: Draft, op: RootOp) =>
+/** `ops` with `op` ticked or unticked. */
+export const toggledOp = (ops: readonly RootOp[], op: RootOp) =>
   ops.includes(op) ? ops.filter((each) => each !== op) : [...ops, op];
 
 /** What reports to this hub under `name` now, or null when nothing does. */
@@ -192,7 +193,7 @@ export const provisionReducer: (
     }
 
     case "op": {
-      return withDraft(state, { ops: toggledOp(draft, event.op) });
+      return withDraft(state, { ops: toggledOp(draft.ops, event.op) });
     }
 
     case "minting": {
@@ -334,9 +335,12 @@ export const OPS = [
   why: string;
 }[];
 
-const SERVER_OPS = OPS.flatMap(({ op }) => (op === "reboot" ? [] : [op]));
+/** What a hub may ask of root on a machine someone has, until they choose: all of {@link OPS} but a reboot. */
+export const SERVER_OPS: readonly RootOp[] = OPS.flatMap(({ op }) =>
+  op === "reboot" ? [] : [op]
+);
 
-/** Where a server someone has starts: a hub may do all there that {@link OPS} offers but a reboot. */
+/** Where a server someone has starts, with {@link SERVER_OPS}. */
 export const SERVER_START: Provision = {
   ...START,
   draft: { ...EMPTY_DRAFT, ops: SERVER_OPS },
@@ -359,9 +363,14 @@ const NOUNS = {
  * and a backup come with running projects and go unnamed beside it. What takes something away, or
  * writes a secret, is always said.
  */
-export const opsSaid = (ops: readonly RootOp[]) => {
+export const opsSaid = (
+  ops: readonly RootOp[],
+  place: "server" | "machine" = "server"
+) => {
   if (ops.length === 0) {
-    return "The hub reads this server, and changes nothing on it.";
+    return place === "server"
+      ? "The hub reads this server, and changes nothing on it."
+      : "The hub reads this machine, and asks root there to change nothing.";
   }
 
   const has = new Set(ops);
@@ -398,10 +407,10 @@ export const opsSaid = (ops: readonly RootOp[]) => {
     : "";
 
   if (does.length === 0) {
-    return `On this server the hub may ${inWords(also)}.`;
+    return `On this ${place} the hub may ${inWords(also)}.`;
   }
 
   const more = also.length === 0 ? "" : ` It may also ${inWords(also)}.`;
 
-  return `On this server the hub may ${inWords(does)}.${runsCode}${more}`;
+  return `On this ${place} the hub may ${inWords(does)}.${runsCode}${more}`;
 };
