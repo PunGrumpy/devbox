@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useFocusNext } from "@/components/actions";
 import { SystemMark } from "@/components/brand";
 import { Command } from "@/components/command";
 import { DocsLink } from "@/components/docs-link";
@@ -443,11 +444,18 @@ const noteFor = ({ isGoing, isWaiting, left, turned }: SendRowProps) => {
 const SendRow = (props: SendRowProps) => {
   const { isGoing, isWaiting, left, stopped, turned } = props;
   const again = left === 1 ? "Try again" : `Try ${left} again`;
+  const see = useRef<HTMLAnchorElement>(null);
+
+  useFocusNext(see, isGoing);
 
   return (
     <ActionRow note={<output>{noteFor(props)}</output>}>
       {left === 0 && turned > 0 && !isGoing ? (
-        <PageLink className={PRIMARY} href={hrefOf({ kind: "backups" })}>
+        <PageLink
+          className={PRIMARY}
+          href={hrefOf({ kind: "backups" })}
+          ref={see}
+        >
           See backups
         </PageLink>
       ) : (

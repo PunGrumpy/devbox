@@ -55,15 +55,22 @@ const press = async (target: HTMLElement | null | undefined) => {
   await settle();
 };
 
+const pressFocused = async (target: HTMLElement | undefined) => {
+  await step(() => {
+    target?.focus();
+  });
+  await press(target);
+};
+
 const items = () => [
   ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
 ];
 
+const MENU = "More actions for the backups on edge-7";
+
 const openMenu = async () => {
   await press(
-    main()?.querySelector<HTMLElement>(
-      'button[aria-label="More actions for the backups on edge-7"]'
-    )
+    main()?.querySelector<HTMLElement>(`button[aria-label="${MENU}"]`)
   );
 };
 
@@ -192,6 +199,23 @@ describe("a machine's backups of agent memory", () => {
   });
 });
 
+describe("a row's one button", () => {
+  test("leaves focus in its row once the machine took what it asks", async () => {
+    await open([
+      backedUp(
+        "edge-7",
+        { why: "the storage has no room left" },
+        { backup: { at: hoursAgo(6), last: "failed", workedAt: null } }
+      ),
+    ]);
+    await pressFocused(named(main(), "Back up now"));
+    expect(hub.asks).toEqual([{ act: "run", machine: "edge-7" }]);
+
+    await open([backedUp("edge-7", { running: true })]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(MENU);
+  });
+});
+
 describe("restoring a backup of agent memory", () => {
   test("asks which one, then says the folder it is in and what to do next", async () => {
     await open([backedUp("edge-7")]);
@@ -232,5 +256,21 @@ describe("restoring a backup of agent memory", () => {
 
     expect(hub.asks).toEqual([]);
     expect(rows()).toHaveLength(1);
+  });
+
+  test("keeps focus in the row it answers under", async () => {
+    await open([backedUp("edge-7")]);
+    await pick("Restore");
+    expect(document.activeElement?.textContent).toBe("Cancel");
+
+    await pressFocused(named(main(), "Restore"));
+    expect(document.activeElement?.textContent).toStartWith("Restored into");
+
+    await pressFocused(named(main(), "Close"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(MENU);
+
+    await pick("Restore");
+    await pressFocused(named(main(), "Cancel"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(MENU);
   });
 });

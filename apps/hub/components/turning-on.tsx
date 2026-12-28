@@ -201,7 +201,7 @@ const TurningRow = ({ machine, onAgain, turning }: TurningRowProps) => {
   const isStopped = trouble !== null && turning.phase !== "on";
   const canAgain = isStopped || (isAsked && isGoing);
 
-  useFocusNext(row, canAgain);
+  useFocusNext(row, canAgain || trouble !== null);
 
   return (
     <li

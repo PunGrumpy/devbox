@@ -293,6 +293,7 @@ const MachineRow = ({ machine, now, row }: MachineRowProps) => {
         menu={
           <MemoryMenu
             acts={acts}
+            isAnswering={panel !== null}
             machine={machine}
             onRestore={handleRestore}
             shown={mend}

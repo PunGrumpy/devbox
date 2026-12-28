@@ -318,6 +318,18 @@ describe("a machine that stopped", () => {
 });
 
 describe("the first backup", () => {
+  test("hands focus from the button to the link that takes its place", async () => {
+    await open([bare("edge-7")]);
+    await fill();
+    await press("I saved it somewhere else");
+    await step(() => {
+      submit()?.focus();
+    });
+    await press("Turn on");
+
+    expect(document.activeElement?.textContent).toBe("See backups");
+  });
+
   test("shows on the machine's row until it ended, with its size", async () => {
     await open([bare("edge-7")]);
     await fill();
@@ -357,8 +369,15 @@ describe("the first backup", () => {
       "The bucket has no room left. Backups are on, and the next one comes tonight."
     );
 
+    await step(() => {
+      named("Back up now on edge-7")?.focus();
+    });
     await press("Back up now on edge-7");
     expect(hub.asks.at(-1)).toEqual({ act: "run", machine: "edge-7" });
+
+    await open([backedUp("edge-7", { running: true })]);
+    expect(named("Back up now on edge-7")).toBeUndefined();
+    expect(document.activeElement?.tagName).toBe("LI");
   });
 });
 

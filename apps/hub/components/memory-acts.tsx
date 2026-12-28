@@ -143,6 +143,8 @@ export const MemoryMending = ({ acts, machine, mend }: MemoryMendingProps) => {
 
 interface MemoryMenuProps {
   acts: MemoryActs;
+  /** Whether the row answers a restore under it, which gives focus back here once it is closed. */
+  isAnswering: boolean;
   machine: Machine;
   onRestore: () => void;
   /** The act the row has a button for. */
@@ -152,6 +154,7 @@ interface MemoryMenuProps {
 /** Everything else a row can do about these backups, at the row's end. */
 export const MemoryMenu = ({
   acts,
+  isAnswering,
   machine,
   onRestore,
   shown,
@@ -164,6 +167,8 @@ export const MemoryMenu = ({
   const isBusy = busy !== null && busy !== shown;
 
   useFocusNext(ref, asking || isBusy);
+  useFocusNext(ref, isAnswering);
+  useFocusNext(ref, shown !== null);
 
   const change = () => {
     router.navigate({ kind: "backup-setup", machine: name });
@@ -408,13 +413,19 @@ const RestoreSaid = ({ machine, onClose, restoring }: RestoreSaidProps) => {
   }
 };
 
+const isAsked = (restoring: Restoring | undefined) =>
+  restoring !== undefined && restoring.phase !== "refused";
+
 /**
  * Restoring a backup of what a machine's agents remember, under its row: which one, then how it goes,
  * then the folder it is in and what to do with it.
  */
 export const useMemoryRestore = (machine: Machine) => {
+  const answer = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const restoring = useRestoring(machine.name);
+
+  useFocusNext(answer, isOpen && !isAsked(restoring));
 
   return {
     open: () => {
@@ -423,14 +434,16 @@ export const useMemoryRestore = (machine: Machine) => {
     },
     panel:
       isOpen || restoring !== undefined ? (
-        <RestoreSaid
-          machine={machine}
-          onClose={() => {
-            restoringStore.forget(machine.name);
-            setIsOpen(false);
-          }}
-          restoring={restoring}
-        />
+        <div className="outline-none" ref={answer} tabIndex={-1}>
+          <RestoreSaid
+            machine={machine}
+            onClose={() => {
+              restoringStore.forget(machine.name);
+              setIsOpen(false);
+            }}
+            restoring={restoring}
+          />
+        </div>
       ) : null,
   };
 };
