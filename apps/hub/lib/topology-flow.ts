@@ -226,14 +226,18 @@ const HEAD_PX = 61;
 const ROW_PX = 40;
 const PITCH_PX = 36;
 
-/** About how tall a machine is before it is drawn, so the page is as long from the start. */
-export const heightOf = (site: Site) => {
+/**
+ * About how tall a machine is before it is drawn, so the page is as long from the start. `hasTalks`
+ * says whether whom it talks to has a line there.
+ */
+export const heightOf = (site: Site, hasTalks: boolean) => {
   const { apart, rows } = flowOf(site.things, site.lines);
 
   const extra = [
     apart.length > 0,
     site.things.some(({ kind }) => kind === "service"),
     unknownOn(site.machine.of) !== null,
+    hasTalks,
   ].filter(Boolean).length;
 
   return (

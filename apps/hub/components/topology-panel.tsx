@@ -5,12 +5,17 @@ import { PILL, UNDERLINED_LINK } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { PageLink } from "@/components/page-link";
+import type { OnMap } from "@/components/talk-list";
+import { PickedTalks } from "@/components/topology-picked-talks";
 import { TroubleMark } from "@/components/topology-site";
+import type { SiteTalks } from "@/components/topology-talks";
 import { countText } from "@/lib/count";
 import { countWords } from "@/lib/host";
+import type { DaemonHub } from "@/lib/host";
 import { FIREWALL_NOTE } from "@/lib/reach";
 import { hrefOf, pickHref } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { OWNERS_ONLY } from "@/lib/talk-words";
 import { walk } from "@/lib/topology";
 import type { Graph, Thing, ThingName } from "@/lib/topology";
 import { doorsOf, KIND_LABEL, stopText } from "@/lib/topology-words";
@@ -185,13 +190,26 @@ const Reach = ({ graph, thing }: { graph: Graph; thing: Thing }) => {
 
 interface PickedProps {
   graph: Graph;
+  hub: DaemonHub | null;
+  mayAsk: boolean;
+  onMap: OnMap;
   pick: ThingName;
   spot: RefObject<HTMLElement | null>;
+  talks: SiteTalks;
   thing: Thing | undefined;
 }
 
 /** What the map says of the one thing a person picked, in words. */
-export const PickedPanel = ({ graph, pick, spot, thing }: PickedProps) => {
+export const PickedPanel = ({
+  graph,
+  hub,
+  mayAsk,
+  onMap,
+  pick,
+  spot,
+  talks,
+  thing,
+}: PickedProps) => {
   const says = useId();
 
   if (thing === undefined) {
@@ -210,6 +228,7 @@ export const PickedPanel = ({ graph, pick, spot, thing }: PickedProps) => {
   }
 
   const { id, kind, machine, name, text, trouble } = thing;
+  const on = graph.sites.find((site) => site.machine.name === machine)?.machine;
 
   return (
     <Box className="topology-picked" says={says} spot={spot} title={name}>
@@ -237,14 +256,38 @@ export const PickedPanel = ({ graph, pick, spot, thing }: PickedProps) => {
       <div className="flex">
         <Leave thing={thing} />
       </div>
+      {kind === "domain" || on === undefined ? null : (
+        <PickedTalks
+          hub={hub}
+          isWhole={kind === "machine"}
+          machine={on.of}
+          mayAsk={mayAsk}
+          name={name}
+          onMap={onMap}
+          talks={talks}
+        />
+      )}
     </Box>
   );
+};
+
+const TALKS_NOTE = {
+  few: "The last line of a machine says whom it talks to. A full dot is open now, an empty one was seen in the last day.",
+  many: "The hub asks a machine whom it talks to once you pick it.",
 };
 
 const RANK = { failed: 0, look: 1 };
 
 /** What the map says before a person picks anything: what is broken now, and what listens widest. */
-export const WholePanel = ({ graph: { sites } }: { graph: Graph }) => {
+export const WholePanel = ({
+  graph: { sites },
+  isFew,
+  mayAsk,
+}: {
+  graph: Graph;
+  isFew: boolean;
+  mayAsk: boolean;
+}) => {
   const things = sites.flatMap((site) => site.things);
 
   const broken = things
@@ -275,6 +318,9 @@ export const WholePanel = ({ graph: { sites } }: { graph: Graph }) => {
       <p className="text-muted">
         Pick anything on the map to see what stops with it and how it is
         reached.
+      </p>
+      <p className="text-muted">
+        {mayAsk ? TALKS_NOTE[isFew ? "few" : "many"] : OWNERS_ONLY}
       </p>
     </Box>
   );

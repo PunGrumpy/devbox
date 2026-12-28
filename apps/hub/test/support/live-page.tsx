@@ -36,13 +36,28 @@ const SNAPSHOT = {
   tailscale: true,
 } satisfies Snapshot;
 
+interface Answer {
+  readonly body: string;
+  readonly status: number;
+}
+
+/** What the hub answers a request to a path, or null for the one it has no answer to. */
+type Answers = (path: string) => Promise<Answer | null>;
+
+const answersNone: Answers = async () => await Promise.resolve(null);
+
 /**
  * The whole page in a window `width` pixels wide, signed in to a hub with one machine, edge-7, or
  * with `machines` and their `outages`, or as `status` says the hub stands. With a `role` the hub
  * deploys projects too, and has none. `load` shows it as it is before the hub has answered.
- * Every request it makes is answered 503 inside the window, so nothing leaves the test.
+ * Every request it makes is answered inside the window, by `answers` or with 503, so nothing leaves
+ * the test.
  */
-export const livePage = (width: number, height = 768) => {
+export const livePage = (
+  width: number,
+  height = 768,
+  answers: Answers = answersNone
+) => {
   let root: Root | null = null;
   let at = { address: "", route: parseRoute("") };
 
@@ -51,10 +66,12 @@ export const livePage = (width: number, height = 768) => {
       settings: {
         fetch: {
           interceptor: {
-            beforeAsyncRequest: async ({ window }) => {
-              await Promise.resolve();
+            beforeAsyncRequest: async ({ request, window }) => {
+              const answer = await answers(new URL(request.url).pathname);
 
-              return new window.Response(null, { status: 503 });
+              return new window.Response(answer?.body ?? null, {
+                status: answer?.status ?? 503,
+              });
             },
           },
         },

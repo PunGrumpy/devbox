@@ -53,6 +53,7 @@ import { offerToAgents } from "@/lib/agent";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
 import { attention, worstOf } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
+import { connectionsStore } from "@/lib/connections-store";
 import { isDatabase } from "@/lib/databases";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
@@ -682,6 +683,8 @@ export const HubPage = ({
     if (route.kind === "topology") {
       return (
         <Topology
+          enroll={snapshot.enroll}
+          hubKey={snapshot.key}
           machines={machines}
           phase={projects.phase}
           pick={route.pick}
@@ -889,6 +892,16 @@ export const Hub = () => {
   useEffect(() => {
     madeInvitesStore.keepFor(account);
   }, [account]);
+
+  const isOut = status === "signed-out";
+
+  useEffect(() => {
+    if (isOut) {
+      connectionsStore.forget();
+    } else if (account !== null) {
+      connectionsStore.keepFor(account);
+    }
+  }, [account, isOut]);
 
   useEffect(followTheme, []);
 

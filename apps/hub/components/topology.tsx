@@ -2,12 +2,17 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { NoneShown, Toolbar, ToolSearch } from "@/components/list";
 import { TopologySkeleton } from "@/components/skeleton";
+import type { OnMap } from "@/components/talk-list";
 import { PickedPanel, WholePanel } from "@/components/topology-panel";
 import { QuietSite } from "@/components/topology-quiet";
 import { TopologySite } from "@/components/topology-site";
+import type { SiteTalks } from "@/components/topology-talks";
+import { NOT_ASKED, useTalks } from "@/components/use-talks";
 import { useFilled } from "@/lib/filled";
+import { daemonHubOf } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
+import { useMay } from "@/lib/my-role";
 import { isFocusFree } from "@/lib/page-focus";
 import type { ProjectsState } from "@/lib/projects-store";
 import { router } from "@/lib/route";
@@ -100,7 +105,10 @@ interface MapProps {
   isFull: boolean;
   isOpen: boolean;
   lit: ReadonlySet<string> | null;
+  near: ReadonlySet<string> | null;
+  onMap: OnMap;
   sites: readonly Site[];
+  talks: ReadonlyMap<string, SiteTalks> | null;
   words: string;
 }
 
@@ -131,7 +139,17 @@ const usePlaces = (sites: readonly Site[], isFree: (site: Site) => boolean) => {
   return { onShow, places };
 };
 
-const Sites = ({ id, isFull, isOpen, lit, sites, words }: MapProps) => {
+const Sites = ({
+  id,
+  isFull,
+  isOpen,
+  lit,
+  near,
+  onMap,
+  sites,
+  talks,
+  words,
+}: MapProps) => {
   const found = useMemo(
     () =>
       new Map(
@@ -163,6 +181,7 @@ const Sites = ({ id, isFull, isOpen, lit, sites, words }: MapProps) => {
     return {
       found: found.get(site) ?? null,
       lit: isLit ? lit : null,
+      near: near?.has(site.machine.id) === true ? near : null,
       picked: isLit ? id : null,
     };
   };
@@ -182,13 +201,22 @@ const Sites = ({ id, isFull, isOpen, lit, sites, words }: MapProps) => {
       <ul>
         {telling.map((site) =>
           left.has(site) ? (
-            <li key={site.machine.name} style={{ height: heightOf(site) }} />
+            <li
+              key={site.machine.name}
+              style={{ height: heightOf(site, talks !== null) }}
+            />
           ) : (
             <TopologySite
               {...viewOf(site)}
               isFull={isWide(site)}
               key={site.machine.name}
+              onMap={onMap}
               site={site}
+              talks={
+                talks === null
+                  ? null
+                  : (talks.get(site.machine.name) ?? NOT_ASKED)
+              }
             />
           )
         )}
@@ -222,6 +250,8 @@ const Sites = ({ id, isFull, isOpen, lit, sites, words }: MapProps) => {
 };
 
 interface TopologyProps extends Pick<Fleet, "machines" | "tunnels"> {
+  enroll: boolean;
+  hubKey: string | null;
   phase: ProjectsState["phase"];
   pick: ThingName | undefined;
   projects: ProjectsState["projects"];
@@ -229,7 +259,15 @@ interface TopologyProps extends Pick<Fleet, "machines" | "tunnels"> {
 
 const NONE: ProjectsState["projects"] = [];
 
-const Known = ({ machines, phase, pick, projects, tunnels }: TopologyProps) => {
+const Known = ({
+  enroll,
+  hubKey,
+  machines,
+  phase,
+  pick,
+  projects,
+  tunnels,
+}: TopologyProps) => {
   const [query, setQuery] = useKeptWords("search", "");
   const id = pick === undefined ? null : idOf(pick);
   const spot = usePicked(id);
@@ -240,6 +278,17 @@ const Known = ({ machines, phase, pick, projects, tunnels }: TopologyProps) => {
   );
 
   const thing = id === null ? undefined : graph.things.get(id);
+  const isFew = machines.length <= FEW_MACHINES;
+  const mayAsk = useMay()("connections");
+
+  const { bySite, near, onMap, picked } = useTalks({
+    graph,
+    id,
+    isFew,
+    machines,
+    mayAsk,
+    pick,
+  });
 
   const lit = useMemo(
     () =>
@@ -277,13 +326,17 @@ const Known = ({ machines, phase, pick, projects, tunnels }: TopologyProps) => {
       ) : null}
       <div className="topology">
         {pick === undefined ? (
-          <WholePanel graph={graph} />
+          <WholePanel graph={graph} isFew={isFew} mayAsk={mayAsk} />
         ) : (
           <PickedPanel
             graph={graph}
+            hub={daemonHubOf(enroll, hubKey)}
             key={id}
+            mayAsk={mayAsk}
+            onMap={onMap}
             pick={pick}
             spot={spot}
+            talks={picked}
             thing={thing}
           />
         )}
@@ -300,10 +353,13 @@ const Known = ({ machines, phase, pick, projects, tunnels }: TopologyProps) => {
             {(projects ?? []).length === 0 ? null : <Heads />}
             <Sites
               id={id}
-              isFull={graph.sites.length <= FEW_MACHINES}
+              isFull={isFew}
               isOpen={thing?.kind === "machine" || thing?.kind === "service"}
               lit={lit}
+              near={near}
+              onMap={onMap}
               sites={sites}
+              talks={bySite}
               words={words}
             />
           </div>

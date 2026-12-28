@@ -4,7 +4,7 @@ import { SystemMark } from "@/components/brand";
 import { TEXT_LINK } from "@/components/list";
 import { StateMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
-import { InstallLink, Pick } from "@/components/topology-site";
+import { InstallLink, NEAR_NAME, Pick } from "@/components/topology-site";
 import type { View } from "@/components/topology-site";
 import { msText } from "@/lib/count";
 import { latencyOf } from "@/lib/machines";
@@ -51,7 +51,7 @@ const Why = ({ onShow, site }: Pick<QuietProps, "onShow" | "site">) => {
   );
 };
 
-const Shown = ({ found, lit, onShow, picked, site }: QuietProps) => {
+const Shown = ({ found, lit, near, onShow, picked, site }: QuietProps) => {
   const { machine } = site;
   const { of } = machine;
   const latency = latencyOf(of);
@@ -60,9 +60,9 @@ const Shown = ({ found, lit, onShow, picked, site }: QuietProps) => {
     <li className="border-line flex flex-wrap items-center gap-x-3 border-t py-2 text-sm">
       <span className="-mx-2 min-w-0 @xl:w-36">
         <Pick
-          className="font-heading rounded-chip hover:bg-fg/4 inline-flex min-h-7 max-w-full min-w-0 items-center gap-2 px-2"
+          className={`font-heading rounded-chip hover:bg-fg/4 inline-flex min-h-7 max-w-full min-w-0 items-center gap-2 px-2 ${NEAR_NAME}`}
           thing={machine}
-          view={{ found, lit, picked }}
+          view={{ found, lit, near, picked }}
         >
           <SystemMark machine={of} />
           <Clipped>{machine.name}</Clipped>
