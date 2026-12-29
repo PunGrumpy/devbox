@@ -199,6 +199,30 @@ describe("the floor and the list", () => {
     expect(pieceNamed("Work 2")?.getAttribute("aria-pressed")).toBe("false");
   });
 
+  test("a row that opens says of each helper which agent it is, its state and its pull request", async () => {
+    await show([
+      atWork("edge-1", [
+        thread("1"),
+        thread("2", { parent: "1" }),
+        thread("3", {
+          parent: "1",
+          pullRequest: { number: 7, state: "open" },
+          status: "idle",
+        }),
+      ]),
+    ]);
+    await click(rowNamed("Work 1"));
+
+    const helpers = [
+      ...document.querySelectorAll(".factory-rows .factory-helpers li"),
+    ];
+
+    expect(helpers.map(({ textContent }) => textContent)).toEqual([
+      "Work 2, An agent in T3 Code, Working",
+      "Work 3, An agent in T3 Code, Pull request, pull request #7 open",
+    ]);
+  });
+
   test("a piece on the floor opens its row, and Escape closes it", async () => {
     await show(two);
     await click(pieceNamed("Work 1"));

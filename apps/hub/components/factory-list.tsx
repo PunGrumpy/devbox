@@ -130,6 +130,12 @@ const inApp = (name: string, host: string | null) =>
     ? ", "
     : ` in ${hostName(host)}, `;
 
+const requestSaid = (agent: AgentPiece["agent"]) => {
+  const request = pullRequestText(agent);
+
+  return request === null ? "" : `, pull request ${request}`;
+};
+
 interface RowProps extends RowWords {
   children?: ReactNode;
   helpers: number;
@@ -352,9 +358,13 @@ export const PieceDetail = ({
                   {pieceTitle(helper)}
                 </a>
               )}
+              <span className="sr-only">
+                {`, ${helper.agent.name}${inApp(helper.agent.name, helper.agent.host)}`}
+              </span>
               <span className="text-muted ml-auto shrink-0">
                 {pieceState(helper)}
               </span>
+              <span className="sr-only">{requestSaid(helper.agent)}</span>
             </li>
           ))}
         </ul>
