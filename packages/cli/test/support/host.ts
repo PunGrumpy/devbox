@@ -16,7 +16,12 @@ import path from "node:path";
 
 import { AGENTS } from "@devbox/machine/agent-list.ts";
 import { BOARD_PORT } from "@devbox/machine/board.ts";
-import { isWithin, recordingExit, runtimeDirOf } from "@devbox/machine/host.ts";
+import {
+  isWithin,
+  recordingExit,
+  runtimeDirOf,
+  talkTo,
+} from "@devbox/machine/host.ts";
 import type { DiskBytes, Host, Proc, Ran } from "@devbox/machine/host.ts";
 import type {
   Answer,
@@ -1802,6 +1807,12 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
         });
 
         return pid;
+      }),
+    talkTo: (argv, options) =>
+      Effect.suspend(() => {
+        machine.calls.push(["<talk>", ...argv]);
+
+        return talkTo(argv, options);
       }),
     stop: (pid) =>
       Effect.sync(() => {

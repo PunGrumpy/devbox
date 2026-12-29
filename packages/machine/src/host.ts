@@ -23,6 +23,8 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { Context, Effect, Layer, Option, Result } from "effect";
+import type { Scope } from "effect";
+import { constVoid } from "effect/Function";
 
 import {
   bootedAtOfStat,
@@ -102,6 +104,8 @@ const GIVE_UP_MS = 1000;
 
 const KILLED = 137;
 
+const NOT_FOUND = 127;
+
 const pipeUnless = (inherited: boolean) => (inherited ? "inherit" : "pipe");
 
 const stopper = (child: Bun.Subprocess) => {
@@ -128,6 +132,100 @@ const stopper = (child: Bun.Subprocess) => {
 
   return { stop, exited };
 };
+
+/** A command `talkTo` runs. */
+export interface Talking {
+  /** Writes `text` to what it reads. One that has ended gets nothing. */
+  readonly say: (text: string) => Effect.Effect<void>;
+  /** The code it exited with, once it has and `hear` was given all it printed. */
+  readonly ended: Effect.Effect<number>;
+}
+
+const HELD = [
+  "exec 4<&0 </dev/null",
+  "{",
+  "  trap '' TERM",
+  "  read -r _ <&3",
+  '  kill -s TERM -- "-$$"',
+  "  sleep 2",
+  '  kill -s KILL -- "-$$"',
+  "} >/dev/null 2>&1 4<&- &",
+  "exec 3<&-",
+  '"$@" <&4 4<&-',
+].join("\n");
+
+const HELD_MS = 2000;
+
+/**
+ * Runs `argv` in a process group of its own, under a shell that ends the group once a pipe from this
+ * process closes. The kernel closes it however this process ends, so a command that would wait for
+ * an answer forever does not outlive the one that would give it.
+ */
+export const talkTo: Host["Service"]["talkTo"] = (argv, { env, hear }) =>
+  Effect.map(
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const child = spawn("/bin/sh", ["-c", HELD, "devbox-talk", ...argv], {
+          cwd: "/",
+          detached: true,
+          env: { ...process.env, ...env },
+          stdio: ["pipe", "pipe", "pipe", "pipe"],
+        });
+
+        const gone = Promise.withResolvers<number>();
+        const closed = Promise.withResolvers<null>();
+
+        for (const stream of [child.stdout, child.stderr]) {
+          stream?.setEncoding("utf-8").on("data", (text: string) => {
+            hear(text);
+          });
+        }
+
+        for (const stream of child.stdio) {
+          stream?.on("error", constVoid);
+        }
+
+        child.on("error", () => {
+          gone.resolve(NOT_FOUND);
+        });
+        child.on("exit", (code) => {
+          gone.resolve(code ?? KILLED);
+        });
+        child.on("close", () => {
+          closed.resolve(null);
+        });
+
+        return { child, closed: closed.promise, gone: gone.promise };
+      }),
+      ({ child, gone }) =>
+        Effect.promise(async () => {
+          const { pid } = child;
+
+          if (pid === undefined) {
+            return;
+          }
+
+          kill(-pid, "SIGTERM");
+          await Promise.race([gone, delay(HELD_MS, undefined, { ref: false })]);
+          kill(-pid, "SIGKILL");
+        })
+    ),
+    ({ child, closed, gone }) => ({
+      say: (text) =>
+        Effect.sync(() => {
+          child.stdin?.write(text);
+        }),
+      ended: Effect.promise(async () => {
+        const code = await gone;
+        await Promise.race([
+          closed,
+          delay(READ_AFTER_EXIT_MS, undefined, { ref: false }),
+        ]);
+
+        return code;
+      }),
+    })
+  );
 
 const exitedAWhile = async (exited: Promise<number>) => {
   await exited;
@@ -297,6 +395,17 @@ export class Host extends Context.Service<
         readonly stdin?: string;
       }
     ) => Effect.Effect<number>;
+    /**
+     * Starts `argv`, which a person has to answer, and gives `hear` what it prints as it comes. It and
+     * all it started end with the scope, and with this process, however that ends.
+     */
+    readonly talkTo: (
+      argv: readonly string[],
+      options: {
+        readonly env: Readonly<Record<string, string>>;
+        readonly hear: (text: string) => void;
+      }
+    ) => Effect.Effect<Talking, never, Scope.Scope>;
     readonly stop: (pid: number) => Effect.Effect<void>;
     readonly answers: (port: number, address: string) => Effect.Effect<boolean>;
     /**
@@ -328,6 +437,7 @@ export class Host extends Context.Service<
   }
 >()("devbox/machine/Host") {
   static readonly layer = Layer.sync(Host, () => ({
+    talkTo,
     hostname: hostname(),
     user:
       Bun.spawnSync(["id", "-un"]).stdout.toString().trim() ||
@@ -393,7 +503,11 @@ export class Host extends Context.Service<
 
           return { code, stdout, stderr } satisfies Ran;
         } catch (error) {
-          return { code: 127, stdout: "", stderr: String(error) } satisfies Ran;
+          return {
+            code: NOT_FOUND,
+            stdout: "",
+            stderr: String(error),
+          } satisfies Ran;
         }
       }),
     which: (name, options) =>
