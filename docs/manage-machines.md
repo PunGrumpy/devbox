@@ -62,6 +62,29 @@ Of a key only its type, its fingerprint and the comment at its end leave the mac
 
 A machine on an older devbox shows only the user the hub knows it runs as. Run `devbox update` there to see the others.
 
+## Get disk space back
+
+**Storage** says what fills each machine you code on: what can go, what stays and why. An owner gets it back in one press.
+
+1. Open **Storage**. All that can go is ticked. The button says how much comes back.
+2. Untick a machine, a group or one worktree to keep it. The number follows.
+3. Choose **Clear**. You can leave the page while it runs. It says how much came back, and what stayed after all.
+
+What can go is what the machine can tell nobody misses:
+
+- **Finished worktrees.** Every commit is in the default branch, and nothing else is in them. The branch stays.
+- **Package caches.** The next install downloads what it needs.
+
+Projects, databases, backups, Docker volumes, the sessions of your agents and their logins are never on the list. What the machine cannot tell apart from work stays, with the reason.
+
+- The size is what the disk gets back, not what the folders add up to. Files that worktrees share come back only when the last of those worktrees goes, so the parts can add up to less than the whole.
+- A machine looks once a day. **Look again** has it look now, at most once in 10 minutes. It looks at each thing again right before it goes, and leaves one that changed.
+- A disk that is nearly full, or will be soon, has **Clear space** under **Needs a look** when 1 GB or more can come back, or less when that ends the warning. The machine's own page has it too. There it asks first.
+- A viewer and a member see all of it and cannot clear.
+- A machine that does not let the hub act, or runs an older devbox, says so and what to do. To let it, allow [`--ops workspace`](daemon.md#root-ops-a-hub-can-ask-for).
+
+The [record](hub.md#see-who-asked-for-what) says who cleared which machine, how many things of each kind went, how much came back and how many stayed. It holds no name of a worktree and no path.
+
 ## Add one thing from the Marketplace
 
 **Marketplace** has every agent, app and tool devbox can install, and what else you can add from the hub: a [database](databases.md), [backups](backup.md#on-the-hubs-page), [places for notices](notices.md#send-notices-to-more-places), [Cloudflare](cloudflare.md#sign-the-hub-in-to-cloudflare) and [the hub itself, for your agents](hub.md#let-an-agent-read-the-hub). The page of each says what you get, what it runs as and what removing it does.
@@ -180,7 +203,7 @@ While a machine is still setting itself up, the page marks nothing and says so. 
 
 ## Activity
 
-The **Activity** tab of a machine's page lists the last 5 runs the hub asked for: an update, a change, a publish, an install, a leave, or turning on or restoring a backup. A run you start in a terminal is not listed. Each shows when it started, how it went and the last lines it printed. Open one to read its whole log.
+The **Activity** tab of a machine's page lists the last 5 runs the hub asked for: an update, a change, a publish, an install, a clear, a leave, or turning on or restoring a backup. A run you start in a terminal is not listed. Each shows when it started, how it went and the last lines it printed. Open one to read its whole log.
 
 A machine does one run at a time. While one goes, the hub answers another with 409. A machine where `devbox up` was never run gets 409 too.
 
@@ -201,6 +224,9 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 | `POST /api/machines/<name>/copy` with `{"agents": ["codex"], "apps": [], "tools": [], "skills": [], "accounts": [{"driver": "codex", "id": "codex_1", "name": "Work", "color": "#2563eb"}], "restart": false}` | Adds these to the machine, and takes nothing off. `color` can be left out. `restart` lets it end open agent sessions | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/sign-in` with `{"act": "start", "account": "claudeAgent_2"}` | Starts the [sign-in of an agent account](#sign-in-to-an-agent-account). `look` says how it goes, `stop` ends it, and `code` with `"code"` gives it the code claude.ai showed | 202 `{"at": "waiting", "driver": "claudeAgent", "link": "https://claude.ai/…", "secondsLeft": 899}`, with a `code` for Codex. 200 `{"at": "signed-in"}`. 409 `{"at": "failed", "why": "wrong-code"}` |
 | `POST /api/machines/<installer>/install` with `{"name", "user", "host", "port", "jump", "agents", "apps", "tools", "skills"}` | Has `<installer>` install devbox on another machine | 202 `{"run": "<id>"}` |
+| `POST /api/machines/<name>/clean` with `{"act": "look"}` | Has the machine look at [what can go](#get-disk-space-back) | 202 `{"looking": true}`, or 200 `{"looked": "<time>"}` when it looked in the last 10 minutes |
+| `POST /api/machines/<name>/clean` with `{"act": "list", "from": 0}` | Reads its newest list, a page at a time. `next` is where the next page starts, or null | 200 `{"list": "<id>", "at": "<time>", "total": 65, "next": 50, "lines": [...]}` |
+| `POST /api/machines/<name>/clean` with `{"act": "clear", "list": "<id>", "lines": ["worktrees", 63]}` | Clears what those lines name, a whole kind or one line by its number. 412 when it has a newer list, and nothing goes | 202 `{"run": "<id>"}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "turn-on", "settings": "<sealed settings>"}` | Turns on the nightly [backups](backup.md) of what agents remember. Without `settings` it uses the ones the machine kept | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "run"}` | Starts a backup now | 202 `{"asked": true}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "restore", "snapshot": "<id>"}` | Restores one into a new folder, `~/restored-<run>` | 202 `{"asked": true, "run": "<id>"}` |
