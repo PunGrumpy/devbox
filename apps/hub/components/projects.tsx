@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 
 import { SystemMark } from "@/components/brand";
+import { DocsLink } from "@/components/docs-link";
 import { FleetDomains } from "@/components/domains";
 import { EmptyCard } from "@/components/frame";
 import {
@@ -512,7 +513,13 @@ export const Projects = ({
     return (
       <>
         <Named route={route} />
-        <EmptyCard>This hub does not deploy projects.</EmptyCard>
+        <EmptyCard>
+          Only a hub on Cloudflare deploys projects, and this one runs on a
+          machine.{" "}
+          <DocsLink to="cloudflare.md#run-the-hub-on-cloudflare-workers">
+            Run the hub on Cloudflare
+          </DocsLink>
+        </EmptyCard>
       </>
     );
   }

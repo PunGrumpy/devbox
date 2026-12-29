@@ -5,6 +5,7 @@ import { SystemMark } from "@/components/brand";
 import { DatabasePage } from "@/components/database";
 import { DatabaseForm } from "@/components/database-form";
 import { DatabaseStandingText, LastBackup } from "@/components/database-parts";
+import { DocsLink } from "@/components/docs-link";
 import { EmptyCard, UNDERLINED_LINK, Unknown } from "@/components/frame";
 import {
   FlushHead,
@@ -160,7 +161,13 @@ const NoneYet = ({ machines }: { machines: readonly Machine[] }) => {
           projects there. {may("database") ? <WaysToMake /> : null}
         </>
       ) : (
-        "No machine here makes databases yet. One needs a newer devboxd than any that reports to this hub."
+        <>
+          No machine here makes databases yet. One needs a newer devboxd than
+          any that reports to this hub.{" "}
+          <DocsLink to="daemon.md#update-it-or-change-what-it-allows">
+            Update devboxd
+          </DocsLink>
+        </>
       )}
     </EmptyCard>
   );

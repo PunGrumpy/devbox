@@ -102,7 +102,7 @@ describe("a hub that has no projects", () => {
   test("says so at their address, and draws no table", () => {
     const html = at("#/projects", { phase: "absent", projects: null });
 
-    expect(mainOf(html)).toContain("This hub does not deploy projects.");
+    expect(mainOf(html)).toContain("Only a hub on Cloudflare deploys projects");
     expect(html).not.toContain("<table");
   });
 });
