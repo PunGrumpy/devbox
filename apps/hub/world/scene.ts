@@ -1,3 +1,4 @@
+import { accountsOn } from "@/lib/accounts";
 import type { FleetAccount } from "@/lib/accounts";
 import { appOf, quietReason, TERMINAL, threadKey } from "@/lib/agents";
 import { pieceTitle, roomLeft } from "@/lib/factory";
@@ -77,7 +78,6 @@ const parcelsOf = (pieces: readonly Piece[]) =>
  * a parcel for each piece of work that is on a Board, in a pull request or merged, the oldest first.
  */
 export const sceneOf = ({ accounts, hasBoard, machines, pieces }: Facts) => {
-  const byMachine = Map.groupBy(accounts, ({ machine }) => machine);
   const keys = new Set(pieces.map(({ key }) => key));
 
   return {
@@ -87,7 +87,7 @@ export const sceneOf = ({ accounts, hasBoard, machines, pieces }: Facts) => {
     ),
     parcels: parcelsOf(pieces),
     rooms: machines.map((machine) => ({
-      accounts: (byMachine.get(machine.name) ?? []).map((each) => ({
+      accounts: accountsOn(accounts, machine.name).map((each) => ({
         app: appOf(each.account.driver),
         isSignedOut: each.standing === "signed-out",
         left: roomLeft(each),

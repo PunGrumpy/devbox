@@ -9,6 +9,7 @@ import { useSame } from "@/components/use-same";
 import { useWorld } from "@/components/use-world";
 import type { OpenIn } from "@/components/use-world";
 import type { WorldCode } from "@/components/world-parts";
+import { accountsOn } from "@/lib/accounts";
 import type { FleetAccount } from "@/lib/accounts";
 import { needsYou } from "@/lib/agents";
 import { accountSays, pieceState, pieceTitle } from "@/lib/factory";
@@ -47,8 +48,8 @@ const machineNamed = (
     (piece) => piece.machine === name && piece.at === "agent"
   );
 
-  const standing = accounts.flatMap((each) =>
-    each.machine === name ? [`${each.account.name} ${accountSays(each)}`] : []
+  const standing = accountsOn(accounts, name).map(
+    (each) => `${each.account.name} ${accountSays(each)}`
   );
 
   return {

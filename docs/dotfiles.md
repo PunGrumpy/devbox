@@ -2,7 +2,7 @@
 
 Write your shell, your prompt, your Git settings and your rules for agents once, keep them on your hub, and put them on any machine with one line. The machine shows what changes, asks, and keeps the old files.
 
-A **set** is a name with files, and the agents, skills and tools that go with them. Each save makes a new version of it. The hub also has a set named `devbox`, which holds [the shell devbox gives a machine](machine.md#shell). Nobody changes that one, so copy it to start your own.
+A **setup** is files with versions, and lists without: the agents, apps, tools, skills and accounts that go with the files. This page is about the files. They are a **set**, and each save makes a new version of it. The hub also has a set named `devbox`, which holds [the shell devbox gives a machine](machine.md#shell). Nobody changes that one, so copy it to start your own.
 
 ## Make your own
 
@@ -11,7 +11,7 @@ An owner opens **Dotfiles** on the hub's page and starts in one of three ways: *
 - **The picture** shows your prompt and your short commands as a terminal does. The page draws it from the text of your files and runs none of it. A part it cannot draw is a dashed box with the part's name.
 - **The controls** beside it change parts, colours and symbols, and **Short commands** takes an alias. Each changes its own line in the file and leaves the rest as you wrote it, comments too.
 - **Files** opens each one as text. A line that no set may hold, or that looks like a secret, is named while you type.
-- **Agents, tools and skills** a set has stay in it through a save. [A request](#ask-for-them-yourself) changes them, and the page does not.
+- **The lists** stay as they are through a save, and going back to an older version leaves them too. [A request](hub.md#ask-for-a-setup) changes them, and the page does not.
 
 What you did not save stays in that tab through a reload, a save that failed or a sign-in that ran out. A file with a line that may be a secret stays in the page's memory alone, so the browser asks before you leave.
 
@@ -40,7 +40,7 @@ Everyday, version 12
 
 - **`d`** shows the lines that change, and asks again. Enter is no.
 - **A file of your own** stays unless you tick it in the list that comes next.
-- **Agents, skills and tools** are added to the machine's own [lists](agents.md) once the files are in place, by `devbox up`. A later version that no longer has one takes it off, but never one you had before.
+- **Agents, skills and tools** are added to the machine's own [lists](agents.md) once the files are in place, by `devbox up`. It gets the lists as they are at that moment, with what is kept for this machine alone and without what is kept off it. The next `use` takes off what is no longer in them, but never something you had before. A change of the lists alone makes no version, so no machine is behind for it.
 - **A hub over plain `http`** is taken only on this machine or your tailnet. One that listens on `127.0.0.1` reaches no other machine, and the page says so.
 
 There is no flag that says yes for you, and it stops where there is no terminal. The code works once. It goes in the environment, so no other user of the machine reads it from the list of processes.
@@ -85,6 +85,8 @@ A plain value beside a word such as `password` or `token` is asked about. Say th
 
 The newest 50 versions of each set, and any older one a machine still has. A file that did not change is kept once. On Cloudflare the hub seals each file with [`HUB_STORE_KEY`](cloudflare.md#run-the-hub-on-cloudflare-workers), and keeps none until that is set. A hub on a machine keeps them in `~/.local/state/devbox/hub.sqlite`, which only you can read.
 
+The lists are not in a version. The hub keeps them as they are now, with who put each thing in and when, the newest 200 changes, and the hash of what each machine was given. They are no secret, so a hub on Cloudflare keeps them without `HUB_STORE_KEY`. A hub that kept lists in its versions takes those of the newest one out once, when it first reads its sets.
+
 Everybody who may [use the hub](hub.md#let-other-people-in) sees the names of the sets, their versions and which machine has which. Only an owner reads a file, saves, removes and makes a code. [The record](hub.md#see-who-asked-for-what) names the set and the version of each save and each code, and the machine that took it. It never holds a line of a file.
 
 A machine reports the version it has, the names of the files that differ, and how many lines of its own are below the set's. It never sends a line.
@@ -98,11 +100,11 @@ These need a sign-in to the page, but for the last.
 
 | Request | Who | What it does |
 | --- | --- | --- |
-| `GET /api/dotfiles` | Everybody | Lists the sets with their versions, the newest first, and the machines that have one. `canSave` is `false` while the hub has no `HUB_STORE_KEY` |
-| `GET /api/dotfiles/<id>/<n>` | An owner | A version, with what each file says |
+| `GET /api/dotfiles` | Everybody | Lists the sets with their versions, the newest first, and the machines that have one. A machine's `hash` is that of its version, and its `given` that of what it got, lists and all. `canSave` is `false` while the hub has no `HUB_STORE_KEY` |
+| `GET /api/dotfiles/<id>/<n>` | An owner | A version, with what each file says, and the lists as they are now |
 | `POST /api/dotfiles` | An owner | Makes a set from the body below. Answers 201 with its `id` and `version` |
-| `PUT /api/dotfiles/<id>` | An owner | Saves a new version. `from` is the version you started from: when somebody saved since, it answers 409 with the `newest` and saves nothing. `name` is optional and renames the set |
-| `DELETE /api/dotfiles/<id>` | An owner | Removes the set and its codes. A machine that has it keeps its files |
+| `PUT /api/dotfiles/<id>` | An owner | Saves a new version. `from` is the version you started from: when somebody saved since, it answers 409 with the `newest` and saves nothing. It is 0 for the first files of a [setup](hub.md#ask-for-a-setup) that has none. `name` is optional and renames the set |
+| `DELETE /api/dotfiles/<id>` | An owner | Removes the set and its codes. A machine that has it keeps its files. While machines share the setup, its lists stay |
 | `POST /api/dotfiles/<id>/<n>/code` | An owner | Makes a one-time code for a version |
 | `POST /api/dotfiles/take` with `{"code": "<code>"}` | Whoever has the code | Gives the version, once |
 
@@ -123,5 +125,7 @@ These need a sign-in to the page, but for the last.
   "tools": ["go"]
 }
 ```
+
+`agents`, `skills` and `tools` are the lists a new set starts with, and each can be left out. A `PUT` leaves the lists alone, whatever it names. [`PUT /api/setups/<id>`](hub.md#ask-for-a-setup) changes them.
 
 A save the hub refuses for what it holds answers 422, with `troubles` that name each file, line and reason. One with a plain value that may be a secret answers 422 with `secrets`. To save it all the same, send it again with `"notSecret": [{"path": ".zshrc", "line": 3}]`. A key is refused either way.

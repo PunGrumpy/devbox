@@ -40,6 +40,13 @@ export const workspaceStartedFile = (home: string) =>
   path.join(home, ".config", "devbox", "workspace-started");
 
 /**
+ * Where the agent keeps the key of the hub that asks it for something, since it learns that key from
+ * a request alone. `devbox workspace adopt` writes it too, where it is told of one key.
+ */
+export const workspaceHubFile = (home: string) =>
+  path.join(home, ".config", "devbox", "workspace-hub");
+
+/**
  * The agent's unit file, as `devbox workspace adopt` and `devbox up` write it. KillMode=process,
  * because the `devbox up` the agent starts must outlive a restart of the agent, as the spoke's does.
  */

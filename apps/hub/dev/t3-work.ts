@@ -189,11 +189,13 @@ export const namedAccounts = (now: number) =>
   ]);
 
 /**
- * Four accounts of a second machine, two by a name the first has too. The first was read hours ago and
- * its session has started over since, and the third has no room left this week.
+ * Four accounts of a second machine, two by a name the first has too. The first is the same account,
+ * read hours ago, and its session has started over since. The last is another account, as its limits
+ * say, and the third has no room left this week.
  */
 export const otherAccounts = (now: number) => {
   const read = claude(now, 1, 64, 22);
+  const own = codex(now + DAY, 1, 40, 13);
 
   return called(
     [
@@ -206,7 +208,7 @@ export const otherAccounts = (now: number) => {
       },
       claude(now, 2, 8, 51),
       claude(now, 3, 34, 100),
-      codex(now, 1, 40, 13),
+      { ...own, checkedAt: read.checkedAt },
     ],
     ["Work", "Batch", "Research", "Work"]
   );

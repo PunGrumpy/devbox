@@ -38,9 +38,16 @@ export type HubAction =
   | "add-dotfiles"
   | "save-dotfiles"
   | "remove-dotfiles"
-  | "code-for-dotfiles";
+  | "code-for-dotfiles"
+  | "setups"
+  | "setup-changes"
+  | "add-setup"
+  | "change-setup"
+  | "remove-setup";
 
 const RANK: Readonly<Record<Role, number>> = { viewer: 0, member: 1, owner: 2 };
+
+const viewer = () => "viewer" as const;
 
 const member = () => "member" as const;
 
@@ -108,6 +115,11 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   "save-dotfiles": owner,
   "remove-dotfiles": owner,
   "code-for-dotfiles": owner,
+  setups: viewer,
+  "setup-changes": viewer,
+  "add-setup": owner,
+  "change-setup": owner,
+  "remove-setup": owner,
 };
 
 /**

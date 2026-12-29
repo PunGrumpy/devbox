@@ -35,6 +35,7 @@ import {
 import { refuse, reply } from "./actions.ts";
 import type { Action } from "./actions.ts";
 import { plain } from "./redact.ts";
+import { isKnownPlace, tagsHere } from "./same-account.ts";
 import { t3BaseDir } from "./t3-reader.ts";
 import type { AccountPlace, T3Reader } from "./t3-reader.ts";
 
@@ -74,7 +75,11 @@ type Event =
   | { readonly kind: "ended"; readonly code: number };
 
 type Login =
-  | { readonly kind: "in"; readonly who: string | null }
+  | {
+      readonly kind: "in";
+      readonly who: string | null;
+      readonly hasOrg: boolean;
+    }
   | { readonly kind: "out" }
   | { readonly kind: "unknown"; readonly why: SignInFailure };
 
@@ -142,6 +147,7 @@ const claudeLogin = (stdout: string) =>
         ? {
             kind: "in",
             who: email === null ? null : JSON.stringify([email, orgId]),
+            hasOrg: orgId !== null && orgId !== "",
           }
         : { kind: "out" };
 
@@ -151,7 +157,7 @@ const claudeLogin = (stdout: string) =>
 
 const codexLogin = ({ code, stderr, stdout }: Ran) => {
   if (code === 0) {
-    return { kind: "in", who: null } satisfies Login;
+    return { kind: "in", who: null, hasOrg: false } satisfies Login;
   }
 
   return /not logged in/iu.test(`${stdout}${stderr}`)
@@ -166,6 +172,9 @@ const loginOf = (driver: AccountDriver, ran: Ran) => {
 
   return driver === "codex" ? codexLogin(ran) : claudeLogin(ran.stdout);
 };
+
+const whoToTag = (login: Login) =>
+  login.kind === "in" && login.hasOrg ? login.who : null;
 
 /** Whose sign-ins, and where it reads which accounts there are. */
 export interface SignInOptions {
@@ -185,7 +194,8 @@ export interface SignInOptions {
  * one exception is an account it signed in itself a moment ago and found to be the same as another.
  *
  * The `t3Reader` it gives calls an account it signed in signed in until T3 Code has looked again. T3
- * Code asks Claude Code every few minutes at most, and only while somebody has it open.
+ * Code asks Claude Code every few minutes at most, and only while somebody has it open. What
+ * `t3ReaderFor` gives says too which account each is, by a tag for the hub whose key `hubKey` gives.
  */
 export const signInsHere = ({ home, t3Reader, who }: SignInOptions) =>
   Effect.gen(function* () {
@@ -223,6 +233,12 @@ export const signInsHere = ({ home, t3Reader, who }: SignInOptions) =>
         (ran) => loginOf(place.driver, ran)
       );
 
+    const tags = yield* tagsHere((place) =>
+      Effect.map(lookAt(place), (login) =>
+        login.kind === "unknown" ? Option.none() : Option.some(whoToTag(login))
+      )
+    );
+
     const sameAs = (place: AccountPlace, id: string | null) =>
       Effect.gen(function* () {
         if (id === null) {
@@ -233,7 +249,7 @@ export const signInsHere = ({ home, t3Reader, who }: SignInOptions) =>
           (other) =>
             other.driver === place.driver &&
             other.dir !== place.dir &&
-            (other.home !== "own" || other.dir !== null)
+            isKnownPlace(other)
         );
 
         const looked = yield* Effect.forEach(
@@ -271,6 +287,7 @@ export const signInsHere = ({ home, t3Reader, who }: SignInOptions) =>
           who: id,
           isSame: Option.isSome(same),
         });
+        yield* tags.learn(place, whoToTag(login));
 
         return Option.match(same, {
           onNone: () => ({ at: "signed-in" }) satisfies Stage,
@@ -555,5 +572,10 @@ export const signInsHere = ({ home, t3Reader, who }: SignInOptions) =>
         ),
     };
 
-    return { signIn, t3Reader: reader };
+    return {
+      signIn,
+      t3Reader: reader,
+      t3ReaderFor: (hubKey: () => string | undefined) =>
+        tags.tagged(reader, hubKey),
+    };
   });

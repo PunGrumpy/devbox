@@ -161,11 +161,15 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
 
         let challenges: Challenges = newChallenges();
 
-        const { signIn, t3Reader: t3Seeing } = yield* signInsHere({
-          home,
-          t3Reader,
-          who: "spoke",
-        });
+        const signIns = yield* signInsHere({ home, t3Reader, who: "spoke" });
+        const lastSigned = new Map<Asked["via"], string>();
+
+        const t3For = (via: Asked["via"]) =>
+          signIns.t3ReaderFor(() =>
+            trusted.length === 1
+              ? trusted[0]
+              : trusted.find((key) => key === lastSigned.get(via))
+          );
 
         const actions: ReadonlyMap<string, Action> = new Map([
           ...(yield* actionsHere({
@@ -176,7 +180,7 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
               trusted = trusted.filter((k) => k !== key);
             },
           })),
-          ["sign-in", signIn],
+          ["sign-in", signIns.signIn],
         ]);
 
         const challenge = Effect.map(moment, ({ steady }) =>
@@ -208,6 +212,7 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
             }
 
             ({ challenges } = verdict);
+            lastSigned.set(via, verdict.key);
             const action = actions.get(verdict.do);
 
             if (action === undefined) {
@@ -264,13 +269,13 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
                   settingUpHere(home),
                   unitsHere,
                   backupHere(home),
-                  t3Said(t3Seeing, home),
+                  t3Said(t3For("http"), home),
                   osHere,
                   usersHere(home),
                   backupSetupHere(home),
                   dotfilesHere(home),
                   Effect.provideService(
-                    otherAgentsHere({ home, rex: askRex, t3Reader: t3Seeing }),
+                    otherAgentsHere({ home, t3Reader, rex: askRex }),
                     Http,
                     http
                   ),
@@ -403,7 +408,7 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
                     home,
                     t3Port,
                     t3,
-                    t3Reader: t3Seeing,
+                    t3Reader: t3For("socket"),
                     t3Host: host,
                   },
                   hubMs

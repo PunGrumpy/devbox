@@ -6,6 +6,7 @@ import {
   MAX_SETS,
   MAX_VERSIONS,
 } from "@devbox/machine/dotfiles.ts";
+import type { DotLists } from "@devbox/machine/dotfiles.ts";
 import type { Machine } from "@devbox/machine/snapshot.ts";
 import { Array as Arr, Option, Schema } from "effect";
 
@@ -14,7 +15,10 @@ import { urlDigest } from "./digest.ts";
 import { CODE_MS } from "./enroll.ts";
 import type { HubDatabase } from "./record.ts";
 import type { Sealer } from "./sealed.ts";
-import { madeOnce } from "./table.ts";
+import { thingsIn } from "./setup-things.ts";
+import { SETUP_TABLES, setupsIn } from "./setups-store.ts";
+import type { Said, Setups } from "./setups-store.ts";
+import { addLater, madeOnce } from "./table.ts";
 
 /** For a machine, whose database only its owner reads. */
 export const NOT_SEALED: Sealer = {
@@ -59,6 +63,14 @@ const TABLES = [
     hash TEXT NOT NULL,
     at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS dotfiles_given (
+    set_id TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (set_id, hash)
+  )`,
+  ...SETUP_TABLES,
 ];
 
 const SetRow = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -86,12 +98,16 @@ const CodeRow = Schema.Struct({
   expiresAt: Schema.Number,
 });
 
-const MachineRow = Schema.Struct({
+const HAS = {
   machine: Schema.String,
   set: Schema.String,
   hash: Schema.String,
   at: Schema.Number,
-});
+};
+
+const MachineRow = Schema.Struct(HAS);
+
+const StandingRow = Schema.Struct({ ...HAS, given: Schema.String });
 
 const rowsOf = <A, E>(schema: Schema.Codec<A, E>) =>
   Schema.decodeUnknownSync(Schema.Array(schema));
@@ -101,7 +117,9 @@ const versionsIn = rowsOf(VersionRow);
 const filesIn = rowsOf(FileRow);
 const codesIn = rowsOf(CodeRow);
 const machinesIn = rowsOf(MachineRow);
+const standingsIn = rowsOf(StandingRow);
 const manifestsIn = rowsOf(Schema.Struct({ manifest: Schema.String }));
+const idsIn = rowsOf(Schema.Struct({ id: Schema.String }));
 const sumsIn = rowsOf(Schema.Struct({ bytes: Schema.Number }));
 const hashesIn = rowsOf(Schema.Struct({ sha256: Schema.String }));
 
@@ -115,9 +133,13 @@ const VERSION =
 export interface Saving {
   readonly id: string;
   readonly name: string;
-  /** The version it was made from, or null for the first of a new set. */
+  /** The version it was made from, 0 for the first of a setup without files, or null for a new set. */
   readonly from: number | null;
   readonly hash: string;
+  /** Whether it has the files of the version it was made from. */
+  readonly isSame: boolean;
+  /** What the list of a new set starts with. */
+  readonly lists: DotLists;
   readonly by: string;
   readonly what: string;
   readonly manifest: string;
@@ -167,9 +189,31 @@ const DROP_UNNAMED = `DELETE FROM dotfiles_file WHERE sha256 NOT IN (
   SELECT named.value FROM dotfiles_version, json_each(dotfiles_version.files) AS named
 )`;
 
+const STANDINGS = `SELECT machine.machine AS machine, machine.set_id AS 'set',
+  COALESCE(version.hash, machine.hash) AS hash, machine.hash AS given, machine.at AS at
+  FROM dotfiles_machine AS machine
+  LEFT JOIN dotfiles_given AS given
+    ON given.set_id = machine.set_id AND given.hash = machine.hash
+  LEFT JOIN dotfiles_version AS version
+    ON version.set_id = given.set_id AND version.n = given.n
+  ORDER BY machine.machine`;
+
 const DROP_OLD = `DELETE FROM dotfiles_version WHERE set_id = ?
   AND n <= (SELECT MAX(n) FROM dotfiles_version WHERE set_id = ?) - ?
-  AND hash NOT IN (SELECT hash FROM dotfiles_machine WHERE set_id = ?)`;
+  AND hash NOT IN (SELECT hash FROM dotfiles_machine WHERE set_id = ?)
+  AND n NOT IN (
+    SELECT given.n FROM dotfiles_given AS given JOIN dotfiles_machine AS machine
+      ON machine.set_id = given.set_id AND machine.hash = given.hash
+      WHERE given.set_id = ?
+  )`;
+
+const DROP_GIVEN = `DELETE FROM dotfiles_given WHERE set_id = ?
+  AND n NOT IN (SELECT n FROM dotfiles_version WHERE set_id = ?)`;
+
+const LATER = {
+  table: "dotfiles_set",
+  columns: { moved_at: "INTEGER" },
+};
 
 /** Each throws when the hub's database does not answer. */
 export interface Dotfiles {
@@ -187,11 +231,14 @@ export interface Dotfiles {
     hashes: readonly string[]
   ) => readonly (typeof FileRow.Type)[];
   /**
-   * Keeps a version, or says why not. One that holds what the newest does only gives the set its
-   * name. The oldest go past `MAX_VERSIONS`, but for those a machine has.
+   * Keeps a version, or says why not. One with the files of the newest only gives the set its name.
+   * The oldest go past `MAX_VERSIONS`, but for those a machine has.
    */
   readonly keep: (saving: Saving, now: number) => NotKept | null;
-  /** Whether there was one. The machines that have it keep their files. */
+  /**
+   * Whether there was one. The machines that have it keep their files. A setup that machines share
+   * loses its files alone.
+   */
   readonly remove: (id: string) => boolean;
   /** A one-time code for a version, until it expires. Only a hash of the code is kept. */
   readonly code: (
@@ -209,7 +256,18 @@ export interface Dotfiles {
     key: string | null,
     now: number
   ) => void;
-  readonly machines: () => readonly (typeof MachineRow.Type)[];
+  /**
+   * The set each machine has, by the hash of the version it took. `given` is the hash of what that
+   * version came with, which the machine reports.
+   */
+  readonly machines: () => readonly (typeof StandingRow.Type)[];
+  /** Notes the hash of what a machine was given with version `n`. */
+  readonly gave: (id: string, hash: string, n: number, now: number) => void;
+  /** The sets whose lists are in their newest version still, as every hub kept them once. */
+  readonly unmoved: () => readonly string[];
+  /** Moves the lists of a set out of its versions, once. */
+  readonly move: (id: string, lists: DotLists, said: Said) => void;
+  readonly setups: Setups;
 }
 
 /**
@@ -224,6 +282,8 @@ export const dotfilesIn = (
     for (const table of TABLES) {
       sql(table);
     }
+
+    addLater(sql, LATER);
   });
 
   const asking = (...asked: Parameters<typeof sql>) => {
@@ -231,6 +291,8 @@ export const dotfilesIn = (
 
     return sql(...asked);
   };
+
+  const { rows, setups } = setupsIn({ atomically, sql: asking });
 
   const sets = () =>
     setsIn(asking("SELECT id, name FROM dotfiles_set ORDER BY made_at, id"));
@@ -269,12 +331,14 @@ export const dotfilesIn = (
       return "too-many-sets" satisfies NotKept;
     }
 
-    if (from !== null && Option.isNone(latest)) {
+    if (from !== null && others.length === all.length) {
       return "gone" satisfies NotKept;
     }
 
-    if (from !== null && Option.getOrNull(latest) !== from) {
-      return "newer" satisfies NotKept;
+    if (from !== null && Option.getOrElse(latest, () => 0) !== from) {
+      return Option.isNone(latest)
+        ? ("gone" satisfies NotKept)
+        : ("newer" satisfies NotKept);
     }
 
     const taken = [DEVBOX_SET, ...others.map((set) => set.name)];
@@ -300,31 +364,32 @@ export const dotfilesIn = (
       : null;
   };
 
-  const named = ({ from, id, name }: Saving, now: number) => {
+  const named = ({ by, from, id, lists, name }: Saving, now: number) => {
+    const said = { by, at: now };
+
     if (from === null) {
       asking(
-        "INSERT INTO dotfiles_set (id, name, made_at) VALUES (?, ?, ?)",
+        "INSERT INTO dotfiles_set (id, name, made_at, moved_at) VALUES (?, ?, ?, ?)",
         id,
         name,
+        now,
         now
       );
-    } else {
-      asking(
-        "UPDATE dotfiles_set SET name = ? WHERE id = ? AND name <> ?",
-        name,
-        id,
-        name
-      );
+      rows.put(id, thingsIn(lists), said);
+    } else if (sets().some((set) => set.id === id && set.name !== name)) {
+      asking("UPDATE dotfiles_set SET name = ? WHERE id = ?", name, id);
+      rows.note(id, { name }, [], said);
     }
   };
 
-  const isNewest = ({ hash, id }: Saving) =>
-    Option.exists(newest(id), (latest) => latest.hash === hash);
+  const isNewest = ({ hash, id, isSame }: Saving) =>
+    Option.exists(newest(id), (latest) => isSame || latest.hash === hash);
 
   return {
     sealer,
     sets,
     newest,
+    setups,
     versions: () =>
       versionsIn(
         asking(
@@ -399,25 +464,30 @@ export const dotfilesIn = (
           JSON.stringify(files),
           bytes
         );
-        asking(DROP_OLD, id, id, MAX_VERSIONS, id);
+        asking(DROP_OLD, id, id, MAX_VERSIONS, id, id);
+        asking(DROP_GIVEN, id, id);
         asking(DROP_UNNAMED);
 
         return null;
       }),
     remove: (id: string) =>
       atomically(() => {
-        const [gone] = asking(
-          "DELETE FROM dotfiles_set WHERE id = ? RETURNING id",
-          id
-        );
+        if (Option.isNone(newest(id))) {
+          return false;
+        }
 
-        for (const table of ["version", "code", "machine"]) {
+        for (const table of ["version", "code", "machine", "given"]) {
           asking(`DELETE FROM dotfiles_${table} WHERE set_id = ?`, id);
+        }
+
+        if (!setups.isShared(id)) {
+          asking("DELETE FROM dotfiles_set WHERE id = ?", id);
+          rows.forget(id);
         }
 
         asking(DROP_UNNAMED);
 
-        return gone !== undefined;
+        return true;
       }),
     code: ({ by, login, n, set }: Omit<Coded, "expiresAt">, now: number) => {
       const code = randomBytes(CODE_BYTES).toString("base64url");
@@ -490,6 +560,34 @@ export const dotfilesIn = (
         }
       }
     },
-    machines: () => machinesIn(asking(MACHINES)),
+    machines: () => standingsIn(asking(STANDINGS)),
+    gave: (id: string, hash: string, n: number, now: number) => {
+      asking(
+        "INSERT INTO dotfiles_given (set_id, hash, n, at) VALUES (?, ?, ?, ?) ON CONFLICT (set_id, hash) DO UPDATE SET n = MAX(n, excluded.n), at = excluded.at",
+        id,
+        hash,
+        n,
+        now
+      );
+    },
+    unmoved: () =>
+      idsIn(
+        asking(
+          "SELECT id FROM dotfiles_set WHERE moved_at IS NULL ORDER BY made_at, id"
+        )
+      ).map(({ id }) => id),
+    move: (id: string, lists: DotLists, said: Said) => {
+      atomically(() => {
+        const [moves] = asking(
+          "UPDATE dotfiles_set SET moved_at = ? WHERE id = ? AND moved_at IS NULL RETURNING id",
+          said.at,
+          id
+        );
+
+        if (moves !== undefined) {
+          rows.put(id, thingsIn(lists), said);
+        }
+      });
+    },
   } satisfies Dotfiles;
 };

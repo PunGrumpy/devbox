@@ -11,8 +11,9 @@ import { sceneOf, walksOf } from "@/world/scene";
 import type { Facts } from "@/world/scene";
 
 import { seeded } from "../../../packages/cli/test/search/search";
+import { otherAccounts } from "../dev/t3-work";
 import { crowdOn, factsOf, taskOn } from "./support/facts";
-import { atWork, fleetAtWork, other, thread } from "./support/work";
+import { atWork, fleetAtWork, other, READ_AT, thread } from "./support/work";
 
 const SEEDS = Array.from({ length: 60 }, (_, seed) => seed + 1);
 const FRAME = 1 / 30;
@@ -136,6 +137,25 @@ describe("what a world tells", () => {
 
     expect(rooms.map(({ kind }) => kind)).toEqual(["open", "off", "quiet"]);
     expect(rooms[0]?.accounts.length).toBeGreaterThan(0);
+  });
+
+  test("is an account on the stall of each machine it is signed in on", () => {
+    const [first] = otherAccounts(Date.parse(READ_AT));
+
+    expect(first).toBeDefined();
+
+    const accounts = first === undefined ? [] : [{ ...first, sameAs: 1 }];
+
+    const facts = factsOf([
+      atWork("edge-1", [], [], { accounts }),
+      atWork("edge-2", [], [], { accounts }),
+      atWork("edge-3", []),
+    ]);
+
+    expect(facts.accounts).toHaveLength(1);
+    expect(sceneOf(facts).rooms.map((room) => room.accounts.length)).toEqual([
+      1, 1, 0,
+    ]);
   });
 
   test("is a walk for who comes and for whose work moves on, and none when more change than an eye follows", () => {

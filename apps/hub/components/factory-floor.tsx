@@ -10,6 +10,7 @@ import { useRowFocus } from "@/components/row-focus";
 import type { DrawnFloor } from "@/components/use-drawn-floor";
 import { useFlights } from "@/components/use-flights";
 import { useSame } from "@/components/use-same";
+import { accountsOn, machinesOf } from "@/lib/accounts";
 import type { FleetAccount } from "@/lib/accounts";
 import type { Piece, WorkFilter } from "@/lib/factory";
 import type { Ground } from "@/lib/floor";
@@ -67,7 +68,10 @@ export const FactoryFloor = ({
   );
 
   const byRoom = useMemo(
-    () => Map.groupBy(accounts, ({ machine }) => machine),
+    () =>
+      new Map(
+        machinesOf(accounts).map((name) => [name, accountsOn(accounts, name)])
+      ),
     [accounts]
   );
 

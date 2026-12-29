@@ -123,6 +123,8 @@ const dotfilesIn = ({ dotfiles, version }: About) => {
   return version === undefined ? named : `version ${version} of ${named}`;
 };
 
+const setupIn = ({ setup }: About) => `setup ${setup ?? "with no name"}`;
+
 const WHAT = new Map<string, (about: About) => string>([
   [
     "accept-request",
@@ -136,6 +138,7 @@ const WHAT = new Map<string, (about: About) => string>([
   ["add-dotfiles", (about) => `Make ${dotfilesIn(about)}`],
   ["add-invite", (about) => `Invite ${inviteIn(about)} as ${roleIn(about)}`],
   ["add-notice-place", (about) => `Send notices to ${placeIn(about)}`],
+  ["add-setup", (about) => `Make ${setupIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
   ["apply", () => "Change agents, apps, tools and skills"],
   ["ask-to-join", () => "Ask to join"],
@@ -157,6 +160,7 @@ const WHAT = new Map<string, (about: About) => string>([
         : "Take no more requests to join",
   ],
   ["change-notice-place", (about) => `Change the notices of ${placeIn(about)}`],
+  ["change-setup", (about) => `Change ${setupIn(about)}`],
   ["change-role", (about) => `Make ${personIn(about)} ${roleIn(about)}`],
   [
     "code-for-dotfiles",
@@ -212,6 +216,7 @@ const WHAT = new Map<string, (about: About) => string>([
     "remove-project",
     ({ project }) => `Remove project ${project ?? "with no name"}`,
   ],
+  ["remove-setup", (about) => `Stop sharing ${setupIn(about)}`],
   ["replace-agent-token", (about) => `Replace the token of ${agentIn(about)}`],
   ["restart-unit", ({ unit }) => `Restart ${unit ?? "a service"}`],
   ["save-dotfiles", (about) => `Save ${dotfilesIn(about)}`],
@@ -270,6 +275,29 @@ const tokenText = ({ days, deploys, machines }: About) =>
   ]
     .filter((part) => part !== null)
     .join(". ");
+
+const SETUP_WORDS = [
+  ["name", "Now called"],
+  ["added", "Adds"],
+  ["dropped", "Takes out"],
+  ["kept", "Kept for one machine:"],
+  ["joined", "Shared by"],
+  ["left", "No longer shared by"],
+] as const;
+
+const setupText = (about: About) => {
+  const parts = SETUP_WORDS.flatMap(([key, words]) => {
+    const said = about[key];
+
+    return said === undefined
+      ? []
+      : [
+          `${words} ${listed(said.replace(/,\+(?<more>\d+)$/u, ",$<more> more").split(","))}`,
+        ];
+  });
+
+  return parts.length === 0 ? null : parts.join(". ");
+};
 
 const copiedText = (lists: Parameters<typeof picksText>[0], count: number) => {
   const accounts = countWords(count, "agent account");
@@ -339,6 +367,10 @@ export const changeDetail = ({ about, action }: Change) => {
 
   if (about.deploys !== undefined || about.days !== undefined) {
     return tokenText(about);
+  }
+
+  if (about.setup !== undefined) {
+    return setupText(about);
   }
 
   if (about.kinds !== undefined) {

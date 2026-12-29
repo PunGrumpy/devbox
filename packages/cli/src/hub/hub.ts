@@ -19,6 +19,7 @@ import {
   takeSnapshot,
 } from "@devbox/machine/machines.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { MAX_SETUP_BYTES } from "@devbox/machine/setup.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { dnsKey } from "@devbox/machine/vitals.ts";
 import {
@@ -121,6 +122,7 @@ import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SETTINGS_PATH, settingsOf, settingsReply } from "./settings.ts";
 import type { HubEnvironment, HubSettings } from "./settings.ts";
+import { isSetups, setupsAsk } from "./setups-ask.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, madeAt, tunnelOf } from "./tunnel.ts";
@@ -250,6 +252,10 @@ const bodyLimitOf = (method: string, pathname: string) => {
     return maxDotfilesBytes(method, pathname);
   }
 
+  if (isSetups(pathname)) {
+    return MAX_SETUP_BYTES;
+  }
+
   const asked = machineAction(pathname, method)?.action;
 
   return asked !== undefined && WITH_BODY.has(asked)
@@ -359,6 +365,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
 
   if (isDotfiles(pathname)) {
     return dotfilesAsk(request);
+  }
+
+  if (isSetups(pathname)) {
+    return setupsAsk(request);
   }
 
   return pathname === RECORD_PATH

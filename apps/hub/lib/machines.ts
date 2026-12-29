@@ -155,6 +155,8 @@ const otherAgentsSchema = z
     more: leftOut(counts, agents.length),
   }));
 
+const sameAsSchema = z.number().int().optional().catch(undefined);
+
 const accountSchema = z.object({
   checkedAt: z.string().nullable().catch(null),
   color: z.string().optional().catch(undefined),
@@ -170,7 +172,16 @@ const accountSchema = z.object({
   ),
   name: z.string(),
   plan: z.string().nullable().catch(null),
+  sameAs: sameAsSchema,
   signedIn: z.boolean().nullable().catch(null),
+});
+
+const shortAccountSchema = accountSchema.pick({
+  driver: true,
+  id: true,
+  name: true,
+  sameAs: true,
+  signedIn: true,
 });
 
 const appSchema = z.object({
@@ -197,6 +208,7 @@ const idsOf = <Id extends string>(items: readonly { id: Id }[]) => {
 
 const copyingSchema = z.object({
   off: readable(z.string()),
+  rest: readable(shortAccountSchema).optional(),
   signsIn: z.boolean().optional().catch(undefined),
   unlisted: z.number().int().nonnegative().catch(0),
 });

@@ -411,8 +411,17 @@ describe("the accounts on the Factory page", () => {
     expect(html.indexOf("Accounts</h2>")).toBeGreaterThan(
       html.lastIndexOf('class="factory-row"')
     );
-    expect(textOf(html)).toContain("Show all 16");
-    expect(textOf(one)).not.toContain("Show all 16");
+    expect(textOf(html)).toContain("Show all 15");
+    expect(textOf(one)).not.toContain("Show all");
+  });
+
+  test("show one that both machines are signed in to once, with what the newest reading leaves", () => {
+    const one = page([box, cloud], { machine: "cloud-2" });
+
+    expect(textOf(one)).toContain("On box-1 and cloud-2");
+    expect(textOf(one).match(/On cloud-2/gu)).toHaveLength(3);
+    expect(roomOf(page([box, cloud]), "cloud-2")).toContain("Work 69% left");
+    expect(roomOf(page([box, cloud]), "box-1")).toContain("Work 69% left");
   });
 
   test("are there though no agent is", () => {
