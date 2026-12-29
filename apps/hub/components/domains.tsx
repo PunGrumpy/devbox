@@ -52,16 +52,16 @@ const RowView = ({
   row: DomainRow;
 }) => (
   <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
-    <td>
+    <td data-narrow="name">
       <RowName href={hrefOf(to)} isLong name={name} />
     </td>
-    <td className="text-muted">
+    <td className="text-muted" data-narrow="about">
       <span className="flex items-center gap-2">
         <SubjectMark subject={subject} />
         <Clipped className="max-w-48">{leadsTo}</Clipped>
       </span>
     </td>
-    <td>
+    <td data-narrow="state">
       <span
         className={`flex items-center gap-2 ${isOpen ? "text-fg" : "text-muted"}`}
       >
@@ -73,7 +73,7 @@ const RowView = ({
         {certificate}
       </span>
     </td>
-    <td className="w-full">
+    <td className="@min-[40rem]:w-full" data-narrow="fact">
       <span className="flex items-center gap-2">
         {machine === null ? null : <SystemMark machine={machine} />}
         <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">

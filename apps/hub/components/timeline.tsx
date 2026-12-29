@@ -198,6 +198,7 @@ const RowView = ({ each, machines, now, open, projects }: RowProps) => {
   const { change, ran } = each;
   const to = placeOf(each, { machines, projects });
   const about = detailOf(each);
+  const hasAbout = about !== null || ran?.run.status === "failed";
   const withLog = ran !== null && hasLog(ran.run) ? ran : null;
 
   return (
@@ -205,10 +206,10 @@ const RowView = ({ each, machines, now, open, projects }: RowProps) => {
       <tr
         className={`relative ${to === null && withLog === null ? "" : "hover:bg-fg/6 transition-[background-color] duration-(--speed-quick)"}`}
       >
-        <td>
+        <td data-narrow="fact">
           <RowTime at={each.at} now={now} />
         </td>
-        <td>
+        <td data-narrow="name">
           {withLog === null ? (
             <RowName
               about={about ?? undefined}
@@ -227,14 +228,14 @@ const RowView = ({ each, machines, now, open, projects }: RowProps) => {
           )}
         </td>
         <td>{change === null ? <Unknown /> : <Who change={change} />}</td>
-        <td>
+        <td data-narrow={hasAbout ? undefined : "about"}>
           <Where
             hasRun={ran !== null}
             machines={machines}
             name={machineOf(each)}
           />
         </td>
-        <td className="w-full">
+        <td className="@min-[40rem]:w-full" data-narrow="state">
           <Ended each={each} now={now} />
         </td>
       </tr>

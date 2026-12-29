@@ -266,26 +266,30 @@ const MACHINE_WORDS = {
   days: { room: 25 },
   disk: { room: 16 },
   memory: { room: 14 },
-  name: { room: 26 },
-  state: { letters: 7, room: 11 },
-  system: { room: 9 },
+  name: { narrow: "name", room: 26 },
+  state: { letters: 7, narrow: "state", room: 11 },
+  system: { narrow: "fact", room: 9 },
 } satisfies Record<
   (typeof COLUMNS)[number]["key"],
-  Pick<Column, "letters" | "room">
+  Pick<Column, "letters" | "narrow" | "room">
 >;
 
 const MACHINE_COLUMNS = COLUMNS.map(({ key }) => ({
   ...MACHINE_WORDS[key],
-  className: `${COLUMN_HIDES[key]} ${key === "name" ? "@max-[46rem]:*:w-40!" : ""}`,
+  className: `${COLUMN_HIDES[key]} ${key === "name" ? "@max-[46rem]:*:w-40!" : ""} ${key === "system" ? "@max-[40rem]:block" : ""}`,
   head: COLUMN_HEAD[key],
 })) satisfies readonly Column[];
 
 const ACTIVITY_COLUMNS = [
-  { head: ACTIVITY_HEADS[0], letters: 8, room: 11 },
-  { head: ACTIVITY_HEADS[1], room: 30 },
+  { head: ACTIVITY_HEADS[0], letters: 8, narrow: "fact", room: 11 },
+  { head: ACTIVITY_HEADS[1], narrow: "name", room: 30 },
   { head: ACTIVITY_HEADS[2], room: 12 },
   { head: ACTIVITY_HEADS[3], room: 8 },
-  { className: "w-full", head: ACTIVITY_HEADS[4] },
+  {
+    className: "@min-[40rem]:w-full",
+    head: ACTIVITY_HEADS[4],
+    narrow: "state",
+  },
 ] satisfies readonly Column[];
 
 const Machines = ({ state }: { state: string | null }) => (
