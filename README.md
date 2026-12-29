@@ -54,6 +54,7 @@ To see and run the machine from a hub on Cloudflare, select **New machine**, the
 - **Changes without ssh.** Tick an agent or an app on a machine's page and select **Apply**.
 - **Machines from a file.** [`devbox provision`](./docs/provision.md) makes one at Hetzner, DigitalOcean or an OpenStack cloud.
 - **Backups of agent memory.** A nightly run copies threads and memory to an [encrypted restic repository](./docs/backup.md) you own. You turn it on for every machine at once on the hub's page.
+- **Disk space back.** [`devbox clean`](./docs/clean.md) takes worktrees whose work is in the default branch, and package caches. It asks first.
 
 ## How it works
 
