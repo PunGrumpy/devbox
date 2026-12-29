@@ -28,11 +28,13 @@ const REFUSED = {
   signedOut: false,
 } as const;
 
+const DENIED = { ...REFUSED, denied: true } as const;
+
 type Outcome = typeof REFUSED | typeof SIGNED_OUT | { ok: true; value: string };
 
 const storeWith = (
   outcome: Outcome,
-  read: LogChunk | typeof REFUSED | typeof SIGNED_OUT = ended(0)
+  read: LogChunk | typeof DENIED | typeof SIGNED_OUT = ended(0)
 ) => {
   const asked: string[] = [];
   const said: string[] = [];
@@ -114,6 +116,16 @@ describe("a backup this page has a machine restore", () => {
       message: "It did not.",
       phase: "refused",
     });
+  });
+
+  test("is let go of once the person may no longer read how it goes", async () => {
+    const { said, store } = storeWith(RUN, DENIED);
+
+    void store.restore("edge-7", "1a2b3c4d");
+    await settled(store);
+
+    expect(store.getRestorings().size).toBe(0);
+    expect(said).toEqual([]);
   });
 
   test.each([

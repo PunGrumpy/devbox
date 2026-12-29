@@ -18,6 +18,7 @@ import {
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_LARGE = 413;
 const HTTP_GATEWAY_TIMEOUT = 504;
@@ -197,6 +198,7 @@ type Started =
 type Read =
   | { readonly chunk: LogChunk; readonly ok: true }
   | {
+      readonly denied?: true;
       readonly message: string;
       readonly ok: false;
       readonly signedOut: boolean;
@@ -317,12 +319,16 @@ export const requestLog = async (
       return { chunk: chunk.data, ok: true } satisfies Read;
     }
 
-    return failed(
+    const unread = failed(
       sentenceOf(
         errorSchema.safeParse(answer).data,
         fallbackOf(response.status, job.installer, GARBLED_READ)
       )
-    ) satisfies Read;
+    );
+
+    return response.status === HTTP_FORBIDDEN
+      ? ({ ...unread, denied: true } satisfies Read)
+      : (unread satisfies Read);
   } catch (error) {
     return failed(noAnswer(error, LATE_READ)) satisfies Read;
   }

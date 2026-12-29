@@ -34,7 +34,7 @@ const ended = (lines: readonly string[], code: number) =>
     status: code === 0 ? "ok" : "failed",
   });
 
-type Answer = LogChunk | "no answer" | "signed out";
+type Answer = LogChunk | "denied" | "no answer" | "signed out";
 
 const SIGNED_OUT = {
   message: "Your session ended. Sign in again.",
@@ -47,6 +47,8 @@ const SILENT = {
   ok: false,
   signedOut: false,
 } as const;
+
+const DENIED = { ...SILENT, denied: true } as const;
 
 const askedFor = (...names: readonly string[]) =>
   names.map((name) => ({
@@ -79,6 +81,10 @@ const storeWith = (
 
       if (answer === "signed out") {
         return SIGNED_OUT;
+      }
+
+      if (answer === "denied") {
+        return DENIED;
       }
 
       return answer === "no answer" ? SILENT : { chunk: answer, ok: true };
@@ -249,6 +255,19 @@ describe("many machines", () => {
 
     store.forgetDone();
     expect([...store.getTurnings().keys()]).toEqual(["node-3"]);
+  });
+
+  test("are each let go of once the person may no longer read how it goes", async () => {
+    const { said, store } = storeWith({
+      "edge-7": ["denied"],
+      "node-1": [ended(LINES, 0)],
+    });
+
+    store.turnOn(askedFor("edge-7", "node-1"));
+    await settled(store);
+
+    expect([...store.getTurnings().keys()]).toEqual(["node-1"]);
+    expect(said).toEqual(["refresh", "refresh"]);
   });
 
   test("are all let go of when the session ends, and none is asked after", async () => {
