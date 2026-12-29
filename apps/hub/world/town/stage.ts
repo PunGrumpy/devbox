@@ -313,11 +313,12 @@ export const openTown = (
       sizeBefore = sizeNow;
     }
 
-    atlas.forget();
-    solidNow = buildPieces(atlas, [...pieces, ...leaving], {
-      isCoarse: isCrowded(town.lots.length),
-      toned: dressed.toned,
-    });
+    solidNow = atlas.fitting(() =>
+      buildPieces(atlas, [...pieces, ...leaving], {
+        isCoarse: isCrowded(town.lots.length),
+        toned: dressed.toned,
+      })
+    );
     goings = goingFrom(
       solidNow.built,
       before,

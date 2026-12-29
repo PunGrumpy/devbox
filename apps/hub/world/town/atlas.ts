@@ -14,6 +14,8 @@ import type { Pen } from "@/world/town/pen";
 
 const SIZE = 2048;
 const APART = 4;
+const LEAST = 0.2;
+const SPARE = 220;
 const SIGN_INK = "#1f2438";
 
 type Draw = (pen: Pen, wide: number, high: number) => void;
@@ -102,9 +104,10 @@ export interface Card {
 
 /**
  * One picture that holds every sign, mark and face, so that all of them are one texture. Each is drawn
- * the first time it is asked for. `keep` is for once all is drawn that never changes. `forget` drops
- * what came after that where the picture is filling up, such as the names of machines that are gone. It is
- * for just before the town is built again. A `sign` is the font of what says no other.
+ * the first time it is asked for. `keep` is for once all is drawn that never changes. `fitting` is for all
+ * that comes after that, each time it is made anew: where the picture is filling up it drops what is
+ * there, such as the names of machines that are gone, and where there is no room for all of it, all of it
+ * is drawn smaller, with some room left for what the crowd brings. A `sign` is the font of what says no other.
  */
 export const createAtlas = (sign: string) => {
   const canvas = document.createElement("canvas");
@@ -130,13 +133,17 @@ export const createAtlas = (sign: string) => {
   let x = 0;
   let y = 0;
   let row = 0;
+  let scale = 1;
 
-  const cell = (key: string, wide: number, high: number, draw: Draw) => {
+  const cell = (key: string, across: number, up: number, draw: Draw) => {
     const had = prints.get(key);
 
     if (had !== undefined) {
       return had;
     }
+
+    const wide = Math.ceil(across * scale);
+    const high = Math.ceil(up * scale);
 
     if (x + wide + APART * 2 > SIZE) {
       x = 0;
@@ -151,15 +158,17 @@ export const createAtlas = (sign: string) => {
     if (!isFull) {
       pen.save();
       pen.translate(left, over);
-      draw(pen, wide, high);
+      pen.scale(scale, scale);
+      draw(pen, across, up);
       pen.restore();
-      x += wide + APART * 2;
-      row = Math.max(row, high + APART * 2);
       texture.needsUpdate = true;
     }
 
+    x += wide + APART * 2;
+    row = Math.max(row, high + APART * 2);
+
     const print = {
-      ratio: wide / high,
+      ratio: across / up,
       u0: left / SIZE,
       u1: (left + (isFull ? 1 : wide)) / SIZE,
       v0: 1 - (over + (isFull ? 1 : high)) / SIZE,
@@ -178,6 +187,21 @@ export const createAtlas = (sign: string) => {
     });
 
   const { u0, u1, v0, v1 } = blank();
+
+  const isTight = () => y + row > SIZE - SPARE && scale > LEAST;
+
+  const drop = () => {
+    pen.clearRect(0, from, SIZE, SIZE - from);
+    prints.clear();
+
+    for (const [key, print] of kept) {
+      prints.set(key, print);
+    }
+
+    x = 0;
+    y = from;
+    row = 0;
+  };
 
   const mark = (id: string) =>
     cell(`mark:${id}`, 96, 96, (own, wide, high) => {
@@ -247,21 +271,20 @@ export const createAtlas = (sign: string) => {
 
         drawFace(own, face, wide, high);
       }),
-    forget: () => {
-      if (y < SIZE * 0.72) {
-        return;
+    fitting: <Made>(make: () => Made) => {
+      if (y > SIZE * 0.72) {
+        drop();
       }
 
-      pen.clearRect(0, from, SIZE, SIZE - from);
-      prints.clear();
+      let made = make();
 
-      for (const [key, print] of kept) {
-        prints.set(key, print);
+      while (isTight()) {
+        scale *= 0.96 * Math.sqrt((SIZE - SPARE - from) / (y + row - from));
+        drop();
+        made = make();
       }
 
-      x = 0;
-      y = from;
-      row = 0;
+      return made;
     },
     keep: () => {
       from = y + row;
