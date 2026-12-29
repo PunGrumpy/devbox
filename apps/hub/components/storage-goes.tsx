@@ -241,6 +241,7 @@ const GroupRow = ({
         <div className="flex flex-col gap-2 pb-3 sm:pl-8" id={box}>
           <p className="text-muted text-xs">{after}</p>
           <ul
+            aria-busy={group.id !== "caches" && book?.isReading === true}
             aria-label={all}
             className="edge rounded-panel overflow-y-auto overscroll-contain"
             style={{ height: `calc(${rows * ROW_REM}rem + 2px)` }}
