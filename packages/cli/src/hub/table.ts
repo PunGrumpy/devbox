@@ -24,7 +24,8 @@ export interface Later {
   readonly columns: Readonly<Record<string, string>>;
 }
 
-const addLater = (sql: Sql, { columns, table }: Later) => {
+/** Gives a table the columns it does not have yet. */
+export const addLater = (sql: Sql, { columns, table }: Later) => {
   const has = new Set(
     named(sql(`PRAGMA table_info(${table})`)).map(({ name }) => name)
   );

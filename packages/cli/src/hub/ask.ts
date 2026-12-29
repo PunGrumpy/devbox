@@ -49,6 +49,9 @@ import type { Asker, RecordAsk, RecordBook } from "./record.ts";
 import { readRepo } from "./repo.ts";
 import type { RepoAsk } from "./repo.ts";
 import type { HubSecrets } from "./secrets.ts";
+import { answerSetups } from "./setups-answer.ts";
+import { isSetupsAsk } from "./setups-ask.ts";
+import type { SetupsAsk } from "./setups-ask.ts";
 import { searchSkills } from "./skills.ts";
 import type { SkillsAsk } from "./skills.ts";
 import type { HubStore } from "./store.ts";
@@ -166,6 +169,7 @@ export type Ask =
   | AgentTokensAsk
   | NoticePlacesAsk
   | DotfilesAsk
+  | SetupsAsk
   | SkillsAsk
   | RepoAsk
   | RecordAsk;
@@ -175,6 +179,7 @@ type Doing = Exclude<
   | InvitesAsk
   | AccessAsk
   | DotfilesAsk
+  | SetupsAsk
   | SkillsAsk
   | RepoAsk
   | RecordAsk
@@ -259,6 +264,14 @@ export const answer = (asked: Ask, context: AskContext) => {
     return answerDotfiles(asked, {
       ...context,
       key: context.secrets.key,
+      machines: () => context.machines,
+      now: Date.now,
+    });
+  }
+
+  if (isSetupsAsk(asked)) {
+    return answerSetups(asked, {
+      ...context,
       machines: () => context.machines,
       now: Date.now,
     });
