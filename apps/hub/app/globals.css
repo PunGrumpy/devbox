@@ -205,6 +205,28 @@
 }
 
 /*
+ * Paints the row of a list that is held down as the current one, or else the page's own. A mouse that
+ * slides off the row takes its press back, and on a touch screen the browser says when one ends.
+ */
+@utility lit {
+  --lit: color-mix(in srgb, var(--fg) 8%, transparent);
+
+  @media (pointer: fine) {
+    &:is(:active:hover, nav:not(:has(a:active:hover)) [aria-current]) {
+      color: var(--fg);
+      background: var(--lit);
+    }
+  }
+
+  @media not (pointer: fine) {
+    &:is(:active, nav:not(:has(a:active)) [aria-current]) {
+      color: var(--fg);
+      background: var(--lit);
+    }
+  }
+}
+
+/*
  * Fades the edge of a scroller that has more behind it, and only that edge, so the last line of a
  * log is never dimmed. The strip on the right leaves the scrollbar whole. The scroller sets the two
  * sizes from where it stands (lib/fade.ts): a scroll timeline holds its last fade when the lines

@@ -74,11 +74,12 @@ export const SIDE_ROW =
   "text-nav font-medium flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11";
 
 const CLASSES = {
-  calm: "bg-fg/8 text-fg text-tiny",
+  calm: "text-muted",
   group: "flex flex-col gap-px",
-  link: `${SIDE_ROW} text-muted aria-[current]:text-fg hover:text-fg aria-[current]:bg-fg/8 hover:bg-fg/4`,
-  urgent: "bg-destructive/12 text-fg text-tiny",
-  waiting: "ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
+  link: `${SIDE_ROW} text-muted hover:text-fg hover:bg-fg/4 lit select-none`,
+  urgent: "bg-destructive/12 text-fg",
+  waiting:
+    "text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
 };
 
 /** The title over a group of rows, which is no button: the list is short enough to stay open. */
@@ -105,6 +106,7 @@ const Row = ({
       aria-current={currentOf(route, to)}
       aria-keyshortcuts={keys?.join(" ")}
       className={CLASSES.link}
+      draggable={false}
       href={hrefOf(to)}
       onClick={onNavigate}
     >
@@ -196,7 +198,12 @@ const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
   );
 
   return (
-    <PageLink className={CLASSES.link} href={hrefOf(to)} onClick={onNavigate}>
+    <PageLink
+      className={CLASSES.link}
+      draggable={false}
+      href={hrefOf(to)}
+      onClick={onNavigate}
+    >
       <Outline className="size-3.5 shrink-0" name="back" />
       Back
     </PageLink>
