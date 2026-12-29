@@ -2,7 +2,7 @@ import type { Machine } from "@/lib/machines";
 import { entryName } from "@/lib/market-ids";
 import type { ProjectName } from "@/lib/projects";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
-import type { Route } from "@/lib/route";
+import type { DotfilesPart, Route } from "@/lib/route";
 import { databaseSubject, projectSubject } from "@/lib/subject";
 import type { Known, Subject } from "@/lib/subject";
 
@@ -53,6 +53,37 @@ const DATABASES_STEP = {
   label: "Databases",
 } satisfies Step;
 
+const DOTFILES_STEP = {
+  href: hrefOf({ kind: "dotfiles" }),
+  label: "Dotfiles",
+} satisfies Step;
+
+const PART_LABEL = {
+  changes: "Changes",
+  use: "Use",
+} satisfies Record<DotfilesPart, string>;
+
+const dotfilesSteps = (
+  { part, set }: Extract<Route, { kind: "dotfiles" }>,
+  { sets }: Known
+) => {
+  if (set === undefined) {
+    return [{ href: null, label: DOTFILES_STEP.label }] satisfies Step[];
+  }
+
+  const label = sets?.get(set) ?? (set === "new" ? "New dotfiles" : "Set");
+
+  return (
+    part === undefined
+      ? [DOTFILES_STEP, { href: null, label }]
+      : [
+          DOTFILES_STEP,
+          { href: hrefOf({ kind: "dotfiles", set }), label },
+          { href: null, label: PART_LABEL[part] },
+        ]
+  ) satisfies Step[];
+};
+
 const PAGE_TITLE = {
   activity: "Activity",
   backups: "Backups",
@@ -63,6 +94,7 @@ const PAGE_TITLE = {
   overview: "Home",
   projects: "Projects",
   releases: "Releases",
+  storage: "Storage",
   topology: "Topology",
 } satisfies Partial<Record<Route["kind"], string>>;
 
@@ -133,6 +165,10 @@ export const stepsOf = (
         DATABASES_STEP,
         { href: null, label: "New database", title: true },
       ] satisfies Step[];
+    }
+
+    case "dotfiles": {
+      return dotfilesSteps(route, known);
     }
 
     case "machine": {

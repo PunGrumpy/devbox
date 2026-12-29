@@ -337,17 +337,20 @@ export const formatElapsed = (elapsed: Duration.Duration) => {
   return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
 };
 
+const THOUSAND = 1000;
+
+/** Bytes in thousands, as disks are sold and the hub's page counts them, such as `19.3 GB`. */
 export const formatBytes = (bytes: number) => {
-  if (bytes < 1024) {
+  if (bytes < THOUSAND) {
     return `${bytes} B`;
   }
 
   const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
+  let value = bytes / THOUSAND;
   let unit = 0;
 
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
+  while (value >= THOUSAND && unit < units.length - 1) {
+    value /= THOUSAND;
     unit += 1;
   }
 

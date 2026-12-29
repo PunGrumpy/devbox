@@ -135,6 +135,7 @@ const server = (
         ? null
         : {
             ...from.vitals,
+            disk: { ...from.vitals.disk, used: rootUsed * 1e9 },
             memory: { total: 32e9, used: memory * 0.32e9 },
             cpu,
           },

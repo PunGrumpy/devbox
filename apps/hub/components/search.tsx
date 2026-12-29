@@ -198,6 +198,7 @@ const PAGE_ICON = {
   "database-form": "database",
   databases: "database",
   domains: "globe",
+  dotfiles: "terminal",
   look: "look",
   machine: "machines",
   machines: "machines",
@@ -209,6 +210,7 @@ const PAGE_ICON = {
   provision: "machines",
   releases: "releases",
   settings: "settings",
+  storage: "storage",
   topology: "network",
 } satisfies Record<Route["kind"], OutlineName>;
 
@@ -485,7 +487,7 @@ export const Search = ({
       </Tip>
       <dialog
         aria-label="Search the hub"
-        className="search bg-surface text-fg rounded-panel right-auto bottom-auto m-0 w-[min(28rem,calc(100vw-2rem))] overflow-hidden font-sans"
+        className="search bg-surface text-fg rounded-panel right-auto bottom-auto m-0 w-[min(28rem,calc(100vw-2rem))] overflow-hidden font-sans outline-none"
         onCancel={(event) => {
           event.preventDefault();
           close(false);
@@ -507,6 +509,7 @@ export const Search = ({
           }
         }}
         ref={dialog}
+        tabIndex={-1}
       >
         <div className="flex flex-col">
           <div className="flex items-center gap-2 px-4">

@@ -31,6 +31,7 @@ import { MAX_AGENT_LINE_BYTES, ToAgent } from "@devbox/machine/workspace.ts";
 import { Clock, Effect, Fiber, FileSystem, Option, Schema } from "effect";
 import type { Layer } from "effect";
 
+import { cleanReader } from "../../src/clean/reader.ts";
 import { t3Reader } from "../../src/machine/t3-reader.ts";
 import { HELLO } from "../support/agent.ts";
 import { makeMachine } from "../support/host.ts";
@@ -1002,6 +1003,7 @@ const play = async (steps: readonly Step[]) => {
           t3: Option.none(),
           t3Port: 3773,
           t3Host: "127.0.0.1",
+          cleanReader,
           t3Reader,
         })
       );

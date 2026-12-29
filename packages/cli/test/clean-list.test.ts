@@ -17,6 +17,7 @@ import {
   MAX_LINES,
   NAME_LENGTH,
 } from "@devbox/machine/storage.ts";
+import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Effect, Result, Schema } from "effect";
 
 import {
@@ -34,8 +35,6 @@ import type { Measured } from "../src/clean/walk.ts";
 import { canLook } from "./support/clean.ts";
 
 const AT = "2026-12-29T09:00:00.000Z";
-
-const NOW = Date.parse(AT);
 
 const candidateOf = (name: string, kind: Candidate["kind"] = "worktrees") =>
   ({
@@ -156,8 +155,6 @@ const pagesOf = (list: List) => {
   return pages;
 };
 
-const PAGE_FITS = 12 * 1024;
-
 const REQUEST_FITS = 4096;
 
 describe("a page of a list", () => {
@@ -175,10 +172,16 @@ describe("a page of a list", () => {
       const lines = pages.flatMap((page) => page.lines);
 
       const sizes = pages.map((page) =>
-        Buffer.byteLength(JSON.stringify(page))
+        Buffer.byteLength(
+          JSON.stringify({
+            body: JSON.stringify(page),
+            id: "x".repeat(200),
+            status: 200,
+          })
+        )
       );
 
-      expect(Math.max(...sizes)).toBeLessThan(PAGE_FITS);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(MAX_FRAME_BYTES);
       expect(pages[0]?.lines.length).toBeGreaterThanOrEqual(Math.max(least, 1));
       expect(lines.map(({ line }) => line)).toEqual(
         list.lines.map(({ line }) => line)
@@ -205,16 +208,16 @@ describe("a request to clear", () => {
     expect(
       JSON.stringify({ act: "clear", lines: every, list: list.list }).length
     ).toBeLessThan(REQUEST_FITS);
-    const asked = linesAsked(list, { lines: every, list: list.list }, NOW);
+    const asked = linesAsked(list, { lines: every, list: list.list });
     expect(Result.getOrThrow(asked)).toHaveLength(MAX_LINES);
   });
 
-  test.each([
-    ["an hour old", 60 * 60 * 1000, true],
-    ["over an hour old", 60 * 60 * 1000 + 1, false],
-  ])("for a list %s", (_, age, isTaken) => {
-    const asked = linesAsked(list, { lines: "1", list: list.list }, NOW + age);
-    expect(Result.isSuccess(asked)).toBe(isTaken);
+  test("names the newest list, however old that is, and no other", () => {
+    const newer = listWith(MAX_LINES);
+    const asked = { lines: "1", list: list.list };
+
+    expect(Result.isSuccess(linesAsked(list, asked))).toBe(true);
+    expect(linesAsked(newer, asked)).toEqual(Result.fail("old"));
   });
 });
 

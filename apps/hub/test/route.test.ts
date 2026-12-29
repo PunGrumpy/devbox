@@ -309,6 +309,19 @@ describe("route", () => {
       },
       { kind: "topology", pick: { kind: "internet" } },
       { kind: "topology", pick: { kind: "tailscale" } },
+      { kind: "dotfiles" },
+      { kind: "dotfiles", set: "devbox" },
+      { kind: "dotfiles", set: "new" },
+      { kind: "dotfiles", set: "4a1f0c9e27b3" },
+      { file: ".config/a b?.toml", kind: "dotfiles", set: "4a1f0c9e27b3" },
+      { kind: "dotfiles", part: "use", set: "4a1f0c9e27b3", version: 12 },
+      {
+        kind: "dotfiles",
+        part: "changes",
+        set: "4a1f0c9e27b3",
+        since: 11,
+        version: 12,
+      },
       { kind: "activity", show: "all" },
       { kind: "activity", show: "setup" },
       { kind: "activity", show: "failed" },
@@ -327,6 +340,14 @@ describe("route", () => {
       "#/topology/internet/edge-7",
     ]) {
       expect(parseRoute(hash)).toEqual({ kind: "topology" });
+    }
+  });
+
+  test("an address with a version nobody saves names none", () => {
+    for (const version of ["0", "-1", "1.5", "newest", "12345678", ""]) {
+      expect(
+        parseRoute(`#/dotfiles/4a1f0c9e27b3/use?version=${version}`)
+      ).toEqual({ kind: "dotfiles", part: "use", set: "4a1f0c9e27b3" });
     }
   });
 

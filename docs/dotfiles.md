@@ -4,12 +4,22 @@ Write your shell, your prompt, your Git settings and your rules for agents once,
 
 A **set** is a name with files, and the agents, skills and tools that go with them. Each save makes a new version of it. The hub also has a set named `devbox`, which holds [the shell devbox gives a machine](machine.md#shell). Nobody changes that one, so copy it to start your own.
 
-> [!NOTE]
-> The page for this comes next. Until then, save a set and make a code with [the requests](#ask-for-them-yourself).
+## Make your own
+
+An owner opens **Dotfiles** on the hub's page and starts in one of three ways: **Make it yours** copies what every machine starts with, **Drop files here** takes the ones you have, and **From nothing** is empty. Nothing is on the hub until you choose **Save**.
+
+- **The picture** shows your prompt and your short commands as a terminal does. The page draws it from the text of your files and runs none of it. A part it cannot draw is a dashed box with the part's name.
+- **The controls** beside it change parts, colours and symbols, and **Short commands** takes an alias. Each changes its own line in the file and leaves the rest as you wrote it, comments too.
+- **Files** opens each one as text. A line that no set may hold, or that looks like a secret, is named while you type.
+- **Agents, tools and skills** a set has stay in it through a save. [A request](#ask-for-them-yourself) changes them, and the page does not.
+
+What you did not save stays in that tab through a reload, a save that failed or a sign-in that ran out. A file with a line that may be a secret stays in the page's memory alone, so the browser asks before you leave.
+
+Each save is a new version and changes no machine. When somebody saved since you started, the page shows what they changed. You can put yours on top, and choose between the two for each file you both changed. **Versions** shows what each one changed, line by line. Going back to one saves it again as the newest.
 
 ## Put them on a machine
 
-Run this at a terminal on the machine, as yourself, with a code from the hub:
+Choose **Use on a machine**, then **Make the line**, and paste the line at a terminal on the machine, as yourself. The page counts down its 10 minutes and says when a machine took it:
 
 ```sh
 DEVBOX_DOTFILES=<code> devbox dotfiles use https://hub.example.com
@@ -31,9 +41,9 @@ Everyday, version 12
 - **`d`** shows the lines that change, and asks again. Enter is no.
 - **A file of your own** stays unless you tick it in the list that comes next.
 - **Agents, skills and tools** are added to the machine's own [lists](agents.md) once the files are in place, by `devbox up`. A later version that no longer has one takes it off, but never one you had before.
-- **A hub over plain `http`** is taken only on this machine or your tailnet.
+- **A hub over plain `http`** is taken only on this machine or your tailnet. One that listens on `127.0.0.1` reaches no other machine, and the page says so.
 
-There is no flag that says yes for you, and it stops where there is no terminal. A code works once, for 10 minutes. It goes in the environment, so no other user of the machine reads it from the list of processes.
+There is no flag that says yes for you, and it stops where there is no terminal. The code works once. It goes in the environment, so no other user of the machine reads it from the list of processes.
 
 `devbox dotfiles` says which version the machine has and which files differ from it.
 
@@ -65,7 +75,7 @@ When the machine stops halfway through a change, the next `devbox serve` or `dev
 
 The hub refuses these, and the machine refuses them again by itself:
 
-- **A path out of home**, or one where SSH keys, sign-ins, devbox's own files or programs that start by themselves are, such as `.ssh`, `.claude`, `.aws`, `.netrc`, `.npmrc`, `.config/gh`, `.config/devbox`, `.config/systemd` and `Library/LaunchAgents`.
+- **A path out of home**, or one where SSH keys, sign-ins, devbox's own files, programs that start by themselves or the environment of every program are, such as `.ssh`, `.claude`, `.aws`, `.azure`, `.netrc`, `.npmrc`, `.config/gh`, `.config/gcloud`, `.config/devbox`, `.config/systemd` and `Library/LaunchAgents`.
 - **A key**, such as a private key or a token of GitHub, AWS, Slack or an agent's provider. The refusal names the file and the line, and never repeats it.
 - **More** than 256 KB in a file, 1 MB or 200 files in a set, 100 skills, 20 sets on a hub, or 64 MB for all of them.
 

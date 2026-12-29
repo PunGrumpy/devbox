@@ -44,6 +44,7 @@ const T3Schema = Schema.Struct({
 });
 
 const MachineSchema = Schema.Struct({
+  storage: Schema.optional(Schema.Json),
   name: Schema.String,
   here: Schema.Boolean,
   kind: Schema.Literals(["mac", "windows", "wsl", "vm", "computer", "remote"]),
@@ -426,6 +427,32 @@ describe("devbox machines --json", () => {
       { name: "edge-7", cores: 4, devbox: devboxCode },
       { name: "edge-8", cores: null, devbox: null },
     ]);
+  });
+
+  test("a spoke says what its machine can clear, in words this devbox may not know yet", async () => {
+    const storage = {
+      at: null,
+      list: null,
+      state: "made-up-state",
+      back: 0,
+      partial: false,
+      goes: [{ kind: "made-up-kind", count: 1, back: null }],
+      stays: [],
+      last: null,
+    };
+
+    const m = computer({
+      tailscale: status(node("edge-7", "100.64.0.21"), []),
+      pages: {
+        "http://100.64.0.21:3782/api/spoke": JSON.stringify({
+          ...SPOKE_FIELDS,
+          storage,
+        }),
+      },
+    });
+
+    const { json } = await machinesJson(m);
+    expect(json.machines.map((x) => x.storage)).toEqual([storage]);
   });
 
   test("a label match never takes a node that already has T3", async () => {

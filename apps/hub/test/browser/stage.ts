@@ -37,7 +37,40 @@ const CALLBACK = "/api/auth/callback/github";
 const DEPLOY = "/api/machines/edge-7/deploy";
 const SLOW_MS = 4000;
 const NO_BODY = new Set(["GET", "HEAD"]);
+const THEIRS = ".tmux.conf";
 const boundSchema = z.object({ port: z.number() });
+
+const machinesSchema = z.object({
+  machines: z.array(
+    z.object({
+      name: z.string(),
+      storage: z
+        .object({
+          goes: z.array(z.object({ kind: z.string() })),
+          list: z.string().nullable(),
+        })
+        .optional(),
+    })
+  ),
+});
+
+const shelfSchema = z.object({
+  sets: z.array(
+    z.object({
+      id: z.string(),
+      versions: z.array(z.object({ n: z.number() })),
+    })
+  ),
+});
+
+const wholeSchema = z.object({
+  agents: z.array(z.string()),
+  files: z.array(
+    z.object({ path: z.string(), runs: z.boolean(), text: z.string() })
+  ),
+  skills: z.array(z.string()),
+  tools: z.array(z.string()),
+});
 
 const FAILED = {
   garbled: {
@@ -132,6 +165,25 @@ export const openStage = async () => {
       redirect: "manual",
     });
 
+  const tell = async (pathname: string, asked: z.core.util.JSONType) => {
+    await fetch(`${hubUrl}${pathname}`, {
+      body: JSON.stringify(asked),
+      headers: {
+        "content-type": "application/json",
+        cookie: cookieOf("owner"),
+        origin: hubUrl,
+      },
+      method: "POST",
+    });
+  };
+
+  const said = async (at: string) => {
+    const answered = await ask(at, "GET");
+    const body: unknown = await answered.json();
+
+    return body;
+  };
+
   const pass = async (
     { headers, method = "GET" }: IncomingMessage,
     { origin, pathname, search }: URL,
@@ -165,7 +217,7 @@ export const openStage = async () => {
       await pass(request, url, body);
     }
 
-    const said = await pass(request, url, body);
+    const passed = await pass(request, url, body);
 
     if (url.pathname === "/api/logout" || url.pathname === CALLBACK) {
       isSignedIn = url.pathname === CALLBACK;
@@ -174,7 +226,7 @@ export const openStage = async () => {
     if (fate === "lost") {
       response.destroy();
     } else {
-      await sendOn(response, said);
+      await sendOn(response, passed);
     }
   };
 
@@ -217,6 +269,27 @@ export const openStage = async () => {
   const { port } = boundSchema.parse(server.address());
 
   return {
+    clear: async () => {
+      const answered = await ask("/api/machines", "GET");
+
+      const { machines } = answered.ok
+        ? machinesSchema.parse(await answered.json())
+        : { machines: [] };
+
+      const [full] = machines.flatMap(({ name, storage }) =>
+        storage === undefined || storage.goes.length === 0
+          ? []
+          : [{ ...storage, name }]
+      );
+
+      if (full !== undefined) {
+        await tell(`/api/machines/${full.name}/clean`, {
+          act: "clear",
+          lines: full.goes.map(({ kind }) => kind),
+          list: full.list,
+        });
+      }
+    },
     clearFates: () => {
       fates.read.length = 0;
       fates.write.length = 0;
@@ -228,15 +301,7 @@ export const openStage = async () => {
       await hub.exited;
     },
     deploy: async () => {
-      await fetch(`${hubUrl}${DEPLOY}`, {
-        body: JSON.stringify({ project: "shop" }),
-        headers: {
-          "content-type": "application/json",
-          cookie: cookieOf("owner"),
-          origin: hubUrl,
-        },
-        method: "POST",
-      });
+      await tell(DEPLOY, { project: "shop" });
     },
     endSession: async () => {
       isSignedIn = false;
@@ -245,6 +310,36 @@ export const openStage = async () => {
     isSignedIn: () => isSignedIn,
     remove: async (what: string) => {
       await ask(what, "DELETE");
+    },
+    saveDotfiles: async (set: string) => {
+      const at = `/api/dotfiles/${set}`;
+      const shelf = shelfSchema.safeParse(await said("/api/dotfiles"));
+
+      const n = shelf.data?.sets.find(({ id }) => id === set)?.versions[0]?.n;
+
+      if (n === undefined) {
+        return;
+      }
+
+      const whole = wholeSchema.parse(await said(`${at}/${n}`));
+
+      await fetch(`${hubUrl}${at}`, {
+        body: JSON.stringify({
+          ...whole,
+          files: [
+            ...whole.files.filter(({ path: each }) => each !== THEIRS),
+            { path: THEIRS, runs: false, text: `# version ${n + 1}\n` },
+          ],
+          from: n,
+          what: "Somebody else was here",
+        }),
+        headers: {
+          "content-type": "application/json",
+          cookie: cookieOf("owner"),
+          origin: hubUrl,
+        },
+        method: "PUT",
+      });
     },
     setFate: (way: Way, fate: Fate) => {
       fates[way].push(fate);

@@ -151,6 +151,8 @@ const PAGES = [
   "#/copy?from=edge-7&to=edge-8",
   "#/topology",
   "#/topology/project/edge-7/shop",
+  "#/dotfiles",
+  "#/dotfiles/devbox",
   "#/marketplace",
   "#/marketplace/installed",
   "#/marketplace/claude",

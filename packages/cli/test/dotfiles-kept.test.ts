@@ -16,6 +16,7 @@ import type { DiskCalls } from "@devbox/machine/safe-folder.ts";
 import { keepable, WorkspaceFrame } from "@devbox/machine/wire.ts";
 import { Effect, Option, Schema } from "effect";
 
+import { cleanReader } from "../src/clean/reader.ts";
 import { settleDotfiles } from "../src/machine/dotfiles-settle.ts";
 import { SHELL_DIR, setupShell } from "../src/machine/shell.ts";
 import { t3Reader } from "../src/machine/t3-reader.ts";
@@ -279,6 +280,7 @@ describe("devbox's own shell", () => {
 });
 
 const optionsFor = (m: FakeMachine) => ({
+  cleanReader,
   t3Reader,
   devbox: { version: "0.1.0", commit: null },
   doctor: Option.none,

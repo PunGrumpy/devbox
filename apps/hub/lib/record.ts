@@ -3,6 +3,7 @@ import { z } from "zod";
 import { picksText } from "@/lib/activity";
 import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
+import { roomText } from "@/lib/disk-size";
 import { countWords } from "@/lib/host";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -10,6 +11,7 @@ import { isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
 import type { SignInFailure } from "@/lib/sign-in-ask";
+import { upper, wentName } from "@/lib/storage-brief";
 
 const OUTCOMES = [
   "done",
@@ -165,6 +167,7 @@ const WHAT = new Map<string, (about: About) => string>([
     (about) =>
       `Come in as ${roleIn(about)}, with ${allowedIn(about)} on the allow list`,
   ],
+  ["clean", () => "Clear space"],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["copy", () => "Add what another machine has"],
   ["database", onDatabase],
@@ -287,10 +290,38 @@ const NOT_SIGNED_IN = new Map<string, string>([
   ["wrong-link", "The agent’s link led somewhere else"],
 ] satisfies [SignInFailure, string][]);
 
+const countIn = (text = "") => (/^\d{1,15}$/u.test(text) ? Number(text) : 0);
+
+const clearedText = ({ back, stayed, went = "" }: About) => {
+  if (back === undefined) {
+    return null;
+  }
+
+  const kinds = went.split(",").flatMap((each) => {
+    const [kind = "", count] = each.split(":");
+
+    return countIn(count) === 0 ? [] : [wentName(kind, countIn(count))];
+  });
+
+  const came = roomText(countIn(back));
+  const left = countIn(stayed);
+
+  const gone =
+    kinds.length === 0
+      ? "Nothing went."
+      : `${upper(came)} came back from ${listed(kinds)}.`;
+
+  return left === 0 ? gone : `${gone} ${left} stayed.`;
+};
+
 /** What a change was for beyond its title, or how it ended, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
   if (action === "sign-in") {
     return NOT_SIGNED_IN.get(about.why ?? "") ?? null;
+  }
+
+  if (action === "clean") {
+    return clearedText(about);
   }
 
   if (action === "apply" || action === "copy") {
@@ -339,10 +370,13 @@ const CLOUDFLARE_PAGE = { entry: "cloudflare", kind: "marketplace" } as const;
 
 const NOTICES_PAGE = { kind: "marketplace", show: "notices" } as const;
 
+const DOTFILES_PAGE = { kind: "dotfiles" } as const;
+
 const HUB_PAGES = new Map<string, Route>([
   ["accept-request", PEOPLE_PAGE],
   ["add-agent-token", { kind: "settings", section: "agents" }],
   ["add-allowed", PEOPLE_PAGE],
+  ["add-dotfiles", DOTFILES_PAGE],
   ["add-invite", PEOPLE_PAGE],
   ["add-notice-place", NOTICES_PAGE],
   ["add-person", PEOPLE_PAGE],
@@ -351,6 +385,7 @@ const HUB_PAGES = new Map<string, Route>([
   ["change-notice-place", NOTICES_PAGE],
   ["change-door", PEOPLE_PAGE],
   ["change-role", PEOPLE_PAGE],
+  ["code-for-dotfiles", DOTFILES_PAGE],
   ["come-in", PEOPLE_PAGE],
   ["connect-cloudflare", CLOUDFLARE_PAGE],
   ["disconnect-cloudflare", CLOUDFLARE_PAGE],
@@ -358,16 +393,20 @@ const HUB_PAGES = new Map<string, Route>([
   ["refuse-request", PEOPLE_PAGE],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
   ["remove-allowed", PEOPLE_PAGE],
+  ["remove-dotfiles", DOTFILES_PAGE],
   ["remove-invite", PEOPLE_PAGE],
   ["remove-notice-place", NOTICES_PAGE],
   ["remove-person", PEOPLE_PAGE],
   ["replace-agent-token", { kind: "settings", section: "agents" }],
+  ["save-dotfiles", DOTFILES_PAGE],
+  ["take-dotfiles", DOTFILES_PAGE],
   ["take-invite", PEOPLE_PAGE],
   ["test-notice-place", NOTICES_PAGE],
 ]);
 
 const RUNS: ReadonlySet<string> = new Set([
   "apply",
+  "clean",
   "copy",
   "install",
   "tunnel",

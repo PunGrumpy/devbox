@@ -35,7 +35,7 @@ const homeWithWork = () => {
   commit(done, { "two.txt": "2" });
   land(repo, "squash", "fix/login");
   age(done);
-  write(path.join(done, "node_modules", "big.js"), "x".repeat(3_000_000));
+  write(path.join(done, "node_modules", "big.js"), "x".repeat(3_050_000));
 
   const own = addTree(repo, "feat/own");
   commit(own, { "w.txt": "w" });
@@ -81,20 +81,20 @@ const INSTALL = "The next install downloads what it needs";
 
 const LOOKED = [
   "Goes",
-  "2.9 MB | 1 finished worktree | Every commit is in the default branch, and nothing else is in them",
-  `16 KB | Package caches | ${INSTALL}`,
-  "16 KB | Go's builds | The next build makes them again",
+  "3.1 MB | 1 finished worktree | Every commit is in the default branch, and nothing else is in them",
+  `16.4 KB | Package caches | ${INSTALL}`,
+  "16.4 KB | Go's builds | The next build makes them again",
   "Stays",
   "2 worktrees | 1 holds files Git ignores, 1 holds work that is not in the default branch",
-  "1.9 MB | Folders in ~/.cache | devbox does not know who made them",
+  "2 MB | Folders in ~/.cache | devbox does not know who made them",
 ];
 
 const NAMED = [
-  "2.9 MB | web fix/login | squashed, #41, Fix the login page",
-  "16 KB | npm's cache",
+  "3.1 MB | web fix/login | squashed, #41, Fix the login page",
+  "16.4 KB | npm's cache",
   "web feat/own | Its work is not in the default branch",
   "web feat/env | It has files of its own that Git ignores, such as an .env",
-  "1.9 MB | ~/.cache/unknown",
+  "2 MB | ~/.cache/unknown",
 ];
 
 const missing = (rows: readonly string[], text: string) => {
@@ -118,10 +118,10 @@ describe.skipIf(!canLook)("devbox clean, before a yes", () => {
 
     expect(missing(LOOKED, err)).toEqual([]);
     expect(err).toMatch(
-      /^2\.9 MB can come back \d+% of [\d.]+ [GT]B is in use$/mu
+      /^3\.1 MB can come back \d+% of [\d.]+ [GT]B is in use$/mu
     );
     expect(err).toContain("Docker");
-    expect(err).toContain("? Clear 2.9 MB? (y/N) no");
+    expect(err).toContain("? Clear 3.1 MB? (y/N) no");
     expect(code).toBe(1);
     expect(outside(at.of)).toEqual(before);
   });
@@ -146,10 +146,10 @@ describe.skipIf(!canLook)("devbox clean, before a yes", () => {
   });
 
   test.each([
-    [["--keep", "worktrees"], ["Clear 32 KB?"], "finished worktree"],
-    [["--keep", "caches"], ["Clear 2.9 MB?"], "Package caches"],
-    [["--keep", "npm", "--keep", "go"], ["Clear 2.9 MB?"], "Package caches"],
-    [["--keep", "npm,worktrees"], ["Clear 16 KB?"], "finished worktree"],
+    [["--keep", "worktrees"], ["Clear 32.8 KB?"], "finished worktree"],
+    [["--keep", "caches"], ["Clear 3.1 MB?"], "Package caches"],
+    [["--keep", "npm", "--keep", "go"], ["Clear 3.1 MB?"], "Package caches"],
+    [["--keep", "npm,worktrees"], ["Clear 16.4 KB?"], "finished worktree"],
   ])("leaves a kind out with %p", async (args, [question = ""], left) => {
     const { err } = await cleanCli(at.of, args, ["n"]);
     expect(err).toContain(question);
@@ -229,7 +229,7 @@ describe.skipIf(!canLook)("devbox clean, after a yes", () => {
       "✓ Package caches",
       "✓ Go's builds",
     ]);
-    expect(rows.at(-1)).toMatch(/^2\.9 MB came back\. \d+% is in use now$/u);
+    expect(rows.at(-1)).toMatch(/^3\.1 MB came back\. \d+% is in use now$/u);
     expect(code).toBe(0);
     expect(existsSync(done) || existsSync(npm)).toBe(false);
     expect(existsSync(own)).toBe(true);

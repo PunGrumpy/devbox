@@ -11,10 +11,10 @@ import {
   levelOf,
   t3Status,
   upFor,
-  vitalsMeters,
   waiting,
 } from "@/lib/machines";
 import type { Machine, Run, Vitals } from "@/lib/machines";
+import { vitalsMeters } from "@/lib/meters";
 import { refsOf } from "@/lib/skills";
 
 import { machine as machineNamed } from "./support/machine";
@@ -871,7 +871,7 @@ describe("vitalsMeters", () => {
         label: "Disk",
         level: "ok",
         percent: "42%",
-        value: "210 of 500 GiB",
+        value: "225 of 537 GB",
       },
     ]);
   });
@@ -911,7 +911,7 @@ describe("vitalsMeters", () => {
     });
   });
 
-  test("keeps one decimal below 10 GiB and whole gigabytes above", () => {
+  test("keeps one decimal of memory below 10 GiB, and says a disk in GB", () => {
     const [, memory, disk] = vitalsMeters({
       cpu: null,
       disk: { total: 100 * GB, used: 0 },
@@ -927,7 +927,7 @@ describe("vitalsMeters", () => {
       label: "Disk",
       level: "ok",
       percent: "0%",
-      value: "0.0 of 100 GiB",
+      value: "0 of 107 GB",
     });
   });
 });

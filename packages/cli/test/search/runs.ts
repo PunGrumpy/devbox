@@ -20,6 +20,7 @@ import { tunnelTokenFile } from "@devbox/machine/tunnel.ts";
 import { Effect, Option, Schema } from "effect";
 import type { FileSystem } from "effect";
 
+import { cleanReader } from "../../src/clean/reader.ts";
 import { runCli } from "../../src/cli.ts";
 import { recordFile } from "../support/files.ts";
 import { makeMachine, SELF } from "../support/host.ts";
@@ -461,6 +462,7 @@ const world = async () => {
       ...next,
       actions: await Effect.runPromise(
         actionsHere({
+          cleanReader,
           home: m.home,
           who: "spoke",
           untrust: (key) => {
@@ -469,6 +471,7 @@ const world = async () => {
             }
           },
         }).pipe(
+          Effect.scoped,
           Effect.provide(layerFor(homeEnv(m), said.output, { machine: m }))
         )
       ),
@@ -752,6 +755,7 @@ const world = async () => {
           what === "install" && hub === 0
             ? { ...FIELDS[what], join: JOIN_CODE }
             : FIELDS[what],
+        hasMore: false,
         via: hub === 0 ? "socket" : "http",
         hubUrl: Option.some(HUB),
       }),

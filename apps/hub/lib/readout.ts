@@ -8,7 +8,8 @@ import {
   levelRule,
   usageText,
 } from "@/lib/machines";
-import type { Snapshot, VitalKey, Vitals, vitalsMeters } from "@/lib/machines";
+import type { Snapshot, VitalKey, Vitals } from "@/lib/machines";
+import type { vitalsMeters } from "@/lib/meters";
 import type { UsageBucket } from "@/lib/usage";
 
 /** What a popover says about one bar of a chart or one reading: a heading and the lines under it. */

@@ -6,6 +6,7 @@ import { halfHere } from "@devbox/daemon/report.ts";
 import { Option } from "effect";
 import type { Schema } from "effect";
 
+import { cleanReader } from "../../src/clean/reader.ts";
 import { t3Reader } from "../../src/machine/t3-reader.ts";
 import { write } from "./files.ts";
 import type { FakeMachine } from "./host.ts";
@@ -287,6 +288,7 @@ export const optionsFor = (m: FakeMachine) => ({
   t3: Option.none(),
   t3Host: "127.0.0.1",
   t3Port: 3773,
+  cleanReader,
   t3Reader,
 });
 

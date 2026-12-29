@@ -181,6 +181,7 @@ describe("search", () => {
     expect(names("profile")).toEqual(["Settings"]);
     expect(names("sign out")).toEqual(["Settings"]);
     expect(names("topo")).toEqual(["Topology"]);
+    expect(names("dotf")).toEqual(["Dotfiles"]);
   });
 
   test("finds a page by a plain word for what it holds, not only by its name", () => {
@@ -199,6 +200,9 @@ describe("search", () => {
     expect(names("overview")).toEqual(["Home"]);
     expect(names("network")).toEqual(["Topology"]);
     expect(names("map")).toEqual(["Topology"]);
+    expect(names("starship")).toEqual(["Dotfiles"]);
+    expect(names("zsh")).toEqual(["Dotfiles"]);
+    expect(names("aliases")).toEqual(["Dotfiles"]);
   });
 
   test("a machine's hit goes to the machine", () => {
@@ -251,7 +255,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search({ machines: fleet }, "e", NOW);
 
-    expect(count).toBe(15);
+    expect(count).toBe(17);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -270,13 +274,15 @@ describe("search", () => {
       "5:#/machines",
       "6:#/machines?state=online",
       "7:#/machines?state=offline",
-      "8:#/marketplace",
-      "9:#/settings",
-      "10:#/settings/appearance",
-      "11:#/settings/general",
-      "12:#/settings/people",
-      "13:#/settings/agents",
-      "14:#/settings/notices",
+      "8:#/dotfiles",
+      "9:#/storage",
+      "10:#/marketplace",
+      "11:#/settings",
+      "12:#/settings/appearance",
+      "13:#/settings/general",
+      "14:#/settings/people",
+      "15:#/settings/agents",
+      "16:#/settings/notices",
     ]);
   });
 
@@ -321,13 +327,15 @@ describe("what search offers before anything is typed", () => {
       "#/look",
       "#/machines",
       "#/backups",
+      "#/dotfiles",
+      "#/storage",
       "#/agents",
       "#/activity",
       "#/topology",
       "#/marketplace",
       "#/settings",
     ]);
-    expect(count).toBe(12);
+    expect(count).toBe(14);
   });
 
   test("with no machine is the pages alone", () => {

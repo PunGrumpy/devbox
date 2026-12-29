@@ -35,6 +35,7 @@ export const ADDRESSES = [
   "backups",
   "backups/setup",
   "backups/setup?machine=node-10",
+  "storage",
   "copy",
   "copy?from=edge-7&to=node-9",
   "copy?from=desk-1&to=full-1",
@@ -55,6 +56,19 @@ export const ADDRESSES = [
   "topology/machine/node-10",
   "topology/machine/node-11",
   "topology/machine/node-12",
+  "dotfiles",
+  "dotfiles",
+  "dotfiles/devbox",
+  "dotfiles/new",
+  "dotfiles/4a1f0c9e27b3",
+  "dotfiles/4a1f0c9e27b3",
+  "dotfiles/4a1f0c9e27b3?file=.zshrc",
+  "dotfiles/4a1f0c9e27b3/use",
+  "dotfiles/4a1f0c9e27b3/changes",
+  "dotfiles/4a1f0c9e27b3/changes?version=11&since=9",
+  "dotfiles/c07d5be18f42",
+  "dotfiles/9e63a7d0b581",
+  "dotfiles/not-there",
   "marketplace",
   "marketplace/installed",
   "marketplace/apps",
@@ -93,6 +107,11 @@ export const PLAIN_WORDS = [
 
 /** What a person would type, by what the field is called. */
 export const FITTING = [
+  [/find a skill/iu, "acme-tools/agent-skills@write-tests"],
+  [/what \S+ says/iu, "alias gc='git commit'\nexport EDITOR=nvim\n"],
+  [/where it goes/iu, ".config/bat/config"],
+  [/you type/iu, "gc"],
+  [/runs$/iu, "git commit --verbose"],
   [/repo/iu, "https://github.com/example/widgets"],
   [/domain/iu, "app.example.com"],
   [/image/iu, "ghcr.io/example/web:1"],
@@ -154,6 +173,8 @@ export const KEYS = [
 
 export const WIDTHS = [390, 390, 640, 959, 1440, 1440] as const;
 
+export const SETS = ["4a1f0c9e27b3", "c07d5be18f42"] as const;
+
 export const REMOVABLE = [
   "machines/edge-7",
   "machines/build-2",
@@ -163,4 +184,6 @@ export const REMOVABLE = [
   "machines/node-8/project?project=forum",
   "people/5151",
   "people/7373",
+  "dotfiles/4a1f0c9e27b3",
+  "dotfiles/c07d5be18f42",
 ] as const;

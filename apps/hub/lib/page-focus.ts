@@ -1,15 +1,26 @@
-/** Gives focus to the page itself, where what had it is gone and nothing better can take it. */
+/**
+ * Gives focus to the page itself, where what had it is gone and nothing better can take it, or to
+ * the dialog that is open over it, since nothing under that can have focus.
+ */
 export const focusPage = () => {
-  document
-    .querySelector<HTMLElement>("#content")
-    ?.focus({ preventScroll: true });
+  const over = [...document.querySelectorAll<HTMLElement>("dialog[open]")].at(
+    -1
+  );
+
+  const place = over ?? document.querySelector<HTMLElement>("#content");
+
+  place?.focus({ preventScroll: true });
 };
 
-/** Whether the browser dropped focus to nothing, as it does when what has it goes or is disabled. */
+/**
+ * Whether the browser dropped focus to nothing, as it does when what has it goes or is disabled. It
+ * says so a moment late for what is in a dialog that has just closed.
+ */
 export const isFocusLost = () =>
   document.activeElement === null ||
   document.activeElement === document.body ||
-  document.activeElement.matches(":disabled");
+  document.activeElement.matches(":disabled") ||
+  document.activeElement.closest("dialog:not([open])") !== null;
 
 /**
  * Whether an answer may move focus: it is on nothing, or on the page or a list, which hold it only

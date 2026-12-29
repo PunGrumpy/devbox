@@ -258,7 +258,7 @@ export const tell = async (
     return {
       kind: "unanswered",
       sent: true,
-      reply: unanswered(done, name, (why) => lost(action, why)),
+      reply: unanswered(done, name, (why) => lost(action, why, fields)),
     } satisfies Told;
   }
 

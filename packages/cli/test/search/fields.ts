@@ -40,6 +40,7 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, ManagedRuntime, Option, Result } from "effect";
 import { constVoid } from "effect/Function";
 
+import { cleanReader } from "../../src/clean/reader.ts";
 import { makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
 import { machineLayer } from "../support/run.ts";
@@ -706,7 +707,14 @@ const world = async () => {
   );
 
   const actions = await runtime.runPromise(
-    actionsHere({ home: m.home, who: "spoke", untrust: constVoid })
+    Effect.scoped(
+      actionsHere({
+        cleanReader,
+        home: m.home,
+        who: "spoke",
+        untrust: constVoid,
+      })
+    )
   );
 
   m.respond = ([command, verb]) =>
@@ -776,6 +784,7 @@ export const fields: Search<Step> = {
         actions.get(name)?.({
           key,
           fields: signed,
+          hasMore: false,
           via: "socket",
           hubUrl: Option.fromNullOr(hub),
         }) ?? Effect.die(`no action ${name}`)

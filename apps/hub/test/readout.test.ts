@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { BAR_COUNT, vitalsMeters } from "@/lib/machines";
+import { BAR_COUNT } from "@/lib/machines";
 import type { Snapshot, Vitals } from "@/lib/machines";
+import { vitalsMeters } from "@/lib/meters";
 import {
   dayHeads,
   latencyReadouts,

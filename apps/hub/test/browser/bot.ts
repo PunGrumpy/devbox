@@ -98,8 +98,18 @@ const touch = async (page: Page, step: Touch) => {
 
 const turn = async (stage: Stage, step: Turn) => {
   switch (step.do) {
+    case "clear": {
+      await stage.clear();
+      break;
+    }
+
     case "deploy": {
       await stage.deploy();
+      break;
+    }
+
+    case "dotfiles": {
+      await stage.saveDotfiles(step.set);
       break;
     }
 

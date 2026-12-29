@@ -10,7 +10,7 @@ What do you want to do?
 
 - [Use devbox with Cloudflare](cloudflare.md): the hub as a Worker, and public addresses for machines
 - [Run the hub on a machine](hub.md): `devbox hub`, GitHub sign-in, people, agents and the API
-- [Manage machines from the hub](manage-machines.md): update, change, add and remove machines
+- [Manage machines from the hub](manage-machines.md): update, change, add and remove machines, and get their disk space back
 - [Get notices from the hub](notices.md): webhooks and their signatures
 - [Keep your dotfiles on the hub](dotfiles.md): your shell, Git and agent rules on every machine, with one line
 

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { BrandMark } from "@/components/brand";
+import { DotfilesSkeleton } from "@/components/dotfiles-frame";
 import { Step } from "@/components/form";
 import {
   CARD,
@@ -53,6 +54,7 @@ import {
   NameWords,
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
+import { StorageSkeleton } from "@/components/skeleton-storage";
 import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { FIND_LABEL, MapBar } from "@/components/topology-frame";
 import { loadTopology } from "@/components/use-topology-page";
@@ -504,6 +506,19 @@ const DatabasesPart = ({ route }: { route: DatabasesRoute }) => {
 const BackupsPart = ({ route }: { route: BackupsRoute }) =>
   route.kind === "backups" ? <BackupsSkeleton /> : <BackupSetupSkeleton />;
 
+const PLAIN = {
+  domains: DomainsSkeleton,
+  look: Looks,
+  overview: Home,
+  storage: StorageSkeleton,
+  topology: TopologySkeleton,
+} satisfies Partial<Record<Route["kind"], ComponentType>>;
+
+const isPlain = (
+  route: Route
+): route is Extract<Route, { kind: keyof typeof PLAIN }> =>
+  Object.hasOwn(PLAIN, route.kind);
+
 const Content = ({ route }: { route: Route }) => {
   if (isDatabases(route)) {
     return <DatabasesPart route={route} />;
@@ -511,6 +526,12 @@ const Content = ({ route }: { route: Route }) => {
 
   if (isBackups(route)) {
     return <BackupsPart route={route} />;
+  }
+
+  if (isPlain(route)) {
+    const Part = PLAIN[route.kind];
+
+    return <Part />;
   }
 
   switch (route.kind) {
@@ -526,16 +547,8 @@ const Content = ({ route }: { route: Route }) => {
       return <CopySetupSkeleton {...route} />;
     }
 
-    case "domains": {
-      return <DomainsSkeleton />;
-    }
-
     case "marketplace": {
       return <MarketSkeleton entry={route.entry} show={route.show} />;
-    }
-
-    case "look": {
-      return <Looks />;
     }
 
     case "machine": {
@@ -544,10 +557,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "machines": {
       return <Machines state={route.state} />;
-    }
-
-    case "overview": {
-      return <Home />;
     }
 
     case "project": {
@@ -574,6 +583,10 @@ const Content = ({ route }: { route: Route }) => {
       return <ProjectFormSkeleton isNew={route.of === null} />;
     }
 
+    case "dotfiles": {
+      return <DotfilesSkeleton part={route.part} set={route.set} />;
+    }
+
     case "projects": {
       return <ProjectsSkeleton state={route.state} />;
     }
@@ -588,10 +601,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "settings": {
       return <SettingsPart section={route.section} />;
-    }
-
-    case "topology": {
-      return <TopologySkeleton />;
     }
 
     default: {
