@@ -65,13 +65,13 @@ const gone = async (pid: number) =>
 
 const sh = (script: string) => ["/bin/sh", "-c", script] as const;
 
-const talking = async (script: string, answer = "") => {
+const talking = async (argv: readonly string[], answer = "") => {
   let heard = "";
 
   const code = await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const { ended, say } = yield* talkTo(sh(script), {
+        const { ended, say } = yield* talkTo(argv, {
           env: { GREETING: "hello" },
           hear: (text) => {
             heard += text;
@@ -92,14 +92,14 @@ describe("talkTo", () => {
   test("hears all it prints, answers it and gives its code", async () => {
     expect(
       await talking(
-        'printf "%s é" "$GREETING"; read -r a; echo " $a" >&2; exit 7',
+        sh('printf "%s é" "$GREETING"; read -r a; echo " $a" >&2; exit 7'),
         "there\n"
       )
     ).toEqual({ code: 7, heard: "hello é there\n" });
   });
 
   test("gives 127 for a program that is not there, and takes an answer nobody reads", async () => {
-    const { code } = await talking("exec /nowhere/claude", "late\n");
+    const { code } = await talking(["/nowhere/claude"], "late\n");
 
     expect(code).toBe(127);
   });
