@@ -166,6 +166,10 @@ const refusing = (error: string) => () => ({
   body: JSON.stringify({ error }),
 });
 
+const failing = (cause: string) => {
+  throw new Error(cause);
+};
+
 describe("devbox hub with spokes", () => {
   const { m, key, hub, base, owner, listed } = running;
 
@@ -312,6 +316,51 @@ describe("devbox hub with spokes", () => {
       403
     );
   });
+
+  test.each([
+    [
+      "POST",
+      "update",
+      "The hub failed on this, and may have done part of it. Its log says where.",
+    ],
+    [
+      "GET",
+      `log?run=${RUN_FOR_ACTIONS}&from=0`,
+      "The hub failed on this. Its log says where.",
+    ],
+  ])(
+    "a failure of the hub itself on a %s is JSON the page can read, and the log has where it failed without the message",
+    async (method, last, error) => {
+      const cause = "made-up-cause-0123456789";
+      const { answerPost } = m;
+
+      m.answerPost = (posted) =>
+        posted.url.endsWith("/api/do") ? failing(cause) : answerPost(posted);
+
+      try {
+        const answered = await fetch(`${base}/api/machines/edge-8/${last}`, {
+          method,
+          headers: owner,
+        });
+
+        expect(answered.status).toBe(500);
+        expect(answered.headers.get("content-type")).toContain(
+          "application/json"
+        );
+        expect(await answered.json()).toEqual({ error });
+      } finally {
+        m.answerPost = answerPost;
+      }
+
+      const [asked] = last.split("?");
+
+      expect(hub.err()).toContain(
+        `the hub failed on ${method} /api/machines/edge-8/${asked}: Error at `
+      );
+      expect(hub.err()).not.toContain(cause);
+      expect(await statusOf(fetch(`${base}/api/login`))).toBe(200);
+    }
+  );
 
   test("for a machine the hub does not know: 404", async () => {
     expect(await statusOf(ask("edge-99"))).toBe(404);
