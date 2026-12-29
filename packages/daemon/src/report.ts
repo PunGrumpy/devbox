@@ -209,7 +209,7 @@ const workspaceRead = (options: HalfOptions) =>
     const [
       nodes,
       links,
-      rex,
+      rexSeen,
       probed,
       chosen,
       installed,
@@ -241,6 +241,7 @@ const workspaceRead = (options: HalfOptions) =>
       { concurrency: 14 }
     );
 
+    const rex = rexSeen?.rex ?? null;
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
 
     const said = yield* askT3(

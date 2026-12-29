@@ -116,7 +116,12 @@ const Blocks = Schema.Struct({
   ),
 });
 
-const Process = Schema.Struct({ name: Schema.String });
+const Process = Schema.Struct({
+  name: Schema.String,
+  pid: Schema.optional(Schema.Unknown),
+});
+
+const pidIn = Schema.decodeUnknownOption(Schema.Number);
 
 const Processes = Schema.Struct({
   foreground: Schema.optional(Schema.NullOr(Process)),
@@ -302,17 +307,20 @@ const programOf = (call: Call, sessionId: string, blockId: string) =>
         Option.fromNullishOr(p.foreground ?? p.child)
       ),
       (running) => ({
-        block: blockId,
-        name: path.basename(running.name),
-        status: Option.match(record, {
-          onNone: () => null,
-          onSome: (r) => STATES.get(r.state) ?? "idle",
-        }),
-        app: Option.getOrNull(
-          Option.flatMap(record, (r) =>
-            Option.fromUndefinedOr(r.effective_app ?? r.app)
-          )
-        ),
+        pid: Option.getOrNull(pidIn(running.pid)),
+        program: {
+          block: blockId,
+          name: path.basename(running.name),
+          status: Option.match(record, {
+            onNone: () => null,
+            onSome: (r) => STATES.get(r.state) ?? "idle",
+          }),
+          app: Option.getOrNull(
+            Option.flatMap(record, (r) =>
+              Option.fromUndefinedOr(r.effective_app ?? r.app)
+            )
+          ),
+        },
       })
     );
   });
@@ -350,12 +358,18 @@ const dnsNameOf = (status: Status) => {
   return name === null || name === "" ? null : dnsKey(name);
 };
 
+/** Rex on this machine, and the block each process in its terminals runs in, by its pid. */
+export interface RexHere {
+  readonly rex: Rex;
+  readonly blocks: ReadonlyMap<number, string>;
+}
+
 const read = (url: string, addressOf: (status: Status) => string | null) =>
   Effect.gen(function* () {
     const connected = yield* connect(url);
 
     if (Option.isNone(connected)) {
-      return Option.none<Rex>();
+      return Option.none<RexHere>();
     }
 
     const call: Call = connected.value;
@@ -394,37 +408,48 @@ const read = (url: string, addressOf: (status: Status) => string | null) =>
     const programs = yield* Effect.forEach(
       chosen,
       (t) =>
-        Effect.map(programOf(call, t.sessionId, t.blockId), (program) => ({
-          sessionId: t.sessionId,
-          program,
-        })),
+        Effect.map(programOf(call, t.sessionId, t.blockId), (found) =>
+          Option.toArray(found).map((each) => ({
+            ...each,
+            sessionId: t.sessionId,
+          }))
+        ),
       { concurrency: "unbounded" }
-    );
+    ).pipe(Effect.map((each) => each.flat()));
 
-    return Option.some({
+    const rex = {
       version: version.rex_version,
       startedAt: DateTime.formatIso(startedAt),
       sessions: sessions.map((s) => ({
         id: s.session_id,
         label: s.label ?? null,
         programs: programs.flatMap((p) =>
-          p.sessionId === s.session_id ? Option.toArray(p.program) : []
+          p.sessionId === s.session_id ? [p.program] : []
         ),
       })),
       address: addressOf(status),
       dnsName: dnsNameOf(status),
-    } satisfies Rex);
+    } satisfies Rex;
+
+    return Option.some({
+      rex,
+      blocks: new Map(
+        programs.flatMap(({ pid, program }) =>
+          pid === null ? [] : [[pid, program.block] as const]
+        )
+      ),
+    } satisfies RexHere);
   }).pipe(
     Effect.scoped,
     Effect.timeoutOption(REX_MS),
     Effect.map(Option.flatten),
-    Effect.catchCause(() => Effect.succeed(Option.none<Rex>()))
+    Effect.catchCause(() => Effect.succeed(Option.none<RexHere>()))
   );
 
 export const rexAt = (dns: string) =>
   Effect.map(
     read(`wss://${dns}/api/control`, () => `https://${dns}`),
-    Option.getOrNull
+    Option.match({ onNone: () => null, onSome: ({ rex }) => rex })
   );
 
 const tailnetAddress = (status: Status) => {
@@ -458,6 +483,7 @@ export const rexSockets = (home: string) =>
     return [...new Set(dirs.map((dir) => path.join(dir, "server.sock")))];
   });
 
+/** What Rex on this machine says and which process each of its terminals runs, or null while none answers. */
 export const rexHere = (home: string) =>
   Effect.gen(function* () {
     for (const socket of yield* rexSockets(home)) {

@@ -219,7 +219,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
 
               const [
                 vitals,
-                rex,
+                rexSeen,
                 probed,
                 chosen,
                 installed,
@@ -250,6 +250,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 { concurrency: 10 }
               );
 
+              const rex = rexSeen?.rex ?? null;
               const apps = appsOf(probed, rex);
 
               return reply(200, {

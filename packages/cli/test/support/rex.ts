@@ -6,7 +6,8 @@ import type { FakeSocket } from "./host.ts";
 export const RECONNECT_TOKEN = "made-up-reconnect-token-0123";
 
 export interface FakeProcess {
-  readonly pid: number;
+  /** A string stands for a Rex that words it another way. */
+  readonly pid: number | string;
   readonly name: string;
   readonly path?: string;
   readonly argv0?: string;
