@@ -32,8 +32,12 @@ export const READABLE_ZOOM = 0.85;
 /** How much one press makes the map larger. */
 export const ZOOM_STEP = 1.2;
 
-const EDGE = 24;
-const FOOT = 44;
+/** What the map keeps free around it on the stage. */
+export const EDGE = 24;
+
+/** The room at the foot of the stage for what lies on it. */
+export const FOOT = 44;
+
 const BESIDE = 12;
 const UNDER_BAR = 16;
 const KEPT = 64;
@@ -135,7 +139,8 @@ export const wheeled = (view: View, by: Point, { cover, map, room }: Stage) => {
     : ({ zoom: view.zoom, x, y } satisfies View);
 };
 
-interface Box extends Point, Size {}
+/** A part of the stage, or of the map before it is made larger or smaller. */
+export interface Box extends Point, Size {}
 
 const into = (at: number, size: number, room: number) => {
   if (at < EDGE) {
