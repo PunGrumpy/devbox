@@ -29,7 +29,7 @@ export const parcelGeometry = (atlas: HouseAtlas) =>
     ).entries()) {
       m.box([0.46, 0.058, 0.34], ink, {
         at: [0, 0.031 + index * 0.066, 0],
-        bevel: 0.012,
+        bevel: index % 3 === 0 ? 0.012 : 0,
         turn: [0, turn, 0],
       });
 
