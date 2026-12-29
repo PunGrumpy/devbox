@@ -40,7 +40,7 @@ Everyday, version 12
 
 - **`d`** shows the lines that change, and asks again. Enter is no.
 - **A file of your own** stays unless you tick it in the list that comes next.
-- **Agents, skills and tools** are added to the machine's own [lists](agents.md) once the files are in place, by `devbox up`. It gets the lists as they are at that moment, without what is kept off this machine. The next `use` takes off what is no longer in them, but never something you had before. A change of the lists alone makes no version, so no machine is behind for it.
+- **Agents, skills and tools** are added to the machine's own [lists](agents.md) once the files are in place, by `devbox up`. It gets the lists as they are at that moment, with what is kept for this machine alone and without what is kept off it. The next `use` takes off what is no longer in them, but never something you had before. A change of the lists alone makes no version, so no machine is behind for it.
 - **A hub over plain `http`** is taken only on this machine or your tailnet. One that listens on `127.0.0.1` reaches no other machine, and the page says so.
 
 There is no flag that says yes for you, and it stops where there is no terminal. The code works once. It goes in the environment, so no other user of the machine reads it from the list of processes.
