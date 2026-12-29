@@ -45,7 +45,7 @@ The hub's **Factory** page shows every coding agent on your machines, in whateve
 
 - **Needs you** has one agent at a time that waits for you or has failed. A button opens its thread in T3 Code. An agent in another app has no link, so the card says where to find it. `J` and `K` go to the next one and the one before it.
 - **Floor** draws your agents at work, each on its machine. Tasks on a [Board](apps.md#board), pull requests and merged work have a place of their own beside them. `F` hides it, and the browser remembers that.
-- **Look**, on the floor, changes how that is drawn. Start from one of five. **Night market** and **Neon market** are a street where each machine is a stall, **Box works** and **Blueprint** are a workshop where each is an open box, and **Plan** is a flat floor. Then [make it yours](#make-the-factory-yours).
+- **Look**, on the floor, changes how that is drawn. Start from one of four. **Night market** and **Neon market** are a street where each machine is a stall, and **Box works** and **Blueprint** are a workshop where each is an open box. Then [make it yours](#make-the-factory-yours).
 - **Work** has a row for each agent and each task, with the app it is in and where, such as the herdr workspace. Select a machine or a place on the floor to see only its work.
 - **Accounts** has what is left of the limits of each account. One that several machines are signed in to shows once, with the machines it is on. The hub knows it is one when Claude Code says so on each of them, or when the agent, the name and the plan are the same and the limits start over at the same time.
 
@@ -79,7 +79,9 @@ Press **Look** on the floor. The world stays in view and shows each choice while
 
 Press an agent or a machine in the world to go to what you can change on it. Each change is kept at once. **Reset** goes back to the look you started from, and **Undo** takes back a change, a reset too.
 
-Every look shows the same work, and red and pink always mean that an agent needs you or failed. Yours is kept in this browser, and nobody else sees it. A browser that cannot draw the world shows the plan and says so.
+Every look shows the same work, and red and pink always mean that an agent needs you or failed. Yours is kept in this browser, and nobody else sees it.
+
+The floor is a small 3D world, and the list has all that it shows. **Hide floor** leaves the world out, so a slow computer has none of it to load. In a browser that cannot draw it, the list has the whole width and a line over it says so.
 
 ## Tools
 
