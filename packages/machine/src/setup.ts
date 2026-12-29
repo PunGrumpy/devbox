@@ -1,0 +1,793 @@
+// WARNING: the hub's page bundles this file, and the packages of the CLI are not installed there, so it imports nothing. The page and the hub judge a setup by it alike.
+
+export const MAX_SETUP_ACCOUNTS = 64;
+
+export const MAX_SETUP_SKILLS = 100;
+
+export const MAX_SETUP_MACHINES = 50;
+
+/** The most "only here" and "not here" one setup keeps. */
+export const MAX_SETUP_KEEPS = 1000;
+
+/** How many changes of a setup the hub keeps. */
+export const MAX_SETUP_CHANGES = 200;
+
+/** The most bytes of a request that makes or changes a setup. */
+export const MAX_SETUP_BYTES = 128 * 1024;
+
+export const THING_KINDS = [
+  "agent",
+  "app",
+  "tool",
+  "skill",
+  "account",
+] as const;
+
+export type ThingKind = (typeof THING_KINDS)[number];
+
+/**
+ * What names a thing. The id of a skill is its whole ref, `owner/repo` or `owner/repo@skill`, and the
+ * id of an account is `driver:id`, such as `claudeAgent:work`.
+ */
+export interface ThingId {
+  readonly kind: ThingKind;
+  readonly id: string;
+}
+
+/** A thing as a page shows it. `about` is the colour of an account, and null for every other. */
+export interface Thing extends ThingId {
+  readonly name: string;
+  readonly about: string | null;
+}
+
+interface Said {
+  /** When, as an ISO time. */
+  readonly at: string;
+  /** The login of who did it. */
+  readonly by: string;
+}
+
+/** A thing in the list of a setup. One that is `out` was taken off the list, and is remembered. */
+export interface SetupItem extends Thing, Said {
+  readonly state: "in" | "out";
+}
+
+/** `has` keeps a thing on one machine only, and `not` keeps one machine without it. */
+export type Want = "has" | "not";
+
+export interface KeepAsked extends ThingId {
+  readonly machine: string;
+  readonly want: Want;
+}
+
+export interface SetupKeep extends KeepAsked, Said {}
+
+/** What a person said yes to for a machine that was off. No hub keeps one yet. */
+export interface SetupWait extends Said {
+  readonly id: string;
+  readonly machine: string;
+  readonly things: readonly ThingId[];
+  readonly until: string;
+  readonly tries: number;
+  /** The machine's own words when it said no, or null. */
+  readonly trouble: string | null;
+}
+
+export interface SetupMachine extends Said {
+  readonly name: string;
+}
+
+/** The newest version of the files of a setup, as `GET /api/dotfiles` shows it. */
+export interface SetupFiles {
+  readonly n: number;
+  readonly hash: string;
+  readonly by: string;
+  readonly at: string;
+  readonly what: string;
+  readonly files: number;
+  readonly bytes: number;
+}
+
+export interface Setup {
+  readonly id: string;
+  readonly name: string;
+  readonly things: readonly SetupItem[];
+  readonly keeps: readonly SetupKeep[];
+  /** The machines that share it, the first to join first. */
+  readonly machines: readonly SetupMachine[];
+  readonly waits: readonly SetupWait[];
+  /** Null while it has no files. */
+  readonly files: SetupFiles | null;
+}
+
+/** What `GET /api/setups` answers. */
+export interface SetupsAnswer {
+  readonly setups: readonly Setup[];
+}
+
+/**
+ * A thing as a request names it. Only an account brings a name, and a colour or none. The hub knows the
+ * names of the others.
+ */
+export interface ThingAsked extends ThingId {
+  readonly name?: string;
+  readonly about?: string | null;
+}
+
+/** What `POST /api/setups` takes. */
+export interface SetupAsked {
+  readonly name: string;
+  readonly machines: readonly string[];
+  readonly things: readonly ThingAsked[];
+  readonly keeps: readonly KeepAsked[];
+}
+
+/** What `PUT /api/setups/<id>` takes: only what changes, so two owners at once both hold. */
+export interface SetupEdit {
+  readonly add?: readonly ThingAsked[];
+  readonly drop?: readonly ThingId[];
+  /** `want: null` takes an "only here" or a "not here" back. */
+  readonly keep?: readonly (Omit<KeepAsked, "want"> & {
+    readonly want: Want | null;
+  })[];
+  readonly join?: readonly string[];
+  readonly leave?: readonly string[];
+  readonly name?: string;
+}
+
+/** One line of the log of a setup: what a request changed, without what was so already. */
+export interface SetupChange extends Said {
+  readonly id: string;
+  readonly what: Omit<SetupEdit, "add"> & {
+    readonly add?: readonly Thing[];
+    /** True on the line that made the setup, and false on the one that stopped it. */
+    readonly shares?: boolean;
+  };
+  /** The machines that joined, left, or keep something for themselves. */
+  readonly machines: readonly string[];
+}
+
+/** What `GET /api/setups/<id>/changes` answers, the newest first. */
+export interface SetupChangesAnswer {
+  readonly changes: readonly SetupChange[];
+  /** What to send as `before` for the ones that came earlier, or null when these are all. */
+  readonly before: string | null;
+}
+
+/** An account as a machine reports it, and as its hub gives it to a page. */
+export interface AccountHere {
+  readonly id: string;
+  readonly driver: string;
+  readonly name: string;
+  readonly color?: string | undefined;
+  readonly signedIn: boolean | null;
+  /**
+   * Accounts with one number are one account, and accounts with two are two, whatever their ids and
+   * names say. The number means nothing outside the answer it came in. Absent where nobody can tell.
+   */
+  readonly sameAs?: number | undefined;
+}
+
+/** What a setup is judged by of a machine that a hub lists, as the hub and its page both have it. */
+export interface MachineHere {
+  readonly name: string;
+  readonly kind: string;
+  readonly t3: object | null;
+  readonly apps: readonly { readonly id: string }[];
+  readonly chosen: {
+    readonly agents: readonly string[];
+    readonly apps: readonly string[];
+    readonly tools: readonly string[];
+    readonly skills: readonly string[] | null;
+    readonly skillRefs?: readonly string[] | undefined;
+  } | null;
+  readonly installed: {
+    readonly agents: readonly string[];
+    readonly tools: readonly string[] | null;
+  } | null;
+  readonly accounts?: readonly AccountHere[] | undefined;
+  readonly copying?:
+    | {
+        readonly off: readonly string[];
+        readonly unlisted: number;
+        readonly rest?: readonly AccountHere[] | undefined;
+      }
+    | undefined;
+  readonly runs:
+    | readonly {
+        readonly id: string;
+        readonly status: string;
+        readonly what: string;
+      }[]
+    | null;
+  readonly settingUp?: boolean | undefined;
+}
+
+/** How one thing stands on one machine. */
+export type Stand =
+  | {
+      readonly answer: "has";
+      /** The id it has there, where that is another one, as an account may have. */
+      readonly as: string | null;
+      /** Whether its person turned it off in T3 Code there. */
+      readonly isOff: boolean;
+    }
+  | { readonly answer: "sign-in" }
+  | { readonly answer: "waits"; readonly wait: SetupWait }
+  | { readonly answer: "on-its-way" }
+  | { readonly answer: "missing" }
+  | {
+      readonly answer: "only-here" | "not-here";
+      readonly keep: SetupKeep;
+      /** Whether the machine has it, or null where it does not say. */
+      readonly isThere: boolean | null;
+    }
+  | {
+      readonly answer: "cannot";
+      /** devbox has no build of it for a Mac, or another account has its id there. */
+      readonly why: "no-mac-build" | "another-account";
+    }
+  | {
+      /** The machine has it, and the list does not. */
+      readonly answer: "found";
+      /** Whether it was in the list once, so it is still there and not new. */
+      readonly wasIn: boolean;
+    };
+
+export type Answer = Stand["answer"];
+
+/** A thing on a machine. The stand is null where the machine does not say, as one that is off. */
+export interface Standing {
+  readonly thing: Thing;
+  readonly stand: Stand | null;
+}
+
+export interface MachineStandings {
+  readonly machine: string;
+  readonly standings: readonly Standing[];
+}
+
+const LINUX_ONLY: ReadonlySet<string> = new Set(["rex", "orca"]);
+
+const SHARED_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
+
+const isBuiltIn = (id: string) => /^[a-zA-Z]+$/u.test(id);
+
+const isProposed = (name: string) =>
+  /^(?:Claude|Codex)(?: \d{1,4})?$/u.test(name);
+
+const isSame = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+const keyOf = ({ id, kind }: ThingId) => `${kind}/${id.toLowerCase()}`;
+
+/** Whether two ids name one thing. */
+export const isSameThing = (a: ThingId, b: ThingId) => keyOf(a) === keyOf(b);
+
+/** The id an account has in a setup. */
+export const accountThingId = ({
+  driver,
+  id,
+}: Pick<AccountHere, "driver" | "id">) => `${driver}:${id}`;
+
+/** The driver and the id of the account that `accountThingId` wrote. */
+export const accountOf = (thingId: string) => {
+  const at = thingId.indexOf(":");
+
+  return { driver: thingId.slice(0, at), id: thingId.slice(at + 1) };
+};
+
+const skillParts = (ref: string) => {
+  const [repo = "", skill] = ref.split("@");
+
+  return { repo: repo.toLowerCase(), skill: skill ?? null };
+};
+
+const covers = (refs: readonly string[], ref: string) => {
+  const wanted = skillParts(ref);
+
+  return refs.some((other) => {
+    const { repo, skill } = skillParts(other);
+
+    return repo === wanted.repo && (skill === null || skill === wanted.skill);
+  });
+};
+
+const skillsOn = ({ chosen }: MachineHere) => {
+  const refs = chosen?.skillRefs ?? chosen?.skills ?? null;
+
+  return refs?.every((ref) => ref.includes("/")) === true ? refs : null;
+};
+
+const accountsOn = ({ accounts, copying }: MachineHere) =>
+  accounts === undefined ? null : [...accounts, ...(copying?.rest ?? [])];
+
+const newestRun = ({ runs }: MachineHere) =>
+  runs?.toSorted((a, b) => (a.id < b.id ? 1 : -1)).at(0);
+
+const isCopying = (machine: MachineHere) => {
+  const newest = newestRun(machine);
+
+  return newest?.status === "running" && newest.what === "copy";
+};
+
+const isBusy = (machine: MachineHere) => {
+  const newest = newestRun(machine);
+
+  return (
+    machine.settingUp === true ||
+    (newest?.status === "running" && newest.what !== "install")
+  );
+};
+
+const lastRunFailed = (machine: MachineHere) => {
+  const newest = newestRun(machine);
+
+  return newest?.status === "failed" && newest.what !== "install";
+};
+
+const HAS = { answer: "has", as: null, isOff: false } satisfies Stand;
+const MISSING = { answer: "missing" } satisfies Stand;
+const ON_ITS_WAY = { answer: "on-its-way" } satisfies Stand;
+
+const lacking = (machine: MachineHere, isChosen: boolean) =>
+  (isChosen ? isBusy(machine) : isCopying(machine)) ? ON_ITS_WAY : MISSING;
+
+const listed = (
+  machine: MachineHere,
+  id: string,
+  chosen: readonly string[],
+  installed: readonly string[] | null
+) => {
+  const isChosen = chosen.includes(id);
+
+  return isChosen && installed?.includes(id) !== false
+    ? HAS
+    : lacking(machine, isChosen);
+};
+
+const appStand = (
+  machine: MachineHere,
+  id: string,
+  chosen: readonly string[]
+) => {
+  const isChosen = chosen.includes(id);
+
+  const isThere =
+    id === "t3"
+      ? machine.t3 !== null
+      : isChosen && machine.apps.some((app) => app.id === id);
+
+  if (isThere) {
+    return HAS;
+  }
+
+  return machine.kind === "mac" && LINUX_ONLY.has(id)
+    ? ({ answer: "cannot", why: "no-mac-build" } satisfies Stand)
+    : lacking(machine, isChosen);
+};
+
+const skillStand = (machine: MachineHere, ref: string) => {
+  const refs = skillsOn(machine);
+
+  if (refs === null) {
+    return null;
+  }
+
+  const isChosen = covers(refs, ref);
+
+  return isChosen && !lastRunFailed(machine) ? HAS : lacking(machine, isChosen);
+};
+
+const isAnother = (a: number | undefined, b: number | undefined) =>
+  a !== undefined && b !== undefined && a !== b;
+
+const accountStand = (
+  machine: MachineHere,
+  thingId: string,
+  number: number | undefined
+) => {
+  const accounts = accountsOn(machine);
+
+  if (accounts === null) {
+    return null;
+  }
+
+  const { driver, id } = accountOf(thingId);
+  const byId = accounts.find((account) => isSame(account.id, id));
+
+  const isIt =
+    number !== undefined && byId?.sameAs !== number
+      ? accounts.find(({ sameAs }) => sameAs === number)
+      : byId;
+
+  const found = isIt ?? (isAnother(byId?.sameAs, number) ? undefined : byId);
+
+  if (found?.driver === driver) {
+    return found.signedIn === false
+      ? ({ answer: "sign-in" } satisfies Stand)
+      : ({ ...HAS, as: found.id === id ? null : found.id } satisfies Stand);
+  }
+
+  if (byId !== undefined) {
+    return { answer: "cannot", why: "another-account" } satisfies Stand;
+  }
+
+  if (machine.copying?.off.some((off) => isSame(off, id)) === true) {
+    return { ...HAS, isOff: true } satisfies Stand;
+  }
+
+  return (machine.copying?.unlisted ?? 0) > 0 ? null : lacking(machine, false);
+};
+
+const reported = (
+  machine: MachineHere | undefined,
+  { id, kind }: ThingId,
+  number: number | undefined
+) => {
+  if (machine === undefined) {
+    return null;
+  }
+
+  const { chosen, installed } = machine;
+
+  if (kind === "account") {
+    return accountStand(machine, id, number);
+  }
+
+  if (chosen === null) {
+    return null;
+  }
+
+  if (kind === "agent") {
+    return listed(machine, id, chosen.agents, installed?.agents ?? null);
+  }
+
+  if (kind === "tool") {
+    return listed(machine, id, chosen.tools, installed?.tools ?? null);
+  }
+
+  return kind === "app"
+    ? appStand(machine, id, chosen.apps)
+    : skillStand(machine, id);
+};
+
+const isThere = (stand: Stand | null) =>
+  stand === null ? null : ["has", "sign-in"].includes(stand.answer);
+
+const plain = (kind: ThingKind, id: string) =>
+  ({ kind, id, name: id, about: null }) satisfies Thing;
+
+const accountThing = (account: AccountHere) =>
+  ({
+    kind: "account",
+    id: accountThingId(account),
+    name: account.name,
+    about: account.color ?? null,
+  }) satisfies Thing;
+
+const thingsOn = (machine: MachineHere) => {
+  const { apps = [], agents = [], tools = [] } = machine.chosen ?? {};
+
+  const has = (thing: Thing) =>
+    isThere(reported(machine, thing, undefined)) === true;
+
+  return [
+    ...agents.map((id) => plain("agent", id)),
+    ...new Set(machine.t3 === null ? apps : ["t3", ...apps])
+      .values()
+      .map((id) => plain("app", id)),
+    ...tools.map((id) => plain("tool", id)),
+    ...(skillsOn(machine) ?? []).map((id) => plain("skill", id)),
+    ...(accountsOn(machine) ?? [])
+      .filter(({ driver, id }) => SHARED_DRIVERS.has(driver) && !isBuiltIn(id))
+      .map(accountThing),
+  ].filter((thing) => thing.kind === "skill" || has(thing));
+};
+
+const numberOn = (machine: MachineHere, { id, kind }: ThingId) =>
+  kind === "account"
+    ? accountsOn(machine)?.find((each) => isSame(accountThingId(each), id))
+        ?.sameAs
+    : undefined;
+
+const mostOf = (numbers: readonly number[]) => {
+  const count = (number: number) =>
+    numbers.filter((other) => other === number).length;
+
+  return numbers.toSorted((a, b) => count(b) - count(a)).at(0);
+};
+
+interface Judging {
+  readonly setup: Setup;
+  readonly byName: ReadonlyMap<string, MachineHere>;
+}
+
+const judgingBy = (setup: Setup, machines: readonly MachineHere[]) =>
+  ({
+    setup,
+    byName: new Map(machines.map((each) => [each.name.toLowerCase(), each])),
+  }) satisfies Judging;
+
+const keepOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
+  setup.keeps.find(
+    (keep) => isSame(keep.machine, machine) && isSameThing(keep, thing)
+  );
+
+const numberOf = (judging: Judging, thing: ThingId) =>
+  mostOf(
+    judging.setup.machines.flatMap(({ name }) => {
+      const machine = judging.byName.get(name.toLowerCase());
+
+      const number =
+        machine === undefined || keepOf(judging, name, thing) !== undefined
+          ? undefined
+          : numberOn(machine, thing);
+
+      return number === undefined ? [] : [number];
+    })
+  );
+
+interface Listed {
+  readonly thing: Thing;
+  readonly number: number | undefined;
+}
+
+const isOneAccount = (a: ThingId, b: ThingId) =>
+  a.kind === "account" &&
+  b.kind === "account" &&
+  isSame(accountOf(a.id).id, accountOf(b.id).id);
+
+const holds = (
+  { number, thing }: Listed,
+  other: ThingId,
+  machine: MachineHere
+) => {
+  if (thing.kind === "skill" && other.kind === "skill") {
+    return covers([thing.id], other.id);
+  }
+
+  return (
+    isSameThing(thing, other) ||
+    isOneAccount(thing, other) ||
+    (number !== undefined && numberOn(machine, other) === number)
+  );
+};
+
+const waitOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
+  setup.waits.find(
+    (wait) =>
+      isSame(wait.machine, machine) &&
+      wait.things.some((each) => isSameThing(each, thing))
+  );
+
+const standOf = (
+  judging: Judging,
+  machine: string,
+  thing: ThingId,
+  number: number | undefined
+) => {
+  const said = reported(
+    judging.byName.get(machine.toLowerCase()),
+    thing,
+    number
+  );
+
+  const keep = keepOf(judging, machine, thing);
+
+  if (keep !== undefined) {
+    return {
+      keep,
+      answer: keep.want === "has" ? "only-here" : "not-here",
+      isThere: isThere(said),
+    } satisfies Stand;
+  }
+
+  const wait = waitOf(judging, machine, thing);
+
+  return wait !== undefined && (said === null || said.answer === "missing")
+    ? ({ answer: "waits", wait } satisfies Stand)
+    : said;
+};
+
+/**
+ * How each thing stands on each machine that shares `setup`: every thing of its list, then what a
+ * machine keeps for itself, then what was found there. "Only here" and "not here" win over the list.
+ */
+export const standingsOf = (setup: Setup, machines: readonly MachineHere[]) => {
+  const judging = judgingBy(setup, machines);
+
+  const listedThings = setup.things
+    .filter(({ state }) => state === "in")
+    .map(
+      (thing) => ({ thing, number: numberOf(judging, thing) }) satisfies Listed
+    );
+
+  return setup.machines.map(({ name }) => {
+    const machine = judging.byName.get(name.toLowerCase());
+    const there = machine === undefined ? [] : thingsOn(machine);
+
+    const kept = setup.keeps.filter(
+      (keep) =>
+        isSame(keep.machine, name) &&
+        !listedThings.some(({ thing }) => isSameThing(thing, keep))
+    );
+
+    const named = (id: ThingId) =>
+      [...there, ...setup.things].find((thing) => isSameThing(thing, id)) ??
+      plain(id.kind, id.id);
+
+    const found = there.filter(
+      (thing) =>
+        machine !== undefined &&
+        !listedThings.some((item) => holds(item, thing, machine)) &&
+        keepOf(judging, name, thing) === undefined
+    );
+
+    const standings: readonly Standing[] = [
+      ...listedThings.map(({ number, thing }) => ({
+        thing,
+        stand: standOf(judging, name, thing, number),
+      })),
+      ...kept.map((keep) => ({
+        thing: named(keep),
+        stand: standOf(judging, name, keep, undefined),
+      })),
+      ...found.map((thing) => ({
+        thing,
+        stand: {
+          answer: "found" as const,
+          wasIn: setup.things.some((item) => isSameThing(item, thing)),
+        },
+      })),
+    ];
+
+    return { standings, machine: name } satisfies MachineStandings;
+  });
+};
+
+/** What one press gives a machine: what is missing there, and nothing that is kept, waits or is found. */
+export const missingOn = ({ standings }: MachineStandings) =>
+  standings.flatMap(({ stand, thing }) =>
+    stand?.answer === "missing" ? [thing] : []
+  );
+
+/** A thing on machines that are to share a setup, and where linking them leaves it. */
+export interface LinkRow {
+  readonly thing: Thing;
+  /** The machines that have it, each with the id it has there. */
+  readonly on: readonly { readonly machine: string; readonly id: string }[];
+  /** Whether every machine gets it, or it stays on the ones in `on` alone. */
+  readonly to: "all" | "there";
+  /**
+   * Why it stays: `another-account` where two accounts have one id, so no machine can have both, and
+   * `same-name` where only a name that T3 Code proposed says that they are one. There a person can
+   * say that they are.
+   */
+  readonly why: "another-account" | "same-name" | null;
+}
+
+interface Group extends Pick<LinkRow, "on" | "thing"> {
+  readonly numbers: readonly (number | undefined)[];
+}
+
+const joins = ({ numbers, thing }: Group, other: Listed) => {
+  const known = numbers.find((number) => number !== undefined);
+
+  return known !== undefined && other.number !== undefined
+    ? known === other.number
+    : isSameThing(thing, other.thing);
+};
+
+const grouped = (machines: readonly MachineHere[]) => {
+  const all = machines.flatMap((machine) =>
+    thingsOn(machine).map((thing) => ({
+      thing,
+      machine: machine.name,
+      number: numberOn(machine, thing),
+    }))
+  );
+
+  const groups: Group[] = [];
+
+  for (const each of [
+    ...all.filter(({ number }) => number !== undefined),
+    ...all.filter(({ number }) => number === undefined),
+  ]) {
+    const { machine, number, thing } = each;
+    const at = groups.findIndex((group) => joins(group, each));
+    const group = groups[at] ?? { thing, on: [], numbers: [] };
+
+    groups.splice(at === -1 ? groups.length : at, 1, {
+      thing: group.thing,
+      on: [...group.on, { machine, id: thing.id }],
+      numbers: [...group.numbers, number],
+    });
+  }
+
+  return groups.toSorted(
+    (a, b) =>
+      THING_KINDS.indexOf(a.thing.kind) - THING_KINDS.indexOf(b.thing.kind)
+  );
+};
+
+const whyThere = ({ numbers, on, thing }: Group, groups: readonly Group[]) => {
+  if (thing.kind !== "account") {
+    return null;
+  }
+
+  const isTaken = groups.some(
+    (other) =>
+      other.thing !== thing &&
+      other.on.some(({ id }) =>
+        isOneAccount({ id, kind: other.thing.kind }, thing)
+      )
+  );
+
+  if (isTaken) {
+    return "another-account" as const;
+  }
+
+  return on.length > 1 && isProposed(thing.name) && numbers.includes(undefined)
+    ? ("same-name" as const)
+    : null;
+};
+
+/**
+ * What `machines` have, one row for each thing, and whether a new setup of them holds it. Nothing
+ * comes off a machine: what stays where it is becomes "only here" on each that has it.
+ */
+export const linkOf = (machines: readonly MachineHere[]) => {
+  const groups = grouped(machines);
+
+  return groups.map((group) => {
+    const why = whyThere(group, groups);
+
+    return {
+      why,
+      on: group.on,
+      thing: group.thing,
+      to: why === null ? "all" : "there",
+    } satisfies LinkRow;
+  });
+};
+
+/** The list and the "only here" of a new setup that `rows` make. */
+export const linked = (rows: readonly LinkRow[]) =>
+  ({
+    keeps: rows.flatMap(({ on, thing: { kind }, to }) =>
+      to === "all"
+        ? []
+        : on.map((where) => ({ ...where, kind, want: "has" as const }))
+    ),
+    things: rows.flatMap(({ thing, to }) => (to === "all" ? [thing] : [])),
+  }) satisfies Pick<SetupAsked, "keeps" | "things">;
+
+/**
+ * The accounts of `machine` that go "only here" when it joins `setup`: only a name T3 Code proposed
+ * says that they are the ones in the list.
+ */
+export const keptOnJoin = (
+  setup: Setup,
+  machine: MachineHere,
+  machines: readonly MachineHere[]
+) => {
+  const judging = judgingBy(setup, machines);
+
+  return setup.things.flatMap(({ id, kind, state }) => {
+    const account = accountsOn(machine)?.find((each) =>
+      isSameThing({ kind: "account", id: accountThingId(each) }, { id, kind })
+    );
+
+    const isKnown =
+      account?.sameAs !== undefined &&
+      numberOf(judging, { id, kind }) !== undefined;
+
+    if (state === "out" || account === undefined || isKnown) {
+      return [];
+    }
+
+    return isProposed(account.name)
+      ? [{ id, kind, machine: machine.name, want: "has" } satisfies KeepAsked]
+      : [];
+  });
+};
