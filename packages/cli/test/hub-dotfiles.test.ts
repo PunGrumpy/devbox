@@ -5,6 +5,7 @@ import {
   hashOf,
   manifestOf,
   MAX_FILE_BYTES,
+  MAX_HUB_BYTES,
   MAX_SAVE_BYTES,
   MAX_SET_BYTES,
   MAX_SETS,
@@ -633,6 +634,30 @@ describe.each(HUBS)("dotfiles on %s", (_hub, over, sealer) => {
 
     expect(reply.status).toBe(409);
     expect(String(reply.body)).toContain(`${MAX_SETS} sets`);
+  });
+
+  test("keeps 64 MB of files, and takes the next one once there is room", async () => {
+    const { add, changed, sql, versions } = playing();
+    const { id, version } = await add();
+
+    const other = (bytes: number) => {
+      sql("DELETE FROM dotfiles_file WHERE sha256 = 'other'");
+      sql(
+        "INSERT INTO dotfiles_file (sha256, text, bytes) VALUES ('other', '', ?)",
+        bytes
+      );
+    };
+
+    const more = dotFile(".zshrc", "alias gl='git log'\n");
+    const room = MAX_HUB_BYTES - version.bytes;
+    other(room - more.text.length + 1);
+
+    expect(await changed(id, 1, { files: [more] })).toBe(409);
+    expect(await versions()).toHaveLength(1);
+
+    other(room - more.text.length);
+
+    expect(await changed(id, 1, { files: [more] })).toBe(200);
   });
 
   test("keeps the newest versions, those a machine has, and no file only the others held", async () => {
