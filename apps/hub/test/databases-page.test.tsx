@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import type { Machine } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
+import { machine } from "./support/machine";
 import { project } from "./support/projects";
 import { settle, settledStep, step } from "./support/step";
 import { typeIn } from "./support/type-in";
@@ -237,6 +238,17 @@ describe("making a database", () => {
     expect(button("Make it")?.disabled).toBe(false);
   });
 
+  test("leads to how devboxd is updated while no machine makes databases", async () => {
+    await mount("#/databases", machine("edge-7"));
+
+    expect(said()).toContain("No machine here makes databases yet");
+    expect(
+      [...document.querySelectorAll("a")].some(({ href }) =>
+        href.endsWith("daemon.md#update-it-or-change-what-it-allows")
+      )
+    ).toBe(true);
+  });
+
   test("says so when the machine it was for has left the hub", async () => {
     const other = databaseMachine("edge-8", []);
 
@@ -300,6 +312,40 @@ describe("starting from a dump", () => {
       "1 to 32 lowercase letters"
     );
     expect(hint?.classList.contains("invisible")).toBe(true);
+  });
+
+  test("has its many dumps found by date, since none has a name", async () => {
+    const dumps = Array.from({ length: 12 }, (_, at) => ({
+      at: `2026-11-${10 + at}T03:40:00Z`,
+      id: `a1b2c3d4e5${10 + at}`,
+    }));
+
+    await mount(
+      "#/databases/new?machine=edge-7",
+      databaseMachine("edge-7", [
+        database("shop-db", {
+          backup: { dumps, last: { last: "never" }, running: false },
+        }),
+      ])
+    );
+    await press("Start from a dump");
+    await type("Name the old database had", "shop-db");
+    await step(() => {
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="combobox"], [aria-haspopup]'
+        ),
+      ]
+        .find(({ textContent }) => textContent.includes("2026"))
+        ?.click();
+    });
+    await settle();
+
+    expect(
+      document
+        .querySelector('input[placeholder^="Find by"]')
+        ?.getAttribute("placeholder")
+    ).toBe("Find by date");
   });
 
   test("needs its own op, and not the one that makes an empty one", async () => {
@@ -545,10 +591,10 @@ describe("a database's page", () => {
 
   test("stays, and says why, when its removal is refused", async () => {
     const page = "#/databases/edge-7/shop-db/settings";
-    const machine = databaseMachine("edge-7", [database("shop-db")]);
+    const holder = databaseMachine("edge-7", [database("shop-db")]);
 
-    await mount(page, machine);
-    reported = [machine];
+    await mount(page, holder);
+    reported = [holder];
     await press("Remove");
     await press("Remove");
 

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { Storage } from "@/lib/machines";
+import { hrefOf } from "@/lib/route";
 
-import { allowing } from "./support/machine";
+import { allowing, machine } from "./support/machine";
 import { settle, step } from "./support/step";
 import { LIST, storing } from "./support/storage";
 import { fresh, OLD, RUN, storagePage } from "./support/storage-page";
@@ -51,6 +52,16 @@ const gone = (over: Partial<NonNullable<Storage["last"]>> = {}) =>
   }) satisfies Storage["last"];
 
 describe("the page of what can come back", () => {
+  test("leads to the way to add a machine while none runs devbox", async () => {
+    await open([machine("edge-7", { spoke: null })]);
+
+    expect(text()).toContain("No machine here runs devbox yet");
+    expect(
+      main()?.querySelector(`a[href="${hrefOf({ kind: "provision" })}"]`)
+        ?.textContent
+    ).toBe("New machine");
+  });
+
   test("says how much of a machine can, what goes and what stays with why", async () => {
     await open([fresh()]);
 
