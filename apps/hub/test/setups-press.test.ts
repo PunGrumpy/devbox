@@ -178,6 +178,20 @@ describe("a press gives what the page said, and no more", () => {
   });
 });
 
+test("a question is no taller than the screen has room for, and only its words scroll", async () => {
+  const { desk, laptop } = fresh();
+
+  await openShared([whole(desk), half(laptop)]);
+  await page.press(`Update ${laptop}`);
+
+  const words = question()?.querySelector("p")?.closest(".overflow-y-auto");
+
+  expect(question()?.classList).toContain("max-h-(--available-height)");
+  expect(words?.textContent).toContain("restarts T3 Code");
+  expect(words?.querySelectorAll("button")).toHaveLength(0);
+  expect(question()?.querySelectorAll("button")).toHaveLength(2);
+});
+
 test("a press shares nothing that another owner took out of the list before it", async () => {
   const { desk, laptop } = fresh();
 

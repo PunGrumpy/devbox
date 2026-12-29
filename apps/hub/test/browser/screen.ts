@@ -230,6 +230,16 @@ const covered = () =>
       )
     : [];
 
+const offScreen = () =>
+  [...document.querySelectorAll(POPUPS)].flatMap((element) => {
+    const { bottom, top } = element.getBoundingClientRect();
+    const isAll = top >= -1 && bottom <= window.innerHeight + 1;
+
+    return isAll || !isShown(element)
+      ? []
+      : [`off the screen: ${aboutOf(element)}`];
+  });
+
 const focused = () =>
   document.activeElement === document.body ? null : document.activeElement;
 
@@ -259,6 +269,7 @@ export const look = () => {
       ...sideways(),
       ...unreadable(),
       ...covered(),
+      ...offScreen(),
       ...lostIn(focus),
       ...unasked(),
     ],
