@@ -93,7 +93,8 @@ const isModified = (event: KeyboardEvent) =>
 const OVER =
   'dialog[open], :is([role="dialog"], [role="listbox"], [role="menu"])';
 
-const isOver = () =>
+/** Whether something is open over the page, which takes a key before the page does. */
+export const isOver = () =>
   [...document.querySelectorAll(OVER)].some(
     (each) => each.closest("[hidden]") === null
   );

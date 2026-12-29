@@ -33,7 +33,7 @@ import { UpdateAction } from "@/components/update-action";
 import { newestRun } from "@/lib/activity";
 import { askOnce } from "@/lib/ask-once";
 import { boardSilence, requestBoard } from "@/lib/board";
-import { isTakenElsewhere, keyOf } from "@/lib/chords";
+import { isOver, isTakenElsewhere, keyOf } from "@/lib/chords";
 import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
 import { followRun } from "@/lib/follow-run";
 import { DOCS } from "@/lib/integrations";
@@ -101,6 +101,7 @@ export const HUB_PARTS = {
   followRun,
   goneFocus,
   hrefOf,
+  isOver,
   isTakenElsewhere,
   jsonIn,
   keyOf,

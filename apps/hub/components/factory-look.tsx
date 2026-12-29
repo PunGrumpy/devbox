@@ -104,7 +104,7 @@ const isUndo = ({ ctrlKey, key, metaKey, shiftKey, target }: KeyboardEvent) =>
 
 const usePanelKeys = (onDone: () => void, onUndo: () => void) => {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing) {
+    if (event.defaultPrevented || event.isComposing || hub().isOver()) {
       return;
     }
 

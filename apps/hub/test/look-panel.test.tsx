@@ -144,6 +144,38 @@ describe("the Look of the Factory", () => {
     ]);
   });
 
+  test.each([
+    ["the search", "<dialog open></dialog>"],
+    ["a menu", '<div role="menu"></div>'],
+    ["a list of options", '<div role="listbox"></div>'],
+  ])(
+    "leaves Escape and Undo to %s that is open over it, and closes with the next Escape",
+    async (_, html) => {
+      await openLook();
+      await pick("Claude Code is", "mango");
+      document.body.insertAdjacentHTML("beforeend", html);
+
+      const own = factoryLook.kept();
+      const over = document.body.lastElementChild;
+      const taken: boolean[] = [];
+
+      const see = (event: Event) => {
+        taken.push(event.defaultPrevented);
+      };
+
+      window.addEventListener("keydown", see);
+      await key("Escape");
+      await key("z", { ctrlKey: true });
+      window.removeEventListener("keydown", see);
+      over?.remove();
+      expect(taken).toEqual([false, false]);
+      expect(isLooking()).toBe(true);
+      expect(factoryLook.kept()).toEqual(own);
+      await key("Escape");
+      expect(isLooking()).toBe(false);
+    }
+  );
+
   test("closes at the place the page was at when it opened, however far a person went in it", async () => {
     await show();
     await until(isWorldOpen);
