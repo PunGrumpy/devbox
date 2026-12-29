@@ -160,7 +160,7 @@ describe.skipIf(!canLook)("a hub that has a machine clear", () => {
         "clean: npm 1 of 1",
         "clean: npm's cache went",
         "clean: npm went 1, stayed 0",
-        "clean: 32 KB came back",
+        "clean: 32.8 KB came back",
       ]);
 
       const { runs = [], storage } = await half();
