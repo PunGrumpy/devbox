@@ -5,7 +5,7 @@ import { lotPieces } from "@/world/boxes/lot";
 import { BOARD_IDS, BOARDS } from "@/world/boxes/palette";
 import { buildPet } from "@/world/boxes/pets";
 import type { PetId } from "@/world/boxes/pets";
-import { petAt } from "@/world/boxes/site";
+import { petAt, ROAD } from "@/world/boxes/site";
 import {
   buildBoard,
   buildFirst,
@@ -103,7 +103,7 @@ export const piecesOf = (
           {
             ...under(`pet:${pet}`, lies),
             build: (kit) => {
-              buildPet[pet](kit, [lies.x, 0, lies.z]);
+              buildPet[pet](kit, [lies.x, ROAD, lies.z]);
             },
           } satisfies Piece<BoxKit>,
         ]),

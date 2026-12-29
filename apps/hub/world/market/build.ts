@@ -15,7 +15,7 @@ import { shuttered, TUBES } from "@/world/market/neon";
 import { TARP_IDS, TARPS } from "@/world/market/palette";
 import { buildPet } from "@/world/market/pets";
 import type { PetId } from "@/world/market/pets";
-import { petAt } from "@/world/market/site";
+import { petAt, ROAD } from "@/world/market/site";
 import { lotPieces } from "@/world/market/stall";
 import { under } from "@/world/town/blocks";
 import type { Piece } from "@/world/town/kit";
@@ -110,7 +110,7 @@ export const piecesOf = (
           {
             ...under(`pet:${pet}`, lies),
             build: (kit) => {
-              buildPet[pet](kit, [lies.x, 0, lies.z]);
+              buildPet[pet](kit, [lies.x, ROAD, lies.z]);
             },
           } satisfies Piece<MarketKit>,
         ]),

@@ -71,7 +71,7 @@ const buildDog = ({ blot, m, mover }: MarketKit, at: Vec3) => {
   const tan = 0xc9_8d_52;
   const shirt = 0x2f_a0_7f;
 
-  blot([at[0], at[2]], [1, 0.7], 0.6);
+  blot([at[0], at[2]], [1, 0.7], 0.6, at[1]);
   mover(breathes(-0.5), at, () => {
     m.ball(1, tan, {
       at: [-0.02, 0.17, 0],
@@ -150,7 +150,7 @@ const buildDog = ({ blot, m, mover }: MarketKit, at: Vec3) => {
 const FEATHERS = { dark: 0x4a_3a_2e, gold: 0xd8_9a_3c, pale: 0xf4_ec_dc };
 
 const buildHen = ({ blot, m, mover }: MarketKit, at: Vec3) => {
-  blot([at[0], at[2]], [0.62, 0.5], 0.6);
+  blot([at[0], at[2]], [0.62, 0.5], 0.6, at[1]);
   mover(breathes(-0.7), at, () => {
     for (const side of [-1, 1]) {
       m.bar([0, 0, side * 0.07], [0, 0.16, side * 0.07], 0.018, 0xe8_a0_2e);
@@ -229,7 +229,7 @@ export const buildPet = {
   cat: (kit, at) => {
     const { blot } = kit;
 
-    blot([at[0], at[2]], [0.9, 0.6], 0.6);
+    blot([at[0], at[2]], [0.9, 0.6], 0.6, at[1]);
     kit.m.group({}, () => {
       buildCat(kit, at, -0.4);
     });

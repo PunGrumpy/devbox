@@ -29,13 +29,16 @@ export const gateOf = (w: number) => {
   return { wide, high: wide / 5.4, x: w * 0.4, y: 3.75, z: 0.3 };
 };
 
-/** Where the pet of the market is: in the middle of a lane, where it is in the way. */
-export const petAt = ({ lanes, lots, w }: Ground) =>
+/**
+ * Where the pet of the market is: on the road by the crossing, where nothing stands before it and the
+ * tuk-tuk goes by.
+ */
+export const petAt = ({ bay, road }: Ground) =>
   ({
     d: 1,
     w: 1,
-    x: w * (lots.length === 0 ? 0.74 : 0.47),
-    z: (lanes.at(-2) ?? lanes.at(-1) ?? 5) + 0.05,
+    x: Math.min(3.65, bay.x - 2.2),
+    z: road.z + 0.92,
   }) satisfies Patch;
 
 const overLot = ({ d, standing, w, x, z }: Lot) => {
@@ -103,8 +106,8 @@ const sightsOf = (town: Ground) => {
     },
     {
       box: {
-        max: [pet.x + 1.6, 1.4, pet.z + 1],
-        min: [pet.x - 1.6, 0, pet.z - 1],
+        max: [pet.x + 1.6, ROAD + 1.4, pet.z + 1],
+        min: [pet.x - 1.6, ROAD, pet.z - 1],
       },
       id: "pet",
     },

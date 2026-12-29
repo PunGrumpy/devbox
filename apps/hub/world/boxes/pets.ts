@@ -18,7 +18,7 @@ const buildCat = (kit: BoxKit, [x, y, z]: Vec3) => {
   const [w, d, high] = [1.02, 0.78, 0.44];
   const ink = WORKS.kraft;
 
-  blot([x, z], [w + 0.4, d + 0.4], 0.6);
+  blot([x, z], [w + 0.4, d + 0.4], 0.6, y);
   m.group({ at: [x, y, z], turn: [0, turn, 0] }, () => {
     m.box([w - 0.06, 0.1, d - 0.06], WORKS.kraftDeep, { at: [0, 0.06, 0] });
 
@@ -81,7 +81,7 @@ const buildCat = (kit: BoxKit, [x, y, z]: Vec3) => {
 const buildDuck = ({ blot, m, mover }: BoxKit, at: Vec3) => {
   const yellow = 0xff_d0_36;
 
-  blot([at[0], at[2]], [0.95, 0.75], 0.6);
+  blot([at[0], at[2]], [0.95, 0.75], 0.6, at[1]);
   mover(bobs(0.5), at, () => {
     m.ball(1, yellow, {
       at: [0, 0.3, 0],
@@ -131,7 +131,7 @@ const buildMouse = ({ blot, m, mover }: BoxKit, at: Vec3) => {
   const grey = 0xa8_ac_b8;
   const [x, y, z] = at;
 
-  blot([x, z], [1, 0.6], 0.5);
+  blot([x, z], [1, 0.6], 0.5, y);
   m.lathe(
     [
       [0.34, 0],
