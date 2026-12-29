@@ -69,7 +69,7 @@ Claude Code says its own title and status wherever it runs. Codex does while its
 
 ### Make the Factory yours
 
-Press **Look** on the floor. The world stays in view and shows each choice while your mouse is on it.
+Press **Look** on the floor. The world stays in view and shows a choice while your mouse is on it. Another kind of world shows once you pick it.
 
 - **Light** follows the page or the clock, or is always day or night.
 - **Sign** is your own words over the gate, up to 24 characters.
