@@ -2,6 +2,7 @@ import { DateTime, Schema } from "effect";
 
 import { BARE_METAL, merge, T3Link, Tailnet } from "./snapshot.ts";
 import type { Seen, Snapshot } from "./snapshot.ts";
+import { Storage } from "./storage.ts";
 import { Daemon, dnsKey, SpokeFields, WorkspaceStatus } from "./vitals.ts";
 
 /** One device a spoke sees on its tailnet: its name and where the tailnet says it is. */
@@ -40,6 +41,8 @@ export const ReportFields = Schema.Struct({
   daemon: Schema.optionalKey(Daemon),
   /** The workspace devboxd keeps here. Absent from a spoke, and from a devboxd that keeps none. */
   workspace: Schema.optionalKey(WorkspaceStatus),
+  /** What the machine can clear. Absent from one too old to look, and until its agent says. */
+  storage: Schema.optional(Storage),
 });
 
 /** A report as JSON text, parsed where the hub reads it. */
@@ -209,6 +212,7 @@ const reported = (report: Report) =>
     rex: null,
     daemon: report.daemon,
     workspace: report.workspace,
+    storage: report.storage,
   }) satisfies Seen;
 
 const rostered = ({ name, ...tailscale }: Peer) =>

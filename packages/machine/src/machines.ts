@@ -10,8 +10,9 @@ import type { Column } from "./output.ts";
 import { rexAt } from "./rex-client.ts";
 import { BARE_METAL, merge, T3Link } from "./snapshot.ts";
 import type { Machine, Seen, Snapshot } from "./snapshot.ts";
+import { Storage } from "./storage.ts";
 import { LINUX_T3_SERVER } from "./t3-process.ts";
-import { SPOKE_PORT, SpokeAnswer } from "./vitals.ts";
+import { SPOKE_PORT, SpokeFields } from "./vitals.ts";
 
 const TailscaleNode = Schema.Struct({
   HostName: Schema.String,
@@ -158,6 +159,10 @@ export const spokeAddresses = (
 
 const PROBE_MS = 2000;
 
+const SpokeTold = Schema.fromJsonString(
+  Schema.Struct({ ...SpokeFields.fields, storage: Schema.optional(Storage) })
+);
+
 const askSpoke = (seen: Seen, port: number) =>
   Effect.gen(function* () {
     const http = yield* Http;
@@ -169,10 +174,10 @@ const askSpoke = (seen: Seen, port: number) =>
       );
 
       const answer = Option.flatMap(fetched, ({ body, ms }) =>
-        Option.map(Schema.decodeUnknownOption(SpokeAnswer)(body), (spoke) => ({
-          spoke,
-          ms,
-        }))
+        Option.map(
+          Schema.decodeUnknownOption(SpokeTold)(body),
+          ({ storage, ...spoke }) => ({ spoke, storage, ms })
+        )
       );
 
       if (Option.isSome(answer)) {
@@ -243,12 +248,14 @@ const probe = (seen: Seen, port: number, spokePort: number) =>
     );
 
     const spoke = asked?.spoke ?? null;
+    const storage = asked?.storage;
     const latencyMs = asked?.ms ?? Option.getOrNull(t3)?.t3.latencyMs ?? null;
 
     return Option.match(t3, {
-      onNone: () => ({ ...seen, spoke, rex, latencyMs }) satisfies Seen,
+      onNone: () =>
+        ({ ...seen, spoke, storage, rex, latencyMs }) satisfies Seen,
       onSome: (said) =>
-        ({ ...seen, spoke, rex, latencyMs, ...said }) satisfies Seen,
+        ({ ...seen, spoke, storage, rex, latencyMs, ...said }) satisfies Seen,
     });
   });
 

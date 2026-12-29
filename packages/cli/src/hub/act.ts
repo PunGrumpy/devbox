@@ -17,6 +17,14 @@ import {
 } from "@devbox/machine/backup-settings.ts";
 import { BoardRead } from "@devbox/machine/board-read.ts";
 import {
+  CLEAN_BUSY,
+  CLEAN_LIST_OLD,
+  CLEAN_NO_LINE,
+  CLEAN_NOT_LOOKED,
+  CLEAN_REFUSED,
+  cleanAskOf,
+} from "@devbox/machine/clean-ask.ts";
+import {
   NOT_LOOKED,
   SentConnections,
   unpacked,
@@ -136,6 +144,7 @@ import {
 import type { Do, Fields } from "@devbox/machine/signed.ts";
 import { refsOfWord } from "@devbox/machine/skill-refs.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
+import { CleanPage, CLEARED } from "@devbox/machine/storage.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Option, Result, Schema } from "effect";
@@ -176,6 +185,7 @@ const PATHS: MethodsByPath = {
   "backup-memory": { POST: "backup-memory" },
   copy: { POST: "copy" },
   "sign-in": { POST: "sign-in" },
+  clean: { POST: "clean" },
   connections: { GET: "connections" },
 };
 
@@ -183,7 +193,7 @@ const READ_PATH =
   /^\/api\/machines\/(?<name>[^/]+)\/(?<last>log|board|journal|project-log|connections)$/u;
 
 const ACT_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory|copy|sign-in)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory|copy|sign-in|clean)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -333,6 +343,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "backup-memory",
   "copy",
   "sign-in",
+  "clean",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -844,6 +855,47 @@ const signInFields = (body: string) =>
     },
   });
 
+const Cleaning = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({ act: Schema.Literal("look") }),
+    Schema.Struct({ act: Schema.Literal("list"), from: Schema.Int }),
+    Schema.Struct({
+      act: Schema.Literal("clear"),
+      list: Schema.String,
+      lines: Schema.Array(Schema.Union([Schema.Literals(CLEARED), Schema.Int])),
+    }),
+  ])
+);
+
+const cleanFields = (body: string) => {
+  const sent = Option.map(
+    Schema.decodeUnknownOption(Cleaning)(body, STRICT),
+    (asked) => {
+      if (asked.act === "look") {
+        return asked satisfies Fields;
+      }
+
+      return asked.act === "list"
+        ? ({ act: asked.act, from: String(asked.from) } satisfies Fields)
+        : ({ ...asked, lines: asked.lines.join(",") } satisfies Fields);
+    }
+  );
+
+  return Option.match(
+    Option.filter(sent, (fields) => Result.isSuccess(cleanAskOf(fields))),
+    {
+      onNone: () =>
+        Result.fail(
+          refuse(
+            400,
+            'Send {"act": "look"}, {"act": "list", "from": 0} or {"act": "clear", "list": "<the name of the list>", "lines": ["worktrees", 12]}, where "lines" names kinds and numbers of that list, each once.'
+          )
+        ),
+      onSome: (fields) => Result.succeed<Fields>(fields),
+    }
+  );
+};
+
 const removeDatabaseFields = (url: string) => {
   const query = new URL(url, "http://hub").searchParams;
 
@@ -875,7 +927,8 @@ const FROM_THE_ADDRESS: Partial<
  * release is the caller's GitHub login, which a body that names it is refused for. A copy names what
  * to add by the ids an apply does, and each agent account by `AccountToAdd`, which has no room for a
  * path, a command or a setting. A sign-in names one account by its id, and the code a person pasted
- * goes on in `token`. Anything else is refused before anything is signed.
+ * goes on in `token`. One to clear names a list and what goes from it, as `cleanAskOf` reads it.
+ * Anything else is refused before anything is signed.
  */
 export const fieldsFor = (
   action: Action,
@@ -935,6 +988,10 @@ export const fieldsFor = (
     return signInFields(request.body);
   }
 
+  if (action === "clean") {
+    return cleanFields(request.body);
+  }
+
   return action === "install"
     ? installFields(request.body)
     : applyFields(request.body);
@@ -950,11 +1007,11 @@ interface SpokeRule {
   readonly failed: (name: string) => string;
 }
 
-const Started = Schema.fromJsonString(
-  Schema.Struct({
-    run: Schema.String.pipe(Schema.check(Schema.isPattern(RUN_ID))),
-  })
-);
+const StartedRun = Schema.Struct({
+  run: Schema.String.pipe(Schema.check(Schema.isPattern(RUN_ID))),
+});
+
+const Started = Schema.fromJsonString(StartedRun);
 
 const startedReply = (body: string) =>
   Option.some(
@@ -1048,6 +1105,18 @@ const signInReply = (name: string, state: SignInState) => {
 
   return json(state.at === "signed-in" ? 200 : 202, state);
 };
+
+const CleanTold = Schema.fromJsonString(
+  Schema.Union([
+    CleanPage,
+    StartedRun,
+    Schema.Struct({ looking: Schema.Literal(true) }),
+    Schema.Struct({ looked: Schema.String }),
+  ])
+);
+
+const isAccepted = (told: typeof CleanTold.Type) =>
+  "run" in told || "looking" in told;
 
 const SignInEnd = Schema.fromJsonString(
   Schema.Union([
@@ -1226,6 +1295,14 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
     failed: (name) =>
       `${name} answered with something else than the sign-in this hub knows, so it shows no link.`,
   },
+  clean: {
+    timeoutMs: 8000,
+    took: (body) =>
+      Option.map(Schema.decodeUnknownOption(CleanTold)(body), (told) =>
+        json(isAccepted(told) ? 202 : 200, told)
+      ),
+    failed: (name) => `${name} gave no answer this hub can read.`,
+  },
   "remove-database": {
     timeoutMs: 70_000,
     took: (body) =>
@@ -1280,6 +1357,8 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
     "it may have started. The databases it reports show whether it did.",
   "backup-memory":
     "it may have started. Its row here shows within a minute whether it did.",
+  clean:
+    "it may have started to clear. Storage shows within a minute whether it did.",
   "remove-database":
     "it may have removed the database. It leaves the machine's report once it is gone.",
 };
@@ -1289,8 +1368,9 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
  * `why`, such as `edge-7 did not answer`, and what may have come of it. Only an action that
  * changes nothing is safe to just try again.
  */
-export const lost = (action: Action, why: string) => {
-  const mayHave = MAY_HAVE[action];
+export const lost = (action: Action, why: string, fields: Fields = {}) => {
+  const isRead = action === "clean" && fields.act !== "clear";
+  const mayHave = isRead ? undefined : MAY_HAVE[action];
 
   return mayHave === undefined
     ? `${why}. Try again.`
@@ -1310,6 +1390,8 @@ const FORBIDDEN = 403;
 const NOT_FOUND = 404;
 
 const CONFLICT = 409;
+
+const LIST_GONE = 412;
 
 const SERVER_ERROR = 500;
 
@@ -1399,6 +1481,40 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: (name) =>
       `${name} has no record of how devbox up set it up. Run devbox up on ${name} once, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(CLEAN_LIST_OLD),
+    reply: LIST_GONE,
+    say: (name) =>
+      `${name} has looked again since, so nothing went. Check what its new list says, then clear.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(CLEAN_NOT_LOOKED),
+    reply: LIST_GONE,
+    say: (name) => `${name} has no list yet. Look again, then clear.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(CLEAN_BUSY),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} is looking or clearing already. Try again when it is done.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(CLEAN_NO_LINE),
+    reply: LIST_GONE,
+    say: (name) =>
+      `The list of ${name} has no such line, so nothing went. Look again, then clear.`,
+  },
+  {
+    status: BAD_REQUEST,
+    is: saying(CLEAN_REFUSED),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} runs another devbox than this hub and did nothing. Update it, then try again.`,
   },
   {
     status: CONFLICT,

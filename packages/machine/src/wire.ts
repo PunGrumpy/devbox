@@ -2,6 +2,7 @@ import { Schema } from "effect";
 
 import { ReportFields } from "./fleet.ts";
 import { Inventory } from "./inventory.ts";
+import { Storage } from "./storage.ts";
 import {
   Account,
   AppStatus,
@@ -116,6 +117,7 @@ export const WorkspaceHalf = Schema.Struct({
   doctor: Schema.optionalKey(Doctor),
   users: Schema.optionalKey(Users),
   backupSetup: Schema.optionalKey(BackupSetup),
+  storage: Schema.optionalKey(Storage),
   dotfiles: Schema.optionalKey(Schema.NullOr(DotfilesHere)),
 });
 
