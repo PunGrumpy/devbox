@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
+import { draftPlace, onForget } from "@/lib/dotfiles-forget";
 import { createMeStore } from "@/lib/me-store";
 import type { Role } from "@/lib/roles";
 
@@ -147,4 +148,38 @@ test("starts over for another account after a session that ended on the page too
 
   expect(me.startedOver()).toBe(1);
   expect(me.getState().user).toBeNull();
+});
+
+test("keeps what the person who signs in did not save, and nobody else's", async () => {
+  const me = following();
+  const [mine, theirs] = [draftPlace("4242", "a"), draftPlace("5151", "a")];
+  sessionStorage.setItem(mine, "{}");
+  sessionStorage.setItem(theirs, "{}");
+  me.answer(signedIn("owner"));
+  await me.refresh();
+
+  expect(sessionStorage.getItem(mine)).toBe("{}");
+  expect(sessionStorage.getItem(theirs)).toBeNull();
+  me.stop();
+});
+
+test("forgets all of it before it starts over for another account", async () => {
+  const me = following();
+  let forgot = 0;
+
+  const stop = onForget(() => {
+    forgot += 1;
+  });
+
+  me.answer(signedIn("owner"));
+  await me.refresh();
+  sessionStorage.setItem(draftPlace("4242", "a"), "{}");
+  expect(forgot).toBe(0);
+  me.answer(otherAccount);
+  await me.refresh();
+
+  expect(forgot).toBe(1);
+  expect(sessionStorage).toHaveLength(0);
+  stop();
+  me.stop();
 });
