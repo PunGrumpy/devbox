@@ -47,7 +47,7 @@ export const AREAS = [
   },
   {
     areas: [
-      { icon: "plugs", label: "Integrations" },
+      { icon: "store", label: "Marketplace" },
       { icon: "settings", label: "Settings" },
     ],
     title: "Hub",
