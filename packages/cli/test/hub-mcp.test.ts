@@ -781,7 +781,7 @@ describe("reading a journal over MCP", () => {
 
     expect(said).toEqual({
       isError: true,
-      text: "edge-7 does not allow journal. Root on edge-7 allows it with devboxd enroll --ops.",
+      text: "edge-7 does not allow showing a journal, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.",
     });
     expect(machine.calls).toEqual([]);
   });
@@ -798,7 +798,9 @@ describe("reading a journal over MCP", () => {
     ]);
 
     expect(said.map(({ isError }) => isError)).toEqual([true, true, true]);
-    expect(said[0]?.text).toBe("edge-8 does not trust this hub's key.");
+    expect(said[0]?.text).toBe(
+      "edge-8 does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it."
+    );
     expect(said[1]?.text).toBe("No machine has that name.");
     expect(said[2]?.text).toContain("HUB_KEY");
   });
@@ -1309,7 +1311,7 @@ describe("devbox hub on a machine", () => {
     const said = saidIn(await read.text());
 
     expect(said.isError).toBe(true);
-    expect(said.text).toContain("has no devboxd");
+    expect(said.text).toContain("does not run devboxd");
     expect(m.posts.slice(before).map(({ url }) => url)).toEqual([
       `${SPOKE}/api/do`,
     ]);

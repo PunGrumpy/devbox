@@ -223,7 +223,7 @@ export const machineAction = (pathname: string, method: string) => {
 
 export const NO_LOGIN = refuse(
   409,
-  "The hub has no Cloudflare login. Connect one in the Marketplace on the hub page, or run devbox hub cloudflare token."
+  "The hub has no Cloudflare login. Connect one in the Marketplace on the hub page."
 );
 
 /** Publishing a machine or taking it off the internet, which needs a Cloudflare login. */
@@ -277,8 +277,8 @@ export const admitMachine = <A extends Action>(
     return refuse(
       409,
       named.some((m) => m.spoke === "untrusted")
-        ? `${wanted.name} does not trust this hub's key.`
-        : `${wanted.name} has no devbox spoke that answers.`
+        ? `${wanted.name} does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.`
+        : `The daemon on ${wanted.name} does not answer this hub, so nothing was done. Check that ${wanted.name} is on, then try again. If you code on it, run devbox up there.`
     );
   }
 
@@ -1431,10 +1431,39 @@ const isFromAnOlderDevboxd =
   (error: string, action: SpokeAction) =>
     isRootOp(action) && whys.includes(error);
 
-const olderDevboxd = (name: string, action: SpokeAction) =>
-  `${name} runs a devboxd older than ${action}. Root on ${name} updates it with daemon.sh, then try again.`;
+const DOING = {
+  apply: "changing what it has",
+  "backup-database": "backing a database up or restoring one",
+  "backup-memory": "backing up what agents remember",
+  "backup-project": "backing a project up",
+  board: "showing its Board",
+  clean: "clearing disk space",
+  connections: "telling what it talks to",
+  copy: "adding what another machine has",
+  database: "setting up a database",
+  deploy: "deploying",
+  install: "installing devbox on another machine",
+  journal: "showing a journal",
+  leave: "leaving a hub",
+  log: "showing the log of a run",
+  pair: "making a pairing link",
+  project: "setting up a project",
+  "project-log": "showing what a project printed",
+  "project-secret": "writing a project's secrets",
+  reboot: "rebooting",
+  "remove-database": "removing a database",
+  "remove-project": "removing a project",
+  "restart-unit": "restarting a service",
+  "sign-in": "signing in to an agent account",
+  update: "updating itself",
+  updates: "installing security updates",
+} as const satisfies Record<SpokeAction, string>;
 
-const KNOWN_REFUSALS: readonly KnownRefusal[] = [
+const olderDevboxd = (name: string, action: SpokeAction) =>
+  `The devboxd on ${name} is too old for ${DOING[action]}, so nothing was done. Root on ${name} updates it with the install command, which docs/daemon.md has in full. Then try again.`;
+
+/** Each refusal the hub knows from a machine, and what a person reads of it. */
+export const KNOWN_REFUSALS: readonly KnownRefusal[] = [
   {
     status: CONFLICT,
     is: isFromAnOlderDevboxd(NO_WORKSPACE, AGENT_NOT_CONNECTED),
@@ -1453,7 +1482,7 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: (name, action) =>
       isRootOp(action)
-        ? `${name} has no devboxd, which is what takes ${action} from a hub. Install devboxd there with daemon.sh, then try again.`
+        ? `${name} does not run devboxd, which a hub needs for ${DOING[action]}, so nothing was done. docs/daemon.md says how to install it.`
         : `${name} runs an older devbox. Update it, then try again.`,
   },
   {
@@ -1577,7 +1606,7 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: (error, action) => error === NOT_TRUSTED && isRootOp(action),
     reply: FORBIDDEN,
     say: (name) =>
-      `${name} does not trust this hub's key. Root on ${name} trusts it with devboxd enroll --trust.`,
+      `${name} does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.`,
   },
   {
     status: NOT_FOUND,
@@ -1589,14 +1618,14 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     status: NOT_FOUND,
     is: (error, action) => error === notDone(action),
     reply: NOT_FOUND,
-    say: (name, action) => `${name}'s devboxd does not do ${action}.`,
+    say: olderDevboxd,
   },
   {
     status: FORBIDDEN,
     is: (error, action) => error === notAllowed(action),
     reply: FORBIDDEN,
     say: (name, action) =>
-      `${name} does not allow ${action}. Root on ${name} allows it with devboxd enroll --ops.`,
+      `${name} does not allow ${DOING[action]}, so nothing was done. Root on ${name} can allow it: docs/daemon.md and the page of ${name} on this hub say how.`,
   },
   {
     status: CONFLICT,
@@ -1667,6 +1696,13 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
   },
   {
     status: SERVER_ERROR,
+    is: saying(RUN_NOT_STARTED),
+    reply: SERVER_ERROR,
+    say: (name) =>
+      `${name} could not start it, so nothing ran. Check that its disk is not full, then try again.`,
+  },
+  {
+    status: SERVER_ERROR,
     is: saying(LOG_UNWRITTEN),
     reply: SERVER_ERROR,
     say: (name) => `${name} could not write its action log, so it ran nothing.`,
@@ -1676,28 +1712,21 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: saying(NO_WORKSPACE),
     reply: CONFLICT,
     say: (name) =>
-      `${name} names no workspace user, and its devboxd does not do that itself. For a workspace action, root on ${name} names a workspace user with devboxd enroll --workspace; for one of root's own, root updates devboxd there with daemon.sh.`,
+      `devboxd on ${name} does not know whose devbox to ask for that, so nothing was done. Root on ${name} names that user, and docs/daemon.md says how.`,
   },
   {
     status: FORBIDDEN,
     is: saying(WORKSPACE_NOT_ALLOWED),
     reply: FORBIDDEN,
     say: (name) =>
-      `${name} lets this hub read its workspace's log and board, and ask nothing else of it. Root on ${name} allows the rest with devboxd enroll --ops workspace.`,
+      `${name} lets this hub read its workspace's log and board, and ask nothing else of it, so nothing was done. Root on ${name} can allow the rest, and docs/daemon.md says how.`,
   },
   {
     status: CONFLICT,
     is: saying(AGENT_NOT_CONNECTED),
     reply: CONFLICT,
     say: (name) =>
-      `${name}'s workspace agent is not connected. devbox up as the workspace user on ${name} starts it.`,
-  },
-  {
-    status: SERVER_ERROR,
-    is: saying(RUN_NOT_STARTED),
-    reply: SERVER_ERROR,
-    say: (name) =>
-      `${name} could not start it, so nothing ran. Check that its disk is not full, then try again.`,
+      `The part of devbox that runs as your user on ${name} is not connected, so nothing was done. Run devbox up there as that user to start it.`,
   },
   {
     status: GATEWAY_TIMEOUT,
@@ -1718,14 +1747,14 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: saying(AGENT_ANSWER_TOO_LONG),
     reply: BAD_GATEWAY,
     say: (name) =>
-      `${name}'s workspace agent answered with more than this hub reads in one frame.`,
+      `The answer from ${name} was too long to show. What you asked for may have run: Activity on its page shows whether it did.`,
   },
   {
     status: BAD_GATEWAY,
     is: saying(AGENT_BAD_STATUS),
     reply: BAD_GATEWAY,
     say: (name) =>
-      `${name}'s workspace agent answered with a status outside 100 to 599, so devboxd passed none of its answer on.`,
+      `${name} gave an answer this hub cannot read. What you asked for may have run: Activity on its page shows whether it did. Update devbox there if this goes on.`,
   },
   {
     status: SERVER_ERROR,

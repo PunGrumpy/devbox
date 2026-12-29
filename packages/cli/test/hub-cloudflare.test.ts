@@ -938,10 +938,10 @@ describe("the tunnel routes pass the same admission step as update and pair", ()
     test(`${method} for a machine whose spoke does not trust this hub: 409`, () => {
       expect(replied(ask(method, "edge-8")).status).toBe(409);
       expect(errorOf(ask(method, "edge-8"))).toBe(
-        "edge-8 does not trust this hub's key."
+        "edge-8 does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it."
       );
       expect(errorOf(ask(method, "edge-9"))).toBe(
-        "edge-9 has no devbox spoke that answers."
+        "The daemon on edge-9 does not answer this hub, so nothing was done. Check that edge-9 is on, then try again. If you code on it, run devbox up there."
       );
     });
 
@@ -949,7 +949,7 @@ describe("the tunnel routes pass the same admission step as update and pair", ()
       const routed = ask(method, "edge-7", undefined, null);
       expect(replied(routed).status).toBe(409);
       expect(errorOf(routed)).toBe(
-        "The hub has no Cloudflare login. Connect one in the Marketplace on the hub page, or run devbox hub cloudflare token."
+        "The hub has no Cloudflare login. Connect one in the Marketplace on the hub page."
       );
     });
 

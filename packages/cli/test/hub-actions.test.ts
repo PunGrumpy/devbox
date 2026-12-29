@@ -382,12 +382,14 @@ describe("devbox hub with spokes", () => {
     const none = await ask("edge-7");
     expect(none.status).toBe(409);
     expect(await none.json()).toEqual({
-      error: "edge-7 has no devbox spoke that answers.",
+      error:
+        "The daemon on edge-7 does not answer this hub, so nothing was done. Check that edge-7 is on, then try again. If you code on it, run devbox up there.",
     });
     const pair = await ask("edge-9", {}, "pair");
     expect(pair.status).toBe(409);
     expect(await pair.json()).toEqual({
-      error: "edge-9 does not trust this hub's key.",
+      error:
+        "edge-9 does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.",
     });
     expect(await statusOf(ask("edge-7", {}, "pair"))).toBe(409);
     expect(m.posts).toEqual([]);
