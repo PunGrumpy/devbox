@@ -216,7 +216,11 @@ export const FloorPart = memo(
 
     return (
       <section aria-labelledby={heading} className="factory-side">
-        <div style={{ top: `min(${STICKY_TOP}px, calc(100dvh - ${whole}px))` }}>
+        <div
+          style={{
+            top: `min(var(--bar) + ${STICKY_TOP}px, 100dvh - ${whole}px)`,
+          }}
+        >
           <FloorHead
             drawing={drawing}
             heading={heading}
@@ -231,7 +235,9 @@ export const FloorPart = memo(
           {isShown && trouble === null ? (
             <div id={drawing}>
               <WorldPlace {...world} height={height} machines={rooms} />
-              <Under left={left} line={line} now={world.now} />
+              {isLooking && !isBeside ? null : (
+                <Under left={left} line={line} now={world.now} />
+              )}
             </div>
           ) : null}
         </div>

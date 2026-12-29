@@ -82,7 +82,21 @@ const hold = async (page: Page, key: string) => {
   return page.url() === url ? null : "a press that slid off its row opens it";
 };
 
-const touch = async (page: Page, step: Exclude<Touch, { do: "hold" }>) => {
+const walk = async (
+  page: Page,
+  { key, times }: Extract<Touch, { do: "walk" }>
+) =>
+  await Array.fromAsync({ length: times }, async () => {
+    await page.keyboard.press(key);
+    await Bun.sleep(QUICK_MS);
+
+    return await page.evaluate(() => bot.hiddenFocus()).catch(() => null);
+  });
+
+const touch = async (
+  page: Page,
+  step: Exclude<Touch, { do: "hold" | "walk" }>
+) => {
   if (step.do === "key") {
     await page.keyboard.press(step.key);
 
@@ -389,6 +403,12 @@ export const play = async (
         const pressed = await touch(tabs.current().page, step);
 
         return { held: isStill(step) ? held : pressed, why: null };
+      }
+
+      case "walk": {
+        const whys = await walk(tabs.current().page, step);
+
+        return { held: null, why: newIn(whys) };
       }
 
       case "hold": {

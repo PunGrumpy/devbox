@@ -23,6 +23,7 @@ import {
 
 const DEPLOY_MS = 25_000;
 const LONG_CHANCE = 0.002;
+const MOST_STOPS = 14;
 
 const SHOP = [
   "projects/edge-7/shop",
@@ -53,6 +54,12 @@ export type Touch =
   | { readonly do: "click" | "double"; readonly on: string }
   | { readonly do: "key"; readonly key: string }
   | { readonly do: "point"; readonly at: Spot }
+  | {
+      readonly do: "walk";
+      readonly key: "Shift+Tab" | "Tab";
+      /** How many times the key is pressed, with a look at where that is each time. */
+      readonly times: number;
+    }
   | {
       readonly do: "paste" | "type";
       readonly on: string;
@@ -220,10 +227,30 @@ const keying = (random: Random) => () => ({
   key: random.pick(KEYS),
 });
 
+const walking = (random: Random) => () =>
+  ({
+    do: "walk",
+    key: random.pick(["Shift+Tab", "Tab"]),
+    times: 1 + random.int(MOST_STOPS),
+  }) satisfies Touch;
+
 const waiting = (random: Random) => () => ({
   do: "wait" as const,
   ms: random.pick([300, 900, 2500]),
 });
+
+const LOOK = "button Look";
+const DONE = "button Done";
+
+const looking = (random: Random, { targets }: Look) => {
+  if (targets.some(({ key }) => key === DONE)) {
+    return random.chance(0.25) ? walking(random)() : null;
+  }
+
+  return targets.some(({ key }) => key === LOOK) && random.chance(0.1)
+    ? ({ do: "click", on: LOOK } satisfies Touch)
+    : null;
+};
 
 const around = (random: Random, look: Look) =>
   random.pick<() => Step>([
@@ -235,6 +262,8 @@ const around = (random: Random, look: Look) =>
     keying(random),
     keying(random),
     keying(random),
+    walking(random),
+    walking(random),
     () => ({ do: "back" }),
     () => ({ do: "back" }),
     () => ({ do: "forward" }),
@@ -278,5 +307,8 @@ export const nextStep = (random: Random, look: Look, watches: boolean) => {
     return trouble(random);
   }
 
-  return random.chance(0.34) ? around(random, look) : pressing(random, look);
+  return (
+    looking(random, look) ??
+    (random.chance(0.34) ? around(random, look) : pressing(random, look))
+  );
 };

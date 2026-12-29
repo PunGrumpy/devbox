@@ -1,11 +1,18 @@
 /* The Factory page. The world on its floor places the names over it, so no rule here does. */
 @layer components {
   .factory {
+    /* How much of the top the bar of a narrow page takes from what sticks. */
+    --bar: 0px;
+
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
     min-width: 0;
+
+    @media (width < 60rem) {
+      --bar: 3.5rem;
+    }
 
     > * {
       min-width: 0;

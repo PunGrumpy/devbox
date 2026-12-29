@@ -171,7 +171,7 @@ export const KEYS = [
   "/",
 ] as const;
 
-export const WIDTHS = [390, 390, 640, 959, 1440, 1440] as const;
+export const WIDTHS = [390, 390, 640, 820, 959, 1440, 1440] as const;
 
 export const SETS = ["4a1f0c9e27b3", "c07d5be18f42"] as const;
 
