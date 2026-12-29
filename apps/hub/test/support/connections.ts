@@ -1,5 +1,5 @@
 import type { Connection, Connections, Holder } from "@/lib/connections";
-import type { Machine } from "@/lib/machines";
+import type { Host, Machine } from "@/lib/machines";
 
 import { machine } from "./machine";
 
@@ -50,16 +50,21 @@ export const teller = (
   ip: string,
   {
     ops = ["connections"],
+    ports = [],
     version = "0.3.0",
     ...over
-  }: Partial<Machine> & { ops?: readonly string[]; version?: string } = {}
+  }: Partial<Machine> & {
+    ops?: readonly string[];
+    ports?: Host["ports"];
+    version?: string;
+  } = {}
 ) =>
   machine(name, {
     daemon: { version },
     host: {
+      ports,
       disks: [],
       ops: [...ops],
-      ports: [],
       processes: [],
       receivedAt: AT,
       root: true,

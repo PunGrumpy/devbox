@@ -2,16 +2,14 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { MinusIcon, PlusIcon } from "@/components/icons";
-import { Legend, TOOL } from "@/components/topology-frame";
-import { Wires } from "@/components/topology-wires";
 import { APART, createStage } from "@/lib/stage";
 import type { StageControl } from "@/lib/stage";
-import { remOf } from "@/lib/topology-map";
-import type { Drawing } from "@/lib/topology-map";
+import type { Layout } from "@/lib/topology-layout";
+import { remOf } from "@/lib/topology-room";
 import { LEAST_ZOOM, MOST_ZOOM } from "@/lib/topology-view";
 
 const ZOOM =
-  "text-muted hover:text-fg hover:bg-fg/4 rounded-chip grid h-full min-w-8 cursor-pointer place-items-center px-2 tabular-nums off:cursor-default off:opacity-50 off:hover:bg-transparent";
+  "text-muted hover:text-fg hover:bg-fg/4 rounded-row grid h-full min-w-8 cursor-pointer place-items-center px-2 tabular-nums off:cursor-default off:opacity-50 off:hover:bg-transparent";
 
 const PERCENT = 100;
 
@@ -24,7 +22,7 @@ const Zoom = ({
 }) => (
   <fieldset
     aria-label="Size of the map"
-    className={`${TOOL} right-3`}
+    className="topology-tool topology-zoom text-xs"
     {...{ [APART]: "" }}
   >
     <button
@@ -72,52 +70,53 @@ const Zoom = ({
 );
 
 interface StageProps extends PropsWithChildren {
-  drawing: Drawing;
+  /** Whether something stands out, so that the rest is dim. */
   isDim: boolean;
-  /** The lines that stay bright, or null for all. */
-  lit: ReadonlySet<string> | null;
+  /** Whether what is on the map moves to make room for what a person opened. */
+  isOpening: boolean;
+  layout: Pick<Layout, "form" | "height" | "width">;
+  legend: ReactNode;
   onLetGo: () => void;
   /** Takes what moves the map, or null once nothing does. A phone's map does not move. */
   onStage: (stage: StageControl | null) => void;
   /** What lies over the map and does not move with it. */
   over: ReactNode;
+  /** What stands beside the map, or at the foot of the window. */
+  panel: ReactNode;
+  room: RefObject<HTMLDivElement | null>;
+  /** How tall the stage is for a map that is taller than the window, in px, or null. */
+  tall: number | null;
 }
 
 /**
- * The stage: the lines and the cards on a ground that a person drags and zooms, with what the lines
- * mean at its foot. On a phone it is a column of cards in the page.
+ * The stage: the map on a ground that a person drags and zooms, with what the lines mean at its
+ * foot. On a phone the map stands in the page, as wide as that is.
  */
 export const TopologyStage = ({
   children,
-  drawing,
   isDim,
-  lit,
+  isOpening,
+  layout: { form, height, width },
+  legend,
   onLetGo,
   onStage,
   over,
+  panel,
+  room,
+  tall,
 }: StageProps) => {
-  const { form, height, width, wires } = drawing;
-  const room = useRef<HTMLDivElement>(null);
-  const grid = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
   const [percent, setPercent] = useState(PERCENT);
   const control = useRef<StageControl>(null);
   const letGo = useEffectEvent(onLetGo);
   const tell = useEffectEvent(onStage);
-  const isPhone = form === "phone";
 
   useLayoutEffect(() => {
-    if (
-      form === "phone" ||
-      grid.current === null ||
-      map.current === null ||
-      room.current === null
-    ) {
+    if (form === "phone" || map.current === null || room.current === null) {
       return () => null;
     }
 
     const stage = createStage({
-      grid: grid.current,
       map: map.current,
       onLetGo: () => {
         letGo();
@@ -134,29 +133,33 @@ export const TopologyStage = ({
       tell(null);
       stage.stop();
     };
-  }, [form]);
+  }, [form, room]);
 
   return (
-    <div className="topology-room" data-form={form} ref={room}>
-      {isPhone ? null : <div className="topology-grid" ref={grid} />}
+    <div className="topology-spread">
       <div
-        className="topology-map"
-        data-dim={isDim ? "" : undefined}
-        ref={map}
-        style={
-          isPhone ? undefined : { height: remOf(height), width: remOf(width) }
-        }
+        className="topology-room"
+        ref={room}
+        style={{ height: tall === null ? undefined : remOf(tall) }}
       >
-        {isPhone ? null : <Wires {...drawing} lit={lit} />}
-        {children}
+        <div
+          className="topology-map"
+          data-dim={isDim ? "" : undefined}
+          data-opening={isOpening ? "" : undefined}
+          ref={map}
+          style={{ height: remOf(height), width: remOf(width) }}
+        >
+          {children}
+        </div>
+        <div className="topology-foot">
+          {legend}
+          {form === "phone" ? null : (
+            <Zoom control={control} percent={percent} />
+          )}
+        </div>
+        {over}
       </div>
-      {isPhone ? null : (
-        <>
-          <Legend hasBroken={wires.some(({ look }) => look === "broken")} />
-          <Zoom control={control} percent={percent} />
-        </>
-      )}
-      {over}
+      {panel}
     </div>
   );
 };

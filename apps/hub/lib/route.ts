@@ -9,8 +9,8 @@ import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
 import { ACTIVITY_SHOWS } from "@/lib/timeline";
 import type { ActivityShow } from "@/lib/timeline";
-import { nameOf, THING_KINDS, WAYS_IN } from "@/lib/topology";
-import type { PickName, Thing, WayIn } from "@/lib/topology";
+import { nameOf, OUTSIDES, THING_KINDS, WAYS_IN } from "@/lib/topology";
+import type { Outside, PickName, Thing, WayIn } from "@/lib/topology";
 
 const MACHINE_FILTERS = [...STATES, "look"] as const;
 
@@ -579,7 +579,7 @@ const settingsOf = (text: string) =>
 
 const topologyOf = (text: string) => {
   const [first = "", machine = "", own = ""] = text.split("/").map(decoded);
-  const way = WAYS_IN.find((each) => each === text);
+  const way = [...WAYS_IN, ...OUTSIDES].find((each) => each === text);
 
   if (way !== undefined) {
     return { kind: "topology", pick: { kind: way } } satisfies Route;
@@ -922,8 +922,8 @@ export const hrefOf = (route: Route) => `#/${pathOf(route)}`;
 export const pickHref = (thing: Thing) =>
   hrefOf({ kind: "topology", pick: nameOf(thing) });
 
-/** Where the map goes to pick a way in. */
-export const wayHref = (way: WayIn) =>
+/** Where the map goes to pick a way in, or what else stands outside every machine. */
+export const wayHref = (way: Outside | WayIn) =>
   hrefOf({ kind: "topology", pick: { kind: way } });
 
 /** Whether a page has actions of its own in the top bar, which on a phone take the place of New. */

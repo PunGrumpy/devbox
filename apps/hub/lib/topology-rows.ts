@@ -7,12 +7,10 @@ import {
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
 import { fullestDisk, storageOf } from "@/lib/disks";
-import { countWords } from "@/lib/host";
 import { ago, lastSeen, meter, shareOf, t3Status } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { releaseNamed, shortOf } from "@/lib/projects";
 import type { DomainThing, ProjectThing, Thing } from "@/lib/topology";
-import type { Fold } from "@/lib/topology-map";
 import { portsText } from "@/lib/topology-words";
 
 const PERCENT = 100;
@@ -147,18 +145,6 @@ export const factOn = (thing: Thing, machine: Machine) => {
   }
 
   return status.kind === "answered" ? status.version : null;
-};
-
-/** What the end of a card says of the rows a press on it opens. */
-export const foldText = (
-  { count, hasTailscale }: Fold,
-  kind: "machine" | "tailscale"
-) => {
-  if (kind === "tailscale") {
-    return countWords(count, "more device");
-  }
-
-  return `${count} more, for this machine${hasTailscale ? " and Tailscale" : " only"}`;
 };
 
 /** The colour of the words that say what is wrong with a thing. */

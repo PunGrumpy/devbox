@@ -49,7 +49,7 @@ import { HubSkeleton } from "@/components/skeleton";
 import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
 import { HubActivity } from "@/components/timeline";
-import { Topology } from "@/components/topology";
+import { TopologyPage } from "@/components/topology-page";
 import { UnwrittenSecrets } from "@/components/unwritten";
 import { accessStore } from "@/lib/access-store";
 import { reachOf } from "@/lib/actions";
@@ -742,7 +742,7 @@ export const HubPage = ({
 
     if (route.kind === "topology") {
       return (
-        <Topology
+        <TopologyPage
           machines={machines}
           phase={projects.phase}
           pick={route.pick}

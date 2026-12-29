@@ -11,8 +11,8 @@ import {
   standingOf,
 } from "@/lib/projects";
 import type { Domain, Project, Standing } from "@/lib/projects";
-import { listenersOn, unitsIn } from "@/lib/reach";
-import type { Listener } from "@/lib/reach";
+import { listenersOn, unitsIn, widest } from "@/lib/reach";
+import type { Listener, Socket } from "@/lib/reach";
 import { remember } from "@/lib/same";
 import { stateOf } from "@/lib/services";
 import {
@@ -46,8 +46,16 @@ export const WAYS_IN = ["internet", "tailscale"] as const;
 
 export type WayIn = (typeof WAYS_IN)[number];
 
-/** What an address of the map picks: a thing, or a way in. */
-export type PickName = ThingName | { readonly kind: WayIn };
+/**
+ * What stands outside every machine and is no way in: where the code of the projects comes from,
+ * and the kinds of places the backups of the agents' memory go to.
+ */
+export const OUTSIDES = ["github", "r2", "s3", "repository"] as const;
+
+export type Outside = (typeof OUTSIDES)[number];
+
+/** What an address of the map picks: a thing, a way in, or what stands outside. */
+export type PickName = ThingName | { readonly kind: Outside | WayIn };
 
 /** How a thing stands, in words, and whether it wants the person. */
 export interface Stand {
@@ -97,6 +105,8 @@ export type Thing =
   | ProjectThing
   | ServiceThing;
 
+type LineKind = "comes by" | "runs on" | "serves" | "uses";
+
 /** One thing needs another: the first ends where the second does. */
 export interface Line {
   readonly from: string;
@@ -105,7 +115,7 @@ export interface Line {
    * apart, or once that was cut off.
    */
   readonly holds: boolean;
-  readonly kind: "runs on" | "serves" | "uses";
+  readonly kind: LineKind;
   readonly to: string;
 }
 
@@ -359,6 +369,65 @@ const tunnelThing = (hostname: string, { name, state }: Keeper) =>
     machine: name,
   }) satisfies DomainThing;
 
+const PROXY = "devbox-proxy";
+const DOCKER = new Set(["docker", "docker-proxy", "dockerd"]);
+const WEB_PORTS = [443, 80];
+
+const holding = (listeners: readonly Listener[], port: number) =>
+  listeners.filter(({ sockets }) =>
+    sockets.some(
+      (socket) =>
+        socket.port === port &&
+        socket.protocol === "tcp" &&
+        socket.reach !== "machine"
+    )
+  );
+
+const frontIn = (listeners: readonly Listener[]) => {
+  const port = WEB_PORTS.find((each) => holding(listeners, each).length > 0);
+  const held = port === undefined ? [] : holding(listeners, port);
+
+  return held.length === 1 ? (held[0] ?? null) : null;
+};
+
+const isWeb = ({ port }: Socket) => WEB_PORTS.includes(port);
+
+const withReach = (listener: Listener, sockets: Listener["sockets"]) =>
+  ({
+    ...listener,
+    reach: widest(sockets.map(({ reach }) => reach)),
+    sockets,
+  }) satisfies Listener;
+
+const partedFront = (listeners: readonly Listener[]) => {
+  const front = frontIn(listeners);
+
+  if (front === null || !DOCKER.has(front.name)) {
+    return { front, listeners };
+  }
+
+  const rest = front.sockets.filter((socket) => !isWeb(socket));
+
+  const proxy = withReach(
+    { ...front, name: PROXY, unit: null },
+    front.sockets.filter(isWeb)
+  );
+
+  return {
+    front: proxy,
+    listeners: [
+      ...listeners.flatMap((each) => {
+        if (each !== front) {
+          return [each];
+        }
+
+        return rest.length === 0 ? [] : [withReach(front, rest)];
+      }),
+      proxy,
+    ],
+  };
+};
+
 const usesOf = (
   { of: { projects = [] }, id }: DatabaseThing,
   things: ReadonlyMap<string, Thing>,
@@ -411,8 +480,13 @@ const heldBy = remember(
       .filter(Boolean)
       .map((hostname) => tunnelThing(hostname, machine));
 
-    const listeners =
-      open === undefined ? [] : listenersOn(open, units, tailnet);
+    const heard = open === undefined ? [] : listenersOn(open, units, tailnet);
+
+    const { front, listeners } = projects.some(
+      ({ domains }) => domains.length > 0
+    )
+      ? partedFront(heard)
+      : { front: null, listeners: heard };
 
     const stands = standsIn(broken);
 
@@ -434,17 +508,28 @@ const heldBy = remember(
       ].map((thing) => [thing.id, thing])
     );
 
+    const proxy = services.find(({ of }) => of === front);
+
     const lines = [
       ...served.flatMap(({ domains, project }) =>
-        [...new Set(domains.map(({ id }) => id))].map(
-          (from) =>
-            ({
-              from,
-              holds: true,
-              kind: "serves",
-              to: project.id,
-            }) satisfies Line
-        )
+        [...new Set(domains.map(({ id }) => id))].flatMap((from) => [
+          {
+            from,
+            holds: true,
+            kind: "serves",
+            to: project.id,
+          } satisfies Line,
+          ...(proxy === undefined
+            ? []
+            : [
+                {
+                  from,
+                  holds: true,
+                  kind: "comes by",
+                  to: proxy.id,
+                } satisfies Line,
+              ]),
+        ])
       ),
       ...databases.flatMap((database) => usesOf(database, things, name)),
       ...[
