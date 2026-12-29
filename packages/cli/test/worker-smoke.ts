@@ -39,6 +39,7 @@ import { Effect, Layer, Option, Schema } from "effect";
 import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { HALF_TOO_LONG } from "../src/hub/api.ts";
 import { freePort } from "../src/machine/proxy.ts";
+import { driveDotfiles, refuseDotfiles } from "./support/dotfiles-smoke.ts";
 import {
   SIGN_IN_SECRETS,
   signedInCookie,
@@ -1504,6 +1505,8 @@ try {
   const { deployer, reader } = await driveMcp(await signedInCookie(BASE));
   const agentTokens = await driveAgentToken(await signedInCookie(BASE));
   await driveAccess(await signedInCookie(BASE));
+  await refuseDotfiles(BASE, await signedInCookie(BASE));
+  await driveDotfiles({ HUB_KEY: PEM });
   await driveSpoke(await signedInCookie(BASE), home);
   await driveDaemon(await signedInCookie(BASE), daemonDir, reader);
   await driveFakeDevboxd(await signedInCookie(BASE));
