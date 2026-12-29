@@ -133,6 +133,11 @@ const turn = async (stage: Stage, step: Turn) => {
       break;
     }
 
+    case "setup": {
+      await stage.changeSetup(step.turn);
+      break;
+    }
+
     default: {
       step satisfies never;
     }

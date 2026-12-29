@@ -17,6 +17,7 @@ const { values } = parseArgs({
     from: { default: "1", type: "string" },
     out: { default: ".next/bots", type: "string" },
     seeds: { default: "20", type: "string" },
+    setups: { default: false, type: "boolean" },
     shrink: { default: false, type: "boolean" },
     steps: { default: "40", type: "string" },
   },
@@ -60,7 +61,7 @@ const startOf = (start: Opening) =>
 
 const playSeed = async (browser: Browser, seed: number) => {
   const random = seeded(seed);
-  const start = startOf(opening(random));
+  const start = startOf(opening(random, values.setups));
 
   const { played, why } = await play(
     browser,

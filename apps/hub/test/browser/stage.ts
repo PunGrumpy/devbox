@@ -5,7 +5,9 @@ import { text } from "node:stream/consumers";
 
 import { z } from "zod";
 
+import type { SetupEdit } from "../../../../packages/machine/src/setup";
 import type { Dataset } from "../../dev/datasets";
+import type { SETUP_TURNS } from "./words";
 
 /** What becomes of the next request the page makes, and of its answer. */
 export const FATES = [
@@ -62,6 +64,17 @@ const shelfSchema = z.object({
     })
   ),
 });
+
+const setupsSchema = z.object({
+  setups: z.array(
+    z.object({
+      id: z.string(),
+      machines: z.array(z.object({ name: z.string() })),
+    })
+  ),
+});
+
+const TOOL = { id: "deno", kind: "tool" } as const;
 
 const wholeSchema = z.object({
   agents: z.array(z.string()),
@@ -184,6 +197,21 @@ export const openStage = async () => {
     return body;
   };
 
+  const put = async (
+    pathname: string,
+    asked: SetupEdit | z.core.util.JSONType
+  ) => {
+    await fetch(`${hubUrl}${pathname}`, {
+      body: JSON.stringify(asked),
+      headers: {
+        "content-type": "application/json",
+        cookie: cookieOf("owner"),
+        origin: hubUrl,
+      },
+      method: "PUT",
+    });
+  };
+
   const pass = async (
     { headers, method = "GET" }: IncomingMessage,
     { origin, pathname, search }: URL,
@@ -269,6 +297,28 @@ export const openStage = async () => {
   const { port } = boundSchema.parse(server.address());
 
   return {
+    changeSetup: async (what: (typeof SETUP_TURNS)[number]) => {
+      const { data } = setupsSchema.safeParse(await said("/api/setups"));
+
+      const [setup] = (data?.setups ?? []).toSorted(
+        (a, b) => b.machines.length - a.machines.length
+      );
+
+      if (setup === undefined) {
+        return;
+      }
+
+      const at = `/api/setups/${setup.id}`;
+      const [first] = setup.machines;
+
+      if (what === "stops") {
+        await ask(at, "DELETE");
+      } else if (what === "leaves") {
+        await put(at, { leave: first === undefined ? [] : [first.name] });
+      } else {
+        await put(at, what === "adds" ? { add: [TOOL] } : { drop: [TOOL] });
+      }
+    },
     clear: async () => {
       const answered = await ask("/api/machines", "GET");
 
@@ -323,22 +373,14 @@ export const openStage = async () => {
 
       const whole = wholeSchema.parse(await said(`${at}/${n}`));
 
-      await fetch(`${hubUrl}${at}`, {
-        body: JSON.stringify({
-          ...whole,
-          files: [
-            ...whole.files.filter(({ path: each }) => each !== THEIRS),
-            { path: THEIRS, runs: false, text: `# version ${n + 1}\n` },
-          ],
-          from: n,
-          what: "Somebody else was here",
-        }),
-        headers: {
-          "content-type": "application/json",
-          cookie: cookieOf("owner"),
-          origin: hubUrl,
-        },
-        method: "PUT",
+      await put(at, {
+        ...whole,
+        files: [
+          ...whole.files.filter(({ path: each }) => each !== THEIRS),
+          { path: THEIRS, runs: false, text: `# version ${n + 1}\n` },
+        ],
+        from: n,
+        what: "Somebody else was here",
       });
     },
     setFate: (way: Way, fate: Fate) => {
