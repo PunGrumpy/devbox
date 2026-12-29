@@ -424,7 +424,7 @@
 
     /* Beside the list it takes the gap to it and the edge of the page as well, where nothing stands. */
     [data-beside] & {
-      margin-inline: -1.5rem;
+      margin-inline: -1.5rem calc(-1 * var(--page-x));
     }
 
     /* The camera comes near for what a person changes, and fills this up to its edge. */
