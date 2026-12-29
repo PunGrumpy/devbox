@@ -542,8 +542,8 @@ export const Installed = Schema.Struct({
 export type Installed = typeof Installed.Type;
 
 /**
- * What a hub asked a machine for that ran `devbox up`: there, or for an install, on another machine
- * it reached over ssh.
+ * What a hub asked a machine for that ran devbox: there, or for an install, on another machine it
+ * reached over ssh.
  */
 export type RunWhat =
   | "update"
@@ -554,7 +554,8 @@ export type RunWhat =
   | "leave"
   | "backup"
   | "restore"
-  | "copy";
+  | "copy"
+  | "clean";
 
 /**
  * Where an install ran devbox's installer and what it chose there, as its run record keeps them. It
