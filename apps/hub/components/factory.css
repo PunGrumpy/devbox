@@ -457,7 +457,9 @@
       opacity: 1;
     }
 
+    /* A name has its place once the world has its first picture, and is no stop of the keyboard before. */
     &:not([data-ready]) :is(.factory-name, .factory-strings) {
+      visibility: hidden;
       opacity: 0;
     }
   }
