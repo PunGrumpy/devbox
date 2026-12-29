@@ -28,6 +28,7 @@ import { EmptyCard, POPUP, POPUP_ITEM, TAP } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { bringClear } from "@/lib/clear";
 import { fadesAcross, setFades } from "@/lib/fade";
 import type { Filled } from "@/lib/filled";
 import { quoted } from "@/lib/search";
@@ -529,6 +530,11 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
   return (
     <div
       className="scroll-fade-x border-line @container relative -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t"
+      onFocus={({ currentTarget, target }) => {
+        if (target.matches(":focus-visible")) {
+          bringClear(currentTarget, target);
+        }
+      }}
       onScroll={(event) => {
         fadeSides(event.currentTarget);
       }}

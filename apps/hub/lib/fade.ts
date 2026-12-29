@@ -1,4 +1,5 @@
-const FADE_REM = 2.5;
+/** How wide a fade is at its widest. */
+export const FADE_REM = 2.5;
 
 const FADE_OVER_PX = 48;
 
