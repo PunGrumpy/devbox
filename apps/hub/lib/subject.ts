@@ -24,6 +24,8 @@ export interface Known {
   readonly machines: readonly Machine[];
   /** What the hub deploys, or null while it has not said. */
   readonly projects?: readonly Project[] | null;
+  /** What each set of dotfiles is called, by its id. */
+  readonly sets?: ReadonlyMap<string, string>;
 }
 
 /** The project `named`, by its name alone where the hub has not told of it. */

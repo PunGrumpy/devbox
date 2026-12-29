@@ -92,6 +92,7 @@ export const RULES_FILE = "AGENTS.md";
 
 const SIGN_IN = "it holds a sign-in. Rules for agents go in AGENTS.md";
 const STARTS = "it starts programs by itself";
+const SETS = "it sets what every program starts with";
 const DEVBOX = "it is devbox's";
 
 const REFUSED: readonly (readonly [name: string, why: string])[] = [
@@ -109,10 +110,24 @@ const REFUSED: readonly (readonly [name: string, why: string])[] = [
   [".git-credentials", SIGN_IN],
   [".config/git/credentials", SIGN_IN],
   [".agent-accounts", SIGN_IN],
+  [".gemini", SIGN_IN],
+  [".local/share/opencode", SIGN_IN],
+  [".config/gcloud", SIGN_IN],
+  [".azure", SIGN_IN],
+  [".pypirc", SIGN_IN],
+  [".pgpass", SIGN_IN],
+  [".vault-token", SIGN_IN],
+  [".cargo/credentials", SIGN_IN],
+  [".cargo/credentials.toml", SIGN_IN],
+  [".terraform.d", SIGN_IN],
+  [".config/op", SIGN_IN],
+  [".config/rclone", SIGN_IN],
   [".config/systemd", STARTS],
   [".local/share/systemd", STARTS],
   [".config/autostart", STARTS],
   ["Library/LaunchAgents", STARTS],
+  [".config/environment.d", SETS],
+  [".pam_environment", SETS],
   [".t3", "it is T3 Code's"],
   [".config/devbox", DEVBOX],
   [".local/state/devbox", DEVBOX],

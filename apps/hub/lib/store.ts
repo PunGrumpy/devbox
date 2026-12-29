@@ -2,6 +2,7 @@ import { askOnce } from "@/lib/ask-once";
 import { requestLogout } from "@/lib/auth";
 import type { FetchLike } from "@/lib/auth";
 import { isDatabaseMoving } from "@/lib/databases";
+import { forgetDrafts } from "@/lib/dotfiles-forget";
 import { joinSnapshot, machinesPath } from "@/lib/history";
 import { snapshotSchema } from "@/lib/machines";
 import type { Snapshot } from "@/lib/machines";
@@ -310,8 +311,16 @@ export const { until } = defaultStore;
 
 export const { markSignedOut } = defaultStore;
 
-/** Signs this browser out, and says whether it is. */
-export const { signOut } = defaultStore;
+/** Signs this browser out and forgets what the person did not save, and says whether it did. */
+export const signOut = async () => {
+  const left = await defaultStore.signOut();
+
+  if (left) {
+    forgetDrafts(null);
+  }
+
+  return left;
+};
 
 export const { subscribe } = defaultStore;
 

@@ -90,6 +90,7 @@ describe("every page", () => {
     ["#/settings", "Profile"],
     ["#/settings/people", "People"],
     ["#/topology", "Topology"],
+    ["#/dotfiles", "Dotfiles"],
     ["#/machines/edge-7", "edge-7"],
     ["#/machines/ghost", "No such machine"],
     ["#/new", "New machine"],
@@ -106,6 +107,7 @@ describe("every page", () => {
     "#/agents",
     "#/marketplace",
     "#/topology",
+    "#/dotfiles",
     "#/machines/edge-7",
   ])(
     "at %s offers one Refresh, in the top bar, that says when the hub last answered",
@@ -172,6 +174,7 @@ describe("every page", () => {
     "#/activity",
     "#/marketplace",
     "#/topology",
+    "#/dotfiles",
     "#/machines/edge-7",
     "#/machines/edge-7/services",
   ])("at %s has one button that makes something, in the top bar", (address) => {
