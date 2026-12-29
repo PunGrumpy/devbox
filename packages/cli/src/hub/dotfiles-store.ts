@@ -108,7 +108,10 @@ const hashesIn = rowsOf(Schema.Struct({ sha256: Schema.String }));
 const VERSION =
   "set_id AS 'set', n, hash, by, at, what, json_array_length(files) AS files, bytes";
 
-/** A version to keep: its manifest and those of its files the hub does not have yet, sealed. */
+/**
+ * A version to keep: its manifest and the files whose text came with it, sealed. One the hub has already
+ * is sealed again, since an older key may have sealed it.
+ */
 export interface Saving {
   readonly id: string;
   readonly name: string;
@@ -183,7 +186,6 @@ export interface Dotfiles {
   readonly files: (
     hashes: readonly string[]
   ) => readonly (typeof FileRow.Type)[];
-  readonly having: (hashes: readonly string[]) => ReadonlySet<string>;
   /**
    * Keeps a version, or says why not. One that holds what the newest does only gives the set its
    * name. The oldest go past `MAX_VERSIONS`, but for those a machine has.
@@ -323,7 +325,6 @@ export const dotfilesIn = (
     sealer,
     sets,
     newest,
-    having,
     versions: () =>
       versionsIn(
         asking(
@@ -379,7 +380,7 @@ export const dotfilesIn = (
 
         for (const file of added) {
           asking(
-            "INSERT INTO dotfiles_file (sha256, text, bytes) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+            "INSERT INTO dotfiles_file (sha256, text, bytes) VALUES (?, ?, ?) ON CONFLICT (sha256) DO UPDATE SET text = excluded.text",
             file.sha256,
             file.text,
             file.bytes

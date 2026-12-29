@@ -1007,6 +1007,24 @@ describe("dotfiles sealed on Cloudflare", () => {
 
     expect([read.status, coded.status]).toEqual([503, 503]);
   });
+
+  test("a hub with another key opens what is saved on it since, the same files too", async () => {
+    const sql = memorySql();
+    await saveOn(sealedHub(sql, SEALED));
+    const other = sealedHub(sql, sealerOf(`${STORE_KEY}-another`));
+
+    const saved = await other("POST", SETS, {
+      body: JSON.stringify({ ...EVERYDAY, name: "Again" }),
+    });
+
+    const { id } = readJson(Saved, String(saved.body));
+    const read = await other("GET", `${SETS}/${id}/1`);
+
+    expect(read.status).toBe(200);
+    expect(readJson(Whole, String(read.body)).files).toEqual([
+      ...EVERYDAY.files,
+    ]);
+  });
 });
 
 describe("the long body of a save", () => {

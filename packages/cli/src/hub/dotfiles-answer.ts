@@ -398,13 +398,13 @@ const sealing = (
   { files, ...lists }: DotSet,
   { from, id, name }: Target,
   {
-    asking: { by, dotfiles },
+    by,
+    save,
     sealer,
-    what,
   }: {
-    readonly asking: DotfilesAsking;
+    readonly by: DotfilesAsking["by"];
+    readonly save: Adding | Changing;
     readonly sealer: Sealer;
-    readonly what: string;
   }
 ) =>
   Effect.gen(function* () {
@@ -413,11 +413,14 @@ const sealing = (
     );
 
     const { files: rows } = manifest;
-    const held = yield* using(() => dotfiles.having(rows.map((r) => r.sha256)));
     const texts = new Map(rows.map((row, i) => [row.sha256, files[i]?.text]));
 
+    const opens = new Set(
+      save.files.flatMap((file) => ("sha256" in file ? [file.sha256] : []))
+    );
+
     const added = yield* Effect.forEach(
-      [...texts].filter(([hash]) => !held.has(hash)),
+      [...texts].filter(([hash]) => !opens.has(hash)),
       ([hash, text = ""]) =>
         Effect.promise(async () => ({
           sha256: hash,
@@ -430,8 +433,8 @@ const sealing = (
       id,
       name,
       from,
-      what,
       added,
+      what: save.what,
       by: loginOf(by),
       hash: yield* Effect.promise(async () => await hashOf(manifest)),
       manifest: yield* Effect.promise(
@@ -511,11 +514,7 @@ const saving = (
 
     yield* askedAbout(set, save, before);
 
-    const sealed = yield* sealing(set, target, {
-      asking,
-      sealer,
-      what: save.what,
-    });
+    const sealed = yield* sealing(set, target, { by, save, sealer });
 
     const why = yield* using(() => {
       if (Option.isNone(stillOwner(by, people))) {
