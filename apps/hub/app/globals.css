@@ -1,6 +1,11 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 
+/* What a test writes makes no class, and neither do these words of the code, which no component wears. */
+@source not "../test";
+@source not inline("{blur,container,filter,lowercase,resize,ring,shrink,transform}");
+@source not inline("ease-open");
+
 @custom-variant hover {
   @media (hover: hover) and (pointer: fine) {
     &:hover {
