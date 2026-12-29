@@ -71,6 +71,8 @@ export type Clearing =
       readonly ok: boolean;
       readonly phase: "ended";
       readonly run: string;
+      /** The kinds its log said it was done with. */
+      readonly went: readonly string[];
     }
   | { readonly message: string; readonly phase: "refused" };
 
@@ -374,10 +376,12 @@ export const createStorageStore = (hub: Hub) => {
         stops.delete(name);
         put(name, { clearing: null });
       },
-      onEnd: ({ ok }) => {
+      onEnd: ({ log, ok }) => {
+        const { went } = progressOf(log.lines);
+
         stops.delete(name);
         put(name, {
-          clearing: { asked, ok, run, at: now(), phase: "ended" },
+          clearing: { asked, ok, run, went, at: now(), phase: "ended" },
         });
         waitFor(name, ({ storage }) => hasTold(storage?.last, run));
       },
@@ -591,12 +595,12 @@ export const createStorageStore = (hub: Hub) => {
         clearing.trouble !== null &&
         hasTold(storage?.last, clearing.run)
       ) {
-        const { asked, run } = clearing;
+        const { asked, run, went } = clearing;
 
         stops.get(name)?.();
         stops.delete(name);
         put(name, {
-          clearing: { asked, run, at: now(), ok: true, phase: "ended" },
+          clearing: { asked, run, went, at: now(), ok: true, phase: "ended" },
         });
       }
 

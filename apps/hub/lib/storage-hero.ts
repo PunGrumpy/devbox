@@ -7,6 +7,7 @@ import type { Seen } from "@/lib/storage-view";
 import { FIRST_LOOK, some } from "@/lib/storage-words";
 
 const MOST_NAMED = 2;
+const MOST_LETTERS = 32;
 
 /** What the one button beside the headline does, or that there is none. */
 export type Act =
@@ -30,10 +31,14 @@ export interface Hero {
   readonly sub: string;
 }
 
-const namesOf = (seens: readonly Seen[]) =>
-  seens.length > MOST_NAMED
+const namesOf = (seens: readonly Seen[]) => {
+  const named = listed(seens.map(({ machine }) => machine.name));
+
+  return seens.length > MOST_NAMED ||
+    (seens.length > 1 && named.length > MOST_LETTERS)
     ? some(seens.length, "machine")
-    : listed(seens.map(({ machine }) => machine.name));
+    : named;
+};
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -46,7 +51,7 @@ const goingHero = (going: readonly Seen[]) => {
 
   for (const { back: each, view } of going) {
     back += each;
-    isSized &&= view.kind === "clearing" && view.asked !== null && each > 0;
+    isSized &&= "asked" in view && view.asked !== null && each > 0;
   }
 
   return {

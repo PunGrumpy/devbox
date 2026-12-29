@@ -17,7 +17,7 @@ import {
 } from "@/components/frame";
 import { Refusal } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
-import { DiskBar } from "@/components/storage-parts";
+import { DiskBar } from "@/components/storage-bar";
 import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";

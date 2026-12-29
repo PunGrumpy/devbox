@@ -156,6 +156,19 @@ describe("the page of what can come back", () => {
     expect(text()).toContain("Fix the door");
   });
 
+  test("keeps the number and each row from the press until the machine says what went", async () => {
+    const each = fresh();
+
+    ends.add(each.name);
+    await open([each]);
+    await press(named("Clear 10 GB"));
+
+    expect(text()).toContain("Clearing 10 GB");
+    expect(text()).toContain("Adding up what came back");
+    expect(text()).toContain("3 finished worktrees");
+    expect(text()).toContain("6 GB");
+  });
+
   test("shows a clear another person started after a reload, and does not start one", async () => {
     const each = fresh(
       { state: "clearing" },

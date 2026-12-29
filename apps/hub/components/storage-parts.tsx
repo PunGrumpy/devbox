@@ -13,7 +13,6 @@ import {
   WORKTREES,
 } from "@/lib/storage";
 import type { Group, Ticked } from "@/lib/storage";
-import type { Filled } from "@/lib/storage-view";
 import {
   groupName,
   groupWords,
@@ -46,76 +45,6 @@ export const Full = ({ percent }: { percent: number }) => {
         <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
       )}
     </span>
-  );
-};
-
-const PART = {
-  came: "bg-page shadow-[inset_0_0_0_1.5px_var(--fg)]",
-  free: "bg-fg/8",
-  goes: "bg-fg",
-  stays: "bg-muted/60",
-} as const;
-
-interface BarProps {
-  filled: Filled;
-  /** Whether it is the thin one of a row, which names no part. */
-  thin?: boolean;
-}
-
-const partsOf = ({ came, free, goes, stays }: Filled) =>
-  [
-    { bytes: stays, key: "stays", size: sizeText(stays), word: "stays" },
-    { bytes: goes, key: "goes", size: roomText(goes), word: "comes back" },
-    { bytes: came, key: "came", size: roomText(came), word: "came back" },
-    {
-      bytes: free,
-      key: "free",
-      size: sizeText(free),
-      word: came > 0 ? "free before" : "free",
-    },
-  ] as const;
-
-/**
- * A machine's disk in one ink: what stays, what comes back, and what is free. What comes back keeps
- * 6 px however little it is, so that a full disk still shows it.
- */
-export const DiskBar = ({ filled, thin = false }: BarProps) => {
-  const parts = partsOf(filled);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div
-        aria-hidden="true"
-        className={`rounded-chip flex gap-px overflow-hidden ${thin ? "h-1.5" : "h-3"}`}
-      >
-        {parts.map(({ bytes, key }) =>
-          bytes > 0 ? (
-            <span
-              className={`basis-0 rounded-xs ${PART[key]} ${key === "goes" || key === "came" ? "min-w-1.5" : "min-w-0.5"}`}
-              key={key}
-              style={{ flexGrow: bytes }}
-            />
-          ) : null
-        )}
-      </div>
-      {thin ? null : (
-        <ul className="text-muted flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          {parts.map(({ bytes, key, size, word }) =>
-            bytes > 0 ? (
-              <li className="flex items-center gap-2" key={key}>
-                <span
-                  aria-hidden="true"
-                  className={`size-2 rounded-xs ${PART[key]}`}
-                />
-                <span>
-                  <span className="text-fg tabular-nums">{size}</span> {word}
-                </span>
-              </li>
-            ) : null
-          )}
-        </ul>
-      )}
-    </div>
   );
 };
 
@@ -153,12 +82,31 @@ export const Tick = ({ isOff = false, label, on, onTick }: TickProps) => (
   </span>
 );
 
+interface HeldProps extends PropsWithChildren {
+  /** The words it stands in for, whose room it keeps, or null for words that keep only their own. */
+  room: string | null;
+}
+
+/** Words that change while a person looks, with room for the ones before them, so nothing under them moves. */
+export const Held = ({ children, room }: HeldProps) => (
+  <span
+    className="grid min-w-0 after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-room)]"
+    data-room={room}
+  >
+    <span className="col-start-1 row-start-1 min-w-0">{children}</span>
+  </span>
+);
+
 interface PartRowProps extends PropsWithChildren {
   /** What stands before its name: a box to tick, or how far it is. */
   lead?: ReactNode;
   name: string;
   note?: string | null;
+  /** The note it had before, whose room it keeps. */
+  room?: string | null;
   size: string | null;
+  /** Whether nobody can say its size now, though it had one, whose room it keeps. */
+  isUnsaid?: boolean;
   /** Whether it stays though it could go, drawn quieter with its size struck out. */
   isOff?: boolean;
 }
@@ -167,9 +115,11 @@ interface PartRowProps extends PropsWithChildren {
 export const PartRow = ({
   children,
   isOff = false,
+  isUnsaid = false,
   lead,
   name,
   note = null,
+  room = null,
   size,
 }: PartRowProps) => (
   <div className="flex min-h-14 items-center gap-3 py-2">
@@ -177,12 +127,14 @@ export const PartRow = ({
     <span className={`min-w-0 flex-1 ${isOff ? "text-muted" : ""}`}>
       <span className="block text-sm wrap-anywhere">{name}</span>
       {note === null ? null : (
-        <span className="text-muted block text-xs">{note}</span>
+        <span className="text-muted block text-xs">
+          <Held room={room}>{note}</Held>
+        </span>
       )}
     </span>
     {size === null ? null : (
       <span
-        className={`shrink-0 text-right text-sm tabular-nums ${isOff ? "text-muted line-through" : ""}`}
+        className={`shrink-0 text-right text-sm tabular-nums ${isOff ? "text-muted line-through" : ""} ${isUnsaid ? "invisible" : ""}`}
       >
         {size}
       </span>

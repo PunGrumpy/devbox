@@ -38,11 +38,14 @@ export type View =
       readonly kind: "clearing";
     }
   | {
+      readonly asked: Asked | null;
       /** Whether it is so long ago that a machine that says nothing will not. */
       readonly isLate: boolean;
       readonly kind: "ended";
       readonly ok: boolean;
       readonly run: string;
+      /** The kinds its log said it was done with. */
+      readonly went: readonly string[];
     }
   | {
       /** Whether the disk its machine reports may still be the one from before. */
@@ -115,10 +118,12 @@ const viewWith = (storage: Storage, standing: Standing, now: number) => {
 
   if (clearing?.phase === "ended" && !hasTold(storage.last, clearing.run)) {
     return {
+      asked: clearing.asked,
       isLate: now - clearing.at > LATE_MS,
       kind: "ended",
       ok: clearing.ok,
       run: clearing.run,
+      went: clearing.went,
     } satisfies View;
   }
 
@@ -251,7 +256,12 @@ export const seenOf = (
   const { storage } = machine;
   const { book, choices } = standing;
   const isReady = view.kind === "ready" && storage !== undefined;
-  const asked = view.kind === "clearing" ? (view.asked?.back ?? 0) : 0;
+
+  const asked =
+    view.kind === "clearing" || view.kind === "ended"
+      ? (view.asked?.back ?? 0)
+      : 0;
+
   const back = isReady ? backOf(storage, choices, wholeOf(book)) : asked;
 
   return {

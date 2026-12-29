@@ -288,13 +288,9 @@ interface NoteOf {
 }
 
 const noteOf = ({ group, phase, step }: NoteOf) => {
-  const { after, before } = groupWords(group);
+  const { before } = groupWords(group);
 
-  if (phase === "did") {
-    return after;
-  }
-
-  if (phase === "next") {
+  if (phase !== "now") {
     return before;
   }
 
@@ -316,10 +312,10 @@ interface GoingProps {
  */
 export const Going = ({ storage, view }: GoingProps) => {
   const going = view.kind === "clearing" ? view.going : null;
-  const asked = view.kind === "clearing" ? view.asked : null;
+  const { asked } = view;
   const choices = asked?.choices ?? NO_CHOICES;
   const step = going?.step ?? null;
-  const went = new Set(going?.went);
+  const went = new Set(view.kind === "ended" ? view.went : going?.went);
 
   const groups = groupsOf(asked?.goes ?? storage.goes).flatMap((group) => {
     const goes = group.goes.filter(
@@ -345,14 +341,12 @@ export const Going = ({ storage, view }: GoingProps) => {
 
           const plain = isWhole ? groupName(group) : groupWords(group).name;
 
-          const back =
-            asked === null || phase === "did"
-              ? null
-              : (asked.sizes.get(group.id) ?? null);
+          const back = asked?.sizes.get(group.id) ?? null;
 
           return (
             <li key={group.id}>
               <PartRow
+                isUnsaid={phase === "did"}
                 lead={<GroupMark phase={phase} />}
                 name={
                   isCounted && step !== null
@@ -360,8 +354,13 @@ export const Going = ({ storage, view }: GoingProps) => {
                     : plain
                 }
                 note={noteOf({ group, phase, step })}
+                room={asked === null ? null : groupWords(group).before}
                 size={back === null ? null : roomText(back)}
-              />
+              >
+                {asked === null ? null : (
+                  <span className="-mr-1 size-6 shrink-0" />
+                )}
+              </PartRow>
             </li>
           );
         })}

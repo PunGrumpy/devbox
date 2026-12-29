@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { Machine, Storage } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
+import "@/components/storage-page";
 
 import { livePage } from "./live-page";
 import type { Asked } from "./live-page";

@@ -13,10 +13,12 @@ import { Refusal, RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { Away } from "@/components/standing";
+import { DiskBar } from "@/components/storage-bar";
 import { Goes, Going } from "@/components/storage-goes";
 import {
-  DiskBar,
   Full,
+  GroupMark,
+  Held,
   RowOpener,
   Stays,
   Tick,
@@ -275,9 +277,28 @@ const Body = ({ canPick, seen }: Omit<CardProps, "now">) => {
   );
 };
 
+const isInRun = ({ view: { kind } }: Seen) =>
+  kind === "cleared" || kind === "clearing" || kind === "ended";
+
+const RunLead = ({ seen }: { seen: Seen }) => {
+  if (isBusy(seen)) {
+    return <GroupMark phase="now" />;
+  }
+
+  return seen.view.kind === "cleared" && seen.view.last.back > 0 ? (
+    <GroupMark phase="did" />
+  ) : (
+    <span className="size-4.5 shrink-0" />
+  );
+};
+
 const All = ({ canPick, seen }: Omit<CardProps, "now">) => {
   const { machine, standing } = seen;
   const kinds = kindsOf(machine);
+
+  if (canPick && isInRun(seen)) {
+    return <RunLead seen={seen} />;
+  }
 
   return canPick && hasGoes(seen) ? (
     <Tick
@@ -290,8 +311,8 @@ const All = ({ canPick, seen }: Omit<CardProps, "now">) => {
   ) : null;
 };
 
-const Lead = ({ seen }: { seen: Seen }) => {
-  if (isBusy(seen)) {
+const Lead = ({ canPick, seen }: Omit<CardProps, "now">) => {
+  if (isBusy(seen) && !(canPick && isInRun(seen))) {
     return <RunMark status="running" />;
   }
 
@@ -300,11 +321,14 @@ const Lead = ({ seen }: { seen: Seen }) => {
   return view.kind === "without" && view.why === "away" ? <Away /> : null;
 };
 
-interface AboutProps extends Omit<CardProps, "canPick"> {
+const isPlainReady = ({ view }: Seen) =>
+  view.kind === "ready" && !view.isLooking;
+
+interface AboutProps extends CardProps {
   goes?: string | null;
 }
 
-const About = ({ goes = null, now, seen }: AboutProps) => {
+const About = ({ canPick, goes = null, now, seen }: AboutProps) => {
   const { filled, machine, view } = seen;
   const seenAt = lastSeen(machine, now);
 
@@ -314,9 +338,11 @@ const About = ({ goes = null, now, seen }: AboutProps) => {
         <Full percent={filled.percent} />
       )}
       <span className="flex min-w-0 items-center gap-2">
-        <Lead seen={seen} />
-        {goes ?? doingOf(seen, now)}
-        {seenAt === null ? null : `, seen ${seenAt}`}
+        <Lead canPick={canPick} seen={seen} />
+        <Held room={goes}>
+          {(isPlainReady(seen) ? goes : null) ?? doingOf(seen, now)}
+          {seenAt === null ? null : `, seen ${seenAt}`}
+        </Held>
       </span>
     </span>
   );
@@ -326,7 +352,7 @@ interface NameProps extends AboutProps {
   id: string;
 }
 
-const Name = ({ goes, id, now, seen }: NameProps) => {
+const Name = ({ canPick, goes, id, now, seen }: NameProps) => {
   const { name } = seen.machine;
 
   return (
@@ -339,7 +365,7 @@ const Name = ({ goes, id, now, seen }: NameProps) => {
           <Clipped>{name}</Clipped>
         </PageLink>
       </h2>
-      <About goes={goes} now={now} seen={seen} />
+      <About canPick={canPick} goes={goes} now={now} seen={seen} />
     </span>
   );
 };
@@ -357,7 +383,7 @@ export const StorageCard = ({ canPick, now, seen }: CardProps) => {
     >
       <header className="flex flex-wrap items-center gap-3">
         <All canPick={canPick} seen={seen} />
-        <Name id={id} now={now} seen={seen} />
+        <Name canPick={canPick} id={id} now={now} seen={seen} />
         <span className="text-lg tabular-nums empty:hidden">
           {totalOf(seen)}
         </span>
@@ -375,7 +401,7 @@ export const StorageCard = ({ canPick, now, seen }: CardProps) => {
 };
 
 const briefOf = (seen: Seen) =>
-  seen.view.kind === "ready" && !seen.view.isLooking
+  seen.view.kind === "ready" || isInRun(seen)
     ? rowWords(groupsOf(seen.machine.storage?.goes ?? []))
     : null;
 
@@ -400,6 +426,7 @@ export const StorageRow = ({ canPick, now, seen }: CardProps) => {
           </span>
         ) : null}
         <Name
+          canPick={canPick}
           goes={isShut ? briefOf(seen) : null}
           id={id}
           now={now}
