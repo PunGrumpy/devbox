@@ -372,6 +372,40 @@ describe("the hub the page is made against", () => {
     expect(troubles).toEqual([["too-long"]]);
   });
 
+  test.each(["busy", "crowd", "many", "quiet", "worst", "yours"])(
+    "keeps every other machine of its %s data when one is removed",
+    async (data) => {
+      const headers = { cookie: `devbox-data=${data}` };
+
+      const names = async () => {
+        const response = await fetch(`${fake?.at}/api/machines`, { headers });
+        const { machines } = snapshotSchema.parse(await response.json());
+
+        return machines.map(({ name }) => name);
+      };
+
+      const remove = async (name: string) =>
+        await fetch(`${fake?.at}/api/machines/${encodeURIComponent(name)}`, {
+          headers,
+          method: "DELETE",
+        });
+
+      const before = await names();
+      const [first = ""] = before;
+
+      await remove(first);
+
+      expect(first).not.toBe("");
+      expect(await names()).toEqual(before.slice(1));
+
+      await remove("edge-7");
+
+      expect(await names()).toEqual(
+        before.slice(1).filter((name) => name !== "edge-7")
+      );
+    }
+  );
+
   test("answers with the status and the fields the real one answers with", async () => {
     const signedIn = await Promise.all(SIGNED_IN.map(askFake));
 
