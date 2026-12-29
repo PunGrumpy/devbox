@@ -257,6 +257,16 @@ export const fleetAgents = ({ machines }: Fleet) =>
 export const waitingCount = (fleet: Fleet) =>
   fleetAgents(fleet).filter(({ status }) => status === "blocked").length;
 
+const NEEDS: ReadonlySet<AgentStatus> = new Set(["blocked", "failed"]);
+
+/** Whether an agent has stopped until a person does something. */
+export const needsYou = ({ status }: Pick<FleetAgent, "status">) =>
+  NEEDS.has(status);
+
+/** How many agents across the fleet need you, as the card on the Factory page counts them. */
+export const needCount = (fleet: Fleet) =>
+  fleetAgents(fleet).filter(needsYou).length;
+
 const STEADY_TABS: ReadonlySet<AgentStatus> = new Set([
   "blocked",
   "working",
@@ -290,7 +300,8 @@ const REASONS = [
   "oldDevbox",
 ] as const;
 
-type Reason = (typeof REASONS)[number];
+/** Why a machine shows no agents, where the hub can tell. */
+export type QuietReason = (typeof REASONS)[number];
 
 const rexReason = ({ apps }: Machine) => {
   const app = apps.find(({ id }) => id === "rex");
@@ -300,13 +311,14 @@ const rexReason = ({ apps }: Machine) => {
   }
 
   return !app.running && app.judged !== false
-    ? ("rexStopped" satisfies Reason)
-    : ("rexSilent" satisfies Reason);
+    ? ("rexStopped" satisfies QuietReason)
+    : ("rexSilent" satisfies QuietReason);
 };
 
-const reasonOf = (machine: Machine) => {
+/** Why `machine` shows no agents, or null when it can show them or has nothing to run them with. */
+export const quietReason = (machine: Machine) => {
   if (machine.state === "offline") {
-    return "offline" satisfies Reason;
+    return "offline" satisfies QuietReason;
   }
 
   if (machine.rex !== null || reportingT3(machine) !== null) {
@@ -319,7 +331,7 @@ const reasonOf = (machine: Machine) => {
     machine.t3Work !== undefined &&
     (others === null || others.agents.length === 0)
   ) {
-    return "t3Unread" satisfies Reason;
+    return "t3Unread" satisfies QuietReason;
   }
 
   if (others !== null) {
@@ -334,7 +346,7 @@ const reasonOf = (machine: Machine) => {
 
   return (machine.installed?.agents.length ?? 0) === 0
     ? null
-    : ("oldDevbox" satisfies Reason);
+    : ("oldDevbox" satisfies QuietReason);
 };
 
 const names = new Intl.ListFormat("en", { type: "conjunction" });
@@ -349,10 +361,10 @@ const SILENCE = {
   rexStopped: (list: string) => `Rex is installed on ${list} but not running.`,
   t3Unread: (list: string) =>
     `devbox on ${list} cannot read the threads in T3 Code there, so the hub does not show them.`,
-} satisfies Record<Reason, (list: string, one: boolean) => string>;
+} satisfies Record<QuietReason, (list: string, one: boolean) => string>;
 
 const whyNoAgents = (machine: Machine) => {
-  const reason = reasonOf(machine);
+  const reason = quietReason(machine);
 
   return reason === null ? null : SILENCE[reason](machine.name, true);
 };
@@ -370,7 +382,7 @@ export const noAgentsFrom = (machines: readonly Machine[]) =>
 export const silentSentences = (machines: readonly Machine[]) =>
   REASONS.flatMap((reason) => {
     const named = machines.flatMap((machine) =>
-      reasonOf(machine) === reason ? [machine.name] : []
+      quietReason(machine) === reason ? [machine.name] : []
     );
 
     return named.length === 0
@@ -453,7 +465,7 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
           emptyOf(machines, chosen?.name ?? null))
         : null,
     machine: chosen?.name ?? null,
-    silent: machines.filter((each) => reasonOf(each) !== null),
+    silent: machines.filter((each) => quietReason(each) !== null),
     unknown: chosen === undefined ? machine : null,
   };
 };

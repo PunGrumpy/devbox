@@ -210,6 +210,14 @@ export const whereOf = (agent: FleetAgent) => {
 export const whereHere = (agent: FleetAgent) =>
   `${appSaid(agent) ?? ""}${placeSaid(agent)}`;
 
+/** Where to go to an agent that nothing opens, such as `in herdr on edge-7, workspace Checkout`. */
+export const wayTo = (agent: FleetAgent) => {
+  const { host, machine } = agent;
+  const app = host === null ? "" : `in ${hostName(host)} `;
+
+  return `${app}on ${machine}${placeSaid(agent)}`;
+};
+
 /** An agent's pull request, such as `#214 open`, or null. */
 export const pullRequestText = ({ thread }: FleetAgent) => {
   const pullRequest = thread?.pullRequest ?? null;
