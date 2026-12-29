@@ -123,11 +123,6 @@ const startOverTogether = (one: Account, other: Account, now: number) => {
   return apart.length > 0 && apart.every((ms) => ms < MINUTE_MS);
 };
 
-/**
- * Whether two accounts of two machines are one. The hub's word decides where it has one for both. An
- * older devbox gives it nothing to say, so then they are one when their agent, name and plan are the
- * same and each limit both know starts over at the same moment. A name alone is not enough.
- */
 const isOneAccount = (one: Account, other: Account, now: number) => {
   if (one.driver !== other.driver) {
     return false;
@@ -225,8 +220,10 @@ const fleetAccount = (held: Together, now: number) => {
  * they have in T3 Code.
  *
  * An account that is signed in on more than one machine comes once, with the newest reading of its
- * limits, since each machine reads the same ones. Where a machine waits for its sign-in it comes on
- * its own, since the sign-in is on that machine.
+ * limits, since each machine reads the same ones. The hub's word on which are one decides. An older
+ * devbox gives it nothing to say, so then they are one when their agent, name and plan are the same
+ * and each limit both know starts over at the same moment. A name alone is not enough. Where a machine
+ * waits for its sign-in the account comes on its own, since the sign-in is on that machine.
  */
 export const fleetAccounts = (machines: readonly Machine[], now: number) =>
   togetherOf(machines.flatMap(heldBy), now)
