@@ -1,0 +1,336 @@
+import { Euler, Matrix4, Vector3 } from "three";
+import type { BufferGeometry, Object3D } from "three";
+
+import type { Vec3 } from "@/world/engine/types";
+import type { Atlas, Print } from "@/world/market/atlas";
+import { createBatch, createHalos } from "@/world/market/batch";
+import type { Batch } from "@/world/market/batch";
+import type { Face } from "@/world/market/faces";
+import {
+  armGeometry,
+  BUILDS,
+  fruitGeometry,
+  legGeometry,
+  patchGeometry,
+} from "@/world/market/figures";
+import type { Fruit } from "@/world/market/figures";
+import type { Materials } from "@/world/market/material";
+import { appInk, MARKET } from "@/world/market/palette";
+import {
+  askGeometry,
+  blobGeometry,
+  brokeGeometry,
+  crateGeometry,
+  labelGeometry,
+  parcelGeometry,
+  slipGeometry,
+  tornGeometry,
+} from "@/world/market/props";
+
+const FINE = 90;
+const LEAST = 12;
+const HAS_PICTURE = { blob: false, crowd: false, cut: true, print: true };
+const FLAT = [-Math.PI / 2, 0, 0] satisfies Vec3;
+
+/**
+ * How somebody holds itself at this moment. A pose fills it in. `here` is from 0 to 1, and 2 more than
+ * that for a ghost.
+ */
+export interface Figure {
+  armLeft: number;
+  armRight: number;
+  face: Face;
+  here: number;
+  lean: number;
+  legLeft: number;
+  legRight: number;
+  outLeft: number;
+  outRight: number;
+  roll: number;
+  size: number;
+  squash: number;
+  x: number;
+  y: number;
+  yaw: number;
+  z: number;
+}
+
+/** Who it is, as far as a look at it goes. */
+export interface Who {
+  readonly app: string;
+  readonly fruit: Fruit;
+  readonly host: string;
+}
+
+/** Where a thing is, how it is turned round x, y and z, and how large it is. */
+export interface Spot {
+  readonly at: Vec3;
+  readonly size: number;
+  readonly turn: Vec3;
+}
+
+const turner = new Euler();
+const point = new Vector3();
+const large = new Vector3();
+
+/** Fills `matrix` in. It turns round y first, so that a lean is always to the front. */
+export const placed = (
+  matrix: Matrix4,
+  [x, y, z]: Vec3,
+  [pitch, yaw, roll]: Vec3,
+  [wide, high, deep]: Vec3
+) =>
+  matrix
+    .makeRotationFromEuler(turner.set(pitch, yaw, roll, "YXZ"))
+    .scale(large.set(wide, high, deep))
+    .setPosition(x, y, z);
+
+const SIDES = [-1, 1] as const;
+const ONE: Vec3 = [1, 1, 1];
+
+/**
+ * All that moves with somebody: the fruit, what they carry, and what they hold up. Each frame starts from
+ * nobody, and `end` draws whoever was put down since. `reserve` makes room for more people and pieces of
+ * work. What is put on the ground between `startGround` and `keepGround` stays there.
+ */
+export const createCrowd = (
+  atlas: Atlas,
+  materials: Materials,
+  parent: Object3D,
+  crowd: number
+) => {
+  const isFine = crowd <= FINE;
+  const bodies = new Map<Fruit, Batch>();
+  const all: Batch[] = [];
+  const own = new Matrix4();
+  const held = new Matrix4();
+  const limb = new Matrix4();
+  let most = Math.max(LEAST, crowd);
+
+  const add = (
+    name: string,
+    geometry: BufferGeometry,
+    kind: keyof typeof HAS_PICTURE
+  ) => {
+    const batch = createBatch(geometry, {
+      most,
+      name,
+      depth: kind === "crowd" ? materials.depth : undefined,
+      isCut: HAS_PICTURE[kind],
+      material: materials[kind],
+    });
+
+    all.push(batch);
+    parent.add(batch.mesh);
+
+    return batch;
+  };
+
+  const arms = add("arms", armGeometry(atlas, isFine), "crowd");
+  const legs = add("legs", legGeometry(atlas, isFine), "crowd");
+
+  const faces = add(
+    "faces",
+    patchGeometry({
+      high: 1.06,
+      low: -0.02,
+      out: 1.03,
+      steps: [8, 5],
+      yaw: 0.8,
+    }),
+    "cut"
+  );
+
+  const marks = add(
+    "marks",
+    patchGeometry({ high: 0, low: -0.56, out: 1.06, steps: [3, 3], yaw: 0.3 }),
+    "cut"
+  );
+
+  const parcels = add("parcels", parcelGeometry(atlas), "crowd");
+  const labels = add("labels", labelGeometry(atlas), "cut");
+  const slips = add("slips", slipGeometry(atlas), "cut");
+  const prints = add("prints", slipGeometry(atlas), "print");
+  const asks = add("asks", askGeometry(atlas), "crowd");
+  const broken = add("broken", brokeGeometry(atlas), "crowd");
+  const torn = add("torn", tornGeometry(atlas), "crowd");
+  const crates = add("crates", crateGeometry(atlas), "crowd");
+  const blobs = add("blobs", blobGeometry(), "blob");
+  const halos = createHalos(materials.halo);
+
+  blobs.mesh.renderOrder = 1;
+  prints.mesh.renderOrder = 1;
+  blobs.mesh.receiveShadow = false;
+  parent.add(halos.mesh);
+
+  const bodyOf = (fruit: Fruit) => {
+    const had = bodies.get(fruit);
+
+    if (had !== undefined) {
+      return had;
+    }
+
+    const batch = add(fruit, fruitGeometry(fruit, atlas, isFine), "crowd");
+
+    bodies.set(fruit, batch);
+
+    return batch;
+  };
+
+  const put = ({ at, size, turn }: Spot) =>
+    placed(own, at, turn, [size, size, size]);
+
+  const glowOver = (
+    matrix: Matrix4,
+    up: number,
+    size: number,
+    power: number
+  ) => {
+    point.set(0, up, 0.2).applyMatrix4(matrix);
+    halos.add([point.x, point.y, point.z], {
+      power,
+      size,
+      always: true,
+      hex: MARKET.signal,
+    });
+  };
+
+  for (const face of ["calm", "blink", "busy", "glad", "asleep"] as const) {
+    atlas.face(face, false);
+    atlas.face(face, true);
+  }
+
+  return {
+    halos,
+    ask: (spot: Spot) => {
+      asks.add(put(spot));
+      glowOver(own, 0.74, 3.1 * spot.size, 0.5);
+    },
+    blob: (
+      [x, y, z]: Vec3,
+      [wide, deep]: readonly [number, number],
+      power: number
+    ) => {
+      blobs.add(
+        placed(own, [x, y + 0.014, z], [0, 0, 0], [wide, 1, deep]),
+        MARKET.white,
+        power
+      );
+    },
+    broke: (spot: Spot) => {
+      broken.add(put(spot));
+      glowOver(own, 1.02, 1.9 * spot.size, 0.32);
+    },
+    crate: (spot: Spot) => {
+      crates.add(put(spot));
+    },
+    dispose: () => {
+      for (const batch of all) {
+        batch.dispose();
+      }
+
+      halos.dispose();
+    },
+    end: () => {
+      for (const batch of all) {
+        batch.end();
+      }
+
+      halos.end();
+    },
+    parcel: (spot: Spot, letter: string, here = 1) => {
+      parcels.add(put(spot), undefined, here);
+      labels.add(own, undefined, here, atlas.label(letter));
+    },
+    person: (figure: Figure, { app, fruit, host }: Who) => {
+      const { here, lean, roll, size, squash, x, y, yaw, z } = figure;
+      const { limb: ink, middle, reach } = BUILDS[fruit];
+      const shoulder = middle + reach[1] * 0.02;
+
+      placed(own, [x, y, z], [lean, yaw, roll], [size, size * squash, size]);
+      bodyOf(fruit).add(own, appInk(host), here);
+
+      for (const side of SIDES) {
+        const isLeft = side < 0;
+
+        placed(
+          limb,
+          [side * reach[0] * 0.92, shoulder, 0.1],
+          [
+            isLeft ? figure.armLeft : figure.armRight,
+            0,
+            side * (isLeft ? figure.outLeft : figure.outRight),
+          ],
+          ONE
+        );
+        arms.add(held.multiplyMatrices(own, limb), ink, here);
+        placed(
+          limb,
+          [side * 0.17, 0.23, 0.02],
+          [isLeft ? figure.legLeft : figure.legRight, 0, 0],
+          ONE
+        );
+        legs.add(held.multiplyMatrices(own, limb), ink, here);
+      }
+
+      placed(limb, [0, middle, 0], [0, 0, 0], reach);
+      held.multiplyMatrices(own, limb);
+      faces.add(
+        held,
+        undefined,
+        here,
+        atlas.face(figure.face, fruit === "mangosteen")
+      );
+      marks.add(held, undefined, here, atlas.mark(app));
+    },
+    reserve: (people: number, pieces: number) => {
+      most = Math.max(most, people);
+
+      for (const batch of bodies.values()) {
+        batch.reserve(people);
+      }
+
+      for (const batch of [arms, legs]) {
+        batch.reserve(people * 2);
+      }
+
+      for (const batch of [faces, marks, asks, broken, torn, crates]) {
+        batch.reserve(people);
+      }
+
+      for (const batch of [parcels, labels]) {
+        batch.reserve(people * 2 + pieces);
+      }
+    },
+    keepGround: () => {
+      blobs.keep();
+      prints.keep();
+    },
+    startGround: (dark: number, letters: number) => {
+      blobs.reserve(dark);
+      prints.reserve(letters);
+      blobs.start();
+      prints.start();
+    },
+    print: (
+      at: Vec3,
+      [wide, high]: readonly [number, number],
+      print: Print,
+      ink: number
+    ) => {
+      prints.add(placed(own, at, FLAT, [wide, high, 1]), ink, 1, print);
+    },
+    slip: (
+      { at, turn }: Omit<Spot, "size">,
+      [wide, high]: readonly [number, number],
+      print: Print
+    ) => {
+      slips.add(placed(own, at, turn, [wide, high, 1]), undefined, 1, print);
+    },
+    tear: (spot: Spot) => {
+      torn.add(put(spot));
+    },
+  };
+};
+
+export type Crowd = ReturnType<typeof createCrowd>;

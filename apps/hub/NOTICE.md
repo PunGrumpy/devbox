@@ -34,6 +34,18 @@ The Rust logo is also a trademark of the Rust Foundation, used here under its [t
 
 The filled glyphs on the tabs, the panels' heads and the tables' columns, and the ones that stand for Slack and for a webhook of another service, are the fill weight of [Phosphor Icons](https://github.com/phosphor-icons/core) 2.1.1, and the line glyphs of the pages in the sidebar and in search are its regular weight, under the MIT licence below, each path copied as it ships into `components/icons.tsx`.
 
+## The signs of the night market
+
+The Factory's night market writes its signs in three fonts, in `world/market/fonts`. Each file is cut down from its source to the letters the signs use, saved as WOFF2, and loaded under a name of its own.
+
+| Files | Source | Licence |
+| --- | --- | --- |
+| `sign.woff2`, `sign-thai.woff2` | [Mitr](https://github.com/cadsondemak/mitr) SemiBold, Copyright 2015 The Mitr Project Authors | OFL-1.1, in [`licenses/OFL-1.1-mitr.txt`](licenses/OFL-1.1-mitr.txt) |
+| `brush.woff2` | [Pattaya](https://github.com/cadsondemak/pattaya) Regular, Copyright (c) 2015 Cadson Demak, (c) 2010 Pablo Impallari, (c) 2010, 2011 Alexei Vanyashin, with Reserved Font Name Lobster | OFL-1.1, in [`licenses/OFL-1.1-pattaya.txt`](licenses/OFL-1.1-pattaya.txt) |
+| `hand.woff2` | [Mali](https://github.com/cadsondemak/Mali) Bold, Copyright 2018 The Mali Project Authors | OFL-1.1, in [`licenses/OFL-1.1-mali.txt`](licenses/OFL-1.1-mali.txt) |
+
+The world itself is drawn with [three.js](https://github.com/mrdoob/three.js) 0.188.0, under the MIT licence below. Its models are written in code, in `world/market`, and come from nobody else.
+
 ## Phosphor's licence
 
 MIT License
@@ -51,6 +63,18 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 MIT License
 
 Copyright (c) 2026 Lovecast Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## three.js's licence
+
+MIT License
+
+Copyright (c) 2010-2026 three.js authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
