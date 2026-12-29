@@ -245,6 +245,7 @@ const PAGE_ICON = {
   "setup-form": "setups",
   setups: "setups",
   storage: "storage",
+  skills: "book",
   topology: "network",
 } satisfies Record<Route["kind"], OutlineName>;
 

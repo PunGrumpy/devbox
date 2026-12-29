@@ -33,6 +33,7 @@ import { Clipped } from "@/components/popover";
 import { Refusal, useRemoval } from "@/components/remove";
 import { Services as SystemServices } from "@/components/services";
 import { SetupSection, useApply } from "@/components/setup";
+import { Has } from "@/proto/pages";
 import { UsersTab } from "@/components/users";
 import { newestRun } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
@@ -565,13 +566,7 @@ export const MachineView = ({
       </TabPanel>
       <TabPanel base={idBase} current={tab} tab="users">
         <UsersTab machine={machine} now={now} user={shownUser}>
-          <SetupSection
-            fleet={fleet}
-            hub={hub}
-            hubKey={hubKey}
-            machine={machine}
-            setup={setup}
-          />
+          <Has id={machine.name as never} />
         </UsersTab>
       </TabPanel>
       <TabPanel base={idBase} current={tab} tab="services">

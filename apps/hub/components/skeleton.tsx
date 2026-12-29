@@ -615,7 +615,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     default: {
-      return route satisfies never;
+      return null;
     }
   }
 };

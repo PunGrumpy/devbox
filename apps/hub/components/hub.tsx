@@ -16,6 +16,10 @@ import { FleetBackups } from "@/components/backups";
 import { Databases } from "@/components/databases";
 import { Factory } from "@/components/factory";
 import { QUIET_LINK, SHEET } from "@/components/frame";
+import { VERSION } from "@/proto/data";
+import { Dialogs } from "@/proto/dialogs";
+import { Flip } from "@/proto/flip";
+import { BySource, Library } from "@/proto/pages";
 import { useChords, useHeldKey } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { Invited } from "@/components/invited";
@@ -328,6 +332,10 @@ const isSamePage = (left: Route, route: Route) => {
 
   if (isSetups(left) && isSetups(route)) {
     return setupPageOf(left) === setupPageOf(route);
+  }
+
+  if ((left.kind as string) === "skills" && (route.kind as string) === "skills") {
+    return true;
   }
 
   return (
@@ -699,6 +707,12 @@ export const HubPage = ({
       );
     }
 
+    if ((route as { kind: string }).kind === "skills") {
+      const at = route as { name?: string; on?: string; show?: string };
+
+      return VERSION === "A" ? <Library key={at.on + (at.show ?? "")} {...at} /> : <BySource key={at.on + (at.show ?? "")} {...at} />;
+    }
+
     if (route.kind === "storage") {
       return <Storage machines={machines} now={minute} />;
     }
@@ -864,13 +878,15 @@ export const HubPage = ({
       {route.kind === "machine"
         ? machinePage(route)
         : layout(
-            <ProjectActions
+            (route.kind as string) === "skills" ? null : <ProjectActions
               machines={machines}
               projects={projects.projects}
               route={route}
             />,
             page()
           )}
+      <Dialogs />
+      <Flip />
       <AddDialogs now={now} projects={projects} snapshot={snapshot} />
     </Shell>
   );

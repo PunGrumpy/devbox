@@ -15,6 +15,8 @@ import { NextMachine } from "@/components/setup-second";
 import { SetupHead } from "@/components/setup-top";
 import { SETUP_GRID, SETUP_MAIN, SETUP_SIDE } from "@/components/setups-frame";
 import { useSettledSignIns, useSigningIns } from "@/components/sign-in";
+import { dialogs } from "@/proto/dialogs-store";
+import { SetupHolds } from "@/proto/pages";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { router } from "@/lib/route";
@@ -123,14 +125,7 @@ const Overview = ({
         </SetupMachines>
       </div>
       <div className={SETUP_MAIN}>
-        <SetupOverview
-          machines={machines}
-          onAdd={onAdd}
-          onPick={setPicking}
-          picking={picking}
-          setup={setup}
-          view={view}
-        />
+        <SetupHolds />
       </div>
     </div>
   );
@@ -166,7 +161,7 @@ export const SetupPage = ({
     <SaidContext value={setSaid}>
       <SetupHead
         onAdd={() => {
-          setAdding("skill");
+          dialogs.open({ kind: "find", to: "setup" });
         }}
         said={said}
         setup={setup}

@@ -29,6 +29,7 @@ import { Help } from "@/components/help";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { Late } from "@/components/late";
+import { NewGets, StartStep } from "@/proto/new-machine";
 import { AccountsFollow, LikeStep } from "@/components/like-machine";
 import { RunMark } from "@/components/mark";
 import { AllowedOps } from "@/components/op-ticks";
@@ -772,12 +773,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       <div className="bg-page flex flex-col gap-4 px-4 pt-4 pb-4">
         <ol className="flex flex-col gap-6">
           {sources.length === 0 ? null : (
-            <LikeStep
-              dispatch={dispatch}
-              from={from}
-              machines={sources}
-              sheet={sheet}
-            />
+            <StartStep machines={sources} />
           )}
           {way === "install" ? (
             <InstallStep
@@ -818,12 +814,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
         </ol>
       </div>
       <fieldset className="min-w-0" disabled={!editable(sheet)}>
-        <Gets
-          dispatch={dispatch}
-          fleet={fleetSkills(machines)}
-          from={from}
-          sheet={sheet}
-        />
+        <NewGets />
         {enroll && way === "paste" ? (
           <div className="bg-fg/4 border-line border-t px-4 py-3">
             <AllowedOps

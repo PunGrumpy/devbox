@@ -201,6 +201,11 @@ export const stepsOf = (
           ] satisfies Step[]);
     }
 
+    case "skills": {
+      const { name } = route as { name?: string };
+      return (name === undefined ? [{ href: null, label: "Skills", title: true }] : [{ href: hrefOf({ kind: "skills" } as Route), label: "Skills" }, { href: null, label: name, title: true }]) as Step[];
+    }
+
     case "project": {
       return [
         PROJECTS_STEP,

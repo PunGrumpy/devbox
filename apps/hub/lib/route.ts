@@ -1,3 +1,4 @@
+import { namedBy, tokenOf } from "@/proto/data";
 import { AGENT_STATUSES } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
 import { HOSTED_BOX_IDS } from "@/lib/hosted-boxes";
@@ -250,6 +251,7 @@ export type Route =
       machines?: readonly string[];
     }
   | { kind: "setups" }
+  | { kind: "skills"; name?: string; on?: string; show?: string }
   | { kind: "storage" }
   | {
       kind: "topology";
@@ -759,6 +761,7 @@ const PLAIN = new Map<string, Route>([
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
   [STORAGE, { kind: "storage" }],
+  ["skills", { kind: "skills" }],
   [`${ACTIVITY}/record`, { kind: "activity", show: "all" }],
 ]);
 
@@ -824,6 +827,12 @@ const parsePath = (path: string) => {
 
   if (isUnder(path, TOPOLOGY, TOPOLOGY_PICK)) {
     return topologyOf(path.slice(TOPOLOGY_PICK.length));
+  }
+
+  if (/^skills(?:[/?]|$)/u.test(path)) {
+    const [at = "", ask = ""] = path.slice("skills".length).split("?");
+    const params = new URLSearchParams(ask);
+    return { kind: "skills", name: namedBy(decoded(at.replace(/^\//u, ""))) || undefined, on: params.get("on") ?? undefined, show: params.get("show") ?? undefined } as Route;
   }
 
   const page = PLAIN.get(path);
@@ -1137,6 +1146,12 @@ const pathOf = (route: Route) => {
 
     case "project-form": {
       return projectFormPath(route);
+    }
+
+    case "skills": {
+      const { name, on, show } = route as { name?: string; on?: string; show?: string };
+      const ask = new URLSearchParams(Object.entries({ on, show }).filter((each): each is [string, string] => each[1] !== undefined)).toString();
+      return `skills${name === undefined ? "" : `/${tokenOf(name)}`}${ask === "" ? "" : `?${ask}`}`;
     }
 
     case "topology": {

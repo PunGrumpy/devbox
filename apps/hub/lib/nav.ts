@@ -1,3 +1,4 @@
+import { VERSION } from "@/proto/data";
 import type { OutlineName } from "@/components/icons";
 import { needsText } from "@/lib/agents";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
@@ -81,6 +82,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
         to: { kind: "machines", state: null },
       },
       { icon: "setups", label: "Setups", to: { kind: "setups" } },
+      ...(VERSION === "C" ? [] : [{ icon: "book" as const, label: "Skills", to: { kind: "skills" } as const }]),
       {
         counts: "agents",
         icon: "agents",
