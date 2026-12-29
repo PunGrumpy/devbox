@@ -8,12 +8,8 @@ import { calledOf, viewOf } from "@/lib/setups-view";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import type { Random } from "../../../packages/cli/test/search/search";
-import {
-  isSameThing,
-  missingOn,
-  standingsOf,
-  THING_KINDS,
-} from "../../../packages/machine/src/setup";
+import { unsaid } from "../../../packages/cli/test/support/setups";
+import { isSameThing, THING_KINDS } from "../../../packages/machine/src/setup";
 import type {
   Setup,
   Stand,
@@ -21,6 +17,7 @@ import type {
   ThingId,
 } from "../../../packages/machine/src/setup";
 import { question } from "./support/buttons";
+import { setUp } from "./support/copying";
 import { fleetFor, taken, thingsFor } from "./support/setups-fleet";
 import { setupsPage } from "./support/setups-page";
 import { offline } from "./support/setups-pair";
@@ -34,6 +31,7 @@ const page = setupsPage();
 const SEEDS = Array.from({ length: 8 }, (_, seed) => seed);
 
 interface Said {
+  readonly counts?: ReadonlyMap<string, number>;
   readonly ends: readonly string[];
   readonly gets: readonly string[];
   readonly isLoose?: boolean;
@@ -124,17 +122,40 @@ const countedIn = (words: string) => {
     );
 };
 
-const lackingIn = ({ machines, setup }: Fleet) => {
-  const lacks = new Map(
-    (setup === null ? [] : standingsOf(setup, machines)).map((each) => [
-      each.machine,
-      missingOn(each),
-    ])
-  );
+const isListed = (all: readonly string[] | undefined, id: string) =>
+  all?.some((each) => each.toLowerCase() === id.toLowerCase()) === true;
 
-  return (machine: string, things: readonly ThingId[]) =>
-    within(lacks.get(machine) ?? [])(things);
-};
+const saysItHas =
+  ({ accounts = [], chosen, runs, t3 }: Machine) =>
+  ({ id, kind }: ThingId) =>
+    ({
+      account: isListed(
+        accounts.map((each) => `${each.driver}:${each.id}`),
+        id
+      ),
+      agent: isListed(chosen?.agents, id),
+      app: id === "t3" ? t3 !== null : isListed(chosen?.apps, id),
+      skill:
+        runs?.at(0)?.status !== "failed" && isListed(chosen?.skills ?? [], id),
+      tool: isListed(chosen?.tools, id),
+    })[kind];
+
+const BEHIND = /^(?<count>\d{1,3}) things? behind$/u;
+
+const textIn = (row: Element, selector: string) =>
+  row.querySelector(selector)?.textContent ?? "";
+
+const behindOnPage = () =>
+  new Map(
+    [...document.querySelectorAll("main li")].flatMap((row) => {
+      const [machine] = row.querySelectorAll("a");
+      const count = BEHIND.exec(textIn(row, "p"))?.groups?.count;
+
+      return count === undefined || machine === undefined
+        ? []
+        : [[nameOf(machine), Number(count)] as const];
+    })
+  );
 
 const addedSchema = z.object({
   add: z.array(z.object({ id: z.string(), kind: z.enum(THING_KINDS) })),
@@ -146,7 +167,7 @@ const holdsAdded = (_: string, things: readonly ThingId[]) => {
   return added.success && within(added.data.add)(things);
 };
 
-const byQuestion = ({ gets, holds, isLoose }: Partial<Said>) =>
+const byQuestion = ({ counts, gets, holds, isLoose }: Partial<Said>) =>
   ({
     press: async () => {
       await click(lastButton(question()));
@@ -155,10 +176,11 @@ const byQuestion = ({ gets, holds, isLoose }: Partial<Said>) =>
       const text = textOf("[role=dialog] p");
 
       return {
+        counts,
+        isLoose,
         ends: endsIn(text),
         gets: gets ?? getsIn(text),
         holds: holds ?? holdsAdded,
-        isLoose,
       };
     },
   }) satisfies Pressing;
@@ -295,7 +317,19 @@ const inMenu = (answer: NonNullable<Stand>["answer"], says: RegExp) =>
     );
   }) satisfies Way;
 
-const byPress = (says: RegExp) =>
+const withoutWhatItHas =
+  ({ machines }: Fleet, counts: ReadonlyMap<string, number>) =>
+  (machine: string, things: readonly ThingId[]) => {
+    const it = machines.find(({ name }) => name === machine);
+
+    return (
+      it !== undefined &&
+      things.length <= (counts.get(machine) ?? things.length) &&
+      !things.some(saysItHas(it))
+    );
+  };
+
+const byLine = (says: RegExp) =>
   (async (random) => {
     const button = await Promise.resolve(pickOf(random, thatSay(says)));
 
@@ -304,12 +338,29 @@ const byPress = (says: RegExp) =>
     }
 
     const label = nameOf(button);
+    const find = () => thatSay(says).find((each) => nameOf(each) === label);
 
-    return byLabel(
-      () => thatSay(says).find((each) => nameOf(each) === label),
-      says,
-      lackingIn
-    );
+    return {
+      press: async () => {
+        await click(find());
+      },
+      said: (fleet) => {
+        const counts = behindOnPage();
+
+        const gets = / and \d+ more$/u.test(label)
+          ? [...counts.keys()]
+          : namesIn(says.exec(label)?.groups?.names);
+
+        return find() === undefined
+          ? NOBODY
+          : {
+              counts,
+              gets,
+              ends: [],
+              holds: withoutWhatItHas(fleet, counts),
+            };
+      },
+    };
   }) satisfies Way;
 
 const formSays = (rows: string, says: RegExp, text: string) => {
@@ -396,9 +447,9 @@ const WAYS = [
   [
     "Update",
     "everybody",
-    byPress(/^(?:Go on|Try again|Update) (?<names>[\w-]+)$/u),
+    byLine(/^(?:Go on|Try again|Update) (?<names>[\w-]+)$/u),
   ],
-  ["Update all", "everybody", byPress(/^Update (?<names>.+ and .+)$/u)],
+  ["Update all", "everybody", byLine(/^Update (?<names>.+ and .+)$/u)],
   ["the linking form", "none", linkForm],
   ["the linking form of a setup that has a list", "nobody", linkForm],
   ["the joining form", "some", joinForm],
@@ -469,7 +520,63 @@ const oneOf = (random: Random, first: readonly Machine[], world: World) =>
   pickOf(random, first.length > 0 && random.int(3) > 0 ? first : world.machines)
     ?.name ?? "";
 
+const T3 = setUp("any", { apps: ["t3"] }).t3;
+
+const replaced = (random: Random, { name }: Machine) =>
+  random.pick([
+    setUp(name, { apps: ["t3"] }),
+    unsaid(setUp(name, { apps: ["t3"] }, { t3: null })),
+    setUp(name),
+  ]) satisfies Machine;
+
+const running = (random: Random) => ({
+  ...waiting,
+  endedAt: null,
+  id: "20261202-111500-0a1b",
+  status: "running",
+  tail: [],
+  what: random.pick(["apply", "copy", "install"]),
+});
+
+const changed = (random: Random, machine: Machine) =>
+  random.pick<() => Machine>([
+    () => offline(machine),
+    () => offline(machine),
+    () => taken(machine, thingsFor(random)),
+    () => taken(machine, thingsFor(random)),
+    () => replaced(random, machine),
+    () => ({ ...machine, t3: machine.t3 === null ? T3 : null }),
+    () => ({ ...machine, runs: [running(random)] }),
+    () => ({ ...machine, runs: [waiting] }),
+  ])();
+
+const comesOrGoes = (random: Random, world: World) => {
+  const lost = [...world.whole.values()].filter(
+    ({ name }) => !world.machines.some((machine) => machine.name === name)
+  );
+
+  if (lost.length > 0 && random.int(3) > 0) {
+    world.machines = [...world.machines, ...lost.slice(0, 1)];
+
+    return true;
+  }
+
+  if (world.machines.length < 2 || random.int(6) > 0) {
+    return false;
+  }
+
+  const gone = pickOf(random, world.machines);
+
+  world.machines = world.machines.filter((machine) => machine !== gone);
+
+  return true;
+};
+
 const changeMachine = (random: Random, world: World) => {
+  if (comesOrGoes(random, world)) {
+    return;
+  }
+
   const off = world.machines.filter(({ state }) => state === "offline");
   const name = oneOf(random, off, world);
   const whole = world.whole.get(name);
@@ -479,13 +586,7 @@ const changeMachine = (random: Random, world: World) => {
       return machine;
     }
 
-    if (machine.state === "offline") {
-      return whole;
-    }
-
-    return random.int(2) === 0
-      ? offline(machine)
-      : taken(machine, thingsFor(random));
+    return machine.state === "offline" ? whole : changed(random, machine);
   });
 };
 
@@ -543,7 +644,6 @@ const changeSome = async (random: Random, world: World) => {
 const ableTo = (machine: Machine) =>
   ({
     ...machine,
-    accounts: machine.accounts ?? [],
     installed: {
       agents: machine.chosen?.agents ?? [],
       tools: machine.chosen?.tools ?? [],
@@ -606,15 +706,28 @@ const inOrder = (names: readonly (string | undefined)[]) =>
     .toSorted((a, b) => a.localeCompare(b))
     .join(", ");
 
+const countIn = (machine: string, copies: readonly Copy[]) =>
+  copies.flatMap((copy) => (copy.to === machine ? thingsIn(copy) : [])).length;
+
 const short = (
   copies: readonly Copy[],
-  { ends, gets, isLoose = false }: Said
+  { counts, ends, gets, isLoose = false }: Said
 ) => {
   const ended = copies.filter(({ restart }) => restart);
   const said = `${inOrder(gets)}, and a restart on ${inOrder(ends)}`;
   const sent = `${inOrder(copies.map(({ to }) => to))}, and a restart on ${inOrder(ended.map(({ to }) => to))}`;
 
-  return isLoose || said === sent ? [] : [`it said ${said}, and sent ${sent}`];
+  return [
+    isLoose || said === sent ? null : `it said ${said}, and sent ${sent}`,
+    ...gets.map((name) => {
+      const count = countIn(name, copies);
+      const behind = counts?.get(name) ?? count;
+
+      return behind === count
+        ? null
+        : `${name} was ${behind} behind, and got ${count}`;
+    }),
+  ].filter((each) => each !== null);
 };
 
 const sentBy = new Set<string>();

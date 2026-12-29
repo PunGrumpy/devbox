@@ -37,6 +37,14 @@ export const account = (id: string, sameAs?: number, name = id) =>
 
 type Chosen = NonNullable<MachineHere["chosen"]>;
 
+/** `machine` while T3 Code there has not said which accounts it has. */
+export const unsaid = <
+  Told extends Pick<MachineHere, "name"> & { readonly accounts?: unknown },
+>({
+  accounts: _,
+  ...machine
+}: Told) => machine;
+
 /** A machine that is on and has all it chose. */
 export const machineHere = (
   name: string,
