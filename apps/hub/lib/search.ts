@@ -404,8 +404,8 @@ const PAGES: readonly Page[] = [
     to: { kind: "settings", section: "profile" },
   },
   {
-    excerpt: "Light, dark or as your system has it.",
-    keywords: ["settings", "theme", "dark", "light", "mode", "sidebar"],
+    excerpt: "Light or dark, and which pages the sidebar lists.",
+    keywords: ["settings", "theme", "dark", "light", "mode", "sidebar", "hide"],
     title: "Appearance",
     to: { kind: "settings", section: "appearance" },
   },

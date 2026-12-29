@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { PropsWithChildren, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { AddDialogs } from "@/components/adding";
 import { BackupSetup } from "@/components/backup-setup";
@@ -18,7 +18,7 @@ import { Databases } from "@/components/databases";
 import { Dotfiles } from "@/components/dotfiles";
 import { Factory } from "@/components/factory";
 import { QUIET_LINK, SHEET } from "@/components/frame";
-import { FOLD_KEY, useChords, useHeldKey } from "@/components/go-keys";
+import { useChords, useHeldKey } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
 import { Invited } from "@/components/invited";
 import { LoginGate } from "@/components/login";
@@ -45,7 +45,8 @@ import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { Settings } from "@/components/settings";
-import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
+import { Shell, SideEdge, SideOpener } from "@/components/side-fold";
+import { Sidebar, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
 import { Storage } from "@/components/storage";
 import { SubjectMark } from "@/components/subject-mark";
@@ -83,7 +84,7 @@ import { madeInvitesStore } from "@/lib/made-invites";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
-import { keepFocus, noteMachine } from "@/lib/page-focus";
+import { noteMachine } from "@/lib/page-focus";
 import { refreshParts } from "@/lib/part-refresh";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
@@ -125,7 +126,6 @@ import { DEFAULT_SORT, tableRows } from "@/lib/table";
 import type { Row, Sort } from "@/lib/table";
 import { followTheme } from "@/lib/theme";
 import { machineUsage } from "@/lib/usage";
-import { sidePreference } from "@/lib/view";
 
 const getShortcut = () =>
   /Macintosh|Mac OS X/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
@@ -435,43 +435,6 @@ interface PageProps {
   snapshot: Snapshot;
   status: HubStatus;
 }
-
-const useFocusOnFold = (side: "folded" | "shown") => {
-  useLayoutEffect(() => {
-    const [inSidebar, inBar] = document.querySelectorAll<HTMLElement>(
-      `[aria-keyshortcuts="${FOLD_KEY}"]`
-    );
-
-    const focused = document.activeElement;
-
-    if (side === "shown" && focused === inBar) {
-      inSidebar?.focus();
-    } else if (
-      side === "folded" &&
-      inSidebar?.closest(".side")?.contains(focused) === true
-    ) {
-      inBar?.focus();
-    }
-  }, [side]);
-};
-
-const Shell = ({ children }: PropsWithChildren) => {
-  const side = useSyncExternalStore(
-    sidePreference.subscribe,
-    sidePreference.get,
-    sidePreference.getServer
-  );
-
-  useFocusOnFold(side);
-
-  useEffect(keepFocus, []);
-
-  return (
-    <div className="group/shell shell min-h-dvh" data-side={side}>
-      {children}
-    </div>
-  );
-};
 
 const PROJECTS_PAGES: ReadonlySet<Route["kind"]> = new Set([
   "domains",
@@ -814,7 +777,7 @@ export const HubPage = ({
       tabIndex={-1}
     >
       <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
-        <SideToggle className="pointer-fine:side:group-data-[side=folded]/shell:grid hidden" />
+        <SideOpener {...nav} />
         <Crumb
           fleet={{ machines, marks, projects: projects.projects }}
           route={route}

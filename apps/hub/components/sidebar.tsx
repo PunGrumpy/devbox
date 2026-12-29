@@ -5,60 +5,28 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
-import {
-  ChevronIcon,
-  HubLogo,
-  Outline,
-  SidebarIcon,
-  UpDownIcon,
-} from "@/components/icons";
+import { ChevronIcon, HubLogo, Outline, UpDownIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
+import { SideToggle } from "@/components/side-fold";
+import { SideLists } from "@/components/side-lists";
 import { Tip } from "@/components/tip";
+import { useListed } from "@/components/use-listed";
 import { needCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
 import { DOCS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
-import { areasFor, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
-import type { Area } from "@/lib/nav";
+import { areasFor, currentOf, navLevelOf, SETTINGS_GROUPS } from "@/lib/nav";
+import type { Area, NavLevel } from "@/lib/nav";
 import type { Project } from "@/lib/projects";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { NO_OFFERS } from "@/lib/search";
 import type { Offers } from "@/lib/search";
-import { sidePeek, sidePreference, toggleSide } from "@/lib/view";
-
-/** A round 28 px button that holds one glyph, as the two at the head of Linear's sidebar are. */
-export const ROUND =
-  "text-muted hover:text-fg hover:bg-fg/4 focus-visible:text-fg size-7 shrink-0 cursor-pointer place-items-center rounded-full";
-
-/** Folds the sidebar away or brings it back, as the `[` key does. A touch screen has neither: its sidebar stays. */
-export const SideToggle = ({ className = "" }: { className?: string }) => {
-  const folded =
-    useSyncExternalStore(
-      sidePreference.subscribe,
-      sidePreference.get,
-      sidePreference.getServer
-    ) === "folded";
-
-  const label = folded ? "Show sidebar" : "Hide sidebar";
-
-  return (
-    <Tip keys={["["]} label={label}>
-      <button
-        aria-keyshortcuts="["
-        aria-label={label}
-        className={`${ROUND} ${className || "hidden pointer-fine:grid"}`}
-        onClick={toggleSide}
-        type="button"
-      >
-        <SidebarIcon className="size-4" />
-      </button>
-    </Tip>
-  );
-};
+import { mouseOn, sidebar } from "@/lib/side";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 export const Wordmark = () => (
   <div className="flex items-center gap-2">
@@ -74,11 +42,12 @@ export const SIDE_ROW =
   "text-nav font-medium flex h-7 min-w-0 items-center gap-2 rounded-row px-2 pointer-coarse:h-11";
 
 const CLASSES = {
-  calm: "bg-fg/8 text-fg text-tiny",
+  calm: "text-muted",
   group: "flex flex-col gap-px",
-  link: `${SIDE_ROW} text-muted aria-[current]:text-fg hover:text-fg aria-[current]:bg-fg/8 hover:bg-fg/4`,
-  urgent: "bg-destructive/12 text-fg text-tiny",
-  waiting: "ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
+  link: `${SIDE_ROW} text-muted hover:text-fg hover:bg-fg/4 lit select-none`,
+  urgent: "bg-destructive/12 text-fg",
+  waiting:
+    "text-tiny ml-auto min-w-4 rounded-full px-1 text-center tabular-nums",
 };
 
 /** The title over a group of rows, which is no button: the list is short enough to stay open. */
@@ -105,6 +74,7 @@ const Row = ({
       aria-current={currentOf(route, to)}
       aria-keyshortcuts={keys?.join(" ")}
       className={CLASSES.link}
+      draggable={false}
       href={hrefOf(to)}
       onClick={onNavigate}
     >
@@ -196,12 +166,22 @@ const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
   );
 
   return (
-    <PageLink className={CLASSES.link} href={hrefOf(to)} onClick={onNavigate}>
+    <PageLink
+      className={CLASSES.link}
+      draggable={false}
+      href={hrefOf(to)}
+      onClick={onNavigate}
+    >
       <Outline className="size-3.5 shrink-0" name="back" />
       Back
     </PageLink>
   );
 };
+
+interface NavListProps extends NavProps {
+  /** Which list to show: the one the page belongs to when left out. */
+  level?: NavLevel;
+}
 
 /**
  * The hub's areas, which the desktop's sidebar and the phone's menu both list. The rows are the same
@@ -210,17 +190,19 @@ const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
  * way back to the page it was opened from.
  */
 export const Nav = ({
+  level,
   looks = 0,
   machines,
   offers = NO_OFFERS,
   onNavigate,
   route,
   urgent = 0,
-}: NavProps) => {
+}: NavListProps) => {
   const list = useRowKeys();
+  const listed = useListed(route);
   const id = useId();
   const counts = { looks, agents: needCount({ machines }) };
-  const inSettings = route.kind === "settings";
+  const inSettings = (level ?? navLevelOf(route)) === "settings";
 
   return (
     <nav
@@ -229,7 +211,7 @@ export const Nav = ({
       ref={list}
     >
       {inSettings ? <Back onNavigate={onNavigate} /> : null}
-      {(inSettings ? SETTINGS_GROUPS : areasFor(offers)).map(
+      {(inSettings ? SETTINGS_GROUPS : areasFor(offers, listed)).map(
         ({ areas, title }) => (
           <div
             aria-labelledby={title === null ? undefined : `${id}-${title}`}
@@ -344,40 +326,44 @@ export const HubFoot = ({
   onSignOut,
   signedInAs,
   status,
-}: FootProps) => (
-  <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
-    <Menu>
-      <MenuTrigger className="hover:bg-fg/4 data-open:bg-fg/4 rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-3 py-2 pr-3 pl-2 text-left transition-[background-color] duration-(--speed-quick)">
-        <PersonMark user={signedInAs} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm">
-            {signedInAs === null
-              ? "devbox hub"
-              : signedInAs.name || signedInAs.login}
+}: FootProps) => {
+  const menu = useMenuOpen();
+
+  return (
+    <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
+      <Menu {...menu}>
+        <MenuTrigger className="hover:bg-fg/4 data-open:bg-fg/4 rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-3 py-2 pr-3 pl-2 text-left transition-[background-color] duration-(--speed-quick)">
+          <PersonMark user={signedInAs} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm">
+              {signedInAs === null
+                ? "devbox hub"
+                : signedInAs.name || signedInAs.login}
+            </span>
+            <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
+              <span className="truncate">{status}</span>
+              {failing ? <SeverityMark severity="warning" /> : null}
+            </span>
           </span>
-          <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
-            {failing ? <SeverityMark severity="warning" /> : null}
-            <span className="truncate">{status}</span>
-          </span>
-        </span>
-        <UpDownIcon className="text-muted size-4 shrink-0" />
-      </MenuTrigger>
-      <MenuContent
-        align="start"
-        className={`${POPUP} max-w-52 outline-none`}
-        side="top"
-        sideOffset={6}
-      >
-        <AccountItems
-          item={POPUP_ITEM}
-          onRefresh={onRefresh}
-          onSignOut={onSignOut}
-          signedInAs={signedInAs}
-        />
-      </MenuContent>
-    </Menu>
-  </div>
-);
+          <UpDownIcon className="text-muted size-4 shrink-0" />
+        </MenuTrigger>
+        <MenuContent
+          align="start"
+          className={`${POPUP} max-w-52 outline-none`}
+          side="top"
+          sideOffset={6}
+        >
+          <AccountItems
+            item={POPUP_ITEM}
+            onRefresh={onRefresh}
+            onSignOut={onSignOut}
+            signedInAs={signedInAs}
+          />
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+};
 
 const ACCOUNT_ITEM =
   "text-nav data-highlighted:bg-fg/8 rounded-row grid h-8 cursor-pointer items-center px-2 outline-none select-none";
@@ -400,73 +386,52 @@ const Account = ({
   onSignOut,
   signedInAs,
   status,
-}: FootProps) => (
-  <Menu>
-    <MenuTrigger
-      aria-description={status}
-      className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
-    >
-      <AccountMark image={signedInAs?.image ?? null} />
-      <span className="truncate">
-        {signedInAs === null
-          ? "devbox hub"
-          : signedInAs.name || signedInAs.login}
-      </span>
-      {failing ? <SeverityMark severity="warning" /> : null}
-      <ChevronIcon className="text-muted size-2.5 shrink-0 rotate-180" />
-    </MenuTrigger>
-    <MenuContent
-      align="start"
-      className={`${POPUP} w-[14.125rem] origin-top-left transition-[opacity,scale] duration-(--speed-enter) outline-none data-starting-style:scale-[0.98] motion-reduce:scale-100`}
-      side="bottom"
-      sideOffset={4}
-    >
-      <AccountItems
-        item={ACCOUNT_ITEM}
-        onRefresh={onRefresh}
-        onSignOut={onSignOut}
-        signedInAs={signedInAs}
-      />
-    </MenuContent>
-  </Menu>
-);
-
-const REST_MS = 420;
-
-/**
- * The window's left edge while the sidebar is folded. A mouse that rests on it for 420 ms slides
- * the sidebar back over the page, as Linear's does, and one that only passes brings nothing.
- */
-export const SideEdge = () => {
-  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(
-    () => () => {
-      clearTimeout(resting.current);
-    },
-    []
-  );
+}: FootProps) => {
+  const { onOpenChange, open } = useMenuOpen();
 
   return (
-    <div
-      aria-hidden="true"
-      className="side-edge"
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") {
-          resting.current = setTimeout(() => {
-            sidePeek.set("open");
-          }, REST_MS);
-        }
+    <Menu
+      onOpenChange={(next, details) => {
+        onOpenChange(next, details);
+        sidebar.send(next ? "menu opens" : "menu shuts");
       }}
-      onPointerLeave={() => {
-        clearTimeout(resting.current);
-      }}
-    />
+      open={open}
+    >
+      <MenuTrigger
+        aria-description={status}
+        className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav relative flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
+      >
+        <AccountMark image={signedInAs?.image ?? null} />
+        <span className="truncate">
+          {signedInAs === null
+            ? "devbox hub"
+            : signedInAs.name || signedInAs.login}
+        </span>
+        <ChevronIcon className="text-muted size-2.5 shrink-0 rotate-180" />
+        {failing ? (
+          <span className="absolute inset-y-0 left-full grid place-items-center">
+            <SeverityMark severity="warning" />
+          </span>
+        ) : null}
+      </MenuTrigger>
+      <MenuContent
+        align="start"
+        className={`${POPUP} w-[14.125rem] origin-top-left transition-[opacity,scale] duration-(--speed-enter) outline-none data-starting-style:scale-[0.98] motion-reduce:scale-100`}
+        side="bottom"
+        sideOffset={4}
+      >
+        <AccountItems
+          item={ACCOUNT_ITEM}
+          onRefresh={onRefresh}
+          onSignOut={onSignOut}
+          signedInAs={signedInAs}
+        />
+      </MenuContent>
+    </Menu>
   );
 };
 
-const hasOpenMenu = (side: HTMLElement) =>
-  side.querySelector('[aria-expanded="true"][aria-haspopup]') !== null;
+const ON_SIDE = mouseOn("side");
 
 interface SidebarProps extends NavProps, FootProps {
   now: number;
@@ -486,46 +451,30 @@ export const Sidebar = ({
   signedInAs,
   status,
   ...nav
-}: SidebarProps) => {
-  const peek = useSyncExternalStore(
-    sidePeek.subscribe,
-    sidePeek.get,
-    sidePeek.getServer
-  );
-
-  return (
-    <aside
-      className="side max-side:hidden"
-      data-peek={peek ?? undefined}
-      onPointerLeave={(event) => {
-        if (peek === "open" && !hasOpenMenu(event.currentTarget)) {
-          sidePeek.set("shut");
-        }
-      }}
-    >
-      <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
-        <div className="flex min-w-0 flex-1">
-          <Account
-            failing={failing}
-            onRefresh={onRefresh}
-            onSignOut={onSignOut}
-            signedInAs={signedInAs}
-            status={status}
-          />
-        </div>
-        <Search
-          machines={nav.machines}
-          now={now}
-          offers={nav.offers}
-          onJump={onJump}
-          projects={projects ?? undefined}
-          shortcut={shortcut}
+}: SidebarProps) => (
+  <aside className="side max-side:hidden" {...ON_SIDE}>
+    <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
+      <div className="flex min-w-0 flex-1">
+        <Account
+          failing={failing}
+          onRefresh={onRefresh}
+          onSignOut={onSignOut}
+          signedInAs={signedInAs}
+          status={status}
         />
-        <SideToggle />
       </div>
-      <div className="min-h-0 flex-1 scroll-pt-3 scroll-pb-12 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-2 pb-12">
-        <Nav {...nav} />
-      </div>
-    </aside>
-  );
-};
+      <Search
+        machines={nav.machines}
+        now={now}
+        offers={nav.offers}
+        onJump={onJump}
+        projects={projects ?? undefined}
+        shortcut={shortcut}
+      />
+      <SideToggle />
+    </div>
+    <SideLists route={nav.route}>
+      {(route, level) => <Nav {...nav} level={level} route={route} />}
+    </SideLists>
+  </aside>
+);

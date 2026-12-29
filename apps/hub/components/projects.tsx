@@ -138,7 +138,7 @@ const RowView = ({ now, row: { machine, project, standing } }: RowProps) => {
   return (
     <>
       <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
-        <td>
+        <td data-narrow="name">
           <RowName
             about={sourceText(project)}
             href={hrefOf({
@@ -151,13 +151,13 @@ const RowView = ({ now, row: { machine, project, standing } }: RowProps) => {
             name={project.name}
           />
         </td>
-        <td>
+        <td data-narrow="state">
           <StandingText project={project} standing={standing} />
         </td>
         <td>
           <Live now={now} project={project} />
         </td>
-        <td>
+        <td data-narrow="fact">
           <span className="flex items-center gap-2">
             {machine === null ? null : <SystemMark machine={machine} />}
             <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">

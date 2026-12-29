@@ -1,5 +1,6 @@
 import type { OutlineName } from "@/components/icons";
-import { SETTINGS_LABEL } from "@/lib/route";
+import { needsText } from "@/lib/agents";
+import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offer, Offers } from "@/lib/search";
 
@@ -133,15 +134,46 @@ export const SETTINGS_GROUPS: readonly AreaGroup[] = [
   },
 ];
 
-/** The groups a hub with `offers` has, without the areas it lacks. */
-export const areasFor = (offers: Offers) =>
+/** The groups of a hub with `offers`, or of one that has yet to say, without the areas it lacks and those `isIn` leaves out. */
+export const areasFor = (
+  offers: Offers | null,
+  isIn: (to: Route) => boolean = () => true
+) =>
   AREA_GROUPS.flatMap(({ areas, title }) => {
     const has = areas.filter(
-      ({ offer }) => offer === undefined || offers.has(offer)
+      ({ offer, to }) =>
+        (offers === null || offer === undefined || offers.has(offer)) &&
+        isIn(to)
     );
 
     return has.length === 0 ? [] : [{ areas: has, title } satisfies AreaGroup];
   });
+
+/** Which of its two lists the sidebar shows: the hub's areas, or the parts of Settings. */
+export type NavLevel = "areas" | "settings";
+
+/** The list that a page belongs to. */
+export const navLevelOf = (route: Route | null) =>
+  (route?.kind === "settings" ? "settings" : "areas") satisfies NavLevel;
+
+interface Waiting {
+  /** How many agents need the person. */
+  readonly agents: number;
+  /** How many things need a look. */
+  readonly looks: number;
+  /** How many of those need it now. */
+  readonly urgent: number;
+}
+
+/** What the sidebar's counts say, in words, for where its rows do not show, and whether some of it needs the person now. */
+export const waitsOf = ({ agents, looks, urgent }: Waiting) => ({
+  isUrgent: agents + urgent > 0,
+  waits: [
+    looks > 0 && `${looks} ${looks === 1 ? "needs" : "need"} a look`,
+    urgent > 0 && `${urgent} now`,
+    agents > 0 && needsText(agents),
+  ].filter((said) => said !== false),
+});
 
 const HELD_BY = new Map<Route["kind"], Route["kind"]>([
   ["backup-setup", "backups"],
@@ -170,3 +202,21 @@ export const currentOf = (route: Route, to: Route) => {
 
   return HELD_BY.get(route.kind) === to.kind ? "true" : undefined;
 };
+
+const STAYS: ReadonlySet<Route["kind"]> = new Set([
+  "look",
+  "overview",
+  "settings",
+]);
+
+/** Whether a person may take the area at `to` out of the sidebar. What waits, and the ways home and back to here, stay. */
+export const mayHide = (to: Route) => !STAYS.has(to.kind);
+
+/**
+ * Whether the sidebar lists the area at `to`, with `hidden` as the browser keeps it. One that the
+ * person took out is there while it holds the page at `open`, so they see where they are.
+ */
+export const isListed = (to: Route, hidden: string, open: Route) =>
+  !mayHide(to) ||
+  !hidden.split(" ").includes(hrefOf(to)) ||
+  currentOf(open, to) !== undefined;

@@ -96,20 +96,20 @@ const Standing = ({
   said,
   state,
 }: Pick<ShellProps, "act" | "said"> & Pick<BackupRow, "state">) => (
-  <span className="flex items-center gap-4">
+  <span className="flex items-center gap-4 @max-[40rem]:contents">
     <span
       className={`flex items-center gap-2 ${isTrouble(state) ? "text-fg" : "text-muted"}`}
     >
       <StateMark state={state} />
       {said ?? BACKUP_TEXT[state]}
     </span>
-    <span className="relative z-1 flex empty:hidden">{act}</span>
+    <span className="row-act relative z-1 flex empty:hidden">{act}</span>
   </span>
 );
 
 const Shell = ({ act, menu, now, row, said }: ShellProps) => (
   <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
-    <td>
+    <td data-narrow="name">
       <RowName
         about={row.about}
         href={hrefOf(row.to)}
@@ -117,11 +117,17 @@ const Shell = ({ act, menu, now, row, said }: ShellProps) => (
         name={row.name}
       />
     </td>
-    <td>
+    <td data-narrow="state">
       <Standing act={act} said={said} state={row.state} />
     </td>
-    <td className="text-muted w-full">
-      {row.worked === null ? "None" : <When at={row.worked} now={now} />}
+    <td className="text-muted @min-[40rem]:w-full" data-narrow="fact">
+      {row.worked === null ? (
+        <span className="@max-[40rem]:after:content-['_worked_yet']">None</span>
+      ) : (
+        <span className="@max-[40rem]:before:content-['Worked_']">
+          <When at={row.worked} now={now} />
+        </span>
+      )}
       {row.size === undefined || row.size === null ? null : (
         <span className="tabular-nums">{`, ${row.size}`}</span>
       )}

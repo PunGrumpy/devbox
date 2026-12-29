@@ -1,8 +1,14 @@
 import * as screen from "./screen";
+import { followMoves, spotAt } from "./side";
 import { endOpening } from "./unasked";
 
 declare global {
-  var bot: typeof screen & { readonly endOpening: typeof endOpening };
+  var bot: typeof screen & {
+    readonly endOpening: typeof endOpening;
+    readonly spotAt: typeof spotAt;
+  };
 }
 
-globalThis.bot = { ...screen, endOpening };
+followMoves();
+
+globalThis.bot = { ...screen, endOpening, spotAt };
