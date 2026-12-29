@@ -10,10 +10,12 @@ const HTTP_TOO_MANY = 429;
 const ON_GITHUB =
   /^https:\/\/github\.com\/(?<repo>[\w~-][\w.~-]*\/[\w~-][\w.~-]*?)(?:\.git)?$/u;
 
+const FIRST_LETTER = 65;
+
 const LONG = Array.from(
   { length: 24 },
   (_, index) =>
-    `CUSTOMER_ONBOARDING_PRIMARY_READ_WRITE_DATABASE_CONNECTION_URL_${index}`
+    `CUSTOMER_ONBOARDING_PRIMARY_READ_WRITE_DATABASE_CONNECTION_URL_${String.fromCodePoint(FIRST_LETTER + index)}`
 );
 
 const SAID = new Map<string, Partial<RepoSaid>>([

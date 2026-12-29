@@ -61,7 +61,11 @@ const others = new Map<Dataset, readonly Person[]>([
     "worst",
     [
       unnamed("18446744073709551615"),
-      added("99887766554433", "a".repeat(39), "member"),
+      added(
+        "99887766554433",
+        "konstantin-papadopoulos-northwind-indus",
+        "member"
+      ),
       added("8", "j", "viewer"),
       added(
         "1002003004005006",

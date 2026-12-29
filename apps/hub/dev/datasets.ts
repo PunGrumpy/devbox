@@ -38,6 +38,10 @@ export const datasetOf = (request: Request) => {
   return DATASETS.find((each) => each === asked) ?? "demo";
 };
 
+/** An address as long as some companies give out. */
+export const LONG_EMAIL =
+  "aleksandra.wisniewska-kowalczyk+devbox-staging-eu-west-1@customer-onboarding.northwind-industries-holdings.example.com";
+
 interface User {
   id: string;
   image: string | null;
@@ -68,7 +72,10 @@ const LONG_NAME =
 const WORST_NAMES = new Map([
   ["edge-7", LONG_NAME],
   ["build-2", "j"],
+  ["core-4", LONG_NAME.replace("0001", "0002")],
+  ["desk-9", "Aleksandra’s MacBook Pro (2)"],
   ["lab-3", "staging-db-replica-ap-southeast-1c"],
+  ["win-1", "ห้องประชุมชั้น-3"],
 ]);
 
 const CALLED = new Map<Dataset, ReadonlyMap<string, string>>([
@@ -91,6 +98,10 @@ export const demoNameOf = (dataset: Dataset, name: string) => {
 
   return name;
 };
+
+/** What `dataset` calls the demo's machine `name`. */
+export const calledIn = (dataset: Dataset, name: string) =>
+  CALLED.get(dataset)?.get(name) ?? name;
 
 type History = Snapshot["history"];
 
@@ -160,10 +171,43 @@ const worstDoctor = {
   })),
 } satisfies FakeMachine["doctor"];
 
+type Port = NonNullable<NonNullable<FakeMachine["host"]>["ports"]>[number];
+
+const RUNNER_UNIT =
+  "actions.runner.northwind-industries-holdings-customer-onboarding-platform.ci-runner-prod-eu-west-1-arm64.service";
+
+const LONG_MOUNT =
+  "/var/lib/kubelet/pods/3f1c9a52-7d1e-4c0b-9a55-0f6f0c1b2d3e/volumes/kubernetes.io~csi/pvc-8d2e4b7a-1c33-4f0e-9a71-5b6c7d8e9f01/mount";
+
+const MOST_SERVICES = 200;
+const MOST_PORTS = 300;
+const FIRST_PORT = 20_000;
+
+const manyPorts = (ports: readonly Port[]) => {
+  const [like] = ports;
+
+  return like === undefined
+    ? []
+    : [
+        ...ports,
+        ...Array.from({ length: MOST_PORTS - ports.length }, (_, index) => ({
+          ...like,
+          port: FIRST_PORT + index,
+        })),
+      ];
+};
+
 const worstHost = (host: NonNullable<FakeMachine["host"]>) => ({
   ...host,
   disks: [
     ...(host.disks ?? []),
+    {
+      device: "tmpfs",
+      fs: "tmpfs",
+      mount: LONG_MOUNT,
+      total: 64e9,
+      used: 64e9,
+    },
     {
       device: "/dev/mapper/ubuntu--vg-ubuntu--lv--containers--overlay",
       fs: "btrfs",
@@ -182,8 +226,25 @@ const worstHost = (host: NonNullable<FakeMachine["host"]>) => ({
       sub: "failed",
       unit: LONG_UNIT,
     },
+    {
+      active: "active",
+      description: "GitHub Actions Runner",
+      restarts: 1,
+      since: hoursAgo(0.01),
+      sub: "running",
+      unit: RUNNER_UNIT,
+    },
     ...(host.services ?? []),
-  ],
+    ...Array.from({ length: MOST_SERVICES }, (_, index) => ({
+      active: "active",
+      description: `Invoice worker ${index + 1}`,
+      restarts: 0,
+      since: hoursAgo(index),
+      sub: "running",
+      unit: `invoice-worker@${index + 1}.service`,
+    })),
+  ].slice(0, MOST_SERVICES),
+  ports: manyPorts(host.ports ?? []),
   updates:
     host.updates === null || host.updates === undefined
       ? host.updates
