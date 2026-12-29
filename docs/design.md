@@ -73,6 +73,25 @@ Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. N
 - Corners are 24 px for a card, 12 for a panel, 8 for a row that is pressed and 6 for a chip. A button is round.
 - What a finger presses reaches 8 px past what is drawn.
 
+## The map
+
+Topology is a drawing, so it has rules that no other page needs. `bun run --cwd apps/hub search topology` looks for a made-up fleet that breaks the ones about lines, names and places, at any width.
+
+- **A box holds what stands in it.** Tailscale holds the machines and the person's own devices. A machine holds up to four zones, and a zone says who can reach what is in it. What the hub does not know has no box and no line, and the machine says in words what is not known.
+- **A line never runs through an icon or a name, and never lies on another line.** Lines of one thing may share a part. Where there is no room for a line, the box says how many more there are, and picking a thing draws its own. If even those do not all fit, the panel says how many are missing.
+- **A thing stays where it is.** A number or a state never moves one. A thing that comes or goes moves as little as it can.
+- **A line has three looks.** Solid is known, dashed may be so, and red is broken. The legend names the ones in view.
+- **A thing is a 48 px tile with its name under it**, then its port, version, domain or trouble in 12 px. A dashed tile is offline.
+- **A picked thing keeps its way at full strength and numbers its steps.** The rest goes quiet but stays. The panel says the same steps in words.
+- **The map stands on `ground`**, a colour between `page` and `surface`, so that the boxes on it read as the page's own cards.
+
+| What | Its mark |
+| --- | --- |
+| The proxy that takes a machine's domains | The mark of the program: Caddy's, or that of the one in its place |
+| GitHub, where a project's code comes from | GitHub's |
+| Cloudflare R2, where backups of agent memory go | Cloudflare's |
+| Any other place for those backups | The glyph of Backups |
+
 ## Motion
 
 | What | How long |
@@ -81,10 +100,11 @@ Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. N
 | A menu or a question | 120 ms to come, 100 to go |
 | A chevron | 150 ms |
 | Something new on the page | 200 ms |
+| The map, when it moves to what is picked or makes room for a machine that opens | 220 ms |
 | The phone's menu, a dialog from the bottom edge | 320 ms |
 | The sidebar | 360 ms |
 
-Things fade. Only what comes from an edge of the window slides, and a chevron turns. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
+Things fade. Only what comes from an edge of the window slides, a chevron turns, and the map moves. The lines of a picked way draw themselves, one step after the other. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
 
 ## Words
 
