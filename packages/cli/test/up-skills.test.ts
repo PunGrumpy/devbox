@@ -597,6 +597,10 @@ describe("devbox up --skills", () => {
     ] as const) {
       mkdirSync(path.dirname(skillsFile(m)), { recursive: true });
       writeFileSync(skillsFile(m), text);
+      writeFileSync(
+        path.join(path.dirname(skillsFile(m)), "agents.json"),
+        '{"agents":["claude","codex"]}\n'
+      );
     }
 
     withAcme(saved);

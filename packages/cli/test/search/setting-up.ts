@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { recordChosen } from "@devbox/machine/choice.ts";
+import { currentTools } from "@devbox/machine/had.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { isSettingUp, whileSettingUp } from "@devbox/machine/setting-up.ts";
@@ -14,7 +15,6 @@ import {
 } from "@devbox/machine/skills.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
-  currentTools,
   normalizeTools,
   TOOL_REGISTRY,
   toolsFile,
@@ -92,7 +92,7 @@ const upNow = (
     );
 
     const ready = yield* toolsOnDisk(home, home);
-    const toolsHad = yield* currentTools(home);
+    const toolsHad = yield* currentTools(home, home);
     const skillsHad = yield* currentSkills(home);
     yield* recordChosen(TOOL_REGISTRY, home, { chosen, before: toolsHad });
     yield* recordChosenSkills(home, { chosen: refs, before: skillsHad });
@@ -334,7 +334,7 @@ class World {
       return "the machine still sets itself up once every process is gone";
     }
 
-    const { value: tools } = await runWith(m, currentTools(home));
+    const { value: tools } = await runWith(m, currentTools(home, home));
     const { value: refs } = await runWith(m, currentSkills(home));
     const skills = refs.flatMap(({ skill }) => (skill === null ? [] : [skill]));
     await this.start({ kind: "up", tools, skills });

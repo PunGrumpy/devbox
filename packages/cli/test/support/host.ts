@@ -277,9 +277,16 @@ const fail = (code = 1, stderr = "") =>
 
 const installerScript = (bin: string) => `#!/bin/bash\n# installs ${bin}\n`;
 
+/** As an installer does, it puts its launcher in the place of a link that leads nowhere. */
 const writeBin = (dir: string, bin: string) => {
+  const file = path.join(dir, bin);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, bin), "");
+
+  if (!existsSync(file)) {
+    rmSync(file, { force: true });
+  }
+
+  writeFileSync(file, "");
 };
 
 export const SELF = [

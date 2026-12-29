@@ -12,7 +12,7 @@ import {
   recordChosen,
   removeUnchosen,
 } from "./choice.ts";
-import type { Registry } from "./choice.ts";
+import type { Had, Registry } from "./choice.ts";
 import { Host } from "./host.ts";
 import { Output } from "./output.ts";
 import { exists } from "./paths.ts";
@@ -33,7 +33,7 @@ const agentOf = (id: AgentId) => {
 export const isAgentId = (word: string): word is AgentId =>
   AGENTS.some((agent) => agent.id === word);
 
-const REGISTRY: Registry<AgentId> = {
+export const AGENT_REGISTRY: Registry<AgentId> = {
   noun: "agent",
   ids: AGENT_IDS,
   nameOf: (id) => agentOf(id).name,
@@ -53,26 +53,19 @@ export const normalize = (ids: Iterable<AgentId>) => {
   );
 };
 
-export const DEFAULT_AGENTS = normalize(
-  AGENTS.flatMap((agent) => (agent.byDefault ? [agent.id] : []))
-);
-
 /** `--agents`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseAgentsFlag = (text: string) =>
-  Result.map(parseIdsFlag(REGISTRY, text), (ids) =>
+  Result.map(parseIdsFlag(AGENT_REGISTRY, text), (ids) =>
     ids === "pick" ? ids : normalize(ids)
   );
 
-const CHOICE_SOURCES = ["flag", "picked", "saved", "default"] as const;
+const CHOICE_SOURCES = ["flag", "picked", "saved", "kept", "default"] as const;
 
 export interface AgentChoice {
   readonly ids: AgentIds;
+  /** `default` is no agent, for a machine nobody chose for. */
   readonly from: (typeof CHOICE_SOURCES)[number];
 }
-
-/** A person made the choice, so it is saved. Defaults used for lack of a terminal are not. */
-export const remembered = (choice: AgentChoice) =>
-  choice.from === "flag" || choice.from === "picked";
 
 export const agentsFile = (data: string) =>
   path.join(data, ".config", "devbox", "agents.json");
@@ -84,50 +77,46 @@ export const agentsFile = (data: string) =>
 export const agentBin = (data: string, id: AgentId) =>
   path.join(data, ".local", "bin", agentOf(id).bin);
 
-export const agentsJson = (ids: AgentIds) => idsJson(REGISTRY, ids);
+export const agentsJson = (ids: AgentIds) => idsJson(AGENT_REGISTRY, ids);
 
 /** Ids that AGENTS no longer lists are dropped with a warning, and a file that does not decode counts as absent. */
 export const readSavedAgents = (data: string) =>
-  Effect.map(readSavedIds(REGISTRY, agentsFile(data)), Option.map(normalize));
-
-/** Saved, else the defaults. `serve` uses this; it never asks. */
-export const currentAgents = (data: string) =>
   Effect.map(
-    readSavedAgents(data),
-    Option.getOrElse(() => DEFAULT_AGENTS)
+    readSavedIds(AGENT_REGISTRY, agentsFile(data)),
+    Option.map(normalize)
   );
 
 const pickAgents = (ticked: AgentIds) =>
   Effect.map(
-    pickIds(REGISTRY, "Which agent CLIs should this machine have?", ticked),
+    pickIds(
+      AGENT_REGISTRY,
+      "Which agent CLIs should this machine have?",
+      ticked
+    ),
     normalize
   );
 
-/** The flag wins, then the saved list. With neither, a terminal gets the picker and no terminal gets the defaults. */
+/** The flag wins, then what the machine had. With neither, a terminal gets the picker and no terminal gets no agent. */
 export const chooseAgents = (
   flag: Option.Option<"pick" | AgentIds>,
-  saved: Option.Option<AgentIds>
+  had: Had<AgentIds>
 ) =>
   Effect.gen(function* () {
-    const ticked = Option.getOrElse(saved, () => DEFAULT_AGENTS);
-
     if (Option.isSome(flag)) {
       if (flag.value !== "pick") {
         return { ids: flag.value, from: "flag" as const };
       }
 
-      return { ids: yield* pickAgents(ticked), from: "picked" as const };
+      return { ids: yield* pickAgents(had.ids), from: "picked" as const };
     }
 
-    if (Option.isSome(saved)) {
-      return { ids: saved.value, from: "saved" as const };
+    if (had.from !== "default") {
+      return had;
     }
 
-    return yield* pickAgents(ticked).pipe(
+    return yield* pickAgents(had.ids).pipe(
       Effect.map((ids) => ({ ids, from: "picked" as const })),
-      Effect.catchTag("UsageError", () =>
-        Effect.succeed({ ids: ticked, from: "default" as const })
-      )
+      Effect.catchTag("UsageError", () => Effect.succeed(had))
     );
   });
 
@@ -329,12 +318,8 @@ export const recordChosenAgents = (data: string, ids: Ids) =>
       exists(agentBin(data, id))
     );
 
-    yield* recordChosen(REGISTRY, data, ids, present);
+    yield* recordChosen(AGENT_REGISTRY, data, ids, present);
   });
-
-/** The agents a machine had before devbox kept a list: the saved ones, else the defaults where `devbox up` ran before. */
-export const agentsBefore = (saved: Option.Option<AgentIds>, setUp: boolean) =>
-  Option.getOrElse(saved, () => (setUp ? DEFAULT_AGENTS : normalize([])));
 
 /**
  * Takes off each agent CLI the machine has and no longer chooses: `npm rm -g` for one from npm,
@@ -348,7 +333,7 @@ export const removeDroppedAgents = (data: string, npm: string, ids: Ids) =>
     const out = yield* Output;
 
     return yield* removeUnchosen(
-      REGISTRY,
+      AGENT_REGISTRY,
       data,
       ids,
       (id) => removeAgent(data, npm, id),

@@ -2,12 +2,9 @@ import { AGENTS } from "@devbox/machine/agent-list.ts";
 import type { AgentId } from "@devbox/machine/agent-list.ts";
 import {
   agentName,
-  agentsBefore,
   chooseAgents,
-  DEFAULT_AGENTS,
   isAgentId,
   normalize,
-  readSavedAgents,
 } from "@devbox/machine/agents.ts";
 import { APP_IDS, appName } from "@devbox/machine/app-list.ts";
 import type { AppId } from "@devbox/machine/app-list.ts";
@@ -20,6 +17,7 @@ import {
 import type { AppChoice } from "@devbox/machine/apps.ts";
 import type { UpFlags } from "@devbox/machine/config.ts";
 import { UsageError } from "@devbox/machine/errors.ts";
+import { agentsHad, toolsHad } from "@devbox/machine/had.ts";
 import {
   covers,
   normalizeRefs,
@@ -39,11 +37,8 @@ import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
   chooseTools,
-  DEFAULT_TOOLS,
   normalizeTools,
-  readSavedTools,
   TOOL_REGISTRY,
-  toolsBefore,
 } from "@devbox/machine/tools.ts";
 import { Effect, Option, Result } from "effect";
 
@@ -192,22 +187,21 @@ const withT3Gone = (apps: AppChoice, removal: Removal) =>
     : apps;
 
 /**
- * The agents, apps, tools and skills this run sets up, what the machine had chosen before, and what
- * the lists it names leave out without `--remove` naming it. `--remove` takes its names off the saved
- * lists, so nobody has to type what stays. `t3Goes` is whether somebody named T3 Code to go, in this
- * run or before, or is asked about it for `losses`.
+ * The agents, apps, tools and skills this run sets up, what the machine had chosen before in `data`,
+ * and what the lists it names leave out without `--remove` naming it. `--remove` takes its names off
+ * the saved lists, so nobody has to type what stays. `t3Goes` is whether somebody named T3 Code to
+ * go, in this run or before, or is asked about it for `losses`.
  */
 export const chooseLists = (
   flags: Pick<UpFlags, "agents" | "apps" | "tools" | "skills" | "rex">,
   remove: Option.Option<string>,
-  data: string,
-  setUpBefore: boolean
+  { home, data }: { readonly home: string; readonly data: string }
 ) =>
   Effect.gen(function* () {
     const removal = yield* removalOf(remove);
-    const savedAgents = yield* readSavedAgents(data);
+    const agentsWere = yield* agentsHad(home, data);
     const savedApps = yield* readSavedApps(data);
-    const savedTools = yield* readSavedTools(data);
+    const toolsWere = yield* toolsHad(home, data);
     const savedSkills = yield* readSavedSkills(data);
     const hadAllSkills = yield* hadEverySkill(data);
     const appsNow = yield* chosenApps(savedApps, flags.rex, data);
@@ -248,32 +242,23 @@ export const chooseLists = (
     } satisfies List<SkillRef, SkillRefs>;
 
     const had = {
-      agents: agentsBefore(savedAgents, setUpBefore),
-      tools: toolsBefore(savedTools, setUpBefore),
+      agents: agentsWere.ids,
+      tools: toolsWere.ids,
       skills: skillsBefore(savedSkills, hadAllSkills),
     };
 
-    const agentsFlag = yield* without(
-      agentList,
-      Option.getOrElse(savedAgents, () => DEFAULT_AGENTS)
-    );
-
+    const agentsFlag = yield* without(agentList, had.agents);
     const appsFlag = yield* without(appList, appsNow.ids);
-
-    const toolsFlag = yield* without(
-      toolList,
-      Option.getOrElse(savedTools, () => DEFAULT_TOOLS)
-    );
-
+    const toolsFlag = yield* without(toolList, had.tools);
     const skillsFlag = yield* without(skillList, had.skills);
-    const agents = yield* chooseAgents(agentsFlag, savedAgents);
+    const agents = yield* chooseAgents(agentsFlag, agentsWere);
 
     const apps = withT3Gone(
       yield* chooseApps(appsFlag, savedApps, flags.rex, data),
       removal
     );
 
-    const tools = yield* chooseTools(toolsFlag, savedTools);
+    const tools = yield* chooseTools(toolsFlag, toolsWere);
     const skills = yield* chooseSkills(skillsFlag, savedSkills, hadAllSkills);
 
     const losses = [
@@ -295,7 +280,6 @@ export const chooseLists = (
       tools,
       skills,
       t3Goes,
-      savedAgents,
       savedApps,
       had,
       losses,

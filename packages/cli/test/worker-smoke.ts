@@ -679,11 +679,11 @@ const checkFrame = (reported: Awaited<ReturnType<typeof untilReported>>) => {
   check(
     JSON.stringify(reported?.chosen) ===
       JSON.stringify({
-        agents: ["claude", "codex"],
+        agents: ["codex"],
         apps: [],
-        tools: ["go", "rust"],
+        tools: ["go"],
       }),
-    "the spoke reports what it has chosen, devbox's defaults when up saved nothing",
+    "the spoke reports what it has chosen, and what the machine has when up saved nothing",
     JSON.stringify(reported?.chosen)
   );
   check(

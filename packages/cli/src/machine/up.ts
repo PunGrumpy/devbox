@@ -10,6 +10,7 @@ import { flagValue, sameOrigin } from "@devbox/daemon/leave.ts";
 import { anotherRunning, runsDir } from "@devbox/daemon/runs.ts";
 import type { AgentId } from "@devbox/machine/agent-list.ts";
 import {
+  AGENT_REGISTRY,
   AgentInstallFailed,
   agentBin,
   agentName,
@@ -21,6 +22,7 @@ import {
   removeDroppedAgents,
   skillsAgentsOf,
 } from "@devbox/machine/agents.ts";
+import { appName, NEED_AN_AGENT } from "@devbox/machine/app-list.ts";
 import type { AppId } from "@devbox/machine/app-list.ts";
 import { AppFailed, appsBefore } from "@devbox/machine/apps.ts";
 import type { KeptT3 } from "@devbox/machine/apps.ts";
@@ -42,7 +44,7 @@ import type { MachineConfig } from "@devbox/machine/config.ts";
 import { NotATerminal } from "@devbox/machine/errors.ts";
 import { checkoutOf, Host } from "@devbox/machine/host.ts";
 import { Locations } from "@devbox/machine/locations.ts";
-import { Output } from "@devbox/machine/output.ts";
+import { inWords, Output } from "@devbox/machine/output.ts";
 import {
   OWED_DEPENDENCIES,
   OWED_SETUP,
@@ -69,6 +71,7 @@ import {
   skillsAddedFile,
 } from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
+import { toolName } from "@devbox/machine/tool-list.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
   miseGlobalConfig,
@@ -366,7 +369,6 @@ const gather = (
   config: MachineConfig,
   ctx: Context,
   npm: string,
-  saved: Facts["agents"]["saved"],
   carried: boolean,
   was: {
     readonly baseDir: string;
@@ -630,7 +632,7 @@ const gather = (
         }
       : { running: false, cloudflared: false };
 
-    const agents = { saved, present: yield* presentAgents(config.data) };
+    const agents = { present: yield* presentAgents(config.data) };
 
     const board = yield* planBoard(
       config.apps.ids,
@@ -1187,6 +1189,73 @@ const noteKeptSkills = (skills: SkillChoice) =>
       : Effect.void
   );
 
+type Lists = Effect.Success<ReturnType<typeof chooseLists>>;
+
+const noteKeptLists = ({ agents, tools }: Lists) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    const kept = [
+      ...(agents.from === "kept" ? agents.ids : []).map((id) => ({
+        id,
+        name: agentName(id),
+      })),
+      ...(tools.from === "kept" ? tools.ids : []).map((id) => ({
+        id,
+        name: toolName(id),
+      })),
+    ];
+
+    const [first] = kept;
+
+    if (first !== undefined) {
+      yield* out.note(
+        `devbox installs only the agents and tools you name now. This machine had no saved choice of its own, so this run kept ${inWords(kept.map(({ name }) => name))} and saved that. \`devbox up --remove ${first.id}\` takes ${first.name} off`
+      );
+    }
+  });
+
+const noteNoneNamed = ({ agents, tools }: Lists, dataFlag: string) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    const none = [
+      { ...AGENT_REGISTRY, ...agents },
+      { ...TOOL_REGISTRY, ...tools },
+    ].filter(
+      ({ from, ids }) =>
+        ids.length === 0 && (from === "default" || from === "kept")
+    );
+
+    const up = (value: (one: (typeof none)[number]) => string) =>
+      `\`devbox up${dataFlag} ${none.map((one) => `--${one.noun}s ${value(one)}`).join(" ")}\``;
+
+    if (none.length > 0) {
+      yield* out.note(
+        `installs no ${none.map(({ noun }) => noun).join(" and no ")}, since nobody named one. Add some with ${up(({ example }) => example)}, or pick them on a terminal with ${up(() => "pick")}`
+      );
+    }
+  });
+
+const warnWithoutAgents = ({ agents, apps }: Lists, data: string) =>
+  Effect.gen(function* () {
+    const waiting = apps.ids.filter((id) => NEED_AN_AGENT.includes(id));
+
+    if (agents.ids.length > 0 || waiting.length === 0) {
+      return;
+    }
+
+    const present = yield* presentAgents(data);
+
+    if (![...present.values()].includes(true)) {
+      const out = yield* Output;
+
+      yield* out.warn(
+        `${inWords(waiting.map(appName))} ${waiting.length === 1 ? "needs" : "need"} a coding agent, and this machine has none. \`devbox up --agents ${AGENT_REGISTRY.example}\` installs some, and so does the hub's page`
+      );
+    }
+  });
+
 const ASKS_OF_ROOT_ALONE = "root";
 
 const pickingOnlyWhenTyped = <A, E, R>(
@@ -1338,12 +1407,9 @@ const joinOrBeJoined = (
     });
   });
 
-const noteChoices = (
-  { agents, apps, skills }: Effect.Success<ReturnType<typeof chooseLists>>,
-  kept: readonly string[],
-  dataFlag: string
-) =>
+const noteChoices = (lists: Lists, kept: readonly string[], dataFlag: string) =>
   Effect.gen(function* () {
+    const { apps, skills } = lists;
     const out = yield* Output;
 
     if (kept.length > 0) {
@@ -1352,11 +1418,8 @@ const noteChoices = (
       );
     }
 
-    if (agents.from === "default") {
-      yield* out.note(
-        `no terminal to ask which agent CLIs to install, so using the defaults. Run \`devbox up${dataFlag} --agents pick\` on a terminal to choose`
-      );
-    }
+    yield* noteKeptLists(lists);
+    yield* noteNoneNamed(lists, dataFlag);
 
     if (apps.keptT3 !== null) {
       yield* out.note(
@@ -1510,7 +1573,7 @@ export const up = Command.make("up", upFlags, (given) =>
     const listsIn = yield* listsDir(was, served.data);
 
     const lists = yield* pickingOnlyWhenTyped(
-      chooseLists(flags, given.remove, listsIn, setUpBefore),
+      chooseLists(flags, given.remove, { home, data: listsIn }),
       setUpBefore
     );
 
@@ -1596,18 +1659,11 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const npm = yield* resolveNpm(config, home);
 
-    const facts = yield* gather(
-      config,
-      ctx,
-      npm,
-      lists.savedAgents,
-      byDevboxd,
-      {
-        links,
-        baseDir: ranFrom.baseDir,
-        listsMoved: listsIn !== config.data,
-      }
-    );
+    const facts = yield* gather(config, ctx, npm, byDevboxd, {
+      links,
+      baseDir: ranFrom.baseDir,
+      listsMoved: listsIn !== config.data,
+    });
 
     if (
       !T3Runner.$is("Off")(facts.runner) &&
@@ -1838,6 +1894,7 @@ export const up = Command.make("up", upFlags, (given) =>
         out.success(`${nothing}${config.name} is set up without T3 Code`),
     });
 
+    yield* warnWithoutAgents(lists, config.data);
     yield* noteWithoutRoot(reporting, config.name);
   })
 ).pipe(

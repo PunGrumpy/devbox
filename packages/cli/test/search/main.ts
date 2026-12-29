@@ -13,6 +13,7 @@ import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
 import { joining } from "./joining.ts";
+import { kept } from "./kept.ts";
 import { migrate } from "./migrate.ts";
 import { people } from "./people.ts";
 import { places } from "./places.ts";
@@ -56,6 +57,7 @@ const SEARCHES = new Map<string, Look>([
   ["restore", searching(restores)],
   ["proxy", searching(proxy)],
   ["setting-up", searching(settingUp)],
+  ["kept", searching(kept)],
   ["migrate", searching(migrate)],
   ["people", searching(people)],
   ["places", searching(places)],

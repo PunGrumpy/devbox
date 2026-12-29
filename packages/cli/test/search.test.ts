@@ -15,6 +15,7 @@ import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
 import { joining } from "./search/joining.ts";
+import { kept } from "./search/kept.ts";
 import { migrate } from "./search/migrate.ts";
 import { people } from "./search/people.ts";
 import { places } from "./search/places.ts";
@@ -222,6 +223,10 @@ describe("whatever happens in between", () => {
 
   test("one process installs at a time, the machine says so, and what was last chosen is what stays", async () => {
     expect(await foundBy(settingUp, seedsFrom(3))).toEqual([]);
+  });
+
+  test("a machine from an older devbox keeps the agents and tools it has, and gets none that nobody asked for", async () => {
+    expect(await foundBy(kept, [4, 35, 163, 239])).toEqual([]);
   });
 
   test.each([22, 33, 44, 56, 75, 88, 94, 108, 309])(

@@ -31,6 +31,7 @@
     "./dotfiles-here.ts": "./src/dotfiles-here.ts",
     "./fields.ts": "./src/fields.ts",
     "./fleet.ts": "./src/fleet.ts",
+    "./had.ts": "./src/had.ts",
     "./herdr.ts": "./src/herdr.ts",
     "./host.ts": "./src/host.ts",
     "./http.ts": "./src/http.ts",

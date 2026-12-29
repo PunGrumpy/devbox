@@ -141,6 +141,15 @@ export const installedFile = <Id extends string>(
   data: string
 ) => path.join(data, ".config", "devbox", `installed-${keyOf(registry)}.json`);
 
+/**
+ * What a machine chose before this run. `kept` is one whose choice was never saved, or cannot be read,
+ * so that what it has counts as its choice. `default` is one nobody chose for, which has nothing.
+ */
+export interface Had<Ids> {
+  readonly ids: Ids;
+  readonly from: "saved" | "kept" | "default";
+}
+
 const recordInstalled = <Id extends string>(
   registry: Registry<Id>,
   data: string,

@@ -11,9 +11,9 @@ import {
 } from "effect";
 
 import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
-import type { Registry } from "./choice.ts";
+import type { Had, Registry } from "./choice.ts";
 import { miseDataDir } from "./settings.ts";
-import { TOOL_IDS, TOOLS, toolName, toolSpec } from "./tool-list.ts";
+import { TOOL_IDS, toolName, toolSpec } from "./tool-list.ts";
 import type { ToolId } from "./tool-list.ts";
 
 export const TOOL_REGISTRY: Registry<ToolId> = {
@@ -34,27 +34,19 @@ export const normalizeTools = (ids: Iterable<ToolId>) => {
   return ToolIds(TOOL_IDS.filter((id) => wanted.has(id)));
 };
 
-/** What every machine had before `--tools` existed, and what one gets that made no choice. */
-export const DEFAULT_TOOLS = normalizeTools(
-  TOOLS.flatMap((tool) => (tool.byDefault ? [tool.id] : []))
-);
-
 /** `--tools`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
 export const parseToolsFlag = (text: string) =>
   Result.map(parseIdsFlag(TOOL_REGISTRY, text), (ids) =>
     ids === "pick" ? ids : normalizeTools(ids)
   );
 
-const TOOL_SOURCES = ["flag", "picked", "saved", "default"] as const;
+const TOOL_SOURCES = ["flag", "picked", "saved", "kept", "default"] as const;
 
 export interface ToolChoice {
   readonly ids: ToolIds;
+  /** `default` is no tool, for a machine nobody chose for. */
   readonly from: (typeof TOOL_SOURCES)[number];
 }
-
-/** A person made the choice, so it is saved. The defaults are not, so a later devbox can change them. */
-export const rememberedTools = (choice: ToolChoice) =>
-  choice.from === "flag" || choice.from === "picked";
 
 export const toolsFile = (data: string) =>
   path.join(data, ".config", "devbox", "tools.json");
@@ -66,20 +58,6 @@ export const readSavedTools = (data: string) =>
     readSavedIds(TOOL_REGISTRY, toolsFile(data)),
     Option.map(normalizeTools)
   );
-
-/** Saved, else the defaults. `serve` uses this; it never asks. */
-export const currentTools = (data: string) =>
-  Effect.map(
-    readSavedTools(data),
-    Option.getOrElse(() => DEFAULT_TOOLS)
-  );
-
-/**
- * The tools a machine chose before this run: the saved list, else the defaults on a machine that ran
- * `devbox up` before, else none.
- */
-export const toolsBefore = (saved: Option.Option<ToolIds>, setUp: boolean) =>
-  Option.getOrElse(saved, () => (setUp ? DEFAULT_TOOLS : normalizeTools([])));
 
 /** The name mise knows a tool by, such as `node` for `node@lts`. */
 export const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
@@ -171,43 +149,45 @@ export const miseGlobalConfig = (home: string) =>
   });
 
 /**
+ * Whether `<data>` holds a version of a tool, as a directory or a link to one (Rust's points into
+ * CARGO_HOME).
+ */
+export const hasVersion = (data: string, id: ToolId) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = path.join(miseDataDir(data), "installs", miseName(id));
+
+    const names = yield* fs
+      .readDirectory(dir)
+      .pipe(Effect.orElseSucceed(() => NO_NAMES));
+
+    const found = yield* Effect.findFirst(
+      names.filter((name) => !name.startsWith(".")),
+      (name) =>
+        fs.stat(path.join(dir, name)).pipe(
+          Effect.map((info) => info.type === "Directory"),
+          Effect.orElseSucceed(() => false)
+        )
+    );
+
+    return Option.isSome(found);
+  });
+
+/**
  * The tools mise has for this user everywhere, not in one project only: those devbox's own global
- * file names whose installs directory under `<data>` holds a version, as a directory or a link to
- * one (Rust's points into CARGO_HOME), and every tool a file in mise's `conf.d` names, which is the
- * user's to install and devbox leaves alone. A version a project's `.mise.toml` alone asked for
- * does not count, since outside that project the tool is not there. `devbox up` and the spoke both
- * judge by this, so a tool the hub's page calls missing is one the next `devbox up` installs again.
- * It reads files and directories, and runs nothing.
+ * file names whose installs directory under `<data>` holds a version, and every tool a file in
+ * mise's `conf.d` names, which is the user's to install and devbox leaves alone. A version a
+ * project's `.mise.toml` alone asked for does not count, since outside that project the tool is not
+ * there. `devbox up` and the spoke both judge by this, so a tool the hub's page calls missing is one
+ * the next `devbox up` installs again. It reads files and directories, and runs nothing.
  */
 export const toolsOnDisk = (data: string, home: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const installs = path.join(miseDataDir(data), "installs");
     const { own, theirs } = yield* miseGlobalConfig(home);
-
-    const hasVersion = (id: ToolId) =>
-      Effect.gen(function* () {
-        const dir = path.join(installs, miseName(id));
-
-        const names = yield* fs
-          .readDirectory(dir)
-          .pipe(Effect.orElseSucceed(() => NO_NAMES));
-
-        const found = yield* Effect.findFirst(
-          names.filter((name) => !name.startsWith(".")),
-          (name) =>
-            fs.stat(path.join(dir, name)).pipe(
-              Effect.map((info) => info.type === "Directory"),
-              Effect.orElseSucceed(() => false)
-            )
-        );
-
-        return Option.isSome(found);
-      });
 
     const has = yield* Effect.filter(
       TOOL_IDS.filter((id) => own.has(miseName(id))),
-      hasVersion
+      (id) => hasVersion(data, id)
     );
 
     return normalizeTools([
@@ -216,10 +196,10 @@ export const toolsOnDisk = (data: string, home: string) =>
     ]);
   });
 
-/** The flag wins, then the saved list, then the defaults. Only `--tools pick` asks. */
+/** The flag wins, then what the machine had, then no tool. Only `--tools pick` asks. */
 export const chooseTools = (
   flag: Option.Option<"pick" | ToolIds>,
-  saved: Option.Option<ToolIds>
+  had: Had<ToolIds>
 ) =>
   Effect.gen(function* () {
     if (Option.isSome(flag)) {
@@ -230,7 +210,7 @@ export const chooseTools = (
       const picked = yield* pickIds(
         TOOL_REGISTRY,
         "Which languages and tools should mise install?",
-        Option.getOrElse(saved, () => DEFAULT_TOOLS)
+        had.ids
       );
 
       return {
@@ -239,11 +219,7 @@ export const chooseTools = (
       } satisfies ToolChoice;
     }
 
-    if (Option.isSome(saved)) {
-      return { ids: saved.value, from: "saved" } satisfies ToolChoice;
-    }
-
-    return { ids: DEFAULT_TOOLS, from: "default" } satisfies ToolChoice;
+    return had satisfies ToolChoice;
   });
 
 /** Why mise did not take a tool off. It never fails `devbox up`; the next run tries again. */
