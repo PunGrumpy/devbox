@@ -39,6 +39,20 @@ const SLOW_MS = 4000;
 const NO_BODY = new Set(["GET", "HEAD"]);
 const boundSchema = z.object({ port: z.number() });
 
+const machinesSchema = z.object({
+  machines: z.array(
+    z.object({
+      name: z.string(),
+      storage: z
+        .object({
+          goes: z.array(z.object({ kind: z.string() })),
+          list: z.string().nullable(),
+        })
+        .optional(),
+    })
+  ),
+});
+
 const FAILED = {
   garbled: {
     body: "<html><body><h1>502 Bad Gateway</h1></body></html>",
@@ -132,6 +146,18 @@ export const openStage = async () => {
       redirect: "manual",
     });
 
+  const tell = async (pathname: string, asked: z.core.util.JSONType) => {
+    await fetch(`${hubUrl}${pathname}`, {
+      body: JSON.stringify(asked),
+      headers: {
+        "content-type": "application/json",
+        cookie: cookieOf("owner"),
+        origin: hubUrl,
+      },
+      method: "POST",
+    });
+  };
+
   const pass = async (
     { headers, method = "GET" }: IncomingMessage,
     { origin, pathname, search }: URL,
@@ -217,6 +243,27 @@ export const openStage = async () => {
   const { port } = boundSchema.parse(server.address());
 
   return {
+    clear: async () => {
+      const said = await ask("/api/machines", "GET");
+
+      const { machines } = said.ok
+        ? machinesSchema.parse(await said.json())
+        : { machines: [] };
+
+      const [full] = machines.flatMap(({ name, storage }) =>
+        storage === undefined || storage.goes.length === 0
+          ? []
+          : [{ ...storage, name }]
+      );
+
+      if (full !== undefined) {
+        await tell(`/api/machines/${full.name}/clean`, {
+          act: "clear",
+          lines: full.goes.map(({ kind }) => kind),
+          list: full.list,
+        });
+      }
+    },
     clearFates: () => {
       fates.read.length = 0;
       fates.write.length = 0;
@@ -228,15 +275,7 @@ export const openStage = async () => {
       await hub.exited;
     },
     deploy: async () => {
-      await fetch(`${hubUrl}${DEPLOY}`, {
-        body: JSON.stringify({ project: "shop" }),
-        headers: {
-          "content-type": "application/json",
-          cookie: cookieOf("owner"),
-          origin: hubUrl,
-        },
-        method: "POST",
-      });
+      await tell(DEPLOY, { project: "shop" });
     },
     endSession: async () => {
       isSignedIn = false;
