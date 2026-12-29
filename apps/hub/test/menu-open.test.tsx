@@ -171,6 +171,24 @@ test.each(MENUS)(
   }
 );
 
+test.each(MENUS)(
+  "%s gives focus to the page when its button goes while the press beside it is held",
+  async (_, menu) => {
+    const page = document.createElement("main");
+
+    page.id = "content";
+    page.tabIndex = -1;
+    document.body.append(page);
+
+    await showOpen(menu);
+    await pressBeside(() => {
+      root?.render(<p>Nothing to press</p>);
+    });
+
+    expect(document.activeElement).toBe(page);
+  }
+);
+
 const LISTS = [
   ...MENUS,
   [
