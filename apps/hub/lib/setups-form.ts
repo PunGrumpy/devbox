@@ -5,8 +5,8 @@ import { manyNamed } from "@/lib/setups-lines";
 import { askedBy, askedOf, linkingOf, setupBy } from "@/lib/setups-link";
 import type { Answers, Linking } from "@/lib/setups-link";
 import { freeOf } from "@/lib/setups-second";
-import { takersOf } from "@/lib/setups-takers";
-import type { Taker } from "@/lib/setups-takers";
+import { tell } from "@/lib/setups-takers";
+import type { Told } from "@/lib/setups-takers";
 import {
   calledOf,
   cannotWords,
@@ -113,8 +113,8 @@ export interface Linked {
   /** Why some machine can never have a thing as it is, by the key of the thing. */
   readonly cannot: ReadonlyMap<string, string>;
   readonly rows: readonly Linking[];
-  /** What each of the machines lacks of the draft. */
-  readonly takers: readonly Taker[];
+  /** What the press gives the machines. */
+  readonly told: Told;
 }
 
 export const linkedOf = (
@@ -148,7 +148,7 @@ export const linkedOf = (
         return why === null ? [] : [[row.key, why] as const];
       })
     ),
-    takers: takersOf(draft, picked, draft.things),
+    told: tell(draft, picked),
   } satisfies Linked;
 };
 
@@ -188,28 +188,30 @@ export const fillingOf = ({ draft, rows }: Linked) => {
   } satisfies SetupEdit;
 };
 
-/** What a machine gets of the draft in words, or what it lacks until it can take it. */
+/** What a machine gets by the press in words, or why it gets nothing. */
 export const getsWords = (
-  machine: Machine,
-  { takers }: Pick<Linked, "takers">
+  { name }: Pick<Machine, "name">,
+  { told }: Pick<Linked, "told">
 ) => {
-  const taker = takers.find((each) => each.machine === machine.name);
+  const now = told.now.find(({ machine }) => machine === name);
 
-  if (taker === undefined) {
-    return notReady(machine) === "silent"
-      ? "Has not said what it has"
-      : "Gets nothing. It has it all";
+  if (now !== undefined) {
+    return `Gets ${kindWords(now.things)}`;
   }
 
-  const what = kindWords(taker.things);
+  const later = told.later.find(({ machine }) => machine === name);
 
-  if (taker.isReady) {
-    return `Gets ${what}`;
+  if (later !== undefined) {
+    return `Lacks ${kindWords(later.things)}. It takes nothing now`;
   }
 
-  return machine.state === "offline"
-    ? `Lacks ${what}. Give them once it is back`
-    : `Lacks ${what}. It takes nothing now`;
+  if (told.silent.includes(name)) {
+    return "Has not said what it has";
+  }
+
+  return told.unable.includes(name)
+    ? "Gets nothing. It has all it can"
+    : "Gets nothing. It has it all";
 };
 
 /** What a machine says of itself where a person picks which ones share a setup. */

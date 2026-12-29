@@ -30,12 +30,11 @@ import {
   shareWords,
 } from "@/lib/setups-form";
 import type { Linked, LinkGroup } from "@/lib/setups-form";
-import { restartWords } from "@/lib/setups-lines";
+import { handOut } from "@/lib/setups-giving";
 import { answered } from "@/lib/setups-link";
 import type { Answers, Linking } from "@/lib/setups-link";
 import { freeName, nameToAsk, nameWhyNot } from "@/lib/setups-name";
 import { setupsStore } from "@/lib/setups-store";
-import { handOut, takersOf } from "@/lib/setups-takers";
 import { setupOf } from "@/lib/setups-view";
 import { getNow, getServerNow, subscribe } from "@/lib/store";
 
@@ -205,7 +204,6 @@ const Alike = ({
 interface SideProps {
   into: Setup | null;
   linked: Linked;
-  machines: readonly Machine[];
   picked: readonly Machine[];
   setups: readonly Setup[];
 }
@@ -214,15 +212,19 @@ type Sharing =
   | { readonly kind: "idle" | "sending" }
   | { readonly kind: "refused"; readonly why: string };
 
-const useShare = ({ into, linked, machines }: SideProps) => {
+const useShare = ({ into, linked }: SideProps) => {
   const [sharing, setSharing] = useState<Sharing>({ kind: "idle" });
 
   const keep = async (name: string) => {
-    if (into === null) {
-      return await setupsStore.share(makingOf(linked, name));
+    if (into !== null) {
+      return await setupsStore.edit(into.id, fillingOf(linked));
     }
 
-    return await setupsStore.edit(into.id, fillingOf(linked));
+    const made = await setupsStore.share(makingOf(linked, name));
+
+    return made.ok
+      ? { ...made, value: { ...linked.draft, id: made.value.id } }
+      : made;
   };
 
   return {
@@ -230,7 +232,6 @@ const useShare = ({ into, linked, machines }: SideProps) => {
       setSharing({ kind: "sending" });
 
       const isHere = router.stay();
-      const takers = takersOf(linked.draft, machines, linked.draft.things);
       const outcome = await keep(name);
 
       if (!outcome.ok) {
@@ -240,7 +241,7 @@ const useShare = ({ into, linked, machines }: SideProps) => {
       }
 
       setSharing({ kind: "idle" });
-      handOut(takers);
+      handOut(linked.told, outcome.value);
 
       if (isHere()) {
         router.navigate(
@@ -263,10 +264,7 @@ const Side = (props: SideProps) => {
   const isSending = sharing.kind === "sending";
   const problem = into === null ? nameWhyNot(typed, null, setups) : undefined;
   const isReady = picked.length > 0 && problem === undefined;
-
-  const ends = restartWords(
-    linked.takers.filter(({ isReady: takes }) => takes)
-  );
+  const { ends } = linked.told;
 
   return (
     <form
@@ -420,13 +418,7 @@ export const SetupLink = ({
           />
         </div>
         <div className={`${SETUP_SIDE} self-stretch`}>
-          <Side
-            into={into}
-            linked={linked}
-            machines={machines}
-            picked={picked}
-            setups={setups}
-          />
+          <Side into={into} linked={linked} picked={picked} setups={setups} />
         </div>
       </div>
     </>

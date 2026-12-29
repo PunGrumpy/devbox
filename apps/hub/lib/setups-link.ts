@@ -7,8 +7,6 @@ import {
   keptOnJoin,
   linked,
   linkOf,
-  missingOn,
-  standingsOf,
 } from "../../../packages/machine/src/setup";
 import type {
   LinkRow,
@@ -232,19 +230,3 @@ export const joining = (
     } satisfies Setup,
   };
 };
-
-/** What a machine gets of a setup. */
-export interface Gets {
-  readonly machine: string;
-  readonly things: readonly Thing[];
-}
-
-/** What each machine that shares `setup` lacks of it now. */
-export const getsOf = (setup: Setup, machines: readonly MachineHere[]) =>
-  standingsOf(setup, machines).map(
-    (standings) =>
-      ({
-        machine: standings.machine,
-        things: missingOn(standings),
-      }) satisfies Gets
-  );

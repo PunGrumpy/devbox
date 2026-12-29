@@ -36,6 +36,20 @@ const SNAPSHOT = {
   tailscale: true,
 } satisfies Snapshot;
 
+/** What a hub with `machines` says of itself, to a person with `role` on each of them. */
+export const snapshotOf = (
+  machines: readonly Machine[],
+  outages: readonly Outage[] = [],
+  role?: Role
+) =>
+  ({
+    ...SNAPSHOT,
+    machines: machines.map((each) =>
+      role === undefined ? each : { ...each, role }
+    ),
+    outages: [...outages],
+  }) satisfies Snapshot;
+
 interface Answer {
   readonly body: string;
   readonly status: number;
@@ -156,13 +170,7 @@ export const livePage = (
           <HubPage
             projects={projects}
             route={route}
-            snapshot={{
-              ...SNAPSHOT,
-              machines: machines.map((each) =>
-                role === undefined ? each : { ...each, role }
-              ),
-              outages: [...outages],
-            }}
+            snapshot={snapshotOf(machines, outages, role)}
             status={status}
             user={
               role === undefined

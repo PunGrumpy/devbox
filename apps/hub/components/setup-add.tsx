@@ -42,15 +42,10 @@ import {
   searched,
   skillThing,
 } from "@/lib/setups-add";
-import { manyNamed, restartWords } from "@/lib/setups-lines";
-import {
-  adding,
-  handOut,
-  takersOf,
-  takerWords,
-  withThings,
-} from "@/lib/setups-takers";
-import type { Taker } from "@/lib/setups-takers";
+import { handOut } from "@/lib/setups-giving";
+import { manyNamed } from "@/lib/setups-lines";
+import { adding, tell, withThings } from "@/lib/setups-takers";
+import type { Told } from "@/lib/setups-takers";
 import {
   namesIt,
   SHOWN_KINDS,
@@ -271,13 +266,13 @@ const NewAccount = ({ machines, onMake, picked, setup }: NewAccountProps) => {
 
 interface FirstProps {
   first: string | null;
+  names: readonly string[];
   onChoose: (first: string | null) => void;
-  ready: readonly string[];
 }
 
 const EVERY = "";
 
-const FirstMenu = ({ first, onChoose, ready }: FirstProps) => (
+const FirstMenu = ({ first, names, onChoose }: FirstProps) => (
   <Menu>
     <MenuTrigger className="text-muted hover:text-fg data-open:text-fg inline-flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm transition-[color] duration-(--speed-quick)">
       <span className="sr-only">Which machine gets it first: </span>
@@ -293,11 +288,11 @@ const FirstMenu = ({ first, onChoose, ready }: FirstProps) => (
     >
       <MenuRadioGroup
         onValueChange={(next) => {
-          onChoose(ready.find((name) => name === next) ?? null);
+          onChoose(next === EVERY ? null : next);
         }}
         value={first ?? EVERY}
       >
-        {[EVERY, ...ready].map((name) => (
+        {[EVERY, ...names].map((name) => (
           <MenuRadioItem
             className={`${POPUP_ITEM} text-muted data-checked:text-fg grid-cols-[minmax(0,1fr)_0.875rem]`}
             key={name}
@@ -316,81 +311,46 @@ const FirstMenu = ({ first, onChoose, ready }: FirstProps) => (
   </Menu>
 );
 
-const firstWords = (
-  { machine, restarts }: Taker,
-  it: "it" | "them",
-  others: number
-) => {
-  const lack = others === 1 ? "one lacks" : `${others} lack`;
-
-  return [
-    `${machine} gets ${it} now.`,
-    others === 0
-      ? null
-      : `The other ${lack} ${it} until you press Update there.`,
-    restartWords([{ machine, restarts }]),
-  ]
-    .filter((words) => words !== null)
-    .join(" ");
-};
-
-interface SayProps {
-  first: Taker | null;
-  picked: readonly Thing[];
-  takers: readonly Taker[];
-}
-
-const Say = ({ first, picked, takers }: SayProps) => {
-  const isOne = picked.length === 1;
-  const it = isOne ? "it" : "them";
+const Say = ({ picked, told }: { picked: readonly Thing[]; told: Told }) => {
   const repos = reposOf(picked);
-  const now = first === null ? takers.filter((t) => t.isReady) : [first];
-  const ends = now.some(({ restarts }) => restarts.length > 0);
 
   if (picked.length === 0) {
     return <p className="text-muted">Pick what each machine should have.</p>;
   }
 
-  const words = () => {
-    if (takers.length === 0) {
-      return "Every machine that can have it has it already.";
-    }
-
-    return first === null
-      ? takerWords(takers, it)
-      : firstWords(first, it, takers.length - 1);
-  };
-
   return (
     <>
       <p className="flex items-start gap-2">
-        {ends ? <SeverityMark severity="warning" /> : null}
-        <span className="min-w-0 wrap-anywhere">{words()}</span>
+        {told.ends === null && told.stuck === null ? null : (
+          <SeverityMark severity="warning" />
+        )}
+        <span className="min-w-0 wrap-anywhere">{told.words}</span>
       </p>
       {repos.length === 0 ? null : (
         <p className="text-muted wrap-anywhere">
           Your agents do what a skill says.{" "}
-          {`${isOne ? "This one is" : "These are"} from ${manyNamed(repos, 6)}.`}
+          {`${picked.length === 1 ? "This one is" : "These are"} from ${manyNamed(repos, 6)}.`}
         </p>
       )}
     </>
   );
 };
 
-const addWords = (takers: readonly Taker[], first: Taker | null) => {
-  const [only] = takers;
-
+const addWords = ({ later, now }: Told, first: string | null) => {
   if (first !== null) {
-    return `Add to ${first.machine}`;
+    return `Add to ${first}`;
   }
+
+  const names = [...now, ...later].map(({ machine }) => machine);
+  const [only] = names;
 
   if (only === undefined) {
     return "Add";
   }
 
-  return takers.length === 1
-    ? `Add to ${only.machine}`
-    : `Add to ${countWords(takers.length, "machine")}`;
+  return names.length === 1
+    ? `Add to ${only}`
+    : `Add to ${countWords(names.length, "machine")}`;
 };
 
 interface SetupAddProps {
@@ -468,7 +428,7 @@ export const SetupAdd = ({
   const [kind, setKind] = useState(opensOn);
   const [picked, setPicked] = useState<readonly Thing[]>([]);
   const [made, setMade] = useState<readonly Thing[]>([]);
-  const [firstName, setFirstName] = useState<string | null>(null);
+  const [first, setFirst] = useState<string | null>(null);
   const { isSending, send, why } = useEdit(setup.id);
 
   const { note, query, rows, setQuery } = useOffered(
@@ -477,30 +437,31 @@ export const SetupAdd = ({
     made
   );
 
-  const takers = useMemo(
-    () => takersOf(withThings(setup, picked), machines, picked),
-    [machines, picked, setup]
-  );
+  const { choices, told } = useMemo(() => {
+    const next = withThings(setup, picked);
+    const all = tell(next, machines, { things: picked });
+    const ready = all.now.map(({ machine }) => machine);
 
-  const ready = takers.flatMap((t) => (t.isReady ? [t.machine] : []));
+    return {
+      choices:
+        first === null || ready.includes(first) ? ready : [first, ...ready],
+      told:
+        first === null ? all : tell(next, machines, { first, things: picked }),
+    };
+  }, [first, machines, picked, setup]);
 
-  const first =
-    takers.find((t) => t.isReady && t.machine === firstName) ?? null;
+  const canAdd = picked.length > 0 && told.stuck === null;
 
   const add = async () => {
     const said = `Added ${thingWords(picked)}`;
 
     const next = await send(
       adding(setup, picked),
-      first === null ? said : `${said}, on ${first.machine} first`
+      first === null ? said : `${said}, on ${first} first`
     );
 
     if (next !== null) {
-      handOut(
-        takersOf(next, machines, picked).filter(
-          ({ machine }) => first === null || machine === first.machine
-        )
-      );
+      handOut(told, next);
       onClose();
     }
   };
@@ -528,19 +489,16 @@ export const SetupAdd = ({
     <DotDialog
       foot={
         <>
-          {setup.machines.length > 1 && ready.length > 0 ? (
-            <FirstMenu
-              first={first?.machine ?? null}
-              onChoose={setFirstName}
-              ready={ready}
-            />
+          {first !== null ||
+          (setup.machines.length > 1 && choices.length > 0) ? (
+            <FirstMenu first={first} names={choices} onChoose={setFirst} />
           ) : null}
           <button
             aria-busy={isSending}
-            aria-disabled={isSending || picked.length === 0}
+            aria-disabled={isSending || !canAdd}
             className={PRIMARY}
             onClick={() => {
-              if (!isSending && picked.length > 0) {
+              if (!isSending && canAdd) {
                 void add();
               }
             }}
@@ -548,7 +506,7 @@ export const SetupAdd = ({
           >
             <BusyLabel
               busy={isSending}
-              idle={addWords(takers, first)}
+              idle={addWords(told, first)}
               working="Adding…"
             />
           </button>
@@ -576,7 +534,7 @@ export const SetupAdd = ({
           <ToolSearch label={FIND[kind]} onChange={setQuery} value={query} />
         </div>
         <div
-          className={`${PANEL} h-66 min-h-33 shrink overflow-y-auto overscroll-contain`}
+          className={`${PANEL} h-66 min-h-33 overflow-y-auto overscroll-contain`}
         >
           {list()}
         </div>
@@ -596,7 +554,7 @@ export const SetupAdd = ({
           aria-live="polite"
           className="flex min-h-16 shrink-0 flex-col gap-1 leading-normal"
         >
-          <Say first={first} picked={picked} takers={takers} />
+          <Say picked={picked} told={told} />
           {why === null ? null : <Refusal>{why}</Refusal>}
         </div>
       </div>

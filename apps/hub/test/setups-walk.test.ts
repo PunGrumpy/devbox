@@ -169,12 +169,13 @@ describe("the next sign-in", () => {
     (seed) => {
       const random = seeded(seed);
       const machines = fleetFor(random);
-      const { draft, takers } = linkedOf(machines, [], null);
+      const { draft, told } = linkedOf(machines, [], null);
+      const lacking = [...told.now, ...told.later];
 
       const after = machines.map((machine) => {
-        const taker = takers.find((each) => each.machine === machine.name);
+        const lacks = lacking.find((each) => each.machine === machine.name);
 
-        return taker === undefined ? machine : taken(machine, taker.things);
+        return lacks === undefined ? machine : taken(machine, lacks.things);
       });
 
       const done = new Set<string>();

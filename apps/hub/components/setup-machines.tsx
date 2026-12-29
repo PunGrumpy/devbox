@@ -29,15 +29,11 @@ import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import type { Stop } from "@/lib/one-stop";
 import { hrefOf, router } from "@/lib/route";
-import { give } from "@/lib/setups-giving";
-import {
-  canUpdate,
-  lineOf,
-  lineWords,
-  manyNamed,
-  restartWords,
-} from "@/lib/setups-lines";
+import { handOut } from "@/lib/setups-giving";
+import { canUpdate, lineOf, lineWords, manyNamed } from "@/lib/setups-lines";
 import type { MachineLine } from "@/lib/setups-lines";
+import { tell } from "@/lib/setups-takers";
+import type { Told } from "@/lib/setups-takers";
 import { trustLine } from "@/lib/setups-trust";
 import type { Trust } from "@/lib/setups-trust";
 
@@ -125,27 +121,6 @@ const LineMark = ({
   }
 };
 
-const start = (
-  name: string,
-  { restarts, things }: Updatable,
-  waits: boolean
-) => {
-  give({ machine: name, restart: waits || restarts.length > 0, things });
-};
-
-const askFor = (name: string, line: Updatable) => {
-  if (line.kind === "held" && line.waits) {
-    return {
-      confirm: "Restart and go on",
-      words: `Going on restarts T3 Code on ${name}, which ends the agent sessions open in it.`,
-    };
-  }
-
-  const words = restartWords([{ machine: name, restarts: line.restarts }]);
-
-  return words === null ? null : { confirm: `Update ${name}`, words };
-};
-
 const updateLabel = (line: Updatable) => {
   if (line.kind === "behind") {
     return "Update";
@@ -154,19 +129,63 @@ const updateLabel = (line: Updatable) => {
   return line.waits ? "Go on" : "Try again";
 };
 
+const useGiving = (setup: Setup) => {
+  const { attach, element } = useAnchor();
+
+  const [asking, setAsking] = useState<{
+    readonly confirm: string;
+    readonly told: Told;
+  } | null>(null);
+
+  return {
+    attach,
+    askProps: {
+      anchor: element,
+      confirmLabel: asking?.confirm ?? "Update",
+      message: asking?.told.ends ?? "",
+      onCancel: () => {
+        setAsking(null);
+      },
+      onConfirm: () => {
+        setAsking(null);
+
+        if (asking !== null) {
+          handOut(asking.told, setup);
+        }
+      },
+      open: asking !== null,
+    },
+    press: (told: Told, confirm: string) => {
+      if (asking !== null) {
+        setAsking(null);
+      } else if (told.ends === null) {
+        handOut(told, setup);
+      } else {
+        setAsking({ confirm, told });
+      }
+    },
+  };
+};
+
+interface UpdateProps {
+  machines: readonly Machine[];
+  setup: Setup;
+}
+
 const UpdateButton = ({
   line,
+  machines,
   name,
+  setup,
   stop,
-}: {
+}: UpdateProps & {
   line: Updatable;
   name: string;
   stop: Stop;
 }) => {
-  const { attach, element } = useAnchor();
-  const [isAsking, setIsAsking] = useState(false);
-  const question = askFor(name, line);
+  const { askProps, attach, press } = useGiving(setup);
   const label = updateLabel(line);
+  const goesOn = line.kind === "held" && line.waits;
 
   return (
     <>
@@ -175,30 +194,17 @@ const UpdateButton = ({
         aria-label={`${label} ${name}`}
         className={SMALL_ACTION}
         onClick={() => {
-          if (question === null) {
-            start(name, line, false);
-          } else {
-            setIsAsking(!isAsking);
-          }
+          press(
+            tell(setup, machines, { goesOn, on: [name] }),
+            goesOn ? "Restart and go on" : `Update ${name}`
+          );
         }}
         ref={attach}
         type="button"
       >
         {label}
       </button>
-      <Ask
-        anchor={element}
-        confirmLabel={question?.confirm ?? "Update"}
-        message={question?.words ?? ""}
-        onCancel={() => {
-          setIsAsking(false);
-        }}
-        onConfirm={() => {
-          setIsAsking(false);
-          start(name, line, line.kind === "held" && line.waits);
-        }}
-        open={isAsking}
-      />
+      <Ask {...askProps} />
     </>
   );
 };
@@ -288,6 +294,7 @@ const How = ({
 };
 
 interface MachineRowProps extends Row {
+  machines: readonly Machine[];
   trust: Trust;
   now: number;
   onSee: (machine: string) => void;
@@ -362,12 +369,21 @@ interface ActProps {
   trust: Trust;
   line: MachineLine;
   machine: Machine | null;
+  machines: readonly Machine[];
   name: string;
   setup: Setup;
   stop: Stop;
 }
 
-const Act = ({ trust, line, machine, name, setup, stop }: ActProps) => {
+const Act = ({
+  trust,
+  line,
+  machine,
+  machines,
+  name,
+  setup,
+  stop,
+}: ActProps) => {
   const act = actOf(line, useMay());
 
   if (act === "how" && line.kind === "blocked" && machine !== null) {
@@ -401,7 +417,13 @@ const Act = ({ trust, line, machine, name, setup, stop }: ActProps) => {
   }
 
   return act === "update" && canUpdate(line) ? (
-    <UpdateButton line={line} name={name} stop={stop} />
+    <UpdateButton
+      line={line}
+      machines={machines}
+      name={name}
+      setup={setup}
+      stop={stop}
+    />
   ) : null;
 };
 
@@ -437,6 +459,7 @@ const MachineRow = ({
   trust,
   line,
   machine,
+  machines,
   name,
   now,
   onSee,
@@ -504,6 +527,7 @@ const MachineRow = ({
       <Act
         line={line}
         machine={machine}
+        machines={machines}
         name={name}
         setup={setup}
         stop={stopAt(`${name} act`)}
@@ -536,57 +560,37 @@ const MachineRow = ({
   );
 };
 
-const UpdateAll = ({ rows }: { rows: readonly Row[] }) => {
-  const { attach, element } = useAnchor();
-  const [isAsking, setIsAsking] = useState(false);
+const UpdateAll = ({
+  machines,
+  rows,
+  setup,
+}: UpdateProps & { rows: readonly Row[] }) => {
+  const { askProps, attach, press } = useGiving(setup);
 
   const behind = rows.flatMap(({ line, name }) =>
-    line.kind === "behind" ? [{ line, name }] : []
+    line.kind === "behind" ? [name] : []
   );
 
   if (behind.length < 2) {
     return null;
   }
 
-  const words = restartWords(
-    behind.map(({ line, name }) => ({ machine: name, restarts: line.restarts }))
-  );
-
-  const update = () => {
-    setIsAsking(false);
-
-    for (const { line, name } of behind) {
-      start(name, line, false);
-    }
-  };
+  const label = `Update ${behind.length}`;
 
   return (
     <>
       <button
-        aria-label={`Update ${manyNamed(behind.map(({ name }) => name))}`}
+        aria-label={`Update ${manyNamed(behind)}`}
         className={SMALL_ACTION}
         onClick={() => {
-          if (words === null) {
-            update();
-          } else {
-            setIsAsking(!isAsking);
-          }
+          press(tell(setup, machines, { on: behind }), label);
         }}
         ref={attach}
         type="button"
       >
-        {`Update ${behind.length}`}
+        {label}
       </button>
-      <Ask
-        anchor={element}
-        confirmLabel={`Update ${behind.length}`}
-        message={words ?? ""}
-        onCancel={() => {
-          setIsAsking(false);
-        }}
-        onConfirm={update}
-        open={isAsking}
-      />
+      <Ask {...askProps} />
     </>
   );
 };
@@ -641,7 +645,11 @@ export const SetupMachines = ({
 
   return (
     <Section
-      action={may("copy") ? <UpdateAll rows={rows} /> : null}
+      action={
+        may("copy") ? (
+          <UpdateAll machines={machines} rows={rows} setup={setup} />
+        ) : null
+      }
       title="Machines"
     >
       <ul
@@ -653,6 +661,7 @@ export const SetupMachines = ({
             {...row}
             trust={trust}
             key={row.name}
+            machines={machines}
             now={now}
             onSee={onSee}
             setup={setup}

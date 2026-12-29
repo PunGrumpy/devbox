@@ -3,23 +3,19 @@ import type { NoCopy } from "@/lib/copy-setup";
 import { isCopying } from "@/lib/copying";
 import type { Copying } from "@/lib/copying";
 import type { Machine } from "@/lib/machines";
-import { restartsBy } from "@/lib/setups-give";
 
-import { missingOn } from "../../../packages/machine/src/setup";
+import {
+  MAX_SETUP_MACHINES,
+  missingOn,
+} from "../../../packages/machine/src/setup";
 import type {
   MachineStandings,
   Thing,
 } from "../../../packages/machine/src/setup";
 
-/** What a press would bring a machine, and what of it has T3 Code restart there. */
-export interface Lacks {
-  readonly restarts: readonly string[];
-  readonly things: readonly Thing[];
-}
-
 type NotBlocked = "busy" | "offline" | "role";
 
-type Plain = "all" | "gone" | "reporting" | "silent";
+type Plain = "all" | "gone" | "offline" | "reporting" | "silent";
 
 /**
  * How a machine stands with its setup, which is one line on the page and at most one button. `held`
@@ -29,19 +25,20 @@ type Plain = "all" | "gone" | "reporting" | "silent";
  */
 export type MachineLine =
   | { readonly kind: Plain }
-  | ({ readonly kind: "behind" } & Lacks)
+  | { readonly kind: "behind"; readonly things: readonly Thing[] }
   | {
       readonly behind: number;
       readonly kind: "blocked";
       readonly why: Exclude<NoCopy, NotBlocked>;
     }
-  | { readonly behind: number; readonly kind: "busy" | "offline" }
+  | { readonly behind: number; readonly kind: "busy" }
   | { readonly count: number; readonly kind: "getting" }
-  | ({
+  | {
       readonly kind: "held";
+      readonly things: readonly Thing[];
       readonly waits: boolean;
       readonly why: string | null;
-    } & Lacks)
+    }
   | {
       readonly accounts: readonly Thing[];
       readonly kind: "another" | "sign-in";
@@ -74,13 +71,14 @@ export const lineOf = ({ copying, machine, standings }: Asked) => {
     return { count: copying.keys.size, kind: "getting" } satisfies MachineLine;
   }
 
-  const things = missingOn(standings);
-  const behind = things.length;
   const why = notReady(machine);
 
   if (why === "offline") {
-    return { behind, kind: "offline" } satisfies MachineLine;
+    return { kind: "offline" } satisfies MachineLine;
   }
+
+  const things = missingOn(standings);
+  const behind = things.length;
 
   if (copying?.phase === "done") {
     return { kind: "reporting" } satisfies MachineLine;
@@ -95,12 +93,11 @@ export const lineOf = ({ copying, machine, standings }: Asked) => {
       return { behind, why, kind: "blocked" } satisfies MachineLine;
     }
 
-    const restarts = restartsBy(things, machine);
     const held = heldBy(copying);
 
     return held === null
-      ? ({ kind: "behind", restarts, things } satisfies MachineLine)
-      : ({ ...held, restarts, things, kind: "held" } satisfies MachineLine);
+      ? ({ kind: "behind", things } satisfies MachineLine)
+      : ({ ...held, things, kind: "held" } satisfies MachineLine);
   }
 
   const accounts = standings.standings.flatMap(({ stand, thing }) =>
@@ -197,10 +194,7 @@ export const lineWords = (line: MachineLine, seen: string | null) => {
     }
 
     case "offline": {
-      return withBehind(
-        seen === null ? "Offline" : `Offline, seen ${seen}`,
-        line.behind
-      );
+      return seen === null ? "Offline" : `Offline, seen ${seen}`;
     }
 
     case "reporting": {
@@ -229,10 +223,14 @@ export const manyNamed = (names: readonly string[], most = 4) =>
         .filter((part) => part !== "" && part !== undefined)
         .join(" and ");
 
-/** What installing on machines ends there, or null where it ends nothing. */
-export const restartWords = (
-  lacking: readonly (Pick<Lacks, "restarts"> & { readonly machine: string })[]
-) => {
+interface Restarting {
+  readonly machine: string;
+  /** What has T3 Code restart there, by name. */
+  readonly restarts: readonly string[];
+}
+
+/** What installing on machines ends there, with each of them by name, or null where it ends nothing. */
+export const restartWords = (lacking: readonly Restarting[]) => {
   const ended = lacking.filter(({ restarts }) => restarts.length > 0);
 
   if (ended.length === 0) {
@@ -243,7 +241,10 @@ export const restartWords = (
     ...new Set(ended.flatMap(({ restarts }) => restarts)),
   ]);
 
-  const on = manyNamed(ended.map(({ machine }) => machine));
+  const on = manyNamed(
+    ended.map(({ machine }) => machine),
+    MAX_SETUP_MACHINES
+  );
 
   return `Installing ${what} restarts T3 Code on ${on}, which ends the agent sessions open in it.`;
 };

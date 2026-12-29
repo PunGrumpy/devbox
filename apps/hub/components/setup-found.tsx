@@ -18,14 +18,10 @@ import { countWords } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import type { Stop } from "@/lib/one-stop";
+import { handOut } from "@/lib/setups-giving";
 import { manyNamed } from "@/lib/setups-lines";
-import {
-  adding,
-  handOut,
-  takersOf,
-  takerWords,
-  withThings,
-} from "@/lib/setups-takers";
+import { adding, tell, withThings } from "@/lib/setups-takers";
+import type { Told } from "@/lib/setups-takers";
 import { calledOf, repoIn } from "@/lib/setups-view";
 import type { FoundRow, ThingRow } from "@/lib/setups-view";
 
@@ -38,29 +34,30 @@ interface AboutProps {
   setup: Setup;
 }
 
+interface Question {
+  readonly confirm: string;
+  readonly told: Told;
+  readonly words: string;
+}
+
 const questionOf = (thing: Thing, { machines, setup }: AboutProps) => {
-  const takers = takersOf(withThings(setup, [thing]), machines, [thing]);
+  const told = tell(withThings(setup, [thing]), machines, { things: [thing] });
+  const count = told.now.length + told.later.length;
   const repo = repoIn(thing);
 
   const words = [
     repo === null
       ? null
       : `${calledOf(thing)} is a skill of ${repo}, and your agents do what a skill says.`,
-    takers.length === 0
-      ? "Every machine that can have it has it already."
-      : takerWords(takers, "it"),
+    told.words,
   ];
 
   return {
-    confirm:
-      takers.length === 0
-        ? "Add it"
-        : `Add to ${countWords(takers.length, "machine")}`,
+    told,
+    confirm: count === 0 ? "Add it" : `Add to ${countWords(count, "machine")}`,
     words: words.filter((each) => each !== null).join(" "),
-  };
+  } satisfies Question;
 };
-
-const NOT_ASKED = { confirm: "", words: "" };
 
 const Refused = ({ why }: { why: string | null }) =>
   why === null ? null : (
@@ -77,17 +74,17 @@ const AddToAll = ({
 }: AboutProps & { stop: Stop; thing: Thing }) => {
   const { forget, isSending, send, why } = useEdit(setup.id);
   const { attach, element } = useAnchor();
-  const [question, setQuestion] = useState(NOT_ASKED);
+  const [question, setQuestion] = useState<Question | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const called = calledOf(thing);
 
-  const add = async () => {
+  const add = async ({ told }: Question) => {
     setIsAsking(false);
 
     const next = await send(adding(setup, [thing]), `Added ${called}`);
 
     if (next !== null) {
-      handOut(takersOf(next, machines, [thing]));
+      handOut(told, next);
     }
   };
 
@@ -113,13 +110,15 @@ const AddToAll = ({
       </button>
       <Ask
         anchor={element}
-        confirmLabel={question.confirm}
-        message={question.words}
+        confirmLabel={question?.confirm ?? "Add it"}
+        message={question?.words ?? ""}
         onCancel={() => {
           setIsAsking(false);
         }}
         onConfirm={() => {
-          void add();
+          if (question !== null) {
+            void add(question);
+          }
         }}
         open={isAsking}
         sending={isSending}

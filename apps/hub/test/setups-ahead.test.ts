@@ -5,9 +5,8 @@ import { offeredOf } from "@/lib/setups-add";
 import { linkedOf, makingOf } from "@/lib/setups-form";
 import { answered, linkingOf } from "@/lib/setups-link";
 import { joinedIn, joiningAll } from "@/lib/setups-second";
-import { withThings, adding, takersOf } from "@/lib/setups-takers";
-import type { Taker } from "@/lib/setups-takers";
-import { thingKey, viewOf } from "@/lib/setups-view";
+import { adding, tell, withThings } from "@/lib/setups-takers";
+import { viewOf } from "@/lib/setups-view";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import type { Random } from "../../../packages/cli/test/search/search";
@@ -48,11 +47,6 @@ const byKey = ({ alone, found, rows }: ReturnType<typeof seen>) => ({
   rows: inOrder(rows),
 });
 
-const briefly = ({ things, ...taker }: Taker) => ({
-  ...taker,
-  things: things.map(thingKey).toSorted(),
-});
-
 const answersFor = (random: Random, machines: readonly Machine[]) => {
   const rows = linkingOf(machines, [], null);
   const some = () => rows.filter(() => random.int(6) === 0);
@@ -80,9 +74,7 @@ describe("what the page says before a press is what the hub says after it", () =
       expect(byKey(seen(linked.draft, picked))).toEqual(
         byKey(seen(setup, picked))
       );
-      expect(linked.takers.map(briefly)).toEqual(
-        takersOf(setup, picked, setup.things).map(briefly)
-      );
+      expect(linked.told.words).toBe(tell(setup, picked).words);
     }
   );
 
@@ -130,15 +122,17 @@ test.each(SEEDS)(
   "a machine that took what it lacks lacks nothing, and has no more besides, with seed %d",
   async (seed) => {
     const { picked, setup } = await linkedBy(seeded(seed));
-    const takers = takersOf(setup, picked, setup.things);
+    const { later, now } = tell(setup, picked);
 
     const after = picked.map((machine) => {
-      const taker = takers.find((each) => each.machine === machine.name);
+      const lacks = [...now, ...later].find(
+        (each) => each.machine === machine.name
+      );
 
-      return taker === undefined ? machine : taken(machine, taker.things);
+      return lacks === undefined ? machine : taken(machine, lacks.things);
     });
 
-    expect(takersOf(setup, after, setup.things)).toEqual([]);
+    expect(tell(setup, after)).toMatchObject({ later: [], now: [] });
     expect(viewOf(setup, after).found).toEqual(viewOf(setup, picked).found);
   }
 );

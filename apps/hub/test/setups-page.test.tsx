@@ -4,61 +4,20 @@ import type { Machine } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 
 import { thing } from "../../../packages/cli/test/support/setups";
-import type { SetupAsked, Thing } from "../../../packages/machine/src/setup";
+import type { SetupAsked } from "../../../packages/machine/src/setup";
 import { agree, question } from "./support/buttons";
 import { account, setUp } from "./support/copying";
 import { refused, setupsPage } from "./support/setups-page";
+import {
+  fresh,
+  half,
+  offline,
+  THINGS,
+  whole,
+  work,
+} from "./support/setups-pair";
 
 const page = setupsPage();
-
-let nth = 0;
-
-const fresh = () => {
-  nth += 1;
-
-  return { desk: `desk-${nth}`, laptop: `laptop-${nth}`, mini: `mini-${nth}` };
-};
-
-const SKILL = "acme-tools/agent-skills@review";
-
-const WORK: Thing = {
-  about: null,
-  id: "claudeAgent:claudeAgent_2",
-  kind: "account",
-  name: "Work",
-};
-
-const work = (signedIn: boolean, over = {}) =>
-  account("claudeAgent_2", "Work", { signedIn, ...over });
-
-const whole = (name: string, over: Partial<Machine> = {}) =>
-  setUp(
-    name,
-    {
-      agents: ["claude", "codex"],
-      apps: ["t3"],
-      skills: [SKILL],
-      tools: ["node", "go"],
-    },
-    { accounts: [work(true)], ...over }
-  );
-
-const half = (name: string, over: Partial<Machine> = {}) =>
-  setUp(
-    name,
-    { agents: ["claude"], apps: ["t3"], tools: ["node"] },
-    { accounts: [work(true)], ...over }
-  );
-
-const THINGS = [
-  thing("agent", "claude"),
-  thing("agent", "codex"),
-  thing("app", "t3"),
-  thing("tool", "node"),
-  thing("tool", "go"),
-  thing("skill", SKILL),
-  WORK,
-];
 
 const shared = (
   machines: readonly string[],
@@ -82,15 +41,6 @@ const openShared = async (
 
   return id;
 };
-
-const offline = (machine: Machine) =>
-  ({
-    ...machine,
-    installed: null,
-    runs: null,
-    spoke: null,
-    state: "offline",
-  }) satisfies Machine;
 
 const isOff = (name: string) =>
   page.find(name)?.getAttribute("aria-disabled") === "true";
@@ -150,6 +100,24 @@ describe("linking machines", () => {
     expect(page.said()).toContain(why);
     expect(page.copies()).toEqual([]);
     expect(isOff("Share on 2 machines")).toBe(false);
+  });
+
+  test("keeps an account that has no name on a machine, by its id", async () => {
+    const { desk, laptop } = fresh();
+    const nameless = [work(true), account("claudeAgent_3", " ")];
+
+    await page.open("#/setups", {
+      has: [whole(desk, { accounts: nameless }), half(laptop)],
+    });
+    await page.submit("Share on 2 machines");
+
+    const [setup] = await page.kept();
+
+    expect(
+      setup?.things.flatMap(({ kind, name }) =>
+        kind === "account" ? [name] : []
+      )
+    ).toEqual(["Work", "claudeAgent_3"]);
   });
 
   test("takes a machine out of the question, and asks nothing with none picked", async () => {
@@ -269,7 +237,42 @@ describe("a machine that lacks some of the setup", () => {
     expect(page.copies()[1]).toMatchObject({ agents: [], tools: ["go"] });
   });
 
-  test("has no button while it is off, and its line says what it lacks", async () => {
+  test("restarts T3 Code and goes on where the machine waits for that, once a person agreed", async () => {
+    const { desk, laptop } = fresh();
+
+    const waits = {
+      endedAt: "2026-12-02T10:16:00Z",
+      id: "20261202-101500-0a1b",
+      startedAt: "2026-12-02T10:15:00Z",
+      status: "failed" as const,
+      tail: [
+        "Error: there is no terminal to ask on, so T3 Code runs on as it was",
+      ],
+      what: "copy" as const,
+    };
+
+    await openShared([
+      whole(desk),
+      setUp(
+        laptop,
+        { agents: ["claude", "codex"], apps: ["t3"], tools: ["node"] },
+        { accounts: [work(true)], runs: [waits] }
+      ),
+    ]);
+    await page.press(`Go on ${laptop}`);
+
+    expect(page.copies()).toEqual([]);
+    expect(question()?.textContent).toBe(
+      `Going on restarts T3 Code on ${laptop}, which ends the agent sessions open in it.CancelRestart and go on`
+    );
+
+    await agree();
+    expect(page.copies()).toMatchObject([
+      { agents: [], restart: true, to: laptop, tools: ["go"] },
+    ]);
+  });
+
+  test("has no button while it is off, and its line says only that", async () => {
     const { desk, laptop } = fresh();
 
     await openShared([whole(desk), offline(half(laptop))]);

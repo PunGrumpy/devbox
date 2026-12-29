@@ -21,10 +21,10 @@ import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { hrefOf } from "@/lib/route";
 import { chipWords, sharedWords } from "@/lib/setups-form";
-import { restartWords } from "@/lib/setups-lines";
+import { handOut } from "@/lib/setups-giving";
 import { freeOf, joinedIn, joinedWords, joiningAll } from "@/lib/setups-second";
-import { handOut, takersOf } from "@/lib/setups-takers";
-import { setupOf, thingsIn } from "@/lib/setups-view";
+import { tell } from "@/lib/setups-takers";
+import { setupOf } from "@/lib/setups-view";
 
 import type { Setup } from "../../../packages/machine/src/setup";
 
@@ -91,27 +91,27 @@ export const SetupJoin = ({
 
   const { onKeyDownCapture, stopAt } = useOneStop(free.map(({ name }) => name));
 
-  const { about, edit, joined, takers } = useMemo(() => {
+  const { about, edit, joined, told } = useMemo(() => {
     const all = freeOf(machines, setups).filter(({ name }) => picked.has(name));
     const next = joiningAll(setup, all, machines);
 
+    const gets = tell(next.setup, machines, {
+      on: all.map(({ name }) => name),
+    });
+
     return {
-      about: joinedIn(next.setup, machines),
+      about: joinedIn(next.setup, machines, gets),
       edit: next.edit,
       joined: all,
-      takers: takersOf(next.setup, machines, thingsIn(setup)).filter(
-        ({ machine }) => picked.has(machine)
-      ),
+      told: gets,
     };
   }, [machines, picked, setup, setups]);
-
-  const ends = restartWords(takers.filter(({ isReady }) => isReady));
 
   const join = async () => {
     const kept = await send(edit, sharedWords(joined));
 
     if (kept !== null) {
-      handOut(takers);
+      handOut(told, kept);
       onClose();
     }
   };
@@ -208,10 +208,10 @@ export const SetupJoin = ({
         {free.length === 0 ? null : (
           <p className="text-muted">Nothing comes off any machine.</p>
         )}
-        {ends === null ? null : (
+        {told.ends === null ? null : (
           <p className="flex items-start gap-2">
             <SeverityMark severity="warning" />
-            <span className="min-w-0 wrap-anywhere">{ends}</span>
+            <span className="min-w-0 wrap-anywhere">{told.ends}</span>
           </p>
         )}
         {why === null ? null : (

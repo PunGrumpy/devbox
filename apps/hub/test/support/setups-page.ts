@@ -6,14 +6,19 @@ import { setupsPart } from "@/components/setups-part";
 import type { Machine } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 import { requestSetups } from "@/lib/setups";
+import { setupsStore } from "@/lib/setups-store";
 import { signingInStore } from "@/lib/signing-in";
+import { refreshAfterChange } from "@/lib/store";
 
-import type { SetupAsked } from "../../../../packages/machine/src/setup";
+import type {
+  SetupAsked,
+  SetupEdit,
+} from "../../../../packages/machine/src/setup";
 import { setupsRoute } from "../../dev/setups";
 import { putShelf } from "../../dev/shelves";
 import { button } from "./buttons";
 import type { Asked } from "./live-page";
-import { livePage } from "./live-page";
+import { livePage, snapshotOf } from "./live-page";
 import { settle, step } from "./step";
 import { typeIn } from "./type-in";
 
@@ -42,7 +47,9 @@ export const refused = (status: number, error: string) =>
   reply(status, { error });
 
 const copySchema = z.object({
-  accounts: z.array(z.object({ id: z.string(), name: z.string() })),
+  accounts: z.array(
+    z.object({ driver: z.string(), id: z.string(), name: z.string() })
+  ),
   agents: z.array(z.string()),
   apps: z.array(z.string()),
   restart: z.boolean(),
@@ -126,15 +133,27 @@ const press = async (name: string) => {
   await settle();
 };
 
+const asSent = ({ chosen, ...machine }: Machine) => ({
+  ...machine,
+  chosen:
+    chosen === null
+      ? null
+      : { ...chosen, skillRefs: chosen.skills, skills: null },
+});
+
 /**
  * The page of setups in a window, before the fake hub's own keeping of them, with machines that take
  * copies and sign-ins. `instead` answers in the place of all of these, `make` keeps a setup before
- * the page opens, and `saves` is what the page asked the hub to keep, in order.
+ * the page opens, and `saves` is what the page asked the hub to keep, in order. `elsewhere` is a
+ * change of another owner, which the page hears of with `hears`. `meanwhile` runs once, before the
+ * hub answers what the page asks it to keep next, and `hasNow` is what the machines report by then.
  */
 export const setupsPage = (width = 1440, height = 900) => {
+  let at = "";
   let machines: readonly Machine[] = [];
   let role: Role = "owner";
   let instead = answersNone;
+  let meanwhile: (() => Promise<void>) | null = null;
   let asked: AskedAt[] = [];
   const ends = new Map<string, CopyEnd>();
 
@@ -157,7 +176,26 @@ export const setupsPage = (width = 1440, height = 900) => {
 
   const answered = async (path: string, { body, method }: Asked) => {
     if (path.startsWith(SETUPS)) {
+      if (method !== "GET" && meanwhile !== null) {
+        const run = meanwhile;
+
+        meanwhile = null;
+        await run();
+      }
+
       return await askSetups(method, path, body);
+    }
+
+    if (path === "/api/machines") {
+      const snapshot = snapshotOf(machines, [], role);
+
+      return {
+        body: JSON.stringify({
+          ...snapshot,
+          machines: snapshot.machines.map(asSent),
+        }),
+        status: 200,
+      } satisfies Reply;
     }
 
     if (path === "/api/dotfiles") {
@@ -191,14 +229,26 @@ export const setupsPage = (width = 1440, height = 900) => {
     address: string,
     { as = role, has = machines }: { as?: Role; has?: readonly Machine[] } = {}
   ) => {
+    at = address;
     machines = has;
     role = as;
+    await step(() => {
+      void refreshAfterChange();
+    });
+    await settle();
     await show(address, has, [], "signed-in", as);
     await settle();
   };
 
   const follow = async () => {
     await open(location.hash);
+  };
+
+  const hears = async () => {
+    await step(() => {
+      void setupsStore.refresh();
+    });
+    await open(at);
   };
 
   afterEach(async () => {
@@ -211,6 +261,7 @@ export const setupsPage = (width = 1440, height = 900) => {
     asked = [];
     ends.clear();
     instead = answersNone;
+    meanwhile = null;
     machines = [];
     role = "owner";
   });
@@ -218,6 +269,7 @@ export const setupsPage = (width = 1440, height = 900) => {
   return {
     ends,
     follow,
+    hears,
     open,
     press,
     copies: () =>
@@ -231,9 +283,22 @@ export const setupsPage = (width = 1440, height = 900) => {
             ]
           : []
       ),
+    elsewhere: async (id: string, edit: SetupEdit) => {
+      const { status } = await askSetups(
+        "PUT",
+        `${SETUPS}/${id}`,
+        JSON.stringify(edit)
+      );
+
+      return status === 200;
+    },
     find: named,
     has: (next: readonly Machine[]) => {
       machines = next;
+    },
+    hasNow: async (next: readonly Machine[]) => {
+      machines = next;
+      await refreshAfterChange();
     },
     instead: (answers: Instead) => {
       instead = answers;
@@ -246,6 +311,9 @@ export const setupsPage = (width = 1440, height = 900) => {
       });
 
       return answer.ok ? answer.value.setups : [];
+    },
+    meanwhile: (run: () => Promise<void>) => {
+      meanwhile = run;
     },
     make: async (setup: SetupAsked) => {
       const { body, status } = await askSetups(

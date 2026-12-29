@@ -4,11 +4,13 @@ import type { Account, Machine } from "@/lib/machines";
 import { requestSetups } from "@/lib/setups";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
+import { thing } from "../../../../packages/cli/test/support/setups";
 import { accountOf } from "../../../../packages/machine/src/setup";
 import type {
   Setup,
   SetupAsked,
   SetupEdit,
+  Thing,
   ThingId,
   ThingKind,
 } from "../../../../packages/machine/src/setup";
@@ -16,7 +18,8 @@ import { setupsRoute } from "../../dev/setups";
 import { putShelf } from "../../dev/shelves";
 import { account, setUp } from "./copying";
 
-const NAMES = ["desk-1", "laptop", "studio", "mini", "edge-7"] as const;
+/** What the machines of a fleet are called. */
+export const NAMES = ["desk-1", "laptop", "studio", "mini", "edge-7"] as const;
 
 const AGENTS = ["claude", "codex", "opencode"] as const;
 const APPS = ["t3", "rex", "board", "herdr"] as const;
@@ -38,6 +41,8 @@ const ACCOUNTS = [
   { driver: "codex", id: "codex_1", name: "นักพัฒนา" },
 ] as const;
 
+const DRIVER = "claudeAgent";
+
 const some = <Item>(random: Random, all: readonly Item[]) =>
   all.filter(() => random.int(5) < 3);
 
@@ -49,6 +54,18 @@ const accountsFor = (random: Random) =>
       signedIn: random.int(4) > 0,
     })
   ) satisfies readonly Account[];
+
+/** Some of what the machines of these fleets have, and of what a setup of theirs may list. */
+export const thingsFor = (random: Random) =>
+  [
+    ...some(random, AGENTS).map((id) => thing("agent", id)),
+    ...some(random, APPS).map((id) => thing("app", id)),
+    ...some(random, TOOLS).map((id) => thing("tool", id)),
+    ...some(random, SKILLS.slice(1)).map((id) => thing("skill", id)),
+    ...some(random, ACCOUNTS).map(({ id, name, ...more }) =>
+      thing("account", `${"driver" in more ? more.driver : DRIVER}:${id}`, name)
+    ),
+  ] satisfies readonly Thing[];
 
 const machineFor = (random: Random, name: string) => {
   const made = setUp(

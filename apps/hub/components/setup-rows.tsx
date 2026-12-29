@@ -23,8 +23,9 @@ import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import type { Stop } from "@/lib/one-stop";
 import { router } from "@/lib/route";
+import { handOut } from "@/lib/setups-giving";
 import { manyNamed } from "@/lib/setups-lines";
-import { handOut, takersAt, takersOf, takerWords } from "@/lib/setups-takers";
+import { tell, withBack } from "@/lib/setups-takers";
 import { calledOf, isThere, oddWords, placeWord } from "@/lib/setups-view";
 import type { Place, ThingRow } from "@/lib/setups-view";
 
@@ -47,13 +48,26 @@ const answered = (places: readonly Place[], answer: string) =>
 const toNames = (names: readonly string[]) =>
   names.length > 3 ? `${names.length} machines` : manyNamed(names);
 
+interface RowAct {
+  readonly confirm: string;
+  readonly ends: string | null;
+  readonly key: string;
+  readonly label: string;
+  readonly run: (setup: Setup) => void;
+}
+
+interface RowActsProps extends AboutProps {
+  edit: ReturnType<typeof useEdit>;
+  row: ThingRow;
+}
+
 const useRowActs = ({
+  edit,
   machines,
   row: { places, thing },
   setup,
-}: AboutProps & { row: ThingRow }) => {
+}: RowActsProps) => {
   const may = useMay();
-  const edit = useEdit(setup.id);
   const { id, kind } = thing;
   const called = calledOf(thing);
 
@@ -67,13 +81,17 @@ const useRowActs = ({
   const left = answered(places, "not-here");
   const waiting = answered(places, "sign-in");
 
-  const takers = takersAt(
-    answered(places, "missing").map((machine) => ({
-      machine,
-      things: [thing],
-    })),
-    machines
-  ).filter(({ isReady }) => isReady);
+  const given = tell(setup, machines, {
+    on: answered(places, "missing"),
+    things: [thing],
+  });
+
+  const back = tell(withBack(setup, thing, left), machines, {
+    on: left,
+    things: [thing],
+  });
+
+  const getting = toNames(given.now.map(({ machine }) => machine));
 
   const keep = (names: readonly string[], want: "not" | null) => ({
     keep: names.map((machine) => ({ id, kind, machine, want })),
@@ -86,27 +104,29 @@ const useRowActs = ({
     );
 
     if (next !== null) {
-      handOut(takersOf(next, machines, [thing]));
+      handOut(back, next);
     }
   };
 
-  const acts = [
-    may("copy") && takers.length > 0
+  return [
+    may("copy") && given.now.length > 0
       ? {
+          confirm: "Give it",
+          ends: given.ends === null ? null : given.words,
           key: "give",
-          label: `Give it to ${toNames(takers.map(({ machine }) => machine))} now`,
-          onSelect: () => {
-            handOut(takers);
+          label: `Give it to ${getting} now`,
+          run: (live: Setup) => {
+            handOut(given, live);
           },
-          restarts: takers.some(({ restarts }) => restarts.length > 0),
-          words: takerWords(takers, "it"),
         }
       : null,
     may("sign-in") && waiting.length > 0
       ? {
+          confirm: "",
+          ends: null,
           key: "sign-in",
           label: `Sign in on ${toNames(waiting)}`,
-          onSelect: () => {
+          run: () => {
             router.navigate({
               id: setup.id,
               kind: "setup",
@@ -114,38 +134,63 @@ const useRowActs = ({
               part: "sign-in",
             });
           },
-          restarts: false,
-          words: "",
         }
       : null,
     may("change-setup") && missing.length > 0
       ? {
+          confirm: "",
+          ends: null,
           key: "leave-out",
           label: `Leave it out on ${toNames(missing)}`,
-          onSelect: () => {
+          run: () => {
             void edit.send(
               keep(missing, "not"),
               `Left ${called} out on ${toNames(missing)}`
             );
           },
-          restarts: false,
-          words: "",
         }
       : null,
     may("change-setup") && left.length > 0
       ? {
+          confirm: "Put it there",
+          ends: back.ends === null ? null : back.words,
           key: "put-back",
           label: `Put it on ${toNames(left)} too`,
-          onSelect: () => {
+          run: () => {
             void putBack();
           },
-          restarts: false,
-          words: "",
         }
       : null,
-  ].flatMap((act) => act ?? []);
+  ].flatMap((act) => act ?? []) satisfies readonly RowAct[];
+};
 
-  return { ...edit, acts, called };
+const RowActs = ({
+  onAsk,
+  ...about
+}: RowActsProps & { onAsk: (act: RowAct) => void }) => {
+  const acts = useRowActs(about);
+
+  return acts.length === 0 ? null : (
+    <>
+      <MenuSeparator className="bg-line mx-1 my-1 h-px" />
+      {acts.map((act) => (
+        <MenuItem
+          className={`${POPUP_ITEM} h-auto min-h-8 py-1 pointer-coarse:min-h-11`}
+          key={act.key}
+          onSelect={() => {
+            if (act.ends === null) {
+              act.run(about.setup);
+            } else {
+              onAsk(act);
+            }
+          }}
+          value={act.key}
+        >
+          {act.label}
+        </MenuItem>
+      ))}
+    </>
+  );
 };
 
 const Places = ({ places }: { places: readonly Place[] }) => (
@@ -185,10 +230,10 @@ interface RowMenuProps extends AboutProps {
 }
 
 const RowMenu = ({ machines, row, setup, stop }: RowMenuProps) => {
-  const { acts, called, isSending, why } = useRowActs({ machines, row, setup });
+  const edit = useEdit(setup.id);
+  const { isSending, why } = edit;
   const { attach, element } = useAnchor();
-  const [asking, setAsking] = useState<string | null>(null);
-  const asked = acts.find(({ key }) => key === asking);
+  const [asking, setAsking] = useState<RowAct | null>(null);
 
   return (
     <>
@@ -203,7 +248,7 @@ const RowMenu = ({ machines, row, setup, stop }: RowMenuProps) => {
         <MenuTrigger
           {...stop}
           aria-busy={isSending}
-          aria-label={`Where ${called} is`}
+          aria-label={`Where ${calledOf(row.thing)} is`}
           className="text-muted hover:text-fg hover:bg-fg/8 data-open:text-fg data-open:bg-fg/8 relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) aria-busy:cursor-progress pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
           ref={attach}
         >
@@ -215,39 +260,27 @@ const RowMenu = ({ machines, row, setup, stop }: RowMenuProps) => {
           sideOffset={4}
         >
           <Places places={row.places} />
-          {acts.length === 0 ? null : (
-            <MenuSeparator className="bg-line mx-1 my-1 h-px" />
-          )}
-          {acts.map(({ key, label, onSelect, restarts }) => (
-            <MenuItem
-              className={`${POPUP_ITEM} h-auto min-h-8 py-1 pointer-coarse:min-h-11`}
-              key={key}
-              onSelect={() => {
-                if (restarts) {
-                  setAsking(key);
-                } else {
-                  onSelect();
-                }
-              }}
-              value={key}
-            >
-              {label}
-            </MenuItem>
-          ))}
+          <RowActs
+            edit={edit}
+            machines={machines}
+            onAsk={setAsking}
+            row={row}
+            setup={setup}
+          />
         </MenuContent>
       </Menu>
       <Ask
         anchor={element}
-        confirmLabel="Give it"
-        message={asked?.words ?? ""}
+        confirmLabel={asking?.confirm ?? "Give it"}
+        message={asking?.ends ?? ""}
         onCancel={() => {
           setAsking(null);
         }}
         onConfirm={() => {
           setAsking(null);
-          asked?.onSelect();
+          asking?.run(setup);
         }}
-        open={asked !== undefined}
+        open={asking !== null}
       />
       {why === null ? null : (
         <p className="basis-full pb-1 text-xs">
