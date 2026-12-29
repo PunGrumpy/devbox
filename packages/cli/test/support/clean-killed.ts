@@ -4,6 +4,7 @@ import path from "node:path";
 import { Schema } from "effect";
 import { constVoid } from "effect/Function";
 
+import { lockBooks, unlockBooks } from "../../src/clean/clear-worktree.ts";
 import { clearIn, git, lookIn } from "./clean.ts";
 import type { CleanHome } from "./clean.ts";
 import { readJson } from "./json.ts";
@@ -12,7 +13,9 @@ const Killing = Schema.Struct({
   at: Schema.Number,
   done: Schema.Literals([
     "nothing",
+    "locked",
     "moved",
+    "unlocked",
     "forgotten",
     "half-deleted",
     "package-moved",
@@ -43,18 +46,28 @@ const run = async ({ at, bun, done, env, main, tree, ...home }: Killing) => {
   const { list } = await lookIn(of);
   let written = 0;
   let aside = "";
+  const gitdir = git(tree, "rev-parse", "--absolute-git-dir");
 
   const moved = () => path.join(path.dirname(tree), aside);
 
   const next = {
     nothing: constVoid,
+    locked: () => {
+      lockBooks({ gitdir });
+    },
     moved: () => {
+      lockBooks({ gitdir });
       renameSync(tree, moved());
     },
+    unlocked: () => {
+      unlockBooks({ gitdir });
+    },
     forgotten: () => {
+      unlockBooks({ gitdir });
       git(main, "worktree", "remove", tree);
     },
     "half-deleted": () => {
+      unlockBooks({ gitdir });
       git(main, "worktree", "remove", tree);
       rmSync(path.join(moved(), "a.txt"));
     },

@@ -15,12 +15,14 @@ import {
   endSleep,
   git,
   inHome,
+  lockedIn,
   makeHome,
   makeRepo,
   putCaches,
   recordIn,
   recordOf,
   sleepIn,
+  tidyRepo,
 } from "./support/clean.ts";
 import { write } from "./support/files.ts";
 
@@ -48,7 +50,9 @@ const KILLED: readonly Kill[] = [
     done: "nothing" as const,
     isThere: i < 3,
   })),
+  { line: "worktrees moving", at: 2, done: "locked", isThere: true },
   { line: "worktrees moving", at: 2, done: "moved", isThere: true },
+  { line: "worktrees clearing", at: 3, done: "unlocked", isThere: true },
   { line: "worktrees clearing", at: 3, done: "forgotten", isThere: false },
   { line: "worktrees clearing", at: 3, done: "half-deleted", isThere: false },
   { line: "bun moving", at: 5, done: "package-moved", isThere: false },
@@ -98,6 +102,10 @@ const killAt = async (kill: Pick<Killing, "at" | "done">) => {
     `${kind} ${step}`.trim()
   );
 
+  if (kill.done !== "unlocked") {
+    tidyRepo(main);
+  }
+
   const next = await cleanCli(own, ["--list"]);
   const after = await cleanCli(own, ["--list"]);
   const summary = await inHome(own, Effect.map(placesHere, savedSummary));
@@ -112,6 +120,7 @@ const killAt = async (kill: Pick<Killing, "at" | "done">) => {
     written,
     aside: [...asideIn(repo.trees), ...asideIn(bun)],
     isKnown: git(main, "worktree", "list").includes(tree),
+    locked: lockedIn(repo),
     status: statusOf(tree),
   };
 };
@@ -137,6 +146,7 @@ describe.skipIf(!canLook)("a clear that is killed", () => {
       expect(end?.written).toEqual(LINES.slice(0, at));
       expect(end?.aside).toEqual([]);
       expect(end?.isKnown).toBe(isThere);
+      expect(end?.locked).toEqual([]);
       expect(existsSync(path.join(end?.tree ?? "", "a.txt"))).toBe(isThere);
       expect(end?.status).toBe("");
       expect(end?.summary).toMatchObject({
@@ -152,30 +162,32 @@ describe.skipIf(!canLook)("a clear that is killed", () => {
     const [, moving, clearing] = ends;
     expect(moving?.next.err).toContain("done is back in its place");
     expect(clearing?.next.err).toContain("done is back in its place");
-    expect(ends[10]?.next.err).toContain("done is cleared now");
+    const forgotten = KILLED.findIndex(({ done }) => done === "forgotten");
+    expect(ends[forgotten]?.next.err).toContain("done is cleared now");
   });
 });
 
 describe.skipIf(!canLook)("what a clear that was killed left", () => {
-  let moved: Awaited<ReturnType<typeof killed>>;
-  let forgotten: typeof moved;
-  let cut: typeof moved;
+  let unlocked: Awaited<ReturnType<typeof killed>>;
+  let forgotten: typeof unlocked;
+  let cut: typeof unlocked;
 
   beforeAll(async () => {
-    [moved, forgotten, cut] = await Promise.all([
-      killed({ at: 2, done: "moved" }),
+    [unlocked, forgotten, cut] = await Promise.all([
+      killed({ at: 3, done: "unlocked" }),
       killed({ at: 3, done: "forgotten" }),
       killed({ at: 2, done: "moved" }),
     ]);
   }, 30_000);
 
-  test("goes back under its name also when Git was told to forget it since", async () => {
-    const { main, own, tree } = moved;
-    git(main, "worktree", "prune", "--expire=now");
+  test("is cleared where Git forgot it by itself before it was told to", async () => {
+    const { main, own, repo, tree } = unlocked;
+    tidyRepo(main);
     const { err } = await cleanCli(own, ["--list"]);
 
-    expect(err).toContain("done is back in its place");
-    expect(existsSync(path.join(tree, "a.txt"))).toBe(true);
+    expect(err).toContain("done is cleared now");
+    expect(existsSync(tree)).toBe(false);
+    expect(asideIn(repo.trees)).toEqual([]);
   });
 
   test("waits while a program is at work in it, however long the record grew", async () => {

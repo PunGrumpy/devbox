@@ -55,6 +55,6 @@ Sessions of agents, their logins, T3 Code's database and Playwright's browsers s
 
 ## What happens to each thing
 
-devbox judges each worktree again right before it goes. It moves the folder aside, looks once more, has Git forget it, and then deletes it. When something changed in the meantime, the folder goes back under its name and the command says why.
+devbox judges each worktree again right before it goes. It locks the worktree so that Git keeps it on its list, moves the folder aside, looks once more, has Git forget it, and then deletes it. When something changed in the meantime, the folder goes back under its name without the lock, and the command says why.
 
 Each step is first written to `<data>/.devbox-logs/clean/record.jsonl`, where `<data>` is `--data` of `devbox up`, `$HOME` by default. It has the command that makes each worktree again. When a run is stopped halfway, the next `devbox clean` puts back or finishes what it had begun, also with `--list`.
