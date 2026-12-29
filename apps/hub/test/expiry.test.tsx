@@ -124,7 +124,7 @@ test("a command whose code ran out while the computer slept says it expired", as
   await mount(
     <AddMachineSheet enroll hubKey="-pub-key-123" machines={[WAITING]} />
   );
-  await press("Make a command");
+  await press("Make the command");
 
   expect(pageText()).toContain("made-up-code");
 

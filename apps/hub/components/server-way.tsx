@@ -17,6 +17,7 @@ import {
 } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import { useJoinCode } from "@/components/join-code";
+import { Late } from "@/components/late";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { AllowedOps } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
@@ -83,6 +84,12 @@ const Waiting = ({ phase }: { phase: Phase }) => {
       <RunMark status="running" />
       <span className="min-w-0 wrap-anywhere">
         {`Waiting for ${watched.name} to connect. Keep this open.`}
+        <Late>
+          Nothing yet? What the command printed says where it stopped. If it
+          ended well,{" "}
+          <code className="font-mono">sudo journalctl -u devboxd</code> on the
+          server says why it cannot reach this hub.
+        </Late>
       </span>
     </span>
   ) : (

@@ -28,6 +28,7 @@ import { INSTALL_URL } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
 import { refsOf } from "@/lib/skills";
+import { HUB_KEY_COMMAND } from "@/lib/worker-secrets";
 
 import { machine } from "./support/machine";
 import { textOf } from "./support/markup";
@@ -67,7 +68,7 @@ describe("A machine I code on", () => {
   test("a hub on Cloudflare makes a join code before it shows a command, with the first machine waiting filled in", () => {
     const html = sheet(true);
 
-    expect(html).toContain("Make a command");
+    expect(html).toContain("Make the command");
     expect(html).toContain('value="edge-7"');
     expect(html).not.toContain(INSTALL_URL);
   });
@@ -135,8 +136,9 @@ describe("A machine I code on", () => {
 
   test("without a hub key, each hub says what to do", () => {
     expect(sheet(true, null)).toContain("HUB_KEY");
+    expect(textOf(sheet(true, null))).toContain(HUB_KEY_COMMAND);
     expect(sheet(false, null)).toContain("Update devbox on the hub machine");
-    expect(sheet(true, null)).not.toContain("Make a command");
+    expect(sheet(true, null)).not.toContain("Make the command");
   });
 });
 
@@ -175,7 +177,9 @@ const installed = (phase: Sheet["phase"]) =>
   }) satisfies Sheet;
 
 const arrived = (at: Sheet) =>
-  renderToStaticMarkup(<ArrivalStep dispatch={nothingDispatched} sheet={at} />);
+  renderToStaticMarkup(
+    <ArrivalStep dispatch={nothingDispatched} enroll sheet={at} />
+  );
 
 describe("A machine I code on, from one of yours", () => {
   test("when a machine can install, the way is a choice that starts on the command, with ssh one click away", () => {
@@ -359,7 +363,7 @@ const pasted = (at: Sheet, enroll = true) => {
         run={run}
         sheet={at}
       />
-      <ArrivalStep dispatch={nothingDispatched} sheet={at} />
+      <ArrivalStep dispatch={nothingDispatched} enroll={enroll} sheet={at} />
     </ol>
   );
 };
@@ -415,6 +419,7 @@ describe("A machine I code on, by its command", () => {
     const html = pasted(play({ machines: [], type: "copied" }), false);
 
     expect(statusOf(html)).toContain("Waiting for edge-7 to connect…");
+    expect(statusOf(html)).toContain("edge-7 has to be on your tailnet");
     expect(html).not.toContain("works for");
   });
 
@@ -590,7 +595,7 @@ describe("what the machine gets", () => {
 
   test("a failed try in one way leaves the other way's fields unmarked", async () => {
     await mount([installer]);
-    await press("Make a command");
+    await press("Make the command");
 
     expect(document.body.textContent).toContain("A name is letters");
 

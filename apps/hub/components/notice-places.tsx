@@ -489,7 +489,8 @@ const NoStoreKey = ({ onAgain }: { onAgain: () => Promise<void> }) => (
     <div className="flex flex-col gap-3 p-4 text-sm">
       <p>
         This hub has no key to seal an address with yet, so it cannot keep one.
-        Run this once in the hub’s checkout.
+        Run this once in a checkout of your fork, after{" "}
+        <code className="font-mono">npx wrangler login</code>.
       </p>
       <Command text={STORE_KEY_COMMAND} />
       <p className="text-muted">

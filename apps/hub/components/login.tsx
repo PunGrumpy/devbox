@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Command } from "@/components/command";
+import { DocsLink } from "@/components/docs-link";
 import { FIELD } from "@/components/form";
 import { ACTION, BusyLabel, PRIMARY, QUIET_LINK } from "@/components/frame";
 import { Gate, GateWords, useGitHub } from "@/components/gate";
@@ -23,8 +24,10 @@ import {
   takeGitHubError,
 } from "@/lib/auth";
 import type { Guest, SignInWay } from "@/lib/auth";
+import { STORE_KEY_COMMAND } from "@/lib/notice-places";
 import { catchFocus } from "@/lib/page-focus";
 import { refreshAfterChange } from "@/lib/store";
+import { HUB_KEY_COMMAND } from "@/lib/worker-secrets";
 
 const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
   const { going, problem, start } = useGitHub(describeGitHubError(refused));
@@ -258,11 +261,22 @@ const NotSetUp = ({ origin }: { readonly origin: string }) => (
           <>
             On a hub machine, add them to <Code>~/.config/devbox/hub/env</Code>{" "}
             and restart <Code>devbox-hub.service</Code>. On Cloudflare, set each
-            one as a secret of the Worker.
+            one with <Code>npx wrangler secret put NAME</Code>, in a checkout of
+            your fork after <Code>npx wrangler login</Code>.
           </>
         }
       />
+      <SetUpStep title="On Cloudflare, give the Worker its two keys too. No machine can join, and nothing is kept, without them.">
+        <div className="mt-2 flex flex-col gap-2">
+          <Command text={HUB_KEY_COMMAND} />
+          <Command text={STORE_KEY_COMMAND} />
+        </div>
+      </SetUpStep>
     </ol>
+    <p className="text-muted text-sm leading-normal">
+      All set, and this page is still here? The hub’s log says which setting is
+      wrong. <DocsLink to="hub.md#sign-in-with-github">Set up sign-in</DocsLink>
+    </p>
   </div>
 );
 

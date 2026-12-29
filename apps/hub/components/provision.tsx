@@ -5,7 +5,7 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
 import { useId, useReducer, useRef, useState } from "react";
-import type { Dispatch, RefObject } from "react";
+import type { Dispatch, ReactNode, RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusNext } from "@/components/actions";
@@ -749,7 +749,7 @@ interface ProviderWayProps extends WizardProps {
   /** The hosted box to show, or null for the person's own account. */
   box: HostedBoxId | null;
   /** Why this hub can make no code for a new machine, or null when it can. */
-  cannot: string | null;
+  cannot: ReactNode;
 }
 
 /**

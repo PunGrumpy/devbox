@@ -48,7 +48,7 @@ To sign in to a Preview, give Previews secrets of their own with `npx wrangler p
 ### Join a machine you code on
 
 1. Select **New machine**, **A machine I code on** on the Worker's page.
-2. Type the machine's name, choose what it gets and what the hub may ask root for there, and select **Make a command**. The hub starts with all the page offers but `reboot`.
+2. Type the machine's name, choose what it gets and what the hub may ask root for there, and select **Make the command**. The hub starts with all the page offers but `reboot`.
 3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, tick every agent, app, tool and skill it should keep, T3 Code too. The command names all four lists, and it [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out. The other flags stay as they are:
 
 ```sh
