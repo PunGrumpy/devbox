@@ -515,8 +515,12 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
   return lookingUp(request, pathname);
 };
 
+const TAKE_CODE_PATH = "/api/enroll/take";
+
+const pathOf = ({ url }: HubRequest) => new URL(url, "http://hub").pathname;
+
 const routeOf = (request: HubRequest, hub: EdgeHub) => {
-  const { pathname } = new URL(request.url, "http://hub");
+  const pathname = pathOf(request);
 
   if (crossSite(request)) {
     return refuse(403, "This request came from a page on another site.");
@@ -526,7 +530,7 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
     return loginRoute(request);
   }
 
-  if (pathname === "/api/enroll/take") {
+  if (pathname === TAKE_CODE_PATH) {
     return request.method === "POST" ? taking(request, hub) : onlyPost;
   }
 
@@ -629,9 +633,19 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
   );
 };
 
-const forgetHere = (edge: Edge, name: string) => {
+const forgetWhole = (
+  { dotfiles, kv, now }: Edge,
+  name: string,
+  by: Option.Option<Asker>
+) => {
+  dotfiles.setups.leave(name, { at: now(), by: loginOf(by) });
+  forget(kv, name);
+};
+
+const forgetHere = (edge: Edge, name: string, by: Option.Option<Asker>) => {
+  edge.dotfiles.ready();
   edge.atomically(() => {
-    forget(edge.kv, name);
+    forgetWhole(edge, name, by);
   });
   edge.close(name);
 };
@@ -740,7 +754,7 @@ export const joining = (relayed: Relayed, kv: Kv, now: number) => {
     : relayed;
 };
 
-const relaying = (relayed: Relayed, edge: Edge) =>
+const relaying = (relayed: Relayed, edge: Edge, by: Option.Option<Asker>) =>
   Effect.map(
     Effect.promise(
       async () =>
@@ -753,7 +767,7 @@ const relaying = (relayed: Relayed, edge: Edge) =>
     ),
     (reply) => {
       if (relayed.action === "leave" && reply.status === 200) {
-        forgetHere(edge, relayed.name);
+        forgetHere(edge, relayed.name, by);
       }
 
       return reply;
@@ -767,7 +781,7 @@ const askingOf = (
 
 const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   if ("relay" in asked) {
-    return relaying(asked.relay, edge);
+    return relaying(asked.relay, edge, by);
   }
 
   if ("tunnel" in asked) {
@@ -801,7 +815,7 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   }
 
   return Effect.sync(() => {
-    forgetHere(edge, asked.forget);
+    forgetHere(edge, asked.forget, by);
 
     return {
       status: 204,
@@ -844,6 +858,11 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     const saved = yield* savedNow;
+    const by = askerOf(request.caller);
+
+    if (pathOf(request) === TAKE_CODE_PATH) {
+      edge.dotfiles.ready();
+    }
 
     const routed = edge.atomically(() => {
       const wanted = route(request, {
@@ -857,13 +876,11 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       });
 
       if ("leaves" in wanted) {
-        forget(edge.kv, wanted.leaves);
+        forgetWhole(edge, wanted.leaves, by);
       }
 
       return wanted;
     });
-
-    const by = askerOf(request.caller);
 
     if (isDoing(routed)) {
       return yield* recorded(

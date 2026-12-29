@@ -211,6 +211,8 @@ export interface Setups {
    * its lists, since a machine that takes them again would else lose what came with them.
    */
   readonly stop: (id: string, said: Said) => boolean;
+  /** Takes a machine that the hub forgets out of the setup it shares, if it shares one. */
+  readonly leave: (machine: string, said: Said) => void;
   /** The newest changes of a setup, from the ones before `before` when that names one. */
   readonly changes: (
     id: string,
@@ -408,8 +410,28 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
     }
   };
 
+  const edit = (id: string, asked: NamedEdit, said: Said) =>
+    atomically(() => {
+      const others = all();
+      const held = others.find((setup) => setup.id === id);
+
+      if (held === undefined) {
+        return null;
+      }
+
+      return Result.map(did(held, asked, others), (does) => {
+        if (!isNothing(does)) {
+          written(id, does, said);
+          note(id, whatOf(does), machinesOf(does), said);
+        }
+
+        return does;
+      });
+    });
+
   const setups = {
     all,
+    edit,
     make: (id: string, name: string, first: NamedEdit, said: Said) =>
       atomically(() => {
         const others = all();
@@ -449,24 +471,17 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
           return does;
         });
       }),
-    edit: (id: string, edit: NamedEdit, said: Said) =>
-      atomically(() => {
-        const others = all();
-        const held = others.find((setup) => setup.id === id);
+    leave: (machine: string, said: Said) => {
+      for (const { id, machines } of all()) {
+        const leave = machines.flatMap(({ name }) =>
+          isMachine(name, machine) ? [name] : []
+        );
 
-        if (held === undefined) {
-          return null;
+        if (leave.length > 0) {
+          edit(id, { leave }, said);
         }
-
-        return Result.map(did(held, edit, others), (does) => {
-          if (!isNothing(does)) {
-            written(id, does, said);
-            note(id, whatOf(does), machinesOf(does), said);
-          }
-
-          return does;
-        });
-      }),
+      }
+    },
     stop: (id: string, said: Said) =>
       atomically(() => {
         const held = all().find((setup) => setup.id === id);

@@ -219,6 +219,11 @@ const LATER = {
 export interface Dotfiles {
   /** None on a hub with nothing to seal a file with. */
   readonly sealer: Option.Option<Sealer>;
+  /**
+   * Makes the tables where there are none yet. A write that fails takes back the tables made in it,
+   * so whoever asks for something inside a write of its own calls this before the write.
+   */
+  readonly ready: () => void;
   readonly sets: () => readonly (typeof SetRow.Type)[];
   readonly newest: (id: string) => Option.Option<VersionRow>;
   /** Every version of every set, the newest of each first. */
@@ -386,6 +391,7 @@ export const dotfilesIn = (
     Option.exists(newest(id), (latest) => isSame || latest.hash === hash);
 
   return {
+    ready,
     sealer,
     sets,
     newest,

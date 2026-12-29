@@ -181,9 +181,12 @@ const hubWithEdge7 = async () => {
     },
   };
 
+  const dotfiles = noDotfiles();
+
   const edge: Edge = {
     kv,
     calls,
+    dotfiles,
     signer: SIGNER,
     sealer: Option.none(),
     tokens: NO_TOKENS,
@@ -200,7 +203,6 @@ const hubWithEdge7 = async () => {
     people: nobody(),
     github: Option.none(),
     noticePlaces: noNoticePlaces(),
-    dotfiles: noDotfiles(),
     now: () => NOW,
   };
 
@@ -282,7 +284,9 @@ const hubWithEdge7 = async () => {
     dials,
     shown,
     historyOf,
+    joinAs,
     makeCode,
+    setups: dotfiles.setups,
   };
 };
 
@@ -526,5 +530,101 @@ describe("a machine that joins under a new name and names the token it replaces"
     expect(hub.closed).toEqual([]);
     expect(await hub.dials(hub.token)).toEqual({ accept: "edge-7" });
     expect(await hub.dials(hub.other)).toEqual({ accept: "edge-8" });
+  });
+});
+
+describe("the setup of a machine that the hub on Cloudflare forgets", () => {
+  const SETUP = "0123456789ab";
+
+  const sharing = async () => {
+    const hub = await hubWithEdge7();
+
+    hub.setups.make(
+      SETUP,
+      "Everyday",
+      {
+        join: ["edge-7", "edge-8"],
+        keep: [
+          { id: "rust", kind: "tool", machine: "edge-7", want: "has" },
+          { id: "go", kind: "tool", machine: "edge-8", want: "not" },
+        ],
+      },
+      { at: NOW, by: "user-4242" }
+    );
+
+    const held = () => {
+      const setup = hub.setups.all().find(({ id }) => id === SETUP);
+
+      return {
+        keeps: setup?.keeps.map(({ machine }) => machine),
+        machines: setup?.machines.map(({ name }) => name),
+      };
+    };
+
+    const log = () =>
+      hub.setups
+        .changes(SETUP, null)
+        .slice(0, -1)
+        .map(({ by, what }) => ({ by, what }));
+
+    return { ...hub, held, log };
+  };
+
+  const BOTH = {
+    keeps: ["edge-7", "edge-8"],
+    machines: ["edge-7", "edge-8"],
+  };
+
+  const EIGHT = { keeps: ["edge-8"], machines: ["edge-8"] };
+
+  test.each([
+    ["removed", "DELETE", "/api/machines/edge-7"],
+    ["removed by another case", "DELETE", "/api/machines/EDGE-7"],
+    ["asked to leave", "POST", "/api/machines/edge-7/leave"],
+  ])("loses one that is %s, and says who did it", async (_how, method, url) => {
+    const hub = await sharing();
+    await hub.reply(method, url);
+
+    expect(hub.held()).toEqual(EIGHT);
+    expect(hub.log()).toEqual([
+      { by: SIGNED_IN.user.login, what: { leave: ["edge-7"] } },
+    ]);
+  });
+
+  test("does not have a new machine of the same name", async () => {
+    const hub = await sharing();
+    await hub.reply("DELETE", "/api/machines/edge-7");
+    await takes(hub, await hub.makeCode("edge-7"));
+
+    expect(hub.held()).toEqual(EIGHT);
+  });
+
+  test("keeps one that did not take the leave", async () => {
+    const hub = await sharing();
+    hub.spoke.takes = false;
+    await hub.reply("POST", "/api/machines/edge-7/leave");
+
+    expect(hub.held()).toEqual(BOTH);
+    expect(hub.log()).toEqual([]);
+  });
+
+  test("loses the old name of one that joins under a new one, and keeps one that joins again", async () => {
+    const hub = await sharing();
+    await takes(hub, await hub.makeCode("edge-7"), hub.token);
+    expect(hub.held()).toEqual(BOTH);
+
+    await takes(hub, await hub.makeCode("edge-9"), hub.other);
+
+    expect(hub.held()).toEqual({ keeps: ["edge-7"], machines: ["edge-7"] });
+    expect(hub.log()).toMatchObject([{ what: { leave: ["edge-8"] } }]);
+  });
+
+  test("says nothing of one that shares none", async () => {
+    const hub = await sharing();
+    await hub.joinAs("edge-9");
+    await hub.reply("DELETE", "/api/machines/edge-9");
+
+    expect(hub.held()).toEqual(BOTH);
+    expect(hub.log()).toEqual([]);
   });
 });
