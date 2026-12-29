@@ -398,7 +398,10 @@
       border-top: 1px solid var(--line);
       border-top-left-radius: var(--radius-card);
       border-top-right-radius: var(--radius-card);
-      animation: look-rises var(--speed-drawer) var(--ease-drawer);
+
+      @media (prefers-reduced-motion: no-preference) {
+        animation: look-rises var(--speed-drawer) var(--ease-drawer);
+      }
     }
 
     .look-head {
