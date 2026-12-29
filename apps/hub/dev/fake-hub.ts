@@ -5,7 +5,7 @@ import type { Machine } from "@/lib/machines";
 import { accessRoute, askRoute, standingIn } from "./access";
 import { agentTokensRoute } from "./agent-tokens";
 import { connectionsOf } from "./connections";
-import { copyOp, withCopies } from "./copies";
+import { applyOp, copyOp, withCopies } from "./copies";
 import {
   DATABASE_OPS,
   databaseOp,
@@ -1831,7 +1831,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
     return await rootOp(request, url, machine, opOf(request, what));
   }
 
-  if (what === "apply" || what === "update") {
+  if (what === "update") {
     return Response.json(
       { run: startRun(name, what) },
       { status: HTTP_ACCEPTED }
@@ -1904,15 +1904,22 @@ const shownRoute = async (
     takesMs: run.lines.length * LINE_MS,
   });
 
-  return what === "copy"
-    ? await copyOp(request, {
-        machine,
-        startRun: (run) => start({ ...run, what: "copy" }),
-      })
-    : await memoryOp(request, { index, machine, startRun: start });
+  if (what === "apply" || what === "copy") {
+    const op = {
+      machine,
+      startRun: (run: Pick<FakeRun, "code" | "lines">) =>
+        start({ ...run, what }),
+    };
+
+    return await (what === "apply"
+      ? applyOp(request, op)
+      : copyOp(request, op));
+  }
+
+  return await memoryOp(request, { index, machine, startRun: start });
 };
 
-const SHOWN_ACTS = new Set(["backup-memory", "copy", "sign-in"]);
+const SHOWN_ACTS = new Set(["apply", "backup-memory", "copy", "sign-in"]);
 
 const enroll = async (request: Request) => {
   await later();

@@ -62,7 +62,7 @@ const storeWith = (
   const seen: (Copying | undefined)[] = [];
 
   const store = createCopying({
-    copy: async (_to, ask) => {
+    copy: async (_to, ask: CopyAsk) => {
       await Promise.resolve();
       asked.push(ask);
 
@@ -90,7 +90,7 @@ const storeWith = (
   return { asked, said, seen, store };
 };
 
-const settled = async (store: ReturnType<typeof createCopying>) => {
+const settled = async (store: ReturnType<typeof createCopying<CopyAsk>>) => {
   const until = Date.now() + 4000;
 
   const look = async (): Promise<void> => {
@@ -103,7 +103,10 @@ const settled = async (store: ReturnType<typeof createCopying>) => {
   await look();
 };
 
-const start = (store: ReturnType<typeof createCopying>, ...asks: CopyAsk[]) => {
+const start = (
+  store: ReturnType<typeof createCopying<CopyAsk>>,
+  ...asks: CopyAsk[]
+) => {
   store.start({ asks, keys: ["agents/claude"], to: "build-2" });
 };
 

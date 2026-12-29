@@ -1,7 +1,7 @@
-import { requestCopy } from "@/lib/actions";
+import { requestApply, requestCopy } from "@/lib/actions";
+import type { ActionOutcome } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { waitsForRestart, whyStopped } from "@/lib/copy-ask";
-import type { CopyAsk } from "@/lib/copy-ask";
 import { followRun } from "@/lib/follow-run";
 import type { requestLog } from "@/lib/install";
 import { machineNamed } from "@/lib/machines";
@@ -54,8 +54,8 @@ export type Copying =
     };
 
 /** A copy to start: the requests that carry it, one after the other, and the rows they bring. */
-export interface CopyAsked {
-  readonly asks: readonly CopyAsk[];
+export interface CopyAsked<Ask> {
+  readonly asks: readonly Ask[];
   readonly keys: readonly string[];
   readonly to: string;
 }
@@ -70,8 +70,8 @@ interface Part {
   readonly keys: Keys;
 }
 
-interface Hub {
-  readonly copy: typeof requestCopy;
+interface Hub<Ask> {
+  readonly copy: (to: string, ask: Ask) => Promise<ActionOutcome>;
   readonly onSignedOut: () => void;
   readonly read?: typeof requestLog;
   /** Reads the machines again until `to` reports that `run` ended, or that it took none. */
@@ -90,14 +90,14 @@ export const isCopying = (copying: Copying | null | undefined) =>
 const runOf = (copying: Copying) => ("run" in copying ? copying.run : null);
 
 /**
- * The copies this page asks for, by the machine they go to, as a store React can follow. A copy goes
- * on wherever in the hub the person goes meanwhile. One too big for a request is asked for in turn:
- * the next part goes once the one before it ended well, and none after one that did not. One whose
- * log the person may no longer read is let go of, and the machine's reports say the rest. `join`
- * follows one that runs there already, asked for before a reload or by another page: a machine
- * reports now and then, and its log tells each line and the end as they come.
+ * The copies this page asks for, or the changes to a machine's lists, by the machine they go to, as a
+ * store React can follow. A copy goes on wherever in the hub the person goes meanwhile. One too big
+ * for a request is asked for in turn: the next part goes once the one before it ended well, and none
+ * after one that did not. One whose log the person may no longer read is let go of, and the machine's
+ * reports say the rest. `join` follows one that runs there already, asked for before a reload or by
+ * another page: a machine reports now and then, and its log tells each line and the end as they come.
  */
-export const createCopying = (hub: Hub) => {
+export const createCopying = <Ask>(hub: Hub<Ask>) => {
   const listeners = new Set<() => void>();
   const stops = new Map<string, () => void>();
   const unreadable = new Set<string>();
@@ -184,7 +184,7 @@ export const createCopying = (hub: Hub) => {
   const send = async (
     to: string,
     keys: Keys,
-    [ask, ...later]: readonly CopyAsk[]
+    [ask, ...later]: readonly Ask[]
   ) => {
     if (ask === undefined) {
       return;
@@ -236,7 +236,7 @@ export const createCopying = (hub: Hub) => {
         put(to, { keys: NO_KEYS, phase: "done", run: seen.run });
       });
     },
-    start: ({ asks, keys, to }: CopyAsked) => {
+    start: ({ asks, keys, to }: CopyAsked<Ask>) => {
       if (asks.length > 0 && !isCopying(copyings.get(to))) {
         const brought = new Set(keys);
 
@@ -258,10 +258,12 @@ export const createCopying = (hub: Hub) => {
   };
 };
 
-const reported = (to: Machine) => {
+type What = "apply" | "copy";
+
+const reported = (to: Machine, what: What) => {
   const newest = newestRun(to);
 
-  if (newest?.what !== "copy") {
+  if (newest?.what !== what) {
     return null;
   }
 
@@ -290,12 +292,17 @@ const reported = (to: Machine) => {
 };
 
 /**
- * How `to` stands with a copy: as this page follows it, or as the machine reports it when the page
- * asked for none, was closed meanwhile, or another run came after. Null when its newest run is no copy.
+ * How `to` stands with a copy, or with a change to its lists where `what` says so: as this page
+ * follows it, or as the machine reports it when the page asked for none, was closed meanwhile, or
+ * another run came after. Null when its newest run is another kind.
  */
-export const copyingTo = (followed: Copying | undefined, to: Machine) => {
+export const copyingTo = (
+  followed: Copying | undefined,
+  to: Machine,
+  what: What = "copy"
+) => {
   if (followed === undefined) {
-    return reported(to);
+    return reported(to, what);
   }
 
   const run = runOf(followed);
@@ -306,11 +313,11 @@ export const copyingTo = (followed: Copying | undefined, to: Machine) => {
   }
 
   if (newest.id > run) {
-    return isCopying(followed) ? followed : reported(to);
+    return isCopying(followed) ? followed : reported(to, what);
   }
 
   return followed.phase === "done" && newest.status !== "running"
-    ? reported(to)
+    ? reported(to, what)
     : followed;
 };
 
@@ -319,15 +326,19 @@ const hasEnded = (machine: Machine | null, run: string) =>
     ({ id, status }) => id === run && status !== "running"
   ) === true;
 
-export const copyingStore = createCopying({
-  copy: requestCopy,
+const hub = {
   onSignedOut: markSignedOut,
-  refresh: (to, run) => {
+  refresh: (to: string, run: string | null) => {
     void until(
       ({ machines }) =>
         run === null || hasEnded(machineNamed(machines, to), run)
     );
   },
-});
+};
+
+export const copyingStore = createCopying({ ...hub, copy: requestCopy });
+
+/** What this page takes off machines, or has them try again, followed as a copy is. */
+export const applyingStore = createCopying({ ...hub, copy: requestApply });
 
 export const getServerCopyings = () => NONE;
