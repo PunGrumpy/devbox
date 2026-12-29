@@ -47,6 +47,7 @@ import type { ProjectsRoute } from "@/components/projects";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
+import { Storage } from "@/components/storage";
 import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
 import { HubActivity } from "@/components/timeline";
@@ -590,7 +591,13 @@ const SetUp = ({ now, route, snapshot }: SetUpProps) =>
 const needsMachines = (route: Route) =>
   isBackups(route) ||
   isDatabases(route) ||
-  ["agents", "copy-setup", "look", "topology"].includes(route.kind);
+  ["agents", "copy-setup", "look", "storage", "topology"].includes(route.kind);
+
+const useRows = (snapshot: Snapshot) =>
+  useMemo(
+    () => tableRows(snapshot, Date.parse(snapshot.generatedAt)),
+    [snapshot]
+  );
 
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
@@ -621,10 +628,7 @@ export const HubPage = ({
 
   const minute = Math.round(now / MINUTE_MS) * MINUTE_MS;
 
-  const rows = useMemo(
-    () => tableRows(snapshot, Date.parse(generatedAt)),
-    [generatedAt, snapshot]
-  );
+  const rows = useRows(snapshot);
 
   const items = useMemo(() => attention(snapshot, minute), [minute, snapshot]);
 
@@ -721,6 +725,10 @@ export const HubPage = ({
           route={route}
         />
       );
+    }
+
+    if (route.kind === "storage") {
+      return <Storage machines={machines} now={minute} />;
     }
 
     if (route.kind === "marketplace") {

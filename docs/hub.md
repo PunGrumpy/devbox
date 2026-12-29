@@ -81,7 +81,7 @@ The People page, under Settings, shows who may use the hub and what each of them
 | --- | --- |
 | `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go, the names and versions of the [dotfiles](dotfiles.md), and which agents have a [token](#give-an-agent-a-token-of-its-own) |
 | `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
-| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [copy a setup](manage-machines.md#copy-a-setup), [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), pair, publish, connect Cloudflare, let people in, give agents tokens, choose where notices go, and read, save and give out [dotfiles](dotfiles.md) |
+| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [copy a setup](manage-machines.md#copy-a-setup), [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), [clear disk space](manage-machines.md#get-disk-space-back), pair, publish, connect Cloudflare, let people in, give agents tokens, choose where notices go, and read, save and give out [dotfiles](dotfiles.md) |
 
 | Request | What it does |
 | --- | --- |

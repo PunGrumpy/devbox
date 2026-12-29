@@ -15,6 +15,7 @@ export const WAIT_MS = {
   "backup-memory": SHORT_MS,
   "backup-project": LONG_MS,
   board: SHORT_MS,
+  clean: SHORT_MS,
   connect: LONG_MS,
   connections: LONG_MS,
   copy: SHORT_MS,

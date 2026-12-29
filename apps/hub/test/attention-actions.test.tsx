@@ -5,7 +5,8 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ActionNotice, ActionResult } from "@/components/actions";
-import { RetryView, UpdateView } from "@/components/attention";
+import { RetryView } from "@/components/attention";
+import { UpdateView } from "@/components/update-action";
 import type { MachineActionState } from "@/lib/actions";
 import type { Spec } from "@/lib/recipe";
 import { reportOf, setupReducer, setupStart } from "@/lib/setup";

@@ -231,6 +231,7 @@ const hubOf = (m: FakeMachine) =>
         signIns.signIn({
           fields,
           key: "made-up",
+          hasMore: false,
           via: "socket",
           hubUrl: Option.none(),
         });

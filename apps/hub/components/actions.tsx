@@ -154,6 +154,18 @@ export const useFocusNext = (
   }, [away, next]);
 };
 
+interface FocusNextProps {
+  away: boolean;
+  next: RefObject<HTMLElement | null>;
+}
+
+/** {@link useFocusNext} for a page that is handed its parts, since a hook cannot be. */
+export const FocusNext = ({ away, next }: FocusNextProps) => {
+  useFocusNext(next, away);
+
+  return null;
+};
+
 const NOTHING = { current: null };
 
 /**

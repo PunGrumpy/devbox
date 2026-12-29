@@ -10,7 +10,7 @@ import {
   latelyOf,
 } from "@/lib/home";
 import type { Machine } from "@/lib/machines";
-import { tableRows } from "@/lib/table";
+import { tableRows, usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
 import { machine } from "./support/machine";
@@ -354,6 +354,7 @@ describe("the figures over Home's rows", () => {
       level: "warning",
       note: "build-2",
       to: { kind: "machine", name: "build-2" },
+      unit: "of 100 GiB",
       value: "85%",
     });
     expect(figureOf(fleet, "Fullest disk")).toMatchObject({
@@ -400,6 +401,22 @@ describe("the figures over Home's rows", () => {
       level: "high",
       note: "edge-7 · /home/example",
       value: "95%",
+    });
+  });
+
+  test("say the size of a disk as its row and its own page do", () => {
+    const edge = machine("edge-7", {
+      vitals: {
+        ...using(40, 0),
+        disk: { total: 500_107_862_016, used: 451_000_000_000 },
+      },
+    });
+
+    expect(figureOf([edge], "Fullest disk")?.unit).toBe("of 500 GB");
+    expect(usageOf(edge, "disk")).toMatchObject({
+      meter: { value: "451 of 500 GB" },
+      total: "/ 500 GB",
+      used: "451",
     });
   });
 

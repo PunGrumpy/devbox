@@ -195,6 +195,7 @@ const PRESSED = [
   ["backup-memory", "backup-memory"],
   ["backup-project", "backup-project"],
   ["board", "board"],
+  ["clean", "clean"],
   ["connections", "connections"],
   ["copy", "copy"],
   ["database", "database"],

@@ -4,8 +4,9 @@ import { attention, keyOf, saidOf, worstOf } from "@/lib/attention";
 import { isSampled, snapshotSchema } from "@/lib/machines";
 import type { Host, Machine, Snapshot } from "@/lib/machines";
 
-import { machine } from "./support/machine";
+import { allowing, machine } from "./support/machine";
 import { run, t3 } from "./support/reports";
+import { storing } from "./support/storage";
 
 const GB = 1024 ** 3;
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -324,7 +325,7 @@ describe("what needs attention", () => {
       },
       {
         action: "View machine",
-        detail: "160 of 200 GiB.",
+        detail: "172 of 215 GB.",
         machine: "edge-9",
         sentence: "Disk is 80% full.",
         severity: "warning",
@@ -1168,7 +1169,7 @@ describe("a machine with more than one disk", () => {
     ).toEqual([
       {
         action: "View machine",
-        detail: "190 of 200 GiB.",
+        detail: "204 of 215 GB.",
         machine: "edge-7",
         sentence: "The disk at /home/example is 95% full.",
         severity: "urgent",
@@ -1226,3 +1227,83 @@ test.each(["constructor", "toString", "__proto__"])(
     expect(isSampled(parsed.history.states[name] ?? "")).toBe(false);
   }
 );
+
+const roomy = (
+  used: number,
+  held: Partial<NonNullable<Machine["storage"]>> = {},
+  over: Partial<Machine> = {}
+) => {
+  const size = 100e9;
+
+  return storing(
+    "edge-7",
+    { at: new Date(NOW).toISOString(), ...held },
+    {
+      vitals: {
+        cpu: null,
+        disk: { total: size, used: used * size },
+        load: 0,
+        memory: { total: size, used: 0 },
+        network: null,
+      },
+      ...over,
+    }
+  );
+};
+
+const saidOn = (each: Machine) =>
+  of([each]).map((item) => {
+    const { action, detail } = saidOf(item);
+
+    return [action.kind, detail];
+  });
+
+describe("a full disk on a machine that can clear space", () => {
+  test("says how much of what can come back, and has the act", () => {
+    expect(saidOn(roomy(0.91))).toEqual([
+      [
+        "clear",
+        "10 GB can come back: 3 finished worktrees and package caches.",
+      ],
+    ]);
+  });
+
+  test("keeps its link where what comes back is little and does not end the warning", () => {
+    const little = {
+      back: 0.9e9,
+      goes: [{ back: 0.9e9, count: 1, kind: "npm" }],
+    };
+
+    expect(saidOn(roomy(0.91, little))).toEqual([["link", "91 of 100 GB."]]);
+    expect(saidOn(roomy(0.805, little))).toEqual([
+      ["clear", "0.9 GB can come back: package caches."],
+    ]);
+  });
+
+  test("keeps the act while it clears and right after, with nothing to offer", () => {
+    const at = new Date(NOW - 60_000).toISOString();
+
+    const last = {
+      at,
+      back: 1e9,
+      run: "run-1",
+      stayed: [],
+      stayedCount: 0,
+      went: [{ back: 1e9, count: 1, kind: "npm" }],
+    };
+
+    expect(saidOn(roomy(0.91, { state: "clearing" }))).toEqual([
+      ["clear", "91 of 100 GB."],
+    ]);
+    expect(saidOn(roomy(0.91, { last }))).toEqual([["clear", "91 of 100 GB."]]);
+  });
+
+  test("keeps its link where the hub may not act for the user", () => {
+    const kept = { host: allowing("edge-7", "journal").host };
+
+    expect(saidOn(roomy(0.91, {}, kept)).at(-1)).toEqual([
+      "link",
+      "91 of 100 GB.",
+    ]);
+  });
+});

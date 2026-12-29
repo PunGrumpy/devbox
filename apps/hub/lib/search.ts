@@ -322,6 +322,22 @@ const PAGES: readonly Page[] = [
     to: { kind: "backup-setup" },
   },
   {
+    excerpt: "What fills each machine, and the space you can get back.",
+    keywords: [
+      "disk",
+      "space",
+      "full",
+      "clean",
+      "clear",
+      "free",
+      "cache",
+      "worktrees",
+      "node_modules",
+    ],
+    title: "Storage",
+    to: { kind: "storage" },
+  },
+  {
     excerpt: "What every coding agent is at, and which one needs you.",
     keywords: ["agents", "waiting", "blocked", "sessions", "rex", "working"],
     title: "Factory",

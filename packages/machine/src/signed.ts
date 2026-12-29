@@ -212,6 +212,7 @@ export type Do =
   | "backup-memory"
   | "copy"
   | "sign-in"
+  | "clean"
   | RootOp;
 
 const SignedFields = Schema.Struct({
@@ -249,6 +250,7 @@ const SignedFields = Schema.Struct({
   snapshot: Schema.optionalKey(Schema.String),
   accounts: Schema.optionalKey(Schema.String),
   restart: Schema.optionalKey(Schema.String),
+  list: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -271,6 +273,9 @@ const SignedFields = Schema.Struct({
  * person agreed that T3 Code restarts there, or a `no`.
  * A sign-in names an agent account by its id in `name` and says what to do in `act`. The code a person
  * pasted goes in `token`, which every devboxd leaves out of its log.
+ * One about what a machine can clear says what to do in `act`, as `clean-ask.ts` reads it: to list, the
+ * line to begin at in `from`, and to clear, the name of the list the person saw in `list` and what goes
+ * from it in `lines`.
  */
 export type Fields = typeof SignedFields.Type;
 
@@ -328,6 +333,26 @@ export const unverifiedRequestOf = (body: string) =>
       do: asked,
       fields: fields satisfies Fields,
     })
+  );
+
+const KNOWN = new Set([
+  "at",
+  "nonce",
+  "do",
+  ...Object.keys(SignedFields.fields),
+]);
+
+const AnyBody = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Unknown)
+);
+
+/**
+ * Whether a signed body holds a field this build does not know. The rest of it reads as if that field
+ * was not there, so an action that must take all of a request or nothing asks this first.
+ */
+export const hasUnknownField = (body: string) =>
+  Option.exists(Schema.decodeUnknownOption(AnyBody)(body), (fields) =>
+    Object.keys(fields).some((name) => !KNOWN.has(name))
   );
 
 /**
