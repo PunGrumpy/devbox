@@ -3,7 +3,7 @@ import { afterAll, expect, mock, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 import { project } from "./support/projects";
-import { settle } from "./support/step";
+import { settle, settledStep } from "./support/step";
 
 const ANSWERS = new Map<string, unknown>([
   ["/api/login", { signIn: "not-set-up" }],
@@ -70,7 +70,9 @@ test("what needs the words about it waits for them, so nothing moves when they c
     subscribe(hear)
   );
 
-  root.render(<LoginGate />);
+  await settledStep(() => {
+    root.render(<LoginGate />);
+  });
   await settle();
 
   expect(document.querySelector(".shell")).not.toBeNull();
@@ -90,5 +92,7 @@ test("what needs the words about it waits for them, so nothing moves when they c
     stop();
   }
 
-  root.unmount();
+  await settledStep(() => {
+    root.unmount();
+  });
 });
