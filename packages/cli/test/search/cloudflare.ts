@@ -25,6 +25,7 @@ import { hostnameOf, ruleRef, tunnelName } from "../../src/hub/tunnel.ts";
 import { SIGNED_IN } from "../support/callers.ts";
 import { makeCloudflare, ZONE } from "../support/cloudflare.ts";
 import type { FakeCloudflare } from "../support/cloudflare.ts";
+import { noDotfiles } from "../support/dotfiles-store.ts";
 import { memoryKv } from "../support/kv.ts";
 import { nobody } from "../support/people.ts";
 import { noNoticePlaces } from "../support/places.ts";
@@ -608,6 +609,7 @@ const world = () => {
       people: nobody(),
       github: Option.none(),
       noticePlaces: noNoticePlaces(),
+      dotfiles: noDotfiles(),
       now: () => NOW,
     };
 

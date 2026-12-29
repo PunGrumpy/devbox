@@ -17,6 +17,9 @@ const KEPT_IN_DATA = [
   { name: ACCOUNTS_DIR, savedAs: "." },
 ] as const;
 
+/** The folders of a home that are links to devbox's data folder, where that is another. */
+export const LINKED_TO_DATA = KEPT_IN_DATA.map(({ name }) => name);
+
 /** A folder of the home at `path` that is to be a link to `target`, or a folder where they are one. */
 export interface HomeLink {
   readonly path: string;

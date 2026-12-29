@@ -7,6 +7,7 @@ import type { Edge } from "../../src/hub/api.ts";
 import type { Caller } from "../../src/hub/login.ts";
 import { Calls } from "../../src/hub/relay.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./callers.ts";
+import { noDotfiles } from "./dotfiles-store.ts";
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
 import { nobody } from "./people.ts";
@@ -53,6 +54,7 @@ export const hubOnCloudflare = () => {
     people: nobody(),
     github: Option.none(),
     noticePlaces: noNoticePlaces(),
+    dotfiles: noDotfiles(),
     now: Date.now,
   };
 

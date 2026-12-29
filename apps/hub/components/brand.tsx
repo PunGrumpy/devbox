@@ -180,13 +180,19 @@ export const BrandTile = ({ brand }: { brand: Brand }) => (
 );
 
 /** What a unit is, by its own mark, beside its name. */
-export const ServiceMark = ({ unit }: { unit: string }) => {
+export const ServiceMark = ({
+  className = "size-4",
+  unit,
+}: {
+  className?: string;
+  unit: string;
+}) => {
   const brand = serviceBrand(unit);
 
   return (
     <BrandMark
       brand={brand}
-      className="size-4 shrink-0"
+      className={`shrink-0 ${className}`}
       fallback={SERVICE_GLYPHS.get(brand.kind ?? brand.name)}
     />
   );

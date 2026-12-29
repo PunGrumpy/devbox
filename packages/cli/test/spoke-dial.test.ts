@@ -337,6 +337,7 @@ describe("devbox spoke --hub-url", () => {
           why: null,
         },
         copying: { off: [], signsIn: true, unlisted: 0 },
+        dotfiles: null,
         devbox: { version: packageJson.version, commit: m.head },
         t3: {
           environmentId: "env-edge-7",

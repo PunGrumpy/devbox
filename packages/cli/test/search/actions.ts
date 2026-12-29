@@ -35,6 +35,7 @@ import type { Attachment } from "../../src/hub/sample.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { freePort } from "../../src/machine/proxy.ts";
 import { SIGNED_IN, SIGNED_OUT } from "../support/callers.ts";
+import { noDotfiles } from "../support/dotfiles-store.ts";
 import { recordFile } from "../support/files.ts";
 import { endRun, makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine, FakeSocket } from "../support/host.ts";
@@ -659,6 +660,7 @@ const world = async () => {
     people: nobody(),
     github: Option.none(),
     noticePlaces: noNoticePlaces(),
+    dotfiles: noDotfiles(),
     now: () => now,
   };
 
@@ -893,9 +895,10 @@ const world = async () => {
           people: edge.people,
           github: edge.github,
           noticePlaces: edge.noticePlaces,
+          dotfiles: edge.dotfiles,
           agentTokens: edge.tokens,
           by: askerOf(SIGNED_IN),
-          names: NAMES,
+          machines: NAMES.map((name) => ({ name })),
         }
       ).pipe(
         Effect.provide(hiredHttp(press)),

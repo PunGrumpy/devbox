@@ -12,13 +12,10 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { SOURCED_BY_DEVBOX } from "@devbox/machine/dotfiles-here.ts";
 import { Effect, FileSystem, Layer, PlatformError } from "effect";
 
-import {
-  SHELL_DIR,
-  SOURCED_BY_DEVBOX,
-  setupShell,
-} from "../src/machine/shell.ts";
+import { SHELL_DIR, setupShell } from "../src/machine/shell.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
@@ -33,7 +30,8 @@ const passwd = (shell: string) => (argv: readonly string[]) => {
   }
 };
 
-const setup = async (m: FakeMachine) => await runWith(m, setupShell(m.home));
+const setup = async (m: FakeMachine) =>
+  await runWith(m, setupShell(m.home, m.home));
 
 const sourcing = (file: string) =>
   `${SOURCED_BY_DEVBOX}\nsource "${path.join(SHELL_DIR, file)}"\n`;
@@ -124,7 +122,7 @@ describe("setupShell", () => {
 
     const { err } = await runWith(
       m,
-      setupShell(m.home).pipe(Effect.provide(fullDisk))
+      setupShell(m.home, m.home).pipe(Effect.provide(fullDisk))
     );
 
     expect(err).toContain(`cannot write ${path.join(m.home, ".zshrc")}`);

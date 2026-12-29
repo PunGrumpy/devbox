@@ -147,6 +147,8 @@ git config --file /persist/.config/git/config user.email mona@example.com
 
 Write the rules Claude Code follows on every project in `<data>/.config/devbox/AGENTS.md`. devbox links `CLAUDE.md` to it in every Claude home: `$CLAUDE_CONFIG_DIR`, and the `homePath` of each Claude provider in T3 Code's settings. An edit then reaches every home at once. devbox leaves a `CLAUDE.md` of your own alone, with a note. On a machine an older devbox set up, `CLAUDE.md` may still link to its author's rules. Write your own file, or delete the links.
 
+To have the same rules on every machine, put them in [a set of dotfiles](dotfiles.md) as `AGENTS.md`.
+
 ## Update a machine
 
 ```sh
@@ -192,5 +194,7 @@ edge-7 ~/Developments/devbox main !? ↑2
 - Up and Down walk only the history that starts with what you have typed.
 
 `~/.zshenv`, `~/.zprofile` and `~/.zshrc` each source a file in [`packages/cli/shell/`](../packages/cli/shell). Put your own settings after that line, or in `~/.zshrc.local`, and devbox keeps them. A file that is not devbox's is left alone, with a note.
+
+To have your own shell on every machine, [keep your dotfiles on the hub](dotfiles.md). A file your set holds is then the set's, and devbox gives the machine only those it lacks. A set without a `.zshrc` keeps devbox's.
 
 T3 Code and its agents keep `SHELL=/bin/bash`.

@@ -13,13 +13,13 @@ import path from "node:path";
 import { hubJoinFile, tokenFor } from "@devbox/daemon/dial.ts";
 import { flagValue } from "@devbox/daemon/leave.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
+import { SOURCED_BY_DEVBOX } from "@devbox/machine/dotfiles-here.ts";
 import { OWED_T3, readOwed } from "@devbox/machine/owed.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Effect, Option } from "effect";
 
 import { postStart } from "../../src/machine/setup.ts";
-import { SOURCED_BY_DEVBOX } from "../../src/machine/shell.ts";
 import { write } from "../support/files.ts";
 import { makeMachine, ok } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";

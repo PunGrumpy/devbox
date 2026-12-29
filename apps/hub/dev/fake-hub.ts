@@ -15,6 +15,7 @@ import {
 } from "./databases";
 import { datasetOf, demoNameOf, snapshotIn, userOf } from "./datasets";
 import type { Dataset } from "./datasets";
+import { dotfilesRoute, takeDotfiles, withDotfiles } from "./dotfiles";
 import { invitesRoute, linkRoute } from "./invites";
 import { demoBackupsOf, memoryOp, withMemoryBackups } from "./memory-backups";
 import { arrivingHost, enrolls, getsDocker } from "./new-machine";
@@ -2152,9 +2153,18 @@ const READS = new Map<
   ["skills", skillsRoute],
 ]);
 
+const slowDotfiles = async (request: Request, ...path: string[]) => {
+  if (request.method !== "GET") {
+    await later(SLOW_MS / 2);
+  }
+
+  return await dotfilesRoute(request, ...path);
+};
+
 const LISTS = new Map([
   ["access", accessRoute],
   ["agent-tokens", agentTokensRoute],
+  ["dotfiles", slowDotfiles],
   ["invites", invitesRoute],
   ["notice-places", noticePlacesRoute],
   ["people", peopleRoute],
@@ -2168,6 +2178,10 @@ const beforeRole = async (
     const { login } = userOf(datasetOf(request), USER);
 
     return await linkRoute(request, what, signedIn ? login : null);
+  }
+
+  if (head === "dotfiles" && what === "take") {
+    return await takeDotfiles(request);
   }
 
   if (head === "access" && what === "ask" && signedIn) {
@@ -2200,7 +2214,10 @@ const machinesRoute = async (
 
   const dataset = datasetOf(request);
 
-  const shown = withDatabases(dataset, shownNow(request));
+  const shown = withDatabases(
+    dataset,
+    withDotfiles(dataset, shownNow(request))
+  );
 
   return Response.json({
     ...shown,
@@ -2250,7 +2267,7 @@ const route = async (request: Request) => {
   const list = LISTS.get(head);
 
   if (list !== undefined) {
-    return await list(request, asked[0], asked[1]);
+    return await list(request, ...asked);
   }
 
   if (head === "enroll" && request.method === "POST") {

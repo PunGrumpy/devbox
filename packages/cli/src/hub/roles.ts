@@ -33,7 +33,12 @@ export type HubAction =
   | "add-notice-place"
   | "change-notice-place"
   | "test-notice-place"
-  | "remove-notice-place";
+  | "remove-notice-place"
+  | "read-dotfiles"
+  | "add-dotfiles"
+  | "save-dotfiles"
+  | "remove-dotfiles"
+  | "code-for-dotfiles";
 
 const RANK: Readonly<Record<Role, number>> = { viewer: 0, member: 1, owner: 2 };
 
@@ -98,6 +103,11 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   "change-notice-place": owner,
   "test-notice-place": owner,
   "remove-notice-place": owner,
+  "read-dotfiles": owner,
+  "add-dotfiles": owner,
+  "save-dotfiles": owner,
+  "remove-dotfiles": owner,
+  "code-for-dotfiles": owner,
 };
 
 /**

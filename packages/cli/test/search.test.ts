@@ -10,6 +10,7 @@ import { connections } from "./search/connections.ts";
 import { daemon } from "./search/daemon.ts";
 import { databases, restores } from "./search/databases.ts";
 import { disks } from "./search/disks.ts";
+import { dotfiles } from "./search/dotfiles.ts";
 import { fields } from "./search/fields.ts";
 import { history } from "./search/history.ts";
 import { hub } from "./search/hub.ts";
@@ -260,5 +261,9 @@ describe("whatever happens in between", () => {
 
   test("an answer holds no address of a visitor, and every other", async () => {
     expect(await foundBy(visitors, seedsFrom(40))).toEqual([]);
+  });
+
+  test("dotfiles stay in home, and no text a person wrote there is lost", async () => {
+    expect(await foundBy(dotfiles, seedsFrom(20))).toEqual([]);
   });
 });

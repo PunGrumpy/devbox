@@ -50,6 +50,14 @@ const ASKED: readonly Asked[] = [
     { kinds: "machines,projects", place: "Team chat" },
   ],
   ["test-notice-place", null, "done", { place: "Team chat" }],
+  ["save-dotfiles", null, "done", { dotfiles: "Everyday", version: "12" }],
+  ["code-for-dotfiles", null, "done", { dotfiles: "Everyday", version: "12" }],
+  [
+    "take-dotfiles",
+    null,
+    "done",
+    { dotfiles: "Everyday", on: "edge-7", version: "12" },
+  ],
   ["add-person", null, "done", { person: "example-dev", role: "member" }],
   ["change-role", null, "done", { person: "example-dev", role: "owner" }],
   ["remove-person", null, "done", { person: "example-guest" }],
@@ -237,7 +245,7 @@ const HELD = {
   few: () => [],
   many: () => changesOf(1000),
   one: () => changesOf(1),
-  worst: () => withSetups(changesOf(40)).map(worst),
+  worst: () => withSetups(changesOf(45)).map(worst),
   yours: () => [],
 } satisfies Record<Dataset, () => readonly Change[]>;
 

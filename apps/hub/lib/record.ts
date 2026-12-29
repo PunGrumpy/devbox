@@ -117,6 +117,12 @@ const agentIn = ({ agent }: About) => agent ?? "an agent";
 
 const placeIn = ({ place }: About) => place ?? "a place";
 
+const dotfilesIn = ({ dotfiles, version }: About) => {
+  const named = `dotfiles ${dotfiles ?? "with no name"}`;
+
+  return version === undefined ? named : `version ${version} of ${named}`;
+};
+
 const WHAT = new Map<string, (about: About) => string>([
   [
     "accept-request",
@@ -127,6 +133,7 @@ const WHAT = new Map<string, (about: About) => string>([
     "add-allowed",
     (about) => `Put ${allowedIn(about)} on the allow list as ${roleIn(about)}`,
   ],
+  ["add-dotfiles", (about) => `Make ${dotfilesIn(about)}`],
   ["add-invite", (about) => `Invite ${inviteIn(about)} as ${roleIn(about)}`],
   ["add-notice-place", (about) => `Send notices to ${placeIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
@@ -151,6 +158,10 @@ const WHAT = new Map<string, (about: About) => string>([
   ],
   ["change-notice-place", (about) => `Change the notices of ${placeIn(about)}`],
   ["change-role", (about) => `Make ${personIn(about)} ${roleIn(about)}`],
+  [
+    "code-for-dotfiles",
+    (about) => `Make a one-time code for ${dotfilesIn(about)}`,
+  ],
   [
     "come-in",
     (about) =>
@@ -193,6 +204,7 @@ const WHAT = new Map<string, (about: About) => string>([
     "remove-database",
     ({ database }) => `Remove database ${database ?? "with no name"}`,
   ],
+  ["remove-dotfiles", (about) => `Remove ${dotfilesIn(about)}`],
   ["remove-invite", (about) => `Withdraw the invite for ${inviteIn(about)}`],
   ["remove-notice-place", (about) => `Stop notices to ${placeIn(about)}`],
   ["remove-person", (about) => `Remove ${personIn(about)} from the hub`],
@@ -202,8 +214,13 @@ const WHAT = new Map<string, (about: About) => string>([
   ],
   ["replace-agent-token", (about) => `Replace the token of ${agentIn(about)}`],
   ["restart-unit", ({ unit }) => `Restart ${unit ?? "a service"}`],
+  ["save-dotfiles", (about) => `Save ${dotfilesIn(about)}`],
   ["sign-in", ({ account }) => `Sign in to ${account ?? "an agent account"}`],
   ["take-down", () => "Take its tunnel down"],
+  [
+    "take-dotfiles",
+    (about) => `Give ${dotfilesIn(about)} to ${about.on ?? "a machine"}`,
+  ],
   [
     "take-invite",
     (about) => `Take the invite for ${inviteIn(about)}, as ${roleIn(about)}`,

@@ -1,0 +1,117 @@
+# Keep your dotfiles on the hub
+
+Write your shell, your prompt, your Git settings and your rules for agents once, keep them on your hub, and put them on any machine with one line. The machine shows what changes, asks, and keeps the old files.
+
+A **set** is a name with files, and the agents, skills and tools that go with them. Each save makes a new version of it. The hub also has a set named `devbox`, which holds [the shell devbox gives a machine](machine.md#shell). Nobody changes that one, so copy it to start your own.
+
+> [!NOTE]
+> The page for this comes next. Until then, save a set and make a code with [the requests](#ask-for-them-yourself).
+
+## Put them on a machine
+
+Run this at a terminal on the machine, as yourself, with a code from the hub:
+
+```sh
+DEVBOX_DOTFILES=<code> devbox dotfiles use https://hub.example.com
+```
+
+It gets the version, changes nothing yet, and says what each file would do:
+
+```
+Everyday, version 12
+  File
+  ~/.config/starship.toml  changes, +1 −1
+  ~/.gitconfig             new, +8 −0
+  ~/.tmux.conf             is your own, and stays unless you say so, +1 −1
+  ~/.zshrc                 is your own. The set's goes first, and your 2 lines stay below and win
+  Adds Go and studio-kit/skills@review-ui
+? Put Everyday, version 12 on this machine? (y/N, d shows the lines)
+```
+
+- **`d`** shows the lines that change, and asks again. Enter is no.
+- **A file of your own** stays unless you tick it in the list that comes next.
+- **Agents, skills and tools** are added to the machine's own [lists](agents.md) once the files are in place, by `devbox up`. A later version that no longer has one takes it off, but never one you had before.
+- **A hub over plain `http`** is taken only on this machine or your tailnet.
+
+There is no flag that says yes for you, and it stops where there is no terminal. A code works once, for 10 minutes. It goes in the environment, so no other user of the machine reads it from the list of processes.
+
+`devbox dotfiles` says which version the machine has and which files differ from it.
+
+## Where each file goes
+
+| File | What happens |
+| --- | --- |
+| `.zshenv`, `.zprofile`, `.zshrc`, `.zlogin`, `.bashrc`, `.bash_profile`, `.profile`, `.gitconfig`, `.config/git/config` | The machine keeps a file of its own, whose first two lines load the set's. **Lines below them are the machine's own, and win.** So what you or an installer add there stays |
+| `AGENTS.md` | Goes to `<data>/.config/devbox/AGENTS.md`, [the rules every agent reads](machine.md#your-own-agent-rules) |
+| Every other | Written to its place under home, for you alone to read. One marked to run can be run |
+
+A link you made is left alone, and so is what it leads to. devbox's own link to its shell gives way to the set's file. A file you change here later stays as you left it, and `devbox dotfiles` says that it differs.
+
+With [`--data`](machine.md), the version and your old files are kept there. When home is made anew in a rebuild, `devbox serve` puts the set back without asking, since you said yes to it on this machine. It never writes over a file that is there.
+
+## Go back
+
+```sh
+devbox dotfiles back
+```
+
+It shows each file and asks, then puts back what stood there before the last `use`. Run it again for the use before that. devbox keeps the old files of the last 5 uses, in `<data>/.config/devbox/dotfiles/before`. What the set installed stays, and `back` gives the command that takes it off.
+
+devbox takes out its two lines only where they stand first in the file. Where a line of yours came above them, or you moved the file and left a link, `back` changes nothing and names the line to take out, since every shell would otherwise miss the file it loads. The same goes for a version that no longer has that file.
+
+When the machine stops halfway through a change, the next `devbox serve` or `devbox dotfiles` finishes it.
+
+## What no set may hold
+
+The hub refuses these, and the machine refuses them again by itself:
+
+- **A path out of home**, or one where SSH keys, sign-ins, devbox's own files or programs that start by themselves are, such as `.ssh`, `.claude`, `.aws`, `.netrc`, `.npmrc`, `.config/gh`, `.config/devbox`, `.config/systemd` and `Library/LaunchAgents`.
+- **A key**, such as a private key or a token of GitHub, AWS, Slack or an agent's provider. The refusal names the file and the line, and never repeats it.
+- **More** than 256 KB in a file, 1 MB or 200 files in a set, 100 skills, 20 sets on a hub, or 64 MB for all of them.
+
+A plain value beside a word such as `password` or `token` is asked about. Say that it is no secret, or take it out. **No check finds every secret:** a long random word with no name beside it passes. Keep a secret on the machine, in a line of your own in `~/.zshrc`.
+
+## What the hub keeps
+
+The newest 50 versions of each set, and any older one a machine still has. A file that did not change is kept once. On Cloudflare the hub seals each file with [`HUB_STORE_KEY`](cloudflare.md#run-the-hub-on-cloudflare-workers), and keeps none until that is set. A hub on a machine keeps them in `~/.local/state/devbox/hub.sqlite`, which only you can read.
+
+Everybody who may [use the hub](hub.md#let-other-people-in) sees the names of the sets, their versions and which machine has which. Only an owner reads a file, saves, removes and makes a code. [The record](hub.md#see-who-asked-for-what) names the set and the version of each save and each code, and the machine that took it. It never holds a line of a file.
+
+A machine reports the version it has, the names of the files that differ, and how many lines of its own are below the set's. It never sends a line.
+
+> [!WARNING]
+> A set is code that runs as you in every shell. Whoever controls the hub, or an owner's sign-in to it, chooses what your next `use` brings. So look through what `d` shows before you say yes. The hub has no request that puts a set on a machine: that takes your yes at the machine's own terminal.
+
+## Ask for them yourself
+
+These need a sign-in to the page, but for the last.
+
+| Request | Who | What it does |
+| --- | --- | --- |
+| `GET /api/dotfiles` | Everybody | Lists the sets with their versions, the newest first, and the machines that have one. `canSave` is `false` while the hub has no `HUB_STORE_KEY` |
+| `GET /api/dotfiles/<id>/<n>` | An owner | A version, with what each file says |
+| `POST /api/dotfiles` | An owner | Makes a set from the body below. Answers 201 with its `id` and `version` |
+| `PUT /api/dotfiles/<id>` | An owner | Saves a new version. `from` is the version you started from: when somebody saved since, it answers 409 with the `newest` and saves nothing. `name` is optional and renames the set |
+| `DELETE /api/dotfiles/<id>` | An owner | Removes the set and its codes. A machine that has it keeps its files |
+| `POST /api/dotfiles/<id>/<n>/code` | An owner | Makes a one-time code for a version |
+| `POST /api/dotfiles/take` with `{"code": "<code>"}` | Whoever has the code | Gives the version, once |
+
+```json
+{
+  "name": "Everyday",
+  "what": "New short command gs",
+  "files": [
+    { "path": ".zshrc", "runs": false, "text": "alias gs='git status -sb'\n" },
+    {
+      "path": ".tmux.conf",
+      "runs": false,
+      "sha256": "<the hash of a file the hub has>"
+    }
+  ],
+  "agents": ["claude"],
+  "skills": ["vercel-labs/agent-skills@react-best-practices"],
+  "tools": ["go"]
+}
+```
+
+A save the hub refuses for what it holds answers 422, with `troubles` that name each file, line and reason. One with a plain value that may be a secret answers 422 with `secrets`. To save it all the same, send it again with `"notSecret": [{"path": ".zshrc", "line": 3}]`. A key is refused either way.

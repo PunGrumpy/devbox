@@ -12,6 +12,7 @@ import {
   Copying,
   Devbox,
   Doctor,
+  DotfilesHere,
   Installed,
   Os,
   OtherAgents,
@@ -117,6 +118,7 @@ export const WorkspaceHalf = Schema.Struct({
   users: Schema.optionalKey(Users),
   backupSetup: Schema.optionalKey(BackupSetup),
   storage: Schema.optionalKey(Storage),
+  dotfiles: Schema.optionalKey(Schema.NullOr(DotfilesHere)),
 });
 
 export type WorkspaceHalf = typeof WorkspaceHalf.Type;

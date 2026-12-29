@@ -23,7 +23,7 @@ const READS = new Set(
 );
 
 const RECORDED = entriesOf(new URL("roles.ts", HUB), "LEAST").flatMap(
-  ([name]) => (READS.has(name) ? [] : [name])
+  ([name]) => (READS.has(name) || name === "read-dotfiles" ? [] : [name])
 );
 
 const titled = (action: string, about: Change["about"] = {}) =>
@@ -41,7 +41,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(45);
+    expect(RECORDED).toHaveLength(49);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -112,6 +112,24 @@ describe("what a change says it was", () => {
     ],
     ["sign-in", { account: "claudeAgent_2" }, "Sign in to claudeAgent_2"],
     ["clean", { run: "20261229T100000000Z-new000" }, "Clear space"],
+    ["add-dotfiles", { dotfiles: "Everyday" }, "Make dotfiles Everyday"],
+    ["add-dotfiles", {}, "Make dotfiles with no name"],
+    [
+      "save-dotfiles",
+      { dotfiles: "Everyday", version: "12" },
+      "Save version 12 of dotfiles Everyday",
+    ],
+    ["remove-dotfiles", { dotfiles: "Everyday" }, "Remove dotfiles Everyday"],
+    [
+      "code-for-dotfiles",
+      { dotfiles: "Everyday", version: "12" },
+      "Make a one-time code for version 12 of dotfiles Everyday",
+    ],
+    [
+      "take-dotfiles",
+      { dotfiles: "Everyday", on: "edge-7", version: "12" },
+      "Give version 12 of dotfiles Everyday to edge-7",
+    ],
   ])("says %s of %o as %s", (action, about, title) => {
     expect(titled(action, about)).toBe(title);
   });

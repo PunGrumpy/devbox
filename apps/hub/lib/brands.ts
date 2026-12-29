@@ -138,6 +138,7 @@ const DEVBOX: Brand = {
 };
 
 const SERVICES: readonly Rule[] = [
+  rule(/^devbox-proxy$/u, "Proxy", "web server", "caddy"),
   { brand: DEVBOX, match: /^devbox(?:d|-[a-z0-9-]+)?$/u },
   {
     brand: { kind: "coding agents", mark: fromCatalog("t3"), name: "T3 Code" },

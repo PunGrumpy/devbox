@@ -193,6 +193,7 @@ describe("devbox spoke", () => {
         why: null,
       },
       copying: { off: [], signsIn: true, unlisted: 0 },
+      dotfiles: null,
       devbox: { version: packageJson.version, commit: m.head },
     });
     expect(m.vitalsAsked.at(-1)).toBe(m.home);

@@ -2,6 +2,7 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 
 import { ASK_PATH } from "../src/hub/access-ask.ts";
 import { SPOKE_ACTIONS, TUNNELS } from "../src/hub/act.ts";
+import { TAKE_DOTFILES_PATH } from "../src/hub/dotfiles-ask.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
 import { CALLBACK_PATH, gateOf, SIGN_IN_PATH } from "../src/hub/github.ts";
 import type { Gate } from "../src/hub/github.ts";
@@ -111,6 +112,7 @@ const OPEN_ON_BOTH = [
   "/api/login",
   "/api/logout",
   LOOK_INVITE_PATH,
+  TAKE_DOTFILES_PATH,
   MCP_PATH,
 ];
 

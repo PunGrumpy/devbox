@@ -58,8 +58,13 @@ const look = { act: "look", name: WORK.id } satisfies Fields;
 
 const stop = { act: "stop", name: WORK.id } satisfies Fields;
 
-const gone = (m: Parameters<typeof stillRuns>[0], account: FakeAccount) =>
-  waitFor(() => (stillRuns(m, account) ? undefined : true));
+const gone = (
+  m: Parameters<typeof stillRuns>[0],
+  ...accounts: readonly FakeAccount[]
+) =>
+  waitFor(() =>
+    accounts.some((account) => stillRuns(m, account)) ? undefined : true
+  );
 
 describe("signing an account of Claude Code in", () => {
   test("gives the link, takes the code and says it worked, with a home of its own and no browser", async () => {
@@ -335,7 +340,7 @@ describe("how a sign-in ends", () => {
       })
     );
 
-    expect(stillRuns(m, WORK)).toBe(false);
+    expect(await Effect.runPromise(gone(m, WORK))).toBe(true);
   });
 
   test(`one more than ${MOST_AT_ONCE} at once ends the one that waits longest`, async () => {
@@ -364,7 +369,7 @@ describe("how a sign-in ends", () => {
       })
     );
 
-    expect(all.filter((account) => stillRuns(m, account))).toEqual([]);
+    expect(await Effect.runPromise(gone(m, ...all))).toBe(true);
   });
 
   test("on its own time: no link, nobody came, and no answer to a code", async () => {
@@ -415,7 +420,7 @@ describe("how a sign-in ends", () => {
       })
     );
 
-    expect([stillRuns(m, WORK), stillRuns(m, TEAM)]).toEqual([false, false]);
+    expect(await Effect.runPromise(gone(m, WORK, TEAM))).toBe(true);
   });
 });
 

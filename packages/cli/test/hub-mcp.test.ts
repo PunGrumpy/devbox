@@ -29,6 +29,7 @@ import { serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { PROJECT, workerOver } from "./support/devboxd.ts";
+import { noDotfiles } from "./support/dotfiles-store.ts";
 import { durableObject } from "./support/durable-object.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
@@ -388,6 +389,7 @@ const workerHub = ({
     people: nobody(),
     github: Option.none(),
     noticePlaces: noNoticePlaces(),
+    dotfiles: noDotfiles(),
     now: Date.now,
   };
 

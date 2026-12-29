@@ -19,6 +19,13 @@ import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
 import { writeCleared } from "./cleared.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
+import {
+  bringsDotfiles,
+  isDotfiles,
+  maxDotfilesBytes,
+  withDotfiles,
+} from "./dotfiles-ask.ts";
+import { dotfilesIn } from "./dotfiles-store.ts";
 import { joinsOnce, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, responseOf } from "./github.ts";
@@ -147,6 +154,10 @@ const limitOf = (request: HubAsked) => {
     return MAX_NOTICE_PLACES_BYTES;
   }
 
+  if (isDotfiles(pathname)) {
+    return maxDotfilesBytes(request.method, pathname);
+  }
+
   if (isInvites(pathname)) {
     return MAX_INVITES_BYTES;
   }
@@ -189,8 +200,12 @@ const read = async (request: HubAsked, tokens: AgentTokens) => {
   const header = (name: string) => request.headers.get(name) ?? undefined;
 
   const unread =
-    isMcp(request) &&
-    !opensMcp({ headers: { authorization: header("authorization") } }, tokens);
+    bringsDotfiles(request) ||
+    (isMcp(request) &&
+      !opensMcp(
+        { headers: { authorization: header("authorization") } },
+        tokens
+      ));
 
   return {
     method: request.method,
@@ -350,6 +365,7 @@ export class Hub {
     this.#edge = {
       signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       noticePlaces: noticePlacesIn(sql, vaultOf(sealer)),
+      dotfiles: dotfilesIn(database, sealer),
       tokens: agentTokensIn(sql, now),
       settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
@@ -433,8 +449,10 @@ export class Hub {
       return gated;
     }
 
+    const asked = await withDotfiles(gated, async () => await bodyOf(request));
+
     const answered = await Effect.runPromise(
-      answerRequest(gated, this.#edge).pipe(Effect.provide(Http.layer))
+      answerRequest(asked, this.#edge).pipe(Effect.provide(Http.layer))
     );
 
     return "accept" in answered

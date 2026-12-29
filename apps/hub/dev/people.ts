@@ -269,6 +269,23 @@ const noticePlaceAsk = (method: string, what: string) =>
     ? "test-notice-place"
     : NOTICE_PLACE_ASKS.get(method);
 
+const DOTFILES_ASKS = new Map<string, Ask>([
+  ["DELETE", "remove-dotfiles"],
+  ["PUT", "save-dotfiles"],
+]);
+
+const dotfilesAsk = (method: string, id: string, version: string) => {
+  if (method === "GET") {
+    return version === "" ? undefined : "read-dotfiles";
+  }
+
+  if (method === "POST") {
+    return id === "" ? "add-dotfiles" : "code-for-dotfiles";
+  }
+
+  return DOTFILES_ASKS.get(method);
+};
+
 const HUB_ASKS = new Map<string, Ask>([
   ["DELETE cloudflare", "disconnect-cloudflare"],
   ["POST enroll", "enroll"],
@@ -335,6 +352,10 @@ const askIn = (
 
   if (head === "notice-places") {
     return noticePlaceAsk(method, what);
+  }
+
+  if (head === "dotfiles") {
+    return dotfilesAsk(method, name, what);
   }
 
   return head === "machines"

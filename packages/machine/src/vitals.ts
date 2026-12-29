@@ -788,6 +788,26 @@ export const Users = Schema.Struct({
 
 export type Users = typeof Users.Type;
 
+/**
+ * The set of dotfiles a machine has from a hub, and what differs there from what came. `changed` names
+ * files, `more` counts those left out, and `own` counts the lines a machine has of its own in each file
+ * it loads the set into. None of them ever holds a line.
+ */
+export const DotfilesHere = Schema.Struct({
+  /** The key of the hub they came from, or null where that hub has none. */
+  hub: Schema.NullOr(Schema.String),
+  set: Schema.String,
+  version: NonNegative,
+  hash: Schema.String,
+  changed: Schema.Array(Schema.String),
+  more: NonNegative,
+  own: Schema.Array(Schema.Struct({ path: Schema.String, lines: NonNegative })),
+  /** Whether the machine takes later versions from that hub when it asks. */
+  later: Schema.Boolean,
+});
+
+export type DotfilesHere = typeof DotfilesHere.Type;
+
 /** The devboxd that sends a machine's report: the version `devboxd --version` prints. */
 export const Daemon = Schema.Struct({ version: Schema.String });
 
@@ -858,6 +878,8 @@ export const SpokeFields = Schema.Struct({
   doctor: Schema.optional(Doctor),
   /** Absent on a Mac, which keeps no list devbox can read, and from a spoke too old to say. */
   users: Schema.optional(Users),
+  /** Null where it has none from a hub. Absent from a spoke too old to say. */
+  dotfiles: Schema.optional(Schema.NullOr(DotfilesHere)),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

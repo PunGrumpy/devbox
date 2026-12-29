@@ -74,24 +74,18 @@ export const whereIs = (address: string) => {
   return (isPrivate ? "private" : "internet") satisfies Outside;
 };
 
-/** What names on the map whoever holds an end, or null for the proxy, which the map does not have. */
+/** What names on the map whoever holds an end. */
 export const nameOfHolder = (machine: string, { kind, name }: Holder) =>
-  kind === "proxy"
-    ? null
-    : ({
-        kind: kind === "process" ? "service" : kind,
-        machine,
-        name,
-      } satisfies ThingName);
+  ({
+    kind: kind === "process" || kind === "proxy" ? "service" : kind,
+    machine,
+    name,
+  }) satisfies ThingName;
 
 /** The things of the map that may hold `end`, by id. */
 export const thingsAt = (end: End) =>
   end.kind === "machine"
-    ? end.holders.flatMap((holder) => {
-        const name = nameOfHolder(end.machine, holder);
-
-        return name === null ? [] : [idOf(name)];
-      })
+    ? end.holders.map((holder) => idOf(nameOfHolder(end.machine, holder)))
     : [];
 
 const holderKey = ({ kind, name }: Holder) => `${kind} ${name}`;

@@ -68,6 +68,14 @@ import { loadCloudflare } from "./cloudflare-auth.ts";
 import type { CloudflareLogin } from "./cloudflare-auth.ts";
 import { cloudflareCommand } from "./cloudflare-command.ts";
 import { databaseFile, databaseIn } from "./database-file.ts";
+import {
+  bringsDotfiles,
+  dotfilesAsk,
+  isDotfiles,
+  maxDotfilesBytes,
+  withDotfiles,
+} from "./dotfiles-ask.ts";
+import { dotfilesIn, NOT_SEALED } from "./dotfiles-store.ts";
 import { nextKept } from "./fold.ts";
 import { gateOf, MAX_SIGN_IN_BYTES, SIGN_IN_PATH } from "./github.ts";
 import {
@@ -238,6 +246,10 @@ const bodyLimitOf = (method: string, pathname: string) => {
     return MAX_NOTICE_PLACES_BYTES;
   }
 
+  if (isDotfiles(pathname)) {
+    return maxDotfilesBytes(method, pathname);
+  }
+
   const asked = machineAction(pathname, method)?.action;
 
   return asked !== undefined && WITH_BODY.has(asked)
@@ -343,6 +355,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
 
   if (isNoticePlaces(pathname)) {
     return noticePlacesAsk(request);
+  }
+
+  if (isDotfiles(pathname)) {
+    return dotfilesAsk(request);
   }
 
   return pathname === RECORD_PATH
@@ -707,6 +723,7 @@ export const hub = Command.make(
 
       const agentTokens = agentTokensIn(sql, Date.now);
       const noticePlaces = noticePlacesIn(sql, Option.some(PLAIN));
+      const dotfiles = dotfilesIn(database, Option.some(NOT_SEALED));
 
       const settings = settingsOf(env, "machine");
       const record = recordIn(database);
@@ -842,6 +859,7 @@ export const hub = Command.make(
 
         const unread =
           limit === undefined ||
+          bringsDotfiles({ method, url }) ||
           (pathname === MCP_PATH &&
             !opensMcp(
               { headers: { authorization: header(req, "authorization") } },
@@ -884,6 +902,14 @@ export const hub = Command.make(
             return gated;
           }
 
+          const asked = yield* Effect.promise(
+            async () =>
+              await withDotfiles(
+                gated,
+                async () => await readBody(req, limit ?? 0)
+              )
+          );
+
           const asking: AskContext = {
             secrets,
             spokePort,
@@ -893,8 +919,9 @@ export const hub = Command.make(
             people,
             agentTokens,
             noticePlaces,
+            dotfiles,
             github: signIn,
-            names: snapshot.machines.map((m) => m.name),
+            machines: snapshot.machines,
             by: askerOf(gated.caller),
           };
 
@@ -907,7 +934,7 @@ export const hub = Command.make(
           const now = Date.now();
 
           const routed = route(
-            gated,
+            asked,
             {
               now,
               snapshot,

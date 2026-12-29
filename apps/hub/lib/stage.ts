@@ -1,4 +1,7 @@
+import { pxOf } from "@/lib/topology-room";
 import {
+  boxOn,
+  clearing,
   fittedOn,
   keptOn,
   LEAST_ZOOM,
@@ -9,10 +12,9 @@ import {
   ZOOM_STEP,
   zoomedAt,
 } from "@/lib/topology-view";
-import type { Cover, Stage, View } from "@/lib/topology-view";
+import type { Box, Stage, View } from "@/lib/topology-view";
 
 const DRAG_PX = 4;
-const GRID = 20;
 const LINE_PX = 16;
 const PINCH = 200;
 const STILL_MS = 200;
@@ -25,8 +27,6 @@ export const APART = "data-apart";
 export const MOVING = "data-moving";
 
 interface Parts {
-  /** The dots behind the map, which move with it. */
-  readonly grid: HTMLElement;
   readonly map: HTMLElement;
   /** Told when a person presses the stage where nothing is. */
   readonly onLetGo: () => void;
@@ -48,13 +48,31 @@ const stay = (event: Event) => {
   event.preventDefault();
 };
 
+/** What has to show beside the panel, in px of the map at the usual letter size. */
+export interface Kept {
+  /** All that belongs to what is picked. */
+  readonly all: Box;
+  /** How much the panel covers at the right of the stage, in px. */
+  readonly beside: number;
+  /** What is picked, which shows even where not all of it has room. */
+  readonly own: Box;
+}
+
+const isSame = (one: Kept | null, other: Kept | null) =>
+  JSON.stringify(one) === JSON.stringify(other);
+
+const lettersNow = () =>
+  (pxOf(getComputedStyle(document.documentElement).fontSize) || LINE_PX) /
+  LINE_PX;
+
 /**
  * Lays the map on its stage and moves it: a drag, a wheel, a pinch, and what the buttons ask for.
  * It measures once for each layout and then writes only the one transform, so a drag costs no
  * layout however much is on the map. React draws nothing for it.
  */
-export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
-  let cover: Cover = { bottom: 0, right: 0 };
+export const createStage = ({ map, onLetGo, onZoom, room }: Parts) => {
+  let kept: Kept | null = null;
+  let rest: View | null = null;
   let view: View = { x: 0, y: 0, zoom: 1 };
   let isFitted = true;
   let least: number = READABLE_ZOOM;
@@ -64,10 +82,11 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
     ({
       map: { height: map.offsetHeight, width: map.offsetWidth },
       room: { height: room.clientHeight, width: room.clientWidth },
-      cover,
+      beside: kept?.beside ?? 0,
     }) satisfies Stage;
 
   let stage: Stage = measured();
+  let letters = lettersNow();
 
   const place = (next: View, isGlide = false) => {
     const { x, y, zoom } = next;
@@ -78,23 +97,32 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
 
     view = next;
     map.toggleAttribute("data-glide", isGlide);
-    grid.toggleAttribute("data-glide", isGlide);
     room.toggleAttribute(
       "data-tall",
       stage.map.height * zoom > stage.room.height
     );
     map.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
-    grid.style.transform = `translate(${x % GRID}px, ${y % GRID}px)`;
   };
 
   const move = (next: View, isGlide = false) => {
     isFitted = false;
+    rest = null;
     place(keptOn(next, stage), isGlide);
   };
 
   const fit = (isGlide = false) => {
     isFitted = true;
+    rest = null;
     place(fittedOn(stage, least), isGlide);
+  };
+
+  const sized = (box: Box) =>
+    boxOn({ x: 0, y: 0, zoom: letters }, box) satisfies Box;
+
+  const clear = (from: View, { all, own }: Kept) => {
+    const next = clearing(from, sized(all), stage);
+
+    return showing(next, boxOn(next, sized(own)), stage);
   };
 
   const moving = () => {
@@ -135,6 +163,7 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
       event.preventDefault();
       moving();
       isFitted = false;
+      rest = null;
       place(next);
     }
   };
@@ -188,6 +217,14 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
     room.toggleAttribute("data-dragged", false);
   };
 
+  const onTaken = () => {
+    if (held !== null && isDragged) {
+      place(held.from);
+    }
+
+    onUp();
+  };
+
   const onClick = (event: MouseEvent) => {
     if (isDragged) {
       isDragged = false;
@@ -214,8 +251,8 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
     };
   };
 
-  const show = (element: HTMLElement, isGlide = false) => {
-    const next = showing(view, boxOf(element), stage);
+  const showOn = (box: Box, isGlide = false) => {
+    const next = showing(view, box, stage);
 
     if (next.x !== view.x || next.y !== view.y) {
       place(next, isGlide);
@@ -228,21 +265,35 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
       map.contains(target) &&
       target.matches(":focus-visible")
     ) {
-      show(target);
+      showOn(boxOf(target));
     }
   };
 
   const watch = new ResizeObserver(() => {
     const next = measured();
 
-    const isSame =
+    const isStill =
       next.room.height === stage.room.height &&
-      next.room.width === stage.room.width;
+      next.room.width === stage.room.width &&
+      next.map.width === stage.map.width &&
+      next.beside === stage.beside;
 
     stage = next;
+    letters = lettersNow();
 
-    if (!isSame) {
-      place(isFitted ? fittedOn(stage, least) : keptOn(view, stage));
+    if (isStill) {
+      return;
+    }
+
+    const home = isFitted
+      ? fittedOn(stage, least)
+      : keptOn(rest ?? view, stage);
+
+    if (kept === null) {
+      place(home);
+    } else {
+      rest = home;
+      place(clear(home, kept));
     }
   });
 
@@ -264,7 +315,7 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
   listen("pointerdown", onDown);
   listen("pointermove", onMove);
   listen("pointerup", onUp);
-  listen("pointercancel", onUp);
+  listen("pointercancel", onTaken);
   listen("click", onClick, { capture: true });
   listen("dragstart", stay);
   listen("focusin", onFocus);
@@ -272,16 +323,24 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
   watch.observe(map);
   fit();
 
-  const coverWith = (next: Cover, isGlide: boolean) => {
-    if (next.bottom === cover.bottom && next.right === cover.right) {
+  const keep = (next: Kept | null, isGlide: boolean) => {
+    if (isSame(next, kept)) {
       return;
     }
 
-    cover = next;
+    const isFirst = kept === null;
+
+    kept = next;
     stage = measured();
 
-    if (isFitted) {
+    if (next !== null) {
+      rest = isFirst ? view : rest;
+      place(clear(view, next), isGlide);
+    } else if (isFitted) {
       fit(isGlide);
+    } else if (rest !== null) {
+      place(keptOn(rest, stage), isGlide);
+      rest = null;
     }
   };
 
@@ -290,16 +349,21 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
   };
 
   return {
+    keep,
     fit: () => {
       least = LEAST_ZOOM;
       fit(true);
+
+      if (kept !== null) {
+        rest = view;
+        place(clearing(view, { ...stage.map, x: 0, y: 0 }, stage), true);
+      }
     },
     stop: () => {
       heard.abort();
       watch.disconnect();
       window.clearTimeout(still);
       map.style.transform = "";
-      grid.style.transform = "";
     },
     zoomBy: (steps: -1 | 1) => {
       zoomTo(steps === 1 ? ZOOM_STEP : 1 / ZOOM_STEP);
@@ -307,8 +371,15 @@ export const createStage = ({ grid, map, onLetGo, onZoom, room }: Parts) => {
     zoomWhole: () => {
       zoomTo(1 / view.zoom);
     },
-    coverWith,
-    show,
+    spotOf: (box: Box) => {
+      const { left, top } = room.getBoundingClientRect();
+      const { x, y, ...size } = boxOn(view, sized(box));
+
+      return { ...size, x: x + left, y: y + top } satisfies Box;
+    },
+    show: (box: Box, isGlide: boolean) => {
+      showOn(boxOn(view, sized(box)), isGlide);
+    },
   };
 };
 

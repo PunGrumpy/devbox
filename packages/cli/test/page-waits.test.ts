@@ -22,6 +22,7 @@ import {
   makeCloudflare,
   ZONE,
 } from "./support/cloudflare.ts";
+import { noDotfiles } from "./support/dotfiles-store.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { nobody } from "./support/people.ts";
 import { noNoticePlaces } from "./support/places.ts";
@@ -120,7 +121,7 @@ const slowestHere = async (
   });
 
   const context = {
-    names: ["edge-7"],
+    machines: [{ name: "edge-7" }],
     secrets: {
       fingerprint: SIGNER.fingerprint,
       key: SIGNER.key,
@@ -133,6 +134,7 @@ const slowestHere = async (
     people: nobody(),
     github: Option.none(),
     noticePlaces: noNoticePlaces(),
+    dotfiles: noDotfiles(),
     agentTokens: noAgentTokens(),
     by: askerOf(SIGNED_IN),
   };
