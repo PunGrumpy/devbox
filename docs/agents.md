@@ -39,6 +39,28 @@ CODEX_HOME=~/.agent-accounts/codex_1 codex login --device-auth
 > [!NOTE]
 > Installing an agent restarts T3 Code, which ends its agent sessions, so do it when no agent is working.
 
+## See every agent
+
+The hub's **Agents** page lists every coding agent on your machines in whatever app it runs, those that wait for you first. Each row says which app it is in and where, such as the herdr workspace. A row for a T3 Code thread opens the thread. devbox looks once a minute, and you set up nothing in the agent or the app.
+
+| Where it runs | What devbox asks | What the row has |
+| --- | --- | --- |
+| T3 Code | T3 Code's own database | Title, project, status, pull request and a link |
+| [Rex](apps.md#rex-server) | Rex's server | The name of the Rex session, and the status |
+| herdr | herdr's socket | The name of the workspace, and the status |
+| Orca | `orca-ide worktree ps`, while an agent runs in Orca | The name of the worktree, and the status |
+| tmux | `tmux list-panes`, of your default tmux server | The name of the tmux session |
+| Zellij, GNU Screen, Cursor, VS Code, Zed or a terminal | The processes that run | The app's name |
+
+Claude Code says its own title and status wherever it runs. Codex does while its background server runs. For Devin, OpenCode, Antigravity CLI and Grok Build, the status is known only in an app that says it, and is **Status unknown** anywhere else. devbox never guesses one.
+
+- devbox sees only the agents of the user it runs as. Those of root or of another person on the machine are not on the page.
+- An agent that another agent started is not a row of its own.
+- devbox only reads. It starts no agent, changes no settings, adds no hook, and opens no login.
+- On a Mac an agent that says nothing for itself has no project.
+
+[What of it leaves the machine](manage-machines.md#vitals-updates-and-pairing) says which names and titles the hub gets. A machine with an older devbox shows T3 Code and Rex alone, until you [update it](machine.md#update-a-machine).
+
 ## Tools
 
 ```sh

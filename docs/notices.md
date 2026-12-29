@@ -29,6 +29,8 @@ Set `DEVBOX_HUB_NOTIFY` to a webhook URL in the hub's environment. That is a sec
 | `services` | A service devbox keeps running restarts 3 times within 15 checks | `t3code.service on edge-7 has restarted 3 times in 15 minutes` |
 | `programs` | A program in a [Rex](apps.md#rex-server) terminal starts waiting for you, or fails | `claude on edge-3 is waiting for you`, `deploy on edge-7 failed` |
 
+An agent that waits for you in T3 Code, herdr or any other app but Rex sends no notice. The hub's page counts it beside **Agents**.
+
 Any other trouble than an offline machine is told about once, however long it lasts. The hub also says when a machine, a project, a disk, a service or a backup is well again. It checks every minute. Only a hub on Cloudflare hears about projects.
 
 A hub on Cloudflare also tells every place when it cannot save its checks. The page still shows which machines are up then, but no other notice comes until it can save again.
