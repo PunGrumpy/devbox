@@ -254,6 +254,7 @@ describe("a world on a graphics card", () => {
       drawn.push(built.length);
     });
     await Promise.all(signs.map(world.dress));
+    await turn();
     expect(drawn).toEqual([0]);
     expect(built).toEqual([{ ...OWN_CHOICES, sign: "Nig" }]);
   });
