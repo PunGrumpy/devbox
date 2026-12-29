@@ -18,7 +18,7 @@ import type {
 } from "@devbox/machine/vitals.ts";
 import {
   keepable,
-  MAX_FRAME_BYTES,
+  MAX_ATTACHMENT_BYTES,
   storedBytes,
   WorkspaceFrame,
 } from "@devbox/machine/wire.ts";
@@ -31,7 +31,7 @@ import { appsOf, probeApps } from "./apps.ts";
 import { backupSetupHere, briefly } from "./backup-here.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { runsHere } from "./runs.ts";
-import { fitT3, t3Said } from "./t3-reader.ts";
+import { fitT3, roomToName, t3Said } from "./t3-reader.ts";
 import type { T3Reader, T3Said } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
 import { fitUsers, usersHere } from "./users.ts";
@@ -213,9 +213,13 @@ const fitting = (
 
   const bare = runs.map((run) => ({ ...run, tail: [] }));
 
+  const beforeRuns = Math.min(
+    2 * t3BeforeRuns,
+    Math.max(t3BeforeRuns, roomToName(t3Seen, sizeOf) + SHARE)
+  );
+
   const sure =
-    shares.find((each) => each <= t3BeforeRuns && fits(taking(each, bare))) ??
-    0;
+    shares.find((each) => each <= beforeRuns && fits(taking(each, bare))) ?? 0;
 
   const kept = fitRuns(runs, (some) => fits(taking(sure, some)));
 
@@ -378,7 +382,7 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
       {
         agents: REPORT_AGENTS_BYTES,
         sizeOf: reportBytes,
-        t3AfterRuns: MAX_FRAME_BYTES,
+        t3AfterRuns: MAX_ATTACHMENT_BYTES,
         t3BeforeRuns: REPORT_T3_BYTES,
         users: REPORT_USERS_BYTES,
       },

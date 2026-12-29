@@ -7,6 +7,7 @@ import type {
   Account,
   AccountHome,
   Copying,
+  ShortAccount,
   T3Thread,
   T3Work,
 } from "@devbox/machine/vitals.ts";
@@ -20,6 +21,8 @@ export const MOST_THREADS = 50;
 
 const MOST_LIMITS = 8;
 
+const MOST_REST = 96;
+
 /** The most characters of a title a report carries. */
 export const TITLE_CHARS = 120;
 const NAME_CHARS = 64;
@@ -28,6 +31,8 @@ const NAME_CHARS = 64;
 export interface T3Accounts {
   readonly on: readonly Account[];
   readonly off: readonly string[];
+  /** As `Copying` has it, where an account in `on` has a tag. */
+  readonly sameFor?: string;
 }
 
 /** Where an account's login is and which program holds it. It stays on the machine. */
@@ -90,6 +95,30 @@ const accountToSend = (account: Account) =>
     })),
   }) satisfies Account;
 
+const shortOf = ({ driver, id, name, same, signedIn }: Account) => {
+  const short = { id, driver, name, signedIn } satisfies ShortAccount;
+
+  return (
+    same === undefined ? short : { ...short, same }
+  ) satisfies ShortAccount;
+};
+
+const copyingOf = ({ off, on, sameFor }: T3Accounts) => {
+  const copying = {
+    off: off.slice(0, MOST_ACCOUNTS).map((id) => sendable(id, NAME_CHARS)),
+    unlisted: Math.max(0, on.length - MOST_ACCOUNTS),
+    signsIn: true,
+  } satisfies Copying;
+
+  const known = sameFor === undefined ? copying : { ...copying, sameFor };
+
+  const rest = on
+    .slice(MOST_ACCOUNTS, MOST_ACCOUNTS + MOST_REST)
+    .map((account) => shortOf(accountToSend(account)));
+
+  return (rest.length === 0 ? known : { ...known, rest }) satisfies Copying;
+};
+
 /** What a report says of T3 Code's threads and accounts. */
 export interface T3Said {
   readonly t3Work?: T3Work;
@@ -123,15 +152,9 @@ export const t3Said = (reader: T3Reader, home: string) =>
       }),
       ...Option.match(accounts, {
         onNone: () => ({ copying: { off: [], unlisted: 0, signsIn: true } }),
-        onSome: ({ off, on }) => ({
-          accounts: on.slice(0, MOST_ACCOUNTS).map(accountToSend),
-          copying: {
-            off: off
-              .slice(0, MOST_ACCOUNTS)
-              .map((id) => sendable(id, NAME_CHARS)),
-            unlisted: Math.max(0, on.length - MOST_ACCOUNTS),
-            signsIn: true,
-          },
+        onSome: (found) => ({
+          accounts: found.on.slice(0, MOST_ACCOUNTS).map(accountToSend),
+          copying: copyingOf(found),
         }),
       }),
     } satisfies T3Said;
@@ -165,61 +188,104 @@ export const within = <T>(
 const bare = (account: Account) =>
   ({ ...account, plan: null, limits: [] }) satisfies Account;
 
-const fitAccounts = (
-  accounts: readonly Account[],
+const fullestOnly = (account: Account) =>
+  ({
+    ...account,
+    limits: account.limits
+      .toSorted((a, b) => b.usedPercent - a.usedPercent)
+      .slice(0, 1),
+  }) satisfies Account;
+
+type SizeOf = (json: string) => number;
+
+const sizeOfAll = (
+  items: readonly (ShortAccount | T3Thread)[],
+  sizeOf: SizeOf
+) => items.reduce((sum, item) => sum + sizeOf(JSON.stringify(item)), 0);
+
+const grown = (
+  from: readonly Account[],
+  to: readonly Account[],
   most: number,
-  sizeOf: (json: string) => number
+  sizeOf: SizeOf
 ) => {
-  const all = within(accounts.map(bare), most, sizeOf);
-  let { left } = all;
+  let left = most - sizeOfAll(from, sizeOf);
 
-  const kept = all.kept.map((account, i) => {
-    const whole = accounts[i] ?? account;
+  const stop = from.findIndex((small, i) => {
+    left -= sizeOfAll([to[i] ?? small], sizeOf) - sizeOfAll([small], sizeOf);
 
-    const more =
-      sizeOf(JSON.stringify(whole)) - sizeOf(JSON.stringify(account));
-
-    if (more > left) {
-      return account;
-    }
-
-    left -= more;
-
-    return whole;
+    return left < 0;
   });
 
-  return { kept, left };
+  const count = stop === -1 ? from.length : stop;
+
+  return [...to.slice(0, count), ...from.slice(count)];
 };
 
+const LEFT_BY_NAMES = 1 / 4;
+
+const LEFT_BY_FULLEST = 1 / 3;
+
+const LEFT_BY_LIMITS = 1 / 2;
+
+/** The least that `fitT3` needs to name every account of `said` and still have room for threads. */
+export const roomToName = (
+  { accounts = [], copying: { rest = [] } }: T3Said,
+  sizeOf: SizeOf
+) => sizeOfAll([...accounts.map(bare), ...rest], sizeOf) / (1 - LEFT_BY_NAMES);
+
 /**
- * As much of `said` as takes no more than `most` by `sizeOf`: the accounts first, then the threads
- * in their order. The accounts go without their plan and limits before any is left out, since a copy
- * of the machine needs each by name. The counts by status stay whole, so they still tell how many
- * threads there are, and `copying` says how many accounts were left out.
+ * As much of `said` as takes no more than `most` by `sizeOf`. Each account by its name comes first,
+ * since a copy of the machine and a setup need them all, and those after `MOST_ACCOUNTS` go in short.
+ * Then come the plan and the fullest limit of each, and then its other limits. The names leave the
+ * threads a quarter of the room, the fullest limits a third, and the others half. The counts by
+ * status stay whole, so they still tell how many threads there are, and `copying` says how many
+ * accounts `accounts` leaves out.
  */
 export const fitT3 = (
   { accounts, copying, t3Work }: T3Said,
   most: number,
-  sizeOf: (json: string) => number
+  sizeOf: SizeOf
 ) => {
-  const fitted = fitAccounts(accounts ?? [], most, sizeOf);
+  const wanted = sizeOfAll(t3Work?.threads ?? [], sizeOf);
+  const leaving = (share: number) => most - Math.min(wanted, most * share);
+  const { rest = [], ...known } = copying;
+  const all = accounts ?? [];
 
-  const some: T3Said =
-    accounts === undefined
-      ? { copying }
-      : {
-          accounts: fitted.kept,
-          copying: {
-            ...copying,
-            unlisted: copying.unlisted + accounts.length - fitted.kept.length,
-          },
-        };
+  const names = within(all.map(bare), leaving(LEFT_BY_NAMES), sizeOf);
+  const { kept: short } = within(rest, names.left, sizeOf);
+  const shortBytes = sizeOfAll(short, sizeOf);
+
+  const fuller = grown(
+    names.kept,
+    all.map(fullestOnly),
+    leaving(LEFT_BY_FULLEST) - shortBytes,
+    sizeOf
+  );
+
+  const kept = grown(fuller, all, leaving(LEFT_BY_LIMITS) - shortBytes, sizeOf);
+
+  const listed = {
+    ...known,
+    unlisted: copying.unlisted + all.length - kept.length,
+  };
+
+  const some = {
+    copying: short.length === 0 ? listed : { ...listed, rest: short },
+  } satisfies T3Said;
+
+  const told: T3Said =
+    accounts === undefined ? some : { ...some, accounts: kept };
 
   if (t3Work === undefined) {
-    return some;
+    return told;
   }
 
-  const { kept } = within(t3Work.threads, fitted.left, sizeOf);
+  const { kept: threads } = within(
+    t3Work.threads,
+    most - sizeOfAll(kept, sizeOf) - shortBytes,
+    sizeOf
+  );
 
-  return { ...some, t3Work: { ...t3Work, threads: kept } } satisfies T3Said;
+  return { ...told, t3Work: { ...t3Work, threads } } satisfies T3Said;
 };
