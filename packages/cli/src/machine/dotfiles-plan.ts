@@ -140,6 +140,8 @@ const isDevboxsLink = (
   target === shellSource(at) ||
   (at === CLAUDE_RULES && target === instructionsPath(data));
 
+const linkText = (target: string) => `(a link to ${target})\n`;
+
 const rulesSteps = (kit: Kit, goes: Step | undefined, isForClaude: boolean) => {
   const target = instructionsPath(kit.data);
 
@@ -152,7 +154,7 @@ const rulesSteps = (kit: Kit, goes: Step | undefined, isForClaude: boolean) => {
 
   const now = lookAt(kit, spot);
   const isLinked = now.kind === "link" && now.target === target;
-  const says = `(a link to ${target})\n`;
+  const says = linkText(target);
 
   const { barred, moving, step } = stepOf(spot, now, isLinked ? says : null);
 
@@ -421,13 +423,16 @@ const oldPut: (kit: Kit, n: number, file: Old) => Put | null = (
     : { ...oldTop(file), text: topOf(old.bytes).top.toString("utf-8") };
 };
 
-const oldText = (kit: Kit, n: number, file: Old) =>
-  file.was.kind === "file"
-    ? (ownCopy(kit, {
-        from: inBefore(n, file),
-        sha256: file.was.sha256,
-      })?.toString("utf-8") ?? null)
-    : null;
+const oldText = (kit: Kit, n: number, file: Old) => {
+  if (file.was.kind !== "file") {
+    return file.was.kind === "link" ? linkText(file.was.target) : null;
+  }
+
+  const { sha256 } = file.was;
+  const bytes = ownCopy(kit, { sha256, from: inBefore(n, file) });
+
+  return bytes === null ? null : bytes.toString("utf-8");
+};
 
 const backStep = (
   kit: Kit,

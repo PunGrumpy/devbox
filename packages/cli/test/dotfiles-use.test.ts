@@ -510,7 +510,9 @@ test("links devbox made for its own shell are replaced, and come back", async ()
   expect(err).not.toContain("stays");
   expect(lstatSync(at(m, ".config/starship.toml")).isFile()).toBe(true);
 
-  await backOn(m);
+  const back = await backOn(m, { answers: ["d", "y"] });
+  expect(back.err).toMatch(/~\/\.config\/starship\.toml +changes/u);
+  expect(back.err).toContain(`(a link to ${path.resolve(shipped)})`);
   expect(readlinkSync(at(m, ".config/starship.toml"))).toBe(
     path.resolve(shipped)
   );
