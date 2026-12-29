@@ -15,7 +15,6 @@ import {
 } from "@/components/dotfiles-frame";
 import { PageHead, VersionOf } from "@/components/dotfiles-head";
 import { NewerNote } from "@/components/dotfiles-newer";
-import { Picks } from "@/components/dotfiles-picks";
 import { PromptControls } from "@/components/dotfiles-prompt";
 import { SaveDialog } from "@/components/dotfiles-save";
 import { Ground, Shell, useDrawing } from "@/components/dotfiles-shell";
@@ -376,7 +375,6 @@ const Work = ({
       <div className={BESIDE}>
         <div className="flex min-w-0 flex-col gap-8">
           <ShortCommands editing={editing} />
-          {isDevbox ? null : <Picks editing={editing} machines={machines} />}
           <Rules editing={editing} />
           <Files editing={editing} />
         </div>

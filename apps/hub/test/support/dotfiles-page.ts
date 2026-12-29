@@ -6,7 +6,6 @@ import { forgetDrafts } from "@/lib/dotfiles-forget";
 import type { Role } from "@/lib/roles";
 
 import { dotfilesRoute, takeDotfiles } from "../../dev/dotfiles";
-import { setUp } from "./copying";
 import { livePage, machine } from "./live-page";
 import type { Asked } from "./live-page";
 import { settle, step } from "./step";
@@ -23,14 +22,7 @@ const REPLY = { body: "", status: 200 };
 
 type Reply = typeof REPLY;
 
-/** A skill that a machine of the fleet has and no set does. */
-export const IDEA = "example-labs/skills@review-code";
-
-const FLEET = [
-  setUp("box-1", { skills: [IDEA] }),
-  machine("cloud-2"),
-  machine("desktop"),
-];
+const FLEET = [machine("box-1"), machine("cloud-2"), machine("desktop")];
 
 const shelfSchema = z.object({
   sets: z.array(
@@ -232,6 +224,7 @@ export const dotfilesPage = (cookie = "devbox-data=yours") => {
 
       return files.find((file) => file.path === path)?.text;
     },
+    whole: wholeOf,
     type: async (label: string, text: string, at = 0) => {
       const fields = main()?.querySelectorAll<HTMLInputElement>("input") ?? [];
       const field = [...fields].filter(isCalled(label)).at(at);

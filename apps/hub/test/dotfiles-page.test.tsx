@@ -1,13 +1,7 @@
 import "@/components/dotfiles-page";
 import { describe, expect, test } from "bun:test";
 
-import {
-  dotfilesPage,
-  IDEA,
-  refusal,
-  SERVERS,
-  WORK,
-} from "./support/dotfiles-page";
+import { dotfilesPage, refusal, SERVERS, WORK } from "./support/dotfiles-page";
 import { change } from "./support/record";
 
 const page = dotfilesPage();
@@ -512,18 +506,25 @@ describe("the versions of a set", () => {
 });
 
 describe("what a set adds to a machine", () => {
-  test("is a skill of the fleet once the person adds it, and never by itself", async () => {
-    const was = await newestOf(SERVERS);
-    await page.open(`#/dotfiles/${SERVERS}`);
-    expect(page.said()).toContain("On your machines already");
-    expect(page.said()).not.toContain("not saved");
-
-    await page.press("Add review-code from example-labs/skills");
-    await page.press("Save");
-    await page.press(`Save version ${was.n + 1}`);
-    expect(page.saves().map(({ skills, what }) => [skills, what])).toEqual([
-      [[IDEA], "Added review-code from example-labs/skills"],
+  test("stays in it when a person changes a file, though the page does not show it", async () => {
+    const { n } = await newestOf(WORK);
+    const { agents, skills, tools } = await page.whole(WORK, n);
+    expect([agents, skills, tools].map(({ length }) => length > 0)).toEqual([
+      true,
+      true,
+      true,
     ]);
+
+    await page.open(`#/dotfiles/${WORK}?file=.vimrc`);
+    await page.write("set number\n");
+    await page.press("Save");
+    await page.follow();
+    await page.press(`Save version ${n + 1}`);
+    expect(await page.whole(WORK, n + 1)).toMatchObject({
+      agents,
+      skills,
+      tools,
+    });
   });
 
   test("is a short command, on a line of its own in .zshrc", async () => {

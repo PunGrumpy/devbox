@@ -1,5 +1,5 @@
-import { carried, withFile, withList } from "@/lib/dotfiles-draft";
-import type { Content, Edits, ListKey } from "@/lib/dotfiles-draft";
+import { carried, withFile } from "@/lib/dotfiles-draft";
+import type { Content, Edits } from "@/lib/dotfiles-draft";
 import { drafts } from "@/lib/dotfiles-store";
 
 import type { DotFile } from "../../../packages/machine/src/dotfiles";
@@ -31,14 +31,6 @@ export const changeFile = (
   file: Omit<DotFile, "path"> | null
 ) => {
   changeSet(editing, (edits) => withFile(editing.base, edits, path, file));
-};
-
-export const changeList = (
-  editing: Editing,
-  key: ListKey,
-  words: readonly string[]
-) => {
-  changeSet(editing, (edits) => withList(editing.base, edits, key, words));
 };
 
 export const fileAt = (files: readonly DotFile[], path: string) =>

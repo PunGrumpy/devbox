@@ -11,7 +11,7 @@ An owner opens **Dotfiles** on the hub's page and starts in one of three ways: *
 - **The picture** shows your prompt and your short commands as a terminal does. The page draws it from the text of your files and runs none of it. A part it cannot draw is a dashed box with the part's name.
 - **The controls** beside it change parts, colours and symbols, and **Short commands** takes an alias. Each changes its own line in the file and leaves the rest as you wrote it, comments too.
 - **Files** opens each one as text. A line that no set may hold, or that looks like a secret, is named while you type.
-- **Agents, tools and skills** are yours to pick. The page suggests skills your machines have already and adds none by itself.
+- **Agents, tools and skills** a set has stay in it through a save. [A request](#ask-for-them-yourself) changes them, and the page does not.
 
 What you did not save stays in that tab through a reload, a save that failed or a sign-in that ran out. A file with a line that may be a secret stays in the page's memory alone, so the browser asks before you leave.
 
