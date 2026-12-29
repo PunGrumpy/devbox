@@ -50,6 +50,7 @@ The code goes in `DEVBOX_JOIN`, since a command line shows in the process list a
 | `/var/lib/devbox/unloaded` | There only while devboxd has yet to start on a change |
 | `/run/devboxd.lock` | A lock, while `enroll` or a leave changes these files |
 | `/run/devboxd` | With `--workspace`, the socket that user's agent connects to |
+| `~/.config/devbox/workspace-hub` | In that user's home, the public key of the hub that asked last. The agent makes the [marks of its accounts](manage-machines.md#which-accounts-are-the-same) for that hub |
 | `/var/log/devbox/actions.log` | A line for each op a hub asked for, `0600`. It starts anew at 16 MiB, and the last four stay beside it |
 
 Projects and their backups have [paths of their own](projects.md#where-it-keeps-things), and so do [databases](databases.md#where-it-keeps-things).
