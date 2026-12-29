@@ -264,7 +264,7 @@ const busy = ({ held, message }: LockFailed) =>
 const REFUSED = {
   malformed: "the lines to clear are not written as they should be",
   "not-looked": "there is no list yet",
-  old: "the list is over an hour old",
+  old: "this machine has made a newer list since",
   "no-such-line": "the list has no such line",
 } as const;
 
