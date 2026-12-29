@@ -13,6 +13,7 @@ import { ACTION, BusyLabel, QUIET_LINK, Section } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { useApply } from "@/components/setup";
+import { ClearSpace } from "@/components/storage-acts";
 import { HUB_ACTIONS } from "@/lib/actions";
 import { hasAct, keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
@@ -179,15 +180,22 @@ interface ItemActProps {
   cells?: ActionCells;
   item: Item;
   machine: Machine;
+  now: number;
 }
 
 /**
- * What the hub itself can do about an item, an update or another try, as a button that asks first
- * and what came of it. An item that leads somewhere is a button there in a row that says how it
+ * What the hub itself can do about an item, an update, another try or a clear, as a button that asks
+ * first and what came of it. An item that leads somewhere is a button there in a row that says how it
  * draws one, unless that is the machine's own page, where the row leads by itself.
  */
-export const ItemAct = ({ cells, item, machine }: ItemActProps) => {
+export const ItemAct = ({ cells, item, machine, now }: ItemActProps) => {
   const { action } = saidOf(item);
+
+  if (action.kind === "clear") {
+    return (
+      <ClearSpace cells={cells ?? ROW_CELLS} machine={machine} now={now} />
+    );
+  }
 
   if (action.kind === "link") {
     return cells === undefined || !hasAct(item) ? null : (
@@ -209,7 +217,7 @@ export const ItemAct = ({ cells, item, machine }: ItemActProps) => {
   );
 };
 
-const Doing = ({ item, machine }: Omit<RowProps, "now">) => {
+const Doing = ({ item, machine, now }: RowProps) => {
   const { action } = saidOf(item);
 
   if (action.kind === "link") {
@@ -222,7 +230,7 @@ const Doing = ({ item, machine }: Omit<RowProps, "now">) => {
     ) : null;
   }
 
-  return <ItemAct item={item} machine={machine} />;
+  return <ItemAct item={item} machine={machine} now={now} />;
 };
 
 const Row = ({ item, machine, now }: RowProps) => {
@@ -252,7 +260,7 @@ const Row = ({ item, machine, now }: RowProps) => {
           </p>
         )}
       </div>
-      <Doing item={item} machine={machine} />
+      <Doing item={item} machine={machine} now={now} />
     </li>
   );
 };

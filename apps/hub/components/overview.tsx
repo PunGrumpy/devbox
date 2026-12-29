@@ -10,12 +10,14 @@ import { CopyIcon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped } from "@/components/popover";
+import { MachineStorage } from "@/components/storage-acts";
 import { DayStrip } from "@/components/strip";
 import { T3osSection } from "@/components/t3os";
 import { Usage } from "@/components/usage";
 import { WithoutRoot } from "@/components/without-root";
 import { runTitle } from "@/lib/activity";
 import { appsWithT3Of } from "@/lib/apps";
+import { saidOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { latelyOf } from "@/lib/home";
 import { lacksRoot, staleNote } from "@/lib/host";
@@ -300,6 +302,13 @@ export const MachineOverview = ({
               usage={usage}
             />
           )}
+          <MachineStorage
+            isOffered={items.some(
+              (item) => saidOf(item).action.kind === "clear"
+            )}
+            machine={machine}
+            now={now}
+          />
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-16 gap-y-12 empty:hidden">
             <UptimeSection
               month={month}
