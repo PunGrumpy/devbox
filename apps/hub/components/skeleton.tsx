@@ -4,7 +4,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { ComponentType, ReactNode } from "react";
 
 import { BrandMark } from "@/components/brand";
-import { DotfilesSkeleton } from "@/components/dotfiles-frame";
 import { Step } from "@/components/form";
 import {
   CARD,
@@ -28,8 +27,8 @@ import { MarketSkeleton } from "@/components/market-list";
 import { WAY_TILE, WAY_TILES, WayWords } from "@/components/new-machine";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
+import { SetupsSkeleton } from "@/components/setups-frame";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
-import { CopySetupSkeleton } from "@/components/skeleton-copy";
 import { FactorySkeleton } from "@/components/skeleton-factory";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
@@ -71,6 +70,7 @@ import {
   hrefOf,
   isBackups,
   isDatabases,
+  isSetups,
   router,
   SETTINGS_LABEL,
 } from "@/lib/route";
@@ -543,6 +543,10 @@ const Content = ({ route }: { route: Route }) => {
     return <BackupsPart route={route} />;
   }
 
+  if (isSetups(route)) {
+    return <SetupsSkeleton route={route} />;
+  }
+
   if (isPlain(route)) {
     const Part = PLAIN[route.kind];
 
@@ -556,10 +560,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "agents": {
       return <FactorySkeleton />;
-    }
-
-    case "copy-setup": {
-      return <CopySetupSkeleton {...route} />;
     }
 
     case "marketplace": {
@@ -596,10 +596,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "project-form": {
       return <ProjectFormSkeleton isNew={route.of === null} />;
-    }
-
-    case "dotfiles": {
-      return <DotfilesSkeleton part={route.part} set={route.set} />;
     }
 
     case "projects": {

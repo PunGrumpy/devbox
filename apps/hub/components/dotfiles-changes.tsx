@@ -3,8 +3,9 @@
 import { useMemo } from "react";
 
 import { Changes } from "@/components/dotfiles-diff";
-import { BESIDE, DOT_COLUMN } from "@/components/dotfiles-frame";
+import { BESIDE } from "@/components/dotfiles-frame";
 import { PageHead, VersionSaid } from "@/components/dotfiles-head";
+import { DotColumn } from "@/components/dotfiles-tab";
 import { GoBack, SetVersions } from "@/components/dotfiles-versions";
 import { ACTION, PANEL } from "@/components/frame";
 import { Retry } from "@/components/list";
@@ -82,7 +83,7 @@ export const NoSuchVersion = ({
   row: { id, name },
   version,
 }: Pick<ChangesPageProps, "row" | "version">) => (
-  <div className={DOT_COLUMN}>
+  <DotColumn>
     <NoSuch
       list={{
         href: hrefOf({ kind: "dotfiles", set: id }),
@@ -92,7 +93,7 @@ export const NoSuchVersion = ({
     >
       {`This hub has no version ${version} of ${name}. It keeps the newest 50.`}
     </NoSuch>
-  </div>
+  </DotColumn>
 );
 
 /** What one version of a set changed, line by line, with the way back to it. */
@@ -118,7 +119,7 @@ export const ChangesPage = ({
   const isAll = was === null && shown.n > 1;
 
   return (
-    <div className={DOT_COLUMN}>
+    <DotColumn>
       <PageHead
         meta={<VersionSaid now={now} version={shown} />}
         title={`${name}, version ${shown.n}`}
@@ -165,6 +166,6 @@ export const ChangesPage = ({
           <SetVersions current={shown.n} isOwner now={now} row={row} />
         </div>
       </div>
-    </div>
+    </DotColumn>
   );
 };

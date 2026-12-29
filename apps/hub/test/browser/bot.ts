@@ -50,6 +50,12 @@ const reload = async (page: Page) => {
   });
 };
 
+const catchUp = async (page: Page) => {
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+};
+
 const freeOnFreshPage = async (page: Page, waits: readonly string[]) => {
   await reload(page);
   await ready(page);
@@ -181,6 +187,11 @@ const turn = async (stage: Stage, step: Turn) => {
       break;
     }
 
+    case "setup": {
+      await stage.changeSetup(step.turn);
+      break;
+    }
+
     default: {
       step satisfies never;
     }
@@ -210,10 +221,11 @@ const openTabs = (context: BrowserContext, stage: Stage) => {
   };
 
   const samePlace = async (load: () => Promise<void>) => {
+    stage.clearFates();
+    await catchUp(current().page);
     await Bun.sleep(STEADY_MS);
     const before = await lookAt(current().page);
 
-    stage.clearFates();
     await load();
     await ready(current().page);
     await Bun.sleep(STEADY_MS);

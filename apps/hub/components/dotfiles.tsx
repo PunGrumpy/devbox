@@ -2,8 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 
-import { DOT_COLUMN, DotfilesSkeleton } from "@/components/dotfiles-frame";
+import { DotfilesSkeleton } from "@/components/dotfiles-frame";
 import type { DotfilesPage } from "@/components/dotfiles-page";
+import { DotColumn } from "@/components/dotfiles-tab";
 import { Retry } from "@/components/list";
 import { useMay } from "@/lib/my-role";
 import { createPart } from "@/lib/part";
@@ -11,8 +12,8 @@ import { createPart } from "@/lib/part";
 const page = createPart(async () => await import("@/components/dotfiles-page"));
 
 /**
- * The dotfiles this hub keeps, or one set of them. What draws a prompt, and the editor, come in a file
- * of their own, so a visitor of any other page pays nothing for them.
+ * The files of a setup. What draws a prompt, and the editor, come in a file of their own, so a visitor
+ * of any other page pays nothing for them.
  */
 export const Dotfiles = (props: Parameters<typeof DotfilesPage>[0]) => {
   const may = useMay();
@@ -25,15 +26,15 @@ export const Dotfiles = (props: Parameters<typeof DotfilesPage>[0]) => {
 
   if (state.kind === "failed") {
     return (
-      <div className={DOT_COLUMN}>
+      <DotColumn>
         <Retry
           onRetry={() => {
             void page.again();
           }}
         >
-          The dotfiles page did not load.
+          The files did not load.
         </Retry>
-      </div>
+      </DotColumn>
     );
   }
 
@@ -41,7 +42,10 @@ export const Dotfiles = (props: Parameters<typeof DotfilesPage>[0]) => {
     <state.part.DotfilesPage {...props} />
   ) : (
     <div aria-busy="true" inert>
-      <DotfilesSkeleton {...props.route} isOwner={may("read-dotfiles")} />
+      <DotfilesSkeleton
+        isOwner={may("read-dotfiles")}
+        part={props.route.part}
+      />
     </div>
   );
 };

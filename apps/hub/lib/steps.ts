@@ -53,34 +53,53 @@ const DATABASES_STEP = {
   label: "Databases",
 } satisfies Step;
 
-const DOTFILES_STEP = {
-  href: hrefOf({ kind: "dotfiles" }),
-  label: "Dotfiles",
+const SETUPS_STEP = {
+  href: hrefOf({ kind: "setups" }),
+  label: "Setups",
 } satisfies Step;
 
-const PART_LABEL = {
-  changes: "Changes",
-  use: "Use",
+const FILES_LABEL = {
+  changes: "What changed",
+  use: "Use the files",
 } satisfies Record<DotfilesPart, string>;
 
-const dotfilesSteps = (
+const setupStep = (id: string, { sets }: Known) => {
+  const label = sets?.get(id) ?? (id === "new" ? "New files" : "Setup");
+
+  return { label, href: hrefOf({ id, kind: "setup" }) } satisfies Step;
+};
+
+const filesSteps = (
   { part, set }: Extract<Route, { kind: "dotfiles" }>,
-  { sets }: Known
+  known: Known
 ) => {
   if (set === undefined) {
-    return [{ href: null, label: DOTFILES_STEP.label }] satisfies Step[];
+    return [{ href: null, label: "Files" }] satisfies Step[];
   }
 
-  const label = sets?.get(set) ?? (set === "new" ? "New dotfiles" : "Set");
+  const { label } = setupStep(set, known);
 
   return (
     part === undefined
-      ? [DOTFILES_STEP, { href: null, label }]
+      ? [SETUPS_STEP, { href: null, label }]
       : [
-          DOTFILES_STEP,
+          SETUPS_STEP,
           { href: hrefOf({ kind: "dotfiles", set }), label },
-          { href: null, label: PART_LABEL[part] },
+          { href: null, label: FILES_LABEL[part] },
         ]
+  ) satisfies Step[];
+};
+
+const setupSteps = (
+  { id, part }: Extract<Route, { kind: "setup" }>,
+  known: Known
+) => {
+  const step = setupStep(id, known);
+
+  return (
+    part === "sign-in"
+      ? [SETUPS_STEP, step, { href: null, label: "Sign in", title: true }]
+      : [SETUPS_STEP, { href: null, label: step.label }]
   ) satisfies Step[];
 };
 
@@ -94,6 +113,7 @@ const PAGE_TITLE = {
   overview: "Home",
   projects: "Projects",
   releases: "Releases",
+  setups: "Setups",
   storage: "Storage",
   topology: "Topology",
 } satisfies Partial<Record<Route["kind"], string>>;
@@ -142,13 +162,6 @@ export const stepsOf = (
       ] satisfies Step[];
     }
 
-    case "copy-setup": {
-      return [
-        MACHINES_STEP,
-        { href: null, label: "Copy a setup", title: true },
-      ] satisfies Step[];
-    }
-
     case "database": {
       return [
         DATABASES_STEP,
@@ -168,7 +181,7 @@ export const stepsOf = (
     }
 
     case "dotfiles": {
-      return dotfilesSteps(route, known);
+      return filesSteps(route, known);
     }
 
     case "machine": {
@@ -217,6 +230,17 @@ export const stepsOf = (
           label: "Settings",
         },
         { href: null, label: SETTINGS_LABEL[route.section] },
+      ] satisfies Step[];
+    }
+
+    case "setup": {
+      return setupSteps(route, known);
+    }
+
+    case "setup-form": {
+      return [
+        SETUPS_STEP,
+        { href: null, label: "New setup", title: true },
       ] satisfies Step[];
     }
 

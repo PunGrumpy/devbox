@@ -15,7 +15,7 @@ import {
 import type { DotFile } from "../../../packages/machine/src/dotfiles";
 
 const said = (path: string, why: string) =>
-  `~/${visible(path)} cannot be in a set: ${why}.`;
+  `~/${visible(path)} cannot be in a setup: ${why}.`;
 
 const troubleOf = (path: string, others: readonly string[]) => {
   if (path === "") {
@@ -190,7 +190,7 @@ export const AddFiles = ({ dropped, onAdd, onClose, taken }: AddFilesProps) => {
         </ul>
         {isTooMany ? (
           <p className="text-sm" role="alert">
-            {`A set holds ${MAX_FILES} files at most.`}
+            {`A setup holds ${MAX_FILES} files at most.`}
           </p>
         ) : null}
       </form>

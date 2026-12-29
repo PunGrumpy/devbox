@@ -240,7 +240,7 @@ describe("A machine like one you have", () => {
       ({ textContent }) => textContent === "See what is left"
     );
 
-    expect(link?.getAttribute("href")).toBe("#/copy?from=edge-7&to=build-2");
+    expect(link?.getAttribute("href")).toBe("#/agents?machine=build-2");
   });
 
   test("asks a machine that was on the hub already for nothing", async () => {

@@ -75,7 +75,7 @@ describe("the page signs an account in", () => {
   });
 
   test("not on one with an older devbox, one it cannot reach, or one it does not trust", () => {
-    const old = setUp("build-2");
+    const old = setUp("build-2", {}, { copying: { off: [], unlisted: 0 } });
     const away = setUp("build-2", {}, { ...CAN, state: "offline" });
     const stranger = setUp("build-2", {}, { ...CAN, spoke: "untrusted" });
 

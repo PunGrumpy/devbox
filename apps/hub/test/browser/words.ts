@@ -90,6 +90,31 @@ export const ADDRESSES = [
   "%E0%A4%A",
 ] as const;
 
+/** Where a bot opens the setups, with the data that shows them there. */
+export const SETUPS = [
+  { at: "setups", data: "alone" },
+  { at: "setups", data: "apart" },
+  { at: "setups/new", data: "apart" },
+  { at: "setups/new/files", data: "apart" },
+  { at: "copy?from=desk-1&to=laptop", data: "apart" },
+  { at: "setups", data: "odd" },
+  { at: "setups", data: "yours" },
+  { at: "setups", data: "together" },
+  { at: "setups/4a1f0c9e27b3", data: "together" },
+  { at: "setups/4a1f0c9e27b3", data: "together" },
+  { at: "setups/4a1f0c9e27b3/join", data: "together" },
+  { at: "setups/4a1f0c9e27b3/join?machine=lab", data: "together" },
+  { at: "setups/4a1f0c9e27b3/changes", data: "together" },
+  { at: "setups/4a1f0c9e27b3/files", data: "together" },
+  { at: "setups/4a1f0c9e27b3/sign-in", data: "together" },
+  { at: "setups/4a1f0c9e27b3/sign-in?machine=laptop", data: "together" },
+  { at: "copy?from=desk-1&to=lab", data: "together" },
+  { at: "setups/9e63a7d0b581", data: "dozen" },
+  { at: "setups/9e63a7d0b581/files", data: "dozen" },
+  { at: "setups/9e63a7d0b581/sign-in", data: "dozen" },
+  { at: "setups/not-there", data: "together" },
+] as const;
+
 export const PLAIN_WORDS = [
   "shop-2",
   "example/widgets",
@@ -108,6 +133,7 @@ export const PLAIN_WORDS = [
 /** What a person would type, by what the field is called. */
 export const FITTING = [
   [/find a skill/iu, "acme-tools/agent-skills@write-tests"],
+  [/in this setup/iu, "review"],
   [/what \S+ says/iu, "alias gc='git commit'\nexport EDITOR=nvim\n"],
   [/where it goes/iu, ".config/bat/config"],
   [/you type/iu, "gc"],
@@ -175,10 +201,14 @@ export const WIDTHS = [390, 390, 640, 820, 959, 1440, 1440] as const;
 
 export const SETS = ["4a1f0c9e27b3", "c07d5be18f42"] as const;
 
+/** What somebody else does to the setup most machines share. */
+export const SETUP_TURNS = ["adds", "drops", "leaves", "stops"] as const;
+
 export const REMOVABLE = [
   "machines/edge-7",
   "machines/build-2",
   "machines/node-9",
+  "machines/laptop",
   "machines/edge-7/project?project=docs",
   "machines/edge-7/project?project=shop",
   "machines/node-8/project?project=forum",

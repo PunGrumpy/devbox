@@ -8,17 +8,17 @@ import { Editor } from "@/components/dotfiles-editor";
 import { Files } from "@/components/dotfiles-files";
 import {
   BESIDE,
-  DOT_COLUMN,
   DotfilesSkeleton,
   NoSuchSet,
   STAGE,
 } from "@/components/dotfiles-frame";
-import { PageHead, VersionOf } from "@/components/dotfiles-head";
+import { PageHead, SetHead } from "@/components/dotfiles-head";
 import { NewerNote } from "@/components/dotfiles-newer";
 import { PromptControls } from "@/components/dotfiles-prompt";
 import { SaveDialog } from "@/components/dotfiles-save";
 import { Ground, Shell, useDrawing } from "@/components/dotfiles-shell";
-import { KeepAsNew, MakeYours } from "@/components/dotfiles-start";
+import { FirstFiles, KeepAsNew, MakeYours } from "@/components/dotfiles-start";
+import { DotColumn } from "@/components/dotfiles-tab";
 import { SetMachines, SetVersions } from "@/components/dotfiles-versions";
 import { ACTION, EmptyCard, PRIMARY } from "@/components/frame";
 import { TickMark } from "@/components/icons";
@@ -37,10 +37,12 @@ import {
   NOTHING,
 } from "@/lib/dotfiles-draft";
 import type { Editing } from "@/lib/dotfiles-editing";
-import { NEW_SET } from "@/lib/dotfiles-kept";
+import { isFirstVersion, NEW_SET } from "@/lib/dotfiles-kept";
 import type { Draft } from "@/lib/dotfiles-kept";
-import { drafts, shelfStore, versions } from "@/lib/dotfiles-store";
+import { refreshFiles } from "@/lib/dotfiles-refresh";
+import { drafts, versions } from "@/lib/dotfiles-store";
 import type { Read } from "@/lib/dotfiles-store";
+import { useTab } from "@/lib/files-tab";
 import type { Machine } from "@/lib/machines";
 import type { PromptPart } from "@/lib/prompt-edit";
 import { hrefOf, router } from "@/lib/route";
@@ -52,7 +54,18 @@ import type { Newer } from "@/lib/use-newer";
 
 import { visible } from "../../../packages/machine/src/dotfiles";
 
-const LIST: Route = { kind: "dotfiles" };
+const LIST: Route = { kind: "setups" };
+
+const sharing = (
+  machines: readonly Machine[],
+  tab: ReturnType<typeof useTab>
+) => {
+  const names = new Set(tab?.machines.map(({ name }) => name.toLowerCase()));
+
+  return names.size === 0
+    ? machines
+    : machines.filter(({ name }) => names.has(name.toLowerCase()));
+};
 
 const things = (count: number) =>
   `${count} ${count === 1 ? "change" : "changes"}`;
@@ -105,7 +118,6 @@ interface HeadProps {
   count: number;
   editing: Editing;
   now: number;
-  onRename: () => void;
   onSave: () => void;
   row: SetRow | null;
   saved: number | null;
@@ -113,15 +125,17 @@ interface HeadProps {
 
 const machinesHave = (count: number) => {
   if (count === 0) {
-    return "No machine has it.";
+    return "No machine has them.";
   }
 
   return count === 1
-    ? "The machine that has it keeps its files."
-    : `The ${count} machines that have it keep their files.`;
+    ? "The machine that has them keeps them."
+    : `The ${count} machines that have them keep them.`;
 };
 
 const useRemove = (row: SetRow | null) => {
+  const tab = useTab();
+  const isShared = tab !== null && tab.machines.length > 0;
   const [removing, setRemoving] = useState<Removing>({ kind: "idle" });
 
   const remove = async () => {
@@ -137,11 +151,12 @@ const useRemove = (row: SetRow | null) => {
     if (outcome.ok) {
       drafts.set(row.id, null);
 
-      if (isHere()) {
+      if (isHere() && !isShared) {
         router.navigate(LIST, { replace: true });
       }
 
-      await shelfStore.refresh();
+      await refreshFiles();
+      setRemoving({ kind: "idle" });
 
       return;
     }
@@ -160,7 +175,6 @@ const Dirty = ({ editing, onSave }: Pick<HeadProps, "editing" | "onSave">) => {
   const [isAsking, setIsAsking] = useState(false);
   const { attach, element } = useAnchor();
   const { edits, from, id } = editing;
-  const isNew = id === NEW_SET;
 
   return (
     <>
@@ -181,8 +195,8 @@ const Dirty = ({ editing, onSave }: Pick<HeadProps, "editing" | "onSave">) => {
         anchor={element}
         confirmLabel="Discard"
         message={
-          isNew
-            ? "Throw these dotfiles away? The hub does not have them yet."
+          isFirstVersion(from)
+            ? "Throw these files away? The hub does not have them yet."
             : `Throw away your ${things(editCount(edits))}? Version ${from} stays as it is.`
         }
         onCancel={() => {
@@ -192,7 +206,7 @@ const Dirty = ({ editing, onSave }: Pick<HeadProps, "editing" | "onSave">) => {
           setIsAsking(false);
           drafts.set(id, null);
 
-          if (isNew) {
+          if (id === NEW_SET) {
             router.navigate(LIST, { replace: true });
           }
         }}
@@ -202,74 +216,81 @@ const Dirty = ({ editing, onSave }: Pick<HeadProps, "editing" | "onSave">) => {
   );
 };
 
+const SavedMark = ({ isShown }: { isShown: boolean }) =>
+  isShown ? <TickMark className="ml-2 inline size-3" /> : null;
+
+const NotSaved = ({
+  editing,
+  onSave,
+}: Pick<HeadProps, "editing" | "onSave">) => {
+  const isInTab = useTab() !== null;
+  const name = visible(editing.content.name);
+
+  return (
+    <PageHead
+      meta={isInTab || name === "" ? "Not saved yet" : `${name}. Not saved yet`}
+      title={isInTab ? "First files" : "New files"}
+    >
+      <Dirty editing={editing} onSave={onSave} />
+    </PageHead>
+  );
+};
+
 const Head = ({
   count,
   editing,
   now,
-  onRename,
   onSave,
   row,
   saved,
-}: HeadProps) => {
+}: HeadProps & { row: SetRow }) => {
   const { attach, element } = useAnchor();
+  const isInTab = useTab() !== null;
   const use = useRef<HTMLAnchorElement>(null);
   const { remove, removing, setRemoving } = useRemove(row);
-  const { content, edits, id } = editing;
-  const isDirty = id === NEW_SET || isEdited(edits);
-  const name = visible(content.name);
+  const { edits, id } = editing;
+  const isDirty = isEdited(edits);
 
   useFocusNext(use, isDirty);
 
   const choices = [
-    { key: "rename", label: "Rename", onSelect: onRename },
     {
       key: "remove",
-      label: "Remove",
+      label: "Remove the files",
       onSelect: () => {
         setRemoving({ kind: "asking" });
       },
     },
   ] satisfies Choice[];
 
-  const meta = () => {
-    if (row === null) {
-      return name === "" ? "Not saved yet" : `${name}. Not saved yet`;
-    }
-
-    return (
-      <>
-        {saved === null || isDirty ? null : (
-          <TickMark className="mr-1 inline size-3" />
-        )}
-        <VersionOf now={now} row={row} />
-        {isEdited(edits) ? `. ${things(editCount(edits))} not saved` : null}
-      </>
-    );
-  };
-
   return (
-    <PageHead
-      meta={meta()}
-      title={row === null ? "New dotfiles" : name}
+    <SetHead
+      now={now}
+      row={row}
+      says={
+        isDirty ? (
+          `. ${things(editCount(edits))} not saved`
+        ) : (
+          <SavedMark isShown={saved !== null} />
+        )
+      }
       why={removing.kind === "refused" ? removing.why : null}
     >
-      {row === null ? null : (
-        <MoreMenu
-          asking={removing.kind === "asking"}
-          busy={removing.kind === "sending"}
-          choices={choices}
-          name={row.name}
-          onTakeBack={() => {
-            setRemoving({ kind: "idle" });
-          }}
-          ref={attach}
-        />
-      )}
+      <MoreMenu
+        asking={removing.kind === "asking"}
+        busy={removing.kind === "sending"}
+        choices={choices}
+        name={`the files of ${row.name}`}
+        onTakeBack={() => {
+          setRemoving({ kind: "idle" });
+        }}
+        ref={attach}
+      />
       {isDirty ? (
         <Dirty editing={editing} onSave={onSave} />
       ) : (
         <PageLink
-          className={PRIMARY}
+          className={isInTab ? ACTION : PRIMARY}
           href={hrefOf({ kind: "dotfiles", part: "use", set: id })}
           ref={use}
         >
@@ -279,7 +300,7 @@ const Head = ({
       <Ask
         anchor={element}
         confirmLabel="Remove"
-        message={`Remove ${row?.name ?? ""} from this hub, with every version of it? ${machinesHave(count)}`}
+        message={`Remove the files of ${row.name} from this hub, with every version of them? ${machinesHave(count)}`}
         onCancel={() => {
           setRemoving({ kind: "idle" });
         }}
@@ -289,7 +310,7 @@ const Head = ({
         open={removing.kind === "asking"}
         sending={removing.kind === "sending"}
       />
-    </PageHead>
+    </SetHead>
   );
 };
 
@@ -311,8 +332,6 @@ interface WorkProps extends SetPageProps {
   row: SetRow | null;
 }
 
-type Saving = "naming" | "saving" | null;
-
 const Work = ({
   devbox,
   editing,
@@ -326,8 +345,9 @@ const Work = ({
   saved,
   shelf,
 }: WorkProps) => {
-  const [saving, setSaving] = useState<Saving>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const { canChange, from } = editing;
+  const tab = useTab();
   const isDevbox = id === DEVBOX_ID;
   const [newest] = row?.versions ?? [];
 
@@ -335,33 +355,40 @@ const Work = ({
     router.navigate({ kind: "dotfiles", set: id }, { replace: true });
   };
 
+  const save = () => {
+    setIsSaving(true);
+  };
+
+  const head = () => {
+    if (row === null) {
+      return <NotSaved editing={editing} onSave={save} />;
+    }
+
+    return isDevbox ? (
+      <PageHead meta="Comes with devbox" title={row.name}>
+        <PageLink
+          className={ACTION}
+          href={hrefOf({ kind: "dotfiles", part: "use", set: id })}
+        >
+          Use on a machine
+        </PageLink>
+        {shelf.canSave ? <MakeYours devbox={devbox} shelf={shelf} /> : null}
+      </PageHead>
+    ) : (
+      <Head
+        count={shelf.machines.filter(({ set }) => set === id).length}
+        editing={editing}
+        now={now}
+        onSave={save}
+        row={row}
+        saved={saved}
+      />
+    );
+  };
+
   return (
-    <div className={DOT_COLUMN}>
-      {isDevbox && row !== null ? (
-        <PageHead meta="Comes with devbox" title={row.name}>
-          <PageLink
-            className={ACTION}
-            href={hrefOf({ kind: "dotfiles", part: "use", set: id })}
-          >
-            Use on a machine
-          </PageLink>
-          {shelf.canSave ? <MakeYours devbox={devbox} shelf={shelf} /> : null}
-        </PageHead>
-      ) : (
-        <Head
-          count={shelf.machines.filter(({ set }) => set === id).length}
-          editing={editing}
-          now={now}
-          onRename={() => {
-            setSaving("naming");
-          }}
-          onSave={() => {
-            setSaving("saving");
-          }}
-          row={row}
-          saved={saved}
-        />
-      )}
+    <DotColumn>
+      {head()}
       {newer !== null && newest !== undefined && from !== null ? (
         <NewerNote
           from={from}
@@ -371,7 +398,10 @@ const Work = ({
           newest={newest}
         />
       ) : null}
-      <Stage editing={editing} host={hostOf({ id }, shelf, machines)} />
+      <Stage
+        editing={editing}
+        host={hostOf({ id }, shelf, sharing(machines, tab))}
+      />
       <div className={BESIDE}>
         <div className="flex min-w-0 flex-col gap-8">
           <ShortCommands editing={editing} />
@@ -397,47 +427,46 @@ const Work = ({
           onClose={shut}
           onSave={() => {
             shut();
-            setSaving("saving");
+            save();
           }}
           path={file}
         />
       )}
-      {saving === null || file !== undefined || !canChange ? null : (
+      {!isSaving || file !== undefined || !canChange ? null : (
         <SaveDialog
           editing={editing}
-          isNaming={saving === "naming"}
           newer={newer}
           onClose={() => {
-            setSaving(null);
+            setIsSaving(false);
           }}
           onSaved={(kept, n) => {
-            setSaving(null);
+            setIsSaving(false);
             onSaved(kept, n);
           }}
           row={row}
           shelf={shelf}
         />
       )}
-    </div>
+    </DotColumn>
   );
 };
 
-const NewSet = (props: SetPageProps) => {
-  const draft = useDraft(NEW_SET);
-  const { devbox } = props;
-
-  if (draft === null) {
-    return <NoSuchSet isNew />;
-  }
+const NewSet = ({
+  draft: { edits, from },
+  ...props
+}: SetPageProps & { draft: Draft }) => {
+  const { devbox, id } = props;
+  const name = useTab()?.name ?? "";
+  const base = useMemo(() => ({ ...NOTHING, name }), [name]);
 
   const editing = {
-    base: NOTHING,
+    base,
+    edits,
+    from,
+    id,
     canChange: true,
-    content: applied(NOTHING, draft.edits),
+    content: applied(base, edits),
     devbox: devbox?.files ?? NOTHING.files,
-    edits: draft.edits,
-    from: null,
-    id: NEW_SET,
   } satisfies Editing;
 
   return <Work {...props} editing={editing} newer={null} row={null} />;
@@ -451,8 +480,10 @@ const KeptSet = (props: SetPageProps & { row: SetRow }) => {
   const draft = useDraft(id);
   const [newest] = row.versions;
   const from = draft?.from ?? newest.n;
-  const read = useVersion(id, from);
-  const isGone = read?.kind === "failed" && from !== newest.n;
+  const read = useVersion(id, from === 0 ? null : from);
+
+  const isGone = from === 0 || (read?.kind === "failed" && from !== newest.n);
+
   const later = useVersion(id, isGone ? newest.n : null);
   const shown = isGone ? later : read;
   const started = useMemo(() => contentIn(read), [read]);
@@ -469,8 +500,8 @@ const KeptSet = (props: SetPageProps & { row: SetRow }) => {
     const n = isGone ? newest.n : from;
 
     return (
-      <div className={DOT_COLUMN}>
-        <PageHead meta={<VersionOf now={now} row={row} />} title={row.name} />
+      <DotColumn>
+        <SetHead now={now} row={row} />
         <Retry
           onRetry={() => {
             versions.again(id, n);
@@ -478,22 +509,14 @@ const KeptSet = (props: SetPageProps & { row: SetRow }) => {
         >
           {shown.why}
         </Retry>
-      </div>
+      </DotColumn>
     );
   }
 
   if (base === null || content === null || devbox === null) {
     return (
       <div aria-busy="true" inert>
-        <DotfilesSkeleton
-          head={
-            <PageHead
-              meta={<VersionOf now={now} row={row} />}
-              title={row.name}
-            />
-          }
-          set={id}
-        />
+        <DotfilesSkeleton head={<SetHead now={now} row={row} />} />
       </div>
     );
   }
@@ -516,14 +539,15 @@ const RemovedSet = ({
   id,
   shelf,
 }: Pick<SetPageProps, "id" | "shelf"> & { draft: Draft }) => {
+  const isInTab = useTab() !== null;
   const read = useVersion(id, null) ?? versions.read(id, draft.from ?? 0);
   const content = applied(contentIn(read ?? null) ?? NOTHING, draft.edits);
 
   return (
-    <div className={DOT_COLUMN}>
+    <DotColumn>
       <PageHead
         meta="Not on this hub any more"
-        title={content.name === "" ? "Dotfiles" : visible(content.name)}
+        title={isInTab || content.name === "" ? "Files" : visible(content.name)}
       />
       <EmptyCard>
         <div className="flex max-w-(--measure) flex-col items-start gap-3">
@@ -534,26 +558,35 @@ const RemovedSet = ({
           <KeepAsNew content={content} id={id} shelf={shelf} />
         </div>
       </EmptyCard>
-    </div>
+    </DotColumn>
   );
 };
 
-/** One set: its picture and what changes it, what it holds, its machines and its versions. */
+/** The files of a setup: the prompt and what changes it, each file, its machines and its versions. */
 export const SetPage = (props: SetPageProps) => {
-  const { id, shelf } = props;
+  const { devbox, id, machines, shelf } = props;
+  const tab = useTab();
   const row = shelf.sets.find((set) => set.id === id);
   const draft = useDraft(id);
-
-  if (id === NEW_SET) {
-    return <NewSet {...props} />;
-  }
 
   if (row !== undefined) {
     return <KeptSet {...props} row={row} />;
   }
 
-  return draft === null ? (
-    <NoSuchSet />
+  if (draft === null) {
+    return tab === null ? (
+      <NoSuchSet isNew={id === NEW_SET} />
+    ) : (
+      <FirstFiles
+        devbox={devbox}
+        host={hostOf({ id }, shelf, sharing(machines, tab))}
+        shelf={shelf}
+      />
+    );
+  }
+
+  return draft.from === null || (draft.from === 0 && tab !== null) ? (
+    <NewSet {...props} draft={draft} />
   ) : (
     <RemovedSet draft={draft} id={id} shelf={shelf} />
   );

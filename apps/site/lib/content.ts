@@ -39,7 +39,7 @@ export const AREAS = [
   {
     areas: [
       { icon: "machines", label: "Machines" },
-      { icon: "terminal", label: "Dotfiles" },
+      { icon: "setups", label: "Setups" },
       { icon: "agents", label: "Factory" },
       { icon: "backups", label: "Backups" },
       { icon: "storage", label: "Storage" },

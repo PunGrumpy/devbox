@@ -503,7 +503,7 @@ export const nameTrouble = (name: string) => {
   const length = lengthOf(name);
 
   if (length === 0 || length > MAX_NAME || name.trim() !== name) {
-    return `a set has a name of 1 to ${MAX_NAME} characters, with no space around it`;
+    return `a name has 1 to ${MAX_NAME} characters, with no space around it`;
   }
 
   return HIDDEN.test(name)

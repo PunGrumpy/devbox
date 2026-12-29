@@ -29,6 +29,7 @@ import {
   offline,
   setupOf,
   thing,
+  unsaid,
 } from "./support/setups.ts";
 
 const HAS = { answer: "has", as: null, isOff: false } satisfies Stand;
@@ -218,12 +219,71 @@ const CASES: readonly Case[] = [
     { answer: "cannot", why: "another-account" },
   ],
   [
+    "an account where there is no T3 Code to keep it in",
+    item("account", WORK),
+    machineHere("mini", { t3: null }),
+    { answer: "cannot", why: "no-t3" },
+  ],
+  [
+    "an account where T3 Code is chosen and does not run yet",
+    item("account", WORK),
+    machineHere("mini", { apps: ["t3"], t3: null }),
+    { answer: "missing" },
+  ],
+  [
+    "an account where T3 Code runs and has not said which it has",
+    item("account", WORK),
+    unsaid(machineHere("mini")),
+    null,
+  ],
+  [
+    "an account where T3 Code is chosen and has not said which it has",
+    item("account", WORK),
+    unsaid(machineHere("mini", { apps: ["t3"], t3: null })),
+    null,
+  ],
+  [
     "anything on a machine that is off",
     item("agent", "codex"),
     offline("mini"),
     null,
   ],
 ];
+
+test.each([
+  ["comes with the list", item("app", "t3"), [], { answer: "missing" }],
+  [
+    "was taken out of the list",
+    item("app", "t3", "out"),
+    [],
+    { answer: "cannot", why: "no-t3" },
+  ],
+  [
+    "is left out on the machine",
+    item("app", "t3"),
+    [keep("mini", item("app", "t3"), "not")],
+    { answer: "cannot", why: "no-t3" },
+  ],
+] as const)(
+  "an account on a machine without T3 Code, which %s",
+  (_, t3, keeps, stand) => {
+    const setup = setupOf(["mini"], [item("account", WORK), t3], { keeps });
+
+    expect(standsOn(setup, [machineHere("mini", { t3: null })])).toContainEqual(
+      [WORK, stand]
+    );
+  }
+);
+
+test("an account without a name goes by its id", () => {
+  const nameless = { ...account("claude_work"), name: " " };
+
+  expect(
+    linkOf([machineHere("mini", { accounts: [nameless] })]).map(
+      ({ thing: { id, name } }) => [id, name]
+    )
+  ).toContainEqual([WORK, "claude_work"]);
+});
 
 describe("how a thing in the list stands on a machine", () => {
   test.each(CASES)("%s", (_, listed, machine, stand) => {
@@ -556,21 +616,27 @@ const anyAccount = (random: Random, id: string) => {
   return made;
 };
 
-const anyMachine = (random: Random, name: string) =>
-  random.chance(0.15)
-    ? offline(name)
-    : machineHere(name, {
-        kind: random.pick(["mac", "computer"]),
-        t3: random.chance(0.8) ? {} : null,
-        agents: some(random, AGENTS),
-        apps: some(random, ["t3", "rex", "herdr"]),
-        tools: some(random, ["go", "rust"]),
-        skillRefs: some(random, REFS),
-        accounts: some(random, IDS)
-          .filter((id) => id !== "Claude_A" || random.chance(0.3))
-          .slice(random.int(2))
-          .map((id) => anyAccount(random, id)),
-      });
+const anyMachine = (random: Random, name: string) => {
+  const machine = machineHere(name, {
+    kind: random.pick(["mac", "computer"]),
+    t3: random.chance(0.8) ? {} : null,
+    agents: some(random, AGENTS),
+    apps: some(random, ["t3", "rex", "herdr"]),
+    tools: some(random, ["go", "rust"]),
+    skillRefs: some(random, REFS),
+  });
+
+  const accounts = some(random, IDS)
+    .filter((id) => id !== "Claude_A" || random.chance(0.3))
+    .slice(random.int(2))
+    .map((id) => anyAccount(random, id));
+
+  return random.pick<MachineHere>([
+    offline(name),
+    machine,
+    ...Array.from({ length: 5 }, () => ({ ...machine, accounts })),
+  ]);
+};
 
 const anyThing = (random: Random) =>
   random.pick<ThingId>([

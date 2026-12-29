@@ -80,7 +80,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
         label: "Machines",
         to: { kind: "machines", state: null },
       },
-      { icon: "terminal", label: "Dotfiles", to: { kind: "dotfiles" } },
+      { icon: "setups", label: "Setups", to: { kind: "setups" } },
       {
         counts: "agents",
         icon: "agents",
@@ -177,18 +177,19 @@ export const waitsOf = ({ agents, looks, urgent }: Waiting) => ({
 
 const HELD_BY = new Map<Route["kind"], Route["kind"]>([
   ["backup-setup", "backups"],
-  ["copy-setup", "machines"],
   ["database", "databases"],
   ["database-form", "databases"],
+  ["dotfiles", "setups"],
   ["machine", "machines"],
   ["project", "projects"],
   ["project-form", "projects"],
   ["provision", "machines"],
+  ["setup", "setups"],
+  ["setup-form", "setups"],
 ]);
 
 const isPart = (route: Route) =>
-  (route.kind === "marketplace" && route.entry !== undefined) ||
-  (route.kind === "dotfiles" && route.set !== undefined);
+  route.kind === "marketplace" && route.entry !== undefined;
 
 /** What `aria-current` says of an area at `to` while `route` shows: the page itself, or that the page is part of it. */
 export const currentOf = (route: Route, to: Route) => {

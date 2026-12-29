@@ -76,7 +76,7 @@ export const accountsLike = (from: Machine, spec: Spec) =>
  * - `ready`: it takes them now, and nothing asked it to.
  * - `adding`: it is adding them.
  * - `added`: it says that it has them.
- * - `stuck`: they wait for a person, and Copy a setup says for what.
+ * - `stuck`: they wait for a person, and the page the two share a setup on says for what.
  */
 export type Following = "added" | "adding" | "ready" | "stuck" | "waiting";
 

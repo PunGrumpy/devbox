@@ -140,6 +140,8 @@ export interface SetupChange extends Said {
   readonly id: string;
   readonly what: Omit<SetupEdit, "add"> & {
     readonly add?: readonly Thing[];
+    /** A machine that joined the hub again under another name, and what it is called now. */
+    readonly renamed?: { readonly from: string; readonly to: string };
     /** True on the line that made the setup, and false on the one that stopped it. */
     readonly shares?: boolean;
   };
@@ -224,8 +226,11 @@ export type Stand =
     }
   | {
       readonly answer: "cannot";
-      /** devbox has no build of it for a Mac, or another account has its id there. */
-      readonly why: "no-mac-build" | "another-account";
+      /**
+       * devbox has no build of it for a Mac, another account has its id there, or it is an account
+       * and the machine has no T3 Code to keep it in, nor gets one from the list.
+       */
+      readonly why: "no-mac-build" | "another-account" | "no-t3";
     }
   | {
       /** The machine has it, and the list does not. */
@@ -256,12 +261,12 @@ const isBuiltIn = (id: string) => /^[a-zA-Z]+$/u.test(id);
 const isProposed = (name: string) =>
   /^(?:Claude|Codex)(?: \d{1,4})?$/u.test(name);
 
-const isSame = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-const keyOf = ({ id, kind }: ThingId) => `${kind}/${id.toLowerCase()}`;
+const isSame = (a: string, b: string) =>
+  a === b || (a.length === b.length && a.toLowerCase() === b.toLowerCase());
 
 /** Whether two ids name one thing. */
-export const isSameThing = (a: ThingId, b: ThingId) => keyOf(a) === keyOf(b);
+export const isSameThing = (a: ThingId, b: ThingId) =>
+  a.kind === b.kind && isSame(a.id, b.id);
 
 /** The id an account has in a setup. */
 export const accountThingId = ({
@@ -276,20 +281,15 @@ export const accountOf = (thingId: string) => {
   return { driver: thingId.slice(0, at), id: thingId.slice(at + 1) };
 };
 
-const skillParts = (ref: string) => {
-  const [repo = "", skill] = ref.split("@");
-
-  return { repo: repo.toLowerCase(), skill: skill ?? null };
-};
-
 const covers = (refs: readonly string[], ref: string) => {
-  const wanted = skillParts(ref);
+  const [repo = ""] = ref.split("@");
+  const skill = ref.slice(repo.length);
 
-  return refs.some((other) => {
-    const { repo, skill } = skillParts(other);
-
-    return repo === wanted.repo && (skill === null || skill === wanted.skill);
-  });
+  return refs.some((other) =>
+    other.includes("@")
+      ? skill !== "" && other.endsWith(skill) && isSame(other, ref)
+      : isSame(other, repo)
+  );
 };
 
 const skillsOn = ({ chosen }: MachineHere) => {
@@ -298,8 +298,16 @@ const skillsOn = ({ chosen }: MachineHere) => {
   return refs?.every((ref) => ref.includes("/")) === true ? refs : null;
 };
 
-const accountsOn = ({ accounts, copying }: MachineHere) =>
-  accounts === undefined ? null : [...accounts, ...(copying?.rest ?? [])];
+const T3 = { kind: "app", id: "t3" } satisfies ThingId;
+
+const saysNoT3 = ({ chosen, t3 }: MachineHere) =>
+  t3 === null && chosen?.apps.includes(T3.id) === false;
+
+const accountsOn = (machine: MachineHere) => {
+  const { accounts = saysNoT3(machine) ? [] : null, copying } = machine;
+
+  return accounts === null ? null : [...accounts, ...(copying?.rest ?? [])];
+};
 
 const isMissingSome = ({ copying }: MachineHere) =>
   (copying?.unlisted ?? 0) > (copying?.rest?.length ?? 0);
@@ -464,7 +472,7 @@ const accountThing = (account: AccountHere) =>
   ({
     kind: "account",
     id: accountThingId(account),
-    name: account.name,
+    name: account.name.trim() === "" ? account.id : account.name,
     about: account.color ?? null,
   }) satisfies Thing;
 
@@ -487,11 +495,17 @@ const thingsOn = (machine: MachineHere) => {
   ].filter((thing) => thing.kind === "skill" || has(thing));
 };
 
-const numberOn = (machine: MachineHere, { id, kind }: ThingId) =>
-  kind === "account"
-    ? accountsOn(machine)?.find((each) => isSame(accountThingId(each), id))
-        ?.sameAs
-    : undefined;
+const numberOn = (machine: MachineHere, { id, kind }: ThingId) => {
+  if (kind !== "account") {
+    return;
+  }
+
+  const wanted = accountOf(id);
+
+  return accountsOn(machine)?.find(
+    (each) => isSame(each.id, wanted.id) && isSame(each.driver, wanted.driver)
+  )?.sameAs;
+};
 
 const mostOf = (numbers: readonly number[]) => {
   const count = (number: number) =>
@@ -540,20 +554,21 @@ const isOneAccount = (a: ThingId, b: ThingId) =>
   b.kind === "account" &&
   isSame(accountOf(a.id).id, accountOf(b.id).id);
 
-const holds = (
-  { number, thing }: Listed,
-  other: ThingId,
-  machine: MachineHere
-) => {
-  if (thing.kind === "skill" && other.kind === "skill") {
-    return covers([thing.id], other.id);
-  }
+const keyOf = ({ id, kind }: ThingId) =>
+  `${kind}/${(kind === "account" ? accountOf(id).id : id).toLowerCase()}`;
 
-  return (
-    isSameThing(thing, other) ||
-    isOneAccount(thing, other) ||
-    (number !== undefined && numberOn(machine, other) === number)
+const holderOf = (list: readonly Listed[]) => {
+  const keys = new Set(list.map(({ thing }) => keyOf(thing)));
+  const numbers = new Set(list.map(({ number }) => number));
+
+  const skills = list.flatMap(({ thing: { id, kind } }) =>
+    kind === "skill" ? [id] : []
   );
+
+  return ({ number, thing }: Listed) =>
+    thing.kind === "skill"
+      ? covers(skills, thing.id)
+      : keys.has(keyOf(thing)) || (number !== undefined && numbers.has(number));
 };
 
 const waitOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
@@ -563,18 +578,37 @@ const waitOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
       wait.things.some((each) => isSameThing(each, thing))
   );
 
+const getsT3 = (judging: Judging, machine: string) =>
+  judging.setup.things.some(
+    (item) => item.state === "in" && isSameThing(item, T3)
+  ) && keepOf(judging, machine, T3) === undefined;
+
+const reportedIn = (
+  judging: Judging,
+  name: string,
+  thing: ThingId,
+  number: number | undefined
+) => {
+  const machine = judging.byName.get(name.toLowerCase());
+  const said = reported(machine, thing, number);
+
+  const isWithoutT3 =
+    machine !== undefined && saysNoT3(machine) && !getsT3(judging, name);
+
+  const isLacked = said === null || said.answer === "missing";
+
+  return thing.kind === "account" && isWithoutT3 && isLacked
+    ? ({ answer: "cannot", why: "no-t3" } satisfies Stand)
+    : said;
+};
+
 const standOf = (
   judging: Judging,
   machine: string,
   thing: ThingId,
   number: number | undefined
 ) => {
-  const said = reported(
-    judging.byName.get(machine.toLowerCase()),
-    thing,
-    number
-  );
-
+  const said = reportedIn(judging, machine, thing, number);
   const keep = keepOf(judging, machine, thing);
 
   if (keep !== undefined) {
@@ -605,6 +639,8 @@ export const standingsOf = (setup: Setup, machines: readonly MachineHere[]) => {
       (thing) => ({ thing, number: numberOf(judging, thing) }) satisfies Listed
     );
 
+  const holds = holderOf(listedThings);
+
   return setup.machines.map(({ name }) => {
     const machine = judging.byName.get(name.toLowerCase());
     const there = machine === undefined ? [] : thingsOn(machine);
@@ -622,7 +658,7 @@ export const standingsOf = (setup: Setup, machines: readonly MachineHere[]) => {
     const found = there.filter(
       (thing) =>
         machine !== undefined &&
-        !listedThings.some((item) => holds(item, thing, machine)) &&
+        !holds({ thing, number: numberOn(machine, thing) }) &&
         keepOf(judging, name, thing) === undefined
     );
 

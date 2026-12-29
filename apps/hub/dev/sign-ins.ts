@@ -5,6 +5,7 @@ import { pastedCode, SIGN_IN_SECONDS } from "@/lib/sign-in-ask";
 import type { SignInFailure } from "@/lib/sign-in-ask";
 import type { SignInState } from "@/lib/sign-in-request";
 
+import { datasetOf } from "./datasets";
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import { refuse } from "./refuse";
 import type { FakeAccount } from "./t3-work";
@@ -38,8 +39,9 @@ type End =
 
 /**
  * How a sign-in ends for the accounts of `signs-1` by their ids, one of each kind there is. Every
- * other one goes well: a code of the right shape is taken, unless it starts with `wrong`, `same` or
- * `gone`, and Codex is signed in after twelve seconds.
+ * other one goes well: a code of the right shape is taken, unless it starts with `wrong` or `same`,
+ * and Codex is signed in after twelve seconds. A code that starts with `other` signs in to an account
+ * that no machine has.
  */
 export const ENDS = new Map<string, End>([
   ["claudeAgent_early", "ended"],
@@ -67,9 +69,16 @@ interface Going {
 }
 
 const going = new Map<string, Going>();
-const signedIn = new Map<string, number>();
 
-const keyOf = (machine: string, account: string) => `${machine}/${account}`;
+interface Done {
+  readonly at: number;
+  readonly isOther: boolean;
+}
+
+const signedIn = new Map<string, Done>();
+
+const keyOf = (request: Request, machine: string, account: string) =>
+  `${datasetOf(request)}/${machine}/${account}`;
 
 const askSchema = z.union([
   z.strictObject({
@@ -253,7 +262,7 @@ export const signInOp = async (request: Request, machine: FakeMachine) => {
   }
 
   const asked = body.data;
-  const key = keyOf(name, asked.account);
+  const key = keyOf(request, name, asked.account);
   const account = accounts.find(({ id }) => id === asked.account);
 
   if (account === undefined) {
@@ -296,14 +305,27 @@ export const signInOp = async (request: Request, machine: FakeMachine) => {
   );
 
   if (state.at === "signed-in" && !signedIn.has(key)) {
-    signedIn.set(key, Date.now() + REPORT_MS);
+    signedIn.set(key, {
+      at: Date.now() + REPORT_MS,
+      isOther: one.code?.startsWith("other") === true,
+    });
   }
 
   return told(state);
 };
 
-/** The snapshot with the accounts signed in from the page, as each machine reports them a while later. */
-export const withSignIns = (shown: Snapshot) =>
+const NOBODY = 900;
+
+const numberOf = ({ machines }: Snapshot, id: string) =>
+  machines
+    .flatMap(({ accounts = [] }) => accounts)
+    .find((account) => account.id === id && account.sameAs !== undefined)
+    ?.sameAs;
+
+/**
+ * The snapshot with the accounts signed in from the page, as each machine reports them a while later.
+ */
+export const withSignIns = (request: Request, shown: Snapshot) =>
   ({
     ...shown,
     machines: shown.machines.map((machine) =>
@@ -311,12 +333,53 @@ export const withSignIns = (shown: Snapshot) =>
         ? machine
         : {
             ...machine,
-            accounts: machine.accounts.map((account) =>
-              (signedIn.get(keyOf(machine.name, account.id)) ??
-                Number.POSITIVE_INFINITY) <= Date.now()
+            accounts: machine.accounts.map((account) => {
+              const done = signedIn.get(
+                keyOf(request, machine.name, account.id)
+              );
+
+              if (done === undefined || done.at > Date.now()) {
+                return account;
+              }
+
+              const number = numberOf(shown, account.id);
+
+              return number === undefined
                 ? { ...account, signedIn: true }
-                : account
-            ),
+                : {
+                    ...account,
+                    sameAs: done.isOther ? number + NOBODY : number,
+                    signedIn: true,
+                  };
+            }),
           }
     ),
   }) satisfies Snapshot;
+
+let answers = 0;
+
+/**
+ * The snapshot with new numbers for the accounts that are the same, as a hub gives them out for one
+ * answer alone.
+ */
+export const withNumbers = (shown: Snapshot) => {
+  answers += 1;
+
+  const by = answers * 10_000;
+
+  return {
+    ...shown,
+    machines: shown.machines.map((machine) =>
+      machine.accounts?.some(({ sameAs }) => sameAs !== undefined) === true
+        ? {
+            ...machine,
+            accounts: machine.accounts.map((account) =>
+              account.sameAs === undefined
+                ? account
+                : { ...account, sameAs: account.sameAs + by }
+            ),
+          }
+        : machine
+    ),
+  } satisfies Snapshot;
+};

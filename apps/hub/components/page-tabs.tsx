@@ -35,13 +35,17 @@ export const Waiting = ({ said }: { said: string }) => (
 
 /** One tab of a page, and the address it stands at. */
 export interface PageTab<Tab extends string> {
+  /** How many things the tab shows, muted after its label. */
+  readonly count?: number;
   readonly key: Tab;
   readonly label: string;
-  readonly mark: ReactNode;
+  readonly mark?: ReactNode;
   readonly to: Route;
 }
 
 interface PageTabsProps<Tab extends string> {
+  /** Set where the tabs stand in a column under the page's name, with no rule under them. */
+  bare?: boolean;
   /** What the ids of this page's tabs and panels start with. */
   base: string;
   current: Tab;
@@ -55,6 +59,7 @@ interface PageTabsProps<Tab extends string> {
  * and End move between them, in place of the address before.
  */
 export const PageTabs = <Tab extends string>({
+  bare,
   base,
   current,
   label,
@@ -87,6 +92,7 @@ export const PageTabs = <Tab extends string>({
 
   return (
     <TabRow
+      bare={bare}
       current={current}
       label={label}
       onKeyDown={move}
