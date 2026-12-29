@@ -138,6 +138,7 @@ import {
   notDone,
   PAIR_MS,
   RESTART_UNFINISHED,
+  RUN_NOT_STARTED,
   UPDATES_RUNNING,
   WORKSPACE_NOT_ALLOWED,
 } from "@devbox/machine/signed.ts";
@@ -1690,6 +1691,13 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: (name) =>
       `${name}'s workspace agent is not connected. devbox up as the workspace user on ${name} starts it.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(RUN_NOT_STARTED),
+    reply: SERVER_ERROR,
+    say: (name) =>
+      `${name} could not start it, so nothing ran. Check that its disk is not full, then try again.`,
   },
   {
     status: GATEWAY_TIMEOUT,
