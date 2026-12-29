@@ -1,6 +1,12 @@
 {
   "extends": ["//"],
   "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/machine/src/dotfiles.ts"
+      ]
+    },
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
