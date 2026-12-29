@@ -19,8 +19,8 @@ The hub is for people who run servers. A page that says something is wrong and l
 ## Where a thing goes
 
 - **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
-- **The sidebar never moves.** Its rows are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. It names no machine and no project. A count beside Needs a look and Factory says that something waits, and the page says what.
-- **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
+- **The sidebar's rows never move.** They are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. They name no machine and no project. A count beside Needs a look and Factory says that something waits, and the page says what.
+- **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The two lists cross, in from the right on the way in and from the left on the way back. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
 - **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the tab of the one it is about.
 - **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
 - **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
@@ -28,6 +28,16 @@ The hub is for people who run servers. A page that says something is wrong and l
 - **A tab has a mark when it holds trouble that the tab in view does not say.** The mark says so in words to a screen reader.
 - **What cannot be undone goes last**, at the foot of Settings or at the end of a menu.
 - **What a tab cannot do, it says itself.** Each tab names the ops its machine does not allow, and no other tab's.
+
+## The sidebar
+
+[`side.ts`](../apps/hub/lib/side.ts) holds every way it can stand and everything that happens to it.
+
+- **Folded, it still tells.** The button in the top bar that brings it back has a dot while Needs a look or Factory has a count. The dot is red only when some of it needs the person now, and the button's name says how much there is of each.
+- **A mouse that rests brings it over the page**, 300 ms on the window's left edge or 60 ms on that button. The page under it dims. It stays while the mouse or its open menu is there, and for 120 ms after, so a slip of the mouse does not shut it. A mouse that only passes brings nothing.
+- **A count is a plain number.** It has the red wash only when some of what it counts needs the person now.
+- **A row answers the press.** It looks like the current one while it is held, and its page opens when it is let go. A mouse that slides off it first opens nothing.
+- **On a phone, a finger pushes the menu away.** The menu follows it, and shuts past a quarter of its width or at a flick.
 
 ## Parts
 
@@ -102,13 +112,13 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | Hover | At once, and 100 ms to leave |
 | A menu or a question | 120 ms to come, 100 to go |
 | A chevron | 150 ms |
-| Something new on the page | 200 ms |
+| Something new on the page, the sidebar's two lists as they cross | 200 ms |
 | The map, when it moves to what is picked or makes room for a machine that opens | 220 ms |
-| The phone's menu, a dialog from the bottom edge | 320 ms |
-| The sidebar | 360 ms |
+| The phone's menu, a dialog from the bottom edge | 320 ms, or as fast as the finger that let it go |
+| The sidebar, beside the page or over it | 360 ms |
 | Work on the Factory's floor | 420 to 800 ms by how far it goes |
 
-Things fade. Only what comes from an edge of the window slides, a chevron turns, and the map moves. The lines of a picked way draw themselves, one step after the other. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
+Things fade. Only what comes from an edge of the window slides, a chevron turns, and the map moves. The sidebar's lists pass by 8 px, since that says which way is in and which is back. The lines of a picked way draw themselves, one step after the other. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
 
 Work on the Factory's floor is the one thing that takes longer than the sidebar. It travels to its new place through the tubes, so a person sees where it went. Nobody waits for it, since the card and the list have changed before it starts. It does not move when the page opens, after a minute with no report, in a tab in the back, or when more than four pieces change at once.
 
