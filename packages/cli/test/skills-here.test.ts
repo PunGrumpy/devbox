@@ -24,6 +24,7 @@ import {
   writeLock,
   writeSkill,
 } from "./support/skill-homes.ts";
+import { writeT3 } from "./support/t3.ts";
 
 const read = async (m: FakeMachine, reader = newSkillsReader()) => {
   const { err, value } = await runWith(m, reader.now(m.home));
@@ -42,6 +43,12 @@ const NOTHING = {
   unlisted: 0,
 };
 
+const countsOf = async (m: FakeMachine) => {
+  const { readAt: _at, rev: _rev, ...counts } = await read(m);
+
+  return counts;
+};
+
 const homeOf = (m: FakeMachine, name: string) => path.join(m.home, name);
 
 const skillsOf = (m: FakeMachine, home: string) =>
@@ -58,7 +65,7 @@ describe("the skills a machine has", () => {
     const m = makeMachine();
     mkdirSync(sharedSkills(m), { recursive: true });
 
-    expect(await read(m)).toMatchObject(NOTHING);
+    expect(await countsOf(m)).toEqual(NOTHING);
   });
 
   test("are counted with the repos they came from and the ones without a source", async () => {
@@ -75,7 +82,7 @@ describe("the skills a machine has", () => {
       "long-gone": "acme/attic",
     });
 
-    expect(await read(m)).toMatchObject({
+    expect(await countsOf(m)).toEqual({
       ...NOTHING,
       count: 4,
       unsourced: 1,
@@ -88,7 +95,12 @@ describe("the skills a machine has", () => {
     writeSkill(sharedSkills(m), "boil-tea");
     writeLock(m, { "Boil Tea!": "acme/kitchen" });
 
-    expect(await read(m)).toMatchObject({ unsourced: 0, repos: 1 });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      count: 1,
+      unsourced: 0,
+      repos: 1,
+    });
   });
 
   test("have no source where the lock names a folder of the machine itself", async () => {
@@ -102,7 +114,12 @@ describe("the skills a machine has", () => {
       }
     );
 
-    expect(await read(m)).toMatchObject({ unsourced: 1, repos: 0 });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      count: 1,
+      unsourced: 1,
+      repos: 0,
+    });
   });
 
   test("leave out hidden names, loose files and the folder of what claude.ai sends", async () => {
@@ -111,7 +128,7 @@ describe("the skills a machine has", () => {
     write(path.join(sharedSkills(m), "README.md"), "Read me");
     writeSkill(path.join(skillsOf(m, ".claude"), "synced", "0f1e"), "whistle");
 
-    expect(await read(m)).toMatchObject(NOTHING);
+    expect(await countsOf(m)).toEqual(NOTHING);
   });
 
   test("are 1,000 where 1,000 are", async () => {
@@ -121,7 +138,11 @@ describe("the skills a machine has", () => {
       writeSkill(sharedSkills(m), `skill-${i}`);
     }
 
-    expect(await read(m)).toMatchObject({ count: 1000, unsourced: 1000 });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      count: 1000,
+      unsourced: 1000,
+    });
   });
 });
 
@@ -138,6 +159,9 @@ describe("what an agent cannot use", () => {
     },
     "a SKILL.md without a head": (dir: string) => {
       write(path.join(dir, "boil-tea", "SKILL.md"), "Boil water.\n");
+    },
+    "a head that starts too late": (dir: string) => {
+      write(path.join(dir, "boil-tea", "SKILL.md"), "Boil\nname: tea\n---\n");
     },
     "a head that never ends": (dir: string) => {
       write(path.join(dir, "boil-tea", "SKILL.md"), "---\nname: boil-tea\n");
@@ -156,7 +180,7 @@ describe("what an agent cannot use", () => {
       make(sharedSkills(m));
       writeSkill(sharedSkills(m), "whistle");
 
-      expect(await read(m)).toMatchObject({
+      expect(await countsOf(m)).toEqual({
         ...NOTHING,
         count: 1,
         unsourced: 1,
@@ -174,7 +198,9 @@ describe("what an agent cannot use", () => {
       path.join(m.home, "moved-away")
     );
 
-    expect(await read(m)).toMatchObject({
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      unsourced: 1,
       count: 1,
       broken: 0,
       unseen: { claudeAgent: 1 },
@@ -189,7 +215,13 @@ describe("what an agent cannot use", () => {
     chmodSync(closed, 0o000);
 
     try {
-      expect(await read(m)).toMatchObject({ count: 1, broken: 0, unread: 1 });
+      expect(await countsOf(m)).toEqual({
+        ...NOTHING,
+        unsourced: 1,
+        count: 1,
+        broken: 0,
+        unread: 1,
+      });
     } finally {
       chmodSync(closed, 0o700);
     }
@@ -201,7 +233,12 @@ describe("what an agent cannot use", () => {
     chmodSync(sharedSkills(m), 0o000);
 
     try {
-      expect(await read(m)).toMatchObject({ count: 0, broken: 0, unread: 1 });
+      expect(await countsOf(m)).toEqual({
+        ...NOTHING,
+        count: 0,
+        broken: 0,
+        unread: 1,
+      });
     } finally {
       chmodSync(sharedSkills(m), 0o700);
     }
@@ -222,7 +259,12 @@ describe("a lock file", () => {
     writeSkill(sharedSkills(m), "boil-tea");
     writeLock(m, { "boil-tea": "acme/kitchen" }, { version: 9, trees: [1] });
 
-    expect(await read(m)).toMatchObject({ unsourced: 0, repos: 1 });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      count: 1,
+      unsourced: 0,
+      repos: 1,
+    });
   });
 
   for (const [what, text] of [
@@ -231,7 +273,8 @@ describe("a lock file", () => {
     ["has another shape", '{"version": 9, "skills": ["boil-tea"]}'],
   ] as const) {
     test(`that ${what} says nothing of a source`, async () => {
-      expect(await read(withLock(text))).toMatchObject({
+      expect(await countsOf(withLock(text))).toEqual({
+        ...NOTHING,
         count: 1,
         unsourced: null,
         repos: null,
@@ -243,7 +286,12 @@ describe("a lock file", () => {
     const m = withLock("{}");
     chmodSync(path.join(m.home, ".agents", ".skill-lock.json"), 0o000);
 
-    expect(await read(m)).toMatchObject({ unsourced: null, repos: null });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      count: 1,
+      unsourced: null,
+      repos: null,
+    });
   });
 });
 
@@ -267,7 +315,9 @@ describe("the accounts", () => {
       path.join(sharedSkills(m), "whistle")
     );
 
-    expect(await read(m)).toMatchObject({
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      unsourced: 3,
       count: 3,
       unseen: { claudeAgent_team: 2, claudeAgent_new: 3 },
     });
@@ -280,7 +330,12 @@ describe("the accounts", () => {
     linkTo(homeOf(m, ".claude-team"), moved);
     withClaudeHomes(m, { claudeAgent_team: homeOf(m, ".claude-team") });
 
-    expect(await read(m)).toMatchObject({ count: 1, unseen: {} });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      unsourced: 1,
+      count: 1,
+      unseen: {},
+    });
   });
 
   test("are one for one home, by the name T3 Code has for it", async () => {
@@ -304,6 +359,30 @@ describe("the accounts", () => {
     const { unseen } = await read(m);
     expect(unseen).toEqual({ claudeAgent: 1, side: 1 });
   });
+
+  test("that are off in T3 Code are left out, though their home stands", async () => {
+    const m = makeMachine();
+    writeSkill(sharedSkills(m), "boil-tea");
+    write(path.join(homeOf(m, ".claude-team"), ".claude.json"), "{}");
+    writeT3(path.join(m.home, ".t3"), {
+      settings: {
+        providerInstances: {
+          claudeAgent_team: {
+            config: { homePath: homeOf(m, ".claude-team") },
+            driver: "claudeAgent",
+            enabled: false,
+          },
+        },
+      },
+    });
+
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      unsourced: 1,
+      count: 1,
+      unseen: {},
+    });
+  });
 });
 
 describe("one skill", () => {
@@ -313,7 +392,12 @@ describe("one skill", () => {
     writeSkill(sharedSkills(m), "boil-tea");
     writeSkill(skillsOf(m, ".claude-team"), "boil-tea", "Boil milk.");
 
-    expect(await read(m)).toMatchObject({ count: 1, unseen: {} });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      unsourced: 1,
+      count: 1,
+      unseen: {},
+    });
   });
 
   test("goes by its own folder when a home links it by another name", async () => {
@@ -326,7 +410,9 @@ describe("one skill", () => {
     );
     writeLock(m, { "boil-tea": "acme/kitchen" });
 
-    expect(await read(m)).toMatchObject({
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      repos: 1,
       count: 1,
       unsourced: 0,
       unseen: {},
@@ -342,7 +428,12 @@ describe("one skill", () => {
     );
     writeLock(m, { "boil-tea": "acme/kitchen" });
 
-    expect(await read(m)).toMatchObject({ count: 1, unsourced: 0 });
+    expect(await countsOf(m)).toEqual({
+      ...NOTHING,
+      repos: 1,
+      count: 1,
+      unsourced: 0,
+    });
   });
 });
 
@@ -387,6 +478,15 @@ describe("the hash of the list", () => {
       expect((await read(m)).rev).toBe(after.rev);
     });
   }
+
+  test("changes when the lock stops being one, though no skill had a source", async () => {
+    const m = machine();
+    writeLock(m, {});
+    const { rev } = await read(m);
+    write(path.join(m.home, ".agents", ".skill-lock.json"), "{");
+
+    expect((await read(m)).rev).not.toBe(rev);
+  });
 
   test("stays with what npm, Python and Git make again", async () => {
     const m = machine();
