@@ -91,7 +91,7 @@ const notStarted = (status: number) =>
     message:
       status === HTTP_SERVICE_UNAVAILABLE
         ? "GitHub sign-in is not set up on this hub, so nobody can sign in."
-        : "The hub could not start a GitHub sign-in.",
+        : "The hub could not start a GitHub sign-in. Try again. If it stays, look at the hub's log.",
     ok: false,
   }) as const;
 

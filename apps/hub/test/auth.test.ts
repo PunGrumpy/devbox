@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth";
 import type { FetchLike } from "@/lib/auth";
 import { createHubStore } from "@/lib/store";
+import { NOT_ANSWERING } from "@/lib/wait";
 
 const sampleSnapshot = {
   generatedAt: "2026-11-27T02:49:48Z",
@@ -165,11 +166,12 @@ describe("requestGitHubSignIn", () => {
     const unanswered = await requestGitHubSignIn(failingFetch);
 
     expect(refused).toEqual({
-      message: "The hub could not start a GitHub sign-in.",
+      message:
+        "The hub could not start a GitHub sign-in. Try again. If it stays, look at the hub's log.",
       ok: false,
     });
     expect(unanswered).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
     });
   });

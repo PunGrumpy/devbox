@@ -21,6 +21,7 @@ import { trustCommand } from "@/lib/commands";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";
+import { NOT_ANSWERING } from "@/lib/wait";
 
 import { machine } from "./support/machine";
 
@@ -303,7 +304,7 @@ describe("action eligibility", () => {
 describe("a root op the hub refused", () => {
   test("shows the reason the hub gave, for a reboot and for security updates", () => {
     const why =
-      "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops.";
+      "edge-7 does not allow rebooting, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.";
 
     expect(
       describeActionReply("reboot", "edge-7", 403, { error: why })
@@ -399,7 +400,8 @@ describe("describeActionReply for update", () => {
       url: null,
     });
     expect(describeActionReply("update", "edge-7", 404)).toEqual({
-      message: "The hub no longer lists edge-7.",
+      message:
+        "The hub no longer lists edge-7. It was removed, or has not reported since the hub started.",
       ok: false,
       run: null,
       signedOut: false,
@@ -420,7 +422,7 @@ describe("describeActionReply for update", () => {
       url: null,
     });
     expect(describeActionReply("update", "edge-7", null)).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
       run: null,
       signedOut: false,
@@ -490,7 +492,8 @@ describe("describeActionReply for pair", () => {
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", 404)).toEqual({
-      message: "The hub no longer lists edge-7.",
+      message:
+        "The hub no longer lists edge-7. It was removed, or has not reported since the hub started.",
       ok: false,
       run: null,
       signedOut: false,
@@ -511,7 +514,7 @@ describe("describeActionReply for pair", () => {
       url: null,
     });
     expect(describeActionReply("pair", "edge-7", null)).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
       run: null,
       signedOut: false,
@@ -564,7 +567,8 @@ describe("describeActionReply for publish", () => {
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", 404)).toEqual({
-      message: "The hub no longer lists edge-7.",
+      message:
+        "The hub no longer lists edge-7. It was removed, or has not reported since the hub started.",
       ok: false,
       run: null,
       signedOut: false,
@@ -578,7 +582,7 @@ describe("describeActionReply for publish", () => {
       url: null,
     });
     expect(describeActionReply("publish", "edge-7", null)).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
       run: null,
       signedOut: false,
@@ -662,7 +666,8 @@ describe("describeActionReply for unpublish", () => {
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", 404)).toEqual({
-      message: "The hub no longer lists edge-7.",
+      message:
+        "The hub no longer lists edge-7. It was removed, or has not reported since the hub started.",
       ok: false,
       run: null,
       signedOut: false,
@@ -693,7 +698,7 @@ describe("describeActionReply for unpublish", () => {
       url: null,
     });
     expect(describeActionReply("unpublish", "edge-7", null)).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
       run: null,
       signedOut: false,
@@ -992,9 +997,20 @@ describe("describeActionReply for connect", () => {
     );
   });
 
-  test("400: the token does not look like one", () => {
+  test("400: the token does not look like one, with the hub's reason", () => {
+    expect(
+      describeActionReply("connect", "", 400, {
+        error: "A token has no spaces",
+      })
+    ).toEqual(
+      outcome(
+        "That does not look like a Cloudflare API token. A token has no spaces."
+      )
+    );
     expect(describeActionReply("connect", "", 400)).toEqual(
-      outcome("That does not look like a Cloudflare API token.")
+      outcome(
+        "That does not look like a Cloudflare API token. Copy it from Cloudflare again."
+      )
     );
   });
 
@@ -1014,7 +1030,7 @@ describe("describeActionReply for connect", () => {
   test("404: the hub is older than the page", () => {
     expect(describeActionReply("connect", "", 404)).toEqual(
       outcome(
-        "This hub cannot do that from the page. Update devbox on the hub machine."
+        "This hub is too old to do that from the page. Run devbox update where the hub runs, or deploy it again if it runs on Cloudflare."
       )
     );
   });
@@ -1076,7 +1092,7 @@ describe("describeActionReply for connect", () => {
 
   test("no answer and any other status", () => {
     expect(describeActionReply("connect", "", null)).toEqual(
-      outcome("The hub is not answering.")
+      outcome(NOT_ANSWERING)
     );
     expect(describeActionReply("connect", "", 500)).toEqual(
       outcome(
@@ -1109,11 +1125,11 @@ describe("describeActionReply for disconnect", () => {
     );
     expect(describeActionReply("disconnect", "", 404)).toEqual(
       outcome(
-        "This hub cannot do that from the page. Update devbox on the hub machine."
+        "This hub is too old to do that from the page. Run devbox update where the hub runs, or deploy it again if it runs on Cloudflare."
       )
     );
     expect(describeActionReply("disconnect", "", null)).toEqual(
-      outcome("The hub is not answering.")
+      outcome(NOT_ANSWERING)
     );
     expect(describeActionReply("disconnect", "", 500)).toEqual(
       outcome(
@@ -1180,7 +1196,7 @@ describe("requestConnect and the disconnect request", () => {
   test("a rejected fetch reads as the hub not answering", async () => {
     expect(
       await requestConnect({ token: madeUpToken() }, failingRequest)
-    ).toEqual(outcome("The hub is not answering."));
+    ).toEqual(outcome(NOT_ANSWERING));
   });
 });
 
@@ -1331,7 +1347,7 @@ describe("requestEnroll", () => {
     expect(notYours).toMatchObject({ message: NOT_YOURS, ok: false });
     expect(signedOut).toMatchObject({ ok: false, signedOut: true });
     expect(offline).toMatchObject({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
     });
   });
@@ -1345,7 +1361,7 @@ describe("describeActionReply for a machine the hub speaks of", () => {
     "edge-7's clock and this hub's are more than a minute apart. Set the one that is wrong, then try again.";
 
   const READS_ONLY =
-    "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it. Root on edge-7 allows the rest with devboxd enroll --ops workspace.";
+    "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it, so nothing was done. Root on edge-7 can allow the rest, and docs/daemon.md says how.";
 
   test.each([
     ["update", 403, READS_ONLY],
@@ -1356,7 +1372,11 @@ describe("describeActionReply for a machine the hub speaks of", () => {
     ["apply", 504, MAY_HAVE],
     ["apply", 502, CLOCK],
     ["pair", 502, CLOCK],
-    ["pair", 409, "edge-7 has no open socket to this hub."],
+    [
+      "pair",
+      409,
+      "edge-7 is not connected to this hub now, so nothing was done. Try again once it shows as online.",
+    ],
     [
       "update",
       500,

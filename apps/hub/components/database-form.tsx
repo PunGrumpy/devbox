@@ -160,9 +160,9 @@ const Unable = ({ hub, machine, start }: UnableProps) => {
         />
         {start === "dump" && stand === "unknown" && isAsking ? (
           <p className="text-sm leading-normal wrap-anywhere">
-            If enroll says that backup-database is not an op devboxd does, the
-            devboxd there is from before it backed databases up. A restore needs
-            a newer one than that.
+            If enroll says that an op is not an op devboxd does, the devboxd
+            there is from before it backed databases up. A restore needs a newer
+            one than that.
           </p>
         ) : null}
       </div>

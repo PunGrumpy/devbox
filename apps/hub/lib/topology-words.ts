@@ -188,7 +188,7 @@ export const silenceOn = (site: Site) => {
 
   return hasListed(host)
     ? `Nothing listens on ${name}.`
-    : `The daemon on ${name} could not list its sockets, so the hub does not know what listens there.`;
+    : `The daemon on ${name} could not list the ports in use there, so the hub does not know what listens on it.`;
 };
 
 /** What a machine's card says in the place of the rows the hub cannot give it, in a few words. */

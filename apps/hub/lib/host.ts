@@ -99,7 +99,7 @@ const WITHHELD = {
   offline: (name) =>
     `${name} is offline, so the hub can ask it for nothing until it reports again.`,
   silent: (name) =>
-    `${name} has not told this hub whether it trusts the hub's key, so the hub asks it for nothing.`,
+    `${name} has not told this hub whether it trusts the hub's key, so the hub asks it for nothing yet. What runs on ${name} goes on, and this clears within a minute of its daemon answering.`,
   untrusted: (name) =>
     `${name} does not trust this hub's key, so the hub asks it for nothing.`,
 } satisfies Record<
@@ -122,6 +122,14 @@ const DOING = {
   "remove-project": "removing one",
   "restart-unit": "restarting a service",
   updates: "installing security updates",
+} as const satisfies Record<RootOp, string>;
+
+const ALLOWING = {
+  ...DOING,
+  "backup-database": "handling a database's backups",
+  "project-secret": "writing a project's secrets",
+  "remove-database": "removing a database",
+  "remove-project": "removing a project",
 } as const satisfies Record<RootOp, string>;
 
 const lowest = (asks: readonly Ask[]) =>
@@ -147,7 +155,7 @@ const beyond = (ops: readonly RootOp[], role: Role) => {
 const isOnlyConnections = (ops: readonly RootOp[]) =>
   ops.every((op) => op === "connections");
 
-/** Why the hub asks `name` for none of some ops, in one sentence. */
+/** Why the hub asks `name` for none of some ops, as a person says it and not by the names of the ops. */
 export const withheldSentence = (name: string, withheld: Withheld) => {
   if (withheld.why === "role") {
     return beyond(withheld.ops, withheld.role);
@@ -158,7 +166,7 @@ export const withheldSentence = (name: string, withheld: Withheld) => {
   }
 
   return withheld.why === "not-allowed"
-    ? `${name} does not allow ${either(withheld.ops)}, so the hub cannot ask for it.`
+    ? `${name} does not allow ${either(withheld.ops.map((op) => ALLOWING[op]))}, so the hub cannot ask for it.`
     : WITHHELD[withheld.why](name);
 };
 

@@ -17,6 +17,8 @@ import {
   late,
   mayHaveRun,
   noAnswer,
+  NOT_ANSWERING,
+  notListed,
   unreadable,
   WAIT_MS,
 } from "@/lib/wait";
@@ -367,7 +369,7 @@ const SHARED_REPLIES = new Map<number, ReplyHandler>([
         sentenceOf(reply.error, `${name} did not answer in time. Try again.`)
       ),
   ],
-  [HTTP_NOT_FOUND, (name) => fail(`The hub no longer lists ${name}.`)],
+  [HTTP_NOT_FOUND, (name) => fail(notListed(name))],
   [HTTP_UNAUTHORIZED, () => fail("Your session ended. Sign in again.", true)],
   [
     HTTP_UNAVAILABLE,
@@ -407,7 +409,7 @@ const choicesOf = (reply: ActionReply) => {
 };
 
 const OLD_HUB = fail(
-  "This hub cannot do that from the page. Update devbox on the hub machine."
+  "This hub is too old to do that from the page. Run devbox update where the hub runs, or deploy it again if it runs on Cloudflare."
 );
 
 const applyAccepted: ReplyHandler = (name, reply) => ({
@@ -480,7 +482,10 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_BAD_REQUEST,
-        () => fail("That does not look like a Cloudflare API token."),
+        (_name, reply) =>
+          fail(
+            `That does not look like a Cloudflare API token. ${sentenceOf(reply.error, "Copy it from Cloudflare again.")}`
+          ),
       ],
       [
         HTTP_CONFLICT,
@@ -873,7 +878,7 @@ export const describeActionReply = (
   reply: ActionReply = {}
 ) => {
   if (status === null) {
-    return fail("The hub is not answering.");
+    return fail(NOT_ANSWERING);
   }
 
   const spec: ActionSpec = HUB_ACTIONS[action];
