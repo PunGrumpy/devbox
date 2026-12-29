@@ -70,7 +70,7 @@ A machine with a [hub](manage-machines.md) looks by itself, so the hub can say w
 | After a clear was stopped halfway | Within a minute, to put back or finish what it had begun |
 | When the hub asks | At most once in 10 minutes |
 
-A look is a process of its own, and gives way to everything else that wants the processor or the disk. It never starts beside another one, or while an update or a change goes. One that fails or is stopped leaves the last list as it was, and the machine tries again an hour later. After 30 minutes the agent stops it. The first two kinds wait until 10 minutes after the hub last read the list, so the list does not change under somebody who reads it.
+A look is a process of its own, and gives way to everything else that wants the processor or the disk. When memory runs out, the kernel stops it first. It never starts beside another one, or while an update or a change goes. One that fails or is stopped leaves the last list as it was, and the machine tries again an hour later. After 30 minutes the agent stops it. The first two kinds wait until 10 minutes after the hub last read the list, so the list does not change under somebody who reads it.
 
 With each report the machine sends the hub a summary of at most 1 KB: how much can go and what stays, by kind, and how the last clear ended, with the names of up to five things that stayed. It says that a look or a clear began or ended within a minute.
 

@@ -39,8 +39,11 @@ const DISK_MS = 5000;
 /** How much of a disk is in use when the hub's page begins to warn of it. */
 export const FULL = 0.8;
 
+const FIRST_TO_KILL = 1000;
+
 // WARNING: `nice` counts only among the processes of one systemd unit, so a look that must come after everything else needs a unit of its own.
 const WHEN_IDLE = [
+  `{ echo ${FIRST_TO_KILL} >/proc/self/oom_score_adj; } 2>/dev/null`,
   "for weight in idle 1; do",
   '  scope="systemd-run --user --scope --quiet --collect -p CPUWeight=$weight"',
   "  if $scope true; then",

@@ -400,10 +400,11 @@ const runLine = async (programs: Readonly<Record<string, string>>) => {
 
   const bin = path.join(of.base, "bin");
   const said = path.join(of.base, "said");
+  const oom = path.join(of.base, "oom");
 
   const all = {
     ...programs,
-    devbox: "echo a list; echo it broke >&2; exit 3",
+    devbox: `echo a list; read -r oom </proc/self/oom_score_adj; echo "$oom" > ${oom}; echo it broke >&2; exit 3`,
     true: "",
   };
 
@@ -421,6 +422,7 @@ const runLine = async (programs: Readonly<Record<string, string>>) => {
   return {
     code: ran.exitCode,
     err: ran.stderr.toString(),
+    oom: readFileSync(oom, "utf-8").trim(),
     said: readFileSync(said, "utf-8").trimEnd().split("\n"),
     out: ran.stdout.toString(),
   };
@@ -450,12 +452,13 @@ describe.skipIf(!canLook).each([
     ran = await runLine(programs);
   });
 
-  test("comes last for the processor and the disk", () => {
-    const { said, ...ended } = ran;
+  test("comes last for the processor and the disk, and goes first for memory", () => {
+    const { oom, said, ...ended } = ran;
 
     expect(said).toContain(wanted);
     expect(said.at(-1)).toBe(WANTED);
     expect(ended).toEqual({ code: 3, err: "it broke\n", out: "" });
+    expect(oom).toBe("1000");
   });
 });
 
