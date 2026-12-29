@@ -79,7 +79,7 @@ const Who = ({ change }: { change: Change }) => (
       className="text-muted size-4 shrink-0"
       name={change.by.kind === "agent" ? "agents" : "user"}
     />
-    <Clipped className="max-w-[max(7rem,min(14rem,16cqw))]">
+    <Clipped className="max-w-[max(7rem,min(14rem,11cqw))]">
       {askerName(change)}
     </Clipped>
   </span>
@@ -116,7 +116,7 @@ const Where = ({ hasRun, machines, name }: WhereProps) => {
   const machine = machineNamed(machines, name);
 
   const shown = (
-    <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">{name}</Clipped>
+    <Clipped className="max-w-[max(7rem,min(12rem,11cqw))]">{name}</Clipped>
   );
 
   return machine === null ? (

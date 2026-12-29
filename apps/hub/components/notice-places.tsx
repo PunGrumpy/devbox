@@ -10,7 +10,6 @@ import {
   useFocusBack,
   useFocusNext,
 } from "@/components/actions";
-import { Command } from "@/components/command";
 import { ARRIVE, Input, Tick } from "@/components/form";
 import {
   ACTION,
@@ -23,6 +22,7 @@ import {
   SMALL_QUIET,
   UNDERLINED_LINK,
 } from "@/components/frame";
+import { Help } from "@/components/help";
 import { Refusal, SeverityMark } from "@/components/mark";
 import { Refresh } from "@/components/pages";
 import { Setting, SettingCard } from "@/components/setting";
@@ -50,7 +50,6 @@ import {
   requestTest,
   serviceAt,
   settingsKinds,
-  STORE_KEY_COMMAND,
   troubleOf,
 } from "@/lib/notice-places";
 import type {
@@ -486,15 +485,8 @@ const openIn = (form: RefObject<HTMLFormElement | null>, open: () => void) => {
 
 const NoStoreKey = ({ onAgain }: { onAgain: () => Promise<void> }) => (
   <div className={ARRIVE} role="alert">
-    <div className="flex flex-col gap-3 p-4 text-sm">
-      <p>
-        This hub has no key to seal an address with yet, so it cannot keep one.
-        Run this once in the hub’s checkout.
-      </p>
-      <Command text={STORE_KEY_COMMAND} />
-      <p className="text-muted">
-        It sets HUB_STORE_KEY, a secret of the hub’s Worker.
-      </p>
+    <div className="p-4 text-sm">
+      <Help kind="no-store-key" />
     </div>
     <CardFoot>
       <Refresh label="Check again" onRefresh={onAgain} />

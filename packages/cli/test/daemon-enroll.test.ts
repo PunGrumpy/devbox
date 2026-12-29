@@ -22,6 +22,10 @@ import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { AGENT_PROTOCOL } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
+import {
+  enrollCommand,
+  enrollToTrust,
+} from "../../../apps/hub/lib/commands.ts";
 import type { Json } from "./support/agent.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
@@ -1639,5 +1643,80 @@ describe("the token devboxd holds, when it trades a code", () => {
     expect(ran.code).toBe(1);
     expect(ran.err).toContain("update the hub, then run this again");
     expect(readFileSync(machine.places.token, "utf-8")).toBe(TOKEN);
+  });
+});
+
+const argsIn = (command: string | null, { etc, state }: Places) => [
+  ...(command ?? "").split(" ").slice(2),
+  "--etc",
+  etc,
+  "--state",
+  state,
+];
+
+describe("the devboxd enroll the hub's page gives", () => {
+  const hub = { key: KEY, url: HUB };
+
+  test("works on a machine with a workspace, where the same one without --workspace is refused", async () => {
+    const machine = workspaceMachine();
+    const { m, places } = machine;
+    await enrollAs(machine, "--workspace", USER, "--ops", "workspace");
+
+    const ops = ["journal", "workspace"];
+    const without = enrollCommand(hub, { name: "edge-7" }, ops);
+    const refused = await devboxd(m, argsIn(without, places));
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain(`names the workspace of ${USER}`);
+    expect(settingsOf(places).ops).toEqual(["workspace"]);
+
+    const given = enrollCommand(
+      hub,
+      { name: "edge-7", workspace: { user: USER } },
+      ops
+    );
+
+    const ran = await devboxd(m, argsIn(given, places));
+    expect({ code: ran.code, err: ran.err }).toMatchObject({ code: 0 });
+
+    expect(settingsOf(places)).toMatchObject({
+      ops,
+      trust: [KEY],
+      workspace: { user: USER },
+    });
+  });
+
+  test("makes a machine trust a hub whose key is new, and keeps what it allowed", async () => {
+    const machine = workspaceMachine();
+    const { m, places } = machine;
+
+    await devboxd(
+      m,
+      enrollArgs(
+        places,
+        `--trust=${OTHER}`,
+        "--workspace",
+        USER,
+        "--ops",
+        "journal"
+      ),
+      { DEVBOX_JOIN: CODE }
+    );
+
+    expect(settingsOf(places).trust).toEqual([OTHER]);
+
+    const command = enrollToTrust(
+      hub,
+      { name: "edge-7", workspace: { user: USER } },
+      settingsOf(places).ops
+    );
+
+    const ran = await devboxd(m, argsIn(command, places));
+    expect({ code: ran.code, err: ran.err }).toMatchObject({ code: 0 });
+
+    expect(settingsOf(places)).toMatchObject({
+      ops: ["journal", "workspace"],
+      trust: [KEY],
+      workspace: { user: USER },
+    });
   });
 });

@@ -6,6 +6,7 @@ import type { Ref } from "react";
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { MoreIcon } from "@/components/icons";
 import type { Stop } from "@/lib/one-stop";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 /** One line of a `MoreMenu`. */
 export interface Choice {
@@ -49,16 +50,17 @@ export const MoreMenu = ({
   ref,
   stop,
   tabIndex,
-}: MoreMenuProps) =>
-  choices.length === 0 ? null : (
-    <Menu
-      onOpenChange={(open, details) => {
-        if (open && asking) {
-          details.cancel();
-          onTakeBack();
-        }
-      }}
-    >
+}: MoreMenuProps) => {
+  const menu = useMenuOpen(() => {
+    if (asking) {
+      onTakeBack();
+    }
+
+    return asking;
+  });
+
+  return choices.length === 0 ? null : (
+    <Menu {...menu}>
       <MenuTrigger
         tabIndex={tabIndex}
         {...stop}
@@ -89,3 +91,4 @@ export const MoreMenu = ({
       </MenuContent>
     </Menu>
   );
+};

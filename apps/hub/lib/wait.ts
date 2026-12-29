@@ -90,9 +90,17 @@ export const garbled = (mayHave?: string) =>
 export const mayHaveRun = (name: string) =>
   `${name} may have acted on the request. Activity on its page shows whether a run started.`;
 
+/** What the page says when nothing answered a request, as while the hub restarts. */
+export const NOT_ANSWERING =
+  "The hub is not answering. What runs on your machines goes on without it. Try again.";
+
+/** What the page says of a machine the hub answers it does not know. */
+export const notListed = (name: string) =>
+  `The hub no longer lists ${name}. It was removed, or has not reported since the hub started.`;
+
 /** Why a request ended with no answer, `said` when the page gave up on it. */
 export const noAnswer = (cause: unknown, said = late()) =>
-  gaveUp(cause) ? said : "The hub is not answering.";
+  gaveUp(cause) ? said : NOT_ANSWERING;
 
 /** What a read that the page repeats by itself says once the page gave up on it. */
 export const LATE_READ = "The hub did not answer in time.";

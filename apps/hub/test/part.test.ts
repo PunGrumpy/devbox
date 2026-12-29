@@ -64,3 +64,24 @@ test("a part that did not arrive says so, and comes when it is asked for again",
   expect(seen).toEqual(["failed", "coming", "there"]);
   expect(part.getState()).toEqual({ kind: "there", part: "here" });
 });
+
+test("whoever asks for a part that is on its way waits for it too", async () => {
+  const coming = Promise.withResolvers<string>();
+  const part = createPart(async () => await coming.promise);
+  const first = part.ask();
+  let isDone = false;
+
+  const second = (async () => {
+    await part.ask();
+    isDone = true;
+  })();
+
+  await settle(1);
+
+  expect(isDone).toBe(false);
+
+  coming.resolve("here");
+  await Promise.all([first, second]);
+
+  expect(part.getState()).toEqual({ kind: "there", part: "here" });
+});

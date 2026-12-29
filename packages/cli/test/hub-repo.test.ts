@@ -96,21 +96,26 @@ describe.each(HUBS)("a look into a repo, on %s", (_hub, over) => {
     expect([...logins]).toEqual([`Basic ${APP}`]);
   });
 
-  test("reads the branch it is asked for", async () => {
+  test.each([
+    ["feat/new", "feat%2Fnew"],
+    ["fix/#1284-login", "fix%2F%231284-login"],
+    ["renovate/@types/node", "renovate%2F%40types%2Fnode"],
+    ["feature/c++-build", "feature%2Fc%2B%2B-build"],
+  ])("reads the branch %s when it is asked for", async (branch, encoded) => {
     const { heard, look } = github({
       [REPO]: ABOUT,
-      [at("", "feat%2Fnew")]: ok([file("package.json")]),
+      [at("", encoded)]: ok([file("package.json")]),
     });
 
-    const reply = await look({ branch: "feat/new", url: `${WEB}.git` });
+    const reply = await look({ branch, url: `${WEB}.git` });
 
     expect(readJson(Said, String(reply.body))).toEqual({
-      branch: "feat/new",
+      branch,
       dockerfile: false,
       env: [],
       port: null,
     });
-    expect(heard).toEqual([REPO, at("", "feat%2Fnew")]);
+    expect(heard).toEqual([REPO, at("", encoded)]);
   });
 
   test("a folder named Dockerfile is not one", async () => {

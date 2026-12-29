@@ -38,6 +38,8 @@ const imageOf = (version: string) => {
 
 const volumeOf = (name: string) => `devbox--db-${name}`;
 
+const TODAY = Array.from({ length: 24 }, (_, index) => index + 1);
+
 const KEPT_HOURS = [9, 21, 33, 57, 81, 105, 129, 153, 177, 345, 513, 681, 1420];
 
 const dumpsOf = (name: string, hours: readonly number[] = KEPT_HOURS) =>
@@ -371,7 +373,8 @@ export const databasesOf = (machine: string) => {
   return [...held.values()];
 };
 
-const LONG_DATABASE = "customer-onboarding-eu-west-1-db";
+/** What the worst case calls the shop's database, as long as a database's name can be. */
+export const LONG_DATABASE = "customer-onboarding-eu-west-1-db";
 
 const LONG_ENV =
   "CUSTOMER_ONBOARDING_PRIMARY_READ_WRITE_DATABASE_CONNECTION_URL_1";
@@ -379,6 +382,15 @@ const LONG_ENV =
 const LONG_PERSON = "aleksandra-wisniewska-kowalczyk-dev-ops";
 
 const LONG_WHY = `${DOCKER_WHY} while mounting /var/lib/docker/volumes/${"nested/".repeat(12)}_data`;
+
+const UNREAD = ["docs", "api", "sandbox", LONG_PROJECT];
+
+const LONG_UNREAD = `devboxd could not read the dumps of ${UNREAD.join(", ")}, so leave them out to get the others: ${UNREAD.join(": the archive is damaged; ")}: the archive is damaged`;
+
+const LONG_WHYS = new Map<string | null, string>([
+  [DOCKER_WHY, LONG_WHY],
+  [UNREAD_WHY, LONG_UNREAD],
+]);
 
 const worst = (database: Database) => {
   const isLong = database.name === "shop-db";
@@ -389,8 +401,18 @@ const worst = (database: Database) => {
     last: {
       ...database.last,
       askedBy: LONG_PERSON,
-      why: database.last.why === DOCKER_WHY ? LONG_WHY : database.last.why,
+      why: LONG_WHYS.get(database.last.why) ?? database.last.why,
     },
+    backup:
+      isLong && database.backup !== null && database.backup !== undefined
+        ? {
+            ...database.backup,
+            dumps: dumpsOf(
+              database.name,
+              [...new Set([...TODAY, ...KEPT_HOURS])].toSorted((a, b) => a - b)
+            ),
+          }
+        : database.backup,
     name,
     projects: database.projects?.map((each) => ({
       ...each,

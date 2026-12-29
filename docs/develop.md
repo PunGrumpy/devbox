@@ -30,7 +30,7 @@ A change to a command, a flag, a setting, a request or a label on the hub page c
 
 `bun run --cwd apps/hub search <name>` does the same for the hub page. The names are `add-machine`, `store`, `setup`, `log`, `command`, `views`, `databases`, `projects`, `people`, `notice-places` and `topology`.
 
-`bun run --cwd apps/hub bots` has headless Chrome use the built page as badly as it can, each time with a fake hub of its own. It looks at the page after every step, and prints each way it broke with its seed and its steps. `--from <seed> --seeds 1 --shrink` plays one seed again and finds the fewest steps, `--at storage` opens every seed at that address, and `--setups` at a setup. It needs `bun run build` first and Chrome on your machine, and CI does not run it.
+`bun run --cwd apps/hub bots` has headless Chrome use the built page as badly as it can, each time with a fake hub of its own. It looks at the page after every step, and prints each way it broke with its seed and its steps. `--from <seed> --seeds 1 --shrink` plays one seed again and finds the fewest steps, `--at storage` opens every seed at that address, `--setups` at a setup, and `--data worst` gives every seed the longest and the strangest values a hub can send. It needs `bun run build` first and Chrome on your machine, and CI does not run it.
 
 ### Check the models
 

@@ -299,6 +299,7 @@ export interface Shown {
   readonly running: Project["running"];
   readonly sealTo: Project["sealTo"];
   readonly secrets: Project["secrets"];
+  readonly unreadLines?: Project["unreadLines"];
   readonly watch: Project["watch"];
   readonly certificates: ReadonlySet<string>;
 }

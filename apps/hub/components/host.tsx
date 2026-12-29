@@ -19,17 +19,18 @@ import { Clipped } from "@/components/popover";
 import { FrameTable, Notice, TabSection } from "@/components/tab-parts";
 import { exactTime } from "@/lib/activity";
 import { serviceBrand } from "@/lib/brands";
+import { ENROLL_CAVEAT, enrollCommand } from "@/lib/commands";
+import type { DaemonHub } from "@/lib/commands";
 import { countText } from "@/lib/count";
 import { cpuGauge } from "@/lib/gauge";
 import {
   allowedOps,
   BUSIEST,
   countWords,
-  ENROLL_CAVEAT,
   enrollAgain,
-  enrollCommand,
   isUnread,
   formatMemory,
+  neverRead,
   nextProcessSort,
   opsWith,
   PROCESS_COLUMNS,
@@ -44,13 +45,17 @@ import {
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type { DaemonHub, ProcessSort, RootOp } from "@/lib/host";
+import type { ProcessSort, RootOp } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
 
-export const NoDaemon = ({ machine }: { machine: Machine }) =>
-  machine.kind === "windows" || machine.kind === "mac" ? (
+export const NoDaemon = ({ machine }: { machine: Machine }) => {
+  if (machine.hostPassedOver !== undefined) {
+    return <EmptyCard>{neverRead(machine.name)}</EmptyCard>;
+  }
+
+  return machine.kind === "windows" || machine.kind === "mac" ? (
     <EmptyCard>
       Services, processes, network and updates need the daemon that runs as
       root, devboxd, on Linux with systemd.
@@ -67,6 +72,7 @@ export const NoDaemon = ({ machine }: { machine: Machine }) =>
       {" on Linux with systemd."}
     </EmptyCard>
   );
+};
 
 /** Over a host on an offline machine or one devboxd has stopped sending: when the hub received it, since every number in it is that old. */
 export const StaleNote = ({
@@ -131,8 +137,7 @@ export const OpsNote = ({
   const wanted = opsWith(machine, ops);
   const again = enrollAgain(machine.name, withheld, wanted);
 
-  const command =
-    again === null ? null : enrollCommand(hub, machine.name, wanted);
+  const command = again === null ? null : enrollCommand(hub, machine, wanted);
 
   if (command !== null) {
     return (
@@ -310,7 +315,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
         <EmptyCard>
           {listed
             ? `Nothing listens on ${name}.`
-            : `The daemon on ${name} could not list its sockets, so the hub does not know which ports it listens on.`}
+            : `The daemon on ${name} could not list the ports in use there, so the hub does not know which ones it listens on.`}
         </EmptyCard>
       ) : (
         <FrameTable>

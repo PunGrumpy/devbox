@@ -567,6 +567,7 @@ export const MachineView = ({
         <UsersTab machine={machine} now={now} user={shownUser}>
           <SetupSection
             fleet={fleet}
+            hub={hub}
             hubKey={hubKey}
             machine={machine}
             setup={setup}

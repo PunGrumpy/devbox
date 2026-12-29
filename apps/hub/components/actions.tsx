@@ -15,9 +15,10 @@ import { CloseIcon } from "@/components/icons";
 import { MoreMenu } from "@/components/more-menu";
 import type { Choice } from "@/components/more-menu";
 import { RunLog } from "@/components/run-log";
-import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
+import { HUB_ACTIONS, requestAction } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { setAlarm } from "@/lib/alarm";
+import { trustCommand } from "@/lib/commands";
 import type { Stop } from "@/lib/one-stop";
 import { followFocus, giveFocusBack } from "@/lib/page-focus";
 import { markSignedOut } from "@/lib/store";
@@ -270,7 +271,7 @@ export const Ask = ({
       >
         <div className="-m-3 mb-0 min-h-0 overflow-y-auto overscroll-contain p-3 pb-1">
           <PopoverTitle
-            className="text-muted text-sm leading-normal"
+            className="text-muted text-sm leading-normal wrap-anywhere"
             render={<p />}
           >
             {message}

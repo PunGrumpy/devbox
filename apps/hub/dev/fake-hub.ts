@@ -1743,11 +1743,17 @@ const unreachedBy = ({
   state,
 }: Pick<FakeMachine, "name" | "spoke" | "state">) => {
   if (state === "offline" || spoke === null) {
-    return refuse(HTTP_CONFLICT, `${name} has no devbox spoke that answers.`);
+    return refuse(
+      HTTP_CONFLICT,
+      `The daemon on ${name} does not answer this hub, so nothing was done. Check that ${name} is on, then try again. If you code on it, run devbox up there.`
+    );
   }
 
   return spoke === "untrusted"
-    ? refuse(HTTP_CONFLICT, `${name} does not trust this hub's key.`)
+    ? refuse(
+        HTTP_CONFLICT,
+        `${name} does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.`
+      )
     : null;
 };
 
@@ -1767,14 +1773,14 @@ const rootOp = async (
   if (machine.host === undefined) {
     return refuse(
       HTTP_CONFLICT,
-      `${name} has no devboxd, which is what takes ${op} from a hub. Install devboxd there with daemon.sh, then try again.`
+      `${name} does not run devboxd, which a hub needs for this, so nothing was done. docs/daemon.md says how to install it.`
     );
   }
 
   if (!(machine.host.ops ?? []).includes(op)) {
     return refuse(
       HTTP_FORBIDDEN,
-      `${name} does not allow ${op}. Root on ${name} allows it with devboxd enroll --ops.`
+      `${name} does not allow this, so nothing was done. Root on ${name} can allow it: docs/daemon.md and the page of ${name} on this hub say how.`
     );
   }
 
@@ -1812,12 +1818,39 @@ const rootOp = async (
     : await restartUnit(request, machine);
 };
 
+const gone = new Set<string>();
+
+const forget = (request: Request, url: URL, name: string) => {
+  const dataset = datasetOf(request);
+  const shown = decodeURIComponent(url.pathname.split("/").at(3) ?? "");
+
+  if (dataset === "demo") {
+    machines.delete(name);
+  } else {
+    gone.add(`${dataset}/${shown}`);
+  }
+
+  leaveSetups(dataset, shown);
+};
+
+const fleetFor = (request: Request) => {
+  const dataset = datasetOf(request);
+  const fleet = snapshotIn(dataset, snapshot());
+
+  return {
+    ...fleet,
+    machines: fleet.machines.filter(
+      ({ name }) => !gone.has(`${dataset}/${name}`)
+    ),
+  };
+};
+
 const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   const [name = "", what = ""] = parts;
 
   if (what === "" && request.method === "DELETE") {
     await later();
-    forget(request, name);
+    forget(request, url, name);
 
     return new Response(null, { status: HTTP_NO_CONTENT });
   }
@@ -1852,7 +1885,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   }
 
   if (what === "leave") {
-    forget(request, name);
+    forget(request, url, name);
 
     return Response.json({});
   }
@@ -1863,42 +1896,21 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   );
 };
 
-const removed = new Set<string>();
-
 const shownNow = (request: Request) => {
   const dataset = datasetOf(request);
-  const made = snapshotIn(dataset, snapshot());
-
-  const listed = {
-    ...made,
-    machines: made.machines.filter(
-      ({ name }) => !removed.has(`${dataset}/${name}`)
-    ),
-  };
 
   return withNumbers(
     withStorage(
       request,
       withSignIns(
         request,
-        withCopies(request, withMemoryBackups(request, listed), {
+        withCopies(request, withMemoryBackups(request, fleetFor(request)), {
           placeOf: (name) => `${dataset}/${name}`,
           runsOf: (name) => runsOf(demoNameOf(dataset, name), Date.now()),
         })
       )
     )
   );
-};
-
-const forget = (request: Request, demoName: string) => {
-  const dataset = datasetOf(request);
-  const [, asked = ""] = new URL(request.url).pathname.split("/machines/");
-  const [name = ""] = asked.split("/");
-  const shown = decodeURIComponent(name);
-
-  machines.delete(demoName);
-  removed.add(`${dataset}/${shown}`);
-  leaveSetups(dataset, shown);
 };
 
 interface ShownRoute {
@@ -1916,7 +1928,7 @@ const shownRoute = async (
   const { machines: shown } =
     what === "sign-in" || setupFleet(datasetOf(request)) !== null
       ? shownNow(request)
-      : snapshotIn(datasetOf(request), snapshot());
+      : fleetFor(request);
 
   const index = shown.findIndex((each) => each.name === shownName);
   const machine = shown[index];
@@ -1986,7 +1998,7 @@ const enroll = async (request: Request) => {
 
   const { name } = body.data;
 
-  removed.delete(`${datasetOf(request)}/${name}`);
+  gone.delete(`${datasetOf(request)}/${name}`);
 
   const report = (own: Machine["host"]) => {
     machines.set(name, {

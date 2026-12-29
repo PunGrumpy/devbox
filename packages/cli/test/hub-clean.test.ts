@@ -223,7 +223,7 @@ describe.each(HUBS)("what a machine can clear, over %s", (_hub, hubOver) => {
     [409, ALREADY_RUNNING, 409, "is already running something"],
     [400, CLEAN_REFUSED, 409, "Update it, then try again."],
     [400, "this spoke does not do that", 409, "Update it, then try again."],
-    [403, notAllowed("clean"), 403, "ops"],
+    [403, notAllowed("clean"), 403, "does not allow clearing disk space"],
     [500, "/home/dev/work: made up", 502, "gave no answer this hub can read"],
   ])(
     "says what to do when the machine answers %i, %s",

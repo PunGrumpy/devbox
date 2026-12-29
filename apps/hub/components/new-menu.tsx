@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { PILL, POPUP } from "@/components/frame";
 import { Outline, PlusIcon } from "@/components/icons";
@@ -9,6 +9,7 @@ import type { OutlineName } from "@/components/icons";
 import { isTakenElsewhere, keyOf, NEW_KEY } from "@/lib/chords";
 import type { Route } from "@/lib/route";
 import type { Offer, Offers } from "@/lib/search";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 interface Choice {
   readonly icon: OutlineName;
@@ -64,7 +65,7 @@ interface NewMenuProps {
  * C opens it.
  */
 export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
-  const [open, setOpen] = useState(false);
+  const menu = useMenuOpen();
   const trigger = useRef<HTMLButtonElement>(null);
   const choices = CHOICES.filter(({ offer }) => offers.has(offer));
 
@@ -90,7 +91,7 @@ export const NewMenu = ({ className = "", offers, onJump }: NewMenuProps) => {
   }, []);
 
   return choices.length === 0 ? null : (
-    <Menu onOpenChange={setOpen} open={open}>
+    <Menu {...menu}>
       <MenuTrigger
         aria-keyshortcuts={NEW_KEY.toUpperCase()}
         ref={trigger}

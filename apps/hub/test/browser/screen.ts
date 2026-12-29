@@ -159,6 +159,27 @@ const sideways = () => {
   ];
 };
 
+const spilled = () =>
+  [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
+    popup.scrollWidth > popup.clientWidth + 1 &&
+    getComputedStyle(popup).overflowX === "visible"
+      ? [`text out of its popup: ${aboutOf(popup)}`]
+      : []
+  );
+
+const NARROWEST_CUT = 120;
+
+const endless = () =>
+  [
+    ...document.querySelectorAll("[data-clipped]:not([data-end]) > .kept"),
+  ].flatMap((kept) =>
+    kept.scrollWidth > kept.clientWidth &&
+    kept.clientWidth > NARROWEST_CUT &&
+    /^[\w./-]+$/u.test(kept.textContent)
+      ? [`name cut at its end: ${aboutOf(kept)}`]
+      : []
+  );
+
 const readable = () =>
   [...document.body.querySelectorAll("*")]
     .flatMap((element) =>
@@ -240,6 +261,33 @@ const offScreen = () =>
       : [`off the screen: ${aboutOf(element)}`];
   });
 
+const WIDE_LIST_PX = 1100;
+
+const STANDINGS = new Set(["Certificate", "Outcome", "State"]);
+
+const standingsOutOfView = () =>
+  [...document.querySelectorAll("table.flush-table thead th")].flatMap(
+    (head) => {
+      const label = head.textContent.trim();
+      const box = head.closest(".scroll-fade-x");
+
+      if (
+        box === null ||
+        box.clientWidth < WIDE_LIST_PX ||
+        !STANDINGS.has(label)
+      ) {
+        return [];
+      }
+
+      const past =
+        head.getBoundingClientRect().right -
+        box.getBoundingClientRect().right +
+        box.scrollLeft;
+
+      return past > 1 ? [`a wide list cuts its ${label}`] : [];
+    }
+  );
+
 const focused = () =>
   document.activeElement === document.body ? null : document.activeElement;
 
@@ -267,9 +315,12 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...spilled(),
+      ...endless(),
       ...unreadable(),
       ...covered(),
       ...offScreen(),
+      ...standingsOutOfView(),
       ...lostIn(focus),
       ...unasked(),
     ],

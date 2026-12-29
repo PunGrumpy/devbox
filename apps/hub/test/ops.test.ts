@@ -8,6 +8,7 @@ import {
   requestJournal,
   requestRestart,
 } from "@/lib/ops";
+import { NOT_ANSWERING } from "@/lib/wait";
 
 interface Answer {
   readonly cut?: boolean;
@@ -42,14 +43,14 @@ describe("a refusal of a root op", () => {
         replyOf(
           JSON.stringify({
             error:
-              "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops",
+              "edge-7 does not allow rebooting, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how",
           })
         ),
         "edge-7 did not take the reboot."
       )
     ).toEqual({
       message:
-        "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops.",
+        "edge-7 does not allow rebooting, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.",
       ok: false,
       signedOut: false,
     });
@@ -109,7 +110,7 @@ describe("a restart asked of the hub", () => {
 
   test("says the hub is not answering when the request fails", async () => {
     expect(await requestRestart("edge-7", "a.service", down)).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
       signedOut: false,
     });
@@ -142,12 +143,12 @@ describe("a journal asked of the hub", () => {
         50,
         answering(403, {
           error:
-            "edge-7 does not allow journal. Root on edge-7 allows it with devboxd enroll --ops.",
+            "edge-7 does not allow showing a journal, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.",
         })
       )
     ).toEqual({
       message:
-        "edge-7 does not allow journal. Root on edge-7 allows it with devboxd enroll --ops.",
+        "edge-7 does not allow showing a journal, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.",
       ok: false,
       signedOut: false,
     });

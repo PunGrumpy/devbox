@@ -1,5 +1,5 @@
 import { listed } from "@/lib/count";
-import { countWords, isUnread } from "@/lib/host";
+import { countWords, isUnread, neverRead } from "@/lib/host";
 import { isTailscaleOnly, t3Answers } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { interfaceIn, REACHES, REACH_LABEL } from "@/lib/reach";
@@ -147,6 +147,10 @@ const unknownWhy = (machine: Machine) => {
     return `${name} is offline, and never told the hub what runs on it.`;
   }
 
+  if (machine.hostPassedOver !== undefined) {
+    return neverRead(name);
+  }
+
   if (spoke !== null) {
     return `The daemon on ${name} does not run as root, so it cannot tell the hub all that runs there.`;
   }
@@ -160,7 +164,10 @@ const unknownWhy = (machine: Machine) => {
 export const unknownOn = (machine: Machine) =>
   machine.host === undefined
     ? ({
-        canInstall: machine.kind !== "windows" && machine.kind !== "mac",
+        canInstall:
+          machine.hostPassedOver === undefined &&
+          machine.kind !== "windows" &&
+          machine.kind !== "mac",
         why: unknownWhy(machine),
       } satisfies Unknown)
     : null;
@@ -181,7 +188,7 @@ export const silenceOn = (site: Site) => {
 
   return hasListed(host)
     ? `Nothing listens on ${name}.`
-    : `The daemon on ${name} could not list its sockets, so the hub does not know what listens there.`;
+    : `The daemon on ${name} could not list the ports in use there, so the hub does not know what listens on it.`;
 };
 
 /** What a machine's card says in the place of the rows the hub cannot give it, in a few words. */

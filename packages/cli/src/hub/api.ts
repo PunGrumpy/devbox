@@ -949,8 +949,8 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
 
 /**
  * What a frame from a spoke means: a report to keep and the frame to answer it with, an inventory
- * or a workspace's half to keep, a half passed over and why, an answer, a host frame to pass over,
- * or a reason to close the socket.
+ * or a workspace's half to keep, an inventory passed over for its length, a half passed over and why,
+ * an answer, a host frame the hub cannot read, or a reason to close the socket.
  */
 export type Heard =
   | {
@@ -965,6 +965,7 @@ export type Heard =
       readonly host: Inventory;
       readonly receivedAt: number;
     }
+  | { readonly kind: "host-passed-over"; readonly receivedAt: number }
   | {
       readonly kind: "half";
       readonly half: WorkspaceHalf;
@@ -1028,8 +1029,9 @@ const WORKSPACE_FRAME_START = '{"kind":"workspace"';
  * be that long too, and a workspace's half up to `MAX_WORKSPACE_FRAME_BYTES`. One of either that is
  * longer, told by how devboxd starts each, and one the hub cannot read, are passed over, so a
  * machine never goes offline for what its inventory or its workspace holds, and a sender newer than
- * the hub keeps its socket. A half passed over says why. An answer, and any frame the hub cannot
- * read, over `MAX_FRAME_BYTES` closes the socket, as does anything over `MAX_REPORT_BYTES`.
+ * the hub keeps its socket. A host frame passed over for its length says so, and a half passed over
+ * says why. An answer, and any frame the hub cannot read, over `MAX_FRAME_BYTES` closes the socket,
+ * as does anything over `MAX_REPORT_BYTES`.
  */
 export const heard = (attachment: Attachment, frame: string, now: number) => {
   const bytes = new TextEncoder().encode(frame).length;
@@ -1043,7 +1045,7 @@ export const heard = (attachment: Attachment, frame: string, now: number) => {
 
   if (bytes > MAX_REPORT_BYTES) {
     return frame.startsWith(HOST_FRAME_START)
-      ? ({ kind: "ignored" } satisfies Heard)
+      ? ({ kind: "host-passed-over", receivedAt: now } satisfies Heard)
       : TOO_LONG_FRAME;
   }
 

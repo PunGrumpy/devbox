@@ -5,7 +5,7 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
 import { useId, useReducer, useRef, useState } from "react";
-import type { Dispatch, RefObject } from "react";
+import type { Dispatch, ReactNode, RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusNext } from "@/components/actions";
@@ -36,7 +36,6 @@ import { RunMark } from "@/components/mark";
 import { OpTicks } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
 import {
-  applyCommand,
   DOTFILES,
   fileNameOf,
   problemsOf,
@@ -46,6 +45,7 @@ import {
   textOfFile,
 } from "@/lib/blueprint";
 import type { JoinedHub, ProviderKind } from "@/lib/blueprint";
+import { applyCommand } from "@/lib/commands";
 import { HOSTED_BOX_IDS, HOSTED_BOXES } from "@/lib/hosted-boxes";
 import type { HostedBoxId } from "@/lib/hosted-boxes";
 import { DOCS } from "@/lib/integrations";
@@ -89,7 +89,7 @@ const Providers = ({
 }) => (
   <SegmentedControl
     aria-label="Provider"
-    className="grid grid-cols-3 gap-2"
+    className="flex flex-wrap gap-2"
     onValueChange={(next) => {
       const chosen = PROVIDER_KINDS.find((kind) => kind === next);
 
@@ -104,7 +104,7 @@ const Providers = ({
 
       return (
         <SegmentedControlItem
-          className="edge rounded-panel text-muted hover:text-fg data-checked:text-fg flex min-w-0 cursor-pointer flex-col items-start gap-2 px-2 py-3 text-left text-sm transition-[color,background-color,border-color] duration-(--speed-quick) [--fill:var(--surface)] data-checked:[--edge-line:var(--muted)] data-checked:[--fill:var(--hover)] @sm:px-3"
+          className="edge rounded-panel text-muted hover:text-fg data-checked:text-fg flex min-w-fit flex-1 cursor-pointer flex-col items-start gap-2 px-2 py-3 text-left text-sm transition-[color,background-color,border-color] duration-(--speed-quick) [--fill:var(--surface)] data-checked:[--edge-line:var(--muted)] data-checked:[--fill:var(--hover)] @sm:px-3"
           key={kind}
           value={kind}
         >
@@ -113,7 +113,7 @@ const Providers = ({
             className="size-5"
             fallback="machines"
           />
-          <span className="max-w-full truncate">{name}</span>
+          <span className="whitespace-nowrap">{name}</span>
         </SegmentedControlItem>
       );
     })}
@@ -504,7 +504,7 @@ const Make = ({ file, phase }: { file: string; phase: Phase }) => {
             name={phase.minted.name}
           />
           <p className="text-muted text-sm wrap-anywhere">
-            {`Run this in the folder ${file} is in. It waits for the code: paste it and press Enter. It shows nothing as you paste.`}
+            {`Run this in bash or zsh, in the folder ${file} is in. It waits for the code: paste it and press Enter. It shows nothing as you paste.`}
           </p>
           <Command text={applyCommand(file)} />
           <p className="text-muted text-sm">
@@ -749,7 +749,7 @@ interface ProviderWayProps extends WizardProps {
   /** The hosted box to show, or null for the person's own account. */
   box: HostedBoxId | null;
   /** Why this hub can make no code for a new machine, or null when it can. */
-  cannot: string | null;
+  cannot: ReactNode;
 }
 
 /**

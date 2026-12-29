@@ -3,9 +3,17 @@ import path from "node:path";
 
 import { z } from "zod";
 
+import { attention } from "@/lib/attention";
+import { snapshotSchema } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 
 import { createModelHub } from "./search/page/model-hub";
+
+const sharedSchema = z.object({
+  setups: z.array(
+    z.object({ machines: z.array(z.object({ name: z.string() })) })
+  ),
+});
 
 interface Ask {
   readonly body?: unknown;
@@ -363,6 +371,98 @@ afterAll(async () => {
 });
 
 describe("the hub the page is made against", () => {
+  test("has a machine in its worst case whose one trouble is a report longer than the hub reads", async () => {
+    const response = await fetch(`${fake?.at}/api/machines`, {
+      headers: { cookie: "devbox-data=worst" },
+    });
+
+    const snapshot = snapshotSchema.parse(await response.json());
+    const items = attention(snapshot, Date.now());
+
+    const troubles = snapshot.machines
+      .filter(({ hostPassedOver }) => hostPassedOver !== undefined)
+      .map(({ name }) =>
+        items.filter(({ machine }) => machine === name).map(({ kind }) => kind)
+      );
+
+    expect(troubles).toEqual([["too-long"]]);
+  });
+
+  test.each([
+    "alone",
+    "busy",
+    "crowd",
+    "dozen",
+    "many",
+    "quiet",
+    "together",
+    "worst",
+    "yours",
+  ])(
+    "keeps every other machine of its %s data when one is removed",
+    async (data) => {
+      const headers = { cookie: `devbox-data=${data}` };
+
+      const names = async () => {
+        const response = await fetch(`${fake?.at}/api/machines`, { headers });
+        const { machines } = snapshotSchema.parse(await response.json());
+
+        return machines.map(({ name }) => name);
+      };
+
+      const remove = async (name: string) =>
+        await fetch(`${fake?.at}/api/machines/${encodeURIComponent(name)}`, {
+          headers,
+          method: "DELETE",
+        });
+
+      const before = await names();
+      const [first = ""] = before;
+
+      await remove(first);
+
+      expect(first).not.toBe("");
+      expect(await names()).toEqual(before.slice(1));
+
+      await remove("edge-7");
+
+      expect(await names()).toEqual(
+        before.slice(1).filter((name) => name !== "edge-7")
+      );
+    }
+  );
+
+  test("takes a machine that is removed out of its setup, and out of no other data's", async () => {
+    const shared = async (data: string) => {
+      const response = await fetch(`${fake?.at}/api/setups`, {
+        headers: { cookie: `devbox-data=${data}` },
+      });
+
+      const { setups } = sharedSchema.parse(await response.json());
+
+      return setups.map(({ machines }) => machines.map(({ name }) => name));
+    };
+
+    const [others, untouched] = [await shared("demo"), await shared("odd")];
+    const before = await shared("together");
+
+    const response = await fetch(`${fake?.at}/api/machines/laptop`, {
+      headers: { cookie: "devbox-data=together" },
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(204);
+
+    expect(before.flat()).toContain("laptop");
+    expect(await shared("together")).toEqual(
+      before.map((names) => names.filter((name) => name !== "laptop"))
+    );
+    expect([await shared("demo"), await shared("odd")]).toEqual([
+      others,
+      untouched,
+    ]);
+  });
+
   test("answers with the status and the fields the real one answers with", async () => {
     const signedIn = await Promise.all(SIGNED_IN.map(askFake));
 

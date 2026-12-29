@@ -1493,20 +1493,20 @@ describe("a hub asking a machine for an op", () => {
       status: 409,
       error:
         "this machine names no workspace user, and devboxd does not do that itself",
-      page: "edge-7 names no workspace user, and its devboxd does not do that itself. For a workspace action, root on edge-7 names a workspace user with devboxd enroll --workspace; for one of root's own, root updates devboxd there with daemon.sh.",
+      page: "devboxd on edge-7 does not know whose devbox to ask for that, so nothing was done. Root on edge-7 names that user, and docs/daemon.md says how.",
     },
     {
       action: "update",
       status: 403,
       error:
         "this machine allows a hub only the workspace's log and board reads",
-      page: "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it. Root on edge-7 allows the rest with devboxd enroll --ops workspace.",
+      page: "edge-7 lets this hub read its workspace's log and board, and ask nothing else of it, so nothing was done. Root on edge-7 can allow the rest, and docs/daemon.md says how.",
     },
     {
       action: "board",
       status: 409,
       error: "the workspace agent is not connected",
-      page: "edge-7's workspace agent is not connected. devbox up as the workspace user on edge-7 starts it.",
+      page: "The part of devbox that runs as your user on edge-7 is not connected, so nothing was done. Run devbox up there as that user to start it.",
     },
     {
       action: "install",
@@ -1526,13 +1526,13 @@ describe("a hub asking a machine for an op", () => {
       action: "log",
       status: 502,
       error: "the workspace agent's answer is longer than a frame to the hub",
-      page: "edge-7's workspace agent answered with more than this hub reads in one frame.",
+      page: "The answer from edge-7 was too long to show. What you asked for may have run: Activity on its page shows whether it did.",
     },
     {
       action: "pair",
       status: 502,
       error: "the workspace agent answered with a status outside 100 to 599",
-      page: "edge-7's workspace agent answered with a status outside 100 to 599, so devboxd passed none of its answer on.",
+      page: "edge-7 gave an answer this hub cannot read. What you asked for may have run: Activity on its page shows whether it did. Update devbox there if this goes on.",
     },
     {
       action: "leave",
@@ -1558,15 +1558,17 @@ describe("a hub asking a machine for an op", () => {
     ).toEqual({
       status: 403,
       error:
-        "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops.",
+        "edge-7 does not allow rebooting, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.",
     });
     expect(pageGets("journal", 404, "devboxd does not do journal")).toEqual({
       status: 404,
-      error: "edge-7's devboxd does not do journal.",
+      error:
+        "The devboxd on edge-7 is too old for showing a journal, so nothing was done. Root on edge-7 updates it with the install command, which docs/daemon.md has in full. Then try again.",
     });
     expect(pageGets("update", 404, "devboxd does not do update")).toEqual({
       status: 404,
-      error: "edge-7's devboxd does not do update.",
+      error:
+        "The devboxd on edge-7 is too old for updating itself, so nothing was done. Root on edge-7 updates it with the install command, which docs/daemon.md has in full. Then try again.",
     });
     expect(
       pageGets(
@@ -1675,7 +1677,7 @@ describe("a hub asking a machine for an op", () => {
     ).toEqual({
       status: 403,
       error:
-        "edge-7 does not trust this hub's key. Root on edge-7 trusts it with devboxd enroll --trust.",
+        "edge-7 does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.",
     });
     expect(
       pageGets("restart-unit", 401, "the request is too old or too new")
@@ -1692,7 +1694,7 @@ describe("a hub asking a machine for an op", () => {
     ).toEqual({
       status: 409,
       error:
-        "edge-7 has no devboxd, which is what takes restart-unit from a hub. Install devboxd there with daemon.sh, then try again.",
+        "edge-7 does not run devboxd, which a hub needs for restarting a service, so nothing was done. docs/daemon.md says how to install it.",
     });
   });
 
@@ -1787,7 +1789,7 @@ describe("the Worker hub relaying an op to devboxd", () => {
       403,
       {
         error:
-          "edge-7 does not allow reboot. Root on edge-7 allows it with devboxd enroll --ops.",
+          "edge-7 does not allow rebooting, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.",
       },
     ]);
     expect(m.calls).toEqual([]);

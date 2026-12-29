@@ -1,6 +1,6 @@
 # Set up a machine
 
-`devbox up` sets up a Linux machine you code on: your agents, apps, languages and skills. A server that only runs [projects](projects.md) needs [`devboxd`](daemon.md#install-the-daemon-as-root) and not this.
+`devbox up` sets up a machine you code on: your agents, apps, languages and skills. It runs on Linux, and on a Mac [with less](#what-a-mac-does-not-have). A server that only runs [projects](projects.md) needs [`devboxd`](daemon.md#install-the-daemon-as-root) and not this.
 
 ## Install
 
@@ -173,6 +173,27 @@ It does not upgrade the operating system's packages. When devbox cannot start af
 - **The firewall.** The internet reaches only SSH. To serve a project's domains from the machine, [open ports 80 and 443](projects.md#open-the-ports-on-t3os).
 
 The machine's page on the hub says [which t3os it runs and what its own check found](manage-machines.md#a-machine-with-t3os-on-the-hub).
+
+## What a Mac does not have
+
+A Mac joins a hub like any machine you code on. `devbox up` puts your agents, apps, tools and skills there, and the hub shows its CPU, memory, disk and agents, updates devbox there and changes what it has. This is what it lacks, and what to do in its place:
+
+| Not on a Mac | Why | Instead |
+| --- | --- | --- |
+| [Projects](projects.md) and [databases](databases.md), and the services, ports, disks, processes and system updates of the machine | [`devboxd`](daemon.md) runs only on Linux with systemd | Run them on a Linux server. The hub sees the Mac through `devbox spoke` |
+| Anything that starts by itself: `devbox spoke`, T3 Code, `devbox hub` and a tunnel | devbox keeps them running with systemd | Start each one again after a restart, T3 Code with `devbox up`, and the spoke also after an update |
+| [Storage](clean.md) and `devbox clean` | devbox cannot look at a Mac yet | Clear the Mac yourself |
+| Who can log in, on the **Users** tab | devbox reads it from Linux's own files | The tab still changes agents, apps, tools and skills |
+| Nightly [backups](backup.md), and setting them up from the hub | A systemd timer starts them | [Set them up by hand](backup.md#by-hand), and run `devbox backup run` from cron |
+| [Rex Server](apps.md#rex-server) and [Orca](apps.md#orca) | devbox sets them up on Linux only | Run them on a Linux machine |
+| Capy and Board as services | A systemd user service keeps them running | `devbox up` installs them, and prints the command that runs each |
+| Network speed, in the usage of the machine | devbox reads it from Linux's `/proc` | Look at Activity Monitor |
+
+To connect the Mac to a hub on Cloudflare, run the command from **New machine**. Then start the spoke with that hub's address and key, and keep it running:
+
+```sh
+devbox spoke --hub-url https://hub.example.com --trust=<hub key>
+```
 
 ## T3's own service
 
