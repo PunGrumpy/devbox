@@ -8,7 +8,7 @@
 - devbox removes only what it installed. What you installed yourself stays, except an app on [a machine from an older devbox](apps.md).
 - An install or a removal that fails prints a line and does not fail `devbox up`. The next run tries again.
 
-You can also change them [from the hub](manage-machines.md#change-what-a-machine-has), or [copy those of another machine](manage-machines.md#copy-a-setup).
+You can also change them [from the hub](manage-machines.md#change-what-a-machine-has), or [share them between machines](setups.md).
 
 ## Agent CLIs
 
@@ -29,7 +29,7 @@ The first `devbox up` on a terminal asks which you want. Without a terminal it i
 
 Sign in to each yourself, with the command in the table. A dropped agent keeps its settings and its login. If T3 Code lists an agent as off, turn it on in T3 Code's settings.
 
-An account that [a copy](manage-machines.md#copy-a-setup) added signs in to a folder of its own, so its command names that folder. The hub's page [signs it in with a link](manage-machines.md#sign-in-to-an-agent-account), and shows the command too:
+An account that [a setup](setups.md) brought signs in to a folder of its own, so its command names that folder. The hub's page [signs it in with a link](manage-machines.md#sign-in-to-an-agent-account), and shows the command too:
 
 ```sh
 CLAUDE_CONFIG_DIR=~/.agent-accounts/claudeAgent_2 claude auth login

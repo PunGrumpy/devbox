@@ -11,7 +11,7 @@ It sees and does only what your user may. On Linux, a hub on Cloudflare can have
 It also reports what your coding agents are at, for the **Factory** page:
 
 - From T3 Code, up to 50 threads that are not settled, archived or deleted, those that wait for you, run or failed first. Each has its title, project name, status, model, account, last change, the number and state of its pull request, and which thread started it.
-- The agent accounts set up in T3 Code: the id, name and color of each, its agent, its plan, whether it is signed in, and how much of its limits it has used. Of the folder it signs in to only a word leaves: the agent's own, one [a copy](#copy-a-setup) made, or another. Of an account that is turned off, only its id leaves. Of the accounts after the first 32, only the id, the name, the agent and whether each is signed in. Of a Claude Code account that is signed in, also [a mark](#which-accounts-are-the-same) that tells the hub which machines have the same one.
+- The agent accounts set up in T3 Code: the id, name and color of each, its agent, its plan, whether it is signed in, and how much of its limits it has used. Of the folder it signs in to only a word leaves: the agent's own, one that [a setup](setups.md) brought, or another. Of an account that is turned off, only its id leaves. Of the accounts after the first 32, only the id, the name, the agent and whether each is signed in. Of a Claude Code account that is signed in, also [a mark](#which-accounts-are-the-same) that tells the hub which machines have the same one.
 - From Rex, each session's name and the programs in it.
 - Of [every other coding agent](agents.md#see-every-agent) that runs as the same user, up to 50, those that wait for you first: which agent it is, the app it runs in and where in it, the title of its session, the last part of its folder, its status and when that changed. An agent in a Claude home of your own, such as `~/.claude-work`, also has the name in that folder, `work`.
 
@@ -122,40 +122,13 @@ The **Users** tab ticks the agents, apps, tools and skills the machine has, unde
 
 **New machine**, **A machine I code on** first asks which of your machines the new one starts out like, once one of them has said what it has. Pick one, and the command brings its agents, apps, tools and skills. **Change** still ticks others. **devbox's defaults** starts from none.
 
-Its agent accounts come once the new machine has joined and T3 Code runs there. Keep the page open until it says so, or [copy them later](#copy-a-setup). **See what is left** then lists the accounts to [sign in to](#sign-in-to-an-agent-account).
+Its agent accounts come once the new machine has joined and T3 Code runs there. Keep the page open until it says so, or [share a setup](setups.md) with it later. **See what is left** then lists the accounts to [sign in to](#sign-in-to-an-agent-account).
 
 A new machine by the name of the one you pick takes its place on the hub, and its accounts do not come.
 
-## Copy a setup
-
-**Copy a setup to it**, in the **More actions** menu of a machine, gives it what another one has. `#/copy?from=desk-1&to=box-2` opens it at two machines.
-
-1. Pick the machine to copy **From** and the one to copy **To**. The page lists what the second lacks.
-2. Untick what it should not get, then start the copy with the button at the top. You can leave the page while it runs, unless the page asks you to keep it open: a copy of very many accounts or skills goes in parts, and the page asks for each in turn.
-3. Sign in to each account under **Left for you**. [**Sign in**](#sign-in-to-an-agent-account) gets you a link and a code, and you open no terminal.
-
-A copy only adds. What that machine has stays, and it changes no account there. When a copy stops halfway, what it added stays, and **Try again** goes on with the rest.
-
-A copy brings the agents, apps, tools and skills chosen for devbox, and the Claude Code and Codex accounts in T3 Code, each with its id, name and color.
-
-It leaves out:
-
-- Every login, accounts of other agents, and accounts that are turned off.
-- What you installed yourself.
-- T3 Code's other settings, agent rules, MCP servers and repositories.
-- The system. [t3os](machine.md#a-machine-with-t3os) has an installer of its own, which erases the whole disk.
-
-How it goes:
-
-- Each account it adds signs in to a folder of its own, `~/.agent-accounts/<id>`. The page only names an account. The machine makes the folder.
-- When that machine has another account by the same id, the page says so and copies the rest.
-- Installing an agent or Board restarts T3 Code, which ends the agent sessions open there. The page names what does so before you start. For any other restart, the copy stops while sessions are open and asks first.
-- A copy runs `devbox up`. Something you dropped there earlier that devbox could not remove yet [comes off then](machine.md#what-stays-when-you-run-it-again), as in any run.
-- The machine has to trust the hub and run a devbox that can copy. The page says which of the two is missing.
-
 ## Sign in to an agent account
 
-An owner can sign the Claude Code and Codex accounts of a machine in from the page: under **Left for you** once a setup is copied, and on the **Factory** page at any time. The machine runs the agent's own sign-in, and the login stays there.
+An owner can sign the Claude Code and Codex accounts of a machine in from the page: one after the other [from their setup](setups.md#sign-in-to-every-account), and on the **Factory** page at any time. The machine runs the agent's own sign-in, and the login stays there.
 
 1. Select **Sign in** next to an account that is not signed in.
 2. Sign out at claude.ai or chatgpt.com when your browser is still signed in to the account before this one, or open the link in a private window. Otherwise you sign in to that one again.

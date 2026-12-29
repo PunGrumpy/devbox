@@ -52,7 +52,7 @@ Use the part before you draw one.
 | Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |
 | A way to add what a page lacks, such as Board on Activity | `AddLink`, or `addingStore.open` from a menu | `adding.tsx` |
 | A form that may be in the add dialog | `useAddPhase`, so a closed dialog keeps its answer | `around.ts` |
-| A prompt and a shell, drawn from the files of a set | `Shell` on a `Ground` | `dotfiles-shell.tsx` |
+| A prompt and a shell, drawn from the files of a setup | `Shell` on a `Ground` | `dotfiles-shell.tsx` |
 | An entry of the Marketplace on its brand's own colour | `EntryTile`, in the Marketplace and its dialog alone | `market-tile.tsx` |
 
 A card has at most one `PRIMARY`. A row has none, since a list of filled buttons says that everything comes first.
@@ -66,7 +66,7 @@ Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. N
 - A tile keeps its brand's own colour, so that a person finds an entry by the look they know. A hairline around it keeps a black tile apart from a dark page, and a white one from a light page.
 - A picture may show a window with a shadow under it, on a tint of the entry's colour, since it is a picture of a page and not a part of one. It is drawn with the page's own marks and says nothing to a screen reader.
 
-Dotfiles has one, for the same reason: the picture of a shell is dark in both themes and has the colours of a terminal, on a tint that each set keeps. The colours come from the set's files as one of a fixed list or as a checked `#rrggbb`, and no other text of a file reaches a style. A sentence in its place tells a screen reader what the prompt shows.
+The files of a setup have one, for the same reason: the picture of a shell is dark in both themes and has the colours of a terminal, on a tint that each setup keeps. The colours come from its files as one of a fixed list or as a checked `#rrggbb`, and no other text of a file reaches a style. A sentence in its place tells a screen reader what the prompt shows.
 
 ## Type and space
 

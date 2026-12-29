@@ -81,7 +81,7 @@ The People page, under Settings, shows who may use the hub and what each of them
 | --- | --- |
 | `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go, the names and versions of the [dotfiles](dotfiles.md), what each [setup](#ask-for-a-setup) has and which machines share it, and which agents have a [token](#give-an-agent-a-token-of-its-own) |
 | `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
-| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [copy a setup](manage-machines.md#copy-a-setup), [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), [clear disk space](manage-machines.md#get-disk-space-back), pair, publish, connect Cloudflare, let people in, give agents tokens, choose where notices go, change [setups](#ask-for-a-setup), and read, save and give out [dotfiles](dotfiles.md) |
+| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), [clear disk space](manage-machines.md#get-disk-space-back), pair, publish, connect Cloudflare, let people in, give agents tokens, choose where notices go, change [setups](setups.md) and give machines what is in them, and read, save and give out [dotfiles](dotfiles.md) |
 
 | Request | What it does |
 | --- | --- |
@@ -345,7 +345,7 @@ The machine reports each project with what it was last set to, in `spec`, so a c
 
 ## Ask for a setup
 
-A setup is what machines share under one name: lists of agents, apps, tools, skills and accounts, and the [files](dotfiles.md) saved under the same name. The hub keeps it. These requests change the lists and nothing on a machine, and no page shows them yet. An agent's token gets none of them.
+A setup is what machines share under one name: lists of agents, apps, tools, skills and accounts, and the [files](dotfiles.md) saved under the same name. The hub keeps it. These requests change the lists and nothing on a machine. [The page](setups.md) asks a machine for what it lacks in a request of its own. An agent's token gets none of them.
 
 | Request | Who | What it does | Answer |
 | --- | --- | --- | --- |
