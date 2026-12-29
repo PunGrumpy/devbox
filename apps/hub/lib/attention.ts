@@ -660,7 +660,7 @@ const SAID: Sayings = {
     action: {
       href: hrefOf({ kind: "agents", machine: item.machine }),
       kind: "link",
-      label: "View agents",
+      label: "View factory",
     },
     detail: "In a Rex session.",
     sentence: `${item.sentence}.`,

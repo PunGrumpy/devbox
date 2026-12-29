@@ -176,7 +176,6 @@ describe("the page before the hub has answered", () => {
     ["#/machines?state=offline", "offline"],
     ["#/projects?state=look", "look"],
     ["#/releases?state=failed", "failed"],
-    ["#/agents", "all"],
     ["#/machines/edge-7/logs", "logs"],
     ["#/projects/edge-7/shop/logs", "logs"],
   ])("marks the tab %s is on", async (address, tab) => {
@@ -191,7 +190,7 @@ describe("the page before the hub has answered", () => {
 
   test.each([
     ["#/", "Fullest memory"],
-    ["#/agents", "Accounts"],
+    ["#/agents", "Needs you"],
     ["#/backups/setup", "Where they go"],
     ["#/copy?from=edge-7&to=edge-9", "edge-9"],
     ["#/marketplace", "Coding agents"],
@@ -199,6 +198,7 @@ describe("the page before the hub has answered", () => {
     ["#/marketplace/installed", "Installed"],
     ["#/marketplace/slack", "Slack"],
     ["#/topology", "Find on the map"],
+    ["#/dotfiles", "Dotfiles"],
     ["#/machines/edge-7", "Usage"],
     ["#/new", opsSaid(SERVER_START.draft.ops)],
     ["#/new/provider", SUMMARY],
@@ -223,6 +223,10 @@ describe("the page before the hub has answered", () => {
     "#/activity",
     "#/projects",
     "#/topology",
+    "#/dotfiles",
+    "#/dotfiles/devbox",
+    "#/dotfiles/devbox/use",
+    "#/dotfiles/devbox/changes",
     "#/marketplace",
     "#/marketplace/installed",
     "#/marketplace/claude",

@@ -1,5 +1,6 @@
 import { copyFleet, joinedCopy } from "./copies";
 import type { FakeMachine, Snapshot } from "./fake-hub";
+import { busyFrom, crowdFrom, quietFrom } from "./fleets";
 import { NO_AGENTS, worstAgents } from "./other-agents";
 import type { FakeWork } from "./t3-work";
 import { oneUser, worstUsers } from "./users";
@@ -9,7 +10,8 @@ import { YOURS, yoursFrom } from "./yours";
  * The fake hub's other datasets, which the page's dev-only switch picks with the `devbox-data`
  * cookie: the demo as it is, the worst a real fleet sends, no machine at all, one machine with
  * every count at one, four with no project and two of them without devboxd, two servers with no
- * project beside a laptop and a desktop, a fleet of 240, and one to copy a setup in. Each is made from the demo's snapshot
+ * project beside a laptop and a desktop, a fleet of 240, one to copy a setup in, twelve machines with
+ * sixty agents, one with two hundred, and two with none. Each is made from the demo's snapshot
  * at the same boundary the page reads, so nothing in the page knows which it got.
  */
 export const DATASETS = [
@@ -21,6 +23,9 @@ export const DATASETS = [
   "yours",
   "many",
   "copies",
+  "busy",
+  "crowd",
+  "quiet",
 ] as const;
 
 export type Dataset = (typeof DATASETS)[number];
@@ -504,6 +509,18 @@ const few = (snapshot: Snapshot) => {
   } satisfies Snapshot;
 };
 
+const madeFrom = (
+  snapshot: Snapshot,
+  fleet: (from: FakeMachine) => FakeMachine[]
+) => {
+  const from = snapshot.machines.find(({ name }) => name === "edge-7");
+
+  return {
+    ...kept(snapshot, new Set()),
+    machines: from === undefined ? [] : fleet(from),
+  } satisfies Snapshot;
+};
+
 const yours = (snapshot: Snapshot) => {
   const from = snapshot.machines.find(({ name }) => name === "edge-7");
 
@@ -633,6 +650,18 @@ export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
 
     case "copies": {
       return copies(snapshot);
+    }
+
+    case "busy": {
+      return madeFrom(snapshot, busyFrom);
+    }
+
+    case "crowd": {
+      return madeFrom(snapshot, crowdFrom);
+    }
+
+    case "quiet": {
+      return madeFrom(snapshot, quietFrom);
     }
 
     case "demo": {

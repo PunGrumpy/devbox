@@ -103,6 +103,11 @@ const turn = async (stage: Stage, step: Turn) => {
       break;
     }
 
+    case "dotfiles": {
+      await stage.saveDotfiles(step.set);
+      break;
+    }
+
     case "fate": {
       stage.setFate(step.way, step.fate);
       break;

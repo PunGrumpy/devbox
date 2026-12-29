@@ -138,11 +138,19 @@ const SignedOut = ({
 };
 
 interface CardProps extends SignedOutProps {
+  isElsewhere: boolean;
   isNamed: boolean;
 }
 
-const Card = ({ account: each, isNamed, machine, signingIns }: CardProps) => {
+const Card = ({
+  account: each,
+  isElsewhere,
+  isNamed,
+  machine,
+  signingIns,
+}: CardProps) => {
   const { account, standing } = each;
+  const isOut = standing === "signed-out";
 
   const about = [account.plan, isNamed ? `on ${each.machine}` : null].filter(
     (words) => words !== null
@@ -159,11 +167,13 @@ const Card = ({ account: each, isNamed, machine, signingIns }: CardProps) => {
           {about.join(" ")}
         </Clipped>
       </div>
-      {standing === "signed-out" ? (
+      {isOut && isElsewhere ? (
+        <p className="flex min-h-7 items-center text-xs">Not signed in</p>
+      ) : null}
+      {isOut && !isElsewhere ? (
         <SignedOut account={each} machine={machine} signingIns={signingIns} />
-      ) : (
-        <Limits account={each} />
-      )}
+      ) : null}
+      {isOut ? null : <Limits account={each} />}
     </li>
   );
 };
@@ -192,6 +202,8 @@ const useStill = (accounts: readonly FleetAccount[]) => {
 
 interface AccountsProps {
   accounts: readonly FleetAccount[];
+  /** The key of the account another part of the page signs in to, so that this one does not offer it too. */
+  elsewhere?: string | null;
   machines: readonly Machine[];
 }
 
@@ -201,7 +213,11 @@ interface AccountsProps {
  * One that waited for a sign-in keeps its place once it has it, so nothing moves under a person who
  * works through them.
  */
-export const Accounts = ({ accounts, machines }: AccountsProps) => {
+export const Accounts = ({
+  accounts,
+  elsewhere = null,
+  machines,
+}: AccountsProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const cards = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -249,6 +265,7 @@ export const Accounts = ({ accounts, machines }: AccountsProps) => {
             : [
                 <Card
                   account={each}
+                  isElsewhere={each.key === elsewhere}
                   isNamed={isNamed}
                   key={each.key}
                   machine={machine}

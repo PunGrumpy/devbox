@@ -169,6 +169,16 @@ const Shortcuts = ({ offers, search }: ShortcutsProps) => (
           <Keys keys={["↑"]} /> <Keys keys={["↓"]} />
         </Pressed>
       </Setting>
+      <Setting about="On the Factory page." name="Next or previous">
+        <Pressed>
+          <Keys keys={["J"]} /> <Keys keys={["K"]} />
+        </Pressed>
+      </Setting>
+      <Setting about="On the Factory page." name="Hide or show the floor">
+        <Pressed>
+          <Keys keys={["F"]} />
+        </Pressed>
+      </Setting>
     </SettingCard>
     <section aria-labelledby="go-to">
       <h2 className="text-muted mb-2 text-sm" id="go-to">

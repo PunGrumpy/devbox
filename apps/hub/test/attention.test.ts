@@ -272,14 +272,14 @@ describe("what needs attention", () => {
   test("an agent in Rex that waits for you or has failed is urgent, and leads to that machine's agents", () => {
     expect(sentences([machine("edge-7", { rex })])).toEqual([
       {
-        action: "View agents",
+        action: "View factory",
         detail: "In a Rex session.",
         machine: "edge-7",
         sentence: "Codex in api refactor is waiting for you.",
         severity: "urgent",
       },
       {
-        action: "View agents",
+        action: "View factory",
         detail: "In a Rex session.",
         machine: "edge-7",
         sentence: "Claude Code in migrations failed.",
@@ -873,10 +873,10 @@ describe("where an item leads", () => {
     ]);
   });
 
-  test("an agent opens the Agents page, showing that machine's agents", () => {
+  test("an agent opens the Factory page, showing that machine's agents", () => {
     expect(hrefs([machine("edge 7", { rex })])).toEqual([
-      ["View agents", "#/agents?machine=edge+7"],
-      ["View agents", "#/agents?machine=edge+7"],
+      ["View factory", "#/agents?machine=edge+7"],
+      ["View factory", "#/agents?machine=edge+7"],
     ]);
   });
 

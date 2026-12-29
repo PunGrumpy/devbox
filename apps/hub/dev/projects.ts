@@ -526,9 +526,12 @@ const listIn = (dataset: Dataset) => {
       return worst();
     }
 
+    case "busy":
     case "copies":
+    case "crowd":
     case "empty":
     case "few":
+    case "quiet":
     case "yours": {
       return [];
     }
