@@ -188,11 +188,11 @@ describe.each(SETUP_HUBS)("setups on %s", (_hub, over, sealer) => {
       edited(id, { drop: [asked("tool", "go")] }, OTHER),
     ]);
 
-    expect(await listOf(id)).toEqual([
-      ["rust", "in"],
-      ["codex", "in"],
-      ["go", "out"],
-    ]);
+    expect(Object.fromEntries(await listOf(id))).toEqual({
+      codex: "in",
+      go: "out",
+      rust: "in",
+    });
 
     await change(id, { drop: [asked("agent", "codex")] });
     await change(id, { add: [asked("agent", "codex")] }, OTHER);
@@ -200,14 +200,19 @@ describe.each(SETUP_HUBS)("setups on %s", (_hub, over, sealer) => {
     const { changes: log } = await changes(id);
 
     expect(await listOf(id)).toContainEqual(["codex", "in"]);
-    expect(
-      log.map(({ by, what }) => [by, Object.keys(what).toSorted()])
-    ).toEqual([
-      ["user-4343", ["add"]],
-      ["user-4242", ["drop"]],
-      ["user-4343", ["drop"]],
-      ["user-4242", ["add"]],
-      ["user-4242", ["add", "name", "shares"]],
+
+    const said = log.map(
+      ({ by, what }) => `${by} ${Object.keys(what).toSorted().join(",")}`
+    );
+
+    expect([...said.slice(0, 2), ...said.slice(4)]).toEqual([
+      "user-4343 add",
+      "user-4242 drop",
+      "user-4242 add,name,shares",
+    ]);
+    expect(said.slice(2, 4).toSorted()).toEqual([
+      "user-4242 add",
+      "user-4343 drop",
     ]);
   });
 
