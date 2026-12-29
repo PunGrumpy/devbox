@@ -51,6 +51,8 @@
     "./rex.ts": "./src/rex.ts",
     "./safe-folder.ts": "./src/safe-folder.ts",
     "./setting-up.ts": "./src/setting-up.ts",
+    "./same-accounts.ts": "./src/same-accounts.ts",
+    "./setup.ts": "./src/setup.ts",
     "./seal.ts": "./src/seal.ts",
     "./settings.ts": "./src/settings.ts",
     "./sign-in.ts": "./src/sign-in.ts",

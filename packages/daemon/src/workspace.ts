@@ -39,6 +39,7 @@ import {
 import type { Scope } from "@devbox/machine/unit-scope.ts";
 import {
   codeRevision,
+  workspaceHubFile,
   workspaceStartedFile,
   workspaceUnitFile,
 } from "@devbox/machine/workspace-unit.ts";
@@ -58,7 +59,7 @@ import { constVoid } from "effect/Function";
 import { actionsHere, NOT_DONE, refuse } from "./actions.ts";
 import type { Action, Reply } from "./actions.ts";
 import { storageWatch } from "./clean.ts";
-import { hubJoinFile, tradedFile } from "./dial.ts";
+import { hubJoinFile, tradedFile, writeSecret } from "./dial.ts";
 import { doctorHere } from "./doctor.ts";
 import { flagValue, sameOrigin, withoutHub } from "./leave.ts";
 import { halfHere } from "./report.ts";
@@ -152,6 +153,9 @@ const connectLines = (socket: string, offer: (event: Event) => void) =>
     } satisfies Line;
   });
 
+const keepHubKey = (home: string, key: string) =>
+  writeSecret(workspaceHubFile(home), `${key}\n`);
+
 const Forwarded = Schema.fromJsonString(Schema.Struct({ id: Schema.String }));
 
 const answered = (id: string, replied: Reply) =>
@@ -171,7 +175,35 @@ const refusalOf = (request: Option.Option<{ readonly do: string }>) => {
     : refuse(400, NOT_DONE);
 };
 
-const answerOf = (actions: ReadonlyMap<string, Action>, text: string) =>
+const hubKeyHere = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const kept = yield* fs
+      .readFileString(workspaceHubFile(home))
+      .pipe(Effect.option);
+
+    let known = Option.flatMap(kept, (text) =>
+      Schema.decodeUnknownOption(PublicKey)(text.trim())
+    );
+
+    return {
+      known: () => Option.getOrUndefined(known),
+      learn: (key: string) =>
+        Effect.gen(function* () {
+          if (!Option.contains(known, key)) {
+            known = Option.some(key);
+            yield* Effect.ignore(keepHubKey(home, key));
+          }
+        }),
+    };
+  });
+
+const answerOf = (
+  actions: ReadonlyMap<string, Action>,
+  text: string,
+  asks: (key: string) => Effect.Effect<void, never, FileSystem.FileSystem>
+) =>
   Effect.gen(function* () {
     const read = Schema.decodeUnknownOption(ToAgent)(text);
 
@@ -188,6 +220,7 @@ const answerOf = (actions: ReadonlyMap<string, Action>, text: string) =>
     }
 
     const asked = read.value;
+    yield* asks(asked.key);
     const request = unverifiedRequestOf(asked.body);
     const action = Option.flatMapNullishOr(request, (r) => actions.get(r.do));
 
@@ -269,7 +302,9 @@ export const agent = (options: AgentOptions) =>
       untrust: constVoid,
     });
 
-    const { signIn, t3Reader } = yield* signInsHere({
+    const hubKey = yield* hubKeyHere(options.home);
+
+    const { signIn, t3ReaderFor } = yield* signInsHere({
       home: options.home,
       who: "workspace",
       t3Reader: options.t3Reader,
@@ -281,6 +316,7 @@ export const agent = (options: AgentOptions) =>
     ]);
 
     const say = yield* logNews;
+    const t3Reader = t3ReaderFor(hubKey.known);
 
     const sendHalf = (line: Line) =>
       Effect.flatMap(halfHere({ ...options, doctor, t3Reader }), (half) =>
@@ -332,7 +368,7 @@ export const agent = (options: AgentOptions) =>
           return (yield* moment).steady - openedAt;
         }
 
-        yield* answerOf(actions, event.text).pipe(
+        yield* answerOf(actions, event.text, hubKey.learn).pipe(
           Effect.flatMap((text) =>
             Effect.sync(() => {
               Option.map(text, line.send);
@@ -838,6 +874,12 @@ const adopt = Command.make(
         });
       }
 
+      const [key, ...others] = trust;
+
+      if (key !== undefined && others.length === 0) {
+        yield* Effect.ignore(keepHubKey((yield* Locations).home, key));
+      }
+
       yield* startAgent(gated.scope, gated.recorded.value);
       yield* retireSpoke(gated.recorded.value, hub, trust);
     })
@@ -880,6 +922,10 @@ const release = Command.make("release", {}, () =>
         removed = true;
       }
     }
+
+    yield* fs
+      .remove(workspaceHubFile(home), { force: true })
+      .pipe(Effect.ignore);
 
     yield* fs.remove(workspaceStartedFile(home), { force: true }).pipe(
       Effect.mapError(

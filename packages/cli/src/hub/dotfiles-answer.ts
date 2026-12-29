@@ -14,6 +14,7 @@ import {
 } from "@devbox/machine/dotfiles.ts";
 import type {
   DotFile,
+  DotLists,
   DotSet,
   Manifest,
   Trouble,
@@ -34,6 +35,7 @@ import type {
   DotfilesAsk,
   DotfilesChange,
 } from "./dotfiles-ask.ts";
+import { movedLists, NO_LISTS } from "./dotfiles-move.ts";
 import { fileName, newSetId, versionName } from "./dotfiles-store.ts";
 import type {
   Coded,
@@ -177,7 +179,12 @@ interface ReadVersion {
   readonly set: DotSet;
 }
 
-const readVersion = (id: string, n: number, asking: DotfilesAsking) =>
+const readVersion = (
+  id: string,
+  n: number,
+  asking: DotfilesAsking,
+  machine: string | null = null
+) =>
   Effect.gen(function* () {
     if (id === DEVBOX_SET) {
       return n === DEVBOX_VERSION.n
@@ -218,10 +225,13 @@ const readVersion = (id: string, n: number, asking: DotfilesAsking) =>
       asking
     );
 
+    const { files } = yield* setIn(manifest, texts);
+    const lists = yield* using(() => dotfiles.setups.lists(id, machine));
+
     return {
       name,
       version: shownVersion(version.value),
-      set: yield* setIn(manifest, texts),
+      set: { ...lists, files },
     } satisfies ReadVersion;
   });
 
@@ -240,12 +250,15 @@ const listing = ({ dotfiles, key, machines, now }: DotfilesAsking) =>
     dotfiles.heard(machines(), key, now());
     const versions = dotfiles.versions();
 
-    const own = dotfiles.sets().map(({ id, name }) => ({
-      id,
-      name,
-      kind: "own",
-      versions: versions.filter(({ set }) => set === id).map(shownVersion),
-    }));
+    const own = dotfiles.sets().flatMap(({ id, name }) => {
+      const kept = versions.flatMap((version) =>
+        version.set === id ? [shownVersion(version)] : []
+      );
+
+      return kept.length === 0
+        ? []
+        : [{ id, name, kind: "own", versions: kept }];
+    });
 
     return json(200, {
       canSave: Option.isSome(dotfiles.sealer),
@@ -258,12 +271,15 @@ const listing = ({ dotfiles, key, machines, now }: DotfilesAsking) =>
           versions: [DEVBOX_VERSION],
         },
       ],
-      machines: dotfiles.machines().map(({ at, hash, machine, set }) => ({
-        set,
-        hash,
-        name: machine,
-        at: new Date(at).toISOString(),
-      })),
+      machines: dotfiles
+        .machines()
+        .map(({ at, given, hash, machine, set }) => ({
+          set,
+          hash,
+          given,
+          name: machine,
+          at: new Date(at).toISOString(),
+        })),
     });
   });
 
@@ -346,7 +362,8 @@ const askedAbout = (
 };
 
 const wholeOf = (
-  { agents, files, skills, tools }: Adding | Changing,
+  { files }: Adding | Changing,
+  lists: DotLists,
   sealer: Sealer,
   asking: DotfilesAsking
 ) =>
@@ -370,8 +387,18 @@ const wholeOf = (
       whole.push({ path, runs, text });
     }
 
-    return { agents, skills, tools, files: whole } satisfies DotSet;
+    return { ...lists, files: whole } satisfies DotSet;
   });
+
+const listsIn = (asked: DotfilesChange) => {
+  if (asked.ask !== "add-dotfiles" || asked.save === null) {
+    return NO_LISTS;
+  }
+
+  const { agents = [], skills = [], tools = [] } = asked.save;
+
+  return { agents, skills, tools } satisfies DotLists;
+};
 
 const newerThan = (id: string, { dotfiles }: DotfilesAsking) =>
   Effect.flatMap(
@@ -394,14 +421,21 @@ interface Target {
   readonly from: number | null;
 }
 
+const hashOfFiles = (files: DotSet["files"]) =>
+  Effect.promise(
+    async () => await hashOf(await manifestOf({ ...NO_LISTS, files }))
+  );
+
 const sealing = (
   { files, ...lists }: DotSet,
   { from, id, name }: Target,
   {
+    before,
     by,
     save,
     sealer,
   }: {
+    readonly before: DotSet | null;
     readonly by: DotfilesAsking["by"];
     readonly save: Adding | Changing;
     readonly sealer: Sealer;
@@ -409,8 +443,12 @@ const sealing = (
 ) =>
   Effect.gen(function* () {
     const manifest = yield* Effect.promise(
-      async () => await manifestOf({ ...lists, files })
+      async () => await manifestOf({ ...NO_LISTS, files })
     );
+
+    const holds = yield* hashOfFiles(files);
+
+    const held = before === null ? null : yield* hashOfFiles(before.files);
 
     const { files: rows } = manifest;
     const texts = new Map(rows.map((row, i) => [row.sha256, files[i]?.text]));
@@ -434,9 +472,11 @@ const sealing = (
       name,
       from,
       added,
+      lists,
+      hash: holds,
+      isSame: held === holds,
       what: save.what,
       by: loginOf(by),
-      hash: yield* Effect.promise(async () => await hashOf(manifest)),
       manifest: yield* Effect.promise(
         async () =>
           await sealer.seal(
@@ -504,17 +544,22 @@ const saving = (
       }
     }
 
-    const set = yield* wholeOf(save, sealer, asking);
+    const set = yield* wholeOf(save, listsIn(asked), sealer, asking);
     yield* notFit(troublesIn(set, name, save.what));
 
     const before =
-      from === null
+      from === null || from === 0
         ? null
         : yield* Effect.map(readVersion(id, from, asking), (read) => read.set);
 
     yield* askedAbout(set, save, before);
 
-    const sealed = yield* sealing(set, target, { by, save, sealer });
+    const sealed = yield* sealing(set, target, {
+      before,
+      by,
+      save,
+      sealer,
+    });
 
     const why = yield* using(() => {
       if (Option.isNone(stillOwner(by, people))) {
@@ -594,17 +639,27 @@ const nameOf = (id: string, { dotfiles }: DotfilesAsking) =>
         )
       );
 
-const given = (coded: Coded, asking: DotfilesAsking) =>
-  Effect.map(readVersion(coded.set, coded.n, asking), (read) =>
-    json(200, {
-      hub: asking.key,
-      id: coded.set,
-      name: read.name,
-      n: coded.n,
-      hash: read.version.hash,
-      ...wholeSet(read.set),
-    })
-  );
+const given = (
+  { n, set: id }: Coded,
+  machine: string | null,
+  asking: DotfilesAsking
+) =>
+  Effect.gen(function* () {
+    const { dotfiles, key, now } = asking;
+    const { name, set } = yield* readVersion(id, n, asking, machine);
+
+    const hash = yield* Effect.promise(
+      async () => await hashOf(await manifestOf(set))
+    );
+
+    if (id !== DEVBOX_SET) {
+      yield* using(() => {
+        dotfiles.gave(id, hash, n, now());
+      });
+    }
+
+    return json(200, { id, name, n, hash, hub: key, ...wholeSet(set) });
+  });
 
 const taking = (
   { code, machine }: Extract<DotfilesAsk, { readonly ask: "take-dotfiles" }>,
@@ -636,7 +691,7 @@ const taking = (
           about: machine === undefined ? taken : { ...taken, on: machine },
         },
       },
-      replied(given(coded.value, asking))
+      replied(given(coded.value, machine ?? null, asking))
     );
   });
 
@@ -710,4 +765,9 @@ const answering = (asked: DotfilesAsk, asking: DotfilesAsking) => {
  * version go in the hub's record by the name of the set, and nothing a file says ever does.
  */
 export const answerDotfiles = (asked: DotfilesAsk, asking: DotfilesAsking) =>
-  replied(answering(asked, asking));
+  replied(
+    Effect.andThen(
+      Effect.mapError(movedLists(asking.dotfiles), () => NOT_ANSWERED),
+      answering(asked, asking)
+    )
+  );

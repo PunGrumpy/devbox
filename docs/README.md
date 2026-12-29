@@ -56,5 +56,5 @@ The hub, the command line and these docs mean the same thing by each word.
 | project | A repo or an image that runs on one machine behind its own domains. See [Deploy projects](projects.md). |
 | release | One version of a project, built once. A rollback goes to the one before, which stays on the machine. |
 | database | A PostgreSQL server that runs on one machine, with its data. See [Run databases](databases.md). |
-| set | Dotfiles under one name, with the agents, tools and skills that go with them. Each save is a version. See [Keep your dotfiles on the hub](dotfiles.md). |
+| setup | What machines share under one name: agents, apps, tools, skills, accounts and files. See [Keep your dotfiles on the hub](dotfiles.md) for its files. |
 | run | One job the hub had a machine do, such as an update or an install. A machine does one at a time. See [Activity](manage-machines.md#activity). |

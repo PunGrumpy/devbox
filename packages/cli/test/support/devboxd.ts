@@ -174,6 +174,8 @@ interface Playing {
   readonly noticePlaces?: NoticePlaces;
   readonly dotfiles?: Dotfiles;
   readonly people?: People;
+  /** Machines the hub lists beside the known one, which are off. */
+  readonly others?: readonly string[];
   /** What the known machine says of its dotfiles. */
   readonly has?: DotfilesHere | null;
   /** Takes what the hub posts anywhere but to a machine. */
@@ -228,6 +230,7 @@ export const workerOver = ({
   dotfiles = noDotfiles(),
   has,
   noticePlaces = noNoticePlaces(),
+  others = [],
   post = NO_HTTP.post,
   projects = {},
   people = nobody(),
@@ -242,7 +245,9 @@ export const workerOver = ({
   const challenges = newChallenges();
   const now = Date.now();
 
-  const names = [...new Set([KNOWN_MACHINE, ...Object.keys(projects)])];
+  const names = [
+    ...new Set([KNOWN_MACHINE, ...others, ...Object.keys(projects)]),
+  ];
 
   for (const name of names) {
     take(kv, enroll(kv, name, now).code, now);
@@ -334,6 +339,7 @@ export const machineOver = ({
   dotfiles = noDotfiles(),
   has,
   noticePlaces = noNoticePlaces(),
+  others = [],
   people = nobody(),
   post = NO_HTTP.post,
   record = emptyRecord(),
@@ -390,7 +396,10 @@ export const machineOver = ({
             t3Port: 3773,
             tunnels: Semaphore.makeUnsafe(1),
             by: askerOf(asking?.caller ?? SIGNED_IN),
-            machines: [{ name: KNOWN_MACHINE, dotfiles: has }],
+            machines: [
+              { name: KNOWN_MACHINE, dotfiles: has },
+              ...others.map((name) => ({ name })),
+            ],
           }).pipe(
             Effect.provide(Layer.merge(Layer.succeed(Http, http), noStore))
           )

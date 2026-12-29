@@ -31,7 +31,7 @@ export const standingsOf = (
   machines: readonly Machine[]
 ) =>
   shelf.machines
-    .flatMap(({ hash, name, set }) => {
+    .flatMap(({ hash, name, set, given = hash }) => {
       if (set !== id) {
         return [];
       }
@@ -45,8 +45,8 @@ export const standingsOf = (
           machine,
           name,
           behind: at === -1 ? null : at,
-          changed: has?.hash === hash ? has.changed : [],
-          more: has?.hash === hash ? has.more : 0,
+          changed: has?.hash === given ? has.changed : [],
+          more: has?.hash === given ? has.more : 0,
           version: versions[at] ?? null,
         } satisfies Standing,
       ];

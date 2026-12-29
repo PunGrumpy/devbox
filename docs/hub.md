@@ -79,9 +79,9 @@ The People page, under Settings, shows who may use the hub and what each of them
 
 | Role | May |
 | --- | --- |
-| `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go, the names and versions of the [dotfiles](dotfiles.md), and which agents have a [token](#give-an-agent-a-token-of-its-own) |
+| `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go, the names and versions of the [dotfiles](dotfiles.md), what each [setup](#ask-for-a-setup) has and which machines share it, and which agents have a [token](#give-an-agent-a-token-of-its-own) |
 | `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
-| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [copy a setup](manage-machines.md#copy-a-setup), [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), [clear disk space](manage-machines.md#get-disk-space-back), pair, publish, connect Cloudflare, let people in, give agents tokens, choose where notices go, and read, save and give out [dotfiles](dotfiles.md) |
+| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [copy a setup](manage-machines.md#copy-a-setup), [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), [clear disk space](manage-machines.md#get-disk-space-back), pair, publish, connect Cloudflare, let people in, give agents tokens, choose where notices go, change [setups](#ask-for-a-setup), and read, save and give out [dotfiles](dotfiles.md) |
 
 | Request | What it does |
 | --- | --- |
@@ -342,6 +342,43 @@ A project's body names [all its fields](projects.md#set-up-a-project). `source` 
 ```
 
 The machine reports each project with what it was last set to, in `spec`, so a change starts from there. `seal` in [`seal.ts`](../packages/machine/src/seal.ts) seals a secret to the project's `sealTo`, and the hub refuses a value in the clear.
+
+## Ask for a setup
+
+A setup is what machines share under one name: lists of agents, apps, tools, skills and accounts, and the [files](dotfiles.md) saved under the same name. The hub keeps it. These requests change the lists and nothing on a machine, and no page shows them yet. An agent's token gets none of them.
+
+| Request | Who | What it does | Answer |
+| --- | --- | --- | --- |
+| `GET /api/setups` | Everybody | Lists the setups | 200 `{"setups": [...]}` |
+| `POST /api/setups` | An owner | Makes one from the body below | 201 `{"id"}` |
+| `PUT /api/setups/<id>` | An owner | Changes what the body names, and leaves the rest | 200, the setup as it is now |
+| `GET /api/setups/<id>/changes` | Everybody | Says who changed what, 50 at a time and the newest first. `?before=<before>` gives the ones before them | 200 `{"changes": [...], "before"}` |
+| `DELETE /api/setups/<id>` | An owner | Stops sharing. Each machine keeps what it has, and the files keep their versions | 200 `{"id"}` |
+
+```json
+{
+  "name": "Everyday",
+  "machines": ["edge-7", "build-2"],
+  "things": [
+    { "kind": "agent", "id": "claude" },
+    { "kind": "skill", "id": "vercel-labs/agent-skills" },
+    {
+      "kind": "account",
+      "id": "claudeAgent:claudeAgent_2",
+      "name": "Work",
+      "about": "#2563eb"
+    }
+  ],
+  "keeps": [{ "machine": "edge-7", "kind": "tool", "id": "go", "want": "has" }]
+}
+```
+
+- **`things`** is the list. A `kind` is `agent`, `app`, `tool`, `skill` or `account`. The `id` of an account is its agent's in T3 Code, a colon and its own, and `about` is its color. A thing that was taken off stays in the answer with `"state": "out"`.
+- **`keeps`** is what is so on one machine alone: `has` for a thing only that one has, and `not` for one it goes without.
+- **A change** has any of `add`, `drop`, `keep`, `join`, `leave` and `name`. `join` and `leave` name machines. `null` as the `want` of a `keep` takes it back. Send only what changes, so that two owners can change two things at once.
+- **A machine** is in one setup at most. When it leaves, what was kept for it alone is forgotten.
+
+A setup holds 64 accounts and 100 skills, 50 machines share one, and a hub has 20 with the dotfiles counted in. A change that does not fit what is there answers 409, and one that names something no machine can have answers 422. Either way nothing is saved, and the answer says why. The [record](#see-who-asked-for-what) names the setup and the ids of what changed, and never the name of an account, since that may be an email.
 
 ## Ask for a database
 

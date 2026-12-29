@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { fleetAccounts } from "@/lib/accounts";
 import {
   AGENT_STATUSES,
   fleetAgents,
@@ -337,9 +338,13 @@ describe("an agent that failed on its account", () => {
   test("is told of the account with the most room, never of one that is signed out", () => {
     const { machine } = failedOn("full", true);
 
-    expect(roomiest(machine, account("full", 100), NOW)?.account.id).toBe(
-      "fresh"
-    );
+    expect(
+      roomiest(
+        fleetAccounts([machine], NOW),
+        machine.name,
+        account("full", 100)
+      )?.account.id
+    ).toBe("fresh");
   });
 
   test("is signed in from the card only when its account is signed out and the machine can do that", () => {

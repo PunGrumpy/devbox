@@ -65,6 +65,10 @@ const VersionNumber = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: 1_000_000 })
 );
 
+const Started = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: 1_000_000 })
+);
+
 const FileSent = Schema.Union([
   Schema.Struct({
     path: Schema.String,
@@ -85,9 +89,9 @@ const Words = Schema.Array(Schema.String);
 const SAVED = {
   what: Schema.String,
   files: Schema.Array(FileSent),
-  agents: Words,
-  skills: Words,
-  tools: Words,
+  agents: Schema.optionalKey(Words),
+  skills: Schema.optionalKey(Words),
+  tools: Schema.optionalKey(Words),
   notSecret: Schema.optionalKey(
     Schema.Array(Schema.Struct({ path: Schema.String, line: Schema.Number }))
   ),
@@ -97,7 +101,7 @@ const Adding = Schema.Struct({ ...SAVED, name: Schema.String });
 
 const Changing = Schema.Struct({
   ...SAVED,
-  from: VersionNumber,
+  from: Started,
   name: Schema.optionalKey(Schema.String),
 });
 

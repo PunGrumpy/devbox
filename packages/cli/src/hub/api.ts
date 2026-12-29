@@ -113,6 +113,9 @@ import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
 import { SETTINGS_PATH, settingsReply } from "./settings.ts";
 import type { HubSettings } from "./settings.ts";
+import { answerSetups } from "./setups-answer.ts";
+import { isSetups, isSetupsAsk, setupsAsk } from "./setups-ask.ts";
+import type { SetupsAsk } from "./setups-ask.ts";
 import { searchSkills, SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import {
@@ -172,6 +175,7 @@ export type Routed =
   | InvitesAsk
   | AccessAsk
   | DotfilesAsk
+  | SetupsAsk
   | RepoAsk
   | RecordAsk;
 
@@ -417,6 +421,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
 
   if (isDotfiles(pathname)) {
     return dotfilesAsk(request);
+  }
+
+  if (isSetups(pathname)) {
+    return setupsAsk(request);
   }
 
   if (pathname === RECORD_PATH) {
@@ -803,6 +811,26 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   });
 };
 
+const answerSets = (
+  asked: DotfilesAsk | SetupsAsk,
+  edge: Edge,
+  saved: Saved,
+  by: Option.Option<Asker>
+) => {
+  const asking = {
+    ...edge,
+    by,
+    key: edge.signer?.key ?? null,
+    machines: () =>
+      servedNow(edge.kv, edge.attachments(), edge.now(), edge.signer, saved)
+        .machines,
+  };
+
+  return isSetupsAsk(asked)
+    ? answerSetups(asked, asking)
+    : answerDotfiles(asked, asking);
+};
+
 /**
  * The reply to a request to the hub on Cloudflare, or the machine whose socket to accept. What it
  * saves goes to the Durable Object's storage, the Cloudflare login sealed with `HUB_STORE_KEY`.
@@ -868,20 +896,8 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
         return yield* answerAccess(routed, { ...edge, by });
       }
 
-      if (isDotfilesAsk(routed)) {
-        return yield* answerDotfiles(routed, {
-          ...edge,
-          by,
-          key: edge.signer?.key ?? null,
-          machines: () =>
-            servedNow(
-              edge.kv,
-              edge.attachments(),
-              edge.now(),
-              edge.signer,
-              saved
-            ).machines,
-        });
+      if (isDotfilesAsk(routed) || isSetupsAsk(routed)) {
+        return yield* answerSets(routed, edge, saved, by);
       }
 
       if (routed.ask === "agent-tokens") {

@@ -14,6 +14,7 @@ devbox is a panel for servers you own: make a machine, set it up, deploy to it a
 - The hub never holds a cloud provider's credentials, and never runs Terraform.
 - The daemon does a fixed list of things, each allowed on the machine itself, each signed and logged. No op runs a command the hub made up. A hub you allow `workspace` can still open a terminal, by publishing the machine and pairing with it. Allow it only to a hub you would give your shell.
 - A file a person keeps on the hub is code too. A machine takes one only from a hub its own user allowed there, or from a line they pasted there. The request names a version a person saved, by its hash. The machine checks each path itself, says what changed, and keeps what was there.
+- A setup is a list of names. The hub gives a machine what is in it only after an owner pressed for exactly those things.
 - devbox deletes only what the machine itself put on a list, and looks at it again right before. A hub names lines of that list, never a path. What cannot be told apart from work stays.
 - You host all of it.
 

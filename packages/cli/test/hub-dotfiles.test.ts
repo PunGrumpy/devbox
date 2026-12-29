@@ -308,7 +308,9 @@ describe.each(HUBS)("dotfiles on %s", (_hub, over, sealer) => {
       SIGNED_IN.user.login,
       "The first one",
     ]);
-    expect(version.hash).toBe(await hashOf(await manifestOf(set)));
+    expect(version.hash).toBe(
+      await hashOf(await manifestOf(dotSet(EVERYDAY.files)))
+    );
     expect(whole).toMatchObject({
       ...set,
       id,
@@ -751,7 +753,7 @@ describe.each(HUBS)("dotfiles on %s", (_hub, over, sealer) => {
 
   test("a code gives its version once, with no sign-in", async () => {
     const { add, change, codeFor, take } = playing();
-    const { id, version } = await add();
+    const { id } = await add();
     await change(id, 1, dotSet([ZSHRC]));
     const code = await codeFor(id, 1);
 
@@ -760,8 +762,8 @@ describe.each(HUBS)("dotfiles on %s", (_hub, over, sealer) => {
 
     expect([first.status, second.status]).toEqual([200, 403]);
     expect(given).toMatchObject({ id, n: 1, hub: SIGNER.key });
-    expect(given.hash).toBe(version.hash);
-    expect(await hashOf(await manifestOf(given))).toBe(version.hash);
+    expect(given.files).toEqual(EVERYDAY.files);
+    expect(await hashOf(await manifestOf(given))).toBe(given.hash);
     expect(String(second.body)).toContain("spent, expired or unknown");
     expect(String(second.body)).not.toContain(code);
   });

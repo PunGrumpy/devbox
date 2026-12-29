@@ -788,7 +788,7 @@ interface Asking {
   readonly now: number;
 }
 
-const NO_LONGER = refuse(
+export const NO_LONGER = refuse(
   403,
   "You are no longer an owner of this hub, so it changed nothing."
 );

@@ -6,6 +6,7 @@ import type {
   WebSocketPair as WorkerSocketPair,
 } from "@cloudflare/workers-types";
 import { Http } from "@devbox/machine/http.ts";
+import { MAX_SETUP_BYTES } from "@devbox/machine/setup.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
 import { isAccess, MAX_ACCESS_BYTES } from "./access-ask.ts";
@@ -59,6 +60,7 @@ import {
 } from "./sample.ts";
 import { sealerOf } from "./sealed.ts";
 import { settingsOf } from "./settings.ts";
+import { isSetups } from "./setups-ask.ts";
 import type { Notice } from "./watch.ts";
 
 /** What the hub uses of a socket a machine holds. */
@@ -156,6 +158,10 @@ const limitOf = (request: HubAsked) => {
 
   if (isDotfiles(pathname)) {
     return maxDotfilesBytes(request.method, pathname);
+  }
+
+  if (isSetups(pathname)) {
+    return MAX_SETUP_BYTES;
   }
 
   if (isInvites(pathname)) {

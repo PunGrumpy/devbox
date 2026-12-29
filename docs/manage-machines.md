@@ -11,7 +11,7 @@ It sees and does only what your user may. On Linux, a hub on Cloudflare can have
 It also reports what your coding agents are at, for the **Factory** page:
 
 - From T3 Code, up to 50 threads that are not settled, archived or deleted, those that wait for you, run or failed first. Each has its title, project name, status, model, account, last change, the number and state of its pull request, and which thread started it.
-- The agent accounts set up in T3 Code: the id, name and color of each, its agent, its plan, whether it is signed in, and how much of its limits it has used. Of the folder it signs in to only a word leaves: the agent's own, one [a copy](#copy-a-setup) made, or another. Of an account that is turned off, only its id leaves.
+- The agent accounts set up in T3 Code: the id, name and color of each, its agent, its plan, whether it is signed in, and how much of its limits it has used. Of the folder it signs in to only a word leaves: the agent's own, one [a copy](#copy-a-setup) made, or another. Of an account that is turned off, only its id leaves. Of the accounts after the first 32, only the id, the name, the agent and whether each is signed in. Of a Claude Code account that is signed in, also [a mark](#which-accounts-are-the-same) that tells the hub which machines have the same one.
 - From Rex, each session's name and the programs in it.
 - Of [every other coding agent](agents.md#see-every-agent) that runs as the same user, up to 50, those that wait for you first: which agent it is, the app it runs in and where in it, the title of its session, the last part of its folder, its status and when that changed. An agent in a Claude home of your own, such as `~/.claude-work`, also has the name in that folder, `work`.
 
@@ -40,6 +40,21 @@ On the machine's page:
 
 - **Update** runs [`devbox update`](machine.md#update-a-machine) there, with the flags the machine was last set up with. It restarts T3 Code when T3 Code has a new version, which ends every agent session.
 - **Pair this device** signs the device you hold in to T3 Code there. The link works for 15 minutes, and the hub keeps no copy.
+
+### When a machine has more to say than fits
+
+A report has a size it never goes over. With very many accounts the machine first names as many as leave a quarter of that room to threads. Then come the plan and the fullest limit of each, and then the other limits. The counts of threads by status are always whole, and the hub is told how many accounts went unnamed.
+
+### Which accounts are the same
+
+Two machines may have one Claude Code account under two names. So the machine sends a mark with each one that is signed in: 8 characters made from the hub's key, the email and the id of the organization. The email and the id themselves never leave, and no log has them.
+
+- A mark says only that two accounts are one. Another hub gets other marks for the same account.
+- The hub takes the marks out before it answers anybody. The page gets a number instead, which is good for that one answer. An agent's token gets neither.
+- The machine looks after a sign-in and once an hour, so an account that changed hands outside devbox keeps its old mark for up to an hour.
+- Of Codex, and of an account whose organization Claude Code does not say, no mark leaves. There the name decides.
+
+Whoever reaches port 3782 on the machine can read the marks, as they can read the names. With the hub's public key, somebody who guesses both the email and the id can check that guess.
 
 ## A machine with t3os on the hub
 

@@ -4,15 +4,7 @@ import path from "node:path";
 
 import { clearInput, fitStorage, STORAGE_BYTES } from "@devbox/daemon/clean.ts";
 import { lockFile } from "@devbox/machine/lock.ts";
-import {
-  CLEARED,
-  KEPT,
-  MAX_LINES,
-  NAME_LENGTH,
-  NAMED_STAYED,
-  REASONS,
-  Storage,
-} from "@devbox/machine/storage.ts";
+import { NAME_LENGTH, Storage } from "@devbox/machine/storage.ts";
 import { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
@@ -33,43 +25,12 @@ import {
   makeHome,
   makeRepo,
 } from "./support/clean.ts";
+import { fullStorage, HUGE, NOT_SIZED } from "./support/full-storage.ts";
 import { readJson } from "./support/json.ts";
 import { poll, statusOf } from "./support/run.ts";
 import { ask, running } from "./support/spoke.ts";
 
 const RUN = "20261210T100000000Z-abcdef";
-
-const HUGE = 98_765_432_109_876;
-
-const NOT_SIZED = new Set(["docker", "apt", "journal"]);
-
-const full = (name: string) =>
-  ({
-    at: "2026-12-29T09:00:00.000Z",
-    back: HUGE,
-    goes: CLEARED.map((kind) => ({ kind, back: HUGE, count: MAX_LINES })),
-    last: {
-      at: "2026-12-29T09:00:00.000Z",
-      back: HUGE,
-      run: RUN,
-      stayed: Array.from({ length: NAMED_STAYED }, () => ({
-        name,
-        kind: "worktrees",
-        why: "no-default-branch",
-      })),
-      stayedCount: 99_999,
-      went: CLEARED.map((kind) => ({ kind, back: HUGE, count: MAX_LINES })),
-    },
-    list: "0123456789abcdef01234567",
-    partial: true,
-    state: "clearing",
-    stays: KEPT.map((kind, i) => ({
-      kind,
-      count: 99_999,
-      reasons: REASONS.map((why) => ({ why, count: 99_999 })),
-      size: NOT_SIZED.has(kind) ? null : HUGE - i,
-    })),
-  }) satisfies Storage;
 
 const sizeOf = (json: string) => Buffer.byteLength(json);
 
@@ -80,7 +41,7 @@ const fit = (storage: Storage, most: number) =>
 
 describe("what a report says of storage", () => {
   test("is whole where it fits", () => {
-    const storage = full("goes");
+    const storage = fullStorage("goes");
     expect(fit(storage, bytesOf(storage))).toEqual(storage);
   });
 
@@ -91,7 +52,7 @@ describe("what a report says of storage", () => {
     ["names of faces", "👨‍👩‍👧‍👦".repeat(8)],
     ["names of quotes", '"'.repeat(NAME_LENGTH)],
   ])("takes no more than its bytes with %s, and is still one", (_, name) => {
-    const storage = full(name);
+    const storage = fullStorage(name);
     const fitted = fit(storage, STORAGE_BYTES);
 
     expect(bytesOf(storage)).toBeGreaterThan(4 * STORAGE_BYTES);
@@ -107,7 +68,7 @@ describe("what a report says of storage", () => {
   });
 
   test("gives up what a person misses least first, and never all but one reason", () => {
-    const storage = full("a-long-name-that-says-what-it-is");
+    const storage = fullStorage("a-long-name-that-says-what-it-is");
     const seen: string[] = [];
 
     for (let most = bytesOf(storage); most >= STORAGE_BYTES; most -= 10) {

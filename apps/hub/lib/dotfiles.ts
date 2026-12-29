@@ -48,6 +48,7 @@ const shelfSchema = z.object({
   machines: z.array(
     z.object({
       at: z.string(),
+      given: z.string().optional(),
       hash: z.string(),
       name: z.string(),
       set: z.string(),
@@ -56,7 +57,10 @@ const shelfSchema = z.object({
   sets: z.array(setSchema),
 });
 
-/** Every set the hub keeps, and which machine has a version of which. */
+/**
+ * Every set the hub keeps, and which machine has a version of which. `hash` is the version's, and
+ * `given` what the machine says it has, since the lists it got with the files are in that one.
+ */
 export type Shelf = z.infer<typeof shelfSchema>;
 
 const wordsSchema = z.array(z.string());
