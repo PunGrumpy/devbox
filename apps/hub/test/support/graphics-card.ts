@@ -11,6 +11,9 @@ import {
   WebGLRenderer,
 } from "three";
 
+/** What a card says of each picture once it `breaks`. */
+export const BROKE = "The graphics card broke";
+
 const STEP = 100;
 const ROOM = 4096;
 
@@ -51,6 +54,7 @@ const nothing = () => null;
 const cardOf = (canvas: EventTarget) => {
   const names: string[] = [];
   const kept = new Set<Thing>();
+  let isBroken = false;
   let isLost = false;
 
   const numberOf = (name: string) => {
@@ -86,6 +90,10 @@ const cardOf = (canvas: EventTarget) => {
   ]);
 
   const partOf = (name: string) => {
+    if (isBroken && name === "clear") {
+      throw new Error(BROKE);
+    }
+
     if (/^[A-Z][\dA-Z_]+$/u.test(name)) {
       return numberOf(name);
     }
@@ -124,6 +132,9 @@ const cardOf = (canvas: EventTarget) => {
 
   return {
     lose,
+    breaks: () => {
+      isBroken = true;
+    },
     comesBack: () => {
       isLost = false;
       canvas.dispatchEvent(new Event("webglcontextrestored"));

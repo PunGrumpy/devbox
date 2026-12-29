@@ -11,7 +11,7 @@ import { createWatch } from "@/world/engine/watch";
 
 /** What a world tells the page it is on. */
 export interface Told {
-  /** The world cannot be drawn, or the graphics card is gone and did not come back. */
+  /** The world cannot be drawn any more: it broke, or the graphics card is gone and did not come back. */
   readonly onFail: () => void;
   readonly onOver: (target: Target | null) => void;
   readonly onPick: (target: Target | null) => void;
@@ -178,9 +178,7 @@ export const openWorld = <Own extends Layout>(
     wake();
   };
 
-  const frame = (at: number) => {
-    raf = 0;
-
+  const goOn = (at: number) => {
     if (!canDraw()) {
       last = null;
 
@@ -216,6 +214,25 @@ export const openWorld = <Own extends Layout>(
     if (!signal.aborted) {
       told.onFail();
     }
+  };
+
+  const trying = async (work: () => Promise<void> | void) => {
+    try {
+      await work();
+    } catch (error) {
+      if (!signal.aborted) {
+        isOpen = false;
+        reportError(error);
+        fail();
+      }
+    }
+  };
+
+  const frame = (at: number) => {
+    raf = 0;
+    void trying(() => {
+      goOn(at);
+    });
   };
 
   const since = (change: Change) => {
@@ -281,18 +298,9 @@ export const openWorld = <Own extends Layout>(
     }
   };
 
-  const tryBegin = async () => {
-    try {
-      await begin();
-    } catch (error) {
-      if (!signal.aborted) {
-        reportError(error);
-        fail();
-      }
-    }
-  };
-
-  const sizes = new ResizeObserver(measure);
+  const sizes = new ResizeObserver(() => {
+    void trying(measure);
+  });
 
   const views = new IntersectionObserver((entries) => {
     isSeen = entries.at(-1)?.isIntersecting ?? true;
@@ -377,7 +385,7 @@ export const openWorld = <Own extends Layout>(
 
   sizes.observe(holder);
   views.observe(holder);
-  void tryBegin();
+  void trying(begin);
 
   return {
     close,

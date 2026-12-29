@@ -11,10 +11,11 @@ import { sceneOf } from "@/world/scene";
 import type { Town } from "@/world/town/plan";
 
 import { seeded } from "../../../packages/cli/test/search/search";
+import { errorsIn } from "./support/errors";
 import { crowdOn, factsOf } from "./support/facts";
-import { graphicsCard } from "./support/graphics-card";
+import { BROKE, graphicsCard } from "./support/graphics-card";
 
-graphicsCard();
+const { cards } = graphicsCard();
 
 const SEEDS = Array.from({ length: 40 }, (_, seed) => seed + 1);
 
@@ -57,6 +58,7 @@ const openSlowly = (hasOwnFonts: boolean) => {
   const holder = document.createElement("div");
   const start = { choices: signed("1"), scene: sceneAt(1) };
   const drawn: Picture = { ...start };
+  const failed = jest.fn<() => void>();
 
   document.body.append(holder);
 
@@ -90,9 +92,7 @@ const openSlowly = (hasOwnFonts: boolean) => {
     holder,
     { ...start, lit: { isNight: true, isStill: false, pace: "lively" } },
     {
-      onFail: () => {
-        opened.reject(new Error("the world did not open"));
-      },
+      onFail: failed,
       onOver: nothing,
       onPick: nothing,
       onReady: opened.resolve,
@@ -106,6 +106,7 @@ const openSlowly = (hasOwnFonts: boolean) => {
 
   return {
     drawn,
+    failed,
     start,
     world,
     until: async (moment: (typeof MOMENTS)[number]) => {
@@ -118,6 +119,30 @@ const openSlowly = (hasOwnFonts: boolean) => {
     },
   };
 };
+
+describe("a world that breaks", () => {
+  test("says so once, reports why, and draws no more", async () => {
+    const { failed, until, world } = openSlowly(false);
+
+    const errors = await errorsIn(async () => {
+      await until("once it is open");
+      expect(failed).not.toHaveBeenCalled();
+      cards.at(-1)?.breaks();
+      await turn();
+      await turn();
+
+      const { frames } = world.meter();
+
+      await world.show(sceneAt(4), "cut");
+      await turn();
+      await turn();
+      expect(world.meter().frames).toBe(frames);
+    });
+
+    expect(errors).toEqual([new Error(BROKE)]);
+    expect(failed).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("what a person sees once a world is open", () => {
   test.each(
