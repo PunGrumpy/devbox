@@ -6,9 +6,13 @@ import {
   mkdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   symlinkSync,
 } from "node:fs";
 import path from "node:path";
+
+import { lockFile } from "@devbox/machine/lock.ts";
+import { Effect } from "effect";
 
 import {
   backOn,
@@ -114,7 +118,7 @@ describe("the files a person has", () => {
   test("a ticked shell file loads the set's alone, and its lines come back", async () => {
     const m = makeMachine();
     write(at(m, ".zshrc"), OWN);
-    chmodSync(at(m, ".zshrc"), 0o640);
+    chmodSync(at(m, ".zshrc"), 0o666);
     const before = filesIn(m.home);
 
     await putFiles(m, [ZSHRC], { pick: [["~/.zshrc"]] });
@@ -170,16 +174,19 @@ describe("the files a person has", () => {
     write(path.join(m.base, "elsewhere/tmux.conf"), "# far away\n");
     symlinkSync(path.join(m.base, "elsewhere/tmux.conf"), at(m, ".tmux.conf"));
     symlinkSync(path.join(m.base, "elsewhere"), at(m, ".made-up"));
+    symlinkSync(path.join(m.base, "elsewhere/bashrc"), at(m, ".bashrc"));
     const before = filesIn(m.base);
 
     const { code, err } = await putFiles(m, [
       TMUX,
       ZSHRC,
+      dotFile(".bashrc"),
       dotFile(".made-up/inside"),
     ]);
 
     expect(code).toBe(0);
     expect(err).toMatch(/~\/\.tmux\.conf +stays: it is a link/u);
+    expect(err).toMatch(/~\/\.bashrc +stays: it is a link/u);
     expect(err).toMatch(/~\/\.made-up\/inside +stays: .*\.made-up is a link/u);
     await backOn(m);
     expect(filesIn(m.base)).toEqual(before);
@@ -222,6 +229,16 @@ describe("the next version", () => {
       ZSHRC.text
     );
     expect(await saidOf(m)).toContain("Everyday, version 1");
+  });
+
+  test("lets a file run that did not before", async () => {
+    const m = makeMachine();
+    await putFiles(m, [{ ...RUNS, runs: false }]);
+    expect(modeOf(at(m, RUNS.path))).toBe(0o600);
+
+    await putNext(m, [RUNS]);
+
+    expect(modeOf(at(m, RUNS.path))).toBe(0o700);
   });
 
   test("asks about a file that was changed here since", async () => {
@@ -267,6 +284,38 @@ describe("the next version", () => {
     const third = await backOn(m);
     expect(third).toMatchObject({ code: 1 });
     expect(third.err).toContain("nothing to go back to");
+  });
+
+  test("keeps what changed since it was put, unless it is ticked on the way back", async () => {
+    const m = makeMachine();
+    const files = [TMUX, dotFile(".vimrc"), dotFile(".inputrc")];
+    await putFiles(m, files);
+    write(at(m, ".tmux.conf"), "# changed here\n");
+    write(at(m, ".vimrc"), "changed here\n");
+    rmSync(at(m, ".inputrc"));
+    symlinkSync(at(m, "elsewhere"), at(m, ".inputrc"));
+
+    const { asked, err } = await backOn(m, { pick: [["~/.vimrc"]] });
+
+    expect(
+      asked.map(({ choices }) => choices.map(({ title }) => title))
+    ).toEqual([["~/.tmux.conf", "~/.vimrc"]]);
+    expect(err).toMatch(/~\/\.inputrc +stays: it is a link/u);
+    expect(read(m, ".tmux.conf")).toBe("# changed here\n");
+    expect(existsSync(at(m, ".vimrc"))).toBe(false);
+    expect(readlinkSync(at(m, ".inputrc"))).toBe(at(m, "elsewhere"));
+  });
+
+  test("leaves a file whose old copy is not what devbox kept", async () => {
+    const m = makeMachine();
+    write(at(m, ".tmux.conf"), "# mine\n");
+    await putFiles(m, [TMUX], { pick: [["~/.tmux.conf"]] });
+    write(keptOn(m, "before/1/home/.tmux.conf"), "damaged\n");
+
+    const { err } = await backOn(m);
+
+    expect(err).toContain("devbox no longer has the old one");
+    expect(read(m, ".tmux.conf")).toBe(TMUX.text);
   });
 
   test("keeps the old files of the last 5 uses", async () => {
@@ -319,6 +368,31 @@ describe("where a file goes", () => {
 });
 
 describe("the question", () => {
+  test("of the way back is a no until the person says yes", async () => {
+    const m = makeMachine();
+    await putFiles(m, [TMUX]);
+    const before = filesIn(m.home);
+
+    const { code } = await backOn(m, { answers: [""] });
+
+    expect(code).toBe(0);
+    expect(filesIn(m.home)).toEqual(before);
+  });
+
+  test("is not asked while another devbox changes the same files", async () => {
+    const m = makeMachine();
+    hubGives(m, await givenBy([TMUX]));
+    const lock = await Effect.runPromise(lockFile(keptOn(m, "lock")));
+
+    const { code, err } = await putOn(m, { answers: [] });
+
+    lock.close();
+    expect(code).toBe(1);
+    expect(err).toContain("another devbox changes this machine's dotfiles now");
+    expect(m.requests).toEqual([]);
+    expect(await putOn(m)).toMatchObject({ code: 0 });
+  });
+
   test("shows each line that changes on d, and asks again", async () => {
     const m = makeMachine();
     write(at(m, ".tmux.conf"), "# mine\n");

@@ -105,6 +105,28 @@ const answered = async (status: number, error: string) => {
   return err;
 };
 
+test("a set whose id is a path is not read at all", async () => {
+  const m = makeMachine();
+  hubGives(m, { ...(await givenBy([ZSHRC])), id: "../made-up" });
+
+  const { code, err } = await putOn(m);
+
+  expect(code).toBe(1);
+  expect(err).toContain("cannot read what the hub sent");
+  expect(filesIn(m.home)).toEqual({});
+});
+
+test("a line that may be a secret is named with its file, without what it says", async () => {
+  const m = makeMachine();
+  const text = "# one\nexport MADE_UP_TOKEN=not-a-real-one-7\n";
+
+  const { code, err } = await putFiles(m, [dotFile(".vimrc", text)]);
+
+  expect(code).toBe(0);
+  expect(err).toMatch(/\.vimrc line 2 holds .+said it is no secret/u);
+  expect(err).not.toContain("not-a-real-one-7");
+});
+
 describe("what a hub answers", () => {
   test("its words for a spent code reach the person", async () => {
     const words = "That code is spent, expired or unknown.";
@@ -151,6 +173,7 @@ test("the machine sends the code and its name, and keeps the code out of its wor
   const { err } = await putFiles(m, [ZSHRC]);
 
   expect(m.requests).toHaveLength(1);
+  expect(m.requests[0]?.mostBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
   expect(m.requests[0]).toMatchObject({
     body: JSON.stringify({
       code: "made-up-code",

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cpSync, existsSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
 import { seeded } from "./search/search.ts";
@@ -29,6 +29,7 @@ const STARSHIP = path.join(import.meta.dir, "../shell/starship.toml");
 
 const FIRST = [
   dotFile(".zshrc", "alias one='true'\n"),
+  dotFile(".bashrc", "alias one='true'\n"),
   dotFile(".tmux.conf", "one\n"),
   dotFile(".vimrc", "one\n"),
   dotFile(".config/starship.toml", "one = 1\n"),
@@ -36,15 +37,19 @@ const FIRST = [
 
 const SECOND = [
   dotFile(".zshrc", "alias two='true'\n"),
+  dotFile(".profile", "alias two='true'\n"),
   dotFile(".tmux.conf", "two\n"),
   dotFile(".local/bin/two", "#!/bin/sh\n", { runs: true }),
 ];
 
 const pick = [["~/.tmux.conf"]];
 
+const pickNext = [["~/.profile"]];
+
 const someoneElses = async () => {
   const m = makeMachine();
   write(path.join(m.home, ".zshrc"), "alias mine='true'\n");
+  write(path.join(m.home, ".profile"), "alias mine='true'\n");
   write(path.join(m.home, ".tmux.conf"), "mine\n");
   write(path.join(m.home, ".config/made-up"), "mine\n");
   symlinkSync(STARSHIP, path.join(m.home, ".config/starship.toml"));
@@ -63,7 +68,7 @@ const oneVersionOn = async () => {
 
 const twoVersionsOn = async () => {
   const m = await oneVersionOn();
-  await putOn(m);
+  await putOn(m, { pick: pickNext });
 
   return m;
 };
@@ -83,7 +88,7 @@ const RUNS: readonly [Killed, ...Killed[]] = [
   {
     ready: oneVersionOn,
     what: "the use of the next version",
-    run: async (m, { disk }) => await putOn(m, { disk }),
+    run: async (m, { disk }) => await putOn(m, { disk, pick: pickNext }),
   },
   {
     ready: twoVersionsOn,
@@ -127,8 +132,11 @@ const brokenIn = (now: Files, before: Files, after: Files) => {
 };
 
 const readsWhatIsThere = (m: FakeMachine, now: Files) =>
-  now[".zshrc"]?.includes(loadingOn(m, ".zshrc")) !== true ||
-  readFileSync(keptOn(m, "current", ".zshrc"), "utf-8").startsWith("alias ");
+  [".zshrc", ".bashrc", ".profile"].every(
+    (file) =>
+      now[file]?.includes(loadingOn(m, file)) !== true ||
+      existsSync(keptOn(m, "current", file))
+  );
 
 const settled = async (m: FakeMachine) => {
   const { code, err } = await statusOn(m);

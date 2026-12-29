@@ -11,8 +11,10 @@ import path from "node:path";
 import { halfHere, reportHere } from "@devbox/daemon/report.ts";
 import { dotfilesHere } from "@devbox/machine/dotfiles-here.ts";
 import { Report } from "@devbox/machine/fleet.ts";
+import { Disk } from "@devbox/machine/safe-folder.ts";
+import type { DiskCalls } from "@devbox/machine/safe-folder.ts";
 import { keepable, WorkspaceFrame } from "@devbox/machine/wire.ts";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { settleDotfiles } from "../src/machine/dotfiles-settle.ts";
 import { SHELL_DIR, setupShell } from "../src/machine/shell.ts";
@@ -38,6 +40,10 @@ const SET = [
   dotFile(".config/starship.toml", "add_newline = false\n"),
   dotFile("AGENTS.md", "# Rules\n"),
 ];
+
+const KEY = "A".repeat(43);
+
+const real = Effect.runSync(Disk);
 
 const at = (m: FakeMachine, file: string) => path.join(m.home, file);
 
@@ -113,6 +119,57 @@ describe("a machine whose data is on another disk", () => {
     expect(read(m, ".tmux.conf")).toBe("# from an image\n");
     expect(read(m, ".zshrc")).toContain(current(m, ".zshrc"));
     expect(read(m, ".zshrc")).toEndWith("alias image='true'\n");
+  });
+
+  test("does not put a file in a new home that its user kept from the set", async () => {
+    const m = machineWithData();
+    write(at(m, ".tmux.conf"), "# mine\n");
+    await putFiles(m, SET);
+    rebuild(m);
+
+    await servesOn(m);
+
+    expect(existsSync(at(m, ".zshrc"))).toBe(true);
+    expect(existsSync(at(m, ".tmux.conf"))).toBe(false);
+  });
+
+  test("puts no file in a new home whose own copy is damaged", async () => {
+    const m = machineWithData();
+    await putFiles(m, SET);
+    write(current(m, ".tmux.conf"), "damaged\n");
+    rebuild(m);
+
+    expect(await servesOn(m)).toContain("devbox's own copy of it is damaged");
+    expect(existsSync(at(m, ".tmux.conf"))).toBe(false);
+  });
+
+  test("gets each file back byte for byte when no file can be moved between the disks", async () => {
+    const m = machineWithData();
+    symlinkSync("/made-up", at(m, ".vimrc"));
+    write(at(m, ".zshrc"), "alias mine='true'\n");
+    write(at(m, ".tmux.conf"), "# mine\n");
+    const before = filesIn(m.home);
+
+    const disk = {
+      ...real,
+      rename: (from, to) => {
+        if (path.dirname(from) !== path.dirname(to)) {
+          throw Object.assign(new Error("two disks"), { code: "EXDEV" });
+        }
+
+        real.rename(from, to);
+      },
+    } satisfies DiskCalls;
+
+    const { err } = await putFiles(m, SET, {
+      disk,
+      pick: [["~/.zshrc", "~/.tmux.conf"]],
+    });
+
+    expect(err).toContain("this machine has Everyday");
+    expect(read(m, ".tmux.conf")).toBe("set -g mouse on\n");
+    await backOn(m, { disk });
+    expect(filesIn(m.home)).toEqual(before);
   });
 
   test("does not put back a file its user removed", async () => {
@@ -247,13 +304,14 @@ describe("what a machine reports", () => {
   test("names the files that changed and counts lines, and says none", async () => {
     const m = machineWithData();
     write(at(m, ".zshrc"), "alias mine='true'\n\nexport MADE_UP=1\n");
-    await putFiles(m, SET);
+    await putFiles(m, SET, {}, { hub: KEY });
     write(at(m, ".tmux.conf"), "# changed here\n");
 
     const report = await reportOn(m);
 
     expect(report).toMatchObject({
       changed: [".tmux.conf"],
+      hub: KEY,
       later: false,
       more: 0,
       own: [
@@ -265,6 +323,28 @@ describe("what a machine reports", () => {
     });
     expect(JSON.stringify(report)).not.toContain("mine");
   });
+
+  test.each([
+    [30, 10, 20],
+    [12, 200, 10],
+  ])(
+    "names few of %i changed files with %i letters each, and counts the rest",
+    async (count, letters, most) => {
+      const m = machineWithData();
+
+      const files = Array.from({ length: count }, (_, i) =>
+        dotFile(`.made-up/${"a".repeat(letters)}${i}`)
+      );
+
+      await putFiles(m, files);
+      rmSync(at(m, ".made-up"), { recursive: true });
+      const report = await reportOn(m);
+      const named = report?.changed.length ?? 0;
+
+      expect(named).toBeWithin(1, most + 1);
+      expect(named + (report?.more ?? 0)).toBe(count);
+    }
+  );
 
   test("is left out where it cannot tell", async () => {
     const m = machineWithData();
@@ -353,5 +433,9 @@ test("Claude Code reads the set's rules through a link, which goes with them", a
 
   await backOn(m);
   expect(existsSync(path.dirname(link))).toBe(true);
+  expect(filesIn(path.dirname(link))).toEqual({});
+
+  await putFiles(m, SET);
+  await putFiles(m, [dotFile(".tmux.conf")], {}, { n: 2 });
   expect(filesIn(path.dirname(link))).toEqual({});
 });
