@@ -9,10 +9,11 @@ import { Clock, Effect, Option } from "effect";
 import type { FileSystem } from "effect";
 
 import { t3Reader } from "../../src/machine/t3-reader.ts";
+import { write } from "./files.ts";
 import { makeMachine } from "./host.ts";
 import type { FakeMachine } from "./host.ts";
 import { runWith } from "./run.ts";
-import { signedOutCache, writeT3 } from "./t3.ts";
+import { signedInCache, signedOutCache, writeT3 } from "./t3.ts";
 
 export const CLAUDE_LINK =
   "https://claude.ai/oauth/authorize?z-Zm9yLWEtdGVzdC1vbmx5LW1hZGUtdXAtY2hhbGxlbmdl";
@@ -50,7 +51,7 @@ ${NOTED}
 if [ "$mode" = no-command ]; then echo "unknown command" >&2; exit 1; fi
 if [ "$2" = status ]; then
   if [ -f "$home/who" ]; then
-    printf '{\\n  "loggedIn": true,\\n  "email": "%s",\\n  "orgId": "org-1"\\n}\\n' "$(cat "$home/who")"; exit 0
+    printf '{\\n  "loggedIn": true,\\n  "email": "%s",\\n  "orgId": %s\\n}\\n' "$(cat "$home/who")" "$(cat "$home/org" 2>/dev/null || echo '"org-1"')"; exit 0
   fi
   printf '{\\n  "loggedIn": false,\\n  "authMethod": "none"\\n}\\n'; exit 1
 fi
@@ -103,6 +104,10 @@ export interface FakeAccount {
   /** Who is signed in, and who will be once somebody signs in. */
   readonly who?: string;
   readonly next?: string;
+  /** The organisation it is signed in to, null for none told, or org-1 where this does not say. */
+  readonly org?: string | null;
+  /** Whether T3 Code knows already that it is signed in. */
+  readonly isSeen?: boolean;
   /** Its home in T3 Code's settings: the one devbox makes, unless this says otherwise. Empty is the agent's own. */
   readonly homePath?: string;
   readonly enabled?: boolean;
@@ -129,6 +134,27 @@ export const setMode = (m: FakeMachine, account: FakeAccount, mode: Mode) => {
 /** Who the next sign-in of `account` signs in. For Codex that is also the person agreeing. */
 export const setNext = (m: FakeMachine, account: FakeAccount, who: string) => {
   writeFileSync(path.join(loginDir(m, account), "next"), who);
+};
+
+/** Has the made-up claude of `account` name `org` as its organisation from now on. */
+export const setOrg = (
+  m: FakeMachine,
+  account: FakeAccount,
+  org: string | null
+) => {
+  writeFileSync(path.join(loginDir(m, account), "org"), JSON.stringify(org));
+};
+
+/** Has T3 Code on `m` say from now on whether `account` is signed in. */
+export const setSeen = (
+  m: FakeMachine,
+  { driver, id }: FakeAccount,
+  isIn: boolean
+) => {
+  write(
+    path.join(m.home, ".t3", "caches", `${id}.json`),
+    JSON.stringify(isIn ? signedInCache(driver) : signedOutCache(driver))
+  );
 };
 
 type Left = "env" | "given" | "pids" | "ran" | "who";
@@ -186,6 +212,10 @@ export const machineToSignInOn = (
     if (who !== undefined) {
       writeFileSync(path.join(loginDir(m, account), "who"), who);
     }
+
+    if (account.org !== undefined) {
+      setOrg(m, account, account.org);
+    }
   }
 
   writeT3(path.join(m.home, ".t3"), {
@@ -206,7 +236,10 @@ export const machineToSignInOn = (
       ),
     },
     caches: Object.fromEntries(
-      accounts.map(({ driver, id }) => [id, signedOutCache(driver)])
+      accounts.map(({ driver, id, isSeen = false }) => [
+        id,
+        isSeen ? signedInCache(driver) : signedOutCache(driver),
+      ])
     ),
   });
 
@@ -238,6 +271,7 @@ const hubOf = (m: FakeMachine) =>
       return {
         ask,
         t3Reader: signIns.t3Reader,
+        t3ReaderFor: signIns.t3ReaderFor,
         state: (fields: Fields) =>
           Effect.map(ask(fields), ({ body }) =>
             "signIn" in body ? body.signIn : body

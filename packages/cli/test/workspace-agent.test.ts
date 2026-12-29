@@ -16,10 +16,12 @@ import { agent, HALF_MS } from "@devbox/daemon/workspace.ts";
 import { t3PackageFile } from "@devbox/machine/apps.ts";
 import {
   ALREADY_RUNNING,
+  fingerprint,
   newNonce,
   publicKeyOf,
 } from "@devbox/machine/signed.ts";
 import { WorkspaceFrame } from "@devbox/machine/wire.ts";
+import { workspaceHubFile } from "@devbox/machine/workspace-unit.ts";
 import {
   AGENT_PROTOCOL,
   AdoptCheck,
@@ -30,6 +32,8 @@ import {
 import { Clock, Effect, Fiber, Option, Schema } from "effect";
 
 import { t3Reader } from "../src/machine/t3-reader.ts";
+import { leftIn, machineToSignInOn } from "./support/agent-sign-in.ts";
+import type { FakeAccount } from "./support/agent-sign-in.ts";
 import { clockAt } from "./support/clock.ts";
 import { TUNNEL_TOKEN } from "./support/cloudflare.ts";
 import { dataOf, recordFile, recordUp, recordedUp } from "./support/files.ts";
@@ -396,6 +400,81 @@ describe("what the agent says to devboxd", () => {
       })
     );
   });
+});
+
+const copyingIn = (half: string) =>
+  Schema.decodeUnknownSync(WorkspaceFrame)(half).workspace.copying;
+
+const tagsFor = (connection: Connection) =>
+  halvesOn(connection)
+    .flatMap((half) => copyingIn(half)?.sameFor ?? [])
+    .at(-1);
+
+const untilTagged = (time: Time, connection: Connection) =>
+  Effect.gen(function* () {
+    for (let minutes = 0; minutes < 100; minutes += 1) {
+      yield* growsAt(time, HALF_MS, () => halvesOn(connection).length);
+      const key = tagsFor(connection);
+
+      if (key !== undefined) {
+        return key;
+      }
+    }
+
+    throw new Error("the agent never sent a half with a tag");
+  });
+
+describe("the tags in a half", () => {
+  test("come once the hub asked for something, whose key an agent that starts later knows, and `release` forgets", async () => {
+    const work = {
+      id: "claude_work",
+      driver: "claudeAgent",
+      isSeen: true,
+      who: "work@example.com",
+    } satisfies FakeAccount;
+
+    const m = machineToSignInOn([work]);
+    recordUp(m, ["--name", "edge-7"]);
+
+    const socket = socketIn();
+    const devboxd = devboxdAt(socket);
+
+    await withAgent(m, socket, (time) =>
+      Effect.gen(function* () {
+        const connection = yield* waitFor(() => devboxd.connections[0]);
+        const halves = () => halvesOn(connection).length;
+        yield* growsAt(time, HALF_MS, halves);
+        yield* growsAt(time, HALF_MS, halves);
+        expect(tagsFor(connection)).toBeUndefined();
+        expect(leftIn(m, work, "ran")).toBeNull();
+
+        yield* forward(connection, "s1", bodyOf("sign-in", { act: "look" }));
+        yield* answerTo(connection, "s1");
+        expect(yield* untilTagged(time, connection)).toBe(fingerprint(KEY));
+      })
+    );
+
+    expect(readFileSync(workspaceHubFile(m.home), "utf-8")).toBe(`${KEY}\n`);
+
+    await withAgent(m, socket, (time) =>
+      Effect.gen(function* () {
+        const connection = yield* waitFor(() => devboxd.connections[1]);
+        expect(yield* untilTagged(time, connection)).toBe(fingerprint(KEY));
+      })
+    );
+
+    await workspaceAs(m, "release");
+    expect(existsSync(workspaceHubFile(m.home))).toBe(false);
+  });
+});
+
+test("adopt with two hub keys keeps neither, since it cannot tell which of them asks", async () => {
+  const m = await spokeMachine();
+  const other = `--trust=${publicKeyOf(dashedHubKey())}`;
+  const r = await workspaceAs(m, "adopt", ...adopting, other);
+
+  expect(r.code).toBe(0);
+  expect(existsSync(workspaceHubFile(m.home))).toBe(false);
 });
 
 describe("the requests devboxd forwards", () => {
@@ -1230,6 +1309,7 @@ describe("devbox workspace adopt", () => {
     const r = await workspaceAs(m, "adopt", ...adopting);
 
     expect(r.code).toBe(0);
+    expect(readFileSync(workspaceHubFile(m.home), "utf-8")).toBe(`${KEY}\n`);
 
     const unit = readFileSync(userUnit(m, AGENT), "utf-8");
     expect(unit).toContain(

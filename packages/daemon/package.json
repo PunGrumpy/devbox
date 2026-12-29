@@ -60,6 +60,7 @@
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
+    "./same-account.ts": "./src/same-account.ts",
     "./sign-in.ts": "./src/sign-in.ts",
     "./spoke.ts": "./src/spoke.ts",
     "./ssh-keys.ts": "./src/ssh-keys.ts",
