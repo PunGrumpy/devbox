@@ -47,15 +47,37 @@ const onTransition = ({ propertyName, target }: TransitionEvent) => {
   }
 };
 
-/** From now on, notes each time something in the sidebar moves that nobody moved, or moves for a person who wants less of that. */
+const hiddenIn = () => (localStorage.getItem("devbox.hidden") ?? "").split(" ");
+
+const GONE_MS = 500;
+
+let gone = Number.NEGATIVE_INFINITY;
+
+const onGone = ({ timeStamp }: Event) => {
+  gone = timeStamp;
+};
+
+const isRowOfPage = ({ startTime }: Shift) =>
+  hiddenIn()[0] !== "" && startTime - gone < GONE_MS;
+
+/**
+ * From now on, notes each time something in the sidebar moves that nobody moved, or moves for a person
+ * who wants less of that. The row of a page that was taken out comes and goes with the page, also when
+ * the browser's own Back changes it, which the browser does not count as a press.
+ */
 export const followMoves = () => {
   document.addEventListener("transitionrun", onTransition);
+  window.addEventListener("popstate", onGone);
 
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries().filter(isShift)) {
       const source = entry.sources.find(isInSide);
 
-      if (!entry.hadRecentInput && source !== undefined) {
+      if (
+        !entry.hadRecentInput &&
+        !isRowOfPage(entry) &&
+        source !== undefined
+      ) {
         moves.push(`the sidebar moves by itself: ${said(source.node)}`);
       }
     }
@@ -110,6 +132,16 @@ const isAskedFor = () =>
     ".side [aria-expanded=true], .side dialog[open], .side :focus-visible"
   );
 
+const strays = () => {
+  const hidden = hiddenIn();
+
+  return [
+    ...document.querySelectorAll(
+      ".side-list[data-level=areas]:not([inert]) a:not([aria-current])"
+    ),
+  ].some((row) => hidden.includes(row.getAttribute("href") ?? ""));
+};
+
 /** What is wrong with the sidebar as it stands. Its time passes, so some of it is only wrong when it stays. */
 export const wrongWithSide = () => {
   const shell = document.querySelector<HTMLElement>(".shell[data-side]");
@@ -135,6 +167,9 @@ export const wrongWithSide = () => {
       ? ["the sidebar stays over the page with no mouse on it"]
       : []),
     ...(shown.length > 1 ? ["the sidebar shows two lists"] : []),
+    ...(strays()
+      ? ["the sidebar lists a page that was taken out and is not open"]
+      : []),
     ...(list?.dataset.level === "areas" &&
     waits !== isThere(`${OPENER} .rounded-full`)
       ? ["the button of a folded sidebar and its rows say different things"]

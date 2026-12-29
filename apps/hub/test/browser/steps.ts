@@ -37,6 +37,8 @@ export interface Opening {
   readonly dark: boolean;
   readonly data: Dataset;
   readonly docker: Scene["docker"];
+  /** The pages the person took out of the sidebar before, as the browser keeps them. */
+  readonly hidden: string;
   /** Whether somebody else's deploy of shop is on its way by then. */
   readonly isDeploying: boolean;
   readonly role: Scene["role"];
@@ -96,6 +98,13 @@ const TURNS: ReadonlySet<string> = new Set([
 
 export const isTurn = (step: Step): step is Turn => TURNS.has(step.do);
 
+const HIDDEN = [
+  "",
+  "",
+  "#/topology #/agents",
+  "#/machines #/dotfiles #/agents #/backups #/storage #/topology",
+] as const;
+
 /** Where a run opens the hub, as whom and on what screen. */
 export const opening = (random: Random) => {
   const isDeploying = random.chance(0.15);
@@ -113,6 +122,7 @@ export const opening = (random: Random) => {
       : random.pick(["there", "there", "late", "none"]),
     role: random.chance(0.8) ? "owner" : random.pick(ROLES_PLAYED),
     width: random.pick(WIDTHS),
+    hidden: random.pick(HIDDEN),
   } satisfies Opening;
 };
 

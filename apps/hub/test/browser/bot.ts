@@ -333,6 +333,11 @@ export const play = async (
   });
 
   await context.addInitScript({ content: inPage });
+  await context.addInitScript((hidden) => {
+    if (localStorage.getItem("devbox.hidden") === null) {
+      localStorage.setItem("devbox.hidden", hidden);
+    }
+  }, start.hidden);
 
   const tabs = openTabs(context, stage);
 
