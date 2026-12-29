@@ -42,6 +42,7 @@ import type { Seen } from "@/components/use-topology-map";
 import { countText } from "@/lib/count";
 import { countWords, daemonHubOf } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
+import { machineCounts } from "@/lib/machines";
 import type { Snapshot } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import type { ProjectsState } from "@/lib/projects-store";
@@ -138,7 +139,10 @@ const onStep = (event: KeyPress<HTMLElement>) => {
 };
 
 const Sum = ({ graph, id }: { graph: Graph; id: string | null }) => {
-  const { devices, servers } = partsOf(graph);
+  const { all, others } = machineCounts(
+    graph.sites.map(({ machine }) => machine.of)
+  );
+
   const wanted = wantedIn(graph);
 
   const next =
@@ -148,10 +152,8 @@ const Sum = ({ graph, id }: { graph: Graph; id: string | null }) => {
     <p className="text-muted flex min-w-0 flex-wrap gap-x-1 text-sm tabular-nums">
       <span>
         {[
-          countWords(servers.length, "machine"),
-          ...(devices.length === 0
-            ? []
-            : [countWords(devices.length, "other device")]),
+          countWords(all, "machine"),
+          ...(others === 0 ? [] : [countWords(others, "other device")]),
         ].join(", ")}
         {next === undefined ? "" : ","}
       </span>

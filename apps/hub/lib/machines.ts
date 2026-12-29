@@ -810,6 +810,23 @@ export const isTailscaleOnly = (machine: Machine) => {
   ].every((report) => report === null || report === undefined);
 };
 
+/**
+ * How many machines there are, in all and in each state, and how many `others`: devices known from
+ * Tailscale alone, which are no machine of the fleet. Every page that says how many counts here, so
+ * no two of them differ.
+ */
+export const machineCounts = (machines: readonly Machine[]) => {
+  const own = machines.filter((machine) => !isTailscaleOnly(machine));
+  const offline = own.filter(({ state }) => state === "offline").length;
+
+  return {
+    all: own.length,
+    online: own.length - offline,
+    others: machines.length - own.length,
+    offline,
+  };
+};
+
 /** The machine the hub knows by `name`. The hub tells names apart without their case, so this does too. */
 export const machineNamed = (machines: readonly Machine[], name: string) =>
   machines.find(
