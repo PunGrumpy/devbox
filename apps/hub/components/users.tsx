@@ -310,7 +310,9 @@ export const UsersTab = ({ children, machine, now, user }: UsersTabProps) => {
             className="flex min-w-0 flex-col gap-6"
             hidden={listed?.picked.isOwn === false}
           >
-            {accounts.length === 0 ? null : <Accounts accounts={accounts} />}
+            {accounts.length === 0 ? null : (
+              <Accounts accounts={accounts} machines={[machine]} />
+            )}
             {children}
           </div>
           {listed === null ? null : <Picked now={now} view={listed} />}

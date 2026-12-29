@@ -1,9 +1,11 @@
 import path from "node:path";
 
 import { MOST_ACCOUNTS } from "@devbox/machine/accounts.ts";
+import type { AccountDriver } from "@devbox/machine/accounts.ts";
 import { t3EnvHere } from "@devbox/machine/config.ts";
 import type {
   Account,
+  AccountHome,
   Copying,
   T3Thread,
   T3Work,
@@ -26,6 +28,17 @@ export interface T3Accounts {
   readonly off: readonly string[];
 }
 
+/** Where an account's login is and which program holds it. It stays on the machine. */
+export interface AccountPlace {
+  readonly id: string;
+  readonly driver: AccountDriver;
+  /** `own` is a home somebody chose themselves. */
+  readonly home: AccountHome | "own";
+  /** The folder T3 Code's settings name, `~/` for the home, or null for the agent's usual one. */
+  readonly dir: string | null;
+  readonly program: string;
+}
+
 /**
  * Reads T3 Code's own files under `baseDir`, and writes none. It is the command line's, since that
  * is what holds the SQL.
@@ -39,6 +52,10 @@ export interface T3Reader {
   readonly accounts: (
     baseDir: string
   ) => Effect.Effect<Option.Option<T3Accounts>, never, FileSystem.FileSystem>;
+  /** The accounts that are on and keep a login of their own, in the order of `accounts`. */
+  readonly places: (
+    baseDir: string
+  ) => Effect.Effect<readonly AccountPlace[], never, FileSystem.FileSystem>;
 }
 
 const named = (text: string | null) =>
@@ -76,11 +93,17 @@ export interface T3Said {
   readonly copying: Copying;
 }
 
+/** Where T3 Code keeps its data for the user whose home is `home`. */
+export const t3BaseDir = (home: string) =>
+  Effect.map(
+    t3EnvHere(home),
+    ({ T3CODE_HOME: baseDir = path.join(home, ".t3") }) => baseDir
+  );
+
 /** What `reader` finds in this machine's T3 Code, as a report may carry it. */
 export const t3Said = (reader: T3Reader, home: string) =>
   Effect.gen(function* () {
-    const { T3CODE_HOME: baseDir = path.join(home, ".t3") } =
-      yield* t3EnvHere(home);
+    const baseDir = yield* t3BaseDir(home);
 
     const [work, accounts] = yield* Effect.all(
       [reader.work(baseDir), reader.accounts(baseDir)],
@@ -95,7 +118,7 @@ export const t3Said = (reader: T3Reader, home: string) =>
         }),
       }),
       ...Option.match(accounts, {
-        onNone: () => ({ copying: { off: [], unlisted: 0 } }),
+        onNone: () => ({ copying: { off: [], unlisted: 0, signsIn: true } }),
         onSome: ({ off, on }) => ({
           accounts: on.slice(0, MOST_ACCOUNTS).map(accountToSend),
           copying: {
@@ -103,6 +126,7 @@ export const t3Said = (reader: T3Reader, home: string) =>
               .slice(0, MOST_ACCOUNTS)
               .map((id) => sendable(id, NAME_CHARS)),
             unlisted: Math.max(0, on.length - MOST_ACCOUNTS),
+            signsIn: true,
           },
         }),
       }),

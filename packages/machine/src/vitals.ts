@@ -446,6 +446,8 @@ export const Copying = Schema.Struct({
   off: Schema.Array(Schema.String),
   /** How many more accounts there are than `accounts` had room for. */
   unlisted: NonNegative,
+  /** Whether it takes a sign-in of an account. Absent from one too old to. */
+  signsIn: Schema.optionalKey(Schema.Boolean),
 });
 
 export type Copying = typeof Copying.Type;

@@ -39,6 +39,7 @@ import { doctorHere } from "./doctor.ts";
 import { stillTrusted } from "./leave.ts";
 import { reportHere } from "./report.ts";
 import { runsHere } from "./runs.ts";
+import { signInsHere } from "./sign-in.ts";
 import { t3Said } from "./t3-reader.ts";
 import type { T3Reader } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
@@ -147,13 +148,22 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
 
         let challenges: Challenges = newChallenges();
 
-        const actions: ReadonlyMap<string, Action> = yield* actionsHere({
+        const { signIn, t3Reader: t3Seeing } = yield* signInsHere({
           home,
+          t3Reader,
           who: "spoke",
-          untrust: (key) => {
-            trusted = trusted.filter((k) => k !== key);
-          },
         });
+
+        const actions: ReadonlyMap<string, Action> = new Map([
+          ...(yield* actionsHere({
+            home,
+            who: "spoke",
+            untrust: (key) => {
+              trusted = trusted.filter((k) => k !== key);
+            },
+          })),
+          ["sign-in", signIn],
+        ]);
 
         const challenge = Effect.map(moment, ({ steady }) =>
           handOut(challenges, steady)
@@ -232,7 +242,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   settingUpHere(home),
                   unitsHere,
                   backupHere(home),
-                  t3Said(t3Reader, home),
+                  t3Said(t3Seeing, home),
                   osHere,
                   usersHere(home),
                   backupSetupHere(home),
@@ -341,7 +351,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                     home,
                     t3Port,
                     t3,
-                    t3Reader,
+                    t3Reader: t3Seeing,
                     t3Host: host,
                   },
                   hubMs

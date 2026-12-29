@@ -1,6 +1,8 @@
+import { SIGN_IN_MS } from "@devbox/machine/sign-in.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import { Effect, Exit, Option, Schema } from "effect";
 
+import { signInEnd } from "./act.ts";
 import type { Action } from "./act.ts";
 import { mayDeploy } from "./agent-tokens.ts";
 import type { AgentToken } from "./agent-tokens.ts";
@@ -76,6 +78,8 @@ export interface Change extends Written {
 export interface Asked {
   readonly least: Role;
   readonly change: Option.Option<Change>;
+  /** The change somebody asked for before, whose end the reply to this may tell. */
+  readonly ends?: Change;
 }
 
 const ENDS = /^(?<first>.)[^@]*@/u;
@@ -161,21 +165,27 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
   "backup-memory": naming("act", "snapshot"),
   "remove-database": naming("database"),
   connections: null,
+  "sign-in": ({ name = "" }) => ({ account: name }),
 };
 
 /**
  * Of `fields` only those `ABOUT` names for the action are kept, so one added to a request stays out
- * until someone names it. An agent account goes by its id, as its name may be an email.
+ * until someone names it. An agent account goes by its id, as its name may be an email. A sign-in is
+ * one change from its start on, and what a person asks after that only tells how it ended.
  */
-export const askedOf = (machine: string, action: Action, fields: Fields) =>
-  ({
-    least: leastFor(action, fields),
-    change: Option.map(Option.fromNullishOr(ABOUT[action]), (aboutOf) => ({
-      action,
-      machine,
-      about: aboutOf(fields),
-    })),
-  }) satisfies Asked;
+export const askedOf = (machine: string, action: Action, fields: Fields) => {
+  const least = leastFor(action, fields);
+
+  const change = Option.map(Option.fromNullishOr(ABOUT[action]), (aboutOf) => ({
+    action,
+    machine,
+    about: aboutOf(fields),
+  }));
+
+  return action === "sign-in" && fields.act !== "start" && Option.isSome(change)
+    ? ({ least, change: Option.none(), ends: change.value } satisfies Asked)
+    : ({ least, change } satisfies Asked);
+};
 
 export const askedOfHub = (change: Change) =>
   ({
@@ -245,14 +255,28 @@ const Row = Schema.Struct({
 
 const Added = Schema.Struct({ id: Schema.Number });
 
+const ENDED =
+  "UPDATE record SET status = ?, about = CASE WHEN ? THEN json_set(about, '$.why', ?) ELSE about END WHERE id = ?";
+
+const whyIn = (why: string | undefined) =>
+  why === undefined ? ([0, null] as const) : ([1, why] as const);
+
 const ACCEPTED = 202;
 const LEAST_REFUSED = 300;
 const NOT_ALLOWED = 403;
 const NO_ANSWER: ReadonlySet<number> = new Set([502, 504]);
 
-const outcomeOf = (status: number | null, isOpen: boolean) => {
+const outcomeOf = (
+  status: number | null,
+  isOpen: boolean,
+  isForgotten: boolean
+) => {
   if (isOpen) {
     return "under-way";
+  }
+
+  if (isForgotten) {
+    return "unknown";
   }
 
   if (status === null || NO_ANSWER.has(status)) {
@@ -269,6 +293,8 @@ const outcomeOf = (status: number | null, isOpen: boolean) => {
 
   return status === ACCEPTED ? "started" : "done";
 };
+
+const SIGN_IN: Action = "sign-in";
 
 const AGENT_ID = "agent:";
 
@@ -294,26 +320,36 @@ const byIn = (person: string | null, login: string) => {
 
 const shown = (
   { at, person, login, status, ...row }: typeof Row.Type,
-  isOpen: boolean
+  isOpen: boolean,
+  now: number
 ) => ({
   ...row,
   by: byIn(person, login ?? ""),
   at: new Date(at).toISOString(),
-  outcome: outcomeOf(status, isOpen),
+  outcome: outcomeOf(
+    status,
+    isOpen,
+    row.action === SIGN_IN && status === ACCEPTED && at < now - SIGN_IN_MS
+  ),
 });
 
 /** The hub's record of who asked for what, in its own SQLite. */
 export interface RecordBook {
   /** Writes down that `by` asked for `change` at `now`, and gives the id of the row. */
   readonly begin: (by: Doer, change: Written, now: number) => number;
-  /** Writes down the status the hub answered the change with, or null when it ended with none. */
-  readonly end: (id: number, status: number | null) => void;
+  /**
+   * Writes down the status the hub answered the change with, or null when it ended with none, and
+   * `why` it failed where the machine gave one of the reasons the hub knows.
+   */
+  readonly end: (id: number, status: number | null, why?: string) => void;
+  /** Writes down how `change` ended: the last one like it that a machine took and has not ended. */
+  readonly settle: (change: Change, status: number, why?: string) => void;
   /**
    * The newest rows, at most `RECORD_PAGE`, of those older than the row `before` when it names one.
    * Each says how it ended. `under-way` is a change the hub has no answer to yet. `started` is one the
    * machine took and works on. `refused` is one the person, the agent or the hub may not make.
    * `unknown` is one no clear answer came to, or that was under way when the hub stopped, so it may
-   * have been done.
+   * have been done. A sign-in is that too once its time is over and nobody asked how it ended.
    */
   readonly read: (
     before: number | null,
@@ -357,9 +393,25 @@ export const recordIn = ({ atomically, sql }: HubDatabase) => {
 
       return id;
     },
-    end: (id, status) => {
+    end: (id, status, why?: string) => {
       open.delete(id);
-      sql("UPDATE record SET status = ? WHERE id = ?", status, id);
+      sql(ENDED, status, ...whyIn(why), id);
+    },
+    settle: ({ about, action, machine }, status, why?: string) => {
+      ready();
+
+      const [last] = sql(
+        "SELECT id FROM record WHERE action = ? AND machine IS ? AND about = ? AND status = ? ORDER BY id DESC LIMIT 1",
+        action,
+        machine,
+        JSON.stringify(about),
+        ACCEPTED
+      );
+
+      if (last !== undefined) {
+        const { id } = Schema.decodeUnknownSync(Added)(last);
+        sql(ENDED, status, ...whyIn(why), id);
+      }
     },
     read: (before, now) => {
       ready();
@@ -372,7 +424,7 @@ export const recordIn = ({ atomically, sql }: HubDatabase) => {
       ).map((each) => {
         const row = Schema.decodeUnknownSync(Row)(each);
 
-        return shown(row, open.has(row.id));
+        return shown(row, open.has(row.id), now);
       });
     },
   } satisfies RecordBook;
@@ -414,6 +466,28 @@ const refusalOf = (asker: Asker, { change, least }: Asked) => {
   );
 };
 
+const whyOf = (reply: Reply) =>
+  Option.getOrUndefined(
+    Option.flatMap(signInEnd(reply), (end) =>
+      "why" in end ? Option.some(end.why) : Option.none()
+    )
+  );
+
+const settling = <E, R>(
+  book: RecordBook,
+  begun: Change,
+  run: Effect.Effect<Reply, E, R>
+) =>
+  Effect.tap(run, (reply) =>
+    Option.isSome(signInEnd(reply))
+      ? Effect.ignore(
+          Effect.try(() => {
+            book.settle(begun, reply.status, whyOf(reply));
+          })
+        )
+      : Effect.void
+  );
+
 /** Runs `run` only once the record says who asked. An end that cannot be written reads as `unknown`. */
 export const writtenDown = <E, R>(
   book: RecordBook,
@@ -440,7 +514,11 @@ export const writtenDown = <E, R>(
     return yield* Effect.onExit(run, (exit) =>
       Effect.ignore(
         Effect.try(() => {
-          book.end(row.value, Exit.isSuccess(exit) ? exit.value.status : null);
+          if (Exit.isSuccess(exit)) {
+            book.end(row.value, exit.value.status, whyOf(exit.value));
+          } else {
+            book.end(row.value, null);
+          }
         })
       )
     );
@@ -482,7 +560,9 @@ export const recorded = <E, R>(
     }
 
     if (Option.isNone(change)) {
-      return yield* run;
+      return yield* asked.ends === undefined
+        ? run
+        : settling(book, asked.ends, run);
     }
 
     return yield* writtenDown(

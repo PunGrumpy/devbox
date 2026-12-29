@@ -9,6 +9,7 @@ import {
 } from "@/lib/record";
 import type { Change } from "@/lib/record";
 import { hrefOf } from "@/lib/route";
+import { SIGN_IN_FAILURES } from "@/lib/sign-in-ask";
 
 import { machine } from "./support/machine";
 import { project } from "./support/projects";
@@ -40,7 +41,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(43);
+    expect(RECORDED).toHaveLength(44);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -109,6 +110,7 @@ describe("what a change says it was", () => {
       { invite: "f…@example.com", role: "member" },
       "Take the invite for f…@example.com, as a member",
     ],
+    ["sign-in", { account: "claudeAgent_2" }, "Sign in to claudeAgent_2"],
   ])("says %s of %o as %s", (action, about, title) => {
     expect(titled(action, about)).toBe(title);
   });
@@ -180,6 +182,28 @@ describe("what a change says it was", () => {
         })
       )
     ).toBe("No end date");
+  });
+});
+
+const ended = (about: Change["about"]) =>
+  changeDetail(change(1, { about, action: "sign-in" }));
+
+describe("a sign-in in the record", () => {
+  test("says why nobody was signed in, for each way it ends", () => {
+    const said = SIGN_IN_FAILURES.map((why) => ended({ why }));
+
+    expect(said).not.toContain(null);
+    expect(new Set(said).size).toBe(SIGN_IN_FAILURES.length);
+  });
+
+  test("says no more when somebody was, or for a reason from a newer hub", () => {
+    expect([ended({}), ended({ why: "made-up" })]).toEqual([null, null]);
+  });
+
+  test("leads to the accounts of its machine", () => {
+    expect(
+      changeRoute(change(1, { action: "sign-in", machine: "edge-7" }), KNOWN)
+    ).toEqual({ kind: "agents", machine: "edge-7" });
   });
 });
 

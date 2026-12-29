@@ -73,7 +73,7 @@ The **Users** tab ticks the agents, apps, tools and skills the machine has, unde
 
 **New machine**, **A machine I code on** first asks which of your machines the new one starts out like, once one of them has said what it has. Pick one, and the command brings its agents, apps, tools and skills. **Change** still ticks others. **devbox's defaults** starts from none.
 
-Its agent accounts come once the new machine has joined and T3 Code runs there. Keep the page open until it says so, or [copy them later](#copy-a-setup). **See what is left** then lists the accounts to sign in to.
+Its agent accounts come once the new machine has joined and T3 Code runs there. Keep the page open until it says so, or [copy them later](#copy-a-setup). **See what is left** then lists the accounts to [sign in to](#sign-in-to-an-agent-account).
 
 A new machine by the name of the one you pick takes its place on the hub, and its accounts do not come.
 
@@ -83,7 +83,7 @@ A new machine by the name of the one you pick takes its place on the hub, and it
 
 1. Pick the machine to copy **From** and the one to copy **To**. The page lists what the second lacks.
 2. Untick what it should not get, then start the copy with the button at the top. You can leave the page while it runs, unless the page asks you to keep it open: a copy of very many accounts or skills goes in parts, and the page asks for each in turn.
-3. Sign in to each account under **Left for you**, in T3 Code on that machine or with the command the page shows.
+3. Sign in to each account under **Left for you**. [**Sign in**](#sign-in-to-an-agent-account) gets you a link and a code, and you open no terminal.
 
 A copy only adds. What that machine has stays, and it changes no account there. When a copy stops halfway, what it added stays, and **Try again** goes on with the rest.
 
@@ -103,6 +103,25 @@ How it goes:
 - Installing an agent or Board restarts T3 Code, which ends the agent sessions open there. The page names what does so before you start. For any other restart, the copy stops while sessions are open and asks first.
 - A copy runs `devbox up`. Something you dropped there earlier that devbox could not remove yet [comes off then](machine.md#what-stays-when-you-run-it-again), as in any run.
 - The machine has to trust the hub and run a devbox that can copy. The page says which of the two is missing.
+
+## Sign in to an agent account
+
+An owner can sign the Claude Code and Codex accounts of a machine in from the page: under **Left for you** once a setup is copied, and on the **Agents** page at any time. The machine runs the agent's own sign-in, and the login stays there.
+
+1. Select **Sign in** next to an account that is not signed in.
+2. Sign out at claude.ai or chatgpt.com when your browser is still signed in to the account before this one, or open the link in a private window. Otherwise you sign in to that one again.
+3. For Claude Code, open the link, agree, and paste the code it gives you. For Codex, copy the code the page shows, open the link and enter the code there.
+
+The row says so once the machine has checked it. A sign-in waits 15 minutes and **Cancel** ends it sooner. When it did not work, the page says why, and what to do next.
+
+- When the account is one that another account on that machine is signed in to already, the page names that one, and **Sign in again** starts over. It finds this out for Claude Code alone.
+- The machine signs nobody out. It starts no sign-in for an account that is signed in, unless this page has just signed it in to the wrong one.
+- **Command** shows what to run in a terminal there instead. It is all the page has for a machine on an older devbox, until you run `devbox update` there.
+
+> [!WARNING]
+> You trust the hub with this. A hub that somebody took over could show you the link of a sign-in of its own, and what you agree to there would sign them in to your account. It could also sign an account that waits here in as somebody else, and read what your agents do with it. Sign in on the machine, with its command or in its T3 Code, to keep the hub out of it.
+
+What leaves the machine is the link, Codex's code, and how it ended. The hub passes on the code you paste and keeps none of it: no log, record or address holds it. The code works once, and only with the sign-in that waits on that machine. The [record](hub.md#see-who-asked-for-what) says who signed which account in, and how it ended.
 
 ## Add a machine from one of yours
 
@@ -169,6 +188,7 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 | `POST /api/machines/<name>/pair` | Makes a pairing link | 200 with the link |
 | `POST /api/machines/<name>/apply` with `{"agents": ["claude"], "apps": ["t3"], "tools": [], "skills": ["vercel/turborepo"]}` | Changes what the machine has. Without `skills` it keeps those it has | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/copy` with `{"agents": ["codex"], "apps": [], "tools": [], "skills": [], "accounts": [{"driver": "codex", "id": "codex_1", "name": "Work", "color": "#2563eb"}], "restart": false}` | Adds these to the machine, and takes nothing off. `color` can be left out. `restart` lets it end open agent sessions | 202 `{"asked": true, "run": "<id>"}` |
+| `POST /api/machines/<name>/sign-in` with `{"act": "start", "account": "claudeAgent_2"}` | Starts the [sign-in of an agent account](#sign-in-to-an-agent-account). `look` says how it goes, `stop` ends it, and `code` with `"code"` gives it the code claude.ai showed | 202 `{"at": "waiting", "driver": "claudeAgent", "link": "https://claude.ai/…", "secondsLeft": 899}`, with a `code` for Codex. 200 `{"at": "signed-in"}`. 409 `{"at": "failed", "why": "wrong-code"}` |
 | `POST /api/machines/<installer>/install` with `{"name", "user", "host", "port", "jump", "agents", "apps", "tools", "skills"}` | Has `<installer>` install devbox on another machine | 202 `{"run": "<id>"}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "turn-on", "settings": "<sealed settings>"}` | Turns on the nightly [backups](backup.md) of what agents remember. Without `settings` it uses the ones the machine kept | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "run"}` | Starts a backup now | 202 `{"asked": true}` |

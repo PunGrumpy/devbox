@@ -389,7 +389,7 @@ export const FleetAgents = memo(
 
     const cards =
       accounts.length === 0 ? null : (
-        <Accounts accounts={accounts} key="accounts" />
+        <Accounts accounts={accounts} key="accounts" machines={view.machines} />
       );
 
     return (

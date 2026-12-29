@@ -21,6 +21,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
+import type { SignInState } from "@devbox/machine/sign-in.ts";
 import {
   ALREADY_RUNNING,
   NO_SUCH_RUN,
@@ -85,6 +86,7 @@ export type ReplyBody =
   | BoardRead
   | { readonly url: string }
   | { readonly nonce: string }
+  | { readonly signIn: SignInState }
   | {
       readonly kind: SelfKind;
       readonly vitals: Vitals;

@@ -8,6 +8,12 @@ export type AccountDriver = (typeof ACCOUNT_DRIVERS)[number];
 export const isAccountDriver = (driver: string): driver is AccountDriver =>
   ACCOUNT_DRIVERS.some((known) => known === driver);
 
+/** What tells each agent which home, so which login, it uses. */
+export const HOME_VARIABLES = {
+  claudeAgent: "CLAUDE_CONFIG_DIR",
+  codex: "CODEX_HOME",
+} as const satisfies Record<AccountDriver, string>;
+
 /** The most accounts one request adds, and the most a report lists. */
 export const MOST_ACCOUNTS = 32;
 

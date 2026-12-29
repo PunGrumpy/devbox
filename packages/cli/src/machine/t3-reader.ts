@@ -1,10 +1,15 @@
 import path from "node:path";
 
 import { MOST_THREADS } from "@devbox/daemon/t3-reader.ts";
-import type { T3Accounts, T3Reader } from "@devbox/daemon/t3-reader.ts";
+import type {
+  AccountPlace,
+  T3Accounts,
+  T3Reader,
+} from "@devbox/daemon/t3-reader.ts";
 import {
   AccountColor,
   accountHome,
+  HOME_VARIABLES,
   isAccountDriver,
 } from "@devbox/machine/accounts.ts";
 import type { AccountDriver } from "@devbox/machine/accounts.ts";
@@ -251,11 +256,6 @@ const Homes = Schema.Struct({
 
 const Variables = Schema.Array(Schema.Struct({ name: Schema.String }));
 
-const HOME_VARIABLES = {
-  claudeAgent: "CLAUDE_CONFIG_DIR",
-  codex: "CODEX_HOME",
-} as const satisfies Record<AccountDriver, string>;
-
 const variableOf = (driver: string) =>
   isAccountDriver(driver) ? HOME_VARIABLES[driver] : null;
 
@@ -268,7 +268,7 @@ const HOME_OF = {
   { readonly home?: AccountHome }
 >;
 
-const pathOf = (homePath: string | null | undefined) => homePath?.trim() ?? "";
+const pathOf = (named: string | null | undefined) => named?.trim() ?? "";
 
 const homeOf = (
   id: string,
@@ -382,7 +382,18 @@ const NO_NAMES: readonly string[] = [];
 const isOn = ({ instance }: { readonly instance: Instance }) =>
   instance.enabled !== false;
 
-const accounts = (baseDir: string) =>
+interface Kept {
+  readonly id: string;
+  readonly instance: Instance;
+  readonly checked: Checked | null;
+}
+
+interface KeptAccounts {
+  readonly on: readonly Kept[];
+  readonly off: readonly string[];
+}
+
+const kept = (baseDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const caches = path.join(baseDir, "caches");
@@ -396,7 +407,7 @@ const accounts = (baseDir: string) =>
       .pipe(Effect.orElseSucceed(() => NO_NAMES));
 
     if (Option.isNone(settings) && cached.length === 0) {
-      return Option.none<T3Accounts>();
+      return Option.none<KeptAccounts>();
     }
 
     const checkedOf = (id: string) =>
@@ -431,7 +442,11 @@ const accounts = (baseDir: string) =>
             ({ driver }) => driver === instance.driver
           );
 
-          return accountOf(id, instance, Option.getOrNull(checked));
+          return {
+            id,
+            instance,
+            checked: Option.getOrNull(checked),
+          } satisfies Kept;
         })
     );
 
@@ -451,17 +466,71 @@ const accounts = (baseDir: string) =>
               checked.driver === id &&
               checked.enabled === true &&
               checked.installed === true
-                ? [accountOf(id, { driver: id }, checked)]
+                ? [{ id, checked, instance: { driver: id } } satisfies Kept]
                 : [],
           })
         )
     );
 
-    return Option.some<T3Accounts>({
+    return Option.some<KeptAccounts>({
       on: [...setUp, ...builtIn.flat()],
       off: instances.flatMap((each) => (isOn(each) ? [] : [each.id])),
     });
   });
 
+const accounts = (baseDir: string) =>
+  Effect.map(
+    kept(baseDir),
+    Option.map(
+      ({ off, on }) =>
+        ({
+          off,
+          on: on.map(({ checked, id, instance }) =>
+            accountOf(id, instance, checked)
+          ),
+        }) satisfies T3Accounts
+    )
+  );
+
+const Program = Schema.Struct({
+  binaryPath: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const PROGRAMS = {
+  claudeAgent: "claude",
+  codex: "codex",
+} as const satisfies Record<AccountDriver, string>;
+
+const placeOf = ({ id, instance }: Kept) => {
+  const { config = {}, driver } = instance;
+
+  if (!isAccountDriver(driver)) {
+    return [];
+  }
+
+  const homes = Schema.decodeUnknownOption(Homes)(config);
+  const program = Schema.decodeUnknownOption(Program)(config);
+
+  return [
+    {
+      id,
+      driver,
+      home: homeOf(id, instance),
+      dir: pathOf(Option.getOrUndefined(homes)?.homePath) || null,
+      program:
+        pathOf(Option.getOrUndefined(program)?.binaryPath) || PROGRAMS[driver],
+    } satisfies AccountPlace,
+  ];
+};
+
+const places = (baseDir: string) =>
+  Effect.map(
+    kept(baseDir),
+    Option.match({
+      onNone: () => [],
+      onSome: ({ on }) => on.flatMap(placeOf),
+    })
+  );
+
 /** Reads T3 Code's threads from its database and its accounts from its settings, and writes neither. */
-export const t3Reader: T3Reader = { work, accounts };
+export const t3Reader: T3Reader = { work, accounts, places };

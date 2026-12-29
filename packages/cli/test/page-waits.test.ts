@@ -209,6 +209,7 @@ const PRESSED = [
   ["remove-database", "remove-database"],
   ["remove-project", "remove-project"],
   ["restart-unit", "restart-unit"],
+  ["sign-in", "account-sign-in"],
   ["update", "update"],
   ["updates", "updates"],
 ] as const satisfies readonly (readonly [SpokeAction, keyof typeof WAIT_MS])[];

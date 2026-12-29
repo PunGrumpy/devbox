@@ -98,6 +98,14 @@ import {
 } from "@devbox/machine/project.ts";
 import type { DeployAsk, ProjectLogRead } from "@devbox/machine/project.ts";
 import {
+  AccountId,
+  NO_ACCOUNT_TO_SIGN_IN,
+  NO_SIGN_IN,
+  PastedCode,
+  SIGN_IN_FAILURES,
+  SignInState,
+} from "@devbox/machine/sign-in.ts";
+import {
   AGENT_ANSWER_TOO_LONG,
   AGENT_BAD_STATUS,
   AGENT_DROPPED,
@@ -167,6 +175,7 @@ const PATHS: MethodsByPath = {
   "backup-database": { POST: "backup-database" },
   "backup-memory": { POST: "backup-memory" },
   copy: { POST: "copy" },
+  "sign-in": { POST: "sign-in" },
   connections: { GET: "connections" },
 };
 
@@ -174,7 +183,7 @@ const READ_PATH =
   /^\/api\/machines\/(?<name>[^/]+)\/(?<last>log|board|journal|project-log|connections)$/u;
 
 const ACT_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory|copy)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory|copy|sign-in)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -323,6 +332,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "backup-database",
   "backup-memory",
   "copy",
+  "sign-in",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -802,6 +812,38 @@ const memoryBackupFieldsIn = (body: string) =>
     onSome: (asked) => Result.succeed<Fields>(asked),
   });
 
+const SigningIn = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({
+      act: Schema.Literals(["start", "look", "stop"]),
+      account: AccountId,
+    }),
+    Schema.Struct({
+      act: Schema.Literal("code"),
+      account: AccountId,
+      code: PastedCode,
+    }),
+  ])
+);
+
+const signInFields = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(SigningIn)(body, STRICT), {
+    onNone: () =>
+      Result.fail(
+        refuse(
+          400,
+          'Send {"act": "start", "account": "<id>"}, the same with "look" or "stop", or {"act": "code", "account": "<id>", "code": "<the code the agent\'s page gave>"}.'
+        )
+      ),
+    onSome: (asked) => {
+      const named: Fields = { act: asked.act, name: asked.account };
+
+      return Result.succeed<Fields>(
+        asked.act === "code" ? { ...named, token: asked.code } : named
+      );
+    },
+  });
+
 const removeDatabaseFields = (url: string) => {
   const query = new URL(url, "http://hub").searchParams;
 
@@ -832,7 +874,8 @@ const FROM_THE_ADDRESS: Partial<
  * devboxd makes again. A project's requests are read by project.ts the same way, and who asks for a
  * release is the caller's GitHub login, which a body that names it is refused for. A copy names what
  * to add by the ids an apply does, and each agent account by `AccountToAdd`, which has no room for a
- * path, a command or a setting. Anything else is refused before anything is signed.
+ * path, a command or a setting. A sign-in names one account by its id, and the code a person pasted
+ * goes on in `token`. Anything else is refused before anything is signed.
  */
 export const fieldsFor = (
   action: Action,
@@ -888,6 +931,10 @@ export const fieldsFor = (
     return copyFields(request.body);
   }
 
+  if (action === "sign-in") {
+    return signInFields(request.body);
+  }
+
   return action === "install"
     ? installFields(request.body)
     : applyFields(request.body);
@@ -899,7 +946,7 @@ export type SpokeAction = Exclude<Action, "tunnel" | "untunnel">;
 interface SpokeRule {
   /** How long the hub waits for the spoke's answer to the signed request. */
   readonly timeoutMs: number;
-  readonly took: (body: string) => Option.Option<Reply>;
+  readonly took: (body: string, name: string) => Option.Option<Reply>;
   readonly failed: (name: string) => string;
 }
 
@@ -986,6 +1033,35 @@ const Left = Schema.fromJsonString(
     }),
   ])
 );
+
+const SignInTold = Schema.fromJsonString(
+  Schema.Struct({ signIn: SignInState })
+);
+
+const signInReply = (name: string, state: SignInState) => {
+  if (state.at === "failed") {
+    return json(409, {
+      ...state,
+      error: `Nobody was signed in on ${name}.`,
+    });
+  }
+
+  return json(state.at === "signed-in" ? 200 : 202, state);
+};
+
+const SignInEnd = Schema.fromJsonString(
+  Schema.Union([
+    Schema.Struct({ at: Schema.Literal("signed-in") }),
+    Schema.Struct({
+      at: Schema.Literal("failed"),
+      why: Schema.Literals(SIGN_IN_FAILURES),
+    }),
+  ])
+);
+
+/** How the sign-in that `reply` tells the page about ended. None while it goes on. */
+export const signInEnd = ({ body }: Pick<Reply, "body">) =>
+  Schema.decodeUnknownOption(SignInEnd)(body);
 
 /** What the hub makes of a spoke's answer to each action it answers by itself. */
 export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
@@ -1141,6 +1217,15 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
     took: startedReply,
     failed: (name) => `${name} did not take the copy.`,
   },
+  "sign-in": {
+    timeoutMs: 6000,
+    took: (body, name) =>
+      Option.map(Schema.decodeUnknownOption(SignInTold)(body), ({ signIn }) =>
+        signInReply(name, signIn)
+      ),
+    failed: (name) =>
+      `${name} answered with something else than the sign-in this hub knows, so it shows no link.`,
+  },
   "remove-database": {
     timeoutMs: 70_000,
     took: (body) =>
@@ -1287,6 +1372,19 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
       isRootOp(action)
         ? `${name} has no devboxd, which is what takes ${action} from a hub. Install devboxd there with daemon.sh, then try again.`
         : `${name} runs an older devbox. Update it, then try again.`,
+  },
+  {
+    status: NOT_FOUND,
+    is: saying(NO_ACCOUNT_TO_SIGN_IN),
+    reply: NOT_FOUND,
+    say: (name) =>
+      `T3 Code on ${name} has no such account that this hub can sign in. One in a folder somebody chose is signed in on ${name} itself.`,
+  },
+  {
+    status: NOT_FOUND,
+    is: saying(NO_SIGN_IN),
+    reply: NOT_FOUND,
+    say: (name) => `That sign-in no longer waits on ${name}. Start it again.`,
   },
   {
     status: CONFLICT,
@@ -1783,7 +1881,8 @@ export const spokeReply = (
     return refuse(known.value.reply, known.value.say(name, action));
   }
 
-  return Option.getOrElse(Option.flatMap(okBody(answered), rule.took), () =>
-    refuse(502, rule.failed(name))
+  return Option.getOrElse(
+    Option.flatMap(okBody(answered), (body) => rule.took(body, name)),
+    () => refuse(502, rule.failed(name))
   );
 };

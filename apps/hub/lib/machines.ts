@@ -171,6 +171,7 @@ const idsOf = <Id extends string>(items: readonly { id: Id }[]) => {
 
 const copyingSchema = z.object({
   off: readable(z.string()),
+  signsIn: z.boolean().optional().catch(undefined),
   unlisted: z.number().int().nonnegative().catch(0),
 });
 
