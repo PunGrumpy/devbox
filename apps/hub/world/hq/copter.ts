@@ -9,8 +9,11 @@ import type { Mesher } from "@/world/town/mesher";
 import type { Ridden, Ride } from "@/world/town/trade";
 
 const { PI } = Math;
+
+/** How long it is away, and how long it waits for more work before that. */
+export const RIDE = { away: 12.5, boards: 2 } as const;
+
 const SIDES = [-1, 1] as const;
-const RIDE = { away: 12.5, boards: 2 };
 const STANDS = PAD.y + 0.02;
 const YAW = -1.02;
 const PAINT = HOUSE.marigold;

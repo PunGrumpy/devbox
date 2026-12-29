@@ -400,7 +400,8 @@ const loadAt = (index: number) =>
     index % LAYER < ROW ? 0.26 : -0.24,
   ] satisfies Vec3;
 
-const RIDE = { away: 8.2, boards: 2 };
+/** How long it is away, and how long it waits for more work before that. */
+export const RIDE = { away: 8.2, boards: 2 } as const;
 
 const LEAVES = 0.6;
 const OUT = 4.4;

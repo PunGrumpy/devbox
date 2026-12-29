@@ -100,7 +100,9 @@ const balloonOf = (atlas: Atlas) => {
   return m.build();
 };
 
-const RIDE = { away: 8.6, boards: 2 };
+/** How long it is away, and how long it waits for more work before that. */
+export const RIDE = { away: 8.6, boards: 2 } as const;
+
 const LEAVES = 0.4;
 const GONE = 4.8;
 const BACK = 5.6;

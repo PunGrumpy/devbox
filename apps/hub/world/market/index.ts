@@ -5,6 +5,7 @@ import type { Scene, Skin } from "@/world/engine/types";
 import { FILES } from "@/world/market/fonts";
 import { SITE } from "@/world/market/site";
 import { marketTrade } from "@/world/market/trade";
+import { RIDE } from "@/world/market/tuktuk";
 import { loadFonts } from "@/world/town/fonts";
 import { planOf } from "@/world/town/plan";
 import type { Town } from "@/world/town/plan";
@@ -25,7 +26,7 @@ export const nightMarket: Skin<Town> = {
   ready: async ({ rooms }: Scene, { sign }: Choices) => {
     await loadFonts(FILES, [...rooms.map(({ name }) => name), sign ?? ""]);
   },
-  ride: { away: 8.2, boards: 2 },
+  ride: RIDE,
 };
 
 /** Opens the night market in `holder`. */

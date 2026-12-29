@@ -16,8 +16,6 @@ const WARM = 0xff_d6_98;
 const TABLE = 0.64;
 
 interface Team extends Table {
-  /** Whether its machine is on. */
-  readonly isLit: boolean;
   readonly suite: Suite;
 }
 
@@ -86,25 +84,20 @@ const squareRug = (
   });
 };
 
-const nameStand = (
-  kit: HouseKit,
-  { form, isLit, name, suite }: Team,
-  wide = 2.3
-) => {
+const nameStand = (kit: HouseKit, { form, name, suite }: Team, wide = 2.3) => {
   const { blot, m, nameBox } = kit;
   const [x, y, z] = FORMS[form].sign;
-  const ink = isLit ? HOUSE.brass : HOUSE.slate;
 
   for (const side of [-1, 1]) {
     const at = x + side * (wide / 2 - 0.06);
 
     blot([at, z], [0.5, 0.5], 0.4);
     m.cyl(0.15, 0.05, HOUSE.frame, { at: [at, 0.025, z], sides: 10 });
-    m.bar([at, 0, z], [at, y + 0.42, z], 0.032, ink, { sides: 6 });
-    m.ball(0.055, ink, { at: [at, y + 0.44, z], rings: 4, sides: 7 });
+    m.bar([at, 0, z], [at, y + 0.42, z], 0.032, HOUSE.brass, { sides: 6 });
+    m.ball(0.055, HOUSE.brass, { at: [at, y + 0.44, z], rings: 4, sides: 7 });
   }
 
-  nameBox(name, { at: [x, y, z + 0.05], ink: suite.blind, isLit, wide });
+  nameBox(name, { at: [x, y, z + 0.05], ink: suite.blind, wide });
 };
 
 const archLamp = (
@@ -285,7 +278,7 @@ const hungFrom = (
 
 const longTable = (kit: HouseKit, team: Team) => {
   const { blot, chair, halo, lamp, m, nameBox } = kit;
-  const { isFirst, isLit, name, seats, suite } = team;
+  const { isFirst, name, seats, suite } = team;
   const more = longerBy(seats);
   const out = 2.06 + more / 2;
   const back = -1.72;
@@ -389,7 +382,7 @@ const longTable = (kit: HouseKit, team: Team) => {
     const [x, y, z] = FORMS.long.sign;
 
     hungFrom(kit, [x, y, z], 2.3, 0.28);
-    nameBox(name, { at: [x, y, z], ink: suite.blind, isLit });
+    nameBox(name, { at: [x, y, z], ink: suite.blind });
   }
 
   for (let x = -1.1 - more / 2; x < 1.4 + more / 2; x += 1.2) {
@@ -759,7 +752,7 @@ const BUILDS = {
 
 /** One table of a machine: its rug, its lamp and, on the first, its name. */
 export const teamPiece = (team: Team, at: number) => {
-  const { d, form, isLit, name, seats, w, x, z } = team;
+  const { d, form, name, seats, w, x, z } = team;
 
   return {
     d,
@@ -769,7 +762,7 @@ export const teamPiece = (team: Team, at: number) => {
         BUILDS[form](own, team);
       });
     },
-    key: `lot:${name}:${at}:${form}:${seats}:${isLit}`,
+    key: `lot:${name}:${at}:${form}:${seats}`,
     x: x - w / 2,
     z: z - d / 2,
   } satisfies Piece<HouseKit>;

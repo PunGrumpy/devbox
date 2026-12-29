@@ -2,6 +2,7 @@ import type { Choices } from "@/lib/factory-look";
 import { openWorld } from "@/world/engine/open";
 import type { Start, Told } from "@/world/engine/open";
 import type { Scene, Skin } from "@/world/engine/types";
+import { RIDE } from "@/world/hq/copter";
 import { DEEP, LENS } from "@/world/hq/floor";
 import type { Floor } from "@/world/hq/floor";
 import { FILES } from "@/world/hq/fonts";
@@ -25,7 +26,7 @@ export const headquarters: Skin<Floor> = {
   ready: async ({ rooms }: Scene, { sign }: Choices) => {
     await loadFonts(FILES, [...rooms.map(({ name }) => name), sign ?? ""]);
   },
-  ride: { away: 12.5, boards: 2 },
+  ride: RIDE,
 };
 
 /** Opens the headquarters in `holder`. */

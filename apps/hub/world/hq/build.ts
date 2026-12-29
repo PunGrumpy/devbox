@@ -36,7 +36,6 @@ export const piecesOf = (
     paint
   );
 
-  const byName = new Map(rooms.map((room) => [room.name, room]));
   const nth = new Map<string, number>();
 
   return [
@@ -54,7 +53,6 @@ export const piecesOf = (
       return teamPiece(
         {
           ...table,
-          isLit: byName.get(table.name)?.kind !== "off",
           suite: SUITES[colours.get(table.name) ?? "marigold"],
         },
         at
