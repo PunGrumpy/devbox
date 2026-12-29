@@ -3,11 +3,14 @@
 import { useState } from "react";
 
 import { useRepoLook } from "@/components/repo-look";
+import { takesProjects } from "@/lib/host";
 import { createKept } from "@/lib/kept";
+import type { Machine } from "@/lib/machines";
 import {
   draftOf,
   EMPTY_SPEC,
   nameFor,
+  oldBranchProblem,
   sentOf,
   specOf,
   specProblems,
@@ -131,6 +134,21 @@ type Typing = ReturnType<typeof useTyping>;
 const isUnderWay = (project: Project | null, { image = "" }: Typing["typed"]) =>
   project !== null || image.trim() !== "";
 
+const problemsOn = (runsOn: Machine | null, draft: SpecDraft) => {
+  const problems = specProblems(draft);
+
+  const tooOld =
+    draft.source === "image" || runsOn === null || !takesProjects(runsOn)
+      ? null
+      : oldBranchProblem(runsOn, draft.branch);
+
+  if (tooOld !== null && !problems.has("branch")) {
+    problems.set("branch", tooOld);
+  }
+
+  return problems;
+};
+
 interface Drafting {
   readonly machine: string;
   /** Takes the names of the secrets the repo seems to need. */
@@ -139,6 +157,8 @@ interface Drafting {
   readonly projects: readonly Project[];
   /** Whether nothing is being sent, since a project just sent is there by its own name. */
   readonly resting: boolean;
+  /** The machine it goes to as the hub lists it, or null where the hub does not. */
+  readonly runsOn: Machine | null;
   readonly typing: Typing;
 }
 
@@ -154,6 +174,7 @@ export const useDraft = ({
   project,
   projects,
   resting,
+  runsOn,
   typing: { edit, from, typed },
 }: Drafting) => {
   const isNew = project === null;
@@ -192,7 +213,7 @@ export const useDraft = ({
     url,
   } satisfies SpecDraft;
 
-  const problems = specProblems(draft);
+  const problems = problemsOn(runsOn, draft);
 
   if (
     isNew &&

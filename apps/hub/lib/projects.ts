@@ -68,6 +68,14 @@ const watchSchema = z.object({
 /** Whether a project answers its machine, which asks about once a minute from beside the container. */
 export type Watch = z.infer<typeof watchSchema>;
 
+const unreadLinesSchema = z.object({
+  first: z.array(z.object({ line: z.number(), why: z.string() })),
+  more: z.number(),
+});
+
+/** The lines of a project's env file its machine cannot read, by number and what is wrong. */
+export type UnreadLines = z.infer<typeof unreadLinesSchema>;
+
 const projectSchema = z.object({
   backup: z.object({ last: backupSchema, running: z.boolean() }).nullable(),
   data: z.array(z.object({ path: z.string(), volume: z.string() })),
@@ -86,9 +94,10 @@ const projectSchema = z.object({
   releases: z.array(releaseSchema),
   running: z.boolean(),
   sealTo: z.string(),
-  secrets: z.array(z.string()),
+  secrets: z.array(z.string()).transform((names) => [...new Set(names)]),
   source: sourceSchema,
   spec: seenSpecSchema,
+  unreadLines: unreadLinesSchema.optional(),
   watch: watchSchema.nullable(),
 });
 
@@ -364,9 +373,9 @@ const CERTIFICATE = new Map([
   ["waiting", "Waiting for a certificate"],
 ]);
 
-/** How a domain's certificate stands, in words, or as its machine says it. */
+/** How a domain's certificate stands, in words. A state from a newer devboxd is unknown here, with its own word beside it. */
 export const certificateText = ({ certificate }: Domain) =>
-  CERTIFICATE.get(certificate) ?? certificate;
+  CERTIFICATE.get(certificate) ?? `Unknown (${certificate})`;
 
 /** Where a domain opens: over HTTPS, unless its project has it off. */
 export const addressOf = ({ certificate, name }: Domain) =>

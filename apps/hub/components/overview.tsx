@@ -275,7 +275,8 @@ export const MachineOverview = ({
   sampled,
   usage,
 }: MachineOverviewProps) => {
-  const stale = staleNote(machine, now);
+  const isToldBelow = items.some(({ kind }) => kind === "too-long");
+  const stale = isToldBelow ? null : staleNote(machine, now);
 
   return (
     <div className="@container">

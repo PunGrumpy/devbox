@@ -19,7 +19,7 @@ It builds the page and listens on port 3780 as `devbox-hub.service`, on `--host`
 
 Keep the hub on `127.0.0.1` or a Tailscale address, though everything under `/api/` needs a sign-in.
 
-**Machines** lists every machine. **Home** puts devices known only through Tailscale under **Tailscale only** and leaves them out of its counts.
+**Machines** lists every machine, and each device known only through Tailscale. **Home** puts those devices under **Tailscale only**. No page counts them as machines, since devbox does not run there.
 
 The hub checks every minute. It keeps the last 24 hours, and a month of each machine's usage hour by hour, in `~/.local/state/devbox/hub.json`. The time it was down shows as unknown.
 

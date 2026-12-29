@@ -1,6 +1,6 @@
 # Get disk space back
 
-`devbox clean` shows what can go from a Linux machine and what stays, asks once, and clears it. It takes finished Git worktrees and package caches, for the user who runs it. It does not work on a Mac yet.
+`devbox clean` shows what can go from a Linux machine and what stays, asks once, and clears it. It takes finished Git worktrees and package caches, for the user who runs it. It does [not work on a Mac](machine.md#what-a-mac-does-not-have) yet.
 
 ```sh
 devbox clean                    # look, ask, clear

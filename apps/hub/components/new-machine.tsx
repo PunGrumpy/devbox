@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 
 import { AddMachineSheet } from "@/components/add-machine";
 import { CARD, EmptyCard } from "@/components/frame";
+import { Help } from "@/components/help";
 import { Outline } from "@/components/icons";
 import { useOrigin } from "@/components/origin";
 import { ProviderWay } from "@/components/provision";
@@ -74,9 +75,6 @@ const Ways = ({ onChoose, way, ways }: WaysProps) => (
   </SegmentedControl>
 );
 
-const NO_KEY =
-  "Set the HUB_KEY secret on the Worker first. A new machine has to know the key to trust.";
-
 export interface NewMachineProps {
   /** The hosted box its address names, for the provider way. */
   box?: HostedBoxId;
@@ -99,7 +97,9 @@ const Body = ({ box, enroll, hubKey, machines, way }: NewMachineProps) => {
   }
 
   const key = hubKey ?? "";
-  const why = key === "" ? NO_KEY : hubProblem({ trust: key, url });
+
+  const why =
+    key === "" ? <Help kind="no-hub-key" /> : hubProblem({ trust: key, url });
 
   const contents = {
     code: (

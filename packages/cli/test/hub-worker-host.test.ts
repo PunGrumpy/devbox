@@ -11,7 +11,14 @@ import { Schema } from "effect";
 import { heard } from "../src/hub/api.ts";
 import { enroll, take } from "../src/hub/enroll.ts";
 import type { Kv } from "../src/hub/enroll.ts";
-import { forget, keepHost, served, tick } from "../src/hub/sample.ts";
+import {
+  dropSent,
+  forget,
+  keepHost,
+  passOverHost,
+  served,
+  tick,
+} from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { sentence } from "../src/hub/watch.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -131,6 +138,8 @@ const sends = (kv: Kv, name: string, frame: string, at = NOW) => {
 
   if (meant.kind === "host") {
     keepHost(kv, name, meant.host, meant.receivedAt);
+  } else if (meant.kind === "host-passed-over") {
+    passOverHost(kv, name, meant.receivedAt);
   }
 
   return meant;
@@ -138,6 +147,26 @@ const sends = (kv: Kv, name: string, frame: string, at = NOW) => {
 
 const machineOf = (kv: Kv, attachments: readonly Attachment[], at = NOW) =>
   served(kv, attachments, at).machines.find(({ name }) => name === "edge-7");
+
+const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+
+const frameLong = (bytes: number, letter = "x") => {
+  const [like] = SMALL.processes;
+
+  if (like === undefined) {
+    throw new Error("the inventory has no process");
+  }
+
+  const named = (name: string) =>
+    frameOf({ ...SMALL, processes: [{ ...like, name }] });
+
+  const room = bytes - bytesOf(named(""));
+  const whole = Math.floor(room / bytesOf(letter));
+
+  return named(
+    letter.repeat(whole) + "x".repeat(room - whole * bytesOf(letter))
+  );
+};
 
 describe("a machine's inventory", () => {
   test("longer than a socket keeps is kept and served whole, with when the hub received it", () => {
@@ -277,7 +306,8 @@ describe("a machine's inventory", () => {
     );
 
     expect(sends(kv, "edge-7", huge, NOW + MINUTE)).toEqual({
-      kind: "ignored",
+      kind: "host-passed-over",
+      receivedAt: NOW + MINUTE,
     });
     expect(machineOf(kv, [reported("edge-7")], NOW + MINUTE)?.host).toEqual({
       ...SMALL,
@@ -376,5 +406,99 @@ describe("a machine's inventory", () => {
       ["edge-7", false],
       ["edge-8", true],
     ]);
+  });
+});
+
+describe("an inventory longer than the hub reads", () => {
+  test.each(["x", "é", "ห", "🚚"])(
+    "is told by its bytes, of %s: one at the most is kept, and one a byte over is passed over",
+    (letter) => {
+      const kv = memoryKv();
+      joinedAs(kv, "edge-7");
+      const most = frameLong(MAX_HOST_FRAME_BYTES, letter);
+      const over = frameLong(MAX_HOST_FRAME_BYTES + 1, letter);
+      expect([bytesOf(most), bytesOf(over)]).toEqual([
+        MAX_HOST_FRAME_BYTES,
+        MAX_HOST_FRAME_BYTES + 1,
+      ]);
+
+      expect(sends(kv, "edge-7", most).kind).toBe("host");
+      expect(machineOf(kv, [reported("edge-7")])).not.toHaveProperty(
+        "hostPassedOver"
+      );
+
+      expect(sends(kv, "edge-7", over, NOW + MINUTE).kind).toBe(
+        "host-passed-over"
+      );
+      expect(machineOf(kv, [reported("edge-7")], NOW + MINUTE)).toMatchObject({
+        host: { receivedAt: "2026-11-30T12:00:30.000Z" },
+        hostPassedOver: "2026-11-30T12:01:30.000Z",
+      });
+    }
+  );
+
+  test("is told since the first of them, until one that is not comes", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    const over = frameLong(MAX_HOST_FRAME_BYTES + 1);
+
+    const since = (minute: number) =>
+      machineOf(
+        kv,
+        [reported("edge-7", NOW + minute * MINUTE)],
+        NOW + minute * MINUTE
+      )?.hostPassedOver;
+
+    for (const minute of [1, 2, 3]) {
+      sends(kv, "EDGE-7", over, NOW + minute * MINUTE);
+      expect(since(minute)).toBe("2026-11-30T12:01:30.000Z");
+    }
+
+    sends(kv, "edge-7", frameOf(SMALL), NOW + 4 * MINUTE);
+    expect(since(4)).toBeUndefined();
+
+    sends(kv, "edge-7", over, NOW + 5 * MINUTE);
+    expect(since(5)).toBe("2026-11-30T12:05:30.000Z");
+  });
+
+  test("is told of a machine whose inventory the hub never read", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    sends(kv, "edge-7", frameLong(MAX_HOST_FRAME_BYTES + 1));
+
+    const machine = machineOf(kv, [reported("edge-7")]);
+    expect(machine).not.toHaveProperty("host");
+    expect(machine?.hostPassedOver).toBe("2026-11-30T12:00:30.000Z");
+  });
+
+  test("is told of its own machine alone, and of none that holds no join token", () => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-8");
+    const over = frameLong(MAX_HOST_FRAME_BYTES + 1);
+    sends(kv, "edge-7", over);
+    sends(kv, "edge-8", over);
+
+    expect(
+      served(kv, [reported("edge-7"), reported("edge-8")], NOW).machines.map(
+        ({ name, hostPassedOver }) => [name, hostPassedOver !== undefined]
+      )
+    ).toEqual([
+      ["edge-7", false],
+      ["edge-8", true],
+    ]);
+  });
+
+  test.each([
+    ["is forgotten", forget],
+    ["joins again under its name", dropSent],
+  ])("is told no more once its machine %s", (_, drops) => {
+    const kv = memoryKv();
+    joinedAs(kv, "edge-7");
+    sends(kv, "edge-7", frameLong(MAX_HOST_FRAME_BYTES + 1));
+    drops(kv, "EDGE-7");
+
+    expect(machineOf(kv, [reported("edge-7")])).not.toHaveProperty(
+      "hostPassedOver"
+    );
   });
 });

@@ -17,6 +17,8 @@ import {
   late,
   mayHaveRun,
   noAnswer,
+  NOT_ANSWERING,
+  notListed,
   unreadable,
   WAIT_MS,
 } from "@/lib/wait";
@@ -202,17 +204,6 @@ interface ActionSpec {
 export const tunnelHostname = (name: string, zone: string) =>
   `t3-${name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "-")}.${zone}`;
 
-export const trustCommand = (key: string) => `devbox up --spoke --trust=${key}`;
-
-/**
- * What a machine runs to stop trusting this hub by itself. A hub on Cloudflare (`hubUrl`) also
- * gave it a join token and an address to report to, which go too.
- */
-export const leaveCommand = (key: string, hubUrl: string | null) =>
-  hubUrl === null
-    ? `devbox leave --trust=${key}`
-    : `devbox leave --trust=${key} --hub-url ${hubUrl}`;
-
 /**
  * How a machine can come off this hub: it leaves when its spoke trusts the hub and it is not
  * public, which it must stop being first. A machine whose spoke does not take the hub's requests
@@ -268,8 +259,18 @@ export const connectedSentence = ({ kind, zone }: Cloudflare) =>
 export const canPair = (machine: Machine) =>
   machine.spoke === "trusted" && t3Answers(machine);
 
+const hasTunnelName = ({ name }: Pick<Machine, "name">) =>
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\./u.test(tunnelHostname(name, ""));
+
+/**
+ * Whether `machine` can be published now. Its name counts too: `t3-` before one of more than 60
+ * letters makes a label longer than the 63 that DNS takes, and the hub refuses that.
+ */
 export const canPublish = (machine: Machine, cloudflare: Cloudflare | null) =>
-  cloudflare !== null && machine.spoke === "trusted" && machine.tunnel === null;
+  cloudflare !== null &&
+  machine.spoke === "trusted" &&
+  machine.tunnel === null &&
+  hasTunnelName(machine);
 
 export const canUnpublish = (machine: Machine, cloudflare: Cloudflare | null) =>
   cloudflare !== null && machine.spoke === "trusted" && machine.tunnel !== null;
@@ -368,7 +369,7 @@ const SHARED_REPLIES = new Map<number, ReplyHandler>([
         sentenceOf(reply.error, `${name} did not answer in time. Try again.`)
       ),
   ],
-  [HTTP_NOT_FOUND, (name) => fail(`The hub no longer lists ${name}.`)],
+  [HTTP_NOT_FOUND, (name) => fail(notListed(name))],
   [HTTP_UNAUTHORIZED, () => fail("Your session ended. Sign in again.", true)],
   [
     HTTP_UNAVAILABLE,
@@ -408,7 +409,7 @@ const choicesOf = (reply: ActionReply) => {
 };
 
 const OLD_HUB = fail(
-  "This hub cannot do that from the page. Update devbox on the hub machine."
+  "This hub is too old to do that from the page. Run devbox update where the hub runs, or deploy it again if it runs on Cloudflare."
 );
 
 const applyAccepted: ReplyHandler = (name, reply) => ({
@@ -481,7 +482,10 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_BAD_REQUEST,
-        () => fail("That does not look like a Cloudflare API token."),
+        (_name, reply) =>
+          fail(
+            `That does not look like a Cloudflare API token. ${sentenceOf(reply.error, "Copy it from Cloudflare again.")}`
+          ),
       ],
       [
         HTTP_CONFLICT,
@@ -874,7 +878,7 @@ export const describeActionReply = (
   reply: ActionReply = {}
 ) => {
   if (status === null) {
-    return fail("The hub is not answering.");
+    return fail(NOT_ANSWERING);
   }
 
   const spec: ActionSpec = HUB_ACTIONS[action];

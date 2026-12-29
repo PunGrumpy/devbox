@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
 import { loadTopology } from "@/components/use-topology-page";
+import { countWords } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { ProjectsState } from "@/lib/projects-store";
@@ -9,6 +10,7 @@ import { parseRoute } from "@/lib/route";
 import { pickIdOf } from "@/lib/topology";
 
 import { database, databaseMachine } from "./support/databases";
+import { DEVICES, MACHINES, mixesOf, namesOf } from "./support/kinds";
 import { livePage, machine } from "./support/live-page";
 import { project } from "./support/projects";
 import { puttingOff } from "./support/put-off";
@@ -242,6 +244,33 @@ describe("the map", () => {
       "The internet, at shop.example.com"
     );
     expect(textOf(thing("database/edge-7/shop-db"))).toContain("Only shop");
+  });
+
+  test.each(
+    mixesOf(MACHINES).map(
+      (own) => [namesOf(own), own, countWords(own.length, "machine")] as const
+    )
+  )(
+    "counts these machines as Home and Machines do, and two devices apart: %s",
+    async (_names, own, said) => {
+      await at("#/topology", [...own, ...DEVICES], ready([]));
+
+      expect(textOf(document.querySelector("main .topology p"))).toStartWith(
+        `${said}, 2 other devices`
+      );
+    }
+  );
+
+  test("counts a device a project names as no machine either", async () => {
+    await at(
+      "#/topology",
+      [EDGE, peer],
+      ready([project("shop", { machine: "desk" })])
+    );
+
+    expect(textOf(document.querySelector("main .topology p"))).toStartWith(
+      "1 machine, 1 other device"
+    );
   });
 
   test("counts what is on it, and leads to what needs a look", async () => {

@@ -378,6 +378,7 @@ describe("the machines on an entry's page", () => {
     await press(main(), "Show all 14");
 
     expect(listed()).toEqual([...NAMES.slice(1), "rack-1"]);
+    expect(document.activeElement?.textContent).toBe(NAMES[13]);
 
     await press(main(), "Show fewer");
 

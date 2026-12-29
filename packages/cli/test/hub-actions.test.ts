@@ -166,6 +166,10 @@ const refusing = (error: string) => () => ({
   body: JSON.stringify({ error }),
 });
 
+const failing = (cause: string) => {
+  throw new Error(cause);
+};
+
 describe("devbox hub with spokes", () => {
   const { m, key, hub, base, owner, listed } = running;
 
@@ -313,6 +317,51 @@ describe("devbox hub with spokes", () => {
     );
   });
 
+  test.each([
+    [
+      "POST",
+      "update",
+      "The hub failed on this, and may have done part of it. Its log says where.",
+    ],
+    [
+      "GET",
+      `log?run=${RUN_FOR_ACTIONS}&from=0`,
+      "The hub failed on this. Its log says where.",
+    ],
+  ])(
+    "a failure of the hub itself on a %s is JSON the page can read, and the log has where it failed without the message",
+    async (method, last, error) => {
+      const cause = "made-up-cause-0123456789";
+      const { answerPost } = m;
+
+      m.answerPost = (posted) =>
+        posted.url.endsWith("/api/do") ? failing(cause) : answerPost(posted);
+
+      try {
+        const answered = await fetch(`${base}/api/machines/edge-8/${last}`, {
+          method,
+          headers: owner,
+        });
+
+        expect(answered.status).toBe(500);
+        expect(answered.headers.get("content-type")).toContain(
+          "application/json"
+        );
+        expect(await answered.json()).toEqual({ error });
+      } finally {
+        m.answerPost = answerPost;
+      }
+
+      const [asked] = last.split("?");
+
+      expect(hub.err()).toContain(
+        `the hub failed on ${method} /api/machines/edge-8/${asked}: Error at `
+      );
+      expect(hub.err()).not.toContain(cause);
+      expect(await statusOf(fetch(`${base}/api/login`))).toBe(200);
+    }
+  );
+
   test("for a machine the hub does not know: 404", async () => {
     expect(await statusOf(ask("edge-99"))).toBe(404);
     expect(await statusOf(ask("</script><script>alert(1)</script>"))).toBe(404);
@@ -333,12 +382,14 @@ describe("devbox hub with spokes", () => {
     const none = await ask("edge-7");
     expect(none.status).toBe(409);
     expect(await none.json()).toEqual({
-      error: "edge-7 has no devbox spoke that answers.",
+      error:
+        "The daemon on edge-7 does not answer this hub, so nothing was done. Check that edge-7 is on, then try again. If you code on it, run devbox up there.",
     });
     const pair = await ask("edge-9", {}, "pair");
     expect(pair.status).toBe(409);
     expect(await pair.json()).toEqual({
-      error: "edge-9 does not trust this hub's key.",
+      error:
+        "edge-9 does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.",
     });
     expect(await statusOf(ask("edge-7", {}, "pair"))).toBe(409);
     expect(m.posts).toEqual([]);

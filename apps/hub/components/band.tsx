@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
-import { flushSync } from "react-dom";
 
 import { ACTION } from "@/components/frame";
 import { PageLink } from "@/components/page-link";
+import { ShowAll, useFirstRows } from "@/components/show-all";
 import { hrefOf } from "@/lib/route";
 
 const ROWS = 12;
@@ -22,21 +22,11 @@ interface BandProps {
  * bar then says that number and no other, and leads to the page that has a row for each.
  */
 export const Band = ({ all, rows, title }: BandProps) => {
-  const [open, setOpen] = useState(false);
+  const { shown, toggle } = useFirstRows(rows, { few: ROWS });
   const heading = useId();
   const list = useId();
-  const held = useRef<HTMLUListElement>(null);
 
   const count = all ?? rows.length;
-  const showMore = count === rows.length ? `Show all ${count}` : "Show more";
-
-  const showAll = () => {
-    flushSync(() => {
-      setOpen(true);
-    });
-
-    held.current?.children[ROWS]?.querySelector("a")?.focus();
-  };
 
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-1">
@@ -54,26 +44,15 @@ export const Band = ({ all, rows, title }: BandProps) => {
           </PageLink>
         )}
       </div>
-      <ul className="flex flex-col" id={list} ref={held}>
-        {open ? rows : rows.slice(0, ROWS)}
+      <ul className="flex flex-col" id={list}>
+        {shown}
       </ul>
-      {rows.length > ROWS ? (
-        <button
-          aria-controls={list}
-          aria-expanded={open}
-          className={`${ACTION} self-start`}
-          onClick={() => {
-            if (open) {
-              setOpen(false);
-            } else {
-              showAll();
-            }
-          }}
-          type="button"
-        >
-          {open ? "Show fewer" : showMore}
-        </button>
-      ) : null}
+      <ShowAll
+        className={`${ACTION} self-start`}
+        list={list}
+        more={count === rows.length ? undefined : "Show more"}
+        toggle={toggle}
+      />
     </section>
   );
 };

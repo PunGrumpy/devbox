@@ -21,7 +21,7 @@ The list is saved and works [like the others](agents.md): `pick` asks, `none` ru
 > [!WARNING]
 > `--apps` names the whole list. Name every app you want to keep, `t3` too, in each command below. `devbox up` [asks](machine.md#what-stays-when-you-run-it-again) before it takes one off.
 
-Rex, Orca and Capy need Linux with a systemd user manager.
+Rex, Orca and Capy need Linux with a systemd user manager. On [a Mac](machine.md#what-a-mac-does-not-have) devbox installs Capy alone, and you run it.
 
 ## A machine without T3 Code
 

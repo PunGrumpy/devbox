@@ -348,7 +348,7 @@ export const DeployLog = ({
   return (
     <>
       <LogView
-        className="max-h-80"
+        className="h-80"
         empty={empty()}
         label={`Deploy log of release ${id}`}
         log={{

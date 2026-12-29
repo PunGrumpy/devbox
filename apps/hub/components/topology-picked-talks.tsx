@@ -4,9 +4,9 @@ import { SeverityMark } from "@/components/mark";
 import { TalkList } from "@/components/talk-list";
 import type { OnMap } from "@/components/talk-list";
 import type { SiteTalks } from "@/components/use-talks";
+import type { DaemonHub } from "@/lib/commands";
 import { untoldOf } from "@/lib/connections";
 import type { Answer } from "@/lib/connections-store";
-import type { DaemonHub } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import {
   gapsOf,

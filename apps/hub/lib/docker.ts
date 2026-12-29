@@ -41,7 +41,7 @@ export type DockerInstall =
   | { readonly command: string }
   | { readonly page: string };
 
-/** What installs Docker on `machine`, with a command only where its own packages have all of it. */
+/** What installs Docker and git, which a project needs both of, on `machine`, with a command only where its own packages have all of it. */
 export const dockerInstall: (
   machine: Pick<Machine, "host">
 ) => DockerInstall = ({ host }) => {
@@ -51,7 +51,7 @@ export const dockerInstall: (
   return id === "ubuntu" || (isDebian && Number(version ?? "") >= FIRST_DEBIAN)
     ? {
         command:
-          "sudo apt-get update && sudo apt-get install -y docker.io docker-buildx",
+          "sudo apt-get update && sudo apt-get install -y docker.io docker-buildx git",
       }
     : { page: `${INSTALL}/${isDebian ? "debian/" : ""}` };
 };
