@@ -117,6 +117,11 @@ const FORMER_TABS = new Map<string, MachineTab>([
   ["workspace", "users"],
 ]);
 
+/** What the page of a set shows in place of the set: how it gets on a machine, or what a version changed. */
+export const DOTFILES_PARTS = ["use", "changes"] as const;
+
+export type DotfilesPart = (typeof DOTFILES_PARTS)[number];
+
 /** A restore as an address holds it, each part left out where the person says it. */
 export interface RestoreDraft {
   /** The dump's id, or `latest`. */
@@ -163,6 +168,18 @@ export type Route =
     }
   | { kind: "databases" }
   | { kind: "domains" }
+  | {
+      /** The file whose editor is open over the set. */
+      file?: string;
+      kind: "dotfiles";
+      part?: DotfilesPart;
+      /** The set the page is about, or the list of them when it is left out. `new` is one the hub does not have yet. */
+      set?: string;
+      /** The version `changes` compares with, or the one before when it is left out. */
+      since?: number;
+      /** The version `part` is about, or the newest when it is left out. */
+      version?: number;
+    }
   | { kind: "look" }
   | {
       kind: "machine";
@@ -262,6 +279,8 @@ const PROJECTS_STATE = `${PROJECTS}?`;
 const CHANGE = "change";
 const DATABASES = "databases";
 const DATABASE = `${DATABASES}/`;
+const DOTFILES = "dotfiles";
+const DOTFILES_SET = `${DOTFILES}/`;
 const RELEASES = "releases";
 const SETTINGS = "settings";
 const SETTINGS_PART = `${SETTINGS}/`;
@@ -553,6 +572,45 @@ const databaseOf = (text: string) => {
   ) satisfies Route;
 };
 
+const versionIn = (params: URLSearchParams, key: string) => {
+  const said = params.get(key) ?? "";
+
+  return /^[1-9]\d{0,6}$/u.test(said) ? Number(said) : undefined;
+};
+
+const dotfilesOf = (text: string) => {
+  const ask = text.indexOf("?");
+  const path = ask === -1 ? text : text.slice(0, ask);
+  const params = new URLSearchParams(ask === -1 ? "" : text.slice(ask + 1));
+  const [set = "", after = ""] = path.split("/").map(decoded);
+
+  if (set === "") {
+    return { kind: "dotfiles" } satisfies Route;
+  }
+
+  const route: Extract<Route, { kind: "dotfiles" }> = { kind: "dotfiles", set };
+  const part = DOTFILES_PARTS.find((each) => each === after);
+  const file = params.get("file") ?? "";
+  const version = versionIn(params, "version");
+  const since = versionIn(params, "since");
+
+  if (part === undefined) {
+    return (file === "" ? route : { ...route, file }) satisfies Route;
+  }
+
+  route.part = part;
+
+  if (version !== undefined) {
+    route.version = version;
+  }
+
+  if (part === "changes" && since !== undefined && since !== version) {
+    route.since = since;
+  }
+
+  return route;
+};
+
 const projectsOf = (query: string) => {
   const named = new URLSearchParams(query).get("state");
   const state = PROJECT_FILTERS.find((each) => each === named);
@@ -642,6 +700,10 @@ const parsePath = (path: string) => {
 
   if (isUnder(path, DATABASES, DATABASE)) {
     return databaseOf(path.slice(DATABASE.length));
+  }
+
+  if (isUnder(path, DOTFILES, DOTFILES_SET)) {
+    return dotfilesOf(path.slice(DOTFILES_SET.length));
   }
 
   if (path.startsWith(PROJECTS_STATE)) {
@@ -765,6 +827,32 @@ const databaseFormPath = ({
   return params.size === 0 ? form : `${form}?${params.toString()}`;
 };
 
+const dotfilesPath = ({
+  file,
+  part,
+  set,
+  since,
+  version,
+}: Extract<Route, { kind: "dotfiles" }>) => {
+  if (set === undefined) {
+    return DOTFILES;
+  }
+
+  const params = new URLSearchParams();
+
+  for (const [key, value] of Object.entries({ file, since, version })) {
+    if (value !== undefined) {
+      params.set(key, String(value));
+    }
+  }
+
+  const page = [`${DOTFILES_SET}${encodeURIComponent(set)}`, part]
+    .filter((each) => each !== undefined)
+    .join("/");
+
+  return params.size === 0 ? page : `${page}?${params.toString()}`;
+};
+
 const projectPath = ({ machine, name }: { machine: string; name: string }) =>
   `${PROJECT}${encodeURIComponent(machine)}/${encodeURIComponent(name)}`;
 
@@ -802,7 +890,6 @@ const tabPath = (
 
 const PLAIN_PATH = {
   backups: BACKUPS,
-  databases: DATABASES,
   domains: "domains",
   look: "look",
   overview: "",
@@ -836,7 +923,21 @@ const statePath = (page: string, state: string | undefined) =>
 const settingsPath = ({ section }: Extract<Route, { kind: "settings" }>) =>
   section === "profile" ? SETTINGS : `${SETTINGS_PART}${section}`;
 
+const databasesPath = (route: DatabasesRoute) => {
+  if (route.kind === "databases") {
+    return DATABASES;
+  }
+
+  return route.kind === "database"
+    ? `${DATABASE}${encodeURIComponent(route.machine)}/${encodeURIComponent(route.name)}${tabPath(route.tab, {})}`
+    : databaseFormPath(route);
+};
+
 const pathOf = (route: Route) => {
+  if (isDatabases(route)) {
+    return databasesPath(route);
+  }
+
   if (isPlain(route)) {
     return PLAIN_PATH[route.kind];
   }
@@ -860,12 +961,8 @@ const pathOf = (route: Route) => {
       return copySetupPath(route);
     }
 
-    case "database": {
-      return `${DATABASE}${encodeURIComponent(route.machine)}/${encodeURIComponent(route.name)}${tabPath(route.tab, {})}`;
-    }
-
-    case "database-form": {
-      return databaseFormPath(route);
+    case "dotfiles": {
+      return dotfilesPath(route);
     }
 
     case "machine": {
