@@ -1,6 +1,5 @@
 import type { Machine } from "@/lib/machines";
 import { createCast } from "@/world/engine/cast";
-import { nightMarket } from "@/world/market";
 import { sceneOf, walksOf } from "@/world/scene";
 import type { Facts } from "@/world/scene";
 import type { Town } from "@/world/town/plan";
@@ -13,6 +12,7 @@ import type {
 import { factsOf, taskOn } from "../support/facts";
 import { atWork, thread } from "../support/work";
 import type { Thread } from "../support/work";
+import type { SKINS } from "../support/worlds";
 
 const STATUSES = ["running", "waiting", "failed", "idle", "unknown"] as const;
 const REQUESTS = ["open", "draft", "merged", "closed", null] as const;
@@ -234,8 +234,8 @@ const factsIn = (fleet: Fleet) =>
 
 const wordsOf = (words: readonly string[]) => words.toSorted().join("; ");
 
-const watched = () => {
-  const cast = createCast(nightMarket.ride);
+const watched = (skin: (typeof SKINS)[number][1]) => {
+  const cast = createCast(skin.ride);
   let facts: Facts | null = null;
   let layout: Town | null = null;
   let ratio = 1.3;
@@ -244,7 +244,7 @@ const watched = () => {
     const scene = sceneOf(next);
     const walks = walksOf(facts?.pieces ?? [], next.pieces);
 
-    layout = nightMarket.plan(scene, ratio, layout);
+    layout = skin.plan(scene, ratio, layout);
     cast.show(scene, layout, facts === null ? "cut" : { walks });
     facts = next;
   };
@@ -338,34 +338,35 @@ const watched = () => {
 };
 
 /**
- * A market while agents and machines come, go and change, at any moment of what somebody still does.
+ * A world while agents and machines come, go and change, at any moment of what somebody still does.
  * Nobody jumps, everybody comes to rest, and then the world has who and what the page has.
  */
-export const world: Search<WorldStep> = {
-  steps: (random) =>
-    Array.from({ length: 1 + random.int(MOST_STEPS) }, () => stepIn(random)),
-  broken: async (steps) => {
-    const market = watched();
-    let fleet = START;
+export const worldOf = (skin: (typeof SKINS)[number][1]) =>
+  ({
+    steps: (random) =>
+      Array.from({ length: 1 + random.int(MOST_STEPS) }, () => stepIn(random)),
+    broken: async (steps) => {
+      const world = watched(skin);
+      let fleet = START;
 
-    market.show(factsIn(fleet));
+      world.show(factsIn(fleet));
 
-    const play = async (step: WorldStep) => {
-      fleet = after(fleet, step);
+      const play = async (step: WorldStep) => {
+        fleet = after(fleet, step);
 
-      if (step.do === "turns") {
-        market.turn(step.ratio);
-      } else if (step.do !== "waits") {
-        market.show(factsIn(fleet));
-      }
+        if (step.do === "turns") {
+          world.turn(step.ratio);
+        } else if (step.do !== "waits") {
+          world.show(factsIn(fleet));
+        }
 
-      return await Promise.resolve(
-        market.wait(step.do === "waits" ? step.seconds : FRAME)
+        return await Promise.resolve(
+          world.wait(step.do === "waits" ? step.seconds : FRAME)
+        );
+      };
+
+      return (
+        (await firstBroken(steps, play)) ?? world.wait(RESTS) ?? world.wrong()
       );
-    };
-
-    return (
-      (await firstBroken(steps, play)) ?? market.wait(RESTS) ?? market.wrong()
-    );
-  },
-};
+    },
+  }) satisfies Search<WorldStep>;

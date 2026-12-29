@@ -4,13 +4,14 @@ import { hub } from "@/components/factory-hub";
 import type { WorldId } from "@/lib/factory-look";
 import type { PartState } from "@/lib/part";
 
-type World = Awaited<typeof import("@/world/market")>;
+type World = Pick<typeof import("@/world/market"), "open">;
 
 const partsOf = () => {
   const { createPart } = hub();
 
   return {
-    market: createPart(async () => await import("@/world/market")),
+    boxes: createPart<World>(async () => await import("@/world/boxes")),
+    market: createPart<World>(async () => await import("@/world/market")),
     plan: null,
   };
 };

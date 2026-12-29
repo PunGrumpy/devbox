@@ -5,7 +5,6 @@ import { floorOf } from "@/lib/floor";
 import { createCast } from "@/world/engine/cast";
 import { STEPS, createWatch } from "@/world/engine/watch";
 import type { Step } from "@/world/engine/watch";
-import { nightMarket } from "@/world/market";
 import { sceneOf, walksOf } from "@/world/scene";
 import type { Facts } from "@/world/scene";
 import { linesOf } from "@/world/town/pen";
@@ -14,14 +13,17 @@ import { seeded } from "../../../packages/cli/test/search/search";
 import { otherAccounts } from "../dev/t3-work";
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { atWork, fleetAtWork, other, READ_AT, thread } from "./support/work";
+import { SKINS } from "./support/worlds";
 
 const SEEDS = Array.from({ length: 60 }, (_, seed) => seed + 1);
 const FRAME = 1 / 30;
 
-const worldOf = (facts: Facts) => {
+type Skin = (typeof SKINS)[number][1];
+
+const worldOf = (skin: Skin, facts: Facts) => {
   const scene = sceneOf(facts);
-  const layout = nightMarket.plan(scene, 1.3, null);
-  const cast = createCast(nightMarket.ride);
+  const layout = skin.plan(scene, 1.3, null);
+  const cast = createCast(skin.ride);
 
   cast.show(scene, layout, "cut");
 
@@ -65,8 +67,8 @@ const nearestOf = (
     )
     .toSorted((near, far) => near.far - far.far)[0]?.name;
 
-const missingIn = (facts: Facts) => {
-  const world = worldOf(facts);
+const missingIn = (skin: Skin, facts: Facts) => {
+  const world = worldOf(skin, facts);
   const actors = new Map(world.cast.actors().map((each) => [each.key, each]));
 
   const work = new Map(
@@ -94,7 +96,7 @@ const missingIn = (facts: Facts) => {
   return drawnFlat(facts).filter((each) => !isTold(each));
 };
 
-describe("what a world tells", () => {
+describe.each(SKINS)("what %s tells", (_, skin) => {
   test("is every piece the plan shows, on the same machine or at the same station and in the same state", () => {
     let shown = 0;
 
@@ -107,7 +109,7 @@ describe("what a world tells", () => {
       );
 
       shown += drawnFlat(facts).length;
-      expect([seed, missingIn(facts)]).toEqual([seed, []]);
+      expect([seed, missingIn(skin, facts)]).toEqual([seed, []]);
     }
 
     expect(shown).toBeGreaterThan(500);
@@ -115,7 +117,7 @@ describe("what a world tells", () => {
 
   test("is every agent the page knows, though the plan has no place for more of them", () => {
     const facts = factsOf(crowdOn(3, 200));
-    const { cast } = worldOf(facts);
+    const { cast } = worldOf(skin, facts);
 
     expect(drawnFlat(facts).length).toBeLessThan(facts.pieces.length);
     expect(cast.actors()).toHaveLength(200);
@@ -123,7 +125,9 @@ describe("what a world tells", () => {
       new Set(facts.pieces.map(({ key }) => key))
     );
   });
+});
 
+describe("what a world is told", () => {
   test("is which machine is off, which says nothing of its agents, and what each account has left", () => {
     const { rooms } = sceneOf(
       factsOf([
@@ -181,47 +185,50 @@ describe("what a world tells", () => {
   });
 });
 
-describe("the walk of somebody whose work is done", () => {
-  test("goes to the scale with the work, leaves it there, and comes back to the stall", () => {
-    const cast = createCast(nightMarket.ride);
-    const start = factsOf([atWork("edge-1", [thread("1")])]);
+describe.each(SKINS)(
+  "the walk in %s of somebody whose work is done",
+  (_, skin) => {
+    test("goes to the scale with the work, leaves it there, and comes back to the stall", () => {
+      const cast = createCast(skin.ride);
+      const start = factsOf([atWork("edge-1", [thread("1")])]);
 
-    const done = factsOf([
-      atWork("edge-1", [
-        thread("1", {
-          pullRequest: { number: 7, state: "open" },
-          status: "idle",
-        }),
-      ]),
-    ]);
+      const done = factsOf([
+        atWork("edge-1", [
+          thread("1", {
+            pullRequest: { number: 7, state: "open" },
+            status: "idle",
+          }),
+        ]),
+      ]);
 
-    const layout = nightMarket.plan(sceneOf(start), 1.3, null);
-    const next = nightMarket.plan(sceneOf(done), 1.3, layout);
+      const layout = skin.plan(sceneOf(start), 1.3, null);
+      const next = skin.plan(sceneOf(done), 1.3, layout);
 
-    cast.show(sceneOf(start), layout, "cut");
-    cast.show(sceneOf(done), next, {
-      walks: walksOf(start.pieces, done.pieces),
+      cast.show(sceneOf(start), layout, "cut");
+      cast.show(sceneOf(done), next, {
+        walks: walksOf(start.pieces, done.pieces),
+      });
+
+      const seen = new Set<string>();
+
+      for (let spent = 0; spent < 30 && cast.isBusy(); spent += FRAME) {
+        cast.step(FRAME);
+
+        const [actor] = cast.actors();
+
+        seen.add(
+          `${actor?.carry === null ? "empty hands" : "work in hand"}, ${cast.lying().length} on the scale`
+        );
+      }
+
+      expect([...seen]).toEqual([
+        "work in hand, 0 on the scale",
+        "empty hands, 1 on the scale",
+      ]);
+      expect(cast.isBusy()).toBe(false);
     });
-
-    const seen = new Set<string>();
-
-    for (let spent = 0; spent < 30 && cast.isBusy(); spent += FRAME) {
-      cast.step(FRAME);
-
-      const [actor] = cast.actors();
-
-      seen.add(
-        `${actor?.carry === null ? "empty hands" : "work in hand"}, ${cast.lying().length} on the scale`
-      );
-    }
-
-    expect([...seen]).toEqual([
-      "work in hand, 0 on the scale",
-      "empty hands, 1 on the scale",
-    ]);
-    expect(cast.isBusy()).toBe(false);
-  });
-});
+  }
+);
 
 const stepsAfter = (all: readonly number[]) => {
   const steps: Step[] = [];

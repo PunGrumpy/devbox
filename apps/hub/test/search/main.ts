@@ -1,3 +1,6 @@
+import { boxWorks } from "@/world/boxes";
+import { nightMarket } from "@/world/market";
+
 import { runSearch } from "../../../../packages/cli/test/search/runner";
 import { searching } from "../../../../packages/cli/test/search/search";
 import type { Look } from "../../../../packages/cli/test/search/search";
@@ -12,7 +15,7 @@ import { setup } from "./setup";
 import { store } from "./store";
 import { topology } from "./topology";
 import { views } from "./views";
-import { world } from "./world";
+import { worldOf } from "./world";
 
 const SEARCHES = new Map<string, Look>([
   ["add-machine", searching(addMachine)],
@@ -26,7 +29,8 @@ const SEARCHES = new Map<string, Look>([
   ["people", searching(people)],
   ["notice-places", searching(noticePlaces)],
   ["topology", searching(topology)],
-  ["world", searching(world)],
+  ["night-market", searching(worldOf(nightMarket))],
+  ["box-works", searching(worldOf(boxWorks))],
 ]);
 
 process.exit(await runSearch(SEARCHES));

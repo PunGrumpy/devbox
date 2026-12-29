@@ -7,16 +7,17 @@ import { factoryPart } from "@/components/factory-part";
 import { Nav } from "@/components/sidebar";
 import { threadKey } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
-import { factoryLook, PRESETS } from "@/lib/factory-look";
+import { factoryLook } from "@/lib/factory-look";
 import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
 
 import { namedAccounts, otherAccounts, otherThreads } from "../dev/t3-work";
+import { lookOf } from "./support/looks";
 import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { atWork, other, READ_AT, thread } from "./support/work";
 
-const [, { look: PLAN }] = PRESETS;
+const PLAN = lookOf("plan");
 
 await factoryPart.ask();
 

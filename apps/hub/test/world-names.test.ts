@@ -1,14 +1,14 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
 import { mixed } from "@/world/engine/motion";
 import { createRun } from "@/world/engine/run";
 import type { Scene } from "@/world/engine/types";
-import { nightMarket } from "@/world/market";
 import { sceneOf } from "@/world/scene";
 
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
+import { SKINS } from "./support/worlds";
 
 graphicsCard();
 
@@ -50,7 +50,11 @@ const holderFor = (ids: readonly string[]) => {
   return holder;
 };
 
-const linesOver = ({ rooms, ...scene }: Scene, wide: number, high: number) => {
+const linesOver = (
+  skin: (typeof SKINS)[number][1],
+  { rooms, ...scene }: Scene,
+  [wide, high]: readonly [number, number]
+) => {
   const stations = [
     ...(scene.hasBoard ? ["board"] : []),
     "pull-request",
@@ -63,7 +67,7 @@ const linesOver = ({ rooms, ...scene }: Scene, wide: number, high: number) => {
   ]);
 
   const run = createRun(
-    nightMarket,
+    skin,
     holder,
     { choices: OWN_CHOICES, lit: LIT },
     nobody
@@ -94,19 +98,26 @@ const linesOver = ({ rooms, ...scene }: Scene, wide: number, high: number) => {
   return over;
 };
 
-test.each(VIEWS)(
-  "the line of a station crosses none of %d machines, %d pixels wide",
-  (machines, wide) => {
-    const crossed = [1, 3, 8].flatMap((each) =>
-      [[], [taskOn("edge-1", "1")]].flatMap((tasks) =>
-        linesOver(
-          sceneOf(factsOf(crowdOn(machines, machines * each), tasks)),
-          wide,
-          wide < 500 ? 530 : 764
-        ).map((line) => `${each} each, ${tasks.length} tasks: ${line}`)
-      )
-    );
+const crossedIn = (
+  skin: (typeof SKINS)[number][1],
+  machines: number,
+  wide: number
+) =>
+  [1, 3, 8].flatMap((each) =>
+    [[], [taskOn("edge-1", "1")]].flatMap((tasks) =>
+      linesOver(
+        skin,
+        sceneOf(factsOf(crowdOn(machines, machines * each), tasks)),
+        [wide, wide < 500 ? 530 : 764]
+      ).map((line) => `${each} each, ${tasks.length} tasks: ${line}`)
+    )
+  );
 
-    expect(crossed).toEqual([]);
-  }
-);
+describe.each(SKINS)("the line of a station in %s", (_, skin) => {
+  test.each(VIEWS)(
+    "crosses none of %d machines, %d pixels wide",
+    (machines, wide) => {
+      expect(crossedIn(skin, machines, wide)).toEqual([]);
+    }
+  );
+});

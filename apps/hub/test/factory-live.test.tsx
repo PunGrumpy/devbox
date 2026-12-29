@@ -18,9 +18,10 @@ const { createRoot } = await import("react-dom/client");
 const { Factory } = await import("@/components/factory");
 const { factoryPart } = await import("@/components/factory-part");
 const { floorPreference } = await import("@/lib/factory-view");
-const { factoryLook, PRESETS } = await import("@/lib/factory-look");
+const { factoryLook } = await import("@/lib/factory-look");
+const { lookOf } = await import("./support/looks");
 
-const [, { look: PLAN }] = PRESETS;
+const PLAN = lookOf("plan");
 
 await factoryPart.ask();
 

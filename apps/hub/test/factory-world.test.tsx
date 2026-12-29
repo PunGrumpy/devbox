@@ -12,9 +12,11 @@ const { cards, leftBehind, state } = graphicsCard();
 const { createRoot } = await import("react-dom/client");
 const { HUB_PARTS } = await import("@/components/hub-parts");
 const { factoryPage } = await import("@/components/factory-code");
-const { factoryLook, PRESETS } = await import("@/lib/factory-look");
+const { factoryLook } = await import("@/lib/factory-look");
+const { lookOf } = await import("./support/looks");
 
-const [{ look: MARKET }, { look: PLAN }] = PRESETS;
+const MARKET = lookOf("night-market");
+const PLAN = lookOf("plan");
 const NOW = Date.parse(READ_AT);
 const COMES_BACK_MS = 8000;
 const MOST_TURNS = 200;

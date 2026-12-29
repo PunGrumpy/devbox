@@ -11,8 +11,13 @@ const { dependencies } = z
   .object({ dependencies: z.object({ three: z.string() }) })
   .parse(JSON.parse(readFileSync(new URL("package.json", HUB), "utf-8")));
 
-test("every font the market loads is named in NOTICE.md, beside the licence that allows it", () => {
-  const fonts = readdirSync(new URL("world/market/fonts/", HUB));
+test("every font a world loads is named in NOTICE.md, beside the licence that allows it", () => {
+  const fonts = ["boxes", "market"].flatMap((world) =>
+    readdirSync(new URL(`world/${world}/fonts/`, HUB)).map(
+      (font) => `${world}/fonts/${font}`
+    )
+  );
+
   const rows = NOTICE.split("\n").filter((line) => line.startsWith("| `"));
 
   expect(fonts.length).toBeGreaterThan(0);

@@ -1,15 +1,23 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  baseOf,
+  choicesOf,
   createLook,
+  cutSign,
   isNight,
   presetOf,
   PRESETS,
   readLook,
+  withChoices,
 } from "@/lib/factory-look";
 import type { FactoryLook } from "@/lib/factory-look";
 
-const [{ look: MARKET }, { look: PLAN }] = PRESETS;
+import { lookOf } from "./support/looks";
+
+const MARKET = lookOf("night-market");
+const NEON = lookOf("neon-market");
+const PLAN = lookOf("plan");
 
 const OWN: FactoryLook = {
   light: "night",
@@ -81,10 +89,36 @@ describe("how the Factory is drawn", () => {
   test("is still a preset until something in it is the person's own", () => {
     expect(PRESETS.map(({ look }) => presetOf(look))).toEqual([
       "night-market",
+      "neon-market",
+      "box-works",
+      "blueprint",
       "plan",
     ]);
     expect(presetOf({ ...PLAN, light: "night" })).toBeNull();
     expect(presetOf(OWN)).toBeNull();
+  });
+
+  test("is a preset again once all that was chosen is taken back by hand", () => {
+    for (const { id, look } of PRESETS) {
+      const { sign } = choicesOf(look);
+      const own = withChoices(look, { sign: "ours" });
+
+      expect(presetOf(own)).toBeNull();
+      expect(presetOf(withChoices(own, { sign }))).toBe(id);
+    }
+  });
+
+  test("goes back to the preset it was made from, whatever was chosen in it", () => {
+    for (const { id, look } of PRESETS) {
+      const own = withChoices(look, {
+        paint: { "edge-1": "teal" },
+        pet: "cat",
+      });
+
+      expect(baseOf({ ...own, light: "day", pace: "calm" }).id).toBe(id);
+    }
+
+    expect(baseOf(OWN).id).toBe("night-market");
   });
 
   test("goes by the page, by the clock, or stays day or night", () => {
@@ -124,5 +158,67 @@ describe("how the Factory is drawn", () => {
     expect(store.get()).toEqual(MARKET);
     store.choose(PLAN);
     expect(store.get()).toEqual(PLAN);
+  });
+
+  test("puts on what a person points at, and keeps only what they pick", () => {
+    const storage = storing();
+    const store = createLook(() => storage, "look");
+
+    store.preview(NEON);
+    expect(store.get()).toEqual(NEON);
+    expect(store.kept()).toEqual(MARKET);
+    expect(createLook(() => storage, "look").get()).toEqual(MARKET);
+    store.preview(null);
+    expect(store.get()).toEqual(MARKET);
+    store.preview(NEON);
+    store.choose(PLAN);
+    expect(store.get()).toEqual(PLAN);
+  });
+
+  test("goes back one change at a time, and a word on the sign is one change", () => {
+    const storage = storing();
+    const store = createLook(() => storage, "look");
+
+    expect(store.canUndo()).toBe(false);
+    store.choose(NEON);
+    store.choose(NEON);
+
+    for (const sign of ["o", "ou", "our"]) {
+      store.choose(withChoices(store.get(), { sign }), "sign");
+    }
+
+    store.choose({ ...store.get(), pace: "calm" });
+    store.undo();
+    expect(choicesOf(store.get()).sign).toBe("our");
+    store.undo();
+    expect(store.get()).toEqual(NEON);
+    store.undo();
+    expect(store.get()).toEqual(MARKET);
+    expect(store.canUndo()).toBe(false);
+    store.undo();
+    expect(store.get()).toEqual(MARKET);
+  });
+});
+
+describe("the sign a person writes", () => {
+  test.each([
+    ["ours", "ours"],
+    ["a".repeat(30), "a".repeat(24)],
+    ["ที่".repeat(30), "ที่".repeat(24)],
+    ["👩‍🚀".repeat(30), "👩‍🚀".repeat(24)],
+    [" two\n\nlines\t", " two lines "],
+    [`a${"\u0301".repeat(400)}`, ""],
+  ])("keeps %j as %j, and comes back so", (text, cut) => {
+    const own = withChoices(MARKET, { sign: cutSign(text) });
+
+    expect(cutSign(text)).toBe(cut);
+    expect(cutSign(cut)).toBe(cut);
+    expect(choicesOf(readLook(JSON.stringify(own))).sign).toBe(cut || null);
+  });
+
+  test("is no sign where nothing can be seen of it", () => {
+    const own = withChoices(MARKET, { sign: "  " });
+
+    expect(choicesOf(readLook(JSON.stringify(own))).sign).toBeNull();
   });
 });

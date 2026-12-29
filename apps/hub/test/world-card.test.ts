@@ -7,12 +7,13 @@ import { openWorld } from "@/world/engine/open";
 import type { OpenWorld } from "@/world/engine/open";
 import { createRun } from "@/world/engine/run";
 import type { Lit } from "@/world/engine/run";
-import { nightMarket, open } from "@/world/market";
+import { nightMarket } from "@/world/market";
 import { sceneOf, walksOf } from "@/world/scene";
 
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
 import { atWork, thread } from "./support/work";
+import { SKINS, TOWNS } from "./support/worlds";
 
 const { cards, leftBehind, state } = graphicsCard();
 
@@ -65,16 +66,19 @@ const holderOf = () => {
   return holder;
 };
 
-const openIn = async (scene = START.scene) => {
+const openIn = async (
+  { scene, ...as }: Partial<typeof START> = {},
+  skin: (typeof SKINS)[number][1] = nightMarket
+) => {
   const holder = holderOf();
   const page = pageThat(false);
   const { promise, resolve } = Promise.withResolvers<boolean>();
   const said: string[] = [];
 
   const world = openWorld(
-    nightMarket,
+    skin,
     holder,
-    { ...START, scene },
+    { ...START, ...as, scene: scene ?? START.scene },
     {
       ...SILENT,
       onFail: () => {
@@ -121,11 +125,12 @@ const turnsOf = async (world: OpenWorld) => {
   return world.meter().frames - before;
 };
 
-describe("the night market on a graphics card", () => {
+describe.each(TOWNS)("%s on a graphics card", (_, skin, choices) => {
   test.each([1, 4, 5, 6, 9, 12])(
     "draws 36 agents on %d machines in at most 60 calls and 150,000 triangles",
     async (machines) => {
-      const { world } = await openIn(sceneWith(machines, 36));
+      const scene = sceneWith(machines, 36);
+      const { world } = await openIn({ choices, scene }, skin);
       const { calls, triangles } = world.meter();
 
       expect(calls).toBeGreaterThan(10);
@@ -136,16 +141,19 @@ describe("the night market on a graphics card", () => {
   );
 
   test("draws 200 agents in no more calls", async () => {
-    const { world } = await openIn(sceneWith(8, 200));
+    const scene = sceneWith(8, 200);
+    const { world } = await openIn({ choices, scene }, skin);
 
     expect(world.meter().calls).toBeLessThanOrEqual(60);
   });
+});
 
+describe.each(SKINS)("%s on a graphics card that is shared", (_, skin) => {
   test("gives all it took back each time the page is left", async () => {
     const empty = leftBehind();
 
     const taken = await Array.fromAsync({ length: 12 }, async () => {
-      const { holder, world } = await openIn(sceneWith(2, 8));
+      const { holder, world } = await openIn({ scene: sceneWith(2, 8) }, skin);
       const most = keptNow().length;
 
       world.close();
@@ -158,7 +166,7 @@ describe("the night market on a graphics card", () => {
 
   test("keeps no more as machines and agents come and go", async () => {
     const [small, large] = [sceneWith(2, 12), sceneWith(3, 30)];
-    const { world } = await openIn(small);
+    const { world } = await openIn({ scene: small }, skin);
 
     const kept = await Array.fromAsync({ length: 4 }, async () => {
       await world.show(large, "cut");
@@ -171,7 +179,9 @@ describe("the night market on a graphics card", () => {
 
     expect(kept).toEqual(kept.map(() => kept[0] ?? []));
   });
+});
 
+describe("a world on a graphics card", () => {
   test("draws no frame in a tab that is in the back, and goes on when it is in front again", async () => {
     const { putAway, world } = await openIn();
 
@@ -222,7 +232,7 @@ describe("the night market on a graphics card", () => {
     state.hasCard = false;
 
     expect(() => {
-      open(holderOf(), START, SILENT);
+      openWorld(nightMarket, holderOf(), START, SILENT);
     }).toThrow();
   });
 });
@@ -233,8 +243,12 @@ const nobody = () => {
   throw new Error("nobody points at the world");
 };
 
-const runOf = (threads: Parameters<typeof atWork>[1], machines = 2) => {
-  const run = createRun(nightMarket, holderOf(), START, nobody);
+const runOf = (
+  skin: (typeof SKINS)[number][1],
+  threads: Parameters<typeof atWork>[1],
+  machines = 2
+) => {
+  const run = createRun(skin, holderOf(), START, nobody);
   let facts = factsOf([]);
 
   const factsWith = (own: typeof threads, count: number) =>
@@ -289,14 +303,14 @@ const runOf = (threads: Parameters<typeof atWork>[1], machines = 2) => {
   };
 };
 
-describe("the camera", () => {
+describe.each(SKINS)("the camera in %s", (_, skin) => {
   const DONE = thread("1", {
     pullRequest: { number: 7, state: "open" },
     status: "idle",
   });
 
   test("stays while agents come, go and change, and work is carried to the scale", () => {
-    const { rest, show, stand } = runOf([thread("1")]);
+    const { rest, show, stand } = runOf(skin, [thread("1")]);
     const before = stand();
 
     show([DONE, thread("2", { status: "waiting" })]);
@@ -307,7 +321,7 @@ describe("the camera", () => {
   });
 
   test("goes back without a jump until all is in view, once more machines came than it shows", () => {
-    const { rest, run, show } = runOf([thread("1")]);
+    const { rest, run, show } = runOf(skin, [thread("1")]);
     const before = run.camera.position.clone();
 
     show([thread("1")], 9);
@@ -318,7 +332,7 @@ describe("the camera", () => {
     expect(way).toBeGreaterThan(5);
     expect(furthest / way).toBeLessThan(0.12);
 
-    const { hull } = nightMarket.plan(sceneWith(9, 1), 1.3, null);
+    const { hull } = skin.plan(sceneWith(9, 1), 1.3, null);
 
     const out = hull.filter((point) => {
       const { x, y } = new Vector3(...point).project(run.camera);
@@ -330,7 +344,7 @@ describe("the camera", () => {
   });
 
   test("goes to what a person picked and back to the very place it was at", () => {
-    const { rest, run, stand } = runOf([thread("1")]);
+    const { rest, run, stand } = runOf(skin, [thread("1")]);
     const before = stand();
 
     run.look({ id: "machine:edge-1", kind: "place" });
@@ -342,7 +356,7 @@ describe("the camera", () => {
   });
 
   test("follows a hand that turns the world, and swings back when it lets go", () => {
-    const { rest, run, stand } = runOf([thread("1")]);
+    const { rest, run, stand } = runOf(skin, [thread("1")]);
     const before = stand();
 
     run.drag(120, 0);
