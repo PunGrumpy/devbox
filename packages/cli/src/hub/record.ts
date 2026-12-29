@@ -166,15 +166,21 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
   "remove-database": naming("database"),
   connections: null,
   "sign-in": ({ name = "" }) => ({ account: name }),
+  clean: naming(),
 };
 
 /**
  * Of `fields` only those `ABOUT` names for the action are kept, so one added to a request stays out
  * until someone names it. An agent account goes by its id, as its name may be an email. A sign-in is
- * one change from its start on, and what a person asks after that only tells how it ended.
+ * one change from its start on, and what a person asks after that only tells how it ended. A look at
+ * what a machine can clear changes nothing.
  */
 export const askedOf = (machine: string, action: Action, fields: Fields) => {
   const least = leastFor(action, fields);
+
+  if (action === "clean" && fields.act !== "clear") {
+    return { least, change: Option.none() } satisfies Asked;
+  }
 
   const change = Option.map(Option.fromNullishOr(ABOUT[action]), (aboutOf) => ({
     action,
@@ -256,10 +262,15 @@ const Row = Schema.Struct({
 const Added = Schema.Struct({ id: Schema.Number });
 
 const ENDED =
-  "UPDATE record SET status = ?, about = CASE WHEN ? THEN json_set(about, '$.why', ?) ELSE about END WHERE id = ?";
+  "UPDATE record SET status = ?, about = json_patch(about, ?) WHERE id = ?";
 
-const whyIn = (why: string | undefined) =>
-  why === undefined ? ([0, null] as const) : ([1, why] as const);
+const Clearing = Schema.Struct({
+  id: Schema.Number,
+  machine: Schema.String,
+  run: Schema.String,
+});
+
+const CLEARING_MS = 24 * 60 * 60 * 1000;
 
 const ACCEPTED = 202;
 const LEAST_REFUSED = 300;
@@ -339,11 +350,14 @@ export interface RecordBook {
   readonly begin: (by: Doer, change: Written, now: number) => number;
   /**
    * Writes down the status the hub answered the change with, or null when it ended with none, and
-   * `why` it failed where the machine gave one of the reasons the hub knows.
+   * `also` beside what it was about, such as why it failed where the machine gave one of the reasons
+   * the hub knows.
    */
-  readonly end: (id: number, status: number | null, why?: string) => void;
+  readonly end: (id: number, status: number | null, also?: About) => void;
   /** Writes down how `change` ended: the last one like it that a machine took and has not ended. */
-  readonly settle: (change: Change, status: number, why?: string) => void;
+  readonly settle: (change: Change, status: number, also?: About) => void;
+  /** The clears of the last day that a machine took, and the run of each, whose end is not written. */
+  readonly clearing: (now: number) => readonly (typeof Clearing.Type)[];
   /**
    * The newest rows, at most `RECORD_PAGE`, of those older than the row `before` when it names one.
    * Each says how it ended. `under-way` is a change the hub has no answer to yet. `started` is one the
@@ -393,11 +407,11 @@ export const recordIn = ({ atomically, sql }: HubDatabase) => {
 
       return id;
     },
-    end: (id, status, why?: string) => {
+    end: (id, status, also = {}) => {
       open.delete(id);
-      sql(ENDED, status, ...whyIn(why), id);
+      sql(ENDED, status, JSON.stringify(also), id);
     },
-    settle: ({ about, action, machine }, status, why?: string) => {
+    settle: ({ about, action, machine }, status, also = {}) => {
       ready();
 
       const [last] = sql(
@@ -410,8 +424,17 @@ export const recordIn = ({ atomically, sql }: HubDatabase) => {
 
       if (last !== undefined) {
         const { id } = Schema.decodeUnknownSync(Added)(last);
-        sql(ENDED, status, ...whyIn(why), id);
+        sql(ENDED, status, JSON.stringify(also), id);
       }
+    },
+    clearing: (now) => {
+      ready();
+
+      return sql(
+        "SELECT id, machine, json_extract(about, '$.run') AS run FROM record WHERE at >= ? AND action = 'clean' AND status = ? AND json_extract(about, '$.run') IS NOT NULL",
+        now - CLEARING_MS,
+        ACCEPTED
+      ).map((row) => Schema.decodeUnknownSync(Clearing)(row));
     },
     read: (before, now) => {
       ready();
@@ -466,12 +489,18 @@ const refusalOf = (asker: Asker, { change, least }: Asked) => {
   );
 };
 
-const whyOf = (reply: Reply) =>
-  Option.getOrUndefined(
-    Option.flatMap(signInEnd(reply), (end) =>
-      "why" in end ? Option.some(end.why) : Option.none()
-    )
-  );
+const Clears = Schema.fromJsonString(Schema.Struct({ run: Schema.String }));
+
+const toldBy = ({ action }: Written, reply: Reply) => {
+  const told: Option.Option<About> =
+    action === "clean"
+      ? Schema.decodeUnknownOption(Clears)(reply.body)
+      : Option.flatMap(signInEnd(reply), (end) =>
+          "why" in end ? Option.some({ why: end.why }) : Option.none()
+        );
+
+  return Option.getOrUndefined(told);
+};
 
 const settling = <E, R>(
   book: RecordBook,
@@ -482,7 +511,7 @@ const settling = <E, R>(
     Option.isSome(signInEnd(reply))
       ? Effect.ignore(
           Effect.try(() => {
-            book.settle(begun, reply.status, whyOf(reply));
+            book.settle(begun, reply.status, toldBy(begun, reply));
           })
         )
       : Effect.void
@@ -515,7 +544,7 @@ export const writtenDown = <E, R>(
       Effect.ignore(
         Effect.try(() => {
           if (Exit.isSuccess(exit)) {
-            book.end(row.value, exit.value.status, whyOf(exit.value));
+            book.end(row.value, exit.value.status, toldBy(change, exit.value));
           } else {
             book.end(row.value, null);
           }

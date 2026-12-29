@@ -564,6 +564,7 @@ describe("every request a hub may make, with the workspace agent connected", () 
       "backup-memory",
       "copy",
       "sign-in",
+      "clean",
       "made-up-op",
     ];
 

@@ -17,6 +17,7 @@ import {
 import type { AgentTokens } from "./agent-tokens.ts";
 import { answerRequest, heard, MAX_BODY_BYTES, TOO_LONG_FRAME } from "./api.ts";
 import type { Edge } from "./api.ts";
+import { writeCleared } from "./cleared.ts";
 import { CLOUDFLARE_PATH, MAX_CLOUDFLARE_BYTES } from "./cloudflare-ask.ts";
 import { joinsOnce, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
@@ -46,6 +47,7 @@ import {
   keepPeers,
   nextSampleAt,
   passOverHalf,
+  storageOf,
   tick,
 } from "./sample.ts";
 import { sealerOf } from "./sealed.ts";
@@ -568,6 +570,10 @@ export class Hub {
     const unset = await this.#setNext(now);
 
     const notices = this.#checked(now);
+
+    this.#read(() => {
+      writeCleared(this.#edge.record, (name) => storageOf(this.#kv, name), now);
+    }, null);
 
     if (notices.length > 0) {
       this.#state.waitUntil(tell(this.#env, this.#edge.noticePlaces, notices));
