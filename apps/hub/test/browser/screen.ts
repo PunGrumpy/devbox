@@ -159,6 +159,46 @@ const sideways = () => {
   ];
 };
 
+const PHONE_LIST_PX = 640;
+const NAME_PX = 48;
+
+const cutRows = () =>
+  [...document.querySelectorAll("table.flush-table")].flatMap((table) => {
+    const box = table.parentElement;
+
+    if (
+      box === null ||
+      box.clientWidth === 0 ||
+      box.clientWidth >= PHONE_LIST_PX
+    ) {
+      return [];
+    }
+
+    const about = plain(table.getAttribute("aria-label") ?? "");
+
+    const isCut = [...table.querySelectorAll("tr:has(> [data-narrow])")].some(
+      (row) =>
+        row.checkVisibility() &&
+        ["name", "state", "fact"].some((place) => {
+          const said = row.querySelector(
+            `[data-narrow=${place}] :not(.sr-only)`
+          );
+
+          const { left = 0, right = 0 } = said?.getBoundingClientRect() ?? {};
+          const least = place === "name" ? NAME_PX : 1;
+
+          return right - left < least || right > box.clientWidth + 1;
+        })
+    );
+
+    return [
+      ...(box.scrollWidth > box.clientWidth + 1
+        ? [`a list scrolls sideways on a phone: ${about}`]
+        : []),
+      ...(isCut ? [`a row hides its name, state or fact: ${about}`] : []),
+    ];
+  });
+
 const readable = () =>
   [...document.body.querySelectorAll("*")]
     .flatMap((element) =>
@@ -257,6 +297,7 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...cutRows(),
       ...unreadable(),
       ...covered(),
       ...lostIn(focus),
