@@ -1,5 +1,5 @@
 import { nameTrouble } from "@devbox/machine/dotfiles.ts";
-import { THING_KINDS } from "@devbox/machine/setup.ts";
+import { MAX_SETUP_KEEPS, THING_KINDS } from "@devbox/machine/setup.ts";
 import type {
   KeepAsked,
   SetupEdit,
@@ -12,6 +12,7 @@ import { Option, Result, Schema } from "effect";
 import { MachineName } from "./enroll.ts";
 import { asksOf, refuse, sentIn } from "./login.ts";
 import type { HubRequest } from "./login.ts";
+import { TOO_MANY_KEEPS } from "./setup-edit.ts";
 import type { NamedEdit } from "./setup-edit.ts";
 import { thingOf, thingsTrouble } from "./setup-things.ts";
 
@@ -54,7 +55,9 @@ const Making = Schema.fromJsonString(
     name: Schema.String,
     machines: Machines,
     things: Added,
-    keeps: many(Schema.Struct({ ...Id, machine: MachineName, want: Want })),
+    keeps: Schema.Array(
+      Schema.Struct({ ...Id, machine: MachineName, want: Want })
+    ),
   })
 );
 
@@ -63,7 +66,7 @@ const Changing = Schema.fromJsonString(
     add: Schema.optionalKey(Added),
     drop: Schema.optionalKey(many(Schema.Struct(Id))),
     keep: Schema.optionalKey(
-      many(
+      Schema.Array(
         Schema.Struct({
           ...Id,
           machine: MachineName,
@@ -139,7 +142,10 @@ const things = (asked: readonly ThingAsked[]) =>
 
 const keepTrouble = (
   keeps: readonly (Omit<KeepAsked, "want"> & { readonly want: string | null })[]
-) => thingsTrouble(keeps.filter(({ want }) => want !== null));
+) =>
+  keeps.length > MAX_SETUP_KEEPS
+    ? TOO_MANY_KEEPS
+    : thingsTrouble(keeps.filter(({ want }) => want !== null));
 
 const bothWays = ({ add = [], drop = [], join = [], leave = [] }: SetupEdit) =>
   add.some((thing) => drop.some((other) => isSame(thing, other))) ||

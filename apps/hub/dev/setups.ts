@@ -67,7 +67,7 @@ const wantSchema = z.enum(["has", "not"]);
 const machinesSchema = many(z.string().min(1).max(63));
 
 const makingSchema = z.strictObject({
-  keeps: many(
+  keeps: z.array(
     z.strictObject({ ...idFields, machine: z.string(), want: wantSchema })
   ),
   machines: machinesSchema,
@@ -79,13 +79,15 @@ const changingSchema = z.strictObject({
   add: addedSchema.optional(),
   drop: many(z.object(idFields)).optional(),
   join: machinesSchema.optional(),
-  keep: many(
-    z.strictObject({
-      ...idFields,
-      machine: z.string(),
-      want: wantSchema.nullable(),
-    })
-  ).optional(),
+  keep: z
+    .array(
+      z.strictObject({
+        ...idFields,
+        machine: z.string(),
+        want: wantSchema.nullable(),
+      })
+    )
+    .optional(),
   leave: machinesSchema.optional(),
   name: z.string().optional(),
 });
@@ -107,6 +109,8 @@ const CHANGING = `Send only what changes: {"add": [${THING}], "drop": [${THING}]
 
 const NAME_TAKEN =
   "This hub has a setup or dotfiles with that name already. Pick another name.";
+
+const TOO_MANY_KEEPS = `A setup keeps ${MAX_SETUP_KEEPS} things for single machines at most.`;
 
 const WHY = {
   account:
@@ -167,6 +171,10 @@ const thingOf = ({ about = null, id, kind, name = "" }: Added[number]) => {
 const checkedKeeps = (
   keeps: readonly (ThingId & { want: string | null })[]
 ) => {
+  if (keeps.length > MAX_SETUP_KEEPS) {
+    throw notFit(TOO_MANY_KEEPS);
+  }
+
   const bad = keeps.find((keep) => keep.want !== null && !isFit(keep));
 
   if (bad !== undefined) {
@@ -250,7 +258,7 @@ const tooMuch = (
   }
 
   return after.keeps !== before.keeps && after.keeps.length > MAX_SETUP_KEEPS
-    ? `A setup keeps ${MAX_SETUP_KEEPS} things for single machines at most.`
+    ? TOO_MANY_KEEPS
     : null;
 };
 

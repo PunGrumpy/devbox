@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
-import { MAX_SETUP_ACCOUNTS } from "../../../../packages/machine/src/setup";
+import {
+  MAX_SETUP_ACCOUNTS,
+  MAX_SETUP_KEEPS,
+} from "../../../../packages/machine/src/setup";
 import type { ThingAsked } from "../../../../packages/machine/src/setup";
 
 const jsonSchema = z.json();
@@ -34,6 +37,13 @@ const made = (given: Readonly<Record<string, Json>> = {}) => ({
   ...given,
 });
 
+const tooManyKeeps = (want: string | null) =>
+  Array.from({ length: MAX_SETUP_KEEPS + 1 }, (_, i) => ({
+    ...skill(`acme-tools/s@${i}`),
+    machine: "desk-1",
+    want,
+  }));
+
 const NOT_MADE: readonly Json[] = [
   null,
   {},
@@ -46,6 +56,8 @@ const NOT_MADE: readonly Json[] = [
   made({ things: [skill("not-a-ref")] }),
   made({ things: [{ id: "claudeAgent:work_1", kind: "account" }] }),
   made({ things: [account("claude")] }),
+  made({ things: [account("work_1", " ")] }),
+  made({ keeps: tooManyKeeps("has"), machines: ["desk-1"] }),
   made({ things: [{ ...account("work_1"), about: "red" }] }),
   made({ things: [account("work_1"), account("WORK_1", "Other")] }),
   made({
@@ -64,6 +76,8 @@ const NOT_CHANGED: readonly Json[] = [
   { add: [skill(REVIEW)], drop: [skill(REVIEW)] },
   { join: ["desk-1"], leave: ["DESK-1"] },
   { join: ["nobody"] },
+  { keep: tooManyKeeps("has") },
+  { keep: tooManyKeeps(null) },
   { name: "Two\nlines" },
   { name: "devbox" },
   { keep: [{ id: "go", kind: "tool", machine: "edge-7", want: "not" }] },
