@@ -11,6 +11,7 @@ import { nextStep, opening } from "./steps";
 
 const { values } = parseArgs({
   options: {
+    at: { type: "string" },
     browsers: { default: "3", type: "string" },
     from: { default: "1", type: "string" },
     out: { default: ".next/bots", type: "string" },
@@ -53,7 +54,12 @@ const isKnown = (why: string) => {
 
 const playSeed = async (browser: Browser, seed: number) => {
   const random = seeded(seed);
-  const start = opening(random);
+  const chosen = opening(random);
+
+  const start =
+    values.at === undefined
+      ? chosen
+      : { ...chosen, at: values.at, isDeploying: false };
 
   const { played, why } = await play(
     browser,
