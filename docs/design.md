@@ -19,7 +19,7 @@ The hub is for people who run servers. A page that says something is wrong and l
 ## Where a thing goes
 
 - **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
-- **The sidebar's rows never move.** They are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. They name no machine and no project. A count beside Needs a look and Factory says that something waits, and the page says what.
+- **The sidebar's rows never move by themselves.** They are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. Only the person takes one out. They name no machine and no project. A count beside Needs a look and Factory says that something waits, and the page says what.
 - **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The two lists cross, in from the right on the way in and from the left on the way back. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
 - **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the tab of the one it is about.
 - **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
@@ -35,6 +35,7 @@ The hub is for people who run servers. A page that says something is wrong and l
 
 - **Folded, it still tells.** The button in the top bar that brings it back has a dot while Needs a look or Factory has a count. The dot is red only when some of it needs the person now, and the button's name says how much there is of each.
 - **A mouse that rests brings it over the page**, 300 ms on the window's left edge or 60 ms on that button. The page under it dims. It stays while the mouse or its open menu is there, and for 120 ms after, so a slip of the mouse does not shut it. A mouse that only passes brings nothing.
+- **A person takes out what they do not use**, with a switch for each area under Settings, Appearance, kept in the browser. Home, Needs a look and Settings have none. An area that was taken out still opens from search, by its address and by its keys, and has its row while it or a page it holds is open. What waits there still counts under Needs a look. The Factory's count of agents goes with its row, from the dot too, and its switch says so.
 - **A count is a plain number.** It has the red wash only when some of what it counts needs the person now.
 - **A row answers the press.** It looks like the current one while it is held, and its page opens when it is let go. A mouse that slides off it first opens nothing.
 - **On a phone, a finger pushes the menu away.** The menu follows it, and shuts past a quarter of its width or at a flick.
