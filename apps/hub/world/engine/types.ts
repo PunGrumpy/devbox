@@ -177,6 +177,11 @@ export interface Now {
   /** The clock of what moves by itself. It runs slow in a calm world and stands in a still one. */
   readonly idle: number;
   readonly lying: readonly Lying[];
+  /**
+   * How many times `way` something this `wide` goes from `at` until it is out of the picture, and stays
+   * out however much further it goes.
+   */
+  readonly out: (at: Vec3, way: Vec3, wide: number) => number;
   /** How far the places are from where they stood before to where they stand now, from 0 to 1. */
   readonly settled: number;
   readonly time: number;

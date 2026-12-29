@@ -443,6 +443,8 @@ const tripAt = (since: number, [behind, ahead]: Vec2) => {
   } satisfies Trip;
 };
 
+const WIDE = 2.4;
+
 const HALOS = [
   { at: [1.6, 0.82, 0], hex: 0xff_f0_c0, size: 2.2 },
   { at: [-1.5, 0.7, 0], hex: 0xff_a5_3a, size: 1.7 },
@@ -451,9 +453,15 @@ const HALOS = [
 const ridden = (
   since: number,
   { bay, ground, road, w }: Town,
-  { time }: Now
+  { out, time }: Now
 ) => {
-  const trip = tripAt(since, [-bay.x - 11, w + 13 - bay.x]);
+  const from = [bay.x, ROAD + 1, bay.z] as const;
+
+  const trip = tripAt(since, [
+    -Math.max(bay.x + 11, out(from, [-1, 0, 0], WIDE)),
+    Math.max(w + 13 - bay.x, out(from, [1, 0, 0], WIDE)),
+  ]);
+
   const { isLoaded, isSeen, shake } = trip;
   const x = bay.x + trip.x;
   const front = ground(x + 1.25, road.z);

@@ -105,8 +105,9 @@ const LEAVES = 0.4;
 const GONE = 4.8;
 const BACK = 5.6;
 const HIGH = 13;
+const WIDE = 2.6;
 
-const flightAt = (since: number) => {
+const flightAt = (since: number, high: number) => {
   const gone = since - RIDE.boards;
 
   if (gone < LEAVES || gone >= RIDE.away) {
@@ -120,7 +121,7 @@ const flightAt = (since: number) => {
       isLoaded: true,
       isSeen: true,
       side: smooth(0, 1, part),
-      up: HIGH * part * part,
+      up: high * part * part,
     };
   }
 
@@ -130,12 +131,13 @@ const flightAt = (since: number) => {
     isLoaded: false,
     isSeen: gone >= BACK,
     side: -left * 0.4,
-    up: HIGH * 0.8 * left,
+    up: high * left,
   };
 };
 
-const ridden = (since: number, { bay }: Town, { idle, time }: Now) => {
-  const { isLoaded, isSeen, side, up } = flightAt(since);
+const ridden = (since: number, { bay }: Town, { idle, out, time }: Now) => {
+  const goes = out([bay.x, ROAD + LIFT, bay.z], [0, 1, 0], WIDE);
+  const { isLoaded, isSeen, side, up } = flightAt(since, Math.max(HIGH, goes));
   const air = smooth(0, 1.4, up);
   const sway = Math.sin(idle * 0.9) * 0.018 + Math.sin(time * 1.6) * 0.05 * air;
   const x = bay.x - side * 2.4;

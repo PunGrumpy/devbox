@@ -408,6 +408,8 @@ const curve = (points: readonly Vec3[], part: number) => {
 };
 
 const HOVER = [0, STANDS + 1.7, 0] as const;
+const CLOSE = 9;
+const WIDE = 4;
 
 const OUT = [
   HOVER,
@@ -424,6 +426,22 @@ const HOME = [
   [0.4, 4.4, 0],
   HOVER,
 ] as const satisfies readonly Vec3[];
+
+const stretched = (way: readonly Vec3[], by: number) =>
+  way.map((point) => {
+    const [x, y, z] = point;
+
+    return Math.hypot(x, z) < CLOSE
+      ? point
+      : ([x * by, mixed(HOVER[1], y, by), z * by] satisfies Vec3);
+  });
+
+const [LAST, FIRST] = [OUT[4], HOME[0]];
+
+interface Reach {
+  readonly home: number;
+  readonly out: number;
+}
 
 interface Flown {
   readonly at: Vec3;
@@ -454,7 +472,7 @@ const along = (way: readonly Vec3[], part: number) => {
 const turnTo = (from: number, to: number, part: number) =>
   from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * part;
 
-const flownAt = (gone: number) => {
+const flownAt = (gone: number, reach: Reach) => {
   if (gone < AT.up || gone >= AT.down + 0.9) {
     return {
       at: [0, STANDS, 0],
@@ -470,7 +488,7 @@ const flownAt = (gone: number) => {
     const part =
       clamp((gone - AT.up - 1.1) / (AT.gone - AT.up - 1.1), 0, 1) ** 1.7;
 
-    const { at, bank, heading } = along(OUT, part);
+    const { at, bank, heading } = along(stretched(OUT, reach.out), part);
 
     return {
       at: [at[0], mixed(STANDS, at[1], lift), at[2]],
@@ -487,7 +505,7 @@ const flownAt = (gone: number) => {
   const part =
     1 - (1 - clamp((gone - AT.back) / (AT.down - AT.back), 0, 1)) ** 1.9;
 
-  const { at, bank, heading } = along(HOME, part);
+  const { at, bank, heading } = along(stretched(HOME, reach.home), part);
   const sink = smooth(AT.down - 0.5, AT.down + 0.9, gone);
   const late = smooth(0.72, 0.98, part);
 
@@ -515,16 +533,24 @@ const spunBy = (gone: number, idle: number) => {
   );
 };
 
-const ridden = (since: number, { bay }: Floor, { idle }: Now) => {
+const ridden = (since: number, { bay }: Floor, { idle, out }: Now) => {
   const gone = since - RIDE.boards;
   const isAway = gone >= 0 && gone < RIDE.away;
-  const flown = flownAt(isAway ? gone : -1);
+  const [right, front] = [bay.x + 0.1, bay.z + 0.15];
+
+  const reachTo = ([x, y, z]: Vec3) =>
+    Math.max(1, out([right, HOVER[1], front], [x, y - HOVER[1], z], WIDE));
+
+  const flown = flownAt(isAway ? gone : -1, {
+    home: reachTo(FIRST),
+    out: reachTo(LAST),
+  });
 
   const { at, bank, nose, yaw } = flown ?? OUT_OF_SIGHT;
 
   const up = at[1] - STANDS;
   const isNear = up < 4 && Math.hypot(at[0], at[2]) < 3;
-  const [x, z] = [bay.x + 0.1 + at[0], bay.z + 0.15 + at[2]];
+  const [x, z] = [right + at[0], front + at[2]];
   const hover = up > 0.2 ? Math.sin(gone * 2.3) * 0.05 : 0;
   const blades = spunBy(isAway ? gone : -1, idle);
 

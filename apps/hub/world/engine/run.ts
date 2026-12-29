@@ -68,6 +68,7 @@ export const createRun = <Own extends Layout>(
     gone: [],
     idle: 0,
     lying: [],
+    out: eye.out,
     settled: 1,
     time: 0,
     yaw: 0,
