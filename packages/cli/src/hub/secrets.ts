@@ -5,6 +5,7 @@ import path from "node:path";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
+import { writeNew } from "@devbox/machine/write-whole.ts";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 
@@ -22,9 +23,7 @@ const createUnlessAnotherProcessJustDid = (file: string, make: () => string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* fs
-      .writeFileString(file, make(), { flag: "wx", mode: OWNER_ONLY })
-      .pipe(Effect.ignore);
+    yield* writeNew(file, make()).pipe(Effect.ignore);
 
     return yield* fs.readFileString(file);
   });
