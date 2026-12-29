@@ -17,9 +17,9 @@ import {
   PRIMARY,
   QUIET_LINK,
 } from "@/components/frame";
+import { Help } from "@/components/help";
 import { SeverityMark } from "@/components/mark";
 import { SecretEditor, useRows } from "@/components/secret-editor";
-import { Unread } from "@/components/unread-lines";
 import { requestSecret } from "@/lib/project-ops";
 import { secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
@@ -317,7 +317,12 @@ const None = ({
 
 const Trouble = ({ project }: Pick<WritableProps, "project">) =>
   project.unreadLines === undefined ? null : (
-    <Unread lines={project.unreadLines} project={project} />
+    <Help
+      file={secretsFile(project)}
+      kind="unread-lines"
+      lines={project.unreadLines}
+      machine={project.machine}
+    />
   );
 
 const countOf = ({ secrets, unreadLines }: Project) =>

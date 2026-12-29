@@ -28,7 +28,6 @@ import { INSTALL_URL } from "@/lib/recipe";
 import { runOf, sheetReducer, startSheet } from "@/lib/sheet";
 import type { Progress, Sheet, SheetEvent } from "@/lib/sheet";
 import { refsOf } from "@/lib/skills";
-import { HUB_KEY_COMMAND } from "@/lib/worker-secrets";
 
 import { machine } from "./support/machine";
 import { textOf } from "./support/markup";
@@ -134,10 +133,8 @@ describe("A machine I code on", () => {
     expect(sheet(false)).not.toContain('type="password"');
   });
 
-  test("without a hub key, each hub says what to do", () => {
-    expect(sheet(true, null)).toContain("HUB_KEY");
-    expect(textOf(sheet(true, null))).toContain(HUB_KEY_COMMAND);
-    expect(sheet(false, null)).toContain("Update devbox on the hub machine");
+  test("without a hub key, no hub offers to make the command", () => {
+    expect(sheet(false, null)).not.toContain("Make the command");
     expect(sheet(true, null)).not.toContain("Make the command");
   });
 });

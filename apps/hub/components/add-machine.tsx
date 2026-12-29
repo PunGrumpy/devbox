@@ -25,12 +25,12 @@ import {
   Step,
 } from "@/components/form";
 import { ACTION, PRIMARY } from "@/components/frame";
+import { Help } from "@/components/help";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { Late } from "@/components/late";
 import { AccountsFollow, LikeStep } from "@/components/like-machine";
 import { RunMark } from "@/components/mark";
-import { NoHubKey } from "@/components/no-hub-key";
 import { AllowedOps } from "@/components/op-ticks";
 import { Select } from "@/components/select";
 import { SpecPicker } from "@/components/spec-picker";
@@ -385,16 +385,7 @@ const Waiting = ({ enroll, name }: { enroll: boolean; name: string }) => (
         ? "Keep this open."
         : `Keep this open. This hub finds a machine through Tailscale, so ${name} has to be on your tailnet, under that name.`}
     </p>
-    <Late>
-      Nothing yet? What the install printed says where it stopped. If it ended
-      well, the daemon’s log on the machine says why it cannot reach this hub:{" "}
-      <code className="font-mono">
-        {enroll
-          ? "sudo journalctl -u devboxd"
-          : "journalctl --user -u devbox-spoke"}
-      </code>
-      .
-    </Late>
+    <Late daemon={enroll ? "devboxd" : "spoke"} />
   </div>
 );
 
@@ -875,11 +866,7 @@ export const AddMachineSheet = ({
 
   return (
     <div className="text-muted bg-page px-4 py-4 text-sm">
-      {enroll ? (
-        <NoHubKey />
-      ) : (
-        "This hub does not say its key. Update devbox on the hub machine to see the command that adds a machine."
-      )}
+      <Help kind={enroll ? "no-hub-key" : "unsaid-hub-key"} />
     </div>
   );
 };

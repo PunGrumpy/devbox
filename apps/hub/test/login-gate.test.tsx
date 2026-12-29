@@ -5,8 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { LoginGate, SignIn } from "@/components/login";
 
-import { textOf } from "./support/markup";
-import { settledStep } from "./support/step";
+import { settle, settledStep } from "./support/step";
 
 let answer = Promise.withResolvers<number>();
 
@@ -33,6 +32,32 @@ const { unwrittenStore } = await import("@/lib/unwritten");
 afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
+
+const notSetUp = async () => {
+  const root = createRoot(document.body);
+
+  await settledStep(() => {
+    root.render(
+      <SignIn
+        onAgain={async () => {
+          await Promise.resolve();
+        }}
+        origin="https://hub.example.com"
+        refused={null}
+        way={{ signIn: "not-set-up" }}
+      />
+    );
+  });
+  await settle();
+
+  const text = document.body.textContent;
+
+  await settledStep(() => {
+    root.unmount();
+  });
+
+  return text;
+};
 
 describe("the sign-in gate", () => {
   test("says which secrets a new project went without when the session ended", async () => {
@@ -136,51 +161,31 @@ describe("the sign-in gate", () => {
     );
   });
 
-  test("on a hub without GitHub sign-in, says nobody can sign in, and offers no button that signs in", () => {
-    const text = renderToStaticMarkup(
-      <SignIn
-        onAgain={async () => {
-          await Promise.resolve();
-        }}
-        origin="https://hub.example.com"
-        refused={null}
-        way={{ signIn: "not-set-up" }}
-      />
-    );
+  test("on a hub without GitHub sign-in, says nobody can sign in, and offers no button that signs in", async () => {
+    const text = await notSetUp();
 
     expect(text).toContain("GitHub sign-in is not set up");
     expect(text).not.toContain("Sign in with GitHub");
     expect(text.toLowerCase()).not.toContain("token");
   });
 
-  test("on a hub without GitHub sign-in, shows the callback URL and the settings for this page's address", () => {
-    const html = textOf(
-      renderToStaticMarkup(
-        <SignIn
-          onAgain={async () => {
-            await Promise.resolve();
-          }}
-          origin="https://hub.example.com"
-          refused={null}
-          way={{ signIn: "not-set-up" }}
-        />
-      )
-    );
+  test("on a hub without GitHub sign-in, shows the callback URL and the settings for this page's address", async () => {
+    const text = await notSetUp();
 
-    expect(html).toContain("https://hub.example.com/api/auth/callback/github");
-    expect(html).toContain("HUB_URL=https://hub.example.com");
+    expect(text).toContain("https://hub.example.com/api/auth/callback/github");
+    expect(text).toContain("HUB_URL=https://hub.example.com");
 
     for (const name of [
       "GITHUB_CLIENT_ID",
       "GITHUB_CLIENT_SECRET",
       "HUB_GITHUB_USERS",
     ]) {
-      expect(html).toContain(`${name}=`);
+      expect(text).toContain(`${name}=`);
     }
 
-    expect(html).toContain("gh api user --jq .id");
-    expect(html).toContain("~/.config/devbox/hub/env");
-    expect(html).toContain("devbox-hub.service");
-    expect(html).toContain("npx wrangler secret put NAME");
+    expect(text).toContain("gh api user --jq .id");
+    expect(text).toContain("~/.config/devbox/hub/env");
+    expect(text).toContain("devbox-hub.service");
+    expect(text).toContain("npx wrangler secret put NAME");
   });
 });

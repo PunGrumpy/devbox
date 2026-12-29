@@ -9,8 +9,8 @@ import type { ReactNode } from "react";
 
 import { AddMachineSheet } from "@/components/add-machine";
 import { CARD, EmptyCard } from "@/components/frame";
+import { Help } from "@/components/help";
 import { Outline } from "@/components/icons";
-import { NoHubKey } from "@/components/no-hub-key";
 import { useOrigin } from "@/components/origin";
 import { ProviderWay } from "@/components/provision";
 import { RoleNote } from "@/components/role";
@@ -97,7 +97,9 @@ const Body = ({ box, enroll, hubKey, machines, way }: NewMachineProps) => {
   }
 
   const key = hubKey ?? "";
-  const why = key === "" ? <NoHubKey /> : hubProblem({ trust: key, url });
+
+  const why =
+    key === "" ? <Help kind="no-hub-key" /> : hubProblem({ trust: key, url });
 
   const contents = {
     code: (

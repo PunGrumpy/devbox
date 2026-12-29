@@ -1,6 +1,12 @@
-import { SeverityMark } from "@/components/mark";
-import { secretsFile } from "@/lib/projects";
-import type { Project, UnreadLines } from "@/lib/projects";
+import type { Lending } from "@/components/help-code";
+import type { UnreadLines } from "@/lib/projects";
+
+export interface UnreadAsked {
+  /** Where the machine keeps the file. */
+  readonly file: string;
+  readonly lines: UnreadLines;
+  readonly machine: string;
+}
 
 const linesText = (many: number) => (many === 1 ? "1 line" : `${many} lines`);
 
@@ -9,12 +15,11 @@ const linesText = (many: number) => (many === 1 ? "1 line" : `${many} lines`);
  * and what to do about them. Its machine never sends what a line holds.
  */
 export const Unread = ({
+  file,
+  lent: { SeverityMark },
   lines: { first, more },
-  project,
-}: {
-  lines: UnreadLines;
-  project: Pick<Project, "machine" | "name">;
-}) => {
+  machine,
+}: Lending & UnreadAsked) => {
   const many = first.length + more;
 
   return (
@@ -22,9 +27,9 @@ export const Unread = ({
       <SeverityMark severity="urgent" />
       <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">
         <p className="text-fg">
-          {`${project.machine} cannot read ${linesText(many)} of `}
-          <code className="font-mono text-xs">{secretsFile(project)}</code>, so
-          every deploy fails.
+          {`${machine} cannot read ${linesText(many)} of `}
+          <code className="font-mono text-xs">{file}</code>, so every deploy
+          fails.
         </p>
         <ul>
           {first.map(({ line, why }) => (
@@ -33,7 +38,7 @@ export const Unread = ({
           {more === 0 ? null : <li>{`And ${linesText(more)} more.`}</li>}
         </ul>
         <p>
-          {`Edit the file on ${project.machine} so that ${many === 1 ? "it is" : "each is"} NAME=value, then deploy. Until then no release gets what you add here, and the file may set names this page does not list. A container that already runs keeps the secrets it has.`}
+          {`Edit the file on ${machine} so that ${many === 1 ? "it is" : "each is"} NAME=value, then deploy. Until then no release gets what you add here, and the file may set names this page does not list. A container that already runs keeps the secrets it has.`}
         </p>
       </div>
     </div>

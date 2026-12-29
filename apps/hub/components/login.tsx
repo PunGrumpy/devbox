@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
 
-import { Command } from "@/components/command";
-import { DocsLink } from "@/components/docs-link";
 import { FIELD } from "@/components/form";
 import { ACTION, BusyLabel, PRIMARY, QUIET_LINK } from "@/components/frame";
 import { Gate, GateWords, useGitHub } from "@/components/gate";
+import { Help } from "@/components/help";
+import { helpPart } from "@/components/help-part";
 import { useOrigin } from "@/components/origin";
 import { HubSkeleton } from "@/components/skeleton";
 import { UnwrittenSecrets } from "@/components/unwritten";
@@ -15,19 +14,14 @@ import { MAX_NOTE, requestJoining } from "@/lib/access";
 import { askOnce } from "@/lib/ask-once";
 import {
   describeGitHubError,
-  githubCallbackUrl,
-  githubSettings,
-  githubSettingsText,
   isNotAllowed,
   readSignInWay,
   requestSignInWay,
   takeGitHubError,
 } from "@/lib/auth";
 import type { Guest, SignInWay } from "@/lib/auth";
-import { STORE_KEY_COMMAND } from "@/lib/notice-places";
 import { catchFocus } from "@/lib/page-focus";
 import { refreshAfterChange } from "@/lib/store";
-import { HUB_KEY_COMMAND } from "@/lib/worker-secrets";
 
 const GitHubForm = ({ refused }: { readonly refused: string | null }) => {
   const { going, problem, start } = useGitHub(describeGitHubError(refused));
@@ -211,75 +205,6 @@ const GuestForm = ({ guest, onAgain }: GuestProps) => {
   );
 };
 
-const Code = ({ children }: { readonly children: string }) => (
-  <code className="text-fg font-mono text-sm whitespace-nowrap">
-    {children}
-  </code>
-);
-
-const SetUpStep = ({
-  children,
-  title,
-}: {
-  readonly children?: ReactNode;
-  readonly title: ReactNode;
-}) => (
-  <li className="marker:text-muted pl-1">
-    <p className="text-fg text-sm leading-normal">{title}</p>
-    {children}
-  </li>
-);
-
-const NotSetUp = ({ origin }: { readonly origin: string }) => (
-  <div className="mt-6 flex flex-col gap-4">
-    <h1 className="font-heading text-lg">GitHub sign-in is not set up</h1>
-    <ol className="flex list-decimal flex-col gap-4 pl-4 text-sm">
-      <SetUpStep title="Make a GitHub OAuth app with this callback URL.">
-        <div className="mt-2">
-          <Command text={githubCallbackUrl(origin)} />
-        </div>
-      </SetUpStep>
-      <SetUpStep title="Give the hub these four settings.">
-        <div className="mt-2">
-          <Command text={githubSettingsText(origin)} />
-        </div>
-        <dl className="mt-3 flex flex-col gap-2 leading-normal">
-          {githubSettings(origin).map(({ about, name }) => (
-            <div key={name}>
-              <dt className="text-fg font-mono text-sm">{name}</dt>
-              <dd className="text-muted">{about}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-muted mt-2 leading-normal">
-          <Code>gh api user --jq .id</Code> prints the id of the account gh is
-          signed in as.
-        </p>
-      </SetUpStep>
-      <SetUpStep
-        title={
-          <>
-            On a hub machine, add them to <Code>~/.config/devbox/hub/env</Code>{" "}
-            and restart <Code>devbox-hub.service</Code>. On Cloudflare, set each
-            one with <Code>npx wrangler secret put NAME</Code>, in a checkout of
-            your fork after <Code>npx wrangler login</Code>.
-          </>
-        }
-      />
-      <SetUpStep title="On Cloudflare, give the Worker its two keys too. No machine can join, and nothing is kept, without them.">
-        <div className="mt-2 flex flex-col gap-2">
-          <Command text={HUB_KEY_COMMAND} />
-          <Command text={STORE_KEY_COMMAND} />
-        </div>
-      </SetUpStep>
-    </ol>
-    <p className="text-muted text-sm leading-normal">
-      All set, and this page is still here? The hub’s log says which setting is
-      wrong. <DocsLink to="hub.md#sign-in-with-github">Set up sign-in</DocsLink>
-    </p>
-  </div>
-);
-
 interface Asked {
   readonly refused: string | null;
   readonly way: SignInWay;
@@ -316,6 +241,10 @@ const useSignInWay = () => {
 
     const ask = async () => {
       const way = await requestSignInWay();
+
+      if (way.signIn === "not-set-up") {
+        await helpPart.ask();
+      }
 
       if (isShown.current) {
         setAsked({ refused: takeGitHubError(), way });
@@ -375,7 +304,7 @@ export const SignIn = ({ onAgain, origin, refused, way }: SignInProps) => {
     }
 
     case "not-set-up": {
-      return <NotSetUp origin={origin} />;
+      return <Help kind="not-set-up" origin={origin} />;
     }
 
     default: {

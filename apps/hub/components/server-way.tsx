@@ -85,12 +85,7 @@ const Waiting = ({ phase }: { phase: Phase }) => {
       <RunMark status="running" />
       <span className="min-w-0 wrap-anywhere">
         {`Waiting for ${watched.name} to connect. Keep this open.`}
-        <Late>
-          Nothing yet? What the command printed says where it stopped. If it
-          ended well,{" "}
-          <code className="font-mono">sudo journalctl -u devboxd</code> on the
-          server says why it cannot reach this hub.
-        </Late>
+        <Late daemon="devboxd" />
       </span>
     </span>
   ) : (

@@ -28,7 +28,7 @@ import { HUB_KEY_COMMAND } from "@/lib/worker-secrets";
 
 import { createDrawing } from "./support/drawing";
 import { machine } from "./support/machine";
-import { settledStep } from "./support/step";
+import { settle, settledStep } from "./support/step";
 import { typeIn } from "./support/type-in";
 
 const KEY = "k".repeat(43);
@@ -422,6 +422,9 @@ describe("a server someone has", () => {
     await settledStep(() => {
       jest.advanceTimersByTime(2000);
     });
+    jest.useRealTimers();
+    await settle();
+
     expect(text()).toContain("sudo journalctl -u devboxd");
   });
 
@@ -582,6 +585,12 @@ describe("the ways of a hub", () => {
       expect(text()).toContain("npx wrangler login");
     }
   );
+
+  test("on a hub too old to say its key asks for a newer devbox there", async () => {
+    await show([], { enroll: false, hubKey: null, way: "code" });
+
+    expect(text()).toContain("Update devbox on the hub machine");
+  });
 
   test("have an address each, and an old one for a hosted box still leads here", () => {
     for (const way of ["server", "code", "provider"] as const) {
