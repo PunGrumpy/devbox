@@ -11,7 +11,7 @@ import type { Piece } from "@/world/town/kit";
 
 const { PI } = Math;
 const WARM = 0xff_c8_70;
-const BAYS = 6;
+const baysNow = () => Math.max(6, Math.round((WALL.w - 0.5) / 1.62));
 const TOP = WALL.high;
 
 const SKY = [
@@ -182,7 +182,7 @@ const city = (kit: HouseKit) => {
     turn: [PI / 2, 0, 0],
   });
 
-  for (let index = 0; index < 34; index += 1) {
+  for (let index = 0; index < 34 * (WALL.w / 10.2); index += 1) {
     pane(
       kit,
       [
@@ -196,7 +196,7 @@ const city = (kit: HouseKit) => {
     );
   }
 
-  for (let index = 0; index < 13; index += 1) {
+  for (let index = 0; index < Math.floor((wide - 0.3) / 0.74); index += 1) {
     block(kit, {
       high: 0.9 + chance(index * 5 + 1) * 1.15,
       layer: 0,
@@ -217,13 +217,15 @@ const city = (kit: HouseKit) => {
     [8.6, 2.3, 0.52],
     [9.25, 1.35, 0.6],
   ] as const) {
-    block(kit, {
-      high,
-      wide,
-      layer: 1,
-      seed: Math.round(x * 13),
-      x: from + x,
-    });
+    for (let by = 0; by + x < WALL.w - 1; by += 9.75) {
+      block(kit, {
+        high: high * (by === 0 ? 1 : 0.8 + chance(x + by) * 0.4),
+        wide,
+        layer: 1,
+        seed: Math.round(x * 13 + by),
+        x: from + x + by,
+      });
+    }
   }
 
   for (const [x, y, wide] of [
@@ -243,13 +245,15 @@ const city = (kit: HouseKit) => {
     [3.9, 0.62, 0.8],
     [9.4, 0.8, 0.6],
   ] as const) {
-    block(kit, {
-      high,
-      wide,
-      layer: 2,
-      seed: Math.round(x * 17) + 2,
-      x: from + x,
-    });
+    for (let by = 0; by + x < WALL.w - 1; by += 9.75) {
+      block(kit, {
+        high,
+        wide,
+        layer: 2,
+        seed: Math.round(x * 17 + by) + 2,
+        x: from + x + by,
+      });
+    }
   }
 
   prang(kit, from + 2.55);
@@ -278,6 +282,7 @@ const train = ({ m, mover }: HouseKit) => {
 const frames = (kit: HouseKit) => {
   const { blot, m, plant } = kit;
   const { d, w, x } = WALL;
+  const BAYS = baysNow();
   const wide = (w - 0.5) / BAYS;
   const z = d - 0.04;
 
@@ -361,7 +366,7 @@ const frames = (kit: HouseKit) => {
     at: [x + w / 2, TOP + 0.43, d / 2],
   });
 
-  for (let index = 0; index < 9; index += 1) {
+  for (let index = 0; index < (WALL.w - 1) / 1.05; index += 1) {
     m.box([0.34, 0.12, 0.04], HOUSE.coal, {
       at: [x + 0.9 + index * 1.05, TOP + 0.25, d + 0.16],
     });
@@ -434,7 +439,7 @@ const sign = (kit: HouseKit, text: string | null) => {
     halo([x + off * wide, y, z + 0.3], 5.2, WARM, 0.32);
   }
 
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < WALL.w / 2.5; index += 1) {
     lamp([1.4 + index * 2.5, WALL.d + 0.8], 2.2, 0xa8_c8_f0, 0.42);
   }
 

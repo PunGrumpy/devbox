@@ -1,7 +1,6 @@
 import { smooth } from "@/world/engine/motion";
 import type { Pose, Vec2 } from "@/world/engine/types";
 import {
-  CORNERS,
   GARDEN,
   HAMMOCK,
   LIFT,
@@ -13,11 +12,10 @@ import {
   STEPS,
   WALL,
 } from "@/world/hq/floor";
+import type { Corner } from "@/world/hq/floor";
 import type { Patch } from "@/world/town/plan";
 
 const CELL = 0.25;
-const ACROSS = Math.ceil((MAIN.w + 1) / CELL);
-const ALONG = Math.ceil((PAD.z + PAD.r + 1) / CELL);
 const THROUGH = 9;
 const NEXT = [
   [1, 0],
@@ -52,28 +50,38 @@ const isFloor = (x: number, z: number) =>
   isOnPad(x, z) ||
   isOnSteps(x, z);
 
-const THINGS = [
-  { d: WALL.d * 2, w: WALL.w * 2, x: WALL.x, z: 0 },
-  { d: LIFT.d * 2, w: LIFT.w, x: LIFT.x, z: 0 },
-  { d: LIFT.long, w: 1, x: LIFT.x, z: LIFT.d + LIFT.long / 2 },
-  {
-    d: ROOM.d + 0.3,
-    w: ROOM.w + 0.3,
-    x: ROOM.x + ROOM.w / 2,
-    z: ROOM.z + ROOM.d / 2,
-  },
-  { d: 1.7, w: 4, x: CORNERS.long.x, z: CORNERS.long.z },
-  { d: 1.4, w: 2, x: CORNERS.high.x, z: CORNERS.high.z },
-  CORNERS.bench,
-  { d: 1, w: 3.6, x: HAMMOCK.x, z: HAMMOCK.z },
-  { d: 1.6, w: 2, x: MAT.x, z: MAT.z },
-] satisfies readonly Patch[];
+const thingsNow = () =>
+  [
+    { d: WALL.d * 2, w: WALL.w * 2, x: WALL.x, z: 0 },
+    { d: LIFT.d * 2, w: LIFT.w, x: LIFT.x, z: 0 },
+    { d: LIFT.long, w: 1, x: LIFT.x, z: LIFT.d + LIFT.long / 2 },
+    {
+      d: ROOM.d + 0.3,
+      w: ROOM.w + 0.3,
+      x: ROOM.x + ROOM.w / 2,
+      z: ROOM.z + ROOM.d / 2,
+    },
+    ...tablesNow.map(({ d, form, w, x, z }) => ({
+      d: form === "ring" ? 4 : d * 0.55,
+      w: form === "ring" ? 4 : w - 0.5,
+      x,
+      z,
+    })),
+    { d: 1, w: 3.6, x: HAMMOCK.x, z: HAMMOCK.z },
+    { d: 1.6, w: 2, x: MAT.x, z: MAT.z },
+  ] satisfies readonly Patch[];
 
-const ROUNDS = [
-  { r: 2.1, x: CORNERS.ring.x, z: CORNERS.ring.z },
+const roundsNow = () => [
   { r: POOL.r + 0.15, x: POOL.x, z: POOL.z },
   { r: 1.55, x: PAD.x, z: PAD.z + 0.2 },
 ];
+
+let tablesNow: readonly Corner[] = [];
+let ACROSS = 0;
+let ALONG = 0;
+let THINGS = thingsNow();
+let ROUNDS = roundsNow();
+let COSTS: (number | null)[] = [];
 
 const costAt = (x: number, z: number) => {
   if (!isFloor(x, z)) {
@@ -87,12 +95,20 @@ const costAt = (x: number, z: number) => {
   return isIn ? THROUGH : 1;
 };
 
-const COSTS = Array.from({ length: ACROSS * ALONG }, (_, index) =>
-  costAt(
-    ((index % ACROSS) + 0.5) * CELL,
-    (Math.floor(index / ACROSS) + 0.5) * CELL
-  )
-);
+/** Learns where the tables stand, for the ways round them. */
+export const lay = (tables: readonly Corner[]) => {
+  tablesNow = tables;
+  ACROSS = Math.ceil((MAIN.w + 1) / CELL);
+  ALONG = Math.ceil((PAD.z + PAD.r + 1) / CELL);
+  THINGS = thingsNow();
+  ROUNDS = roundsNow();
+  COSTS = Array.from({ length: ACROSS * ALONG }, (_, index) =>
+    costAt(
+      ((index % ACROSS) + 0.5) * CELL,
+      (Math.floor(index / ACROSS) + 0.5) * CELL
+    )
+  );
+};
 
 const cellOf = (x: number, z: number) => {
   let best = 0;

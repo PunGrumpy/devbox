@@ -1,5 +1,5 @@
 import type { Room, Vec3 } from "@/world/engine/types";
-import { FORMS } from "@/world/hq/floor";
+import { formOf, longerFor } from "@/world/hq/floor";
 import type { Corner, FormId } from "@/world/hq/floor";
 import { shifted } from "@/world/hq/kit";
 import type { HouseKit } from "@/world/hq/kit";
@@ -247,7 +247,7 @@ const ringTable = (kit: HouseKit, { name, room, suite }: Team) => {
     seed: 4,
   });
 
-  for (const { x, yaw, z } of FORMS.ring) {
+  for (const { x, yaw, z } of formOf("ring", 8)) {
     chair(
       [x - Math.sin(yaw) * 0.05, 0.02, z - Math.cos(yaw) * 0.05],
       suite.blind,
@@ -281,21 +281,28 @@ const ringTable = (kit: HouseKit, { name, room, suite }: Team) => {
 };
 
 /** A long table under a long lamp, which hangs in a frame over it with the name on its side. */
-const longTable = (kit: HouseKit, { name, room, suite }: Team) => {
+const longTable = (
+  kit: HouseKit,
+  { isFirst, name, room, seats, suite }: Team
+) => {
+  const more = longerFor(seats);
+  const out = 2.06 + more / 2;
   const { blot, chair, halo, lamp, m, nameBox } = kit;
   const isOpen = room.kind !== "off";
 
-  squareRug(kit, [4.4, 3.1], suite.floor);
-  blot([0, 0], [4.1, 1.6], 0.5);
-  m.box([3.5, 0.09, 1.08], HOUSE.oakPale, {
+  squareRug(kit, [4.4 + more, 3.1], suite.floor);
+  blot([0, 0], [4.1 + more, 1.6], 0.5);
+  m.box([3.5 + more, 0.09, 1.08], HOUSE.oakPale, {
     at: [0.1, TABLE - 0.045, 0],
     bevel: 0.025,
     front: HOUSE.oak,
   });
-  m.box([3.5, 0.006, 0.14], suite.blind, { at: [0.1, TABLE + 0.004, 0] });
+  m.box([3.5 + more, 0.006, 0.14], suite.blind, {
+    at: [0.1, TABLE + 0.004, 0],
+  });
 
   for (const side of [-1, 1]) {
-    m.group({ at: [0.1 + side * 1.35, 0, 0] }, () => {
+    m.group({ at: [0.1 + side * (1.35 + more / 2), 0, 0] }, () => {
       m.bar([0, 0, -0.42], [0, TABLE - 0.08, 0.34], 0.045, HOUSE.oakDark, {
         sides: 4,
       });
@@ -307,7 +314,7 @@ const longTable = (kit: HouseKit, { name, room, suite }: Team) => {
 
   m.bar([-1.25, 0.32, 0], [1.45, 0.32, 0], 0.03, HOUSE.brass);
 
-  for (const { x, yaw, z } of FORMS.long) {
+  for (const { x, yaw, z } of formOf("long", seats)) {
     chair(
       [x - Math.sin(yaw) * 0.05, 0.02, z - Math.cos(yaw) * 0.05],
       HOUSE.oak,
@@ -339,7 +346,7 @@ const longTable = (kit: HouseKit, { name, room, suite }: Team) => {
   }
 
   for (const side of [-1, 1]) {
-    const x = side * 2.06;
+    const x = side * out;
 
     blot([x, 0], [0.5, 1.1], 0.45);
     m.box([0.14, 0.08, 1], HOUSE.frame, { at: [x, 0.05, 0], bevel: 0.02 });
@@ -348,19 +355,24 @@ const longTable = (kit: HouseKit, { name, room, suite }: Team) => {
     m.ball(0.075, HOUSE.brass, { at: [x, 2.64, 0], rings: 5, sides: 8 });
   }
 
-  m.bar([-2.06, 2.62, 0], [2.06, 2.62, 0], 0.04, HOUSE.brass, { sides: 7 });
+  m.bar([-out, 2.62, 0], [out, 2.62, 0], 0.04, HOUSE.brass, { sides: 7 });
 
   for (const x of [-1.2, 1.2]) {
     m.bar([x, 2.62, 0], [x, 1.98, 0], 0.012, HOUSE.coal, { sides: 3 });
   }
 
-  m.box([3.1, 0.1, 0.42], HOUSE.frame, { at: [0, 1.94, 0], bevel: 0.03 });
-  m.box([3, 0.04, 0.34], HOUSE.lit, { at: [0, 1.88, 0], shine: 0.9 });
-  hungFrom(kit, [0, 2.22, 0.24], 2.3, 0.12);
-  nameBox(name, { at: [0, 2.24, 0.26], ink: suite.blind, isLit: isOpen });
+  m.box([3.1 + more, 0.1, 0.42], HOUSE.frame, {
+    at: [0, 1.94, 0],
+    bevel: 0.03,
+  });
+  m.box([3 + more, 0.04, 0.34], HOUSE.lit, { at: [0, 1.88, 0], shine: 0.9 });
+  if (isFirst) {
+    hungFrom(kit, [0, 2.22, 0.24], 2.3, 0.12);
+    nameBox(name, { at: [0, 2.24, 0.26], ink: suite.blind, isLit: isOpen });
+  }
   halo([0, 1.8, 0.2], 3.6, WARM, 0.42);
 
-  for (const x of [-1.1, 0.1, 1.3]) {
+  for (let x = -1.1 - more / 2; x < 1.4 + more / 2; x += 1.2) {
     lamp([x, 0], 2.1, WARM, 0.72);
   }
 };
@@ -397,7 +409,7 @@ const highTable = (kit: HouseKit, { name, room, suite }: Team) => {
     );
   }
 
-  for (const { x, z } of FORMS.high) {
+  for (const { x, z } of formOf("high", 3)) {
     blot([x, z], [0.6, 0.6], 0.4);
     m.cyl(0.19, 0.07, suite.blind, { at: [x, 0.52, z], sides: 14 });
     m.bar([x, 0.05, z], [x, 0.5, z], 0.035, HOUSE.steel);
@@ -611,7 +623,7 @@ const BUILDS = {
 
 /** The corner of one machine: its rug, its table, its lamp and its name. */
 export const teamPiece = (team: Team) => {
-  const { d, form, name, room, w, x, z } = team;
+  const { d, form, name, room, seats, w, x, z } = team;
 
   return {
     d,
@@ -621,7 +633,7 @@ export const teamPiece = (team: Team) => {
         (room.kind === "off" ? asleep : BUILDS[form])(own, team);
       });
     },
-    key: `team:${name}:${form}:${room.kind}`,
+    key: `team:${name}:${form}:${room.kind}:${seats}:${Math.round(x * 10)}:${Math.round(z * 10)}`,
     x: x - w / 2,
     z: z - d / 2,
   } satisfies Piece<HouseKit>;

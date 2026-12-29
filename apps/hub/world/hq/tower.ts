@@ -190,7 +190,7 @@ const footlights = ({ halo, lamp, m }: HouseKit) => {
     glow: 0.35,
   });
 
-  for (let index = 0; index < 34; index += 1) {
+  for (let index = 0; index < Math.floor((MAIN.w - 0.3) / 0.468); index += 1) {
     m.box([0.2, 0.024, 0.165], HOUSE.coal, {
       at: [0.45 + index * 0.47, 0.012, MAIN.d - 0.2],
       turn: [0, 0.6, 0],
@@ -302,7 +302,9 @@ export const towerPieces = () =>
         steps(kit);
         footlights(kit);
         cradle(kit);
-        kit.letters("ชั้น 9", [10.6, 0.006, 6.35], 1.5, HOUSE.brass);
+        if (MAIN.w < 17) {
+          kit.letters("ชั้น 9", [10.6, 0.006, 6.35], 1.5, HOUSE.brass);
+        }
       },
       d: ALL_DEEP,
       key: "tower",

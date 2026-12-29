@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from "@/world/engine/types";
-import { GARDEN, HAMMOCK, MAT, POOL, RESTS } from "@/world/hq/floor";
+import { GARDEN, GROWN, HAMMOCK, MAT, POOL, RESTS } from "@/world/hq/floor";
 import { shifted } from "@/world/hq/kit";
 import type { HouseKit } from "@/world/hq/kit";
 import { floats } from "@/world/hq/motions";
@@ -668,7 +668,6 @@ export const gardenPiece = () =>
         pool(own);
         hammock(own);
         mat(own);
-        parasol(own, [7.22, 10.98]);
 
         for (const [index, rest] of RESTS.filter(
           ({ kind }) => kind === "lounger"
@@ -679,9 +678,16 @@ export const gardenPiece = () =>
             [HOUSE.aqua, HOUSE.marigold, HOUSE.teal][index] ?? HOUSE.aqua
           );
         }
-
+      });
+      shifted(kit, [0, GARDEN.y, GROWN.z], (own) => {
+        parasol(own, [7.22, 10.98]);
         palm(own, [0.62, 14.42], 2.75);
         planter(own, { long: 2.2, x: 2.6, z: 14.72 }, 2);
+
+        for (let x = 11.2; x < GARDEN.w - 1; x += 3.7) {
+          planter(own, { long: 2.2, x, z: 14.72 }, Math.round(x));
+        }
+
         planter(own, { long: 1.6, turn: PI / 2, x: 0.42, z: 11.35 }, 5);
         shrine(own, [8.42, 12.35]);
         bench(own);

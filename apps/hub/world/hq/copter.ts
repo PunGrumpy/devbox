@@ -13,7 +13,15 @@ import type { Ridden, Ride } from "@/world/town/trade";
 const { PI } = Math;
 const SIDES = [-1, 1] as const;
 const RIDE = { away: 12.5, boards: 2 };
-const STANDS = { x: PAD.x + 0.1, y: PAD.y + 0.02, z: PAD.z + 0.15 };
+const STANDS = {
+  get x() {
+    return PAD.x + 0.1;
+  },
+  y: PAD.y + 0.02,
+  get z() {
+    return PAD.z + 0.15;
+  },
+};
 const YAW = -1.02;
 const PAINT = HOUSE.marigold;
 const DARK = 0x1c_44_50;
