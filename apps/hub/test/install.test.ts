@@ -259,9 +259,24 @@ describe("requestLog", () => {
       Response.json({ error: "edge 1 did not answer in time" }, { status: 504 })
     );
 
-    expect(await requestLog(JOB, 0, late.request)).toMatchObject({
+    expect(await requestLog(JOB, 0, late.request)).toEqual({
       message: "edge 1 did not answer in time.",
       ok: false,
+      signedOut: false,
+    });
+
+    const mine = recorder(() =>
+      Response.json(
+        { error: "This takes the role of member." },
+        { status: 403 }
+      )
+    );
+
+    expect(await requestLog(JOB, 0, mine.request)).toEqual({
+      denied: true,
+      message: "This takes the role of member.",
+      ok: false,
+      signedOut: false,
     });
 
     const odd = recorder(() => Response.json({ lines: "no" }));

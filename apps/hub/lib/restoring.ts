@@ -52,6 +52,10 @@ export const createRestoring = (hub: Hub) => {
     set(new Map([...restorings, [name, restoring]]));
   };
 
+  const forget = (name: string) => {
+    set(new Map([...restorings].filter(([known]) => known !== name)));
+  };
+
   const signOut = () => {
     for (const stop of stops.values()) {
       stop();
@@ -66,6 +70,10 @@ export const createRestoring = (hub: Hub) => {
     put(machine, { run, phase: "going", trouble: null });
 
     const stop = followRun({
+      onDenied: () => {
+        stops.delete(machine);
+        forget(machine);
+      },
       onEnd: ({ ok }) => {
         stops.delete(machine);
         put(machine, { run, phase: ok ? "done" : "failed" });
@@ -83,9 +91,7 @@ export const createRestoring = (hub: Hub) => {
   };
 
   return {
-    forget: (machine: string) => {
-      set(new Map([...restorings].filter(([name]) => name !== machine)));
-    },
+    forget,
     getRestorings: () => restorings,
     restore: async (machine: string, snapshot: string) => {
       if (isRestoring(restorings.get(machine))) {

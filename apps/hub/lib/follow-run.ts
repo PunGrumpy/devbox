@@ -17,6 +17,8 @@ export interface RunEnd {
 
 interface FollowRun {
   readonly machine: string;
+  /** Hears that this person may no longer read the run, after which it is not followed. */
+  readonly onDenied: () => void;
   readonly onEnd: (end: RunEnd) => void;
   /** Hears each read, also one that failed, which leaves the lines before it and says why in `trouble`. */
   readonly onRead: (log: Log) => void;
@@ -33,6 +35,7 @@ interface FollowRun {
  */
 export const followRun = ({
   machine,
+  onDenied,
   onEnd,
   onRead,
   onSignedOut,
@@ -53,6 +56,12 @@ export const followRun = ({
 
     if (!answer.ok && answer.signedOut) {
       onSignedOut();
+
+      return;
+    }
+
+    if ("denied" in answer) {
+      onDenied();
 
       return;
     }

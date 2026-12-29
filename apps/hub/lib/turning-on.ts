@@ -210,6 +210,11 @@ export const createTurningOn = (hub: Hub) => {
     put(machine, { run, parts: 0, phase: "going", trouble: null });
 
     const stop = followRun({
+      onDenied: () => {
+        stops.delete(machine);
+        set(new Map([...turnings].filter(([name]) => name !== machine)));
+        hub.refresh();
+      },
       onEnd: ({ code, log: { lines }, ok }) => {
         stops.delete(machine);
         put(

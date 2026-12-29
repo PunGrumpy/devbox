@@ -46,9 +46,16 @@ const taken = (run: string) =>
     url: null,
   }) satisfies Outcome;
 
+const DENIED = {
+  denied: true,
+  message: "This takes the role of member.",
+  ok: false,
+  signedOut: false,
+} as const;
+
 const storeWith = (
   outcomes: readonly Outcome[],
-  logs: Readonly<Record<string, LogChunk>> = {}
+  logs: Readonly<Record<string, LogChunk | typeof DENIED>> = {}
 ) => {
   const asked: CopyAsk[] = [];
   const said: string[] = [];
@@ -67,7 +74,9 @@ const storeWith = (
     read: async ({ run }) => {
       await Promise.resolve();
 
-      return { chunk: logs[run] ?? ended(0), ok: true };
+      const log = logs[run] ?? ended(0);
+
+      return "ok" in log ? log : { chunk: log, ok: true };
     },
     refresh: (to, run) => {
       said.push(`${to} ${run ?? "none"}`);
@@ -248,6 +257,50 @@ describe("a copy this page asked for", () => {
 
     expect(store.getCopyings().size).toBe(0);
     expect(said).toEqual(["signed out"]);
+  });
+});
+
+describe("a copy whose log the person may no longer read", () => {
+  test("is let go of, so the machine's reports say how it goes, and asks for no other part", async () => {
+    const { asked, said, store } = storeWith([taken("run-1")], {
+      "run-1": DENIED,
+    });
+
+    start(store, FIRST, SECOND);
+    await settled(store);
+
+    expect(store.getCopyings().size).toBe(0);
+    expect(asked).toEqual([FIRST]);
+    expect(said).toEqual(["build-2 run-1"]);
+  });
+
+  test("is not followed again, however often the machine reports it", async () => {
+    const { said, store } = storeWith([taken("run-1")], { "run-1": DENIED });
+
+    start(store, FIRST);
+    await settled(store);
+    store.join("build-2", { line: "installing", run: "run-1" });
+    await settled(store);
+
+    expect(store.getCopyings().size).toBe(0);
+    expect(said).toEqual(["build-2 run-1"]);
+  });
+
+  test("is asked for again once the person may", async () => {
+    const { store } = storeWith([taken("run-1"), taken("run-2")], {
+      "run-1": DENIED,
+    });
+
+    start(store, FIRST);
+    await settled(store);
+    start(store, FIRST);
+    await settled(store);
+
+    expect(store.getCopyings().get("build-2")).toEqual({
+      keys: KEYS,
+      phase: "done",
+      run: "run-2",
+    });
   });
 });
 

@@ -92,13 +92,15 @@ const runOf = (copying: Copying) => ("run" in copying ? copying.run : null);
 /**
  * The copies this page asks for, by the machine they go to, as a store React can follow. A copy goes
  * on wherever in the hub the person goes meanwhile. One too big for a request is asked for in turn:
- * the next part goes once the one before it ended well, and none after one that did not. `join`
+ * the next part goes once the one before it ended well, and none after one that did not. One whose
+ * log the person may no longer read is let go of, and the machine's reports say the rest. `join`
  * follows one that runs there already, asked for before a reload or by another page: a machine
  * reports now and then, and its log tells each line and the end as they come.
  */
 export const createCopying = (hub: Hub) => {
   const listeners = new Set<() => void>();
   const stops = new Map<string, () => void>();
+  const unreadable = new Set<string>();
   let copyings = NONE;
 
   const set = (next: Copyings) => {
@@ -113,12 +115,18 @@ export const createCopying = (hub: Hub) => {
     set(new Map([...copyings, [to, copying]]));
   };
 
+  const forget = (to: string) => {
+    stops.delete(to);
+    set(new Map([...copyings].filter(([name]) => name !== to)));
+  };
+
   const signOut = () => {
     for (const stop of stops.values()) {
       stop();
     }
 
     stops.clear();
+    unreadable.clear();
     set(NONE);
     hub.onSignedOut();
   };
@@ -133,6 +141,11 @@ export const createCopying = (hub: Hub) => {
 
     const stop = followRun({
       machine: to,
+      onDenied: () => {
+        unreadable.add(run);
+        forget(to);
+        hub.refresh(to, run);
+      },
       onEnd: ({ log: { lines }, ok }) => {
         stops.delete(to);
 
@@ -204,7 +217,7 @@ export const createCopying = (hub: Hub) => {
   return {
     forgetRefused: (to: string) => {
       if (copyings.get(to)?.phase === "refused") {
-        set(new Map([...copyings].filter(([name]) => name !== to)));
+        forget(to);
       }
     },
     getCopyings: () => copyings,
@@ -212,6 +225,7 @@ export const createCopying = (hub: Hub) => {
       const followed = copyings.get(to);
 
       if (
+        unreadable.has(seen.run) ||
         isCopying(followed) ||
         (followed !== undefined && runOf(followed) === seen.run)
       ) {
