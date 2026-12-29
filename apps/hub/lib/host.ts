@@ -1,5 +1,6 @@
 import { exactTime } from "@/lib/activity";
-import { countText, listed } from "@/lib/count";
+import type { DaemonHub } from "@/lib/commands";
+import { countText, either, listed } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { leastFor, may, ROLES, roleSentence } from "@/lib/roles";
@@ -92,18 +93,13 @@ export const withheldOf = (
     : ({ ops: reached, why: "not-allowed" } satisfies Withheld);
 };
 
-const either = (ops: readonly string[]) =>
-  ops.length < 2
-    ? ops.join("")
-    : `${ops.slice(0, -1).join(", ")} or ${ops.at(-1)}`;
-
 const WITHHELD = {
   "no-daemon": (name) =>
     `${name} does not run the daemon as root, devboxd, which is what takes these from a hub.`,
   offline: (name) =>
     `${name} is offline, so the hub can ask it for nothing until it reports again.`,
   silent: (name) =>
-    `${name} has not told this hub whether it trusts the hub's key, so the hub asks it for nothing.`,
+    `${name} has not told this hub whether it trusts the hub's key, so the hub asks it for nothing yet. What runs on ${name} goes on, and this clears within a minute of its daemon answering.`,
   untrusted: (name) =>
     `${name} does not trust this hub's key, so the hub asks it for nothing.`,
 } satisfies Record<
@@ -126,6 +122,14 @@ const DOING = {
   "remove-project": "removing one",
   "restart-unit": "restarting a service",
   updates: "installing security updates",
+} as const satisfies Record<RootOp, string>;
+
+const ALLOWING = {
+  ...DOING,
+  "backup-database": "handling a database's backups",
+  "project-secret": "writing a project's secrets",
+  "remove-database": "removing a database",
+  "remove-project": "removing a project",
 } as const satisfies Record<RootOp, string>;
 
 const lowest = (asks: readonly Ask[]) =>
@@ -151,7 +155,7 @@ const beyond = (ops: readonly RootOp[], role: Role) => {
 const isOnlyConnections = (ops: readonly RootOp[]) =>
   ops.every((op) => op === "connections");
 
-/** Why the hub asks `name` for none of some ops, in one sentence. */
+/** Why the hub asks `name` for none of some ops, as a person says it and not by the names of the ops. */
 export const withheldSentence = (name: string, withheld: Withheld) => {
   if (withheld.why === "role") {
     return beyond(withheld.ops, withheld.role);
@@ -162,7 +166,7 @@ export const withheldSentence = (name: string, withheld: Withheld) => {
   }
 
   return withheld.why === "not-allowed"
-    ? `${name} does not allow ${either(withheld.ops)}, so the hub cannot ask for it.`
+    ? `${name} does not allow ${either(withheld.ops.map((op) => ALLOWING[op]))}, so the hub cannot ask for it.`
     : WITHHELD[withheld.why](name);
 };
 
@@ -197,12 +201,6 @@ export const opsWith = (
   ];
 };
 
-/** The hub a machine's devboxd reports to, as this page knows it: its address and its key. */
-export interface DaemonHub {
-  readonly key: string;
-  readonly url: string;
-}
-
 /**
  * The hub this page's devboxd commands name: a hub on Cloudflare (`enroll`), the one devboxd
  * reports to, at the page's own address and with the key it serves. Null anywhere else.
@@ -211,64 +209,6 @@ export const daemonHubOf = (enroll: boolean, key: string | null) =>
   enroll && key !== null && typeof window !== "undefined"
     ? ({ key, url: window.location.origin } satisfies DaemonHub)
     : null;
-
-// WARNING: these narrow what the page puts in a command a person runs as root to what enroll takes: PublicKey and HubUrl in packages/machine, and a name as recipe.ts allows one.
-const HUB_KEY = /^[A-Za-z0-9_-]{43}$/u;
-
-const HUB_URL =
-  /^(?:https:\/\/[A-Za-z0-9.-]+|http:\/\/(?:127\.0\.0\.1|localhost))(?::\d{1,5})?$/u;
-
-const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
-
-const CODE = /^[A-Za-z0-9_-]+$/u;
-
-const fits = (hub: DaemonHub, name: string) =>
-  HUB_KEY.test(hub.key) && HUB_URL.test(hub.url) && NAME.test(name);
-
-const enrollFlags = (hub: DaemonHub, name: string, ops: readonly string[]) =>
-  [
-    `--hub ${hub.url}`,
-    `--trust=${hub.key}`,
-    `--name ${name}`,
-    ops.length === 0 ? "--ops=" : `--ops ${ops.join(",")}`,
-  ].join(" ");
-
-/**
- * The whole `devboxd enroll` root runs on `name` to let this hub ask for `ops`, or null when the
- * page cannot write it all. A devboxd up to 0.2.0 drops the keys, the ops and the name a run of
- * `enroll` leaves out, and a newer one keeps them for the same hub, so the hub, its key and the name
- * the machine reports as are each here or there is no command.
- */
-export const enrollCommand = (
-  hub: DaemonHub | null,
-  name: string,
-  ops: readonly string[]
-) =>
-  hub === null || ops.length === 0 || !fits(hub, name)
-    ? null
-    : `sudo devboxd enroll ${enrollFlags(hub, name, ops)}`;
-
-const DAEMON_SCRIPT =
-  "https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh";
-
-/**
- * The whole command that installs devboxd on a server and joins it to `hub` as `name`, or null when
- * something in it could break out of its word. The code goes in the environment, where no process
- * list and no sudo log shows it: `daemon.sh` and `enroll` both refuse one in an argument. With no
- * ops it ends in `--ops=`, since a server that joined this hub before keeps the ones a run leaves
- * out. An older devboxd takes that too, and takes `none` for an op it does not know.
- */
-export const joinCommand = (
-  hub: DaemonHub,
-  { code, name, ops }: { code: string; name: string; ops: readonly RootOp[] }
-) =>
-  fits(hub, name) && CODE.test(code)
-    ? `curl -fsSL ${DAEMON_SCRIPT} | DEVBOX_JOIN=${code} sudo --preserve-env=DEVBOX_JOIN sh -s -- ${enrollFlags(hub, name, ops)}`
-    : null;
-
-/** What the page says under {@link enrollCommand}: what it cannot know, and so leaves out. */
-export const ENROLL_CAVEAT =
-  "The key here takes the place of every key the machine trusts, so add any other --trust root gave it before, and its --etc or --state.";
 
 /**
  * What root on `name` does about `withheld` when the page cannot write the whole command: run
@@ -300,14 +240,20 @@ const NOT_LINUX: ReadonlySet<Machine["kind"]> = new Set(["mac", "windows"]);
  */
 export const lacksRoot = ({
   host,
+  hostPassedOver,
   kind,
   spoke,
   state,
-}: Pick<Machine, "host" | "kind" | "spoke" | "state">) =>
-  host === undefined &&
-  spoke === "trusted" &&
-  state !== "offline" &&
-  !NOT_LINUX.has(kind);
+}: Pick<Machine, "host" | "hostPassedOver" | "kind" | "spoke" | "state">) => {
+  const sent = host ?? hostPassedOver;
+
+  return (
+    sent === undefined &&
+    spoke === "trusted" &&
+    state !== "offline" &&
+    !NOT_LINUX.has(kind)
+  );
+};
 
 const opsOn: (machine: Machine) => ReadonlySet<RootOp> = remember(
   (machine: Machine) =>
@@ -346,11 +292,27 @@ export const isStale = (
   now: number
 ) => now - Date.parse(receivedAt) > STALE_AFTER_MS;
 
+// WARNING: this mirrors MAX_HOST_FRAME_BYTES in packages/machine/src/wire.ts.
+/** What the page says of a report from devboxd that the hub passes over for its length. */
+export const TOO_LONG = "longer than the 256 KiB the hub reads";
+
+/** What a person does about a report that is {@link TOO_LONG}. devboxd leaves the rest out itself. */
+export const MAKE_SHORTER =
+  "To make the report shorter, remove projects or databases that nobody needs.";
+
+/** What the page says where the hub has passed over every report from devboxd on `name`, and so has none to show. */
+export const neverRead = (name: string) =>
+  `Each report from the daemon on ${name} is ${TOO_LONG}, so there is nothing to show here yet. What runs there goes on. ${MAKE_SHORTER}`;
+
 /**
  * What the page says over a host it shows: nothing for one the hub received within
  * {@link STALE_AFTER_MS}, and otherwise when it received it, since every number in it is that old.
+ * Where the hub passes over what devboxd sends now, it says so at once, and why.
  */
-export const staleNote = ({ host, name, state }: Machine, now: number) => {
+export const staleNote = (
+  { host, hostPassedOver, name, state }: Machine,
+  now: number
+) => {
   if (host === undefined) {
     return null;
   }
@@ -359,6 +321,10 @@ export const staleNote = ({ host, name, state }: Machine, now: number) => {
 
   if (state === "offline") {
     return `Offline. What follows is what its daemon sent ${ago(host.receivedAt, now)}, at ${at}.`;
+  }
+
+  if (hostPassedOver !== undefined) {
+    return `Each report from the daemon on ${name} is now ${TOO_LONG}. What follows is what it sent ${ago(host.receivedAt, now)}, at ${at}. What runs there goes on. ${MAKE_SHORTER}`;
   }
 
   return isStale(host, now)

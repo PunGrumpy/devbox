@@ -1159,14 +1159,25 @@ describe("a removal that was cut off", () => {
 
 describe("what a hub reads of a project", () => {
   const WRONG = [
-    ["a key pasted over many lines", "KEY=begin\nQUJDhushhush\n"],
-    ["a value with no name", "=hushhush\n"],
-    ["a name with a space in it", "MY hushhush=1\n"],
+    [
+      "a key pasted over many lines",
+      "KEY=begin\nQUJDhushhush\nhushhush==\n",
+      ["KEY"],
+      2,
+    ],
+    ["a value with no name", "=hushhush\n", [], 1],
+    ["a name with a space in it", "MY hushhush=1\n", [], 1],
+    [
+      "export before a name",
+      "TOKEN=hushhush\nexport URL=hushhush\nDEBUG=1\n",
+      ["TOKEN", "DEBUG"],
+      2,
+    ],
   ] as const;
 
   test.each(WRONG)(
-    "names the line and not the text of an env file with %s",
-    async (_, text) => {
+    "names the line and not the text of an env file with %s, and the names it can read",
+    async (_, text, names, line) => {
       const server = serverWith();
       const env = path.join(server.etc, "projects/web.env");
       mkdirSync(path.dirname(env), { recursive: true });
@@ -1174,7 +1185,9 @@ describe("what a hub reads of a project", () => {
       const { err, value } = await deployed(server);
 
       expect(value.releases[0]?.why).toContain("web.env is not NAME=value");
-      expect(value.secrets).toEqual([]);
+      expect(value.releases[0]?.why).toStartWith(`line ${line} of `);
+      expect(value.secrets).toEqual([...names]);
+      expect(value.unreadLines).toMatchObject({ first: [{ line }], more: 0 });
       expect(err + JSON.stringify(value)).not.toContain("hushhush");
     }
   );
@@ -1297,6 +1310,8 @@ describe("a request about a project", () => {
     ["a repo path that climbs", fromRepo("https://example.com/../a")],
     ["a branch that is a flag", fromRepo(URL, "--upload-pack=id")],
     ["a branch that climbs", fromRepo(URL, "a/../b")],
+    ["a branch of a time before", fromRepo(URL, "main@{1}")],
+    ["a branch that is two refs", fromRepo(URL, "+main:refs/heads/main")],
     [
       "a domain that closes the Caddyfile's block",
       { ...WEB, domains: ["a.example.com {\n}\n:80"] },

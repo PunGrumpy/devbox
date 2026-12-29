@@ -18,7 +18,7 @@ import { CloseIcon, Outline, SearchIcon } from "@/components/icons";
 import type { OutlineName } from "@/components/icons";
 import { SubjectMark } from "@/components/subject-mark";
 import { Tip } from "@/components/tip";
-import { chordTo, isField, keyOf } from "@/lib/chords";
+import { chordTo, isField, isSearchChord, keyOf } from "@/lib/chords";
 import { useFilled } from "@/lib/filled";
 import { fold, stop, unfold } from "@/lib/morph";
 import { focusPage, isFocusLost } from "@/lib/page-focus";
@@ -48,7 +48,32 @@ const stepOf = (event: KeyboardEvent) => {
   return key === "arrowup" || (chord && key === "p") ? -1 : 0;
 };
 
-/** Runs `onAsk` on Ctrl+K, and on / unless the person is typing in a field. */
+const POPUP_OPEN =
+  '[popover][data-open]:is([role], :has([role="listbox"])):not([role="tooltip"])';
+
+const closePopup = () => {
+  if (document.querySelector(POPUP_OPEN) === null) {
+    return false;
+  }
+
+  document.activeElement?.dispatchEvent(
+    new globalThis.KeyboardEvent("keydown", {
+      bubbles: true,
+      cancelable: true,
+      code: "Escape",
+      composed: true,
+      key: "Escape",
+    })
+  );
+
+  return true;
+};
+
+/**
+ * Runs `onAsk` on Ctrl+K, and on / unless the person is typing in a field. A menu or a list that is
+ * open closes first, as Escape closes it, and has given focus back by then: search else opens over
+ * it, and the first Escape goes to what is under it.
+ */
 export const useSearchKey = (
   onAsk: (event: globalThis.KeyboardEvent) => void
 ) => {
@@ -56,11 +81,18 @@ export const useSearchKey = (
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      const key = keyOf(event);
-      const chord = (event.metaKey || event.ctrlKey) && key === "k";
-
-      if (chord || (key === "/" && !isField(event.target))) {
-        ask(event);
+      if (
+        isSearchChord(event) ||
+        (keyOf(event) === "/" && !isField(event.target))
+      ) {
+        if (closePopup()) {
+          event.preventDefault();
+          queueMicrotask(() => {
+            ask(event);
+          });
+        } else {
+          ask(event);
+        }
       }
     };
 

@@ -27,7 +27,7 @@ import {
   withDotfiles,
 } from "./dotfiles-ask.ts";
 import { dotfilesIn } from "./dotfiles-store.ts";
-import { joinsOnce, stillJoined } from "./enroll.ts";
+import { listsOnce, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
@@ -55,6 +55,7 @@ import {
   keepPeers,
   nextSampleAt,
   passOverHalf,
+  passOverHost,
   storageOf,
   tick,
 } from "./sample.ts";
@@ -341,7 +342,7 @@ export class Hub {
     this.#state = state;
     this.#now = now;
     this.#env = env;
-    const { kv, reread } = joinsOnce(kvOf(state));
+    const { kv, reread } = listsOnce(kvOf(state));
     this.#kv = kv;
     this.#atomically = (write) => {
       try {
@@ -512,6 +513,10 @@ export class Hub {
     } else if (meant.kind === "host") {
       this.#stored(() => {
         keepHost(this.#kv, attachment.value.name, meant.host, meant.receivedAt);
+      });
+    } else if (meant.kind === "host-passed-over") {
+      this.#stored(() => {
+        passOverHost(this.#kv, attachment.value.name, meant.receivedAt);
       });
     } else if (meant.kind === "half") {
       this.#stored(() => {

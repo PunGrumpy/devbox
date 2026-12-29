@@ -124,6 +124,8 @@ const BAD_SPECS = [
   { ...SPEC, https: "yes" },
   { ...SPEC, source: { kind: "compose", url: "https://git.example.com/a/b" } },
   { ...SPEC, source: { ...SPEC.source, branch: "--upload-pack=id" } },
+  { ...SPEC, source: { ...SPEC.source, branch: "main@{1}" } },
+  { ...SPEC, source: { ...SPEC.source, branch: "HEAD" } },
   { ...SPEC, source: { ...SPEC.source, url: "http://git.example.com/a/b" } },
   {
     ...SPEC,
@@ -237,26 +239,31 @@ const REFUSALS = [
     409,
     NO_WORKSPACE,
     409,
-    "edge-7 runs a devboxd older than deploy. Root on edge-7 updates it with daemon.sh, then try again.",
+    "The devboxd on edge-7 is too old for deploying, so nothing was done. Root on edge-7 updates it with the install command, which docs/daemon.md has in full. Then try again.",
   ],
   [
     403,
     WORKSPACE_NOT_ALLOWED,
     409,
-    "edge-7 runs a devboxd older than deploy. Root on edge-7 updates it with daemon.sh, then try again.",
+    "The devboxd on edge-7 is too old for deploying, so nothing was done. Root on edge-7 updates it with the install command, which docs/daemon.md has in full. Then try again.",
   ],
   [
     409,
     AGENT_NOT_CONNECTED,
     409,
-    "edge-7 runs a devboxd older than deploy. Root on edge-7 updates it with daemon.sh, then try again.",
+    "The devboxd on edge-7 is too old for deploying, so nothing was done. Root on edge-7 updates it with the install command, which docs/daemon.md has in full. Then try again.",
   ],
-  [404, notDone("deploy"), 404, "edge-7's devboxd does not do deploy."],
+  [
+    404,
+    notDone("deploy"),
+    404,
+    "The devboxd on edge-7 is too old for deploying, so nothing was done. Root on edge-7 updates it with the install command, which docs/daemon.md has in full. Then try again.",
+  ],
   [
     403,
     notAllowed("deploy"),
     403,
-    "edge-7 does not allow deploy. Root on edge-7 allows it with devboxd enroll --ops.",
+    "edge-7 does not allow deploying, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how.",
   ],
   [409, "<b>words</b> of a machine", 502, "edge-7 did not start the deploy."],
 ] as const;
@@ -277,6 +284,23 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
       { do: "project", spec: JSON.stringify(SPEC), by: "user-4242" },
     ]);
   });
+
+  test.each(["fix/#1284-login", "renovate/@types/node", "feature/c++-build"])(
+    "a project on the branch %s is signed with that branch",
+    async (branch) => {
+      const { ask, asked } = hubOver({ says: TAKEN });
+      const spec = { ...SPEC, source: { ...SPEC.source, branch } };
+
+      const reply = await ask("POST", `${ON_EDGE_7}/project`, {
+        body: JSON.stringify(spec),
+      });
+
+      expect(reply.status).toBe(202);
+      expect(asked).toEqual([
+        { do: "project", spec: JSON.stringify(spec), by: "user-4242" },
+      ]);
+    }
+  );
 
   test("a deploy is of the newest version, or back to the release it names", async () => {
     const { ask, asked } = hubOver({ says: TAKEN });
@@ -567,8 +591,12 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
 });
 
 describe("GET /api/projects on the hub on Cloudflare", () => {
-  test("lists every machine's projects by name and then machine, with whether each is online", async () => {
-    const api = { ...PROJECT, name: "api" };
+  test("lists every machine's projects by name and then machine, with whether each is online and what its machine cannot read", async () => {
+    const api = {
+      ...PROJECT,
+      name: "api",
+      unreadLines: { first: [{ line: 3, why: 'has no "="' }], more: 2 },
+    };
 
     const { ask } = workerOver({
       projects: { "edge-7": [PROJECT, api], "edge-5": [PROJECT] },

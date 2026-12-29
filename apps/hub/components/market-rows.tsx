@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 
 import { Section, SMALL_ACTION } from "@/components/frame";
+import { ShowAll, useFirstRows } from "@/components/show-all";
 
 const FIRST = 12;
 
@@ -17,44 +18,24 @@ interface FirstRowsProps<Row> {
   title: string;
 }
 
-const isNever = () => false;
-
 /** A part of a page under its title: the first dozen of its rows, with a button that shows them all. */
 export const FirstRows = <Row,>({
   children,
   count,
-  isKept = isNever,
+  isKept,
   rows,
   title,
 }: FirstRowsProps<Row>) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const { shown, toggle } = useFirstRows(rows, { few: FIRST, isKept });
   const list = useId();
 
   return (
     <Section
-      action={
-        rows.length > FIRST ? (
-          <button
-            aria-controls={list}
-            aria-expanded={isOpen}
-            className={SMALL_ACTION}
-            onClick={() => {
-              setIsOpen(!isOpen);
-            }}
-            type="button"
-          >
-            {isOpen ? "Show fewer" : `Show all ${rows.length}`}
-          </button>
-        ) : null
-      }
+      action={<ShowAll className={SMALL_ACTION} list={list} toggle={toggle} />}
       count={count}
       title={title}
     >
-      <div id={list}>
-        {children(
-          isOpen ? rows : rows.filter((row, at) => at < FIRST || isKept(row))
-        )}
-      </div>
+      <div id={list}>{children(shown)}</div>
     </Section>
   );
 };

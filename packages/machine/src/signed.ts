@@ -49,6 +49,10 @@ export const ALREADY_RUNNING = "devbox up is already running here";
 export const NOT_RECORDED =
   "devbox up has not recorded how it set this machine up";
 
+/** What a spoke answers, with 500, when it could not write a run down or start it, so nothing ran. */
+export const RUN_NOT_STARTED =
+  "this machine could not start it, so nothing ran";
+
 /** What a spoke answers, with 404, to a read of a run it has no log of. Older spokes say the same. */
 export const NO_SUCH_RUN = "this spoke recorded no run with that id";
 

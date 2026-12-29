@@ -6,6 +6,7 @@ import { fitRuns } from "@devbox/daemon/report.ts";
 import { beginRun } from "@devbox/daemon/runs.ts";
 import { Report } from "@devbox/machine/fleet.ts";
 import { recordingExit } from "@devbox/machine/host.ts";
+import { RUN_NOT_STARTED } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
 import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import type { Run } from "@devbox/machine/vitals.ts";
@@ -16,8 +17,9 @@ import {
   storedBytes,
 } from "@devbox/machine/wire.ts";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 
+import { spokeReply } from "../src/hub/act.ts";
 import { heard } from "../src/hub/api.ts";
 import { dataOf, recordUp } from "./support/files.ts";
 import { endRun, makeMachine, REX_LOGIN } from "./support/host.ts";
@@ -128,6 +130,32 @@ describe("the runs a spoke reports", () => {
           tail: ["checking T3 Code", "T3 Code is up to date"],
         },
       ]);
+    });
+  });
+
+  test("a run it cannot write down does not start, and its answer is one the hub has words for", async () => {
+    await withSpoke(async (m, base) => {
+      mkdirSync(path.dirname(runsDirOf(m)), { recursive: true });
+      writeFileSync(runsDirOf(m), "a file where the folder of runs goes");
+      const before = m.runs.length;
+
+      const answered = await ask(base, "update");
+      const body = await answered.text();
+
+      expect(answered.status).toBe(500);
+      expect(JSON.parse(body)).toEqual({ error: RUN_NOT_STARTED });
+      expect(
+        m.runs.slice(before).filter(({ argv }) => argv.includes("update"))
+      ).toEqual([]);
+
+      const told = spokeReply(
+        "update",
+        "edge-7",
+        Option.some({ status: 500, body })
+      );
+
+      expect(JSON.stringify(told)).toContain("so nothing ran");
+      expect(JSON.stringify(told)).toContain("disk is not full");
     });
   });
 

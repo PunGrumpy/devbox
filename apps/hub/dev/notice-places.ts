@@ -80,7 +80,7 @@ const kept = new Map<Dataset, readonly Kept[]>([
     [
       place(
         "999999999999999",
-        "Customer onboarding EU West 1 release and incident channel 2",
+        "Customer onboarding EU West 1 release and incident channel",
         "hooks.slack.com",
         NOTICE_KINDS,
         {

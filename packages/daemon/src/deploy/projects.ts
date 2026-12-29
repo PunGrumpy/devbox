@@ -464,8 +464,8 @@ export const projectsHere = (places: ProjectPlaces) =>
             record.releases[0].spec.source
           ),
           running: kept.isLiveUp,
-          secrets: yield* secretsOf(places, name),
           watch: kept.checks.last?.watch ?? null,
+          ...(yield* secretsOf(places, name)),
         });
       });
 

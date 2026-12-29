@@ -178,6 +178,30 @@ describe("what the page says of t3os", () => {
     ]);
   });
 
+  test("says what several checks have in common once, and names each of them", () => {
+    const same = "the user's systemd did not answer";
+    const names = ["a", "b", "c", "d"];
+
+    for (let mask = 0; mask < 2 ** names.length; mask += 1) {
+      const doctor = found(
+        ...names.map((name, at) => ({
+          ...failed(name),
+          detail: Math.floor(mask / 2 ** at) % 2 === 1 ? same : `only ${name}`,
+        }))
+      );
+
+      const checks = readOf({ doctor, os: OS })?.checks ?? [];
+
+      const details = checks.flatMap(({ detail }) =>
+        detail === "" ? [] : [detail]
+      );
+
+      expect(checks.map(({ label }) => label)).toEqual(names);
+      expect(details).toEqual([...new Set(details)]);
+      expect(details.includes(same)).toBe(mask > 0);
+    }
+  });
+
   test("shows six checks and counts the rest, and names one it does not know as the doctor does", () => {
     for (let count = 0; count <= 20; count += 1) {
       const doctor = found(

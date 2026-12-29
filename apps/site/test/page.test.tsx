@@ -196,6 +196,13 @@ describe("what the page says", () => {
     }
   });
 
+  test("says a machine for agents can be a Mac, and leads to what one lacks", () => {
+    const start = page.querySelector("#start");
+
+    expect(start?.textContent).toContain("Run it on Linux or a Mac");
+    expect(docsLinks).toContain("docs/machine.md#what-a-mac-does-not-have");
+  });
+
   test("links only to files the repo has", () => {
     const files = [...page.querySelectorAll(`a[href^="${FILES}"]`)].map(
       (link) =>

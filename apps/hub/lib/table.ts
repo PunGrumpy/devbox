@@ -5,7 +5,12 @@ import type { Series } from "@/lib/chart";
 import { usedParts } from "@/lib/disk-size";
 import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import { missingCount, missingWords } from "@/lib/drift";
-import { formatGb, osLabel } from "@/lib/machines";
+import {
+  formatGb,
+  isTailscaleOnly,
+  machineCounts,
+  osLabel,
+} from "@/lib/machines";
 import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
 import { vitalsMeters } from "@/lib/meters";
 import type { MachineFilter } from "@/lib/route";
@@ -193,7 +198,7 @@ const isIn = (
   }
 
   return filter === "look"
-    ? marks.has(row.machine.name)
+    ? marks.has(row.machine.name) && !isTailscaleOnly(row.machine)
     : row.machine.state === filter;
 };
 
@@ -202,14 +207,15 @@ export const filterCounts = (
   rows: readonly Row[],
   marks: ReadonlyMap<string, Item>
 ) => {
-  const count = (filter: MachineFilter | null) =>
-    rows.filter((row) => isIn(row, filter, marks)).length;
+  const { all, offline, online } = machineCounts(
+    rows.map(({ machine }) => machine)
+  );
 
   return {
-    all: count(null),
-    look: count("look"),
-    offline: count("offline"),
-    online: count("online"),
+    look: rows.filter((row) => isIn(row, "look", marks)).length,
+    all,
+    offline,
+    online,
   } satisfies Record<MachineFilter | "all", number>;
 };
 

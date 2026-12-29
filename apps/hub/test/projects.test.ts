@@ -347,11 +347,11 @@ describe("a domain", () => {
     );
   });
 
-  test("shows a certificate state the page does not know as its machine says it", () => {
+  test("says it does not know a certificate state from a newer machine, with the word that came", () => {
     expect(domainsOf("valid", "off", "revoked").map(certificateText)).toEqual([
       "Certificate valid",
       "No HTTPS",
-      "revoked",
+      "Unknown (revoked)",
     ]);
   });
 

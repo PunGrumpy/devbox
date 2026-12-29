@@ -18,6 +18,7 @@ import type {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { keepEnd, keepNewEnd } from "@/lib/keep-end";
 import {
   centerOf,
   isCut,
@@ -603,12 +604,24 @@ interface ClippedProps {
  * finger taps it, or holds it inside a link or button. A screen reader already hears the whole
  * text, so the tooltip stays out of its way. `under` is a selector for the ancestor to watch the
  * mouse on, for text that another element's hit area covers, as a card's link covers its card. Text
- * that keeps one part longer than another marks each part it cuts with `data-part`.
+ * that keeps one part longer than another marks each part it cuts with `data-part`. A name that is
+ * cut keeps its last letters, as {@link keepEnd} says.
  */
 export const Clipped = ({ children, className = "", under }: ClippedProps) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [text, setText] = useState<string | null>(null);
   const shownRef = useRef(false);
+
+  useLayoutEffect(
+    () => (ref.current === null ? doNothing : keepEnd(ref.current)),
+    []
+  );
+
+  useLayoutEffect(() => {
+    if (ref.current !== null) {
+      keepNewEnd(ref.current);
+    }
+  });
 
   useEffect(() => {
     const self = ref.current;
@@ -692,7 +705,9 @@ export const Clipped = ({ children, className = "", under }: ClippedProps) => {
       data-clipped
       ref={ref}
     >
-      {children}
+      <span className="kept block truncate" data-part>
+        {children}
+      </span>
       {text === null ? null : (
         <Popover readout={{ head: text, lines: [] }} target={ref} x={1 / 2} />
       )}
