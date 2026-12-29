@@ -519,7 +519,11 @@ describe("the accounts a machine reports", () => {
       ["codex_shadow", null, null],
       ["cursor", "#000000", null],
     ]);
-    expect(copying).toEqual({ off: ["claude_off"], unlisted: 0 });
+    expect(copying).toEqual({
+      off: ["claude_off"],
+      signsIn: true,
+      unlisted: 0,
+    });
     expect(JSON.stringify(accounts)).not.toContain("/");
   });
 
@@ -577,7 +581,7 @@ describe("the accounts a machine reports", () => {
 
     const never = await halfOf(makeMachine());
     expect(never).not.toHaveProperty("accounts");
-    expect(never.copying).toEqual({ off: [], unlisted: 0 });
+    expect(never.copying).toEqual({ off: [], signsIn: true, unlisted: 0 });
   });
 });
 

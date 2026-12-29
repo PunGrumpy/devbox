@@ -105,7 +105,7 @@ describe("a copy a trusted hub signed", () => {
       { color: "#2563eb", home: "account", id: WORK.id, name: "Work" },
       { home: "account", id: TEAM.id, name: "Team" },
     ]);
-    expect(answer.copying).toEqual({ off: [], unlisted: 0 });
+    expect(answer.copying).toEqual({ off: [], signsIn: true, unlisted: 0 });
   });
 });
 

@@ -58,6 +58,7 @@
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",
     "./settings.ts": "./src/settings.ts",
+    "./sign-in.ts": "./src/sign-in.ts",
     "./spoke.ts": "./src/spoke.ts",
     "./ssh-keys.ts": "./src/ssh-keys.ts",
     "./t3-reader.ts": "./src/t3-reader.ts",

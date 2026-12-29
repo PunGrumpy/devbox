@@ -62,6 +62,7 @@ import { flagValue, sameOrigin, withoutHub } from "./leave.ts";
 import { halfHere } from "./report.ts";
 import type { HalfOptions } from "./report.ts";
 import { anyRunning, runsDir } from "./runs.ts";
+import { signInsHere } from "./sign-in.ts";
 import { devboxHere } from "./spoke.ts";
 import type { T3Reader } from "./t3-reader.ts";
 
@@ -257,14 +258,21 @@ export const agent = (options: AgentOptions) =>
       untrust: constVoid,
     });
 
-    const actions: ReadonlyMap<string, Action> = new Map(
-      [...all].filter(([name]) => name !== "leave")
-    );
+    const { signIn, t3Reader } = yield* signInsHere({
+      home: options.home,
+      who: "workspace",
+      t3Reader: options.t3Reader,
+    });
+
+    const actions: ReadonlyMap<string, Action> = new Map([
+      ...[...all].filter(([name]) => name !== "leave"),
+      ["sign-in", signIn],
+    ]);
 
     const say = yield* logNews;
 
     const sendHalf = (line: Line) =>
-      Effect.flatMap(halfHere({ ...options, doctor }), (half) =>
+      Effect.flatMap(halfHere({ ...options, doctor, t3Reader }), (half) =>
         Option.match(half, {
           onNone: () =>
             say(
