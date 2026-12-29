@@ -17,6 +17,7 @@ import {
   PlatformError,
 } from "effect";
 
+import { cleanReader } from "../src/clean/reader.ts";
 import { recordFile, recordedUp } from "./support/files.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
@@ -198,6 +199,7 @@ describe("a hub that asks a spoke to leave", () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const actions = yield* actionsHere({
+          cleanReader,
           home: m.home,
           who: "spoke",
           untrust: (key) => {
@@ -215,6 +217,7 @@ describe("a hub that asks a spoke to leave", () => {
           leave({
             key: KEY,
             fields: {},
+            hasMore: false,
             via: "socket",
             hubUrl: Option.some(HUB),
           })
@@ -223,6 +226,7 @@ describe("a hub that asks a spoke to leave", () => {
         yield* Effect.promise(async () => await forgotten.promise);
         yield* Fiber.interrupt(asked);
       }).pipe(
+        Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             Layer.succeed(Output, capture().output),
@@ -264,6 +268,7 @@ describe("a hub that asks a spoke to leave", () => {
     const reply = await Effect.runPromise(
       Effect.gen(function* () {
         const actions = yield* actionsHere({
+          cleanReader,
           home: m.home,
           who: "spoke",
           untrust: (key) => {
@@ -275,11 +280,13 @@ describe("a hub that asks a spoke to leave", () => {
           actions.get("leave")?.({
             key: KEY,
             fields: {},
+            hasMore: false,
             via: "socket",
             hubUrl: Option.some(HUB),
           }) ?? Effect.die("no spoke action is called leave")
         );
       }).pipe(
+        Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             Layer.succeed(Output, capture().output),

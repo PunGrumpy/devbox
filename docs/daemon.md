@@ -74,11 +74,13 @@ A machine does only the ops `--ops` names, with a comma between. One that was ne
 | `connections` | Read [what the machine talks to](#what-the-machine-talks-to). devboxd 0.2.0 and older do not have this op, and `enroll` refuses the whole list when it names one |
 | `updates` | Install security updates, with `unattended-upgrade` or `dnf upgrade --security` |
 | `reboot` | Reboot the machine |
-| `workspace` | Ask the user `--workspace` names for what a [spoke](manage-machines.md) does, such as Apply, Update and [backups of what agents remember](backup.md) |
+| `workspace` | Ask the user `--workspace` names for what a [spoke](manage-machines.md) does, such as Apply, Update, [backups of what agents remember](backup.md) and [clearing disk space](clean.md#from-the-hub) |
 
 Each request needs a signature from a trusted key over a nonce devboxd handed out in the last minute.
 
 Before it runs an op, devboxd writes a line to `/var/log/devbox/actions.log`: when, what, and the fingerprint of the key that signed it. A second line says how it went. It writes nothing for `project-log`, which a page asks for every few seconds. When it cannot write there, or when someone other than root owns the log or its directory, it runs nothing until root puts that right. A key that asks for more than 120 such things in a minute, or writes more than 1,000 secrets, gets 429 for the rest.
+
+For a request to clear, that line holds the name of the list and the numbers or kinds picked from it. The names behind the numbers, and every path, stay out of the log.
 
 In a journal, devboxd puts `[redacted]` for what it can tell is a password, a token, a key or a sign-in link.
 
@@ -141,7 +143,7 @@ curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | D
 
 `enroll` first checks that the spoke can go, and changes nothing when it cannot, such as while a run goes or when the spoke trusts a key this command does not name. Then devboxd takes over, and the spoke's unit, token and flags are removed. If it stops anywhere, run the same command again, code and all.
 
-`--ops workspace` lets the hub ask for what it asked the spoke. Those requests run as `dev`. Without it the page only reads. Add root ops with a comma, such as `--ops workspace,restart-unit,journal`.
+`--ops workspace` lets the hub ask for what it asked the spoke. Those requests run as `dev`. Without it the page only reads: the machine still looks once a day at [what can be cleared](clean.md#from-the-hub) and says how much, and clears nothing for the hub. Add root ops with a comma, such as `--ops workspace,restart-unit,journal`.
 
 > [!WARNING]
 > If `dev` has sudo without a password, a workspace request is as good as root.

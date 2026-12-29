@@ -335,6 +335,26 @@ export const unverifiedRequestOf = (body: string) =>
     })
   );
 
+const KNOWN = new Set([
+  "at",
+  "nonce",
+  "do",
+  ...Object.keys(SignedFields.fields),
+]);
+
+const AnyBody = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Unknown)
+);
+
+/**
+ * Whether a signed body holds a field this build does not know. The rest of it reads as if that field
+ * was not there, so an action that must take all of a request or nothing asks this first.
+ */
+export const hasUnknownField = (body: string) =>
+  Option.exists(Schema.decodeUnknownOption(AnyBody)(body), (fields) =>
+    Object.keys(fields).some((name) => !KNOWN.has(name))
+  );
+
 /**
  * The challenges of one running spoke: the secret its nonces are made with, and each nonce it took
  * that is not a minute old yet, with when it was handed out. A nonce carries when it was handed out

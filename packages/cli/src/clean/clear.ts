@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
 import type { Reason } from "@devbox/machine/storage.ts";
-import { Clock, Effect, Option, Result, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 
 import { asideName, clearPackages, dropAside } from "./bun-cache.ts";
 import { clearByOwner, findCache } from "./caches.ts";
@@ -10,6 +10,7 @@ import {
   clearWorktree,
   inodeIn,
   isKnownByGit,
+  unlockBooks,
   within,
   writeOf,
 } from "./clear-worktree.ts";
@@ -19,7 +20,14 @@ import { heldNow, holds } from "./held.ts";
 import { askRemote } from "./landed.ts";
 import { freedBy, linesAsked, summaryOf, withBacks } from "./list.ts";
 import type { Line, List, Target, WorktreeTarget } from "./list.ts";
-import { alone, look, save, savedList, savedSummary } from "./look.ts";
+import {
+  alone,
+  look,
+  save,
+  savedList,
+  savedSummary,
+  saveLast,
+} from "./look.ts";
 import type { Places } from "./places.ts";
 import { endOf, isoNow, stepsIn, tidy, unfinishedIn, write } from "./record.ts";
 import type { Ended } from "./record.ts";
@@ -142,7 +150,15 @@ const mendedWorktree = (
         return renameIn(parent, aside, name) ? "stayed" : "left";
       })
     ),
-    Option.getOrElse(() => "left" as const)
+    (now) => {
+      const became = Option.getOrElse(now, () => "left" as const);
+
+      if (became === "stayed") {
+        unlockBooks(target);
+      }
+
+      return became;
+    }
   );
 
 /** Something a run that was stopped had begun with, and what became of it now. */
@@ -369,8 +385,7 @@ export const clear = (
       yield* tidy(places);
 
       const list = from ?? savedList(places);
-      const now = yield* Clock.currentTimeMillis;
-      const lines = linesAsked(list, { lines: named, list: name }, now);
+      const lines = linesAsked(list, { lines: named, list: name });
 
       if (list === null || Result.isFailure(lines)) {
         const why = Result.isFailure(lines) ? lines.failure : "not-looked";
@@ -394,6 +409,7 @@ export const lookNow = (places: Places) =>
     "looking",
     Effect.gen(function* () {
       const mended = yield* mend(places);
+      yield* saveLast(places);
 
       return { found: yield* look(places), mended };
     })

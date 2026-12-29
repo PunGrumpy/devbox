@@ -22,6 +22,7 @@ import {
   removalText,
   similarTo,
 } from "@/lib/marketplace";
+import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
 import { NOTICE_SERVICES } from "@/lib/notice-places";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { hrefOf, parseRoute } from "@/lib/route";
@@ -41,6 +42,10 @@ const headingsOf = (file: string) =>
       .replaceAll(/[^a-z0-9 -]/gu, "")
       .replaceAll(" ", "-")
   );
+
+const PLACES = [...AREA_GROUPS, ...SETTINGS_GROUPS].flatMap(
+  ({ areas }) => areas
+);
 
 describe("what the Marketplace lists", () => {
   test("is everything a machine can have, every notice service, and the forms, each once", () => {
@@ -93,11 +98,16 @@ describe.each([...ENTRY_IDS])("the entry %s", (id) => {
     expect([undefined, ...headings]).toContain(heading);
   });
 
-  test("leads, for each part it brings, to a page that has an address", () => {
+  test("leads, for each part it brings, to a page that has an address, by the name the sidebar has for it", () => {
     expect(entry.gets.length).toBeGreaterThan(0);
 
-    for (const { to } of entry.gets) {
+    for (const { at, to } of entry.gets) {
       expect(parseRoute(hrefOf(to))).toEqual(to);
+      expect(
+        PLACES.flatMap((place) =>
+          currentOf(to, place.to) === undefined ? [] : [place.label]
+        )
+      ).toContain(at);
     }
   });
 

@@ -165,7 +165,7 @@ describe("search", () => {
       ["#/activity", { kind: "activity", show: "all" }],
     ]);
     expect(names("api")).toEqual(["Marketplace", "Agent access"]);
-    expect(names("agents")).toEqual(["Agents"]);
+    expect(names("agents")).toEqual(["Factory"]);
     expect(names("market")).toEqual(["Marketplace"]);
     expect(names("settings")).toEqual([
       "Settings",
@@ -181,6 +181,7 @@ describe("search", () => {
     expect(names("profile")).toEqual(["Settings"]);
     expect(names("sign out")).toEqual(["Settings"]);
     expect(names("topo")).toEqual(["Topology"]);
+    expect(names("dotf")).toEqual(["Dotfiles"]);
   });
 
   test("finds a page by a plain word for what it holds, not only by its name", () => {
@@ -192,13 +193,16 @@ describe("search", () => {
     expect(names("slack")).toEqual(["Marketplace"]);
     expect(names("ntfy")).toEqual(["Marketplace"]);
     expect(names("signed")).toEqual(["Notices"]);
-    expect(names("waiting")).toEqual(["Agents"]);
-    expect(names("rex")).toEqual(["Agents"]);
+    expect(names("waiting")).toEqual(["Factory"]);
+    expect(names("rex")).toEqual(["Factory"]);
     expect(names("cloudflare")).toEqual(["Marketplace"]);
     expect(names("home")).toEqual(["Home"]);
     expect(names("overview")).toEqual(["Home"]);
     expect(names("network")).toEqual(["Topology"]);
     expect(names("map")).toEqual(["Topology"]);
+    expect(names("starship")).toEqual(["Dotfiles"]);
+    expect(names("zsh")).toEqual(["Dotfiles"]);
+    expect(names("aliases")).toEqual(["Dotfiles"]);
   });
 
   test("a machine's hit goes to the machine", () => {
@@ -270,8 +274,8 @@ describe("search", () => {
       "5:#/machines",
       "6:#/machines?state=online",
       "7:#/machines?state=offline",
-      "8:#/storage",
-      "9:#/agents",
+      "8:#/dotfiles",
+      "9:#/storage",
       "10:#/marketplace",
       "11:#/settings",
       "12:#/settings/appearance",
@@ -323,6 +327,7 @@ describe("what search offers before anything is typed", () => {
       "#/look",
       "#/machines",
       "#/backups",
+      "#/dotfiles",
       "#/storage",
       "#/agents",
       "#/activity",
@@ -330,7 +335,7 @@ describe("what search offers before anything is typed", () => {
       "#/marketplace",
       "#/settings",
     ]);
-    expect(count).toBe(13);
+    expect(count).toBe(14);
   });
 
   test("with no machine is the pages alone", () => {

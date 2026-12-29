@@ -198,6 +198,7 @@ const PAGE_ICON = {
   "database-form": "database",
   databases: "database",
   domains: "globe",
+  dotfiles: "terminal",
   look: "look",
   machine: "machines",
   machines: "machines",

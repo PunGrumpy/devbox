@@ -2,7 +2,7 @@ import { IconTile } from "@/components/brand";
 import { Card, EmptyCard, Frame, PANEL, Section } from "@/components/frame";
 import { Logo } from "@/components/logo";
 import { SettingWords } from "@/components/setting";
-import { AccountWords } from "@/components/skeleton-agents";
+import { AccountWords } from "@/components/skeleton-factory";
 import {
   Lines,
   SearchBox,

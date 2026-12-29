@@ -6,6 +6,11 @@ const css = readFileSync(
   "utf-8"
 );
 
+const factoryCss = readFileSync(
+  new URL("../components/factory.css", import.meta.url),
+  "utf-8"
+);
+
 const sources = ["../components/", "../app/"].flatMap((folder) => {
   const url = new URL(folder, import.meta.url);
 
@@ -45,6 +50,16 @@ const SPACING = new Set([
   "24",
   "32",
 ]);
+
+const SPACE_REM = new Set([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]);
+const TYPE_REM = new Set([0.6875, 0.75, 0.8125, 0.875, 1, 1.25, 2]);
+
+const remsIn = (value: string) =>
+  value
+    .split(/[\s(),]/u)
+    .flatMap((word) =>
+      word.endsWith("rem") ? [Math.abs(Number(word.slice(0, -3)))] : []
+    );
 
 const SIZES = new Set(["tiny", "xs", "nav", "sm", "base", "lg", "2xl"]);
 
@@ -239,6 +254,29 @@ describe("the hub's scale", () => {
     expect(offScale).toEqual([]);
   });
 
+  test("keeps the Factory page's own stylesheet to the same steps and corners", () => {
+    const set = factoryCss.split("\n").flatMap((line) => {
+      const [what = "", value = ""] = line.trim().replace(";", "").split(": ");
+
+      return /^(?:gap|padding|margin|font-size|line-height|border-radius)/u.test(
+        what
+      )
+        ? [{ value, what }]
+        : [];
+    });
+
+    const off = set.filter(({ value, what }) =>
+      what === "border-radius"
+        ? !/^(?:var\(--radius-[a-z]+\)|50%|999px)$/u.test(value)
+        : remsIn(value).some(
+            (rem) => !(what === "font-size" ? TYPE_REM : SPACE_REM).has(rem)
+          )
+    );
+
+    expect(set.length).toBeGreaterThan(30);
+    expect(off).toEqual([]);
+  });
+
   test("sets type only on the type scale", () => {
     for (const { name, word } of words) {
       const size =
@@ -265,7 +303,7 @@ describe("the hub's scale", () => {
     const worn = new Set(words.map(({ word }) => word));
 
     const styled = [
-      ...css
+      ...`${css}${factoryCss}`
         .replaceAll(/\/\*[\s\S]*?\*\/|url\([^)]*\)|@import[^;]+;/gu, "")
         .matchAll(/\.(?<name>[a-z][\w-]*)/gu),
     ].map((match) => match.groups?.name ?? "");

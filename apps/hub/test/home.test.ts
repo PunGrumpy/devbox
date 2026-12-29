@@ -336,7 +336,7 @@ describe("the figures over Home's rows", () => {
 
   test("count the agents at work, and lead to those that wait for you", () => {
     expect(
-      figureOf([withAgents("working", "blocked", "idle")], "Agents")
+      figureOf([withAgents("working", "blocked", "idle")], "Factory")
     ).toMatchObject({
       note: "1 waits for you",
       to: { kind: "agents", status: "blocked" },

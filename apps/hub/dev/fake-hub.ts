@@ -1531,6 +1531,13 @@ const BOARD = {
       state: "claimed",
       text: "Tighten the press state on every button",
     },
+    {
+      channel: "shop",
+      claimedBy: null,
+      id: "t2",
+      state: "open",
+      text: "Write down how a refund is made",
+    },
   ],
   threads: [
     {

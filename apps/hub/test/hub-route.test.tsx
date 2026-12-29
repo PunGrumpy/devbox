@@ -85,11 +85,12 @@ describe("every page", () => {
     ["#/machines?state=offline", "Machines"],
     ["#/activity", "Activity"],
     ["#/activity/record", "Activity"],
-    ["#/agents", "Agents"],
+    ["#/agents", "Factory"],
     ["#/marketplace", "Marketplace"],
     ["#/settings", "Profile"],
     ["#/settings/people", "People"],
     ["#/topology", "Topology"],
+    ["#/dotfiles", "Dotfiles"],
     ["#/machines/edge-7", "edge-7"],
     ["#/machines/ghost", "No such machine"],
     ["#/new", "New machine"],
@@ -106,6 +107,7 @@ describe("every page", () => {
     "#/agents",
     "#/marketplace",
     "#/topology",
+    "#/dotfiles",
     "#/machines/edge-7",
   ])(
     "at %s offers one Refresh, in the top bar, that says when the hub last answered",
@@ -172,6 +174,7 @@ describe("every page", () => {
     "#/activity",
     "#/marketplace",
     "#/topology",
+    "#/dotfiles",
     "#/machines/edge-7",
     "#/machines/edge-7/services",
   ])("at %s has one button that makes something, in the top bar", (address) => {
@@ -206,7 +209,7 @@ describe("a hub that stops answering", () => {
 describe("a hub with no machines", () => {
   test.each([
     ["#/topology", "Topology"],
-    ["#/agents", "Agents"],
+    ["#/agents", "Factory"],
   ])("at %s offers to add one, as Home does", (address, title) => {
     const html = renderToStaticMarkup(
       <HubPage

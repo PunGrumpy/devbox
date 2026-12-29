@@ -13,6 +13,7 @@ import {
   PASTED_TIMES,
   PLAIN_WORDS,
   REMOVABLE,
+  SETS,
   WIDTHS,
 } from "./words";
 
@@ -51,12 +52,13 @@ export type Touch =
     };
 
 /**
- * A step on the hub behind the page, which the page has yet to notice. A deploy is of shop, and a
- * clear of the first machine that has something to clear, both by somebody else.
+ * A step on the hub behind the page, which the page has yet to notice. A deploy is of shop, a clear of
+ * the first machine that has something to clear, and a save of dotfiles, all by somebody else.
  */
 export type Turn =
   | { readonly do: "clear" }
   | { readonly do: "deploy" }
+  | { readonly do: "dotfiles"; readonly set: string }
   | { readonly do: "fate"; readonly fate: Fate; readonly way: "read" | "write" }
   | { readonly do: "remove"; readonly what: string }
   | { readonly do: "role"; readonly role: Scene["role"] }
@@ -79,6 +81,7 @@ export type Step = Move | Touch | Turn;
 const TURNS: ReadonlySet<string> = new Set([
   "clear",
   "deploy",
+  "dotfiles",
   "fate",
   "remove",
   "role",
@@ -184,6 +187,7 @@ const trouble = (random: Random) =>
   random.pick<() => Step>([
     () => ({ do: "clear" }),
     () => ({ do: "deploy" }),
+    () => ({ do: "dotfiles", set: random.pick(SETS) }),
     () => ({ do: "fate", fate: random.pick(FATES), way: "read" }),
     () => ({ do: "fate", fate: random.pick(FATES), way: "write" }),
     () => ({ do: "fate", fate: random.pick(FATES), way: "write" }),

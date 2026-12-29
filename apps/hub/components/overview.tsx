@@ -1,7 +1,7 @@
 "use client";
 
 import { RunState } from "@/components/activity";
-import { AgentPlace } from "@/components/agents";
+import { AgentPlace } from "@/components/agent-place";
 import { AppLines } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { useCopied } from "@/components/copy";
@@ -173,7 +173,7 @@ const Lately = ({ machine, now }: { machine: Machine; now: number }) => {
               className={QUIET_LINK}
               href={hrefOf({ kind: "agents", machine: machine.name })}
             >
-              Agents
+              Factory
             </PageLink>
           }
           title="Now"

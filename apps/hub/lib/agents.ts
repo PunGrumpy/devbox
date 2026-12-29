@@ -2,9 +2,10 @@ import { countText } from "@/lib/count";
 import { machineNamed, threadLink } from "@/lib/machines";
 import type { Account, Machine, Rex, T3Thread } from "@/lib/machines";
 import { AGENTS, APPS } from "@/lib/recipe";
+import { remember } from "@/lib/same";
 
 /**
- * How an agent is doing, in the order the Agents page groups them: waiting for you first, then
+ * How an agent is doing, in the order the Factory page groups them: waiting for you first, then
  * failed, working, done and idle, and last `unknown` for a status this page cannot read.
  */
 export const AGENT_STATUSES = [
@@ -232,9 +233,9 @@ const otherAgents = (machine: Machine) => {
 /**
  * Every agent on one machine: those Rex reports, those in any other app or terminal, then T3 Code's
  * threads. One that both Rex and devbox report comes once, as devbox does, which knows more of it. An
- * offline machine has none. The Agents page, the sidebar's count and Home all read this.
+ * offline machine has none. The Factory page, the sidebar's count and Home all read this.
  */
-export const machineAgents = (machine: Machine) => {
+export const machineAgents = remember((machine: Machine) => {
   const known = new Set(
     reportingOthers(machine)?.agents.flatMap(({ block }) => block ?? [])
   );
@@ -244,42 +245,27 @@ export const machineAgents = (machine: Machine) => {
     ...otherAgents(machine),
     ...threadAgents(machine),
   ];
-};
+});
 
 /** Every agent across the fleet, as `machineAgents` gives each machine's, by machine name. */
 export const fleetAgents = ({ machines }: Fleet) =>
   machines
-    .flatMap(machineAgents)
+    .flatMap((machine) => machineAgents(machine))
     .toSorted((a, b) => collator.compare(a.machine, b.machine));
 
 /** How many agents across the fleet wait for you. */
 export const waitingCount = (fleet: Fleet) =>
   fleetAgents(fleet).filter(({ status }) => status === "blocked").length;
 
-const STEADY_TABS: ReadonlySet<AgentStatus> = new Set([
-  "blocked",
-  "working",
-  "idle",
-]);
+const NEEDS: ReadonlySet<AgentStatus> = new Set(["blocked", "failed"]);
 
-/**
- * The tabs the Agents page offers, each with how many agents it holds: every agent first, then
- * Waiting, Working and Idle always, and Failed, Done and Status unknown only while they hold an
- * agent or are the tab the address names, in the order of `AGENT_STATUSES`.
- */
-export const agentTabs = (
-  agents: readonly FleetAgent[],
-  current: AgentStatus | null
-) => [
-  { count: agents.length, key: "all" as const },
-  ...AGENT_STATUSES.flatMap((status) => {
-    const count = agents.filter((agent) => agent.status === status).length;
+/** Whether an agent has stopped until a person does something. */
+export const needsYou = ({ status }: Pick<FleetAgent, "status">) =>
+  NEEDS.has(status);
 
-    return STEADY_TABS.has(status) || count > 0 || status === current
-      ? [{ count, key: status }]
-      : [];
-  }),
-];
+/** How many agents across the fleet need you, as the card on the Factory page counts them. */
+export const needCount = (fleet: Fleet) =>
+  fleetAgents(fleet).filter(needsYou).length;
 
 const REASONS = [
   "offline",
@@ -289,7 +275,8 @@ const REASONS = [
   "oldDevbox",
 ] as const;
 
-type Reason = (typeof REASONS)[number];
+/** Why a machine shows no agents, where the hub can tell. */
+export type QuietReason = (typeof REASONS)[number];
 
 const rexReason = ({ apps }: Machine) => {
   const app = apps.find(({ id }) => id === "rex");
@@ -299,13 +286,14 @@ const rexReason = ({ apps }: Machine) => {
   }
 
   return !app.running && app.judged !== false
-    ? ("rexStopped" satisfies Reason)
-    : ("rexSilent" satisfies Reason);
+    ? ("rexStopped" satisfies QuietReason)
+    : ("rexSilent" satisfies QuietReason);
 };
 
-const reasonOf = (machine: Machine) => {
+/** Why `machine` shows no agents, or null when it can show them or has nothing to run them with. */
+export const quietReason = (machine: Machine) => {
   if (machine.state === "offline") {
-    return "offline" satisfies Reason;
+    return "offline" satisfies QuietReason;
   }
 
   if (machine.rex !== null || reportingT3(machine) !== null) {
@@ -318,7 +306,7 @@ const reasonOf = (machine: Machine) => {
     machine.t3Work !== undefined &&
     (others === null || others.agents.length === 0)
   ) {
-    return "t3Unread" satisfies Reason;
+    return "t3Unread" satisfies QuietReason;
   }
 
   if (others !== null) {
@@ -333,7 +321,7 @@ const reasonOf = (machine: Machine) => {
 
   return (machine.installed?.agents.length ?? 0) === 0
     ? null
-    : ("oldDevbox" satisfies Reason);
+    : ("oldDevbox" satisfies QuietReason);
 };
 
 const names = new Intl.ListFormat("en", { type: "conjunction" });
@@ -348,10 +336,10 @@ const SILENCE = {
   rexStopped: (list: string) => `Rex is installed on ${list} but not running.`,
   t3Unread: (list: string) =>
     `devbox on ${list} cannot read the threads in T3 Code there, so the hub does not show them.`,
-} satisfies Record<Reason, (list: string, one: boolean) => string>;
+} satisfies Record<QuietReason, (list: string, one: boolean) => string>;
 
 const whyNoAgents = (machine: Machine) => {
-  const reason = reasonOf(machine);
+  const reason = quietReason(machine);
 
   return reason === null ? null : SILENCE[reason](machine.name, true);
 };
@@ -369,7 +357,7 @@ export const noAgentsFrom = (machines: readonly Machine[]) =>
 export const silentSentences = (machines: readonly Machine[]) =>
   REASONS.flatMap((reason) => {
     const named = machines.flatMap((machine) =>
-      reasonOf(machine) === reason ? [machine.name] : []
+      quietReason(machine) === reason ? [machine.name] : []
     );
 
     return named.length === 0
@@ -429,7 +417,7 @@ export const agentsLeftOut = (machines: readonly Machine[]) => {
 };
 
 /**
- * What the Agents page is about: one machine or, with null or a name the snapshot does not know,
+ * What the Factory page is about: one machine or, with null or a name the snapshot does not know,
  * every machine. It gives their agents, the machines that show none for a reason `whyNoAgents` gives,
  * and what to say when there are none, which for one machine is that reason when it has one. A name
  * the snapshot does not know comes back as `unknown`.
@@ -452,18 +440,7 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
           emptyOf(machines, chosen?.name ?? null))
         : null,
     machine: chosen?.name ?? null,
-    silent: machines.filter((each) => reasonOf(each) !== null),
+    silent: machines.filter((each) => quietReason(each) !== null),
     unknown: chosen === undefined ? machine : null,
   };
 };
-
-/** What each tab of the Agents page is called. */
-export const AGENT_TABS = {
-  all: "All",
-  blocked: "Waiting",
-  done: "Done",
-  failed: "Failed",
-  idle: "Idle",
-  unknown: "Status unknown",
-  working: "Working",
-} satisfies Record<AgentStatus | "all", string>;

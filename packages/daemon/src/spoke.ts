@@ -13,6 +13,7 @@ import { rexHere } from "@devbox/machine/rex-client.ts";
 import {
   fingerprint,
   handOut,
+  hasUnknownField,
   KEY_HEADER,
   moment,
   newChallenges,
@@ -32,10 +33,14 @@ import { Command, Flag } from "effect/cli";
 
 import { actionsHere, NOT_DONE, refuse, reply } from "./actions.ts";
 import type { Action, Asked, Reply } from "./actions.ts";
+import { REPORT_GAP_MS } from "./agent-socket.ts";
+import type { Pushed } from "./agent-socket.ts";
 import { otherAgentsHere } from "./agents/here.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { backupSetupHere } from "./backup-here.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
+import { storageWatch } from "./clean.ts";
+import type { CleanReader } from "./clean.ts";
 import { dial, hubJoinFile } from "./dial.ts";
 import { doctorHere } from "./doctor.ts";
 import { stillTrusted } from "./leave.ts";
@@ -103,8 +108,14 @@ const respond = (res: http.ServerResponse, answered: Exit.Exit<Reply>) => {
   res.end(`${JSON.stringify(body)}\n`);
 };
 
+/** What reads the files that only the command line knows how to read. */
+export interface Readers {
+  readonly cleanReader: CleanReader;
+  readonly t3Reader: T3Reader;
+}
+
 /** `devbox spoke`, which reports `version` as the devbox it runs. */
-export const spoke = (version: string, t3Reader: T3Reader) =>
+export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
   Command.make(
     "spoke",
     {
@@ -158,6 +169,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
 
         const actions: ReadonlyMap<string, Action> = new Map([
           ...(yield* actionsHere({
+            cleanReader,
             home,
             who: "spoke",
             untrust: (key) => {
@@ -204,6 +216,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
 
             return yield* action({
               fields: verdict.fields,
+              hasMore: hasUnknownField(signed.body),
               key: verdict.key,
               via,
               hubUrl,
@@ -239,6 +252,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 backupSetup,
                 dotfiles,
                 otherAgents,
+                cleaning,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -260,6 +274,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                     Http,
                     http
                   ),
+                  cleanReader.now(home),
                 ],
                 { concurrency: 11 }
               );
@@ -287,6 +302,9 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 dotfiles,
                 devbox,
                 otherAgents,
+                storage: Option.getOrUndefined(
+                  Option.map(cleaning, ({ storage }) => storage)
+                ),
               });
             }
 
@@ -352,6 +370,22 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
         );
 
         if (Option.isSome(hubUrl)) {
+          const { changed, told } = yield* storageWatch(
+            cleanReader,
+            home,
+            REPORT_GAP_MS
+          );
+
+          yield* told;
+
+          const storageNews = changed.pipe(
+            Effect.andThen(told),
+            Effect.as({ kind: "report" } satisfies Pushed),
+            Effect.provide(
+              yield* Effect.context<FileSystem.FileSystem | Host>()
+            )
+          );
+
           yield* Effect.forkScoped(
             dial({
               joinFile: hubJoinFile(home),
@@ -362,6 +396,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 reportHere(
                   {
                     kind,
+                    cleanReader,
                     devbox,
                     doctor,
                     trusts,
@@ -374,6 +409,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   hubMs
                 ),
               answer: answerDown,
+              pushed: [storageNews],
             })
           );
         }

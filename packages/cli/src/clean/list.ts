@@ -1,3 +1,4 @@
+import { inFrame, MAX_LOG_BYTES } from "@devbox/daemon/fit.ts";
 import {
   CLEARED,
   CleanLine,
@@ -212,9 +213,6 @@ export const cutTo = (name: string, length = NAME_LENGTH) => {
 
 const cutOrNull = (name: string | null) => (name === null ? null : cutTo(name));
 
-// WARNING: an answer to a hub holds 12 KB, so a page of long names has fewer lines.
-const PAGE_BYTES = 11_000;
-
 /** A line as another machine or a program may see it: no path, and each name cut short. */
 export const publicLine = ({
   back,
@@ -237,24 +235,34 @@ export const publicLine = ({
     thread: cutOrNull(thread),
   }) satisfies CleanLine;
 
-/** The lines of a list from the one numbered `from`, as many as fit in an answer to a hub. */
+/**
+ * The lines of a list from the one numbered `from`, as many as fit in the frame that carries them to a
+ * hub. The frame holds the page as a string, so a quote in a name costs more there than on the page.
+ */
 export const pageOf = ({ at, lines, list }: List, from: number) => {
   const left = lines.filter(({ line }) => line >= from);
-  let bytes = 0;
+
+  const bare = {
+    at,
+    list,
+    total: lines.length,
+    next: MAX_LINES,
+    lines: [],
+  } satisfies CleanPage;
+
+  let bytes = inFrame(JSON.stringify(bare));
 
   const page = left
     .slice(0, LINES_A_PAGE)
     .map(publicLine)
     .filter((line) => {
-      bytes += Buffer.byteLength(JSON.stringify(line)) + 1;
+      bytes += inFrame(JSON.stringify(line)) + 1;
 
-      return bytes <= PAGE_BYTES;
+      return bytes <= MAX_LOG_BYTES;
     });
 
   return {
-    at,
-    list,
-    total: lines.length,
+    ...bare,
     next: left[page.length]?.line ?? null,
     lines: page,
   } satisfies CleanPage;
@@ -264,8 +272,6 @@ export const pageOf = ({ at, lines, list }: List, from: number) => {
 export type Refused = "malformed" | "not-looked" | "old" | "no-such-line";
 
 const NUMBER = /^[1-9]\d{0,2}$/u;
-
-const HOUR_MS = 60 * 60 * 1000;
 
 const isKind = (word: string): word is Cleared =>
   CLEARED.some((kind) => kind === word);
@@ -277,12 +283,12 @@ const refuse = (why: Refused) => Result.fail(why);
 /**
  * The lines a request names, or why none of them goes. `asked.lines` is a comma list of kinds, each for
  * all of its lines, and of numbers. One word that is not exactly right, or that names what another
- * already did, refuses all of it, and so does a list that is not the newest or is over an hour old.
+ * already did, refuses all of it, and so does a list that is not the newest. How old the list is does not
+ * matter: it only says which thing is meant, and each is judged anew before it goes.
  */
 export const linesAsked = (
   list: List | null,
-  asked: { readonly list: string; readonly lines: string },
-  now: number
+  asked: { readonly list: string; readonly lines: string }
 ) => {
   const words = asked.lines.split(",");
 
@@ -298,7 +304,7 @@ export const linesAsked = (
     return refuse("not-looked");
   }
 
-  if (list.list !== asked.list || now - Date.parse(list.at) > HOUR_MS) {
+  if (list.list !== asked.list) {
     return refuse("old");
   }
 

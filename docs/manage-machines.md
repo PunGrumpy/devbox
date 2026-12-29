@@ -8,7 +8,7 @@ The hub can update a machine you code on, change what it has, install devbox on 
 
 It sees and does only what your user may. On Linux, a hub on Cloudflare can have [`devboxd`](machine.md#what-runs-as-root) in its place, which runs as root. The machine's page warns while it has the spoke alone, and has a button that makes the command to add devboxd.
 
-It also reports what your coding agents are at, for the **Agents** page:
+It also reports what your coding agents are at, for the **Factory** page:
 
 - From T3 Code, up to 50 threads that are not settled, archived or deleted, those that wait for you, run or failed first. Each has its title, project name, status, model, account, last change, the number and state of its pull request, and which thread started it.
 - The agent accounts set up in T3 Code: the id, name and color of each, its agent, its plan, whether it is signed in, and how much of its limits it has used. Of the folder it signs in to only a word leaves: the agent's own, one [a copy](#copy-a-setup) made, or another. Of an account that is turned off, only its id leaves.
@@ -140,7 +140,7 @@ How it goes:
 
 ## Sign in to an agent account
 
-An owner can sign the Claude Code and Codex accounts of a machine in from the page: under **Left for you** once a setup is copied, and on the **Agents** page at any time. The machine runs the agent's own sign-in, and the login stays there.
+An owner can sign the Claude Code and Codex accounts of a machine in from the page: under **Left for you** once a setup is copied, and on the **Factory** page at any time. The machine runs the agent's own sign-in, and the login stays there.
 
 1. Select **Sign in** next to an account that is not signed in.
 2. Sign out at claude.ai or chatgpt.com when your browser is still signed in to the account before this one, or open the link in a private window. Otherwise you sign in to that one again.
