@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/cli.ts hub",
-    "build": "bun build src/cli.ts --compile --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/devbox",
+    "build": "bun build src/cli.ts src/clean/walk-worker.ts --root src/clean --compile --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/devbox",
     "test": "bun test",
     "typecheck": "tsrs --noEmit"
   },

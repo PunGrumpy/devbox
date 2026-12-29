@@ -16,6 +16,7 @@ import { CliConfig, CliOutput, Command, GlobalFlag } from "effect/cli";
 
 import packageJson from "../package.json" with { type: "json" };
 import { backup } from "./backup/command.ts";
+import { clean } from "./clean/command.ts";
 import { hub } from "./hub/hub.ts";
 import { HubStore } from "./hub/store.ts";
 import { copy } from "./machine/copy.ts";
@@ -42,6 +43,7 @@ export const devbox = Command.make("devbox").pipe(
     copy,
     dotfiles,
     backup,
+    clean,
     serve,
     pair,
     link,
