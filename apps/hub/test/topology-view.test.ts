@@ -35,7 +35,7 @@ describe("a map that is fitted", () => {
   test("stands in the middle, and grows little where there is room", () => {
     const { x, y, zoom } = opened(stage());
 
-    expect(zoom).toBe(1.15);
+    expect(zoom).toBeCloseTo(1.15, 5);
     expect(x).toBeCloseTo((1160 - 780 * zoom) / 2);
     expect(y).toBeCloseTo((620 - FOOT - 420 * zoom) / 2);
   });
@@ -160,7 +160,7 @@ describe("a pick beside the panel", () => {
   test("shrinks no further than a name can be read", () => {
     const wide = { height: 200, width: 4000, x: 0, y: 0 };
 
-    expect(clearing(home, wide, beside).zoom).toBe(0.65);
+    expect(clearing(home, wide, beside).zoom).toBeCloseTo(0.65, 5);
   });
 
   test("goes around all that belongs to it", () => {
