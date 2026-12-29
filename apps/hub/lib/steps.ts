@@ -63,6 +63,7 @@ const PAGE_TITLE = {
   overview: "Home",
   projects: "Projects",
   releases: "Releases",
+  storage: "Storage",
   topology: "Topology",
 } satisfies Partial<Record<Route["kind"], string>>;
 

@@ -11,6 +11,7 @@ const PAGES = {
   l: { kind: "look" },
   m: { kind: "machines", state: null },
   n: { kind: "provision" },
+  o: { kind: "storage" },
   p: { kind: "projects" },
   r: { kind: "releases" },
   s: { kind: "settings", section: "profile" },

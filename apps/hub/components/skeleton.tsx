@@ -53,6 +53,7 @@ import {
   NameWords,
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
+import { StorageSkeleton } from "@/components/skeleton-storage";
 import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { FIND_LABEL, Legend, MapBar } from "@/components/topology-frame";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
@@ -502,7 +503,23 @@ const DatabasesPart = ({ route }: { route: DatabasesRoute }) => {
 const BackupsPart = ({ route }: { route: BackupsRoute }) =>
   route.kind === "backups" ? <BackupsSkeleton /> : <BackupSetupSkeleton />;
 
+const STILL = {
+  domains: <DomainsSkeleton />,
+  look: <Looks />,
+  overview: <Home />,
+  storage: <StorageSkeleton />,
+  topology: <TopologySkeleton />,
+} satisfies Partial<Record<Route["kind"], ReactNode>>;
+
+type StillRoute = Extract<Route, { kind: keyof typeof STILL }>;
+
+const isStill = (route: Route): route is StillRoute => route.kind in STILL;
+
 const Content = ({ route }: { route: Route }) => {
+  if (isStill(route)) {
+    return STILL[route.kind];
+  }
+
   if (isDatabases(route)) {
     return <DatabasesPart route={route} />;
   }
@@ -524,16 +541,8 @@ const Content = ({ route }: { route: Route }) => {
       return <CopySetupSkeleton {...route} />;
     }
 
-    case "domains": {
-      return <DomainsSkeleton />;
-    }
-
     case "marketplace": {
       return <MarketSkeleton entry={route.entry} show={route.show} />;
-    }
-
-    case "look": {
-      return <Looks />;
     }
 
     case "machine": {
@@ -542,10 +551,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "machines": {
       return <Machines state={route.state} />;
-    }
-
-    case "overview": {
-      return <Home />;
     }
 
     case "project": {
@@ -586,10 +591,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "settings": {
       return <SettingsPart section={route.section} />;
-    }
-
-    case "topology": {
-      return <TopologySkeleton />;
     }
 
     default: {

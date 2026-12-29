@@ -46,6 +46,7 @@ import type { ProjectsRoute } from "@/components/projects";
 import { Settings } from "@/components/settings";
 import { Sidebar, SideEdge, SideToggle, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
+import { Storage } from "@/components/storage";
 import { SubjectMark } from "@/components/subject-mark";
 import { Switcher } from "@/components/switcher";
 import { HubActivity } from "@/components/timeline";
@@ -567,6 +568,20 @@ const SetUp = ({ now, route, snapshot }: SetUpProps) =>
     />
   );
 
+const useRows = (snapshot: Snapshot) =>
+  useMemo(
+    () => tableRows(snapshot, Date.parse(snapshot.generatedAt)),
+    [snapshot]
+  );
+
+const ON_MACHINES: ReadonlySet<Route["kind"]> = new Set([
+  "agents",
+  "copy-setup",
+  "look",
+  "storage",
+  "topology",
+]);
+
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
   projects?: ProjectsState;
@@ -592,15 +607,11 @@ export const HubPage = ({
 
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const { leave, notice, refusals } = useLeaving();
-  const { generatedAt, machines } = snapshot;
+  const { machines } = snapshot;
 
   const minute = Math.round(now / MINUTE_MS) * MINUTE_MS;
 
-  const rows = useMemo(
-    () => tableRows(snapshot, Date.parse(generatedAt)),
-    [generatedAt, snapshot]
-  );
-
+  const rows = useRows(snapshot);
   const items = useMemo(() => attention(snapshot, minute), [minute, snapshot]);
 
   const viewing =
@@ -666,9 +677,7 @@ export const HubPage = ({
   const page = () => {
     if (
       machines.length === 0 &&
-      (isBackups(route) ||
-        isDatabases(route) ||
-        ["agents", "copy-setup", "look", "topology"].includes(route.kind))
+      (isBackups(route) || isDatabases(route) || ON_MACHINES.has(route.kind))
     ) {
       return <NoMachines />;
     }
@@ -701,6 +710,10 @@ export const HubPage = ({
           status={route.status ?? null}
         />
       );
+    }
+
+    if (route.kind === "storage") {
+      return <Storage machines={machines} now={minute} />;
     }
 
     if (route.kind === "marketplace") {
