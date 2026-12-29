@@ -139,6 +139,7 @@ const cardOf = (canvas: EventTarget) => {
       isLost = false;
       canvas.dispatchEvent(new Event("webglcontextrestored"));
     },
+    isLost: () => isLost,
     gl: new Proxy({}, { get: (_, name) => partOf(String(name)) }),
     kept: () =>
       [...Map.groupBy(kept, ({ kind }) => kind)]
