@@ -92,7 +92,7 @@ describe("boardSilence", () => {
         })
       )
     ).toBe(
-      "edge-7 does not run Board. Tick it on its Users tab to give its agents a board to post on."
+      "edge-7 does not run Board, where its agents leave each other tasks."
     );
   });
 });
@@ -243,19 +243,32 @@ describe("BoardView", () => {
   });
 });
 
+const without = (over: Parameters<typeof machine>[0] = {}) =>
+  renderToStaticMarkup(
+    <BoardSection
+      machine={machine({
+        chosen: { agents: [], apps: [], tools: [], skills: [] },
+        ...over,
+      })}
+      now={NOW}
+      shown
+    />
+  );
+
 describe("BoardSection", () => {
-  test("a machine without Board says so in one line under a Board heading", () => {
-    const html = renderToStaticMarkup(
-      <BoardSection
-        machine={machine({
-          chosen: { agents: [], apps: [], tools: [], skills: [] },
-        })}
-        now={NOW}
-        shown
-      />
-    );
+  test("a machine without Board says so in one line under a Board heading, and offers to install it", () => {
+    const html = without();
 
     expect(html).toContain(">Board</h2>");
-    expect(html).toContain("edge-7 does not run Board.");
+    expect(html).toContain("edge-7 does not run Board, ");
+    expect(html).toContain("Install it</button>");
+  });
+
+  test.each([
+    ["offline", { state: "offline" }],
+    ["not trusted", { spoke: "untrusted" }],
+    ["somebody else's to change", { role: "member" }],
+  ] as const)("a machine that is %s is offered no install", (_, over) => {
+    expect(without(over)).not.toContain("Install it");
   });
 });

@@ -62,6 +62,16 @@ Of a key only its type, its fingerprint and the comment at its end leave the mac
 
 A machine on an older devbox shows only the user the hub knows it runs as. Run `devbox update` there to see the others.
 
+## Add one thing from the Marketplace
+
+**Marketplace** has every agent, app and tool devbox can install, and what else you can add from the hub: a [database](databases.md), [backups](backup.md#on-the-hubs-page), [places for notices](notices.md#send-notices-to-more-places), [Cloudflare](cloudflare.md#sign-the-hub-in-to-cloudflare) and [the hub itself, for your agents](hub.md#let-an-agent-read-the-hub). The page of each says what you get, what it runs as and what removing it does.
+
+1. Open one, and choose **Install**.
+2. Pick the machine. One that cannot take it says why.
+3. Read what the machine will run, then choose **Install**. You can close the dialog. The machine goes on, and the page of what you add says how it goes.
+
+It installs that one thing. What the machine has stays. **Remove**, in the menu of a machine on the same page, takes it off there and says first what stops and what stays. **Installed** lists what your machines have, with what needs you first.
+
 ## Change what a machine has
 
 The **Users** tab ticks the agents, apps, tools and skills the machine has, under the user devbox runs as. Tick others and select **Apply**. The machine sets itself up again, and the ticks follow within about a minute. What you untick comes off the machine, as [`devbox up`](agents.md) does it.

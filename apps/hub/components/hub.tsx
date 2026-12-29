@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
+import { AddDialogs } from "@/components/adding";
 import { FleetAgents } from "@/components/agents";
 import { BackupSetup } from "@/components/backup-setup";
 import { FleetBackups } from "@/components/backups";
@@ -18,7 +19,6 @@ import { Databases } from "@/components/databases";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { FOLD_KEY, useChords, useHeldKey } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
-import { IntegrationsPart } from "@/components/integrations";
 import { Invited } from "@/components/invited";
 import { LoginGate } from "@/components/login";
 import { NeedsALook } from "@/components/look";
@@ -26,6 +26,7 @@ import { useLooks } from "@/components/looks";
 import type { Day } from "@/components/machine-card";
 import { MachineView } from "@/components/machine-view";
 import { SeverityMark } from "@/components/mark";
+import { Marketplace } from "@/components/marketplace";
 import { Menu } from "@/components/menu";
 import { NewMachine } from "@/components/new-machine";
 import { NewMenu } from "@/components/new-menu";
@@ -52,6 +53,7 @@ import { Topology } from "@/components/topology";
 import { UnwrittenSecrets } from "@/components/unwritten";
 import { accessStore } from "@/lib/access-store";
 import { reachOf } from "@/lib/actions";
+import { addingStore } from "@/lib/adding";
 import { offerToAgents } from "@/lib/agent";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
 import { attention, worstOf } from "@/lib/attention";
@@ -399,7 +401,7 @@ const Strays = ({ tunnels }: { tunnels: readonly Made[] }) => {
       {may("take-down") ? (
         <PageLink
           className={QUIET_LINK}
-          href={hrefOf({ integration: "cloudflare", kind: "integrations" })}
+          href={hrefOf({ entry: "cloudflare", kind: "marketplace" })}
         >
           Take it down
         </PageLink>
@@ -622,6 +624,7 @@ export const HubPage = ({
 
   useLayoutEffect(() => {
     router.tidy(route);
+    addingStore.close();
   }, [route]);
 
   const marks = useMemo(() => worstOf(items), [items]);
@@ -700,8 +703,15 @@ export const HubPage = ({
       );
     }
 
-    if (route.kind === "integrations") {
-      return <IntegrationsPart id={route.integration} snapshot={snapshot} />;
+    if (route.kind === "marketplace") {
+      return (
+        <Marketplace
+          looks={looks}
+          now={now}
+          route={route}
+          snapshot={snapshot}
+        />
+      );
     }
 
     if (isDatabases(route) || isProjects(route)) {
@@ -861,6 +871,7 @@ export const HubPage = ({
             />,
             page()
           )}
+      <AddDialogs now={now} projects={projects} snapshot={snapshot} />
     </Shell>
   );
 };

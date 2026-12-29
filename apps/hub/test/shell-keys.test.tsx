@@ -324,7 +324,7 @@ describe("a page that opens", () => {
   test.each([
     ["#/", "Home · devbox hub"],
     ["#/machines/edge-7/logs", "edge-7 · devbox hub"],
-    ["#/integrations/mcp", "MCP · devbox hub"],
+    ["#/marketplace/mcp", "This hub, for your agents · devbox hub"],
   ])("at %s names itself in the window's title, %s", async (address, title) => {
     await show(address, fleet);
 

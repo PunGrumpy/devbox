@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { use, useId, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { useFocusBack } from "@/components/actions";
@@ -20,6 +20,7 @@ import { MachineSelect } from "@/components/machine-select";
 import { Select } from "@/components/select";
 import { ProjectMark } from "@/components/subject-mark";
 import { Notice, SEGMENT, TOOL_SELECT } from "@/components/tab-parts";
+import { AroundContext, phaseOf, useAddPhase } from "@/lib/around";
 import { connectsStore } from "@/lib/connects";
 import {
   requestDatabase,
@@ -96,6 +97,8 @@ const takes = (machine: Machine | null, start: Start) =>
   withheldOf(machine, [OP_OF[start]]) === null;
 
 interface DatabaseFormProps {
+  /** `h3` in the add dialog, whose title is the `h2`. */
+  heading?: "h2" | "h3";
   hub: DaemonHub | null;
   machines: readonly Machine[];
   /** What the hub deploys, or null where it has not said. */
@@ -360,7 +363,13 @@ const focusOn = (id: string) => {
   document.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus();
 };
 
-const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
+const Form = ({
+  heading = "h2",
+  hub,
+  machines,
+  projects,
+  route,
+}: DatabaseFormProps) => {
   const field = useId();
   const old = useId();
   const { act, busy, forget, standOf } = useAct();
@@ -403,6 +412,9 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
     project === undefined ? null : envStand(env.env, project, databases, name);
 
   const { isTaken, refused } = standOf(`${on}/${isEmpty ? name : plan.name}`);
+  const around = use(AroundContext);
+
+  useAddPhase(phaseOf(isSending, refused !== null));
 
   const isReady =
     !isTaken &&
@@ -448,7 +460,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
     return {
       taken: done !== "refused",
       lead: () => {
-        if (done === "shown" && isHere()) {
+        if (done === "shown" && isHere() && around?.isShown() !== false) {
           router.navigate({ ...database, kind: "database", tab: "overview" });
         }
       },
@@ -539,7 +551,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
       }}
     >
       <ol className="flex flex-col gap-8">
-        <Step heading="h2" number={1} title={DATABASE_FORM_STEPS[0]}>
+        <Step heading={heading} number={1} title={DATABASE_FORM_STEPS[0]}>
           <div className="flex">
             <MachineSelect
               disabled={isSending}
@@ -557,7 +569,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
             <Unable hub={hub} machine={machine} start={start} />
           )}
         </Step>
-        <Step heading="h2" number={2} title={DATABASE_FORM_STEPS[1]}>
+        <Step heading={heading} number={2} title={DATABASE_FORM_STEPS[1]}>
           <div className="flex">
             <Choice
               className={SEGMENT}
@@ -606,7 +618,7 @@ const Form = ({ hub, machines, projects, route }: DatabaseFormProps) => {
           )}
         </Step>
         {isEmpty ? (
-          <Step heading="h2" number={3} title={DATABASE_FORM_STEPS[2]}>
+          <Step heading={heading} number={3} title={DATABASE_FORM_STEPS[2]}>
             <Who
               draft={env}
               isSending={isSending}

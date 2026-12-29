@@ -2,14 +2,9 @@
 
 import { useId, useState } from "react";
 
+import { AddLink } from "@/components/adding";
 import { BrandTile } from "@/components/brand";
-import {
-  BusyLabel,
-  Choice,
-  EmptyCard,
-  TAP,
-  UNDERLINED_LINK,
-} from "@/components/frame";
+import { BusyLabel, Choice, EmptyCard, TAP } from "@/components/frame";
 import { GaugeCell } from "@/components/gauge";
 import { OpsNote, PortChip } from "@/components/host";
 import { ChevronIcon, RefreshIcon, UpDownIcon } from "@/components/icons";
@@ -427,19 +422,13 @@ const NoT3 = ({ host, machine }: { host: Host; machine: Machine }) =>
     <TabSection title="T3 Code">
       <EmptyCard>
         {`T3 Code is not on ${machine.name}.`}
-        <PageLink
-          className={UNDERLINED_LINK}
-          href={hrefOf({
-            kind: "machine",
-            name: machine.name,
-            tab: "users",
-          })}
-        >
-          {may(machine.role, "apply")
-            ? "Tick it on the Users tab"
-            : "An owner can tick it on the Users tab"}
-        </PageLink>
-        to run it there.
+        {may(machine.role, "copy") ? (
+          <AddLink id="t3" machine={machine.name}>
+            Install it
+          </AddLink>
+        ) : (
+          " An owner can install it."
+        )}
       </EmptyCard>
     </TabSection>
   );

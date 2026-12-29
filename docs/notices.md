@@ -6,11 +6,11 @@ The hub can send a notice when a machine goes offline, runs short of room or nee
 
 On the hub page, as an owner:
 
-1. Open **Integrations** and pick **Slack**, **Discord**, **ntfy** or **Other webhook**. The field says where that service gives you an address.
+1. Open **Marketplace**, pick **Slack**, **Discord**, **ntfy** or **Webhook**, and choose **Connect**. The field says where that service gives you an address.
 2. Paste the address, and choose what the place hears about.
 3. Press **Send a test and save**. The hub saves the address only once the test has arrived.
 
-A place the last notice did not reach stands under **Needs a look**, with the reason and **Replace address**. A hub keeps 20 places at most.
+A place the last notice did not reach stands first under **Marketplace**, **Installed**, with the reason and **Replace address**. A hub keeps 20 places at most.
 
 An address lets anyone who has it post there, so the hub never shows it again. On Cloudflare the hub seals each with [`HUB_STORE_KEY`](cloudflare.md#run-the-hub-on-cloudflare-workers), and takes none until that is set. A hub on a machine keeps them in `~/.local/state/devbox/hub.sqlite`. These notices are not signed.
 

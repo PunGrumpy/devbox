@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { AddLink } from "@/components/adding";
 import { EmptyCard, Frame, Panel } from "@/components/frame";
 import {
   BOARD_POLL_MS,
@@ -9,11 +10,13 @@ import {
   boardSilence,
   byChannel,
   claimOf,
+  lacksBoard,
   postedAgo,
   requestBoard,
 } from "@/lib/board";
 import type { BoardAnswer, BoardTask, BoardThread } from "@/lib/board";
 import type { Machine } from "@/lib/machines";
+import { may } from "@/lib/roles";
 import { markSignedOut } from "@/lib/store";
 
 const ROW = "border-line border-t py-3 first:border-t-0 first:pt-0";
@@ -123,7 +126,13 @@ interface BoardSectionProps {
 export const BoardSection = ({ machine, now, shown }: BoardSectionProps) => {
   const [answer, setAnswer] = useState<BoardAnswer | null>(null);
   const silence = boardSilence(machine);
-  const { name } = machine;
+  const { name, role, spoke, state } = machine;
+
+  const canInstall =
+    lacksBoard(machine) &&
+    may(role, "copy") &&
+    state !== "offline" &&
+    spoke === "trusted";
 
   useEffect(() => {
     let live = true;
@@ -167,7 +176,14 @@ export const BoardSection = ({ machine, now, shown }: BoardSectionProps) => {
     </Panel>
   ) : (
     <Frame title="Board">
-      <EmptyCard>{silence}</EmptyCard>
+      <EmptyCard>
+        {silence}
+        {canInstall ? (
+          <AddLink id="board" machine={name}>
+            Install it
+          </AddLink>
+        ) : null}
+      </EmptyCard>
     </Frame>
   );
 };

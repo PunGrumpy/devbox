@@ -28,8 +28,9 @@ import {
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { MachinePicker } from "@/components/machine-picker";
-import { Refusal } from "@/components/mark";
+import { Refusal, SeverityMark } from "@/components/mark";
 import { McpCommand } from "@/components/mcp-command";
+import { MoreMenu } from "@/components/more-menu";
 import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
@@ -60,6 +61,7 @@ import {
 } from "@/lib/agent-tokens";
 import type { AgentToken, Lasts, Limits, MadeToken } from "@/lib/agent-tokens";
 import { agentTokensStore } from "@/lib/agent-tokens-store";
+import { phaseOf, useAddPhase } from "@/lib/around";
 import { MCP_ADD } from "@/lib/integrations";
 import { meStore } from "@/lib/me-store";
 import { useMay } from "@/lib/my-role";
@@ -181,7 +183,10 @@ const LastsPicker = ({ busy, lasts, onChoose }: LastsPickerProps) => (
   </div>
 );
 
+const IN_CARD = `${CARD} ${ARRIVE}`;
+
 interface MakeTokenProps {
+  bare?: boolean;
   onCancel: () => void;
   onMade: (made: MadeToken) => void;
   onSettled: (outcome: Outcome, about: null) => Promise<void>;
@@ -190,6 +195,7 @@ interface MakeTokenProps {
 }
 
 const MakeToken = ({
+  bare = false,
   onCancel,
   onMade,
   onSettled,
@@ -205,6 +211,7 @@ const MakeToken = ({
   const sending = phase === "sending";
 
   useFocusBack(sending);
+  useAddPhase(phaseOf(sending, said !== null));
 
   const make = async () => {
     const name = agentNameIn(typed);
@@ -230,7 +237,7 @@ const MakeToken = ({
   return (
     <form
       aria-label="New token"
-      className={`${CARD} ${ARRIVE}`}
+      className={bare ? "" : IN_CARD}
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -296,9 +303,11 @@ const MakeToken = ({
 };
 
 const NewToken = ({
+  bare = false,
   made,
   onDone,
 }: {
+  bare?: boolean;
   made: MadeToken;
   onDone: () => void;
 }) => {
@@ -317,7 +326,7 @@ const NewToken = ({
     <section
       aria-describedby={`${id}-once`}
       aria-labelledby={id}
-      className={`${CARD} ${ARRIVE} outline-none`}
+      className={`${bare ? "" : IN_CARD} outline-none`}
       ref={box}
       tabIndex={-1}
     >
@@ -334,7 +343,13 @@ const NewToken = ({
         <p className="text-muted mt-2 text-sm">{MCP_ADD}</p>
         <McpCommand />
       </div>
-      <CardFoot note="If it gets lost, replace it below.">
+      <CardFoot
+        note={
+          bare
+            ? "If it gets lost, replace it on its row."
+            : "If it gets lost, replace it below."
+        }
+      >
         <button className={ACTION} onClick={onDone} type="button">
           Done
         </button>
@@ -575,55 +590,6 @@ const ReplaceToken = ({
   );
 };
 
-const RemoveToken = ({
-  onSettled,
-  token,
-}: Pick<TokenProps, "onSettled" | "token">) => {
-  const [phase, setPhase] = useState<"asking" | "idle" | "sending">("idle");
-  const { attach, element, ref } = useAnchor();
-  const sending = phase === "sending";
-
-  useFocusNext(ref, phase !== "idle");
-
-  const remove = async () => {
-    setPhase("sending");
-    await onSettled(await requestRemoval(token), token.id);
-    setPhase("idle");
-  };
-
-  return (
-    <>
-      <button
-        aria-busy={sending}
-        aria-expanded={phase === "asking"}
-        aria-label={`Remove the token of ${token.name}`}
-        className={SMALL_ACTION}
-        disabled={sending}
-        onClick={() => {
-          setPhase((was) => (was === "idle" ? "asking" : "idle"));
-        }}
-        ref={attach}
-        type="button"
-      >
-        <BusyLabel busy={sending} idle="Remove" working="Removing…" />
-      </button>
-      <Ask
-        anchor={element}
-        confirmLabel="Remove"
-        message={removalQuestion(token)}
-        onCancel={() => {
-          setPhase("idle");
-        }}
-        onConfirm={() => {
-          void remove();
-        }}
-        open={phase === "asking"}
-        sending={sending}
-      />
-    </>
-  );
-};
-
 interface TokenFactsProps {
   projects: ProjectsState;
   token: AgentToken;
@@ -633,9 +599,16 @@ const TokenFacts = ({ projects, token }: TokenFactsProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
   const machines = useMachines();
   const deploys = deploysOf(token, projects);
+  const { ended } = token;
 
   return (
     <>
+      {ended ? (
+        <span className="text-fg flex items-start gap-2">
+          <SeverityMark severity="warning" />
+          <span className="min-w-0 wrap-anywhere">{endText(token)}</span>
+        </span>
+      ) : null}
       {token.machines === "all" ? (
         "Reads all machines."
       ) : (
@@ -647,7 +620,11 @@ const TokenFacts = ({ projects, token }: TokenFactsProps) => {
         <Listed names={deploys} what="May deploy" />
       )}
       <span className="block wrap-anywhere">
-        {[madeText(token), endText(token), usedText(token, now)].join(" ")}
+        {[
+          madeText(token),
+          ...(ended ? [] : [endText(token)]),
+          usedText(token, now),
+        ].join(" ")}
       </span>
     </>
   );
@@ -660,15 +637,25 @@ type Opened =
 const TokenRow = ({ onMade, onSettled, projects, said, token }: TokenProps) => {
   const mayChange = useMay();
   const [asked, setAsked] = useState<Opened | null>(null);
-  const change = useRef<HTMLButtonElement>(null);
-  const replace = useRef<HTMLButtonElement>(null);
+  const [removal, setRemoval] = useState<"asking" | "idle" | "sending">("idle");
+  const { attach, element, ref } = useAnchor();
   const opened = mayChange("change-agent-token") ? asked : null;
+  const isSending = removal === "sending";
 
-  useFocusNext(change, opened?.form === "change");
-  useFocusNext(replace, opened?.form === "replace");
+  useFocusNext(ref, opened !== null || removal !== "idle");
 
   const close = () => {
     setAsked(null);
+  };
+
+  const remove = async () => {
+    setRemoval("sending");
+    await onSettled(await requestRemoval(token), token.id);
+    setRemoval("idle");
+  };
+
+  const replace = () => {
+    setAsked({ form: "replace" });
   };
 
   if (opened?.form === "change") {
@@ -712,29 +699,67 @@ const TokenRow = ({ onMade, onSettled, projects, said, token }: TokenProps) => {
     >
       {mayChange("change-agent-token") ? (
         <>
-          <button
-            aria-label={`Change what ${token.name} reads and deploys`}
-            className={SMALL_ACTION}
-            onClick={() => {
-              setAsked({ form: "change", had: token });
+          {token.ended ? (
+            <button
+              aria-label={`Replace the token of ${token.name}`}
+              className={SMALL_ACTION}
+              disabled={isSending}
+              onClick={replace}
+              type="button"
+            >
+              Replace
+            </button>
+          ) : null}
+          <MoreMenu
+            asking={removal === "asking"}
+            busy={isSending}
+            choices={[
+              {
+                disabled: isSending,
+                key: "change",
+                label: "Change",
+                onSelect: () => {
+                  setAsked({ form: "change", had: token });
+                },
+              },
+              ...(token.ended
+                ? []
+                : [
+                    {
+                      disabled: isSending,
+                      key: "replace",
+                      label: "Replace",
+                      onSelect: replace,
+                    },
+                  ]),
+              {
+                disabled: isSending,
+                key: "remove",
+                label: "Remove",
+                onSelect: () => {
+                  setRemoval("asking");
+                },
+              },
+            ]}
+            name={`the token of ${token.name}`}
+            onTakeBack={() => {
+              setRemoval("idle");
             }}
-            ref={change}
-            type="button"
-          >
-            Change
-          </button>
-          <button
-            aria-label={`Replace the token of ${token.name}`}
-            className={SMALL_ACTION}
-            onClick={() => {
-              setAsked({ form: "replace" });
+            ref={attach}
+          />
+          <Ask
+            anchor={element}
+            confirmLabel="Remove"
+            message={removalQuestion(token)}
+            onCancel={() => {
+              setRemoval("idle");
             }}
-            ref={replace}
-            type="button"
-          >
-            Replace
-          </button>
-          <RemoveToken onSettled={onSettled} token={token} />
+            onConfirm={() => {
+              void remove();
+            }}
+            open={removal === "asking"}
+            sending={isSending}
+          />
         </>
       ) : null}
     </Setting>
@@ -790,7 +815,45 @@ const useProjects = () =>
   );
 
 // WARNING: a new token is in this component's state alone. It must reach no store, address or log.
-export const AgentTokens = () => {
+/** The form that gives an agent a token, in the add dialog, and then that token, once. */
+export const AddToken = ({ onClose }: { onClose: () => void }) => {
+  const projects = useProjects();
+  const [said, setSaid] = useState<Said | null>(null);
+  const [made, setMade] = useState<MadeToken | null>(null);
+
+  useAddPhase(made === null ? "idle" : "held");
+
+  return made === null ? (
+    <MakeToken
+      bare
+      onCancel={onClose}
+      onMade={setMade}
+      onSettled={async (outcome, about) => {
+        if (!outcome.ok && outcome.signedOut) {
+          markSignedOut();
+
+          return;
+        }
+
+        setSaid(outcome.ok ? null : { about, message: outcome.message });
+        await agentTokensStore.refresh();
+      }}
+      projects={projects}
+      said={said}
+    />
+  ) : (
+    <NewToken bare made={made} onDone={onClose} />
+  );
+};
+
+interface AgentTokensProps {
+  /** What New token does, where it opens the add dialog and not a form here. */
+  onNew?: () => void;
+}
+
+// WARNING: a new token is in this component's state alone. It must reach no store, address or log.
+/** Each agent's own token, with what it may do, and a way to give another agent one. */
+export const AgentTokens = ({ onNew }: AgentTokensProps) => {
   const { rows: tokens, why } = useTokens();
   const projects = useProjects();
   const mayChange = useMay();
@@ -838,7 +901,12 @@ export const AgentTokens = () => {
             className={SMALL_ACTION}
             onClick={() => {
               setSaid(null);
-              setMaking(true);
+
+              if (onNew === undefined) {
+                setMaking(true);
+              } else {
+                onNew();
+              }
             }}
             ref={start}
             type="button"

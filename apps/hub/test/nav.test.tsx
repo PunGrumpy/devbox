@@ -87,7 +87,7 @@ describe("the sidebar", () => {
       "Agents",
       "Backups",
       "Topology",
-      "Integrations",
+      "Marketplace",
       "Settings",
     ]);
     expect(
@@ -118,7 +118,7 @@ describe("the sidebar", () => {
       "#/agents",
       "#/backups",
       "#/topology",
-      "#/integrations",
+      "#/marketplace",
       "#/settings",
     ]);
     expect(current(html)).toEqual(["#/releases"]);
@@ -149,7 +149,7 @@ describe("the sidebar", () => {
   test.each([
     [{ kind: "machine", name: "edge-7", tab: "logs" }, "#/machines"],
     [{ kind: "provision" }, "#/machines"],
-    [{ integration: "mcp", kind: "integrations" }, "#/integrations"],
+    [{ entry: "mcp", kind: "marketplace" }, "#/marketplace"],
   ] as const satisfies readonly (readonly [Route, string])[])(
     "marks the area %o is part of, without calling it the page",
     (route, area) => {
@@ -236,7 +236,10 @@ describe("the sidebar", () => {
       "#/machines",
     ]);
 
-    expect(current(nav({ kind: "integrations" }))).toEqual(["#/integrations"]);
+    expect(current(nav({ kind: "marketplace" }))).toEqual(["#/marketplace"]);
+    expect(current(nav({ kind: "marketplace", show: "installed" }))).toEqual([
+      "#/marketplace",
+    ]);
   });
 
   test("Topology is the current page at its own address, and only there", () => {
@@ -450,22 +453,22 @@ describe("the crumb in the top bar", () => {
     }
   );
 
-  test("on Integrations adds no title, since the page has its own", () => {
-    const html = crumb({ kind: "integrations" });
+  test("on the Marketplace adds no title, since the page has its own", () => {
+    const html = crumb({ kind: "marketplace", show: "installed" });
 
-    expect(steps(html)).toEqual(["devbox", "Integrations"]);
+    expect(steps(html)).toEqual(["devbox", "Marketplace"]);
     expect(elementsOf(html, "h1")).toEqual([]);
-    expect(here(html)).toEqual(["Integrations"]);
+    expect(here(html)).toEqual(["Marketplace"]);
     expect(links(html)).toEqual(["#/"]);
   });
 
-  test("on an integration names it after Integrations, which links to them all, and adds no title", () => {
-    const html = crumb({ integration: "mcp", kind: "integrations" });
+  test("on an entry names it after the Marketplace, which links to them all, and adds no title", () => {
+    const html = crumb({ entry: "postgres", kind: "marketplace" });
 
-    expect(steps(html)).toEqual(["devbox", "Integrations", "MCP"]);
+    expect(steps(html)).toEqual(["devbox", "Marketplace", "PostgreSQL"]);
     expect(elementsOf(html, "h1")).toEqual([]);
-    expect(here(html)).toEqual(["MCP"]);
-    expect(links(html)).toEqual(["#/", "#/integrations"]);
+    expect(here(html)).toEqual(["PostgreSQL"]);
+    expect(links(html)).toEqual(["#/", "#/marketplace"]);
   });
 
   test("on a machine names it after Machines, which links to the list, and adds no title", () => {

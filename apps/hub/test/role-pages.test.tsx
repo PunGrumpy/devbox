@@ -7,7 +7,7 @@ import type { Role } from "@/lib/roles";
 import { databaseMachine } from "./support/databases";
 import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 
 const { leave, show } = livePage(1280);
 
@@ -170,7 +170,9 @@ describe("a machine's page", () => {
     expect(text()).not.toContain(TAKES_OWNER);
 
     await shown("#/machines/edge-7/services", "member");
-    expect(text()).toContain("T3 Code is not on edge-7.An owner can");
+    expect(text()).toContain(
+      "T3 Code is not on edge-7. An owner can install it."
+    );
   });
 
   test("offers no reboot, update or removal below an owner", async () => {
@@ -200,11 +202,12 @@ describe("a run's log", () => {
 
 describe("the hub's Cloudflare login", () => {
   test("has a form for an owner alone", async () => {
-    await shown("#/integrations/cloudflare", "member");
-    expect(text()).toContain(`Changing the login ${TAKES_OWNER}`);
-    expect(document.querySelector("main form")).toBeNull();
+    await shown("#/marketplace/cloudflare", "member");
+    await settle();
+    expect(text()).toContain(`Connecting Cloudflare ${TAKES_OWNER}`);
+    expect(names()).not.toContain("Connect Cloudflare");
 
-    await shown("#/integrations/cloudflare", "owner");
-    expect(document.querySelector("main form")).not.toBeNull();
+    await shown("#/marketplace/cloudflare", "owner");
+    expect(names()).toContain("Connect Cloudflare");
   });
 });

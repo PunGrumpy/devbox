@@ -94,6 +94,8 @@ const SEARCHED = new Set([
     "backup-project",
     "database",
     "deploy",
+    "apply",
+    "copy",
     "project",
     "project-secret",
   ].map((act) => `POST /api/machines/edge-7/${act}`),

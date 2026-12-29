@@ -2,9 +2,9 @@ import { AGENT_STATUSES } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
 import { HOSTED_BOX_IDS } from "@/lib/hosted-boxes";
 import type { HostedBoxId } from "@/lib/hosted-boxes";
-import { INTEGRATION_IDS } from "@/lib/integrations";
-import type { IntegrationId } from "@/lib/integrations";
 import { STATES } from "@/lib/machines";
+import { ENTRY_IDS, MARKET_SHOWS } from "@/lib/market-ids";
+import type { EntryId, MarketShow } from "@/lib/market-ids";
 import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
 import { ACTIVITY_SHOWS } from "@/lib/timeline";
@@ -163,11 +163,6 @@ export type Route =
     }
   | { kind: "databases" }
   | { kind: "domains" }
-  | {
-      kind: "integrations";
-      /** The one the page is about, or all of them when it is left out. */
-      integration?: IntegrationId;
-    }
   | { kind: "look" }
   | {
       kind: "machine";
@@ -179,6 +174,13 @@ export type Route =
       user?: string;
     }
   | { kind: "machines"; state: MachineFilter | null }
+  | {
+      /** The one the page is about, or the list when it is left out. */
+      entry?: EntryId;
+      kind: "marketplace";
+      /** What the list shows, or everything when it is left out. */
+      show?: Exclude<MarketShow, "all">;
+    }
   | { kind: "overview" }
   | {
       kind: "project";
@@ -247,8 +249,10 @@ const AGENTS = "agents";
 const BACKUPS = "backups";
 const BACKUP_SETUP = `${BACKUPS}/setup`;
 const COPY = "copy";
-const INTEGRATIONS = "integrations";
-const INTEGRATION = `${INTEGRATIONS}/`;
+const MARKETPLACE = "marketplace";
+const MARKET_PART = `${MARKETPLACE}/`;
+const FORMER_MARKETPLACE = "integrations";
+const FORMER_PART = `${FORMER_MARKETPLACE}/`;
 
 const PROVISION = "new";
 const PROVISION_WAY = `${PROVISION}/`;
@@ -384,20 +388,26 @@ const backupSetupOf = (query: string) => {
 
 const boxOf = (text: string) => HOSTED_BOX_IDS.find((id) => id === text);
 
-const integrationOf = (text: string) => {
-  const box = boxOf(text);
+const marketplaceOf = (text: string) => {
+  const entry = ENTRY_IDS.find((id) => id === text);
 
-  if (box !== undefined) {
-    return { box, kind: "provision", way: "provider" } satisfies Route;
+  if (entry !== undefined) {
+    return { entry, kind: "marketplace" } satisfies Route;
   }
 
-  const integration = INTEGRATION_IDS.find((id) => id === text);
+  const show = MARKET_SHOWS.find(({ key }) => key === text)?.key ?? "all";
 
   return (
-    integration === undefined
-      ? { kind: "integrations" }
-      : { kind: "integrations", integration }
+    show === "all" ? { kind: "marketplace" } : { kind: "marketplace", show }
   ) satisfies Route;
+};
+
+const formerIntegrationOf = (text: string) => {
+  const box = boxOf(text);
+
+  return box === undefined
+    ? marketplaceOf(text)
+    : ({ box, kind: "provision", way: "provider" } satisfies Route);
 };
 
 const newMachineOf = (text: string) => {
@@ -586,7 +596,7 @@ const topologyOf = (text: string) => {
 };
 
 const PLAIN = new Map<string, Route>([
-  ["api", { kind: "integrations" }],
+  ["api", { kind: "marketplace" }],
   [BACKUPS, { kind: "backups" }],
   ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
@@ -614,8 +624,12 @@ const parsePath = (path: string) => {
     return copySetupOf(path.slice(COPY.length));
   }
 
-  if (isUnder(path, INTEGRATIONS, INTEGRATION)) {
-    return integrationOf(path.slice(INTEGRATION.length));
+  if (isUnder(path, MARKETPLACE, MARKET_PART)) {
+    return marketplaceOf(path.slice(MARKET_PART.length));
+  }
+
+  if (isUnder(path, FORMER_MARKETPLACE, FORMER_PART)) {
+    return formerIntegrationOf(path.slice(FORMER_PART.length));
   }
 
   if (isUnder(path, PROVISION, PROVISION_WAY)) {
@@ -710,10 +724,14 @@ const copySetupPath = ({
   return params.size === 0 ? COPY : `${COPY}?${params.toString()}`;
 };
 
-const integrationsPath = ({
-  integration,
-}: Extract<Route, { kind: "integrations" }>) =>
-  integration === undefined ? INTEGRATIONS : `${INTEGRATION}${integration}`;
+const marketplacePath = ({
+  entry,
+  show,
+}: Extract<Route, { kind: "marketplace" }>) => {
+  const part = entry ?? show;
+
+  return part === undefined ? MARKETPLACE : `${MARKET_PART}${part}`;
+};
 
 const databaseFormPath = ({
   machine,
@@ -858,8 +876,8 @@ const pathOf = (route: Route) => {
       return route.state === null ? MACHINES : `${STATE}${route.state}`;
     }
 
-    case "integrations": {
-      return integrationsPath(route);
+    case "marketplace": {
+      return marketplacePath(route);
     }
 
     case "project": {

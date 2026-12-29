@@ -100,7 +100,7 @@ describe("G then a key", () => {
 
   test("says which keys open a page, and none for a page without them", () => {
     expect(chordTo({ kind: "agents", machine: null })).toEqual(["G", "A"]);
-    expect(chordTo({ kind: "integrations" })).toEqual(["G", "I"]);
+    expect(chordTo({ kind: "marketplace" })).toEqual(["G", "I"]);
     expect(chordTo({ kind: "settings", section: "profile" })).toEqual([
       "G",
       "S",

@@ -318,34 +318,35 @@ export interface Known {
 
 const PEOPLE_PAGE = { kind: "settings", section: "people" } as const;
 
+const CLOUDFLARE_PAGE = { entry: "cloudflare", kind: "marketplace" } as const;
+
+const NOTICES_PAGE = { kind: "marketplace", show: "notices" } as const;
+
 const HUB_PAGES = new Map<string, Route>([
   ["accept-request", PEOPLE_PAGE],
   ["add-agent-token", { kind: "settings", section: "agents" }],
   ["add-allowed", PEOPLE_PAGE],
   ["add-invite", PEOPLE_PAGE],
-  ["add-notice-place", { kind: "integrations" }],
+  ["add-notice-place", NOTICES_PAGE],
   ["add-person", PEOPLE_PAGE],
   ["ask-to-join", PEOPLE_PAGE],
   ["change-agent-token", { kind: "settings", section: "agents" }],
-  ["change-notice-place", { kind: "integrations" }],
+  ["change-notice-place", NOTICES_PAGE],
   ["change-door", PEOPLE_PAGE],
   ["change-role", PEOPLE_PAGE],
   ["come-in", PEOPLE_PAGE],
-  ["connect-cloudflare", { integration: "cloudflare", kind: "integrations" }],
-  [
-    "disconnect-cloudflare",
-    { integration: "cloudflare", kind: "integrations" },
-  ],
+  ["connect-cloudflare", CLOUDFLARE_PAGE],
+  ["disconnect-cloudflare", CLOUDFLARE_PAGE],
   ["go-out", PEOPLE_PAGE],
   ["refuse-request", PEOPLE_PAGE],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
   ["remove-allowed", PEOPLE_PAGE],
   ["remove-invite", PEOPLE_PAGE],
-  ["remove-notice-place", { kind: "integrations" }],
+  ["remove-notice-place", NOTICES_PAGE],
   ["remove-person", PEOPLE_PAGE],
   ["replace-agent-token", { kind: "settings", section: "agents" }],
   ["take-invite", PEOPLE_PAGE],
-  ["test-notice-place", { kind: "integrations" }],
+  ["test-notice-place", NOTICES_PAGE],
 ]);
 
 const RUNS: ReadonlySet<string> = new Set([

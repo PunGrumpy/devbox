@@ -7,7 +7,7 @@ const PAGES = {
   d: { kind: "domains" },
   e: { kind: "databases" },
   h: { kind: "overview" },
-  i: { kind: "integrations" },
+  i: { kind: "marketplace" },
   l: { kind: "look" },
   m: { kind: "machines", state: null },
   n: { kind: "provision" },

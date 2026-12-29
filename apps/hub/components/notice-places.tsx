@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode, Ref, RefObject } from "react";
+import { use, useId, useRef, useState, useSyncExternalStore } from "react";
+import type { Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -11,13 +11,11 @@ import {
   useFocusNext,
 } from "@/components/actions";
 import { Command } from "@/components/command";
-import { ActionRow, ARRIVE, Input, Tick } from "@/components/form";
+import { ARRIVE, Input, Tick } from "@/components/form";
 import {
   ACTION,
   BusyLabel,
-  CARD,
   CardFoot,
-  EmptyCard,
   PRIMARY,
   Section,
   SMALL_ACTION,
@@ -27,12 +25,13 @@ import {
 } from "@/components/frame";
 import { Refusal, SeverityMark } from "@/components/mark";
 import { Refresh } from "@/components/pages";
-import { RoleNote } from "@/components/role";
 import { Setting, SettingCard } from "@/components/setting";
+import { AroundContext, useAddPhase } from "@/lib/around";
 import { howToSet } from "@/lib/hub-settings";
 import type { HubSettings } from "@/lib/hub-settings";
-import { DOCS, INTEGRATIONS } from "@/lib/integrations";
+import { DOCS } from "@/lib/integrations";
 import { ago } from "@/lib/machines";
+import { entryName } from "@/lib/market-ids";
 import { useMay } from "@/lib/my-role";
 import {
   addressProblem,
@@ -199,6 +198,13 @@ interface PlaceFormProps {
   service: NoticeService;
 }
 
+const ADD_PHASE = {
+  idle: "idle",
+  refused: "stopped",
+  sending: "going",
+  tried: "idle",
+} as const;
+
 type Phase =
   | { readonly kind: "idle" | "sending" | "tried" }
   | {
@@ -295,7 +301,7 @@ const PlaceForm = ({
   service,
 }: PlaceFormProps) => {
   const id = useId();
-  const { name: serviceName } = INTEGRATIONS[service];
+  const serviceName = entryName(service);
   const isNew = place === null;
   const { address } = draft;
   const name = draft.name ?? place?.name ?? freeName(serviceName, others);
@@ -312,6 +318,7 @@ const PlaceForm = ({
   const isAimed = address.trim() !== "";
 
   useFocusBack(sending);
+  useAddPhase(ADD_PHASE[phase.kind]);
 
   const idOf = (part: "address" | "name") => `${id}-${part}`;
 
@@ -382,7 +389,7 @@ const PlaceForm = ({
   return (
     <form
       aria-label={isNew ? `Connect ${serviceName}` : `Change ${place.name}`}
-      className={isNew ? `${CARD} ${ARRIVE}` : "text-sm"}
+      className="text-sm"
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -478,7 +485,7 @@ const openIn = (form: RefObject<HTMLFormElement | null>, open: () => void) => {
 };
 
 const NoStoreKey = ({ onAgain }: { onAgain: () => Promise<void> }) => (
-  <div className={`${CARD} ${ARRIVE}`} role="alert">
+  <div className={ARRIVE} role="alert">
     <div className="flex flex-col gap-3 p-4 text-sm">
       <p>
         This hub has no key to seal an address with yet, so it cannot keep one.
@@ -811,9 +818,7 @@ const FromSettings = ({ settings }: { settings: HubSettings }) => (
   </Setting>
 );
 
-export interface NoticePlacesProps {
-  /** What the hub sends, reads and keeps, which stands under the form that connects it. */
-  access: ReactNode;
+interface NoticePlacesProps {
   /** Whether the hub has what it takes to keep an address. */
   canSave: boolean;
   /** Every place the hub sends notices, of any service. */
@@ -829,24 +834,17 @@ const brokenFirst = (places: readonly NoticePlace[]) =>
       Number(troubleOf(other) !== null) - Number(troubleOf(one) !== null)
   );
 
-/** Where the hub sends its notices on one service, and a form for another place there. */
+/** Where the hub sends its notices on one service, and what a person can do about each place. */
 export const NoticePlaces = ({
-  access,
   canSave,
   places,
   service,
   settings,
 }: NoticePlacesProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
-  const may = useMay();
   const page = useRef<HTMLElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  const start = useRef<HTMLButtonElement>(null);
-  const { close, draft, isOpen: adding, open, setDraft } = useClosable();
-  const [lacksKey, setLacksKey] = useState(false);
   const [notes, setNotes] = useState(NO_NOTES);
   const { asked, news } = notes;
-  const { name } = INTEGRATIONS[service];
   const own = brokenFirst(places.filter((each) => each.service === service));
   const host = settings?.notices?.host;
 
@@ -856,12 +854,6 @@ export const NoticePlaces = ({
       : null;
 
   const isConnected = own.length > 0 || fromSettings !== null;
-  const isKeyless = lacksKey || !canSave;
-  const isOpen = (adding || !isConnected) && !isKeyless;
-
-  useFocusNext(start, adding);
-  useFocusNext(page, isOpen);
-  useFocusNext(page, isKeyless);
 
   const note = (place: NoticePlace, said: Said | null) => {
     setNotes((was) => ({
@@ -924,7 +916,7 @@ export const NoticePlaces = ({
 
   const onSaved: PlaceFormProps["onSaved"] = async (saved) => {
     if (saved.kind === "no-key") {
-      setLacksKey(true);
+      await noticePlacesStore.refresh();
 
       return;
     }
@@ -944,76 +936,14 @@ export const NoticePlaces = ({
     }));
 
     if (saved.place.service !== service) {
-      router.navigate({
-        integration: saved.place.service,
-        kind: "integrations",
-      });
+      router.navigate({ entry: saved.place.service, kind: "marketplace" });
     }
-  };
-
-  const onAdded: PlaceFormProps["onSaved"] = async (saved) => {
-    await onSaved(saved);
-
-    if (saved.kind === "saved") {
-      close();
-    }
-  };
-
-  const checkKey = async () => {
-    await noticePlacesStore.refresh();
-    setLacksKey(false);
-  };
-
-  const add = () => {
-    if (!may("add-notice-place")) {
-      return <RoleNote ask="add-notice-place" what={`Connecting ${name}`} />;
-    }
-
-    if (isKeyless) {
-      return <NoStoreKey onAgain={checkKey} />;
-    }
-
-    if (places.length >= MAX_PLACES) {
-      return (
-        <EmptyCard>
-          {`This hub sends notices to ${placesText(MAX_PLACES)}, the most it takes. Remove one to add another.`}
-        </EmptyCard>
-      );
-    }
-
-    return isOpen ? (
-      <PlaceForm
-        canSave
-        draft={draft}
-        onClose={isConnected ? close : null}
-        onDraft={setDraft}
-        onSaved={onAdded}
-        onSignedOut={markSignedOut}
-        others={places}
-        place={null}
-        ref={form}
-        service={service}
-      />
-    ) : (
-      <ActionRow>
-        <button
-          className={ACTION}
-          onClick={() => {
-            openIn(form, open);
-          }}
-          ref={start}
-          type="button"
-        >
-          Add another
-        </button>
-      </ActionRow>
-    );
   };
 
   return (
     <section
-      aria-label={`Notices on ${name}`}
-      className="flex flex-col gap-6 outline-none"
+      aria-label={`Notices on ${entryName(service)}`}
+      className={isConnected ? "flex flex-col gap-6 outline-none" : "sr-only"}
       ref={page}
       tabIndex={-1}
     >
@@ -1022,7 +952,7 @@ export const NoticePlaces = ({
         news={news?.service === service ? news : null}
       />
       {isConnected ? (
-        <Section title="Connected">
+        <Section title="Sends to">
           <SettingCard>
             {own.map((place) => (
               <Place
@@ -1056,8 +986,66 @@ export const NoticePlaces = ({
           </SettingCard>
         </Section>
       ) : null}
-      {add()}
-      {access}
     </section>
+  );
+};
+
+interface AddPlaceProps extends Pick<NoticePlacesProps, "canSave" | "service"> {
+  /** Every place the hub sends notices, or null while it has not said. */
+  places: readonly NoticePlace[] | null;
+}
+
+/** The form that adds a place on one service, in the add dialog. */
+export const AddPlace = ({ canSave, places, service }: AddPlaceProps) => {
+  const [draft, setDraft] = useState(NO_DRAFT);
+  const [lacksKey, setLacksKey] = useState(false);
+  const around = use(AroundContext);
+
+  if (lacksKey || !canSave) {
+    return (
+      <NoStoreKey
+        onAgain={async () => {
+          await noticePlacesStore.refresh();
+          setLacksKey(false);
+        }}
+      />
+    );
+  }
+
+  if (places !== null && places.length >= MAX_PLACES) {
+    return (
+      <p className="p-4 text-sm">
+        {`This hub sends notices to ${placesText(MAX_PLACES)}, the most it takes. Remove one to add another.`}
+      </p>
+    );
+  }
+
+  return (
+    <PlaceForm
+      canSave
+      draft={draft}
+      onClose={around?.close ?? null}
+      onDraft={setDraft}
+      onSaved={async (saved) => {
+        if (saved.kind === "no-key") {
+          setLacksKey(true);
+
+          return;
+        }
+
+        const { name, service: takenAs } = saved.place;
+
+        around?.onDone(`The test arrived. The hub sends notices to ${name}.`);
+        await noticePlacesStore.refresh();
+
+        if (takenAs !== service && around?.isShown() === true) {
+          router.navigate({ entry: takenAs, kind: "marketplace" });
+        }
+      }}
+      onSignedOut={markSignedOut}
+      others={places ?? []}
+      place={null}
+      service={service}
+    />
   );
 };

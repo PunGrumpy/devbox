@@ -1,7 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
 
+import { AddDialogs } from "@/components/adding";
 import { Databases } from "@/components/databases";
-import { IntegrationsPart } from "@/components/integrations";
+import { MarketPage } from "@/components/market-page";
 import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
@@ -73,8 +74,13 @@ const Part = ({ route, snapshot, user }: PartProps) => {
     );
   }
 
-  if (route.kind === "integrations") {
-    return <IntegrationsPart id={route.integration} snapshot={snapshot} />;
+  if (route.kind === "marketplace") {
+    return (
+      <>
+        <MarketPage looks={[]} now={now} route={route} snapshot={snapshot} />
+        <AddDialogs now={now} projects={state} snapshot={snapshot} />
+      </>
+    );
   }
 
   return route.kind === "settings" ? (

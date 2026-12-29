@@ -94,7 +94,14 @@ describe("a fleet with no backups of agent memory", () => {
 
     expect(rows()).toEqual([]);
     expect(main()?.textContent).toContain("their threads, memory and settings");
-    expect(links()).toEqual(["Set up backups #/backups/setup"]);
+    expect(links()).toEqual([]);
+
+    await press(named(main(), "Set up backups"));
+
+    const dialog = document.querySelector("dialog[open]");
+
+    expect(dialog?.querySelector("h2")?.textContent).toBe("Set up backups");
+    expect(dialog?.textContent).toContain("Where they go");
   });
 
   test("tells a member that an owner sets them up", async () => {

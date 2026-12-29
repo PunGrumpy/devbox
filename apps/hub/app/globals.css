@@ -674,6 +674,85 @@
   }
 
   /*
+   * What adds something to the hub: over the middle of the page, and from the bottom edge on a phone.
+   * It goes the way it came, so it keeps its place until it has faded.
+   */
+  .add {
+    width: min(30rem, 100vw - 2rem);
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--line);
+    opacity: 0;
+    transition:
+      opacity var(--speed-quick) var(--ease-out),
+      translate var(--speed-enter) var(--ease-drawer),
+      overlay var(--speed-enter) allow-discrete,
+      display var(--speed-enter) allow-discrete;
+
+    &::backdrop {
+      background: transparent;
+      transition:
+        background-color var(--speed-quick) var(--ease-out),
+        overlay var(--speed-enter) allow-discrete,
+        display var(--speed-enter) allow-discrete;
+    }
+
+    &[open] {
+      opacity: 1;
+      transition-duration: var(--speed-pop), var(--speed-drawer);
+
+      @starting-style {
+        opacity: 0;
+      }
+
+      &::backdrop {
+        background: color-mix(in srgb, var(--page) 75%, transparent);
+
+        @starting-style {
+          background: transparent;
+        }
+      }
+    }
+
+    @media (width < 40rem) {
+      width: 100%;
+      margin-bottom: 0;
+      border-width: 1px 0 0;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+
+      @media (prefers-reduced-motion: no-preference) {
+        opacity: 1;
+        translate: 0 100%;
+
+        &[open] {
+          translate: none;
+
+          @starting-style {
+            opacity: 1;
+            translate: 0 100%;
+          }
+        }
+      }
+    }
+  }
+
+  .add-body {
+    max-height: calc(100dvh - 4rem);
+    padding-bottom: env(safe-area-inset-bottom);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  @media (width < 40rem) {
+    html:has(> body .add[open]) {
+      overflow: hidden;
+    }
+  }
+
+  /*
    * The sidebar beside the page's sheet. Folded, it slides off the window's left as the sheet
    * grows over its place, and a pointer that rests on that edge slides it back over the sheet,
    * under the sheet's top bar. A touch screen folds nothing.

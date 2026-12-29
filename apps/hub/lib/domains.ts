@@ -75,7 +75,7 @@ const ofTunnel = remember(
       subject: { kind: "machine", machine: known },
       to:
         isStray || known === null
-          ? { integration: "cloudflare", kind: "integrations" }
+          ? { entry: "cloudflare", kind: "marketplace" }
           : { kind: "machine", name: known.name, tab: "overview" },
     }) satisfies DomainRow
 );

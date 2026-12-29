@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { use, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -28,6 +28,7 @@ import {
   requestConnect,
 } from "@/lib/actions";
 import type { ActionOutcome, ConnectRequest, Named } from "@/lib/actions";
+import { AroundContext, phaseOf, useAddPhase } from "@/lib/around";
 import { TOKEN_NOTE } from "@/lib/integrations";
 import { hostnameIn } from "@/lib/machines";
 import type { Cloudflare, Made } from "@/lib/machines";
@@ -104,6 +105,8 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
   const [account, setAccount] = useState("");
   const [zones, setZones] = useState<readonly Named[] | null>(null);
   const [zone, setZone] = useState("");
+  const [isRefused, setIsRefused] = useState(false);
+  const around = use(AroundContext);
 
   const handleSubmit = async () => {
     const token = value.trim();
@@ -131,6 +134,11 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
     const outcome = await requestConnect(connect);
 
     setPhase("idle");
+    setIsRefused(!outcome.ok);
+
+    if (outcome.ok) {
+      around?.onDone(outcome.message);
+    }
 
     if (outcome.choices?.what === "account") {
       setAccounts(outcome.choices.options);
@@ -149,6 +157,7 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
   };
 
   const sending = phase === "sending";
+  useAddPhase(phaseOf(sending, isRefused));
 
   return (
     <form
@@ -307,13 +316,9 @@ const Connected = ({ cloudflare, notice, onNotice }: ConnectedProps) => {
   );
 };
 
-const CloudflareRead = ({ cloudflare }: { cloudflare: Cloudflare | null }) => (
+const CloudflareRead = ({ cloudflare }: { cloudflare: Cloudflare }) => (
   <div className={CARD}>
-    <p className="p-4 text-sm">
-      {cloudflare === null
-        ? "The hub has no Cloudflare login."
-        : connectedSentence(cloudflare)}
-    </p>
+    <p className="p-4 text-sm">{connectedSentence(cloudflare)}</p>
     <CardFoot
       note={
         <p>
@@ -324,18 +329,8 @@ const CloudflareRead = ({ cloudflare }: { cloudflare: Cloudflare | null }) => (
   </div>
 );
 
-/** The hub's login at Cloudflare: a form for one, or what it is and a way to forget it. */
-export const CloudflareCard = ({
-  cloudflare,
-}: {
-  cloudflare: Cloudflare | null;
-}) => {
+const useNotice = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
-  const may = useMay();
-  const card = useRef<HTMLDivElement>(null);
-
-  useFocusNext(card, cloudflare !== null);
-  useFocusNext(card, cloudflare === null);
 
   const said =
     notice === null ? null : (
@@ -348,18 +343,23 @@ export const CloudflareCard = ({
       </p>
     );
 
-  if (!may("connect-cloudflare")) {
-    return <CloudflareRead cloudflare={cloudflare} />;
-  }
+  return { onNotice: setNotice, notice: said };
+};
 
-  return (
-    <div className={CARD} ref={card} tabIndex={-1}>
-      {cloudflare === null ? (
-        <ConnectForm notice={said} onNotice={setNotice} />
-      ) : (
-        <Connected cloudflare={cloudflare} notice={said} onNotice={setNotice} />
-      )}
+/** The form that gives the hub a login at Cloudflare, in the add dialog. */
+export const ConnectCloudflare = () => <ConnectForm {...useNotice()} />;
+
+/** The hub's login at Cloudflare, and a way to forget it. */
+export const CloudflareCard = ({ cloudflare }: { cloudflare: Cloudflare }) => {
+  const notice = useNotice();
+  const may = useMay();
+
+  return may("connect-cloudflare") ? (
+    <div className={CARD}>
+      <Connected cloudflare={cloudflare} {...notice} />
     </div>
+  ) : (
+    <CloudflareRead cloudflare={cloudflare} />
   );
 };
 
