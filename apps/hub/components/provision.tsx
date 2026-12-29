@@ -504,7 +504,7 @@ const Make = ({ file, phase }: { file: string; phase: Phase }) => {
             name={phase.minted.name}
           />
           <p className="text-muted text-sm wrap-anywhere">
-            {`Run this in the folder ${file} is in. It waits for the code: paste it and press Enter. It shows nothing as you paste.`}
+            {`Run this in bash or zsh, in the folder ${file} is in. It waits for the code: paste it and press Enter. It shows nothing as you paste.`}
           </p>
           <Command text={applyCommand(file)} />
           <p className="text-muted text-sm">

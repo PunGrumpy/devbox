@@ -301,6 +301,7 @@ describe("the form", () => {
 
     expect(asked).toEqual(["/api/enroll"]);
     expect(words()).toContain("devbox provision apply edge-7.json");
+    expect(words()).toContain("Run this in bash or zsh, in the folder");
     expect(words()).toContain("Waiting for edge-7 to connect");
     expect(words()).not.toContain(CODE);
     expect(document.activeElement?.textContent).toContain("Copy code");
