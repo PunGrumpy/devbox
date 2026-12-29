@@ -177,7 +177,6 @@ export const createRun = <Own extends Layout>(
         actors: cast.actors(),
         body: skin.body,
         homeOf: cast.homeOf,
-        room: MARGIN,
         places,
         signs,
         target,

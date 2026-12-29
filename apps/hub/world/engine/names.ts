@@ -1,6 +1,5 @@
 import type { PerspectiveCamera } from "three";
 
-import type { Room } from "@/world/engine/eye";
 import { createLabels, labelsIn } from "@/world/engine/labels";
 import type { Tag, Weight } from "@/world/engine/labels";
 import type { Sight, Target } from "@/world/engine/sight";
@@ -19,7 +18,6 @@ export interface Around {
   readonly body: (actor: Actor) => Body;
   readonly homeOf: (key: string) => Pose | null;
   readonly places: readonly Place[];
-  readonly room: Room;
   readonly signs: readonly Box[];
   readonly target: Target | null;
 }
@@ -102,7 +100,7 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
     },
     show: labels.show,
     solve: (around: Around, camera: PerspectiveCamera) => {
-      const { actors, places, room, signs, target } = around;
+      const { actors, places, signs, target } = around;
       const { high, wide } = sight.size();
       const isBusy = target !== null || places.length > MANY || wide < NARROW;
 
@@ -145,7 +143,7 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
         labelsIn(
           tags,
           {
-            h: high - EDGE * 2 - room.bottom / 2,
+            h: high - EDGE * 2,
             w: wide - EDGE * 2,
             x: EDGE,
             y: EDGE,
