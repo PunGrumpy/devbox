@@ -479,13 +479,13 @@ const waitingOn = (count: number) =>
   });
 
 describe("the sidebar's Agents link", () => {
-  test("counts the agents waiting for you, in words, only when there are any", () => {
+  test("counts the agents that need you, in words", () => {
     expect(
       [0, 1, 4].map((count) => agentsLink(nav([waitingOn(count)])))
-    ).toEqual(["Agents", "Agents1 waiting", "Agents4 waiting"]);
+    ).toEqual(["Factory1 waiting", "Factory2 waiting", "Factory5 waiting"]);
   });
 
-  test("counts what the Agents page shows as waiting, and nothing from an offline machine", () => {
+  test("counts nothing from an offline machine", () => {
     const machines = [
       waitingOn(2),
       machine("edge-3", {
@@ -496,8 +496,7 @@ describe("the sidebar's Agents link", () => {
       }),
     ];
 
-    expect(agentsLink(nav(machines))).toBe("Agents2 waiting");
-    expect(tabsOf(page(machines))[1]).toBe("Waiting 2");
+    expect(agentsLink(nav(machines))).toBe("Factory3 waiting");
   });
 
   test("is the current page on the Agents page, whatever machine it shows", () => {

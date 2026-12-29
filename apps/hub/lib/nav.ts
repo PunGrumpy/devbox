@@ -5,7 +5,7 @@ import type { Offer, Offers } from "@/lib/search";
 
 /** One area of the hub, as the sidebar lists it. */
 export interface Area {
-  /** What its row counts when that needs the person: agents that wait, or things that need a look. */
+  /** What its row counts when that needs the person: agents that need you, or things that need a look. */
   readonly counts?: "agents" | "looks";
   readonly icon: OutlineName;
   readonly label: string;
@@ -82,7 +82,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
       {
         counts: "agents",
         icon: "agents",
-        label: "Agents",
+        label: "Factory",
         to: { kind: "agents", machine: null },
       },
       { icon: "backups", label: "Backups", to: { kind: "backups" } },

@@ -191,7 +191,7 @@ const LATELY = 3;
 
 /**
  * What a machine is at and what it did last, for its Overview: its agents that work or wait, those
- * that wait first, and its newest runs. Each list holds `LATELY` at most, since the Agents page
+ * that wait first, and its newest runs. Each list holds `LATELY` at most, since the Factory page
  * and the Activity tab hold the rest.
  */
 export const latelyOf = (machine: Machine) => ({
@@ -259,7 +259,7 @@ const agentsFigure = (machines: readonly Machine[]) => {
   return [
     {
       fill: null,
-      label: "Agents",
+      label: "Factory",
       level: "ok",
       note:
         waiting === 0

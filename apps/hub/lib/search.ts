@@ -316,9 +316,9 @@ const PAGES: readonly Page[] = [
     to: { kind: "backup-setup" },
   },
   {
-    excerpt: "Which coding agents run where, and which one waits for you.",
-    keywords: ["waiting", "blocked", "sessions", "rex", "working"],
-    title: "Agents",
+    excerpt: "What every coding agent is at, and which one needs you.",
+    keywords: ["agents", "waiting", "blocked", "sessions", "rex", "working"],
+    title: "Factory",
     to: { kind: "agents", machine: null },
   },
   {

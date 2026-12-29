@@ -165,7 +165,7 @@ describe("search", () => {
       ["#/activity", { kind: "activity", show: "all" }],
     ]);
     expect(names("api")).toEqual(["Marketplace", "Agent access"]);
-    expect(names("agents")).toEqual(["Agents"]);
+    expect(names("agents")).toEqual(["Factory"]);
     expect(names("market")).toEqual(["Marketplace"]);
     expect(names("settings")).toEqual([
       "Settings",
@@ -192,8 +192,8 @@ describe("search", () => {
     expect(names("slack")).toEqual(["Marketplace"]);
     expect(names("ntfy")).toEqual(["Marketplace"]);
     expect(names("signed")).toEqual(["Notices"]);
-    expect(names("waiting")).toEqual(["Agents"]);
-    expect(names("rex")).toEqual(["Agents"]);
+    expect(names("waiting")).toEqual(["Factory"]);
+    expect(names("rex")).toEqual(["Factory"]);
     expect(names("cloudflare")).toEqual(["Marketplace"]);
     expect(names("home")).toEqual(["Home"]);
     expect(names("overview")).toEqual(["Home"]);
@@ -251,7 +251,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search({ machines: fleet }, "e", NOW);
 
-    expect(count).toBe(16);
+    expect(count).toBe(15);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -270,14 +270,13 @@ describe("search", () => {
       "5:#/machines",
       "6:#/machines?state=online",
       "7:#/machines?state=offline",
-      "8:#/agents",
-      "9:#/marketplace",
-      "10:#/settings",
-      "11:#/settings/appearance",
-      "12:#/settings/general",
-      "13:#/settings/people",
-      "14:#/settings/agents",
-      "15:#/settings/notices",
+      "8:#/marketplace",
+      "9:#/settings",
+      "10:#/settings/appearance",
+      "11:#/settings/general",
+      "12:#/settings/people",
+      "13:#/settings/agents",
+      "14:#/settings/notices",
     ]);
   });
 

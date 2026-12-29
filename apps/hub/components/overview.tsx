@@ -171,7 +171,7 @@ const Lately = ({ machine, now }: { machine: Machine; now: number }) => {
               className={QUIET_LINK}
               href={hrefOf({ kind: "agents", machine: machine.name })}
             >
-              Agents
+              Factory
             </PageLink>
           }
           title="Now"

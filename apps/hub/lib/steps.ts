@@ -88,11 +88,11 @@ export const stepsOf = (
   switch (route.kind) {
     case "agents": {
       return route.machine === null
-        ? ([{ href: null, label: "Agents", title: true }] satisfies Step[])
+        ? ([{ href: null, label: "Factory", title: true }] satisfies Step[])
         : ([
             {
               href: hrefOf({ kind: "agents", machine: null }),
-              label: "Agents",
+              label: "Factory",
               title: true,
             },
             {

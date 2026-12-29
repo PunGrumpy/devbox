@@ -239,7 +239,7 @@ const Looks = () => (
   </div>
 );
 
-const FIGURES = ["Machines", "Agents", "Fullest memory", "Fullest disk"];
+const FIGURES = ["Machines", "Factory", "Fullest memory", "Fullest disk"];
 
 const Home = () => (
   <div className="@container flex flex-col gap-6">
