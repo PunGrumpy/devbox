@@ -9,6 +9,7 @@ import type {
   BackupSetup,
   Devbox,
   Doctor,
+  OtherAgents,
   Run,
   SelfKind,
   Users,
@@ -23,6 +24,7 @@ import type { WorkspaceHalf } from "@devbox/machine/wire.ts";
 import { MAX_AGENT_LINE_BYTES, bytesOf } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
+import { fitAgents, otherAgentsHere } from "./agents/here.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { backupSetupHere, briefly } from "./backup-here.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
@@ -56,6 +58,9 @@ const REPORT_T3_BYTES = 4 * 1024;
 
 const HALF_USERS_BYTES = 8 * 1024;
 const REPORT_USERS_BYTES = 2 * 1024;
+
+const HALF_AGENTS_BYTES = 8 * 1024;
+const REPORT_AGENTS_BYTES = 2 * 1024;
 
 const SHARE = 1024;
 
@@ -110,6 +115,7 @@ export const fitRuns = (
 interface Found {
   readonly backupSetup: BackupSetup;
   readonly doctor: Option.Option<Doctor>;
+  readonly otherAgents: OtherAgents | undefined;
   readonly runs: readonly Run[];
   readonly t3Seen: T3Said;
   readonly users: Users | null;
@@ -121,6 +127,7 @@ type Fitted = Pick<
   | "backupSetup"
   | "copying"
   | "doctor"
+  | "otherAgents"
   | "runs"
   | "t3Work"
   | "users"
@@ -130,12 +137,13 @@ interface Room {
   readonly t3BeforeRuns: number;
   readonly t3AfterRuns: number;
   readonly users: number;
+  readonly agents: number;
   readonly sizeOf: (json: string) => number;
 }
 
 const fitting = (
-  { backupSetup, doctor, runs, t3Seen, users }: Found,
-  { sizeOf, t3AfterRuns, t3BeforeRuns, users: usersBytes }: Room,
+  { backupSetup, doctor, otherAgents, runs, t3Seen, users }: Found,
+  { agents, sizeOf, t3AfterRuns, t3BeforeRuns, users: usersBytes }: Room,
   fits: (some: Fitted) => boolean
 ) => {
   const found = Option.match(doctor, {
@@ -151,13 +159,25 @@ const fitting = (
     ? { ...backedUp, ...found }
     : (backedUp ?? {});
 
-  const known =
+  const withUsers =
     sharesOf(usersBytes)
       .flatMap((each) =>
         users === null ? [] : Option.toArray(fitUsers(users, each, sizeOf))
       )
       .map((each) => ({ ...checked, users: each }))
       .find((some) => fits({ ...some, runs: [] })) ?? checked;
+
+  const withAgents = (some: Fitted, shares: readonly number[]) =>
+    otherAgents === undefined
+      ? some
+      : (shares
+          .map((each) => ({
+            ...some,
+            otherAgents: fitAgents(otherAgents, each, sizeOf),
+          }))
+          .find(fits) ?? some);
+
+  const known = withAgents({ ...withUsers, runs: [] }, sharesOf(agents));
 
   const taking = (t3Bytes: number, kept: readonly Run[]) =>
     ({
@@ -176,10 +196,20 @@ const fitting = (
 
   const kept = fitRuns(runs, (some) => fits(taking(sure, some)));
 
-  return taking(
+  const whole = taking(
     shares.find((each) => each > sure && fits(taking(each, kept))) ?? sure,
     kept
   );
+
+  const isShort =
+    (whole.otherAgents?.agents.length ?? 0) < (otherAgents?.agents.length ?? 0);
+
+  return isShort
+    ? withAgents(
+        whole,
+        shares.filter((each) => each > agents)
+      )
+    : whole;
 };
 
 /** This machine and its peers on the tailnet, as a report carries them, or null off the tailnet. */
@@ -206,6 +236,9 @@ export type HalfOptions = Pick<
 
 const workspaceRead = (options: HalfOptions) =>
   Effect.gen(function* () {
+    const { home, t3Reader } = options;
+    const askRex = yield* Effect.cached(rexHere(home));
+
     const [
       nodes,
       links,
@@ -221,11 +254,12 @@ const workspaceRead = (options: HalfOptions) =>
       os,
       users,
       backupSetup,
+      otherAgents,
     ] = yield* Effect.all(
       [
         tailnet,
         linksOf(options.t3, options.home),
-        rexHere(options.home),
+        askRex,
         probeApps(options.home),
         chosenHere(options.home),
         installedHere(options.home),
@@ -237,11 +271,13 @@ const workspaceRead = (options: HalfOptions) =>
         osHere,
         usersHere(options.home),
         backupSetupHere(options.home),
+        otherAgentsHere({ home, t3Reader, rex: askRex }),
       ],
-      { concurrency: 14 }
+      { concurrency: 15 }
     );
 
     const rex = rexSeen?.rex ?? null;
+
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
 
     const said = yield* askT3(
@@ -274,6 +310,7 @@ const workspaceRead = (options: HalfOptions) =>
       t3Seen,
       users,
       backupSetup,
+      otherAgents,
       half: os === null ? backedUp : { ...backedUp, os },
       doctor: options.doctor(),
     };
@@ -313,6 +350,7 @@ export const reportHere = (options: ReportOptions, hubMs: number | null) =>
     const fitted = fitting(
       seen,
       {
+        agents: REPORT_AGENTS_BYTES,
         sizeOf: reportBytes,
         t3AfterRuns: MAX_FRAME_BYTES,
         t3BeforeRuns: REPORT_T3_BYTES,
@@ -340,6 +378,7 @@ export const halfHere = (options: HalfOptions) =>
     const fitted = fitting(
       seen,
       {
+        agents: HALF_AGENTS_BYTES,
         sizeOf: bytesOf,
         t3AfterRuns: MAX_AGENT_LINE_BYTES,
         t3BeforeRuns: HALF_T3_BYTES,

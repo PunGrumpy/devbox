@@ -47,6 +47,7 @@ import type {
   Installed,
   Installing,
   Os,
+  OtherAgents,
   Rex,
   Run,
   RunWhat,
@@ -109,6 +110,8 @@ export type ReplyBody =
       readonly doctor: Doctor | undefined;
       /** Left out of the answer on a Mac. */
       readonly users: Users | undefined;
+      /** Left out of the answer where devbox cannot see the machine's processes. */
+      readonly otherAgents: OtherAgents | undefined;
     };
 
 /** A status and the body that goes with it. */
