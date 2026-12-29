@@ -399,11 +399,32 @@ const rebooting = (machine: FakeMachine) =>
     units: (machine.units ?? []).filter(isUp),
   }) satisfies FakeMachine;
 
+const reportsTooLong = (machine: FakeMachine) => {
+  const { host } = machine;
+
+  return host === undefined
+    ? machine
+    : ({
+        ...machine,
+        host: {
+          ...host,
+          receivedAt: hoursAgo(3),
+          services: host.services.filter(isUp),
+          updates:
+            host.updates === null
+              ? null
+              : { ...host.updates, rebootRequired: false },
+        },
+        hostPassedOver: hoursAgo(3 - 1 / 60),
+      } satisfies FakeMachine);
+};
+
 const WORST_MACHINES = new Map<string, (machine: FakeMachine) => FakeMachine>([
   ["build-2", bare],
   ["core-4", rebooting],
   ["edge-7", worstEdge],
   ["mini-5", (machine) => ({ ...machine, runs: [ranBefore("apply", 9 * 24)] })],
+  ["node-11", reportsTooLong],
   ["node-8", overloaded],
 ]);
 
