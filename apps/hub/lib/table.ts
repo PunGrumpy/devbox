@@ -2,10 +2,12 @@ import { appsWithT3Of } from "@/lib/apps";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import type { Series } from "@/lib/chart";
+import { usedParts } from "@/lib/disk-size";
 import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import { missingCount, missingWords } from "@/lib/drift";
-import { formatGb, osLabel, vitalsMeters } from "@/lib/machines";
+import { formatGb, osLabel } from "@/lib/machines";
 import type { Machine, MachineState, Snapshot, Vitals } from "@/lib/machines";
+import { vitalsMeters } from "@/lib/meters";
 import type { MachineFilter } from "@/lib/route";
 import { remember } from "@/lib/same";
 import { heldFor, uptimeOf } from "@/lib/uptime";
@@ -251,19 +253,23 @@ const diskReading = (machine: Pick<Machine, "host" | "vitals">) => {
   const disks = storageOf(machine)?.disks ?? [];
   const fullest = fullestDisk(disks);
 
-  return fullest === null
-    ? null
-    : ({
-        meter: fullest.meter,
-        mount: mountNamed(disks, fullest),
-        total: `/ ${formatGb(fullest.total)} GiB`,
-        used: formatGb(fullest.used),
-      } satisfies Reading);
+  if (fullest === null) {
+    return null;
+  }
+
+  const { total, used } = usedParts(fullest);
+
+  return {
+    meter: fullest.meter,
+    mount: mountNamed(disks, fullest),
+    total: `/ ${total}`,
+    used,
+  } satisfies Reading;
 };
 
 /**
  * One reading in a machine's row: its meter, and what it says beside its bar. Memory and disk say
- * how much is used over how much there is, in GiB, the total apart so it can be muted. CPU has no
+ * how much is used over how much there is, in GiB and GB, the total apart so it can be muted. CPU has no
  * total and says its percent. Disk is the fullest disk the machine reports, named by where it is
  * mounted on a machine that has more than one.
  */

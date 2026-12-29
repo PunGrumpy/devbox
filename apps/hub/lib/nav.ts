@@ -87,6 +87,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
         to: { kind: "agents", machine: null },
       },
       { icon: "backups", label: "Backups", to: { kind: "backups" } },
+      { icon: "storage", label: "Storage", to: { kind: "storage" } },
       { icon: "network", label: "Topology", to: { kind: "topology" } },
     ],
     title: "Fleet",

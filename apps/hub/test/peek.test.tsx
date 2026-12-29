@@ -133,7 +133,7 @@ describe("a reading or uptime strip in the machine table", () => {
 
       const cells = cellsOf(row).slice(0, -1);
 
-      expect(cells.filter((cell) => /%|GiB/u.test(cell))).toHaveLength(3);
+      expect(cells.filter((cell) => /%|GiB|GB/u.test(cell))).toHaveLength(3);
 
       const lifted = cells
         .flatMap((cell) => elementsOf(cell, "[class]"))

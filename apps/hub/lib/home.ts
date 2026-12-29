@@ -2,6 +2,7 @@ import { newestRun, runStatus, runTitle } from "@/lib/activity";
 import { machineAgents, waitingCount } from "@/lib/agents";
 import { saidOf, worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
+import { sizeText } from "@/lib/disk-size";
 import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import { countWords } from "@/lib/host";
 import { formatGb, meter, shareOf, workedAt } from "@/lib/machines";
@@ -292,7 +293,7 @@ const fullestOf = (machine: Machine, key: keyof typeof FULLEST) => {
             name,
             mount: null,
             share: shareOf(vitals.memory),
-            total: vitals.memory.total,
+            total: `${formatGb(vitals.memory.total)} GiB`,
           },
         ];
   }
@@ -307,7 +308,7 @@ const fullestOf = (machine: Machine, key: keyof typeof FULLEST) => {
           name,
           mount: mountNamed(disks, fullest),
           share: shareOf(fullest),
-          total: fullest.total,
+          total: sizeText(fullest.total),
         },
       ];
 };
@@ -337,7 +338,7 @@ const fullestFigure = (
           : `${fullest.name} · ${fullest.mount}`,
       reading: key,
       to: { kind: "machine", name: fullest.name, tab: "overview" },
-      unit: `of ${formatGb(fullest.total)} GiB`,
+      unit: `of ${fullest.total}`,
       value: percent,
     } satisfies Figure,
   ];

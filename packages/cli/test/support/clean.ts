@@ -16,7 +16,7 @@ import { Host } from "@devbox/machine/host.ts";
 import type { Proc } from "@devbox/machine/host.ts";
 import type { Reason } from "@devbox/machine/storage.ts";
 import * as BunServices from "@effect/platform-bun/BunServices";
-import { Effect, FileSystem, Layer, Option, Schema } from "effect";
+import { Clock, Effect, FileSystem, Layer, Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
 import { clear } from "../../src/clean/clear.ts";
@@ -41,6 +41,8 @@ export interface CleanHome {
   processes: readonly Proc[];
   /** Who devbox runs as, when that is not whose files these are. */
   uid?: number;
+  /** What time it is for devbox, when that is not what time it is. */
+  now?: () => number;
   /**
    * Told of each line of the record once it is on the disk, and so before what it says is done. It is
    * where a test comes between two steps.
@@ -146,10 +148,29 @@ const hostOf = (of: CleanHome) =>
     }))
   ).pipe(Layer.provide(Host.layer));
 
-const layerOf = (of: CleanHome, output = capture().output) =>
+const clockOf = ({ now }: CleanHome) =>
+  Layer.effect(
+    Clock.Clock,
+    Effect.map(Clock.Clock, (clock) =>
+      now === undefined
+        ? clock
+        : ({
+            currentTimeMillis: Effect.sync(now),
+            currentTimeMillisUnsafe: now,
+            currentTimeNanos: Effect.sync(() => BigInt(now()) * 1_000_000n),
+            currentTimeNanosUnsafe: () => BigInt(now()) * 1_000_000n,
+            monotonicTimeNanos: clock.monotonicTimeNanos,
+            monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+            sleep: (duration) => clock.sleep(duration),
+          } satisfies Clock.Clock)
+    )
+  );
+
+const layerOf = (of: CleanHome, output = capture().output, stdin?: string) =>
   Layer.mergeAll(
-    layerFor(of.env, output, { machine: makeMachine() }),
+    layerFor(of.env, output, { machine: makeMachine(), stdin }),
     hostOf(of),
+    clockOf(of),
     watched(of)
   );
 
@@ -196,16 +217,20 @@ export const clearIn = async (
     })
   );
 
-/** Runs `devbox clean` with `args` in a made-up home. With `answers` it is on a terminal. */
+/**
+ * Runs `devbox clean` with `args` in a made-up home. With `answers` it is on a terminal, and `stdin` is
+ * what is piped into it.
+ */
 export const cleanCli = async (
   of: CleanHome,
   args: readonly string[],
-  answers?: readonly string[]
+  answers?: readonly string[],
+  stdin?: string
 ) => {
   const { err, out, output } = capture(undefined, answers);
 
   const code = await Effect.runPromise(
-    runCli(["clean", ...args]).pipe(Effect.provide(layerOf(of, output)))
+    runCli(["clean", ...args]).pipe(Effect.provide(layerOf(of, output, stdin)))
   );
 
   return { code, err: err.join(""), out: out.join("") };

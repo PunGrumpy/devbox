@@ -467,6 +467,44 @@ const hostSchema = z.object({
     .nullable(),
 });
 
+const bytesSchema = z.number().nonnegative();
+
+const clearedSchema = z.object({
+  back: bytesSchema.nullable(),
+  count: bytesSchema,
+  kind: z.string(),
+});
+
+const storageSchema = z.object({
+  at: z.string().nullable(),
+  back: bytesSchema,
+  goes: z.array(clearedSchema),
+  last: z
+    .object({
+      at: z.string(),
+      back: bytesSchema,
+      run: z.string(),
+      stayed: z.array(
+        z.object({ kind: z.string(), name: z.string(), why: z.string() })
+      ),
+      stayedCount: bytesSchema,
+      went: z.array(clearedSchema),
+    })
+    .nullable()
+    .catch(null),
+  list: z.string().nullable(),
+  partial: z.boolean(),
+  state: z.string(),
+  stays: z.array(
+    z.object({
+      count: bytesSchema,
+      kind: z.string(),
+      reasons: z.array(z.object({ count: bytesSchema, why: z.string() })),
+      size: bytesSchema.nullable(),
+    })
+  ),
+});
+
 const machineSchema = z.object({
   accounts: readable(accountSchema).optional(),
   apps: z
@@ -504,6 +542,7 @@ const machineSchema = z.object({
   state: z
     .enum(["t3", "online", "offline"])
     .transform((state) => (state === "t3" ? "online" : state)),
+  storage: storageSchema.optional().catch(undefined),
   t3: t3Schema.nullable(),
   t3Work: t3WorkSchema.optional().catch(undefined),
   tailscale: tailnetSchema.nullable(),
@@ -667,6 +706,13 @@ export type Backup = z.infer<typeof backupSchema>;
  */
 export type BackupSetup = z.infer<typeof backupSetupSchema>;
 
+/**
+ * What a machine could clear, as it last looked, and how its last clear ended. Absent from a devbox
+ * too old to look. `back` is as `Storage` in packages/machine/src/storage.ts has it: for the whole
+ * what clearing everything gives, and for one kind what the whole loses without it.
+ */
+export type Storage = z.infer<typeof storageSchema>;
+
 export type Rex = z.infer<typeof rexSchema>;
 
 export type App = z.infer<typeof appSchema>;
@@ -744,6 +790,7 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.users,
     machine.rex,
     machine.backup,
+    machine.storage,
   ].every((report) => report === null || report === undefined);
 };
 
@@ -1071,7 +1118,7 @@ const GIBIBYTE = 1024 ** 3;
 const TENTHS = 10;
 const WHOLE_GB = 10;
 
-/** Bytes in gibibytes, as the page writes them: one decimal under 10, whole from there. */
+/** Bytes of memory in gibibytes, as the page writes them: one decimal under 10, whole from there. */
 export const formatGb = (bytes: number) => {
   const gb = Math.max(0, bytes) / GIBIBYTE;
   const rounded = Math.round(gb * TENTHS) / TENTHS;
@@ -1183,14 +1230,9 @@ export const meter = (key: MeterKey, share: number, size?: string) => {
 export const shareOf = ({ total, used }: Usage) =>
   total > 0 ? used / total : 0;
 
-/** How much of `usage` is used and how much there is, in GiB: `12 of 32 GiB`. */
+/**
+ * How much of a machine's memory or swap is used and how much there is, in GiB: `12 of 32 GiB`. A disk
+ * is said in GB, as it is sold, by `usedText`.
+ */
 export const sizeOf = ({ total, used }: Usage) =>
   `${formatGb(used)} of ${formatGb(total)} GiB`;
-
-/** The readings a machine reports as a percent. A spoke too old to report CPU leaves it out. */
-export const vitalsMeters = (vitals: Vitals) => [
-  meter("load", vitals.load),
-  ...(vitals.cpu === null ? [] : [meter("cpu", vitals.cpu / PERCENT)]),
-  meter("memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
-  meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
-];

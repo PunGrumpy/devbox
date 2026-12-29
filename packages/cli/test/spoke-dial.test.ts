@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { REPORT_GAP_MS } from "@devbox/daemon/agent-socket.ts";
+import { WATCH_MS } from "@devbox/daemon/clean.ts";
 import {
   dial,
   hubJoinFile,
@@ -20,6 +22,7 @@ import { AGENT_IDS, AGENTS } from "@devbox/machine/agent-list.ts";
 import { APPS } from "@devbox/machine/app-list.ts";
 import { RUN_ID } from "@devbox/machine/fields.ts";
 import { Report } from "@devbox/machine/fleet.ts";
+import { lockFile } from "@devbox/machine/lock.ts";
 import {
   fingerprint,
   KEY_HEADER,
@@ -28,6 +31,7 @@ import {
   signRequest,
 } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
+import type { Storage } from "@devbox/machine/storage.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Down, HEARD, MAX_FRAME_BYTES, Up } from "@devbox/machine/wire.ts";
 import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
@@ -72,6 +76,17 @@ const recordTrade = (m: FakeMachine, hub: string, token: string) => {
       tokenSha256: sha256(token),
     })
   );
+};
+
+const NEVER_LOOKED: Storage = {
+  at: null,
+  back: 0,
+  goes: [],
+  last: null,
+  list: null,
+  partial: false,
+  state: "ready",
+  stays: [],
 };
 
 const PEERS = {
@@ -349,6 +364,7 @@ describe("devbox spoke --hub-url", () => {
         platform: "linux",
         links: [LINK],
         hubMs: null,
+        storage: NEVER_LOOKED,
         tailnet: {
           self: {
             ip: "100.64.0.21",
@@ -426,6 +442,44 @@ describe("devbox spoke --hub-url", () => {
 
       const { doctor } = await readAnswer(base);
       expect(doctor?.failed).toEqual(FOUND);
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("says within seconds that a look began, and does not report again while nothing changes", async () => {
+    const m = joinedMachine();
+    const time = clockAt(Date.now());
+    const { spoke, socket } = await spokeDialing(m, time.clock);
+
+    const storage: Storage = {
+      ...NEVER_LOOKED,
+      at: "2026-12-29T03:20:00.000Z",
+      list: "0123456789abcdef01234567",
+      state: "looking",
+    };
+
+    try {
+      const [first] = reportsOn(socket);
+      expect(first?.storage).toEqual(NEVER_LOOKED);
+
+      await time.asleepFor(REPORT_GAP_MS);
+      time.skip(REPORT_GAP_MS);
+      await time.asleepFor(WATCH_MS);
+      time.skip(WATCH_MS);
+      await time.asleepFor(WATCH_MS);
+      expect(reportsOn(socket)).toHaveLength(1);
+
+      const own = path.join(m.base, "data", ".devbox-logs", "clean");
+      mkdirSync(own, { recursive: true });
+      const lock = await runWith(m, lockFile(path.join(own, "lock")));
+
+      writeFileSync(path.join(own, "summary.json"), JSON.stringify(storage));
+      time.skip(WATCH_MS);
+
+      const told = await poll(() => reportsOn(socket)[1], 100, 20);
+      lock.value.close();
+      expect(told?.storage).toEqual(storage);
     } finally {
       await spoke.stop();
     }

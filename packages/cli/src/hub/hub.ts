@@ -57,6 +57,7 @@ import { answer } from "./ask.ts";
 import type { Ask, AskContext } from "./ask.ts";
 import { backupTroublesOf } from "./backups.ts";
 import type { BackupTrouble } from "./backups.ts";
+import { writeCleared } from "./cleared.ts";
 import {
   CLOUDFLARE_PATH,
   cloudflareAsk,
@@ -817,6 +818,16 @@ export const hub = Command.make(
           }
 
           const machines = [...snapshot.machines, ...missing];
+
+          yield* Effect.ignore(
+            Effect.try(() => {
+              writeCleared(
+                record,
+                (name) => machines.find((m) => m.name === name)?.storage,
+                at
+              );
+            })
+          );
 
           return {
             ...snapshot,

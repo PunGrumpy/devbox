@@ -93,7 +93,7 @@ const spokeAnswers = (action: SpokeAction) =>
       ),
       ({ sent, answered }) =>
         sent && Option.isNone(answered)
-          ? refuse(502, lost(action, `${machine.name} did not answer`))
+          ? refuse(502, lost(action, `${machine.name} did not answer`, fields))
           : spokeReply(action, machine.name, answered)
     )) satisfies Run;
 
@@ -144,6 +144,7 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
   "backup-memory": spokeAnswers("backup-memory"),
   copy: spokeAnswers("copy"),
   "sign-in": spokeAnswers("sign-in"),
+  clean: spokeAnswers("clean"),
   "remove-database": spokeAnswers("remove-database"),
   connections: spokeAnswers("connections"),
   tunnel: (machine, context) =>

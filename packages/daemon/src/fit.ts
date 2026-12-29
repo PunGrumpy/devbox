@@ -4,8 +4,8 @@ import { MAX_FRAME_BYTES } from "@devbox/machine/wire.ts";
 export const MAX_LINE_CHARS = 1000;
 
 /**
- * The most bytes a log read's answer takes inside the frame that carries it, which leaves room in
- * `MAX_FRAME_BYTES` for the frame's id, of up to 200 bytes, and its status.
+ * The most bytes an answer, such as a log read's, takes inside the frame that carries it, which leaves
+ * room in `MAX_FRAME_BYTES` for the frame's id, of up to 200 bytes, and its status.
  */
 export const MAX_LOG_BYTES = MAX_FRAME_BYTES - 256;
 

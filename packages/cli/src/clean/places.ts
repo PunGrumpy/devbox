@@ -26,10 +26,31 @@ const SetUp = Schema.fromJsonString(
   Schema.Struct({ data: Schema.String, baseDir: Schema.String })
 );
 
+const setUpIn = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const setUp = Option.flatMap(
+      yield* fs.readFileString(machineFile(home)).pipe(Effect.option),
+      Schema.decodeUnknownOption(SetUp)
+    );
+
+    const { baseDir, data } = Option.getOrElse(setUp, () => ({
+      data: home,
+      baseDir: null,
+    }));
+
+    return { baseDir, own: path.join(pathsOf(data).logs, "clean") };
+  });
+
+/** devbox's own folder for clearing on the machine of the person whose home it is. */
+export const ownIn = (home: string) =>
+  Effect.map(setUpIn(home), ({ own }) => ({ own }));
+
 export const placesHere = Effect.gen(function* () {
   const { home, liveDb } = yield* Locations;
   const { rootDir } = yield* Host;
-  const fs = yield* FileSystem.FileSystem;
+  const { baseDir, own } = yield* setUpIn(home);
 
   const set = yield* variablesOf([
     "XDG_CACHE_HOME",
@@ -37,22 +58,12 @@ export const placesHere = Effect.gen(function* () {
     "XDG_DATA_HOME",
   ]);
 
-  const setUp = Option.flatMap(
-    yield* fs.readFileString(machineFile(home)).pipe(Effect.option),
-    Schema.decodeUnknownOption(SetUp)
-  );
-
-  const { baseDir, data } = Option.getOrElse(setUp, () => ({
-    data: home,
-    baseDir: null,
-  }));
-
   return {
     home,
+    own,
     cache: set.XDG_CACHE_HOME ?? path.join(home, ".cache"),
     config: set.XDG_CONFIG_HOME ?? path.join(home, ".config"),
     data: set.XDG_DATA_HOME ?? path.join(home, ".local", "share"),
-    own: path.join(pathsOf(data).logs, "clean"),
     proc: path.join(rootDir, "proc"),
     t3: [
       ...new Set([
