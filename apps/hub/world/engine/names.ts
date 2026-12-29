@@ -12,6 +12,9 @@ const EDGE = 8;
 const LEAST = 6;
 const WEIGHS = { asks: 6, elsewhere: 0.12, head: 6, sign: 1.1, somebody: 0.5 };
 
+const turnOf = ({ isCalling, isSpare }: Tag) =>
+  Number(isSpare) - Number(isCalling);
+
 /** All that a label may have to keep clear of. */
 export interface Around {
   readonly actors: readonly Actor[];
@@ -133,6 +136,7 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
                 h: own.h,
                 had: own.had,
                 id: place.id,
+                isCalling: own.isCalling,
                 perches: perchesOf(place, camera),
                 w: own.w,
               } satisfies Tag,
@@ -149,7 +153,7 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
 
       labels.place(
         labelsIn(
-          tags,
+          tags.toSorted((one, other) => turnOf(one) - turnOf(other)),
           {
             h: high - EDGE * 2,
             w: wide - EDGE * 2,

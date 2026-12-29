@@ -14,6 +14,7 @@ graphicsCard();
 
 const LIT = { isNight: true, isStill: true, pace: "lively" } as const;
 const LETTER = 6;
+const WIDE = 190;
 const ALONG = Array.from({ length: 24 }, (_, at) => (at + 1) / 25);
 
 const VIEWS = [342, 762].flatMap((wide) =>
@@ -28,7 +29,15 @@ const nobody = () => {
   throw new Error("nobody points at the world");
 };
 
-const holderFor = (ids: readonly string[]) => {
+const isMachine = (id: string) => id.startsWith("machine:");
+
+const holderFor = (
+  ids: readonly string[],
+  {
+    calls = new Set<string>(),
+    least = 0,
+  }: { calls?: ReadonlySet<string>; least?: number } = {}
+) => {
   const holder = document.createElement("div");
 
   for (const id of ids) {
@@ -36,10 +45,13 @@ const holderFor = (ids: readonly string[]) => {
     const line = document.createElement("line");
 
     label.dataset.place = id;
-    label.toggleAttribute("data-spare", id.startsWith("machine:"));
+    label.toggleAttribute("data-calls", calls.has(id));
+    label.toggleAttribute("data-spare", isMachine(id) && !calls.has(id));
     Object.defineProperties(label, {
       offsetHeight: { value: 28 },
-      offsetWidth: { value: id.replace("machine:", "").length * LETTER + 28 },
+      offsetWidth: {
+        value: Math.max(least, id.replace("machine:", "").length * LETTER + 28),
+      },
     });
     line.dataset.line = id;
     holder.append(label, line);
@@ -86,9 +98,7 @@ const linesOver = (
         mixed(at("x1"), at("x2"), part),
         mixed(at("y1"), at("y2"), part)
       )
-    ).filter(
-      (target) => target?.kind === "place" && target.id.startsWith("machine:")
-    );
+    ).filter((target) => target?.kind === "place" && isMachine(target.id));
 
     return crossed.length === 0 ? [] : [`${id} ${crossed.length}`];
   });
@@ -112,6 +122,62 @@ const crossedIn = (
       ).map((line) => `${each} each, ${tasks.length} tasks: ${line}`)
     )
   );
+
+const labelledIn = (
+  skin: (typeof SKINS)[number][1],
+  machines: number,
+  wide: number
+) => {
+  const scene = sceneOf(factsOf(crowdOn(machines, machines * 5)));
+
+  const calls = new Set(
+    scene.folks
+      .filter(({ status }) => status === "blocked" || status === "failed")
+      .map(({ machine }) => `machine:${machine}`)
+  );
+
+  const ids = [
+    ...scene.rooms.map(({ name }) => `machine:${name}`),
+    "pull-request",
+    "merged",
+  ];
+
+  const holder = holderFor(ids, {
+    calls,
+    least: WIDE,
+  });
+
+  const run = createRun(
+    skin,
+    holder,
+    { choices: OWN_CHOICES, lit: LIT },
+    nobody
+  );
+
+  run.resize(wide, wide < 500 ? 530 : 764);
+  run.open(scene, OWN_CHOICES);
+  run.draw(0);
+  run.close();
+
+  const off = [...holder.querySelectorAll<HTMLElement>("a[data-off]")].map(
+    ({ dataset }) => dataset.place ?? ""
+  );
+
+  return { calls, off };
+};
+
+describe.each(SKINS)("a machine where somebody waits in %s", (_, skin) => {
+  test.each([342, 540, 762])(
+    "has its label among 12 machines, %d pixels wide",
+    (wide) => {
+      const { calls, off } = labelledIn(skin, 12, wide);
+
+      expect(calls.size).toBe(4);
+      expect(off).not.toEqual([]);
+      expect(off.filter((id) => calls.has(id))).toEqual([]);
+    }
+  );
+});
 
 describe.each(SKINS)("the line of a station in %s", (_, skin) => {
   test.each(VIEWS)(

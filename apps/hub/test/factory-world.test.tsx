@@ -49,6 +49,11 @@ const placesOf = () =>
     hash,
   ]);
 
+const marked = (mark: "calls" | "spare") =>
+  [...document.querySelectorAll<HTMLElement>(`[data-${mark}]`)].map(
+    ({ dataset }) => dataset.place
+  );
+
 const hasTabs = () => find('nav[aria-label="Station"]') !== null;
 const isBeside = () => find(".factory[data-beside]") !== null;
 
@@ -91,6 +96,8 @@ describe("the world on the Factory page", () => {
       ["Pull request 1", "#/agents?at=pull-request"],
       ["Merged 0", "#/agents?at=merged"],
     ]);
+    expect(marked("calls")).toEqual(["machine:edge-1"]);
+    expect(marked("spare")).toEqual(["machine:ห้องทดลอง"]);
   });
 
   test("takes no focus and says nothing itself, since the list has all of it", async () => {
