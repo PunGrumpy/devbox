@@ -398,8 +398,10 @@ describe.each(SKINS)("the camera in %s", (_, skin) => {
   });
 });
 
+const BESIDE = new Set(["glass", "ride"]);
+
 const isSolid = (each: unknown): each is SkinnedMesh =>
-  each instanceof SkinnedMesh && each.name !== "ride";
+  each instanceof SkinnedMesh && !BESIDE.has(each.name);
 
 const solidIn = ({ root }: ReturnType<typeof createRun>) => {
   const solids: string[] = [];

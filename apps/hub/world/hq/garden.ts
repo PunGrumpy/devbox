@@ -177,20 +177,29 @@ export const gardenPieces = (house: House) => {
 
   return [
     {
-      d,
-      w,
       build: ({ m }) => {
         m.box([LAWN, 0.07, long], shade(HOUSE.leafPale, 0.92), {
           at: [w - 0.12 - LAWN / 2, 0.035, from + long / 2],
           bevel: 0.02,
         });
+      },
+      d: long,
+      key: "lawn",
+      w: LAWN,
+      x: w - 0.12 - LAWN,
+      z: from,
+    },
+    {
+      build: ({ m }) => {
         m.box([w - 0.5, 0.012, 0.2], shade(HOUSE.yellow, 0.86), {
           at: [w / 2, 0.008, d + 1.66],
         });
       },
-      key: "lawn",
-      x: 0,
-      z: 0,
+      d: 0.2,
+      key: "strip",
+      w: w - 0.5,
+      x: 0.25,
+      z: d + 1.56,
     },
     ...Array.from({ length: trees }, (_, index) => {
       const z = from + ((index + 0.55) * long) / trees;

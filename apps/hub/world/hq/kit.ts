@@ -9,6 +9,11 @@ import type { Glow } from "@/world/town/mesher";
 const { PI } = Math;
 const WARM = 0xff_c8_7a;
 const CLEAR = 0.84;
+const PANE = 1.5;
+
+/** How many panes of glass a railing has from one point to another. */
+export const panesOf = ([x, z]: Vec2, [toX, toZ]: Vec2) =>
+  Math.max(1, Math.round(Math.hypot(toX - x, toZ - z) / PANE));
 
 interface Written extends Glow {
   readonly at: Vec3;
@@ -215,7 +220,7 @@ export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
     },
     railing: ([x, z]: Vec2, [toX, toZ]: Vec2, y: number, high = 0.62) => {
       const long = Math.hypot(toX - x, toZ - z);
-      const count = Math.max(1, Math.round(long / 1.5));
+      const count = panesOf([x, z], [toX, toZ]);
       const turn = Math.atan2(-(toZ - z), toX - x);
 
       m.group({ at: [x, y, z], turn: [0, turn, 0] }, () => {
@@ -265,12 +270,12 @@ export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
           flat(
             size,
             shade(ink, 0.5),
-            { at: [0, 0, (-deep * step) / steps], ...look },
+            { at: [0, 0, (-deep * step) / steps], clear: 0, ...look },
             print
           );
         }
 
-        flat(size, ink, { at: [0, 0, 0], ...look }, print);
+        flat(size, ink, { at: [0, 0, 0], clear: 0, ...look }, print);
       });
 
       return size[0];

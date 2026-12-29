@@ -107,7 +107,7 @@ const HEADS = {
   },
   cat: (made) => {
     const { m, middle } = made;
-    const dark = 0x5b_40_38;
+    const dark = 0x58_42_36;
 
     for (const side of [-1, 1]) {
       ear(made, dark, 0x8a_66_5c, {

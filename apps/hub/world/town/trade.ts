@@ -122,8 +122,6 @@ export interface Trade<Own extends Town = Town> {
   readonly atlas: Atlas;
   readonly dish: (town: Own) => Vec3;
   readonly dress: (choices: Choices) => Dress<Own>;
-  /** Some pictures on its walls have a shape of their own, and one sees the wall round them. */
-  readonly hasCuts?: boolean;
   readonly ride: Ride<Own>;
   readonly things: Things;
   readonly slips: Slips<Own>;

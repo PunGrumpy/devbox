@@ -381,7 +381,7 @@ const tubePiece = (house: House) => {
       });
     },
     d: bay.z - BACK,
-    key: `tube:${storeys.length}`,
+    key: `tube:${storeys.length}:${longOf(way).toFixed(1)}`,
     w: 1,
     x: bay.x - 0.5,
     z: BACK,
@@ -568,6 +568,12 @@ export const streetPieces = (house: House, pet: PetId) => {
       build: (kit) => {
         shrineOf(kit, [0.62, d + 1.95]);
         scooterOf(kit, [2.2, d + 2]);
+        kit.letters(
+          WORDS.parking,
+          [2.2, 0.014, d + 2.36],
+          0.3,
+          both(0xff_ff_ff, 0xd8_e0_ff)
+        );
       },
       d: 1,
       key: "corner",

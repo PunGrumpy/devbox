@@ -79,7 +79,8 @@ const LAMP = `
 
 const SHEEN = `
   float sheen = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.0);
-  diffuseColor.a = clamp(vSolid + sheen * 0.3, 0.0, 1.0);`;
+  diffuseColor.a *= clamp(vSolid + sheen * 0.3, 0.0, 1.0);
+  if (diffuseColor.a < 0.02) discard;`;
 
 const written = (
   shader: WebGLProgramParametersWithUniforms,
@@ -170,9 +171,8 @@ const darkOf = () => {
  * `half` is half the size of the town, for the dark on the page under it, and `warm` the light that falls
  * on the page round it. `crowd` is for people and what they carry: each has a tint and may be faint, and
  * the samples of a pixel take that share, so nothing has to be sorted. One that is more than 2 there is a grey ghost.
- * `cut` is the same with a picture cut out of the signs, and `print` is one that lies on the ground. `stencil`
- * is for what stands still and has such pictures. `glass` is what one sees through, and shines where it
- * is seen from the side.
+ * `cut` is the same with a picture cut out of the signs, and `print` is one that lies on the ground. `glass`
+ * is what one sees through, and shines where it is seen from the side.
  */
 export const createMaterials = (map: Texture) => {
   const none: Texture = darkOf();
@@ -202,19 +202,17 @@ export const createMaterials = (map: Texture) => {
   const lit = (
     kind: Kind,
     {
-      isCut = kind === "cut",
       isPrint = false,
       more = {},
     }: {
-      readonly isCut?: boolean;
       readonly isPrint?: boolean;
       readonly more?: Record<string, { value: unknown }>;
     } = {}
   ) => {
     const material = keep(new MeshLambertMaterial({ map }));
 
-    material.alphaToCoverage = isCut || (isOneOfMany(kind) && !isPrint);
-    material.alphaTest = isCut ? 0.5 : 0;
+    material.alphaToCoverage = isOneOfMany(kind) && !isPrint;
+    material.alphaTest = kind === "cut" && !isPrint ? 0.5 : 0;
     material.transparent = isPrint || kind === "glass";
     material.depthWrite = !material.transparent;
     material.onBeforeCompile = (shader) => {
@@ -362,9 +360,8 @@ export const createMaterials = (map: Texture) => {
           }`,
       })
     ),
-    print: lit("cut", { isCut: false, isPrint: true }),
+    print: lit("cut", { isPrint: true }),
     still: lit("still"),
-    stencil: lit("still", { isCut: true }),
   };
 };
 

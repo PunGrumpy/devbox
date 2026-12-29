@@ -133,10 +133,7 @@ export const openTown = <Own extends Town>(
   const ambient = new AmbientLight();
   const sun = new DirectionalLight();
 
-  const solid = new SkinnedMesh(
-    new BufferGeometry(),
-    trade.hasCuts === true ? materials.stencil : materials.still
-  );
+  const solid = new SkinnedMesh(new BufferGeometry(), materials.still);
 
   const glass = new SkinnedMesh(new BufferGeometry(), materials.glass);
   const carrier = new SkinnedMesh(ride.geometry(), materials.still);
@@ -167,6 +164,7 @@ export const openTown = <Own extends Town>(
 
   solid.bind(skeletonOf(1), new Matrix4());
   glass.bind(solid.skeleton, new Matrix4());
+  glass.name = "glass";
   glass.renderOrder = 2;
   carrier.name = "ride";
   carrier.bind(skeletonOf(ride.parts + 1), new Matrix4());

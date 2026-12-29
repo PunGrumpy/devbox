@@ -69,7 +69,6 @@ export const houseTrade = () => {
   return {
     atlas,
     dress,
-    hasCuts: true,
     acts: HOUSE_ACTS,
     dish: ({ scale: { x, z } }) => [x, TABLE, z + 0.06],
     ride: plane(atlas),

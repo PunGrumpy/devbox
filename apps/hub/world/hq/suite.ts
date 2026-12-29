@@ -77,6 +77,7 @@ const floorOf = (kit: HouseKit, { d, suite, terrace, w, x, y, z }: Done) => {
 };
 
 const LIT_WALL = 0.2;
+const windowsIn = (w: number) => Math.max(1, Math.floor((w - 0.5) / 1.5));
 
 const wallOf = (
   kit: HouseKit,
@@ -94,7 +95,7 @@ const wallOf = (
     at: [x + w / 2, y + 0.06, z + 0.06],
   });
 
-  const count = Math.max(1, Math.floor((w - 0.5) / 1.5));
+  const count = windowsIn(w);
   const step = (w - 0.3) / count;
 
   for (let index = 0; index < count; index += 1) {
@@ -496,7 +497,7 @@ export const wingPieces = (done: Done) => {
       build: (kit) => {
         wallOf(kit, done, false);
       },
-      key: keyOf("wall"),
+      key: keyOf(`wall:${windowsIn(w)}`),
     },
     name,
     ...wall,

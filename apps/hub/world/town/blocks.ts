@@ -23,8 +23,8 @@ export interface Going extends Built {
 export const under = (key: string, { d, w, x, z }: Patch) =>
   ({ key, d, w, x: x - w / 2, z: z - d / 2 }) satisfies Block;
 
-const at = ({ d, w, x, y = 0, z }: Block, high: number) =>
-  ({ d, high, w, x, y, z }) satisfies Placed;
+const at = ({ d, w, x, y = 0, z }: Block) =>
+  ({ d, high: 1, w, x, y, z }) satisfies Placed;
 
 export const placedAt = ({ from, to }: Going, settled: number) =>
   ({
@@ -61,15 +61,15 @@ export const goingFrom = (
 ) =>
   new Map(
     built.map(({ block, part }) => {
-      const here = at(block, 1);
+      const here = at(block);
       const from = before === null ? here : before.get(block.key);
-      const start = from ?? at(block, 0);
+      const start = from ?? { ...here, high: 0, y: 0 };
 
       const going = {
         block,
         part,
         from: start,
-        to: leaving.has(block.key) ? { ...start, high: 0 } : here,
+        to: leaving.has(block.key) ? { ...start, high: 0, y: 0 } : here,
       } satisfies Going;
 
       return [part, going] as const;

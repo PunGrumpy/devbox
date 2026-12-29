@@ -10,6 +10,7 @@ import {
   STREET,
 } from "@/world/hq/house";
 import type { House, Storey } from "@/world/hq/house";
+import { panesOf } from "@/world/hq/kit";
 import type { HouseKit } from "@/world/hq/kit";
 import { HOUSE } from "@/world/hq/palette";
 import { signOf } from "@/world/hq/plan";
@@ -39,13 +40,10 @@ const slab = ({ m }: HouseKit, [x, z]: Vec2, [w, d]: Vec2, y: number) => {
 
 const sideWindows = (
   { m }: HouseKit,
-  x: number,
-  [from, until]: Vec2,
-  y: number,
+  [x, y, until]: Vec3,
+  count: number,
   seed: number
 ) => {
-  const count = Math.floor((until - from - 0.3) / 0.95);
-
   for (let index = 0; index < count; index += 1) {
     const isLit = chance(index * 7 + seed * 3) > 0.34;
     const z = until - 0.62 - index * 0.95;
@@ -69,19 +67,43 @@ const sideWindows = (
   }
 };
 
-const massOf = (
-  kit: HouseKit,
+const massPieces = (
+  key: string,
   { inner }: House,
   { front, seed, y }: { front: number; seed: number; y: number }
 ) => {
   const back = BACK - 0.4;
   const d = front - back;
   const high = ROOM + 0.02;
+  const right = inner.x + inner.w;
+  const windows = Math.max(0, Math.floor((d - 0.3) / 0.95));
 
-  kit.m.box([inner.w, high, d], HOUSE.wall, {
-    at: [inner.x + inner.w / 2, y + high / 2 - 0.01, back + d / 2],
-  });
-  sideWindows(kit, inner.x + inner.w, [back, front], y, seed);
+  return [
+    {
+      d,
+      y,
+      build: ({ m }) => {
+        m.box([inner.w, high, d], HOUSE.wall, {
+          at: [inner.x + inner.w / 2, y + high / 2 - 0.01, back + d / 2],
+        });
+      },
+      key: `${key}/mass`,
+      w: inner.w,
+      x: inner.x,
+      z: back,
+    },
+    {
+      y,
+      build: (kit) => {
+        sideWindows(kit, [right, y, front], windows, seed);
+      },
+      d: 1,
+      key: `${key}/windows:${windows}`,
+      w: 1,
+      x: right - 1,
+      z: front - 1,
+    },
+  ] satisfies readonly Piece<HouseKit>[];
 };
 
 const hangsOver = ({ m }: HouseKit, [x, y, z]: Vec3, seed: number) => {
@@ -102,20 +124,10 @@ const hangsOver = ({ m }: HouseKit, [x, y, z]: Vec3, seed: number) => {
 const storeyShell = (kit: HouseKit, house: House, storey: Storey) => {
   const { inner } = house;
   const { d, y, z } = storey;
-  const { lamp, m, railing } = kit;
+  const { lamp, m } = kit;
   const right = inner.x + inner.w;
-  const front = z + d;
-  const seed = Math.round(y * 7);
 
   slab(kit, [inner.x, z - 0.1], [inner.w, d + 0.1], y);
-  massOf(kit, house, { seed, y, front: z - 0.06 });
-  railing([inner.x + 0.06, front - 0.1], [right - 0.04, front - 0.1], y);
-  railing([right - 0.04, front - 0.1], [right - 0.04, z + COVER + 0.12], y);
-  railing(
-    [inner.x + 0.04, front - 0.1],
-    [inner.x + 0.04, storey.lane + 0.42],
-    y
-  );
 
   for (const x of [inner.x + 0.1, right - 0.1]) {
     m.cyl(0.075, ROOM, HOUSE.wall, {
@@ -128,17 +140,67 @@ const storeyShell = (kit: HouseKit, house: House, storey: Storey) => {
     at: [inner.x + 0.05, y + ROOM / 2, z + (COVER - 0.24) / 2],
   });
 
-  for (const [index, x] of [inner.x + 0.6, right - 0.6].entries()) {
-    hangsOver(kit, [x, y, front], index + seed);
-  }
-
   lamp(
-    [inner.x + inner.w / 2, front + 0.4],
+    [inner.x + inner.w / 2, z + d + 0.4],
     inner.w * 0.3,
     0xff_c8_7a,
     0.12,
     y - STOREYS.rise
   );
+};
+
+const edgePieces = (key: string, { inner }: House, storey: Storey) => {
+  const { d, lane, y, z } = storey;
+  const right = inner.x + inner.w - 0.04;
+  const left = inner.x + 0.04;
+  const front = z + d - 0.1;
+
+  const rails = [
+    [
+      [left, front],
+      [right, front],
+    ],
+    [
+      [right, front],
+      [right, z + COVER + 0.12],
+    ],
+    [
+      [left, front],
+      [left, lane + 0.42],
+    ],
+  ] as const satisfies readonly (readonly [Vec2, Vec2])[];
+
+  const panes = rails.map(([from, to]) => panesOf(from, to)).join(":");
+
+  return [
+    {
+      d,
+      y,
+      z,
+      build: ({ railing }) => {
+        for (const [from, to] of rails) {
+          railing(from, to, y);
+        }
+      },
+      key: `${key}/rails:${panes}`,
+      w: inner.w,
+      x: inner.x,
+    },
+    ...[left + 0.56, right - 0.56].map(
+      (x, index) =>
+        ({
+          y,
+          build: (kit) => {
+            hangsOver(kit, [x, y, z + d], index + Math.round(y * 7));
+          },
+          d: 1,
+          key: `${key}/green:${index}`,
+          w: 1,
+          x: x - 0.5,
+          z: z + d - 0.5,
+        }) satisfies Piece<HouseKit>
+    ),
+  ] satisfies readonly Piece<HouseKit>[];
 };
 
 const STEPS = 9;
@@ -205,17 +267,12 @@ const flightOf = (kit: HouseKit, { from, to }: Flight, isOutside: boolean) => {
   kit.lamp([x, from.z], 1.5, 0xff_d0_90, 0.5, from.y);
 };
 
-const roofOf = (kit: HouseKit, house: House, sign: string | null) => {
-  const { inner, tall } = house;
+const ROOF = COVER + 0.4;
+
+const nameOver = (kit: HouseKit, house: House, sign: string | null) => {
+  const { tall } = house;
   const { halo, lamp, m, written } = kit;
   const { high, wide, x, y, z } = signOf(house);
-  const right = inner.x + inner.w;
-  const deep = COVER + 0.4;
-
-  slab(kit, [inner.x, BACK - 0.4], [inner.w, deep], tall);
-  m.box([inner.w - 0.1, 0.03, deep - 0.3], HOUSE.shade, {
-    at: [inner.x + inner.w / 2, tall + 0.01, BACK - 0.4 + deep / 2],
-  });
 
   for (const part of [0.1, 0.5, 0.9]) {
     const at = x + (part - 0.5) * wide;
@@ -257,28 +314,84 @@ const roofOf = (kit: HouseKit, house: House, sign: string | null) => {
   }
 
   lamp([x, z + 0.2], wide * 0.5, 0xff_c8_70, 0.7, tall);
+};
 
+const tankOn = ({ m }: HouseKit, x: number, y: number) => {
   m.cyl(0.42, 0.72, HOUSE.steel, {
-    at: [right - 0.72, tall + 0.62, BACK + 0.24],
+    at: [x, y + 0.62, BACK + 0.24],
     sides: 14,
     top: 0xda_e2_ec,
   });
 
   for (const off of [-0.28, 0.28]) {
     m.box([0.06, 0.28, 0.5], HOUSE.slate, {
-      at: [right - 0.72 + off, tall + 0.13, BACK + 0.24],
+      at: [x + off, y + 0.13, BACK + 0.24],
     });
   }
+};
 
+const coolerOn = ({ m }: HouseKit, x: number, y: number) => {
   m.box([0.8, 0.5, 0.5], HOUSE.paper, {
-    at: [inner.x + 0.75, tall + 0.27, BACK + 0.2],
+    at: [x, y + 0.27, BACK + 0.2],
     bevel: 0.03,
   });
   m.cyl(0.18, 0.03, HOUSE.slate, {
-    at: [inner.x + 0.62, tall + 0.28, BACK + 0.46],
+    at: [x - 0.13, y + 0.28, BACK + 0.46],
     sides: 12,
     turn: [PI / 2, 0, 0],
   });
+};
+
+const roofPieces = (house: House, sign: string | null) => {
+  const { inner, tall } = house;
+  const { wide, x } = signOf(house);
+  const tank = inner.x + inner.w - 0.72;
+  const cooler = inner.x + 0.75;
+  const small = { d: 1, w: 1, y: tall, z: BACK - 0.4 };
+
+  return [
+    {
+      build: (kit) => {
+        slab(kit, [inner.x, BACK - 0.4], [inner.w, ROOF], tall);
+        kit.m.box([inner.w - 0.1, 0.03, ROOF - 0.3], HOUSE.shade, {
+          at: [inner.x + inner.w / 2, tall + 0.01, BACK - 0.4 + ROOF / 2],
+        });
+      },
+      d: ROOF,
+      key: "roof",
+      w: inner.w,
+      x: inner.x,
+      y: tall,
+      z: BACK - 0.4,
+    },
+    {
+      build: (kit) => {
+        nameOver(kit, house, sign);
+      },
+      d: ROOF,
+      key: `sign:${wide.toFixed(1)}`,
+      w: wide,
+      x: x - wide / 2,
+      y: tall,
+      z: BACK - 0.4,
+    },
+    {
+      ...small,
+      build: (kit) => {
+        tankOn(kit, tank, tall);
+      },
+      key: "tank",
+      x: tank - 0.5,
+    },
+    {
+      ...small,
+      build: (kit) => {
+        coolerOn(kit, cooler, tall);
+      },
+      key: "cooler",
+      x: cooler - 0.5,
+    },
+  ] satisfies readonly Piece<HouseKit>[];
 };
 
 const groundOf = (kit: HouseKit, { d, w }: House) => {
@@ -297,7 +410,7 @@ const groundOf = (kit: HouseKit, { d, w }: House) => {
 
 /** What carries the house: its floors, its walls, its stairs and its roof. */
 export const shellPieces = (house: House, sign: string | null) => {
-  const { d, inner, storeys, tall, w } = house;
+  const { d, inner, storeys, w } = house;
   const deep = d + PAVEMENT;
   const flights = flightsOf(storeys, d);
   const count = storeys.length;
@@ -313,16 +426,7 @@ export const shellPieces = (house: House, sign: string | null) => {
       x: 0,
       z: 0,
     },
-    {
-      d,
-      build: (kit) => {
-        massOf(kit, house, { front: d - STREET.deep, seed: 1, y: 0 });
-      },
-      key: "street:mass",
-      w: inner.w,
-      x: inner.x,
-      z: 0,
-    },
+    ...massPieces("street", house, { front: d - STREET.deep, seed: 1, y: 0 }),
     ...storeys.flatMap((storey, index) => {
       const flight = flights[index];
       const key = `storey:${count - index}`;
@@ -339,6 +443,12 @@ export const shellPieces = (house: House, sign: string | null) => {
           y: storey.y,
           z: storey.z,
         },
+        ...massPieces(key, house, {
+          front: storey.z - 0.06,
+          seed: Math.round(storey.y * 7),
+          y: storey.y,
+        }),
+        ...edgePieces(key, house, storey),
         ...(flight === undefined
           ? []
           : [
@@ -356,17 +466,7 @@ export const shellPieces = (house: House, sign: string | null) => {
             ]),
       ] satisfies readonly Piece<HouseKit>[];
     }),
-    {
-      build: (kit) => {
-        roofOf(kit, house, sign);
-      },
-      d: 2,
-      key: "roof",
-      w: inner.w,
-      x: inner.x,
-      y: tall,
-      z: 0,
-    },
+    ...roofPieces(house, sign),
   ] satisfies readonly Piece<HouseKit>[];
 };
 

@@ -40,7 +40,7 @@ export interface Put {
 
 /** How a face takes light. */
 export interface Glow {
-  /** How much is seen through it, as through glass, from 0 to 1. */
+  /** How much is seen through it, as through glass, from 0 to 1. At 0 that is only the holes in its picture. */
   readonly clear?: number;
   /** How much of its own colour it gives off once it is dark, from 0 to 1. */
   readonly glow?: number;
@@ -169,7 +169,7 @@ export const createMesher = (
     );
   };
 
-  const orderOf = ({ clear = 0 }: Glow) => (clear > 0 ? panes : order);
+  const orderOf = ({ clear }: Glow) => (clear === undefined ? order : panes);
 
   const part = (next: number, make: () => void) => {
     const had = owner;

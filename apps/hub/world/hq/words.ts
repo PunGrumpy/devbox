@@ -7,6 +7,8 @@ export const WORDS = {
   lift: "ลิฟต์ไม่ว่าง",
   /** "The lift is broken". Nobody has seen it work, so everybody takes the stairs. */
   liftBroken: "ลิฟต์เสีย",
+  /** "Parking", painted on the pavement for one scooter. */
+  parking: "ที่จอดรถ",
   /** "Passed", as on a stamp. */
   merged: "ผ่าน",
   plant: "ยังไม่ตาย",

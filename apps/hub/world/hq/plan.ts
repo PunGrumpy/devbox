@@ -166,8 +166,8 @@ const stacked = (drafted: readonly Floor[]) => {
 
 const overWing = ({ d, w, x, y, z }: Wing) =>
   [
-    { at: [x + w * 0.3, y - SLAB, z + d], isFoot: true },
     { at: [x + 0.5, y + 1.15, z + d - 0.5] },
+    { at: [x + w - 0.3, y + 1.15, z + d - 0.5] },
     { at: [x + w * 0.6, y - SLAB, z + d], isFoot: true },
     { at: [x + w / 2, y + 1.9, z + 0.4] },
   ] satisfies readonly Anchor[];
@@ -282,8 +282,8 @@ const sightsOf = (house: House) => {
     },
     {
       box: {
-        max: [lift.x + 1.5, top + 2.1, lift.z + 0.6],
-        min: [lift.x - 1.5, low, lift.z - 0.6],
+        max: [lift.x + 1.5, top + 2.1, lift.z + 0.72],
+        min: [lift.x - 1.5, low + 0.06, lift.z - 0.52],
       },
       id: "pet",
     },
@@ -383,12 +383,18 @@ const racksFor = ({ hasBoard, parcels }: Scene) => {
   };
 };
 
+const floorsKept = ({ rooms }: Scene, before: House | null) => {
+  const had = new Set(before?.lots.map(({ room }) => room.name));
+
+  return before !== null && had.size === rooms.length ? before.rows : null;
+};
+
 const freshFor = (scene: Scene, view: number, before: House | null) => {
   const racks = racksFor(scene);
 
   const { across, floors } = bestDraft(scene, {
     view,
-    floors: before?.rows ?? null,
+    floors: floorsKept(scene, before),
     least: racks.least,
   });
 

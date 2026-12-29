@@ -8,7 +8,7 @@ import type { Pen } from "@/world/town/pen";
 
 const HIGH = 120;
 const INK = "#2b2430";
-const CLEAR = "rgba(255, 255, 255, 0.012)";
+const CLEAR = "rgba(255, 255, 255, 0.004)";
 
 const paper = (pen: Pen, wide: number, high: number, ink: string) => {
   pen.fillStyle = ink;
