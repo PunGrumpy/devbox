@@ -976,9 +976,20 @@ describe("describeActionReply for connect", () => {
     );
   });
 
-  test("400: the token does not look like one", () => {
+  test("400: the token does not look like one, with the hub's reason", () => {
+    expect(
+      describeActionReply("connect", "", 400, {
+        error: "A token has no spaces",
+      })
+    ).toEqual(
+      outcome(
+        "That does not look like a Cloudflare API token. A token has no spaces."
+      )
+    );
     expect(describeActionReply("connect", "", 400)).toEqual(
-      outcome("That does not look like a Cloudflare API token.")
+      outcome(
+        "That does not look like a Cloudflare API token. Copy it from Cloudflare again."
+      )
     );
   });
 

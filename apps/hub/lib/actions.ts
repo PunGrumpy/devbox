@@ -481,7 +481,10 @@ export const HUB_ACTIONS = {
       ],
       [
         HTTP_BAD_REQUEST,
-        () => fail("That does not look like a Cloudflare API token."),
+        (_name, reply) =>
+          fail(
+            `That does not look like a Cloudflare API token. ${sentenceOf(reply.error, "Copy it from Cloudflare again.")}`
+          ),
       ],
       [
         HTTP_CONFLICT,

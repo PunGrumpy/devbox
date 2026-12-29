@@ -33,11 +33,13 @@ export const MAX_CLOUDFLARE_BYTES = 2048;
 
 const Connect = Schema.fromJsonString(
   Schema.Struct({
-    token: ApiToken,
+    token: Schema.String,
     account: Schema.optional(Schema.String),
     zone: Schema.optional(Schema.String),
   })
 );
+
+const isApiToken = Schema.is(ApiToken);
 
 const takeDownAsk = (method: string, raw: string) => {
   if (method !== "DELETE") {
@@ -89,6 +91,13 @@ export const cloudflareAsk = (request: HubRequest) => {
   }
 
   const { token, account, zone } = sent.value;
+
+  if (!isApiToken(token)) {
+    return refuse(
+      400,
+      "A token has no spaces and is at most 1024 characters. Copy it from Cloudflare again."
+    );
+  }
 
   return {
     token,

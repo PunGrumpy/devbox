@@ -1435,6 +1435,14 @@ describe("the Cloudflare login over the hub's API", () => {
     }
   });
 
+  test("a token that cannot be one is refused with why, in words and not as a request to send", () => {
+    for (const token of ["", `${CLOUDFLARE_TOKEN} two`, "x".repeat(1025)]) {
+      expect(errorOf(settings("PUT", JSON.stringify({ token })))).toBe(
+        "A token has no spaces and is at most 1024 characters. Copy it from Cloudflare again."
+      );
+    }
+  });
+
   test("a body longer than the hub reads: 413, and the connection closes", () => {
     const r = replied(settings("PUT", null));
     expect(r.status).toBe(413);
