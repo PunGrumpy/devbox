@@ -12,6 +12,7 @@ import { Search } from "@/components/search";
 import { SideToggle } from "@/components/side-fold";
 import { SideLists } from "@/components/side-lists";
 import { Tip } from "@/components/tip";
+import { useListed } from "@/components/use-listed";
 import { needCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
@@ -197,6 +198,7 @@ export const Nav = ({
   urgent = 0,
 }: NavListProps) => {
   const list = useRowKeys();
+  const listed = useListed(route);
   const id = useId();
   const counts = { looks, agents: needCount({ machines }) };
   const inSettings = (level ?? navLevelOf(route)) === "settings";
@@ -208,7 +210,7 @@ export const Nav = ({
       ref={list}
     >
       {inSettings ? <Back onNavigate={onNavigate} /> : null}
-      {(inSettings ? SETTINGS_GROUPS : areasFor(offers)).map(
+      {(inSettings ? SETTINGS_GROUPS : areasFor(offers, listed)).map(
         ({ areas, title }) => (
           <div
             aria-labelledby={title === null ? undefined : `${id}-${title}`}

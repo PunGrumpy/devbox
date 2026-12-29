@@ -10,11 +10,13 @@ import type { ComponentProps, PropsWithChildren } from "react";
 
 import { SidebarIcon } from "@/components/icons";
 import { Tip } from "@/components/tip";
+import { useListed } from "@/components/use-listed";
 import { needCount } from "@/lib/agents";
 import { FOLD_KEY } from "@/lib/chords";
 import type { Snapshot } from "@/lib/machines";
 import { waitsOf } from "@/lib/nav";
 import { keepFocus } from "@/lib/page-focus";
+import type { Route } from "@/lib/route";
 import {
   isFolded,
   isOver,
@@ -58,11 +60,14 @@ export const SideToggle = () => {
   );
 };
 
+const FACTORY = { kind: "agents", machine: null } satisfies Route;
+
 const ON_BUTTON = mouseOn("button");
 const ON_EDGE = mouseOn("edge");
 
 interface SideOpenerProps extends Pick<Snapshot, "machines"> {
   looks: number;
+  route: Route;
   /** How many of `looks` need the person now. */
   urgent: number;
 }
@@ -70,10 +75,17 @@ interface SideOpenerProps extends Pick<Snapshot, "machines"> {
 /**
  * The button in the top bar that brings a folded sidebar back. A mouse that rests on it has the
  * sidebar slide over the page. A dot says that something in there waits, in red when that needs the
- * person now, and the button's name says what.
+ * person now, and the button's name says what. Agents wait in the Factory's row, so they say nothing
+ * here while that row is taken out.
  */
-export const SideOpener = ({ looks, machines, urgent }: SideOpenerProps) => {
-  const agents = useMemo(() => needCount({ machines }), [machines]);
+export const SideOpener = ({
+  looks,
+  machines,
+  route,
+  urgent,
+}: SideOpenerProps) => {
+  const waiting = useMemo(() => needCount({ machines }), [machines]);
+  const agents = useListed(route)(FACTORY) ? waiting : 0;
   const { isUrgent, waits } = waitsOf({ agents, looks, urgent });
 
   const label = ["Show sidebar", ...waits].join(", ");

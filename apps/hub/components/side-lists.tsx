@@ -54,8 +54,11 @@ const useFocusAcross = (
       cameFrom.current = focused;
       list?.querySelector("a")?.focus();
     } else {
-      (
-        cameFrom.current ?? list?.querySelector<HTMLElement>("[aria-current]")
+      const from = cameFrom.current;
+
+      (from?.isConnected === true
+        ? from
+        : list?.querySelector<HTMLElement>("[aria-current]")
       )?.focus();
     }
   }, [level, lists]);
