@@ -1,4 +1,5 @@
-import { rmSync } from "node:fs";
+import { realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 import { Naming } from "@devbox/daemon/deploy/docker.ts";
 import { runDaemon } from "@devbox/daemon/main.ts";
@@ -140,6 +141,14 @@ const piped = (stdin: string | undefined) =>
         stdinIsTerminal: Effect.succeed(false),
       });
 
+const mustBeMadeUp = (home: string | undefined) => {
+  const folders = [tmpdir(), realpathSync(tmpdir())];
+
+  if (home === undefined || !folders.some((dir) => isWithin(dir, home))) {
+    throw new Error("a test names a home of its own, or it reads this one");
+  }
+};
+
 /** Every service `devbox` runs with, on the fake machine and the variables in `env`. */
 export const layerFor = (
   env: Record<string, string>,
@@ -150,8 +159,10 @@ export const layerFor = (
     stdin?: string;
     disk?: DiskCalls;
   }
-) =>
-  Layer.mergeAll(
+) => {
+  mustBeMadeUp(env.HOME);
+
+  return Layer.mergeAll(
     Layer.succeed(Output, output),
     Locations.layer,
     machineLayer(options.machine ?? makeMachine()),
@@ -166,6 +177,7 @@ export const layerFor = (
     Layer.provideMerge(Layer.merge(BunServices.layer, piped(options.stdin))),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))
   );
+};
 
 /** Starts a command that runs until stopped, such as `hub`, on the time in `options.clock`. */
 export const start = (
