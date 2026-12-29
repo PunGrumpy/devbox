@@ -302,18 +302,49 @@ const programsOf = ({ rex }: ReadMachine) =>
 const countAt = (counts: ReadonlyMap<string, number>, status: T3ThreadStatus) =>
   counts.get(status) ?? 0;
 
-const threadCountsOf = ({ t3Work }: ReadMachine) => {
-  if (t3Work === undefined || t3Work.unread !== undefined) {
-    return null;
-  }
-
-  const counts = new Map(Object.entries(t3Work.counts));
+const countsAt = (said: Readonly<Record<string, number>>) => {
+  const counts = new Map(Object.entries(said));
 
   return {
     waiting: countAt(counts, "waiting"),
     running: countAt(counts, "running"),
     failed: countAt(counts, "failed"),
     idle: countAt(counts, "idle"),
+  } satisfies Record<T3ThreadStatus, number>;
+};
+
+const threadCountsOf = ({ t3Work }: ReadMachine) => {
+  if (t3Work === undefined || t3Work.unread !== undefined) {
+    return null;
+  }
+
+  return countsAt(t3Work.counts);
+};
+
+const otherAgentsOf = ({ otherAgents }: ReadMachine) => {
+  if (otherAgents === undefined) {
+    return null;
+  }
+
+  const known = countsAt(otherAgents.counts);
+
+  const all = Object.values(otherAgents.counts).reduce(
+    (sum, count) => sum + count,
+    0
+  );
+
+  const told = Object.values(known).reduce((sum, count) => sum + count, 0);
+
+  return {
+    ...known,
+    unknown: all - told,
+    shown: otherAgents.agents
+      .slice(0, MOST_LISTED)
+      .map(({ agent, app, status }) => ({
+        agent,
+        app,
+        status: status in known ? status : "unknown",
+      })),
   };
 };
 
@@ -354,6 +385,7 @@ const detailOf = (machine: ReadMachine, snapshot: ReadSnapshot) => ({
     .slice(0, MOST_LISTED)
     .map((unit) => ({ unit })),
   programs: programsOf(machine),
+  otherAgents: otherAgentsOf(machine),
   runs: machine.runs?.slice(0, MOST_RUNS).map(runOf) ?? null,
   outages: snapshot.outages
     .filter((outage) => outage.machine === machine.name)
@@ -667,7 +699,7 @@ const READ_TOOLS: readonly ReadTool[] = [
     {
       name: "get_machine",
       title: "Get one machine",
-      description: `One machine in full: its vitals, disks, pending updates and whether it waits for a reboot, its system services with the failed ones first, the units that keep restarting, the programs in its terminals and which wait for a person, how many T3 Code threads wait for a person, run, failed or are idle, what it chose and has installed, its last ${MOST_RUNS} devbox runs with how each ended, its recent outages, and the ops it allows. read_journal works only where opsAllowed names journal. ${FROM_THE_MACHINE}`,
+      description: `One machine in full: its vitals, disks, pending updates and whether it waits for a reboot, its system services with the failed ones first, the units that keep restarting, the programs in its terminals and which wait for a person, how many T3 Code threads wait for a person, run, failed or are idle, the agents outside T3 Code with the app each runs in and whether it waits, what it chose and has installed, its last ${MOST_RUNS} devbox runs with how each ended, its recent outages, and the ops it allows. read_journal works only where opsAllowed names journal. ${FROM_THE_MACHINE}`,
     },
     OneMachine,
     ({ machine: name }, { snapshot }) =>
