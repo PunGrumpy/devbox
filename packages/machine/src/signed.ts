@@ -211,6 +211,7 @@ export type Do =
   | "leave"
   | "backup-memory"
   | "copy"
+  | "sign-in"
   | RootOp;
 
 const SignedFields = Schema.Struct({
@@ -268,6 +269,8 @@ const SignedFields = Schema.Struct({
  * A copy sends the agents, apps, tools and skills to add to what the machine has, each of them left out
  * for none, the agent accounts to add as `parseAccounts` reads them, and in `restart` a `yes` once a
  * person agreed that T3 Code restarts there, or a `no`.
+ * A sign-in names an agent account by its id in `name` and says what to do in `act`. The code a person
+ * pasted goes in `token`, which every devboxd leaves out of its log.
  */
 export type Fields = typeof SignedFields.Type;
 

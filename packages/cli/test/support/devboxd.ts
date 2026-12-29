@@ -134,6 +134,7 @@ const Asked = Schema.Struct({
   skills: Schema.optionalKey(Schema.String),
   accounts: Schema.optionalKey(Schema.String),
   restart: Schema.optionalKey(Schema.String),
+  token: Schema.optionalKey(Schema.String),
 });
 
 const SignedBody = Schema.Struct({
