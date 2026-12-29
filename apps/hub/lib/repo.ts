@@ -23,13 +23,24 @@ const withScheme = (address: string) => {
   return BARE_HOST.test(address) ? `https://${address}` : address;
 };
 
+const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
 /** The repo `typed` names: an address as git takes it, or as a browser shows a page of the repo. */
 export const addressIn = (typed: string) => {
   const [shown = ""] = typed.trim().split(/[?#]/u);
   const address = withScheme(shown.replace(/\/$/u, ""));
   const { branch, url } = ON_GITHUB.exec(address)?.groups ?? {};
 
-  return { branch: branch ?? null, url: url ?? address } satisfies RepoAddress;
+  return {
+    branch: branch === undefined ? null : decoded(branch),
+    url: url ?? address,
+  } satisfies RepoAddress;
 };
 
 const WHOLE = /^(?:https:\/\/[^/\s]+\/|git@[^:/\s]+:)[^/\s]+\/[^/\s]/u;

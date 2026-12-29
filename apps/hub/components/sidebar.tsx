@@ -26,6 +26,7 @@ import type { Route } from "@/lib/route";
 import { NO_OFFERS } from "@/lib/search";
 import type { Offers } from "@/lib/search";
 import { mouseOn, sidebar } from "@/lib/side";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 export const Wordmark = () => (
   <div className="flex items-center gap-2">
@@ -325,40 +326,44 @@ export const HubFoot = ({
   onSignOut,
   signedInAs,
   status,
-}: FootProps) => (
-  <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
-    <Menu>
-      <MenuTrigger className="hover:bg-fg/4 data-open:bg-fg/4 rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-3 py-2 pr-3 pl-2 text-left transition-[background-color] duration-(--speed-quick)">
-        <PersonMark user={signedInAs} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm">
-            {signedInAs === null
-              ? "devbox hub"
-              : signedInAs.name || signedInAs.login}
+}: FootProps) => {
+  const menu = useMenuOpen();
+
+  return (
+    <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
+      <Menu {...menu}>
+        <MenuTrigger className="hover:bg-fg/4 data-open:bg-fg/4 rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-3 py-2 pr-3 pl-2 text-left transition-[background-color] duration-(--speed-quick)">
+          <PersonMark user={signedInAs} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm">
+              {signedInAs === null
+                ? "devbox hub"
+                : signedInAs.name || signedInAs.login}
+            </span>
+            <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
+              <span className="truncate">{status}</span>
+              {failing ? <SeverityMark severity="warning" /> : null}
+            </span>
           </span>
-          <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
-            <span className="truncate">{status}</span>
-            {failing ? <SeverityMark severity="warning" /> : null}
-          </span>
-        </span>
-        <UpDownIcon className="text-muted size-4 shrink-0" />
-      </MenuTrigger>
-      <MenuContent
-        align="start"
-        className={`${POPUP} max-w-52 outline-none`}
-        side="top"
-        sideOffset={6}
-      >
-        <AccountItems
-          item={POPUP_ITEM}
-          onRefresh={onRefresh}
-          onSignOut={onSignOut}
-          signedInAs={signedInAs}
-        />
-      </MenuContent>
-    </Menu>
-  </div>
-);
+          <UpDownIcon className="text-muted size-4 shrink-0" />
+        </MenuTrigger>
+        <MenuContent
+          align="start"
+          className={`${POPUP} max-w-52 outline-none`}
+          side="top"
+          sideOffset={6}
+        >
+          <AccountItems
+            item={POPUP_ITEM}
+            onRefresh={onRefresh}
+            onSignOut={onSignOut}
+            signedInAs={signedInAs}
+          />
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+};
 
 const ACCOUNT_ITEM =
   "text-nav data-highlighted:bg-fg/8 rounded-row grid h-8 cursor-pointer items-center px-2 outline-none select-none";
@@ -381,46 +386,52 @@ const Account = ({
   onSignOut,
   signedInAs,
   status,
-}: FootProps) => (
-  <Menu onOpenChange={onMenu}>
-    <MenuTrigger
-      aria-description={status}
-      className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav relative flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
+}: FootProps) => {
+  const { onOpenChange, open } = useMenuOpen();
+
+  return (
+    <Menu
+      onOpenChange={(next, details) => {
+        onOpenChange(next, details);
+        sidebar.send(next ? "menu opens" : "menu shuts");
+      }}
+      open={open}
     >
-      <AccountMark image={signedInAs?.image ?? null} />
-      <span className="truncate">
-        {signedInAs === null
-          ? "devbox hub"
-          : signedInAs.name || signedInAs.login}
-      </span>
-      <ChevronIcon className="text-muted size-2.5 shrink-0 rotate-180" />
-      {failing ? (
-        <span className="absolute inset-y-0 left-full grid place-items-center">
-          <SeverityMark severity="warning" />
+      <MenuTrigger
+        aria-description={status}
+        className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav relative flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
+      >
+        <AccountMark image={signedInAs?.image ?? null} />
+        <span className="truncate">
+          {signedInAs === null
+            ? "devbox hub"
+            : signedInAs.name || signedInAs.login}
         </span>
-      ) : null}
-    </MenuTrigger>
-    <MenuContent
-      align="start"
-      className={`${POPUP} w-[14.125rem] origin-top-left transition-[opacity,scale] duration-(--speed-enter) outline-none data-starting-style:scale-[0.98] motion-reduce:scale-100`}
-      side="bottom"
-      sideOffset={4}
-    >
-      <AccountItems
-        item={ACCOUNT_ITEM}
-        onRefresh={onRefresh}
-        onSignOut={onSignOut}
-        signedInAs={signedInAs}
-      />
-    </MenuContent>
-  </Menu>
-);
+        <ChevronIcon className="text-muted size-2.5 shrink-0 rotate-180" />
+        {failing ? (
+          <span className="absolute inset-y-0 left-full grid place-items-center">
+            <SeverityMark severity="warning" />
+          </span>
+        ) : null}
+      </MenuTrigger>
+      <MenuContent
+        align="start"
+        className={`${POPUP} w-[14.125rem] origin-top-left transition-[opacity,scale] duration-(--speed-enter) outline-none data-starting-style:scale-[0.98] motion-reduce:scale-100`}
+        side="bottom"
+        sideOffset={4}
+      >
+        <AccountItems
+          item={ACCOUNT_ITEM}
+          onRefresh={onRefresh}
+          onSignOut={onSignOut}
+          signedInAs={signedInAs}
+        />
+      </MenuContent>
+    </Menu>
+  );
+};
 
 const ON_SIDE = mouseOn("side");
-
-const onMenu = (open: boolean) => {
-  sidebar.send(open ? "menu opens" : "menu shuts");
-};
 
 interface SidebarProps extends NavProps, FootProps {
   now: number;

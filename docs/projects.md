@@ -95,7 +95,11 @@ sudo install -d -m 700 /etc/devbox/projects
 sudo install -m 600 /dev/stdin /etc/devbox/projects/web.env
 ```
 
-A wrong line fails the deploy, which gives its number and never shows it. Removing the project leaves the file for the next project of that name, so delete it if none should have it.
+Docker reads the file, not a shell, so a line has no `export` before its name. A name is letters, digits and `_`, with no digit first and no space before the `=`. All after the `=` is the value, quotes and spaces too, up to the end of the line. The file is UTF-8 text. A name set twice shows once on the page, so set it once.
+
+One wrong line fails every deploy. The project's page and the failed deploy give its number and what is wrong with it, and never show it. The page may then leave out some names, since what follows a wrong line can be the rest of a pasted key. Correct the file on the machine, then deploy again.
+
+Removing the project leaves the file for the next project of that name, so delete it if none should have it.
 
 ## Back up its data
 

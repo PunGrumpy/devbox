@@ -114,7 +114,7 @@ const submit = async () => {
 const heldBy = (button: HTMLButtonElement) =>
   document.activeElement === button && !button.disabled;
 
-test("Make a command asks for one code however often it is pressed, and keeps the keyboard", async () => {
+test("Make the command asks for one code however often it is pressed, and keeps the keyboard", async () => {
   await show(<AddMachineSheet enroll hubKey="pub-key-123" machines={[]} />);
   await type("edge-7", "edge-7");
 
@@ -187,6 +187,7 @@ const applies = () => asked.filter((path) => path.endsWith("/apply"));
 
 const Installed = ({ on }: { on: Machine }) => (
   <SetupSection
+    hub={null}
     fleet={[]}
     hubKey="pub-key-123"
     machine={on}

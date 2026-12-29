@@ -11,6 +11,7 @@ import {
   LATE_READ,
   mayHaveRun,
   noAnswer,
+  notListed,
   unreadable,
   WAIT_MS,
 } from "@/lib/wait";
@@ -236,7 +237,7 @@ const fallbackOf = (
 ) => {
   switch (status) {
     case HTTP_NOT_FOUND: {
-      return `The hub no longer lists ${installer}.`;
+      return notListed(installer);
     }
 
     case HTTP_TOO_LARGE: {

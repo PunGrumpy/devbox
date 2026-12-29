@@ -19,8 +19,11 @@ import { RoleNote } from "@/components/role";
 import { RunLog } from "@/components/run-log";
 import { Skills } from "@/components/skills";
 import { HUB_ACTIONS, requestApply } from "@/lib/actions";
+import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
+import type { DaemonHub } from "@/lib/commands";
 import { driftSentences, missingNote, removalSentence } from "@/lib/drift";
 import type { Drift } from "@/lib/drift";
+import { opsWith } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { Spec, Tick } from "@/lib/recipe";
@@ -272,9 +275,36 @@ const ApplyPanel = ({ children, machine, state, ticks }: ApplyPanelProps) => {
   );
 };
 
+const TrustNote = ({
+  hub,
+  hubKey,
+  machine,
+}: Pick<SetupSectionProps, "hub" | "hubKey" | "machine">) => {
+  if (machine.host === undefined) {
+    return (
+      <UntrustedNote
+        hubKey={hubKey}
+        name={machine.name}
+        show={machine.spoke !== "trusted"}
+      />
+    );
+  }
+
+  const command = enrollToTrust(hub, machine, opsWith(machine, []));
+
+  return machine.spoke === "trusted" || command === null ? null : (
+    <>
+      {" "}
+      <RunOn command={command} name={machine.name} /> to update it from here.{" "}
+      {ENROLL_CAVEAT}
+    </>
+  );
+};
+
 interface SetupSectionProps {
   /** The skills the fleet's machines report, which Skills offers. */
   fleet: readonly SkillRef[];
+  hub: DaemonHub | null;
   hubKey: string | null;
   machine: Machine;
   setup: ReturnType<typeof useApply>;
@@ -288,6 +318,7 @@ interface SetupSectionProps {
  */
 export const SetupSection = ({
   fleet,
+  hub,
   hubKey,
   machine,
   setup,
@@ -295,13 +326,7 @@ export const SetupSection = ({
   const { apply, dispatch, state } = setup;
   const ticks = ticksOf(state, chosenSpec(machine));
 
-  const trust = (
-    <UntrustedNote
-      hubKey={hubKey}
-      name={machine.name}
-      show={machine.spoke !== "trusted"}
-    />
-  );
+  const trust = <TrustNote hub={hub} hubKey={hubKey} machine={machine} />;
 
   if (ticks === null) {
     return (

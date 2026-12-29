@@ -41,7 +41,7 @@ const Code = Schema.Struct({ code: Schema.String });
 const Token = Schema.Struct({ token: Schema.String });
 
 const OLDER =
-  "edge-7 runs a devboxd older than connections. Root on edge-7 updates it with daemon.sh, then try again.";
+  "The devboxd on edge-7 is too old for telling what it talks to, so nothing was done. Root on edge-7 updates it with the install command, which docs/daemon.md has in full. Then try again.";
 
 const OUTSIDE = "198.51.100.9";
 const VISITOR = "203.0.113.7";
@@ -272,7 +272,7 @@ describe("an Owner who asks what a machine talks to", () => {
     expect(reply.status).toBe(403);
 
     expect(readJson(ErrorSaid, reply.body).error).toBe(
-      "edge-7 does not allow connections. Root on edge-7 allows it with devboxd enroll --ops."
+      "edge-7 does not allow telling what it talks to, so nothing was done. Root on edge-7 can allow it: docs/daemon.md and the page of edge-7 on this hub say how."
     );
   });
 
@@ -302,7 +302,7 @@ describe("an Owner who asks what a machine talks to", () => {
       400,
       "this spoke does not do that",
       409,
-      "edge-7 has no devboxd, which is what takes connections from a hub. Install devboxd there with daemon.sh, then try again.",
+      "edge-7 does not run devboxd, which a hub needs for telling what it talks to, so nothing was done. docs/daemon.md says how to install it.",
     ],
   ])(
     "whose machine answers %d %j gets %d",

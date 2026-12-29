@@ -388,7 +388,9 @@ describe("Deploy", () => {
 
     expect(said()).toContain("Deploying release 4");
     expect(sent.some((each) => each.includes("project-log"))).toBe(false);
-    expect(said()).toContain("project-secret or backup-project");
+    expect(said()).toContain(
+      "writing a project's secrets or backing a project up"
+    );
   });
 });
 
@@ -471,7 +473,7 @@ describe("a machine that takes no deploys from the hub", () => {
     expect(button("Deploy")).toBeUndefined();
     expect(button("Roll back")).toBeUndefined();
     expect(said()).toContain(
-      "does not allow project, remove-project, deploy, project-log, project-secret or backup-project"
+      "does not allow setting up a project, removing a project, deploying, reading what a project printed, writing a project's secrets or backing a project up"
     );
     expect(said()).toContain(
       "--ops journal,project,remove-project,deploy,project-log,project-secret,backup-project"
@@ -541,8 +543,8 @@ describe("the Logs tab", () => {
     await mount(allowing("edge-7", "deploy"), `${AT}/logs`);
 
     expect(reads()).toEqual([]);
-    expect(said()).toContain("does not allow project-log");
-    expect(said()).not.toContain("remove-project");
+    expect(said()).toContain("does not allow reading what a project printed");
+    expect(said()).not.toContain("removing a project");
   });
 });
 

@@ -11,7 +11,7 @@ import { provisionReducer, START, takenName } from "@/lib/provision";
 import type { ProvisionEvent } from "@/lib/provision";
 
 import { machine } from "./support/machine";
-import { settledStep, step } from "./support/step";
+import { settle, settledStep, step } from "./support/step";
 
 let answer = { body: "{}", status: 503 };
 const asked: string[] = [];
@@ -174,13 +174,22 @@ describe("a hub that cannot make the code", () => {
     expect(html).not.toContain("<form");
   });
 
-  test("with no key says to set one", () => {
-    const html = renderToStaticMarkup(
-      <NewMachine enroll hubKey={null} machines={[]} way="provider" />
-    );
+  test("with no key says to set one", async () => {
+    const root = createRoot(document.body);
 
-    expect(html).toContain("HUB_KEY");
-    expect(html).not.toContain("<form");
+    await settledStep(() => {
+      root.render(
+        <NewMachine enroll hubKey={null} machines={[]} way="provider" />
+      );
+    });
+    await settle();
+
+    expect(document.body.textContent).toContain("HUB_KEY");
+    expect(document.querySelector("form")).toBeNull();
+
+    await settledStep(() => {
+      root.unmount();
+    });
   });
 
   test.each([
@@ -301,6 +310,7 @@ describe("the form", () => {
 
     expect(asked).toEqual(["/api/enroll"]);
     expect(words()).toContain("devbox provision apply edge-7.json");
+    expect(words()).toContain("Run this in bash or zsh, in the folder");
     expect(words()).toContain("Waiting for edge-7 to connect");
     expect(words()).not.toContain(CODE);
     expect(document.activeElement?.textContent).toContain("Copy code");

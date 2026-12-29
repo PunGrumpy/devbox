@@ -5,6 +5,7 @@ import type { Ref } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { MoreIcon } from "@/components/icons";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 /** One line of a `MoreMenu`. */
 export interface Choice {
@@ -45,16 +46,17 @@ export const MoreMenu = ({
   onTakeBack,
   ref,
   tabIndex,
-}: MoreMenuProps) =>
-  choices.length === 0 ? null : (
-    <Menu
-      onOpenChange={(open, details) => {
-        if (open && asking) {
-          details.cancel();
-          onTakeBack();
-        }
-      }}
-    >
+}: MoreMenuProps) => {
+  const menu = useMenuOpen(() => {
+    if (asking) {
+      onTakeBack();
+    }
+
+    return asking;
+  });
+
+  return choices.length === 0 ? null : (
+    <Menu {...menu}>
       <MenuTrigger
         aria-busy={busy}
         aria-label={`More actions for ${name}`}
@@ -84,3 +86,4 @@ export const MoreMenu = ({
       </MenuContent>
     </Menu>
   );
+};

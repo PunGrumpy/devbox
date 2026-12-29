@@ -1,22 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { stripVTControlCharacters } from "node:util";
 
-import { runDaemon } from "@devbox/daemon/main.ts";
 import { AGENTS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
 import { ROOT_OPS, WORKSPACE_ENTRY } from "@devbox/machine/signed.ts";
 import { TOOLS } from "@devbox/machine/tool-list.ts";
-import { Console, Effect } from "effect";
 
 import { Role } from "../src/hub/roles.ts";
 import { SIGNED_IN } from "./support/callers.ts";
-import { makeMachine } from "./support/host.ts";
+import { commandsOf, helpOf, wrongWith } from "./support/commands.ts";
 import { KNOWN_MACHINE, received, workerHub } from "./support/hubs.ts";
 import { memoryKv } from "./support/kv.ts";
-import { capture, daemonLayer, devbox } from "./support/run.ts";
 import { BOTH_TOKENS } from "./support/tokens.ts";
 
 const ROOT = path.join(import.meta.dir, "../../..");
@@ -87,133 +83,6 @@ const rowsOf = (page: string, heading: string) => {
           .trim()
       )
   );
-};
-
-const helps = new Map<string, Promise<string>>();
-
-const daemonHelp = async (named: readonly string[]) => {
-  const said: string[] = [];
-
-  await Effect.runPromise(
-    runDaemon([...named, "--help"]).pipe(
-      Effect.provideService(Console.Console, {
-        ...console,
-        log: (...args: readonly unknown[]) => {
-          said.push(args.join(" "));
-        },
-      }),
-      Effect.provide(daemonLayer(makeMachine(), capture().output))
-    )
-  );
-
-  return stripVTControlCharacters(said.join("\n"));
-};
-
-const devboxHelp = async (named: readonly string[]) => {
-  const machine = makeMachine();
-
-  const { out } = await devbox({ HOME: machine.home }, [...named, "--help"], {
-    machine,
-  });
-
-  return out;
-};
-
-const PROGRAMS = { devbox: devboxHelp, devboxd: daemonHelp } as const;
-
-type Program = keyof typeof PROGRAMS;
-
-const helpOf = async (program: Program, named: readonly string[]) => {
-  const key = [program, ...named].join(" ");
-  const asked = helps.get(key) ?? PROGRAMS[program](named);
-
-  helps.set(key, asked);
-
-  return await asked;
-};
-
-const subcommandsIn = (help: string) =>
-  [
-    ...(help.split("SUBCOMMANDS\n")[1] ?? "").matchAll(/^ {2}(?<name>\S+)/gmu),
-  ].map((match) => match.groups?.name ?? "");
-
-interface Named {
-  readonly named: readonly string[];
-  readonly unknown: string | null;
-}
-
-const commandIn: (
-  program: Program,
-  words: readonly string[],
-  named?: readonly string[]
-) => Promise<Named> = async (program, words, named = []) => {
-  const [word = "", ...rest] = words;
-  const below = subcommandsIn(await helpOf(program, named));
-
-  if (below.includes(word)) {
-    return await commandIn(program, rest, [...named, word]);
-  }
-
-  return {
-    named,
-    unknown: below.length > 0 && /^[a-z]/u.test(word) ? word : null,
-  };
-};
-
-const GLOBAL_FLAGS = new Set(["--help", "--version"]);
-
-const takes = (help: string, flag: string) =>
-  GLOBAL_FLAGS.has(flag) ||
-  new RegExp(`^ +${flag.replace("--no-", "--(?:no-)?")}\\b`, "mu").test(help);
-
-const wrongWith = async (program: Program, words: readonly string[]) => {
-  const { named, unknown } = await commandIn(program, words);
-
-  if (unknown !== null) {
-    return [`${[program, ...named].join(" ")} has no ${unknown}`];
-  }
-
-  const help = await helpOf(program, named);
-
-  return words.flatMap((word) => {
-    const flag = /^\[?(?<flag>--[a-z][a-z0-9-]*)/u.exec(word)?.groups?.flag;
-
-    return flag === undefined || takes(help, flag)
-      ? []
-      : [`${[program, ...named].join(" ")} takes no ${flag}`];
-  });
-};
-
-const PROGRAM_NAMES = ["devbox", "devboxd"] as const;
-
-const startsACommand = (before: readonly string[]) => {
-  const last = before.at(-1) ?? "";
-
-  return (
-    last === "" ||
-    ["&&", "sudo"].includes(last) ||
-    before.at(-2)?.endsWith("ssh") === true ||
-    /^(?:--preserve-env|DEVBOX_JOIN)=/u.test(last)
-  );
-};
-
-const commandsOf = (line: string) => {
-  const words = line.trim().split(/\s+/u);
-
-  return PROGRAM_NAMES.flatMap((program) => {
-    const at = words.findIndex(
-      (word, index) =>
-        word.split("/").at(-1) === program &&
-        startsACommand(words.slice(0, index))
-    );
-
-    const after = words.slice(at + 1);
-    const end = after.findIndex((word) => /^(?:[|&#<]|\S+;$)/u.test(word));
-
-    return at === -1
-      ? []
-      : [{ program, words: after.slice(0, end === -1 ? undefined : end) }];
-  });
 };
 
 describe("a command in the docs is one devbox has", () => {

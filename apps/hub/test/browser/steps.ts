@@ -1,6 +1,8 @@
 import type { Random } from "../../../../packages/cli/test/search/search";
-import { DATASETS } from "../../dev/datasets";
+import { LONG_DATABASE } from "../../dev/databases";
+import { calledIn, DATASETS } from "../../dev/datasets";
 import type { Dataset } from "../../dev/datasets";
+import { LONG_PROJECT } from "../../dev/projects";
 import type { Look } from "./screen";
 import { SPOTS } from "./side";
 import type { Spot } from "./side";
@@ -104,6 +106,21 @@ const HIDDEN = [
   "#/topology #/agents",
   "#/machines #/dotfiles #/agents #/backups #/storage #/topology",
 ] as const;
+
+const LONG_THINGS = new Map([
+  ["shop", LONG_PROJECT],
+  ["shop-db", LONG_DATABASE],
+]);
+
+/** The demo's `address` as `dataset` writes it, which has other names for some machines and the shop. */
+export const addressIn = (dataset: Dataset, address: string) =>
+  address.replaceAll(/[^/?&=]+/gu, (word) => {
+    const called =
+      (dataset === "worst" ? LONG_THINGS.get(word) : undefined) ??
+      calledIn(dataset, word);
+
+    return called === word ? word : encodeURIComponent(called);
+  });
 
 /** Where a run opens the hub, as whom and on what screen. */
 export const opening = (random: Random) => {

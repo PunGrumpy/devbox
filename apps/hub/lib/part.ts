@@ -7,14 +7,14 @@ export type PartState<Part> =
 /**
  * A part of the page that only some visitors need, as a store React can follow. It is fetched once
  * somebody subscribes or asks for it, so a page without it pays nothing for it. One that did not
- * arrive can be asked for again, which a component of React's own `lazy` cannot. `follow` hears of
- * it and does not ask.
+ * arrive can be asked for again, which a component of React's own `lazy` cannot. `ask` is done once
+ * it is there or has failed, whoever asked first. `follow` hears of it and does not ask.
  */
 export const createPart = <Part>(load: () => Promise<Part>) => {
   const listeners = new Set<() => void>();
   const first: PartState<Part> = { kind: "coming" };
   let state: PartState<Part> = first;
-  let isAsked = false;
+  let asked: Promise<void> | null = null;
 
   const set = (next: PartState<Part>) => {
     state = next;
@@ -25,8 +25,6 @@ export const createPart = <Part>(load: () => Promise<Part>) => {
   };
 
   const fetchIt = async () => {
-    isAsked = true;
-
     try {
       set({ kind: "there", part: await load() });
     } catch {
@@ -35,9 +33,8 @@ export const createPart = <Part>(load: () => Promise<Part>) => {
   };
 
   const ask = async () => {
-    if (!isAsked) {
-      await fetchIt();
-    }
+    asked ??= fetchIt();
+    await asked;
   };
 
   const follow = (listener: () => void) => {

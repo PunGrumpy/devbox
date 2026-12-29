@@ -17,6 +17,7 @@ interface SelectProps {
   disabled?: boolean;
   /** What the trigger shows after the chosen label. A chevron that points down by default. */
   icon?: ReactNode;
+  knownBy?: "date" | "name";
   /** Names the select. It shows beside or above the trigger, or only to assistive tech. */
   label: string;
   labelShown: boolean;
@@ -37,6 +38,7 @@ export const Select = ({
   className,
   disabled = false,
   icon = DOWN,
+  knownBy,
   label,
   labelShown,
   onChoose,
@@ -67,7 +69,7 @@ export const Select = ({
         {chosen?.state}
         {icon}
       </SelectTrigger>
-      <OptionList options={options} />
+      <OptionList knownBy={knownBy} options={options} />
     </Root>
   );
 };

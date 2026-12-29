@@ -5,7 +5,13 @@ import type { Item } from "@/lib/attention";
 import { sizeText } from "@/lib/disk-size";
 import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import { countWords } from "@/lib/host";
-import { formatGb, meter, shareOf, workedAt } from "@/lib/machines";
+import {
+  formatGb,
+  machineCounts,
+  meter,
+  shareOf,
+  workedAt,
+} from "@/lib/machines";
 import type { Level, Machine } from "@/lib/machines";
 import type { Route } from "@/lib/route";
 import type { Row } from "@/lib/table";
@@ -227,22 +233,21 @@ export interface Figure {
 const PERCENT = 100;
 
 const onlineFigure = (machines: readonly Machine[]) => {
-  const offline = machines.filter(({ state }) => state === "offline");
-  const online = machines.length - offline.length;
-  const [first] = offline;
+  const { all, offline, online } = machineCounts(machines);
+  const first = machines.find(({ state }) => state === "offline");
 
   const named =
-    offline.length === 1 && first !== undefined
+    offline === 1 && first !== undefined
       ? `${first.name} is offline`
-      : `${offline.length} are offline`;
+      : `${offline} are offline`;
 
   return {
-    fill: (online / machines.length) * PERCENT,
+    fill: (online / all) * PERCENT,
     label: "Machines",
     level: "ok",
     note: first === undefined ? "None is offline" : named,
     to: { kind: "machines", state: first === undefined ? null : "offline" },
-    unit: `of ${machines.length} online`,
+    unit: `of ${all} online`,
     value: String(online),
   } satisfies Figure;
 };

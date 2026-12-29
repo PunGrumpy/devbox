@@ -15,7 +15,7 @@ import type { Role } from "@/lib/roles";
 import { agree, button, press, question } from "./support/buttons";
 import { createDrawing } from "./support/drawing";
 import { brokenPlace, placeOf } from "./support/places";
-import { settledStep } from "./support/step";
+import { settle, settledStep } from "./support/step";
 import { typeIn } from "./support/type-in";
 
 const ADDRESS = "https://hooks.slack.com/services/made-up/address";
@@ -363,6 +363,7 @@ describe("connecting a service", () => {
       status: 503,
     };
     await submit();
+    await settle();
 
     expect(document.querySelector("form")).toBeNull();
     expect(document.querySelector("pre")?.textContent).toContain(

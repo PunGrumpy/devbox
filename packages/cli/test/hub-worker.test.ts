@@ -1788,7 +1788,7 @@ describe("a signed action over a machine's socket", () => {
 
     const noSocket = replyOf(askUpdate(kv, "edge-8", [peer]));
     expect(noSocket.status).toBe(409);
-    expect(String(noSocket.body)).toContain("edge-8 has no devbox spoke");
+    expect(String(noSocket.body)).toContain("edge-8 does not answer this hub");
 
     const untrusting = replyOf(askUpdate(kv, "edge-7", [reported("edge-7")]));
     expect(untrusting.status).toBe(409);

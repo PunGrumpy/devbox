@@ -112,9 +112,6 @@ export interface EnvDraft {
   readonly replace: boolean;
 }
 
-/** What an address goes to unless the person says another. */
-export const EMPTY_ENV = { env: USUAL_ENV, replace: false } satisfies EnvDraft;
-
 /** What a project's env file holds under a name a database's address would go to. */
 export type EnvStand =
   | { readonly kind: "free" }
@@ -161,6 +158,28 @@ export const envStand = (
   return (
     project.secrets.includes(env) ? { kind: "set" } : { kind: "free" }
   ) satisfies EnvStand;
+};
+
+const envIn = (name: string) =>
+  `${/^\d/u.test(name) ? "DB_" : ""}${name.toUpperCase().replaceAll("-", "_")}_URL`;
+
+/**
+ * The name to offer for the address of the database called `name` in `project`: the usual one, and
+ * where the project has that already, one made from the database's own name.
+ */
+export const freeEnv = (
+  project: Pick<Project, "machine" | "name" | "secrets">,
+  databases: readonly FleetDatabase[],
+  name: string
+) => {
+  const own = name === "" ? USUAL_ENV : envIn(name);
+  const numbered = Array.from({ length: 9 }, (_, at) => `${own}_${at + 2}`);
+
+  return (
+    [USUAL_ENV, own, ...numbered].find(
+      (env) => envStand(env, project, databases, name).kind === "free"
+    ) ?? USUAL_ENV
+  );
 };
 
 /** The databases on `project`'s machine that it is connected to, each with its connection. */
