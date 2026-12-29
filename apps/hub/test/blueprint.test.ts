@@ -5,7 +5,6 @@ import path from "node:path";
 import { z } from "zod";
 
 import {
-  applyCommand,
   blueprintSchema,
   EMPTY_DRAFT,
   fileNameOf,
@@ -16,6 +15,7 @@ import {
   textOfFile,
 } from "@/lib/blueprint";
 import type { Draft } from "@/lib/blueprint";
+import { applyCommand } from "@/lib/commands";
 
 const ROOT = path.join(import.meta.dir, "..", "..", "..");
 

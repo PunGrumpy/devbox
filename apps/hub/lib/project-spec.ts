@@ -1,8 +1,11 @@
 import { z } from "zod";
 
+import { either } from "@/lib/count";
+import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import type { RepoAddress } from "@/lib/repo";
 import { nameIn } from "@/lib/typed-name";
+import { compareVersions } from "@/lib/version";
 
 // WARNING: a machine refuses a project by its own copy of these rules in packages/machine/src/project.ts; test/project-spec.test.ts holds the two to the same samples.
 const NAME = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/u);
@@ -28,8 +31,9 @@ const SSH_REPO = z
 const BRANCH = z
   .string()
   .regex(
-    /^(?!.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$/u
-  );
+    /^(?!@$|.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9_#@+][A-Za-z0-9._/#@+-]{0,99}$/u
+  )
+  .regex(/^(?!HEAD$|(?:.*\/)?\.|.*\.lock\/)/u);
 
 const IMAGE = z.string().regex(/^[a-z0-9][A-Za-z0-9._:/@-]{0,299}$/u);
 const HEALTH = z.string().regex(/^\/[A-Za-z0-9._~/-]{0,199}$/u);
@@ -163,6 +167,26 @@ const addressSchema = z.object({
 export const takesRepo = ({ branch, url }: RepoAddress) =>
   addressSchema.safeParse({ url, branch: branch === "" ? null : branch })
     .success;
+
+/** The last devboxd that refuses a branch with `#`, `@` or `+` in it. */
+export const PLAIN_BRANCH_UNTIL = "0.2.0";
+
+/**
+ * What to do about a branch with a letter the devboxd of `machine` is too old to take, or null where
+ * it takes the branch. One that does not say its version is older than any that takes them.
+ */
+export const oldBranchProblem = (
+  { daemon, name }: Pick<Machine, "daemon" | "name">,
+  branch: string
+) => {
+  const letters = [...new Set(branch.match(/[#@+]/gu))];
+
+  const order = compareVersions(daemon?.version ?? "", PLAIN_BRANCH_UNTIL);
+
+  return letters.length === 0 || (order !== null && order > 0)
+    ? null
+    : `devbox on ${name} is too old to take ${either(letters)} in a branch. Root on ${name} updates it with daemon.sh, then it takes this branch.`;
+};
 
 /** What a project was last asked to be, as the form starts from it. */
 export const draftOf = ({

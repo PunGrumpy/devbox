@@ -364,11 +364,15 @@ describe("a request for a machine passes one admission step", () => {
       );
 
       expect(untrusted.status).toBe(409);
-      expect(errorOf(untrusted)).toBe("edge-8 does not trust this hub's key.");
+      expect(errorOf(untrusted)).toBe(
+        "edge-8 does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it."
+      );
 
       const none = reply(request("POST", `/api/machines/edge-9/${action}`));
 
-      expect(errorOf(none)).toBe("edge-9 has no devbox spoke that answers.");
+      expect(errorOf(none)).toBe(
+        "The daemon on edge-9 does not answer this hub, so nothing was done. Check that edge-9 is on, then try again. If you code on it, run devbox up there."
+      );
     }
   });
 

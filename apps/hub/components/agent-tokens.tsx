@@ -35,6 +35,12 @@ import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
+import {
+  FEW_SETTINGS,
+  ShowAllRow,
+  useFirstRows,
+  useIsNew,
+} from "@/components/show-all";
 import { useStillRows } from "@/components/still-rows";
 import { TabSection, TOOL_SELECT } from "@/components/tab-parts";
 import {
@@ -634,9 +640,21 @@ type Opened =
   | { readonly form: "change"; readonly had: Limits }
   | { readonly form: "replace" };
 
-const TokenRow = ({ onMade, onSettled, projects, said, token }: TokenProps) => {
+interface TokenRowProps extends TokenProps {
+  asked: Opened | null;
+  onAsk: (asked: Opened | null) => void;
+}
+
+const TokenRow = ({
+  asked,
+  onAsk,
+  onMade,
+  onSettled,
+  projects,
+  said,
+  token,
+}: TokenRowProps) => {
   const mayChange = useMay();
-  const [asked, setAsked] = useState<Opened | null>(null);
   const [removal, setRemoval] = useState<"asking" | "idle" | "sending">("idle");
   const { attach, element, ref } = useAnchor();
   const opened = mayChange("change-agent-token") ? asked : null;
@@ -645,7 +663,7 @@ const TokenRow = ({ onMade, onSettled, projects, said, token }: TokenProps) => {
   useFocusNext(ref, opened !== null || removal !== "idle");
 
   const close = () => {
-    setAsked(null);
+    onAsk(null);
   };
 
   const remove = async () => {
@@ -655,7 +673,7 @@ const TokenRow = ({ onMade, onSettled, projects, said, token }: TokenProps) => {
   };
 
   const replace = () => {
-    setAsked({ form: "replace" });
+    onAsk({ form: "replace" });
   };
 
   if (opened?.form === "change") {
@@ -719,7 +737,7 @@ const TokenRow = ({ onMade, onSettled, projects, said, token }: TokenProps) => {
                 key: "change",
                 label: "Change",
                 onSelect: () => {
-                  setAsked({ form: "change", had: token });
+                  onAsk({ form: "change", had: token });
                 },
               },
               ...(token.ended
@@ -773,7 +791,26 @@ interface TokenListProps extends Omit<TokenProps, "token"> {
   tokens: readonly AgentToken[] | null;
 }
 
+const NO_FORMS: ReadonlyMap<string, Opened> = new Map();
+
 const TokenList = ({ isAsking, said, tokens, ...rest }: TokenListProps) => {
+  const [forms, setForms] = useState(NO_FORMS);
+  const list = useId();
+  const isNew = useIsNew(tokens?.map(({ id }) => id) ?? null);
+
+  const { shown, toggle } = useFirstRows(tokens ?? [], {
+    few: FEW_SETTINGS,
+    isKept: ({ id }) => isNew(id) || forms.has(id) || said?.about === id,
+  });
+
+  const ask = (id: string, asked: Opened | null) => {
+    setForms((was) => {
+      const others = [...was].filter(([key]) => key !== id);
+
+      return new Map(asked === null ? others : [...others, [id, asked]]);
+    });
+  };
+
   if (tokens === null) {
     return isAsking ? <SettingWords names={LIST_WORDS} /> : null;
   }
@@ -781,15 +818,20 @@ const TokenList = ({ isAsking, said, tokens, ...rest }: TokenListProps) => {
   return tokens.length === 0 ? (
     <EmptyCard>No agent has a token of its own yet.</EmptyCard>
   ) : (
-    <SettingCard>
-      {tokens.map((token) => (
+    <SettingCard id={list}>
+      {shown.map((token) => (
         <TokenRow
+          asked={forms.get(token.id) ?? null}
           key={token.id}
+          onAsk={(asked) => {
+            ask(token.id, asked);
+          }}
           said={said?.about === token.id ? said : null}
           token={token}
           {...rest}
         />
       ))}
+      <ShowAllRow list={list} toggle={toggle} what="tokens" />
     </SettingCard>
   );
 };

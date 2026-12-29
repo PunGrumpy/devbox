@@ -18,9 +18,9 @@ It also reports what your coding agents are at, for the **Factory** page:
 > [!IMPORTANT]
 > The titles of T3 Code's threads and of the other agents' sessions leave the machine, and T3 Code or an agent may name one after the start of its prompt. So do the names you gave a herdr workspace, an Orca worktree, a tmux session or a Rex session. devbox hides emails and the secrets it can tell in all of them. No message, whole path, command line, repository owner or account email leaves. Whoever opens the hub's page or reaches port 3782 on the machine can read the titles and the names. An [agent that reads the hub](hub.md#let-an-agent-read-the-hub) gets only how many threads and agents are at each status, and of the agents outside T3 Code which each is and the app it runs in.
 
-On Linux it also reports who can log in, for the [**Users** tab](#who-can-log-in-to-a-machine). A Mac sends nothing of its users.
+On Linux it also reports who can log in, for the [**Users** tab](#who-can-log-in-to-a-machine). A Mac [sends nothing of its users](machine.md#what-a-mac-does-not-have).
 
-`devbox up --spoke` keeps it running. `devbox up --no-spoke` removes it.
+`devbox up --spoke` keeps it running, but [on a Mac you start it yourself](machine.md#what-a-mac-does-not-have). `devbox up --no-spoke` removes it.
 
 To let the hub change a machine, the machine has to trust the hub's key:
 

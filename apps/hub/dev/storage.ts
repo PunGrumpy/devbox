@@ -436,7 +436,7 @@ export const cleanOp = async (request: Request, op: CleanOp) => {
   if (!allows(machine)) {
     return refuse(
       HTTP_FORBIDDEN,
-      `${name} lets this hub read its workspace's log and board, and ask nothing else of it. Root on ${name} allows the rest with devboxd enroll --ops workspace.`
+      `${name} lets this hub read its workspace's log and board, and ask nothing else of it, so nothing was done. Root on ${name} can allow the rest, and docs/daemon.md says how.`
     );
   }
 

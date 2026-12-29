@@ -5,7 +5,7 @@ import type { Access, Allowed, Door, Waiting } from "@/lib/access";
 import type { Guest } from "@/lib/auth";
 import { ROLES } from "@/lib/roles";
 
-import { datasetOf } from "./datasets";
+import { datasetOf, LONG_EMAIL } from "./datasets";
 import type { Dataset } from "./datasets";
 import { letIn, loginsIn, takeOut } from "./people";
 import { refuse } from "./refuse";
@@ -41,6 +41,14 @@ const waiting = (id: string, login: string, note: string, hours: number) => {
     note,
   } satisfies Waiting;
 };
+
+const NOTE_MAX = 200;
+
+const LONG_NOTE =
+  `https://tickets.northwind-industries-holdings.example.com/browse/ONBOARDING-1284?focusedCommentId=${"3f1c9a527d1e4c0b".repeat(8)}`.slice(
+    0,
+    NOTE_MAX
+  );
 
 const CLOSED: Access = { allowed: [], door: "invited", requests: [] };
 
@@ -81,18 +89,18 @@ const kept = new Map<Dataset, Access>([
     "worst",
     {
       allowed: [
-        row("1", "account", "a".repeat(39), "owner", 1),
         row(
-          "2",
-          "email",
-          "bartholomew.fitzgerald@northwind-industries-holdings.example.com",
-          "member",
+          "1",
+          "account",
+          "konstantin-papadopoulos-northwind-indus",
+          "owner",
           1
         ),
+        row("2", "email", LONG_EMAIL, "member", 1),
         row(
           "3",
           "domain",
-          `${"long-label-".repeat(5)}x.northwind-industries-holdings.example.com`,
+          "customer-onboarding-and-billing-support-europe.northwind-industries-holdings.example.com",
           "viewer",
           1240
         ),
@@ -100,7 +108,12 @@ const kept = new Map<Dataset, Access>([
       ],
       door: "requests",
       requests: [
-        waiting("18446744073709551615", "w".repeat(39), "W".repeat(200), 330),
+        waiting(
+          "18446744073709551615",
+          "wilhelmina-featherstonehaugh-fitzgerald",
+          LONG_NOTE,
+          330
+        ),
         waiting(
           "8",
           "j",

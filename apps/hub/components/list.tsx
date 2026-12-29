@@ -32,6 +32,7 @@ import { bringClear } from "@/lib/clear";
 import { fadesAcross, setFades } from "@/lib/fade";
 import type { Filled } from "@/lib/filled";
 import { quoted } from "@/lib/search";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 /** A link or button in a line of text, such as an `EmptyCard`'s way out of a filter that matches nothing. */
 export const TEXT_LINK =
@@ -394,6 +395,7 @@ const RADIO =
 /**
  * A toolbar's Sort button, which names the sort the list has, as ServerOS's does, and opens a menu
  * of every sort, then the direction. A new sort opens on its own first direction.
+ * It closes on a choice, so the next press lands where it is made.
  */
 export const SortMenu = <Key extends string>({
   direction,
@@ -402,10 +404,11 @@ export const SortMenu = <Key extends string>({
   sorts,
   value,
 }: SortMenuProps<Key>) => {
+  const menu = useMenuOpen();
   const chosen = sorts.find(({ key }) => key === value);
 
   return (
-    <Menu>
+    <Menu {...menu}>
       <MenuTrigger className={TOOL_BUTTON}>
         <Solid className="text-muted size-4 shrink-0" name="sort" />
         <span className="sr-only">{`${label} `}</span>
@@ -432,6 +435,7 @@ export const SortMenu = <Key extends string>({
           {sorts.map((sort) => (
             <MenuRadioItem
               className={`${POPUP_ITEM} ${RADIO}`}
+              closeOnSelect
               key={sort.key}
               value={sort.key}
             >
@@ -456,6 +460,7 @@ export const SortMenu = <Key extends string>({
           {DIRECTIONS.map((way) => (
             <MenuRadioItem
               className={`${POPUP_ITEM} ${RADIO}`}
+              closeOnSelect
               key={way.key}
               value={way.key}
             >

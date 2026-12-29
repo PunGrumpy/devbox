@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
   eligibleActions,
-  leaveCommand,
   removalOf,
   removalWords,
   requestAction,
 } from "@/lib/actions";
+import { leaveCommand } from "@/lib/commands";
 import type { Machine } from "@/lib/machines";
 
 import { machine } from "./support/machine";

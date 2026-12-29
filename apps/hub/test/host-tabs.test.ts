@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { exactTime } from "@/lib/activity";
+import { enrollCommand, joinCommand } from "@/lib/commands";
 import { disksOf } from "@/lib/disks";
 import {
   allowedOps,
@@ -9,8 +10,6 @@ import {
   canReadJournal,
   canRestart,
   enrollAgain,
-  enrollCommand,
-  joinCommand,
   glanceOf,
   isStale,
   nextProcessSort,
@@ -403,7 +402,7 @@ describe("why the hub would refuse an op", () => {
         why: "not-allowed",
       })
     ).toBe(
-      "edge-7 does not allow restart-unit or journal, so the hub cannot ask for it."
+      "edge-7 does not allow restarting a service or reading a journal, so the hub cannot ask for it."
     );
   });
 
@@ -528,31 +527,54 @@ describe("the devboxd enroll the page offers to copy", () => {
   const HUB = { key: KEY, url: "https://hub.example.com" };
 
   test("names the hub, its key, the machine's name and the ops", () => {
-    expect(enrollCommand(HUB, "edge-7-root", ["journal", "updates"])).toBe(
+    expect(
+      enrollCommand(HUB, { name: "edge-7-root" }, ["journal", "updates"])
+    ).toBe(
       `sudo devboxd enroll --hub https://hub.example.com --trust=${KEY} --name edge-7-root --ops journal,updates`
     );
   });
 
+  test("says whose workspace the machine carries, which enroll refuses to guess", () => {
+    const workspace = { user: "dev" };
+
+    expect(enrollCommand(HUB, { name: "edge-7", workspace }, ["journal"])).toBe(
+      `sudo devboxd enroll --hub https://hub.example.com --trust=${KEY} --name edge-7 --ops journal --workspace dev`
+    );
+    expect(
+      enrollCommand(
+        HUB,
+        { name: "edge-7", workspace: { user: "dev; reboot" } },
+        ["journal"]
+      )
+    ).toBeNull();
+  });
+
   test("is not offered where the page cannot fill in the hub, its key or the name", () => {
-    expect(enrollCommand(null, "edge-7", ["journal"])).toBeNull();
+    expect(enrollCommand(null, { name: "edge-7" }, ["journal"])).toBeNull();
     expect(
-      enrollCommand({ ...HUB, key: "short" }, "edge-7", ["journal"])
+      enrollCommand({ ...HUB, key: "short" }, { name: "edge-7" }, ["journal"])
     ).toBeNull();
     expect(
-      enrollCommand({ ...HUB, key: `${KEY.slice(1)};` }, "edge-7", ["journal"])
-    ).toBeNull();
-    expect(
-      enrollCommand({ ...HUB, url: "https://hub.example.com/x" }, "edge-7", [
+      enrollCommand({ ...HUB, key: `${KEY.slice(1)};` }, { name: "edge-7" }, [
         "journal",
       ])
     ).toBeNull();
     expect(
-      enrollCommand({ ...HUB, url: "http://hub.example.com" }, "edge-7", [
-        "journal",
-      ])
+      enrollCommand(
+        { ...HUB, url: "https://hub.example.com/x" },
+        { name: "edge-7" },
+        ["journal"]
+      )
     ).toBeNull();
-    expect(enrollCommand(HUB, "edge 7", ["journal"])).toBeNull();
-    expect(enrollCommand(HUB, "edge-7", [])).toBeNull();
+    expect(
+      enrollCommand(
+        { ...HUB, url: "http://hub.example.com" },
+        { name: "edge-7" },
+        ["journal"]
+      )
+    ).toBeNull();
+    expect(enrollCommand(HUB, { name: "edge 7" }, ["journal"])).toBeNull();
+    expect(enrollCommand(HUB, { name: "edge-7" }, [])).toBeNull();
   });
 
   test("never lacks --hub or --trust when it is offered", () => {
@@ -562,7 +584,9 @@ describe("the devboxd enroll the page offers to copy", () => {
       { ...HUB, key: "" },
       { ...HUB, url: "" },
       { key: KEY, url: "http://localhost:3790" },
-    ].flatMap((hub) => enrollCommand(hub, "edge-7", ["journal"]) ?? []);
+    ].flatMap(
+      (hub) => enrollCommand(hub, { name: "edge-7" }, ["journal"]) ?? []
+    );
 
     expect(offered.length).toBeGreaterThan(0);
 

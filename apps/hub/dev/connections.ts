@@ -9,7 +9,6 @@ const DAY = 24 * HOUR;
 
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
-const HTTP_CONFLICT = 409;
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
@@ -186,14 +185,13 @@ const REFUSALS = [
   ],
   [HTTP_SERVER_ERROR, " could not write its action log, so it ran nothing."],
   [HTTP_GATEWAY_TIMEOUT, " did not answer in time."],
-  [HTTP_NOT_FOUND, "'s devboxd does not do connections."],
   [
-    HTTP_CONFLICT,
-    " runs a devboxd older than connections. Root on it updates it with daemon.sh, then try again.",
+    HTTP_NOT_FOUND,
+    " runs a devboxd too old for telling what it talks to, so nothing was done. Root there updates it with the install command, which docs/daemon.md has in full. Then try again.",
   ],
   [
     HTTP_FORBIDDEN,
-    " does not trust this hub's key. Root on it trusts it with devboxd enroll --trust.",
+    " does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.",
   ],
 ] as const;
 

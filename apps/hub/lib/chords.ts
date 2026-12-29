@@ -40,6 +40,10 @@ export const keyOf = ({ code, key }: Pick<KeyboardEvent, "code" | "key">) =>
     ? (MARKS.get(code) ?? code.replace("Key", "").toLowerCase())
     : key.toLowerCase();
 
+/** Whether `event` is Ctrl+K, or Command and K, which opens search from anywhere. */
+export const isSearchChord = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) && keyOf(event) === "k";
+
 const isPageKey = (key: string): key is keyof typeof PAGES =>
   Object.hasOwn(PAGES, key);
 

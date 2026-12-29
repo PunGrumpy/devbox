@@ -193,7 +193,7 @@ export const OWNERS_ONLY = "An owner of this hub also sees what talks to what.";
 /** Why the hub does not ask `name` what it talks to, and what root there does about an old devboxd. */
 export const untoldSentence = (name: string, untold: Untold) =>
   untold.why === "too-old"
-    ? `devboxd ${untold.version} on ${name} cannot tell what it talks to, and a newer one can. Root on ${name} updates it with daemon.sh, and then allows connections with devboxd enroll.`
+    ? `devboxd ${untold.version} on ${name} cannot tell what it talks to, and a newer one can. Root on ${name} updates it, and then lets this hub ask.`
     : withheldSentence(name, untold);
 
 /** When a talk was last seen, in the words that stand at its end. */

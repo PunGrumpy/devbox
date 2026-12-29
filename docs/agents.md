@@ -63,7 +63,7 @@ Claude Code says its own title and status wherever it runs. Codex does while its
 - devbox sees only the agents of the user it runs as. Those of root or of another person on the machine are not on the page.
 - An agent that another agent started is not a row of its own.
 - devbox only reads. It starts no agent, changes no settings, adds no hook, and opens no login.
-- On a Mac an agent that says nothing for itself has no project.
+- On [a Mac](machine.md#what-a-mac-does-not-have) an agent that says nothing for itself has no project.
 
 [What of it leaves the machine](manage-machines.md#vitals-updates-and-pairing) says which names and titles the hub gets. A machine with an older devbox shows T3 Code and Rex alone, until you [update it](machine.md#update-a-machine).
 

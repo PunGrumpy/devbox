@@ -155,10 +155,12 @@ describe("canApply", () => {
 const TICK_PATH = "M2 6.4l2.6 2.6L10 3.4";
 
 const NO_SKILLS: readonly SkillRef[] = [];
+const HUB = { key: "k".repeat(43), url: "https://hub.example.com" };
 
 const Section = ({ fleet, m }: { fleet: readonly SkillRef[]; m: Machine }) => (
   <SetupSection
     fleet={fleet}
+    hub={HUB}
     hubKey="-pub-key-123"
     machine={m}
     setup={useApply(m)}
@@ -273,6 +275,31 @@ describe("SetupSection", () => {
     expect(html).toContain("--trust=-pub-key-123");
   });
 
+  test("a machine devboxd carries says the enroll that makes it trust the hub, since devbox up leaves that alone there", () => {
+    const carried = machine({
+      host: {
+        disks: [],
+        ops: ["journal"],
+        ports: [],
+        processes: [],
+        receivedAt: "2026-12-09T11:00:00.000Z",
+        root: true,
+        services: [],
+        swap: { total: 0, used: 0 },
+        updates: null,
+      },
+      spoke: "untrusted",
+      workspace: { heardAt: null, missing: null, user: "dev" },
+    });
+
+    const text = textOf(render(carried));
+
+    expect(text).toContain(
+      `Run sudo devboxd enroll --hub ${HUB.url} --trust=${HUB.key} --name edge-7 --ops journal,workspace --workspace dev on edge-7 to update it from here.`
+    );
+    expect(text).not.toContain("devbox up --spoke");
+  });
+
   test("shows the run log as soon as an accepted Apply names its run", () => {
     let state: SetupState = setupStart({ chosen: HAS, runs: null });
     state = setupReducer(state, { runs: null, type: "sending" });
@@ -287,6 +314,7 @@ describe("SetupSection", () => {
     const html = renderToStaticMarkup(
       <SetupSection
         fleet={NO_SKILLS}
+        hub={HUB}
         hubKey="-pub-key-123"
         machine={machine()}
         setup={{

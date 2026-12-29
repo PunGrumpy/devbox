@@ -25,8 +25,10 @@ import {
   Step,
 } from "@/components/form";
 import { ACTION, PRIMARY } from "@/components/frame";
+import { Help } from "@/components/help";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
+import { Late } from "@/components/late";
 import { AccountsFollow, LikeStep } from "@/components/like-machine";
 import { RunMark } from "@/components/mark";
 import { AllowedOps } from "@/components/op-ticks";
@@ -199,7 +201,7 @@ const buttonOf = (sheet: Sheet, run: Run) => {
 
   return sheet.phase.kind === "expired"
     ? "Make a new command"
-    : "Make a command";
+    : "Make the command";
 };
 
 const pasteNote = (enroll: boolean, run: Run, phase: Phase) => {
@@ -372,13 +374,18 @@ export const InstallStep = ({
   );
 };
 
-const Waiting = ({ name }: { name: string }) => (
+const Waiting = ({ enroll, name }: { enroll: boolean; name: string }) => (
   <div className={`flex flex-col gap-1 ${ARRIVE}`}>
     <p className="text-fg flex items-start gap-2 text-sm">
       <RunMark status="running" />
       {`Waiting for ${name} to connect…`}
     </p>
-    <p className="text-muted text-sm">Keep this open.</p>
+    <p className="text-muted text-sm">
+      {enroll
+        ? "Keep this open."
+        : `Keep this open. This hub finds a machine through Tailscale, so ${name} has to be on your tailnet, under that name.`}
+    </p>
+    <Late daemon={enroll ? "devboxd" : "spoke"} />
   </div>
 );
 
@@ -392,6 +399,7 @@ const NO_MACHINES: readonly Machine[] = [];
 
 interface ArrivalStepProps {
   dispatch: Dispatch<SheetEvent>;
+  enroll: boolean;
   /** The machine the new one starts out like, or null for devbox's defaults. */
   from?: Machine | null;
   machines?: readonly Machine[];
@@ -406,6 +414,7 @@ interface ArrivalStepProps {
  */
 export const ArrivalStep = ({
   dispatch,
+  enroll,
   from = null,
   machines = NO_MACHINES,
   number = 2,
@@ -422,7 +431,9 @@ export const ArrivalStep = ({
   return (
     <Step number={number} title="It connects to this hub">
       <output aria-live="polite" className="flex flex-col gap-2">
-        {arrival.kind === "waiting" ? <Waiting name={arrival.name} /> : null}
+        {arrival.kind === "waiting" ? (
+          <Waiting enroll={enroll} name={arrival.name} />
+        ) : null}
         {arrival.kind === "unsure" ? (
           <span
             className={`text-fg block text-sm ${ARRIVE}`}
@@ -798,6 +809,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
           )}
           <ArrivalStep
             dispatch={dispatch}
+            enroll={enroll}
             from={from === null || takesPlaceOf(from, sheet) ? null : from}
             machines={machines}
             number={first + 1}
@@ -853,10 +865,8 @@ export const AddMachineSheet = ({
   }
 
   return (
-    <p className="text-muted bg-page px-4 py-4 text-sm">
-      {enroll
-        ? "Set the HUB_KEY secret on the Worker to see the command that adds a machine."
-        : "This hub does not say its key. Update devbox on the hub machine to see the command that adds a machine."}
-    </p>
+    <div className="text-muted bg-page px-4 py-4 text-sm">
+      <Help kind={enroll ? "no-hub-key" : "unsaid-hub-key"} />
+    </div>
   );
 };

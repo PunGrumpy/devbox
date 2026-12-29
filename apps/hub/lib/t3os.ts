@@ -100,7 +100,8 @@ const standingOf = (version: string, latest: string | null) => {
 /**
  * What a machine's Overview says of its t3os, or null on a machine without it: its version beside
  * the newest one the hub knows, and the checks of `t3os doctor` that did not pass. The check of
- * the version is left out where the hub says itself that a newer one is out.
+ * the version is left out where the hub says itself that a newer one is out, and a detail that an
+ * earlier check has said already is not said again.
  */
 export const t3osOf = (
   machine: Machine,
@@ -120,12 +121,16 @@ export const t3osOf = (
   );
 
   return {
-    checks: failed.slice(0, MOST_SHOWN).map(({ check, detail, status }) => ({
-      check,
-      detail,
-      label: LABELS.get(check) ?? check,
-      state: STATES.get(status) ?? status,
-    })),
+    checks: failed
+      .slice(0, MOST_SHOWN)
+      .map(({ check, detail, status }, at) => ({
+        check,
+        detail: failed.slice(0, at).some((before) => before.detail === detail)
+          ? ""
+          : detail,
+        label: LABELS.get(check) ?? check,
+        state: STATES.get(status) ?? status,
+      })),
     more: Math.max(0, failed.length - MOST_SHOWN),
     newer: behind ? latest : null,
     said: saidOf(machine, failed.length, now),

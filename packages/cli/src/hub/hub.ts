@@ -23,6 +23,7 @@ import { MAX_SETUP_BYTES } from "@devbox/machine/setup.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { dnsKey } from "@devbox/machine/vitals.ts";
 import {
+  Cause,
   Config,
   DateTime,
   Effect,
@@ -265,6 +266,16 @@ const bodyLimitOf = (method: string, pathname: string) => {
 
 const isApi = (pathname: string) =>
   pathname === "/api" || pathname.startsWith("/api/");
+
+const failedOn = (method: string) =>
+  method === "GET"
+    ? "The hub failed on this. Its log says where."
+    : "The hub failed on this, and may have done part of it. Its log says where.";
+
+const THROWN_AT = /^ +(?<place>at .+:\d+:\d+\)?)$/mu;
+
+const placeOf = ({ name, stack = "" }: Error) =>
+  `${name} ${THROWN_AT.exec(stack)?.groups?.place ?? ""}`.trim();
 
 const onlyPost = refuse(405, "Use POST.", { allow: "POST" });
 const onlyGet = refuse(405, "Use GET.", { allow: "GET" });
@@ -961,10 +972,18 @@ export const hub = Command.make(
           return yield* answer(routed, asking);
         });
 
-        Effect.runCallbackWith(context)(replied, {
+        const logged = Effect.tapCause(replied, (cause) => {
+          const failure = Cause.squash(cause);
+
+          return out.warn(
+            `the hub failed on ${method} ${pathname}: ${failure instanceof Error ? placeOf(failure) : "no error"}`
+          );
+        });
+
+        Effect.runCallbackWith(context)(logged, {
           onExit: (exit) => {
             if (Exit.isFailure(exit)) {
-              respond({ status: 500, headers: TEXT, body: "the hub failed\n" });
+              respond(refuse(500, failedOn(method)));
             } else if (exit.value instanceof Response) {
               void sendResponse(res, exit.value);
             } else {

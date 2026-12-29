@@ -4,7 +4,7 @@ import { isEmail } from "@/lib/invites";
 import type { Invite } from "@/lib/invites";
 import { ROLES } from "@/lib/roles";
 
-import { datasetOf } from "./datasets";
+import { datasetOf, LONG_EMAIL } from "./datasets";
 import type { Dataset } from "./datasets";
 import { join, loginsIn, roleIn } from "./people";
 import { refuse } from "./refuse";
@@ -58,15 +58,7 @@ const kept = new Map<Dataset, readonly Invite[]>([
   ],
   [
     "worst",
-    [
-      open(
-        "1",
-        "bartholomew.fitzgerald@northwind-industries-holdings.example.com",
-        "member",
-        71
-      ),
-      open("2", "j", "owner", 0.4),
-    ],
+    [open("1", LONG_EMAIL, "member", 71), open("2", "j", "owner", 0.4)],
   ],
 ]);
 

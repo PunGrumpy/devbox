@@ -2,11 +2,12 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import type { Report } from "@devbox/machine/fleet.ts";
 import type { Inventory } from "@devbox/machine/inventory.ts";
+import { MAX_HOST_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Schema } from "effect";
 
 import {
   enroll,
-  joinsOnce,
+  listsOnce,
   revoke,
   stillJoined,
   take as joinWith,
@@ -180,6 +181,28 @@ describe("the rows the hub on Cloudflare reads", () => {
     expect(all - one).toBe(2 * (MACHINES - 1));
   });
 
+  test("are none for an inventory it passes over, and none for the page to say so, once it has read which it does", async () => {
+    const passing = await hubWith(1);
+    const [machine] = passing.joined;
+    const tooLong = `{"kind":"host"${" ".repeat(MAX_HOST_FRAME_BYTES)}}`;
+
+    const says = (frame: string) => async () => {
+      machine?.end.say(frame);
+      await passing.settle();
+
+      return null;
+    };
+
+    const page = async () => await passing.page("GET", "/api/machines");
+    const before = await passing.readBy(page);
+    await says(tooLong)();
+    await page();
+
+    expect(await passing.readBy(says(tooLong))).toBe(0);
+    expect(await passing.readBy(page)).toBe(before);
+    expect(passing.keys()).toContain("host-passed-over:edge-0");
+  });
+
   test("leave the day's samples out when the page asks for the projects", async () => {
     const machines = await hub.readBy(
       async () => await hub.page("GET", "/api/machines")
@@ -195,7 +218,7 @@ describe("the rows the hub on Cloudflare reads", () => {
 
 describe("a hub that remembers who holds a join token", () => {
   test("knows none holds one once it is deleted, and who does once it is written", () => {
-    const { kv } = joinsOnce(memoryKv());
+    const { kv } = listsOnce(memoryKv());
     const machine = [{ name: "edge-7" }];
 
     const joins = () => {

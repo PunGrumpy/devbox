@@ -43,6 +43,7 @@ Use the part before you draw one.
 | The question before an act | `Ask` | `actions.tsx` |
 | A button that waits for its answer | `BusyLabel` | `frame.tsx` |
 | Rows under a title and a count | `Band`, with `ROW_GRID` for each row | `band.tsx`, `frame.tsx` |
+| The first rows of a long list, and the button for the rest | `useFirstRows` with `ShowAll`, or `ShowAllRow` in a `SettingCard` | `show-all.tsx` |
 | The name and the tabs of one thing's page | `PageTop`, `PageTabs`, `TabPanel` | `page-tabs.tsx` |
 | A mark on a tab | `Failed`, `Going`, `Waiting` | `page-tabs.tsx` |
 | A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
