@@ -60,6 +60,11 @@ export interface Patch {
   readonly z: number;
 }
 
+/** A floor that is paved, by its middle, and how high it lies. */
+export interface Level extends Patch {
+  readonly y: number;
+}
+
 /** The lot of one machine. `x` and `z` are its back left corner. */
 export interface Lot {
   readonly at: number;
@@ -132,6 +137,8 @@ export interface Ground {
   /** Where what takes merged work away waits. */
   readonly bay: Patch;
   readonly d: number;
+  /** The two floors that are paved, where they are not all of it and the road before it. */
+  readonly floors?: readonly [Level, Level];
   readonly lanes: readonly number[];
   readonly lots: readonly Lot[];
   readonly road: Patch;

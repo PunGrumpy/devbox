@@ -1,148 +1,240 @@
+import { smooth } from "@/world/engine/motion";
 import type { Pose, Vec2 } from "@/world/engine/types";
-import { FLANK, STAIRS, STOREYS, STREET } from "@/world/hq/house";
-import type { House, Storey } from "@/world/hq/house";
+import {
+  CORNERS,
+  GARDEN,
+  HAMMOCK,
+  LIFT,
+  MAIN,
+  MAT,
+  PAD,
+  POOL,
+  ROOM,
+  STEPS,
+  WALL,
+} from "@/world/hq/floor";
+import type { Patch } from "@/world/town/plan";
 
-const ASIDE = 0.24;
-const BEHIND = 0.5;
-const EDGE = 0.12;
-const SAME = 0.05;
-const NEAR = 1.6;
-const FOOT = { from: 0.15, to: 0.62 };
+const CELL = 0.25;
+const ACROSS = Math.ceil((MAIN.w + 1) / CELL);
+const ALONG = Math.ceil((PAD.z + PAD.r + 1) / CELL);
+const THROUGH = 9;
+const NEXT = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+] as const;
 
-/** Where the street has its lane, from the front of the house on. */
-export const LANE = 1.2;
+const isWithin = (x: number, z: number, own: Patch) =>
+  Math.abs(x - own.x) < own.w / 2 && Math.abs(z - own.z) < own.d / 2;
 
-/** One flight of the stairs, from its upper end to its lower one. */
-export interface Flight {
-  readonly from: { readonly y: number; readonly z: number };
-  readonly to: { readonly y: number; readonly z: number };
-}
+const isOnPad = (x: number, z: number) =>
+  Math.hypot(x - PAD.x, z - PAD.z) < PAD.r - 0.25;
 
-/** The stairs beside the house: a landing at each storey, and a flight from each to the next. */
-export const flightsOf = (
-  storeys: readonly Pick<Storey, "lane" | "y">[],
-  front: number
-) =>
-  storeys.map(({ lane, y }, index) => {
-    const next = storeys[index + 1];
+const isOnSteps = (x: number, z: number) =>
+  z > MAIN.d - 0.3 &&
+  ((x > STEPS.garden.from + 0.2 &&
+    x < STEPS.garden.to - 0.2 &&
+    z < GARDEN.z + 0.5) ||
+    (x > STEPS.pad.from + 0.2 && x < STEPS.pad.to - 0.2 && z < PAD.z - 1));
 
-    return {
-      from: { y, z: lane + STAIRS.half },
-      to:
-        next === undefined
-          ? { y: 0, z: front + FOOT.to }
-          : { y: next.y, z: next.lane - STAIRS.half },
-    } satisfies Flight;
-  });
+const isFloor = (x: number, z: number) =>
+  (x > 0.2 && x < MAIN.w - 0.2 && z > 0.2 && z < MAIN.d - 0.35) ||
+  (x > GARDEN.x + 0.2 &&
+    x < GARDEN.x + GARDEN.w - 0.2 &&
+    z > GARDEN.z + 0.2 &&
+    z < GARDEN.z + GARDEN.d - 0.2) ||
+  isOnPad(x, z) ||
+  isOnSteps(x, z);
 
-const onStairs = (flights: readonly Flight[], z: number) => {
-  let y = flights[0]?.from.y ?? 0;
+const THINGS = [
+  { d: WALL.d * 2, w: WALL.w * 2, x: WALL.x, z: 0 },
+  { d: LIFT.d * 2, w: LIFT.w, x: LIFT.x, z: 0 },
+  { d: LIFT.long, w: 1, x: LIFT.x, z: LIFT.d + LIFT.long / 2 },
+  {
+    d: ROOM.d + 0.3,
+    w: ROOM.w + 0.3,
+    x: ROOM.x + ROOM.w / 2,
+    z: ROOM.z + ROOM.d / 2,
+  },
+  { d: 1.7, w: 4, x: CORNERS.long.x, z: CORNERS.long.z },
+  { d: 1.4, w: 2, x: CORNERS.high.x, z: CORNERS.high.z },
+  CORNERS.bench,
+  { d: 1, w: 3.6, x: HAMMOCK.x, z: HAMMOCK.z },
+  { d: 1.6, w: 2, x: MAT.x, z: MAT.z },
+] satisfies readonly Patch[];
 
-  for (const { from, to } of flights) {
-    if (z >= to.z) {
-      ({ y } = to);
-    } else if (z > from.z) {
-      return from.y + ((z - from.z) / (to.z - from.z)) * (to.y - from.y);
-    } else {
-      return y;
-    }
+const ROUNDS = [
+  { r: 2.1, x: CORNERS.ring.x, z: CORNERS.ring.z },
+  { r: POOL.r + 0.15, x: POOL.x, z: POOL.z },
+  { r: 1.55, x: PAD.x, z: PAD.z + 0.2 },
+];
+
+const costAt = (x: number, z: number) => {
+  if (!isFloor(x, z)) {
+    return null;
   }
 
-  return y;
+  const isIn =
+    THINGS.some((own) => isWithin(x, z, own)) ||
+    ROUNDS.some((own) => Math.hypot(x - own.x, z - own.z) < own.r);
+
+  return isIn ? THROUGH : 1;
 };
 
-/** How high the floor is at a point of the house, by the storey that somebody at `y` is on. */
-export const groundIn = (storeys: readonly Storey[], front: number) => {
-  const flights = flightsOf(storeys, front);
+const COSTS = Array.from({ length: ACROSS * ALONG }, (_, index) =>
+  costAt(
+    ((index % ACROSS) + 0.5) * CELL,
+    (Math.floor(index / ACROSS) + 0.5) * CELL
+  )
+);
 
-  return (x: number, z: number, y: number) => {
-    if (x < FLANK.left - EDGE) {
-      return onStairs(flights, z);
-    }
+const cellOf = (x: number, z: number) => {
+  let best = 0;
+  let least = Number.POSITIVE_INFINITY;
 
-    const floors = [
-      ...(z > front - STREET.deep ? [0] : []),
-      ...storeys.flatMap((storey) =>
-        z > storey.z - EDGE && z < storey.z + storey.d + EDGE ? [storey.y] : []
-      ),
-    ];
-
-    const [nearest = 0] = floors.toSorted(
-      (one, other) => Math.abs(one - y) - Math.abs(other - y)
+  for (const [index, cost] of COSTS.entries()) {
+    const off = Math.hypot(
+      ((index % ACROSS) + 0.5) * CELL - x,
+      (Math.floor(index / ACROSS) + 0.5) * CELL - z
     );
 
-    return nearest;
-  };
-};
-
-const storeyAt = (storeys: readonly Storey[], { x, y }: Pose) =>
-  x < FLANK.left - EDGE
-    ? undefined
-    : storeys.find((storey) => Math.abs(storey.y - y) < STOREYS.rise / 2);
-
-const wingAt = ({ wings }: Storey, x: number) =>
-  wings.find((wing) => x >= wing.x && x <= wing.x + wing.w);
-
-const outOf = (storey: Storey, { x, z }: Pose, toX: number) => {
-  const wing = wingAt(storey, x);
-
-  if (wing === undefined || z > storey.lane) {
-    return [
-      [x, z],
-      [x, storey.lane],
-    ] satisfies readonly Vec2[];
+    if (cost !== null && off < least) {
+      best = index;
+      least = off;
+    }
   }
 
-  const isLeft = Math.abs(toX - wing.x) < Math.abs(toX - wing.x - wing.w);
-  const aisle = isLeft ? wing.x + ASIDE : wing.x + wing.w - ASIDE;
-
-  return [
-    [x, z],
-    [x, z - BEHIND],
-    [aisle, z - BEHIND],
-    [aisle, storey.lane],
-  ] satisfies readonly Vec2[];
+  return best;
 };
 
-/** The way from one pose to another: out to the lane of a storey, along the stairs, and in again. */
-export const wayIn = (
-  { d, storeys }: Pick<House, "d" | "storeys">,
-  from: Pose,
-  to: Pose
-) => {
-  const up = storeyAt(storeys, from);
-  const down = storeyAt(storeys, to);
-  const isSame = up === down;
-  const street = d + LANE;
+const middleOf = (index: number) =>
+  [
+    ((index % ACROSS) + 0.5) * CELL,
+    (Math.floor(index / ACROSS) + 0.5) * CELL,
+  ] satisfies Vec2;
 
-  const reach = (storey: Storey | undefined, at: Pose, toX: number) =>
-    storey === undefined
-      ? ([
-          [at.x, at.z],
-          [at.x, street],
-        ] satisfies readonly Vec2[])
-      : outOf(storey, at, toX);
+const routeOf = (from: number, to: number) => {
+  const far = new Map([[from, 0]]);
+  const before = new Map<number, number>();
+  const open = new Set([from]);
+  const [toX, toZ] = middleOf(to);
 
-  const out = reach(up, from, isSame ? to.x : STAIRS.x);
-  const back = reach(down, to, isSame ? from.x : STAIRS.x);
+  const left = (index: number) => {
+    const [x, z] = middleOf(index);
 
-  const stairs = [
-    [STAIRS.x, up?.lane ?? street],
-    [STAIRS.x, down?.lane ?? street],
+    return Math.hypot(x - toX, z - toZ) / CELL;
+  };
+
+  while (open.size > 0) {
+    let at = -1;
+    let least = Number.POSITIVE_INFINITY;
+
+    for (const index of open) {
+      const cost = (far.get(index) ?? 0) + left(index);
+
+      if (cost < least) {
+        at = index;
+        least = cost;
+      }
+    }
+
+    if (at === to) {
+      break;
+    }
+
+    open.delete(at);
+
+    for (const [dx, dz] of NEXT) {
+      const x = (at % ACROSS) + dx;
+      const next = at + dx + dz * ACROSS;
+      const cost = COSTS[next];
+
+      if (x >= 0 && x < ACROSS && cost !== undefined && cost !== null) {
+        const all = (far.get(at) ?? 0) + Math.hypot(dx, dz) * cost;
+
+        if (all < (far.get(next) ?? Number.POSITIVE_INFINITY)) {
+          far.set(next, all);
+          before.set(next, at);
+          open.add(next);
+        }
+      }
+    }
+  }
+
+  const route = [to];
+
+  for (
+    let at = before.get(to);
+    at !== undefined && at !== from;
+    at = before.get(at)
+  ) {
+    route.push(at);
+  }
+
+  return route.toReversed().map(middleOf);
+};
+
+const isClear = ([x, z]: Vec2, [toX, toZ]: Vec2) => {
+  const steps = Math.ceil(Math.hypot(toX - x, toZ - z) / 0.12);
+
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const part = step / Math.max(1, steps);
+
+    return costAt(x + (toX - x) * part, z + (toZ - z) * part) === 1;
+  }).every(Boolean);
+};
+
+/** The way from one pose to another over the floor and its decks, round all that stands there. */
+export const wayOver = (from: Pose, to: Pose) => {
+  const start = [from.x, from.z] satisfies Vec2;
+  const end = [to.x, to.z] satisfies Vec2;
+
+  const points = [
+    start,
+    ...routeOf(cellOf(...start), cellOf(...end)),
+    end,
   ] satisfies readonly Vec2[];
 
-  const isNear = isSame && Math.hypot(from.x - to.x, from.z - to.z) < NEAR;
+  const kept: Vec2[] = [start];
 
-  const points: readonly Vec2[] = isNear
-    ? [
-        [from.x, from.z],
-        [to.x, to.z],
-      ]
-    : [...out, ...(isSame ? [] : stairs), ...back.toReversed()];
+  for (let at = 0; at < points.length - 1;) {
+    let next = at + 1;
 
-  return points.filter(([x, z], index) => {
-    const [beforeX, beforeZ] = points[index - 1] ?? [x, z];
+    for (let far = points.length - 1; far > next; far -= 1) {
+      const [one, other] = [points[at], points[far]];
 
-    return index === 0 || Math.hypot(x - beforeX, z - beforeZ) >= SAME;
-  });
+      if (one !== undefined && other !== undefined && isClear(one, other)) {
+        next = far;
+      }
+    }
+
+    const point = points[next];
+
+    if (point !== undefined) {
+      kept.push(point);
+    }
+
+    at = next;
+  }
+
+  return kept;
+};
+
+/** How high the floor is at a point. */
+export const heightAt = (x: number, z: number) => {
+  if (z < MAIN.d - 0.05) {
+    return 0;
+  }
+
+  if (x < GARDEN.x + GARDEN.w + 0.3) {
+    return GARDEN.y * smooth(MAIN.d - 0.05, GARDEN.z + 0.45, z);
+  }
+
+  return PAD.y * smooth(MAIN.d - 0.05, PAD.z - PAD.r + 0.4, z);
 };

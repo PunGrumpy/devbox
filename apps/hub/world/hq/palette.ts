@@ -10,35 +10,38 @@ export interface Suite {
   readonly wall: number;
 }
 
-/** The colours of the headquarters. The house is white by day and dark blue once it is night. */
+/**
+ * The colours of the headquarters: a deep petrol that rules, teak, and two accents, marigold and aqua. Its
+ * stone is lighter by day.
+ */
 export const HOUSE = {
-  brass: 0xd9_a7_4a,
-  brick: 0xc8_9a_66,
-  coal: 0x2c_30_3c,
-  coffee: 0x6a_44_2a,
-  cream: 0xfa_f3_e4,
-  glass: both(0xbf_e2_f2, 0x7f_a4_ff),
+  aqua: 0x4f_d0_cc,
+  brass: 0xe0_ac_4c,
+  coal: 0x20_2c_34,
+  coffee: 0x5c_3c_28,
+  cream: 0xfa_f1_de,
+  deck: both(0xd8_9c_62, 0xa8_74_4c),
+  floor: both(0x35_66_6e, 0x1f_48_54),
+  frame: both(0x24_46_50, 0x14_30_3a),
+  glass: both(0xbf_e6_ee, 0x7f_c4_e0),
   leaf: 0x4f_9a_52,
-  leafDark: 0x35_78_44,
+  leafDark: 0x2f_74_4a,
   leafPale: 0x8c_c4_62,
   lit: 0xff_dc_9a,
-  marigold: 0xf7_a8_1c,
-  night: both(0x9a_d2_f2, 0x26_36_78),
-  oak: 0xd9_ac_74,
-  oakDark: 0xa8_7a_4c,
-  oakPale: 0xee_cf_a2,
+  marigold: 0xff_b3_26,
+  oak: 0xc8_8a_52,
+  oakDark: 0x8c_5a_36,
+  oakPale: 0xe6_b8_80,
   paper: 0xfd_fa_f2,
-  pavement: both(0xd8_d3_c8, 0x62_68_8c),
-  pot: 0xe6_e0_d4,
-  shade: both(0xdd_d8_cc, 0x44_4e_80),
+  pot: 0xe8_dc_c8,
   sky: 0x4a_9c_dc,
-  slate: 0x5a_62_74,
-  steel: 0xc2_ca_d6,
-  street: both(0xbc_ba_b4, 0x46_4e_82),
+  slate: 0x4a_5c_68,
+  steel: 0xb4_c4_cc,
+  stone: both(0x2c_56_60, 0x16_36_42),
+  stoneDark: both(0x20_42_4c, 0x0e_26_30),
   teal: 0x2f_a0_98,
-  tube: both(0xc4_ec_e2, 0x6c_f0_cc),
-  wall: both(0xf8_f5_ee, 0x58_64_9c),
-  yellow: 0xfa_ce_3c,
+  white: 0xff_ff_ff,
+  yellow: 0xff_c8_38,
 };
 
 /** What a storey can be done in. */
@@ -98,43 +101,43 @@ export type SuiteId = keyof typeof SUITES;
 /** The ids of the suites, in the order that a person picks from. */
 export const SUITE_IDS = [
   "sky",
-  "marigold",
-  "lagoon",
-  "violet",
   "leaf",
+  "violet",
   "copper",
-  "navy",
   "mint",
+  "navy",
+  "lagoon",
+  "marigold",
 ] as const satisfies readonly SuiteId[];
 
 /** From where the one light with a shadow comes, by day and by night. */
-export const SUN = [6.4, 9.6, 9.2] as const;
+export const SUN = [-7.2, 11, 6.4] as const;
 
 export const LIGHT = {
   day: {
-    ambient: 0.35,
-    lamp: 0.25,
+    ambient: 0.3,
+    lamp: 0.12,
     rim: 0.1,
     rimInk: 0xff_ff_ff,
-    shadow: 0.62,
-    sky: 0xe4_f0_ff,
-    skyFrom: 0xf0_dc_c0,
-    skyPower: 2.1,
+    shadow: 0.78,
+    sky: 0xe2_f0_ff,
+    skyFrom: 0xe0_c4_a0,
+    skyPower: 2,
     spill: 0xff_e4_b4,
-    sun: 0xff_f2_da,
-    sunPower: 2.7,
+    sun: 0xff_f0_d4,
+    sunPower: 2.9,
   },
   night: {
-    ambient: 0.12,
-    lamp: 2.6,
-    rim: 0.5,
+    ambient: 0.14,
+    lamp: 2.3,
+    rim: 0.55,
     rimInk: 0xff_d2_96,
-    shadow: 0.85,
-    sky: 0x8a_98_e4,
-    skyFrom: 0x3c_40_78,
-    skyPower: 0.95,
+    shadow: 0.88,
+    sky: 0x8c_b4_e4,
+    skyFrom: 0x2c_4a_5c,
+    skyPower: 1.1,
     spill: 0xff_c8_7c,
-    sun: 0xa8_bc_ff,
-    sunPower: 1.05,
+    sun: 0xb8_d4_ff,
+    sunPower: 1.35,
   },
 } as const satisfies Record<string, Light>;

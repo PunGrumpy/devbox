@@ -1,36 +1,42 @@
-import type { Vec3 } from "@/world/engine/types";
+import type { Vec2, Vec3 } from "@/world/engine/types";
 import type { MaskId } from "@/world/hq/atlas";
 import type { Staff } from "@/world/hq/choices";
+import type { Look, WearId } from "@/world/hq/looks";
 import { HOUSE } from "@/world/hq/palette";
 import type { Atlas } from "@/world/town/atlas";
 import type { Build } from "@/world/town/figures";
-import { shade } from "@/world/town/ink";
+import { mix, shade } from "@/world/town/ink";
 import { createMesher } from "@/world/town/mesher";
 import type { Mesher } from "@/world/town/mesher";
 
+const { PI } = Math;
+
 const CHEST = { middle: 0.45, reach: [0.27, 0.25, 0.2] } as const;
-const TROUSERS = 0x3a_44_60;
-const SHIRT = 0xfb_f7_ee;
+const TROUSERS = 0x33_44_54;
+const PAW = 0x5e_46_3a;
 
-const animal = (limb: number, more: Partial<Build> = {}) =>
+const HEADS_ARE = {
+  capybara: [0.36, 0.31, 0.34],
+  cat: [0.36, 0.32, 0.32],
+  dog: [0.36, 0.32, 0.32],
+  elephant: [0.37, 0.33, 0.32],
+  fox: [0.36, 0.32, 0.32],
+  owl: [0.38, 0.33, 0.31],
+  rabbit: [0.33, 0.31, 0.31],
+} satisfies Record<Staff, Vec3>;
+
+const sized = ([x, y, z]: Vec3, size: number) =>
+  [x * size, y * size, z * size] satisfies Vec3;
+
+/** How large one of the staff is in its `look`. Its arms and its shoes are of the colour of its shirt. */
+export const buildOf = (staff: Staff, { shirt, size }: Look) =>
   ({
-    chest: CHEST,
-    limb,
-    middle: 0.92,
-    reach: [0.36, 0.32, 0.32],
-    tall: 1.28,
-    ...more,
+    chest: { middle: CHEST.middle, reach: sized(CHEST.reach, size) },
+    limb: shirt,
+    middle: 0.92 + (size - 1) * 0.9,
+    reach: sized(HEADS_ARE[staff], size),
+    tall: 1.28 * size,
   }) satisfies Build;
-
-export const BUILDS = {
-  capybara: animal(0x9a_6a_3e, { reach: [0.36, 0.31, 0.34] }),
-  cat: animal(0xf2_e2_c4),
-  dog: animal(0xd8_a0_58),
-  elephant: animal(0x92_a4_bc, { reach: [0.37, 0.33, 0.32] }),
-  fox: animal(0xf0_86_24),
-  owl: animal(0x8a_64_40, { reach: [0.38, 0.33, 0.31] }),
-  rabbit: animal(0xf4_ee_e6, { reach: [0.33, 0.31, 0.31] }),
-} satisfies Record<Staff, Build>;
 
 export const MASK = {
   capybara: null,
@@ -107,7 +113,7 @@ const HEADS = {
   },
   cat: (made) => {
     const { m, middle } = made;
-    const dark = 0x5b_40_38;
+    const dark = 0x58_42_36;
 
     for (const side of [-1, 1]) {
       ear(made, dark, 0x8a_66_5c, {
@@ -278,111 +284,393 @@ const HEADS = {
   },
 } satisfies Record<Staff, (made: Made) => void>;
 
-const clothes = ({ isFine, m }: Made) => {
-  const { middle, reach } = CHEST;
-  const [x, y, z] = reach;
+const hoop = (
+  m: Mesher,
+  [x, y, z]: Vec3,
+  [radius, wide]: Vec2,
+  ink: number,
+  sides = 10
+) => {
+  for (let side = 0; side < sides; side += 1) {
+    const [one, other] = [
+      (side / sides) * PI * 2,
+      ((side + 1) / sides) * PI * 2,
+    ];
 
-  m.ball(1, 0xff_ff_ff, {
+    m.bar(
+      [x + Math.cos(one) * radius, y + Math.sin(one) * radius, z],
+      [x + Math.cos(other) * radius, y + Math.sin(other) * radius, z],
+      wide,
+      ink,
+      { sides: 4 }
+    );
+  }
+};
+
+const over = ({ m, middle }: Made, make: () => void) => {
+  m.group({ at: [0, middle, 0], turn: [-0.58, 0, 0] }, make);
+};
+
+const WEARS = {
+  apron: ({ m }, { extra }) => {
+    m.box([0.34, 0.36, 0.03], extra, {
+      at: [0, 0.4, 0.2],
+      bevel: 0.012,
+      turn: [0.12, 0, 0],
+    });
+    m.box([0.2, 0.09, 0.02], shade(extra, 0.78), { at: [0, 0.31, 0.23] });
+  },
+  beanie: ({ m, middle, reach }, { extra }) => {
+    m.lathe(
+      [
+        [reach[0] * 0.72, 0],
+        [reach[0] * 0.7, 0.1],
+        [reach[0] * 0.44, 0.2],
+        [0, 0.24],
+      ],
+      12,
+      extra,
+      { at: [0, middle + reach[1] * 0.68, -0.03], turn: [-0.12, 0, 0] }
+    );
+    m.lathe(
+      [
+        [reach[0] * 0.78, -0.03],
+        [reach[0] * 0.8, 0.05],
+      ],
+      12,
+      shade(extra, 0.8),
+      { at: [0, middle + reach[1] * 0.68, -0.03], turn: [-0.12, 0, 0] }
+    );
+    m.ball(0.07, HOUSE.white, {
+      at: [0, middle + reach[1] * 0.68 + 0.27, -0.07],
+      rings: 5,
+      sides: 8,
+    });
+  },
+  bow: ({ m, middle, reach }, { extra }) => {
+    const y = middle + reach[1] * 0.94;
+
+    for (const side of [-1, 1]) {
+      m.ball(1, extra, {
+        at: [0.12 + side * 0.075, y, 0.08],
+        rings: 4,
+        scale: [0.085, 0.06, 0.035],
+        sides: 7,
+        turn: [0, 0, side * 0.35],
+      });
+    }
+
+    m.ball(0.035, shade(extra, 0.75), {
+      at: [0.12, y, 0.1],
+      rings: 4,
+      sides: 6,
+    });
+  },
+  bucket: ({ m, middle, reach }, { extra }) => {
+    m.lathe(
+      [
+        [reach[0] * 0.98, -0.05],
+        [reach[0] * 0.66, 0.05],
+        [reach[0] * 0.6, 0.2],
+        [0, 0.23],
+      ],
+      13,
+      extra,
+      { at: [0, middle + reach[1] * 0.74, 0] }
+    );
+    m.lathe(
+      [
+        [reach[0] * 0.67, 0.05],
+        [reach[0] * 0.655, 0.1],
+      ],
+      13,
+      shade(extra, 0.7),
+      { at: [0, middle + reach[1] * 0.745, 0], isOpen: true }
+    );
+  },
+  cap: ({ m, middle, reach }, { extra }) => {
+    m.lathe(
+      [
+        [reach[0] * 0.76, 0],
+        [reach[0] * 0.7, 0.1],
+        [reach[0] * 0.38, 0.19],
+        [0, 0.21],
+      ],
+      12,
+      extra,
+      { at: [0, middle + reach[1] * 0.7, -0.02] }
+    );
+    m.box([0.34, 0.03, 0.22], shade(extra, 0.82), {
+      at: [0, middle + reach[1] * 0.72, reach[2] * 0.95],
+      bevel: 0.012,
+      turn: [0.16, 0, 0],
+    });
+  },
+  flower: ({ m, middle, reach }, { extra }) => {
+    for (let index = 0; index < 11; index += 1) {
+      const turn = (index / 11) * PI * 2;
+
+      m.ball(0.052, index % 2 === 0 ? extra : HOUSE.marigold, {
+        at: [
+          Math.sin(turn) * reach[0] * 0.72,
+          middle + reach[1] * 0.74,
+          Math.cos(turn) * reach[2] * 0.72,
+        ],
+        rings: 4,
+        sides: 6,
+      });
+    }
+  },
+  glasses: (made) => {
+    over(made, () => {
+      const z = made.reach[2] * 1.07;
+
+      for (const side of [-1, 1]) {
+        hoop(made.m, [side * 0.132, 0.012, z], [0.098, 0.015], HOUSE.coal);
+        made.m.bar(
+          [side * 0.23, 0.01, z],
+          [side * 0.34, 0.03, 0.02],
+          0.012,
+          HOUSE.coal,
+          { sides: 3 }
+        );
+      }
+
+      made.m.bar([-0.04, 0.02, z], [0.04, 0.02, z], 0.014, HOUSE.coal, {
+        sides: 3,
+      });
+    });
+  },
+  headset: ({ m, middle, reach }, { extra }) => {
+    for (let step = 0; step < 8; step += 1) {
+      const [one, other] = [(step / 8) * PI, ((step + 1) / 8) * PI];
+      const at = (turn: number) =>
+        [
+          Math.cos(turn) * reach[0] * 1.07,
+          middle + 0.02 + Math.sin(turn) * reach[1] * 1.12,
+          -0.02,
+        ] satisfies Vec3;
+
+      m.bar(at(one), at(other), 0.026, extra, { sides: 5 });
+    }
+
+    for (const side of [-1, 1]) {
+      m.cyl(0.115, 0.08, extra, {
+        at: [side * reach[0] * 1.05, middle + 0.02, 0],
+        sides: 10,
+        turn: [0, 0, PI / 2],
+      });
+      m.cyl(0.075, 0.09, HOUSE.marigold, {
+        at: [side * reach[0] * 1.06, middle + 0.02, 0],
+        glow: 0.6,
+        sides: 9,
+        turn: [0, 0, PI / 2],
+      });
+    }
+  },
+  hood: ({ m }, { extra, shirt }) => {
+    m.ball(1, shade(shirt, 0.84), {
+      at: [0, 0.64, -0.15],
+      rings: 5,
+      scale: [0.25, 0.13, 0.15],
+      sides: 10,
+    });
+
+    for (const side of [-1, 1]) {
+      m.bar([side * 0.08, 0.62, 0.17], [side * 0.09, 0.44, 0.22], 0.013, extra);
+    }
+  },
+  scarf: ({ m }, { extra }) => {
+    m.lathe(
+      [
+        [0.2, 0.56],
+        [0.27, 0.6],
+        [0.27, 0.67],
+        [0.19, 0.71],
+      ],
+      12,
+      extra,
+      {
+        paint: (_, round) =>
+          Math.floor(round * 12) % 3 === 0 ? shade(extra, 0.76) : extra,
+      }
+    );
+    m.box([0.11, 0.28, 0.04], extra, {
+      at: [0.11, 0.47, 0.215],
+      bevel: 0.012,
+      turn: [0.1, 0, 0.1],
+    });
+    m.box([0.115, 0.05, 0.042], shade(extra, 0.76), {
+      at: [0.125, 0.37, 0.222],
+      turn: [0.1, 0, 0.1],
+    });
+  },
+  shades: (made) => {
+    over(made, () => {
+      const z = made.reach[2] * 1.05;
+
+      for (const side of [-1, 1]) {
+        made.m.box([0.2, 0.13, 0.03], HOUSE.coal, {
+          at: [side * 0.125, 0.02, z],
+          bevel: 0.03,
+          turn: [0, side * 0.3, 0],
+        });
+        made.m.box([0.06, 0.02, 0.005], HOUSE.white, {
+          at: [side * 0.125 - 0.02, 0.05, z + 0.02],
+          shine: 0.6,
+          turn: [0, side * 0.3, 0.5],
+        });
+        made.m.bar(
+          [side * 0.22, 0.02, z - 0.03],
+          [side * 0.34, 0.03, 0],
+          0.014,
+          HOUSE.coal,
+          { sides: 3 }
+        );
+      }
+    });
+  },
+  straw: ({ m, middle, reach }, { extra }) => {
+    m.lathe(
+      [
+        [reach[0] * 1.34, 0],
+        [reach[0] * 0.8, 0.09],
+        [reach[0] * 0.4, 0.2],
+        [0.02, 0.29],
+      ],
+      16,
+      extra,
+      {
+        at: [0, middle + reach[1] * 0.74, 0],
+        isFlat: true,
+        paint: (up) => (up > 0.3 && up < 0.6 ? shade(extra, 0.86) : extra),
+      }
+    );
+    m.lathe(
+      [
+        [0.04, 0.03],
+        [reach[0] * 1.32, -0.005],
+      ],
+      16,
+      shade(extra, 0.6),
+      { at: [0, middle + reach[1] * 0.74, 0], isOpen: true }
+    );
+  },
+  stripes: () => {},
+  tie: ({ m }, { extra }) => {
+    m.box([0.075, 0.05, 0.03], shade(extra, 0.85), { at: [0, 0.625, 0.17] });
+    m.box([0.085, 0.24, 0.02], extra, {
+      at: [0, 0.48, 0.215],
+      bevel: 0.006,
+      turn: [-0.14, 0, 0],
+    });
+  },
+} satisfies Record<WearId, (made: Made, look: Look) => void>;
+
+const clothes = ({ isFine, m }: Made, { extra, shirt, size, wears }: Look) => {
+  const { middle, reach } = CHEST;
+  const [x, y, z] = sized(reach, size);
+  const isStriped = wears.includes("stripes");
+
+  m.ball(1, shirt, {
     at: [0, middle, 0],
-    rings: isFine ? 6 : 5,
-    scale: reach,
-    sides: isFine ? 10 : 7,
-    tint: 1,
+    paint: (up) =>
+      isStriped && Math.floor(up * 9) % 2 === 0
+        ? mix(shirt, extra, 0.65)
+        : shirt,
+    rings: isFine ? 9 : 5,
+    scale: [x, y, z],
+    sides: isFine ? 12 : 7,
   });
   m.ball(1, TROUSERS, {
     at: [0, middle - y * 0.62, 0],
     rings: 4,
-    scale: [x * 0.9, y * 0.5, z * 0.94],
-    sides: isFine ? 8 : 6,
+    scale: [x * 0.92, y * 0.5, z * 0.96],
+    sides: isFine ? 9 : 6,
   });
-
-  if (!isFine) {
-    return;
-  }
-
-  for (const side of [-1, 1]) {
-    m.group(
-      {
-        at: [side * 0.07, middle + y * 0.72, z * 0.72],
-        turn: [-0.5, side * 0.3, side * 0.5],
-      },
-      () => {
-        m.box([0.13, 0.055, 0.03], SHIRT, {});
-      }
-    );
-    m.bar(
-      [side * 0.12, middle + y * 0.74, z * 0.62],
-      [side * 0.035, middle + 0.005, z * 1.08],
-      0.014,
-      HOUSE.yellow,
-      { sides: 3 }
-    );
-  }
 };
 
 const badge = ({ m }: Made) => {
   const { middle, reach } = CHEST;
 
   m.group({ at: [0, middle, 0] }, () => {
-    m.box([0.235, 0.215, 0.02], HOUSE.paper, {
-      at: [0, -reach[1] * 0.27, reach[2] * 0.93],
-      turn: [0.28, 0, 0],
-    });
-    m.box([0.2, 0.175, 0.02], HOUSE.coal, {
-      at: [0, -reach[1] * 0.27 - 0.002, reach[2] * 0.93 + 0.006],
+    m.box([0.2, 0.18, 0.02], HOUSE.coal, {
+      at: [0, -reach[1] * 0.27, reach[2] * 0.96],
+      bevel: 0.01,
       turn: [0.28, 0, 0],
     });
   });
 };
 
-/** One of the staff, in what it wears to work: its shirt takes the colour of the app it works in. */
-export const staffGeometry = (staff: Staff, atlas: Atlas, isFine: boolean) => {
+/** One of the staff, in what it wears to work. */
+export const staffGeometry = (
+  staff: Staff,
+  look: Look,
+  atlas: Atlas,
+  isFine: boolean
+) => {
   const m = createMesher(atlas.white);
-  const { limb: fur, middle, reach } = BUILDS[staff];
+  const { middle, reach } = buildOf(staff, look);
+  const { fur, wears } = look;
   const made = { fur, isFine, m, middle, reach } satisfies Made;
 
-  clothes(made);
-  badge(made);
+  clothes(made, look);
+
+  if (!wears.includes("apron")) {
+    badge(made);
+  }
+
   m.ball(1, fur, {
     at: [0, middle, 0],
-    rings: isFine ? 8 : 5,
+    rings: isFine ? 9 : 5,
     scale: reach,
-    sides: isFine ? 14 : 8,
+    sides: isFine ? 16 : 8,
   });
   HEADS[staff](made);
+
+  if (isFine) {
+    for (const wear of wears) {
+      WEARS[wear](made, look);
+    }
+  }
 
   return m.build();
 };
 
-/** A sleeve with a paw out of it, which has the colour of whose it is. */
+/** A sleeve with a paw out of it. The sleeve has the colour of the shirt of whoever has it on. */
 export const armGeometry = (atlas: Atlas, isFine: boolean) => {
   const m = createMesher(atlas.white);
   const sides = isFine ? 6 : 4;
 
-  m.bar([0, 0.03, 0], [0, -0.24, 0], 0.062, SHIRT, { end: 0.056, sides });
-  m.bar([0, -0.22, 0], [0, -0.37, 0], 0.046, 0xff_ff_ff, { sides, tint: 1 });
-  m.ball(0.066, 0xff_ff_ff, {
+  m.bar([0, 0.03, 0], [0, -0.27, 0], 0.066, HOUSE.white, {
+    end: 0.06,
+    sides,
+    tint: 1,
+  });
+  m.bar([0, -0.25, 0], [0, -0.37, 0], 0.046, PAW, { sides });
+  m.ball(0.068, PAW, {
     sides,
     at: [0, -0.4, 0.01],
     rings: isFine ? 4 : 3,
-    tint: 1,
   });
 
   return m.build();
 };
 
+/** A leg of dark trousers with a shoe under it, which has the colour of the shirt. */
 export const legGeometry = (atlas: Atlas, isFine: boolean) => {
   const m = createMesher(atlas.white);
 
-  m.bar([0, 0.04, 0], [0, -0.17, 0], 0.082, TROUSERS, {
-    end: 0.076,
+  m.bar([0, 0.04, 0], [0, -0.17, 0], 0.085, TROUSERS, {
+    end: 0.078,
     sides: isFine ? 6 : 4,
   });
-  m.box([0.14, 0.075, 0.23], 0xff_ff_ff, {
-    at: [0, -0.19, 0.045],
+  m.box([0.15, 0.075, 0.24], HOUSE.white, {
+    at: [0, -0.185, 0.045],
     bevel: isFine ? 0.03 : 0,
     tint: 1,
   });
+  m.box([0.155, 0.03, 0.245], HOUSE.cream, { at: [0, -0.215, 0.045] });
 
   return m.build();
 };

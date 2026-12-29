@@ -4,19 +4,21 @@ import { HOUSE_ACTS } from "@/world/hq/acts";
 import { createHouseAtlas } from "@/world/hq/atlas";
 import { piecesOf } from "@/world/hq/build";
 import { PETS, STAFF, staffOf } from "@/world/hq/choices";
+import { copter } from "@/world/hq/copter";
 import {
   armGeometry,
-  BUILDS,
+  buildOf,
   legGeometry,
   MASK,
   staffGeometry,
 } from "@/world/hq/figures";
-import { stonesOf } from "@/world/hq/ground";
-import type { House } from "@/world/hq/house";
+import type { Floor } from "@/world/hq/floor";
+import { planks, terrazzo } from "@/world/hq/ground";
 import { createHouseKit } from "@/world/hq/kit";
 import type { HouseKit } from "@/world/hq/kit";
-import { HOUSE, LIGHT, SUN } from "@/world/hq/palette";
-import { plane } from "@/world/hq/plane";
+import { LOOKS } from "@/world/hq/looks";
+import { slipAt } from "@/world/hq/pad";
+import { LIGHT, SUN } from "@/world/hq/palette";
 import {
   askGeometry,
   brokeGeometry,
@@ -25,11 +27,10 @@ import {
   parcelGeometry,
   tornGeometry,
 } from "@/world/hq/props";
-import { slipAt } from "@/world/hq/shell";
 import type { Piece } from "@/world/town/kit";
 import type { Character, Dress, Trade } from "@/world/town/trade";
 
-const TABLE = 0.77;
+const TABLE = 0.88;
 
 /** All that the headquarters brings to a town. */
 export const houseTrade = () => {
@@ -45,26 +46,29 @@ export const houseTrade = () => {
 
   const dress = ({ cast, paint, pet, sign }: Choices) =>
     ({
-      castOf: (app) => {
+      castOf: (app, seed) => {
         const staff = pickedOf(STAFF, cast[app], staffOf(app));
+        const looks = LOOKS[staff];
+        const at = Math.floor(seed * looks.length * 0.999);
+        const look = looks[at] ?? looks[0];
 
         return {
-          build: BUILDS[staff],
-          geometry: (isFine) => staffGeometry(staff, atlas, isFine),
-          id: staff,
+          build: buildOf(staff, look),
+          geometry: (isFine) => staffGeometry(staff, look, atlas, isFine),
+          id: `${staff}:${at}`,
           mask: MASK[staff] ?? undefined,
         } satisfies Character;
       },
-      grounds: [stonesOf(HOUSE.pavement, 1), stonesOf(HOUSE.pavement, 0.5)],
+      grounds: [terrazzo, planks],
       light: LIGHT,
-      piecesOf: (house, rooms) =>
-        piecesOf(house, rooms, {
+      piecesOf: (floor, rooms) =>
+        piecesOf(floor, rooms, {
           paint,
           sign,
           pet: pickedOf(PETS, pet, "cat"),
         }).map(outfitted),
       tone: "",
-    }) satisfies Dress<House>;
+    }) satisfies Dress<Floor>;
 
   return {
     atlas,
@@ -72,8 +76,8 @@ export const houseTrade = () => {
     hasCuts: true,
     acts: HOUSE_ACTS,
     dish: ({ scale: { x, z } }) => [x, TABLE, z + 0.06],
-    ride: plane(atlas),
-    slips: { at: slipAt, most: 9, size: 0.26 },
+    ride: copter(atlas),
+    slips: { at: slipAt, most: 10, size: 0.27 },
     sun: SUN,
     things: {
       arm: (isFine) => armGeometry(atlas, isFine),
@@ -85,5 +89,5 @@ export const houseTrade = () => {
       parcel: () => parcelGeometry(atlas),
       torn: () => tornGeometry(atlas),
     },
-  } satisfies Trade<House>;
+  } satisfies Trade<Floor>;
 };

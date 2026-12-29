@@ -1,6 +1,7 @@
+import type { Vec3 } from "@/world/engine/types";
 import type { HouseAtlas } from "@/world/hq/atlas";
 import { HOUSE } from "@/world/hq/palette";
-import { ALARM } from "@/world/town/ink";
+import { ALARM, both, shade } from "@/world/town/ink";
 import { createMesher } from "@/world/town/mesher";
 import type { Mesher } from "@/world/town/mesher";
 
@@ -66,53 +67,88 @@ export const askGeometry = (atlas: HouseAtlas) =>
     m.bar([0, -0.14, -0.01], [0, 0.24, -0.01], 0.034, HOUSE.oakPale);
   });
 
-/** An old monitor on a trolley that has given up, with the cross on its screen. */
+/** A cloud of its own for whoever failed, with the lightning that comes out of it. */
 export const brokeGeometry = (atlas: HouseAtlas) =>
   made(atlas, (m) => {
-    for (const x of [-0.3, 0.3]) {
-      m.box([0.04, 0.5, 0.04], HOUSE.steel, { at: [x, 0.27, 0.16] });
-      m.box([0.04, 0.5, 0.04], HOUSE.steel, { at: [x, 0.27, -0.16] });
+    const ink = both(0x5c_68_78, 0x6c_7c_92);
+
+    for (const [x, y, z, size, by] of [
+      [0, 1.3, 0, 0.32, 1.1],
+      [-0.34, 1.2, 0.02, 0.24, 0.94],
+      [0.34, 1.22, 0, 0.26, 1],
+      [-0.16, 1.42, -0.06, 0.24, 1.2],
+      [0.2, 1.4, -0.04, 0.22, 1.24],
+      [-0.12, 1.14, 0.1, 0.22, 0.82],
+      [0.16, 1.13, 0.1, 0.23, 0.86],
+    ] as const) {
+      m.ball(size, shade(ink, by), {
+        at: [x, y, z],
+        glow: 0.22,
+        rings: 7,
+        scale: [1, 0.82, 0.9],
+        sides: 11,
+      });
     }
 
-    m.box([0.74, 0.05, 0.46], HOUSE.slate, { at: [0, 0.53, 0], bevel: 0.012 });
-    m.box([0.7, 0.04, 0.42], HOUSE.slate, { at: [0, 0.18, 0] });
-    m.group({ at: [0, 0.6, 0], turn: [-0.06, 0, 0.07] }, () => {
-      m.box([0.36, 0.08, 0.3], HOUSE.cream, { at: [0, 0.02, -0.02] });
-      m.box([0.8, 0.64, 0.4], HOUSE.cream, {
-        at: [0, 0.37, -0.03],
-        bevel: 0.05,
-      });
-      m.box([0.52, 0.42, 0.2], 0xd8_ce_b8, {
-        at: [0, 0.37, -0.28],
-        bevel: 0.05,
-      });
-      m.sign(0.67, 0.5, atlas.picture("broke"), {
-        at: [0, 0.39, 0.176],
-        shine: 0.75,
-      });
-    });
+    const bolt = [
+      [0.1, 1.1],
+      [-0.14, 0.78],
+      [0, 0.79],
+      [-0.1, 0.46],
+      [0.2, 0.86],
+      [0.05, 0.86],
+      [0.2, 1.1],
+    ] as const;
+
+    for (const [side, z] of [
+      [1, 0.3],
+      [-1, 0.22],
+    ] as const) {
+      const front = bolt.map(([x, y]) => [x, y, z] satisfies Vec3);
+
+      for (const corners of [
+        [front[0], front[1], front[2], front[5], front[6]],
+        [front[2], front[3], front[4], front[5]],
+      ]) {
+        const kept = corners.filter((corner) => corner !== undefined);
+
+        m.face(side > 0 ? kept : kept.toReversed(), ALARM.signal, { shine: 1 });
+      }
+    }
+
+    for (const [index, [x, y]] of bolt.entries()) {
+      const [toX, toY] = bolt[(index + 1) % bolt.length] ?? [0, 0];
+
+      m.face(
+        [
+          [x, y, 0.22],
+          [toX, toY, 0.22],
+          [toX, toY, 0.3],
+          [x, y, 0.3],
+        ],
+        ALARM.failed,
+        { shine: 0.6 }
+      );
+    }
   });
 
-/** What fell when it went wrong: papers, and a cup that is no longer full. */
+/** What it fell over: a laptop that lies on its back and says so. */
 export const tornGeometry = (atlas: HouseAtlas) =>
   made(atlas, (m) => {
-    for (const [x, z, turn] of [
-      [-0.3, 0.16, 0.4],
-      [0.06, 0.3, -0.3],
-      [0.32, 0.1, 0.9],
-    ] as const) {
-      m.box([0.24, 0.012, 0.32], HOUSE.paper, {
-        at: [x, 0.02 + (x + 0.3) * 0.02, z],
-        turn: [0, turn, 0],
+    m.box([0.46, 0.03, 0.3], HOUSE.steel, {
+      at: [0, 0.02, 0.16],
+      bevel: 0.008,
+    });
+    m.box([0.4, 0.006, 0.2], HOUSE.slate, { at: [0, 0.036, 0.16] });
+    m.group({ at: [0, 0.03, 0.01], turn: [-0.5, 0, 0] }, () => {
+      m.box([0.46, 0.32, 0.024], HOUSE.steel, {
+        at: [0, 0.16, 0],
+        bevel: 0.008,
       });
-    }
-
-    m.cyl(0.17, 0.01, HOUSE.coffee, { at: [0.36, 0.022, 0.42], sides: 9 });
-    m.cyl(0.055, 0.13, HOUSE.sky, {
-      at: [0.24, 0.06, 0.5],
-      sides: 8,
-      top: HOUSE.coffee,
-      turn: [0.3, 0, PI / 2],
+      m.sign(0.42, 0.28, atlas.picture("broke"), {
+        at: [0, 0.165, 0.014],
+        shine: 0.85,
+      });
     });
   });
 
@@ -191,6 +227,38 @@ export const moreThings = (atlas: HouseAtlas) => ({
         turn: [-PI / 2, 0, 0],
       });
     }),
+  drop: () =>
+    made(atlas, (m) => {
+      m.lathe(
+        [
+          [0.012, 0],
+          [0.026, 0.03],
+          [0.002, 0.15],
+        ],
+        5,
+        HOUSE.white,
+        { glow: 0.7, tint: 1 }
+      );
+    }),
+  float: () =>
+    made(atlas, (m) => {
+      const steps = 18;
+
+      for (let step = 0; step < steps; step += 1) {
+        const [one, other] = [
+          (step / steps) * PI * 2,
+          ((step + 1) / steps) * PI * 2,
+        ];
+
+        m.bar(
+          [Math.sin(one) * 0.37, 0.06, Math.cos(one) * 0.37],
+          [Math.sin(other) * 0.37, 0.06, Math.cos(other) * 0.37],
+          0.125,
+          Math.floor(step / 3) % 2 === 0 ? HOUSE.white : HOUSE.teal,
+          { sides: 8, tint: Math.floor(step / 3) % 2 === 0 ? 1 : 0 }
+        );
+      }
+    }),
   iron: () =>
     made(atlas, (m) => {
       m.bar([0, 0, 0], [0.09, 0.16, -0.05], 0.022, HOUSE.teal);
@@ -235,6 +303,20 @@ export const moreThings = (atlas: HouseAtlas) => ({
         end: 0.004,
         sides: 6,
       });
+    }),
+  puddle: () =>
+    made(atlas, (m) => {
+      for (const [x, z, size] of [
+        [0, 0.1, 0.52],
+        [0.34, 0.24, 0.26],
+        [-0.36, 0.02, 0.24],
+      ] as const) {
+        m.cyl(size, 0.008, 0x54_a8_bc, {
+          at: [x, 0.012, z],
+          glow: 0.25,
+          sides: 16,
+        });
+      }
     }),
   puff: () =>
     made(atlas, (m) => {

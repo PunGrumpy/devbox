@@ -1,465 +1,322 @@
 import type {
-  Anchor,
   Box,
   Place,
+  Pose,
+  Room,
   Scene,
+  Seat,
   Seats,
   Sight,
-  Stand,
   Vec3,
 } from "@/world/engine/types";
-import { bestDraft } from "@/world/hq/draft";
-import type { Floor, Sized } from "@/world/hq/draft";
 import {
-  BACK,
-  BESIDE,
-  COUNTER,
-  COVER,
+  ALL_DEEP,
+  CORNERS,
   DEEP,
-  FLANK,
-  PAVEMENT,
-  roofOf,
-  SLAB,
-  STOREYS,
-  STREET,
-} from "@/world/hq/house";
-import type { House, Storey, Wing } from "@/world/hq/house";
-import { groundIn, wayIn } from "@/world/hq/way";
-import { rackFor } from "@/world/town/drafts";
-import { BENCH_ROW, EDGE, REST, SEAT } from "@/world/town/lots";
+  EDGE,
+  FORMS,
+  GARDEN,
+  LIFT,
+  MAIN,
+  PAD,
+  RESTS,
+  ROOM,
+  WALL,
+} from "@/world/hq/floor";
+import type { Corner, Floor, FormId } from "@/world/hq/floor";
+import { heightAt, wayOver } from "@/world/hq/way";
 import { plate } from "@/world/town/places";
-import {
-  lotAt,
-  NO_SEATS,
-  seatsIn,
-  standOf,
-  stillHolds,
-} from "@/world/town/plan";
-import type { Patch, Rack, Tiers } from "@/world/town/plan";
+import { machinesOf, stillHolds } from "@/world/town/plan";
+import type { Lot } from "@/world/town/plan";
 
 const { PI } = Math;
-const GAP = 0.35;
-const DOOR = 1.9;
-const GLASS = { d: 0.9, w: 1.05 };
-const EMPTY = 4.1;
-const LANE = 0.02;
-const TO_RAILING = 0.42;
+const ORDER = ["ring", "long", "high", "bench"] as const satisfies FormId[];
 
-/** The heights where work lies: in the post room, and on the long table. */
-export const TIERS = {
-  board: [
-    [0.96, -0.24],
-    [0.5, 0.24],
-  ],
-  table: [
-    [0.76, -0.25],
-    [0.76, 0.24],
-  ],
-} as const satisfies Record<string, Tiers>;
+/** The sign over the glass wall. */
+export const SIGN = {
+  high: 1.75,
+  wide: 8.4,
+  x: 5.1,
+  y: 4.55,
+  z: 0.62,
+} as const;
 
-/** The sign on the roof. */
-export const signOf = ({ inner, tall }: Pick<House, "inner" | "tall">) => {
-  const wide = Math.min(8.6, inner.w * 0.72);
-  const high = wide / 6;
+/** Where the cat of the house is. */
+export const PET = { x: 8.55, y: GARDEN.y, z: 12.75 } as const;
 
-  return {
-    high,
-    wide,
-    x: inner.x + inner.w * 0.44,
-    y: tall + 0.3 + high / 2,
-    z: BACK + COVER - 0.35,
-  };
-};
-
-/** Between which heights the lift goes. */
-export const liftFrom = ({ storeys }: Pick<House, "storeys">) => {
-  const top = storeys[0]?.y ?? 0;
-
-  return { low: storeys.length > 1 ? top - STOREYS.rise : 0, top };
-};
-
-const freeIn = ({ stall, w }: Sized, x: number) => {
-  const { benches, fronts, rests } = stall;
-
-  const sides = benches.map(({ seats, x: middle }) => {
-    const half = (seats * SEAT) / 2 + 0.1;
-
-    return [middle - half, middle + half] as const;
-  });
-
-  return {
-    left: [x + 0.95, x + Math.min(...sides.map(([from]) => from))],
-    right: [x + Math.max(...sides.map(([, until]) => until)), x + w - 0.8],
-    terrace: [x + EDGE + rests * REST + 0.4, x + w - EDGE - fronts * SEAT],
-  } satisfies Wing["free"];
-};
-
-const wingAt = (
-  sized: Sized,
-  { d, rows, zone }: Floor,
-  { x, y, z }: { x: number; y: number; z: number }
-) => {
-  const { machine, part, stall, w } = sized;
-  const isOpen = machine.standing === "open";
-  const even = { ...stall, rows, zone };
-  const seats = isOpen ? seatsIn(even, y, [x, z + COUNTER]) : NO_SEATS;
-
-  return {
-    seats: {
-      ...seats,
-      front: seats.front.map((seat) => ({ ...seat, z: seat.z + TO_RAILING })),
-      rest: seats.rest.map((seat) => ({ ...seat, z: seat.z + TO_RAILING })),
-    } satisfies Seats,
-    wing: {
-      ...lotAt({ d, machine, w, stall: isOpen ? even : null }, x, z, COUNTER),
-      part,
-      y,
-      free: freeIn(sized, x),
-      terrace: COUNTER + rows * BENCH_ROW,
-    } satisfies Wing,
-  };
-};
-
-const joined = (one: Seats, other: Seats) =>
+const seat = (pose: Pose) =>
   ({
-    bench: [...one.bench, ...other.bench],
-    front: [...one.front, ...other.front],
-    rest: [...one.rest, ...other.rest],
-  }) satisfies Seats;
+    host: null,
+    x: pose.x,
+    y: pose.y,
+    yaw: pose.yaw,
+    z: pose.z,
+  }) satisfies Seat;
 
-const NOBODY: Floor = { d: EMPTY, rows: 1, tenants: [], zone: 1 };
+const formsFor = (scene: Scene) => {
+  const left = new Set<FormId>(ORDER);
+  const forms = new Map<string, FormId>();
 
-const stacked = (drafted: readonly Floor[]) => {
-  const floors = drafted.length === 0 ? [NOBODY] : drafted;
-  const seats = new Map<string, Seats>();
-  let z = BACK;
-
-  const storeys = floors.map((floor, index) => {
-    const y = STOREYS.first + (floors.length - 1 - index) * STOREYS.rise;
-    let x: number = FLANK.left;
-
-    const wings = floor.tenants.map((sized) => {
-      const { seats: own, wing } = wingAt(sized, floor, { x, y, z });
-      const { name } = wing.room;
-
-      seats.set(name, joined(seats.get(name) ?? NO_SEATS, own));
-      x += wing.w;
-
-      return wing;
-    });
-
-    const storey = {
-      wings,
-      y,
-      z,
-      d: floor.d,
-      lane: z + COUNTER + floor.rows * BENCH_ROW + LANE,
-    } satisfies Storey;
-
-    z += floor.d - COVER;
-
-    return storey;
-  });
-
-  return { front: z + COVER, seats, storeys };
-};
-
-const overWing = ({ d, w, x, y, z }: Wing) =>
-  [
-    { at: [x + w * 0.3, y - SLAB, z + d], isFoot: true },
-    { at: [x + 0.5, y + 1.15, z + d - 0.5] },
-    { at: [x + w * 0.6, y - SLAB, z + d], isFoot: true },
-    { at: [x + w / 2, y + 1.9, z + 0.4] },
-  ] satisfies readonly Anchor[];
-
-const boxOf = ({ d, w, x, y, z }: Wing) =>
-  ({
-    max: [x + w, y + 1.5, z + d + 0.1],
-    min: [x, y - SLAB, z],
-  }) satisfies Box;
-
-const around = (boxes: readonly Box[]) => {
-  const reach = (side: "max" | "min", axis: 0 | 1 | 2) =>
-    Math[side](...boxes.map((box) => box[side][axis]));
-
-  return {
-    max: [reach("max", 0), reach("max", 1), reach("max", 2)],
-    min: [reach("min", 0), reach("min", 1), reach("min", 2)],
-  } satisfies Box;
-};
-
-const machinePlaces = (wings: readonly Wing[]) =>
-  [...Map.groupBy(wings, ({ room }) => room.name)].map(
-    ([name, own]) =>
-      ({
-        anchors: own.flatMap(overWing),
-        box: around(own.map(boxOf)),
-        id: `machine:${name}`,
-      }) satisfies Place
+  const byNeed = machinesOf(scene).toSorted(
+    (one, other) =>
+      Number(one.room.kind === "off") - Number(other.room.kind === "off") ||
+      other.folks.length - one.folks.length
   );
 
-const stationBox = ({ d, w, x, z }: Patch, high: number) =>
+  for (const { room } of byNeed) {
+    const form: FormId | undefined =
+      room.kind === "off" && left.has("bench") ? "bench" : [...left][0];
+
+    if (form !== undefined) {
+      left.delete(form);
+      forms.set(room.name, form);
+    }
+  }
+
+  return forms;
+};
+
+const seatsFor = (scene: Scene, corners: readonly Corner[]) => {
+  const rests = RESTS.map(seat);
+  const fronts = EDGE.map(([x, z, yaw]) => seat({ x, y: 0, yaw, z }));
+  const machines = machinesOf(scene);
+
+  const taken = (kind: "front" | "rest", name: string) =>
+    machines
+      .find(({ room }) => room.name === name)
+      ?.folks.filter(({ status }) =>
+        kind === "rest"
+          ? status === "idle"
+          : status === "blocked" || status === "failed"
+      ).length ?? 0;
+
+  const shareOf = (kind: "front" | "rest", all: Seat[]) => {
+    const spare = Math.max(
+      0,
+      all.length - corners.reduce((sum, { name }) => sum + taken(kind, name), 0)
+    );
+
+    return corners.map(({ form, name }, index) =>
+      all.splice(
+        0,
+        form === "bench"
+          ? 0
+          : taken(kind, name) + (index === 0 ? Math.ceil(spare / 2) : 1)
+      )
+    );
+  };
+
+  const front = shareOf("front", fronts);
+  const rest = shareOf("rest", rests);
+
+  return new Map(
+    corners.map(({ form, name, x, z }, index) => [
+      name,
+      {
+        bench: FORMS[form].map((place) =>
+          seat({ ...place, x: x + place.x, z: z + place.z })
+        ),
+        front: front[index] ?? [],
+        rest: rest[index] ?? [],
+      } satisfies Seats,
+    ])
+  );
+};
+
+const lotOf = (corner: Corner, room: Room, at: number) =>
   ({
-    max: [x + w / 2 + 0.2, high, z + d / 2 + 0.3],
-    min: [x - w / 2 - 0.2, 0, z - d / 2],
+    at,
+    benches: [],
+    counter: 0,
+    d: corner.d,
+    mat: null,
+    room,
+    standing: room.kind,
+    w: corner.w,
+    x: corner.x - corner.w / 2,
+    z: corner.z - corner.d / 2,
+  }) satisfies Lot;
+
+const boxAt = (
+  { d, w, x, z }: { d: number; w: number; x: number; z: number },
+  high: number,
+  low = 0
+) =>
+  ({
+    max: [x + w / 2, high, z + d / 2],
+    min: [x - w / 2, low, z - d / 2],
   }) satisfies Box;
 
-const placesOf = ({ bay, board, d, scale, shelves, storeys }: House) => {
-  const from = scale.x - scale.w / 2;
-  const until = shelves.x + shelves.w / 2;
+const PLACES = [
+  {
+    anchors: [
+      { at: [LIFT.x, 4.9, 0.6] },
+      { at: [LIFT.x + 0.8, 0.1, LIFT.d + LIFT.long], isFoot: true },
+    ],
+    box: boxAt(
+      {
+        d: LIFT.d + LIFT.long,
+        w: LIFT.w,
+        x: LIFT.x,
+        z: (LIFT.d + LIFT.long) / 2,
+      },
+      3.6
+    ),
+    id: "board",
+  },
+  {
+    anchors: [
+      { at: [PAD.x + 1.4, 3.1, PAD.z] },
+      { at: [PAD.x, DEEP, PAD.z + PAD.r], isFoot: true },
+    ],
+    box: boxAt({ d: PAD.r * 2, w: PAD.r * 2, x: PAD.x, z: PAD.z }, 2.8),
+    id: "merged",
+  },
+  {
+    anchors: [
+      { at: [ROOM.x + ROOM.w * 0.75, ROOM.high + 0.75, ROOM.z] },
+      { at: [ROOM.x + 0.5, 0, ROOM.z + ROOM.d + 0.2], isFoot: true },
+    ],
+    box: boxAt(
+      { d: ROOM.d, w: ROOM.w, x: ROOM.x + ROOM.w / 2, z: ROOM.z + ROOM.d / 2 },
+      ROOM.high
+    ),
+    id: "pull-request",
+  },
+] satisfies readonly Place[];
 
-  return [
-    ...machinePlaces(storeys.flatMap(({ wings }) => wings)),
-    ...(board === null
+const HULL = [
+  [0, 0, 0],
+  [0, SIGN.y + SIGN.high / 2 - 0.4, 0.4],
+  [SIGN.x + SIGN.wide / 2, SIGN.y + SIGN.high / 2, SIGN.z],
+  [LIFT.x + 0.8, 5.2, 0.6],
+  [MAIN.w, 2.2, 0],
+  [MAIN.w, 1, ROOM.z],
+  [0, DEEP, GARDEN.z + GARDEN.d],
+  [GARDEN.w, DEEP, GARDEN.z + GARDEN.d],
+  [PAD.x + PAD.r, 0, PAD.z + 1.2],
+  [PAD.x + 0.8, -0.2, PAD.z + PAD.r],
+] satisfies readonly Vec3[];
+
+const SIGHTS = [
+  {
+    box: plate([SIGN.x, SIGN.y - 0.6, SIGN.z], {
+      high: SIGN.high + 1.6,
+      wide: SIGN.wide + 0.6,
+    }),
+    id: "sign",
+  },
+  {
+    box: boxAt({ d: 1.6, w: 2.6, x: PET.x, z: PET.z }, 1, PET.y),
+    id: "pet",
+  },
+] satisfies readonly Sight[];
+
+const placeOf = (corner: Corner) =>
+  ({
+    anchors: [
+      { at: [corner.x, 2.9, corner.z - corner.d / 2] },
+      { at: [corner.x, 0, corner.z + corner.d / 2], isFoot: true },
+    ],
+    box: boxAt(corner, 1.6),
+    id: `machine:${corner.name}`,
+  }) satisfies Place;
+
+const freshFor = (scene: Scene) => {
+  const forms = formsFor(scene);
+
+  const corners = scene.rooms.flatMap(({ name }) => {
+    const form = forms.get(name);
+
+    return form === undefined
       ? []
-      : [
-          {
-            anchors: [
-              { at: [board.x, 0, d + 0.3], isFoot: true },
-              { at: [board.x - 0.6, 0, d + 0.3], isFoot: true },
-              { at: [board.x, STREET.high, d] },
-            ],
-            box: stationBox(board, STREET.high),
-            id: "board",
-          } satisfies Place,
-        ]),
-    {
-      anchors: [
-        { at: [bay.x, 0, bay.z + 0.5], isFoot: true },
-        { at: [bay.x + 0.3, 2.2, bay.z] },
-      ],
-      box: stationBox(bay, 1.9),
-      id: "merged",
-    },
-    {
-      anchors: [
-        { at: [shelves.x, 0, d + 0.3], isFoot: true },
-        { at: [from + 0.5, 0, d + 0.3], isFoot: true },
-        { at: [until - 0.4, 0, d + 0.3], isFoot: true },
-        { at: [shelves.x, STREET.high, d] },
-      ],
-      box: stationBox(
-        { ...shelves, w: until - from, x: (from + until) / 2 },
-        STREET.high
-      ),
-      id: "pull-request",
-    },
-  ] satisfies readonly Place[];
-};
-
-const nameOf = ({ d, w, x, y, z }: Wing) =>
-  plate([x + w / 2, y - SLAB / 2, z + d], {
-    high: 0.6,
-    wide: Math.min(w - 0.3, 4.4),
+      : [{ ...CORNERS[form], form, name } satisfies Corner];
   });
 
-const signsOf = (house: House) => {
-  const { d, shelves, storeys } = house;
-  const sign = signOf(house);
+  const byName = new Map(scene.rooms.map((room) => [room.name, room]));
 
-  return [
-    plate([sign.x, sign.y, sign.z], sign),
-    ...storeys.flatMap(({ wings }) => wings.map(nameOf)),
-    plate([shelves.x, STREET.high + STREET.beam / 2, d], {
-      high: STREET.beam,
-      wide: 2.4,
-    }),
-  ] satisfies readonly Box[];
-};
+  const lots = corners.flatMap((corner, at) => {
+    const room = byName.get(corner.name);
 
-const sightsOf = (house: House) => {
-  const { lift } = house;
-  const sign = signOf(house);
-  const { low, top } = liftFrom(house);
-
-  return [
-    {
-      box: plate([sign.x, sign.y - 0.6, sign.z], {
-        high: sign.high + 2.4,
-        wide: sign.wide + 0.8,
-      }),
-      id: "sign",
-    },
-    {
-      box: {
-        max: [lift.x + 1.5, top + 2.1, lift.z + 0.6],
-        min: [lift.x - 1.5, low, lift.z - 0.6],
-      },
-      id: "pet",
-    },
-  ] satisfies readonly Sight[];
-};
-
-const hullOf = (house: House) => {
-  const { d, inner, lift, tall, w } = house;
-  const deep = d + PAVEMENT;
-  const { high, wide, x, y, z } = signOf(house);
-  const right = inner.x + inner.w;
-
-  return [
-    [0.1, DEEP, deep],
-    [w - 0.1, DEEP, deep],
-    [0.2, tall - STOREYS.rise, BACK + 2],
-    [inner.x, tall, BACK],
-    [right, tall, BACK],
-    [x - wide / 2, y + high / 2, z],
-    [x + wide / 2, y + high / 2, z],
-    [lift.x + lift.w / 2, tall + 0.9, lift.z],
-  ] satisfies readonly Vec3[];
-};
-
-const stationsIn = (
-  inner: { readonly w: number; readonly x: number },
-  front: number,
-  { board, shelves }: ReturnType<typeof racksFor>
-) => {
-  const right = inner.x + inner.w;
+    return room === undefined ? [] : [lotOf(corner, room, at)];
+  });
 
   const table = {
-    ...shelves,
-    d: 1.05,
-    x: right - GAP - shelves.w / 2,
-    z: front - 0.86,
-  } satisfies Rack;
+    x: ROOM.x + ROOM.w / 2 + 0.15,
+    y: 0.86,
+    z: ROOM.z + ROOM.d / 2,
+  };
 
-  const scale = {
-    ...GLASS,
-    x: table.x - table.w / 2 - 0.08 - GLASS.w / 2,
-    z: front - 0.86,
-  } satisfies Patch;
-
-  const post =
-    board === null
-      ? null
-      : ({
-          ...board,
-          d: 1.1,
-          x: inner.x + GAP + board.w / 2,
-          z: front - 0.86,
-        } satisfies Rack);
-
-  const from = post === null ? inner.x : post.x + post.w / 2;
-  const until = scale.x - scale.w / 2;
-
-  const bay = {
-    d: 1.1,
-    w: 1.1,
-    x: right + BESIDE.tube,
-    z: front + 0.72,
-  } satisfies Patch;
+  const bring = { x: ROOM.x + 0.42, y: 0, yaw: PI / 2, z: table.z + 0.1 };
+  const load = { x: PAD.x - 0.9, y: PAD.y, yaw: 2.2, z: PAD.z - 1.75 };
 
   return {
-    bay,
-    scale,
-    board: post,
-    entrance: {
-      d: 0.4,
-      w: DOOR,
-      x: (from + until) / 2,
-      z: front - 0.5,
-    } satisfies Patch,
-    shelves: table,
-    slips: { d: 0.2, w: 1.1, x: bay.x, z: bay.z - 0.5 } satisfies Patch,
-  };
-};
-
-const racksFor = ({ hasBoard, parcels }: Scene) => {
-  const at = (stop: string) =>
-    parcels.filter((parcel) => parcel.at === stop).length;
-
-  const board = hasBoard ? rackFor(at("board"), TIERS.board.length) : null;
-  const shelves = rackFor(at("pull-request"), TIERS.table.length);
-
-  return {
-    board,
-    shelves,
-    least:
-      (board === null ? 0 : board.w + GAP) +
-      DOOR +
-      0.5 +
-      GLASS.w +
-      shelves.w +
-      GAP,
-  };
-};
-
-const freshFor = (scene: Scene, view: number, before: House | null) => {
-  const racks = racksFor(scene);
-
-  const { across, floors } = bestDraft(scene, {
-    view,
-    floors: before?.rows ?? null,
-    least: racks.least,
-  });
-
-  const { front, seats, storeys } = stacked(floors);
-
-  const inner = {
-    w: across - FLANK.left - FLANK.right,
-    x: FLANK.left,
-  };
-
-  const stations = stationsIn(inner, front, racks);
-  const { bay, board, entrance, scale, shelves } = stations;
-
-  const bring = { x: scale.x, y: 0, yaw: PI, z: front + 0.42 };
-  const load = { x: bay.x - 0.86, y: 0, yaw: PI / 2, z: bay.z + 0.1 };
-
-  const house = {
-    ...stations,
-    inner,
-    seats,
-    storeys,
-    d: front,
-    door: { x: entrance.x, y: 0, yaw: 0, z: front + 0.1 },
-    ground: groundIn(storeys, front),
-    hull: [],
-    lanes: storeys.map(({ lane }) => lane),
-    lift: {
-      d: 1.35,
-      w: 1.35,
-      x: inner.x + inner.w + BESIDE.lift,
-      z: BACK + 0.3,
-    },
-    lots: storeys.flatMap(({ wings }) => wings),
-    places: [],
-    road: { w: across, d: PAVEMENT, x: across / 2, z: front + PAVEMENT / 2 },
-    rows: floors.length,
-    sights: [],
-    signs: [],
+    corners,
+    lots,
+    bay: { d: PAD.r * 2, w: PAD.r * 2, x: PAD.x, z: PAD.z },
+    board: scene.hasBoard
+      ? { columns: 4, d: LIFT.long, high: 2, w: 1, x: LIFT.x, z: LIFT.d + 1.2 }
+      : null,
+    d: ALL_DEEP,
+    door: { x: STAIRS.x, y: 0, yaw: 0, z: STAIRS.z },
+    floors: [
+      { d: MAIN.d, w: MAIN.w, x: MAIN.w / 2, y: 0, z: MAIN.d / 2 },
+      {
+        d: GARDEN.d,
+        w: GARDEN.w,
+        x: GARDEN.x + GARDEN.w / 2,
+        y: GARDEN.y,
+        z: GARDEN.z + GARDEN.d / 2,
+      },
+    ],
+    ground: heightAt,
+    hull: HULL,
+    lanes: [],
+    places: [...corners.map(placeOf), ...PLACES],
+    road: { d: 0, w: MAIN.w, x: MAIN.w / 2, z: ALL_DEEP },
+    rows: 1,
+    scale: { d: 0.8, w: 0.8, x: table.x - 1.35, z: table.z },
+    seats: seatsFor(scene, corners),
+    shelves: { columns: 6, d: 1, high: 2, w: 3.2, x: table.x, z: table.z },
+    sights: SIGHTS,
+    signs: [
+      plate([SIGN.x, SIGN.y, SIGN.z], SIGN),
+      ...corners.map(({ x, z }) =>
+        plate([x, 2.4, z - 0.4], { high: 0.7, wide: 2.4 })
+      ),
+    ],
+    slips: { d: 1, w: 2, x: PAD.x, z: PAD.z - PAD.r },
     stands: {
-      board:
-        board === null
-          ? null
-          : ({
-              ...standOf(board, TIERS.board, bring),
-              fetch: { x: board.x + 0.3, y: 0, yaw: PI, z: front + 0.42 },
-            } satisfies Stand),
+      board: {
+        bring,
+        fetch: { x: LIFT.x - 0.85, y: 0, yaw: PI / 2, z: LIFT.d + 1.6 },
+        slots: [0, 1, 2, 3, 4, 5].map((index) => ({
+          x: LIFT.x + (index % 2 === 0 ? -0.04 : 0.05),
+          y: 0.5 + Math.floor(index / 4) * 0.27,
+          yaw: (index % 3) * 0.16 - 0.14,
+          z: LIFT.d + LIFT.long - 0.36 - (index % 4) * 0.62,
+        })),
+      },
       merged: { bring: load, fetch: load, slots: [] },
       "pull-request": {
-        ...standOf(shelves, TIERS.table, bring),
-        fetch: { x: shelves.x + 0.3, y: 0, yaw: PI, z: front + 0.42 },
+        bring,
+        fetch: bring,
+        slots: Array.from({ length: 12 }, (_, index) => ({
+          x: table.x - 0.62 + (index % 6) * 0.46,
+          y: table.y + Math.floor(index / 6) * 0.27,
+          yaw: (index % 3) * 0.1 - 0.1,
+          z: table.z + (index % 2 === 0 ? -0.1 : 0.12),
+        })),
       },
     },
-    tall: roofOf(storeys.length),
-    w: across,
-    way: (from, to) => wayIn({ d: front, storeys }, from, to),
-  } satisfies House;
-
-  return {
-    ...house,
-    hull: hullOf(house),
-    places: placesOf(house),
-    sights: sightsOf(house),
-    signs: signsOf(house),
-  } satisfies House;
+    w: MAIN.w,
+    way: wayOver,
+  } satisfies Floor;
 };
 
-/**
- * Lays out the house so that it fills a view of `ratio`, wide over high, as well as it can. It stays as it
- * was `before` while everybody has a place in it, and close to that where they do not.
- */
-export const planHouse = (scene: Scene, ratio: number, before: House | null) =>
-  before !== null && stillHolds(scene, before)
-    ? before
-    : freshFor(scene, ratio, before);
+/** Where one comes up to the floor: by the stairs beside the glass wall. */
+export const STAIRS = { x: WALL.w - 0.05, z: 1.75 } as const;
+
+/** Lays out the top floor. It stays as it was `before` while everybody has a place in it. */
+export const planFloor = (scene: Scene, _: number, before: Floor | null) =>
+  before !== null && stillHolds(scene, before) ? before : freshFor(scene);

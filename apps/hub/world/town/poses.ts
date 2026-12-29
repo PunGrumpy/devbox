@@ -343,13 +343,13 @@ export const pose = (
   crowd: Crowd,
   actor: Actor,
   now: Now,
-  castOf: (app: string) => Character,
+  castOf: (app: string, seed: number) => Character,
   does: Acts = {}
 ) => {
   const size = sizeOf(actor);
   const own = now.idle + actor.seed * 40;
   const { app, host } = actor.folk;
-  const character = castOf(app);
+  const character = castOf(app, actor.seed);
 
   const figure: Figure = {
     size,

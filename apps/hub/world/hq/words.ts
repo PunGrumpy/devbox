@@ -1,16 +1,18 @@
 /** Every word on a sign of the headquarters, in one place, so that a person who reads Thai can check them. */
 export const WORDS = {
-  /** "Matters are taken in", as over the window of every office here. */
-  board: "รับเรื่อง",
+  /** "Goods in", over the goods lift. */
+  board: "รับของ",
+  /** The mark of an aircraft of Thailand begins with HS. */
+  copter: "HS-OK9",
+  /** "Floor 9". Nine is the lucky number, and sounds like going on. */
+  floor: "ชั้น 9",
+  /** "Pick what you like", on the herbs. */
+  herbs: "เด็ดได้เลย",
   house: "devbox HQ",
-  /** "The lift is taken", which it is, by whoever lives in it. */
-  lift: "ลิฟต์ไม่ว่าง",
-  /** "The lift is broken". Nobody has seen it work, so everybody takes the stairs. */
-  liftBroken: "ลิฟต์เสีย",
   /** "Passed", as on a stamp. */
   merged: "ผ่าน",
-  plant: "ยังไม่ตาย",
+  /** "The room where work is looked over". */
   review: "ห้องตรวจงาน",
-  /** "Mind, wet floor." */
-  wet: "ระวังลื่น",
+  /** "Take off your shoes", at the steps to the garden. */
+  shoes: "ถอดรองเท้า",
 } as const;

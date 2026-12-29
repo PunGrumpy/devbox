@@ -7,6 +7,7 @@ import type { Kit } from "@/world/town/kit";
 import type { Glow } from "@/world/town/mesher";
 
 const { PI } = Math;
+const FACES = { front: 0, left: -PI / 2, right: PI / 2 } as const;
 const WARM = 0xff_c8_7a;
 const CLEAR = 0.84;
 
@@ -19,6 +20,27 @@ interface Written extends Glow {
   readonly most: number;
   readonly turn?: Vec3;
 }
+
+const movedBy = (kit: Kit, [x, y, z]: Vec3): Kit => ({
+  ...kit,
+  blot: (at, size, power, up = 0) => {
+    kit.blot([at[0] + x, at[1] + z], size, power, up + y);
+  },
+  halo: (at, ...look) => {
+    kit.halo([at[0] + x, at[1] + y, at[2] + z], ...look);
+  },
+  lamp: (at, radius, ink, power, up = 0) => {
+    kit.lamp([at[0] + x, at[1] + z], radius, ink, power, up + y);
+  },
+  letters: (text, at, ...look) => {
+    kit.letters(text, [at[0] + x, at[1] + y, at[2] + z], ...look);
+  },
+  mover: (motion, at, make) => {
+    kit.mover(motion, [at[0] + x, at[1] + y, at[2] + z], () => {
+      kit.m.group({ at: [-x, -y, -z] }, make);
+    });
+  },
+});
 
 /** What the headquarters is built with: what every town has, and what one finds in an office. */
 export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
@@ -213,6 +235,59 @@ export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
     ) => {
       flat(size, look.ink ?? 0xff_ff_ff, look, atlas.picture(id));
     },
+    facing: (
+      [x, z]: Vec2,
+      way: "front" | "left" | "right",
+      make: () => void
+    ) => {
+      m.group({ at: [x, 0, z], turn: [0, FACES[way], 0] }, make);
+    },
+    nameBox: (
+      name: string,
+      {
+        at,
+        ink,
+        isLit = true,
+        turn = 0,
+        wide = 2.3,
+      }: {
+        readonly at: Vec3;
+        readonly ink: number;
+        readonly isLit?: boolean;
+        readonly turn?: number;
+        readonly wide?: number;
+      }
+    ) => {
+      const print = atlas.letters(name, true);
+      const high = 0.6;
+      const tall = Math.min(0.56, (wide - 0.24) / print.ratio);
+      const face = isLit ? ink : HOUSE.slate;
+
+      m.group({ at, turn: [0, turn, 0] }, () => {
+        m.box([wide, high, 0.3], HOUSE.frame, { bevel: 0.03 });
+        m.box([wide - 0.1, high - 0.1, 0.32], face, {
+          bevel: 0.02,
+          glow: isLit ? 0.75 : 0,
+        });
+        flat(
+          [tall * print.ratio, tall],
+          isLit ? HOUSE.white : HOUSE.steel,
+          { at: [0, 0, 0.168], glow: isLit ? 1 : 0 },
+          print
+        );
+
+        for (const side of [-1, 1]) {
+          m.box([0.08, high + 0.05, 0.35], HOUSE.brass, {
+            at: [side * (wide / 2 - 0.06), 0, 0],
+            bevel: 0.015,
+          });
+        }
+      });
+
+      if (isLit) {
+        halo([at[0], at[1], at[2] + 0.2], wide * 1.25, ink, 0.4);
+      }
+    },
     railing: ([x, z]: Vec2, [toX, toZ]: Vec2, y: number, high = 0.62) => {
       const long = Math.hypot(toX - x, toZ - z);
       const count = Math.max(1, Math.round(long / 1.5));
@@ -235,7 +310,7 @@ export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
           });
         }
 
-        m.box([long + 0.05, 0.05, 0.075], HOUSE.oakPale, {
+        m.box([long + 0.05, 0.05, 0.075], HOUSE.oak, {
           at: [long / 2, high, 0],
           bevel: 0.014,
         });
@@ -259,7 +334,7 @@ export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
       const size = [tall * print.ratio, tall] satisfies Vec2;
 
       m.group({ at, turn }, () => {
-        const steps = deep > 0 ? 3 : 0;
+        const steps = Math.ceil(deep / 0.06);
 
         for (let step = steps; step > 0; step -= 1) {
           flat(
@@ -279,3 +354,14 @@ export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
 };
 
 export type HouseKit = ReturnType<typeof createHouseKit>;
+
+/** Builds something round its own middle, which stands at `at`. */
+export const shifted = (
+  kit: HouseKit,
+  at: Vec3,
+  make: (own: HouseKit) => void
+) => {
+  kit.m.group({ at }, () => {
+    make(createHouseKit(movedBy(kit, at), kit.atlas));
+  });
+};

@@ -1,9 +1,7 @@
 import { SIGN } from "@/world/hq/fonts";
-import { WORDS } from "@/world/hq/words";
 import { createAtlas } from "@/world/town/atlas";
 import type { Draw } from "@/world/town/atlas";
-import { chance } from "@/world/town/kit";
-import { dot, line, linesOf, sizeFor, write } from "@/world/town/pen";
+import { dot, line, linesOf, write } from "@/world/town/pen";
 import type { Pen } from "@/world/town/pen";
 
 const HIGH = 120;
@@ -69,8 +67,6 @@ export const MASKS = {
 
 export type MaskId = keyof typeof MASKS;
 
-const SKY = ["#c4d0e2", "#ced9e8", "#d9e2ee", "#e5ebf4", "#f1f5fa", "#ffffff"];
-
 const PICTURES = {
   ask: (pen, wide, high) => {
     paper(pen, wide, high, "#ff1f57");
@@ -128,92 +124,6 @@ const PICTURES = {
       ]);
     }
   },
-  chart: (pen, wide, high) => {
-    paper(pen, wide, high, "#fdf8ea");
-
-    for (const [index, up] of [0.3, 0.42, 0.36, 0.6, 0.78].entries()) {
-      pen.fillStyle = index === 4 ? "#f0a020" : "#5a9ad8";
-      pen.fillRect(
-        18 + index * 25,
-        high - 18 - up * high * 0.72,
-        17,
-        up * high * 0.72
-      );
-    }
-  },
-  city: (pen, wide, high) => {
-    for (let band = 0; band < SKY.length; band += 1) {
-      pen.fillStyle = SKY[band] ?? "#fff";
-      pen.fillRect(
-        -2,
-        (band * high) / SKY.length - 2,
-        wide + 4,
-        high / SKY.length + 4
-      );
-    }
-
-    for (let index = 0; index < 9; index += 1) {
-      const across = 16 + chance(index * 3) * 22;
-      const up = high * (0.22 + chance(index * 5 + 1) * 0.36);
-      const x = index * 23 - 6;
-
-      pen.fillStyle = index % 2 === 0 ? "#8c9cb8" : "#a4b2ca";
-      pen.fillRect(x, high - up, across, up);
-      pen.fillStyle = "#f4f7fc";
-
-      for (let at = 0; at < 9; at += 1) {
-        if (chance(index * 11 + at) > 0.55) {
-          pen.fillRect(x + 4 + (at % 2) * 9, high - up + 7 + at * 6, 4, 4);
-        }
-      }
-    }
-  },
-  lift: (pen, wide, high) => {
-    paper(pen, wide, high, "#fdfaf2");
-    write(pen, WORDS.lift, [wide / 2, high * 0.54], {
-      font: SIGN,
-      ink: INK,
-      size: sizeFor(pen, WORDS.lift, { font: SIGN, most: 60, wide: wide - 24 }),
-    });
-  },
-  plant: (pen, wide, high) => {
-    paper(pen, wide, high, "#fdfaf2");
-    write(pen, WORDS.plant, [wide / 2, high * 0.56], {
-      font: SIGN,
-      ink: INK,
-      size: sizeFor(pen, WORDS.plant, {
-        font: SIGN,
-        most: 44,
-        wide: wide - 16,
-      }),
-    });
-  },
-  wet: (pen, wide, high) => {
-    paper(pen, wide, high, "#face3c");
-    pen.strokeStyle = INK;
-    pen.lineWidth = 9;
-    pen.lineCap = "round";
-    pen.lineJoin = "round";
-    dot(pen, [wide * 0.4, high * 0.2, 11, 11], INK);
-    line(pen, [
-      [wide * 0.44, high * 0.3],
-      [wide * 0.58, high * 0.44],
-      [wide * 0.8, high * 0.36],
-    ]);
-    line(pen, [
-      [wide * 0.58, high * 0.44],
-      [wide * 0.34, high * 0.56],
-    ]);
-    line(pen, [
-      [wide * 0.3, high * 0.32],
-      [wide * 0.62, high * 0.3],
-    ]);
-    write(pen, WORDS.wet, [wide / 2, high * 0.8], {
-      font: SIGN,
-      ink: INK,
-      size: sizeFor(pen, WORDS.wet, { font: SIGN, most: 34, wide: wide - 14 }),
-    });
-  },
 } satisfies Record<string, Draw>;
 
 /** A picture that is on a wall, on a sign or on a screen. */
@@ -223,11 +133,6 @@ const SIZES = {
   ask: [150, 170],
   board: [216, 144],
   broke: [150, 110],
-  chart: [150, 110],
-  city: [200, 150],
-  lift: [220, 76],
-  plant: [150, 56],
-  wet: [110, 150],
 } satisfies Record<PictureId, readonly [number, number]>;
 
 /** What is written and drawn in the headquarters, beside the marks and faces every town has. */

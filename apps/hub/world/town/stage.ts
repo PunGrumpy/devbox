@@ -258,9 +258,17 @@ export const openTown = <Own extends Town>(
     lay(spill, [w / 2, low - 0.012, deep / 2], [w + SPILL, deep + SPILL]);
     lay(page, [w / 2, low - 0.006, deep / 2], [w + PAGE, deep + PAGE]);
 
-    if (paving !== undefined && road !== undefined) {
-      lay(paving, [w / 2, 0.003, own / 2], [w, own]);
-      lay(road, [w / 2, roadAt + 0.003, (own + deep) / 2], [w, deep - own]);
+    const floors = laid?.town.floors ?? [
+      { d: own, w, x: w / 2, y: 0, z: own / 2 },
+      { d: deep - own, w, x: w / 2, y: roadAt, z: (own + deep) / 2 },
+    ];
+
+    for (const [index, floor] of floors.entries()) {
+      const mesh = index === 0 ? paving : road;
+
+      if (mesh !== undefined) {
+        lay(mesh, [floor.x, floor.y + 0.003, floor.z], [floor.w, floor.d]);
+      }
     }
 
     lampMap.paint(lamps, [w, deep], pointAt, heightAt);
