@@ -7,6 +7,7 @@ import { log } from "./search/log";
 import { setup } from "./search/setup";
 import { store } from "./search/store";
 import { views } from "./search/views";
+import { world } from "./search/world";
 
 describe("whatever order things happen in", () => {
   test("New machine shows a command whose code works for the name typed, and always has a way on", async () => {
@@ -31,5 +32,9 @@ describe("whatever order things happen in", () => {
 
   test("every page draws what a hub sends, worst trouble first, in one order", async () => {
     expect(await foundBy(views, [2, 3, 4, 12, 31])).toEqual([]);
+  });
+
+  test("nobody jumps in the night market, and at rest it has who and what the page has", async () => {
+    expect(await foundBy(world, seedsFrom(40))).toEqual([]);
   });
 });

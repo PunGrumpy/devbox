@@ -12,6 +12,7 @@ import { setup } from "./setup";
 import { store } from "./store";
 import { topology } from "./topology";
 import { views } from "./views";
+import { world } from "./world";
 
 const SEARCHES = new Map<string, Look>([
   ["add-machine", searching(addMachine)],
@@ -25,6 +26,7 @@ const SEARCHES = new Map<string, Look>([
   ["people", searching(people)],
   ["notice-places", searching(noticePlaces)],
   ["topology", searching(topology)],
+  ["world", searching(world)],
 ]);
 
 process.exit(await runSearch(SEARCHES));
