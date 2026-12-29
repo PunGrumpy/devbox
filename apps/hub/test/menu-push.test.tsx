@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { livePage } from "./support/live-page";
 import { settle, step } from "./support/step";
 
+await import("@/lib/push");
+
 const { show } = livePage(390);
 
 const WIDTH = 390;
