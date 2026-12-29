@@ -7,20 +7,28 @@ import { Report } from "@devbox/machine/fleet.ts";
 import type { Account, T3Thread } from "@devbox/machine/vitals.ts";
 import { keepable, storedBytes, WorkspaceFrame } from "@devbox/machine/wire.ts";
 import { agentLine } from "@devbox/machine/workspace.ts";
-import { Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
+import { cleanReader } from "../src/clean/reader.ts";
 import { seeded } from "./search/search.ts";
 import type { Random } from "./search/search.ts";
 import { crowdedMachine } from "./support/crowd.ts";
+import { fullStorage } from "./support/full-storage.ts";
 import { runWith } from "./support/run.ts";
 import { halfLineOf, optionsFor } from "./support/t3.ts";
 
-const reportFrom = async (asked: Parameters<typeof crowdedMachine>[0]) => {
+const reportFrom = async (
+  asked: Parameters<typeof crowdedMachine>[0],
+  options: Partial<ReturnType<typeof optionsFor>> = {}
+) => {
   const m = crowdedMachine(asked);
 
   const { value } = await runWith(
     m,
-    reportHere({ ...optionsFor(m), kind: "mac", trusts: () => [] }, null)
+    reportHere(
+      { ...optionsFor(m), ...options, kind: "mac", trusts: () => [] },
+      null
+    )
   );
 
   expect(keepable(value)).toBe(true);
@@ -31,6 +39,7 @@ const reportFrom = async (asked: Parameters<typeof crowdedMachine>[0]) => {
     copying: report.copying,
     lines: report.runs?.flatMap(({ tail }) => tail) ?? [],
     skills: report.chosen?.skillRefs?.length,
+    storage: report.storage,
     threads: report.t3Work?.threads ?? [],
   };
 };
@@ -64,6 +73,24 @@ describe("the report of a machine with many accounts and no devboxd", () => {
     expect(accounts).toHaveLength(22);
     expect(threads.length).toBeGreaterThanOrEqual(3);
     expect(lines.length).toBeGreaterThan(20);
+  });
+
+  test("keeps its threads beside all that it can say of its storage", async () => {
+    const storage = fullStorage("a-long-name-that-says-what-it-is");
+
+    const { accounts, threads, ...rest } = await reportFrom(
+      { accounts: 22 },
+      {
+        cleanReader: {
+          ...cleanReader,
+          now: () => Effect.succeed(Option.some({ storage, isCut: false })),
+        },
+      }
+    );
+
+    expect(rest.storage?.goes).toEqual(storage.goes);
+    expect(accounts).toHaveLength(22);
+    expect(threads.length).toBeGreaterThanOrEqual(10);
   });
 
   test("names the ones past 32 in short", async () => {
