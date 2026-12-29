@@ -89,7 +89,7 @@ const Providers = ({
 }) => (
   <SegmentedControl
     aria-label="Provider"
-    className="grid grid-cols-3 gap-2"
+    className="flex flex-wrap gap-2"
     onValueChange={(next) => {
       const chosen = PROVIDER_KINDS.find((kind) => kind === next);
 
@@ -104,7 +104,7 @@ const Providers = ({
 
       return (
         <SegmentedControlItem
-          className="edge rounded-panel text-muted hover:text-fg data-checked:text-fg flex min-w-0 cursor-pointer flex-col items-start gap-2 px-2 py-3 text-left text-sm transition-[color,background-color,border-color] duration-(--speed-quick) [--fill:var(--surface)] data-checked:[--edge-line:var(--muted)] data-checked:[--fill:var(--hover)] @sm:px-3"
+          className="edge rounded-panel text-muted hover:text-fg data-checked:text-fg flex min-w-fit flex-1 cursor-pointer flex-col items-start gap-2 px-2 py-3 text-left text-sm transition-[color,background-color,border-color] duration-(--speed-quick) [--fill:var(--surface)] data-checked:[--edge-line:var(--muted)] data-checked:[--fill:var(--hover)] @sm:px-3"
           key={kind}
           value={kind}
         >
@@ -113,7 +113,7 @@ const Providers = ({
             className="size-5"
             fallback="machines"
           />
-          <span className="max-w-full truncate">{name}</span>
+          <span className="whitespace-nowrap">{name}</span>
         </SegmentedControlItem>
       );
     })}
