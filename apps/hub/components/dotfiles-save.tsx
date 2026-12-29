@@ -31,9 +31,11 @@ import type { Asked, Content } from "@/lib/dotfiles-draft";
 import { changeSet, fileAt, letGo } from "@/lib/dotfiles-editing";
 import type { Editing } from "@/lib/dotfiles-editing";
 import { homePath } from "@/lib/dotfiles-files";
-import { NEW_SET } from "@/lib/dotfiles-kept";
-import { drafts, saves, shelfStore, versions } from "@/lib/dotfiles-store";
+import { isFirstVersion, NEW_SET } from "@/lib/dotfiles-kept";
+import { refreshFiles } from "@/lib/dotfiles-refresh";
+import { drafts, saves, versions } from "@/lib/dotfiles-store";
 import { hrefOf, router } from "@/lib/route";
+import { setupsStore } from "@/lib/setups-store";
 import { markSignedOut } from "@/lib/store";
 import type { Newer } from "@/lib/use-newer";
 
@@ -118,8 +120,8 @@ const Secrets = ({
   <div className="flex flex-col gap-2" role="alert">
     <p className="text-sm">
       {asked.length === 1
-        ? "One line looks like a secret, and a set never holds one."
-        : `${asked.length} lines look like secrets, and a set never holds one.`}{" "}
+        ? "One line looks like a secret, and a setup never holds one."
+        : `${asked.length} lines look like secrets, and a setup never holds one.`}{" "}
       <span className="text-muted">{`${SECRET_BELONGS}.`}</span>
     </p>
     <ul className="divide-line flex flex-col divide-y">
@@ -160,26 +162,22 @@ const nameWhyNot = (name: string, id: string, shelf: Shelf) => {
   const why = nameTrouble(name);
 
   if (why !== null) {
-    return name === "" ? "Give them a name." : `${capital(why)}.`;
+    return name === "" ? "Give it a name." : `${capital(why)}.`;
   }
 
   return shelf.sets.some((set) => set.id !== id && isSameName(set.name, name))
-    ? "This hub has dotfiles with that name already."
+    ? "This hub has a setup with that name already."
     : undefined;
 };
 
-const proposed = ({ base, content, id }: Editing) => {
-  if (id === NEW_SET) {
-    return "First version";
-  }
+const proposed = ({ base, content, from }: Editing) =>
+  isFirstVersion(from) ? "First version" : proposeWhat(base, content, nameOf);
 
-  return proposeWhat(base, content, nameOf);
-};
+const isNamed = ({ edits, id }: Editing) =>
+  id === NEW_SET || edits.name !== null;
 
 interface SaveProps {
   editing: Editing;
-  /** Whether the person came to give the set another name. */
-  isNaming: boolean;
   newer: Newer | null;
   onClose: () => void;
   onSaved: (id: string, n: number) => void;
@@ -208,11 +206,11 @@ const useSave = ({ editing, onSaved, row, shelf }: SaveProps) => {
     setPhase({ kind: "sending" });
 
     const outcome = await requestSave({
-      name,
       set,
       what,
       from: from === null ? null : { id, n: from },
       had: base.files,
+      name: isNamed(editing) ? name : null,
       notSecret: secretsFine(base, edits),
     });
 
@@ -239,6 +237,10 @@ const useSave = ({ editing, onSaved, row, shelf }: SaveProps) => {
     } else {
       const { version } = value;
 
+      if (id === NEW_SET) {
+        await setupsStore.refresh();
+      }
+
       versions.put({ ...wholeOf(content), id: value.id, n: version.n });
       saves.add(shelf, { id: value.id, name: value.name, version });
       letGo(editing, value.id, version.n);
@@ -251,7 +253,7 @@ const useSave = ({ editing, onSaved, row, shelf }: SaveProps) => {
       }
     }
 
-    void shelfStore.refresh();
+    void refreshFiles();
   };
 
   return { phase, save };
@@ -347,7 +349,7 @@ const Stops = ({ asked, editing, refusal, troubles }: StopsProps) => (
 );
 
 const useStops = (editing: Editing, phase: Phase, shelf: Shelf) => {
-  const { base, content, edits, id } = editing;
+  const { base, content, edits, from, id } = editing;
   const asked = useMemo(() => secretsAsked(base, edits), [base, edits]);
 
   const own = useMemo(
@@ -361,7 +363,10 @@ const useStops = (editing: Editing, phase: Phase, shelf: Shelf) => {
 
   const what = edits.what ?? proposed(editing);
   const whatWhy = whatTrouble(what);
-  const nameWhy = nameWhyNot(content.name, id, shelf);
+
+  const nameWhy = isNamed(editing)
+    ? nameWhyNot(content.name, id, shelf)
+    : undefined;
 
   return {
     asked,
@@ -372,7 +377,7 @@ const useStops = (editing: Editing, phase: Phase, shelf: Shelf) => {
       own.length === 0,
       whatWhy === null,
       nameWhy === undefined,
-      id === NEW_SET || isEdited(edits),
+      isFirstVersion(from) || isEdited(edits),
     ].every(Boolean),
     troubles:
       phase.kind === "troubles" && own.length === 0 ? phase.troubles : own,
@@ -383,7 +388,7 @@ const useStops = (editing: Editing, phase: Phase, shelf: Shelf) => {
 
 /** Asks what changed, says what stops the save, and saves. Nothing on a machine changes by it. */
 export const SaveDialog = (props: SaveProps) => {
-  const { editing, isNaming, newer, onClose, row, shelf } = props;
+  const { editing, newer, onClose, row, shelf } = props;
   const { base, content, from, id } = editing;
   const form = useId();
   const [isShown, setIsShown] = useState(false);
@@ -395,7 +400,6 @@ export const SaveDialog = (props: SaveProps) => {
     shelf
   );
 
-  const isNew = id === NEW_SET;
   const isSending = phase.kind === "sending";
   const isBehind = newer?.isBehind === true;
   const mayGo = isWell && !isBehind;
@@ -415,7 +419,11 @@ export const SaveDialog = (props: SaveProps) => {
       isHeld={isSending}
       onClose={onClose}
       staysBeside
-      title={isNew ? "Save new dotfiles" : `Save ${visible(row?.name ?? "")}`}
+      title={
+        id === NEW_SET
+          ? "Save new files"
+          : `Save the files of ${visible(row?.name ?? base.name)}`
+      }
     >
       <form
         className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 pt-2"
@@ -430,7 +438,7 @@ export const SaveDialog = (props: SaveProps) => {
           }
         }}
       >
-        {isNew || isNaming || nameWhy !== undefined ? (
+        {isNamed(editing) ? (
           <NameField
             editing={editing}
             id={`${form}-name`}
@@ -468,7 +476,7 @@ export const SaveDialog = (props: SaveProps) => {
           troubles={troubles}
         />
         <Changes isShut now={content} was={base} />
-        {isNew ? null : (
+        {isFirstVersion(from) ? null : (
           <p className="text-muted text-xs">
             Machines keep the version they have, until you use this one there.
           </p>

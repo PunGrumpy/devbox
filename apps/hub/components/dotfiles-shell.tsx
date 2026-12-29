@@ -270,9 +270,8 @@ const Tests = () => (
 export const Terminal = ({
   children,
   host,
-  size = "full",
-}: PropsWithChildren<{ host: string; size?: "card" | "full" }>) => (
-  <div aria-hidden="true" className="dot-term" data-size={size}>
+}: PropsWithChildren<{ host: string }>) => (
+  <div aria-hidden="true" className="dot-term">
     <div className="dot-top">
       <i />
       <i />
@@ -301,7 +300,7 @@ const typedOf = (files: readonly DotFile[]) => {
   return aliasesIn(zshrc).find(({ runs }) => runs === STATUS)?.name ?? STATUS;
 };
 
-/** What draws a set's prompt and, where that is Starship, its file as read and the prompt it makes. */
+/** What draws a setup's prompt and, where that is Starship, its file as read and the prompt it makes. */
 export interface Drawing {
   readonly failed: Drawn | null;
   readonly now: Drawn | null;
@@ -379,7 +378,7 @@ const notesOf = ({ now, prompt, toml }: Drawing) => {
 interface PictureProps {
   children?: ReactNode;
   className?: string;
-  /** The id of the set, which decides the color behind the terminal. */
+  /** The id of the setup, which decides the color behind the terminal. */
   id: string;
 }
 
@@ -398,7 +397,7 @@ interface ShellProps {
   picked?: PromptPart | null;
 }
 
-/** A made-up moment in the shell of a set: its prompt three times, and what was typed at it. */
+/** A made-up moment in the shell of a setup: its prompt three times, and what was typed at it. */
 export const Shell = ({
   drawing,
   files,
@@ -433,24 +432,6 @@ export const Shell = ({
         </p>
       ))}
     </figure>
-  );
-};
-
-/** The same shell as small as a card shows it, cut off by the card's foot. */
-export const SmallShell = ({
-  devbox,
-  files,
-  host,
-}: Pick<ShellProps, "files" | "host"> & { devbox: readonly DotFile[] }) => {
-  const { now, prompt } = useDrawing(files, devbox, host);
-
-  return (
-    <Terminal host={host} size="card">
-      {now === null ? <Undrawn prompt={prompt} /> : null}
-      <Asking drawn={now} isFirst typed={typedOf(files)} />
-      <Status />
-      <Asking drawn={now} />
-    </Terminal>
   );
 };
 

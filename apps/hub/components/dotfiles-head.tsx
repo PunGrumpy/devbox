@@ -4,6 +4,7 @@ import { Refusal } from "@/components/mark";
 import { When } from "@/components/when";
 import type { SetRow, VersionRow } from "@/lib/dotfiles";
 import { sentenceOf } from "@/lib/dotfiles-files";
+import { useTab } from "@/lib/files-tab";
 
 import { visible } from "../../../packages/machine/src/dotfiles";
 
@@ -74,25 +75,88 @@ interface PageHeadProps extends PropsWithChildren {
   why?: string | null;
 }
 
-/** The title of a dotfiles page, with what can be done there at its right. */
+const Refused = ({ why }: { why: string | null }) =>
+  why === null ? null : (
+    <p className="mt-2 text-sm">
+      <Refusal>{why}</Refusal>
+    </p>
+  );
+
+/**
+ * The title of a page about files, with what can be done there at its right. Under the tabs of a
+ * setup, which has the name over them, it is one line.
+ */
 export const PageHead = ({
   children,
   meta,
   title,
   why = null,
-}: PageHeadProps) => (
-  <header className="flex flex-wrap items-start gap-x-4 gap-y-3">
-    <div className="min-w-0 flex-[1_1_16rem]">
-      <h1 className="font-heading text-lg wrap-anywhere">{title}</h1>
-      <p className="text-muted text-sm wrap-anywhere">{meta}</p>
-      {why === null ? null : (
-        <p className="mt-2 text-sm">
-          <Refusal>{why}</Refusal>
-        </p>
-      )}
-    </div>
-    <div className="flex min-h-9 items-center gap-2 empty:hidden">
+}: PageHeadProps) => {
+  const isInTab = useTab() !== null;
+
+  return (
+    <header
+      className={`flex flex-wrap gap-x-4 gap-y-3 ${isInTab ? "items-center" : "items-start"}`}
+    >
+      <div className="min-w-0 flex-[1_1_12rem]">
+        {isInTab ? (
+          <div className="flex min-h-9 flex-wrap content-center items-baseline gap-x-2 text-sm">
+            <h2 className="font-heading">{title}</h2>
+            <p className="text-muted min-w-0 wrap-anywhere">{meta}</p>
+          </div>
+        ) : (
+          <>
+            <h1 className="font-heading text-lg wrap-anywhere">{title}</h1>
+            <p className="text-muted text-sm wrap-anywhere">{meta}</p>
+          </>
+        )}
+        <Refused why={why} />
+      </div>
+      <div className="flex min-h-9 items-center gap-2 empty:hidden">
+        {children}
+      </div>
+    </header>
+  );
+};
+
+interface SetHeadProps extends PropsWithChildren {
+  now: number;
+  row: SetRow;
+  /** What it says after who saved the version. */
+  says?: ReactNode;
+  /** The version it is about, or the newest where it is left out. */
+  version?: VersionRow;
+  why?: string | null;
+}
+
+/** The head of a set by its name, or under the tabs of its setup by its version alone. */
+export const SetHead = ({
+  children,
+  now,
+  row,
+  says = null,
+  version,
+  why,
+}: SetHeadProps) => {
+  const isInTab = useTab() !== null;
+  const shown = version ?? row.versions[0];
+
+  return (
+    <PageHead
+      meta={
+        <>
+          {isInTab ? (
+            <SavedBy now={now} version={shown} />
+          ) : (
+            <VersionOf now={now} row={row} version={shown} />
+          )}
+          {says}
+        </>
+      }
+      title={isInTab ? `Version ${shown.n}` : row.name}
+      why={why}
+    >
       {children}
-    </div>
-  </header>
-);
+    </PageHead>
+  );
+};

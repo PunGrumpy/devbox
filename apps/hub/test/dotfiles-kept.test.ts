@@ -85,16 +85,16 @@ describe("what a person did not save", () => {
     expect(draft?.edits.files.size).toBe(2);
   });
 
-  test("is there with nothing in it where it is a set the hub does not have yet", () => {
+  test.each([
+    ["a setup the hub does not have yet", NEW_SET, null],
+    ["the first files of a setup", SET, 0],
+  ])("is there with nothing in it where it is %s", (_, id, from) => {
     const browser = memory();
     const first = tab(browser);
-    first.drafts.set(NEW_SET, { edits: NO_EDITS, from: null });
+    first.drafts.set(id, { edits: NO_EDITS, from });
 
     expect(first.leave()).toBe("left");
-    expect(tab(browser).drafts.get(NEW_SET)).toEqual({
-      edits: NO_EDITS,
-      from: null,
-    });
+    expect(tab(browser).drafts.get(id)).toEqual({ edits: NO_EDITS, from });
   });
 
   test("is gone from the browser once nothing of it is left", () => {

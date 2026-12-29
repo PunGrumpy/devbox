@@ -4,9 +4,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useFocusNext } from "@/components/actions";
 import { Command } from "@/components/command";
-import { BESIDE, DOT_COLUMN } from "@/components/dotfiles-frame";
+import { BESIDE } from "@/components/dotfiles-frame";
 import { PageHead, VersionOf } from "@/components/dotfiles-head";
 import { Ground, Terminal } from "@/components/dotfiles-shell";
+import { DotColumn } from "@/components/dotfiles-tab";
 import { SetMachines } from "@/components/dotfiles-versions";
 import { ARRIVE, Countdown, Expiry } from "@/components/form";
 import {
@@ -427,7 +428,7 @@ export const UsePage = ({ machines, now, row, shelf, version }: UseProps) => {
   const known = machineNamed(machines, taking.arrived ?? "");
 
   return (
-    <div className={DOT_COLUMN}>
+    <DotColumn>
       <PageHead
         meta={
           <>
@@ -453,6 +454,6 @@ export const UsePage = ({ machines, now, row, shelf, version }: UseProps) => {
           <SetMachines machines={machines} now={now} row={row} shelf={shelf} />
         </div>
       </div>
-    </div>
+    </DotColumn>
   );
 };

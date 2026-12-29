@@ -7,8 +7,9 @@ import { Command } from "@/components/command";
 import { AddFiles } from "@/components/dotfiles-adding";
 import { SET_CARD } from "@/components/dotfiles-frame";
 import { Ground, WholeShell } from "@/components/dotfiles-shell";
+import { DotColumn } from "@/components/dotfiles-tab";
 import { CARD, CardFoot, PRIMARY, Section } from "@/components/frame";
-import { CopyIcon, Outline, PlusIcon } from "@/components/icons";
+import { Outline, PlusIcon } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { Refresh } from "@/components/pages";
 import { DEVBOX_ID } from "@/lib/dotfiles";
@@ -19,6 +20,7 @@ import { NEW_SET } from "@/lib/dotfiles-kept";
 import { freeName, readDropped, startSet } from "@/lib/dotfiles-start";
 import type { Dropped } from "@/lib/dotfiles-start";
 import { drafts, shelfStore } from "@/lib/dotfiles-store";
+import { useTab } from "@/lib/files-tab";
 import { STORE_KEY_COMMAND } from "@/lib/notice-places";
 import { hrefOf, router } from "@/lib/route";
 import { useDraft } from "@/lib/use-dotfiles";
@@ -35,27 +37,26 @@ const WayWords = ({ about, name }: { about: string; name: string }) => (
   </span>
 );
 
-interface StartProps {
-  devbox: Whole | null;
-  isFirst: boolean;
-  shelf: Shelf;
-}
-
-type Begin = () => void;
+type Begin = (id: string) => void;
 
 const useStart = () => {
-  const draft = useDraft(NEW_SET);
+  const id = useTab()?.id ?? NEW_SET;
+  const draft = useDraft(id);
   const [asked, setAsked] = useState<{ run: Begin } | null>(null);
 
   const go = (run: Begin) => {
-    run();
+    run(id);
     setAsked(null);
-    router.navigate({ kind: "dotfiles", set: NEW_SET });
+
+    if (id === NEW_SET) {
+      router.navigate({ kind: "dotfiles", set: NEW_SET });
+    }
   };
 
   return {
     asked,
     go,
+    id,
     forget: () => {
       setAsked(null);
     },
@@ -81,7 +82,7 @@ const AskFirst = ({
   <Ask
     anchor={anchor}
     confirmLabel="Start again"
-    message="You have new dotfiles you did not save. This takes their place."
+    message="You have new files you did not save. This takes their place."
     onCancel={forget}
     onConfirm={() => {
       if (asked !== null) {
@@ -92,8 +93,8 @@ const AskFirst = ({
   />
 );
 
-const copyOf = (devbox: Whole, shelf: Shelf) => () => {
-  startSet(drafts, { ...contentOf(devbox), name: freeName(shelf.sets) }, null);
+const copyOf = (devbox: Whole, shelf: Shelf) => (id: string) => {
+  startSet(drafts, id, { ...contentOf(devbox), name: freeName(shelf.sets) });
 };
 
 const FileWay = ({
@@ -135,62 +136,36 @@ const FileWay = ({
   );
 };
 
-/** The ways to start a set. */
-export const Starts = ({ devbox, isFirst, shelf }: StartProps) => {
+const Starts = ({ shelf }: { shelf: Shelf }) => {
   const starting = useStart();
   const [dropped, setDropped] = useState<readonly Dropped[] | null>(null);
-  const { attach: attachCopy, element: copy } = useAnchor();
-  const { attach: attachNone, element: none } = useAnchor();
-  const [from, setFrom] = useState<HTMLButtonElement | null>(null);
+  const { attach, element } = useAnchor();
 
-  const begin = (content: Partial<Content>) => () => {
-    startSet(
-      drafts,
-      { ...NOTHING, ...content, name: freeName(shelf.sets) },
-      null
-    );
+  const begin = (content: Partial<Content>) => (id: string) => {
+    startSet(drafts, id, {
+      ...NOTHING,
+      ...content,
+      name: freeName(shelf.sets),
+    });
   };
 
   return (
-    <Section title={isFirst ? "Or start with what you have" : "Start another"}>
-      <div className="grid gap-3 @2xl:grid-cols-3">
-        {isFirst ? null : (
-          <button
-            aria-disabled={devbox === null}
-            className={WAY}
-            onClick={() => {
-              if (devbox !== null) {
-                setFrom(copy);
-                starting.start(copyOf(devbox, shelf));
-              }
-            }}
-            ref={attachCopy}
-            type="button"
-          >
-            <CopyIcon className="text-muted" copied={false} />
-            <WayWords about="zsh with a Starship prompt" name="Copy devbox's" />
-          </button>
-        )}
-        <FileWay
-          onDropped={(files) => {
-            setFrom(none);
-            setDropped(files);
-          }}
-        />
+    <Section title="Or start with what you have">
+      <div className="grid gap-3 @2xl:grid-cols-2">
+        <FileWay onDropped={setDropped} />
         <button
           className={WAY}
           onClick={() => {
-            setFrom(none);
             starting.start(begin({}));
           }}
-          ref={attachNone}
+          ref={attach}
           type="button"
         >
           <PlusIcon className="text-muted" />
           <WayWords about="Add what you want in them" name="From nothing" />
         </button>
       </div>
-      <AskFirst anchor={from} starting={starting} />
+      <AskFirst anchor={element} starting={starting} />
       {dropped === null ? null : (
         <AddFiles
           dropped={dropped}
@@ -208,7 +183,7 @@ export const Starts = ({ devbox, isFirst, shelf }: StartProps) => {
   );
 };
 
-/** Copies devbox's own dotfiles into new ones, which the person then changes and saves. */
+/** Copies devbox's own files into new ones, which the person then changes and saves. */
 export const MakeYours = ({
   className = "",
   devbox,
@@ -241,7 +216,7 @@ export const MakeYours = ({
   );
 };
 
-/** Keeps what a person changed of a set that is gone, as a new one. */
+/** Keeps what a person changed of files that are gone, as the first ones of their setup or of a new one. */
 export const KeepAsNew = ({
   content,
   id,
@@ -254,40 +229,45 @@ export const KeepAsNew = ({
   const starting = useStart();
   const { attach, element } = useAnchor();
 
+  const keep = (to: string) => {
+    startSet(drafts, to, {
+      ...content,
+      name: freeName(shelf.sets, content.name),
+    });
+
+    if (to !== id) {
+      drafts.set(id, null);
+    }
+  };
+
   return (
     <>
       <button
         className={PRIMARY}
         onClick={() => {
-          starting.start(() => {
-            startSet(
-              drafts,
-              { ...content, name: freeName(shelf.sets, content.name) },
-              null
-            );
-            drafts.set(id, null);
-          });
+          if (starting.id === id) {
+            starting.go(keep);
+          } else {
+            starting.start(keep);
+          }
         }}
         ref={attach}
         type="button"
       >
-        Keep as new dotfiles
+        Keep as new files
       </button>
       <AskFirst anchor={element} starting={starting} />
     </>
   );
 };
 
-/** What a hub without dotfiles of its own shows: what every machine starts with, to start from. */
-export const FirstUse = ({
-  devbox,
-  host,
-  shelf,
-}: {
+interface FirstProps {
   devbox: Whole | null;
   host: string;
   shelf: Shelf;
-}) => (
+}
+
+const FirstUse = ({ devbox, host, shelf }: FirstProps) => (
   <article className={SET_CARD}>
     <Ground
       className="min-h-94 p-4 @2xl:min-h-105 @2xl:px-12 @2xl:py-8"
@@ -313,13 +293,22 @@ export const FirstUse = ({
   </article>
 );
 
+/** What a setup without files shows: what every machine starts with, and the ways to start its own. */
+export const FirstFiles = (props: FirstProps) =>
+  props.shelf.canSave ? (
+    <DotColumn>
+      <FirstUse {...props} />
+      <Starts shelf={props.shelf} />
+    </DotColumn>
+  ) : null;
+
 /** Says that the hub has no key to seal files with, and how to give it one. */
 export const NoStoreKey = () => (
   <div className={CARD}>
     <div className="flex flex-col gap-3 p-4 text-sm">
       <p>
-        This hub has no key to seal files with yet, so it cannot keep dotfiles.
-        Run this once in the hub’s checkout.
+        This hub has no key to seal files with yet, so it cannot keep any. Run
+        this once in the hub’s checkout.
       </p>
       <Command text={STORE_KEY_COMMAND} />
       <p className="text-muted">

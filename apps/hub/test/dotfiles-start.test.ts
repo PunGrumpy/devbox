@@ -12,6 +12,8 @@ import {
   pathTrouble,
 } from "../../../packages/machine/src/dotfiles";
 
+const SETUP = "4a1f0c9e27b3";
+
 const SEEDS = Array.from({ length: 100 }, (_, seed) => [seed]);
 
 const NAMES = [
@@ -100,7 +102,7 @@ describe("a file a person drops", () => {
   });
 });
 
-test("a set started from another holds all of it, and is not of the hub yet", () => {
+describe("files started from others", () => {
   const drafts = createDrafts({
     account: () => "4242",
     delayMs: 60_000,
@@ -122,10 +124,20 @@ test("a set started from another holds all of it, and is not of the hub yet", ()
     tools: [],
   };
 
-  startSet(drafts, from, "First version");
-  const draft = drafts.get(NEW_SET);
+  test("take all of them to a setup the hub does not have yet", () => {
+    startSet(drafts, NEW_SET, from);
+    const draft = drafts.get(NEW_SET) ?? expect.unreachable();
 
-  expect(draft?.from).toBeNull();
-  expect(draft?.edits.what).toBe("First version");
-  expect(applied(NOTHING, draft?.edits ?? expect.unreachable())).toEqual(from);
+    expect(draft.from).toBeNull();
+    expect(applied(NOTHING, draft.edits)).toEqual(from);
+  });
+
+  test("take the files alone to one the hub has, which keeps its name and its lists", () => {
+    startSet(drafts, SETUP, from);
+    const draft = drafts.get(SETUP) ?? expect.unreachable();
+    const own = { ...NOTHING, name: "Everyday", tools: ["node"] };
+
+    expect(draft.from).toBe(0);
+    expect(applied(own, draft.edits)).toEqual({ ...own, files: from.files });
+  });
 });
