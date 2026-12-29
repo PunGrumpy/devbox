@@ -22,10 +22,14 @@ A setup is made of what devbox was told to install there, and of the Claude Code
 
 ## Change it in one place
 
-- **Add** puts a skill, an agent, an app, a tool or an account in the setup. The question says which machines get it now, and which repo a skill comes from. Choose one machine first to try it there. The others lack it until you press **Update**.
+- **Add** puts a skill, an agent, an app, a tool or an account in the setup. The question says which machines get it now, and which repo a skill comes from. Choose one machine first to try it there. The others lack it until you press **Update**. When that machine goes offline before you add it, the page waits for you to choose again.
 - **Found on a machine** lists what a machine has that the setup does not hold. **Add to all** shares it, and **Only here** leaves it to that machine. A machine says of itself what it has, so nothing of it is shared by itself.
 - **The menu of a row** says where the thing is. It gives it to the machines that lack it, leaves it out on one, or puts it back.
 - **Files** has the [dotfiles](dotfiles.md) of the setup, and **Changes** says who changed what.
+
+A press does what the page said, and no more. Only the machines it named get something, and T3 Code restarts only where it said so. When the page learns meanwhile that something changed, less goes out and never more: nothing for a machine that went offline or left the setup, and nothing that somebody took out. A machine that joined waits for its own **Update**. When you press for a machine that still gets something else, the page asks the hub again before the rest goes.
+
+An account goes only to a machine that has T3 Code, or gets it from the setup. On any other one, the row says that there is no T3 Code.
 
 ## What the line of a machine says
 
@@ -37,7 +41,7 @@ Each machine has one line and at most one button.
 | 3 things behind | **Update** gives it what it lacks |
 | 2 accounts to sign in | **Sign in** goes through them, one after the other |
 | Has another Work | That account is not the one the other machines have. **See** gives the command that signs it out |
-| Offline, 3 behind | Turn it on. **Update** comes back with it |
+| Offline | Turn it on. The page then says what it lacks |
 | Takes nothing from this hub | **See how** gives the command that lets the hub in |
 | Needs a newer devbox | Update devbox there |
 | Waits to restart T3 Code | Agent sessions are open there. **Go on** asks before it ends them |
@@ -60,5 +64,6 @@ The hub can tell whether two machines have [the same account](manage-machines.md
 - **Take out of** a setup, in the menu of a machine, leaves everything on it. It no longer follows the setup.
 - **Stop sharing**, in the menu of the setup, ends it for all. Each machine keeps what it has, and the files keep their versions.
 - A machine you [remove from the hub](manage-machines.md) leaves its setup too.
+- A machine that joins the hub again under a new name stays in its setup, with what was left out there. **Changes** has the old name and the new one.
 
 A setup holds 64 accounts and 100 skills, and 50 machines share one. The hub has a request for each of these, under [Ask for a setup](hub.md#ask-for-a-setup).
