@@ -219,6 +219,13 @@ export interface Entry {
   readonly ends: { readonly got: string } | Nothing;
 }
 
+/** Where Claude Code keeps the skills an account has on claude.ai, each in a folder below this one. */
+const FROM_CLAUDE_AI = "synced";
+
+const isOwnOfClaude = (dir: string, name: string) =>
+  name === FROM_CLAUDE_AI &&
+  attempt(() => statSync(path.join(dir, name, SKILL_FILE))) === "gone";
+
 const mayBeFolder = ({ ends }: Entry) => {
   const isFolder =
     typeof ends === "string"
@@ -228,7 +235,10 @@ const mayBeFolder = ({ ends }: Entry) => {
   return typeof isFolder === "string" || isFolder.got;
 };
 
-/** What stands in `dir`, a folder of skills, but for hidden names and files, which are no skills. */
+/**
+ * What stands in `dir`, a folder of skills, but for what is no skill: hidden names, files, and the
+ * folder in which Claude Code keeps what comes from claude.ai.
+ */
 export const entriesIn = (dir: string) => {
   const found = attempt(() => readdirSync(dir, { withFileTypes: true }));
 
@@ -237,7 +247,14 @@ export const entriesIn = (dir: string) => {
   }
 
   return found.got
-    .filter(({ name }) => !(name.startsWith(".") || MADE_AGAIN.has(name)))
+    .filter(
+      ({ name }) =>
+        !(
+          name.startsWith(".") ||
+          MADE_AGAIN.has(name) ||
+          isOwnOfClaude(dir, name)
+        )
+    )
     .map(
       ({ name }) =>
         ({
