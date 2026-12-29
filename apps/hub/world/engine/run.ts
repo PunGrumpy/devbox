@@ -38,10 +38,10 @@ const AROUND = { back: 1.5, front: 1.8, side: 2.3, tall: 3 };
 
 type Changing = { -readonly [Part in keyof Now]: Now[Part] };
 
-const boxRound = ({ x, z }: Pick<Pose, "x" | "z">) =>
+const boxRound = ({ x, y, z }: Pick<Pose, "x" | "y" | "z">) =>
   ({
-    max: [x + AROUND.side, AROUND.tall, z + AROUND.front],
-    min: [x - AROUND.side, 0, z - AROUND.back],
+    max: [x + AROUND.side, y + AROUND.tall, z + AROUND.front],
+    min: [x - AROUND.side, y, z - AROUND.back],
   }) satisfies Box;
 
 /**

@@ -9,6 +9,8 @@ export interface Lamp {
   readonly power: number;
   readonly radius: number;
   readonly x: number;
+  /** How high the floor is that it shines on. */
+  readonly y: number;
   readonly z: number;
 }
 
@@ -47,8 +49,9 @@ export interface Moment {
   readonly night: number;
 }
 
-/** How a thing that moves by itself is turned at a moment, and how large it is then. */
+/** How a thing that moves by itself is turned at a moment, how large it is then, and how far from its place. */
 export type Motion = (moment: Moment) => {
+  readonly off?: Vec3;
   readonly size?: Vec3;
   readonly turn: Vec3;
 };
@@ -67,6 +70,8 @@ export interface Block {
   readonly key: string;
   readonly w: number;
   readonly x: number;
+  /** How high its foot is, where that is not on the ground. */
+  readonly y?: number;
   readonly z: number;
 }
 
@@ -134,8 +139,8 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
     halo: (at: Vec3, size: number, ink: number, power: number) => {
       fittings.halos.push({ at, ink, part, power, size });
     },
-    lamp: ([x, z]: Vec2, radius: number, ink: number, power: number) => {
-      fittings.lamps.push({ ink, part, power, radius, x, z });
+    lamp: ([x, z]: Vec2, radius: number, ink: number, power: number, y = 0) => {
+      fittings.lamps.push({ ink, part, power, radius, x, y, z });
     },
     letters: (text: string, at: Vec3, high: number, ink: number) => {
       const print = atlas.paint(text, 64);

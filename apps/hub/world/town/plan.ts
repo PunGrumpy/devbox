@@ -80,6 +80,12 @@ export interface Rack extends Patch {
   readonly high: number;
 }
 
+/** Floors that lie over one another: how high the first is, and how much higher each next one. */
+export interface Storeys {
+  readonly first: number;
+  readonly rise: number;
+}
+
 /** What `Site` says of heights. */
 export interface Heights {
   /** How deep the block goes that it all stands on. */
@@ -87,6 +93,7 @@ export interface Heights {
   /** The floor of a lot, and the road, by how far they are over what is between. */
   readonly floor: number;
   readonly road: number;
+  readonly storeys?: Storeys;
 }
 
 /** How deep the back of a lot is and how deep a lane, for few machines or for many. */
@@ -135,18 +142,22 @@ export interface Ground {
   readonly shelves: Rack;
   /** Where the slips of what is merged hang. */
   readonly slips: Patch;
+  /** How high it stands, where that is so high that its light has to know. */
+  readonly tall?: number;
   readonly w: number;
 }
 
 const seat = (x: number, z: number, y: number, host: string | null = null) =>
   ({ host, x, y, z, yaw: 0 }) satisfies Seat;
 
-const NO_SEATS: Seats = { bench: [], front: [], rest: [] };
+export const NO_SEATS: Seats = { bench: [], front: [], rest: [] };
 
-const between = (count: number, step: number) =>
+/** `count` numbers round 0, each `step` from the next. */
+export const between = (count: number, step: number) =>
   Array.from({ length: count }, (_, index) => (index - (count - 1) / 2) * step);
 
-const seatsIn = (stall: Stall, floor: number, [x, z]: Vec2) => {
+/** The places in `stall`, whose first bench is at `x` and `z` with its floor at `floor`. */
+export const seatsIn = (stall: Stall, floor: number, [x, z]: Vec2) => {
   const front = z + stall.rows * BENCH_ROW;
 
   const bench = stall.benches.flatMap(({ host, row, seats, x: middle }) =>
@@ -183,7 +194,8 @@ const seatsIn = (stall: Stall, floor: number, [x, z]: Vec2) => {
   } satisfies Seats;
 };
 
-const matIn = ({ rests, rows, zone }: Stall, x: number, z: number) => {
+/** Where the resting ones of `stall` lie. */
+export const matIn = ({ rests, rows, zone }: Stall, x: number, z: number) => {
   const first = z + rows * BENCH_ROW + frontRow(0);
   const last = z + rows * BENCH_ROW + frontRow(zone - 1);
 
@@ -195,7 +207,8 @@ const matIn = ({ rests, rows, zone }: Stall, x: number, z: number) => {
   } satisfies Patch;
 };
 
-const lotAt = (
+/** The lot of a machine, whose back left corner is at `x` and `z`. */
+export const lotAt = (
   { d, machine, stall, w }: Sized,
   x: number,
   z: number,
@@ -374,7 +387,8 @@ const strips = (
   };
 };
 
-const standOf = (rack: Rack, tiers: Tiers, bring: Pose) =>
+/** A station with its work on `rack`, where whoever has something for it stands at `bring`. */
+export const standOf = (rack: Rack, tiers: Tiers, bring: Pose) =>
   ({
     bring,
     fetch: { x: rack.x + 0.3, y: 0, yaw: Math.PI, z: rack.z + 1.22 },
@@ -417,7 +431,8 @@ const groundOf =
     return high;
   };
 
-const machinesOf = ({ folks, rooms }: Scene) => {
+/** The machines of a scene, each with who is on it and what they need. */
+export const machinesOf = ({ folks, rooms }: Scene) => {
   const by = Map.groupBy(folks, ({ machine }) => machine);
 
   return rooms.map((room, at) => {
@@ -543,20 +558,21 @@ const seatsLeft = (town: Town) => {
   return all;
 };
 
-const stillHolds = (scene: Scene, town: Town) => {
+/** Whether everybody and everything of `scene` has its place in `town` as that is, and not much more. */
+export const stillHolds = (scene: Scene, town: Town) => {
   const by = Map.groupBy(scene.folks, ({ machine }) => machine);
 
   const lies = (stop: "board" | "pull-request") =>
     scene.parcels.filter(({ at }) => at === stop).length <=
     (town.stands[stop]?.slots.length ?? 0);
 
+  const byName = new Map(town.lots.map((lot) => [lot.room.name, lot]));
+
   const isSame =
-    scene.rooms.length === town.lots.length &&
+    scene.rooms.length === byName.size &&
     scene.hasBoard === (town.board !== null) &&
     lies("board") &&
     lies("pull-request");
-
-  const byName = new Map(town.lots.map((lot) => [lot.room.name, lot]));
 
   return (
     isSame &&

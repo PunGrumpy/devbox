@@ -373,7 +373,7 @@ export const createCast = (ride: {
         actor.walked += gone - had;
         actor.x = x;
         actor.z = z;
-        climb(actor, own.ground(x, z), dt);
+        climb(actor, own.ground(x, z, actor.y), dt);
         face(actor, yaw ?? actor.yaw, dt);
 
         return left;

@@ -141,6 +141,10 @@ const zoneIn = ({ fronts, rests }: Need, inner: number) => {
   };
 };
 
+/** How deep a stall is with so many rows of benches, and of places in front of them. */
+export const deepOf = (rows: number, zone: number, counter: number) =>
+  counter + rows * BENCH_ROW + zone * FRONT_ROW + SILL;
+
 /** The stall for `need` that is `w` wide, with `counter` of depth behind its first bench. */
 export const stallOf = (need: Need, w: number, counter: number) => {
   const benches = benchesIn(need, w);
@@ -149,7 +153,7 @@ export const stallOf = (need: Need, w: number, counter: number) => {
 
   return {
     benches,
-    d: counter + rows * BENCH_ROW + zone.zone * FRONT_ROW + SILL,
+    d: deepOf(rows, zone.zone, counter),
     rows,
     w,
     ...zone,

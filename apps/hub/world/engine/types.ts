@@ -111,8 +111,8 @@ export interface Stand {
 export interface Layout {
   /** Where somebody new comes from. */
   readonly door: Pose;
-  /** How high the ground is at a point. */
-  readonly ground: (x: number, z: number) => number;
+  /** How high the ground is at a point. Where floors lie over one another, it is the one nearest to `y`. */
+  readonly ground: (x: number, z: number, y: number) => number;
   /** Points that are all in view when a person looks at the whole. */
   readonly hull: readonly Vec3[];
   readonly places: readonly Place[];

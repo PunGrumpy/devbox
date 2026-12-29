@@ -9,6 +9,7 @@ export interface Placed {
   readonly high: number;
   readonly w: number;
   readonly x: number;
+  readonly y: number;
   readonly z: number;
 }
 
@@ -22,8 +23,8 @@ export interface Going extends Built {
 export const under = (key: string, { d, w, x, z }: Patch) =>
   ({ key, d, w, x: x - w / 2, z: z - d / 2 }) satisfies Block;
 
-const at = ({ d, w, x, z }: Block, high: number) =>
-  ({ d, high, w, x, z }) satisfies Placed;
+const at = ({ d, w, x, y = 0, z }: Block, high: number) =>
+  ({ d, high, w, x, y, z }) satisfies Placed;
 
 export const placedAt = ({ from, to }: Going, settled: number) =>
   ({
@@ -31,6 +32,7 @@ export const placedAt = ({ from, to }: Going, settled: number) =>
     high: mixed(from.high, to.high, settled),
     w: mixed(from.w, to.w, settled),
     x: mixed(from.x, to.x, settled),
+    y: mixed(from.y, to.y, settled),
     z: mixed(from.z, to.z, settled),
   }) satisfies Placed;
 
@@ -40,6 +42,13 @@ export const pointIn = ({ block }: Going, now: Placed, [x, z]: Vec2) =>
     now.x + ((x - block.x) * now.w) / block.w,
     now.z + ((z - block.z) * now.d) / block.d,
   ] satisfies Vec2;
+
+/** How high what is at `y` of a block as it was built is now. */
+export const heightIn = (
+  { block: { y: foot = 0 } }: Going,
+  now: Placed,
+  y: number
+) => now.y + (y - foot) * now.high;
 
 /**
  * How each block in `built` goes to where it stands now. One that was there goes from where it was at that

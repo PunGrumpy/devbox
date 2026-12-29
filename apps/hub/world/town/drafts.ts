@@ -117,7 +117,8 @@ const widened = (row: readonly Sized[], inner: number, counter: number) => {
   });
 };
 
-const rackFor = (count: number, tiers: number) => {
+/** Shelves for `count` pieces, `tiers` of them deep. */
+export const rackFor = (count: number, tiers: number) => {
   const columns = clamp(Math.ceil(count / tiers), 4, 8);
   const high = Math.max(1, Math.ceil(count / (columns * tiers)));
 
