@@ -9,6 +9,7 @@ import type { Machine } from "@/lib/machines";
 import { isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
+import type { SignInFailure } from "@/lib/sign-in-ask";
 
 const OUTCOMES = [
   "done",
@@ -198,6 +199,7 @@ const WHAT = new Map<string, (about: About) => string>([
   ],
   ["replace-agent-token", (about) => `Replace the token of ${agentIn(about)}`],
   ["restart-unit", ({ unit }) => `Restart ${unit ?? "a service"}`],
+  ["sign-in", ({ account }) => `Sign in to ${account ?? "an agent account"}`],
   ["take-down", () => "Take its tunnel down"],
   [
     "take-invite",
@@ -257,8 +259,23 @@ const copiedText = (lists: Parameters<typeof picksText>[0], count: number) => {
     : `${picksText(lists)} · ${accounts}`;
 };
 
-/** What a change was for beyond its title, or null when the title says it all. */
+const NOT_SIGNED_IN = new Map<string, string>([
+  ["ended", "The agent stopped before anybody was signed in"],
+  ["late", "Nobody finished it in time"],
+  ["no-agent", "The agent is not installed there"],
+  ["no-link", "The agent gave no link in time"],
+  ["old-agent", "The agent there is too old for it"],
+  ["stopped", "Taken back"],
+  ["wrong-code", "The agent did not take the code"],
+  ["wrong-link", "The agent’s link led somewhere else"],
+] satisfies [SignInFailure, string][]);
+
+/** What a change was for beyond its title, or how it ended, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
+  if (action === "sign-in") {
+    return NOT_SIGNED_IN.get(about.why ?? "") ?? null;
+  }
+
   if (action === "apply" || action === "copy") {
     const lists = {
       agents: idsIn(about.agents),
@@ -378,6 +395,10 @@ const onMachine = (
 
   if (action === "backup-memory") {
     return { kind: "backups" } satisfies Route;
+  }
+
+  if (action === "sign-in") {
+    return { kind: "agents", machine: name } satisfies Route;
   }
 
   return isRunAction(action)
