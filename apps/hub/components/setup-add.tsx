@@ -67,6 +67,7 @@ import {
 } from "@/lib/skill-search";
 import { skillRefOf } from "@/lib/skills";
 import { markSignedOut } from "@/lib/store";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 import type {
   Setup,
@@ -272,44 +273,50 @@ interface FirstProps {
 
 const EVERY = "";
 
-const FirstMenu = ({ first, names, onChoose }: FirstProps) => (
-  <Menu>
-    <MenuTrigger className="text-muted hover:text-fg data-open:text-fg inline-flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm transition-[color] duration-(--speed-quick)">
-      <span className="sr-only">Which machine gets it first: </span>
-      <span className="truncate">
-        {first === null ? "All at once" : `${first} first`}
-      </span>
-      <ChevronIcon className="size-3 shrink-0 rotate-180" />
-    </MenuTrigger>
-    <MenuContent
-      align="end"
-      className={`${POPUP} max-w-80 outline-none`}
-      sideOffset={4}
-    >
-      <MenuRadioGroup
-        onValueChange={(next) => {
-          onChoose(next === EVERY ? null : next);
-        }}
-        value={first ?? EVERY}
+/** Which machine of a setup gets a new thing first, or all of them at once. */
+export const FirstMenu = ({ first, names, onChoose }: FirstProps) => {
+  const menu = useMenuOpen();
+
+  return (
+    <Menu {...menu}>
+      <MenuTrigger className="text-muted hover:text-fg data-open:text-fg inline-flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm transition-[color] duration-(--speed-quick)">
+        <span className="sr-only">Which machine gets it first: </span>
+        <span className="truncate">
+          {first === null ? "All at once" : `${first} first`}
+        </span>
+        <ChevronIcon className="size-3 shrink-0 rotate-180" />
+      </MenuTrigger>
+      <MenuContent
+        align="end"
+        className={`${POPUP} max-w-80 outline-none`}
+        sideOffset={4}
       >
-        {[EVERY, ...names].map((name) => (
-          <MenuRadioItem
-            className={`${POPUP_ITEM} text-muted data-checked:text-fg grid-cols-[minmax(0,1fr)_0.875rem]`}
-            key={name}
-            value={name}
-          >
-            <span className="truncate">
-              {name === EVERY ? "All at once" : `${name} first`}
-            </span>
-            <MenuItemIndicator className="flex">
-              <CheckIcon className="size-3.5" />
-            </MenuItemIndicator>
-          </MenuRadioItem>
-        ))}
-      </MenuRadioGroup>
-    </MenuContent>
-  </Menu>
-);
+        <MenuRadioGroup
+          onValueChange={(next) => {
+            onChoose(next === EVERY ? null : next);
+          }}
+          value={first ?? EVERY}
+        >
+          {[EVERY, ...names].map((name) => (
+            <MenuRadioItem
+              className={`${POPUP_ITEM} text-muted data-checked:text-fg grid-cols-[minmax(0,1fr)_0.875rem]`}
+              closeOnSelect
+              key={name}
+              value={name}
+            >
+              <span className="truncate">
+                {name === EVERY ? "All at once" : `${name} first`}
+              </span>
+              <MenuItemIndicator className="flex">
+                <CheckIcon className="size-3.5" />
+              </MenuItemIndicator>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
+  );
+};
 
 const Say = ({ picked, told }: { picked: readonly Thing[]; told: Told }) => {
   const repos = reposOf(picked);

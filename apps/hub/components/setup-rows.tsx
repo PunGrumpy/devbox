@@ -28,6 +28,7 @@ import { manyNamed } from "@/lib/setups-lines";
 import { tell, withBack } from "@/lib/setups-takers";
 import { calledOf, isThere, oddWords, placeWord } from "@/lib/setups-view";
 import type { Place, ThingRow } from "@/lib/setups-view";
+import { useMenuOpen } from "@/lib/use-menu-open";
 
 import type { Setup } from "../../../packages/machine/src/setup";
 
@@ -229,22 +230,24 @@ interface RowMenuProps extends AboutProps {
   stop: Stop;
 }
 
-const RowMenu = ({ machines, row, setup, stop }: RowMenuProps) => {
+/** Where one thing of a setup is, and what may be done with it. */
+export const RowMenu = ({ machines, row, setup, stop }: RowMenuProps) => {
   const edit = useEdit(setup.id);
   const { isSending, why } = edit;
   const { attach, element } = useAnchor();
   const [asking, setAsking] = useState<RowAct | null>(null);
 
+  const menu = useMenuOpen(() => {
+    if (asking !== null) {
+      setAsking(null);
+    }
+
+    return asking !== null;
+  });
+
   return (
     <>
-      <Menu
-        onOpenChange={(open, details) => {
-          if (open && asking !== null) {
-            details.cancel();
-            setAsking(null);
-          }
-        }}
-      >
+      <Menu {...menu}>
         <MenuTrigger
           {...stop}
           aria-busy={isSending}

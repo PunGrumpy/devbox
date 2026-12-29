@@ -275,6 +275,7 @@ describe("the machine that gets it first", () => {
     await page.press(lastButton()?.textContent ?? "");
     expect([went(), page.saves()]).toEqual([[], []]);
 
+    await page.press(`Which machine gets it first: ${laptop} first`);
     await page.press(`${mini} first`);
     await page.press(`Add to ${mini}`);
 
