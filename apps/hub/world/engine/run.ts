@@ -243,10 +243,17 @@ export const createRun = <Own extends Layout>(
       eye.hold(false);
     },
     light: (next: Lit) => {
+      const isStopped = next.isStill && !lit.isStill;
+
       lit = next;
 
       if (next.isStill) {
         night = Number(next.isNight);
+
+        if (isStopped && laid !== null) {
+          show(laid.scene, "cut");
+        }
+
         eye.cut();
       }
     },

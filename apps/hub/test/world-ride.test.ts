@@ -158,4 +158,21 @@ describe.each(SKINS)("while merged work is on its way in %s", (_, skin) => {
     expect(far).toBeLessThan(0.01);
     expect(isLoaded()).toBe(false);
   });
+
+  test("it is where it rests once a person asks for less motion", () => {
+    const run = runOf(skin, factsOf(before));
+    const { at, ride } = rideIn(run);
+    const home = at();
+
+    takenOff(run);
+    go(run, FLIES);
+    run.light({ isNight: true, isStill: true, pace: "lively" });
+    run.draw(0);
+
+    expect(ride.visible).toBe(true);
+    expect(at().distanceTo(home)).toBeLessThan(0.01);
+    expect(countsIn(run)).toEqual(
+      countsIn(runOf(skin, factsOf(merged), { isStill: true }))
+    );
+  });
 });
