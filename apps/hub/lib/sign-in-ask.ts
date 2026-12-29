@@ -8,7 +8,7 @@ const LINKS = {
 
 const DEVICE_CODE = /^[A-Z0-9]{4,8}-[A-Z0-9]{4,8}$/u;
 
-const PASTED_CODE = /^[\w-]{1,512}#[\w-]{1,512}$/u;
+const PASTED_CODE = /^[!-"$-~]{1,512}#[!-"$-~]{1,512}$/u;
 
 /** Whether `link` is at the one address where the agent `driver` signs a person in. */
 export const isSignInLink = (driver: AccountDriver, link: string) =>

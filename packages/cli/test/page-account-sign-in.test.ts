@@ -51,8 +51,10 @@ const CODES = [
   "a",
   "",
   "a#b#c",
-  "a#b;c",
-  "a#$(b)",
+  "a.~/+=%#b.~/+=%",
+  "\u0000a#b",
+  "a#b\u007F",
+  "\u001B[Aa#b",
   "é#b",
   `${"a".repeat(512)}#${"b".repeat(512)}`,
   `${"a".repeat(513)}#b`,
@@ -99,7 +101,7 @@ describe("the hub page's sign-in", () => {
       });
     }
 
-    expect(CODES.filter(isPastedCode)).toHaveLength(3);
+    expect(CODES.filter(isPastedCode)).toHaveLength(4);
   });
 
   test("shows exactly the codes that a machine reads from Codex", () => {

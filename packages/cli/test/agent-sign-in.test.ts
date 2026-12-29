@@ -93,13 +93,15 @@ describe("signing an account of Claude Code in", () => {
 
   test("says a code it does not take was wrong, and starts afresh with a new link", async () => {
     const m = machineToSignInOn([WORK]);
+    const wrong = "$(id);`id`'\"~/.+=%\\#wrong";
 
     await signingInOn(m, (hub) =>
       Effect.gen(function* () {
         yield* hub.state(start);
-        expect(yield* hub.state({ ...code, token: "wrong#one" })).toEqual(
+        expect(yield* hub.state({ ...code, token: wrong })).toEqual(
           failed("wrong-code")
         );
+        expect(leftIn(m, WORK, "given")).toBe(wrong);
         expect(yield* hub.state(look)).toEqual(failed("wrong-code"));
         expect(yield* hub.state(start)).toMatchObject({ at: "waiting" });
         expect(yield* hub.state(code)).toEqual({ at: "signed-in" });
@@ -284,7 +286,7 @@ describe("which accounts a hub may name", () => {
       { ...code, token: `${GOOD_CODE}\nrm -rf ~` },
       { ...code, token: `${GOOD_CODE} ` },
       { ...code, token: `${"a".repeat(513)}#b` },
-      { ...code, token: "$(id)#b" },
+      { ...code, token: `\u001B[A${GOOD_CODE}` },
     ];
 
     await signingInOn(m, (hub) =>

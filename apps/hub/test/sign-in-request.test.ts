@@ -137,14 +137,18 @@ describe("what a person pasted", () => {
     expect(pastedCode("made-up-code\r\n#made-up-state")).toBe(CODE);
   });
 
-  test("is no code without both of its halves, or with anything else", () => {
+  test("is a code whatever signs the halves are made of", () => {
+    expect(pastedCode("a.~/+=%#b.~/+=%")).toBe("a.~/+=%#b.~/+=%");
+  });
+
+  test("is no code without both of its halves, or with what no key types", () => {
     expect(
       [
         "",
         "made-up-code",
         "#made-up",
         "a#b#c",
-        "a#b;c",
+        "\u001B[Aa#b",
         LINK,
         `${"a".repeat(513)}#b`,
       ].map(pastedCode)

@@ -29,7 +29,7 @@ export const AccountId = Schema.String.pipe(
 
 const DEVICE_CODE = /^[A-Z0-9]{4,8}-[A-Z0-9]{4,8}$/u;
 
-const PASTED_CODE = /^[\w-]{1,512}#[\w-]{1,512}$/u;
+const PASTED_CODE = /^[!-"$-~]{1,512}#[!-"$-~]{1,512}$/u;
 
 /** The code claude.ai gives a person to paste: two parts around a `#`. */
 export const PastedCode = Schema.String.pipe(
