@@ -100,6 +100,17 @@ const ASKED: readonly Asked[] = [
     },
   ],
   ["remove-database", "edge-7", "done", { database: "shop-copy" }],
+  [
+    "clean",
+    "edge-7",
+    "done",
+    {
+      back: "19300000000",
+      run: "20261202T080000000Z-c1ea40",
+      stayed: "1",
+      went: "worktrees:62,go:1,bun:1,npm:1",
+    },
+  ],
   ["update", "lab-3", "started"],
   [
     "apply",

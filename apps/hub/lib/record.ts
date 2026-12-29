@@ -10,6 +10,8 @@ import { isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
 import type { SignInFailure } from "@/lib/sign-in-ask";
+import { roomText } from "@/lib/storage";
+import { wentName } from "@/lib/storage-words";
 
 const OUTCOMES = [
   "done",
@@ -154,6 +156,7 @@ const WHAT = new Map<string, (about: About) => string>([
     (about) =>
       `Come in as ${roleIn(about)}, with ${allowedIn(about)} on the allow list`,
   ],
+  ["clean", () => "Clear space"],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["copy", () => "Add what another machine has"],
   ["database", onDatabase],
@@ -270,10 +273,38 @@ const NOT_SIGNED_IN = new Map<string, string>([
   ["wrong-link", "The agent’s link led somewhere else"],
 ] satisfies [SignInFailure, string][]);
 
+const countIn = (text = "") => (/^\d{1,15}$/u.test(text) ? Number(text) : 0);
+
+const clearedText = ({ back, stayed, went = "" }: About) => {
+  if (back === undefined) {
+    return null;
+  }
+
+  const kinds = went.split(",").flatMap((each) => {
+    const [kind = "", count] = each.split(":");
+
+    return countIn(count) === 0 ? [] : [wentName(kind, countIn(count))];
+  });
+
+  const came = roomText(countIn(back));
+  const left = countIn(stayed);
+
+  const gone =
+    kinds.length === 0
+      ? "Nothing went."
+      : `${came.charAt(0).toUpperCase()}${came.slice(1)} came back from ${listed(kinds)}.`;
+
+  return left === 0 ? gone : `${gone} ${left} stayed.`;
+};
+
 /** What a change was for beyond its title, or how it ended, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
   if (action === "sign-in") {
     return NOT_SIGNED_IN.get(about.why ?? "") ?? null;
+  }
+
+  if (action === "clean") {
+    return clearedText(about);
   }
 
   if (action === "apply" || action === "copy") {
@@ -351,6 +382,7 @@ const HUB_PAGES = new Map<string, Route>([
 
 const RUNS: ReadonlySet<string> = new Set([
   "apply",
+  "clean",
   "copy",
   "install",
   "tunnel",

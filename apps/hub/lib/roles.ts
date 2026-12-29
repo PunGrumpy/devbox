@@ -38,6 +38,7 @@ const LEAST = {
   "change-door": owner,
   "change-notice-place": owner,
   "change-role": owner,
+  clean: owner,
   "connect-cloudflare": owner,
   connections: owner,
   copy: owner,

@@ -456,6 +456,44 @@ const hostSchema = z.object({
     .nullable(),
 });
 
+const bytesSchema = z.number().nonnegative();
+
+const clearedSchema = z.object({
+  back: bytesSchema.nullable(),
+  count: bytesSchema,
+  kind: z.string(),
+});
+
+const storageSchema = z.object({
+  at: z.string().nullable(),
+  back: bytesSchema,
+  goes: z.array(clearedSchema),
+  last: z
+    .object({
+      at: z.string(),
+      back: bytesSchema,
+      run: z.string(),
+      stayed: z.array(
+        z.object({ kind: z.string(), name: z.string(), why: z.string() })
+      ),
+      stayedCount: bytesSchema,
+      went: z.array(clearedSchema),
+    })
+    .nullable()
+    .catch(null),
+  list: z.string().nullable(),
+  partial: z.boolean(),
+  state: z.string(),
+  stays: z.array(
+    z.object({
+      count: bytesSchema,
+      kind: z.string(),
+      reasons: z.array(z.object({ count: bytesSchema, why: z.string() })),
+      size: bytesSchema.nullable(),
+    })
+  ),
+});
+
 const machineSchema = z.object({
   accounts: readable(accountSchema).optional(),
   apps: z
@@ -492,6 +530,7 @@ const machineSchema = z.object({
   state: z
     .enum(["t3", "online", "offline"])
     .transform((state) => (state === "t3" ? "online" : state)),
+  storage: storageSchema.optional().catch(undefined),
   t3: t3Schema.nullable(),
   t3Work: t3WorkSchema.optional().catch(undefined),
   tailscale: tailnetSchema.nullable(),
@@ -655,6 +694,13 @@ export type Backup = z.infer<typeof backupSchema>;
  */
 export type BackupSetup = z.infer<typeof backupSetupSchema>;
 
+/**
+ * What a machine could clear, as it last looked, and how its last clear ended. Absent from a devbox
+ * too old to look. `back` is as `Storage` in packages/machine/src/storage.ts has it: for the whole
+ * what clearing everything gives, and for one kind what the whole loses without it.
+ */
+export type Storage = z.infer<typeof storageSchema>;
+
 export type Rex = z.infer<typeof rexSchema>;
 
 export type App = z.infer<typeof appSchema>;
@@ -732,6 +778,7 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.users,
     machine.rex,
     machine.backup,
+    machine.storage,
   ].every((report) => report === null || report === undefined);
 };
 

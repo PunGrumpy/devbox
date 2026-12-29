@@ -41,7 +41,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(44);
+    expect(RECORDED).toHaveLength(45);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -111,6 +111,7 @@ describe("what a change says it was", () => {
       "Take the invite for f…@example.com, as a member",
     ],
     ["sign-in", { account: "claudeAgent_2" }, "Sign in to claudeAgent_2"],
+    ["clean", { run: "20261229T100000000Z-new000" }, "Clear space"],
   ])("says %s of %o as %s", (action, about, title) => {
     expect(titled(action, about)).toBe(title);
   });
@@ -182,6 +183,36 @@ describe("what a change says it was", () => {
         })
       )
     ).toBe("No end date");
+  });
+});
+
+const cleared = (about: Change["about"]) =>
+  changeDetail(change(1, { about, action: "clean" }));
+
+describe("a clear in the record", () => {
+  test("says how much came back, from what, and how many stayed", () => {
+    expect(
+      cleared({ back: "8100000000", stayed: "1", went: "worktrees:62,bun:1" })
+    ).toBe("8.1 GB came back from 62 worktrees and bun. 1 stayed.");
+    expect(cleared({ back: "400000", stayed: "0", went: "worktrees:1" })).toBe(
+      "Under 1 MB came back from 1 worktree."
+    );
+  });
+
+  test("says when nothing went, and how many stayed", () => {
+    expect(cleared({ back: "0", stayed: "3", went: "none" })).toBe(
+      "Nothing went. 3 stayed."
+    );
+  });
+
+  test("has no more to say until the machine says how it went", () => {
+    expect(cleared({ run: "20261229T100000000Z-new000" })).toBeNull();
+  });
+
+  test("reads a kind from a newer hub as it came, and no count it cannot read", () => {
+    expect(
+      cleared({ back: "2000000000", stayed: "x", went: "swift:1,npm:-1,go" })
+    ).toBe("2 GB came back from swift.");
   });
 });
 
