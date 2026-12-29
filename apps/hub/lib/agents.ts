@@ -2,6 +2,7 @@ import { countText } from "@/lib/count";
 import { machineNamed, threadLink } from "@/lib/machines";
 import type { Account, Machine, Rex, T3Thread } from "@/lib/machines";
 import { AGENTS, APPS } from "@/lib/recipe";
+import { remember } from "@/lib/same";
 
 /**
  * How an agent is doing, in the order the Agents page groups them: waiting for you first, then
@@ -234,7 +235,7 @@ const otherAgents = (machine: Machine) => {
  * threads. One that both Rex and devbox report comes once, as devbox does, which knows more of it. An
  * offline machine has none. The Agents page, the sidebar's count and Home all read this.
  */
-export const machineAgents = (machine: Machine) => {
+export const machineAgents = remember((machine: Machine) => {
   const known = new Set(
     reportingOthers(machine)?.agents.flatMap(({ block }) => block ?? [])
   );
@@ -244,12 +245,12 @@ export const machineAgents = (machine: Machine) => {
     ...otherAgents(machine),
     ...threadAgents(machine),
   ];
-};
+});
 
 /** Every agent across the fleet, as `machineAgents` gives each machine's, by machine name. */
 export const fleetAgents = ({ machines }: Fleet) =>
   machines
-    .flatMap(machineAgents)
+    .flatMap((machine) => machineAgents(machine))
     .toSorted((a, b) => collator.compare(a.machine, b.machine));
 
 /** How many agents across the fleet wait for you. */

@@ -247,7 +247,7 @@ const onlineFigure = (machines: readonly Machine[]) => {
 };
 
 const agentsFigure = (machines: readonly Machine[]) => {
-  const agents = machines.flatMap(machineAgents);
+  const agents = machines.flatMap((machine) => machineAgents(machine));
 
   if (agents.length === 0) {
     return [];
