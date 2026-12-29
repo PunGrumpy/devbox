@@ -182,6 +182,11 @@ export interface Now {
    * out however much further it goes.
    */
   readonly out: (at: Vec3, way: Vec3, wide: number) => number;
+  /**
+   * When the ride began that merged work is on, by the clock of the world. It goes on to its end,
+   * whatever becomes of that work.
+   */
+  readonly rideFrom: number;
   /** How far the places are from where they stood before to where they stand now, from 0 to 1. */
   readonly settled: number;
   readonly time: number;

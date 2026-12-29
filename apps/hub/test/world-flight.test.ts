@@ -1,32 +1,21 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import {
-  Box3,
-  InstancedMesh,
-  Matrix4,
-  Raycaster,
-  SkinnedMesh,
-  Vector3,
-} from "three";
-import type { Camera } from "three";
+import { Box3, Raycaster, Vector3 } from "three";
+import type { Camera, SkinnedMesh } from "three";
 
-import { OWN_CHOICES } from "@/lib/factory-look";
-import { createRun } from "@/world/engine/run";
-import type { Skin } from "@/world/engine/types";
+import type { Run } from "@/world/engine/run";
 import { sceneOf, walksOf } from "@/world/scene";
-import type { Town } from "@/world/town/plan";
 
 import { crowdOn, factsOf } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
+import { placesOf, rideIn, runOf, STEP } from "./support/runs";
 import { house, SKINS } from "./support/worlds";
 
 graphicsCard();
 
-const STEP = 1 / 30;
 const LASTS = 32;
 const FASTEST = 30;
 const SAMPLED = 4;
-const VIEW = [540, 620] as const;
 
 const SIGHTS = [
   { agents: 24, high: 800, machines: 2, dx: 0, dy: 0, wide: 1440 },
@@ -66,75 +55,13 @@ const factsWith = (merged: number, machines = 2, agents = 24) => {
   );
 };
 
-const opened = (
-  skin: Skin<Town>,
-  isStill: boolean,
-  [wide, high]: readonly [number, number] = VIEW,
-  facts = factsWith(0)
-) => {
-  const holder = document.createElement("div");
-  const lit = { isStill, isNight: true, pace: "lively" } as const;
-
-  document.body.append(holder);
-
-  const run = createRun(skin, holder, { choices: OWN_CHOICES, lit }, () => {
-    throw new Error("nobody points at the world");
-  });
-
-  run.resize(wide, high);
-  run.open(sceneOf(facts), OWN_CHOICES);
-  run.draw(0);
-
-  return run;
-};
-
-const isSkinned = (each: unknown): each is SkinnedMesh =>
-  each instanceof SkinnedMesh;
-
-const rideIn = ({ root }: ReturnType<typeof opened>) => {
-  const ride = root.getObjectByName("ride");
-  const [body] = isSkinned(ride) ? ride.skeleton.bones : [];
-
-  if (!isSkinned(ride) || body === undefined) {
-    throw new Error("nothing takes the merged work away");
-  }
-
-  return {
-    at: () => new Vector3().setFromMatrixPosition(body.matrixWorld),
-    ride,
-  };
-};
-
-const placesOf = (
-  { root }: ReturnType<typeof opened>,
-  name: string,
-  at: readonly [number, number, number] = [0, 0, 0]
-) => {
-  const each = root.getObjectByName(name);
-  const matrix = new Matrix4();
-
-  if (!(each instanceof InstancedMesh)) {
-    throw new TypeError(`nothing is called ${name}`);
-  }
-
-  return Array.from({ length: each.count }, (_, index) => {
-    each.getMatrixAt(index, matrix);
-
-    return new Vector3(...at).applyMatrix4(matrix);
-  });
-};
-
-const show = (run: ReturnType<typeof opened>, merged: number) => {
+const show = (run: Run, merged: number) => {
   const [before, after] = [factsWith(0), factsWith(merged)];
 
   run.show(sceneOf(after), { walks: walksOf(before.pieces, after.pieces) });
 };
 
-const merging = (
-  run: ReturnType<typeof opened>,
-  count: number,
-  each: (frame: number) => void
-) => {
+const merging = (run: Run, count: number, each: (frame: number) => void) => {
   show(run, count);
 
   for (let frame = 0; frame < LASTS / STEP; frame += 1) {
@@ -147,7 +74,7 @@ const merging = (
 test.each(SKINS)(
   "two merges at once are one ride that comes back empty in %s",
   (_, skin) => {
-    const run = opened(skin, false);
+    const run = runOf(skin, factsWith(0));
     const { at, ride } = rideIn(run);
     const start = at();
     const trips: { readonly comes: number; readonly leaves: number }[] = [];
@@ -210,7 +137,7 @@ describe.each(SKINS)("what takes merged work away in %s", (_, skin) => {
         throw new Error("there is no work to merge");
       }
 
-      const run = opened(skin, false, [wide, high], before);
+      const run = runOf(skin, before, { view: [wide, high] });
       const { at, ride } = rideIn(run);
       const start = at();
       const seen: boolean[] = [];
@@ -248,7 +175,7 @@ describe.each(SKINS)("what takes merged work away in %s", (_, skin) => {
 test.each(SKINS)(
   "with reduced motion merged work is gone at once in %s",
   (_, skin) => {
-    const run = opened(skin, true);
+    const run = runOf(skin, factsWith(0), { isStill: true });
     const { at, ride } = rideIn(run);
     const start = at();
     const parcels = placesOf(run, "parcels").length;
@@ -265,7 +192,7 @@ test.each(SKINS)(
 );
 
 test("the helicopter never flies before anybody who waits", () => {
-  const run = opened(house, false);
+  const run = runOf(house, factsWith(0));
   const { ride } = rideIn(run);
   const eye = run.camera.getWorldPosition(new Vector3());
   const hidden: number[] = [];

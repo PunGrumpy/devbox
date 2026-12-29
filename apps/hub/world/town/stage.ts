@@ -31,13 +31,7 @@ import { createMaterials } from "@/world/town/material";
 import type { Heights, Patch, Town } from "@/world/town/plan";
 import { pose } from "@/world/town/poses";
 import type { Dress, Trade } from "@/world/town/trade";
-import {
-  drawGone,
-  drawLying,
-  kickOf,
-  rideFrom,
-  weighedIn,
-} from "@/world/town/work";
+import { drawGone, drawLying, kickOf, weighedIn } from "@/world/town/work";
 
 const { PI } = Math;
 const MAP = 2048;
@@ -401,8 +395,7 @@ export const openTown = <Own extends Town>(
   };
 
   const drive = (town: Own, at: Now) => {
-    const began = rideFrom(at.gone, ride.boards);
-    const ridden = ride.ridden(at.time - began, town, at);
+    const ridden = ride.ridden(at.time - at.rideFrom, town, at);
     const { bones } = carrier.skeleton;
 
     placed(matrix, ridden.at, ridden.turn, ridden.size ?? STANDS);
@@ -432,7 +425,6 @@ export const openTown = <Own extends Town>(
       inRide,
       ride,
       slips,
-      from: began,
       isLoaded: ridden.isLoaded,
       print: atlas.label("✓"),
       slipAt: (index) => slips.at(town, index),

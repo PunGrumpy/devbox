@@ -127,6 +127,8 @@ export const createPiles = () => {
       list();
     },
     gone: () => gone,
+    hasSent: (since: number) =>
+      gone.some(({ at }) => at !== null && at >= since),
     hold: () => {
       for (const each of laid.values()) {
         each.held = each.pose;
