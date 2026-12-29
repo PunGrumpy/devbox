@@ -2,6 +2,7 @@ import type http from "node:http";
 
 import { backupHere } from "@devbox/machine/backup.ts";
 import { BindHost, hubUrlFlag, portFlag } from "@devbox/machine/config.ts";
+import { dotfilesHere } from "@devbox/machine/dotfiles-here.ts";
 import { checkoutOf, headOf, Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { header, listen, readBody } from "@devbox/machine/listen.ts";
@@ -231,6 +232,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 os,
                 users,
                 backupSetup,
+                dotfiles,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -246,6 +248,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   osHere,
                   usersHere(home),
                   backupSetupHere(home),
+                  dotfilesHere(home),
                 ],
                 { concurrency: 10 }
               );
@@ -269,6 +272,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 units,
                 backup,
                 backupSetup,
+                dotfiles,
                 devbox,
               });
             }

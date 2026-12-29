@@ -15,6 +15,32 @@ const fetchText = async (url: string) =>
     }).pipe(Effect.provide(Http.layer))
   );
 
+test("Http.request reads an answer past a megabyte only for who asks for it", async () => {
+  const server = Bun.serve({
+    fetch: () => new Response("x".repeat(2 * 1024 * 1024)),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+
+  const read = async (mostBytes?: number) => {
+    const answer = await Effect.runPromise(
+      Effect.flatMap(Http, (http) =>
+        http.request(server.url.href, { method: "GET", mostBytes }, 5000)
+      ).pipe(Effect.provide(Http.layer))
+    );
+
+    return Option.isSome(answer);
+  };
+
+  try {
+    expect(await read()).toBe(false);
+    expect(await read(3 * 1024 * 1024)).toBe(true);
+    expect(await read(1024)).toBe(false);
+  } finally {
+    await server.stop(true);
+  }
+});
+
 describe("Http.fetchText", () => {
   test("gives the body of a 200 and nothing for any other answer or none", async () => {
     const server = Bun.serve({

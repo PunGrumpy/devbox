@@ -8,10 +8,15 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { halfHere, reportHere } from "@devbox/daemon/report.ts";
 import { dotfilesHere } from "@devbox/machine/dotfiles-here.ts";
+import { Report } from "@devbox/machine/fleet.ts";
+import { keepable, WorkspaceFrame } from "@devbox/machine/wire.ts";
+import { Option, Schema } from "effect";
 
 import { settleDotfiles } from "../src/machine/dotfiles-settle.ts";
 import { SHELL_DIR, setupShell } from "../src/machine/shell.ts";
+import { t3Reader } from "../src/machine/t3-reader.ts";
 import {
   backOn,
   filesIn,
@@ -24,6 +29,7 @@ import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
+import { answerOf } from "./support/spoke.ts";
 
 const SET = [
   dotFile(".zshrc", "alias gs='git status -sb'\n"),
@@ -215,6 +221,18 @@ describe("devbox's own shell", () => {
   });
 });
 
+const optionsFor = (m: FakeMachine) => ({
+  t3Reader,
+  devbox: { version: "0.1.0", commit: null },
+  doctor: Option.none,
+  home: m.home,
+  kind: "vm" as const,
+  t3: Option.none(),
+  t3Host: "127.0.0.1",
+  t3Port: 3773,
+  trusts: () => [],
+});
+
 const reportOn = async (m: FakeMachine) => {
   const { value } = await runWith(m, dotfilesHere(m.home));
 
@@ -257,6 +275,70 @@ describe("what a machine reports", () => {
     );
 
     expect(await reportOn(m)).toBeUndefined();
+  });
+
+  test("goes to the hub from a spoke, from its answer and from a workspace", async () => {
+    const m = machineWithData();
+    await putFiles(m, SET);
+    const report = await reportOn(m);
+    expect(report).toMatchObject({ version: 1 });
+
+    const { value: frame } = await runWith(m, reportHere(optionsFor(m), null));
+    const { value: half } = await runWith(m, halfHere(optionsFor(m)));
+    const answer = await answerOf(m);
+
+    const { workspace } = Schema.decodeUnknownSync(WorkspaceFrame)(
+      Option.getOrThrow(half)
+    );
+
+    expect(Schema.decodeUnknownSync(Report)(frame).dotfiles).toEqual(report);
+    expect(workspace.dotfiles).toEqual(report);
+    expect(answer.dotfiles).toEqual(report);
+  });
+
+  test("loses its names first where a report has no room, and then goes whole", async () => {
+    const m = machineWithData();
+
+    const many = Array.from({ length: 30 }, (_, i) =>
+      dotFile(`.made-up/${"long".repeat(20)}-${i}`)
+    );
+
+    await putFiles(m, many);
+    rmSync(at(m, ".made-up"), { recursive: true });
+
+    const found = await Promise.all(
+      Array.from({ length: 60 }, async (_, i) => {
+        const doctor = {
+          checkedAt: "2026-12-04T10:00:00.000Z",
+          failed: [
+            {
+              check: "part.1",
+              detail: "x".repeat(6000 + i * 100),
+              status: "FAIL",
+            },
+          ],
+        };
+
+        const { value: frame } = await runWith(
+          m,
+          reportHere(
+            { ...optionsFor(m), doctor: () => Option.some(doctor) },
+            null
+          )
+        );
+
+        expect(keepable(frame)).toBe(true);
+        const { dotfiles } = Schema.decodeUnknownSync(Report)(frame);
+
+        return dotfiles === undefined || dotfiles === null
+          ? "none"
+          : `${dotfiles.changed.length > 0 ? "names" : "a count"} of ${dotfiles.changed.length + dotfiles.more}`;
+      })
+    );
+
+    expect(new Set(found)).toEqual(
+      new Set(["names of 30", "a count of 30", "none"])
+    );
   });
 });
 

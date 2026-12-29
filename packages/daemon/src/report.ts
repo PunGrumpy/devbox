@@ -1,4 +1,5 @@
 import { backupHere } from "@devbox/machine/backup.ts";
+import { dotfilesHere } from "@devbox/machine/dotfiles-here.ts";
 import { Report } from "@devbox/machine/fleet.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
@@ -9,6 +10,7 @@ import type {
   BackupSetup,
   Devbox,
   Doctor,
+  DotfilesHere,
   Run,
   SelfKind,
   Users,
@@ -110,6 +112,7 @@ export const fitRuns = (
 interface Found {
   readonly backupSetup: BackupSetup;
   readonly doctor: Option.Option<Doctor>;
+  readonly dotfiles: DotfilesHere | null | undefined;
   readonly runs: readonly Run[];
   readonly t3Seen: T3Said;
   readonly users: Users | null;
@@ -121,6 +124,7 @@ type Fitted = Pick<
   | "backupSetup"
   | "copying"
   | "doctor"
+  | "dotfiles"
   | "runs"
   | "t3Work"
   | "users"
@@ -133,8 +137,16 @@ interface Room {
   readonly sizeOf: (json: string) => number;
 }
 
+const inShort = (dotfiles: DotfilesHere) =>
+  ({
+    ...dotfiles,
+    changed: [],
+    more: dotfiles.more + dotfiles.changed.length,
+    own: [],
+  }) satisfies DotfilesHere;
+
 const fitting = (
-  { backupSetup, doctor, runs, t3Seen, users }: Found,
+  { backupSetup, doctor, dotfiles, runs, t3Seen, users }: Found,
   { sizeOf, t3AfterRuns, t3BeforeRuns, users: usersBytes }: Room,
   fits: (some: Fitted) => boolean
 ) => {
@@ -143,21 +155,32 @@ const fitting = (
     onSome: (each) => ({ doctor: each }),
   });
 
+  const least = { ...fitT3(t3Seen, 0, sizeOf), runs: [] };
+
+  const hasRoom = (some: Partial<Fitted>) => fits({ ...some, ...least });
+
   const backedUp = [backupSetup, briefly(backupSetup)]
     .map((each) => ({ backupSetup: each }))
-    .find((some) => fits({ ...some, runs: [] }));
+    .find((some) => hasRoom(some));
 
-  const checked = fits({ ...backedUp, ...found, runs: [] })
+  const checked = hasRoom({ ...backedUp, ...found })
     ? { ...backedUp, ...found }
     : (backedUp ?? {});
+
+  const said = (dotfiles ? [dotfiles, inShort(dotfiles)] : [dotfiles])
+    .filter((each) => each !== undefined)
+    .map((each) => ({ ...checked, dotfiles: each }))
+    .find((some) => hasRoom(some));
+
+  const told = said ?? checked;
 
   const known =
     sharesOf(usersBytes)
       .flatMap((each) =>
         users === null ? [] : Option.toArray(fitUsers(users, each, sizeOf))
       )
-      .map((each) => ({ ...checked, users: each }))
-      .find((some) => fits({ ...some, runs: [] })) ?? checked;
+      .map((each) => ({ ...told, users: each }))
+      .find((some) => hasRoom(some)) ?? told;
 
   const taking = (t3Bytes: number, kept: readonly Run[]) =>
     ({
@@ -221,6 +244,7 @@ const workspaceRead = (options: HalfOptions) =>
       os,
       users,
       backupSetup,
+      dotfiles,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -237,8 +261,9 @@ const workspaceRead = (options: HalfOptions) =>
         osHere,
         usersHere(options.home),
         backupSetupHere(options.home),
+        dotfilesHere(options.home),
       ],
-      { concurrency: 14 }
+      { concurrency: 15 }
     );
 
     const roster = Option.getOrNull(Option.map(nodes, rosterOf));
@@ -273,6 +298,7 @@ const workspaceRead = (options: HalfOptions) =>
       t3Seen,
       users,
       backupSetup,
+      dotfiles,
       half: os === null ? backedUp : { ...backedUp, os },
       doctor: options.doctor(),
     };
@@ -328,8 +354,8 @@ const encodeHalf = (workspace: WorkspaceHalf) =>
 
 /**
  * The workspace's half as the line the agent sends devboxd, or none when it does not fit
- * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users, what `t3os doctor`
- * found and how its backups are set up.
+ * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users, its dotfiles, what
+ * `t3os doctor` found and how its backups are set up.
  */
 export const halfHere = (options: HalfOptions) =>
   Effect.map(workspaceRead(options), ({ half, ...seen }) => {

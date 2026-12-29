@@ -44,6 +44,7 @@ import type {
   Copying,
   Devbox,
   Doctor,
+  DotfilesHere,
   Installed,
   Installing,
   Os,
@@ -109,6 +110,8 @@ export type ReplyBody =
       readonly doctor: Doctor | undefined;
       /** Left out of the answer on a Mac. */
       readonly users: Users | undefined;
+      /** Null for none from a hub. Left out of the answer where the machine cannot tell. */
+      readonly dotfiles: DotfilesHere | null | undefined;
     };
 
 /** A status and the body that goes with it. */
