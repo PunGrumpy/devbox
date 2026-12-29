@@ -499,6 +499,17 @@ describe("a project's secrets", () => {
     expect(said()).not.toContain("Give it a value.");
   });
 
+  test("show a name their file sets twice once", async () => {
+    listed = [{ ...SHOP, secrets: ["OLD_KEY", "NEW_KEY", "OLD_KEY"] }];
+    await mount(`${AT}/settings`, EDGE);
+
+    expect(
+      [...document.querySelectorAll('[aria-label^="Replace "]')].map((each) =>
+        each.getAttribute("aria-label")
+      )
+    ).toEqual(["Replace OLD_KEY", "Replace NEW_KEY"]);
+  });
+
   test("are listed alone where the machine does not let the hub write them", async () => {
     await mount(`${AT}/settings`, allowing("edge-7", "deploy"));
 

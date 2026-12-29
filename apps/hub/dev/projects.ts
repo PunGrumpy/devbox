@@ -466,9 +466,17 @@ const LONG_FOLDERS = Array.from(
 
 const LONG_WHY = `the build stopped at "RUN --mount=type=cache,target=/root/.cache/${"nested/".repeat(9)} bun run build --filter=@example/${LONG_PROJECT}" with code 1`;
 
+const badlyWritten = (project: Project) =>
+  project.name === "api"
+    ? { ...project, secrets: [...project.secrets, ...project.secrets] }
+    : project;
+
 const worst = () =>
   demo().map((project) => {
-    const elsewhere = { ...project, machine: worstNameOf(project.machine) };
+    const elsewhere = {
+      ...badlyWritten(project),
+      machine: worstNameOf(project.machine),
+    };
 
     return project.name === "shop"
       ? {

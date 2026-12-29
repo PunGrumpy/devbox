@@ -86,7 +86,7 @@ const projectSchema = z.object({
   releases: z.array(releaseSchema),
   running: z.boolean(),
   sealTo: z.string(),
-  secrets: z.array(z.string()),
+  secrets: z.array(z.string()).transform((names) => [...new Set(names)]),
   source: sourceSchema,
   spec: seenSpecSchema,
   watch: watchSchema.nullable(),
