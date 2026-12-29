@@ -11,6 +11,9 @@ const DATASETS = [
   ["yours", "Two servers"],
   ["many", "240 machines"],
   ["copies", "To copy a setup"],
+  ["busy", "60 agents"],
+  ["crowd", "200 agents"],
+  ["quiet", "No agent"],
 ] as const;
 
 type Dataset = (typeof DATASETS)[number][0];

@@ -19,7 +19,7 @@ The hub is for people who run servers. A page that says something is wrong and l
 ## Where a thing goes
 
 - **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
-- **The sidebar never moves.** Its rows are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. It names no machine and no project. A count beside Needs a look and Agents says that something waits, and the page says what.
+- **The sidebar never moves.** Its rows are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. It names no machine and no project. A count beside Needs a look and Factory says that something waits, and the page says what.
 - **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
 - **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the tab of the one it is about.
 - **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
@@ -106,8 +106,11 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | The map, when it moves to what is picked or makes room for a machine that opens | 220 ms |
 | The phone's menu, a dialog from the bottom edge | 320 ms |
 | The sidebar | 360 ms |
+| Work on the Factory's floor | 420 to 800 ms by how far it goes |
 
 Things fade. Only what comes from an edge of the window slides, a chevron turns, and the map moves. The lines of a picked way draw themselves, one step after the other. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
+
+Work on the Factory's floor is the one thing that takes longer than the sidebar. It travels to its new place through the tubes, so a person sees where it went. Nobody waits for it, since the card and the list have changed before it starts. It does not move when the page opens, after a minute with no report, in a tab in the back, or when more than four pieces change at once.
 
 ## Words
 

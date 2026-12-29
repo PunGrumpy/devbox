@@ -414,13 +414,13 @@ describe("route", () => {
     }
   });
 
-  test("the old address of the API page now opens the Agents page", () => {
+  test("the old address of the API page now opens the Factory page", () => {
     for (const hash of ["#/agents", "#agents", "#/agents?"]) {
       expect(parseRoute(hash)).toEqual({ kind: "agents", machine: null });
     }
   });
 
-  test("the Agents page keeps its machine in the address, whatever the name holds", () => {
+  test("the Factory page keeps its machine in the address, whatever the name holds", () => {
     for (const machine of [
       "edge 7 #2",
       "lab/edge-7",
@@ -437,7 +437,7 @@ describe("route", () => {
     );
   });
 
-  test("an empty or missing machine on the Agents page shows every machine", () => {
+  test("an empty or missing machine on the Factory page shows every machine", () => {
     for (const hash of [
       "#/agents?machine=",
       "#/agents?machine",
@@ -450,7 +450,7 @@ describe("route", () => {
     expect(parseRoute("#/agents?machine=%E0%A4%A").kind).toBe("agents");
   });
 
-  test("the Agents page keeps the status it lists in the address, beside its machine", () => {
+  test("the Factory page keeps the status it lists in the address, beside its machine", () => {
     for (const route of [
       { kind: "agents", machine: null, status: "blocked" },
       { kind: "agents", machine: "edge-7", status: "working" },

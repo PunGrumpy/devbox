@@ -29,8 +29,8 @@ import { WAY_TILE, WAY_TILES, WayWords } from "@/components/new-machine";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
-import { AgentsSkeleton } from "@/components/skeleton-agents";
 import { CopySetupSkeleton } from "@/components/skeleton-copy";
+import { FactorySkeleton } from "@/components/skeleton-factory";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   LineOf,
@@ -240,7 +240,7 @@ const Looks = () => (
   </div>
 );
 
-const FIGURES = ["Machines", "Agents", "Fullest memory", "Fullest disk"];
+const FIGURES = ["Machines", "Factory", "Fullest memory", "Fullest disk"];
 
 const Home = () => (
   <div className="@container flex flex-col gap-6">
@@ -480,7 +480,7 @@ const SETTING_ROWS = {
   notices: [7, 6, 8],
   people: [7, 9, 8],
   profile: [9, 12],
-  shortcuts: [6, 3, 16, 19],
+  shortcuts: [6, 3, 16, 19, 16, 22],
 } satisfies Record<SettingsSection, readonly number[]>;
 
 const SettingsPart = ({ section }: { section: SettingsSection }) => (
@@ -538,7 +538,7 @@ const Content = ({ route }: { route: Route }) => {
     }
 
     case "agents": {
-      return <AgentsSkeleton status={route.status ?? null} />;
+      return <FactorySkeleton />;
     }
 
     case "copy-setup": {

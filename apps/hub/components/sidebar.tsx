@@ -16,7 +16,7 @@ import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
 import { Tip } from "@/components/tip";
-import { waitingCount } from "@/lib/agents";
+import { needCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
 import { DOCS } from "@/lib/integrations";
@@ -219,7 +219,7 @@ export const Nav = ({
 }: NavProps) => {
   const list = useRowKeys();
   const id = useId();
-  const counts = { looks, agents: waitingCount({ machines }) };
+  const counts = { looks, agents: needCount({ machines }) };
   const inSettings = route.kind === "settings";
 
   return (

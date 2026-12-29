@@ -85,7 +85,7 @@ describe("every page", () => {
     ["#/machines?state=offline", "Machines"],
     ["#/activity", "Activity"],
     ["#/activity/record", "Activity"],
-    ["#/agents", "Agents"],
+    ["#/agents", "Factory"],
     ["#/marketplace", "Marketplace"],
     ["#/settings", "Profile"],
     ["#/settings/people", "People"],
@@ -209,7 +209,7 @@ describe("a hub that stops answering", () => {
 describe("a hub with no machines", () => {
   test.each([
     ["#/topology", "Topology"],
-    ["#/agents", "Agents"],
+    ["#/agents", "Factory"],
   ])("at %s offers to add one, as Home does", (address, title) => {
     const html = renderToStaticMarkup(
       <HubPage

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { factoryPart } from "@/components/factory-part";
 import { HubPage } from "@/components/hub";
 import { snapshotSchema } from "@/lib/machines";
 import { parseRoute } from "@/lib/route";
@@ -9,6 +10,8 @@ import { parseRoute } from "@/lib/route";
 import { database, databaseMachine, failedAt } from "./support/databases";
 import { elementsOf, textOf } from "./support/markup";
 import { project, release } from "./support/projects";
+
+await factoryPart.ask();
 
 // WARNING: a page drawn without a browser takes 1970 for now, so every time here is near it.
 const NOW = "1970-01-01T00:00:00Z";
@@ -231,8 +234,10 @@ describe("the pages of a hub with something wrong everywhere", () => {
     expect(tab("#/projects", "look")).toBe(2);
   });
 
-  test("the sidebar and Agents count the same agents that wait", () => {
+  test("the sidebar and Factory count the same agents that need a person", () => {
+    const [heading] = elementsOf(draw("#/agents"), ".factory-needs h2");
+
     expect(waiting("#/agents")).toBe(2);
-    expect(tab("#/agents", "blocked")).toBe(2);
+    expect(countIn(heading?.text)).toBe(2);
   });
 });

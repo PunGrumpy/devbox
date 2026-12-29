@@ -8,7 +8,6 @@ import {
   NO_PLACES,
   placesOf,
   pullRequestText,
-  rowLink,
   sinceText,
   stoppedBy,
   titleOf,
@@ -324,7 +323,7 @@ describe("what a row says", () => {
     ).toEqual(["now", "now", "now", "1m", "1h"]);
   });
 
-  test("leads to the thread in T3 Code, and to the machine where nothing opens it", () => {
+  test("has the address of the thread in T3 Code, and none where nothing opens it", () => {
     const t3 = {
       environmentId: "env-7",
       label: "edge-7",
@@ -334,14 +333,10 @@ describe("what a row says", () => {
       version: "1.0.0",
     };
 
-    expect(rowLink(only([thread("t")], { t3 }))).toEqual({
-      href: "https://app.t3.codes/threads/env-7/t",
-      isAway: true,
-    });
-    expect(rowLink(only([thread("t")]))).toEqual({
-      href: "#/machines/edge-7",
-      isAway: false,
-    });
+    expect(only([thread("t")], { t3 }).link).toBe(
+      "https://app.t3.codes/threads/env-7/t"
+    );
+    expect(only([thread("t")]).link).toBeNull();
   });
 
   test("says the account is why only for one that failed on it", () => {

@@ -11,12 +11,12 @@ import {
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { AddDialogs } from "@/components/adding";
-import { FleetAgents } from "@/components/agents";
 import { BackupSetup } from "@/components/backup-setup";
 import { FleetBackups } from "@/components/backups";
 import { CopySetup } from "@/components/copy-setup";
 import { Databases } from "@/components/databases";
 import { Dotfiles } from "@/components/dotfiles";
+import { Factory } from "@/components/factory";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { FOLD_KEY, useChords, useHeldKey } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
@@ -312,7 +312,10 @@ const isSamePage = (left: Route, route: Route) => {
     return isDatabase(left, route);
   }
 
-  if (left.kind === "topology" && route.kind === "topology") {
+  if (
+    left.kind === route.kind &&
+    (route.kind === "agents" || route.kind === "topology")
+  ) {
     return true;
   }
 
@@ -711,11 +714,11 @@ export const HubPage = ({
 
     if (route.kind === "agents") {
       return (
-        <FleetAgents
-          machine={route.machine}
+        <Factory
           machines={machines}
           now={minute}
-          status={route.status ?? null}
+          readAt={generatedAt}
+          route={route}
         />
       );
     }
