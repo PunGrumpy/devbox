@@ -40,6 +40,10 @@ import {
 } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { loadCloudflare } from "./cloudflare-auth.ts";
+import { answerDotfiles } from "./dotfiles-answer.ts";
+import { dotfilesAsk, isDotfiles, isDotfilesAsk } from "./dotfiles-ask.ts";
+import type { DotfilesAsk } from "./dotfiles-ask.ts";
+import type { Dotfiles } from "./dotfiles-store.ts";
 import { enroll, joined, MachineName, take, isFirstDial } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import type { GitHubSignIn } from "./github.ts";
@@ -167,6 +171,7 @@ export type Routed =
   | { readonly ask: "notice-places" }
   | InvitesAsk
   | AccessAsk
+  | DotfilesAsk
   | RepoAsk
   | RecordAsk;
 
@@ -410,6 +415,10 @@ const lookingUp = (request: HubRequest, pathname: string) => {
     return noticePlacesRoute(request);
   }
 
+  if (isDotfiles(pathname)) {
+    return dotfilesAsk(request);
+  }
+
   if (pathname === RECORD_PATH) {
     return recordAsk(request);
   }
@@ -561,6 +570,7 @@ export interface Edge {
   readonly record: RecordBook;
   readonly people: People;
   readonly noticePlaces: NoticePlaces;
+  readonly dotfiles: Dotfiles;
   readonly github: Option.Option<GitHubSignIn>;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
@@ -856,6 +866,22 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
 
       if (isAccessAsk(routed)) {
         return yield* answerAccess(routed, { ...edge, by });
+      }
+
+      if (isDotfilesAsk(routed)) {
+        return yield* answerDotfiles(routed, {
+          ...edge,
+          by,
+          key: edge.signer?.key ?? null,
+          machines: () =>
+            servedNow(
+              edge.kv,
+              edge.attachments(),
+              edge.now(),
+              edge.signer,
+              saved
+            ).machines,
+        });
       }
 
       if (routed.ask === "agent-tokens") {

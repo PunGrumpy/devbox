@@ -2,6 +2,8 @@ import { Effect, Option, Result, Schema } from "effect";
 
 import { Door, isNoReply, MAX_ALLOWED, MAX_REQUESTS } from "./access.ts";
 import type { Allowed, Waiting } from "./access.ts";
+import { TAKE_DOTFILES_PATH, takeDotfilesAsk } from "./dotfiles-ask.ts";
+import type { DotfilesAsk } from "./dotfiles-ask.ts";
 import { LINK_ASKS } from "./invite-ask.ts";
 import type { InvitesAsk } from "./invite-ask.ts";
 import { asksOf, json, refuse, sentIn, signedOut } from "./login.ts";
@@ -277,11 +279,17 @@ const askToJoinAsk = (request: HubRequest) => {
   );
 };
 
-/** What somebody with no role may ask, by path: what an invite's link opens, and to join. */
-export const GUEST_ASKS = new Map<
-  string,
-  (request: HubRequest) => AccessAsk | InvitesAsk | Reply
->([...LINK_ASKS, [ASK_PATH, askToJoinAsk]]);
+type GuestAsk = AccessAsk | DotfilesAsk | InvitesAsk | Reply;
+
+/**
+ * What somebody with no role may ask, by path: what an invite's link opens, to join, and what a
+ * one-time code for dotfiles gives.
+ */
+export const GUEST_ASKS = new Map<string, (request: HubRequest) => GuestAsk>([
+  ...LINK_ASKS,
+  [ASK_PATH, askToJoinAsk],
+  [TAKE_DOTFILES_PATH, takeDotfilesAsk],
+]);
 
 const NO_LONGER = refuse(
   403,

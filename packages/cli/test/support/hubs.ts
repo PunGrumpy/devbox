@@ -6,6 +6,7 @@ import {
   newChallenges,
   publicKeyOf,
 } from "@devbox/machine/signed.ts";
+import type { DotfilesHere } from "@devbox/machine/vitals.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
@@ -28,6 +29,7 @@ import type { Line } from "../../src/hub/relay.ts";
 import type { Attachment } from "../../src/hub/sample.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { keyFrom } from "../search/keys.ts";
+import { noDotfiles } from "./dotfiles-store.ts";
 import { readJson } from "./json.ts";
 import { nobody } from "./people.ts";
 import { noNoticePlaces } from "./places.ts";
@@ -59,13 +61,18 @@ const TAILNET = {
 };
 
 /** A machine named `name` that reported at `receivedAt` and trusts these hubs. */
-export const reporting = (receivedAt: number, name = KNOWN_MACHINE) =>
+export const reporting = (
+  receivedAt: number,
+  name = KNOWN_MACHINE,
+  dotfiles?: DotfilesHere | null
+) =>
   ({
     name,
     latest: {
       receivedAt,
       report: {
         name,
+        dotfiles,
         trusts: [fingerprint(publicKeyOf(keyFrom(7)))],
         kind: "vm",
         vitals: VITALS,
@@ -226,6 +233,7 @@ export const workerHub = (
         record,
         github: Option.none(),
         noticePlaces: noNoticePlaces(),
+        dotfiles: noDotfiles(),
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
@@ -299,8 +307,9 @@ export const machineHub = (
       agentTokens: tokens,
       github: Option.none(),
       noticePlaces: noNoticePlaces(),
+      dotfiles: noDotfiles(),
       by: askerOf(request.caller),
-      names: [KNOWN_MACHINE],
+      machines: [{ name: KNOWN_MACHINE }],
       secrets: SIGNER,
       spokePort: 3782,
       t3Port: 3773,

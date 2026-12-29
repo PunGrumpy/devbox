@@ -20,6 +20,7 @@ import type { Line } from "../src/hub/relay.ts";
 import { keepHost, tick } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
+import { noDotfiles } from "./support/dotfiles-store.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -199,6 +200,7 @@ const hubWithEdge7 = async () => {
     people: nobody(),
     github: Option.none(),
     noticePlaces: noNoticePlaces(),
+    dotfiles: noDotfiles(),
     now: () => NOW,
   };
 
