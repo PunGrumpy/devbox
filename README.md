@@ -34,10 +34,10 @@ Choose what the machine is for. One machine can be both.
 Run this on Linux or a Mac, as the user your agents will run as. [A Mac gets less](./docs/machine.md#what-a-mac-does-not-have).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up --apps t3
+curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up --agents claude,codex --apps t3
 ```
 
-It installs Claude Code, Codex, Go, Rust and T3 Code. Sign in to each agent with your own account. Leave out `--apps t3` for a machine without T3 Code. To update, run `devbox update`. It keeps the flags and apps you chose.
+It installs Claude Code, Codex and T3 Code, because the command names them. Name [others](./docs/agents.md), or none: devbox installs only what you ask for, and you can add more at any time. Sign in to each agent with your own account. To update, run `devbox update`. It keeps what the machine has.
 
 To see and run the machine from a hub on Cloudflare, select **New machine**, then **A machine I code on** there, and run the command it makes. It asks before it installs [`devboxd` as root](./docs/machine.md#what-runs-as-root). T3 Code and the agents run as you.
 

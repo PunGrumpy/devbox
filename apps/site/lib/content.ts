@@ -11,7 +11,7 @@ export const DEFINITION =
   "devbox is an open-source platform for running coding agents on machines you own. Install it once on each machine, then run everything from one control plane.";
 
 export const INSTALL =
-  "curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up";
+  "curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up --agents claude,codex";
 
 /** The command New machine gives for a server, with its code, its key and most of its ops left out. */
 export const JOIN =

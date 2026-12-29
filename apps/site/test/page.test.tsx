@@ -228,15 +228,16 @@ describe("what the page says", () => {
     ).toEqual([]);
   });
 
-  test("names what a machine gets when nobody chooses", () => {
-    const names = [...ALL_AGENTS, ...ALL_TOOLS].flatMap(({ byDefault, name }) =>
-      byDefault ? [name] : []
+  test("names what the command names, since a machine gets nothing else", () => {
+    const named = INSTALL.split(/[\s,]/u);
+
+    const names = [...ALL_AGENTS, ...ALL_TOOLS].flatMap(({ id, name }) =>
+      named.includes(id) ? [name] : []
     );
 
-    const last = names.pop() ?? "";
-
+    expect(names).not.toEqual([]);
     expect(page.querySelector("#start")?.textContent).toContain(
-      `You get ${names.join(", ")} and ${last} unless you name others.`
+      `You get what the command names, here ${names.join(" and ")}.`
     );
   });
 
