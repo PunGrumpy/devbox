@@ -299,6 +299,12 @@ const PAGES: readonly Page[] = [
     to: { kind: "backups" },
   },
   {
+    excerpt: "Your shell, prompt and Git files, and which machine has them.",
+    keywords: ["aliases", "git", "prompt", "shell", "starship", "tmux", "zsh"],
+    title: "Dotfiles",
+    to: { kind: "dotfiles" },
+  },
+  {
     excerpt: "Back up what agents remember, every night, on every machine.",
     keywords: [
       "restic",
@@ -316,9 +322,9 @@ const PAGES: readonly Page[] = [
     to: { kind: "backup-setup" },
   },
   {
-    excerpt: "Which coding agents run where, and which one waits for you.",
-    keywords: ["waiting", "blocked", "sessions", "rex", "working"],
-    title: "Agents",
+    excerpt: "What every coding agent is at, and which one needs you.",
+    keywords: ["agents", "waiting", "blocked", "sessions", "rex", "working"],
+    title: "Factory",
     to: { kind: "agents", machine: null },
   },
   {

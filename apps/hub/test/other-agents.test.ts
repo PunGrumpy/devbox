@@ -12,7 +12,7 @@ import { appsOf } from "@/lib/apps";
 import { agentsAtWork, latelyOf } from "@/lib/home";
 import { isTailscaleOnly, snapshotSchema } from "@/lib/machines";
 import type { Machine, OtherAgents, Rex } from "@/lib/machines";
-import { rowLink, titleOf, whereHere, whereOf, workFound } from "@/lib/work";
+import { titleOf, whereHere, whereOf, workFound } from "@/lib/work";
 
 import { agentsBesideRex, agentsInEveryApp } from "../dev/other-agents";
 import { manyAccounts, threadsAtWork, UNKNOWN_DATABASE } from "../dev/t3-work";
@@ -138,15 +138,10 @@ describe("an agent T3 Code does not run", () => {
     );
   });
 
-  test("leads to its machine, and to T3 Code from a terminal there", () => {
-    const onMachine = { href: "#/machines/edge-7", isAway: false };
-
-    expect(rowLink(only({}, { t3: T3 }))).toEqual(onMachine);
-    expect(rowLink(only({ app: "t3" }))).toEqual(onMachine);
-    expect(rowLink(only({ app: "t3" }, { t3: T3 }))).toEqual({
-      href: T3.url,
-      isAway: true,
-    });
+  test("has no address of its own, but that of T3 Code from a terminal there", () => {
+    expect(only({}, { t3: T3 }).link).toBeNull();
+    expect(only({ app: "t3" }).link).toBeNull();
+    expect(only({ app: "t3" }, { t3: T3 }).link).toBe(T3.url);
   });
 
   test("runs on the account T3 Code knows by a name, or on the one its home is named after", () => {

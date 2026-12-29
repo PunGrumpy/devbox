@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  agentTabs,
   fleetAgents,
   fleetAgentsView,
   silentSentences,
@@ -361,7 +360,7 @@ describe("why a machine shows no agents", () => {
 const empty = (...machines: Machine[]) =>
   fleetAgentsView({ machines }, null).empty;
 
-describe("what the Agents page shows", () => {
+describe("what the Factory page shows", () => {
   test("shows every machine's agents when the address names none", () => {
     const view = fleetAgentsView(fleet, null);
 
@@ -441,50 +440,5 @@ describe("what the Agents page shows", () => {
     expect(
       fleetAgentsView({ machines: [machine("edge-5")] }, "edge-5").empty
     ).toBe("edge-5 does not say which agents run on it.");
-  });
-});
-
-const TEAM = fleetAgents({
-  machines: [
-    machine("edge-7", {
-      rex: rex([
-        {
-          id: "s1",
-          label: "api refactor",
-          programs: [program("codex", "blocked"), program("claude", "done")],
-        },
-      ]),
-    }),
-    machine("mac-3", {
-      rex: rex([
-        { id: "s1", label: null, programs: [program("claude", "working")] },
-      ]),
-    }),
-  ],
-});
-
-const tabsOf = (current: Parameters<typeof agentTabs>[1]) =>
-  agentTabs(TEAM, current).map(({ count, key }) => `${key} ${count}`);
-
-describe("the Agents page's tabs", () => {
-  test("offer every agent, then Waiting, Working and Idle always, and another status only while it holds one", () => {
-    expect(tabsOf(null)).toEqual([
-      "all 3",
-      "blocked 1",
-      "working 1",
-      "done 1",
-      "idle 0",
-    ]);
-  });
-
-  test("keep the tab the address names, though it holds none", () => {
-    expect(tabsOf("failed")).toEqual([
-      "all 3",
-      "blocked 1",
-      "failed 0",
-      "working 1",
-      "done 1",
-      "idle 0",
-    ]);
   });
 });

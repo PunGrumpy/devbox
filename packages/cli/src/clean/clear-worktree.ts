@@ -1,4 +1,4 @@
-import { closeSync, fstatSync } from "node:fs";
+import { closeSync, fstatSync, openSync, rmSync, writeSync } from "node:fs";
 import path from "node:path";
 
 import { Host } from "@devbox/machine/host.ts";
@@ -7,7 +7,7 @@ import { Effect, Option } from "effect";
 
 import { asideName } from "./bun-cache.ts";
 import { contentsOf } from "./contents.ts";
-import { itself, textOf } from "./folder.ts";
+import { itself, orNull, textOf } from "./folder.ts";
 import { git } from "./git.ts";
 import { deleteIn, openFolder, openIn, renameIn, surveyOf } from "./handles.ts";
 import { heldNow, holds } from "./held.ts";
@@ -95,6 +95,45 @@ export const isKnownByGit = ({ gitdir, path: dir }: WorktreeTarget) =>
   path.resolve(gitdir, textOf(path.join(gitdir, "gitdir"))?.trim() ?? "") ===
   path.join(dir, ".git");
 
+type Books = Pick<WorktreeTarget, "gitdir">;
+
+const HELD = "devbox clean has its folder elsewhere for a moment";
+
+const lockIn = ({ gitdir }: Books) => path.join(gitdir, "locked");
+
+const dropLock = (books: Books) =>
+  orNull(() => {
+    rmSync(lockIn(books), { force: true });
+  });
+
+/**
+ * Locks a worktree as `git worktree lock` does, and says whether it could: never where it is locked
+ * already. Without that, a commit in the repo can have Git forget a worktree whose folder is away.
+ */
+export const lockBooks = (books: Books) => {
+  const lock = orNull(() => openSync(lockIn(books), "wx"));
+
+  if (lock === null) {
+    return false;
+  }
+
+  const isWritten = orNull(() => writeSync(lock, HELD)) === HELD.length;
+  closeSync(lock);
+
+  if (!isWritten) {
+    dropLock(books);
+  }
+
+  return isWritten;
+};
+
+/** Takes the lock of `lockBooks` away, and leaves one that a person has put there. */
+export const unlockBooks = (books: Books) => {
+  if (textOf(lockIn(books)) === HELD) {
+    dropLock(books);
+  }
+};
+
 const listed = (target: WorktreeTarget) =>
   Effect.map(treesOf(target.common), (trees) =>
     trees?.find((tree) => tree.path === target.path)
@@ -162,16 +201,19 @@ const lookedAgain = (
   });
 
 const forgottenByGit = (target: WorktreeTarget) =>
-  Effect.map(
-    git([
+  Effect.gen(function* () {
+    unlockBooks(target);
+
+    yield* git([
       `--git-dir=${target.common}`,
       "worktree",
       "remove",
       "--",
       target.path,
-    ]),
-    ({ code }) => code === 0 && !isKnownByGit(target)
-  );
+    ]);
+
+    return !isKnownByGit(target);
+  });
 
 /** A clear that goes on: whose list it is, what it is called, and whom to tell how each line ended. */
 export interface Clearing {
@@ -221,6 +263,12 @@ const goneFor = (
     if (!mayGo) {
       const isBack = renameIn(parent, aside, name);
 
+      if (isBack) {
+        unlockBooks(target);
+      } else {
+        lockBooks(target);
+      }
+
       yield* writeOf(going, line, {
         step: isBack ? "stayed" : "left",
         why: why ?? "unsure",
@@ -242,8 +290,9 @@ const goneFor = (
 
 /**
  * Clears a worktree, or says why it stays. Its folder moves aside first, so nobody finds it by its name,
- * and is looked at once more there. Then Git forgets it, and only then is it deleted, by handle. Each
- * step is in the record before it happens, so a run that is stopped can be finished or undone.
+ * and is looked at once more there. It is locked meanwhile. Then Git forgets it, and only then is it
+ * deleted, by handle. Each step is in the record before it happens, so a run that is stopped can be
+ * finished or undone.
  */
 export const clearWorktree = (
   going: Going,
@@ -280,7 +329,19 @@ export const clearWorktree = (
           again: againFor(target),
         });
 
-        if (!isWritten || !renameIn(parent, name, aside)) {
+        if (!isWritten) {
+          return yield* stay("unsure");
+        }
+
+        if (!lockBooks(target)) {
+          return yield* stay(
+            itself(lockIn(target)) === null ? "unsure" : "locked"
+          );
+        }
+
+        if (!renameIn(parent, name, aside)) {
+          unlockBooks(target);
+
           return yield* stay("unsure");
         }
 

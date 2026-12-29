@@ -85,21 +85,21 @@ type Words = Look & Pick<Entry, "by" | "say">;
 type AgentId = (typeof AGENTS)[number]["id"];
 
 const SEES_AGENTS: Part = {
-  at: "Agents",
+  at: "Factory",
   icon: "agents",
   text: "See which sessions work, and which wait for you",
   to: FLEET_AGENTS,
 };
 
 const SEES_INSIDE: Part = {
-  at: "Agents",
+  at: "Factory",
   icon: "agents",
   text: "See the agents that run in it",
   to: FLEET_AGENTS,
 };
 
 const SEES_LIMITS: Part = {
-  at: "Agents",
+  at: "Factory",
   icon: "key",
   text: "See how much of each account is left",
   to: FLEET_AGENTS,
@@ -244,7 +244,7 @@ const APP_WORDS: Readonly<Record<AppId, AppWords>> = {
     by: "Ping",
     gets: [
       {
-        at: "Agents",
+        at: "Factory",
         icon: "agents",
         text: "See every thread, on every machine",
         to: FLEET_AGENTS,
@@ -306,7 +306,7 @@ const toolEntry = ({ id, why }: (typeof TOOLS)[number]) =>
     gets: [
       ON_MACHINES,
       {
-        at: "Agents",
+        at: "Factory",
         icon: "agents",
         text: "Every agent there finds it by itself",
         to: FLEET_AGENTS,

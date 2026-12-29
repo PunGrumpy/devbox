@@ -84,7 +84,8 @@ describe("the sidebar", () => {
       "Needs a look",
       "Activity",
       "Machines",
-      "Agents",
+      "Dotfiles",
+      "Factory",
       "Backups",
       "Topology",
       "Marketplace",
@@ -115,6 +116,7 @@ describe("the sidebar", () => {
       "#/releases",
       "#/domains",
       "#/machines",
+      "#/dotfiles",
       "#/agents",
       "#/backups",
       "#/topology",
@@ -438,7 +440,7 @@ describe("the crumb in the top bar", () => {
     [{ kind: "machines", state: null }, ["devbox", "Machines"]],
     [{ kind: "machines", state: "offline" }, ["devbox", "Machines"]],
     [{ kind: "activity", show: "failed" }, ["devbox", "Activity"]],
-    [{ kind: "agents", machine: null }, ["devbox", "Agents"]],
+    [{ kind: "agents", machine: null }, ["devbox", "Factory"]],
   ] as const satisfies readonly (readonly [Route, readonly string[]])[])(
     "on %o reads %o, the page's name its one title and the page that shows",
     (route, text) => {
@@ -489,12 +491,12 @@ describe("the crumb in the top bar", () => {
     expect(here(html)).toEqual(["ghost"]);
   });
 
-  test("on agents of one machine names the machine, and Agents leads back to every machine's", () => {
+  test("on agents of one machine names the machine, and Factory leads back to every machine's", () => {
     const [edge] = FLEET;
     const html = crumb({ kind: "agents", machine: "EDGE-7" }, edge);
 
-    expect(steps(html)).toEqual(["devbox", "Agents", "edge-7"]);
-    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual(["Agents"]);
+    expect(steps(html)).toEqual(["devbox", "Factory", "edge-7"]);
+    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual(["Factory"]);
     expect(links(html)).toEqual(["#/", "#/agents"]);
     expect(here(html)).toEqual(["edge-7"]);
   });

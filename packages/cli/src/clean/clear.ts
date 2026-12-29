@@ -10,6 +10,7 @@ import {
   clearWorktree,
   inodeIn,
   isKnownByGit,
+  unlockBooks,
   within,
   writeOf,
 } from "./clear-worktree.ts";
@@ -149,7 +150,15 @@ const mendedWorktree = (
         return renameIn(parent, aside, name) ? "stayed" : "left";
       })
     ),
-    Option.getOrElse(() => "left" as const)
+    (now) => {
+      const became = Option.getOrElse(now, () => "left" as const);
+
+      if (became === "stayed") {
+        unlockBooks(target);
+      }
+
+      return became;
+    }
   );
 
 /** Something a run that was stopped had begun with, and what became of it now. */

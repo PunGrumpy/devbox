@@ -1,0 +1,691 @@
+/*
+ * The Factory page. `lib/floor.ts` says where everything on the floor stands, so no rule here places
+ * anything on it. Its lines are the text's colour at half strength, over the page's own five.
+ */
+@layer components {
+  .factory {
+    --ink: color-mix(in srgb, var(--fg) 46%, var(--page));
+    --soft: color-mix(in srgb, var(--fg) 22%, var(--page));
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-width: 0;
+
+    > * {
+      min-width: 0;
+    }
+
+    &[data-beside] {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      align-items: start;
+
+      /* Chrome holds what is sticky in a grid to the whole of it, so the floor sticks in a box as
+         tall as the work, and stops above the accounts. */
+      > .factory-side {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+        align-self: stretch;
+
+        > div {
+          position: sticky;
+        }
+      }
+
+      > .factory-accounts {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
+  /* As wide as the page and as tall as the window, to measure both by, and seen by nobody. */
+  .factory-gauge {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 0;
+    overflow: hidden;
+
+    > span {
+      display: block;
+      height: 100svh;
+    }
+  }
+
+  .factory-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2rem;
+    margin-bottom: 0.5rem;
+  }
+
+  /* The one card that asks something of a person, so the one with a line of the text's colour. */
+  .factory-needs {
+    container-type: inline-size;
+  }
+
+  .factory-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 15.75rem;
+    padding: 1.5rem;
+    border: 1px solid var(--fg);
+    border-radius: var(--radius-card);
+
+    &[data-quiet] {
+      justify-content: flex-start;
+      gap: 0.25rem;
+      min-height: 0;
+      border-color: var(--line);
+    }
+  }
+
+  .factory-card time {
+    margin-left: auto;
+  }
+
+  .factory-acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    min-width: 0;
+  }
+
+  .factory-step {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    cursor: pointer;
+    transition:
+      background-color var(--speed-quick),
+      opacity var(--speed-quick);
+
+    &[aria-disabled="true"] {
+      cursor: default;
+      opacity: 0.35;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:not([aria-disabled="true"]) {
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+      }
+    }
+
+    @media (pointer: coarse) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -0.5rem 0;
+      }
+    }
+  }
+
+  .factory-work {
+    container-type: inline-size;
+  }
+
+  .factory-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block: 0.75rem;
+  }
+
+  .factory-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    height: 1.25rem;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-chip);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+
+  .factory-chip-off {
+    position: relative;
+    max-width: 100%;
+    height: 1.75rem;
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+    border-color: transparent;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in srgb, var(--fg) 12%, transparent);
+      }
+    }
+
+    @media (pointer: coarse) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -0.5rem 0;
+      }
+    }
+  }
+
+  .factory-rows {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+
+    > li + li {
+      border-top: 1px solid var(--line);
+    }
+  }
+
+  .factory-row[data-current] {
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .factory-line {
+    display: flex;
+  }
+
+  .factory-hit {
+    display: grid;
+    flex: 1;
+    grid-template-areas:
+      "tile title title since"
+      "tile state where where"
+      ". request request request";
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    column-gap: 0.5rem;
+    align-content: center;
+    align-items: center;
+    min-width: 0;
+    min-height: 3.5rem;
+    padding: 0.5rem 0.75rem;
+    text-align: start;
+    cursor: pointer;
+    outline-offset: -2px;
+    transition: background-color var(--speed-quick);
+
+    > :first-child {
+      grid-area: tile;
+      margin-right: 0.25rem;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+  }
+
+  .factory-title {
+    grid-area: title;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :is(.factory-state, .factory-where, .factory-account, .factory-since) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+
+  .factory-state {
+    grid-area: state;
+  }
+
+  /* The account goes on a second line that nobody sees where it does not fit whole. */
+  .factory-about {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: where;
+    column-gap: 0.5rem;
+    height: 1rem;
+    overflow: hidden;
+  }
+
+  .factory-where {
+    grid-area: where;
+    max-width: 100%;
+  }
+
+  .factory-since {
+    grid-area: since;
+    justify-content: flex-end;
+  }
+
+  .factory-request {
+    display: inline-flex;
+    grid-area: request;
+    gap: 0.25rem;
+
+    &:not(:empty) {
+      margin-top: 0.25rem;
+    }
+  }
+
+  .factory-open {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.75rem;
+    color: var(--muted);
+    outline-offset: -2px;
+    transition:
+      color var(--speed-quick),
+      background-color var(--speed-quick);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+  }
+
+  .factory-detail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.25rem 0.75rem 0.75rem;
+    margin-left: 3rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+
+    > p {
+      flex: 1 1 12rem;
+      min-width: 0;
+    }
+  }
+
+  .factory-helpers {
+    flex: 1 1 100%;
+    min-width: 0;
+
+    > li {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-height: 1.5rem;
+      min-width: 0;
+    }
+  }
+
+  .factory-all {
+    width: 100%;
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+    color: var(--muted);
+    text-align: start;
+    cursor: pointer;
+    outline-offset: -2px;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+  }
+
+  /* On a wide list every part of a row has a column of its own. */
+  @container (width >= 44rem) {
+    .factory-hit {
+      grid-template-areas: "tile title state where account request since";
+      grid-template-columns: auto minmax(0, 20fr) 7rem minmax(0, 12fr) minmax(
+          0,
+          7fr
+        ) auto 2.5rem;
+      column-gap: 1rem;
+      min-height: 3rem;
+      padding-block: 0.25rem;
+
+      /* A row with no way to open its work leaves the room for one, so the columns line up. */
+      &:last-child {
+        border-inline-end: 2.75rem solid transparent;
+      }
+    }
+
+    .factory-about {
+      display: contents;
+    }
+
+    .factory-account {
+      grid-area: account;
+    }
+
+    .factory-request {
+      justify-content: flex-end;
+      min-width: 6rem;
+
+      &:not(:empty) {
+        margin-top: 0;
+      }
+    }
+
+    .factory-card:not([data-quiet]) {
+      flex-direction: row;
+      gap: 3rem;
+      align-items: center;
+      min-height: 9.25rem;
+      padding-inline: 2rem;
+
+      > :first-child {
+        flex: 1;
+      }
+
+      > :last-child {
+        max-width: 24rem;
+      }
+
+      time {
+        margin-left: 0;
+      }
+    }
+  }
+
+  @container (width >= 60rem) {
+    .factory-request {
+      width: 11rem;
+    }
+  }
+
+  .factory-picked {
+    margin-top: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+
+    > .factory-detail {
+      padding: 0.75rem;
+      margin-left: 0;
+    }
+  }
+
+  .factory-floor {
+    position: relative;
+    box-sizing: content-box;
+    overflow: hidden;
+    background: var(--ground);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    user-select: none;
+  }
+
+  .factory-symbols {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+
+  .factory-drawing {
+    position: absolute;
+    inset: 0;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .factory-fronts {
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  .factory-tube {
+    stroke: var(--soft);
+    stroke-width: 11;
+  }
+
+  .factory-bore {
+    stroke: var(--ground);
+    stroke-width: 8.5;
+  }
+
+  .factory-collar {
+    stroke: var(--ink);
+    stroke-width: 2.5;
+  }
+
+  .factory-ground {
+    stroke: var(--line);
+  }
+
+  .factory-feet {
+    stroke: var(--ink);
+    stroke-width: 3;
+  }
+
+  .factory-shell {
+    fill: var(--surface);
+    stroke: var(--ink);
+    stroke-width: 1.5;
+  }
+
+  .factory-ink {
+    stroke: var(--ink);
+    stroke-width: 1.25;
+  }
+
+  .factory-faint {
+    stroke: var(--soft);
+    stroke-width: 1.25;
+  }
+
+  .factory-slab {
+    fill: var(--surface);
+    stroke: var(--ink);
+    stroke-width: 1.25;
+  }
+
+  .factory-lamp,
+  .factory-fill {
+    fill: var(--ink);
+  }
+
+  .factory-alarm {
+    fill: var(--destructive);
+  }
+
+  .factory-tank {
+    fill: var(--page);
+    stroke: var(--soft);
+    stroke-width: 0.75;
+
+    &[data-out] {
+      stroke-dasharray: 1.5 1.5;
+    }
+  }
+
+  .factory-app {
+    color: var(--muted);
+  }
+
+  .factory-agent-rests {
+    opacity: 0.45;
+  }
+
+  [data-off] {
+    > .factory-shell {
+      fill: none;
+      stroke-dasharray: 3 4;
+    }
+
+    > .factory-lamp {
+      fill: none;
+      stroke: var(--ink);
+    }
+
+    > :is(.factory-feet, .factory-collar) {
+      stroke: var(--soft);
+    }
+  }
+
+  .factory-place {
+    position: absolute;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-row);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    white-space: nowrap;
+    outline-offset: -2px;
+    transition: background-color var(--speed-quick);
+
+    &[aria-current] {
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:not([aria-current]) {
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+  }
+
+  .factory-place-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .factory-stand {
+    align-items: flex-end;
+  }
+
+  .factory-room {
+    padding: calc(17px * var(--k) - 0.5rem) 0.5rem 0 calc(28px * var(--k));
+    border-radius: var(--radius-panel);
+  }
+
+  .factory-says {
+    position: absolute;
+    inset: auto 0.75rem 1rem calc(28px * var(--k));
+    color: var(--muted);
+    white-space: normal;
+  }
+
+  .factory-room > .factory-more {
+    position: absolute;
+    bottom: 0.5rem;
+    left: calc(28px * var(--k));
+  }
+
+  .factory-piece {
+    position: absolute;
+    top: 0;
+    left: 0;
+    cursor: pointer;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -45% -20% -10%;
+    }
+
+    > svg {
+      position: absolute;
+      inset: 0;
+      overflow: visible;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+
+  /* The work as it goes through a tube. */
+  .factory-capsule {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 70%;
+    height: 40%;
+    margin: -14% 0 0 -35%;
+    background: var(--fg);
+    border-radius: 999px;
+    opacity: 0;
+  }
+
+  .factory-flag {
+    opacity: 0;
+    transition: opacity var(--speed-enter);
+
+    &[data-up] {
+      opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  .factory-paper {
+    fill: var(--surface);
+    stroke: var(--ink);
+    stroke-width: 1.25;
+  }
+
+  .factory-writing {
+    stroke: var(--ink);
+    stroke-width: 1.25;
+  }
+
+  [data-look="rest"] > .factory-paper {
+    stroke: var(--soft);
+  }
+
+  [data-look="unknown"] > .factory-paper {
+    stroke-dasharray: 2 2.5;
+  }
+
+  [data-look="cross"] > .factory-writing {
+    stroke: var(--destructive);
+    stroke-width: 1.75;
+  }
+
+  [data-look="tick"] > .factory-writing {
+    stroke: var(--fg);
+    stroke-width: 1.5;
+  }
+
+  .factory-piece[data-current] .factory-paper {
+    stroke: var(--fg);
+    stroke-width: 2;
+  }
+
+  .factory-label {
+    position: absolute;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: min(15rem, 70%);
+    height: 1.5rem;
+    padding-inline: 0.5rem;
+    background: var(--fg);
+    border-radius: var(--radius-chip);
+    color: var(--page);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    pointer-events: none;
+  }
+
+  .factory-label-room {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    padding-block: 0.25rem;
+  }
+}

@@ -309,6 +309,19 @@ describe("route", () => {
       },
       { kind: "topology", pick: { kind: "internet" } },
       { kind: "topology", pick: { kind: "tailscale" } },
+      { kind: "dotfiles" },
+      { kind: "dotfiles", set: "devbox" },
+      { kind: "dotfiles", set: "new" },
+      { kind: "dotfiles", set: "4a1f0c9e27b3" },
+      { file: ".config/a b?.toml", kind: "dotfiles", set: "4a1f0c9e27b3" },
+      { kind: "dotfiles", part: "use", set: "4a1f0c9e27b3", version: 12 },
+      {
+        kind: "dotfiles",
+        part: "changes",
+        set: "4a1f0c9e27b3",
+        since: 11,
+        version: 12,
+      },
       { kind: "activity", show: "all" },
       { kind: "activity", show: "setup" },
       { kind: "activity", show: "failed" },
@@ -327,6 +340,14 @@ describe("route", () => {
       "#/topology/internet/edge-7",
     ]) {
       expect(parseRoute(hash)).toEqual({ kind: "topology" });
+    }
+  });
+
+  test("an address with a version nobody saves names none", () => {
+    for (const version of ["0", "-1", "1.5", "newest", "12345678", ""]) {
+      expect(
+        parseRoute(`#/dotfiles/4a1f0c9e27b3/use?version=${version}`)
+      ).toEqual({ kind: "dotfiles", part: "use", set: "4a1f0c9e27b3" });
     }
   });
 
@@ -393,13 +414,13 @@ describe("route", () => {
     }
   });
 
-  test("the old address of the API page now opens the Agents page", () => {
+  test("the old address of the API page now opens the Factory page", () => {
     for (const hash of ["#/agents", "#agents", "#/agents?"]) {
       expect(parseRoute(hash)).toEqual({ kind: "agents", machine: null });
     }
   });
 
-  test("the Agents page keeps its machine in the address, whatever the name holds", () => {
+  test("the Factory page keeps its machine in the address, whatever the name holds", () => {
     for (const machine of [
       "edge 7 #2",
       "lab/edge-7",
@@ -416,7 +437,7 @@ describe("route", () => {
     );
   });
 
-  test("an empty or missing machine on the Agents page shows every machine", () => {
+  test("an empty or missing machine on the Factory page shows every machine", () => {
     for (const hash of [
       "#/agents?machine=",
       "#/agents?machine",
@@ -429,7 +450,7 @@ describe("route", () => {
     expect(parseRoute("#/agents?machine=%E0%A4%A").kind).toBe("agents");
   });
 
-  test("the Agents page keeps the status it lists in the address, beside its machine", () => {
+  test("the Factory page keeps the status it lists in the address, beside its machine", () => {
     for (const route of [
       { kind: "agents", machine: null, status: "blocked" },
       { kind: "agents", machine: "edge-7", status: "working" },

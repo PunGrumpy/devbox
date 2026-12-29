@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { BrandMark } from "@/components/brand";
+import { DotfilesSkeleton } from "@/components/dotfiles-frame";
 import { Step } from "@/components/form";
 import {
   CARD,
@@ -28,8 +29,8 @@ import { WAY_TILE, WAY_TILES, WayWords } from "@/components/new-machine";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
-import { AgentsSkeleton } from "@/components/skeleton-agents";
 import { CopySetupSkeleton } from "@/components/skeleton-copy";
+import { FactorySkeleton } from "@/components/skeleton-factory";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   LineOf,
@@ -239,7 +240,7 @@ const Looks = () => (
   </div>
 );
 
-const FIGURES = ["Machines", "Agents", "Fullest memory", "Fullest disk"];
+const FIGURES = ["Machines", "Factory", "Fullest memory", "Fullest disk"];
 
 const Home = () => (
   <div className="@container flex flex-col gap-6">
@@ -479,7 +480,7 @@ const SETTING_ROWS = {
   notices: [7, 6, 8],
   people: [7, 9, 8],
   profile: [9, 12],
-  shortcuts: [6, 3, 16, 19],
+  shortcuts: [6, 3, 16, 19, 16, 22],
 } satisfies Record<SettingsSection, readonly number[]>;
 
 const SettingsPart = ({ section }: { section: SettingsSection }) => (
@@ -504,6 +505,18 @@ const DatabasesPart = ({ route }: { route: DatabasesRoute }) => {
 const BackupsPart = ({ route }: { route: BackupsRoute }) =>
   route.kind === "backups" ? <BackupsSkeleton /> : <BackupSetupSkeleton />;
 
+const PLAIN = {
+  domains: DomainsSkeleton,
+  look: Looks,
+  overview: Home,
+  topology: TopologySkeleton,
+} satisfies Partial<Record<Route["kind"], ComponentType>>;
+
+const isPlain = (
+  route: Route
+): route is Extract<Route, { kind: keyof typeof PLAIN }> =>
+  Object.hasOwn(PLAIN, route.kind);
+
 const Content = ({ route }: { route: Route }) => {
   if (isDatabases(route)) {
     return <DatabasesPart route={route} />;
@@ -513,29 +526,27 @@ const Content = ({ route }: { route: Route }) => {
     return <BackupsPart route={route} />;
   }
 
+  if (isPlain(route)) {
+    const Part = PLAIN[route.kind];
+
+    return <Part />;
+  }
+
   switch (route.kind) {
     case "activity": {
       return <ActivitySkeleton show={route.show} />;
     }
 
     case "agents": {
-      return <AgentsSkeleton status={route.status ?? null} />;
+      return <FactorySkeleton />;
     }
 
     case "copy-setup": {
       return <CopySetupSkeleton {...route} />;
     }
 
-    case "domains": {
-      return <DomainsSkeleton />;
-    }
-
     case "marketplace": {
       return <MarketSkeleton entry={route.entry} show={route.show} />;
-    }
-
-    case "look": {
-      return <Looks />;
     }
 
     case "machine": {
@@ -544,10 +555,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "machines": {
       return <Machines state={route.state} />;
-    }
-
-    case "overview": {
-      return <Home />;
     }
 
     case "project": {
@@ -574,6 +581,10 @@ const Content = ({ route }: { route: Route }) => {
       return <ProjectFormSkeleton isNew={route.of === null} />;
     }
 
+    case "dotfiles": {
+      return <DotfilesSkeleton part={route.part} set={route.set} />;
+    }
+
     case "projects": {
       return <ProjectsSkeleton state={route.state} />;
     }
@@ -588,10 +599,6 @@ const Content = ({ route }: { route: Route }) => {
 
     case "settings": {
       return <SettingsPart section={route.section} />;
-    }
-
-    case "topology": {
-      return <TopologySkeleton />;
     }
 
     default: {

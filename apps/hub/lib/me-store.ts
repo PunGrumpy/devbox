@@ -1,6 +1,7 @@
 import { askOnce } from "@/lib/ask-once";
 import { requestSignInWay } from "@/lib/auth";
 import type { FetchLike, SignedIn } from "@/lib/auth";
+import { forgetDrafts } from "@/lib/dotfiles-forget";
 import { createTurns } from "@/lib/turns";
 
 export interface Me {
@@ -64,12 +65,17 @@ export const createMeStore = (
 
     if (user !== null && account !== null && user.id !== account) {
       show(ASKING);
+      forgetDrafts(null);
       startOver();
 
       return;
     }
 
     account = user?.id ?? account;
+
+    if (account !== null) {
+      forgetDrafts(account);
+    }
 
     if (!state.asked || !isSame(user, state.user)) {
       show({ asked: true, user });

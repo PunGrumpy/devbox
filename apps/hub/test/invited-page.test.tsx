@@ -14,7 +14,12 @@ import { settledStep } from "./support/step";
 
 declare global {
   interface Window {
-    readonly happyDOM: { readonly setURL: (url: string) => void };
+    readonly happyDOM: {
+      readonly setURL: (url: string) => void;
+      readonly settings: {
+        readonly device: { prefersReducedMotion: string };
+      };
+    };
   }
 }
 

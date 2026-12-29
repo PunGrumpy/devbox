@@ -321,6 +321,20 @@ export const linesOf = (count: number, over: Record<number, string> = {}) =>
 
 const LONG_AGO = new Date("2026-01-01T00:00:00Z");
 
+/** The worktrees of a repo that are locked, by the name of their branch. */
+export const lockedIn = ({ main }: Pick<Repo, "main">) =>
+  git(main, "worktree", "list", "--porcelain")
+    .split("\n\n")
+    .filter((tree) => /^locked/mu.test(tree))
+    .flatMap(
+      (tree) =>
+        /^branch refs\/heads\/(?<name>.+)$/mu.exec(tree)?.groups?.name ?? []
+    );
+
+/** Has Git forget each worktree whose folder it does not find, as a commit in the repo may do. */
+export const tidyRepo = (dir: string) =>
+  git(dir, "worktree", "prune", "--expire=now");
+
 /** Makes a worktree look as if nobody used it since `at`. */
 export const age = (tree: string, at = LONG_AGO) => {
   const gitdir = git(tree, "rev-parse", "--absolute-git-dir");

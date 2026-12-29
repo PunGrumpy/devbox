@@ -19,12 +19,15 @@ const LOOK_UP_MS = 900;
 const COOKIE = /(?:^|;\s*)devbox-role=(?<role>[a-z]+)/u;
 
 const YOU = {
+  busy: ["4242", "made-up-user"],
   copies: ["4242", "made-up-user"],
+  crowd: ["4242", "made-up-user"],
   demo: ["4242", "made-up-user"],
   empty: ["4242", "made-up-user"],
   few: ["4242", "made-up-user"],
   many: ["4242", "made-up-user"],
   one: ["7", "jo"],
+  quiet: ["4242", "made-up-user"],
   worst: ["4242", "aleksandra-wisniewska-kowalczyk-dev-ops"],
   yours: ["4242", "made-up-user"],
 } as const satisfies Record<Dataset, readonly [id: string, login: string]>;

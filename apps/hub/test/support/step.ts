@@ -44,6 +44,7 @@ const { subtle } = crypto;
 Object.defineProperties(subtle, {
   deriveBits: { value: watched(subtle.deriveBits.bind(subtle)) },
   deriveKey: { value: watched(subtle.deriveKey.bind(subtle)) },
+  digest: { value: watched(subtle.digest.bind(subtle)) },
   encrypt: { value: watched(subtle.encrypt.bind(subtle)) },
   exportKey: { value: watched(subtle.exportKey.bind(subtle)) },
   generateKey: { value: watched(subtle.generateKey.bind(subtle)) },

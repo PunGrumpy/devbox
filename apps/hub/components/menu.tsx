@@ -39,7 +39,8 @@ interface MenuProps extends NavProps, FootProps {
 /**
  * The phone's shell: a 32 px menu button at the left of the top bar that opens the sidebar over
  * the page, with the same brand row, search, pages and hub foot. The keys that open search open it
- * too, with its field focused, and then nothing slides.
+ * too, with its field focused, and then nothing slides. They do not behind an open dialog, since the
+ * menu makes the page it stands over inert, and the dialog with it.
  */
 export const Menu = ({
   failing,
@@ -65,8 +66,13 @@ export const Menu = ({
   const field = useRef<HTMLInputElement>(null);
 
   useSearchKey((event) => {
-    if (!wide) {
-      event.preventDefault();
+    if (wide) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (document.querySelector("dialog[open]") === null) {
       flushSync(() => {
         setByKey(true);
         setOpen(true);
