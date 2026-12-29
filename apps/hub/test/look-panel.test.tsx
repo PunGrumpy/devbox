@@ -1,0 +1,322 @@
+import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
+
+import type { Target } from "@/world/engine/sight";
+
+import { button, press } from "./support/buttons";
+import {
+  cards,
+  find,
+  isWorldOpen,
+  key,
+  leave,
+  show,
+  startOver,
+  until,
+} from "./support/factory-page";
+import { lookOf } from "./support/looks";
+import { settledStep } from "./support/step";
+import { typeIn } from "./support/type-in";
+
+const market = await import("@/world/market");
+const { factoryLook } = await import("@/lib/factory-look");
+
+const MARKET = lookOf("night-market");
+const PLAN = lookOf("plan");
+const KEPT = "devbox.factory-look";
+const A_WHILE_MS = 1000;
+const LONGEST_MS = 5000;
+
+const opening = spyOn(market, "open");
+
+afterEach(async () => {
+  jest.useRealTimers();
+  await startOver();
+  opening.mockClear();
+});
+
+const openLook = async () => {
+  await show();
+  await until(isWorldOpen);
+  await press("Look");
+};
+
+const openWorld = () => {
+  const [last] = opening.mock.results.slice(-1);
+
+  if (last?.type !== "return") {
+    throw new Error("No market is open.");
+  }
+
+  return last.value;
+};
+
+const isLooking = () => find(".look") !== null;
+
+const option = (group: string, id: string) =>
+  find(`[role="radiogroup"][aria-label="${group}"] input[value="${id}"]`);
+
+const pick = async (group: string, id: string) => {
+  await settledStep(() => {
+    option(group, id)?.focus();
+    option(group, id)?.click();
+  });
+};
+
+const passes = async (ms: number) => {
+  await settledStep(() => {
+    jest.advanceTimersByTime(ms);
+  });
+};
+
+const points = async (
+  type: "pointerout" | "pointerover",
+  target: Element | null | undefined
+) => {
+  await settledStep(() => {
+    target?.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, pointerType: "mouse" })
+    );
+  });
+};
+
+const paintOf = (look = factoryLook.get()) => look.of.market?.paint;
+const castOf = (look = factoryLook.get()) => look.of.market?.cast;
+const signOf = (look = factoryLook.get()) => look.of.market?.sign;
+
+const field = () => find('.look input[type="text"]');
+
+const types = async (text: string) => {
+  await settledStep(() => {
+    field()?.focus();
+    typeIn(field(), text);
+  });
+};
+
+describe("the Look of the Factory", () => {
+  test("opens in the place of the card and the list, at the preset that is on", async () => {
+    await openLook();
+
+    const opener = find("[data-look]");
+
+    expect(opener?.getAttribute("aria-expanded")).toBe("true");
+    expect(find(".look")?.id).toBe(opener?.getAttribute("aria-controls") ?? "");
+    expect(document.querySelectorAll("[data-row], article")).toHaveLength(0);
+    expect(document.activeElement?.getAttribute("value")).toBe("night-market");
+    expect(isWorldOpen()).toBe(true);
+  });
+
+  test("closes with Escape, with Done and with its own button, and the keyboard is back at that", async () => {
+    const closes = [
+      async () => {
+        await key("Escape");
+      },
+      async () => {
+        await press("Done");
+      },
+      async () => {
+        await press("Look");
+      },
+    ];
+
+    await show();
+    await until(isWorldOpen);
+
+    const [first, second, third] = await Array.fromAsync(
+      closes,
+      async (close) => {
+        await press("Look");
+        expect(isLooking()).toBe(true);
+        await close();
+
+        return [
+          isLooking(),
+          document.activeElement?.textContent,
+          document.querySelectorAll("[data-row]").length,
+        ];
+      }
+    );
+
+    expect([first, second, third]).toEqual([
+      [false, "Look", 4],
+      [false, "Look", 4],
+      [false, "Look", 4],
+    ]);
+  });
+
+  test("puts a preset on as soon as it is picked, and the browser remembers it", async () => {
+    await openLook();
+    await pick("Presets", "plan");
+    expect(find("canvas")).toBeNull();
+    expect(find(".factory-floor")).not.toBeNull();
+    expect(isLooking()).toBe(true);
+    expect(factoryLook.get()).toEqual(PLAN);
+    await leave();
+    await show();
+    expect(find(".factory-floor")).not.toBeNull();
+    await press("Look");
+    expect(document.activeElement?.getAttribute("value")).toBe("plan");
+    await pick("Presets", "night-market");
+    await until(isWorldOpen);
+    expect(factoryLook.get()).toEqual(MARKET);
+  });
+
+  test("is no longer there once the floor is hidden", async () => {
+    await openLook();
+    await press("Hide floor");
+    expect(isLooking()).toBe(false);
+    expect(find("[data-look]")).toBeNull();
+    await press("Show floor");
+    expect(isLooking()).toBe(false);
+  });
+
+  test("has the world as an option while a mouse is on that, and keeps it only once it is picked", async () => {
+    await openLook();
+    jest.useFakeTimers();
+    await points("pointerover", option("Claude Code is", "durian"));
+    expect(castOf()).toBeUndefined();
+    await passes(A_WHILE_MS);
+    expect(castOf()).toEqual({ claude: "durian" });
+    expect(factoryLook.kept()).toEqual(MARKET);
+    expect(localStorage.getItem(KEPT)).toBeNull();
+    await points("pointerout", option("Claude Code is", "durian"));
+    expect(factoryLook.get()).toEqual(MARKET);
+    await pick("Claude Code is", "mango");
+    expect(castOf(factoryLook.kept())).toEqual({ claude: "mango" });
+    expect(localStorage.getItem(KEPT)).toContain("mango");
+  });
+
+  test("does not go to another world because a mouse is on it", async () => {
+    await openLook();
+    jest.useFakeTimers();
+    await points("pointerover", option("Presets", "box-works"));
+    await passes(A_WHILE_MS);
+    expect(factoryLook.get()).toEqual(MARKET);
+    await points("pointerover", option("Presets", "neon-market"));
+    await passes(A_WHILE_MS);
+    expect(factoryLook.get()).toEqual(lookOf("neon-market"));
+  });
+
+  test.each([
+    ["Claude Code is", "mango", { key: "edge-1\nother\na", kind: "folk" }],
+    ["edge-1 is", "sky", { id: "machine:edge-1", kind: "place" }],
+    ["Pet", "hen", { id: "pet", kind: "place" }],
+  ] satisfies readonly [string, string, Target][])(
+    "sends the camera to what a person changes under %j, and back once they are done",
+    async (group, id, target) => {
+      await openLook();
+      jest.useFakeTimers();
+
+      const look = spyOn(openWorld(), "look");
+
+      await pick(group, id);
+      expect(look).toHaveBeenLastCalledWith(target);
+      await passes(LONGEST_MS);
+      expect(look).toHaveBeenLastCalledWith(target);
+      await settledStep(() => {
+        button("Done")?.focus();
+      });
+      await passes(LONGEST_MS);
+      expect(look).toHaveBeenLastCalledWith(null);
+    }
+  );
+
+  test("has the camera at the sign for as long as a person writes on it", async () => {
+    await openLook();
+    jest.useFakeTimers();
+
+    const look = spyOn(openWorld(), "look");
+
+    await types("ร้านดี");
+    await points("pointerover", option("Pet", "hen"));
+    await passes(A_WHILE_MS);
+    expect(look).toHaveBeenLastCalledWith({ id: "pet", kind: "place" });
+    await points("pointerout", option("Pet", "hen"));
+    await passes(LONGEST_MS);
+    expect(look).toHaveBeenLastCalledWith({ id: "sign", kind: "place" });
+    await key("Enter");
+    await passes(LONGEST_MS);
+    expect(look).toHaveBeenLastCalledWith(null);
+  });
+
+  test("changes the world that is open, and opens no other for it", async () => {
+    await openLook();
+
+    const before = cards.length;
+    const canvas = find("canvas");
+
+    await pick("Presets", "neon-market");
+    await pick("Codex is", "coconut");
+    await pick("Claude Code is", "coconut");
+    await pick("edge-1 is", "violet");
+    await pick("Pet", "none");
+    await pick("Light", "day");
+    await pick("Pace", "calm");
+    await types("เปิดแล้ว");
+    expect(factoryLook.kept()).toEqual({
+      light: "day",
+      of: {
+        market: {
+          cast: { claude: "coconut" },
+          paint: { "edge-1": "violet" },
+          pet: "none",
+          sign: "เปิดแล้ว",
+          tone: "neon",
+        },
+      },
+      pace: "calm",
+      v: 1,
+      world: "market",
+    });
+    expect(cards).toHaveLength(before);
+    expect(find("canvas")).toBe(canvas);
+  });
+
+  test("goes back to the preset with one press of Reset, which Undo takes back", async () => {
+    await openLook();
+    expect(button("Reset")?.getAttribute("aria-disabled")).toBe("true");
+    await pick("Claude Code is", "mango");
+    await pick("edge-1 is", "sky");
+    await types("My stall");
+
+    const own = factoryLook.kept();
+
+    await press("Reset");
+    expect(factoryLook.kept()).toEqual(MARKET);
+    expect(field()?.getAttribute("value")).toBe("");
+    await press("Undo");
+    expect(factoryLook.kept()).toEqual(own);
+    await press("Undo");
+    expect(signOf()).toBeNull();
+    expect(paintOf()).toEqual({ "edge-1": "sky" });
+    await key("z", { ctrlKey: true });
+    await key("z", { ctrlKey: true });
+    expect(factoryLook.kept()).toEqual(MARKET);
+  });
+
+  test("takes what is pressed in the world for what to change, and stays at its address", async () => {
+    await openLook();
+
+    const look = spyOn(openWorld(), "look");
+
+    await settledStep(() => {
+      find('[data-place="machine:ห้องทดลอง"]')?.click();
+    });
+    expect(location.hash).toBe("#/agents");
+    expect(document.activeElement).toBe(option("Machine", "ห้องทดลอง"));
+    expect(look).toHaveBeenLastCalledWith({
+      id: "machine:ห้องทดลอง",
+      kind: "place",
+    });
+    await pick("ห้องทดลอง is", "lime");
+    expect(paintOf()).toEqual({ ห้องทดลอง: "lime" });
+  });
+
+  test("writes at most 24 letters on the sign, and shows them as text", async () => {
+    await openLook();
+    await types("<b>น้ำแข็งใส</b> and more than fits");
+    expect(signOf()).toBe("<b>น้ำแข็งใส</b> and more t");
+    expect(document.querySelector("b")).toBeNull();
+    await types("   ");
+    expect(signOf()).toBeNull();
+  });
+});

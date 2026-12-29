@@ -22,6 +22,7 @@ import { FloorPart } from "@/components/factory-side";
 import { useIsPhone } from "@/components/is-phone";
 import { useRowFocus } from "@/components/row-focus";
 import { useFactory } from "@/components/use-factory";
+import { useLooking } from "@/components/use-looking";
 import { useMeasured } from "@/components/use-measured";
 import { useSame } from "@/components/use-same";
 import { fleetAccounts } from "@/lib/accounts";
@@ -38,6 +39,7 @@ import type { WorkFilter, WorkLine } from "@/lib/factory";
 import { isTailscaleOnly } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
+import type { Target } from "@/world/engine/sight";
 
 const BESIDE = 880;
 const GAP = 24;
@@ -309,6 +311,7 @@ export const FactoryPage = memo(
     const holder = useRowFocus<HTMLDivElement>();
     const isPhone = useIsPhone();
     const lookId = useId();
+    const { asked, camera, setAsked, visit } = useLooking();
     const { tall, width } = useMeasured(gauge);
 
     const choice = useSyncExternalStore(
@@ -406,6 +409,14 @@ export const FactoryPage = memo(
       setIsChoosing(false);
     }, []);
 
+    const onAsk = useCallback(
+      (target: Target | null) => {
+        camera.go(target);
+        setAsked(target);
+      },
+      [camera, setAsked]
+    );
+
     useBackToButton(page, isLooking);
 
     const onWhole = useCallback(() => {
@@ -455,11 +466,13 @@ export const FactoryPage = memo(
         lookId={lookId}
         now={now}
         onAll={onWhole}
+        onAsk={isLooking ? onAsk : null}
         onLook={onLook}
         onPick={onPiece}
         onToggle={toggle}
         picked={pickedKey}
         tall={tall}
+        visit={isLooking ? visit : null}
         width={layout.floor}
       />
     );
@@ -502,13 +515,26 @@ export const FactoryPage = memo(
       />
     );
 
-    const look = <LookPanel id={lookId} key="look" onDone={onDone} />;
+    const look = (
+      <LookPanel
+        asked={asked}
+        camera={camera}
+        id={lookId}
+        key="look"
+        machines={drawnLater.rooms}
+        now={now}
+        onDone={onDone}
+        pieces={drawnLater.pieces}
+      />
+    );
+
     const parts = { floor, look, needs, work };
 
     return (
       <div
         className="factory"
         data-beside={isBeside ? "" : undefined}
+        data-looking={isLooking ? "" : undefined}
         ref={page}
         style={{ gridTemplateColumns: layout.columns }}
       >

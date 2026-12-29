@@ -34,6 +34,9 @@ export const cutSign = (text: string) => {
   return cut;
 };
 
+/** How many letters `text` has, counted as `cutSign` counts them. */
+export const countSign = (text: string) => [...LETTERS.segment(text)].length;
+
 const names = z.record(z.string(), z.string());
 
 const choicesSchema = z.object({

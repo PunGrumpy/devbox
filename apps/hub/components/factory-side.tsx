@@ -11,11 +11,13 @@ import type { FleetAccount } from "@/lib/accounts";
 import type { WorkFilter, WorkLine } from "@/lib/factory";
 import type { WorldId } from "@/lib/factory-look";
 import type { Machine } from "@/lib/machines";
+import type { Target } from "@/world/engine/sight";
 
 const BORDERS = 2;
 const HEADER = 40;
 const STICKY_TOP = 16;
 const TOP_BAR = 80;
+const PHONE_BAR = 56;
 
 interface DrawnPartProps {
   accounts: readonly FleetAccount[];
@@ -45,8 +47,12 @@ interface FloorPartProps extends DrawnPartProps {
   /** The id of the panel where the look is chosen. */
   lookId: string;
   onAll: () => void;
+  /** Takes what is pressed in the world while its look is chosen, in the place of `onPick`. */
+  onAsk: ((target: Target | null) => void) | null;
   onLook: () => void;
   onToggle: () => void;
+  /** Where the camera goes while a person changes something there. */
+  visit: Target | null;
 }
 
 interface FloorHeadProps {
@@ -125,10 +131,12 @@ interface Room {
 const heightFor = ({ isBeside, isLooking, isPhone, tall, width }: Room) => {
   const room = tall - TOP_BAR - HEADER - STICKY_TOP;
 
+  if (isLooking && !isBeside) {
+    return Math.round(tall / 2) - PHONE_BAR;
+  }
+
   if (isPhone) {
-    return isLooking
-      ? Math.round(tall / 2) - HEADER
-      : Math.min(TALLEST, room, Math.round(width * 1.55));
+    return Math.min(TALLEST, room, Math.round(width * 1.55));
   }
 
   return Math.max(
@@ -215,10 +223,12 @@ export const FloorPart = memo(
     line,
     lookId,
     onAll,
+    onAsk,
     onLook,
     onToggle,
     rooms,
     tall,
+    visit,
     width,
     ...news
   }: FloorPartProps) => {
@@ -267,7 +277,9 @@ export const FloorPart = memo(
                   height={height}
                   machines={rooms}
                   onAll={onAll}
+                  onAsk={onAsk}
                   onFail={onFail}
+                  visit={visit}
                 />
               )}
               {drawn === null ? null : (

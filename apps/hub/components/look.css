@@ -1,0 +1,423 @@
+/* The panel where a person chooses how the Factory is drawn. */
+@layer components {
+  .look {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .look-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 2.25rem;
+    margin-block: -0.25rem -1rem;
+    background: var(--page);
+  }
+
+  .look-part {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    scroll-margin-block: 4rem 1rem;
+  }
+
+  .look-title {
+    display: flex;
+    gap: 1rem;
+    align-items: baseline;
+    justify-content: space-between;
+    min-width: 0;
+
+    > :first-child {
+      flex-shrink: 0;
+    }
+  }
+
+  .look-option {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    cursor: pointer;
+    border-radius: var(--radius-row);
+
+    > input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: pointer;
+      appearance: none;
+
+      @media (pointer: coarse) {
+        inset: -0.25rem;
+        width: calc(100% + 0.5rem);
+        height: calc(100% + 0.5rem);
+      }
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    > input:focus-visible {
+      outline: none;
+    }
+  }
+
+  .look-presets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+
+    > .look-option {
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 0.25rem 0.25rem 0.5rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-panel);
+      transition: border-color var(--speed-quick);
+
+      &:last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:has(:checked) {
+        border-color: var(--fg);
+        box-shadow: inset 0 0 0 1px var(--fg);
+      }
+    }
+  }
+
+  .look-picture {
+    display: block;
+    width: 100%;
+    aspect-ratio: 8 / 5;
+    background: var(--ground) center / cover;
+    border-radius: var(--radius-row);
+  }
+
+  .look-picture[data-picture="night-market-day"] {
+    background-image: url("./looks/night-market-day.webp");
+  }
+
+  .look-picture[data-picture="night-market-night"] {
+    background-image: url("./looks/night-market-night.webp");
+  }
+
+  .look-picture[data-picture="neon-market-night"] {
+    background-image: url("./looks/neon-market.webp");
+  }
+
+  .look-picture[data-picture="box-works-day"] {
+    background-image: url("./looks/box-works-day.webp");
+  }
+
+  .look-picture[data-picture="box-works-night"] {
+    background-image: url("./looks/box-works-night.webp");
+  }
+
+  .look-picture[data-picture="blueprint-day"] {
+    background-image: url("./looks/blueprint-day.webp");
+  }
+
+  .look-picture[data-picture="blueprint-night"] {
+    background-image: url("./looks/blueprint-night.webp");
+  }
+
+  .look-picture[data-picture="plan"] {
+    aspect-ratio: 5;
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+
+  .look-name {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: space-between;
+    min-width: 0;
+    padding-inline: 0.5rem;
+  }
+
+  .look-segments {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px var(--line);
+
+    > .look-option {
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: center;
+      height: 1.75rem;
+      padding-inline: 0.5rem;
+      color: var(--muted);
+      white-space: nowrap;
+      border-radius: 999px;
+
+      &:has(:checked) {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+      }
+    }
+  }
+
+  .look-sign {
+    width: 100%;
+    height: 2.25rem;
+    padding-inline: 0.75rem;
+    color: var(--fg);
+
+    &::placeholder {
+      color: var(--muted);
+    }
+  }
+
+  .look-subjects {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 0.25rem;
+
+    > .look-option {
+      gap: 0.5rem;
+      align-items: center;
+      height: 2.5rem;
+      padding-inline: 0.25rem 0.5rem;
+    }
+
+    .look-drawing {
+      flex-shrink: 0;
+      width: 2.25rem;
+    }
+  }
+
+  .look-machines {
+    max-height: 10.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    > .look-option {
+      height: 2rem;
+      padding-inline: 0.5rem;
+    }
+
+    .look-colour {
+      width: 1.25rem;
+      height: 1rem;
+    }
+  }
+
+  .look-subjects > .look-option:has(:checked) {
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+  }
+
+  .look-drawings > .look-option:has(:checked) {
+    box-shadow: inset 0 0 0 1.5px var(--fg);
+  }
+
+  .look-drawings {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.25rem;
+
+    > .look-option {
+      justify-content: center;
+      padding: 0.25rem;
+    }
+
+    .look-drawing {
+      width: min(100%, 4.5rem);
+    }
+  }
+
+  .look-drawing {
+    display: block;
+    aspect-ratio: 1;
+    background-repeat: no-repeat;
+  }
+
+  .look-drawing[data-sheet="market-cast"] {
+    background-image: url("./looks/market-cast.webp");
+  }
+
+  .look-drawing[data-sheet="market-pets"] {
+    background-image: url("./looks/market-pets.webp");
+  }
+
+  .look-drawing[data-sheet="boxes-cast"] {
+    background-image: url("./looks/boxes-cast.webp");
+  }
+
+  .look-drawing[data-sheet="boxes-pets"] {
+    background-image: url("./looks/boxes-pets.webp");
+  }
+
+  .look-nobody::before {
+    content: "";
+    display: block;
+    width: 50%;
+    height: 50%;
+    margin: 25%;
+    border: 1.5px dashed var(--muted);
+    border-radius: 999px;
+  }
+
+  .look-colours {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.25rem;
+
+    > .look-option {
+      padding: 0.25rem;
+
+      &:has(:checked) {
+        box-shadow: inset 0 0 0 2px var(--fg);
+      }
+    }
+
+    .look-colour {
+      width: 100%;
+      height: 1.75rem;
+    }
+  }
+
+  /* An awning for a stall, and a side of a box with its lid. */
+  .look-colour {
+    flex-shrink: 0;
+    background: currentcolor;
+    border-radius: var(--radius-chip);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 16%, transparent);
+  }
+
+  .look-colour[data-machine="stall"] {
+    background: repeating-linear-gradient(
+      90deg,
+      currentcolor 0 25%,
+      #f6f1e4 25% 50%
+    );
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(.look-subjects, .look-drawings) > .look-option:hover {
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+
+    .look-presets > .look-option:hover:not(:has(:checked)) {
+      border-color: var(--muted);
+    }
+
+    .look-segments > .look-option:hover {
+      color: var(--fg);
+    }
+
+    .look-colours > .look-option:hover:not(:has(:checked)) {
+      box-shadow: inset 0 0 0 2px var(--muted);
+    }
+  }
+
+  .look-parts {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  @container (width >= 40rem) {
+    .look-presets {
+      grid-template-columns: repeat(5, 1fr);
+
+      > .look-option:last-child {
+        grid-column: auto;
+        justify-content: space-between;
+      }
+    }
+
+    .look-picture[data-picture="plan"] {
+      aspect-ratio: 8 / 5;
+    }
+
+    .look-parts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem 2rem;
+    }
+  }
+
+  /* Over the panel the world stays in view as a person goes down it. */
+  .factory[data-looking]:not([data-beside]) > .factory-side {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-top: 1rem;
+    margin-top: -1rem;
+    background: var(--page);
+  }
+
+  @media (width >= 40rem) {
+    .factory[data-looking]:not([data-beside]) .look-head {
+      top: 50vh;
+    }
+  }
+
+  /* On a phone the panel is a sheet over the lower half, and stands on the keyboard while that is up. */
+  @media (width < 40rem) {
+    .look {
+      position: fixed;
+      inset: auto 0 var(--under, 0);
+      z-index: 20;
+      max-height: calc(var(--view, 100svh) / 2);
+      padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      border-top-left-radius: var(--radius-card);
+      border-top-right-radius: var(--radius-card);
+      animation: look-rises var(--speed-drawer) var(--ease-drawer);
+    }
+
+    .look-head {
+      height: 3rem;
+      padding-inline: 1rem;
+      margin: 0 -1rem -1rem;
+      background: inherit;
+    }
+
+    .look-presets {
+      display: flex;
+      flex-shrink: 0;
+      padding: 0.25rem 1rem;
+      margin-inline: -1rem;
+      overflow-x: auto;
+      overscroll-behavior: contain;
+      scroll-padding-inline: 1rem;
+      scroll-snap-type: x proximity;
+      scrollbar-width: none;
+
+      > .look-option {
+        flex: 0 0 9.5rem;
+        justify-content: space-between;
+        scroll-snap-align: start;
+      }
+    }
+
+    .look-picture[data-picture="plan"] {
+      flex: 1;
+    }
+  }
+
+  @keyframes look-rises {
+    from {
+      translate: 0 100%;
+    }
+  }
+}

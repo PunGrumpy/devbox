@@ -14,7 +14,7 @@ import type { FleetAccount } from "@/lib/accounts";
 import { needsYou } from "@/lib/agents";
 import { accountSays, pieceState, pieceTitle } from "@/lib/factory";
 import type { Piece, WorkFilter } from "@/lib/factory";
-import { OWN_CHOICES } from "@/lib/factory-look";
+import { choicesOf } from "@/lib/factory-look";
 import type { Machine } from "@/lib/machines";
 import { STATION_LABEL } from "@/lib/stations";
 import type { Station } from "@/lib/stations";
@@ -80,10 +80,22 @@ const stationNamed = (at: Station, pieces: readonly Piece[]) =>
     says: null,
   }) satisfies Named;
 
+type OnAsk = ((target: Target | null) => void) | null;
+
 interface NameProps extends Named {
   isOver: boolean;
   isPressed: boolean;
+  onAsk: OnAsk;
 }
+
+const isPlainClick = ({
+  altKey,
+  button,
+  ctrlKey,
+  metaKey,
+  shiftKey,
+}: MouseEvent) =>
+  button === 0 && ![altKey, ctrlKey, metaKey, shiftKey].includes(true);
 
 const Name = memo(
   ({
@@ -97,6 +109,7 @@ const Name = memo(
     machine,
     name,
     needs,
+    onAsk,
     says,
   }: NameProps) => {
     const { hrefOf, PageLink } = hub();
@@ -114,6 +127,12 @@ const Name = memo(
             ? { kind: "agents", machine: null }
             : { machine, at: at ?? undefined, kind: "agents" }
         )}
+        onClick={(event) => {
+          if (onAsk !== null && isPlainClick(event.nativeEvent)) {
+            event.preventDefault();
+            onAsk({ id, kind: "place" });
+          }
+        }}
       >
         <span className="truncate">{name}</span>{" "}
         <span className="text-muted shrink-0 tabular-nums">{count}</span>{" "}
@@ -140,6 +159,7 @@ interface NamesProps {
   hasBoard: boolean;
   machines: readonly Machine[];
   now: number;
+  onAsk: OnAsk;
   over: string | null;
   pieces: readonly Piece[];
 }
@@ -153,7 +173,16 @@ const placeOf = ({ at, machine, status }: WorkFilter) => {
 };
 
 const Names = memo(
-  ({ accounts, filter, hasBoard, machines, now, over, pieces }: NamesProps) => {
+  ({
+    accounts,
+    filter,
+    hasBoard,
+    machines,
+    now,
+    onAsk,
+    over,
+    pieces,
+  }: NamesProps) => {
     const pressed = placeOf(filter);
 
     const names = [
@@ -182,6 +211,7 @@ const Names = memo(
               isOver={name.id === over}
               isPressed={name.id === pressed}
               key={name.id}
+              onAsk={onAsk}
             />
           ))}
         </nav>
@@ -230,6 +260,8 @@ interface FactoryWorldProps {
   now: number;
   /** Goes back to all of the work. */
   onAll: () => void;
+  /** Takes what is pressed here while the look is chosen, in the place of `onPick`. */
+  onAsk: OnAsk;
   /** The world cannot be drawn here. */
   onFail: () => void;
   onPick: (key: string) => void;
@@ -239,6 +271,8 @@ interface FactoryWorldProps {
   pieces: readonly Piece[];
   /** When the report this draws was made. */
   readAt: string;
+  /** Where the camera goes while a person changes something there, before all else. */
+  visit: Target | null;
 }
 
 const FactoryWorld = ({
@@ -250,12 +284,14 @@ const FactoryWorld = ({
   machines,
   now,
   onAll,
+  onAsk,
   onFail,
   onPick,
   open,
   picked,
   pieces,
   readAt,
+  visit,
 }: FactoryWorldProps) => {
   const { router, SMALL_ACTION } = hub();
   const holder = useRef<HTMLDivElement>(null);
@@ -263,7 +299,7 @@ const FactoryWorld = ({
   const [over, setOver] = useState<Target | null>(null);
   const look = useLook();
   const lit = useLit(look, now);
-  const choices = look.of[look.world] ?? OWN_CHOICES;
+  const choices = useSame(choicesOf(look));
 
   const byKey = useMemo(
     () => new Map(pieces.map((piece) => [piece.key, piece])),
@@ -282,11 +318,13 @@ const FactoryWorld = ({
     [current]
   );
 
-  const target = useSame(targetOf(byKey.get(picked ?? ""), filter));
+  const target = useSame(visit ?? targetOf(byKey.get(picked ?? ""), filter));
 
   const goTo = useCallback(
     (next: Target | null) => {
-      if (next?.kind === "folk") {
+      if (onAsk !== null) {
+        onAsk(next);
+      } else if (next?.kind === "folk") {
         onPick(next.key);
       } else if (next !== null) {
         const machine = next.id.startsWith(MACHINE)
@@ -300,7 +338,7 @@ const FactoryWorld = ({
         router.navigate({ at, machine, kind: "agents" });
       }
     },
-    [onPick, router]
+    [onAsk, onPick, router]
   );
 
   useWorld(
@@ -350,11 +388,12 @@ const FactoryWorld = ({
         hasBoard={hasBoard}
         machines={machines}
         now={now}
+        onAsk={onAsk}
         over={over?.kind === "place" ? over.id : null}
         pieces={pieces}
       />
       <Tag piece={byKey.get(tagged ?? "")} />
-      {target === null ? null : (
+      {target === null || visit !== null ? null : (
         <span className="factory-back rounded-full">
           <button className={SMALL_ACTION} onClick={onWhole} type="button">
             See all
