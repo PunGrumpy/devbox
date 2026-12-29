@@ -28,6 +28,7 @@ import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
 import { AgentsSkeleton } from "@/components/skeleton-agents";
+import { CopySetupSkeleton } from "@/components/skeleton-copy";
 import { IntegrationsSkeleton } from "@/components/skeleton-integrations";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
@@ -62,8 +63,19 @@ import type { Area } from "@/lib/nav";
 import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
 import { opsSaid, SERVER_START, STEP_TITLES, SUMMARY } from "@/lib/provision";
-import { hrefOf, isDatabases, router, SETTINGS_LABEL } from "@/lib/route";
-import type { DatabasesRoute, Route, SettingsSection } from "@/lib/route";
+import {
+  hrefOf,
+  isBackups,
+  isDatabases,
+  router,
+  SETTINGS_LABEL,
+} from "@/lib/route";
+import type {
+  BackupsRoute,
+  DatabasesRoute,
+  Route,
+  SettingsSection,
+} from "@/lib/route";
 import { FEW, fadeAt } from "@/lib/skeleton";
 import type { Step as CrumbStep } from "@/lib/steps";
 import { stepsOf } from "@/lib/steps";
@@ -487,9 +499,16 @@ const DatabasesPart = ({ route }: { route: DatabasesRoute }) => {
   );
 };
 
+const BackupsPart = ({ route }: { route: BackupsRoute }) =>
+  route.kind === "backups" ? <BackupsSkeleton /> : <BackupSetupSkeleton />;
+
 const Content = ({ route }: { route: Route }) => {
   if (isDatabases(route)) {
     return <DatabasesPart route={route} />;
+  }
+
+  if (isBackups(route)) {
+    return <BackupsPart route={route} />;
   }
 
   switch (route.kind) {
@@ -501,12 +520,8 @@ const Content = ({ route }: { route: Route }) => {
       return <AgentsSkeleton status={route.status ?? null} />;
     }
 
-    case "backup-setup": {
-      return <BackupSetupSkeleton />;
-    }
-
-    case "backups": {
-      return <BackupsSkeleton />;
+    case "copy-setup": {
+      return <CopySetupSkeleton {...route} />;
     }
 
     case "domains": {

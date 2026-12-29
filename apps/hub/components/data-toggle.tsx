@@ -10,6 +10,7 @@ const DATASETS = [
   ["few", "Four, no project"],
   ["yours", "Two servers"],
   ["many", "240 machines"],
+  ["copies", "To copy a setup"],
 ] as const;
 
 type Dataset = (typeof DATASETS)[number][0];

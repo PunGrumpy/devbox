@@ -16,6 +16,7 @@ export const WAIT_MS = {
   board: SHORT_MS,
   connect: LONG_MS,
   connections: LONG_MS,
+  copy: SHORT_MS,
   database: LONG_MS,
   deploy: LONG_MS,
   disconnect: SHORT_MS,

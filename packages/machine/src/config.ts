@@ -297,9 +297,9 @@ export const upFlags = {
   ),
   restart: Flag.Boolean("restart").pipe(
     Flag.withDescription(
-      "restart T3 Code without asking when this run has to, which ends the agent sessions open in it"
+      "restart T3 Code without asking when this run has to, which ends the agent sessions open in it. A run a hub starts does so unless it has --no-restart"
     ),
-    Flag.withDefault(false)
+    Flag.optional
   ),
   agents: parsedFlag(
     "agents",

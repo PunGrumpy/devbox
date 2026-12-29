@@ -9,6 +9,7 @@ import path from "node:path";
 
 import { actionsHere } from "@devbox/daemon/actions.ts";
 import type { Reply } from "@devbox/daemon/actions.ts";
+import { readCopy } from "@devbox/daemon/copy.ts";
 import { INSTALL_URL } from "@devbox/daemon/install.ts";
 import { JOURNAL_BEFORE, opOf, RUNS_NOTHING } from "@devbox/daemon/ops.ts";
 import type { Done } from "@devbox/daemon/ops.ts";
@@ -20,7 +21,11 @@ import { machineFile } from "@devbox/machine/config.ts";
 import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
 import { Output } from "@devbox/machine/output.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
-import { byRepo, parseSkillsFlag } from "@devbox/machine/skill-refs.ts";
+import {
+  byRepo,
+  parseSkillsFlag,
+  skillsFlagValue,
+} from "@devbox/machine/skill-refs.ts";
 import type { RepoRefs } from "@devbox/machine/skill-refs.ts";
 import {
   addSourceOf,
@@ -132,6 +137,10 @@ const GOOD = {
   lines: ["1", "50", "500", "007"],
   from: ["0", "17", "999999999999"],
   snapshot: ["1a2b3c4d", "00000007", "ffffffff", "0"],
+  id: ["claudeAgent_work", "codex_0f1e2d3c", "a-", "Z9"],
+  driver: ["claudeAgent", "codex"],
+  title: ["Work", "งานประจำ", "a 👩‍💻 b", "$(id); `x`", "-rf"],
+  color: ["#2563eb", "#FFFFFF"],
 } as const;
 
 const REFS = [
@@ -189,6 +198,18 @@ interface Up extends Sent {
   readonly do: "apply" | "restore" | "tunnel";
 }
 
+type AccountSent = Fields & {
+  readonly id?: string;
+  readonly driver?: string;
+  readonly color?: string;
+};
+
+interface Copy extends Sent {
+  readonly do: "copy";
+  /** The one account it names. */
+  readonly account: AccountSent;
+}
+
 interface Root extends Sent {
   readonly do: "restart" | "journal";
 }
@@ -204,7 +225,7 @@ interface Bare {
 
 type Around = Flagged | Bare;
 
-type Started = Install | Up;
+type Started = Copy | Install | Up;
 
 type Read = Log | Root;
 
@@ -236,7 +257,7 @@ const spoiled = (random: Random, value: string, others: readonly string[]) => {
   return random.pick(ways);
 };
 
-const sent = (random: Random, fields: Fields) => {
+const sent = (random: Random, fields: AccountSent) => {
   if (random.chance(0.5)) {
     return { fields, isWhole: true } satisfies Sent;
   }
@@ -266,7 +287,7 @@ const someOf = (random: Random, all: readonly string[]) => {
   return some.length === 0 ? "none" : some.join(random.pick([",", ", "]));
 };
 
-const without = (random: Random, chance: number, fields: Fields) =>
+const without = (random: Random, chance: number, fields: AccountSent) =>
   random.chance(chance) ? {} : fields;
 
 const chosen = (random: Random) => ({
@@ -283,6 +304,8 @@ const KINDS = [
   "install",
   "apply",
   "apply",
+  "copy",
+  "copy",
   "tunnel",
   "untunnel",
   "restore",
@@ -314,6 +337,23 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
     }),
   }),
   apply: (random) => ({ do: "apply", ...sent(random, chosen(random)) }),
+  copy: (random) => {
+    const lists = sent(random, chosen(random));
+
+    const account = sent(random, {
+      id: random.pick(GOOD.id),
+      driver: random.pick(GOOD.driver),
+      name: random.pick(GOOD.title),
+      ...without(random, 0.4, { color: random.pick(GOOD.color) }),
+    });
+
+    return {
+      do: "copy",
+      account: account.fields,
+      fields: lists.fields,
+      isWhole: lists.isWhole && account.isWhole,
+    };
+  },
   tunnel: (random) => ({
     do: "tunnel",
     ...sent(random, {
@@ -526,6 +566,40 @@ const isChosen = (args: readonly string[], fields: Fields) => {
   );
 };
 
+const UNSEEN_CODES = [
+  [0, 0x1f],
+  [0x7f, 0x9f],
+  [0x20_28, 0x20_2e],
+] as const;
+
+const isSeen = (name: string) =>
+  Array.from(name, (char) => char.codePointAt(0) ?? 0).every((code) =>
+    UNSEEN_CODES.every(([from, to]) => code < from || code > to)
+  );
+
+const isCopyOf = (input: string, { account, fields }: Copy) => {
+  const { accounts, add } = Result.getOrThrow(readCopy(input));
+
+  const [{ color, driver, id, name } = { driver: "", id: "", name: "" }] =
+    accounts;
+
+  return holds(
+    accounts.length === 1,
+    id === account.id,
+    driver === account.driver,
+    name === account.name,
+    color === account.color,
+    isWord(id),
+    path.dirname(path.join("/made/up", id)) === "/made/up",
+    isWord(driver),
+    isSeen(name),
+    isListOf(add.agents.join(",") || "none", fields.agents ?? "none"),
+    isListOf(add.apps.join(",") || "none", fields.apps ?? "none"),
+    isListOf(add.tools.join(",") || "none", fields.tools ?? "none"),
+    isSkills(skillsFlagValue(add.skills), fields.skills ?? "none")
+  );
+};
+
 const NO_CODE = "no code";
 
 const STUBS = `
@@ -675,7 +749,7 @@ const rootedSince = (m: FakeMachine, before: number) =>
 /**
  * Whatever values a hub signs, each one a machine takes is one word of the ssh, `devbox up`,
  * `devbox backup restore`, systemctl, journalctl or `npx skills` it goes to, as the hub sent it, and never an option or a
- * second command. A shell that reads the script an install sends runs the installer once, with
+ * second command. What a copy adds goes to `devbox copy` alone, and each account's id is one folder. A shell that reads the script an install sends runs the installer once, with
  * those words. A machine that refuses a request runs nothing, and it refuses no request whose
  * values are all as docs/manage-machines.md asks.
  */
@@ -789,6 +863,24 @@ export const fields: Search<Step> = {
         step.isWhole,
         async () => await asks("apply", step.fields),
         () => isUp(CHOSEN, (rest) => isChosen(rest, step.fields))
+      );
+
+    const copy = async (step: Copy) =>
+      await judged(
+        step.isWhole,
+        async () =>
+          await asks("copy", {
+            ...step.fields,
+            accounts: JSON.stringify([step.account]),
+          }),
+        () => {
+          const ran = m.detached.at(-1);
+
+          return holds(
+            same(ran?.argv ?? [], [...SELF, "copy"]),
+            isCopyOf(ran?.input ?? "", step)
+          );
+        }
       );
 
     const tunnel = async (step: Sent) => {
@@ -922,6 +1014,10 @@ export const fields: Search<Step> = {
 
         case "apply": {
           return await apply(step);
+        }
+
+        case "copy": {
+          return await copy(step);
         }
 
         case "tunnel": {

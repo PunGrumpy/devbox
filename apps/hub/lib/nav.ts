@@ -143,6 +143,7 @@ export const areasFor = (offers: Offers) =>
 
 const HELD_BY = new Map<Route["kind"], Route["kind"]>([
   ["backup-setup", "backups"],
+  ["copy-setup", "machines"],
   ["database", "databases"],
   ["database-form", "databases"],
   ["machine", "machines"],

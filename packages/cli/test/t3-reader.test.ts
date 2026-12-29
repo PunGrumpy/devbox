@@ -405,6 +405,11 @@ describe("the threads a machine reports", () => {
   });
 });
 
+const homed = (
+  config: Schema.Json,
+  over: Readonly<Record<string, Schema.Json>> = {}
+) => ({ driver: "claudeAgent", config, ...over });
+
 describe("the accounts a machine reports", () => {
   test("are those set up and enabled, with one that is signed out or was never looked at told apart", async () => {
     const accounts = await accountsOf({
@@ -431,6 +436,7 @@ describe("the accounts a machine reports", () => {
         id: "claude_work",
         driver: "claudeAgent",
         name: "Work",
+        home: "default",
         plan: "Claude Max Subscription",
         signedIn: true,
         limits: [
@@ -451,6 +457,7 @@ describe("the accounts a machine reports", () => {
         id: "claude_home",
         driver: "claudeAgent",
         name: "Home",
+        home: "default",
         plan: null,
         signedIn: false,
         limits: [],
@@ -460,12 +467,60 @@ describe("the accounts a machine reports", () => {
         id: "claude_new",
         driver: "claudeAgent",
         name: "New",
+        home: "default",
         plan: null,
         signedIn: null,
         limits: [],
         checkedAt: null,
       },
     ]);
+  });
+
+  test("say their colour, and which home they sign in to but never its path", async () => {
+    const { accounts, copying } = await halfOf(
+      machineWith({
+        settings: {
+          providerInstances: {
+            claudeAgent: homed({ homePath: " " }, { accentColor: "#2563eb" }),
+            claude_ours: homed({ homePath: "~/.agent-accounts/claude_ours" }),
+            claude_swapped: homed({
+              homePath: "~/.agent-accounts/claude_ours",
+            }),
+            claude_theirs: homed(
+              { homePath: "/srv/acme-corp/claude" },
+              { accentColor: "blue" }
+            ),
+            claude_env: homed(
+              {},
+              { environment: [{ name: "CLAUDE_CONFIG_DIR", value: "/srv/x" }] }
+            ),
+            codex_shadow: {
+              driver: "codex",
+              config: {
+                homePath: "~/.agent-accounts/codex_shadow",
+                shadowHomePath: "/srv/y",
+              },
+            },
+            cursor: { driver: "cursor", accentColor: "#000000" },
+            claude_off: homed({}, { enabled: false }),
+          },
+        },
+      })
+    );
+
+    expect(
+      accounts?.map(({ color = null, home = null, id }) => [id, color, home])
+    ).toEqual([
+      ["claudeAgent", "#2563eb", "default"],
+      ["claude_ours", null, "account"],
+      ["claude_swapped", null, null],
+      ["claude_theirs", null, null],
+      ["claude_env", null, null],
+      ["codex_shadow", null, null],
+      ["cursor", "#000000", null],
+    ]);
+    expect(copying).toEqual({ off: ["claude_off"], unlisted: 0 });
+    expect(JSON.stringify(accounts)).not.toContain("/");
   });
 
   test("take in the ones T3 Code runs though its settings do not name them, once the agent is installed", async () => {
@@ -519,7 +574,10 @@ describe("the accounts a machine reports", () => {
     );
 
     expect(stopped.accounts?.map(({ id }) => id)).toEqual(["codex"]);
-    expect(await halfOf(makeMachine())).not.toHaveProperty("accounts");
+
+    const never = await halfOf(makeMachine());
+    expect(never).not.toHaveProperty("accounts");
+    expect(never.copying).toEqual({ off: [], unlisted: 0 });
   });
 });
 
@@ -724,6 +782,49 @@ const TITLES = {
   wide: "ย้ายฐานข้อมูล ✔ ".repeat(30),
 };
 
+const withAccounts = (n: number) => {
+  const m = crowded(TITLES.wide);
+
+  const ids = Array.from({ length: n }, (_, i) => `claudeAgent_team-${i}`);
+
+  write(
+    path.join(baseOf(m), "userdata/settings.json"),
+    JSON.stringify({
+      providerInstances: Object.fromEntries(
+        ids.map((id) => [
+          id,
+          {
+            accentColor: "#2563eb",
+            config: { homePath: `~/.agent-accounts/${id}` },
+            displayName: `The team ${id}`,
+            driver: "claudeAgent",
+          },
+        ])
+      ),
+    })
+  );
+
+  for (const id of ids) {
+    write(
+      path.join(baseOf(m), `caches/${id}.json`),
+      JSON.stringify(signedInCache("claudeAgent"))
+    );
+  }
+
+  return m;
+};
+
+const reportOf = async (m: FakeMachine) => {
+  const { value } = await runWith(
+    m,
+    reportHere({ ...optionsFor(m), kind: "vm", trusts: () => [] }, null)
+  );
+
+  expect(keepable(value)).toBe(true);
+
+  return Schema.decodeUnknownSync(Report)(value);
+};
+
 describe("a half and a report with more threads and run lines than fit", () => {
   for (const [length, title] of Object.entries(TITLES)) {
     test(`devboxd takes the half with ${length} titles, which keeps threads and the newest run's lines`, async () => {
@@ -761,6 +862,18 @@ describe("a half and a report with more threads and run lines than fit", () => {
       expect(accounts).toHaveLength(3);
     });
   }
+
+  test("a report names every account though it has no room for what each has left, and says how many it had to leave out", async () => {
+    const ten = await reportOf(withAccounts(10));
+    expect(ten.accounts).toHaveLength(13);
+    expect(ten.copying?.unlisted).toBe(0);
+    expect(ten.accounts?.at(-1)?.signedIn).toBe(true);
+
+    const forty = await reportOf(withAccounts(40));
+    const listed = forty.accounts?.length ?? 0;
+    expect(listed).toBeGreaterThan(8);
+    expect(listed + (forty.copying?.unlisted ?? 0)).toBe(43);
+  });
 
   test("a report on a large tailnet still has the threads, the runs and what the doctor found, and is short without its devices", async () => {
     const m = crowded(TITLES.short);

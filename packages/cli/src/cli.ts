@@ -18,6 +18,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { backup } from "./backup/command.ts";
 import { hub } from "./hub/hub.ts";
 import { HubStore } from "./hub/store.ts";
+import { copy } from "./machine/copy.ts";
 import { link } from "./machine/link.ts";
 import { serve } from "./machine/serve.ts";
 import { t3Reader } from "./machine/t3-reader.ts";
@@ -37,6 +38,7 @@ export const devbox = Command.make("devbox").pipe(
     provision,
     up,
     update,
+    copy,
     backup,
     serve,
     pair,

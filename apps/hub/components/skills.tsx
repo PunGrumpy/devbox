@@ -18,7 +18,8 @@ interface OwnerPictureProps {
   owner: string;
 }
 
-const OwnerPicture = ({ lit, owner }: OwnerPictureProps) => {
+/** The picture of who keeps a skill, by their name on GitHub, or its first letter. */
+export const OwnerPicture = ({ lit, owner }: OwnerPictureProps) => {
   const [failed, setFailed] = useState(false);
 
   return (

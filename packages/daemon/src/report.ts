@@ -117,7 +117,13 @@ interface Found {
 
 type Fitted = Pick<
   WorkspaceHalf,
-  "accounts" | "backupSetup" | "doctor" | "runs" | "t3Work" | "users"
+  | "accounts"
+  | "backupSetup"
+  | "copying"
+  | "doctor"
+  | "runs"
+  | "t3Work"
+  | "users"
 >;
 
 interface Room {

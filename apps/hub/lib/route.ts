@@ -144,6 +144,13 @@ export type Route =
       machine?: string;
     }
   | { kind: "backups" }
+  | {
+      /** The machine to start from, or none yet when it is left out. */
+      from?: string;
+      kind: "copy-setup";
+      /** The machine to change, or none yet when it is left out. */
+      to?: string;
+    }
   | { kind: "database"; machine: string; name: string; tab: DatabaseTab }
   | {
       kind: "database-form";
@@ -218,6 +225,13 @@ export type DatabasesRoute = Extract<
   { kind: "database" | "database-form" | "databases" }
 >;
 
+/** A page about backups. */
+export type BackupsRoute = Extract<Route, { kind: "backup-setup" | "backups" }>;
+
+/** Whether `route` is a page about backups. */
+export const isBackups = (route: Route): route is BackupsRoute =>
+  route.kind === "backups" || route.kind === "backup-setup";
+
 /** Whether `route` is a page about databases. */
 export const isDatabases = (route: Route): route is DatabasesRoute =>
   route.kind === "database" ||
@@ -232,6 +246,7 @@ const ACTIVITY = "activity";
 const AGENTS = "agents";
 const BACKUPS = "backups";
 const BACKUP_SETUP = `${BACKUPS}/setup`;
+const COPY = "copy";
 const INTEGRATIONS = "integrations";
 const INTEGRATION = `${INTEGRATIONS}/`;
 
@@ -335,6 +350,23 @@ const agentsOf = (query: string) => {
 
   if (status !== undefined) {
     route.status = status;
+  }
+
+  return route;
+};
+
+const copySetupOf = (query: string) => {
+  const params = new URLSearchParams(query);
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  const route: Extract<Route, { kind: "copy-setup" }> = { kind: "copy-setup" };
+
+  if (from !== "") {
+    route.from = from;
+  }
+
+  if (to !== "" && to !== from) {
+    route.to = to;
   }
 
   return route;
@@ -578,6 +610,10 @@ const parsePath = (path: string) => {
     return backupSetupOf(path.slice(BACKUP_SETUP.length));
   }
 
+  if (isUnder(path, COPY, `${COPY}?`)) {
+    return copySetupOf(path.slice(COPY.length));
+  }
+
   if (isUnder(path, INTEGRATIONS, INTEGRATION)) {
     return integrationOf(path.slice(INTEGRATION.length));
   }
@@ -656,6 +692,23 @@ const backupSetupPath = ({
   machine === undefined
     ? BACKUP_SETUP
     : `${BACKUP_SETUP}?${new URLSearchParams({ machine }).toString()}`;
+
+const copySetupPath = ({
+  from,
+  to,
+}: Extract<Route, { kind: "copy-setup" }>) => {
+  const params = new URLSearchParams();
+
+  if (from !== undefined) {
+    params.set("from", from);
+  }
+
+  if (to !== undefined) {
+    params.set("to", to);
+  }
+
+  return params.size === 0 ? COPY : `${COPY}?${params.toString()}`;
+};
 
 const integrationsPath = ({
   integration,
@@ -762,6 +815,9 @@ const statePath = (page: string, state: string | undefined) =>
     ? page
     : `${page}?${new URLSearchParams({ state }).toString()}`;
 
+const settingsPath = ({ section }: Extract<Route, { kind: "settings" }>) =>
+  section === "profile" ? SETTINGS : `${SETTINGS_PART}${section}`;
+
 const pathOf = (route: Route) => {
   if (isPlain(route)) {
     return PLAIN_PATH[route.kind];
@@ -780,6 +836,10 @@ const pathOf = (route: Route) => {
 
     case "backup-setup": {
       return backupSetupPath(route);
+    }
+
+    case "copy-setup": {
+      return copySetupPath(route);
     }
 
     case "database": {
@@ -821,9 +881,7 @@ const pathOf = (route: Route) => {
     }
 
     case "settings": {
-      return route.section === "profile"
-        ? SETTINGS
-        : `${SETTINGS_PART}${route.section}`;
+      return settingsPath(route);
     }
 
     case "project-form": {

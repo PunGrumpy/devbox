@@ -1639,7 +1639,7 @@ export const up = Command.make("up", upFlags, (given) =>
       facts,
       ranFrom.baseDir,
       {
-        restart: byHub || given.restart,
+        restart: Option.getOrElse(given.restart, () => byHub),
         remove: byHub || lists.t3Goes,
       }
     );

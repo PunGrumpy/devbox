@@ -22,7 +22,9 @@ interface SelectProps {
   labelShown: boolean;
   onChoose: (value: string) => void;
   options: readonly Option[];
-  value: string;
+  /** What the trigger shows while nothing is chosen. */
+  placeholder?: string;
+  value: string | null;
 }
 
 const DOWN = <ChevronIcon className="text-muted size-3 shrink-0 rotate-180" />;
@@ -39,6 +41,7 @@ export const Select = ({
   labelShown,
   onChoose,
   options,
+  placeholder,
   value,
 }: SelectProps) => {
   const items = itemsOf(options);
@@ -60,7 +63,7 @@ export const Select = ({
       </SelectLabel>
       <SelectTrigger className={className}>
         {chosen?.mark}
-        <SelectValue className="min-w-0 truncate" />
+        <SelectValue className="min-w-0 truncate" placeholder={placeholder} />
         {chosen?.state}
         {icon}
       </SelectTrigger>

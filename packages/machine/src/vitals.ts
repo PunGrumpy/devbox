@@ -412,6 +412,14 @@ export const Account = Schema.Struct({
   /** The kind of agent, such as `claudeAgent`: any string on the wire, for the reason AppStatus gives. */
   driver: Schema.String,
   name: Schema.String,
+  /** The colour its person gave it in T3 Code, as `#rrggbb`. Absent where it has none, and from an older spoke. */
+  color: Schema.optionalKey(Schema.String),
+  /**
+   * Which home it signs in to: `default` for its agent's own, or `account` for the one devbox makes
+   * from its id. It is any string on the wire, for the reason AppStatus gives, and absent for a home
+   * someone chose, whose path stays on the machine, and from an older spoke.
+   */
+  home: Schema.optionalKey(Schema.String),
   plan: Schema.NullOr(Schema.String),
   signedIn: Schema.NullOr(Schema.Boolean),
   limits: Schema.Array(
@@ -425,6 +433,22 @@ export const Account = Schema.Struct({
 });
 
 export type Account = typeof Account.Type;
+
+/** Where an account signs in, as this spoke tells it. */
+export type AccountHome = "default" | "account";
+
+/**
+ * What a page has to know before it copies a setup to a machine, or from it. A machine that sends it
+ * takes a copy, so one that sends none runs a devbox too old to be asked.
+ */
+export const Copying = Schema.Struct({
+  /** The ids of the accounts T3 Code has there and its person turned off, which `accounts` leaves out. */
+  off: Schema.Array(Schema.String),
+  /** How many more accounts there are than `accounts` had room for. */
+  unlisted: NonNegative,
+});
+
+export type Copying = typeof Copying.Type;
 
 /**
  * An app installed beside T3 Code. herdr has no server, so it never runs. The id is any string on the
@@ -487,7 +511,8 @@ export type RunWhat =
   | "install"
   | "leave"
   | "backup"
-  | "restore";
+  | "restore"
+  | "copy";
 
 /**
  * Where an install ran devbox's installer and what it chose there, as its run record keeps them. It
@@ -781,6 +806,8 @@ export const SpokeFields = Schema.Struct({
   t3Work: Schema.optional(T3Work),
   /** Absent where T3 Code has no settings, and from a spoke too old to say. */
   accounts: Schema.optional(Schema.Array(Account)),
+  /** Absent from a spoke too old to take a copy. */
+  copying: Schema.optional(Copying),
   /** Absent where the machine has no os-release, as a Mac, and from a spoke too old to say. */
   os: Schema.optional(Os),
   /** Absent without t3os, before its doctor has answered, and from a spoke too old to ask it. */

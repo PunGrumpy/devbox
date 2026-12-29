@@ -1,3 +1,4 @@
+import { copyFleet, joinedCopy } from "./copies";
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import type { FakeWork } from "./t3-work";
 import { oneUser, worstUsers } from "./users";
@@ -7,7 +8,7 @@ import { YOURS, yoursFrom } from "./yours";
  * The fake hub's other datasets, which the page's dev-only switch picks with the `devbox-data`
  * cookie: the demo as it is, the worst a real fleet sends, no machine at all, one machine with
  * every count at one, four with no project and two of them without devboxd, two servers with no
- * project beside a laptop and a desktop, and a fleet of 240. Each is made from the demo's snapshot
+ * project beside a laptop and a desktop, a fleet of 240, and one to copy a setup in. Each is made from the demo's snapshot
  * at the same boundary the page reads, so nothing in the page knows which it got.
  */
 export const DATASETS = [
@@ -18,6 +19,7 @@ export const DATASETS = [
   "few",
   "yours",
   "many",
+  "copies",
 ] as const;
 
 export type Dataset = (typeof DATASETS)[number];
@@ -504,6 +506,22 @@ const yours = (snapshot: Snapshot) => {
   } satisfies Snapshot;
 };
 
+const DEMO_NAMES = [
+  "edge-7",
+  "build-2",
+  "lab-3",
+  "node-8",
+  "node-9",
+  "node-10",
+  "node-11",
+  "node-12",
+  "box-6",
+  "desk-9",
+  "win-1",
+  "core-4",
+  "mini-5",
+];
+
 const FLEET = 240;
 
 const everyDay = <Day extends object>(
@@ -556,6 +574,20 @@ const many = (snapshot: Snapshot) => {
   } satisfies Snapshot;
 };
 
+const copies = (snapshot: Snapshot) => {
+  const demo = new Set(DEMO_NAMES);
+
+  return {
+    ...kept(snapshot, new Set()),
+    machines: [
+      ...copyFleet(),
+      ...snapshot.machines.flatMap(({ name }) =>
+        demo.has(name) ? [] : [joinedCopy(name)]
+      ),
+    ],
+  } satisfies Snapshot;
+};
+
 /** The snapshot `dataset` shows, made from the demo's. */
 export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
   switch (dataset) {
@@ -581,6 +613,10 @@ export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
 
     case "many": {
       return many(snapshot);
+    }
+
+    case "copies": {
+      return copies(snapshot);
     }
 
     case "demo": {

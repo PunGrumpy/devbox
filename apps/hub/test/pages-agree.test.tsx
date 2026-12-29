@@ -145,6 +145,7 @@ const PAGES = [
   "#/domains",
   "#/backups",
   "#/backups/setup",
+  "#/copy?from=edge-7&to=edge-8",
   "#/topology",
   "#/topology/project/edge-7/shop",
   "#/integrations",

@@ -40,6 +40,7 @@ const LEAST = {
   "change-role": owner,
   "connect-cloudflare": owner,
   connections: owner,
+  copy: owner,
   database: owner,
   deploy: member,
   "disconnect-cloudflare": owner,

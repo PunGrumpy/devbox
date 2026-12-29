@@ -19,6 +19,7 @@ const LOOK_UP_MS = 900;
 const COOKIE = /(?:^|;\s*)devbox-role=(?<role>[a-z]+)/u;
 
 const YOU = {
+  copies: ["4242", "made-up-user"],
   demo: ["4242", "made-up-user"],
   empty: ["4242", "made-up-user"],
   few: ["4242", "made-up-user"],
@@ -297,6 +298,7 @@ const MACHINE_ASKS = new Map<string, Ask>([
   ["POST backup-database", "backup-database"],
   ["POST backup-memory", "backup-memory"],
   ["POST backup-project", "backup-project"],
+  ["POST copy", "copy"],
   ["POST deploy", "deploy"],
   ["POST leave", "leave"],
   ["POST pair", "pair"],

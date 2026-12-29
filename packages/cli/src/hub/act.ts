@@ -1,3 +1,8 @@
+import {
+  ACCOUNTS_REFUSED,
+  AccountToAdd,
+  parseAccounts,
+} from "@devbox/machine/accounts.ts";
 import { AGENT_IDS } from "@devbox/machine/agent-list.ts";
 import { APP_IDS } from "@devbox/machine/app-list.ts";
 import { SnapshotId } from "@devbox/machine/backup-plan.ts";
@@ -161,6 +166,7 @@ const PATHS: MethodsByPath = {
   database: { POST: "database", DELETE: "remove-database" },
   "backup-database": { POST: "backup-database" },
   "backup-memory": { POST: "backup-memory" },
+  copy: { POST: "copy" },
   connections: { GET: "connections" },
 };
 
@@ -168,7 +174,7 @@ const READ_PATH =
   /^\/api\/machines\/(?<name>[^/]+)\/(?<last>log|board|journal|project-log|connections)$/u;
 
 const ACT_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory|copy)$/u;
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -316,6 +322,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "database",
   "backup-database",
   "backup-memory",
+  "copy",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -340,6 +347,8 @@ const Installing = Schema.fromJsonString(
     skills: Schema.optionalKey(Schema.Array(Schema.String)),
   })
 );
+
+const isEmpty = (list: readonly unknown[]) => list.length === 0;
 
 const listed = (ids: readonly string[]) =>
   ids.length === 0 ? "none" : [...new Set(ids)].join(",");
@@ -426,6 +435,67 @@ const installFields = (body: string) =>
         onFailure: (why) => Result.fail(refuse(400, sentence(why))),
         onSuccess: () => withSkills(target, skills),
       });
+    },
+  });
+
+/**
+ * The most bytes one copy's fields take as the hub signs them, so that the signed request fits a
+ * spoke's read. A page with more accounts than fit asks for them in turn.
+ */
+export const MAX_COPY_BYTES = 3840;
+
+const Copying = Schema.fromJsonString(
+  Schema.Struct({
+    agents: Schema.Array(Schema.Literals(AGENT_IDS)),
+    apps: Schema.Array(Schema.Literals(APP_IDS)),
+    tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+    skills: Schema.Array(Schema.String),
+    accounts: Schema.Array(AccountToAdd),
+    restart: Schema.optionalKey(Schema.Boolean),
+  })
+);
+
+const COPY_REFUSED = refuse(
+  400,
+  'Send {"agents": [...], "apps": [...], "tools": [...], "skills": [...], "accounts": [{"id", "driver", "name", "color"}]}, each what to add. A "color" may be left out, and "restart": true lets T3 Code restart there.'
+);
+
+const NOTHING_NAMED = refuse(400, "Name at least one thing to copy.");
+
+const COPY_TOO_LONG = refuse(
+  400,
+  "That is more than one copy takes. Copy fewer accounts or skills at once."
+);
+
+const copyFields = (body: string) =>
+  Option.match(Schema.decodeUnknownOption(Copying)(body, STRICT), {
+    onNone: () => Result.fail(COPY_REFUSED),
+    onSome: ({ accounts, restart, skills, ...ids }) => {
+      if ([accounts, skills, ...Object.values(ids)].every(isEmpty)) {
+        return Result.fail(NOTHING_NAMED);
+      }
+
+      const names = JSON.stringify(accounts);
+
+      if (Result.isFailure(parseAccounts(names))) {
+        return Result.fail(refuse(400, sentence(ACCOUNTS_REFUSED)));
+      }
+
+      const named: Fields = {
+        agents: listed(ids.agents),
+        apps: listed(ids.apps),
+        tools: listed(ids.tools),
+        accounts: names,
+        restart: restart === true ? "yes" : "no",
+      };
+
+      return Result.filterOrFail(
+        withSkills(named, skills),
+        (fields) =>
+          new TextEncoder().encode(JSON.stringify(fields)).length <=
+          MAX_COPY_BYTES,
+        () => COPY_TOO_LONG
+      );
     },
   });
 
@@ -760,8 +830,9 @@ const FROM_THE_ADDRESS: Partial<
  * log read names a run and a byte in its query. A restart's body names a unit by `restartOf` in
  * fields.ts, and a journal read's query a unit and its lines by `journalReadOf`, the same checks
  * devboxd makes again. A project's requests are read by project.ts the same way, and who asks for a
- * release is the caller's GitHub login, which a body that names it is refused for. Anything else is
- * refused before anything is signed.
+ * release is the caller's GitHub login, which a body that names it is refused for. A copy names what
+ * to add by the ids an apply does, and each agent account by `AccountToAdd`, which has no room for a
+ * path, a command or a setting. Anything else is refused before anything is signed.
  */
 export const fieldsFor = (
   action: Action,
@@ -811,6 +882,10 @@ export const fieldsFor = (
 
   if (action === "backup-memory") {
     return memoryBackupFieldsIn(request.body);
+  }
+
+  if (action === "copy") {
+    return copyFields(request.body);
   }
 
   return action === "install"
@@ -1061,6 +1136,11 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
     took: startedReply,
     failed: (name) => `${name} did not take that.`,
   },
+  copy: {
+    timeoutMs: 5000,
+    took: startedReply,
+    failed: (name) => `${name} did not take the copy.`,
+  },
   "remove-database": {
     timeoutMs: 70_000,
     took: (body) =>
@@ -1092,6 +1172,7 @@ const MAY_HAVE_DEPLOYED =
 const MAY_HAVE: Partial<Record<Action, string>> = {
   update: MAY_HAVE_RUN,
   apply: MAY_HAVE_RUN,
+  copy: MAY_HAVE_RUN,
   install: MAY_HAVE_RUN,
   tunnel: MAY_HAVE_RUN,
   untunnel: MAY_HAVE_RUN,
@@ -1324,6 +1405,7 @@ const KNOWN_REFUSALS: readonly KnownRefusal[] = [
       `${name} did not finish restarting the unit in time, and systemd there may still be working on it. Read its journal before you try again.`,
   },
   ...[
+    ACCOUNTS_REFUSED,
     UNIT_REFUSED,
     SELF_RESTART,
     UPDATES_RESTART,

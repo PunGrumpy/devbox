@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
+import type { CopyAsk } from "@/lib/copy-ask";
 import { isSettingUp } from "@/lib/drift";
 import { allowedOps } from "@/lib/host";
 import { t3Answers } from "@/lib/machines";
@@ -54,7 +55,7 @@ export type MachineAction =
 
 type CloudflareAction = "connect" | "disconnect";
 
-type SetupAction = "apply";
+type SetupAction = "apply" | "copy";
 
 type HubAction = CloudflareAction | MachineAction | SetupAction;
 
@@ -527,6 +528,27 @@ export const HUB_ACTIONS = {
     sending: () => "Checking the token with Cloudflare…",
     ttlMs: null,
   },
+  copy: {
+    busyLabel: "Copying…",
+    confirm: null,
+    label: "Copy",
+    mayHave: mayHaveRun,
+    method: "POST",
+    path: (name) => `/api/machines/${encodeURIComponent(name)}/copy`,
+    replies: new Map<number, ReplyHandler>([
+      ...refusedReplies((name) => `${name} did not take the copy.`),
+      [
+        HTTP_ACCEPTED,
+        (name, reply) => ({
+          ...ok(`${name} is adding what it lacks.`),
+          run: reply.run ?? null,
+        }),
+      ],
+      [HTTP_TOO_LARGE, () => fail("The hub did not accept that much at once.")],
+    ]),
+    sending: (name) => `Asking ${name} to add what it lacks…`,
+    ttlMs: null,
+  },
   disconnect: {
     busyLabel: "Disconnecting…",
     confirm: () =>
@@ -883,7 +905,7 @@ const send = async (
   action: HubAction,
   name: string,
   request: FetchLike,
-  body?: ApplyRequest | ConnectRequest
+  body?: ApplyRequest | ConnectRequest | CopyAsk
 ) => {
   const spec = HUB_ACTIONS[action];
 
@@ -923,7 +945,7 @@ const send = async (
 };
 
 export const requestAction = async (
-  action: Exclude<HubAction, "apply" | "connect">,
+  action: Exclude<HubAction, SetupAction | "connect">,
   name: string,
   request: FetchLike = askOnce
 ) => await send(action, name, request);
@@ -934,6 +956,13 @@ export const requestApply = async (
   body: ApplyRequest,
   request: FetchLike = askOnce
 ) => await send("apply", name, request, body);
+
+/** Asks the hub to have the machine `name` add what another one has, and take nothing off. */
+export const requestCopy = async (
+  name: string,
+  ask: CopyAsk,
+  request: FetchLike = askOnce
+) => await send("copy", name, request, ask);
 
 type EnrollOutcome =
   | {

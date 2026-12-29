@@ -1,6 +1,7 @@
 import { rmdir } from "node:fs/promises";
 import path from "node:path";
 
+import { ACCOUNTS_DIR } from "@devbox/machine/accounts.ts";
 import { UsageError } from "@devbox/machine/errors.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { shellQuote } from "@devbox/machine/settings.ts";
@@ -13,6 +14,7 @@ const KEPT_IN_DATA = [
   { name: AGENTS, savedAs: null },
   { name: GH, savedAs: "hosts.yml" },
   { name: path.join(".config", "git"), savedAs: "config" },
+  { name: ACCOUNTS_DIR, savedAs: "." },
 ] as const;
 
 /** A folder of the home at `path` that is to be a link to `target`, or a folder where they are one. */

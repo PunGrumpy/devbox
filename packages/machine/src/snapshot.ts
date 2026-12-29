@@ -7,6 +7,7 @@ import type {
   Backup,
   BackupSetup,
   Chosen,
+  Copying,
   Daemon,
   Devbox,
   Doctor,
@@ -28,6 +29,7 @@ export type {
   Backup,
   BackupSetup,
   Chosen,
+  Copying,
   Daemon,
   Devbox,
   Doctor,
@@ -144,6 +146,8 @@ export interface Machine {
   readonly t3Work?: T3Work;
   /** The agent accounts set up in its T3 Code. Absent when its spoke did not say. */
   readonly accounts?: readonly Account[];
+  /** What a copy of a setup to or from it has to know. Absent when its spoke is too old to take one. */
+  readonly copying?: Copying;
 }
 
 export interface Snapshot {
@@ -342,6 +346,7 @@ export const merge = (
         | "devbox"
         | "t3Work"
         | "accounts"
+        | "copying"
         | "os"
         | "doctor"
         | "users"
@@ -443,6 +448,7 @@ const said = (spoke: SpokeAnswer | null) => {
   const {
     accounts,
     backupSetup,
+    copying,
     doctor,
     os,
     t3Work,
@@ -452,6 +458,7 @@ const said = (spoke: SpokeAnswer | null) => {
   return {
     accounts,
     backupSetup,
+    copying,
     doctor,
     os,
     t3Work,

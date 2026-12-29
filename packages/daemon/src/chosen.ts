@@ -8,6 +8,8 @@ import { currentTools, toolsOnDisk } from "@devbox/machine/tools.ts";
 import type { Chosen, Installed } from "@devbox/machine/vitals.ts";
 import { Effect, Option } from "effect";
 
+import type { Lists } from "./copy.ts";
+
 const dataOf = (
   home: string,
   setUp: Option.Option<{ readonly data: string }>
@@ -16,24 +18,33 @@ const dataOf = (
 /**
  * The agents, apps, tools and skills this machine has chosen: what the next `devbox up` with its
  * recorded flags would use, from the files it saved, else the defaults it falls back to without a
- * terminal, by the rule `devbox up` chooses apps by. The skills go as refs, and as old ids too when
- * they are exactly a set of them. It never asks.
+ * terminal, by the rule `devbox up` chooses apps by. It never asks.
  */
-export const chosenHere = (home: string) =>
+export const listsHere = (home: string) =>
   Effect.gen(function* () {
     const setUp = yield* lastSetUp(home);
     const data = dataOf(home, setUp);
     const rex = Option.exists(setUp, ({ up }) => up.includes("--rex"));
-    const skills = yield* currentSkills(data);
 
     return {
       agents: yield* currentAgents(data),
       apps: (yield* chosenApps(yield* readSavedApps(data), rex, data)).ids,
       tools: yield* currentTools(data),
-      skills: Option.getOrNull(oldIdsOf(skills)),
-      skillRefs: skills.map(refText),
-    } satisfies Chosen;
+      skills: yield* currentSkills(data),
+    } satisfies Lists;
   });
+
+/** `listsHere` as a report says it. The skills go as refs, and as old ids too when they are exactly a set of them. */
+export const chosenHere = (home: string) =>
+  Effect.map(
+    listsHere(home),
+    ({ skills, ...lists }) =>
+      ({
+        ...lists,
+        skills: Option.getOrNull(oldIdsOf(skills)),
+        skillRefs: skills.map(refText),
+      }) satisfies Chosen
+  );
 
 /** Whether a process is setting this machine up, by the note it keeps under `<data>`. */
 export const settingUpHere = (home: string) =>

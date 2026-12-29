@@ -9,6 +9,7 @@ import { pollDelay } from "@/lib/install";
 import type { Job, Log } from "@/lib/install";
 import { readLogSoon } from "@/lib/read-log";
 import { hrefOf } from "@/lib/route";
+import type { Route } from "@/lib/route";
 import { isLost } from "@/lib/sheet";
 import type { Progress, SheetEvent } from "@/lib/sheet";
 
@@ -48,11 +49,11 @@ const InView = ({
 interface NextStepsProps {
   again: string;
   dispatch: Dispatch<SheetEvent>;
-  /** The machine to open, once the page can lead to it. */
-  to: string | null;
+  /** Where the page leads next, once it can. */
+  to: { readonly label: string; readonly route: Route } | null;
 }
 
-/** What the person can do once a new machine got devbox: start over, and open the machine. */
+/** What the person can do once a new machine got devbox: start over, and go on to where it leads. */
 export const NextSteps = ({ again, dispatch, to }: NextStepsProps) => (
   <InView className="flex items-center justify-end gap-3">
     <button
@@ -67,9 +68,9 @@ export const NextSteps = ({ again, dispatch, to }: NextStepsProps) => (
     {to === null ? null : (
       <a
         className="bg-fg text-page shrink-0 rounded-full px-4 py-2 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
-        href={hrefOf({ kind: "machine", tab: "overview", name: to })}
+        href={hrefOf(to.route)}
       >
-        {`Open ${to}`}
+        {to.label}
       </a>
     )}
   </InView>

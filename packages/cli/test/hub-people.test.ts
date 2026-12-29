@@ -74,6 +74,12 @@ const RESTORE = {
 
 const CHOICES = { agents: [], apps: [], tools: [] };
 
+const COPY = {
+  ...CHOICES,
+  skills: [],
+  accounts: [{ id: "claude_work", driver: "claudeAgent", name: "Work" }],
+};
+
 const NEW_MACHINE = {
   ...CHOICES,
   name: "edge-9",
@@ -115,6 +121,7 @@ const ONLY_OWNERS_MAY = [
   ["POST", "update", null],
   ["POST", "pair", null],
   ["POST", "apply", CHOICES],
+  ["POST", "copy", COPY],
   ["POST", "install", NEW_MACHINE],
   ["POST", "leave", null],
   ["POST", "reboot", null],

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { expandHome } from "@devbox/machine/paths.ts";
 import { Data, Effect, FileSystem, Option, Schema } from "effect";
 
 /**
@@ -35,14 +36,6 @@ const ClaudeInstance = Schema.Struct({
     Schema.Struct({ homePath: Schema.optional(Schema.String) })
   ),
 });
-
-const expandHome = (dir: string, home: string) => {
-  if (dir === "~") {
-    return home;
-  }
-
-  return dir.startsWith("~/") ? path.join(home, dir.slice(2)) : dir;
-};
 
 /** The home of a Claude instance with no homePath of its own, which is $CLAUDE_CONFIG_DIR. */
 export const defaultClaudeHome = (data: string) => path.join(data, ".claude");

@@ -95,6 +95,8 @@ export type Phase =
     };
 
 export interface Sheet extends Spec {
+  /** The machine of yours that it starts out like, or null for one with devbox's defaults. */
+  readonly like: string | null;
   readonly name: string;
   /**
    * The way the person chose, or `paste` once they made or copied a command. With no machine of
@@ -121,7 +123,12 @@ type EditEvent =
   | { readonly type: "installer"; readonly value: string }
   | { readonly type: "tick"; readonly tick: Tick }
   | { readonly type: "op"; readonly op: RootOp }
-  | { readonly type: "defaults" };
+  | {
+      readonly type: "like";
+      readonly like: string | null;
+      /** What that machine has, or devbox's defaults. */
+      readonly spec: Spec;
+    };
 
 /** How making a command's one-time code goes. `ask` tells one try from the next, whose answers may come in any order. */
 type MintEvent =
@@ -169,6 +176,7 @@ export const startSheet = (name: string, installer = "") => {
     name,
     installer,
     ...DEFAULTS,
+    like: null,
     ops: SERVER_OPS,
     phase: EDITING,
     target: { host: "", jump: "", port: "", user: "" },
@@ -269,8 +277,13 @@ const edited = (sheet: Sheet, event: EditEvent) => {
       };
     }
 
-    case "defaults": {
-      return { ...sheet, ...DEFAULTS, phase: unwatched(sheet.phase) };
+    case "like": {
+      return {
+        ...sheet,
+        ...event.spec,
+        like: event.like,
+        phase: unwatched(sheet.phase),
+      };
     }
 
     default: {
@@ -518,8 +531,8 @@ const reported = (sheet: Sheet, event: ReportEvent) => {
 };
 
 const EDITS = {
-  defaults: true,
   installer: true,
+  like: true,
   name: true,
   op: true,
   target: true,

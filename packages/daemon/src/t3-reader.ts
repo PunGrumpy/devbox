@@ -1,7 +1,13 @@
 import path from "node:path";
 
+import { MOST_ACCOUNTS } from "@devbox/machine/accounts.ts";
 import { t3EnvHere } from "@devbox/machine/config.ts";
-import type { Account, T3Thread, T3Work } from "@devbox/machine/vitals.ts";
+import type {
+  Account,
+  Copying,
+  T3Thread,
+  T3Work,
+} from "@devbox/machine/vitals.ts";
 import { Effect, Option } from "effect";
 import type { FileSystem } from "effect";
 
@@ -10,10 +16,15 @@ import { sendable } from "./redact.ts";
 /** The most threads a report carries. The counts by status cover the rest. */
 export const MOST_THREADS = 50;
 
-const MOST_ACCOUNTS = 32;
 const MOST_LIMITS = 8;
 const TITLE_CHARS = 120;
 const NAME_CHARS = 64;
+
+/** The agent accounts in T3 Code's settings: the ones in use, and the ids of those turned off. */
+export interface T3Accounts {
+  readonly on: readonly Account[];
+  readonly off: readonly string[];
+}
 
 /**
  * Reads T3 Code's own files under `baseDir`, and writes none. It is the command line's, since that
@@ -27,11 +38,7 @@ export interface T3Reader {
   /** None where T3 Code has never run. */
   readonly accounts: (
     baseDir: string
-  ) => Effect.Effect<
-    Option.Option<readonly Account[]>,
-    never,
-    FileSystem.FileSystem
-  >;
+  ) => Effect.Effect<Option.Option<T3Accounts>, never, FileSystem.FileSystem>;
 }
 
 const named = (text: string | null) =>
@@ -66,6 +73,7 @@ const accountToSend = (account: Account) =>
 export interface T3Said {
   readonly t3Work?: T3Work;
   readonly accounts?: readonly Account[];
+  readonly copying: Copying;
 }
 
 /** What `reader` finds in this machine's T3 Code, as a report may carry it. */
@@ -87,9 +95,15 @@ export const t3Said = (reader: T3Reader, home: string) =>
         }),
       }),
       ...Option.match(accounts, {
-        onNone: () => ({}),
-        onSome: (all) => ({
-          accounts: all.slice(0, MOST_ACCOUNTS).map(accountToSend),
+        onNone: () => ({ copying: { off: [], unlisted: 0 } }),
+        onSome: ({ off, on }) => ({
+          accounts: on.slice(0, MOST_ACCOUNTS).map(accountToSend),
+          copying: {
+            off: off
+              .slice(0, MOST_ACCOUNTS)
+              .map((id) => sendable(id, NAME_CHARS)),
+            unlisted: Math.max(0, on.length - MOST_ACCOUNTS),
+          },
         }),
       }),
     } satisfies T3Said;
@@ -120,18 +134,58 @@ export const within = <T>(
   return { kept, left: Math.max(0, left) };
 };
 
-/**
- * As much of `said` as takes no more than `most` by `sizeOf`: the accounts first, then the threads
- * in their order. The counts by status stay whole, so they still tell how many threads there are.
- */
-export const fitT3 = (
-  { accounts, t3Work }: T3Said,
+const bare = (account: Account) =>
+  ({ ...account, plan: null, limits: [] }) satisfies Account;
+
+const fitAccounts = (
+  accounts: readonly Account[],
   most: number,
   sizeOf: (json: string) => number
 ) => {
-  const fitted = within(accounts ?? [], most, sizeOf);
+  const all = within(accounts.map(bare), most, sizeOf);
+  let { left } = all;
 
-  const some: T3Said = accounts === undefined ? {} : { accounts: fitted.kept };
+  const kept = all.kept.map((account, i) => {
+    const whole = accounts[i] ?? account;
+
+    const more =
+      sizeOf(JSON.stringify(whole)) - sizeOf(JSON.stringify(account));
+
+    if (more > left) {
+      return account;
+    }
+
+    left -= more;
+
+    return whole;
+  });
+
+  return { kept, left };
+};
+
+/**
+ * As much of `said` as takes no more than `most` by `sizeOf`: the accounts first, then the threads
+ * in their order. The accounts go without their plan and limits before any is left out, since a copy
+ * of the machine needs each by name. The counts by status stay whole, so they still tell how many
+ * threads there are, and `copying` says how many accounts were left out.
+ */
+export const fitT3 = (
+  { accounts, copying, t3Work }: T3Said,
+  most: number,
+  sizeOf: (json: string) => number
+) => {
+  const fitted = fitAccounts(accounts ?? [], most, sizeOf);
+
+  const some: T3Said =
+    accounts === undefined
+      ? { copying }
+      : {
+          accounts: fitted.kept,
+          copying: {
+            ...copying,
+            unlisted: copying.unlisted + accounts.length - fitted.kept.length,
+          },
+        };
 
   if (t3Work === undefined) {
     return some;

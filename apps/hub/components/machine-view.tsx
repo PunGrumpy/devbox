@@ -36,6 +36,7 @@ import { SetupSection, useApply } from "@/components/setup";
 import { UsersTab } from "@/components/users";
 import { newestRun } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
+import { copyChoices } from "@/lib/copy-menu";
 import { missingCount } from "@/lib/drift";
 import { countWords, daemonHubOf, glanceOf } from "@/lib/host";
 import { upFor } from "@/lib/machines";
@@ -174,6 +175,7 @@ export const MachineActions = ({
     <ActionMenu
       actions={[...actions, ...offered]}
       control={action}
+      first={copyChoices(machine)}
       keepMounted
       questions={questions}
     />

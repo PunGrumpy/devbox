@@ -210,6 +210,7 @@ export type Do =
   | "board"
   | "leave"
   | "backup-memory"
+  | "copy"
   | RootOp;
 
 const SignedFields = Schema.Struct({
@@ -245,6 +246,8 @@ const SignedFields = Schema.Struct({
   without: Schema.optionalKey(Schema.String),
   settings: Schema.optionalKey(Schema.String),
   snapshot: Schema.optionalKey(Schema.String),
+  accounts: Schema.optionalKey(Schema.String),
+  restart: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -262,6 +265,9 @@ const SignedFields = Schema.Struct({
  * database it is of and in `without` the projects to leave out, with a comma between, and who asks.
  * One about the backups of what agents remember says what to do in `act`, and carries the settings
  * sealed to the machine or the id of the snapshot to bring back.
+ * A copy sends the agents, apps, tools and skills to add to what the machine has, each of them left out
+ * for none, the agent accounts to add as `parseAccounts` reads them, and in `restart` a `yes` once a
+ * person agreed that T3 Code restarts there, or a `no`.
  */
 export type Fields = typeof SignedFields.Type;
 
