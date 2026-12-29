@@ -470,9 +470,26 @@ export const Account = Schema.Struct({
     })
   ),
   checkedAt: Schema.NullOr(Schema.String),
+  /**
+   * Which person's account it is, for the hub alone: two accounts with one tag are the same account,
+   * and two with two are not. `sameTag` makes it, and `withoutTags` takes it out before a page reads
+   * the machine. Absent where the agent does not say who is signed in, and from an older spoke.
+   */
+  same: Schema.optionalKey(Schema.String),
 });
 
 export type Account = typeof Account.Type;
+
+/** An account a report has no room to say more of. */
+export const ShortAccount = Schema.Struct({
+  id: Account.fields.id,
+  driver: Account.fields.driver,
+  name: Account.fields.name,
+  signedIn: Account.fields.signedIn,
+  same: Account.fields.same,
+});
+
+export type ShortAccount = typeof ShortAccount.Type;
 
 /** Where an account signs in, as this spoke tells it. */
 export type AccountHome = "default" | "account";
@@ -484,8 +501,15 @@ export type AccountHome = "default" | "account";
 export const Copying = Schema.Struct({
   /** The ids of the accounts T3 Code has there and its person turned off, which `accounts` leaves out. */
   off: Schema.Array(Schema.String),
-  /** How many more accounts there are than `accounts` had room for. */
+  /** How many more accounts there are than `accounts` had room for, with those in `rest`. */
   unlisted: NonNegative,
+  /** The accounts that come after `accounts`, in short. Absent where there are none, and from an older spoke. */
+  rest: Schema.optionalKey(Schema.Array(ShortAccount)),
+  /**
+   * The fingerprint of the hub key every `same` was made with. A tag means nothing to another hub.
+   * Absent where no account has one.
+   */
+  sameFor: Schema.optionalKey(Schema.String),
   /** Whether it takes a sign-in of an account. Absent from one too old to. */
   signsIn: Schema.optionalKey(Schema.Boolean),
 });

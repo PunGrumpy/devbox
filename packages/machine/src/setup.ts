@@ -301,6 +301,9 @@ const skillsOn = ({ chosen }: MachineHere) => {
 const accountsOn = ({ accounts, copying }: MachineHere) =>
   accounts === undefined ? null : [...accounts, ...(copying?.rest ?? [])];
 
+const isMissingSome = ({ copying }: MachineHere) =>
+  (copying?.unlisted ?? 0) > (copying?.rest?.length ?? 0);
+
 const newestRun = ({ runs }: MachineHere) =>
   runs?.toSorted((a, b) => (a.id < b.id ? 1 : -1)).at(0);
 
@@ -416,7 +419,7 @@ const accountStand = (
     return { ...HAS, isOff: true } satisfies Stand;
   }
 
-  return (machine.copying?.unlisted ?? 0) > 0 ? null : lacking(machine, false);
+  return isMissingSome(machine) ? null : lacking(machine, false);
 };
 
 const reported = (

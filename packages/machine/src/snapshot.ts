@@ -1,13 +1,13 @@
 import { Schema } from "effect";
 
+import { withoutTags } from "./same-accounts.ts";
+import type { AccountShown, CopyingShown } from "./same-accounts.ts";
 import { dnsKey, rexDevice } from "./vitals.ts";
 import type {
-  Account,
   AppStatus,
   Backup,
   BackupSetup,
   Chosen,
-  Copying,
   Daemon,
   Devbox,
   Doctor,
@@ -25,13 +25,13 @@ import type {
   WorkspaceStatus,
 } from "./vitals.ts";
 
+export type { AccountShown, CopyingShown } from "./same-accounts.ts";
+
 export type {
-  Account,
   AppStatus,
   Backup,
   BackupSetup,
   Chosen,
-  Copying,
   Daemon,
   Devbox,
   Doctor,
@@ -151,9 +151,9 @@ export interface Machine {
   /** The agents T3 Code does not run. Absent when its spoke is too old to look for them. */
   readonly otherAgents?: OtherAgents;
   /** The agent accounts set up in its T3 Code. Absent when its spoke did not say. */
-  readonly accounts?: readonly Account[];
+  readonly accounts?: readonly AccountShown[];
   /** What a copy of a setup to or from it has to know. Absent when its spoke is too old to take one. */
-  readonly copying?: Copying;
+  readonly copying?: CopyingShown;
   /** The dotfiles it has from a hub, null for none. Absent when its spoke did not say. */
   readonly dotfiles?: DotfilesHere | null;
 }
@@ -425,6 +425,8 @@ export const merge = (
     }
   }
 
+  const accountsIn = withoutTags(hubKey);
+
   return drafts
     .map(
       (d) =>
@@ -441,6 +443,7 @@ export const merge = (
           spoke: trustOf(d.spoke, hubKey),
           rex: d.spoke?.rex ?? d.rex,
           ...said(d.spoke),
+          ...accountsIn(d.spoke ?? {}),
           lastHeard: d.remembered?.lastHeard ?? null,
           daemon: d.daemon,
           workspace: d.workspace,
@@ -456,9 +459,7 @@ export const merge = (
 
 const said = (spoke: SpokeAnswer | null) => {
   const {
-    accounts,
     backupSetup,
-    copying,
     doctor,
     dotfiles,
     os,
@@ -468,9 +469,7 @@ const said = (spoke: SpokeAnswer | null) => {
   }: Partial<SpokeAnswer> = spoke ?? {};
 
   return {
-    accounts,
     backupSetup,
-    copying,
     doctor,
     dotfiles,
     os,

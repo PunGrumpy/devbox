@@ -183,9 +183,25 @@ const CASES: readonly Case[] = [
     "an account past the ones a report has room for",
     item("account", WORK),
     machineHere("mini", {
-      copying: { off: [], unlisted: 0, rest: [signedOut("claude_work")] },
+      copying: { off: [], unlisted: 1, rest: [signedOut("claude_work")] },
     }),
     { answer: "sign-in" },
+  ],
+  [
+    "an account that is not among the ones a report has room for, nor among the rest",
+    item("account", WORK),
+    machineHere("mini", {
+      copying: { off: [], unlisted: 1, rest: [signedOut("claude_home")] },
+    }),
+    { answer: "missing" },
+  ],
+  [
+    "an account that may be one of the rest the machine does not name",
+    item("account", WORK),
+    machineHere("mini", {
+      copying: { off: [], unlisted: 2, rest: [signedOut("claude_home")] },
+    }),
+    null,
   ],
   [
     "an account that may be one the machine does not name",
