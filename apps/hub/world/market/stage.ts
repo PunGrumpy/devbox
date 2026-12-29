@@ -334,7 +334,7 @@ export const openMarket = (first: Choices, crowded: number) => {
 
     const had = pieces;
 
-    pieces = piecesOf(market, { rooms: scene.rooms, sign: choices.sign });
+    pieces = piecesOf(market, scene.rooms, choices);
 
     const kept = new Set(pieces.map(({ key }) => key));
 

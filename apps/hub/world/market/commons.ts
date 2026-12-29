@@ -807,8 +807,6 @@ export const buildDog = ({ blot, m, mover }: Kit, at: Vec3) => {
   });
 };
 
-const [CLOTH] = TARPS;
-
 /** Three lots that wait for a machine, the middle one lit, for a market nobody has a stall in yet. */
 export const buildFree = (kit: Kit, w: number) => {
   const { atlas, cooler, halo, letters, m, stools, strung } = kit;
@@ -847,7 +845,7 @@ export const buildFree = (kit: Kit, w: number) => {
         2.16 + 0.42 * down - 0.12 * Math.sin(PI * down),
         z - 0.1 + down * 1.6,
       ],
-      (strip) => (strip % 2 === 0 ? CLOTH.stripe : CLOTH.plain)
+      (strip) => (strip % 2 === 0 ? TARPS.blue.stripe : TARPS.blue.plain)
     );
     strung([x, 2.5, z + 3], [right, 2.5, z + 3], {
       every: 0.6,

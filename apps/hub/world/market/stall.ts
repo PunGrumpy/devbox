@@ -5,14 +5,7 @@ import { FONTS } from "@/world/market/fonts";
 import { chance } from "@/world/market/kit";
 import type { Kit, Piece } from "@/world/market/kit";
 import { SEAT } from "@/world/market/lots";
-import {
-  appInk,
-  drinkInk,
-  MARKET,
-  mix,
-  shade,
-  TARPS,
-} from "@/world/market/palette";
+import { appInk, drinkInk, MARKET, mix, shade } from "@/world/market/palette";
 import type { Tarp } from "@/world/market/palette";
 import { FLOOR } from "@/world/market/plan";
 import type { Bench, Lot, Patch } from "@/world/market/plan";
@@ -25,11 +18,10 @@ const JAR = { high: 0.56, radius: 0.175 };
 const MOST_JARS = 6;
 const SIGN = { high: 0.86, lift: 0.66 };
 
-const [FIRST] = TARPS;
-
-/** The cloth of the machine that is `at` in the list of machines. */
-export const tarpOf = (at: number) =>
-  (TARPS[at % TARPS.length] ?? FIRST) satisfies Tarp;
+/** A lot with the cloth of its machine. */
+export interface Covered extends Lot {
+  readonly tarp: Tarp;
+}
 
 const jar = ({ m }: Kit, [x, y, z]: Vec3, account: Account) => {
   const { high, radius } = JAR;
@@ -82,11 +74,12 @@ const jar = ({ m }: Kit, [x, y, z]: Vec3, account: Account) => {
   });
 };
 
-const floorOf = ({ blot, m }: Kit, { at, d, w, x, z }: Lot, tarp: Tarp) => {
+const floorOf = ({ blot, m }: Kit, { d, room, tarp, w, x, z }: Covered) => {
   const middle = x + w / 2;
   const slat = 0xc9_95_60;
   const feet = Math.round(w / 1.1);
   const planks = Math.round(w / 0.56);
+  const seed = Math.round(seedOf(room.name) * 100);
 
   blot([middle, z + d / 2], [w + 0.35, d + 0.35], 0.55);
   m.box([w, FLOOR, d], 0x4a_2f_22, {
@@ -121,15 +114,14 @@ const floorOf = ({ blot, m }: Kit, { at, d, w, x, z }: Lot, tarp: Tarp) => {
         [to, y, z + 0.05],
         [from, y, z + 0.05],
       ],
-      shade(tarp.floor, 0.93 + chance(index + at * 17) * 0.14)
+      shade(tarp.floor, 0.93 + chance(index + seed) * 0.14)
     );
   }
 };
 
 const roofOf = (
   { m }: Kit,
-  { w, x }: Lot,
-  tarp: Tarp,
+  { tarp, w, x }: Covered,
   { back, front }: { readonly back: number; readonly front: number }
 ) => {
   const middle = x + w / 2;
@@ -267,9 +259,9 @@ const chaser = ({ m, mover }: Kit, at: Vec3) => {
   });
 };
 
-const counterOf = (kit: Kit, lot: Lot, tarp: Tarp, front: number) => {
+const counterOf = (kit: Kit, lot: Covered, front: number) => {
   const { lamp, m } = kit;
-  const { room, w, x, z } = lot;
+  const { room, tarp, w, x, z } = lot;
   const middle = x + w / 2;
   const at = z + lot.counter - 0.77;
   const wide = w - 0.75;
@@ -636,22 +628,25 @@ const lightPieces = (
   });
 };
 
-const buildRoof = (kit: Kit, lot: Lot) => {
-  const { at, counter, w, x, z } = lot;
-  const tarp = tarpOf(at);
+const buildRoof = (kit: Kit, lot: Covered) => {
+  const { counter, w, x, z } = lot;
   const front = z + counter + 0.1;
   const back = z + 0.12;
 
-  roofOf(kit, lot, tarp, { back, front });
-  counterOf(kit, lot, tarp, front);
+  roofOf(kit, lot, { back, front });
+  counterOf(kit, lot, front);
   wallOf(kit, lot, back);
   fanOf(kit, [x + w - 0.32, FLOOR, front + 0.45], -0.6);
 };
 
-const buildSign = (kit: Kit, { at, room, w }: Lot, [middle, front]: Vec2) => {
+const buildSign = (
+  kit: Kit,
+  { room, tarp, w }: Covered,
+  [middle, front]: Vec2
+) => {
   const { m, machineSign } = kit;
 
-  machineSign(room.name, tarpOf(at), {
+  machineSign(room.name, tarp, {
     at: [middle, FRONT + SIGN.lift, front + 0.1],
     high: SIGN.high,
     isLit: true,
@@ -671,8 +666,8 @@ const buildSign = (kit: Kit, { at, room, w }: Lot, [middle, front]: Vec2) => {
 
 const buildFront = (kit: Kit, lot: Lot) => {
   const { cooler, letters, stools } = kit;
-  const { at, d, w, x, z } = lot;
-  const isEven = at % 2 === 0;
+  const { at, d, room, w, x, z } = lot;
+  const isEven = seedOf(room.name) < 0.5;
 
   cooler([x + 0.62, z + d + 0.36], isEven ? 0x25_99_7a : 0x2a_6f_cb, 0.12);
   stools(
@@ -749,7 +744,7 @@ export const buildCat = ({ m, mover }: Kit, at: Vec3, turn: number) => {
   );
 };
 
-const buildShut = (kit: Kit, lot: Lot) => {
+const buildShut = (kit: Kit, lot: Covered) => {
   const { atlas, blot, m, machineSign, stoolUpsideDown } = kit;
   const x = lot.x + lot.w / 2;
   const z = lot.z + lot.d / 2 + 0.1;
@@ -802,7 +797,7 @@ const buildShut = (kit: Kit, lot: Lot) => {
     );
   }
 
-  machineSign(lot.room.name, tarpOf(lot.at), {
+  machineSign(lot.room.name, lot.tarp, {
     at: [x, 1.82, z - 0.84],
     high: 0.52,
     isLit: false,
@@ -811,7 +806,7 @@ const buildShut = (kit: Kit, lot: Lot) => {
   buildCat(kit, [x + 0.62, 1.12, z + 0.1], -0.5);
 };
 
-const buildBare = ({ atlas, blot, m, machineSign }: Kit, lot: Lot) => {
+const buildBare = ({ atlas, blot, m, machineSign }: Kit, lot: Covered) => {
   const x = lot.x + lot.w / 2;
   const z = lot.z + lot.d / 2;
 
@@ -834,7 +829,7 @@ const buildBare = ({ atlas, blot, m, machineSign }: Kit, lot: Lot) => {
     );
   }
 
-  machineSign(lot.room.name, tarpOf(lot.at), {
+  machineSign(lot.room.name, lot.tarp, {
     at: [x, 1.55, z - 0.58],
     high: 0.52,
     isLit: false,
@@ -879,8 +874,8 @@ const benchPieces = (
 };
 
 /** The lot of one machine, in the pieces that keep their shape while the lot gets larger or smaller. */
-export const lotPieces = (lot: Lot) => {
-  const { at, counter, d, mat, room, standing, w, x, z } = lot;
+export const lotPieces = (lot: Covered) => {
+  const { counter, d, mat, room, standing, w, x, z } = lot;
   const front = z + counter + 0.1;
   const keyOf = (part: string) => `lot:${room.name}/${part}`;
 
@@ -910,7 +905,7 @@ export const lotPieces = (lot: Lot) => {
       x,
       z,
       build: (kit) => {
-        floorOf(kit, lot, tarpOf(at));
+        floorOf(kit, lot);
       },
       key: keyOf("floor"),
     },

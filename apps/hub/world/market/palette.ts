@@ -58,7 +58,6 @@ export interface Tarp {
   readonly floor: number;
   /** The letters on its sign. */
   readonly letters: number;
-  readonly name: string;
   readonly plain: number;
   readonly stripe: number;
 }
@@ -118,51 +117,71 @@ export type Palette = typeof MARKET;
 
 const CLOTH = 0xf6_f1_e4;
 
-/** The tarpaulins of the stalls, one to each machine. */
-export const TARPS = [
-  {
+/** The tarpaulins that a stall can have. */
+export const TARPS = {
+  blue: {
     floor: both(0xa9_c1_e6, 0x57_68_ad),
     letters: 0x1d_57_bd,
-    name: "blue",
     plain: CLOTH,
     stripe: 0x24_68_d6,
   },
-  {
+  green: {
     floor: both(0xa5_cc_c0, 0x54_81_7f),
     letters: 0x0b_7a_5e,
-    name: "green",
     plain: CLOTH,
     stripe: 0x11_9a_78,
   },
-  {
+  orange: {
     floor: both(0xf0_cf_a0, 0x90_74_66),
     letters: 0xa8_59_00,
-    name: "orange",
     plain: CLOTH,
     stripe: 0xf2_9a_1f,
   },
-  {
+  violet: {
     floor: both(0xc6_ba_ec, 0x71_67_9d),
     letters: 0x5b_3f_c4,
-    name: "violet",
     plain: CLOTH,
     stripe: 0x7a_5c_e0,
   },
-  {
+  sky: {
     floor: both(0xb4_dc_ea, 0x55_7f_9c),
     letters: 0x0e_6a_88,
-    name: "sky",
     plain: CLOTH,
     stripe: 0x35_ad_d4,
   },
-  {
+  lime: {
     floor: both(0xd8_dc_a2, 0x79_80_5c),
     letters: 0x5c_6b_12,
-    name: "lime",
     plain: CLOTH,
     stripe: 0x9d_b4_2e,
   },
-] as const satisfies readonly Tarp[];
+  yellow: {
+    floor: both(0xf2_e2_a8, 0x8e_85_62),
+    letters: 0x7a_5f_00,
+    plain: CLOTH,
+    stripe: 0xf0_c8_22,
+  },
+  brown: {
+    floor: both(0xdc_c4_ae, 0x7d_6a_6a),
+    letters: 0x6b_42_1f,
+    plain: CLOTH,
+    stripe: 0x8f_5e_36,
+  },
+} as const satisfies Record<string, Tarp>;
+
+export type TarpId = keyof typeof TARPS;
+
+/** The ids of the tarpaulins, in the order that a person picks from. */
+export const TARP_IDS = [
+  "blue",
+  "sky",
+  "green",
+  "lime",
+  "yellow",
+  "orange",
+  "brown",
+  "violet",
+] as const satisfies readonly TarpId[];
 
 const APPS = new Map(
   Object.entries({

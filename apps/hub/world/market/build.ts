@@ -1,3 +1,5 @@
+import type { Choices } from "@/lib/factory-look";
+import { coloursFor } from "@/world/colours";
 import type { Room } from "@/world/engine/types";
 import type { Atlas } from "@/world/market/atlas";
 import { under } from "@/world/market/blocks";
@@ -14,17 +16,22 @@ import {
 import { createKit } from "@/world/market/kit";
 import type { Piece } from "@/world/market/kit";
 import { createMesher } from "@/world/market/mesher";
+import { TARP_IDS, TARPS } from "@/world/market/palette";
 import type { Market, Patch } from "@/world/market/plan";
 import { lotPieces } from "@/world/market/stall";
 
-/** All that stands still in `market`, with the machines as they are in `rooms`. */
+/** All that stands still in `market`, with the machines as they are in `rooms`, as a person has it. */
 export const piecesOf = (
   market: Market,
-  {
-    rooms,
-    sign,
-  }: { readonly rooms: readonly Room[]; readonly sign: string | null }
+  rooms: readonly Room[],
+  { paint, sign }: Pick<Choices, "paint" | "sign">
 ) => {
+  const colours = coloursFor(
+    rooms.map(({ name }) => name),
+    TARP_IDS,
+    paint
+  );
+
   const byName = new Map(rooms.map((room) => [room.name, room]));
   const { board, d, lanes, lots, scale, shelves, slips, w } = market;
 
@@ -39,7 +46,11 @@ export const piecesOf = (
     ...street(market),
     ...overhead(w, sign),
     ...lots.flatMap((lot) =>
-      lotPieces({ ...lot, room: byName.get(lot.room.name) ?? lot.room })
+      lotPieces({
+        ...lot,
+        room: byName.get(lot.room.name) ?? lot.room,
+        tarp: TARPS[colours.get(lot.room.name) ?? "blue"],
+      })
     ),
     ...(lots.length > 0
       ? []
