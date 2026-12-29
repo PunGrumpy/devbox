@@ -354,7 +354,7 @@ describe.each(SKINS)("the camera in %s", (_, skin) => {
     const { rest, run, show } = runOf(skin, [thread("1")]);
     const before = run.camera.position.clone();
 
-    show([thread("1")], 9);
+    show([thread("1")], 12);
 
     const furthest = rest();
     const way = run.camera.position.distanceTo(before);
@@ -362,7 +362,7 @@ describe.each(SKINS)("the camera in %s", (_, skin) => {
     expect(way).toBeGreaterThan(5);
     expect(furthest / way).toBeLessThan(0.12);
 
-    const { hull } = skin.plan(sceneWith(9, 1), 1.3, null);
+    const { hull } = skin.plan(sceneWith(12, 1), 1.3, null);
 
     const out = hull.filter((point) => {
       const { x, y } = new Vector3(...point).project(run.camera);
@@ -398,8 +398,10 @@ describe.each(SKINS)("the camera in %s", (_, skin) => {
   });
 });
 
+const BESIDE = new Set(["glass", "ride"]);
+
 const isSolid = (each: unknown): each is SkinnedMesh =>
-  each instanceof SkinnedMesh && each.name !== "ride";
+  each instanceof SkinnedMesh && !BESIDE.has(each.name);
 
 const solidIn = ({ root }: ReturnType<typeof createRun>) => {
   const solids: string[] = [];

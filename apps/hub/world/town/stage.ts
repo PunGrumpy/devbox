@@ -133,6 +133,7 @@ export const openTown = <Own extends Town>(
   const ambient = new AmbientLight();
   const sun = new DirectionalLight();
   const solid = new SkinnedMesh(new BufferGeometry(), materials.still);
+  const glass = new SkinnedMesh(new BufferGeometry(), materials.glass);
   const carrier = new SkinnedMesh(ride.geometry(), materials.still);
   const matrix = new Matrix4();
   const other = new Matrix4();
@@ -152,15 +153,17 @@ export const openTown = <Own extends Town>(
   let sizeBefore: Vec2 = [1, 1];
   let sizeNow: Vec2 = [1, 1];
 
-  for (const mesh of [solid, carrier]) {
-    mesh.castShadow = true;
+  for (const mesh of [solid, carrier, glass]) {
+    mesh.castShadow = mesh !== glass;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.boundingSphere = new Sphere();
-    root.add(mesh);
   }
 
   solid.bind(skeletonOf(1), new Matrix4());
+  glass.bind(solid.skeleton, new Matrix4());
+  glass.name = "glass";
+  glass.renderOrder = 2;
   carrier.name = "ride";
   carrier.bind(skeletonOf(ride.parts + 1), new Matrix4());
   sun.castShadow = true;
@@ -170,7 +173,7 @@ export const openTown = <Own extends Town>(
   sun.shadow.radius = 3;
   uniforms.uLamp.value = lampMap.texture;
   uniforms.uLampFrom.value.set(...lampMap.from);
-  root.add(page, spill, sky, ambient, sun, sun.target);
+  root.add(solid, carrier, page, spill, sky, ambient, sun, sun.target);
   atlas.keep();
 
   const now = (going: Going) => placedAt(going, settled);
@@ -338,9 +341,19 @@ export const openTown = <Own extends Town>(
       new Set(leaving.map(({ key }) => key))
     );
     solid.geometry.dispose();
+    glass.geometry.dispose();
     solid.geometry = solidNow.geometry;
+
+    if (solidNow.glass === null) {
+      root.remove(glass);
+    } else {
+      glass.geometry = solidNow.glass;
+      root.add(glass);
+    }
+
     solid.skeleton.dispose();
     solid.bind(skeletonOf(solidNow.parts + 1), new Matrix4());
+    glass.bind(solid.skeleton, new Matrix4());
     isPlaced = false;
   };
 
@@ -476,7 +489,7 @@ export const openTown = <Own extends Town>(
       sky.dispose();
       ambient.dispose();
 
-      for (const mesh of [solid, carrier, paving, road, page, spill]) {
+      for (const mesh of [solid, glass, carrier, paving, road, page, spill]) {
         mesh?.geometry.dispose();
       }
 

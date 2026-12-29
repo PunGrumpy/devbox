@@ -40,6 +40,8 @@ export interface Put {
 
 /** How a face takes light. */
 export interface Glow {
+  /** How much is seen through it, as through glass, from 0 to 1. At 0 that is only the holes in its picture. */
+  readonly clear?: number;
   /** How much of its own colour it gives off once it is dark, from 0 to 1. */
   readonly glow?: number;
   /** The same at any time of the day. */
@@ -116,7 +118,8 @@ export interface MesherLook {
  * are round their own middle, `lathe` stands on its foot: each step of its profile is a radius and a
  * height, from the foot up. A `bar` goes from one point to another, and a `hang` is a line that sags
  * between them. All that is made within `part` moves as one, and `drawn` is how many corners of
- * triangles there are so far.
+ * triangles there are so far. What one sees through is not in what `build` makes: `glass` has it, with the
+ * corners of that whole.
  *
  * Every colour goes through `toned`, but for that of a picture.
  */
@@ -131,6 +134,7 @@ export const createMesher = (
   const uvs: number[] = [];
   const parts: number[] = [];
   const order: number[] = [];
+  const panes: number[] = [];
   const stack = [new Matrix4()];
   const point = new Vector3();
   const facing = new Vector3();
@@ -165,6 +169,8 @@ export const createMesher = (
     );
   };
 
+  const orderOf = ({ clear }: Glow) => (clear === undefined ? order : panes);
+
   const part = (next: number, make: () => void) => {
     const had = owner;
 
@@ -186,7 +192,10 @@ export const createMesher = (
     facing.set(...normal).transformDirection(matrix);
     places.push(point.x, point.y, point.z);
     normals.push(facing.x * NORMAL, facing.y * NORMAL, facing.z * NORMAL, 0);
-    days.push(...channelsOf(inkAt(ink, false)), (look.tint ?? 0) * BYTE);
+    days.push(
+      ...channelsOf(inkAt(ink, false)),
+      (look.clear === undefined ? (look.tint ?? 0) : 1 - look.clear) * BYTE
+    );
     nights.push(...channelsOf(inkAt(ink, true)), nightOf(look) * BYTE);
     uvs.push(...uv);
     parts.push(owner);
@@ -214,7 +223,7 @@ export const createMesher = (
     const [start = 0] = made;
 
     for (let at = 1; at < made.length - 1; at += 1) {
-      order.push(start, made[at] ?? 0, made[at + 1] ?? 0);
+      orderOf(look).push(start, made[at] ?? 0, made[at + 1] ?? 0);
     }
   };
 
@@ -227,8 +236,8 @@ export const createMesher = (
       top: lid = ink,
     } = look;
 
-    const { glow, shine, tint } = look;
-    const lit = { glow, shine, tint };
+    const { clear, glow, shine, tint } = look;
+    const lit = { clear, glow, shine, tint };
     const half: Vec3 = [w / 2, h / 2, d / 2];
 
     const cut = isCoarse && bevel < COARSE.bevel ? 0 : Math.min(bevel, ...half);
@@ -452,11 +461,11 @@ export const createMesher = (
         const [above = 0, over = 0] = next.slice(column);
 
         if (low > NONE) {
-          order.push(here, right, over);
+          orderOf(look).push(here, right, over);
         }
 
         if (high > NONE) {
-          order.push(here, over, above);
+          orderOf(look).push(here, over, above);
         }
       }
     }
@@ -471,8 +480,8 @@ export const createMesher = (
     const sides = fewer(most, COARSE.sides);
     const { arc = TURN, isFlat = false, isOpen = false } = look;
     const paint = look.paint ?? (() => ink);
-    const { glow, shine, tint } = look;
-    const lit = { glow, shine, tint };
+    const { clear, glow, shine, tint } = look;
+    const lit = { clear, glow, shine, tint };
 
     const at = (row: number, column: number) => {
       const [radius = 0, height = 0] = profile[row] ?? [];
@@ -717,7 +726,19 @@ export const createMesher = (
 
       return geometry;
     },
-    drawn: () => order.length,
+    drawn: () => order.length + panes.length,
+    glass: (whole: BufferGeometry) => {
+      if (panes.length === 0) {
+        return null;
+      }
+
+      const geometry = new BufferGeometry();
+
+      geometry.attributes = whole.attributes;
+      geometry.setIndex(panes);
+
+      return geometry;
+    },
   };
 };
 
