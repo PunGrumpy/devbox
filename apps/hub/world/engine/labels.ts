@@ -64,7 +64,7 @@ const PRICE = {
   far: 1.1,
   label: 8,
   line: 8,
-  out: 400,
+  out: 2000,
   perch: 5,
   side: 34,
   slant: 50,

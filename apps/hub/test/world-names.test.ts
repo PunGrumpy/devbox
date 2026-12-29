@@ -8,6 +8,7 @@ import { sceneOf } from "@/world/scene";
 
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
+import { placesOf } from "./support/runs";
 import { SKINS } from "./support/worlds";
 
 graphicsCard();
@@ -16,6 +17,8 @@ const LIT = { isNight: true, isStill: true, pace: "lively" } as const;
 const LETTER = 6;
 const WIDE = 190;
 const ALONG = Array.from({ length: 24 }, (_, at) => (at + 1) / 25);
+
+const OF_SIGN = [0, 0.79, 0.1] as const;
 
 const VIEWS = [342, 762].flatMap((wide) =>
   [1, 2, 3, 4, 6, 9, 12].map((machines) => [machines, wide] as const)
@@ -123,18 +126,76 @@ const crossedIn = (
     )
   );
 
+const callsOf = ({ folks }: Scene) =>
+  new Set(
+    folks
+      .filter(({ status }) => status === "blocked" || status === "failed")
+      .map(({ machine }) => `machine:${machine}`)
+  );
+
+const namesOver = (
+  skin: (typeof SKINS)[number][1],
+  machines: number,
+  [wide, high]: readonly [number, number]
+) => {
+  const scene = sceneOf(factsOf(crowdOn(machines, machines * 6)));
+
+  const holder = holderFor(
+    [
+      ...scene.rooms.map(({ name }) => `machine:${name}`),
+      "pull-request",
+      "merged",
+    ],
+    { calls: callsOf(scene), least: 92 }
+  );
+
+  const run = createRun(
+    skin,
+    holder,
+    { choices: OWN_CHOICES, lit: LIT },
+    nobody
+  );
+
+  run.resize(wide, high);
+  run.open(scene, OWN_CHOICES);
+  run.draw(0);
+
+  const signs = placesOf(run, "asks", OF_SIGN).map((at) => {
+    const { x, y } = at.project(run.camera);
+
+    return { x: ((x + 1) / 2) * wide, y: ((1 - y) / 2) * high };
+  });
+
+  const labels = [
+    ...holder.querySelectorAll<HTMLElement>("a:not([data-off])"),
+  ].map(({ dataset, offsetHeight: h, offsetWidth: w, style }) => {
+    const [x = 0, y = 0] = style.translate.split(" ").map(Number.parseFloat);
+
+    return {
+      id: dataset.place,
+      isOut: x < 0 || y < 0 || x + w > wide || y + h > high,
+      isOver: signs.some(
+        (sign) => sign.x > x && sign.x < x + w && sign.y > y && sign.y < y + h
+      ),
+    };
+  });
+
+  run.close();
+
+  return {
+    out: labels.flatMap(({ id, isOut }) => (isOut ? [id] : [])),
+    over: labels.flatMap(({ id, isOver }) => (isOver ? [id] : [])),
+    signs: signs.length,
+  };
+};
+
 const labelledIn = (
   skin: (typeof SKINS)[number][1],
   machines: number,
   wide: number
 ) => {
   const scene = sceneOf(factsOf(crowdOn(machines, machines * 5)));
-
-  const calls = new Set(
-    scene.folks
-      .filter(({ status }) => status === "blocked" || status === "failed")
-      .map(({ machine }) => `machine:${machine}`)
-  );
+  const calls = callsOf(scene);
 
   const ids = [
     ...scene.rooms.map(({ name }) => `machine:${name}`),
@@ -177,6 +238,20 @@ describe.each(SKINS)("a machine where somebody waits in %s", (_, skin) => {
       expect(off.filter((id) => calls.has(id))).toEqual([]);
     }
   );
+});
+
+describe.each(SKINS)("the names of 20 machines in %s", (_, skin) => {
+  test.each([
+    [342, 530],
+    [358, 555],
+    [540, 620],
+  ])("find a place beside those who wait in %d by %d", (wide, high) => {
+    const { out, over, signs } = namesOver(skin, 20, [wide, high]);
+
+    expect(signs).toBe(13);
+    expect(over.length).toBeLessThanOrEqual(1);
+    expect(out).toEqual([]);
+  });
 });
 
 describe.each(SKINS)("the line of a station in %s", (_, skin) => {
