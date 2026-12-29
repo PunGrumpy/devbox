@@ -300,6 +300,19 @@ export const oddWords = (row: ThingRow) => {
   return ODD_WORDS[kind](on, calledOf(row.thing));
 };
 
+/** Why some machines can never have a thing as they are now, or null where each of them can. */
+export const cannotWords = (row: ThingRow) => {
+  const odd = oddPlaces(row);
+
+  const words = (["no-mac-build", "no-t3"] as const).flatMap((why) => {
+    const on = odd.get(why);
+
+    return on === undefined ? [] : [ODD_WORDS[why](on)];
+  });
+
+  return words.length === 0 ? null : words.join(", ");
+};
+
 const PLACE_WORDS = {
   "another-account": "has another one",
   missing: "missing",

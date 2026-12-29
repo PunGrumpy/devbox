@@ -198,7 +198,7 @@ const drawn = (seed: number) => {
   const machines = fleetFor(random);
   const picked = machines.slice(0, 1 + random.int(machines.length));
 
-  return { machines, setup: linkedOf(picked, new Map(), null).draft };
+  return { machines, setup: linkedOf(picked, [], null).draft };
 };
 
 describe("the page of a setup", () => {

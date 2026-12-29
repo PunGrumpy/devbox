@@ -31,6 +31,7 @@ import {
 } from "@/lib/setups-form";
 import type { Linked, LinkGroup } from "@/lib/setups-form";
 import { restartWords } from "@/lib/setups-lines";
+import { answered } from "@/lib/setups-link";
 import type { Answers, Linking } from "@/lib/setups-link";
 import { freeName, nameToAsk, nameWhyNot } from "@/lib/setups-name";
 import { setupsStore } from "@/lib/setups-store";
@@ -354,7 +355,7 @@ export const SetupLink = ({
   setups,
 }: SetupLinkProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
-  const [answers, setAnswers] = useState<Answers>(new Map());
+  const [answers, setAnswers] = useState<Answers>([]);
 
   const [names, setNames] = useState<ReadonlySet<string>>(
     () => new Set(proposedOf(machines, setups, named))
@@ -374,9 +375,7 @@ export const SetupLink = ({
   );
 
   const onAnswer = (rows: readonly Linking[], to: Linking["to"]) => {
-    setAnswers(
-      new Map([...answers, ...rows.map(({ key }) => [key, to] as const)])
-    );
+    setAnswers(answered(answers, rows, to));
   };
 
   const [first] = picked;

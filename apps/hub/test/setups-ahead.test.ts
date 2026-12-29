@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Machine } from "@/lib/machines";
 import { offeredOf } from "@/lib/setups-add";
 import { linkedOf, makingOf } from "@/lib/setups-form";
-import { linkingOf } from "@/lib/setups-link";
+import { answered, linkingOf } from "@/lib/setups-link";
 import { joinedIn, joiningAll } from "@/lib/setups-second";
 import { withThings, adding, takersOf } from "@/lib/setups-takers";
 import type { Taker } from "@/lib/setups-takers";
@@ -12,7 +12,7 @@ import { thingKey, viewOf } from "@/lib/setups-view";
 import { seeded } from "../../../packages/cli/test/search/search";
 import type { Random } from "../../../packages/cli/test/search/search";
 import { THING_KINDS } from "../../../packages/machine/src/setup";
-import type { LinkRow, Setup } from "../../../packages/machine/src/setup";
+import type { Setup } from "../../../packages/machine/src/setup";
 import { fleetFor, setupsHub, taken } from "./support/setups-fleet";
 
 const SEEDS = Array.from({ length: 150 }, (_, seed) => seed);
@@ -53,14 +53,12 @@ const briefly = ({ things, ...taker }: Taker) => ({
   things: things.map(thingKey).toSorted(),
 });
 
-const answersFor = (random: Random, machines: readonly Machine[]) =>
-  new Map(
-    linkingOf(machines, new Map()).flatMap(({ key }) =>
-      random.int(3) === 0
-        ? [[key, random.pick(["all", "there"] as const)] as const]
-        : []
-    )
-  ) satisfies ReadonlyMap<string, LinkRow["to"]>;
+const answersFor = (random: Random, machines: readonly Machine[]) => {
+  const rows = linkingOf(machines, [], null);
+  const some = () => rows.filter(() => random.int(6) === 0);
+
+  return answered(answered([], some(), "all"), some(), "there");
+};
 
 const linkedBy = async (random: Random) => {
   const machines = fleetFor(random);

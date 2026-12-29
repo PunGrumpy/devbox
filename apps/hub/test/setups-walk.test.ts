@@ -169,7 +169,7 @@ describe("the next sign-in", () => {
     (seed) => {
       const random = seeded(seed);
       const machines = fleetFor(random);
-      const { draft, takers } = linkedOf(machines, new Map(), null);
+      const { draft, takers } = linkedOf(machines, [], null);
 
       const after = machines.map((machine) => {
         const taker = takers.find((each) => each.machine === machine.name);
