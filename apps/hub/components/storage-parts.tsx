@@ -301,7 +301,7 @@ export const Stays = ({
           <li className={KEPT} key={each.kind}>
             <span className="flex items-baseline gap-3 text-sm">
               <span className="min-w-0 flex-1 wrap-anywhere">
-                {staysName(each)}
+                {staysName(each, storage.goes)}
               </span>
               {each.size === null ? null : (
                 <span className="shrink-0 tabular-nums">

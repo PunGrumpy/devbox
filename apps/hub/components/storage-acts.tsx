@@ -80,7 +80,7 @@ const Goes = ({ seen: { machine, standing } }: { seen: Seen }) => {
         })}
       </ul>
       <p className="text-muted mt-2 text-xs leading-normal">
-        {keptWords(storage.stays)}{" "}
+        {keptWords(storage)}{" "}
         <PageLink className={UNDERLINED_LINK} href={STORAGE}>
           See each one
         </PageLink>

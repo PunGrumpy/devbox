@@ -75,7 +75,7 @@ What can go is what the machine can tell nobody misses:
 - **Finished worktrees.** Every commit is in the default branch, and nothing else is in them. The branch stays.
 - **Package caches.** The next install downloads what it needs.
 
-Projects, databases, backups, Docker volumes, the sessions of your agents and their logins are never on the list. What the machine cannot tell apart from work stays, with the reason.
+Projects, databases, backups, Docker volumes, the sessions of your agents and their logins are never on the list. What the machine cannot tell apart from work stays, with the reason. [`devbox clean`](clean.md) goes by the same rules on the machine itself, and its page names them.
 
 - The size is what the disk gets back, not what the folders add up to. Files that worktrees share come back only when the last of those worktrees goes, so the parts can add up to less than the whole.
 - A machine looks once a day. **Look again** has it look now, at most once in 10 minutes. It looks at each thing again right before it goes, and leaves one that changed.

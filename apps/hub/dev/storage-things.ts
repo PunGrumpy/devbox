@@ -169,7 +169,12 @@ const PART = {
 
 const NOTHING = {
   hoursAgo: 0.2,
-  stays: [kept({ recent: 2 }, 2), FOLDERS],
+  stays: [
+    kept({ recent: 2 }, 2),
+    alone("uv", "in-use", null),
+    alone("browsers", "needed", 1.3e9),
+    FOLDERS,
+  ],
   things: [],
 } satisfies Scene;
 

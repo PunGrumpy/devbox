@@ -19,7 +19,7 @@ const NAMES: ReadonlyMap<string, string> = new Map([
   ["sessions", "Sessions of agents"],
   ["browsers", "Playwright’s browsers"],
   ["docker", "Docker"],
-  ["apt", "Packages apt has installed"],
+  ["apt", "Packages apt downloaded"],
   ["journal", "System log"],
 ]);
 
@@ -87,6 +87,7 @@ const ALL_ALIKE: ReadonlyMap<string, string> = new Map([
 ]);
 
 const KEPT: ReadonlyMap<string, string> = new Map([
+  ["browsers", "devbox cannot tell which ones a project uses"],
   ["sessions", "Their threads, memory and logins"],
   ["docker", "devbox does not clear its images yet. Its volumes always stay."],
 ]);
@@ -142,13 +143,18 @@ export const whyStays = ({ count, kind, reasons }: Stays) => {
 
 const isCache = (kind: string) => CACHES.some((each) => each === kind);
 
-/** What stays, as the page names it: worktrees by how many, and the part of a cache that stays by its owner. */
-export const staysName = ({ count, kind }: Pick<Stays, "count" | "kind">) => {
+/** What stays, as the page names it: worktrees by how many, and a cache by its owner, as a part where the rest of it is in `goes`. */
+export const staysName = (
+  { count, kind }: Pick<Stays, "count" | "kind">,
+  goes: Storage["goes"]
+) => {
   if (kind === WORKTREES) {
     return some(count, "worktree");
   }
 
-  return isCache(kind) ? `Part of ${kindName(kind)}` : kindName(kind);
+  return isCache(kind) && goes.some((each) => each.kind === kind)
+    ? `Part of ${kindName(kind)}`
+    : kindName(kind);
 };
 
 const AFTER: ReadonlyMap<string, string> = new Map([
@@ -269,8 +275,8 @@ export const rowWords = (groups: readonly Group[]) =>
 const MOST_KEPT = 4;
 
 /** What stays on a machine, in a sentence under what goes from it. */
-export const keptWords = (stays: readonly Stays[]) => {
-  const names = stays.map((each) => lowered(staysName(each)));
+export const keptWords = ({ goes, stays }: Pick<Storage, "goes" | "stays">) => {
+  const names = stays.map((each) => lowered(staysName(each, goes)));
   const left = names.length - MOST_KEPT;
 
   const said =
