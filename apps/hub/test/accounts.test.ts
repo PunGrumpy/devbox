@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { accountTrouble, fleetAccounts } from "@/lib/accounts";
+import { accountTrouble, fleetAccounts, placesText } from "@/lib/accounts";
 import type { Account, Machine } from "@/lib/machines";
 
 import { machine } from "./support/machine";
@@ -26,6 +26,8 @@ const account = (name: string, over: Partial<Account> = {}) =>
     ...over,
   }) satisfies Account;
 
+const noReset = { limits: [limit(10, null)] } satisfies Partial<Account>;
+
 const holding = (
   name: string,
   accounts: readonly Account[],
@@ -34,6 +36,14 @@ const holding = (
 
 const cards = (...accounts: readonly Account[]) =>
   fleetAccounts([holding("edge-7", accounts)], NOW);
+
+const textOn = (count: number) =>
+  fleetAccounts(
+    Array.from({ length: count }, (_, index) =>
+      holding(`edge-${index + 1}`, [account("work")])
+    ),
+    NOW
+  ).map(placesText);
 
 const orderAt = (one: number, other: number) =>
   cards(
@@ -86,20 +96,95 @@ describe("the accounts the agents run on", () => {
     expect(orderAt(40, 41)).toEqual(["one", "other"]);
   });
 
-  test("are two where two machines have one of the same name, and none on an offline machine", () => {
-    const accounts = [account("work")];
+  test("come once where two machines are signed in to one, with the newest reading, and leave out an offline machine", () => {
+    const [work, ...others] = fleetAccounts(
+      [
+        holding("edge-7", [
+          account("work", {
+            checkedAt: at(-2 * HOUR),
+            limits: [limit(41)],
+            sameAs: 1,
+          }),
+        ]),
+        holding("edge-9", [
+          account("claude", { limits: [limit(67)], sameAs: 1 }),
+        ]),
+        holding("edge-3", [account("work", { sameAs: 1 })], {
+          state: "offline",
+        }),
+        machine("edge-5"),
+      ],
+      NOW
+    );
 
+    expect(others).toEqual([]);
+    expect(work).toMatchObject({
+      key: "edge-7\nwork",
+      limits: [{ percent: 67 }],
+      on: [
+        { id: "work", machine: "edge-7" },
+        { id: "claude", machine: "edge-9" },
+      ],
+      readAgo: null,
+    });
+  });
+
+  test.each<[string, Partial<Account>, Partial<Account>, number]>([
+    ["the hub says they are one", { sameAs: 1 }, { name: "x", sameAs: 1 }, 1],
+    ["the hub says they are two", { sameAs: 1 }, { sameAs: 2 }, 2],
+    ["their limits start over together", {}, { limits: [limit(67)] }, 1],
+    [
+      "only one machine can tell, and their limits start over together",
+      { sameAs: 1 },
+      {},
+      1,
+    ],
+    [
+      "one limit starts over at another time",
+      {},
+      { limits: [limit(10, at(4 * HOUR))] },
+      2,
+    ],
+    ["neither has a limit", { limits: [] }, { limits: [] }, 2],
+    [
+      "both limits started over since they were read",
+      { limits: [limit(10, at(-HOUR))] },
+      { limits: [limit(10, at(-HOUR))] },
+      2,
+    ],
+    ["nothing says when they start over", noReset, noReset, 2],
+    ["their plans differ", {}, { plan: "Claude Pro" }, 2],
+    ["their names differ", {}, { name: "Personal" }, 2],
+    ["their agents differ", { sameAs: 1 }, { driver: "codex", sameAs: 1 }, 2],
+    [
+      "one waits for its sign-in",
+      { sameAs: 1 },
+      { sameAs: 1, signedIn: false },
+      2,
+    ],
+  ])("of two machines, when %s", (_when, one, other, count) => {
     expect(
       fleetAccounts(
         [
-          holding("edge-7", accounts),
-          holding("edge-9", accounts),
-          holding("edge-3", accounts, { state: "offline" }),
-          machine("edge-5"),
+          holding("edge-7", [account("work", one)]),
+          holding("edge-9", [account("work", other)]),
         ],
         NOW
-      ).map(({ machine: name }) => name)
-    ).toEqual(["edge-7", "edge-9"]);
+      )
+    ).toHaveLength(count);
+  });
+
+  test("stay two on one machine, whatever they have in common", () => {
+    const twice = [account("work", { sameAs: 1 })];
+
+    expect(cards(...twice, ...twice)).toHaveLength(2);
+  });
+
+  test("name the machines they are on while those are few", () => {
+    expect(textOn(1)).toEqual(["edge-1"]);
+    expect(textOn(2)).toEqual(["edge-1 and edge-2"]);
+    expect(textOn(3)).toEqual(["edge-1, edge-2, and edge-3"]);
+    expect(textOn(9)).toEqual(["edge-1, edge-2, and 7 more"]);
   });
 
   test("say what is used, never more than was, and when it starts over", () => {

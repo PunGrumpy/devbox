@@ -2,6 +2,7 @@ import { memo, useEffect, useEffectEvent, useId, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { hub } from "@/components/factory-hub";
+import type { FleetAccount } from "@/lib/accounts";
 import { hostName } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import { roomiest, roomLeft, signsInFirst, STATUS_LABEL } from "@/lib/factory";
@@ -74,7 +75,11 @@ const Way = ({ agent, className }: { agent: FleetAgent; className?: string }) =>
     />
   );
 
-const said = (agent: FleetAgent, machine: Machine | null, now: number) => {
+const said = (
+  agent: FleetAgent,
+  accounts: readonly FleetAccount[],
+  now: number
+) => {
   const account = agent.thread?.account ?? null;
   const stopped = stoppedBy(agent, now);
 
@@ -90,7 +95,7 @@ const said = (agent: FleetAgent, machine: Machine | null, now: number) => {
     return `Why it failed stays on ${agent.machine}, so you read it there.`;
   }
 
-  const other = machine === null ? null : roomiest(machine, account, now);
+  const other = roomiest(accounts, agent.machine, account);
 
   return other === null
     ? `${stopped}.`
@@ -101,13 +106,14 @@ const said = (agent: FleetAgent, machine: Machine | null, now: number) => {
 export type IsSignedIn = (machine: string, account: string) => boolean;
 
 interface NeedProps {
+  accounts: readonly FleetAccount[];
   agent: FleetAgent;
   isSignedIn: IsSignedIn;
   machine: Machine | null;
   now: number;
 }
 
-const Need = ({ agent, isSignedIn, machine, now }: NeedProps) => {
+const Need = ({ accounts, agent, isSignedIn, machine, now }: NeedProps) => {
   const { AgentMark, HostMark, PullRequestIcon, QUIET_LINK, SignInFirst } =
     hub();
 
@@ -122,7 +128,7 @@ const Need = ({ agent, isSignedIn, machine, now }: NeedProps) => {
 
   const words = isBack
     ? "Its account is signed in again, so it can go on."
-    : said(agent, machine, now);
+    : said(agent, accounts, now);
 
   return (
     <article aria-labelledby={title} className="factory-card">
@@ -230,6 +236,7 @@ const focusAct = (card: HTMLElement | null) => {
 };
 
 interface NeedsYouProps {
+  accounts: readonly FleetAccount[];
   /** Those that need a person, in the order they come up. */
   agents: readonly FleetAgent[];
   /** The key of the one on the card. */
@@ -249,6 +256,7 @@ interface NeedsYouProps {
  */
 export const NeedsYou = memo(
   ({
+    accounts,
     agents,
     hand,
     isSignedIn,
@@ -347,6 +355,7 @@ export const NeedsYou = memo(
           </div>
         ) : (
           <Need
+            accounts={accounts}
             agent={agent}
             isSignedIn={isSignedIn}
             machine={

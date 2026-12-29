@@ -440,6 +440,7 @@ export const FactoryPage = memo(
           <span ref={gauge} />
         </span>
         <NeedsYou
+          accounts={accounts}
           agents={waiting}
           hand={kept.hand}
           isSignedIn={isSignedIn}
@@ -451,8 +452,10 @@ export const FactoryPage = memo(
         />
         {layout.kind === "above" ? [floor, work] : [work, floor]}
         <AccountsPart
-          accounts={accounts.filter(({ machine: name }) =>
-            view.machines.some((each) => each.name === name)
+          accounts={accounts.filter(({ on }) =>
+            view.machines.some(({ name }) =>
+              on.some((place) => place.machine === name)
+            )
           )}
           hand={inHand}
           machines={machines}

@@ -46,7 +46,7 @@ The hub's **Factory** page shows every coding agent on your machines, in whateve
 - **Needs you** has one agent at a time that waits for you or has failed. A button opens its thread in T3 Code. An agent in another app has no link, so the card says where to find it. `J` and `K` go to the next one and the one before it.
 - **Floor** draws a room for each machine, a table for each app in it, and every agent at its work. Tasks on a [Board](apps.md#board) are above, and pull requests and merged work below. `F` hides it, and the browser remembers that.
 - **Work** has a row for each agent and each task, with the app it is in and where, such as the herdr workspace. Select a machine or a place on the floor to see only its work.
-- **Accounts** has what is left of the limits of each account.
+- **Accounts** has what is left of the limits of each account. One that several machines are signed in to shows once, with the machines it is on. The hub knows it is one when Claude Code says so on each of them, or when the agent, the name and the plan are the same and the limits start over at the same time.
 
 | Where it runs | What devbox asks | What the row has |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-import { fleetAccounts } from "@/lib/accounts";
+import { accountsOn } from "@/lib/accounts";
 import type { FleetAccount } from "@/lib/accounts";
 import { needsYou } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
@@ -354,20 +354,20 @@ export const roomLeft = ({ limits }: Pick<FleetAccount, "limits">) => {
 };
 
 /**
- * Another account of the same agent on the machine, which has the most room, for work whose own has
- * none, or null.
+ * Another account of the same agent on the machine called `name`, which has the most room, for work
+ * whose own has none, or null.
  */
 export const roomiest = (
-  machine: Machine,
-  { driver, id }: FleetAccount["account"],
-  now: number
+  accounts: readonly FleetAccount[],
+  name: string,
+  { driver, id }: FleetAccount["account"]
 ) =>
-  fleetAccounts([machine], now)
+  accountsOn(accounts, name)
     .filter(
-      ({ account, standing }) =>
+      ({ account, on, standing }) =>
         standing === "has-room" &&
         account.driver === driver &&
-        account.id !== id
+        !on.some((place) => place.machine === name && place.id === id)
     )
     .toSorted((one, other) => (roomLeft(other) ?? 0) - (roomLeft(one) ?? 0))
     .at(0) ?? null;

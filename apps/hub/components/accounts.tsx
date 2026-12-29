@@ -13,6 +13,7 @@ import {
   useSignIn,
   useSigningIns,
 } from "@/components/sign-in";
+import { machinesOf, placesText } from "@/lib/accounts";
 import type { FleetAccount, LimitNow } from "@/lib/accounts";
 import { appOf } from "@/lib/agents";
 import type { Machine } from "@/lib/machines";
@@ -55,8 +56,8 @@ const Limit = ({
 }: {
   limit: LimitNow;
 }) => (
-  <li className="grid grid-cols-[3.25rem_minmax(0,1fr)_4ch_5rem] items-center gap-2 text-xs">
-    <Clipped className="text-muted">{label}</Clipped>
+  <li className="col-span-full grid grid-cols-subgrid items-center text-xs">
+    <Clipped className="text-muted min-w-13">{label}</Clipped>
     <span
       aria-hidden="true"
       className="bg-line h-1 overflow-hidden rounded-full"
@@ -75,26 +76,16 @@ const Limit = ({
   </li>
 );
 
-const Limits = ({
-  account: { limits, readAgo },
-}: {
-  account: FleetAccount;
-}) => (
-  <>
-    {limits.length === 0 ? (
-      <p className="text-muted text-xs">T3 Code reports no limit for it.</p>
-    ) : (
-      <ul className="flex flex-col gap-3">
-        {limits.map((limit) => (
-          <Limit key={limit.label} limit={limit} />
-        ))}
-      </ul>
-    )}
-    {readAgo === null ? null : (
-      <p className="text-muted text-xs">{`Read ${readAgo}`}</p>
-    )}
-  </>
-);
+const Limits = ({ limits }: Pick<FleetAccount, "limits">) =>
+  limits.length === 0 ? (
+    <p className="text-muted text-xs">T3 Code reports no limit for it.</p>
+  ) : (
+    <ul className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)_4ch_5rem] gap-x-2 gap-y-3">
+      {limits.map((limit) => (
+        <Limit key={limit.label} limit={limit} />
+      ))}
+    </ul>
+  );
 
 interface SignedOutProps {
   account: FleetAccount;
@@ -149,12 +140,8 @@ const Card = ({
   machine,
   signingIns,
 }: CardProps) => {
-  const { account, standing } = each;
+  const { account, limits, readAgo, standing } = each;
   const isOut = standing === "signed-out";
-
-  const about = [account.plan, isNamed ? `on ${each.machine}` : null].filter(
-    (words) => words !== null
-  );
 
   return (
     <li className={ACCOUNT_CARD}>
@@ -163,9 +150,7 @@ const Card = ({
         <h3 className="font-heading max-w-3/5 shrink-0 text-sm">
           <Clipped>{account.name}</Clipped>
         </h3>
-        <Clipped className="text-muted ml-auto text-xs">
-          {about.join(" ")}
-        </Clipped>
+        <Clipped className="text-muted ml-auto text-xs">{account.plan}</Clipped>
       </div>
       {isOut && isElsewhere ? (
         <p className="flex min-h-7 items-center text-xs">Not signed in</p>
@@ -173,7 +158,15 @@ const Card = ({
       {isOut && !isElsewhere ? (
         <SignedOut account={each} machine={machine} signingIns={signingIns} />
       ) : null}
-      {isOut ? null : <Limits account={each} />}
+      {isOut ? null : <Limits limits={limits} />}
+      {isNamed || readAgo !== null ? (
+        <p className="text-muted mt-auto flex justify-between gap-4 text-xs">
+          {isNamed ? <Clipped>{`On ${placesText(each)}`}</Clipped> : null}
+          {readAgo === null ? null : (
+            <span className="shrink-0">{`Read ${readAgo}`}</span>
+          )}
+        </p>
+      ) : null}
     </li>
   );
 };
@@ -225,7 +218,7 @@ export const Accounts = ({
   const signingIns = useSigningIns();
   const still = useStill(accounts);
   const byName = new Map(machines.map((machine) => [machine.name, machine]));
-  const isNamed = new Set(accounts.map(({ machine }) => machine)).size > 1;
+  const isNamed = machinesOf(accounts).length > 1;
 
   const shown = isOpen ? still : still.slice(0, FIRST_ACCOUNTS);
 
@@ -233,7 +226,7 @@ export const Accounts = ({
   useNextSignIn(
     list,
     signingIns,
-    shown.map(({ account, machine }) => `${machine}/${account.id}`),
+    shown.map(({ on: [{ id, machine }] }) => `${machine}/${id}`),
     more
   );
 
@@ -258,7 +251,9 @@ export const Accounts = ({
     >
       <ul className={ACCOUNT_CARDS} id={cards} ref={list}>
         {shown.flatMap((each) => {
-          const machine = byName.get(each.machine);
+          const machine = each.on
+            .flatMap(({ machine: name }) => byName.get(name) ?? [])
+            .at(0);
 
           return machine === undefined
             ? []
