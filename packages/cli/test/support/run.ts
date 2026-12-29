@@ -6,6 +6,8 @@ import { Host, isWithin } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Locations } from "@devbox/machine/locations.ts";
 import { Output } from "@devbox/machine/output.ts";
+import { Disk } from "@devbox/machine/safe-folder.ts";
+import type { DiskCalls } from "@devbox/machine/safe-folder.ts";
 import { T3Process } from "@devbox/machine/t3-process.ts";
 import type { RunningServer } from "@devbox/machine/t3-process.ts";
 import { BunServices } from "@effect/platform-bun";
@@ -117,6 +119,8 @@ export const devbox = async (
     answers?: readonly string[];
     /** What is piped into it. */
     stdin?: string;
+    /** What it writes dotfiles with, by default this computer's disk. */
+    disk?: DiskCalls;
   } = {}
 ) => {
   const { out, err, asked, output } = capture(options.pick, options.answers);
@@ -140,12 +144,20 @@ const piped = (stdin: string | undefined) =>
 export const layerFor = (
   env: Record<string, string>,
   output: Output["Service"],
-  options: { t3?: RunningServer; machine?: FakeMachine; stdin?: string }
+  options: {
+    t3?: RunningServer;
+    machine?: FakeMachine;
+    stdin?: string;
+    disk?: DiskCalls;
+  }
 ) =>
   Layer.mergeAll(
     Layer.succeed(Output, output),
     Locations.layer,
     machineLayer(options.machine ?? makeMachine()),
+    options.disk === undefined
+      ? Layer.empty
+      : Layer.succeed(Disk, options.disk),
     HubStore.layer.pipe(Layer.provide(Locations.layer)),
     Layer.succeed(T3Process, {
       running: Effect.succeed(Option.fromUndefinedOr(options.t3)),

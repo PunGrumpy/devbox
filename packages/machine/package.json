@@ -27,6 +27,7 @@
     "./database.ts": "./src/database.ts",
     "./errors.ts": "./src/errors.ts",
     "./dotfiles.ts": "./src/dotfiles.ts",
+    "./dotfiles-here.ts": "./src/dotfiles-here.ts",
     "./fields.ts": "./src/fields.ts",
     "./fleet.ts": "./src/fleet.ts",
     "./herdr.ts": "./src/herdr.ts",

@@ -15,6 +15,7 @@ import { Effect, Option, Schedule, Schema } from "effect";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { settleDotfiles } from "./dotfiles-settle.ts";
 import { browserSandboxEnv } from "./plan.ts";
 import { freePort, proxy } from "./proxy.ts";
 import { postStart } from "./setup.ts";
@@ -61,6 +62,8 @@ export const serve = Command.make("serve", serveFlags, (flags) =>
     if (!(yield* exists(t3))) {
       return yield* new T3Missing({ path: t3 });
     }
+
+    yield* settleDotfiles(home, config.data);
 
     const sandbox = (yield* host.run(["unshare", "-Ur", "true"])).code === 0;
 
