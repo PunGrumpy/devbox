@@ -8,7 +8,7 @@ import {
 } from "@devbox/machine/sign-in.ts";
 import { Schema } from "effect";
 
-import { recordIn } from "../src/hub/record.ts";
+import { askedOf, recordIn } from "../src/hub/record.ts";
 import {
   CLAUDE_LINK,
   CODEX_CODE,
@@ -194,6 +194,17 @@ describe.each(HUBS)("the sign-in of an account, over %s", (_hub, hubOver) => {
       expect(readJson(ErrorSaid, String(reply.body)).error).toContain(says);
     }
   );
+});
+
+test("the hub writes down no code, whatever a sign-in is asked with", () => {
+  const asked = askedOf("edge-7", "sign-in", {
+    act: "code",
+    name: ACCOUNT,
+    token: GOOD_CODE,
+  });
+
+  expect(JSON.stringify(asked)).toContain(ACCOUNT);
+  expect(JSON.stringify(asked)).not.toContain(GOOD_CODE);
 });
 
 describe.each(HUBS)("the record of a sign-in, over %s", (_hub, hubOver) => {
