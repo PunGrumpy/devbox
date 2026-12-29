@@ -24,6 +24,7 @@ import type { FileSystem } from "effect";
 import { TestClock } from "effect/testing";
 
 import { cleanReader } from "../src/clean/reader.ts";
+import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { t3Reader } from "../src/machine/t3-reader.ts";
 import { connectAgent, HELLO } from "./support/agent.ts";
 import type { FakeAgent, Json } from "./support/agent.ts";
@@ -371,6 +372,7 @@ describe("a workspace request devboxd forwards", () => {
             t3Port: 3773,
             t3Host: "127.0.0.1",
             cleanReader,
+            skillsReader: newSkillsReader(),
             t3Reader,
           })
         );

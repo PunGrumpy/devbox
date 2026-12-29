@@ -15,6 +15,7 @@ import type {
   OtherAgents,
   Run,
   SelfKind,
+  SkillsHere,
   Users,
 } from "@devbox/machine/vitals.ts";
 import {
@@ -34,6 +35,8 @@ import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
 import { fitStorage, STORAGE_BYTES } from "./clean.ts";
 import type { CleanReader } from "./clean.ts";
 import { runsHere } from "./runs.ts";
+import { fitSkills, SKILLS_BYTES } from "./skills.ts";
+import type { SkillsReader } from "./skills.ts";
 import { fitT3, roomToName, t3Said } from "./t3-reader.ts";
 import type { T3Reader, T3Said } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
@@ -53,6 +56,7 @@ export interface ReportOptions {
   readonly t3: Option.Option<string>;
   readonly t3Reader: T3Reader;
   readonly cleanReader: CleanReader;
+  readonly skillsReader: SkillsReader;
   /** What `t3os doctor` last found, as `doctorHere` keeps it. */
   readonly doctor: () => Option.Option<Doctor>;
 }
@@ -124,6 +128,7 @@ interface Found {
   readonly dotfiles: DotfilesHere | null | undefined;
   readonly otherAgents: OtherAgents | undefined;
   readonly runs: readonly Run[];
+  readonly skills: SkillsHere;
   readonly storage: Option.Option<Storage>;
   readonly t3Seen: T3Said;
   readonly users: Users | null;
@@ -138,6 +143,7 @@ type Fitted = Pick<
   | "dotfiles"
   | "otherAgents"
   | "runs"
+  | "skills"
   | "storage"
   | "t3Work"
   | "users"
@@ -166,6 +172,7 @@ const fitting = (
     dotfiles,
     otherAgents,
     runs,
+    skills,
     storage,
     t3Seen,
     users,
@@ -197,13 +204,21 @@ const fitting = (
 
   const withDotfiles = said ?? checked;
 
+  const withSkills =
+    [SKILLS_BYTES, 0]
+      .map((most) => ({
+        ...withDotfiles,
+        skills: fitSkills(skills, most, sizeOf),
+      }))
+      .find((some) => hasRoom(some)) ?? withDotfiles;
+
   const told =
     Option.toArray(storage)
       .map((each) => ({
-        ...withDotfiles,
+        ...withSkills,
         storage: fitStorage(each, STORAGE_BYTES, sizeOf),
       }))
-      .find((some) => hasRoom(some)) ?? withDotfiles;
+      .find((some) => hasRoom(some)) ?? withSkills;
 
   const withUsers =
     sharesOf(usersBytes)
@@ -285,6 +300,7 @@ export type HalfOptions = Pick<
   | "devbox"
   | "doctor"
   | "home"
+  | "skillsReader"
   | "t3Host"
   | "t3Port"
   | "t3"
@@ -293,7 +309,7 @@ export type HalfOptions = Pick<
 
 const workspaceRead = (options: HalfOptions) =>
   Effect.gen(function* () {
-    const { cleanReader, home, t3Reader } = options;
+    const { cleanReader, home, skillsReader, t3Reader } = options;
     const askRex = yield* Effect.cached(rexHere(home));
 
     const [
@@ -314,6 +330,7 @@ const workspaceRead = (options: HalfOptions) =>
       dotfiles,
       otherAgents,
       cleaning,
+      skills,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -333,8 +350,9 @@ const workspaceRead = (options: HalfOptions) =>
         dotfilesHere(options.home),
         otherAgentsHere({ home, t3Reader, rex: askRex }),
         cleanReader.now(home),
+        skillsReader.now(home),
       ],
-      { concurrency: 17 }
+      { concurrency: 18 }
     );
 
     const rex = rexSeen?.rex ?? null;
@@ -373,6 +391,7 @@ const workspaceRead = (options: HalfOptions) =>
       backupSetup,
       dotfiles,
       otherAgents,
+      skills,
       storage: Option.map(cleaning, (now) => now.storage),
       half: os === null ? backedUp : { ...backedUp, os },
       doctor: options.doctor(),
@@ -430,8 +449,8 @@ const encodeHalf = (workspace: WorkspaceHalf) =>
 
 /**
  * The workspace's half as the line the agent sends devboxd, or none when it does not fit
- * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users, its dotfiles, what
- * can be cleared, what `t3os doctor` found and how its backups are set up.
+ * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users, its dotfiles, its
+ * skills, what can be cleared, what `t3os doctor` found and how its backups are set up.
  */
 export const halfHere = (options: HalfOptions) =>
   Effect.map(workspaceRead(options), ({ half, ...seen }) => {

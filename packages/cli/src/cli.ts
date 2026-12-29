@@ -24,6 +24,7 @@ import { copy } from "./machine/copy.ts";
 import { dotfiles } from "./machine/dotfiles.ts";
 import { link } from "./machine/link.ts";
 import { serve } from "./machine/serve.ts";
+import { newSkillsReader } from "./machine/skills-here.ts";
 import { t3Reader } from "./machine/t3-reader.ts";
 import { up } from "./machine/up.ts";
 import { update } from "./machine/update.ts";
@@ -33,7 +34,7 @@ import { moveThreads } from "./migrate/move-threads.ts";
 import { renameRoot } from "./migrate/rename-root.ts";
 import { provision } from "./provision/command.ts";
 
-const readers = { cleanReader, t3Reader };
+const readers = { cleanReader, skillsReader: newSkillsReader(), t3Reader };
 
 export const devbox = Command.make("devbox").pipe(
   Command.withDescription(

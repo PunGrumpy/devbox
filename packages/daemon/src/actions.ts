@@ -63,6 +63,7 @@ import type {
   Run,
   RunWhat,
   SelfKind,
+  SkillsHere,
   UnitStatus,
   Users,
   Vitals,
@@ -131,6 +132,7 @@ export type ReplyBody =
       readonly dotfiles: DotfilesHere | null | undefined;
       /** Left out of the answer where devbox cannot see the machine's processes. */
       readonly otherAgents: OtherAgents | undefined;
+      readonly skills: SkillsHere;
       /** Left out of the answer where devbox cannot look at what fills the machine, as on a Mac. */
       readonly storage: Storage | undefined;
     };

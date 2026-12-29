@@ -14,6 +14,7 @@ import { WorkspaceFrame } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
 
 import { cleanReader } from "../src/clean/reader.ts";
+import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { t3Reader } from "../src/machine/t3-reader.ts";
 import { recordFile, recordedUp } from "./support/files.ts";
 import { makeMachine, ok, SELF, UNIT_SELF } from "./support/host.ts";
@@ -206,6 +207,7 @@ describe("devbox up on a machine devboxd carries for this user", () => {
         t3Host: "127.0.0.1",
         t3Port: 3773,
         cleanReader,
+        skillsReader: newSkillsReader(),
         t3Reader,
       })
     );
