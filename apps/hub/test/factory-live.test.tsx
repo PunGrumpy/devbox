@@ -18,8 +18,13 @@ const { createRoot } = await import("react-dom/client");
 const { Factory } = await import("@/components/factory");
 const { factoryPart } = await import("@/components/factory-part");
 const { floorPreference } = await import("@/lib/factory-view");
+const { factoryLook, PRESETS } = await import("@/lib/factory-look");
+
+const [, { look: PLAN }] = PRESETS;
 
 await factoryPart.ask();
+
+factoryLook.choose(PLAN);
 
 const NOW = Date.parse(READ_AT);
 const POLL_MS = 15_000;
@@ -84,6 +89,7 @@ afterEach(async () => {
   wantStill(false);
   localStorage.clear();
   floorPreference.choose("shown");
+  factoryLook.choose(PLAN);
 });
 
 afterAll(async () => {

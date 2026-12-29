@@ -4,37 +4,16 @@ import { Drawing, Fronts } from "@/components/factory-drawing";
 import { Labels } from "@/components/factory-labels";
 import { Symbols } from "@/components/factory-marks";
 import { Places } from "@/components/factory-places";
+import { quietSaid } from "@/components/factory-quiet";
 import { Sheets } from "@/components/factory-sheet";
 import { useRowFocus } from "@/components/row-focus";
 import type { DrawnFloor } from "@/components/use-drawn-floor";
 import { useFlights } from "@/components/use-flights";
 import { useSame } from "@/components/use-same";
 import type { FleetAccount } from "@/lib/accounts";
-import { quietReason } from "@/lib/agents";
-import type { QuietReason } from "@/lib/agents";
 import type { Piece, WorkFilter } from "@/lib/factory";
 import type { Ground } from "@/lib/floor";
-import { lastSeen } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-
-const QUIET = {
-  offline: "Offline.",
-  oldDevbox: "Its devbox is too old to say which agents run.",
-  rexSilent: "Rex says nothing here.",
-  rexStopped: "Rex is not running here.",
-  t3Unread: "devbox cannot read T3 Code here.",
-} satisfies Record<QuietReason, string>;
-
-const quietSaid = (machine: Machine, now: number) => {
-  const reason = quietReason(machine);
-  const seen = lastSeen(machine, now);
-
-  if (reason === "offline" && seen !== null) {
-    return `Offline, last seen ${seen}.`;
-  }
-
-  return reason === null ? null : QUIET[reason];
-};
 
 const marksOf = (piece: Piece) =>
   piece.kind === "agent"

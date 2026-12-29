@@ -7,6 +7,7 @@ import { factoryPart } from "@/components/factory-part";
 import { Nav } from "@/components/sidebar";
 import { threadKey } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
+import { factoryLook, PRESETS } from "@/lib/factory-look";
 import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
 
@@ -15,7 +16,11 @@ import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { atWork, other, READ_AT, thread } from "./support/work";
 
+const [, { look: PLAN }] = PRESETS;
+
 await factoryPart.ask();
+
+factoryLook.choose(PLAN);
 
 const NOW = Date.parse(READ_AT);
 
@@ -383,11 +388,11 @@ describe("the floor on the Factory page", () => {
     expect(textOf(html)).toContain("40 more machines show no agent.");
   });
 
-  test("is not there where the hub has no machine to draw", () => {
+  test("says so where the hub has no machine to draw", () => {
     const html = page([]);
 
     expect(html).not.toContain("factory-floor");
-    expect(html).not.toContain("Hide floor");
+    expect(textOf(html)).toContain("No machine has a room here yet.");
   });
 });
 

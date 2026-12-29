@@ -414,6 +414,280 @@
     }
   }
 
+  /* The world has no frame: it stands on the page, and its own ground is its edge. */
+  .factory-world {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    user-select: none;
+
+    > canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      opacity: 0;
+      transition: opacity var(--speed-enter) var(--ease-out);
+    }
+
+    > canvas:active {
+      cursor: grabbing;
+    }
+
+    &[data-ready] > canvas {
+      opacity: 1;
+    }
+
+    &:not([data-ready]) :is(.factory-name, .factory-strings) {
+      opacity: 0;
+    }
+  }
+
+  .factory-strings {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+
+    line {
+      stroke: color-mix(in srgb, var(--fg) 62%, var(--surface));
+    }
+
+    circle {
+      fill: var(--fg);
+      stroke: var(--surface);
+      stroke-width: 1.5;
+    }
+  }
+
+  .factory-name {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    max-width: 13rem;
+    height: 1.75rem;
+    padding-inline: 0.5rem;
+    color: var(--fg);
+    white-space: nowrap;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-row);
+
+    @media (pointer: coarse) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -0.5rem -0.25rem;
+      }
+    }
+
+    &:is([aria-current], [data-over]) {
+      z-index: 1;
+      border-color: var(--fg);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        z-index: 1;
+        border-color: var(--fg);
+      }
+    }
+  }
+
+  :is(.factory-name, .factory-strings :is(line, circle)) {
+    transition: opacity var(--speed-turn) var(--ease-out);
+  }
+
+  /* A name with no place is out of sight and not out of reach: it shows itself to the keyboard. */
+  .factory-world :is([data-off], [data-off] *),
+  .factory-world[data-away] :is(.factory-name, .factory-strings) {
+    pointer-events: none;
+
+    &:not(:focus-visible) {
+      opacity: 0;
+    }
+  }
+
+  .factory-asks {
+    min-width: 1rem;
+    height: 1rem;
+    padding-inline: 0.25rem;
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    color: var(--page);
+    text-align: center;
+    background: var(--destructive);
+    border-radius: var(--radius-row);
+  }
+
+  .factory-aside {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    padding: 0.25rem 0.5rem;
+    margin-top: 0.25rem;
+    color: var(--page);
+    pointer-events: none;
+    background: var(--fg);
+    border-radius: var(--radius-row);
+    opacity: 0;
+
+    :is([data-over], :hover, :focus-visible) > & {
+      opacity: 1;
+    }
+  }
+
+  .factory-tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    pointer-events: none;
+
+    > span {
+      display: flex;
+      gap: 0.5rem;
+      width: max-content;
+      max-width: 16rem;
+      padding: 0.25rem 0.5rem;
+      color: var(--page);
+      white-space: nowrap;
+      background: var(--fg);
+      border-radius: var(--radius-row);
+      transform: translate(-50%, -100%);
+    }
+
+    > span > :last-child {
+      opacity: 0.7;
+    }
+  }
+
+  .factory-back {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 2;
+    background: var(--surface);
+  }
+
+  /* It says so only where the world takes longer than a glance. */
+  .factory-opening {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    animation: factory-says var(--speed-enter) 400ms backwards;
+  }
+
+  @keyframes factory-says {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .factory-bare {
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+  }
+
+  .factory-presets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .factory-preset {
+    display: flex;
+    flex-direction: column;
+    padding: 0.25rem 0.25rem 0.5rem;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    transition: border-color var(--speed-quick);
+
+    > span:not([aria-hidden]) {
+      padding-inline: 0.5rem;
+    }
+
+    > [aria-hidden] {
+      margin-bottom: 0.5rem;
+    }
+
+    &:has(:checked) {
+      border-color: var(--fg);
+      box-shadow: inset 0 0 0 1px var(--fg);
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--fg);
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--muted);
+      }
+
+      &:has(:checked):hover {
+        border-color: var(--fg);
+      }
+    }
+  }
+
+  .factory-preset-market,
+  .factory-preset-plan {
+    display: block;
+    width: 100%;
+    aspect-ratio: 8 / 5;
+    border-radius: var(--radius-row);
+  }
+
+  .factory-preset-market {
+    background: url("./looks/night-market.webp") center / cover;
+  }
+
+  .factory-preset-plan {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-linecap: round;
+    background: var(--ground);
+  }
+
+  /* On a phone the look is a sheet over the lower half, so the world is in view over it. */
+  @media (width < 40rem) {
+    .factory-look {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 20;
+      max-height: 50svh;
+      padding: 0.75rem 1rem calc(1rem + env(safe-area-inset-bottom));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      border-top-left-radius: var(--radius-card);
+      border-top-right-radius: var(--radius-card);
+      animation: factory-rises var(--speed-drawer) var(--ease-drawer);
+    }
+
+    .factory-presets {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @keyframes factory-rises {
+    from {
+      translate: 0 100%;
+    }
+  }
+
   .factory-floor {
     position: relative;
     box-sizing: content-box;

@@ -24,8 +24,10 @@ import { boardSilence, requestBoard } from "@/lib/board";
 import { isTakenElsewhere, keyOf } from "@/lib/chords";
 import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
 import { goneFocus } from "@/lib/page-focus";
+import { createPart } from "@/lib/part";
 import { hrefOf, router } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
+import { themePreference } from "@/lib/view";
 
 /**
  * What the Factory page uses of the hub's components, addresses and stores, handed to its code once
@@ -58,6 +60,7 @@ export const HUB_PARTS = {
   Tip,
   ToolSearch,
   boardSilence,
+  createPart,
   floorPreference,
   goneFocus,
   hrefOf,
@@ -66,6 +69,7 @@ export const HUB_PARTS = {
   markSignedOut,
   requestBoard,
   router,
+  themePreference,
 };
 
 export type HubParts = typeof HUB_PARTS;
