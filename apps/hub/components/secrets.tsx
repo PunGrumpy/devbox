@@ -20,6 +20,7 @@ import {
 import { SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { SecretEditor, useRows } from "@/components/secret-editor";
+import { Unread } from "@/components/unread-lines";
 import { requestSecret } from "@/lib/project-ops";
 import { secretsFile } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
@@ -308,20 +309,31 @@ const Names = ({
     </ul>
   );
 
-const NONE = <p className="text-muted p-4 text-sm">None set.</p>;
+const None = ({
+  project: { secrets, unreadLines },
+}: Pick<WritableProps, "project">) =>
+  secrets.length === 0 && unreadLines === undefined ? (
+    <p className="text-muted p-4 text-sm">None set.</p>
+  ) : null;
+
+const Trouble = ({ project }: Pick<WritableProps, "project">) =>
+  project.unreadLines === undefined ? null : (
+    <Unread lines={project.unreadLines} project={project} />
+  );
+
+const countOf = ({ secrets, unreadLines }: Project) =>
+  unreadLines === undefined ? String(secrets.length) : `${secrets.length} read`;
 
 const Readable = ({ project }: Pick<WritableProps, "project">) => (
   <Panel
     flush
     foot={<CardFoot note={<ByHand project={project} />} />}
-    meta={String(project.secrets.length)}
+    meta={countOf(project)}
     title="Secrets"
   >
-    {project.secrets.length === 0 ? (
-      NONE
-    ) : (
-      <Names control={null} project={project} />
-    )}
+    <Trouble project={project} />
+    <Names control={null} project={project} />
+    <None project={project} />
   </Panel>
 );
 
@@ -383,12 +395,13 @@ const Writable = ({ allowed, onDeploy, project }: WritableProps) => {
           ) : null}
         </CardFoot>
       }
-      meta={String(project.secrets.length)}
+      meta={countOf(project)}
       title="Secrets"
     >
+      <Trouble project={project} />
       <Names control={allowed ? control : null} project={project} />
       {open ? <SecretEditor busy={busy} rows={rows} /> : null}
-      {!open && project.secrets.length === 0 ? NONE : null}
+      {open ? null : <None project={project} />}
     </Panel>
   );
 };
@@ -397,7 +410,8 @@ const Writable = ({ allowed, onDeploy, project }: WritableProps) => {
  * The names of a project's secrets. Where its machine lets the hub write them, each can be replaced
  * or removed, and new ones typed or pasted as a whole `.env`. The browser seals every value before
  * it is sent, and they go one after another, since each is a request of its own. The first one the machine
- * does not take stays in its row, with those after it.
+ * does not take stays in its row, with those after it. Lines of the file its machine cannot read come
+ * before the names.
  */
 export const Secrets = (props: WritableProps) =>
   canSeal() ? <Writable {...props} /> : <Readable project={props.project} />;

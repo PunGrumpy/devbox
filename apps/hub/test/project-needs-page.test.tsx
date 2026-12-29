@@ -499,6 +499,50 @@ describe("a project's secrets", () => {
     expect(said()).not.toContain("Give it a value.");
   });
 
+  test.each([
+    ["lets the hub write them", EDGE],
+    ["does not", allowing("edge-7", "deploy")],
+  ])(
+    "say which lines of their file cannot be read, beside the names that can, where the machine %s",
+    async (_, machine) => {
+      const unreadLines = {
+        first: [
+          { line: 1, why: 'starts with "export"' },
+          { line: 4, why: 'has no "="' },
+        ],
+        more: 3,
+      };
+
+      listed = [{ ...SHOP, unreadLines }];
+      await mount(`${AT}/settings`, machine);
+
+      expect(said()).toContain(
+        "edge-7 cannot read 5 lines of /etc/devbox/projects/shop.env, so every deploy fails."
+      );
+      expect(said()).toContain('Line 1 starts with "export".');
+      expect(said()).toContain('Line 4 has no "=".');
+      expect(said()).toContain("And 3 lines more.");
+      expect(said()).toContain("Edit the file on edge-7");
+      expect(said()).toContain("OLD_KEY");
+
+      listed = [{ ...SHOP, secrets: [], unreadLines }];
+      await act(async () => {
+        await projectsStore.refresh();
+      });
+
+      expect(said()).toContain('Line 1 starts with "export".');
+      expect(said()).not.toContain("None set.");
+    }
+  );
+
+  test("are none set only where every line of their file could be read", async () => {
+    listed = [{ ...SHOP, secrets: [] }];
+    await mount(`${AT}/settings`, EDGE);
+
+    expect(said()).toContain("None set.");
+    expect(said()).not.toContain("cannot read");
+  });
+
   test("show a name their file sets twice once", async () => {
     listed = [{ ...SHOP, secrets: ["OLD_KEY", "NEW_KEY", "OLD_KEY"] }];
     await mount(`${AT}/settings`, EDGE);

@@ -68,6 +68,14 @@ const watchSchema = z.object({
 /** Whether a project answers its machine, which asks about once a minute from beside the container. */
 export type Watch = z.infer<typeof watchSchema>;
 
+const unreadLinesSchema = z.object({
+  first: z.array(z.object({ line: z.number(), why: z.string() })),
+  more: z.number(),
+});
+
+/** The lines of a project's env file its machine cannot read, by number and what is wrong. */
+export type UnreadLines = z.infer<typeof unreadLinesSchema>;
+
 const projectSchema = z.object({
   backup: z.object({ last: backupSchema, running: z.boolean() }).nullable(),
   data: z.array(z.object({ path: z.string(), volume: z.string() })),
@@ -89,6 +97,7 @@ const projectSchema = z.object({
   secrets: z.array(z.string()).transform((names) => [...new Set(names)]),
   source: sourceSchema,
   spec: seenSpecSchema,
+  unreadLines: unreadLinesSchema.optional(),
   watch: watchSchema.nullable(),
 });
 

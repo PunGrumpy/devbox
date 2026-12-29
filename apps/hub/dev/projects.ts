@@ -466,10 +466,40 @@ const LONG_FOLDERS = Array.from(
 
 const LONG_WHY = `the build stopped at "RUN --mount=type=cache,target=/root/.cache/${"nested/".repeat(9)} bun run build --filter=@example/${LONG_PROJECT}" with code 1`;
 
-const badlyWritten = (project: Project) =>
-  project.name === "api"
+const UNREAD = {
+  first: [
+    { line: 1, why: 'starts with "export"' },
+    { line: 4, why: 'has no "="' },
+    { line: 5, why: 'has no name before the "="' },
+    {
+      line: 9,
+      why: 'needs a name of only A-Z, a-z, 0-9 and "_", with no digit first and no space in it or after it',
+    },
+    { line: 12, why: "is not UTF-8 text" },
+  ],
+  more: 27,
+} satisfies Project["unreadLines"];
+
+const UNREAD_WHY =
+  'line 1 of /etc/devbox/projects/docs.env is not NAME=value: it starts with "export". 31 more lines cannot be read either';
+
+const badlyWritten = (project: Project) => {
+  if (project.name === "docs") {
+    return {
+      ...project,
+      releases: project.releases.map((each) =>
+        each.outcome === "failed"
+          ? { ...each, step: "start", why: UNREAD_WHY }
+          : each
+      ),
+      unreadLines: UNREAD,
+    };
+  }
+
+  return project.name === "api"
     ? { ...project, secrets: [...project.secrets, ...project.secrets] }
     : project;
+};
 
 const worst = () =>
   demo().map((project) => {
