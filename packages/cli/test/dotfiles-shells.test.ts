@@ -36,7 +36,7 @@ describe.skipIf(Bun.which("zsh") === null)("zsh", () => {
       dotFile(".zshenv", "export FROM_SET=yes\n"),
     ]);
 
-    expect(saysOn(m, "zsh", "-ic", 'one; two; echo "$FROM_SET"')).toBe(
+    expect(saysOn(m, "zsh", "-dic", 'one; two; echo "$FROM_SET"')).toBe(
       "set\nown\nyes\n"
     );
   });
