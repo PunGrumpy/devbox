@@ -30,6 +30,7 @@ import {
   enrollCommand,
   isUnread,
   formatMemory,
+  neverRead,
   nextProcessSort,
   opsWith,
   PROCESS_COLUMNS,
@@ -49,8 +50,12 @@ import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
 
-export const NoDaemon = ({ machine }: { machine: Machine }) =>
-  machine.kind === "windows" || machine.kind === "mac" ? (
+export const NoDaemon = ({ machine }: { machine: Machine }) => {
+  if (machine.hostPassedOver !== undefined) {
+    return <EmptyCard>{neverRead(machine.name)}</EmptyCard>;
+  }
+
+  return machine.kind === "windows" || machine.kind === "mac" ? (
     <EmptyCard>
       Services, processes, network and updates need the daemon that runs as
       root, devboxd, on Linux with systemd.
@@ -67,6 +72,7 @@ export const NoDaemon = ({ machine }: { machine: Machine }) =>
       {" on Linux with systemd."}
     </EmptyCard>
   );
+};
 
 /** Over a host on an offline machine or one devboxd has stopped sending: when the hub received it, since every number in it is that old. */
 export const StaleNote = ({
