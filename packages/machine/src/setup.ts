@@ -256,12 +256,12 @@ const isBuiltIn = (id: string) => /^[a-zA-Z]+$/u.test(id);
 const isProposed = (name: string) =>
   /^(?:Claude|Codex)(?: \d{1,4})?$/u.test(name);
 
-const isSame = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-const keyOf = ({ id, kind }: ThingId) => `${kind}/${id.toLowerCase()}`;
+const isSame = (a: string, b: string) =>
+  a === b || (a.length === b.length && a.toLowerCase() === b.toLowerCase());
 
 /** Whether two ids name one thing. */
-export const isSameThing = (a: ThingId, b: ThingId) => keyOf(a) === keyOf(b);
+export const isSameThing = (a: ThingId, b: ThingId) =>
+  a.kind === b.kind && isSame(a.id, b.id);
 
 /** The id an account has in a setup. */
 export const accountThingId = ({
@@ -276,20 +276,15 @@ export const accountOf = (thingId: string) => {
   return { driver: thingId.slice(0, at), id: thingId.slice(at + 1) };
 };
 
-const skillParts = (ref: string) => {
-  const [repo = "", skill] = ref.split("@");
-
-  return { repo: repo.toLowerCase(), skill: skill ?? null };
-};
-
 const covers = (refs: readonly string[], ref: string) => {
-  const wanted = skillParts(ref);
+  const [repo = ""] = ref.split("@");
+  const skill = ref.slice(repo.length);
 
-  return refs.some((other) => {
-    const { repo, skill } = skillParts(other);
-
-    return repo === wanted.repo && (skill === null || skill === wanted.skill);
-  });
+  return refs.some((other) =>
+    other.includes("@")
+      ? skill !== "" && other.endsWith(skill) && isSame(other, ref)
+      : isSame(other, repo)
+  );
 };
 
 const skillsOn = ({ chosen }: MachineHere) => {
@@ -487,11 +482,17 @@ const thingsOn = (machine: MachineHere) => {
   ].filter((thing) => thing.kind === "skill" || has(thing));
 };
 
-const numberOn = (machine: MachineHere, { id, kind }: ThingId) =>
-  kind === "account"
-    ? accountsOn(machine)?.find((each) => isSame(accountThingId(each), id))
-        ?.sameAs
-    : undefined;
+const numberOn = (machine: MachineHere, { id, kind }: ThingId) => {
+  if (kind !== "account") {
+    return;
+  }
+
+  const wanted = accountOf(id);
+
+  return accountsOn(machine)?.find(
+    (each) => isSame(each.id, wanted.id) && isSame(each.driver, wanted.driver)
+  )?.sameAs;
+};
 
 const mostOf = (numbers: readonly number[]) => {
   const count = (number: number) =>
@@ -540,20 +541,21 @@ const isOneAccount = (a: ThingId, b: ThingId) =>
   b.kind === "account" &&
   isSame(accountOf(a.id).id, accountOf(b.id).id);
 
-const holds = (
-  { number, thing }: Listed,
-  other: ThingId,
-  machine: MachineHere
-) => {
-  if (thing.kind === "skill" && other.kind === "skill") {
-    return covers([thing.id], other.id);
-  }
+const keyOf = ({ id, kind }: ThingId) =>
+  `${kind}/${(kind === "account" ? accountOf(id).id : id).toLowerCase()}`;
 
-  return (
-    isSameThing(thing, other) ||
-    isOneAccount(thing, other) ||
-    (number !== undefined && numberOn(machine, other) === number)
+const holderOf = (list: readonly Listed[]) => {
+  const keys = new Set(list.map(({ thing }) => keyOf(thing)));
+  const numbers = new Set(list.map(({ number }) => number));
+
+  const skills = list.flatMap(({ thing: { id, kind } }) =>
+    kind === "skill" ? [id] : []
   );
+
+  return ({ number, thing }: Listed) =>
+    thing.kind === "skill"
+      ? covers(skills, thing.id)
+      : keys.has(keyOf(thing)) || (number !== undefined && numbers.has(number));
 };
 
 const waitOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
@@ -605,6 +607,8 @@ export const standingsOf = (setup: Setup, machines: readonly MachineHere[]) => {
       (thing) => ({ thing, number: numberOf(judging, thing) }) satisfies Listed
     );
 
+  const holds = holderOf(listedThings);
+
   return setup.machines.map(({ name }) => {
     const machine = judging.byName.get(name.toLowerCase());
     const there = machine === undefined ? [] : thingsOn(machine);
@@ -622,7 +626,7 @@ export const standingsOf = (setup: Setup, machines: readonly MachineHere[]) => {
     const found = there.filter(
       (thing) =>
         machine !== undefined &&
-        !listedThings.some((item) => holds(item, thing, machine)) &&
+        !holds({ thing, number: numberOn(machine, thing) }) &&
         keepOf(judging, name, thing) === undefined
     );
 
