@@ -727,8 +727,13 @@ describe("a poll", () => {
   });
 });
 
+const ENOUGH_FOR_MANY_SLICES = 24;
+
 describe("a large map", () => {
-  const webs = Array.from({ length: 12 }, (_, each) => `web-${each}`);
+  const webs = Array.from(
+    { length: ENOUGH_FOR_MANY_SLICES },
+    (_, each) => `web-${each}`
+  );
 
   const databases = webs.map((name) =>
     database(`${name}-db`, {
