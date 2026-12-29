@@ -1,5 +1,5 @@
 import { exactTime } from "@/lib/activity";
-import { countText, listed } from "@/lib/count";
+import { countText, either, listed } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 import { leastFor, may, ROLES, roleSentence } from "@/lib/roles";
@@ -91,11 +91,6 @@ export const withheldOf = (
     ? null
     : ({ ops: reached, why: "not-allowed" } satisfies Withheld);
 };
-
-const either = (ops: readonly string[]) =>
-  ops.length < 2
-    ? ops.join("")
-    : `${ops.slice(0, -1).join(", ")} or ${ops.at(-1)}`;
 
 const WITHHELD = {
   "no-daemon": (name) =>

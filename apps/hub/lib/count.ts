@@ -10,3 +10,9 @@ export const listed = (names: readonly string[]) =>
   names.length < 2
     ? names.join("")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/** `names` as a choice in a sentence, such as "a, b or c". */
+export const either = (names: readonly string[]) =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
