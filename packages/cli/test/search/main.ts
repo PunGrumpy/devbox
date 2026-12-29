@@ -8,6 +8,7 @@ import { connections } from "./connections.ts";
 import { daemon } from "./daemon.ts";
 import { databases, restores } from "./databases.ts";
 import { disks } from "./disks.ts";
+import { dotfiles } from "./dotfiles.ts";
 import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
@@ -64,6 +65,7 @@ const SEARCHES = new Map<string, Look>([
   ["storage", searching(storage)],
   ["connections", searching(connections)],
   ["visitors", searching(visitors)],
+  ["dotfiles", searching(dotfiles)],
 ]);
 
 process.exit(await runSearch(SEARCHES));
