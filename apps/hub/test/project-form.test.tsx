@@ -434,7 +434,7 @@ describe("setting a project up", () => {
 
     expect(field("Branch")).toBeNull();
     expect(said()).not.toContain("too old");
-    expect(said()).toContain("does not allow project");
+    expect(said()).toContain("core-4 does not allow");
   });
 
   test("does not write over a project of the same name", async () => {
