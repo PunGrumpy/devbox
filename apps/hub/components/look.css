@@ -24,7 +24,7 @@
     flex-direction: column;
     gap: 0.5rem;
     min-width: 0;
-    scroll-margin-block: 4rem 1rem;
+    scroll-margin-block: 1rem;
   }
 
   .look-title {
@@ -335,6 +335,15 @@
     }
   }
 
+  /* What the keyboard goes to stops under the head of the panel, and not behind. */
+  html:has(.factory[data-looking][data-beside]) {
+    scroll-padding-top: 3rem;
+
+    @media (width < 60rem) {
+      scroll-padding-top: 6.5rem;
+    }
+  }
+
   /* Over the panel the world stays in view as a person goes down it. */
   .factory[data-looking]:not([data-beside]) > .factory-side {
     position: sticky;
@@ -353,7 +362,7 @@
     }
   }
 
-  /* So what the keyboard goes to stops under both of them, and not behind. */
+  /* Here it stops under both of them. */
   @media (width >= 40rem) {
     html:has(.factory[data-looking]:not([data-beside])) {
       scroll-padding-top: calc(50vh + 3rem);
