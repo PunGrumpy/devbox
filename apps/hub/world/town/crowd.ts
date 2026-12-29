@@ -16,6 +16,9 @@ import type { Character, Things } from "@/world/town/trade";
 const FINE = 90;
 const LEAST = 12;
 const HAS_PICTURE = { blob: false, crowd: false, cut: true, print: true };
+
+type Shadow = "none" | "only" | "own";
+
 const FLAT = [-Math.PI / 2, 0, 0] satisfies Vec3;
 const WHITE = 0xff_ff_ff;
 
@@ -97,13 +100,15 @@ export const createCrowd = (
   const add = (
     name: string,
     geometry: BufferGeometry,
-    kind: keyof typeof HAS_PICTURE
+    kind: keyof typeof HAS_PICTURE,
+    shadow: Shadow = kind === "crowd" ? "own" : "none"
   ) => {
     const batch = createBatch(geometry, {
       most,
       name,
-      depth: kind === "crowd" ? materials.depth : undefined,
+      depth: shadow === "none" ? undefined : materials.depth,
       isCut: HAS_PICTURE[kind],
+      isShade: shadow === "only",
       material: materials[kind],
     });
 
@@ -113,8 +118,14 @@ export const createCrowd = (
     return batch;
   };
 
-  const arms = add("arms", things.arm(isFine), "crowd");
-  const legs = add("legs", things.leg(isFine), "crowd");
+  const shades =
+    things.shade === undefined
+      ? null
+      : add("shades", things.shade(), "crowd", "only");
+
+  const ofPeople = shades === null ? "own" : "none";
+  const arms = add("arms", things.arm(isFine), "crowd", ofPeople);
+  const legs = add("legs", things.leg(isFine), "crowd", ofPeople);
 
   const faces = add(
     "faces",
@@ -158,7 +169,12 @@ export const createCrowd = (
   const more = new Map(
     Object.entries(things.more ?? {}).map(([name, geometry]) => [
       name,
-      add(name, geometry(), "crowd"),
+      add(
+        name,
+        geometry(),
+        "crowd",
+        things.small?.has(name) === true ? "none" : "own"
+      ),
     ])
   );
 
@@ -177,7 +193,7 @@ export const createCrowd = (
       return had;
     }
 
-    const batch = add(id, geometry(isFine), "crowd");
+    const batch = add(id, geometry(isFine), "crowd", ofPeople);
 
     bodies.set(id, batch);
 
@@ -258,6 +274,7 @@ export const createCrowd = (
 
       placed(own, [x, y, z], [lean, yaw, roll], [size, size * squash, size]);
       bodyOf(character).add(own, appInk(host), here);
+      shades?.add(own, undefined, here);
 
       for (const side of SIDES) {
         const isLeft = side < 0;
@@ -311,6 +328,8 @@ export const createCrowd = (
       for (const batch of bodies.values()) {
         batch.reserve(people);
       }
+
+      shades?.reserve(people);
 
       for (const batch of [arms, legs]) {
         batch.reserve(people * 2);

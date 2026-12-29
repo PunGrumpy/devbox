@@ -47,6 +47,10 @@ export interface Things {
   /** What else the people of a world have about them, by the name their poses put it down under. */
   readonly more?: Readonly<Record<string, () => BufferGeometry>>;
   readonly parcel: () => BufferGeometry;
+  /** One simple body that throws the shadow of everybody. Without it each throws its own. */
+  readonly shade?: () => BufferGeometry;
+  /** Which of `more` are too small for a shadow. */
+  readonly small?: ReadonlySet<string>;
   readonly torn: () => BufferGeometry;
 }
 
