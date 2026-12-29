@@ -41,6 +41,7 @@ export const WAIT_MS = {
   "remove-project": LONG_MS,
   "restart-unit": LONG_MS,
   "save-dotfiles": LONG_MS,
+  setups: SHORT_MS,
   "sign-in": SHORT_MS,
   "take-down": TUNNEL_MS,
   unpublish: TUNNEL_MS,

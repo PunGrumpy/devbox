@@ -75,38 +75,49 @@ export const accountToAsk = (
 // WARNING: this is `accountHome` in packages/machine/src/accounts.ts, and page-copy.test.ts holds the two together.
 const homeOf = (id: string) => `~/.agent-accounts/${id}`;
 
-const SIGN_IN = {
-  claudeAgent: { command: "claude auth login", home: "CLAUDE_CONFIG_DIR" },
-  codex: { command: "codex login --device-auth", home: "CODEX_HOME" },
-} satisfies Record<AccountDriver, { command: string; home: string }>;
+const LOGIN = {
+  claudeAgent: {
+    home: "CLAUDE_CONFIG_DIR",
+    in: "claude auth login",
+    out: "claude auth logout",
+  },
+  codex: {
+    home: "CODEX_HOME",
+    in: "codex login --device-auth",
+    out: "codex logout",
+  },
+} satisfies Record<AccountDriver, Record<"home" | "in" | "out", string>>;
 
-/**
- * The command that signs an account in on its own machine, or null for one whose home devbox did not
- * make and the page does not know. An id a shell could read as more than a word gets none.
- */
-export const signInCommand = ({
-  driver,
-  home,
-  id,
-}: {
-  driver: string;
-  home?: "account" | "default";
-  id: string;
-}) => {
+interface AtHome {
+  readonly driver: string;
+  readonly home?: "account" | "default";
+  readonly id: string;
+}
+
+const loginCommand = ({ driver, home, id }: AtHome, way: "in" | "out") => {
   const known = accountDriverOf(driver);
 
   if (known === null || home === undefined) {
     return null;
   }
 
-  const { command, home: variable } = SIGN_IN[known];
+  const login = LOGIN[known];
 
   if (home === "default") {
-    return command;
+    return login[way];
   }
 
-  return isAccountId(id) ? `${variable}=${homeOf(id)} ${command}` : null;
+  return isAccountId(id) ? `${login.home}=${homeOf(id)} ${login[way]}` : null;
 };
+
+/**
+ * The command that signs an account in on its own machine, or null for one whose home devbox did not
+ * make and the page does not know. An id a shell could read as more than a word gets none.
+ */
+export const signInCommand = (account: AtHome) => loginCommand(account, "in");
+
+/** The command that ends the login of an account on its own machine, or null as `signInCommand`. */
+export const signOutCommand = (account: AtHome) => loginCommand(account, "out");
 
 const MOST_ACCOUNTS = 32;
 const MOST_BODY_BYTES = 4096;

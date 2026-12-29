@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { Ask, RunOn, useAnchor, useFocusNext } from "@/components/actions";
 import { SystemMark } from "@/components/brand";
-import { Progress, useCopying } from "@/components/copy-setup";
+import { Progress, useCopying } from "@/components/copy-progress";
 import { SMALL_ACTION } from "@/components/frame";
 import { TEXT_LINK } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";

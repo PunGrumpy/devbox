@@ -36,7 +36,6 @@ import { SetupSection, useApply } from "@/components/setup";
 import { UsersTab } from "@/components/users";
 import { newestRun } from "@/lib/activity";
 import type { Item } from "@/lib/attention";
-import { copyChoices } from "@/lib/copy-menu";
 import { missingCount } from "@/lib/drift";
 import { countWords, daemonHubOf, glanceOf } from "@/lib/host";
 import { upFor } from "@/lib/machines";
@@ -45,6 +44,7 @@ import { MACHINE_TABS, TAB_LABEL } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
+import { shareChoices } from "@/lib/share-menu";
 import type { SkillRef } from "@/lib/skills";
 import { whatItIs } from "@/lib/summary";
 import type { MachineUsage } from "@/lib/usage";
@@ -175,7 +175,7 @@ export const MachineActions = ({
     <ActionMenu
       actions={[...actions, ...offered]}
       control={action}
-      first={copyChoices(machine)}
+      first={shareChoices(machine)}
       keepMounted
       questions={questions}
     />

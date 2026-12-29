@@ -292,9 +292,25 @@ describe("route", () => {
       { kind: "backups" },
       { kind: "backup-setup" },
       { kind: "backup-setup", machine: "lab/7" },
-      { kind: "copy-setup" },
-      { kind: "copy-setup", to: "edge-9" },
-      { from: "lab/7", kind: "copy-setup", to: "edge 9" },
+      { kind: "setups" },
+      { kind: "setup-form" },
+      { kind: "setup-form", machines: ["lab/7", "edge 9"] },
+      { id: "4a1f0c9e27b3", kind: "setup" },
+      { id: "4a1f0c9e27b3", kind: "setup", part: "changes" },
+      { id: "4a1f0c9e27b3", kind: "setup", part: "join" },
+      {
+        id: "4a1f0c9e27b3",
+        kind: "setup",
+        machine: "edge 9",
+        part: "join",
+      },
+      { id: "4a1f0c9e27b3", kind: "setup", part: "sign-in" },
+      {
+        id: "4a1f0c9e27b3",
+        kind: "setup",
+        machine: "lab/7",
+        part: "sign-in",
+      },
       { kind: "domains" },
       { kind: "releases" },
       { kind: "releases", state: "failed" },
@@ -346,8 +362,36 @@ describe("route", () => {
   test("an address with a version nobody saves names none", () => {
     for (const version of ["0", "-1", "1.5", "newest", "12345678", ""]) {
       expect(
-        parseRoute(`#/dotfiles/4a1f0c9e27b3/use?version=${version}`)
+        parseRoute(`#/setups/4a1f0c9e27b3/files/use?version=${version}`)
       ).toEqual({ kind: "dotfiles", part: "use", set: "4a1f0c9e27b3" });
+    }
+  });
+
+  test("an address of Dotfiles or of Copy a setup opens what holds it now", () => {
+    for (const [former, now] of [
+      ["#/dotfiles/devbox", "#/setups/devbox/files"],
+      ["#/dotfiles/new", "#/setups/new/files"],
+      [
+        "#/dotfiles/4a1f0c9e27b3?file=.zshrc",
+        "#/setups/4a1f0c9e27b3/files?file=.zshrc",
+      ],
+      [
+        "#/dotfiles/4a1f0c9e27b3/use?version=12",
+        "#/setups/4a1f0c9e27b3/files/use?version=12",
+      ],
+      [
+        "#/dotfiles/4a1f0c9e27b3/changes?since=11&version=12",
+        "#/setups/4a1f0c9e27b3/files/changes?since=11&version=12",
+      ],
+      ["#/copy", "#/setups/new"],
+      [
+        "#/copy?from=edge-7&to=edge+9",
+        "#/setups/new?machine=edge-7&machine=edge+9",
+      ],
+      ["#/copy?from=edge-7&to=edge-7", "#/setups/new?machine=edge-7"],
+      ["#/copy?to=lab%2F7", "#/setups/new?machine=lab%2F7"],
+    ] as const) {
+      expect(hrefOf(parseRoute(former))).toBe(now);
     }
   });
 

@@ -18,6 +18,7 @@ import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestAction, trustCommand } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { setAlarm } from "@/lib/alarm";
+import type { Stop } from "@/lib/one-stop";
 import { followFocus, giveFocusBack } from "@/lib/page-focus";
 import { markSignedOut } from "@/lib/store";
 
@@ -356,6 +357,8 @@ interface ActionButtonProps {
   className?: string;
   control: MachineActionControl;
   question?: Question;
+  /** For a button in a list the arrow keys move through, what makes it one of its stops. */
+  stop?: Stop;
 }
 
 /**
@@ -367,6 +370,7 @@ export const ActionButton = ({
   className = ACTION,
   control,
   question,
+  stop,
 }: ActionButtonProps) => {
   const { handleCancel, handleTrigger, state } = control;
   const spec = HUB_ACTIONS[action];
@@ -383,6 +387,7 @@ export const ActionButton = ({
   return (
     <>
       <button
+        {...stop}
         aria-busy={sending}
         aria-expanded={spec.confirm === null ? undefined : confirming}
         className={className}

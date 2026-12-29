@@ -447,7 +447,7 @@ export const ArrivalStep = ({
               ? next
               : {
                   label: "See what is left",
-                  route: { from: from.name, kind: "copy-setup", to: to.name },
+                  route: { kind: "agents", machine: to.name },
                 }
           }
         />
