@@ -20,7 +20,7 @@ const inksOf = (machines: typeof MACHINES, key: string) => {
   const market = planOf({ ...scene, rooms }, 1, null);
   const pieces = piecesOf(market, rooms, OWN_CHOICES);
   const own = pieces.filter((piece) => piece.key === key);
-  const { aDay } = buildPieces(createAtlas(), own).geometry.attributes;
+  const { aDay } = buildPieces(createAtlas(), own, true).geometry.attributes;
   const corners = Array.from({ length: aDay?.count ?? 0 }, (_, at) => at);
 
   return new Set(

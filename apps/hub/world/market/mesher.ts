@@ -85,6 +85,8 @@ const MOST_SHORT = 65_535;
 const BYTE = 255;
 const NORMAL = 127;
 
+const COARSE = { bevel: 0.03, rings: 3, round: 0.7, sides: 4 };
+
 const cornerOf = ({ u0, u1, v0, v1 }: Cell, index: number) =>
   [index === 1 || index === 2 ? u1 : u0, index > 1 ? v1 : v0] satisfies Vec2;
 
@@ -101,8 +103,11 @@ const nightOf = ({ glow = 0, shine = 0 }: Glow) =>
  * height, from the foot up. A `bar` goes from one point to another, and a `hang` is a line that sags
  * between them. All that is made within `part` moves as one, and `drawn` is how many corners of
  * triangles there are so far.
+ *
+ * What is `isCoarse` is for a view from far off: it has no edges that would be thinner than a pixel, and
+ * fewer sides to what is round.
  */
-export const createMesher = (white: Vec2) => {
+export const createMesher = (white: Vec2, isCoarse = false) => {
   const places: number[] = [];
   const normals: number[] = [];
   const days: number[] = [];
@@ -118,6 +123,11 @@ export const createMesher = (white: Vec2) => {
   let owner = 0;
 
   const top = () => stack.at(-1) ?? new Matrix4();
+
+  const fewer = (count: number, least: number) =>
+    isCoarse
+      ? Math.max(Math.min(count, least), Math.round(count * COARSE.round))
+      : count;
 
   const within = (matrix: Matrix4, make: () => void) => {
     stack.push(top().clone().multiply(matrix));
@@ -203,7 +213,9 @@ export const createMesher = (white: Vec2) => {
     const { glow, shine, tint } = look;
     const lit = { glow, shine, tint };
     const half: Vec3 = [w / 2, h / 2, d / 2];
-    const cut = Math.min(bevel, ...half);
+
+    const cut = isCoarse && bevel < COARSE.bevel ? 0 : Math.min(bevel, ...half);
+
     const inner: Vec3 = [half[0] - cut, half[1] - cut, half[2] - cut];
 
     const side = (axis: 0 | 1 | 2, way: 1 | -1) => {
@@ -434,10 +446,11 @@ export const createMesher = (white: Vec2) => {
 
   const lathe = (
     profile: readonly Vec2[],
-    sides: number,
+    most: number,
     ink: number,
     look: RoundLook = {}
   ) => {
+    const sides = fewer(most, COARSE.sides);
     const { arc = TURN, isFlat = false, isOpen = false } = look;
     const paint = look.paint ?? (() => ink);
     const { glow, shine, tint } = look;
@@ -502,10 +515,12 @@ export const createMesher = (white: Vec2) => {
     );
 
     if (lid !== undefined) {
+      const corners = fewer(sides, COARSE.sides);
+
       group(look, () => {
         face(
-          Array.from({ length: sides }, (_, column) => {
-            const angle = (column / sides) * TURN;
+          Array.from({ length: corners }, (_, column) => {
+            const angle = (column / corners) * TURN;
 
             return [
               Math.sin(angle) * end,
@@ -525,7 +540,8 @@ export const createMesher = (white: Vec2) => {
     ink: number,
     look: RoundLook & { readonly rings?: number; readonly sides?: number } = {}
   ) => {
-    const { rings = 8, sides = 12 } = look;
+    const { sides = 12 } = look;
+    const rings = fewer(look.rings ?? 8, COARSE.rings);
 
     const profile = Array.from({ length: rings + 1 }, (_, ring) => {
       const angle = (ring / rings - 0.5) * Math.PI;

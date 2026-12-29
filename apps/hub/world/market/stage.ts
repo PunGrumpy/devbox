@@ -25,6 +25,7 @@ import type { Going, Placed } from "@/world/market/blocks";
 import { buildPieces, piecesOf } from "@/world/market/build";
 import type { Solid } from "@/world/market/build";
 import { createCrowd, placed } from "@/world/market/crowd";
+import { isCrowded } from "@/world/market/drafts";
 import {
   createLampMap,
   paintPaving,
@@ -355,7 +356,11 @@ export const openMarket = (first: Choices, crowded: number) => {
     }
 
     atlas.forget();
-    solidNow = buildPieces(atlas, [...pieces, ...leaving]);
+    solidNow = buildPieces(
+      atlas,
+      [...pieces, ...leaving],
+      isCrowded(market.lots.length)
+    );
     goings = goingFrom(
       solidNow.built,
       before,

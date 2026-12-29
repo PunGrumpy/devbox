@@ -122,20 +122,23 @@ const turnsOf = async (world: OpenWorld) => {
 };
 
 describe("the night market on a graphics card", () => {
-  test("draws 36 agents in at most 60 calls and 150,000 triangles, and 200 in no more calls", async () => {
-    const { world } = await openIn();
-    const few = world.meter();
+  test.each([1, 4, 5, 6, 9, 12])(
+    "draws 36 agents on %d machines in at most 60 calls and 150,000 triangles",
+    async (machines) => {
+      const { world } = await openIn(sceneWith(machines, 36));
+      const { calls, triangles } = world.meter();
 
-    world.close();
+      expect(calls).toBeGreaterThan(10);
+      expect(calls).toBeLessThanOrEqual(60);
+      expect(triangles).toBeGreaterThan(20_000);
+      expect(triangles).toBeLessThanOrEqual(150_000);
+    }
+  );
 
-    const { world: large } = await openIn(sceneWith(8, 200));
-    const many = large.meter();
+  test("draws 200 agents in no more calls", async () => {
+    const { world } = await openIn(sceneWith(8, 200));
 
-    expect(few.calls).toBeGreaterThan(10);
-    expect(few.calls).toBeLessThanOrEqual(60);
-    expect(many.calls).toBeLessThanOrEqual(60);
-    expect(few.triangles).toBeGreaterThan(20_000);
-    expect(few.triangles).toBeLessThanOrEqual(150_000);
+    expect(world.meter().calls).toBeLessThanOrEqual(60);
   });
 
   test("gives all it took back each time the page is left", async () => {

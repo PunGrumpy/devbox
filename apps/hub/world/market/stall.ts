@@ -496,24 +496,27 @@ const fanOf = ({ m, mover }: Kit, [x, y, z]: Vec3, turn: number) => {
         turn: [PI / 2, 0, 0],
       });
 
-      for (let index = 0; index < 12; index += 1) {
-        const from = (index / 12) * PI * 2;
-        const to = ((index + 1) / 12) * PI * 2;
+      m.lathe(
+        [
+          [0.292, -0.02],
+          [0.326, 0],
+          [0.292, 0.02],
+        ],
+        14,
+        0xdf_e5_ef,
+        { at: [0, 0, 0.1], isOpen: true, turn: [PI / 2, 0, 0] }
+      );
 
-        const start = [
-          Math.cos(from) * 0.31,
-          Math.sin(from) * 0.31,
-          0.1,
-        ] satisfies Vec3;
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index / 8) * PI * 2;
 
         m.bar(
-          start,
-          [Math.cos(to) * 0.31, Math.sin(to) * 0.31, 0.1],
-          0.016,
-          0xdf_e5_ef,
-          { sides: 4 }
+          [Math.cos(angle) * 0.31, Math.sin(angle) * 0.31, 0.1],
+          [0, 0, 0.16],
+          0.007,
+          0xc3_cb_db,
+          { sides: 3 }
         );
-        m.bar(start, [0, 0, 0.16], 0.007, 0xc3_cb_db, { sides: 3 });
       }
     });
   });

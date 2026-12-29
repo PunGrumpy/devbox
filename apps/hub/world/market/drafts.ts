@@ -23,9 +23,14 @@ export const LONE = 5.4;
 const WIDER = 1.45;
 export const APART = 0.35;
 
+/** Whether there are so many machines that each is drawn small. */
+export const isCrowded = (count: number) => count > MANY;
+
 /** How deep the counter of a stall and a lane are, for so many machines. */
 export const sizesFor = (count: number) =>
-  count > MANY ? { counter: 1.5, lane: 1.45 } : { counter: 1.75, lane: 1.7 };
+  isCrowded(count)
+    ? { counter: 1.5, lane: 1.45 }
+    : { counter: 1.75, lane: 1.7 };
 
 export const add = (numbers: readonly number[]) => {
   let sum = 0;

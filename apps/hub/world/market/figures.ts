@@ -419,8 +419,8 @@ export const armGeometry = (atlas: Atlas, isFine: boolean) => {
   );
   m.ball(0.088, 0xff_ff_ff, {
     at: [0, -0.38, 0],
-    rings: isFine ? 6 : 4,
-    sides: sides + 1,
+    rings: 4,
+    sides: isFine ? 7 : 5,
     tint: 1,
   });
 

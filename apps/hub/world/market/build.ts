@@ -104,8 +104,12 @@ export const piecesOf = (
 };
 
 /** Builds `pieces` into one solid, with the lights and the dark that go with them. */
-export const buildPieces = (atlas: Atlas, pieces: readonly Piece[]) => {
-  const kit = createKit(createMesher(atlas.white), atlas);
+export const buildPieces = (
+  atlas: Atlas,
+  pieces: readonly Piece[],
+  isCoarse: boolean
+) => {
+  const kit = createKit(createMesher(atlas.white, isCoarse), atlas);
 
   for (const { build, ...block } of pieces) {
     kit.piece(block, () => {
