@@ -16,6 +16,8 @@ graphicsCard();
 const LASTS = 32;
 const FASTEST = 30;
 const SAMPLED = 4;
+const OFF_PAD = 0.7;
+const CLEARS = 1.5;
 
 const SIGHTS = [
   { agents: 24, high: 800, machines: 2, dx: 0, dy: 0, wide: 1440 },
@@ -223,4 +225,23 @@ test("the helicopter never flies before anybody who waits", () => {
 
   expect(seen).toBeGreaterThan(0);
   expect(hidden).toEqual([]);
+});
+
+test("the helicopter is well over its pad before it goes anywhere, and comes down on it", () => {
+  const run = runOf(house, factsWith(0));
+  const { at, ride } = rideIn(run);
+  const start = at();
+  const ways: number[] = [];
+
+  merging(run, 1, () => {
+    const { x, y, z } = at().sub(start);
+
+    if (ride.visible && Math.hypot(x, z) > OFF_PAD) {
+      ways.push(y);
+    }
+  });
+  run.close();
+
+  expect(ways.length).toBeGreaterThan(0);
+  expect(Math.min(...ways)).toBeGreaterThan(CLEARS);
 });
