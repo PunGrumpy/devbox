@@ -33,12 +33,8 @@ import { peopleStore } from "@/lib/people-store";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offers } from "@/lib/search";
-import {
-  sidePreference,
-  themePreference,
-  THEMES,
-  toggleSide,
-} from "@/lib/view";
+import { isFolded, sidebar, toggleSide } from "@/lib/side";
+import { themePreference, THEMES } from "@/lib/view";
 
 interface ProfileProps {
   onSignOut: () => void;
@@ -78,11 +74,8 @@ const Appearance = () => {
     themePreference.getServer
   );
 
-  const side = useSyncExternalStore(
-    sidePreference.subscribe,
-    sidePreference.get,
-    sidePreference.getServer
-  );
+  const folded = useSyncExternalStore(sidebar.subscribe, isFolded, () => false);
+  const side = folded ? "folded" : "shown";
 
   return (
     <SettingCard note="Kept in this browser.">

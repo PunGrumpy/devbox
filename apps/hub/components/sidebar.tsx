@@ -5,16 +5,11 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
-import {
-  ChevronIcon,
-  HubLogo,
-  Outline,
-  SidebarIcon,
-  UpDownIcon,
-} from "@/components/icons";
+import { ChevronIcon, HubLogo, Outline, UpDownIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
+import { SideToggle } from "@/components/side-fold";
 import { Tip } from "@/components/tip";
 import { needCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
@@ -28,37 +23,7 @@ import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { NO_OFFERS } from "@/lib/search";
 import type { Offers } from "@/lib/search";
-import { sidePeek, sidePreference, toggleSide } from "@/lib/view";
-
-/** A round 28 px button that holds one glyph, as the two at the head of Linear's sidebar are. */
-export const ROUND =
-  "text-muted hover:text-fg hover:bg-fg/4 focus-visible:text-fg size-7 shrink-0 cursor-pointer place-items-center rounded-full";
-
-/** Folds the sidebar away or brings it back, as the `[` key does. A touch screen has neither: its sidebar stays. */
-export const SideToggle = ({ className = "" }: { className?: string }) => {
-  const folded =
-    useSyncExternalStore(
-      sidePreference.subscribe,
-      sidePreference.get,
-      sidePreference.getServer
-    ) === "folded";
-
-  const label = folded ? "Show sidebar" : "Hide sidebar";
-
-  return (
-    <Tip keys={["["]} label={label}>
-      <button
-        aria-keyshortcuts="["
-        aria-label={label}
-        className={`${ROUND} ${className || "hidden pointer-fine:grid"}`}
-        onClick={toggleSide}
-        type="button"
-      >
-        <SidebarIcon className="size-4" />
-      </button>
-    </Tip>
-  );
-};
+import { mouseOn, sidebar } from "@/lib/side";
 
 export const Wordmark = () => (
   <div className="flex items-center gap-2">
@@ -363,8 +328,8 @@ export const HubFoot = ({
               : signedInAs.name || signedInAs.login}
           </span>
           <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
-            {failing ? <SeverityMark severity="warning" /> : null}
             <span className="truncate">{status}</span>
+            {failing ? <SeverityMark severity="warning" /> : null}
           </span>
         </span>
         <UpDownIcon className="text-muted size-4 shrink-0" />
@@ -408,10 +373,10 @@ const Account = ({
   signedInAs,
   status,
 }: FootProps) => (
-  <Menu>
+  <Menu onOpenChange={onMenu}>
     <MenuTrigger
       aria-description={status}
-      className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
+      className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav relative flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
     >
       <AccountMark image={signedInAs?.image ?? null} />
       <span className="truncate">
@@ -419,8 +384,12 @@ const Account = ({
           ? "devbox hub"
           : signedInAs.name || signedInAs.login}
       </span>
-      {failing ? <SeverityMark severity="warning" /> : null}
       <ChevronIcon className="text-muted size-2.5 shrink-0 rotate-180" />
+      {failing ? (
+        <span className="absolute inset-y-0 left-full grid place-items-center">
+          <SeverityMark severity="warning" />
+        </span>
+      ) : null}
     </MenuTrigger>
     <MenuContent
       align="start"
@@ -438,42 +407,11 @@ const Account = ({
   </Menu>
 );
 
-const REST_MS = 420;
+const ON_SIDE = mouseOn("side");
 
-/**
- * The window's left edge while the sidebar is folded. A mouse that rests on it for 420 ms slides
- * the sidebar back over the page, as Linear's does, and one that only passes brings nothing.
- */
-export const SideEdge = () => {
-  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(
-    () => () => {
-      clearTimeout(resting.current);
-    },
-    []
-  );
-
-  return (
-    <div
-      aria-hidden="true"
-      className="side-edge"
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") {
-          resting.current = setTimeout(() => {
-            sidePeek.set("open");
-          }, REST_MS);
-        }
-      }}
-      onPointerLeave={() => {
-        clearTimeout(resting.current);
-      }}
-    />
-  );
+const onMenu = (open: boolean) => {
+  sidebar.send(open ? "menu opens" : "menu shuts");
 };
-
-const hasOpenMenu = (side: HTMLElement) =>
-  side.querySelector('[aria-expanded="true"][aria-haspopup]') !== null;
 
 interface SidebarProps extends NavProps, FootProps {
   now: number;
@@ -493,46 +431,30 @@ export const Sidebar = ({
   signedInAs,
   status,
   ...nav
-}: SidebarProps) => {
-  const peek = useSyncExternalStore(
-    sidePeek.subscribe,
-    sidePeek.get,
-    sidePeek.getServer
-  );
-
-  return (
-    <aside
-      className="side max-side:hidden"
-      data-peek={peek ?? undefined}
-      onPointerLeave={(event) => {
-        if (peek === "open" && !hasOpenMenu(event.currentTarget)) {
-          sidePeek.set("shut");
-        }
-      }}
-    >
-      <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
-        <div className="flex min-w-0 flex-1">
-          <Account
-            failing={failing}
-            onRefresh={onRefresh}
-            onSignOut={onSignOut}
-            signedInAs={signedInAs}
-            status={status}
-          />
-        </div>
-        <Search
-          machines={nav.machines}
-          now={now}
-          offers={nav.offers}
-          onJump={onJump}
-          projects={projects ?? undefined}
-          shortcut={shortcut}
+}: SidebarProps) => (
+  <aside className="side max-side:hidden" {...ON_SIDE}>
+    <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
+      <div className="flex min-w-0 flex-1">
+        <Account
+          failing={failing}
+          onRefresh={onRefresh}
+          onSignOut={onSignOut}
+          signedInAs={signedInAs}
+          status={status}
         />
-        <SideToggle />
       </div>
-      <div className="min-h-0 flex-1 scroll-pt-3 scroll-pb-12 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-2 pb-12">
-        <Nav {...nav} />
-      </div>
-    </aside>
-  );
-};
+      <Search
+        machines={nav.machines}
+        now={now}
+        offers={nav.offers}
+        onJump={onJump}
+        projects={projects ?? undefined}
+        shortcut={shortcut}
+      />
+      <SideToggle />
+    </div>
+    <div className="min-h-0 flex-1 scroll-pt-3 scroll-pb-12 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-2 pb-12">
+      <Nav {...nav} />
+    </div>
+  </aside>
+);

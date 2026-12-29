@@ -1,4 +1,5 @@
 import type { OutlineName } from "@/components/icons";
+import { needsText } from "@/lib/agents";
 import { SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offer, Offers } from "@/lib/search";
@@ -149,6 +150,25 @@ export type NavLevel = "areas" | "settings";
 /** The list that a page belongs to. */
 export const navLevelOf = (route: Route | null) =>
   (route?.kind === "settings" ? "settings" : "areas") satisfies NavLevel;
+
+interface Waiting {
+  /** How many agents need the person. */
+  readonly agents: number;
+  /** How many things need a look. */
+  readonly looks: number;
+  /** How many of those need it now. */
+  readonly urgent: number;
+}
+
+/** What the sidebar's counts say, in words, for where its rows do not show, and whether some of it needs the person now. */
+export const waitsOf = ({ agents, looks, urgent }: Waiting) => ({
+  isUrgent: agents + urgent > 0,
+  waits: [
+    looks > 0 && `${looks} ${looks === 1 ? "needs" : "need"} a look`,
+    urgent > 0 && `${urgent} now`,
+    agents > 0 && needsText(agents),
+  ].filter((said) => said !== false),
+});
 
 const HELD_BY = new Map<Route["kind"], Route["kind"]>([
   ["backup-setup", "backups"],
