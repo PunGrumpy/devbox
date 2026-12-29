@@ -60,6 +60,27 @@ describe("the accounts the agents run on", () => {
     ]);
   });
 
+  test("wait for a sign-in too while T3 Code has not looked at them, once their agent is there", () => {
+    const unread = account("new", {
+      checkedAt: null,
+      limits: [],
+      signedIn: null,
+    });
+
+    const standingWith = (...agents: readonly "claude"[]) =>
+      fleetAccounts(
+        [
+          holding("edge-7", [unread], {
+            installed: { agents: [...agents], tools: [] },
+          }),
+        ],
+        NOW
+      ).map(({ standing }) => standing);
+
+    expect(standingWith("claude")).toEqual(["signed-out"]);
+    expect(standingWith()).toEqual(["unknown"]);
+  });
+
   test("do not change places when one uses a little more than the other", () => {
     expect(orderAt(41, 40)).toEqual(["one", "other"]);
     expect(orderAt(40, 41)).toEqual(["one", "other"]);

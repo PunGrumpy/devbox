@@ -1,5 +1,6 @@
 import { ago, span } from "@/lib/machines";
 import type { Account, Machine } from "@/lib/machines";
+import { waitingSignIns } from "@/lib/sign-ins";
 
 const FULL = 100;
 const NEARLY_USED = 90;
@@ -8,7 +9,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const STANDINGS = ["signed-out", "nearly-used", "has-room", "unknown"] as const;
 
-/** What an account asks of a person, in the order its cards come. */
+/** What an account asks of a person, in the order its cards come. `signed-out` waits for a sign-in. */
 export type AccountStanding = (typeof STANDINGS)[number];
 
 /** One limit of an account as it stands now. */
@@ -72,8 +73,8 @@ const limitNow = (limit: Limit, now: number) =>
 const isOldReading = ({ checkedAt }: Account, now: number) =>
   checkedAt !== null && now - Date.parse(checkedAt) > HOUR_MS;
 
-const standingOf = (account: Account, limits: readonly LimitNow[]) => {
-  if (account.signedIn === false) {
+const standingOf = (limits: readonly LimitNow[], waits: boolean) => {
+  if (waits) {
     return "signed-out" satisfies AccountStanding;
   }
 
@@ -102,25 +103,31 @@ const quarterUsed = ({ limits }: FleetAccount) =>
  */
 export const fleetAccounts = (machines: readonly Machine[], now: number) =>
   machines
-    .flatMap(({ accounts = [], name, state }) =>
-      state === "offline"
-        ? []
-        : accounts.map((account) => {
-            const limits = account.limits.map((limit) => limitNow(limit, now));
+    .flatMap((machine) => {
+      const { accounts = [], name, state } = machine;
 
-            return {
-              account,
-              limits,
-              key: [name, account.id].join("\n"),
-              machine: name,
-              readAgo:
-                account.checkedAt !== null && isOldReading(account, now)
-                  ? ago(account.checkedAt, now)
-                  : null,
-              standing: standingOf(account, limits),
-            } satisfies FleetAccount;
-          })
-    )
+      if (state === "offline") {
+        return [];
+      }
+
+      const waiting = new Set(waitingSignIns(machine));
+
+      return accounts.map((account) => {
+        const limits = account.limits.map((limit) => limitNow(limit, now));
+
+        return {
+          account,
+          limits,
+          key: [name, account.id].join("\n"),
+          machine: name,
+          readAgo:
+            account.checkedAt !== null && isOldReading(account, now)
+              ? ago(account.checkedAt, now)
+              : null,
+          standing: standingOf(limits, waiting.has(account)),
+        } satisfies FleetAccount;
+      });
+    })
     .toSorted(
       (one, other) =>
         STANDINGS.indexOf(one.standing) - STANDINGS.indexOf(other.standing) ||

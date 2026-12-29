@@ -1,17 +1,30 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { PANEL, SMALL_ACTION, Unknown } from "@/components/frame";
+import { TickMark } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { Clipped } from "@/components/popover";
+import {
+  SignInActs,
+  SignInBody,
+  useNextSignIn,
+  useSettledSignIns,
+  useSignIn,
+  useSigningIns,
+} from "@/components/sign-in";
 import type { FleetAccount, LimitNow } from "@/lib/accounts";
 import { appOf } from "@/lib/agents";
+import type { Machine } from "@/lib/machines";
+import { isDoneHere } from "@/lib/signing-in";
+import type { SigningIns } from "@/lib/signing-in";
 
 /** How many accounts show before `Show all`. */
 export const FIRST_ACCOUNTS = 6;
 
-/** The cards of the accounts, three to a row where they fit. */
-export const ACCOUNT_CARDS = "grid gap-3 @2xl:grid-cols-2 @3xl:grid-cols-3";
+/** The cards of the accounts, three to a row where they fit. One that is open leaves the others as they are. */
+export const ACCOUNT_CARDS =
+  "grid gap-3 has-data-open:items-start @2xl:grid-cols-2 @3xl:grid-cols-3";
 
 /** One account's card. */
 export const ACCOUNT_CARD = `${PANEL} flex min-h-27.5 flex-col gap-3 p-4`;
@@ -62,45 +75,78 @@ const Limit = ({
   </li>
 );
 
-const Body = ({
-  account: { limits, machine, readAgo, standing },
+const Limits = ({
+  account: { limits, readAgo },
 }: {
   account: FleetAccount;
-}) => {
-  if (standing === "signed-out") {
+}) => (
+  <>
+    {limits.length === 0 ? (
+      <p className="text-muted text-xs">T3 Code reports no limit for it.</p>
+    ) : (
+      <ul className="flex flex-col gap-3">
+        {limits.map((limit) => (
+          <Limit key={limit.label} limit={limit} />
+        ))}
+      </ul>
+    )}
+    {readAgo === null ? null : (
+      <p className="text-muted text-xs">{`Read ${readAgo}`}</p>
+    )}
+  </>
+);
+
+interface SignedOutProps {
+  account: FleetAccount;
+  machine: Machine;
+  signingIns: SigningIns;
+}
+
+const SignedOut = ({
+  account: { account },
+  machine,
+  signingIns,
+}: SignedOutProps) => {
+  const signIn = useSignIn(machine, account, signingIns);
+
+  if (
+    isDoneHere(signingIns, machine.name, account.id) &&
+    signIn.turn === null
+  ) {
     return (
-      <p className="text-muted text-xs">
-        <span className="text-fg">{`Signed out on ${machine}.`}</span>
-        {" Sign in under Providers in T3 Code’s settings."}
+      <p className="flex min-h-7 items-center gap-2 text-xs">
+        <TickMark className="size-3 shrink-0" />
+        Signed in
       </p>
     );
   }
 
+  const isOpen = signIn.turn !== null || signIn.isCommandOpen;
+
   return (
     <>
-      {limits.length === 0 ? (
-        <p className="text-muted text-xs">T3 Code reports no limit for it.</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {limits.map((limit) => (
-            <Limit key={limit.label} limit={limit} />
-          ))}
-        </ul>
-      )}
-      {readAgo === null ? null : (
-        <p className="text-muted text-xs">{`Read ${readAgo}`}</p>
-      )}
+      <div
+        className="flex min-h-7 items-center justify-between gap-2"
+        data-open={isOpen ? "" : undefined}
+      >
+        <p className="text-xs">Not signed in</p>
+        <SignInActs account={account} machine={machine} signIn={signIn} />
+      </div>
+      <SignInBody account={account} machine={machine} signIn={signIn} />
     </>
   );
 };
 
-const Card = ({ each, isNamed }: { each: FleetAccount; isNamed: boolean }) => {
-  const { account, machine } = each;
+interface CardProps extends SignedOutProps {
+  isNamed: boolean;
+}
 
-  const about = [
-    account.plan,
-    isNamed && each.standing !== "signed-out" ? `on ${machine}` : null,
-  ].filter((words) => words !== null);
+const Card = ({ account: each, isNamed, machine, signingIns }: CardProps) => {
+  const { account, standing } = each;
+
+  const about = [account.plan, isNamed ? `on ${each.machine}` : null].filter(
+    (words) => words !== null
+  );
 
   return (
     <li className={ACCOUNT_CARD}>
@@ -113,23 +159,67 @@ const Card = ({ each, isNamed }: { each: FleetAccount; isNamed: boolean }) => {
           {about.join(" ")}
         </Clipped>
       </div>
-      <Body account={each} />
+      {standing === "signed-out" ? (
+        <SignedOut account={each} machine={machine} signingIns={signingIns} />
+      ) : (
+        <Limits account={each} />
+      )}
     </li>
   );
 };
 
+const keysOf = (accounts: readonly FleetAccount[]) =>
+  accounts.flatMap(({ key, standing }) =>
+    standing === "signed-out" ? [key] : []
+  );
+
+const useStill = (accounts: readonly FleetAccount[]) => {
+  const [waited, setWaited] = useState(() => keysOf(accounts));
+  const before = new Set(waited);
+  const more = keysOf(accounts).filter((key) => !before.has(key));
+
+  if (more.length > 0) {
+    setWaited([...waited, ...more]);
+  }
+
+  const byKey = new Map(accounts.map((each) => [each.key, each]));
+
+  return [
+    ...waited.flatMap((key) => byKey.get(key) ?? []),
+    ...accounts.filter(({ key }) => !before.has(key)),
+  ];
+};
+
+interface AccountsProps {
+  accounts: readonly FleetAccount[];
+  machines: readonly Machine[];
+}
+
 /**
  * The accounts the agents run on, a card each with its limits, those that ask for a person first. The
  * first few show, and `Show all` has the rest. A card says its machine when more than one has accounts.
+ * One that waited for a sign-in keeps its place once it has it, so nothing moves under a person who
+ * works through them.
  */
-export const Accounts = ({
-  accounts,
-}: {
-  accounts: readonly FleetAccount[];
-}) => {
+export const Accounts = ({ accounts, machines }: AccountsProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const cards = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const signingIns = useSigningIns();
+  const still = useStill(accounts);
+  const byName = new Map(machines.map((machine) => [machine.name, machine]));
   const isNamed = new Set(accounts.map(({ machine }) => machine)).size > 1;
+
+  const shown = isOpen ? still : still.slice(0, FIRST_ACCOUNTS);
+
+  useSettledSignIns(machines);
+  useNextSignIn(
+    list,
+    signingIns,
+    shown.map(({ account, machine }) => `${machine}/${account.id}`),
+    more
+  );
 
   return (
     <AccountsBox
@@ -142,6 +232,7 @@ export const Accounts = ({
             onClick={() => {
               setIsOpen(!isOpen);
             }}
+            ref={more}
             type="button"
           >
             {isOpen ? "Show fewer" : `Show all ${accounts.length}`}
@@ -149,10 +240,22 @@ export const Accounts = ({
         ) : null
       }
     >
-      <ul className={ACCOUNT_CARDS} id={cards}>
-        {(isOpen ? accounts : accounts.slice(0, FIRST_ACCOUNTS)).map((each) => (
-          <Card each={each} isNamed={isNamed} key={each.key} />
-        ))}
+      <ul className={ACCOUNT_CARDS} id={cards} ref={list}>
+        {shown.flatMap((each) => {
+          const machine = byName.get(each.machine);
+
+          return machine === undefined
+            ? []
+            : [
+                <Card
+                  account={each}
+                  isNamed={isNamed}
+                  key={each.key}
+                  machine={machine}
+                  signingIns={signingIns}
+                />,
+              ];
+        })}
       </ul>
     </AccountsBox>
   );

@@ -388,9 +388,7 @@ describe("the Agents page of a machine with T3 Code", () => {
 
     expect(cards([box, inT3])).toBe(6);
     expect(textOf(both)).toContain("Show all 16");
-    expect(textOf(both)).toContain(
-      "Signed out on box-1. Sign in under Providers in T3 Code’s settings."
-    );
+    expect(textOf(both)).toMatch(/on box-1Not signed in/u);
     expect(textOf(both)).toContain("ResearchClaude Pro on cloud-2");
   });
 

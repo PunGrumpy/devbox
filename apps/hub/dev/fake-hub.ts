@@ -24,6 +24,7 @@ import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
 import { refuse } from "./refuse";
 import { repoReply } from "./repo";
+import { signInOp, withSignIns } from "./sign-ins";
 import {
   manyAccounts,
   oneAccount,
@@ -709,6 +710,7 @@ const machines = new Map<string, FakeMachine>([
           "acme-tools/agent-skills@write-tests",
         ],
       },
+      copying: { off: [], signsIn: true, unlisted: 0 },
       daemon: TELLS,
       devbox: DAEMON,
       doctor: {
@@ -1843,6 +1845,18 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   );
 };
 
+const shownNow = (request: Request) => {
+  const dataset = datasetOf(request);
+
+  return withSignIns(
+    withCopies(
+      request,
+      withMemoryBackups(request, snapshotIn(dataset, snapshot())),
+      (each) => runsOf(demoNameOf(dataset, each), Date.now())
+    )
+  );
+};
+
 interface ShownRoute {
   readonly demoName: string;
   readonly shownName: string;
@@ -1855,7 +1869,11 @@ const shownRoute = async (
 ) => {
   await later();
 
-  const { machines: shown } = snapshotIn(datasetOf(request), snapshot());
+  const { machines: shown } =
+    what === "sign-in"
+      ? shownNow(request)
+      : snapshotIn(datasetOf(request), snapshot());
+
   const index = shown.findIndex((each) => each.name === shownName);
   const machine = shown[index];
 
@@ -1867,6 +1885,10 @@ const shownRoute = async (
 
   if (unreached !== null) {
     return unreached;
+  }
+
+  if (what === "sign-in") {
+    return await signInOp(request, machine);
   }
 
   const start = ({
@@ -1885,7 +1907,7 @@ const shownRoute = async (
     : await memoryOp(request, { index, machine, startRun: start });
 };
 
-const SHOWN_ACTS = new Set(["backup-memory", "copy"]);
+const SHOWN_ACTS = new Set(["backup-memory", "copy", "sign-in"]);
 
 const enroll = async (request: Request) => {
   await later();
@@ -2149,14 +2171,7 @@ const machinesRoute = async (
 
   const dataset = datasetOf(request);
 
-  const shown = withDatabases(
-    dataset,
-    withCopies(
-      request,
-      withMemoryBackups(request, snapshotIn(dataset, snapshot())),
-      (each) => runsOf(demoNameOf(dataset, each), Date.now())
-    )
-  );
+  const shown = withDatabases(dataset, shownNow(request));
 
   return Response.json({
     ...shown,

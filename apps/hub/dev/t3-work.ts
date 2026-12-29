@@ -31,6 +31,7 @@ const claude = (now: number, n: number, session: number, weekly: number) =>
   ({
     checkedAt: at(now - 3 * MINUTE),
     driver: "claudeAgent",
+    home: "account",
     id: `claudeAgent_${n}`,
     limits: limitsOf(now, session, weekly),
     name: `Claude ${n}`,

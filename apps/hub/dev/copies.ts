@@ -89,7 +89,7 @@ const machine = (
       id === "t3" ? [] : [{ id, running: true, version: null }]
     ),
     chosen: { agents, apps, skillRefs, tools },
-    copying: { off: [], unlisted: 0 },
+    copying: { off: [], signsIn: true, unlisted: 0 },
     devbox: { commit: null, version: "0.3.0" },
     here: false,
     installed: { agents, tools },
@@ -116,6 +116,31 @@ const machine = (
     name,
     ...over,
   }) satisfies FakeMachine;
+
+const waits = (id: string, name: string, over: Partial<FakeAccount> = {}) =>
+  ({
+    ...madeByT3("claudeAgent", name),
+    home: "account",
+    id,
+    ...over,
+  }) satisfies FakeAccount;
+
+const oneOfEach = () => [
+  waits("claudeAgent_work", "Work", { signedIn: true }),
+  waits("claudeAgent_home", "Home"),
+  waits("claudeAgent_same", "Same as Work"),
+  waits("claudeAgent_wrong", "Never the right code"),
+  waits("claudeAgent_soon", "Over in eight seconds"),
+  waits("claudeAgent_slow", "Slow to give a link"),
+  waits("claudeAgent_quiet", "Gives no link"),
+  waits("claudeAgent_elsewhere", "Links to somewhere else"),
+  waits("claudeAgent_early", "Stops early"),
+  waits("claudeAgent_none", "Has no agent"),
+  waits("claudeAgent_old", "Has too old an agent"),
+  waits("claudeAgent_forgets", "Forgets the sign-in"),
+  waits("claudeAgent_silent", "Goes silent"),
+  waits("codex_night", "Night shift", { driver: "codex" }),
+];
 
 const FULL = {
   agents: ["claude", "codex", "opencode"],
@@ -175,7 +200,7 @@ export const copyFleet = () => {
           id: "cursor_1",
         },
       ],
-      copying: { off: ["codex_old"], unlisted: 0 },
+      copying: { off: ["codex_old"], signsIn: true, unlisted: 0 },
       here: true,
       os: T3OS,
     }),
@@ -215,6 +240,11 @@ export const copyFleet = () => {
     lacking(machine("mac-1", FIRST, { kind: "mac" }), "os"),
     machine("busy-1", FIRST, { runs: [runOf("update", "running")] }),
     lacking(machine("old-1", FIRST), "copying"),
+    machine("elder-1", FULL, {
+      accounts: accounts.map((account) => ({ ...account, signedIn: false })),
+      copying: { off: [], unlisted: 0 },
+    }),
+    machine("signs-1", FULL, { accounts: oneOfEach() }),
     machine("away-1", FIRST, { state: "offline" }),
     machine("stranger-1", FIRST, { spoke: "untrusted" }),
     lacking(
@@ -403,7 +433,7 @@ export const withCopies = (
       };
 
       if (canCopy && each.name !== "old-1") {
-        seen.copying ??= { off: [], unlisted: 0 };
+        seen.copying ??= { off: [], signsIn: true, unlisted: 0 };
       }
 
       let now = seen;

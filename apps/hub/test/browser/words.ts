@@ -39,9 +39,12 @@ export const ADDRESSES = [
   "copy?from=edge-7&to=node-9",
   "copy?from=desk-1&to=full-1",
   "copy?from=desk-1&to=new-1",
+  "copy?from=desk-1&to=signs-1",
+  "copy?from=desk-1&to=elder-1",
   "look",
   "activity",
   "agents",
+  "agents?machine=signs-1",
   "topology",
   "topology/machine/edge-7",
   "topology/project/edge-7/shop",
@@ -96,6 +99,7 @@ export const FITTING = [
   [/endpoint/iu, "https://s3.example.com"],
   [/region/iu, "eu-central-1"],
   [/access key/iu, "made-up-key"],
+  [/the code/iu, "made-up-code#made-up-state"],
 ] as const;
 
 export const NASTY_WORDS = [

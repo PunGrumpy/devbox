@@ -241,7 +241,13 @@ const worstEdge = (machine: FakeMachine) =>
             ),
             plan: "Claude Max 20x, billed to the platform team",
           }
-        : account
+        : {
+            ...account,
+            name:
+              account.signedIn === false
+                ? "Aleksandra’s account for on-call and incident work"
+                : account.name,
+          }
     ),
     chosen:
       machine.chosen === null

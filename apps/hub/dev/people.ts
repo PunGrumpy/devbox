@@ -304,6 +304,7 @@ const MACHINE_ASKS = new Map<string, Ask>([
   ["POST pair", "pair"],
   ["POST reboot", "reboot"],
   ["POST restart-unit", "restart-unit"],
+  ["POST sign-in", "sign-in"],
   ["POST tunnel", "tunnel"],
   ["POST update", "update"],
   ["POST updates", "updates"],
