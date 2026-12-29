@@ -218,12 +218,59 @@ const CASES: readonly Case[] = [
     { answer: "cannot", why: "another-account" },
   ],
   [
+    "an account where there is no T3 Code to keep it in",
+    item("account", WORK),
+    machineHere("mini", { t3: null }),
+    { answer: "cannot", why: "no-t3" },
+  ],
+  [
+    "an account where T3 Code is chosen and does not run yet",
+    item("account", WORK),
+    machineHere("mini", { apps: ["t3"], t3: null }),
+    { answer: "missing" },
+  ],
+  [
     "anything on a machine that is off",
     item("agent", "codex"),
     offline("mini"),
     null,
   ],
 ];
+
+test.each([
+  ["comes with the list", item("app", "t3"), [], { answer: "missing" }],
+  [
+    "was taken out of the list",
+    item("app", "t3", "out"),
+    [],
+    { answer: "cannot", why: "no-t3" },
+  ],
+  [
+    "is left out on the machine",
+    item("app", "t3"),
+    [keep("mini", item("app", "t3"), "not")],
+    { answer: "cannot", why: "no-t3" },
+  ],
+] as const)(
+  "an account on a machine without T3 Code, which %s",
+  (_, t3, keeps, stand) => {
+    const setup = setupOf(["mini"], [item("account", WORK), t3], { keeps });
+
+    expect(standsOn(setup, [machineHere("mini", { t3: null })])).toContainEqual(
+      [WORK, stand]
+    );
+  }
+);
+
+test("an account without a name goes by its id", () => {
+  const nameless = { ...account("claude_work"), name: " " };
+
+  expect(
+    linkOf([machineHere("mini", { accounts: [nameless] })]).map(
+      ({ thing: { id, name } }) => [id, name]
+    )
+  ).toContainEqual([WORK, "claude_work"]);
+});
 
 describe("how a thing in the list stands on a machine", () => {
   test.each(CASES)("%s", (_, listed, machine, stand) => {

@@ -111,6 +111,12 @@ describe("what a row says", () => {
       [],
     ],
     [
+      "no T3 Code on laptop",
+      WORK,
+      [setUp("desk-1", {}, working(1)), setUp("laptop", {}, { t3: null })],
+      [],
+    ],
+    [
       "sign in on laptop",
       WORK,
       [setUp("desk-1", {}, working(1)), setUp("laptop", {}, working(1, false))],

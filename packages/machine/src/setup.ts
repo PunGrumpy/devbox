@@ -224,8 +224,11 @@ export type Stand =
     }
   | {
       readonly answer: "cannot";
-      /** devbox has no build of it for a Mac, or another account has its id there. */
-      readonly why: "no-mac-build" | "another-account";
+      /**
+       * devbox has no build of it for a Mac, another account has its id there, or it is an account
+       * and the machine has no T3 Code to keep it in, nor gets one from the list.
+       */
+      readonly why: "no-mac-build" | "another-account" | "no-t3";
     }
   | {
       /** The machine has it, and the list does not. */
@@ -459,7 +462,7 @@ const accountThing = (account: AccountHere) =>
   ({
     kind: "account",
     id: accountThingId(account),
-    name: account.name,
+    name: account.name.trim() === "" ? account.id : account.name,
     about: account.color ?? null,
   }) satisfies Thing;
 
@@ -565,18 +568,41 @@ const waitOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
       wait.things.some((each) => isSameThing(each, thing))
   );
 
+const T3 = { kind: "app", id: "t3" } satisfies ThingId;
+
+const getsT3 = (judging: Judging, machine: string) =>
+  judging.setup.things.some(
+    (item) => item.state === "in" && isSameThing(item, T3)
+  ) && keepOf(judging, machine, T3) === undefined;
+
+const reportedIn = (
+  judging: Judging,
+  name: string,
+  thing: ThingId,
+  number: number | undefined
+) => {
+  const machine = judging.byName.get(name.toLowerCase());
+  const said = reported(machine, thing, number);
+
+  const isWithoutT3 =
+    machine?.t3 === null &&
+    machine.chosen?.apps.includes(T3.id) === false &&
+    !getsT3(judging, name);
+
+  const isLacked = said === null || said.answer === "missing";
+
+  return thing.kind === "account" && isWithoutT3 && isLacked
+    ? ({ answer: "cannot", why: "no-t3" } satisfies Stand)
+    : said;
+};
+
 const standOf = (
   judging: Judging,
   machine: string,
   thing: ThingId,
   number: number | undefined
 ) => {
-  const said = reported(
-    judging.byName.get(machine.toLowerCase()),
-    thing,
-    number
-  );
-
+  const said = reportedIn(judging, machine, thing, number);
   const keep = keepOf(judging, machine, thing);
 
   if (keep !== undefined) {

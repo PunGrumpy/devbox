@@ -253,6 +253,7 @@ const ODD_WORDS = {
     `${rowPlaces(on)} ${on.length > 2 ? "have" : "has"} another ${called}`,
   missing: (on) => `missing on ${rowPlaces(on)}`,
   "no-mac-build": (on) => `no Mac build for ${rowPlaces(on)}`,
+  "no-t3": (on) => `no T3 Code on ${rowPlaces(on)}`,
   "not-here": (on) => `not on ${rowPlaces(on)}`,
   "on-its-way": (on) => `on its way to ${rowPlaces(on)}`,
   "only-here": (on) =>
@@ -303,6 +304,7 @@ const PLACE_WORDS = {
   "another-account": "has another one",
   missing: "missing",
   "no-mac-build": "no Mac build",
+  "no-t3": "no T3 Code",
   "not-here": "left out",
   "on-its-way": "on its way",
   "only-here": "keeps its own",
