@@ -586,8 +586,12 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
 });
 
 describe("GET /api/projects on the hub on Cloudflare", () => {
-  test("lists every machine's projects by name and then machine, with whether each is online", async () => {
-    const api = { ...PROJECT, name: "api" };
+  test("lists every machine's projects by name and then machine, with whether each is online and what its machine cannot read", async () => {
+    const api = {
+      ...PROJECT,
+      name: "api",
+      unreadLines: { first: [{ line: 3, why: 'has no "="' }], more: 2 },
+    };
 
     const { ask } = workerOver({
       projects: { "edge-7": [PROJECT, api], "edge-5": [PROJECT] },

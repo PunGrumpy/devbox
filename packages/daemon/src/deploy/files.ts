@@ -6,6 +6,7 @@ import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { DateTime, Effect, FileSystem, Option, Schema } from "effect";
 
 import { DockerError } from "./docker.ts";
+import { nameIn, readEnv } from "./env-lines.ts";
 import { ProjectRecordJson } from "./record.ts";
 import type { ProjectRecord } from "./record.ts";
 import { CheckedJson } from "./watch.ts";
@@ -52,28 +53,6 @@ export const buildDir = ({ state }: ProjectPlaces, project: string) =>
 export const envFile = ({ etc }: ProjectPlaces, project: string) =>
   path.join(etc, "projects", `${project}.env`);
 
-const COMMENT = /^\s*(?:#.*)?$/u;
-
-const NAMED = /^\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)=/u;
-
-const nameIn = (line: string) => NAMED.exec(line)?.groups?.name;
-
-const namesIn = (text: string) => {
-  const lines = text
-    .split("\n")
-    .map((line, i) => ({
-      at: i + 1,
-      isBlank: COMMENT.test(line),
-      name: nameIn(line),
-    }))
-    .filter(({ isBlank }) => !isBlank);
-
-  return {
-    names: lines.flatMap(({ name }) => name ?? []),
-    wrong: lines.find(({ name }) => name === undefined)?.at ?? null,
-  };
-};
-
 const readText = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -84,12 +63,18 @@ const readText = (file: string) =>
     );
   });
 
+const restOf = (more: number) =>
+  more === 1
+    ? ". 1 more line cannot be read either"
+    : `. ${more} more lines cannot be read either`;
+
 /**
  * The env file of `project`, or null while it has none. It fails on a line docker would not take,
- * by its number alone, since docker would say the line, which holds a secret.
+ * by its number and what is wrong with it, since docker would say the line, which holds a secret.
  */
 export const envOf = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     const file = envFile(places, project);
 
     const isThere = yield* exists(file);
@@ -98,36 +83,53 @@ export const envOf = (places: ProjectPlaces, project: string) =>
       return null;
     }
 
-    const text = yield* readText(file).pipe(
-      Effect.mapError(
-        () =>
-          new DockerError({ message: `devboxd cannot read ${file} as text` })
-      )
-    );
+    const bytes = yield* fs
+      .readFile(file)
+      .pipe(
+        Effect.mapError(
+          () => new DockerError({ message: `devboxd cannot read ${file}` })
+        )
+      );
 
-    const { wrong } = namesIn(text);
+    const [first, ...others] = readEnv(bytes).wrong;
 
-    if (wrong !== null) {
+    if (first !== undefined) {
+      const rest = others.length === 0 ? "" : restOf(others.length);
+
       return yield* new DockerError({
-        message: `line ${wrong} of ${file} is not NAME=value`,
+        message: `line ${first.line} of ${file} is not NAME=value: it ${first.why}${rest}`,
       });
     }
 
     return file;
   });
 
-/** The names the env file of `project` sets, and none where a line of it is not `NAME=value`. */
+const MOST_UNREAD = 5;
+
+/**
+ * What a report says of the env file of `project`: the names it sets, and the first lines devboxd
+ * cannot read, where there are any.
+ */
 export const secretsOf = (places: ProjectPlaces, project: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
-    const text = yield* fs
-      .readFileString(envFile(places, project))
-      .pipe(Effect.orElseSucceed(() => ""));
+    const bytes = yield* fs
+      .readFile(envFile(places, project))
+      .pipe(Effect.orElseSucceed(() => new Uint8Array()));
 
-    const { names, wrong } = namesIn(text);
+    const { names, wrong } = readEnv(bytes);
 
-    return wrong === null ? names : [];
+    if (wrong.length === 0) {
+      return { secrets: names };
+    }
+
+    const first = wrong.slice(0, MOST_UNREAD);
+
+    return {
+      secrets: names,
+      unreadLines: { first, more: wrong.length - first.length },
+    };
   });
 
 /** Every value the env file of `project` gives `name`. */
