@@ -167,6 +167,7 @@ const CELLS = {
 const hasT3os = (machine: Machine) => osOf(machine)?.t3os !== undefined;
 
 const NARROW_BAR = "@max-[54rem]:hidden";
+const SNUG_NAME = "@min-[69rem]:@max-[75rem]:max-w-34";
 const NARROW_NAME = "@max-[46rem]:max-w-28 @max-[40rem]:max-w-full";
 
 const PINNED =
@@ -229,7 +230,7 @@ const NameCell = ({
               })}
               {...own}
             >
-              <Clipped className={`max-w-40 ${NARROW_NAME}`}>
+              <Clipped className={`max-w-40 ${SNUG_NAME} ${NARROW_NAME}`}>
                 {machine.name}
               </Clipped>
             </PageLink>

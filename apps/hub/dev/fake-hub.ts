@@ -1741,11 +1741,17 @@ const unreachedBy = ({
   state,
 }: Pick<FakeMachine, "name" | "spoke" | "state">) => {
   if (state === "offline" || spoke === null) {
-    return refuse(HTTP_CONFLICT, `${name} has no devbox spoke that answers.`);
+    return refuse(
+      HTTP_CONFLICT,
+      `The daemon on ${name} does not answer this hub, so nothing was done. Check that ${name} is on, then try again. If you code on it, run devbox up there.`
+    );
   }
 
   return spoke === "untrusted"
-    ? refuse(HTTP_CONFLICT, `${name} does not trust this hub's key.`)
+    ? refuse(
+        HTTP_CONFLICT,
+        `${name} does not trust this hub's key, so nothing was done. Its page on the hub says how to trust it.`
+      )
     : null;
 };
 
@@ -1765,14 +1771,14 @@ const rootOp = async (
   if (machine.host === undefined) {
     return refuse(
       HTTP_CONFLICT,
-      `${name} has no devboxd, which is what takes ${op} from a hub. Install devboxd there with daemon.sh, then try again.`
+      `${name} does not run devboxd, which a hub needs for this, so nothing was done. docs/daemon.md says how to install it.`
     );
   }
 
   if (!(machine.host.ops ?? []).includes(op)) {
     return refuse(
       HTTP_FORBIDDEN,
-      `${name} does not allow ${op}. Root on ${name} allows it with devboxd enroll --ops.`
+      `${name} does not allow this, so nothing was done. Root on ${name} can allow it: docs/daemon.md and the page of ${name} on this hub say how.`
     );
   }
 

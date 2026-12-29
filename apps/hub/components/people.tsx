@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { AllowList, Requests } from "@/components/access";
@@ -14,6 +14,12 @@ import { Refresh } from "@/components/pages";
 import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
 import { Setting, SettingCard, SettingWords } from "@/components/setting";
+import {
+  FEW_SETTINGS,
+  ShowAllRow,
+  useFirstRows,
+  useIsNew,
+} from "@/components/show-all";
 import { PersonMark } from "@/components/sidebar";
 import { useStillRows } from "@/components/still-rows";
 import { TOOL_SELECT } from "@/components/tab-parts";
@@ -257,18 +263,25 @@ const useMadeInvites = () =>
 
 const aboutInvite = ({ id }: Pick<Invite, "id">) => `invite ${id}`;
 
-interface InviteRowsProps {
+interface RowsProps {
+  isNew: (id: string) => boolean;
+  list: string;
+  onSettled: (outcome: Outcome, about: string) => Promise<void>;
+  refused: Refused;
+}
+
+interface InviteRowsProps extends RowsProps {
   invites: readonly Invite[];
   links: readonly MadeLink[];
   onMade: (made: Copying) => void;
-  onSettled: (outcome: Outcome, about: string) => Promise<void>;
-  refused: Refused;
   uncopied: string | null;
 }
 
 const InviteRows = ({
   invites,
+  isNew,
   links,
+  list,
   onMade,
   onSettled,
   refused,
@@ -276,24 +289,74 @@ const InviteRows = ({
 }: InviteRowsProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
-  return invites.toReversed().map((invite) => {
-    const about = aboutInvite(invite);
+  const madeOf = (invite: Invite) =>
+    ranOut(invite, now) ? null : linkOf(invite, links);
 
-    return (
-      <InviteRow
-        invite={invite}
-        isUncopied={uncopied === invite.id}
-        key={about}
-        made={ranOut(invite, now) ? null : linkOf(invite, links)}
-        now={now}
-        onMade={onMade}
-        onSettled={async (outcome) => {
-          await onSettled(outcome, about);
-        }}
-        refusal={refused.get(about) ?? null}
-      />
-    );
+  const { shown, toggle } = useFirstRows(invites.toReversed(), {
+    few: FEW_SETTINGS,
+    isKept: (invite) =>
+      isNew(invite.id) ||
+      madeOf(invite) !== null ||
+      refused.has(aboutInvite(invite)),
   });
+
+  return (
+    <>
+      {shown.map((invite) => {
+        const about = aboutInvite(invite);
+
+        return (
+          <InviteRow
+            invite={invite}
+            isUncopied={uncopied === invite.id}
+            key={about}
+            made={madeOf(invite)}
+            now={now}
+            onMade={onMade}
+            onSettled={async (outcome) => {
+              await onSettled(outcome, about);
+            }}
+            refusal={refused.get(about) ?? null}
+          />
+        );
+      })}
+      <ShowAllRow list={list} toggle={toggle} what="invites" />
+    </>
+  );
+};
+
+interface PersonRowsProps extends RowsProps {
+  people: readonly Person[];
+  user: SignedIn | null;
+}
+
+const PersonRows = ({
+  isNew,
+  list,
+  onSettled,
+  people,
+  refused,
+  user,
+}: PersonRowsProps) => {
+  const { shown, toggle } = useFirstRows(people, {
+    few: FEW_SETTINGS,
+    isKept: ({ id }) => isNew(id) || refused.has(id),
+  });
+
+  return (
+    <>
+      {shown.map((person) => (
+        <PersonRow
+          key={person.id}
+          onSettled={onSettled}
+          person={person}
+          refusal={refused.get(person.id)}
+          you={person.id === user?.id ? user : null}
+        />
+      ))}
+      <ShowAllRow list={list} toggle={toggle} what="people" />
+    </>
+  );
 };
 
 interface UnreadProps {
@@ -363,6 +426,7 @@ const useLists = (mayInvite: boolean) => {
   return {
     links,
     access: mayInvite ? access.rows : null,
+    invitesRead: mayInvite ? invites.rows : null,
     invited: mayInvite ? shownInvites(invites, links) : [],
     isAsking: read.some(({ rows, why }) => rows === null && why === null),
     people: people.rows,
@@ -413,6 +477,10 @@ export const People = ({ accessNote, note, user }: PeopleProps) => {
 
   const [uncopied, setUncopied] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
+  const rowsId = useId();
+
+  const isNewInvite = useIsNew(lists.invitesRead?.map(({ id }) => id) ?? null);
+  const isNewPerson = useIsNew(lists.people?.map(({ id }) => id) ?? null);
   const still = useStillRows(list, STORES);
 
   const keepUncopied = ({ copied, id }: Copying) => {
@@ -485,6 +553,7 @@ export const People = ({ accessNote, note, user }: PeopleProps) => {
             />
           )}
           <SettingCard
+            id={rowsId}
             note={isBehind ? <Behind why={why}>{note}</Behind> : note}
           >
             {mayInvite ? (
@@ -501,21 +570,22 @@ export const People = ({ accessNote, note, user }: PeopleProps) => {
             ) : null}
             <InviteRows
               invites={invited}
+              isNew={isNewInvite}
               links={links}
+              list={rowsId}
               onMade={keepUncopied}
               onSettled={settle}
               refused={refused}
               uncopied={uncopied}
             />
-            {rows.map((person) => (
-              <PersonRow
-                key={person.id}
-                onSettled={settle}
-                person={person}
-                refusal={refused.get(person.id)}
-                you={person.id === user?.id ? user : null}
-              />
-            ))}
+            <PersonRows
+              isNew={isNewPerson}
+              list={rowsId}
+              onSettled={settle}
+              people={rows}
+              refused={refused}
+              user={user}
+            />
           </SettingCard>
           {access === null ? null : (
             <AllowList

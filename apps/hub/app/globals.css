@@ -383,6 +383,23 @@
 }
 
 @layer components {
+  [data-clipped][data-end] {
+    position: relative;
+
+    & > .kept {
+      max-width: calc(100% - var(--end));
+    }
+
+    &::after {
+      content: attr(data-end);
+      content: attr(data-end) / "";
+      inset-block-start: 0;
+      inset-inline-end: 0;
+      pointer-events: none;
+      position: absolute;
+    }
+  }
+
   /*
    * The map's frame, which its skeleton stands in too. What is on the map has its styles in
    * `app/topology.css`, so that they load with it.

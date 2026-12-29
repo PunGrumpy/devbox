@@ -58,7 +58,9 @@ const RowView = ({
     <td className="text-muted" data-narrow="about">
       <span className="flex items-center gap-2">
         <SubjectMark subject={subject} />
-        <Clipped className="max-w-48">{leadsTo}</Clipped>
+        <Clipped className="max-w-[max(7rem,min(12rem,10cqw))]">
+          {leadsTo}
+        </Clipped>
       </span>
     </td>
     <td data-narrow="state">
@@ -76,7 +78,7 @@ const RowView = ({
     <td className="@min-[40rem]:w-full" data-narrow="fact">
       <span className="flex items-center gap-2">
         {machine === null ? null : <SystemMark machine={machine} />}
-        <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">
+        <Clipped className="max-w-[max(6.5rem,min(12rem,10cqw))]">
           {row.machine}
         </Clipped>
       </span>

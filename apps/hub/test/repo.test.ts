@@ -54,6 +54,26 @@ test.each([
     "feat/new",
   ],
   [
+    "https://github.com/example/web/tree/fix/%231284-login#readme",
+    "https://github.com/example/web",
+    "fix/#1284-login",
+  ],
+  [
+    "https://github.com/example/web/tree/renovate/@types/node",
+    "https://github.com/example/web",
+    "renovate/@types/node",
+  ],
+  [
+    "https://github.com/example/web/tree/feature/c++-build",
+    "https://github.com/example/web",
+    "feature/c++-build",
+  ],
+  [
+    "https://github.com/example/web/tree/half%2",
+    "https://github.com/example/web",
+    "half%2",
+  ],
+  [
     "https://github.com/example/web/issues/7",
     "https://github.com/example/web",
     null,

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { z } from "zod";
@@ -9,6 +10,8 @@ import {
   MAX_DATA,
   MAX_DOMAINS,
   nameFor,
+  oldBranchProblem,
+  PLAIN_BRANCH_UNTIL,
   specOf,
   sentOf,
   specProblems,
@@ -17,6 +20,8 @@ import {
 } from "@/lib/project-spec";
 import type { ProjectSpec, SpecDraft } from "@/lib/project-spec";
 
+import daemonPackage from "../../../packages/daemon/package.json" with { type: "json" };
+import { machine } from "./support/machine";
 import { project } from "./support/projects";
 
 const DRAFT = {
@@ -51,7 +56,11 @@ const folders = (count: number) =>
   Array.from({ length: count }, (_, index) => `/app/data-${index}`);
 
 const TAKEN = {
+  "a branch that begins with an issue": repo({ branch: "#1284" }),
   "a branch with a folder": repo({ branch: "feat/check-out" }),
+  "a branch with an at sign": repo({ branch: "renovate/@types/node" }),
+  "a branch with an issue": repo({ branch: "fix/#1284-login" }),
+  "a branch with two pluses": repo({ branch: "feature/c++-build" }),
   "a digest": image(`ghcr.io/example/shop@sha256:${"a".repeat(64)}`),
   "a health path in a folder": { ...WHOLE, health: "/api/health.json" },
   "a private repo": repo({ url: "git@github.com:example/shop.git" }),
@@ -72,7 +81,17 @@ const TAKEN = {
 
 const REFUSED = {
   "a branch that is an option": repo({ branch: "--upload-pack=x" }),
+  "a branch git reads as another": repo({ branch: "HEAD" }),
+  "a branch in a hidden folder": repo({ branch: "a/.b" }),
+  "a branch in a locked folder": repo({ branch: "a.lock/b" }),
+  "a branch of an at sign alone": repo({ branch: "@" }),
+  "a branch that is hidden": repo({ branch: ".a" }),
+  "a branch that is locked": repo({ branch: "a.lock" }),
+  "a branch with a dot at its end": repo({ branch: "a." }),
+  "a branch with a slash at its end": repo({ branch: "a/" }),
+  "a branch with a time in it": repo({ branch: "a@{1}" }),
   "a branch with two dots": repo({ branch: "a..b" }),
+  "a branch with two slashes": repo({ branch: "a//b" }),
   "a domain with a port": { ...WHOLE, domains: ["shop.example.com:443"] },
   "a field nobody knows": { ...WHOLE, privileged: true },
   "a health path with a query": { ...WHOLE, health: "/healthz?deep=1" },
@@ -259,12 +278,60 @@ describe("a project as the person types it", () => {
   });
 });
 
+describe("a branch on a machine too old to take it", () => {
+  const TOO_OLD = machine("edge-7", {
+    daemon: { version: PLAIN_BRANCH_UNTIL },
+  });
+
+  test.each([
+    ["fix/#1284-login", "#"],
+    ["renovate/@types/node", "@"],
+    ["feature/c++-build", "+"],
+    ["a+#b@c#", "+, # or @"],
+  ])("%s is refused for its %s", (branch, letters) => {
+    expect(oldBranchProblem(TOO_OLD, branch)).toBe(
+      `devbox on edge-7 is too old to take ${letters} in a branch. Root on edge-7 updates it with daemon.sh, then it takes this branch.`
+    );
+  });
+
+  test.each([
+    ["0.1.0", false],
+    [PLAIN_BRANCH_UNTIL, false],
+    ["", false],
+    ["dev", false],
+    ["0.2.1", true],
+    ["0.3.0", true],
+    ["1.0.0", true],
+  ])("devboxd %s takes one with a #: %p", (version, takes) => {
+    const on = machine("edge-7", { daemon: { version } });
+
+    expect(oldBranchProblem(on, "fix/#1") === null).toBe(takes);
+    expect(oldBranchProblem(on, "feat/check-out")).toBeNull();
+  });
+
+  test("is so too where the machine does not say what it runs", () => {
+    expect(oldBranchProblem(machine("edge-7"), "fix/#1")).not.toBeNull();
+    expect(oldBranchProblem(machine("edge-7"), "main")).toBeNull();
+  });
+
+  test("is told by the last version released without them", () => {
+    const waits = existsSync(
+      path.join(import.meta.dir, "../../../.changeset/more-branch-names.md")
+    );
+
+    expect(waits ? daemonPackage.version : PLAIN_BRANCH_UNTIL).toBe(
+      PLAIN_BRANCH_UNTIL
+    );
+  });
+});
+
 describe("an address to look a repo up at", () => {
   test.each([
     ["https://github.com/example/web", null, true],
     ["https://github.com/example/web", "", true],
     ["https://github.com/example/web", "next", true],
     ["https://github.com/example/web", "no such", false],
+    ["https://github.com/example/web", "fix/#1284-login", true],
     ["https://git.example.com/web", null, true],
     ["git@git.example.com:web.git", null, true],
     ["https://dev:made-up@github.com/example/web.git", null, false],

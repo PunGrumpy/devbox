@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 
 import { SystemMark } from "@/components/brand";
+import { DocsLink } from "@/components/docs-link";
 import { FleetDomains } from "@/components/domains";
 import { EmptyCard } from "@/components/frame";
 import {
@@ -40,9 +41,9 @@ import {
 import { StandingText } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
 import { exactTime } from "@/lib/activity";
+import type { DaemonHub } from "@/lib/commands";
 import { useFilled } from "@/lib/filled";
 import { allowedOps } from "@/lib/host";
-import type { DaemonHub } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import { ago } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
@@ -512,7 +513,13 @@ export const Projects = ({
     return (
       <>
         <Named route={route} />
-        <EmptyCard>This hub does not deploy projects.</EmptyCard>
+        <EmptyCard>
+          Only a hub on Cloudflare deploys projects, and this one runs on a
+          machine.{" "}
+          <DocsLink to="cloudflare.md#run-the-hub-on-cloudflare-workers">
+            Run the hub on Cloudflare
+          </DocsLink>
+        </EmptyCard>
       </>
     );
   }

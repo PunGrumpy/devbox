@@ -45,7 +45,7 @@ The hub, the command line and these docs mean the same thing by each word.
 | Word | What it is |
 | --- | --- |
 | hub | One page and one API for all your machines. |
-| machine | A computer that a daemon reports from. `devbox up` and `devboxd` run on Linux. |
+| machine | A computer that a daemon reports from. `devboxd` runs only on Linux. `devbox up` runs on a Mac too, [with less](machine.md#what-a-mac-does-not-have). |
 | daemon | What runs on a machine and answers the hub. [`devboxd`](daemon.md) runs as root, and [`devbox spoke`](manage-machines.md#vitals-updates-and-pairing) runs as you. |
 | provider | Where a machine comes from: your own hardware, a VPS, a hosted box. |
 | blueprint | A file that describes a machine to make: its provider, user, packages, dotfiles and hub. See [`devbox provision`](provision.md). |

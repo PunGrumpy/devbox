@@ -766,7 +766,8 @@ export const BackupSetup = ({
   ) : (
     <EmptyCard>
       Open the hub over https to set up backups. The browser seals the settings,
-      and only does it there.
+      and only does it there. Or set them up on the machine itself.{" "}
+      <DocsLink to="backup.md">Back up from the machine</DocsLink>
     </EmptyCard>
   );
 };

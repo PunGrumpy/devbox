@@ -171,6 +171,7 @@ export const FromDumpFields = ({
           {plan.options.length < 2 ? null : (
             <Select
               className={TOOL_SELECT}
+              knownBy="date"
               label="Dump"
               labelShown
               onChoose={(dump) => {

@@ -27,8 +27,8 @@ import type { Look } from "@/components/repo-look";
 import { SecretEditor, useRows } from "@/components/secret-editor";
 import type { Rows } from "@/components/secret-editor";
 import { Notice } from "@/components/tab-parts";
+import type { DaemonHub } from "@/lib/commands";
 import { takesProjects, withheldOf } from "@/lib/host";
-import type { DaemonHub } from "@/lib/host";
 import { createMemory, useKeep } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -267,7 +267,7 @@ const Domain = ({
   tried,
 }: DomainProps) => (
   <Input
-    hint={`Point its DNS at ${machine} first.`}
+    hint={`First give it an A record with the public IP address of ${machine}.`}
     id={idOf("domains")}
     label={isNew ? "Domain" : "Domains, one on each line"}
     lines={isNew ? undefined : 2}
@@ -571,6 +571,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
 
   const typing = useTyping(project, () => startsOn(machines, on));
   const { machine: chosen, moved, onAgain, onChoose } = typing;
+  const machine = machines.find(({ name }) => name === chosen) ?? null;
   const rows = useRows();
   const secrets = useLostSecrets(rows.holds);
   const act = useRef<HTMLButtonElement>(null);
@@ -598,13 +599,13 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   } = useDraft({
     machine: chosen,
     offer: rows.offer,
+    runsOn: machine,
     project,
     projects,
     resting,
     typing,
   });
 
-  const machine = machines.find(({ name }) => name === chosen) ?? null;
   const spec = specOf(draft);
   const idOf = (place: SpecPlace) => `${base}-${place}`;
 

@@ -35,6 +35,7 @@ import {
   NO_SUCH_RUN,
   NOT_RECORDED,
   PAIR_MS,
+  RUN_NOT_STARTED,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
 import type { CleanPage, Storage } from "@devbox/machine/storage.ts";
@@ -253,16 +254,12 @@ export const actionsHere = ({
         const run = yield* beginRun(data, what, install).pipe(Effect.option);
 
         if (Option.isNone(run)) {
-          return Result.fail<Reply>(
-            refuse(500, "this spoke could not record the run")
-          );
+          return Result.fail<Reply>(refuse(500, RUN_NOT_STARTED));
         }
 
         return (yield* spawn(run.value))
           ? Result.succeed<RunFiles>(run.value)
-          : Result.fail<Reply>(
-              refuse(500, "this spoke could not start the run")
-            );
+          : Result.fail<Reply>(refuse(500, RUN_NOT_STARTED));
       });
 
     const spawned = (
