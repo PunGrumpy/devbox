@@ -571,6 +571,7 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
 
   const typing = useTyping(project, () => startsOn(machines, on));
   const { machine: chosen, moved, onAgain, onChoose } = typing;
+  const machine = machines.find(({ name }) => name === chosen) ?? null;
   const rows = useRows();
   const secrets = useLostSecrets(rows.holds);
   const act = useRef<HTMLButtonElement>(null);
@@ -598,13 +599,13 @@ const Form = ({ hub, machines, on, project, projects }: ProjectFormProps) => {
   } = useDraft({
     machine: chosen,
     offer: rows.offer,
+    runsOn: machine,
     project,
     projects,
     resting,
     typing,
   });
 
-  const machine = machines.find(({ name }) => name === chosen) ?? null;
   const spec = specOf(draft);
   const idOf = (place: SpecPlace) => `${base}-${place}`;
 

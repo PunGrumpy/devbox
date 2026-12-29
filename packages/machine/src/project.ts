@@ -16,7 +16,9 @@ const SSH_REPO =
   /^git@[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}(?:\/[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}){0,7}$/u;
 
 const BRANCH =
-  /^(?!.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$/u;
+  /^(?!@$|.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9_#@+][A-Za-z0-9._/#@+-]{0,99}$/u;
+
+const GIT_TAKES = /^(?!HEAD$|(?:.*\/)?\.|.*\.lock\/)/u;
 
 const IMAGE = /^[a-z0-9][A-Za-z0-9._:/@-]{0,299}$/u;
 const HEALTH = /^\/[A-Za-z0-9._~/-]{0,199}$/u;
@@ -109,6 +111,15 @@ export const ProjectSpec = Schema.Struct({
 });
 
 export type ProjectSpec = typeof ProjectSpec.Type;
+
+const AskedSpec = ProjectSpec.check(
+  Schema.makeFilter(
+    ({ source }) =>
+      source.kind !== "repo" ||
+      GIT_TAKES.test(source.branch) ||
+      "expected a branch git takes"
+  )
+);
 
 /** A release's id: the first is 1, and each one after counts on from it. */
 export const ReleaseId = text(RELEASE, "a release is a number, such as 3");
@@ -419,14 +430,14 @@ const releaseIn = (sent: string | undefined) =>
     ? Result.succeed<string | null>(null)
     : read(ReleaseId, sent, RELEASE_REFUSED);
 
-/** What a request to set up or change a project asks for, or why it is refused. */
+/**
+ * What a request to set up or change a project asks for, or why it is refused. It takes no branch
+ * that git refuses, such as `HEAD` or `a/.b`. `ProjectSpec` takes those two, since a machine may have
+ * one written down from before and still has to read that project.
+ */
 export const projectAskOf = (fields: Fields) =>
   Result.all({
-    spec: read(
-      Schema.fromJsonString(ProjectSpec),
-      fields.spec,
-      PROJECT_REFUSED
-    ),
+    spec: read(Schema.fromJsonString(AskedSpec), fields.spec, PROJECT_REFUSED),
     by: read(AskedBy, fields.by, PROJECT_REFUSED),
   }) satisfies Result.Result<ProjectAsk, string>;
 

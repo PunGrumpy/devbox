@@ -149,6 +149,7 @@ const { createRoot } = await import("react-dom/client");
 const { Projects } = await import("@/components/projects");
 const { router } = await import("@/lib/route");
 const { projectsStore } = await import("@/lib/projects-store");
+const { PLAIN_BRANCH_UNTIL } = await import("@/lib/project-spec");
 const { LOOK_PAUSE_MS } = await import("@/lib/repo-look");
 const { UnwrittenSecrets } = await import("@/components/unwritten");
 const { unwrittenStore } = await import("@/lib/unwritten");
@@ -403,6 +404,39 @@ describe("setting a project up", () => {
     expect(field("Port")?.getAttribute("aria-invalid")).toBe("true");
   });
 
+  test("sends no branch its machine is too old to take, and says what to do", async () => {
+    await mount("#/projects/new", {
+      ...EDGE,
+      daemon: { version: PLAIN_BRANCH_UNTIL },
+    });
+    await fill();
+    await change("Branch", "fix/#1284-login");
+    await press("Deploy");
+
+    expect(posted()).toEqual([]);
+    expect(document.activeElement).toBe(field("Branch"));
+    expect(field("Branch")?.getAttribute("aria-invalid")).toBe("true");
+    expect(said()).toContain(
+      "devbox on edge-7 is too old to take # in a branch."
+    );
+
+    await report({ ...EDGE, daemon: { version: "0.3.0" } });
+    await pause();
+    await press("Deploy");
+
+    expect(said()).not.toContain("too old");
+    expect(posted()[0]).toContain('"branch":"fix/#1284-login"');
+  });
+
+  test("says nothing of the branch where the machine takes no project at all", async () => {
+    await mount("#/projects/new", allowing("core-4", "journal"));
+    await typeRepo("https://github.com/example/blog/tree/feature/c++-build");
+
+    expect(field("Branch")).toBeNull();
+    expect(said()).not.toContain("too old");
+    expect(said()).toContain("core-4 does not allow");
+  });
+
   test("does not write over a project of the same name", async () => {
     await mount("#/projects/new", EDGE);
     await fill();
@@ -525,6 +559,15 @@ describe("a new project's repo", () => {
     await pause();
 
     expect(sent.at(-1)).toContain("branch=beta");
+  });
+
+  test("is read on a branch whose letters mean something in an address", async () => {
+    await mount("#/projects/new", EDGE);
+    await typeRepo("https://github.com/example/blog/tree/fix/%231+2@a");
+
+    expect(sent).toContain(
+      "GET /api/repo?branch=fix%2F%231%2B2%40a&url=https%3A%2F%2Fgithub.com%2Fexample%2Fblog"
+    );
   });
 
   test("gives a name that no project on the machine has", async () => {
