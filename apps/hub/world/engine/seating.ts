@@ -17,8 +17,9 @@ const KIND = {
   working: "bench",
 } satisfies Record<AgentStatus, SeatKind>;
 
-/** The kind of place that somebody in `status` belongs at. */
-export const kindOf = (status: AgentStatus) => KIND[status];
+/** The kind of place that somebody in `status` belongs at, on a machine with these `seats`. */
+export const kindOf = (status: AgentStatus, seats?: Seats): SeatKind =>
+  status === "failed" && seats?.broke !== undefined ? "broke" : KIND[status];
 
 type Taken = ReadonlySet<string>;
 
@@ -26,13 +27,13 @@ const nameOf = ({ at, kind, machine }: Post) =>
   [machine, kind, String(at)].join("\n");
 
 const isOwn = (seats: Seats | undefined, { host }: Folk, post: Post) => {
-  const seat = seats?.[post.kind][post.at];
+  const seat = seats?.[post.kind]?.[post.at];
 
   return seat !== undefined && (seat.host === null || seat.host === host);
 };
 
 const firstFree = (seats: Seats | undefined, folk: Folk, taken: Taken) => {
-  const kind = kindOf(folk.status);
+  const kind = kindOf(folk.status, seats);
   const { machine } = folk;
   let free: Post | null = null;
 
@@ -70,7 +71,7 @@ export const seated = (
 
   const stays = (folk: Folk, post: Post) =>
     post.machine === folk.machine &&
-    post.kind === kindOf(folk.status) &&
+    post.kind === kindOf(folk.status, seats.get(folk.machine)) &&
     isOwn(seats.get(folk.machine), folk, post);
 
   for (const folk of folks) {
@@ -92,7 +93,7 @@ export const seated = (
 
 /** Where `post` is in `layout`. */
 export const poseAt = ({ door, seats }: Layout, post: Post) =>
-  (seats.get(post.machine)?.[post.kind][post.at] ?? door) satisfies Pose;
+  (seats.get(post.machine)?.[post.kind]?.[post.at] ?? door) satisfies Pose;
 
 /** Whether `seats` has a place of the right kind for each of `folks`, at the bench of its own app. */
 export const holds = (seats: Seats | undefined, folks: readonly Folk[]) => {
@@ -118,11 +119,12 @@ export const holds = (seats: Seats | undefined, folks: readonly Folk[]) => {
     add(`bench ${host ?? ""}`, 1);
   }
 
+  add("broke", seats.broke?.length ?? 0);
   add("front", seats.front.length);
   add("rest", seats.rest.length);
 
   return folks.every(({ host, status }) => {
-    const kind = kindOf(status);
+    const kind = kindOf(status, seats);
 
     return kind === "bench"
       ? add(`bench ${host}`, -1) || add("bench ", -1)

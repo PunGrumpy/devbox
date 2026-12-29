@@ -100,7 +100,8 @@ export interface Slips<Own extends Town = Town> {
 
 /** A town as a person has it: its tone, its characters, its colours and its words. */
 export interface Dress<Own extends Town = Town> {
-  readonly castOf: (app: string) => Character;
+  /** The character of an agent. `seed` tells those of one kind from one another, for a world with more than one of each. */
+  readonly castOf: (app: string, seed: number) => Character;
   /** What the lots and the road are paved with. */
   readonly grounds: readonly [
     (pen: Pen, isNight: boolean) => void,

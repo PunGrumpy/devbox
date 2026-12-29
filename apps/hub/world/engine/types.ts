@@ -64,16 +64,21 @@ export interface Pose {
   readonly z: number;
 }
 
-/** What a place of a machine is for: at work, up where a person sees it, or at rest. */
-export type SeatKind = "bench" | "front" | "rest";
+/** What a place of a machine is for: at work, by what broke, up where a person sees it, or at rest. */
+export type SeatKind = "bench" | "broke" | "front" | "rest";
 
 export interface Seat extends Pose {
   /** The app whose bench it is at, where that matters. */
   readonly host: string | null;
 }
 
-/** The free and the taken places of one machine, each kind in the order they fill up. */
-export type Seats = Readonly<Record<SeatKind, readonly Seat[]>>;
+/**
+ * The free and the taken places of one machine, each kind in the order they fill up. Whoever failed is up
+ * in front with those who wait, where a world has no place for what `broke`.
+ */
+export type Seats = Readonly<
+  Record<Exclude<SeatKind, "broke">, readonly Seat[]>
+> & { readonly broke?: readonly Seat[] };
 
 export interface Box {
   readonly max: Vec3;
