@@ -2,6 +2,8 @@
 
 `devboxd` runs as root on a server and reports to a [hub on Cloudflare](cloudflare.md): its disks, processes, system services, listening ports and pending updates. It runs your [projects](projects.md) and [databases](databases.md), and does what else you let the hub ask for. A [hub on a machine](hub.md) does not reach it.
 
+A hub reads a report of 256 KiB at most, so devboxd leaves out processes, ports, services and disks where they do not fit, and when projects and databases alone are longer than that, the page keeps what it last read and says so until a report fits again.
+
 ## Install the daemon as root
 
 The server needs Linux with systemd, on x86_64 or aarch64.

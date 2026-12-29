@@ -232,14 +232,20 @@ const NOT_LINUX: ReadonlySet<Machine["kind"]> = new Set(["mac", "windows"]);
  */
 export const lacksRoot = ({
   host,
+  hostPassedOver,
   kind,
   spoke,
   state,
-}: Pick<Machine, "host" | "kind" | "spoke" | "state">) =>
-  host === undefined &&
-  spoke === "trusted" &&
-  state !== "offline" &&
-  !NOT_LINUX.has(kind);
+}: Pick<Machine, "host" | "hostPassedOver" | "kind" | "spoke" | "state">) => {
+  const sent = host ?? hostPassedOver;
+
+  return (
+    sent === undefined &&
+    spoke === "trusted" &&
+    state !== "offline" &&
+    !NOT_LINUX.has(kind)
+  );
+};
 
 const opsOn: (machine: Machine) => ReadonlySet<RootOp> = remember(
   (machine: Machine) =>
@@ -278,11 +284,27 @@ export const isStale = (
   now: number
 ) => now - Date.parse(receivedAt) > STALE_AFTER_MS;
 
+// WARNING: this mirrors MAX_HOST_FRAME_BYTES in packages/machine/src/wire.ts.
+/** What the page says of a report from devboxd that the hub passes over for its length. */
+export const TOO_LONG = "longer than the 256 KiB the hub reads";
+
+/** What a person does about a report that is {@link TOO_LONG}. devboxd leaves the rest out itself. */
+export const MAKE_SHORTER =
+  "To make the report shorter, remove projects or databases that nobody needs.";
+
+/** What the page says where the hub has passed over every report from devboxd on `name`, and so has none to show. */
+export const neverRead = (name: string) =>
+  `Each report from the daemon on ${name} is ${TOO_LONG}, so there is nothing to show here yet. What runs there goes on. ${MAKE_SHORTER}`;
+
 /**
  * What the page says over a host it shows: nothing for one the hub received within
  * {@link STALE_AFTER_MS}, and otherwise when it received it, since every number in it is that old.
+ * Where the hub passes over what devboxd sends now, it says so at once, and why.
  */
-export const staleNote = ({ host, name, state }: Machine, now: number) => {
+export const staleNote = (
+  { host, hostPassedOver, name, state }: Machine,
+  now: number
+) => {
   if (host === undefined) {
     return null;
   }
@@ -291,6 +313,10 @@ export const staleNote = ({ host, name, state }: Machine, now: number) => {
 
   if (state === "offline") {
     return `Offline. What follows is what its daemon sent ${ago(host.receivedAt, now)}, at ${at}.`;
+  }
+
+  if (hostPassedOver !== undefined) {
+    return `Each report from the daemon on ${name} is now ${TOO_LONG}. What follows is what it sent ${ago(host.receivedAt, now)}, at ${at}. What runs there goes on. ${MAKE_SHORTER}`;
   }
 
   return isStale(host, now)

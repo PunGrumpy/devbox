@@ -23,7 +23,7 @@ import { enroll, take } from "../src/hub/enroll.ts";
 import type { Caller, Reply } from "../src/hub/login.ts";
 import { Calls, signerOf } from "../src/hub/relay.ts";
 import type { Line } from "../src/hub/relay.ts";
-import { keepHost } from "../src/hub/sample.ts";
+import { keepHost, passOverHost } from "../src/hub/sample.ts";
 import type { Attachment } from "../src/hub/sample.ts";
 import { serialize } from "../src/hub/saved.ts";
 import { freePort } from "../src/machine/proxy.ts";
@@ -422,7 +422,7 @@ const workerHub = ({
     return saidIn(String(body));
   };
 
-  return { call, machine, send };
+  return { call, kv, machine, send };
 };
 
 const errorCodeIn = (reply: Reply) =>
@@ -650,6 +650,25 @@ describe("reading machines over MCP", () => {
       memoryPercent: null,
     });
     expect(text.length / machines.length).toBeLessThan(500);
+  });
+
+  test("get_machine says since when a machine's devboxd sends more than the hub reads, and null while it does not", async () => {
+    const { call, kv } = workerHub();
+
+    const since = async () => {
+      const { text } = await call("get_machine", { machine: "edge-7" });
+
+      return readJson(
+        Schema.Struct({
+          devboxdReportTooLongSince: Schema.NullOr(Schema.String),
+        }),
+        text
+      ).devboxdReportTooLongSince;
+    };
+
+    expect(await since()).toBeNull();
+    passOverHost(kv, "edge-7", Date.parse("2026-12-10T09:00:00.000Z"));
+    expect(await since()).toBe("2026-12-10T09:00:00.000Z");
   });
 
   test("get_machine gives a machine's services with the failed ones first, its updates and its runs", async () => {

@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { z } from "zod";
 
-import { WITHOUT_ROOT } from "@/lib/host";
+import { TOO_LONG, WITHOUT_ROOT } from "@/lib/host";
 import { OPS } from "@/lib/provision";
 import {
   AGENTS,
@@ -254,7 +254,7 @@ describe("commandFor, every combination", () => {
 });
 
 const devboxUp = z
-  .object({ ops: z.array(z.string()), says: z.string() })
+  .object({ most: z.number(), ops: z.array(z.string()), says: z.string() })
   .parse(
     await new Response(
       Bun.spawn([
@@ -267,6 +267,12 @@ const devboxUp = z
 describe("the page's words and ops for devboxd", () => {
   test("say what a hub misses without it as devbox up does", () => {
     expect(WITHOUT_ROOT).toBe(devboxUp.says);
+  });
+
+  test("say how long a report the hub reads, as the hub measures it", () => {
+    expect(TOO_LONG).toBe(
+      `longer than the ${devboxUp.most / 1024} KiB the hub reads`
+    );
   });
 
   test("are ops that devbox up takes in --ops, whichever are ticked", () => {

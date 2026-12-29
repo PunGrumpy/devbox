@@ -41,6 +41,7 @@ import type { ServedHalf, ServedHost } from "./sample.ts";
 
 type ReadMachine = HubMachine & {
   readonly host?: ServedHost;
+  readonly hostPassedOver?: string;
   readonly half?: ServedHalf;
 };
 
@@ -377,6 +378,7 @@ const detailOf = (machine: ReadMachine, snapshot: ReadSnapshot) => ({
   devbox: machine.devbox,
   devboxd: machine.daemon ?? null,
   workspace: machine.workspace ?? null,
+  devboxdReportTooLongSince: machine.hostPassedOver ?? null,
   workspaceReportPassedOver: machine.half?.passedOver ?? null,
   devboxUnits: machine.units?.slice(0, MOST_LISTED) ?? null,
   restartingOverAndOver: (
