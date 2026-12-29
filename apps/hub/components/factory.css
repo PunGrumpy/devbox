@@ -415,6 +415,10 @@
     }
   }
 
+  .factory-place {
+    position: relative;
+  }
+
   /* The world has no frame: it stands on the page, and its own ground is its edge. */
   .factory-world {
     position: relative;
@@ -590,7 +594,7 @@
     }
   }
 
-  /* It says so only where the world takes longer than a glance. */
+  /* It says so only where the world takes longer than a glance, its code and its first picture as one. */
   .factory-opening {
     position: absolute;
     inset: 0;

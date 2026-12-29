@@ -255,6 +255,7 @@ interface FactoryWorldProps {
   hasBoard: boolean;
   /** How high it is drawn. */
   height: number;
+  isReady: boolean;
   /** The machines that get a room. */
   machines: readonly Machine[];
   now: number;
@@ -265,6 +266,8 @@ interface FactoryWorldProps {
   /** The world cannot be drawn here. */
   onFail: () => void;
   onPick: (key: string) => void;
+  /** The world has its first picture. */
+  onReady: () => void;
   open: OpenIn;
   picked: string | null;
   /** All the work there is, in the order of the list. */
@@ -281,12 +284,14 @@ const FactoryWorld = ({
   filter,
   hasBoard,
   height,
+  isReady,
   machines,
   now,
   onAll,
   onAsk,
   onFail,
   onPick,
+  onReady,
   open,
   picked,
   pieces,
@@ -295,7 +300,6 @@ const FactoryWorld = ({
 }: FactoryWorldProps) => {
   const { router, SMALL_ACTION } = hub();
   const holder = useRef<HTMLDivElement>(null);
-  const [isReady, setIsReady] = useState(false);
   const [over, setOver] = useState<Target | null>(null);
   const look = useLook();
   const lit = useLit(look, now);
@@ -347,11 +351,9 @@ const FactoryWorld = ({
     { choices, lit, marked, pieces, readAt, scene, target },
     {
       onFail,
+      onReady,
       onOver: setOver,
       onPick: goTo,
-      onReady: () => {
-        setIsReady(true);
-      },
     }
   );
 
@@ -400,16 +402,14 @@ const FactoryWorld = ({
           </button>
         </span>
       )}
-      {isReady ? null : (
-        <output className="factory-opening text-muted text-xs">
-          Setting up…
-        </output>
-      )}
     </div>
   );
 };
 
-interface WorldPlaceProps extends Omit<FactoryWorldProps, "open"> {
+interface WorldPlaceProps extends Omit<
+  FactoryWorldProps,
+  "isReady" | "onReady" | "open"
+> {
   code: WorldCode;
 }
 
@@ -418,9 +418,35 @@ interface WorldPlaceProps extends Omit<FactoryWorldProps, "open"> {
  * a place has its name over it, a link that shows its work in the list. The canvas says nothing to a
  * screen reader and takes no focus, since the list beside it has every piece and what it stands at.
  */
-export const WorldPlace = ({ code, ...props }: WorldPlaceProps) =>
-  code.kind === "there" ? (
-    <FactoryWorld {...props} open={code.part.open} />
-  ) : (
-    <div className="factory-world" style={{ height: props.height }} />
+export const WorldPlace = ({ code, ...props }: WorldPlaceProps) => {
+  const [isReady, setIsReady] = useState(false);
+  const isHere = code.kind === "there";
+
+  if (isReady && !isHere) {
+    setIsReady(false);
+  }
+
+  const onReady = useCallback(() => {
+    setIsReady(true);
+  }, []);
+
+  return (
+    <div className="factory-place">
+      {isHere ? (
+        <FactoryWorld
+          {...props}
+          isReady={isReady}
+          onReady={onReady}
+          open={code.part.open}
+        />
+      ) : (
+        <div className="factory-world" style={{ height: props.height }} />
+      )}
+      {isReady ? null : (
+        <output className="factory-opening text-muted text-xs">
+          Setting up…
+        </output>
+      )}
+    </div>
   );
+};

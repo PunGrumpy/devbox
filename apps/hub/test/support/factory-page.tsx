@@ -24,7 +24,12 @@ const { factoryPage } = await import("@/components/factory-code");
 const MOST_TURNS = 200;
 const NOW = Date.parse(READ_AT);
 
-const net = { asked: 0, isUp: true, searches: 0 };
+const net = {
+  asked: 0,
+  isUp: true,
+  searches: 0,
+  until: Promise.resolve<unknown>(null),
+};
 
 /** How often the code of a world was asked for. */
 export const timesAsked = () => net.asked;
@@ -34,6 +39,17 @@ export const letCome = (isUp: boolean) => {
   net.isUp = isUp;
 };
 
+/** Keeps the code of a world on its way until what this gives is called. */
+export const holdCode = () => {
+  const held = Promise.withResolvers<null>();
+
+  net.until = held.promise;
+
+  return () => {
+    held.resolve(null);
+  };
+};
+
 const createPart: typeof HUB_PARTS.createPart = (load) =>
   HUB_PARTS.createPart(async () => {
     net.asked += 1;
@@ -41,6 +57,8 @@ const createPart: typeof HUB_PARTS.createPart = (load) =>
     if (!net.isUp) {
       throw new Error("The file did not come");
     }
+
+    await net.until;
 
     return await load();
   });
