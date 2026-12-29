@@ -113,6 +113,22 @@ const HALF = {
     ],
     counts: { waiting: 0, running: 1, failed: 0, idle: 0 },
   },
+  otherAgents: {
+    agents: [
+      {
+        id: "0123456789ab",
+        agent: "claude",
+        app: "herdr",
+        place: "Billing",
+        title: "Round the totals",
+        project: "billing",
+        status: "waiting",
+        account: null,
+        updatedAt: "2026-12-10T12:00:00.000Z",
+      },
+    ],
+    counts: { waiting: 1 },
+  },
   accounts: [
     {
       id: "claude_work",
@@ -206,6 +222,7 @@ describe("a workspace's half", () => {
       runs: HALF.runs,
       units: HALF.units,
       t3Work: HALF.t3Work,
+      otherAgents: HALF.otherAgents,
       accounts: HALF.accounts,
       os: HALF.os,
       doctor: HALF.doctor,
@@ -411,7 +428,7 @@ describe("a workspace's half", () => {
     );
   });
 
-  test("says nothing of T3 once devboxd says the half is missing, and the rest of it is still served", () => {
+  test("says nothing of T3 or of any agent once devboxd says the half is missing, and the rest of it is still served", () => {
     const kv = joinedWithHalf();
 
     const stale = reportedBy({
@@ -425,6 +442,7 @@ describe("a workspace's half", () => {
     tick(kv, [stale], NOW);
 
     expect(machineOf(kv, stale)?.t3Work).toBeUndefined();
+    expect(machineOf(kv, stale)?.otherAgents).toBeUndefined();
     expect(machineOf(kv, stale)).toMatchObject({
       state: "online",
       t3: null,

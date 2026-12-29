@@ -19,6 +19,8 @@ import { invitesRoute, linkRoute } from "./invites";
 import { demoBackupsOf, memoryOp, withMemoryBackups } from "./memory-backups";
 import { arrivingHost, enrolls, getsDocker } from "./new-machine";
 import { noticePlacesRoute } from "./notice-places";
+import { agentsBesideRex, NO_AGENTS } from "./other-agents";
+import type { FakeAgents } from "./other-agents";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
@@ -644,8 +646,9 @@ type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
   readonly skillRefs?: readonly string[];
 };
 
-export type FakeMachine = Omit<Machine, "chosen" | "t3Work"> & {
+export type FakeMachine = Omit<Machine, "chosen" | "otherAgents" | "t3Work"> & {
   chosen: Chosen | null;
+  otherAgents?: FakeAgents;
   t3Work?: FakeWork;
 };
 
@@ -782,6 +785,7 @@ const machines = new Map<string, FakeMachine>([
       spoke: "trusted",
       state: "online",
       t3: t3("edge-7", "0.0.30", 42),
+      otherAgents: agentsBesideRex(started),
       t3Work: threadsAtWork(started),
       tailscale: tailscale("tailscale-ip-1"),
       tunnel: null,
@@ -1040,6 +1044,7 @@ const machines = new Map<string, FakeMachine>([
       spoke: "trusted",
       state: "online",
       t3: t3("mini-5", "0.0.30", 61),
+      otherAgents: NO_AGENTS,
       t3Work: quietThreads(started),
       tailscale: { ...tailscale("tailscale-ip-5"), os: "macOS" },
       tunnel: null,

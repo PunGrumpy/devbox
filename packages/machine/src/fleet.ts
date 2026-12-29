@@ -197,6 +197,7 @@ const reported = (report: Report) =>
       backup: report.backup,
       devbox: report.devbox,
       t3Work: report.t3Work,
+      otherAgents: report.otherAgents,
       accounts: report.accounts,
       copying: report.copying,
       os: report.os,

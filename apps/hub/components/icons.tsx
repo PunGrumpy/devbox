@@ -120,6 +120,14 @@ export const MoreIcon = (props: IconProps) => (
   </Glyph>
 );
 
+/** A prompt in a window: a terminal of no app devbox knows. */
+export const TerminalIcon = (props: IconProps) => (
+  <Glyph {...props}>
+    <rect height="11" rx="2.5" width="13" x="1.5" y="2.5" />
+    <path d="m4.5 6 2 2-2 2M8.5 10h3" />
+  </Glyph>
+);
+
 /** Two lines of work that meet: a pull request, beside its number. */
 export const PullRequestIcon = (props: IconProps) => (
   <Glyph {...props}>

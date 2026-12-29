@@ -95,6 +95,10 @@ const readable = <Item extends z.ZodType>(item: Item) =>
     .catch([])
     .transform((items) => items.filter((each) => each !== null));
 
+const statusSchema = z
+  .enum(["waiting", "running", "failed", "idle", "unknown"])
+  .catch("unknown");
+
 const threadSchema = z.object({
   account: z.string().nullable().catch(null),
   id: z.string(),
@@ -105,28 +109,50 @@ const threadSchema = z.object({
     .object({ number: z.number(), state: z.string() })
     .nullable()
     .catch(null),
-  status: z
-    .enum(["waiting", "running", "failed", "idle", "unknown"])
-    .catch("unknown"),
+  status: statusSchema,
   title: z.string(),
   updatedAt: z.string(),
 });
 
+const countsSchema = z.record(z.string(), z.number().catch(0)).catch({});
+
+const leftOut = (counts: Readonly<Record<string, number>>, listed: number) =>
+  Math.max(
+    0,
+    Object.values(counts).reduce((sum, count) => sum + count, 0) - listed
+  );
+
 const t3WorkSchema = z
   .object({
-    counts: z.record(z.string(), z.number().catch(0)).catch({}),
+    counts: countsSchema,
     threads: readable(threadSchema),
     unread: z.string().nullish().catch(null),
   })
   .transform(({ counts, threads, unread }) => ({
     counts,
     threads,
-    more: Math.max(
-      0,
-      Object.values(counts).reduce((sum, count) => sum + count, 0) -
-        threads.length
-    ),
+    more: leftOut(counts, threads.length),
     unread: unread ?? null,
+  }));
+
+const otherAgentSchema = z.object({
+  account: z.string().nullable().catch(null),
+  agent: z.string(),
+  app: z.string().nullable().catch(null),
+  block: z.string().optional().catch(undefined),
+  id: z.string(),
+  place: z.string().nullable().catch(null),
+  project: z.string().nullable().catch(null),
+  status: statusSchema,
+  title: z.string().nullable().catch(null),
+  updatedAt: z.string().nullable().catch(null),
+});
+
+const otherAgentsSchema = z
+  .object({ agents: readable(otherAgentSchema), counts: countsSchema })
+  .transform(({ agents, counts }) => ({
+    agents,
+    more: leftOut(counts, agents.length),
   }));
 
 const accountSchema = z.object({
@@ -454,6 +480,7 @@ const machineSchema = z.object({
   latencyMs: z.number().nonnegative().nullable().optional().catch(undefined),
   name: z.string(),
   os: osSchema.optional().catch(undefined),
+  otherAgents: otherAgentsSchema.optional().catch(undefined),
   rex: rexSchema.nullable().catch(null),
   runs: z
     .array(runSchema.nullable().catch(null))
@@ -642,6 +669,12 @@ export type T3Thread = z.infer<typeof threadSchema>;
 export type T3Work = z.infer<typeof t3WorkSchema>;
 
 /**
+ * The coding agents on a machine that T3 Code does not run. `more` is how many the machine left out of
+ * `agents`, which has those that wait for a person first.
+ */
+export type OtherAgents = z.infer<typeof otherAgentsSchema>;
+
+/**
  * An agent account in a machine's T3 Code. `home` is where it signs in: the agent's own place, or one
  * that devbox made for the account. It is absent for any other place, and from an older devbox.
  */
@@ -694,6 +727,7 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.vitals,
     machine.t3,
     machine.t3Work,
+    machine.otherAgents,
     machine.accounts,
     machine.users,
     machine.rex,

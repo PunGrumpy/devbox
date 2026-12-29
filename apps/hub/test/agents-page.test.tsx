@@ -6,6 +6,7 @@ import { FleetAgents } from "@/components/agents";
 import { Nav } from "@/components/sidebar";
 import type { AgentStatus } from "@/lib/agents";
 import type { Machine, Rex } from "@/lib/machines";
+import { markOf } from "@/lib/marks";
 
 import { namedAccounts, otherAccounts, otherThreads } from "../dev/t3-work";
 import { machine } from "./support/machine";
@@ -222,7 +223,7 @@ describe("the Agents page", () => {
       "edge-3 is offline, and the hub has no agents for a machine it cannot reach."
     );
     expect(textOf(below)).toContain(
-      "edge-6 has agents installed and reports no apps, so the hub cannot tell whether Rex is there."
+      "edge-6 has agents installed, and an older devbox that does not say which of them run. Update it there."
     );
   });
 
@@ -274,12 +275,12 @@ describe("the Agents page", () => {
     expect(html).not.toContain('role="combobox"');
   });
 
-  test("with no machine running Rex, says so, and offers no tabs or search", () => {
+  test("with no machine that says which agents run, says so, and offers no tabs or search", () => {
     const html = page([machine("edge-5")]);
     const text = textOf(html);
 
     expect(text).toContain(
-      "No machine reports Rex, so the hub sees no agents. Tick Rex on a machine’s Users tab."
+      "No machine says which agents run on it. One with a newer devbox does."
     );
     expect(text).not.toContain("Show every machine’s agents");
     expect(html).not.toContain('aria-label="Status"');
@@ -341,7 +342,7 @@ describe("the Agents page of a machine with T3 Code", () => {
       'href="https://app.t3.codes/threads/env-2/thread-31"'
     );
     expect(textOf(row)).toBe(
-      "Move the queue to Valkey6m agoClaude Code, shop on cloud-2Work1 helperPull request #88 draft"
+      "Move the queue to Valkey6m agoClaude Code, shop in T3 Code on cloud-2Work1 helperPull request #88 draft"
     );
   });
 
@@ -368,7 +369,7 @@ describe("the Agents page of a machine with T3 Code", () => {
 
   test("shows the newest six at rest, and leads to the tab that has them all", () => {
     expect(rowsOf(html).slice(-2)).toEqual([
-      "Pin the base image30h agoClaude Code, api on cloud-2Batch",
+      "Pin the base image30h agoClaude Code, api in T3 Code on cloud-2Batch",
       "Show all 8",
     ]);
     expect(html).toContain('href="#/agents?status=idle"');
@@ -396,6 +397,59 @@ describe("the Agents page of a machine with T3 Code", () => {
     const quiet = machine("box-1", { accounts: namedAccounts(NOW) });
 
     expect(textOf(page([quiet]))).toContain("Accounts");
+  });
+});
+
+describe("the Agents page of a machine with agents in other apps", () => {
+  const html = page([
+    machine("edge-7", {
+      otherAgents: {
+        agents: [
+          {
+            account: null,
+            agent: "claude",
+            app: "herdr",
+            id: "a1",
+            place: "Checkout",
+            project: "shop",
+            status: "waiting",
+            title: "Round the totals",
+            updatedAt: "2026-12-28T08:56:00Z",
+          },
+          {
+            account: "nights",
+            agent: "codex",
+            app: "tmux",
+            id: "a2",
+            place: null,
+            project: null,
+            status: "unknown",
+            title: null,
+            updatedAt: null,
+          },
+        ],
+        more: 4,
+      },
+    }),
+  ]);
+
+  test("says which app each runs in, by its mark and in words, and where in it", () => {
+    const [waiting, unknown] = ["Round the totals", "tmux"].map((text) =>
+      rowOf(html, text)
+    );
+
+    expect(rowsOf(html)).toEqual([
+      "Round the totals4m agoClaude Code, shop in herdr on edge-7, workspace Checkout",
+      "Codextmux on edge-7nights",
+    ]);
+    expect(waiting).toContain(markOf("herdr")?.path ?? "no mark");
+    expect(unknown).toContain('data-monogram="T"');
+  });
+
+  test("says how many the machine left out, below the rows", () => {
+    const line = "Not listed here: 4 on edge-7.";
+
+    expect(html.indexOf(line)).toBeGreaterThan(html.lastIndexOf("</ul>"));
   });
 });
 

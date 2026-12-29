@@ -4,6 +4,7 @@ import path from "node:path";
 import { machineAgents } from "@/lib/agents";
 import { snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { titleOf, whereOf } from "@/lib/work";
 
 const SLOW_MACHINE_MS = 60_000;
 
@@ -19,7 +20,7 @@ beforeAll(async () => {
   parsed = snapshot.machines.find(({ name }) => name === "edge-7");
 }, SLOW_MACHINE_MS);
 
-describe("T3 Code's database and settings, read on a machine and relayed by devboxd and the hub", () => {
+describe("T3 Code's database, its settings and the other agents, read on a machine and relayed by devboxd and the hub", () => {
   test("give the page the threads that need a person first, a count by status, and how many it left out", () => {
     const work = parsed?.t3Work;
 
@@ -85,19 +86,21 @@ describe("T3 Code's database and settings, read on a machine and relayed by devb
   });
 
   test("give the page's list an agent for each thread, with a link that opens it in T3 Code", () => {
-    const agents = parsed === undefined ? [] : machineAgents(parsed);
+    const agents = (parsed === undefined ? [] : machineAgents(parsed)).filter(
+      ({ host }) => host === "t3"
+    );
 
     expect(agents).toHaveLength(50);
     expect(
       agents
         .slice(0, 3)
-        .map(({ app, name, session, status, thread }) => [
+        .map(({ app, link, name, session, status, thread }) => [
           app,
           name,
           session.label,
           status,
           thread?.account?.name,
-          thread?.link,
+          link,
         ])
     ).toEqual([
       [
@@ -124,6 +127,19 @@ describe("T3 Code's database and settings, read on a machine and relayed by devb
         undefined,
         "https://app.t3.codes/threads/env-7/broke",
       ],
+    ]);
+  });
+
+  test("give the page the agents T3 Code does not run, each with its app and where it is", () => {
+    const agents = (parsed === undefined ? [] : machineAgents(parsed)).filter(
+      ({ host }) => host !== "t3"
+    );
+
+    expect(
+      agents.map((agent) => [titleOf(agent), whereOf(agent), agent.status])
+    ).toEqual([
+      ["Fix the invoice totals", "shop in herdr on edge-7", "blocked"],
+      ["Codex", "infra in a terminal on edge-7", "unknown"],
     ]);
   });
 });

@@ -8,6 +8,8 @@
   "exports": {
     "./action-log.ts": "./src/action-log.ts",
     "./actions.ts": "./src/actions.ts",
+    "./agents/here.ts": "./src/agents/here.ts",
+    "./agents/table.ts": "./src/agents/table.ts",
     "./agent-socket.ts": "./src/agent-socket.ts",
     "./answer.ts": "./src/answer.ts",
     "./apply.ts": "./src/apply.ts",

@@ -120,9 +120,7 @@ describe("T3 Code's threads among the agents", () => {
   test("have an id of their own on each machine, and the link T3 Code opens them with, where it said its id", () => {
     const [agent] = machineAgents(withThreads([{ ...THREAD, id: "a b/c" }]));
 
-    expect(agent?.thread?.link).toBe(
-      "https://app.t3.codes/threads/env-7/a%20b%2Fc"
-    );
+    expect(agent?.link).toBe("https://app.t3.codes/threads/env-7/a%20b%2Fc");
     expect(threadLink(machine("edge-7"), THREAD)).toBeNull();
   });
 

@@ -1,5 +1,6 @@
 import { copyFleet, joinedCopy } from "./copies";
 import type { FakeMachine, Snapshot } from "./fake-hub";
+import { NO_AGENTS, worstAgents } from "./other-agents";
 import type { FakeWork } from "./t3-work";
 import { oneUser, worstUsers } from "./users";
 import { YOURS, yoursFrom } from "./yours";
@@ -260,6 +261,13 @@ const worstEdge = (machine: FakeMachine) =>
     doctor: worstDoctor,
     host: machine.host === undefined ? machine.host : worstHost(machine.host),
     latencyMs: 1284,
+    otherAgents:
+      machine.otherAgents === undefined
+        ? undefined
+        : worstAgents(machine.otherAgents, {
+            block: LONG_BLOCK,
+            title: LONG_TITLE,
+          }),
     rex:
       machine.rex === null
         ? null
@@ -319,6 +327,7 @@ const bare = ({
   accounts: _accounts,
   backupSetup: _backups,
   host: _sent,
+  otherAgents: _agents,
   t3Work: _threads,
   users: _users,
   ...machine
@@ -456,6 +465,7 @@ const one = (snapshot: Snapshot) => {
           accounts: machine.accounts?.slice(0, 1),
           host:
             machine.host === undefined ? machine.host : oneHost(machine.host),
+          otherAgents: NO_AGENTS,
           rex:
             machine.rex === null
               ? null
