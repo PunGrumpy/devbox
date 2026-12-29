@@ -102,7 +102,11 @@ These need a sign-in to the page, but for the last.
   "what": "New short command gs",
   "files": [
     { "path": ".zshrc", "runs": false, "text": "alias gs='git status -sb'\n" },
-    { "path": ".tmux.conf", "runs": false, "sha256": "<the hash of a file the hub has>" }
+    {
+      "path": ".tmux.conf",
+      "runs": false,
+      "sha256": "<the hash of a file the hub has>"
+    }
   ],
   "agents": ["claude"],
   "skills": ["vercel-labs/agent-skills@react-best-practices"],
