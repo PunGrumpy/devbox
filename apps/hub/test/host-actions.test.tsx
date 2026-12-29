@@ -175,7 +175,7 @@ describe("the Services tab", () => {
     expect(labelled("Restart nginx.service")).toHaveLength(0);
     expect(labelled("Logs of nginx.service")).toHaveLength(0);
     expect(text()).toContain(
-      "edge-7 does not allow restart-unit or journal, so the hub cannot ask for it."
+      "edge-7 does not allow restarting a service or reading a journal, so the hub cannot ask for it."
     );
   });
 
@@ -214,7 +214,10 @@ describe("the Updates tab", () => {
   });
 
   test.each([
-    [machine({}, { ops: ["journal"] }), "edge-7 does not allow updates"],
+    [
+      machine({}, { ops: ["journal"] }),
+      "edge-7 does not allow installing security updates",
+    ],
     [UNTRUSTED, "edge-7 does not trust this hub's key"],
     [OFFLINE, "edge-7 is offline"],
   ] as const)(
@@ -256,7 +259,7 @@ describe("the Logs tab", () => {
     await leave();
     await logs(machine({}, { ops: ["updates"] }));
 
-    expect(text()).toContain("edge-7 does not allow journal");
+    expect(text()).toContain("edge-7 does not allow reading a journal");
     expect(text()).not.toContain("Pick a service");
   });
 });

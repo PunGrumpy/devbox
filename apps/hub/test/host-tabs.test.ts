@@ -403,7 +403,7 @@ describe("why the hub would refuse an op", () => {
         why: "not-allowed",
       })
     ).toBe(
-      "edge-7 does not allow restart-unit or journal, so the hub cannot ask for it."
+      "edge-7 does not allow restarting a service or reading a journal, so the hub cannot ask for it."
     );
   });
 

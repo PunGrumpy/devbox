@@ -11,6 +11,7 @@ import {
 } from "@/lib/board";
 import type { BoardRead, BoardThread } from "@/lib/board";
 import type { Machine } from "@/lib/machines";
+import { NOT_ANSWERING } from "@/lib/wait";
 
 import { machine as machineNamed } from "./support/machine";
 
@@ -183,7 +184,7 @@ describe("requestBoard", () => {
         throw new Error("offline");
       })
     ).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
       signedOut: false,
     });

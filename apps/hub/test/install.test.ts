@@ -19,6 +19,7 @@ import {
 import type { InstallRequest, Job } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
+import { NOT_ANSWERING } from "@/lib/wait";
 
 import { machine as machineNamed } from "./support/machine";
 import { chunk } from "./support/reports";
@@ -225,7 +226,7 @@ describe("requestInstall", () => {
     });
 
     expect(await requestInstall(REQUEST, offline)).toEqual({
-      message: "The hub is not answering.",
+      message: NOT_ANSWERING,
       ok: false,
       signedOut: false,
     });

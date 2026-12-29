@@ -450,7 +450,7 @@ describe("setting a project up", () => {
     await typeRepo();
 
     expect(said()).toContain("edge-7");
-    expect(said()).not.toContain("does not allow project");
+    expect(said()).not.toContain("does not allow setting up a project");
   });
 
   test("cannot be sent to a machine that does not allow it", async () => {
@@ -458,7 +458,7 @@ describe("setting a project up", () => {
     await typeRepo();
 
     expect(button("Deploy")?.disabled).toBe(true);
-    expect(said()).toContain("does not allow project");
+    expect(said()).toContain("does not allow setting up a project");
     expect(said()).toContain("--ops journal,project");
   });
 
@@ -1102,7 +1102,7 @@ describe("removing a project", () => {
 
     expect(button("Remove")).toBeUndefined();
     expect(said()).toContain(
-      "does not allow remove-project, deploy, project-log, project-secret or backup-project"
+      "does not allow removing a project, deploying, reading what a project printed, writing a project's secrets or backing a project up"
     );
     expect(said()).not.toContain("Remove this project");
   });

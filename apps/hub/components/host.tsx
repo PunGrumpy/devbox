@@ -310,7 +310,7 @@ export const Ports = ({ host, name }: { host: Host; name: string }) => {
         <EmptyCard>
           {listed
             ? `Nothing listens on ${name}.`
-            : `The daemon on ${name} could not list its sockets, so the hub does not know which ports it listens on.`}
+            : `The daemon on ${name} could not list the ports in use there, so the hub does not know which ones it listens on.`}
         </EmptyCard>
       ) : (
         <FrameTable>
