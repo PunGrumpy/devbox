@@ -154,17 +154,23 @@ describe("with no terminal and no saved choice", () => {
       [first, again].map(({ err }) => err.trim().split("\n").at(-1))
     ).toEqual([WARNING, WARNING]);
 
-    expect((await up(m, "--agents", "codex")).err).not.toContain(NEEDS);
+    const { err } = await up(m, "--agents", "codex");
+
+    expect(err).not.toContain(NEEDS);
   });
 
   test("an agent on PATH that devbox did not choose is one for T3 Code", async () => {
     const m = makeMachine({ binaries: new Set(["npm", "opencode"]) });
-    expect((await up(m)).err).not.toContain(NEEDS);
+    const { err } = await up(m);
+
+    expect(err).not.toContain(NEEDS);
   });
 
   test("a machine without T3 Code hears of no missing agent", async () => {
     const m = makeMachine();
-    expect((await up(m, "--apps", "none")).err).not.toContain(NEEDS);
+    const { err } = await up(m, "--apps", "none");
+
+    expect(err).not.toContain(NEEDS);
   });
 
   test("the NOTE names --data when it is not $HOME", async () => {

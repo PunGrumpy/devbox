@@ -1227,8 +1227,11 @@ const noteNoneNamed = ({ agents, tools }: Lists, dataFlag: string) =>
         ids.length === 0 && (from === "default" || from === "kept")
     );
 
-    const up = (value: (one: (typeof none)[number]) => string) =>
-      `\`devbox up${dataFlag} ${none.map((one) => `--${one.noun}s ${value(one)}`).join(" ")}\``;
+    const up = (value: (one: (typeof none)[number]) => string) => {
+      const flags = none.map((one) => `--${one.noun}s ${value(one)}`);
+
+      return `\`devbox up${dataFlag} ${flags.join(" ")}\``;
+    };
 
     if (none.length > 0) {
       yield* out.note(

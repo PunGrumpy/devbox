@@ -277,13 +277,16 @@ const fail = (code = 1, stderr = "") =>
 
 const installerScript = (bin: string) => `#!/bin/bash\n# installs ${bin}\n`;
 
-/** As an installer does, it puts its launcher in the place of a link that leads nowhere. */
+const isDanglingLink = (file: string) =>
+  !existsSync(file) &&
+  lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+
 const writeBin = (dir: string, bin: string) => {
   const file = path.join(dir, bin);
   mkdirSync(dir, { recursive: true });
 
-  if (!existsSync(file)) {
-    rmSync(file, { force: true });
+  if (isDanglingLink(file)) {
+    rmSync(file);
   }
 
   writeFileSync(file, "");

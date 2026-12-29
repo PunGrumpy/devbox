@@ -979,6 +979,8 @@ describe("what the machine gets, in one line", () => {
   });
 });
 
+const means = (spec: Partial<Spec>) => meansOf({ ...NOTHING, ...spec });
+
 describe("what comes of what is ticked", () => {
   test("nothing leaves devbox and its reports, and more can be added any time", () => {
     expect(meansOf(NOTHING)).toBe(
@@ -987,8 +989,8 @@ describe("what comes of what is ticked", () => {
   });
 
   test("an app or a skill that waits for an agent says so, until one is ticked", () => {
-    const means = (spec: Partial<Spec>) => meansOf({ ...NOTHING, ...spec });
     const skills = [refOf("acme/skills")];
+
     const rest =
       " a coding agent, and none is ticked. Tick one under Change, or add one from here at any time.";
 

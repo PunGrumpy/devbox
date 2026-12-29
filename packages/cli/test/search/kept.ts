@@ -213,10 +213,10 @@ const placeAgents = (m: FakeMachine, data: string, old: Old) => {
   }
 };
 
-const writeLists = (data: string, old: Old) => {
-  const listText = (list: List, ids: readonly Id[] | null) =>
-    ids === null ? null : JSON.stringify({ [list]: ids });
+const listText = (list: List, ids: readonly Id[] | null) =>
+  ids === null ? null : JSON.stringify({ [list]: ids });
 
+const writeLists = (data: string, old: Old) => {
   for (const list of LISTS) {
     const noted = old.notedIn(list);
 
@@ -447,7 +447,7 @@ const chosenAfter = (
         !killedUnsaved ||
         isAgent(id) ||
         old.isHere(id) ||
-        old.other?.ids.some((each) => each === id)
+        old.other?.ids.some((each) => each === id) === true
     );
 
 const listWrong = (one: Case, list: List, killedUnsaved: boolean) => {

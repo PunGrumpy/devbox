@@ -27,13 +27,11 @@ const nowIn = (data: string, name: "agents" | "tools") =>
 interface Left {
   readonly agents?: readonly string[];
   readonly tools?: readonly string[];
-  /** What each file in `.config/devbox` says. */
   readonly files?: Readonly<Record<string, string>>;
   readonly ran?: boolean;
 }
 
-/** A machine as a devbox left it that gave Claude Code, Codex, Go and Rust and saved no choice. */
-const leftBy = ({
+const leftByAnOlderDevbox = ({
   agents = ["claude", "codex"],
   files = {},
   ran = true,
@@ -50,9 +48,11 @@ const leftBy = ({
     write(launcher(m.home, bin), "from before");
   }
 
+  const named = tools.map((tool) => `${tool} = "latest"\n`);
+
   write(
     path.join(m.home, ".config/mise/config.toml"),
-    `[tools]\n${tools.map((tool) => `${tool} = "latest"\n`).join("")}`
+    `[tools]\n${named.join("")}`
   );
 
   for (const tool of tools) {
@@ -82,7 +82,7 @@ const KEPT = "devbox installs only the agents and tools you name now.";
 
 describe("a machine whose choice was never saved", () => {
   test("keeps what devbox once gave it, says so once and saves it, and the next run changes nothing", async () => {
-    const m = leftBy();
+    const m = leftByAnOlderDevbox();
     const first = await up(m);
 
     expect(first.code).toBe(0);
@@ -106,7 +106,7 @@ describe("a machine whose choice was never saved", () => {
   });
 
   test("is not asked on a terminal what it has", async () => {
-    const m = leftBy();
+    const m = leftByAnOlderDevbox();
 
     const { asked } = await devbox(
       { HOME: m.home, PATH: "/usr/bin:/bin" },
@@ -119,7 +119,7 @@ describe("a machine whose choice was never saved", () => {
   });
 
   test("gets back nothing a person took off by hand", async () => {
-    const m = leftBy({ agents: ["claude"], tools: ["rust"] });
+    const m = leftByAnOlderDevbox({ agents: ["claude"], tools: ["rust"] });
     const { err } = await up(m);
 
     expect(err).toContain("kept Claude Code and Rust and saved that");
@@ -128,7 +128,7 @@ describe("a machine whose choice was never saved", () => {
   });
 
   test("keeps the person's own Claude Code chosen, and it stays theirs", async () => {
-    const m = leftBy({
+    const m = leftByAnOlderDevbox({
       files: { "installed-agents.json": '{"agents":["codex"]}' },
     });
 
@@ -144,7 +144,7 @@ describe("a machine whose choice was never saved", () => {
   });
 
   test("keeps what its installed lists name, also where no run was recorded", async () => {
-    const m = leftBy({
+    const m = leftByAnOlderDevbox({
       agents: ["claude", "opencode"],
       files: {
         "installed-agents.json": '{"agents":["opencode"]}',
@@ -163,7 +163,7 @@ describe("a machine whose choice was never saved", () => {
   });
 
   test("keeps the rest when --remove names one, and takes that one off", async () => {
-    const m = leftBy({
+    const m = leftByAnOlderDevbox({
       files: {
         "installed-agents.json": '{"agents":["claude","codex"]}',
         "installed-tools.json": '{"tools":["go","rust"]}',
@@ -180,7 +180,7 @@ describe("a machine whose choice was never saved", () => {
   });
 
   test("stops where a list leaves out what it has, with nobody to ask", async () => {
-    const m = leftBy();
+    const m = leftByAnOlderDevbox();
     const { code } = await up(m, "--agents", "none", "--tools", "none");
 
     expect(code).not.toBe(0);
@@ -189,7 +189,7 @@ describe("a machine whose choice was never saved", () => {
   });
 
   test("keeps its tools through a run with --no-setup", async () => {
-    const m = leftBy();
+    const m = leftByAnOlderDevbox();
     await up(m, "--no-setup");
 
     expect(hasAll(m)).toBe(true);
@@ -199,7 +199,7 @@ describe("a machine whose choice was never saved", () => {
 
 describe("a saved list that cannot be read", () => {
   test("is no word to take everything off: the machine keeps what it has, and a good list takes its place", async () => {
-    const m = leftBy({
+    const m = leftByAnOlderDevbox({
       files: {
         "agents.json": "not json",
         "installed-agents.json": '{"agents":["claude","codex"]}',
@@ -214,13 +214,16 @@ describe("a saved list that cannot be read", () => {
     expect(hasAll(m)).toBe(true);
     expect(nowIn(m.home, "agents")).toBe('{"agents":["claude","codex"]}');
     expect(nowIn(m.home, "tools")).toBe('{"tools":["go","rust"]}');
-    expect((await up(m)).err).toContain("No changes.");
+
+    const second = await up(m);
+
+    expect(second.err).toContain("No changes.");
   });
 });
 
 describe("a machine whose --data is another directory", () => {
   test("takes what it kept along to a new one", async () => {
-    const m = leftBy();
+    const m = leftByAnOlderDevbox();
     const data = path.join(m.base, "volume");
     write(launcher(data, "mise"));
     await up(m, "--data", data);
@@ -263,7 +266,10 @@ describe("a machine whose --data is another directory", () => {
       expect(
         readFileSync(path.join(m.home, ".config/mise/config.toml"), "utf-8")
       ).toMatch(/go = .*\nrust = /u);
-      expect((await up(m)).err).toContain("No changes.");
+
+      const second = await up(m);
+
+      expect(second.err).toContain("No changes.");
     }
   );
 
@@ -283,7 +289,7 @@ describe("a machine whose --data is another directory", () => {
 });
 
 test("a saved choice of nothing stays nothing, whatever is on the machine", async () => {
-  const m = leftBy({
+  const m = leftByAnOlderDevbox({
     files: { "agents.json": '{"agents":[]}', "tools.json": '{"tools":[]}' },
   });
 

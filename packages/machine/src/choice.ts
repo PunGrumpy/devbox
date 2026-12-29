@@ -145,8 +145,8 @@ export const installedFile = <Id extends string>(
  * What a machine chose before this run. `kept` is one whose choice was never saved, or cannot be read,
  * so that what it has counts as its choice. `default` is one nobody chose for, which has nothing.
  */
-export interface Had<Ids> {
-  readonly ids: Ids;
+export interface Had<Chosen> {
+  readonly ids: Chosen;
   readonly from: "saved" | "kept" | "default";
 }
 

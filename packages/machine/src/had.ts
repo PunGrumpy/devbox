@@ -25,7 +25,6 @@ import {
 
 interface List<Id extends string, Ids extends readonly Id[]> {
   readonly registry: Registry<Id>;
-  /** What `devbox up` once gave a machine that named nothing, and never saved. */
   readonly onceGiven: Ids;
   readonly normalize: (ids: Iterable<Id>) => Ids;
 }
