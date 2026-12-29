@@ -1,0 +1,722 @@
+/* What the dotfiles pages alone wear. Their part brings this file, so no other page pays for it. */
+
+/* What stands under something that has no height yet would move once it has one, so it waits. */
+@container (width < 48rem) {
+  .dot-beside:has([data-coming]) > * + * {
+    visibility: hidden;
+  }
+}
+
+/* The ground a terminal stands on, in the set's own colour, which the box has as its `color`. */
+.dot-ground {
+  min-width: 0;
+  background: light-dark(
+    color-mix(in oklab, currentcolor 26%, #f1eee9),
+    color-mix(in oklab, currentcolor 24%, #161513)
+  );
+}
+
+/*
+ * The terminal. It is dark on either theme, as the terminals of most people are. Its letters and its
+ * lines have a size of their own, so it is as tall before its font is there as after.
+ */
+.dot-term {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  background: #171513;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 8%),
+    0 1px 2px rgb(0 0 0 / 12%),
+    0 16px 40px -12px rgb(0 0 0 / 35%);
+  color: #e9e5dd;
+  font-family:
+    var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  font-variant-ligatures: none;
+
+  &[data-size="card"] {
+    height: 100%;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+
+  @container (width >= 34rem) {
+    font-size: 0.75rem;
+
+    &[data-size="full"] {
+      font-size: 0.8125rem;
+      line-height: 1.375rem;
+    }
+  }
+}
+
+.dot-top {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border-bottom: 1px solid rgb(255 255 255 / 7%);
+
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 16%);
+  }
+
+  span {
+    position: absolute;
+    inset: 0 4.5rem;
+    overflow: hidden;
+    color: #928b80;
+    font-family: var(--font-geist-sans), sans-serif;
+    font-size: 0.75rem;
+    line-height: 2.25rem;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.dot-lines {
+  padding: 0.625rem 0.75rem 0.875rem;
+
+  @container (width >= 34rem) {
+    padding: 0.875rem 1.125rem 1.125rem;
+  }
+}
+
+.dot-line {
+  min-height: 1lh;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  /* A prompt that fills the line pushes what follows to its end. */
+  &[data-filled] {
+    display: flex;
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  [data-size="card"] & {
+    overflow: hidden;
+    white-space: pre;
+  }
+}
+
+.dot-said {
+  color: #928b80;
+  font-family: var(--font-geist-sans), sans-serif;
+  white-space: normal;
+
+  [data-size="card"] & {
+    white-space: normal;
+  }
+}
+
+.dot-quiet {
+  color: #928b80;
+}
+
+.dot-strong {
+  font-weight: 600;
+}
+
+.dot-inset {
+  padding-left: 2ch;
+}
+
+/* Paths, and what comes of each beside it, in columns as wide as the longest of them. */
+.dot-table {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content;
+  column-gap: 2ch;
+  padding-left: 2ch;
+
+  > * {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+}
+
+.dot-right {
+  float: right;
+  padding-left: 1rem;
+
+  [data-filled] > & {
+    order: 1;
+  }
+}
+
+.dot-fill {
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+.dot-caret {
+  display: inline-block;
+  width: 0.62em;
+  height: 1.23em;
+  background: #e9e5dd;
+  vertical-align: -0.23em;
+}
+
+/* A part of a prompt the page cannot draw, by its name. */
+.dot-box {
+  border-radius: 4px;
+  outline: 1px dashed #6b655b;
+  outline-offset: -1px;
+  padding: 0 0.35em;
+  color: #928b80;
+}
+
+/* What only a Nerd Font has: the shapes that join the pieces of a prompt, and a square for the rest. */
+.dot-symbol {
+  display: inline-block;
+  width: 0.6em;
+  height: 1lh;
+  background: currentcolor;
+  vertical-align: top;
+
+  &[data-outline="right"] {
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+
+  &[data-outline="left"] {
+    clip-path: polygon(100% 0, 100% 100%, 0 50%);
+  }
+
+  &[data-outline="right-round"] {
+    border-radius: 0 1em 1em 0 / 0 50% 50% 0;
+  }
+
+  &[data-outline="left-round"] {
+    border-radius: 1em 0 0 1em / 50% 0 0 50%;
+  }
+
+  &[data-outline="branch"] {
+    clip-path: polygon(
+      20% 20%,
+      40% 20%,
+      40% 58%,
+      64% 44%,
+      64% 20%,
+      84% 20%,
+      84% 54%,
+      40% 74%,
+      40% 84%,
+      20% 84%
+    );
+  }
+
+  &[data-outline="none"] {
+    height: 0.7em;
+    border: 1px dashed currentcolor;
+    border-radius: 2px;
+    margin-right: 0.1em;
+    background: none;
+    vertical-align: -0.05em;
+  }
+}
+
+/* A part of the prompt that a press picks, for its colour beside the picture. */
+.dot-part {
+  position: relative;
+  padding: 0 3px;
+  margin: 0 -3px;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: inherit;
+  cursor: pointer;
+  transition: background-color var(--speed-quick) var(--ease-out);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: rgb(255 255 255 / 10%);
+    }
+  }
+
+  &[data-picked] {
+    background: rgb(255 255 255 / 14%);
+  }
+}
+
+/* A dialog of these pages: its head and its foot stand still, and what is between them scrolls. */
+.dot-dialog-body {
+  max-height: calc(100dvh - 4rem);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.dot-wide {
+  width: min(57.5rem, 100vw - 2rem);
+
+  .dot-dialog-body {
+    height: min(42.5rem, 100dvh - 4rem);
+  }
+
+  @media (width < 40rem) {
+    width: 100%;
+  }
+}
+
+/* A field that starts with `~/`, which nobody types. */
+.dot-prefix {
+  position: relative;
+
+  > span {
+    position: absolute;
+    inset: 0 auto 0 0.75rem;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+  }
+}
+
+/* Where files are dropped. */
+.dot-drop {
+  border-style: dashed;
+
+  &[data-over] {
+    --edge-line: var(--fg);
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* What changes a prompt: on or off, a colour, and a word to press. */
+.dot-switch {
+  position: relative;
+  flex: none;
+  width: 1.75rem;
+  height: 1.125rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--fg) 28%, transparent);
+  cursor: pointer;
+  transition: background-color var(--speed-pop) var(--ease-out);
+
+  &::before {
+    position: absolute;
+    inset: -0.75rem -0.5rem;
+    content: "";
+  }
+
+  &::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 50%;
+    background: var(--surface);
+    transition: translate var(--speed-pop) var(--ease-out);
+    content: "";
+  }
+
+  &[aria-checked="true"] {
+    background: var(--fg);
+
+    &::after {
+      translate: 0.625rem 0;
+    }
+  }
+
+  @media (forced-colors: active) {
+    border: 1px solid ButtonText;
+
+    &::after {
+      background: ButtonText;
+    }
+  }
+}
+
+.dot-ink {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: currentcolor;
+  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 24%), transparent);
+  forced-color-adjust: none;
+
+  &[data-own] {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--muted);
+  }
+}
+
+.dot-swatch {
+  position: relative;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.25rem 1px;
+  border-radius: 50%;
+  background: currentcolor;
+  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 24%), transparent);
+  cursor: pointer;
+  forced-color-adjust: none;
+
+  &::before {
+    position: absolute;
+    inset: -0.25rem -3px;
+    content: "";
+  }
+
+  &[aria-pressed="true"] {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  @media (pointer: coarse) {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: 0.375rem 1px;
+  }
+}
+
+.dot-key {
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-chip);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--speed-quick) var(--ease-out);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+  }
+
+  &[aria-pressed="true"] {
+    background: var(--fg);
+    color: var(--page);
+  }
+
+  @media (pointer: coarse) {
+    height: 2rem;
+  }
+}
+
+/* Rows two by two where there is room, with a line between any two. */
+.dot-pairs {
+  display: grid;
+  overflow: hidden;
+
+  > * {
+    min-width: 0;
+    box-shadow: 1px 1px 0 var(--line);
+  }
+
+  @container (width >= 34rem) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* A short command: what you type, and what it runs. */
+.dot-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 2.75rem;
+  font-family:
+    var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+
+  input,
+  code {
+    min-width: 0;
+    height: 2.75rem;
+    padding: 0 0.75rem;
+    background: none;
+    font: inherit;
+    line-height: 2.75rem;
+    text-overflow: ellipsis;
+  }
+
+  code {
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  > :first-child {
+    flex: none;
+    width: 5rem;
+    border-right: 1px solid var(--line);
+  }
+
+  > :nth-child(2) {
+    flex: 1 1 0;
+  }
+
+  input:first-child {
+    font-weight: 600;
+  }
+
+  input:nth-child(2) {
+    color: var(--muted);
+  }
+
+  input::placeholder {
+    color: var(--muted);
+    font-weight: 400;
+    opacity: 0.8;
+  }
+
+  input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+    color: var(--fg);
+  }
+
+  input[aria-invalid="true"] {
+    box-shadow: inset 0 -2px 0 var(--destructive);
+  }
+
+  p {
+    font-family: var(--font-geist-sans), sans-serif;
+  }
+
+  /* Under 16 px, a phone's browser zooms in on a field that is typed in. */
+  @media (pointer: coarse) {
+    input {
+      font-size: 1rem;
+    }
+  }
+}
+
+/* What takes a row away shows with the row under the pointer, and always where there is none. */
+.dot-off {
+  margin-right: 0.5rem;
+
+  .dot-row > & {
+    margin-right: -0.25rem;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    opacity: 0;
+    transition: opacity var(--speed-quick) var(--ease-out);
+
+    :is(.dot-command, .dot-row):is(:hover, :focus-within) > &,
+    &:focus-visible {
+      opacity: 1;
+    }
+  }
+}
+
+.dot-rules {
+  display: grid;
+  gap: 0.25rem;
+
+  > li {
+    display: grid;
+    grid-template-columns: 0.75rem minmax(0, 1fr);
+
+    &::before {
+      width: 0.25rem;
+      height: 0.25rem;
+      margin-top: 0.5rem;
+      border-radius: 50%;
+      background: var(--muted);
+      content: "";
+    }
+  }
+}
+
+/*
+ * The editor. One box scrolls the numbers, the coloured lines and the field over them, so the three
+ * never come apart. Every line is as high as the next, and the page says how many there are and how
+ * long the longest is, so nothing in it is measured.
+ */
+.dot-code {
+  flex: 1 1 0;
+  min-height: 12rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  font-family:
+    var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  tab-size: 4;
+  font-variant-ligatures: none;
+
+  @media (pointer: coarse) {
+    font-size: 1rem;
+  }
+}
+
+.dot-page {
+  display: grid;
+  padding-top: 0.75rem;
+}
+
+.dot-numbers {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+
+  span {
+    display: block;
+    height: 1.25rem;
+    padding-right: 0.75rem;
+
+    &[data-new] {
+      box-shadow: inset -2px 0 0 light-dark(#23794a, #4cc38a);
+      color: var(--fg);
+    }
+
+    &[data-bad] {
+      color: var(--destructive);
+    }
+  }
+}
+
+.dot-seen {
+  contain: layout;
+}
+
+.dot-text {
+  position: relative;
+  min-width: 0;
+
+  p {
+    height: 1.25rem;
+    padding: 0 0.5rem;
+    white-space: pre;
+
+    @media (forced-colors: active) {
+      visibility: hidden;
+    }
+
+    &[data-bad] {
+      background: color-mix(in srgb, var(--destructive) 12%, transparent);
+    }
+  }
+
+  textarea {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0 0.5rem;
+    overflow: hidden;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    white-space: pre;
+    caret-color: var(--fg);
+    resize: none;
+
+    &::selection {
+      background: color-mix(in srgb, var(--fg) 18%, transparent);
+    }
+  }
+
+  &[data-colored] textarea {
+    color: transparent;
+
+    @media (forced-colors: active) {
+      color: CanvasText;
+    }
+  }
+}
+
+.dot-seen [data-kind="note"] {
+  color: var(--muted);
+}
+
+.dot-seen [data-kind="text"] {
+  color: light-dark(#23694a, #8fd3ae);
+}
+
+.dot-seen [data-kind="head"] {
+  font-weight: 600;
+}
+
+.dot-seen [data-kind="word"] {
+  color: light-dark(#7a3fa0, #c5a5f3);
+}
+
+/* What is wrong with a file, or looks it, over the foot of its editor. */
+.dot-found {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--surface));
+}
+
+/* What changed, line by line. */
+.dot-diff {
+  overflow-x: auto;
+  padding: 0.5rem 0;
+  font-family:
+    var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  tab-size: 4;
+  font-variant-ligatures: none;
+
+  > div {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  p {
+    min-height: 1.25rem;
+    padding: 0 1rem 0 0.75rem;
+    white-space: pre;
+  }
+
+  i {
+    display: inline-block;
+    width: 1.25rem;
+    color: var(--muted);
+    font-style: normal;
+  }
+
+  [data-sign="same"] {
+    color: var(--muted);
+  }
+
+  [data-sign="in"] {
+    background: light-dark(rgb(35 121 74 / 12%), rgb(76 195 138 / 14%));
+  }
+
+  [data-sign="out"] {
+    background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  }
+}
+
+.dot-counts {
+  [data-sign="in"] {
+    color: light-dark(#23794a, #4cc38a);
+  }
+
+  [data-sign="out"] {
+    color: var(--destructive);
+  }
+}

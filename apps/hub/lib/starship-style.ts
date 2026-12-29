@@ -44,6 +44,9 @@ export const INKS = {
 
 export type Ink = keyof typeof INKS;
 
+/** What the terminal of the picture is drawn on, and with, where a prompt says no color. */
+export const PAPER = { ground: "#171513", ink: "#e9e5dd" } as const;
+
 const INK_OF: ReadonlyMap<string, string> = new Map(Object.entries(INKS));
 
 const NUMBERED = [
