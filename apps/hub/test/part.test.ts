@@ -29,6 +29,10 @@ test("a part is fetched once somebody needs it, and once for all who do", async 
   expect(part.getState()).toEqual({ kind: "there", part: "the part" });
   expect(part.getServerState()).toEqual({ kind: "coming" });
   expect({ fetched, told }).toEqual({ fetched: 1, told: 1 });
+
+  await part.ask();
+
+  expect(fetched).toBe(1);
 });
 
 test("a part that did not arrive says so, and comes when it is asked for again", async () => {

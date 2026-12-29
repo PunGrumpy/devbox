@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  use,
   useEffect,
   useMemo,
   useRef,
@@ -9,18 +10,14 @@ import {
 } from "react";
 import type { RefObject } from "react";
 
-import { useFocusNext } from "@/components/actions";
-import { ACTION, EmptyCard, PRIMARY } from "@/components/frame";
-import { TEXT_LINK } from "@/components/list";
-import { RunMark } from "@/components/mark";
-import { RoleText } from "@/components/role";
 import { StorageCard, StorageRow } from "@/components/storage-card";
+import { hub } from "@/components/storage-hub";
+import { storageStore } from "@/components/storage-own";
 import type { Machine } from "@/lib/machines";
-import { useMay } from "@/lib/my-role";
 import { storageMachines } from "@/lib/storage";
 import { canLookAgain, heroOf, lookState } from "@/lib/storage-hero";
 import type { Act, Hero, Looks } from "@/lib/storage-hero";
-import { getServerStandings, storageStore } from "@/lib/storage-store";
+import { getServerStandings } from "@/lib/storage-store";
 import { seenOf } from "@/lib/storage-view";
 import type { Seen } from "@/lib/storage-view";
 
@@ -55,6 +52,8 @@ interface ActButtonProps {
 }
 
 const ActButton = ({ act, button, isResting, onLook }: ActButtonProps) => {
+  const { ACTION, PRIMARY, RunMark } = hub();
+
   if (act.kind === "none") {
     return null;
   }
@@ -84,7 +83,7 @@ const ActButton = ({ act, button, isResting, onLook }: ActButtonProps) => {
       className={`${act.kind === "clear" ? PRIMARY : ACTION} ${BIG} wrap-anywhere tabular-nums`}
       onClick={() => {
         if (act.kind === "clear") {
-          storageStore.clear(act.machines);
+          storageStore().clear(act.machines);
         } else if (!isResting) {
           onLook();
         }
@@ -105,16 +104,17 @@ interface HeadProps {
 }
 
 const Head = ({ canClear, hero, looks, onLook }: HeadProps) => {
+  const { FocusNext, RoleText, TEXT_LINK } = hub();
+
   const { act, big, canLook, sub } = hero;
   const said = useSaid(looks === null ? big : `${big}. ${looks.said}`);
   const button = useRef<HTMLButtonElement>(null);
   const isLink = canClear && canLook;
   const isResting = act.kind === "look" && looks?.isResting === true;
 
-  useFocusNext(button, isLink);
-
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <FocusNext away={isLink} next={button} />
       <div className="min-w-0">
         <p className="font-heading text-2xl wrap-anywhere tabular-nums">
           {big}
@@ -158,8 +158,8 @@ const Head = ({ canClear, hero, looks, onLook }: HeadProps) => {
 const useFollowed = (machines: readonly Machine[]) => {
   useEffect(() => {
     for (const machine of machines) {
-      storageStore.join(machine);
-      storageStore.settle(machine);
+      storageStore().join(machine);
+      storageStore().settle(machine);
     }
   }, [machines]);
 };
@@ -217,13 +217,15 @@ const Many = ({
 
 /** What fills each machine, how much of it can come back, and one button that gets it. */
 export const StoragePage = ({ machines, now }: StoragePageProps) => {
+  const { EmptyCard, may, RoleContext } = hub();
+
   const standings = useSyncExternalStore(
-    storageStore.subscribe,
-    storageStore.getStandings,
+    storageStore().subscribe,
+    storageStore().getStandings,
     getServerStandings
   );
 
-  const canClear = useMay()("clean");
+  const canClear = may(use(RoleContext), "clean");
   const shown = useMemo(() => storageMachines(machines), [machines]);
 
   const seens = useMemo(
@@ -248,7 +250,7 @@ export const StoragePage = ({ machines, now }: StoragePageProps) => {
         hero={heroOf(seens)}
         looks={lookState(seens, now)}
         onLook={() => {
-          storageStore.look(canLookAgain(seens));
+          storageStore().look(canLookAgain(seens));
         }}
       />
       {seens.length < MANY ? (

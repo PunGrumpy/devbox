@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { setImmediate as settled } from "node:timers/promises";
 
+import { newestRun } from "@/lib/activity";
+import { followRun } from "@/lib/follow-run";
 import type { LogChunk } from "@/lib/install";
 import type { Machine, Run, Snapshot, Storage } from "@/lib/machines";
 import type { ListPage, Named } from "@/lib/storage-ops";
@@ -108,6 +110,8 @@ const page = (over: Partial<Fake> = {}) => {
   const said: string[] = [];
 
   const store = createStorageStore({
+    followRun,
+    newestRun,
     clear: async (name, { lines, list }) => {
       sent.push({ lines, list, name });
       await fake.hold;

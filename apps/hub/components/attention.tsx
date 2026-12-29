@@ -1,19 +1,13 @@
 "use client";
 
-import { useRef } from "react";
-
-import {
-  ActionButton,
-  ActionNotice,
-  useFocusNext,
-  useMachineAction,
-} from "@/components/actions";
-import type { MachineActionControl } from "@/components/actions";
-import { ACTION, BusyLabel, QUIET_LINK, Section } from "@/components/frame";
+import { ACT_CELL, ROW_CELLS } from "@/components/action-cells";
+import type { ActionCells } from "@/components/action-cells";
+import { ClearSpace } from "@/components/clear-space";
+import { BusyLabel, QUIET_LINK, Section } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { useApply } from "@/components/setup";
-import { ClearSpace } from "@/components/storage-acts";
+import { UpdateAction } from "@/components/update-action";
 import { HUB_ACTIONS } from "@/lib/actions";
 import { hasAct, keyOf, saidOf, SEVERITY_LABEL } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
@@ -22,79 +16,6 @@ import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { canApply, chosenSpec, setupStatus } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
-
-const ACT_CELL =
-  "col-start-2 row-start-2 mt-2 flex self-center justify-self-start empty:hidden @lg:col-start-3 @lg:row-start-1 @lg:mt-0 @lg:ml-3";
-
-const NOTE_CELL = "col-start-2 empty:hidden @lg:col-end-4 [&>*]:mt-2";
-
-/**
- * Where a row sets what can be done about an item, how it draws that button, and where it sets how
- * that went.
- */
-interface ActionCells {
-  readonly act: string;
-  readonly button: string;
-  readonly note: string;
-}
-
-const ROW_CELLS: ActionCells = {
-  act: ACT_CELL,
-  button: ACTION,
-  note: NOTE_CELL,
-};
-
-/**
- * Update in a row: the button, which asks first, until the hub takes the update, and the answer
- * under the row. When the button goes, focus goes from it to the row's link, or to the answer in a
- * row that has none.
- */
-export const UpdateView = ({
-  cells = ROW_CELLS,
-  control,
-}: {
-  cells?: ActionCells;
-  control: MachineActionControl;
-}) => {
-  const taken = control.state?.phase === "done" && control.state.ok;
-  const next = useRef<HTMLElement>(null);
-
-  useFocusNext(next, !taken);
-
-  return (
-    <>
-      <span className={cells.act}>
-        {taken ? null : (
-          <ActionButton
-            action="update"
-            className={cells.button}
-            control={control}
-          />
-        )}
-      </span>
-      <div
-        className={`${cells.note} outline-none`}
-        ref={(node) => {
-          next.current = node?.closest("li")?.querySelector("a") ?? node;
-        }}
-        tabIndex={-1}
-      >
-        <ActionNotice control={control} eligible={["update"]} showLog={false} />
-      </div>
-    </>
-  );
-};
-
-interface UpdateActionProps {
-  cells?: ActionCells;
-  name: string;
-}
-
-const UpdateAction = ({ cells, name }: UpdateActionProps) => {
-  const control = useMachineAction(name);
-
-  return <UpdateView cells={cells} control={control} />;
-};
 
 interface RetryViewProps {
   cells?: ActionCells;

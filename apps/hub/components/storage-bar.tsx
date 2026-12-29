@@ -1,5 +1,5 @@
-import { roomText, sizeText } from "@/lib/storage";
-import type { Filled } from "@/lib/storage-view";
+import { roomText, sizeText } from "@/lib/disk-size";
+import type { Filled } from "@/lib/storage-fill";
 
 const PART = {
   came: "bg-page shadow-[inset_0_0_0_1.5px_var(--fg)]",

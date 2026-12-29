@@ -1,10 +1,12 @@
 import { listed } from "@/lib/count";
+import { roomText } from "@/lib/disk-size";
 import type { Machine } from "@/lib/machines";
 import { span } from "@/lib/machines";
-import { roomText, WORKTREES } from "@/lib/storage";
+import { some, upper, WORKTREES } from "@/lib/storage-brief";
+import { canComeBack, NOTHING_TO_CLEAR, nothingOn } from "@/lib/storage-fill";
 import { hasGoes, isLost, restLeft } from "@/lib/storage-view";
 import type { Seen } from "@/lib/storage-view";
-import { FIRST_LOOK, some } from "@/lib/storage-words";
+import { FIRST_LOOK } from "@/lib/storage-words";
 
 const MOST_NAMED = 2;
 const MOST_LETTERS = 32;
@@ -39,8 +41,6 @@ const namesOf = (seens: readonly Seen[]) => {
     ? some(seens.length, "machine")
     : named;
 };
-
-const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const isGoing = ({ view }: Seen) =>
   view.kind === "clearing" || (view.kind === "ended" && !isLost(view));
@@ -146,7 +146,7 @@ const clearedHero = (cleared: readonly Seen[], left: readonly Seen[]) => {
   } satisfies Hero;
 };
 
-const nothingOn = (seens: readonly Seen[]) => {
+const whereOf = (seens: readonly Seen[]) => {
   const [only] = seens;
 
   if (only !== undefined && seens.length === 1) {
@@ -186,9 +186,9 @@ const emptyHero = (seens: readonly Seen[]) => {
   if (ready.length > 0) {
     return {
       act: { kind: "look", label: "Look again" },
-      big: "Nothing to clear",
+      big: NOTHING_TO_CLEAR,
       canLook: false,
-      sub: `What is on ${nothingOn(ready)} is in use, or only you can say.`,
+      sub: nothingOn(whereOf(ready)),
     } satisfies Hero;
   }
 
@@ -205,16 +205,6 @@ const emptyHero = (seens: readonly Seen[]) => {
         canLook: false,
         sub: "No machine here can say what may go. Each says why below.",
       } satisfies Hero);
-};
-
-const readyBig = (back: number, isSized: boolean, isAnyOn: boolean) => {
-  if (!isAnyOn) {
-    return "0 GB can come back";
-  }
-
-  return isSized
-    ? `${upper(roomText(back))} can come back`
-    : "Space can come back";
 };
 
 const readyHero = (offering: readonly Seen[]) => {
@@ -256,7 +246,7 @@ const readyHero = (offering: readonly Seen[]) => {
           label: isAnyOn && isSized ? `Clear ${roomText(back)}` : "Clear",
           machines: can.map(({ machine }) => machine),
         },
-    big: readyBig(back, isSized, isAnyOn),
+    big: canComeBack(back, isSized || !isAnyOn),
     canLook: true,
     sub: isAnyOn ? words : "Nothing is ticked.",
   } satisfies Hero;

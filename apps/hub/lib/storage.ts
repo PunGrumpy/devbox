@@ -1,42 +1,7 @@
 import { isTailscaleOnly } from "@/lib/machines";
 import type { Machine, Storage } from "@/lib/machines";
-
-const MB = 1e6;
-const TENTH_OF_GB = 1e8;
-const GB = 1e9;
-const HUNDRED_GB = 1e11;
-const TB = 1e12;
-const TENTHS = 10;
-
-type Rounding = (value: number) => number;
-
-const sized = (bytes: number, round: Rounding) => {
-  if (bytes === 0) {
-    return "0 GB";
-  }
-
-  if (bytes < TENTH_OF_GB) {
-    return `${round(bytes / MB)} MB`;
-  }
-
-  if (bytes < HUNDRED_GB) {
-    return `${round((bytes * TENTHS) / GB) / TENTHS} GB`;
-  }
-
-  return bytes < TB
-    ? `${round(bytes / GB)} GB`
-    : `${round((bytes * TENTHS) / TB) / TENTHS} TB`;
-};
-
-/**
- * Bytes that come back, such as `19.3 GB`. It is rounded down, so that it never says more than the
- * truth, and less than a megabyte is said as that, since a zero would read as nothing.
- */
-export const roomText = (bytes: number) =>
-  bytes > 0 && bytes < MB ? "under 1 MB" : sized(bytes, Math.floor);
-
-/** How big something on a disk is, to the nearest, in the units {@link roomText} counts in. */
-export const sizeText = (bytes: number) => sized(bytes, Math.round);
+import { isOffered } from "@/lib/storage-brief";
+import type { Goes, Group } from "@/lib/storage-brief";
 
 /** One thing that can go, as its machine lists it. `line` is what a request to clear names it by. */
 export interface Line {
@@ -209,44 +174,6 @@ export const choicesAmong = (
 export const isAnyWanted = (choices: Choices) =>
   [...choices.values()].some(({ wanted }) => wanted.length > 0);
 
-type Goes = Storage["goes"][number];
-
-export const WORKTREES = "worktrees";
-
-/** The caches this page can offer to clear, in the order a machine takes them. */
-export const CACHES = ["bun", "pnpm", "npm", "uv", "pip", "go"] as const;
-
-const isOneOf = (kinds: readonly string[], kind: string) =>
-  kinds.includes(kind);
-
-const isOffered = ({ count, kind }: Goes) =>
-  count > 0 && (kind === WORKTREES || isOneOf(CACHES, kind));
-
-/** What the page offers to clear, as one box to tick. */
-export interface Group {
-  readonly goes: readonly Goes[];
-  readonly id: "caches" | "worktrees";
-}
-
-/** What a machine can clear, in the groups the page shows. A kind the page does not know is in none. */
-export const groupsOf = (goes: readonly Goes[]) => {
-  const offered = goes.filter(isOffered);
-  const trees = offered.filter(({ kind }) => kind === WORKTREES);
-
-  const caches = CACHES.flatMap((kind) =>
-    offered.filter((each) => each.kind === kind)
-  );
-
-  return [
-    { goes: trees, id: "worktrees" } satisfies Group,
-    { goes: caches, id: "caches" } satisfies Group,
-  ].filter((group) => group.goes.length > 0);
-};
-
-/** What a machine says can go and this page cannot offer, which stays until the hub knows it. */
-export const unknownIn = ({ goes }: Pick<Storage, "goes">) =>
-  goes.filter((each) => each.count > 0 && !isOffered(each));
-
 export type Ticked = boolean | "mixed";
 
 const tickedIn = ({ but, isOn, wanted }: Choice) =>
@@ -389,35 +316,6 @@ export const namedIn = (
   }
 
   return named;
-};
-
-const USER_OP = "workspace";
-
-/**
- * Why a machine has no list on the page. An `untrusted` one does not trust the hub's key, and the
- * devboxd of a `not-allowed` one does not let the hub ask for what its user can do.
- */
-export type Without = "away" | "mac" | "not-allowed" | "old" | "untrusted";
-
-/** Why the page has no list of `machine` to act on, or null when it has one. */
-export const withoutOf = (machine: Machine) => {
-  if (machine.state === "offline") {
-    return "away" satisfies Without;
-  }
-
-  if (machine.spoke === "untrusted") {
-    return "untrusted" satisfies Without;
-  }
-
-  if (machine.host?.ops?.includes(USER_OP) === false) {
-    return "not-allowed" satisfies Without;
-  }
-
-  if (machine.storage !== undefined) {
-    return null;
-  }
-
-  return (machine.kind === "mac" ? "mac" : "old") satisfies Without;
 };
 
 /** The machines Storage shows: those with a devbox of this hub, and one that had one and is away. */

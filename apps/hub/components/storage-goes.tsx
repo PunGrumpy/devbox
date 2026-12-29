@@ -2,8 +2,8 @@
 
 import { useEffect, useEffectEvent, useId, useState } from "react";
 
-import { TEXT_LINK } from "@/components/list";
-import { Word } from "@/components/skeleton-parts";
+import { hub } from "@/components/storage-hub";
+import { storageStore } from "@/components/storage-own";
 import {
   GroupMark,
   Half,
@@ -11,27 +11,17 @@ import {
   RowOpener,
   Tick,
 } from "@/components/storage-parts";
+import { roomText } from "@/lib/disk-size";
 import type { Machine, Storage } from "@/lib/machines";
-import {
-  groupBack,
-  groupsOf,
-  isLineOn,
-  NO_CHOICES,
-  roomText,
-  tickedOf,
-  WORKTREES,
-} from "@/lib/storage";
-import type { Group, Line } from "@/lib/storage";
-import { storageStore, wholeOf } from "@/lib/storage-store";
+import { groupBack, isLineOn, NO_CHOICES, tickedOf } from "@/lib/storage";
+import type { Line } from "@/lib/storage";
+import { groupsOf, WORKTREES } from "@/lib/storage-brief";
+import type { Group } from "@/lib/storage-brief";
+import { kindName } from "@/lib/storage-fill";
+import { wholeOf } from "@/lib/storage-store";
 import type { Standing, Step } from "@/lib/storage-store";
 import type { View } from "@/lib/storage-view";
-import {
-  groupName,
-  groupWords,
-  kindName,
-  lineWords,
-  partOf,
-} from "@/lib/storage-words";
+import { groupName, groupWords, lineWords, partOf } from "@/lib/storage-words";
 
 const ROW_REM = 2.75;
 const MOST_ROWS = 6;
@@ -60,7 +50,7 @@ const LineRow = ({ isOn, line, machine }: LineRowProps) => {
         label={`${line.name}, ${size}`}
         on={isOn}
         onTick={(next) => {
-          storageStore.tickLine(machine, line, next);
+          storageStore().tickLine(machine, line, next);
         }}
       />
       <span className={`min-w-0 flex-1 ${isOn ? "" : "text-muted"}`}>
@@ -85,7 +75,7 @@ interface BoxProps {
 
 const useList = (machine: Machine, list: string | null) => {
   const read = useEffectEvent(() => {
-    storageStore.read(machine);
+    storageStore().read(machine);
   });
 
   useEffect(() => {
@@ -96,6 +86,8 @@ const useList = (machine: Machine, list: string | null) => {
 };
 
 const Trees = ({ machine, standing: { book, choices } }: BoxProps) => {
+  const { TEXT_LINK, Word } = hub();
+
   const lines = (book?.lines ?? []).filter(({ kind }) => kind === WORKTREES);
   const trouble = book?.trouble ?? null;
   const isWaiting = book?.next !== null && trouble === null;
@@ -125,7 +117,7 @@ const Trees = ({ machine, standing: { book, choices } }: BoxProps) => {
           <button
             className={TEXT_LINK}
             onClick={() => {
-              storageStore.read(machine);
+              storageStore().read(machine);
             }}
             type="button"
           >
@@ -152,7 +144,7 @@ const Caches = ({
           label={`${kindName(kind)}, ${size}`}
           on={isOn}
           onTick={(next) => {
-            storageStore.tickKinds(machine, [kind], next);
+            storageStore().tickKinds(machine, [kind], next);
           }}
         />
         <span
@@ -217,7 +209,7 @@ const GroupRow = ({
               label={`${all} on ${machine.name}, ${size ?? "no size"}`}
               on={on}
               onTick={(next) => {
-                storageStore.tickKinds(machine, kinds, next);
+                storageStore().tickKinds(machine, kinds, next);
               }}
             />
           ) : null

@@ -1,20 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { use, useId, useState } from "react";
 import type { ReactNode } from "react";
 
-import {
-  ActionButton,
-  ActionNotice,
-  useMachineAction,
-} from "@/components/actions";
-import { SMALL_ACTION, SMALL_ACTION_LINK } from "@/components/frame";
-import { Refusal, RunMark } from "@/components/mark";
-import { PageLink } from "@/components/page-link";
-import { Clipped } from "@/components/popover";
-import { Away } from "@/components/standing";
 import { DiskBar } from "@/components/storage-bar";
 import { Goes, Going } from "@/components/storage-goes";
+import { hub } from "@/components/storage-hub";
+import { storageStore } from "@/components/storage-own";
 import {
   Full,
   GroupMark,
@@ -24,47 +16,24 @@ import {
   Tick,
   Went,
 } from "@/components/storage-parts";
-import { DOCS } from "@/lib/integrations";
+import { roomText } from "@/lib/disk-size";
 import { ago, lastSeen } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { useMay } from "@/lib/my-role";
-import { hrefOf } from "@/lib/route";
-import { groupsOf, roomText, tickedOf } from "@/lib/storage";
-import type { Without } from "@/lib/storage";
-import { storageStore } from "@/lib/storage-store";
+import { tickedOf } from "@/lib/storage";
+import { groupsOf } from "@/lib/storage-brief";
+import type { Without } from "@/lib/storage-brief";
+import { rowWords } from "@/lib/storage-fill";
 import { hasGoes, isBusy, isLost } from "@/lib/storage-view";
 import type { Seen } from "@/lib/storage-view";
-import {
-  endedWords,
-  FIRST_LOOK,
-  rowWords,
-  withoutWords,
-} from "@/lib/storage-words";
+import { endedWords, FIRST_LOOK, withoutWords } from "@/lib/storage-words";
 
 const JUST_MS = 60_000;
-const ALLOW = `${DOCS}/daemon.md#move-a-machine-from-its-spoke-to-devboxd`;
+const ALLOW = "daemon.md#move-a-machine-from-its-spoke-to-devboxd";
 
 const kindsOf = ({ storage }: Machine) =>
   groupsOf(storage?.goes ?? []).flatMap(({ goes }) =>
     goes.map(({ kind }) => kind)
   );
-
-const Update = ({ name }: { name: string }) => {
-  const control = useMachineAction(name);
-
-  return (
-    <>
-      <ActionButton
-        action="update"
-        className={SMALL_ACTION}
-        control={control}
-      />
-      <span className="basis-full empty:hidden">
-        <ActionNotice control={control} eligible={["update"]} showLog={false} />
-      </span>
-    </>
-  );
-};
 
 interface MendProps {
   machine: Machine;
@@ -72,10 +41,30 @@ interface MendProps {
 }
 
 const Mend = ({ machine: { name }, why }: MendProps) => {
-  const may = useMay();
+  const {
+    DOCS,
+    hrefOf,
+    may,
+    PageLink,
+    RoleContext,
+    SMALL_ACTION,
+    SMALL_ACTION_LINK,
+    UpdateAction,
+  } = hub();
+
+  const role = use(RoleContext);
 
   if (why === "old") {
-    return may("update") ? <Update name={name} /> : null;
+    return may(role, "update") ? (
+      <UpdateAction
+        cells={{
+          act: "contents",
+          button: SMALL_ACTION,
+          note: "basis-full empty:hidden",
+        }}
+        name={name}
+      />
+    ) : null;
   }
 
   if (why === "untrusted") {
@@ -92,7 +81,7 @@ const Mend = ({ machine: { name }, why }: MendProps) => {
   return why === "not-allowed" ? (
     <a
       className={SMALL_ACTION_LINK}
-      href={ALLOW}
+      href={`${DOCS}/${ALLOW}`}
       rel="noreferrer"
       target="_blank"
     >
@@ -195,6 +184,8 @@ const totalOf = (seen: Seen) => {
 };
 
 const Trouble = ({ seen: { machine, standing, view } }: { seen: Seen }) => {
+  const { hrefOf, PageLink, Refusal, SMALL_ACTION_LINK } = hub();
+
   const { clearing, look } = standing;
 
   const messages = [
@@ -303,13 +294,15 @@ const All = ({ canPick, seen }: Omit<CardProps, "now">) => {
       label={`All of ${machine.name}, ${totalOf(seen) ?? "nothing"}`}
       on={tickedOf(standing.choices, kinds)}
       onTick={(isOn) => {
-        storageStore.tickKinds(machine, kinds, isOn);
+        storageStore().tickKinds(machine, kinds, isOn);
       }}
     />
   ) : null;
 };
 
 const Lead = ({ canPick, seen }: Omit<CardProps, "now">) => {
+  const { Away, RunMark } = hub();
+
   if (isBusy(seen) && !(canPick && isInRun(seen))) {
     return <RunMark status="running" />;
   }
@@ -351,6 +344,8 @@ interface NameProps extends AboutProps {
 }
 
 const Name = ({ canPick, goes, id, now, seen }: NameProps) => {
+  const { Clipped, hrefOf, PageLink } = hub();
+
   const { name } = seen.machine;
 
   return (

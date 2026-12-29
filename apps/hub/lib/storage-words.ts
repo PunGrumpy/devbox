@@ -1,34 +1,23 @@
 import { countText, listed } from "@/lib/count";
 import type { Storage } from "@/lib/machines";
-import { CACHES, isLineOn, tickedOf, WORKTREES } from "@/lib/storage";
-import type { Choices, Group, Line, WholeList, Without } from "@/lib/storage";
+import { isLineOn, tickedOf } from "@/lib/storage";
+import type { Choices, Line, WholeList } from "@/lib/storage";
+import {
+  CACHES,
+  lowered,
+  some,
+  upper,
+  wholeName,
+  WORKTREES,
+} from "@/lib/storage-brief";
+import type { Group, Without } from "@/lib/storage-brief";
+import { kindName } from "@/lib/storage-fill";
 
 const MOST_REASONS = 6;
 
 /** What the page says while a machine has not looked at what it can clear. */
 export const FIRST_LOOK =
   "The first look takes about a minute. It reads and changes nothing.";
-
-/** `count` of what `one` names, such as `1 worktree` or `1,204 worktrees`. */
-export const some = (count: number, one: string, many = `${one}s`) =>
-  `${countText(count)} ${count === 1 ? one : many}`;
-
-const NAMES: ReadonlyMap<string, string> = new Map([
-  ["go", "Go builds"],
-  ["cache-folders", "Folders in ~/.cache"],
-  ["sessions", "Sessions of agents"],
-  ["browsers", "Playwright’s browsers"],
-  ["docker", "Docker"],
-  ["apt", "Packages apt downloaded"],
-  ["journal", "System log"],
-]);
-
-/** What a kind is called where it stands alone: a cache by its owner, and one the page does not know as its machine says it. */
-export const kindName = (kind: string) => NAMES.get(kind) ?? kind;
-
-/** What went of one kind, in running words: `62 worktrees`, or a cache by its owner. */
-export const wentName = (kind: string, count: number) =>
-  kind === WORKTREES ? some(count, "worktree") : kindName(kind);
 
 type Phrase = readonly [one: string, many: string];
 
@@ -104,8 +93,6 @@ const phrase = ({ count, why }: Because) => {
   return count === 1 ? one : many;
 };
 
-const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
 const manyReasons = (reasons: readonly Because[]) => {
   const said = reasons
     .slice(0, MOST_REASONS)
@@ -167,16 +154,6 @@ const AFTER: ReadonlyMap<string, string> = new Map([
 export const whyStayed = (why: string) =>
   AFTER.get(why) ?? `It ${phrase({ count: 1, why })}.`;
 
-const treesOf = ({ goes }: Group) => {
-  let count = 0;
-
-  for (const each of goes) {
-    count += each.count;
-  }
-
-  return count;
-};
-
 /** How much of a group is ticked, where a person chose a part of it by its lines. */
 export interface Part {
   readonly of: number;
@@ -184,15 +161,10 @@ export interface Part {
 }
 
 /** What a group is called: `63 finished worktrees`, or `62 of 63` of them. */
-export const groupName = (group: Group, part: Part | null = null) => {
-  if (group.id === "caches") {
-    return "Package caches";
-  }
-
-  const all = some(treesOf(group), "finished worktree");
-
-  return part === null ? all : `${countText(part.ticked)} of ${all}`;
-};
+export const groupName = (group: Group, part: Part | null = null) =>
+  part === null
+    ? wholeName(group)
+    : `${countText(part.ticked)} of ${wholeName(group)}`;
 
 const GROUP = {
   caches: {
@@ -261,16 +233,6 @@ export const tickedWords = (
     ? `Part of ${groupName(group)}`
     : groupName(group, part);
 };
-
-const lowered = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-
-/** All that goes from a machine in running words, such as `63 finished worktrees and package caches`. */
-export const goesWords = (groups: readonly Group[]) =>
-  listed(groups.map((group) => lowered(groupName(group))));
-
-/** All that goes from a machine as a line of its own, or that nothing does. */
-export const rowWords = (groups: readonly Group[]) =>
-  groups.length === 0 ? "Nothing to clear" : upper(goesWords(groups));
 
 const MOST_KEPT = 4;
 

@@ -1,25 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
+import { roomText, sizeText } from "@/lib/disk-size";
 import {
   backOf,
-  chooseKinds,
-  chooseLine,
   choicesAmong,
   choicesAnew,
+  chooseKinds,
+  chooseLine,
   groupBack,
-  groupsOf,
   isAnyTicked,
   isLineOn,
   namedIn,
   NO_CHOICES,
-  roomText,
-  sizeText,
   storageMachines,
   tickedOf,
-  unknownIn,
-  withoutOf,
 } from "@/lib/storage";
 import type { Line, WholeList } from "@/lib/storage";
+import { groupsOf, unknownIn, withoutOf } from "@/lib/storage-brief";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import type { Random } from "../../../packages/cli/test/search/search";

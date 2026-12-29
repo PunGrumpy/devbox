@@ -1,45 +1,38 @@
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { ChevronIcon, TickMark } from "@/components/icons";
-import { RunMark, SeverityMark } from "@/components/mark";
+import { hub } from "@/components/storage-hub";
 import { countText } from "@/lib/count";
+import { roomText, sizeText } from "@/lib/disk-size";
 import { LEVEL_WORD, levelOf } from "@/lib/machines";
 import type { Storage } from "@/lib/machines";
-import {
-  groupsOf,
-  roomText,
-  sizeText,
-  unknownIn,
-  WORKTREES,
-} from "@/lib/storage";
-import type { Group, Ticked } from "@/lib/storage";
+import type { Ticked } from "@/lib/storage";
+import { groupsOf, some, unknownIn, WORKTREES } from "@/lib/storage-brief";
+import type { Group } from "@/lib/storage-brief";
+import { kindName } from "@/lib/storage-fill";
 import {
   groupName,
   groupWords,
-  kindName,
-  some,
   staysName,
   whyStayed,
   whyStays,
 } from "@/lib/storage-words";
 
 const LEVEL_LOOK = {
-  high: { mark: <SeverityMark severity="urgent" />, text: "text-destructive" },
-  ok: { mark: null, text: "" },
-  warning: {
-    mark: <SeverityMark severity="warning" />,
-    text: "text-severity-warning",
-  },
+  high: { severity: "urgent", text: "text-destructive" },
+  ok: { severity: null, text: "" },
+  warning: { severity: "warning", text: "text-severity-warning" },
 } as const;
 
 /** How full a disk is, with the mark and the word of its level from 80% on. */
 export const Full = ({ percent }: { percent: number }) => {
+  const { SeverityMark } = hub();
+
   const level = levelOf("disk", percent);
-  const { mark, text } = LEVEL_LOOK[level];
+  const { severity, text } = LEVEL_LOOK[level];
 
   return (
     <span className={`flex shrink-0 items-center gap-1 tabular-nums ${text}`}>
-      {mark}
+      {severity === null ? null : <SeverityMark severity={severity} />}
       {`${percent}% full`}
       {LEVEL_WORD[level] === null ? null : (
         <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
@@ -60,27 +53,31 @@ const BOX =
   "border-muted checked:bg-fg checked:border-fg indeterminate:bg-fg indeterminate:border-fg peer block size-4.5 cursor-pointer appearance-none rounded-chip border bg-transparent transition-[background-color,border-color] duration-(--speed-quick) after:absolute after:-inset-3 hover:border-fg off:cursor-default off:opacity-50";
 
 /** A box to tick. One that is ticked in part ticks all of it when it is pressed. */
-export const Tick = ({ isOff = false, label, on, onTick }: TickProps) => (
-  <span className="relative block size-4.5 shrink-0">
-    <input
-      aria-label={label}
-      checked={on === true}
-      className={BOX}
-      disabled={isOff}
-      onChange={() => {
-        onTick(on !== true);
-      }}
-      ref={(box) => {
-        if (box !== null) {
-          box.indeterminate = on === "mixed";
-        }
-      }}
-      type="checkbox"
-    />
-    <TickMark className="text-page pointer-events-none absolute inset-1 size-2.5 opacity-0 peer-checked:opacity-100" />
-    <span className="bg-page pointer-events-none absolute inset-x-1 top-2 h-0.5 rounded-xs opacity-0 peer-indeterminate:opacity-100" />
-  </span>
-);
+export const Tick = ({ isOff = false, label, on, onTick }: TickProps) => {
+  const { TickMark } = hub();
+
+  return (
+    <span className="relative block size-4.5 shrink-0">
+      <input
+        aria-label={label}
+        checked={on === true}
+        className={BOX}
+        disabled={isOff}
+        onChange={() => {
+          onTick(on !== true);
+        }}
+        ref={(box) => {
+          if (box !== null) {
+            box.indeterminate = on === "mixed";
+          }
+        }}
+        type="checkbox"
+      />
+      <TickMark className="text-page pointer-events-none absolute inset-1 size-2.5 opacity-0 peer-checked:opacity-100" />
+      <span className="bg-page pointer-events-none absolute inset-x-1 top-2 h-0.5 rounded-xs opacity-0 peer-indeterminate:opacity-100" />
+    </span>
+  );
+};
 
 interface HeldProps extends PropsWithChildren {
   /** The words it stands in for, whose room it keeps, or null for words that keep only their own. */
@@ -157,36 +154,44 @@ export const RowOpener = ({
   isOpen,
   label,
   onToggle,
-}: OpenerProps) => (
-  <button
-    aria-controls={isOpen ? controls : undefined}
-    aria-expanded={isOpen}
-    aria-label={`Show ${label}`}
-    className="text-muted hover:text-fg hover:bg-fg/8 rounded-chip relative -mr-1 grid size-6 shrink-0 cursor-pointer place-items-center transition-[color,background-color] duration-(--speed-quick) after:absolute after:-inset-2"
-    onClick={onToggle}
-    type="button"
-  >
-    <ChevronIcon
-      className={`size-3 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${isOpen ? "" : "rotate-180"}`}
-    />
-  </button>
-);
+}: OpenerProps) => {
+  const { ChevronIcon } = hub();
+
+  return (
+    <button
+      aria-controls={isOpen ? controls : undefined}
+      aria-expanded={isOpen}
+      aria-label={`Show ${label}`}
+      className="text-muted hover:text-fg hover:bg-fg/8 rounded-chip relative -mr-1 grid size-6 shrink-0 cursor-pointer place-items-center transition-[color,background-color] duration-(--speed-quick) after:absolute after:-inset-2"
+      onClick={onToggle}
+      type="button"
+    >
+      <ChevronIcon
+        className={`size-3 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${isOpen ? "" : "rotate-180"}`}
+      />
+    </button>
+  );
+};
 
 /** The mark before a group while its machine clears: done, at it, or still to come. */
-export const GroupMark = ({ phase }: { phase: "did" | "next" | "now" }) => (
-  <span className="flex size-4.5 shrink-0 items-center justify-center">
-    {phase === "did" ? (
-      <>
-        <TickMark className="size-3" />
-        <span className="sr-only">Done</span>
-      </>
-    ) : null}
-    {phase === "now" ? <RunMark status="running" /> : null}
-    {phase === "next" ? (
-      <span className="border-line size-3 rounded-full border" />
-    ) : null}
-  </span>
-);
+export const GroupMark = ({ phase }: { phase: "did" | "next" | "now" }) => {
+  const { RunMark, TickMark } = hub();
+
+  return (
+    <span className="flex size-4.5 shrink-0 items-center justify-center">
+      {phase === "did" ? (
+        <>
+          <TickMark className="size-3" />
+          <span className="sr-only">Done</span>
+        </>
+      ) : null}
+      {phase === "now" ? <RunMark status="running" /> : null}
+      {phase === "next" ? (
+        <span className="border-line size-3 rounded-full border" />
+      ) : null}
+    </span>
+  );
+};
 
 const ROWS = "divide-line divide-y";
 
@@ -224,21 +229,25 @@ const isOf =
   ({ kind }: Last["stayed"][number]) =>
     goes.some((each) => each.kind === kind);
 
-const KeptBack = ({ stayed }: Pick<Last, "stayed">) => (
-  <ul className="text-muted flex flex-col gap-2 pb-3 text-xs empty:hidden sm:pl-8">
-    {stayed.map(({ kind, name, why }) => (
-      <li className="flex items-start gap-2" key={`${kind} ${name}`}>
-        <SeverityMark severity="warning" />
-        <span className="min-w-0 wrap-anywhere">
-          <span className="text-fg">
-            {kind === WORKTREES ? name : kindName(kind)}
+const KeptBack = ({ stayed }: Pick<Last, "stayed">) => {
+  const { SeverityMark } = hub();
+
+  return (
+    <ul className="text-muted flex flex-col gap-2 pb-3 text-xs empty:hidden sm:pl-8">
+      {stayed.map(({ kind, name, why }) => (
+        <li className="flex items-start gap-2" key={`${kind} ${name}`}>
+          <SeverityMark severity="warning" />
+          <span className="min-w-0 wrap-anywhere">
+            <span className="text-fg">
+              {kind === WORKTREES ? name : kindName(kind)}
+            </span>
+            {` stayed. ${whyStayed(why)}`}
           </span>
-          {` stayed. ${whyStayed(why)}`}
-        </span>
-      </li>
-    ))}
-  </ul>
-);
+        </li>
+      ))}
+    </ul>
+  );
+};
 
 /** What went with the last clear, as its machine told it, and each thing that stayed with the reason. */
 export const Went = ({ last }: { last: Last }) => {

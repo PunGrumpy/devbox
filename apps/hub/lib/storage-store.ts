@@ -1,24 +1,24 @@
-import { newestRun } from "@/lib/activity";
-import { followRun } from "@/lib/follow-run";
+import type { newestRun } from "@/lib/activity";
+import type { followRun } from "@/lib/follow-run";
 import type { requestLog } from "@/lib/install";
 import { machineNamed } from "@/lib/machines";
 import type { Machine, Snapshot, Storage } from "@/lib/machines";
 import {
   backOf,
-  chooseKinds,
-  chooseLine,
   choicesAmong,
   choicesAnew,
+  chooseKinds,
+  chooseLine,
   groupBack,
-  groupsOf,
   isAnyTicked,
   isAnyWanted,
   namedIn,
   NO_CHOICES,
 } from "@/lib/storage";
-import type { Choices, Group, Line, WholeList } from "@/lib/storage";
-import { requestClear, requestList, requestLook } from "@/lib/storage-ops";
-import { markSignedOut, until } from "@/lib/store";
+import type { Choices, Line, WholeList } from "@/lib/storage";
+import { groupsOf } from "@/lib/storage-brief";
+import type { Group } from "@/lib/storage-brief";
+import type { storageOps } from "@/lib/storage-ops";
 
 const REST_EACH_MS = 250;
 const WATCH_TRIES = 180;
@@ -132,14 +132,6 @@ export const wholeOf = (book: Book | null) =>
     ? ({ lines: book.lines, list: book.list } satisfies WholeList)
     : null;
 
-const clearRunning = (machine: Machine) => {
-  const newest = newestRun(machine);
-
-  return newest?.what === "clean" && newest.status === "running"
-    ? newest.id
-    : null;
-};
-
 /** Whether the machine is at a clear this page knows of, so that nothing asks it again. */
 export const isClearing = (clearing: Clearing | null) =>
   clearing?.phase === "asking" || clearing?.phase === "going";
@@ -183,10 +175,9 @@ export const progressOf = (lines: readonly string[]) => {
   return { step, went };
 };
 
-interface Hub {
-  readonly clear: typeof requestClear;
-  readonly list: typeof requestList;
-  readonly look: typeof requestLook;
+interface Hub extends ReturnType<typeof storageOps> {
+  readonly followRun: typeof followRun;
+  readonly newestRun: typeof newestRun;
   readonly now?: () => number;
   readonly onSignedOut: () => void;
   readonly read?: typeof requestLog;
@@ -378,7 +369,7 @@ export const createStorageStore = (hub: Hub) => {
       },
     });
 
-    const stop = followRun({
+    const stop = hub.followRun({
       machine: name,
       onDenied: () => {
         denied.add(run);
@@ -575,7 +566,13 @@ export const createStorageStore = (hub: Hub) => {
     },
     getStandings: () => standings,
     join: (machine: Machine) => {
-      const run = clearRunning(machine);
+      const newest = hub.newestRun(machine);
+
+      const run =
+        newest?.what === "clean" && newest.status === "running"
+          ? newest.id
+          : null;
+
       const { clearing } = at(machine.name);
       const isKnown = clearing?.phase === "ended" && clearing.run === run;
 
@@ -634,13 +631,5 @@ export const createStorageStore = (hub: Hub) => {
     },
   };
 };
-
-export const storageStore = createStorageStore({
-  clear: requestClear,
-  list: requestList,
-  look: requestLook,
-  onSignedOut: markSignedOut,
-  until,
-});
 
 export const getServerStandings = () => NONE;

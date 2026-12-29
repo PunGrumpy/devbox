@@ -3,6 +3,7 @@ import { z } from "zod";
 import { picksText } from "@/lib/activity";
 import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
+import { roomText } from "@/lib/disk-size";
 import { countWords } from "@/lib/host";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -10,8 +11,7 @@ import { isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
 import type { SignInFailure } from "@/lib/sign-in-ask";
-import { roomText } from "@/lib/storage";
-import { wentName } from "@/lib/storage-words";
+import { upper, wentName } from "@/lib/storage-brief";
 
 const OUTCOMES = [
   "done",
@@ -309,7 +309,7 @@ const clearedText = ({ back, stayed, went = "" }: About) => {
   const gone =
     kinds.length === 0
       ? "Nothing went."
-      : `${came.charAt(0).toUpperCase()}${came.slice(1)} came back from ${listed(kinds)}.`;
+      : `${upper(came)} came back from ${listed(kinds)}.`;
 
   return left === 0 ? gone : `${gone} ${left} stayed.`;
 };

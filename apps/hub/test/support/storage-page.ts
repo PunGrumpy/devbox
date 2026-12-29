@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { clearPart, roomPart, storagePart } from "@/components/storage-part";
 import type { Machine, Storage } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
-import "@/components/storage-page";
 
 import { livePage } from "./live-page";
 import type { Asked } from "./live-page";
@@ -12,6 +12,9 @@ import { LINES, LIST, storage, storing } from "./storage";
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
 const HTTP_REFUSED = 412;
+
+// WARNING: only the first page of a file would show it on its way.
+await Promise.all([clearPart.ask(), roomPart.ask(), storagePart.ask()]);
 
 /** The run every machine here takes a clear as, later than any other. */
 export const RUN = "20991229T100000000Z-abc123";

@@ -1,21 +1,16 @@
 import type { Machine, Storage } from "@/lib/machines";
-import {
-  backOf,
-  groupsOf,
-  isAnyTicked,
-  isAnyUnsized,
-  withoutOf,
-} from "@/lib/storage";
-import type { Without } from "@/lib/storage";
+import { backOf, isAnyTicked, isAnyUnsized } from "@/lib/storage";
+import { groupsOf, isLately, SHOWN_MS, withoutOf } from "@/lib/storage-brief";
+import type { Without } from "@/lib/storage-brief";
+import { filledOf, stateOf } from "@/lib/storage-fill";
+import type { Filled } from "@/lib/storage-fill";
 import { hasTold, NEW, onList, wholeOf } from "@/lib/storage-store";
 import type { Asked, Clearing, Look, Standing } from "@/lib/storage-store";
 
-const SHOWN_MS = 600_000;
 const LOOKING_MS = 360_000;
 const REST_MS = 600_000;
 const LATE_MS = 180_000;
 const REPORT_MS = 90_000;
-const WHOLE = 100;
 
 type Last = NonNullable<Storage["last"]>;
 
@@ -58,8 +53,6 @@ export type View =
     }
   | { readonly isLooking: boolean; readonly kind: "ready" };
 
-const STATES: ReadonlySet<string> = new Set(["clearing", "looking", "ready"]);
-
 const hasAsked = (at: string | null, look: Look | null, now: number) =>
   look?.phase === "looking" &&
   look.before === at &&
@@ -72,24 +65,18 @@ const isLooking = (
 ) => state === "looking" || look?.phase === "asking" || hasAsked(at, look, now);
 
 const isShown = (
-  { at, last }: Storage,
+  storage: Storage,
   { clearing, seen }: Standing,
   now: number
 ) => {
-  if (last === null || last.run === seen) {
-    return false;
-  }
+  const run = storage.last?.run;
 
   const isOwn =
     clearing?.phase === "ended" &&
-    clearing.run === last.run &&
+    clearing.run === run &&
     now - clearing.at < SHOWN_MS;
 
-  const ended = Date.parse(last.at);
-
-  return (
-    isOwn || at === null || Date.parse(at) <= ended || now - ended < SHOWN_MS
-  );
+  return run !== seen && (isOwn || isLately(storage, now));
 };
 
 const clearedOf = (last: Last, clearing: Clearing | null, now: number) => {
@@ -127,25 +114,28 @@ const viewWith = (storage: Storage, standing: Standing, now: number) => {
     } satisfies View;
   }
 
-  if (storage.state === "clearing") {
-    return { asked: null, going: null, kind: "clearing" } satisfies View;
+  const looks = isLooking(storage, look, now);
+
+  const kind = stateOf(storage, {
+    isLooking: looks,
+    isShown: isShown(storage, standing, now),
+  });
+
+  if (kind === "clearing") {
+    return { kind, asked: null, going: null } satisfies View;
   }
 
-  if (!STATES.has(storage.state)) {
-    return { kind: "unknown", state: storage.state } satisfies View;
-  }
-
-  if (storage.last !== null && isShown(storage, standing, now)) {
+  if (kind === "cleared" && storage.last !== null) {
     return clearedOf(storage.last, clearing, now);
   }
 
-  const looks = isLooking(storage, look, now);
-
-  if (storage.list === null) {
-    return { kind: looks ? "looking" : "unlooked" } satisfies View;
+  if (kind === "ready") {
+    return { kind, isLooking: looks } satisfies View;
   }
 
-  return { isLooking: looks, kind: "ready" } satisfies View;
+  return kind === "looking" || kind === "unlooked"
+    ? ({ kind } satisfies View)
+    : ({ kind: "unknown", state: storage.state } satisfies View);
 };
 
 /** How `machine` stands, by what it reports and what this page asked of it. */
@@ -180,55 +170,6 @@ export const restLeft = (look: Look | null, now: number) => {
   const left = Date.parse(look.looked) + REST_MS - now;
 
   return left > 0 ? left : null;
-};
-
-interface Disk {
-  readonly size: number;
-  readonly used: number;
-}
-
-const percentOf = (part: number, { size }: Disk) =>
-  size > 0 ? Math.round((part / size) * WHOLE) : 0;
-
-/** How a machine's disk is filled: what stays, what goes, what came back with the last clear, and what is free. */
-export interface Filled {
-  readonly came: number;
-  readonly free: number;
-  readonly goes: number;
-  readonly percent: number;
-  readonly stays: number;
-  readonly wasPercent: number | null;
-}
-
-/**
- * The parts of `machine`'s disk, each within it. Right after a clear a machine still reports how full
- * the disk was before, so what came back is taken off that.
- */
-export const filledOf = (machine: Machine, view: View, back: number) => {
-  const disk = machine.vitals?.disk;
-
-  if (disk === undefined || disk.total <= 0) {
-    return null;
-  }
-
-  const size = disk.total;
-  const cleared = view.kind === "cleared" ? view : null;
-  const last = cleared?.last.back ?? 0;
-  const was = cleared?.was ?? null;
-  const isBehind = cleared?.isJust === true && disk.used === was;
-  const used = Math.min(size, Math.max(0, disk.used - (isBehind ? last : 0)));
-
-  const came = Math.min(last, size - used);
-  const goes = Math.min(back, used);
-
-  return {
-    came,
-    goes,
-    free: size - used - came,
-    percent: percentOf(used, { size, used }),
-    stays: used - goes,
-    wasPercent: was === null ? null : percentOf(was, { size, used }),
-  } satisfies Filled;
 };
 
 /** A machine as the page draws it. */
@@ -270,7 +211,7 @@ export const seenOf = (
     standing,
     view,
     canClear: isReady && !view.isLooking && isAnyTicked(storage.goes, choices),
-    filled: filledOf(machine, view, back),
+    filled: filledOf(machine, back, view.kind === "cleared" ? view : null),
     hasUnsized: isReady && isAnyUnsized(storage.goes, choices),
   } satisfies Seen;
 };

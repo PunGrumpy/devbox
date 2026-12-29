@@ -12,8 +12,8 @@ import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { remember } from "@/lib/same";
 import { canApply, reportOf, setupStart } from "@/lib/setup";
-import { roomOn } from "@/lib/storage-room";
-import type { Room } from "@/lib/storage-room";
+import { roomOn } from "@/lib/storage-brief";
+import type { Room } from "@/lib/storage-brief";
 import { diskForecast } from "@/lib/usage";
 import { compareVersions, needsUpdate } from "@/lib/version";
 
