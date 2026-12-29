@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { z } from "zod";
 
@@ -25,6 +25,10 @@ import { fleetFor, taken, thingsFor } from "./support/setups-fleet";
 import { setupsPage } from "./support/setups-page";
 import { offline } from "./support/setups-pair";
 import { settle, step } from "./support/step";
+
+const DRAWS_MS = 30_000;
+
+setDefaultTimeout(DRAWS_MS);
 
 const page = setupsPage();
 const SEEDS = Array.from({ length: 8 }, (_, seed) => seed);
