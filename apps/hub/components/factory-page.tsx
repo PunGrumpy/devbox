@@ -166,14 +166,16 @@ const useRowInView = ({
   }, [key]);
 };
 
-const useBackToButton = (
+const useWayBack = (
   page: RefObject<HTMLElement | null>,
   isLooking: boolean
 ) => {
+  const from = useRef(0);
   const wasLooking = useRef(isLooking);
 
   useEffect(() => {
     if (wasLooking.current && !isLooking) {
+      window.scrollTo(0, from.current);
       page.current
         ?.querySelector<HTMLElement>("[data-look], [data-again]")
         ?.focus();
@@ -181,6 +183,12 @@ const useBackToButton = (
 
     wasLooking.current = isLooking;
   }, [isLooking, page]);
+
+  return useCallback(() => {
+    if (!isLooking) {
+      from.current = window.scrollY;
+    }
+  }, [isLooking]);
 };
 
 const ORDERS = {
@@ -420,9 +428,12 @@ export const FactoryPage = memo(
       return key === "escape" && picked !== null && !isLooking ? letGo : null;
     });
 
+    const keepPlace = useWayBack(page, isLooking);
+
     const onLook = useCallback(() => {
+      keepPlace();
       setIsChoosing((was) => !was);
-    }, []);
+    }, [keepPlace]);
 
     const onDone = useCallback(() => {
       setIsChoosing(false);
@@ -435,8 +446,6 @@ export const FactoryPage = memo(
       },
       [camera, setAsked]
     );
-
-    useBackToButton(page, isLooking);
 
     const onWhole = useCallback(() => {
       letGo();

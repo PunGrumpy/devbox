@@ -144,6 +144,25 @@ describe("the Look of the Factory", () => {
     ]);
   });
 
+  test("closes at the place the page was at when it opened, however far a person went in it", async () => {
+    await show();
+    await until(isWorldOpen);
+
+    window.scrollTo(0, 240);
+    await press("Look");
+    window.scrollTo(0, 900);
+    await press("Done");
+
+    expect(window.scrollY).toBe(240);
+
+    window.scrollTo(0, 0);
+    await press("Look");
+    window.scrollTo(0, 900);
+    await press("Look");
+
+    expect(window.scrollY).toBe(0);
+  });
+
   test("stays open where the world of a preset does not load, for a person to ask again or pick another", async () => {
     await openLook();
     letCome(false);
