@@ -451,7 +451,8 @@ describe("devbox link", () => {
   });
 
   test("needs at least one host", async () => {
-    const r = await devbox({}, ["link"]);
+    const m = makeMachine();
+    const r = await devbox({ HOME: m.home }, ["link"], { machine: m });
     expect(r.code).toBe(2);
   });
 });
