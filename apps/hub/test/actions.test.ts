@@ -160,6 +160,22 @@ describe("action eligibility", () => {
     expect(canPair(machineWith({ state: "offline" }))).toBe(false);
   });
 
+  test("canPublish takes the names whose public address the hub can make, and no other", () => {
+    for (let length = 1; length <= 80; length += 1) {
+      const name = "a".repeat(length);
+
+      expect([length, canPublish(machineWith({ name }), CLOUDFLARE)]).toEqual([
+        length,
+        `t3-${name}`.length <= 63,
+      ]);
+    }
+
+    expect(canPublish(machineWith({ name: "Edge 7_b" }), CLOUDFLARE)).toBe(
+      true
+    );
+    expect(canPublish(machineWith({ name: "edge-" }), CLOUDFLARE)).toBe(false);
+  });
+
   test("publish and unpublish require cloudflare and a trusted spoke", () => {
     expect(canPublish(base, CLOUDFLARE)).toBe(true);
     expect(canUnpublish(base, CLOUDFLARE)).toBe(false);

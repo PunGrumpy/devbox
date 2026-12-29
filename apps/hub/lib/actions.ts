@@ -268,8 +268,18 @@ export const connectedSentence = ({ kind, zone }: Cloudflare) =>
 export const canPair = (machine: Machine) =>
   machine.spoke === "trusted" && t3Answers(machine);
 
+const hasTunnelName = ({ name }: Pick<Machine, "name">) =>
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\./u.test(tunnelHostname(name, ""));
+
+/**
+ * Whether `machine` can be published now. Its name counts too: `t3-` before one of more than 60
+ * letters makes a label longer than the 63 that DNS takes, and the hub refuses that.
+ */
 export const canPublish = (machine: Machine, cloudflare: Cloudflare | null) =>
-  cloudflare !== null && machine.spoke === "trusted" && machine.tunnel === null;
+  cloudflare !== null &&
+  machine.spoke === "trusted" &&
+  machine.tunnel === null &&
+  hasTunnelName(machine);
 
 export const canUnpublish = (machine: Machine, cloudflare: Cloudflare | null) =>
   cloudflare !== null && machine.spoke === "trusted" && machine.tunnel !== null;
