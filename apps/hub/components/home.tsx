@@ -277,7 +277,7 @@ const FigureCard = ({
       >
         {label}
       </PageLink>
-      <p className="truncate">
+      <p className="truncate max-[22rem]:-mr-3">
         <span
           className={`font-heading text-lg tabular-nums ${LEVEL_TEXT[level]}`}
         >
