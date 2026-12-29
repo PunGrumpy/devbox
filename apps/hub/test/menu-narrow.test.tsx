@@ -8,7 +8,12 @@ const { show } = livePage(390);
 const press = async (key: string, held: KeyboardEventInit = {}) => {
   await step(() => {
     document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { ...held, bubbles: true, key })
+      new KeyboardEvent("keydown", {
+        ...held,
+        bubbles: true,
+        cancelable: true,
+        key,
+      })
     );
   });
 };
@@ -49,4 +54,23 @@ test("the phone menu stays shut behind a dialog, which it would take the keyboar
 
   expect(document.activeElement).toBe(field);
   expect(document.querySelector("main")?.inert).toBe(false);
+});
+
+test("the phone menu takes the Escape that shuts it, and leaves the next one to the page", async () => {
+  await show("#/machines");
+  await press("/");
+
+  const taken: boolean[] = [];
+
+  const see = (event: Event) => {
+    taken.push(event.defaultPrevented);
+  };
+
+  window.addEventListener("keydown", see);
+  await press("Escape");
+  await press("Escape");
+  window.removeEventListener("keydown", see);
+
+  expect(document.activeElement?.closest("#menu")).toBeNull();
+  expect(taken).toEqual([true, false]);
 });
