@@ -29,6 +29,7 @@ What do you want to do?
 - [Set up a hosted box](hosted-boxes.md): Upstash Box and instabox
 - [Reach T3 Code from another device](remote-access.md): Tailscale, Cloudflare Tunnel, T3 Connect and links
 - [Back up agent memory](backup.md): nightly restic backups of every machine, and how to restore one
+- [Get disk space back](clean.md): `devbox clean` takes finished worktrees and package caches
 - [Maintain T3 Code's state](t3-state.md): `devbox migrate`
 
 ## Change devbox
