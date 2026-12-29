@@ -110,7 +110,11 @@ const daemonHelp = async (named: readonly string[]) => {
 };
 
 const devboxHelp = async (named: readonly string[]) => {
-  const { out } = await devbox({}, [...named, "--help"]);
+  const machine = makeMachine();
+
+  const { out } = await devbox({ HOME: machine.home }, [...named, "--help"], {
+    machine,
+  });
 
   return out;
 };
