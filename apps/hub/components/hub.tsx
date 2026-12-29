@@ -16,6 +16,7 @@ import { BackupSetup } from "@/components/backup-setup";
 import { FleetBackups } from "@/components/backups";
 import { CopySetup } from "@/components/copy-setup";
 import { Databases } from "@/components/databases";
+import { Dotfiles } from "@/components/dotfiles";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { FOLD_KEY, useChords, useHeldKey } from "@/components/go-keys";
 import { ChevronIcon, HubLogo } from "@/components/icons";
@@ -60,6 +61,7 @@ import { attention, worstOf } from "@/lib/attention";
 import type { SignedIn } from "@/lib/auth";
 import { connectionsStore } from "@/lib/connections-store";
 import { isDatabase } from "@/lib/databases";
+import { setNames } from "@/lib/dotfiles-names";
 import { daemonHubOf } from "@/lib/host";
 import { loadIcons } from "@/lib/icon-store";
 import { inviteLink } from "@/lib/invite-link";
@@ -81,6 +83,7 @@ import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
 import { keepFocus, noteMachine } from "@/lib/page-focus";
+import { refreshParts } from "@/lib/part-refresh";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
 import {
@@ -163,6 +166,7 @@ const onRefresh = async () => {
     agentTokensStore.refresh(),
     noticePlacesStore.refresh(),
     meStore.refresh(),
+    refreshParts(),
   ]);
 };
 
@@ -240,6 +244,13 @@ interface CrumbProps {
   viewing: Machine | null;
 }
 
+const useSetNames = () =>
+  useSyncExternalStore(
+    setNames.subscribe,
+    setNames.getState,
+    setNames.getServerState
+  );
+
 const roomFor = ({ href }: Step, index: number) => {
   if (index === 0 && href !== null) {
     return "shrink-0 max-[22.5rem]:hidden";
@@ -256,7 +267,7 @@ const roomFor = ({ href }: Step, index: number) => {
  */
 export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
   const siblings = siblingsOf(route, fleet);
-  const steps = stepsOf(route, viewing, fleet);
+  const steps = stepsOf(route, viewing, { ...fleet, sets: useSetNames() });
   const deep = steps.length > 1;
 
   return (
@@ -303,6 +314,10 @@ const isSamePage = (left: Route, route: Route) => {
 
   if (left.kind === "topology" && route.kind === "topology") {
     return true;
+  }
+
+  if (left.kind === "dotfiles" && route.kind === "dotfiles") {
+    return left.set === route.set && left.part === route.part;
   }
 
   return (
@@ -531,7 +546,9 @@ const useLeaving = () => {
 };
 
 const useTitle = (route: Route, viewing: Machine | null) => {
-  const title = `${stepsOf(route, viewing).at(-1)?.label} · ${HUB_TITLE}`;
+  const sets = useSetNames();
+  const last = stepsOf(route, viewing, { machines: [], sets }).at(-1);
+  const title = `${last?.label} · ${HUB_TITLE}`;
 
   useEffect(() => {
     document.title = title;
@@ -566,6 +583,11 @@ const SetUp = ({ now, route, snapshot }: SetUpProps) =>
       to={route.to}
     />
   );
+
+const needsMachines = (route: Route) =>
+  isBackups(route) ||
+  isDatabases(route) ||
+  ["agents", "copy-setup", "look", "topology"].includes(route.kind);
 
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
@@ -664,12 +686,7 @@ export const HubPage = ({
   };
 
   const page = () => {
-    if (
-      machines.length === 0 &&
-      (isBackups(route) ||
-        isDatabases(route) ||
-        ["agents", "copy-setup", "look", "topology"].includes(route.kind))
-    ) {
+    if (machines.length === 0 && needsMachines(route)) {
       return <NoMachines />;
     }
 
@@ -712,6 +729,10 @@ export const HubPage = ({
           snapshot={snapshot}
         />
       );
+    }
+
+    if (route.kind === "dotfiles") {
+      return <Dotfiles machines={machines} now={now} route={route} />;
     }
 
     if (isDatabases(route) || isProjects(route)) {

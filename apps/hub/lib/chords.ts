@@ -6,6 +6,7 @@ const PAGES = {
   b: { kind: "backups" },
   d: { kind: "domains" },
   e: { kind: "databases" },
+  f: { kind: "dotfiles" },
   h: { kind: "overview" },
   i: { kind: "marketplace" },
   l: { kind: "look" },
