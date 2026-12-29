@@ -181,6 +181,6 @@ describe("the sign-in gate", () => {
     expect(html).toContain("gh api user --jq .id");
     expect(html).toContain("~/.config/devbox/hub/env");
     expect(html).toContain("devbox-hub.service");
-    expect(html).toContain("secret of the Worker");
+    expect(html).toContain("npx wrangler secret put NAME");
   });
 });

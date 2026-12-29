@@ -34,14 +34,20 @@ import {
   databaseNamed,
   databasesIn,
   databasesOn,
-  EMPTY_ENV,
+  freeEnv,
+  USUAL_ENV,
   envStand,
   nameProblem,
   sentName,
   unseenText,
   USUAL_VERSION,
 } from "@/lib/databases";
-import type { DatabaseVersion, EnvDraft, EnvStand } from "@/lib/databases";
+import type {
+  DatabaseVersion,
+  EnvDraft,
+  EnvStand,
+  FleetDatabase,
+} from "@/lib/databases";
 import {
   backupsOn,
   isNotSetUp,
@@ -66,7 +72,7 @@ type Start = "dump" | "empty";
 
 interface Draft {
   readonly choice: RestoreChoice;
-  readonly env: EnvDraft;
+  readonly env: EnvDraft | null;
   readonly name: string;
   readonly on: string;
   readonly project: string;
@@ -194,7 +200,7 @@ const draftFor = (
       name: null,
       version: null,
     },
-    env: EMPTY_ENV,
+    env: null,
     name: "",
     on: firstOn(machines, machine, start)?.name ?? "",
     project: project ?? NO_PROJECT,
@@ -360,6 +366,17 @@ const SendRow = ({ idle, isOff, isSending, note, refused }: SendRowProps) => {
   );
 };
 
+const envIn = (
+  { env }: Pick<Draft, "env">,
+  project: Project | undefined,
+  databases: readonly FleetDatabase[],
+  name: string
+) =>
+  env ?? {
+    env: project === undefined ? USUAL_ENV : freeEnv(project, databases, name),
+    replace: false,
+  };
+
 const focusOn = (id: string) => {
   document.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus();
 };
@@ -380,7 +397,7 @@ const Form = ({
     draftFor(machines, route)
   );
 
-  const { choice, env, on, start, version } = draft;
+  const { choice, on, start, version } = draft;
   const name = nameIn(draft.name);
   const [tried, setTried] = useState(false);
 
@@ -393,6 +410,7 @@ const Form = ({
   const here = databases.filter((each) => each.machine === on);
   const there = (projects ?? []).filter((each) => each.machine === on);
   const project = there.find((each) => each.name === draft.project);
+  const env = envIn(draft, project, databases, name);
   const isSending = busy !== null;
 
   const restoring = restoringOf({
@@ -558,7 +576,7 @@ const Form = ({
               disabled={isSending}
               machines={machines}
               onChoose={(next) => {
-                change({ env: EMPTY_ENV, on: next, project: NO_PROJECT });
+                change({ env: null, on: next, project: NO_PROJECT });
                 forget();
               }}
               value={on}
@@ -625,7 +643,10 @@ const Form = ({
               isSending={isSending}
               on={on}
               onChoose={(next) => {
-                change({ env: { ...env, replace: false }, project: next });
+                change({
+                  env: draft.env === null ? null : { ...env, replace: false },
+                  project: next,
+                });
               }}
               onDraft={(next) => {
                 change({ env: next });

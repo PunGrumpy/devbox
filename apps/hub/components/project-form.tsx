@@ -267,7 +267,7 @@ const Domain = ({
   tried,
 }: DomainProps) => (
   <Input
-    hint={`Point its DNS at ${machine} first.`}
+    hint={`First give it an A record with the public IP address of ${machine}.`}
     id={idOf("domains")}
     label={isNew ? "Domain" : "Domains, one on each line"}
     lines={isNew ? undefined : 2}

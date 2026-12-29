@@ -24,6 +24,7 @@ import {
 } from "@/lib/provision";
 import { hrefOf, parseRoute } from "@/lib/route";
 import { getHubState } from "@/lib/store";
+import { HUB_KEY_COMMAND } from "@/lib/worker-secrets";
 
 import { createDrawing } from "./support/drawing";
 import { machine } from "./support/machine";
@@ -123,12 +124,12 @@ const { draw, leave } = createDrawing();
 
 const show = async (
   machines: readonly Machine[] = [],
-  { box, enroll = true, way }: Partial<NewMachineProps> = {}
+  { box, enroll = true, hubKey = KEY, way }: Partial<NewMachineProps> = {}
 ) => {
   await draw(
     <NewMachine
       enroll={enroll}
-      hubKey={KEY}
+      hubKey={hubKey}
       machines={machines}
       {...(box === undefined ? {} : { box })}
       {...(way === undefined ? {} : { way })}
@@ -404,6 +405,26 @@ describe("a server someone has", () => {
     );
   });
 
+  test("says where to look when the server has not come after three minutes, and not before", async () => {
+    jest.useFakeTimers();
+    answer = codeFor("edge-7");
+    await show();
+    await type("edge-7");
+    await submit();
+
+    expect(text()).toContain("Waiting for edge-7 to connect.");
+
+    await settledStep(() => {
+      jest.advanceTimersByTime(179_000);
+    });
+    expect(text()).not.toContain("journalctl");
+
+    await settledStep(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(text()).toContain("sudo journalctl -u devboxd");
+  });
+
   test("a name that is connected says so, and leads to a project there", async () => {
     await show([server("edge-7")]);
     await type("Edge-7");
@@ -551,6 +572,16 @@ describe("the ways of a hub", () => {
 
     expect(text()).toContain("only a hub on Cloudflare makes those");
   });
+
+  test.each(["server", "code", "provider"] as const)(
+    "without a key says which command makes one, in the way called %s",
+    async (way) => {
+      await show([], { hubKey: null, way });
+
+      expect(command()).toBe(HUB_KEY_COMMAND);
+      expect(text()).toContain("npx wrangler login");
+    }
+  );
 
   test("have an address each, and an old one for a hosted box still leads here", () => {
     for (const way of ["server", "code", "provider"] as const) {

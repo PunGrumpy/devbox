@@ -373,9 +373,9 @@ const CERTIFICATE = new Map([
   ["waiting", "Waiting for a certificate"],
 ]);
 
-/** How a domain's certificate stands, in words, or as its machine says it. */
+/** How a domain's certificate stands, in words. A state from a newer devboxd is unknown here, with its own word beside it. */
 export const certificateText = ({ certificate }: Domain) =>
-  CERTIFICATE.get(certificate) ?? certificate;
+  CERTIFICATE.get(certificate) ?? `Unknown (${certificate})`;
 
 /** Where a domain opens: over HTTPS, unless its project has it off. */
 export const addressOf = ({ certificate, name }: Domain) =>
