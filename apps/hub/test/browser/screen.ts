@@ -159,6 +159,27 @@ const sideways = () => {
   ];
 };
 
+const spilled = () =>
+  [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
+    popup.scrollWidth > popup.clientWidth + 1 &&
+    getComputedStyle(popup).overflowX === "visible"
+      ? [`text out of its popup: ${aboutOf(popup)}`]
+      : []
+  );
+
+const NARROWEST_CUT = 120;
+
+const endless = () =>
+  [
+    ...document.querySelectorAll("[data-clipped]:not([data-end]) > .kept"),
+  ].flatMap((kept) =>
+    kept.scrollWidth > kept.clientWidth &&
+    kept.clientWidth > NARROWEST_CUT &&
+    /^[\w./-]+$/u.test(kept.textContent)
+      ? [`name cut at its end: ${aboutOf(kept)}`]
+      : []
+  );
+
 const readable = () =>
   [...document.body.querySelectorAll("*")]
     .flatMap((element) =>
@@ -257,6 +278,8 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...spilled(),
+      ...endless(),
       ...unreadable(),
       ...covered(),
       ...lostIn(focus),

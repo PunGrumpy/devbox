@@ -18,7 +18,6 @@ import {
   QUIET_LINK,
 } from "@/components/frame";
 import { SeverityMark } from "@/components/mark";
-import { Clipped } from "@/components/popover";
 import { SecretEditor, useRows } from "@/components/secret-editor";
 import { requestSecret } from "@/lib/project-ops";
 import { secretsFile } from "@/lib/projects";
@@ -180,12 +179,12 @@ const SecretLine = ({ control, machine, name }: SecretLineProps) => {
   };
 
   return (
-    <li className="flex items-center gap-4 px-4 py-3 text-sm">
-      <span className="flex min-w-0 flex-1 font-mono text-xs">
-        <Clipped>{name}</Clipped>
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
+      <span className="min-w-0 flex-1 basis-48 font-mono text-xs wrap-anywhere">
+        {name}
       </span>
       {control === null ? null : (
-        <>
+        <span className="ml-auto flex items-center gap-4">
           <button
             aria-label={`Replace ${name}`}
             className={`${QUIET_LINK} cursor-pointer disabled:opacity-50`}
@@ -223,7 +222,7 @@ const SecretLine = ({ control, machine, name }: SecretLineProps) => {
             open={confirming}
             sending={busy}
           />
-        </>
+        </span>
       )}
     </li>
   );

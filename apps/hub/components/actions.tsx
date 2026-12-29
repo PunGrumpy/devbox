@@ -267,7 +267,7 @@ export const Ask = ({
         sideOffset={4}
       >
         <PopoverTitle
-          className="text-muted text-sm leading-normal"
+          className="text-muted text-sm leading-normal wrap-anywhere"
           render={<p />}
         >
           {message}
