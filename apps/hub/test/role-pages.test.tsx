@@ -170,7 +170,9 @@ describe("a machine's page", () => {
     expect(text()).not.toContain(TAKES_OWNER);
 
     await shown("#/machines/edge-7/services", "member");
-    expect(text()).toContain("T3 Code is not on edge-7.An owner can");
+    expect(text()).toContain(
+      "T3 Code is not on edge-7. An owner can install it."
+    );
   });
 
   test("offers no reboot, update or removal below an owner", async () => {

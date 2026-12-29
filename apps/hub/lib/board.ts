@@ -73,11 +73,17 @@ const errorSchema = z.object({ error: z.string().min(1) });
 const failed = (message: string) =>
   ({ message, ok: false, signedOut: false }) satisfies BoardAnswer;
 
+/** Whether a machine says it runs no Board. */
+export const lacksBoard = ({ chosen }: Pick<Machine, "chosen">) =>
+  chosen !== null && !chosen.apps.includes("board");
+
 /**
  * Why the page does not ask a machine for its Board, in one sentence, or null when it asks. A
  * machine that reports no choice, from an older devbox, is asked, and the hub's answer says the rest.
  */
-export const boardSilence = ({ chosen, name, role, spoke, state }: Machine) => {
+export const boardSilence = (machine: Machine) => {
+  const { name, role, spoke, state } = machine;
+
   if (role !== undefined && !may(role, "board")) {
     return roleSentence("Reading a Board", leastFor("board"), role);
   }
@@ -94,8 +100,8 @@ export const boardSilence = ({ chosen, name, role, spoke, state }: Machine) => {
     return `The hub has heard from no daemon on ${name}, so its Board cannot be read.`;
   }
 
-  if (chosen !== null && !chosen.apps.includes("board")) {
-    return `${name} does not run Board. ${may(role, "apply") ? "Tick it" : "An owner can tick it"} on its Users tab to give its agents a board to post on.`;
+  if (lacksBoard(machine)) {
+    return `${name} does not run Board, where its agents leave each other tasks.${may(role, "copy") ? "" : " An owner can install it."}`;
   }
 
   return null;

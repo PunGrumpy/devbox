@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
 
+import { AddLink } from "@/components/adding";
 import { SystemMark } from "@/components/brand";
 import { DatabasePage } from "@/components/database";
 import { DatabaseForm } from "@/components/database-form";
@@ -137,10 +138,7 @@ const widthWords = (database: FleetDatabase, now: number) => {
 
 const WaysToMake = () => (
   <>
-    <PageLink className={TEXT_LINK} href={hrefOf({ kind: "database-form" })}>
-      Make one
-    </PageLink>
-    , or{" "}
+    <AddLink id="postgres">Make one</AddLink>, or{" "}
     <PageLink
       className={TEXT_LINK}
       href={hrefOf({ kind: "database-form", restore: { from: "" } })}
