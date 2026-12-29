@@ -1,3 +1,4 @@
+import { wrongWithSide } from "./side";
 import { followFocus, unasked } from "./unasked";
 
 /** Something on the screen to press or type in, and the name that finds it again. */
@@ -6,6 +7,8 @@ export interface Target {
   readonly isMain: boolean;
   /** Whether it is on the page itself, and not in the sidebar or the top bar. */
   readonly isNear: boolean;
+  /** Whether it is a row of the sidebar's list. */
+  readonly isRow: boolean;
   readonly key: string;
   readonly kind: "field" | "press";
 }
@@ -261,6 +264,7 @@ export const look = () => {
       ...covered(),
       ...lostIn(focus),
       ...unasked(),
+      ...wrongWithSide(),
     ],
     focus: focus === null ? null : aboutOf(focus),
     isOver: focus !== null && focus.closest(POPUPS) !== null,
@@ -273,6 +277,7 @@ export const look = () => {
               key,
               isMain: element.matches(MAIN),
               isNear: element.closest(`main, ${POPUPS}`) !== null,
+              isRow: element.matches(".side-list a"),
               kind: element.matches(TYPED) ? "field" : "press",
             } satisfies Target,
           ]
@@ -307,6 +312,17 @@ export const pointAt = (key: string) => {
 
   return isOpen(element) ? middleOf(element) : null;
 };
+
+const CLEAR = "rgba(0, 0, 0, 0)";
+
+/** The rows of the sidebar's list that are drawn with a fill. */
+export const litRows = () =>
+  shown.flatMap(({ element, key }) =>
+    element.matches(".side-list:not([inert]) a") &&
+    getComputedStyle(element).backgroundColor !== CLEAR
+      ? [key]
+      : []
+  );
 
 /** Pastes as a browser does, and says whether the page left the text for the field to take. */
 export const paste = (text: string) => {
