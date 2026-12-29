@@ -65,6 +65,13 @@ Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. N
 - A tile keeps its brand's own colour, so that a person finds an entry by the look they know. A hairline around it keeps a black tile apart from a dark page, and a white one from a light page.
 - A picture may show a window with a shadow under it, on a tint of the entry's colour, since it is a picture of a page and not a part of one. It is drawn with the page's own marks and says nothing to a screen reader.
 
+A world of the Factory has colours, light and shadows of its own, and so has its picture under **Look**. Nothing around it does, and these hold in every world:
+
+- Red and pink mean that an agent waits or failed, and nothing else. The two have a shape of their own as well.
+- The names over it, and all it knows, are the page's. It shows what **Plan** shows, and never a state the list does not have.
+- It says nothing to a screen reader and takes no focus. The names over it are links, and the list beside it has the rest.
+- It has the shapes, the words and the characters we made for it, and none of a brand but the marks the page draws already.
+
 ## Type and space
 
 - Text is 14 px. What a row says of itself is 12 px in `muted`. A page's name is 20 px, and 32 px for one machine, project or database in a wide window.
@@ -104,10 +111,14 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | The phone's menu, a dialog from the bottom edge | 320 ms |
 | The sidebar | 360 ms |
 | Work on the Factory's floor | 420 to 800 ms by how far it goes |
+| A walk in a world of the Factory | As long as a walk there takes |
+| The camera of a world, when a person picks something in it | About a second, and it turns round at once when they pick again |
 
 Things fade. Only what comes from an edge of the window slides, a chevron turns, and the map moves. The lines of a picked way draw themselves, one step after the other. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
 
 Work on the Factory's floor is the one thing that takes longer than the sidebar. It travels to its new place through the tubes, so a person sees where it went. Nobody waits for it, since the card and the list have changed before it starts. It does not move when the page opens, after a minute with no report, in a tab in the back, or when more than four pieces change at once.
+
+A world moves by the same rules, with somebody who walks in the place of a piece that travels. Around that it may move a little by itself, such as a flame or a flag, but it stands still for a person who asked for less motion, and draws nothing while nobody sees it.
 
 ## Words
 

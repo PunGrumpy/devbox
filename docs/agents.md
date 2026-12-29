@@ -44,7 +44,8 @@ CODEX_HOME=~/.agent-accounts/codex_1 codex login --device-auth
 The hub's **Factory** page shows every coding agent on your machines, in whatever app it runs. devbox looks once a minute, and you set up nothing in the agent or the app.
 
 - **Needs you** has one agent at a time that waits for you or has failed. A button opens its thread in T3 Code. An agent in another app has no link, so the card says where to find it. `J` and `K` go to the next one and the one before it.
-- **Floor** draws a room for each machine, a table for each app in it, and every agent at its work. Tasks on a [Board](apps.md#board) are above, and pull requests and merged work below. `F` hides it, and the browser remembers that.
+- **Floor** draws your agents at work, each on its machine. Tasks on a [Board](apps.md#board), pull requests and merged work have a place of their own beside them. `F` hides it, and the browser remembers that.
+- **Look**, on the floor, changes how that is drawn. **Night market** is a small world, where each machine is a stall and your agents keep it. **Plan** is a flat floor. Both show the same work, and the browser remembers which one you picked. A browser that cannot draw the world shows the plan and says so.
 - **Work** has a row for each agent and each task, with the app it is in and where, such as the herdr workspace. Select a machine or a place on the floor to see only its work.
 - **Accounts** has what is left of the limits of each account.
 
