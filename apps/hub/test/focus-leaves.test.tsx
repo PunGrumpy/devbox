@@ -133,3 +133,29 @@ test("an open dialog takes the keyboard from a row of it that leaves, since the 
     document.querySelector("dialog.search")?.getAttribute("tabindex")
   ).toBe("-1");
 });
+
+test("the page takes the keyboard from Search when it closes and what had it before is gone", async () => {
+  await show("#/machines", [machine("edge-7"), machine("edge-9")]);
+  await focusOn("main a", "edge-9");
+
+  const search = document.querySelector<HTMLDialogElement>("dialog.search");
+
+  await settledStep(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, ctrlKey: true, key: "k" })
+    );
+  });
+
+  expect(search?.open).toBe(true);
+
+  await settledStep(() => {
+    search?.querySelector("input")?.focus();
+  });
+  await show("#/machines", [machine("edge-7")]);
+  await settledStep(() => {
+    search?.dispatchEvent(new Event("cancel", { cancelable: true }));
+  });
+
+  expect(search?.open).toBe(false);
+  expect(await focusedId()).toBe("content");
+});

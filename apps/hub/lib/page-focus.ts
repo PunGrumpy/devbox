@@ -12,11 +12,15 @@ export const focusPage = () => {
   place?.focus({ preventScroll: true });
 };
 
-/** Whether the browser dropped focus to nothing, as it does when what has it goes or is disabled. */
+/**
+ * Whether the browser dropped focus to nothing, as it does when what has it goes or is disabled. It
+ * says so a moment late for what is in a dialog that has just closed.
+ */
 export const isFocusLost = () =>
   document.activeElement === null ||
   document.activeElement === document.body ||
-  document.activeElement.matches(":disabled");
+  document.activeElement.matches(":disabled") ||
+  document.activeElement.closest("dialog:not([open])") !== null;
 
 /**
  * Whether an answer may move focus: it is on nothing, or on the page or a list, which hold it only
