@@ -224,13 +224,26 @@ export const ProjectData = Schema.Struct({
 export type ProjectData = typeof ProjectData.Type;
 
 /**
+ * The lines of a project's env file its machine cannot read, which every deploy fails on until they
+ * are right. `first` are the first few by number, each with what is wrong with it in words that
+ * follow "line 3", and `more` is how many come after those. Neither says anything a line holds.
+ */
+export const UnreadLines = Schema.Struct({
+  first: Schema.Array(Schema.Struct({ line: Schema.Int, why: Schema.String })),
+  more: Schema.Int,
+});
+
+export type UnreadLines = typeof UnreadLines.Type;
+
+/**
  * A project, as the machine it runs on reports it. Its source, port, health and domains are the live
  * release's, or the newest one's before the first is live. `spec` is the newest release's, live or
  * not, which is what the next deploy uses and what a change starts from. `deployment` names the release visitors
  * get, the one before it, which stays on the machine for a rollback, and the one on its way.
  * `running` is whether the live release's container runs. `secrets` are the names in the project's
  * env file on the machine, never a value, and `sealTo` is the key `seal` in seal.ts seals a new value
- * to. `deployKey` is the public half of the ssh key the machine reads a private repo with, one line
+ * to. `unreadLines` is there only while that file has a line the machine cannot read, and `secrets`
+ * may then leave names out. A daemon from before it sends no name and no word of it. `deployKey` is the public half of the ssh key the machine reads a private repo with, one line
  * for the git host, and null for a public one. `data` are the volumes the
  * machine holds of its folders, those no release uses any more among them. `watch` is null until the live release was first checked, and `backup`
  * while the machine has no backups set up. `releases` are the newest first. The source's `kind` is
@@ -250,6 +263,7 @@ export const Project = Schema.Struct({
   }),
   running: Schema.Boolean,
   secrets: Schema.Array(Schema.String),
+  unreadLines: Schema.optionalKey(UnreadLines),
   sealTo: Schema.String,
   deployKey: Schema.NullOr(Schema.String),
   data: Schema.Array(ProjectData),
